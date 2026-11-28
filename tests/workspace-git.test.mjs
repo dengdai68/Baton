@@ -73,12 +73,14 @@ test('whole workspace listing and CHANGE include root files, custom media and co
 
 test('directory paging reaches every ordinary file beyond 1000 without reading contents or following links',async t=>{
  const root=await mkdtemp(join(tmpdir(),'af-directory-pages-'));t.after(()=>rm(root,{recursive:true,force:true}));
- const files=createRunFiles({root:join(root,'.baton/audit')}),task={runId:'run-fixture',workspacePath:root};await mkdir(join(root,'node_modules'));
- await Promise.all(Array.from({length:1005},(_,i)=>writeFile(join(root,'node_modules',String(i).padStart(4,'0')+'.txt'),'x')));
- await writeFile(join(root,'node_modules/.env'),'private');await symlink('/etc',join(root,'node_modules/escape'));
- const paths=[];let offset=0;do{const page=await files.listWorkingDirectory(task,{path:'node_modules',offset});assert.ok(page.entries.length<=200);paths.push(...page.entries.map(entry=>entry.path));offset=page.nextOffset;}while(offset!==null);
+ const files=createRunFiles({root:join(root,'.baton/audit')}),task={runId:'run-fixture',workspacePath:root};await mkdir(join(root,'sources'));
+ await Promise.all(Array.from({length:1005},(_,i)=>writeFile(join(root,'sources',String(i).padStart(4,'0')+'.txt'),'x')));
+ await writeFile(join(root,'sources/.gitignore'),'ignored-*\n');
+ await Promise.all(Array.from({length:240},(_,i)=>writeFile(join(root,'sources','ignored-'+i+'.txt'),'hidden')));
+ await writeFile(join(root,'sources/.env'),'private');await symlink('/etc',join(root,'sources/escape'));
+ const paths=[];let offset=0;do{const page=await files.listWorkingDirectory(task,{path:'sources',offset});assert.ok(page.entries.length<=200);paths.push(...page.entries.map(entry=>entry.path));offset=page.nextOffset;}while(offset!==null);
  assert.equal(paths.length,1005);assert.equal(new Set(paths).size,1005);
- for(const options of [{path:'../outside'},{path:'.git'},{path:'node_modules/escape'},{path:'node_modules',offset:-1},{offset:1.5}])await assert.rejects(files.listWorkingDirectory(task,options));
+ for(const options of [{path:'../outside'},{path:'.git'},{path:'sources/escape'},{path:'sources',offset:-1},{offset:1.5}])await assert.rejects(files.listWorkingDirectory(task,options));
 });
 test('binary and oversized files have explicit Diff fallbacks',async()=>{
  const {root,sources,files,task}=await fixture();try{
@@ -161,4 +163,27 @@ test('unknown baseline is explicit; nested repositories own their files; symlink
  assert.deepEqual(nested.repositories.find(r=>r.path==='manual/nested').changes.map(c=>c.path),['manual/nested/readme.md']);
  assert.deepEqual(nested.repositories.find(r=>r.path==='manual').changes.map(c=>c.path),['manual/readme.md']);
  assert.match((await files.readWorkingDiff(task,'manual/nested/readme.md')).patch,/-before\n\+nested change/);
+});
+
+test('task files and changes apply nested ignore rules and generated-file defaults before paging',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'baton-visible-files-'));t.after(()=>rm(root,{recursive:true,force:true}));
+ const files=createRunFiles({root:join(root,'.baton')}),task={workspacePath:root,runId:'test'};
+ await initializeWorkspaceGit(root);
+ await Promise.all(['src','build','node_modules','tmp','.config','assets'].map(name=>mkdir(join(root,name))));
+ await writeFile(join(root,'.gitignore'),'*.txt\n/ignored/\n!visible.txt\n');
+ await writeFile(join(root,'src/.gitignore'),'!keep.txt\nignored-*.js\n');
+ for(const name of ['.hidden','build/out.js','tmp/data.csv','src/code.class','src/x.pyc','backup~','foo.tmp','src/drop.txt','src/keep.txt','visible.txt','src/code.js','src/ignored-other.js','assets/build']) await writeFile(join(root,name),'fixture');
+ await git(root,['add','-f','src/ignored-other.js','src/code.class','src/drop.txt']);
+ assert.deepEqual((await files.listWorkingDirectory(task)).entries.map(x=>x.name),['assets','src','visible.txt']);
+ assert.deepEqual((await files.listWorkingDirectory(task,{path:'src'})).entries.map(x=>x.name),['code.js','keep.txt']);
+ assert.deepEqual((await files.listWorkingDirectory(task,{path:'assets'})).entries.map(x=>x.name),['build']);
+ await assert.rejects(files.listWorkingDirectory(task,{path:'build'}),/隐藏/);
+ const paths=(await files.listWorkingChanges(task)).repositories.flatMap(group=>group.changes.map(x=>x.path));
+ assert.deepEqual(paths.sort(),['assets/build','src/code.js','src/keep.txt','visible.txt']);
+ await writeFile(join(root,'src/.gitignore'),'!drop.txt\n');
+ const refreshed=(await files.listWorkingDirectory(task,{path:'src'})).entries.map(x=>x.name);
+ assert.ok(refreshed.includes('drop.txt'));assert.ok(!refreshed.includes('keep.txt'));
+ await writeFile(join(root,'visible.txt'),'code.js\n');
+ await rm(join(root,'src/.gitignore'));await symlink(join(root,'visible.txt'),join(root,'src/.gitignore'));
+ assert.ok((await files.listWorkingDirectory(task,{path:'src'})).entries.some(x=>x.name==='code.js'));
 });

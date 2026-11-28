@@ -12,7 +12,7 @@ HTTP 页面、API、静态脚本、SSE 与文件预览经过统一认证。公�
 
 ## 持久会话
 
-密码使用 scrypt 加盐摘要，随机会话 token 仅保存 SHA-256 摘要。新会话默认不因时间过期，API 的 `expiresAt=null`。浏览器使用 HttpOnly、SameSite=Strict 持久 Cookie，400 天并随认证请求续存。退出或重置账户撤销会话。清除当前工作目录保留账号和有效会话。
+密码使用 scrypt 加盐摘要。Server 持久化访问与刷新凭据的摘要。本机浏览器使用 HttpOnly、SameSite=Strict 的 `baton_session` 与 `baton_refresh` Cookie，每三天在下次请求时换发访问凭据。API 返回绝对期限 `expiresAt`，首次登录起最多 90 天。退出与重置账号撤销两项凭据。升级后须重新登录。
 
 CLI 默认使用客户端宿主发布的正式委托授权；客户端未登录时可保存独立私有会话，不读取浏览器存储或 SQLite，不保存密码。共享授权随客户端退出而撤销，具体机制见下文。
 

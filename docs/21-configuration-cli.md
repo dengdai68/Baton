@@ -1,5 +1,11 @@
 # CLI 指南
 
+任务文件树和变更列表在分页前过滤点开头的路径、各级 .gitignore 命中的条目、构建目录、编译产物和临时文件。.gitignore 支持目录规则和 ! 例外。该过滤属于工作目录展示，交付快照继续使用原捕获规则。
+
+tasks pin ID 和 tasks unpin ID 设置或取消置顶。任务目录按 pinnedAt、updatedAt 顺序分页。归档后清除置顶。
+
+独立 CLI 登录将访问和刷新 Cookie 一并保存在原有私有会话文件中。Server 每三天按使用换发访问凭据，90 天截止后需要重新登录。桌面委托随父会话失效。命令、参数与公开输出沿用现有契约。
+
 任务协作报告使用与 App 相同的 collaborationContent 投影：summary/handoff 信封提取正文，历史中边界完整但正文引号错误的两字段信封可仅作展示提取；不执行或修正交接，未知或不完整内容保留原文。CLI 保留原时间戳、分页与 --all；App 的累加历史及本地时间标签不新增命令或权限。
 
 安装版配置直接位于 `~/.baton`，默认连接文件为 `~/.baton/desktop-endpoint.json`，委托授权同目录。安装版首次启动负责用户授权的旧 `desktop` 配置搬迁，CLI 不自行迁移、不回退旧路径、不读取认证数据库；命令、schema 与 HTTP 语义不变，storage get 的 configurationRoot 为新根。

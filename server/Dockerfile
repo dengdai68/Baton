@@ -12,6 +12,6 @@ COPY --chmod=0755 cli/ ./cli/
 COPY --chmod=0755 relay/wire.mjs ./relay/wire.mjs
 ENV HOME=/home/node
 USER node
-EXPOSE 9443
+EXPOSE 9582
 ENTRYPOINT ["node", "server/workspace-admin.mjs"]
 CMD ["serve", "/home/node/.baton"]

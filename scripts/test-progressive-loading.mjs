@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { createAuth } from '../server/auth.mjs';
 import { createCatalogFixtureStore } from '../tests/fixture-store.mjs';
-import { writeStorageLocation } from '../server/storage-layout.mjs';
+import { storageDatabasePath, writeStorageLocation } from '../server/storage-layout.mjs';
 import { testEnvironment } from './run-tests.mjs';
 
 await mkdir('.data', { recursive: true });
@@ -16,13 +16,18 @@ const bundle = process.env.BATON_PACKAGED_APP;
 const data = bundle ? join(home, '.baton') : join(root, 'client'), work = join(root, 'work');
 const password = randomBytes(24).toString('hex'), auth = createAuth({ databasePath: join(data, 'auth.sqlite') });
 await auth.setAdministrator('loading-qa', password); auth.close();
-const store = createCatalogFixtureStore({ databasePath: join(work, 'records/baton.sqlite'), configurationDirectory: data, workspaceRoot: work });
+const store = createCatalogFixtureStore({ databasePath: storageDatabasePath(data), configurationDirectory: data, workspaceRoot: work });
 const workspaceOrigin = 'http://workspace.test:19443';
 await writeFile(join(data, 'workspace-service.json'), JSON.stringify({
   mode: 'local', name: 'QA', origin: workspaceOrigin, accessOrigin: 'https://outside.test', bind: '127.0.0.1', port: 0
 }), { mode: 0o600 });
 const input = { managerAgentId: 'system_project_manager', objective: '仅隔离加载验证，不执行 Provider', memberAgentIds: ['system_project_manager', 'agent_analyst'], workflowTemplateId: 'software_delivery' };
 const task = store.createTask({ ...input, title: '渐进加载 A' }), run = store.createRun(task.id);
+const fileRoot = store.getRunTask(run.id).workspacePath;
+await mkdir(join(fileRoot,'build'),{recursive:true});
+await mkdir(join(fileRoot,'.hidden'));
+await writeFile(join(fileRoot,'.gitignore'),'ignored.md\n');
+for (const name of ['source.js','.hidden-dot','ignored.md','output.class','partial.tmp']) await writeFile(join(fileRoot,name),'visible file test');
 const trace = store.createTrace(run.id, { agentId: 'agent_analyst', workflowNodeId: 'requirements' });
 store.acceptNodeResult(run.id, 'requirements', trace.id, { summary: '展示夹具' }, Array.from({ length: 3196 }, (_, index) => ({ name: `docs/fixture-${index}.md`, storagePath: `test-only/${index}`, sha256: '0'.repeat(64), bytes: 1024 })));
 store.completeTrace(trace.id);
@@ -36,6 +41,7 @@ const automation = store.saveAutomation({ ...input, title: '渐进加载自动�
 const summary = store.getRunSummary(run.id);
 const evidence = { root, packaged: Boolean(bundle), fixture: { tasks: 44, run: run.id, runB: runB.id, automation: automation.id, compactBytes: Buffer.byteLength(JSON.stringify(summary)), artifactCount: summary.run.artifactCount, compactArtifacts: summary.artifacts.length }, cases: [], requests: [], errors: [] };
 store.close();
+await mkdir(join(work, 'records'), {recursive:true});
 await writeStorageLocation(data, { version: 1, workspaceRoot: work, previousRuntimeRoots: [] });
 const app = await electron.launch({ ...(bundle ? { executablePath: resolve(bundle, 'Contents/MacOS/Baton') } : {}), args: bundle ? ['--user-data-dir=' + join(root, 'browser')] : ['apps/electron/main.mjs'], env: { ...testEnvironment(), HOME: home, BATON_DESKTOP_DATA_ROOT: data, BATON_LOG_DIR: join(root, 'logs') }, timeout: 90000 });
 let gate = null;
@@ -47,12 +53,17 @@ try {
   await page.goto(origin + '/login');
   const chooser = page.locator('#workspace-mode');
   await chooser.waitFor();
-  assert.equal((await chooser.innerText()).trim(), workspaceOrigin + ' (本机)');
+  const machineName = await page.evaluate(async () => (await window.batonDesktop.workspaceChoices()).machineName);
+  assert.ok(machineName);
+  assert.equal((await chooser.innerText()).trim(), machineName + ' (本机)');
+  assert.equal(await page.locator('.workspace-add-row').count(), 0);
   await chooser.click();
-  assert.equal(await page.locator('[data-origin="local"] .workspace-origin').innerText(), workspaceOrigin + ' (本机)');
+  assert.equal(await page.locator('[data-origin="local"] .workspace-origin').innerText(), machineName + ' (本机)');
+  await page.locator('.workspace-add-row').waitFor();
   await page.keyboard.press('Escape');
+  await page.locator('.workspace-add-row').waitFor({state:'detached'});
   await page.locator('#username').fill('loading-qa'); await page.locator('#password').fill(password); await page.getByRole('button', { name: '登录', exact: true }).click(); await page.locator('#account-name').waitFor();
-  const currentWorkspace = await (await page.request.get(origin + '/api/settings/current-workspace')).json();
+  const currentWorkspace = await page.evaluate(async () => (await fetch('/api/settings/current-workspace')).json());
   assert.equal(currentWorkspace.local, true);
   assert.equal(currentWorkspace.origin, workspaceOrigin);
   await page.goto(origin + '/settings/workspaces');
@@ -136,6 +147,13 @@ try {
   await page.locator('[data-collaboration-record]').first().waitFor();
   check('compact Meta and true snapshot count precede collaboration; stale run cannot replace current run', { artifactCount: 3196, consoleReadsBeforeClick: consoleReads().length });
 
+  await page.locator('#directory-mode').click();
+  await page.locator('[data-select-working-file="source.js"]').waitFor();
+  for (const name of ['.hidden','build','.hidden-dot','ignored.md','output.class','partial.tmp']) {
+    assert.equal(await page.locator(`[data-directory-path="${name}"],[data-select-working-file="${name}"]`).count(),0);
+  }
+  check('workspace file explorer shows source and filters ignored entries');
+
   delayed = hold(url => url.pathname === `/api/runs/${run.id}/workspace`, true); await page.goto(origin + '/runs/' + run.id); await waitHit(delayed); release(delayed);
   await page.locator('[data-reload-workspace]').waitFor(); await page.locator('[data-reload-workspace]').click(); await page.locator('#collaboration-mode').waitFor();
   check('Meta failure recovers through existing workspace retry');
@@ -144,6 +162,11 @@ try {
   assert.equal(await page.locator('#collaboration-mode').count(), 1); release(delayed);
   await page.locator('[data-retry-collaboration]').waitFor(); await page.locator('[data-retry-collaboration]').click(); await page.locator('[data-collaboration-record]').first().waitFor();
   assert.equal(consoleReads().length, 0);
+  await page.waitForFunction(() => {
+    const button = document.querySelector('#console-mode');
+    return button?.getAttribute('aria-label') && !button.textContent.trim() &&
+      button.parentElement.getBoundingClientRect().right-button.getBoundingClientRect().right < 24;
+  });
   await Promise.all([page.waitForRequest(request => /\/console\?/.test(request.url())), page.locator('#console-mode').click()]);
   check('collaboration failure preserves Meta and retries; console history loads only on explicit selection');
 

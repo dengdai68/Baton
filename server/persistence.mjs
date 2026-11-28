@@ -309,7 +309,7 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
       // Directories read newest first, shared by the App and CLI: tasks and
       // conversations by latest activity, configuration records by creation
       // (their write position, which edits keep; workflows carry no timestamps).
-      const order=collection==='tasks'?`${field(archived?'archivedAt':'updatedAt')} DESC,id`:collection==='communicationConversations'?`${field('updatedAt')} DESC,id`:NEWEST_CREATED_FIRST.has(collection)?'position DESC':'position';
+      const order=collection==='tasks' && !archived ? `${field('pinnedAt')} DESC,${field('updatedAt')} DESC,id` :collection==='tasks'?`${field(archived?'archivedAt':'updatedAt')} DESC,id`:collection==='communicationConversations'?`${field('updatedAt')} DESC,id`:NEWEST_CREATED_FIRST.has(collection)?'position DESC':'position';
       const items=database.prepare(`SELECT id FROM workspace_entities WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`).all(...values,pageSize,(page-1)*pageSize).map(row=>row.id);
       return {items,total,page,pageSize,totalPages,hasMore:page<totalPages};
     },

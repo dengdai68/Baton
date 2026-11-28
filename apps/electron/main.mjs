@@ -752,7 +752,16 @@ async function start() {
   }
   ipcMain.handle("desktop:workspace:choices", async (event,address,action) => {
     requireLoginPage(event);
-    if (address === undefined) return readWorkspaceChoices(preferencesFile);
+    if (address === undefined) {
+      let machineName = hostname();
+      if (process.platform === 'darwin') {
+        try {
+          const {stdout} = await promisify(execFile)('/usr/sbin/scutil', ['--get','ComputerName'], {timeout:1000});
+          machineName = stdout.trim() || machineName;
+        } catch { /* The system host name is sufficient if ComputerName is unset. */ }
+      }
+      return {...await readWorkspaceChoices(preferencesFile), machineName};
+    }
     return selectWorkspace(preferencesFile,address === 'local' ? address : workspaceOrigin(address),action);
   });
   ipcMain.handle("desktop:workspace:health", async (event,address) => {

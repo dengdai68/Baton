@@ -253,7 +253,7 @@ test-portable-runtimes 支持 BATON_PORTABLE_EFFORT，真实模式先经 CLI 查
 
 `BATON_PACKAGED_APP=/path/Baton.app node scripts/test-startup-loading.mjs` 在临时 HOME 验证首次设置前无业务库、设置/市场只发连接与配置查询、偏好身份保留，以及进入任务中心后业务就绪。独立于操作者资料，不调用真实模型。
 
-`node scripts/test-progressive-loading.mjs` 使用隔离数据与真实 Electron，延迟或拒绝关联资料、协作记录和自动化附属请求，核对元信息/当前页先显示、控制台未点击不读取、切页不被旧响应覆盖、错误恢复及快速新建依赖。可设 `BATON_PACKAGED_APP` 验证打包版本；不调用 Provider。
+`node scripts/test-progressive-loading.mjs` 使用隔离数据与真实 Electron，先核对登录页本机机器名及展开、收起时的添加入口，再延迟或拒绝关联资料、协作记录和自动化附属请求，核对元信息/当前页先显示、控制台未点击不读取、切页不被旧响应覆盖、错误恢复及快速新建依赖。可设 `BATON_PACKAGED_APP` 验证打包版本；不调用 Provider。
 
 `node scripts/test-task-drafts.mjs` 使用临时 HOME、真实隔离 Electron/HTTP/CLI 验证草稿编辑、回填/取消、两主题宽窄布局、错误/重复提交、双端回读和启动拒绝保留修改。`BATON_TASK_DRAFTS_REAL=1` 另调用真实 Claude，从编辑后的同一 Task 启动、读取产出核验并在客户端确认完成。`BATON_TASK_DRAFTS_APP=/path/Baton.app` 可验证打包版；所有资料保存在系统临时目录，不改真实实例。
 

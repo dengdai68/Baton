@@ -4,10 +4,12 @@
 #   ./package-device.sh build/BatonMobile.apk     Android: release APK (template debug key)
 # Android defaults: JDK 17 from Homebrew, SDK in ~/Library/Android/sdk, arm64-v8a only
 # (override with JAVA_HOME, ANDROID_HOME and ANDROID_ARCHS, e.g. "arm64-v8a,x86_64").
-set -e
+set -eu
 cd "$(dirname "$0")"
 OUT="${1:-build/BatonMobile.ipa}"
 mkdir -p "$(dirname "$OUT")"
+distribution=${BATON_MOBILE_DISTRIBUTION:-local}
+case "$distribution" in local|github) ;; *) echo "Unknown distribution: $distribution" >&2; exit 1;; esac
 
 case "$OUT" in
   *.apk)
@@ -17,19 +19,37 @@ case "$OUT" in
     [ -x "$JAVA_HOME/bin/java" ] || { echo "JDK 17 not found at $JAVA_HOME (brew install openjdk@17)"; exit 1; }
     [ -d "$ANDROID_HOME/platforms" ] || { echo "Android SDK not found at $ANDROID_HOME"; exit 1; }
     [ -d android ] || npx expo prebuild --platform android --no-install
-    (cd android && ./gradlew --console=plain -PreactNativeArchitectures="${ANDROID_ARCHS:-arm64-v8a}" assembleRelease)
-    cp android/app/build/outputs/apk/release/app-release.apk "$OUT"
+    (unset BATON_ANDROID_KEYSTORE_PASSWORD; cd android && ./gradlew --console=plain -PreactNativeArchitectures="${ANDROID_ARCHS:-arm64-v8a}" assembleRelease)
+    apk=android/app/build/outputs/apk/release/app-release.apk
+    if [ "$distribution" = github ]; then
+      : "${BATON_ANDROID_KEYSTORE:=$HOME/.config/baton-signing/android-release.p12}"
+      if [ -z "${BATON_ANDROID_KEYSTORE_PASSWORD:-}" ] && [ "$(uname -s)" = Darwin ]; then
+        BATON_ANDROID_KEYSTORE_PASSWORD=$(security find-generic-password -s com.baton.android.release -a baton-release -w)
+        export BATON_ANDROID_KEYSTORE_PASSWORD
+      fi
+      : "${BATON_ANDROID_KEYSTORE_PASSWORD:?Set the release keystore password}"
+      : "${APKSIGNER:=$ANDROID_HOME/build-tools/37.0.0/apksigner}"
+      "$APKSIGNER" sign --ks "$BATON_ANDROID_KEYSTORE" --ks-key-alias baton-release \
+        --ks-pass env:BATON_ANDROID_KEYSTORE_PASSWORD --v4-signing-enabled false --out "$OUT" "$apk"
+      "$APKSIGNER" verify "$OUT"
+    else
+      cp "$apk" "$OUT"
+    fi
     echo "APK: $OUT"
     exit 0
     ;;
 esac
 
+case "$distribution" in
+  github) set -- CODE_SIGNING_ALLOWED=NO ;;
+  local) set -- -allowProvisioningUpdates ;;
+esac
 xcodebuild -workspace ios/Baton.xcworkspace -scheme Baton -configuration Release \
   -sdk iphoneos -destination 'generic/platform=iOS' \
-  -derivedDataPath ios/build-device \
-  -allowProvisioningUpdates build
-APP=$(find ios/build-device/Build/Products/Release-iphoneos -maxdepth 1 -name 'Baton.app' | head -1)
-[ -n "$APP" ] || { echo "Baton.app not found"; exit 1; }
+  -derivedDataPath ios/build-$distribution \
+  "$@" build
+APP="ios/build-$distribution/Build/Products/Release-iphoneos/Baton.app"
+[ -s "$APP/Baton" ] || { echo "Baton.app not found"; exit 1; }
 # zip runs inside the staging directory, so the output path must be absolute.
 OUT="$(cd "$(dirname "$OUT")" && pwd)/$(basename "$OUT")"
 STAGE=$(mktemp -d)

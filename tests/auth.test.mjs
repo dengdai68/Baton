@@ -110,7 +110,7 @@ test("authentication gates real HTTP, persists revocable sessions and never stor
     const login = await post("/api/auth/login", {username:"admin",password});
     assert.equal(login.status, 200);
     const cookie = login.headers.get("set-cookie").split(";")[0];
-    assert.match(login.headers.get("set-cookie"), /HttpOnly; SameSite=Strict; Max-Age=34560000/);
+    assert.match(login.headers.get("set-cookie"), /HttpOnly; SameSite=Strict; Max-Age=7776000/);
     assert.equal((await get("/api/bootstrap",cookie)).status, 200);
     assert.equal((await get("/api/bootstrap", "baton_session=invalid")).status, 401);
     const invalidHostStatus = await new Promise((resolve, reject) => {
@@ -123,7 +123,7 @@ test("authentication gates real HTTP, persists revocable sessions and never stor
     assert.equal((await post("/api/tasks", {}, cookie)).status, 200);
     const stored = new DatabaseSync(databasePath);
     assert.notEqual(stored.prepare("SELECT password_hash FROM administrator").get().password_hash, password);
-    assert.notEqual(stored.prepare("SELECT token_hash FROM sessions").get().token_hash, cookie.split("=")[1]);
+    assert.notEqual(stored.prepare("SELECT access_hash AS token_hash FROM token_sessions").get().token_hash, cookie.split("=")[1]);
     stored.close();
     auth.close(); auth = createAuth({databasePath,origins:[origin],now:() => clock});
     const before = await (await get("/api/auth/session",cookie)).json();
@@ -133,12 +133,17 @@ test("authentication gates real HTTP, persists revocable sessions and never stor
     assert.equal((await get("/api/bootstrap",cookie)).status, 401);
     const login2 = await post("/api/auth/login",{username:"admin",password});
     const cookie2 = login2.headers.get("set-cookie").split(";")[0];
-    clock += 10*365*24*60*60*1000;
+    const both = login2.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+    clock += 3*86400000;
+    const refreshed = await get('/api/auth/session',both);
+    assert.equal(refreshed.status,200);
+    const next = refreshed.headers.getSetCookie()[0].split(';')[0];
+    assert.notEqual(next,cookie2);
+    assert.equal((await get('/api/bootstrap',cookie2)).status,401);
+    assert.equal((await get('/api/bootstrap',next)).status,200);
+    clock += 87*86400000;
     auth.close(); auth = createAuth({databasePath,origins:[origin],now:() => clock});
-    const persistent = await get("/api/auth/session",cookie2);
-    assert.equal(persistent.status, 200);
-    assert.equal((await persistent.json()).expiresAt, null);
-    assert.match(persistent.headers.get("set-cookie"), /Max-Age=34560000/);
+    assert.equal((await get('/api/auth/session',both)).status,401);
     const login3 = await post("/api/auth/login",{username:"admin",password});
     const cookie3 = login3.headers.get("set-cookie").split(";")[0];
     await auth.setAdministrator("admin",password + "reset");
@@ -267,17 +272,17 @@ test("remote configuration requires exact HTTPS origins and sets Secure cookies"
     const request = {method:"POST",headers:{host:"example.com",origin:"https://example.com","content-type":"application/json"},socket:{remoteAddress:"127.0.0.1"},async *[Symbol.asyncIterator]() {yield JSON.stringify({username:"admin",password});}};
     const response = {setHeader:(k,v)=>headers[k]=v,writeHead:status=>assert.equal(status,200),end:()=>{}};
     await auth.guard(request,response,new URL("https://example.com/api/auth/login"));
-    assert.match(headers["Set-Cookie"], /; Secure$/);
+    assert.ok(headers["Set-Cookie"].every(value => value.endsWith("; Secure")));
     for (const host of ["127.0.0.1:4310", "localhost:4310"]) {
       request.headers.host = host; request.headers.origin = `http://${host}`;
       await auth.guard(request,response,new URL(`http://${host}/api/auth/login`));
-      assert.doesNotMatch(headers["Set-Cookie"], /; Secure/);
-      assert.match(headers["Set-Cookie"], /HttpOnly; SameSite=Strict/);
-      request.headers.cookie = headers["Set-Cookie"].split(";")[0];
+      assert.ok(headers["Set-Cookie"].every(value => !value.includes("; Secure")));
+      assert.ok(headers["Set-Cookie"].every(value => value.includes("HttpOnly; SameSite=Strict")));
+      request.headers.cookie = headers["Set-Cookie"][0].split(";")[0];
       assert.ok(auth.session(request));
       await auth.guard(request,response,new URL(`http://${host}/api/auth/logout`));
       assert.equal(auth.session(request), null);
-      assert.match(headers["Set-Cookie"], /Max-Age=0/);
+      assert.ok(headers["Set-Cookie"].every(value => value.includes("Max-Age=0")));
     }
     request.headers.host = "example.com"; request.headers.origin = "http://127.0.0.1:4310";
     await auth.guard(request,{...response,writeHead:status=>assert.equal(status,403)},new URL("https://example.com/api/auth/login"));

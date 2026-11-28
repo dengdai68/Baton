@@ -17,12 +17,12 @@ import { $t, $tm, useLocale } from '@/i18n';
 import { useTheme } from '@/theme';
 import { Button } from '@/ui/button';
 import { ComposerLayout } from '@/ui/composer';
-import { HeaderButtons, headerRightOptions, useContentTopInset } from '@/ui/header';
+import { compactLeadingOptions, HeaderButtons, headerRightOptions, useContentTopInset } from '@/ui/header';
 import { IconButton } from '@/ui/icon-button';
 import { Markdown } from '@/ui/markdown';
 import { type MenuItem, MenuButton } from '@/ui/menu';
 import { ErrorState, LoadingState, Notice } from '@/ui/states';
-import { StatusPill } from '@/ui/status';
+import { STATUS_PILL_HEIGHT, StatusPill } from '@/ui/status';
 import { Txt } from '@/ui/text';
 import { useToast } from '@/ui/toast';
 import { useClient } from '@/workspace/session';
@@ -37,6 +37,12 @@ function failureText(workspace: Workspace): string {
   }
   return failedRunRecovery(workspace)?.type === 'node' ? $t('已有失败的业务调用；请选择需要由原员工继续的职责。') : $t('本轮没有完成；请查看保留的调用记录 与协作记录。');
 }
+
+const statusAction = {
+  size: 'sm' as const,
+  hitSlop: 10,
+  style: { minHeight: STATUS_PILL_HEIGHT, alignSelf: 'center' as const },
+};
 
 export default function TaskWorkspace() {
   useLocale();
@@ -90,6 +96,7 @@ export default function TaskWorkspace() {
     <Stack.Screen
       options={{
         title: current?.title || $t('任务'),
+        ...compactLeadingOptions(),
         ...headerRightOptions(
           <HeaderButtons>
             {runId ? <IconButton icon={FolderOpen} label={$t('文件')} onPress={() => router.push({ pathname: '/task/files', params: { taskId, runId } })} /> : null}
@@ -107,13 +114,13 @@ export default function TaskWorkspace() {
   if (!runId) {
     // A draft (created on the Mac): its brief, then start or edit.
     return (
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 16, gap: 14 }}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 16, paddingTop: 4, gap: 10 }}>
         {screen}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <StatusPill centered status={current.status} />
           <View style={{ flex: 1 }} />
-          {editable(current) ? <IconButton icon={Pencil} label={$t('编辑')} onPress={() => router.push({ pathname: '/task/compose', params: { taskId: current.id } })} /> : null}
-          {editable(current) ? <IconButton icon={Play} label={$t('启动')} tinted loading={busy === 'start'} onPress={() => void act('start', () => startTask(client, current.id, toast))} /> : null}
+          {editable(current) ? <IconButton size={STATUS_PILL_HEIGHT} icon={Pencil} label={$t('编辑')} onPress={() => router.push({ pathname: '/task/compose', params: { taskId: current.id } })} /> : null}
+          {editable(current) ? <IconButton size={STATUS_PILL_HEIGHT} icon={Play} label={$t('启动')} tinted loading={busy === 'start'} onPress={() => void act('start', () => startTask(client, current.id, toast))} /> : null}
         </View>
         <Markdown content={current.objective || ''} />
         {current.acceptanceCriteria?.length ? (
@@ -136,21 +143,21 @@ export default function TaskWorkspace() {
 
   // The one next step, beside the status (Graphite: one primary action per area).
   const next = acceptance ? (
-    <Button size="sm" variant="primary" icon={CircleCheck} label={$t('确认完成')} onPress={() => router.push({ pathname: '/task/confirm', params: { taskId, runId: run.id } })} />
+    <Button {...statusAction} variant="primary" icon={CircleCheck} label={$t('确认完成')} onPress={() => router.push({ pathname: '/task/confirm', params: { taskId, runId: run.id } })} />
   ) : run.status === 'paused' ? (
-    <Button size="sm" variant="primary" icon={Play} label={$t('继续')} loading={busy === 'resume'} onPress={() => onMenu('resume')} />
+    <Button {...statusAction} variant="primary" icon={Play} label={$t('继续')} loading={busy === 'resume'} onPress={() => onMenu('resume')} />
   ) : retries.length ? (
-    <Button size="sm" variant="attention" icon={RotateCcw} label={$t('立即重试')} loading={busy === 'retry-now'}
+    <Button {...statusAction} variant="attention" icon={RotateCcw} label={$t('立即重试')} loading={busy === 'retry-now'}
       onPress={() => void act('retry-now', async () => { const result = await client.post<{ dispatchIds: string[] }>(`/api/runs/${run.id}/retry-now`, {}); toast($t('已请求立即重试 {0} 项调用；失败 Trace 已保留。', [result.dispatchIds.length])); })} />
   ) : recovery?.type === 'orchestration' ? (
-    <Button size="sm" variant="attention" icon={RotateCcw} label={$t('重新尝试')} disabled={runningTraces} loading={busy === 'retry-orchestration'}
+    <Button {...statusAction} variant="attention" icon={RotateCcw} label={$t('重新尝试')} disabled={runningTraces} loading={busy === 'retry-orchestration'}
       onPress={() => void act('retry-orchestration', async () => { await client.post(`/api/runs/${run.id}/retry-orchestration`, {}); toast($t('已请求重新准备运行环境并继续原投递。')); })} />
   ) : null;
 
   return (
     <ComposerLayout style={{ flex: 1, backgroundColor: colors.bgCanvas, paddingTop: topInset }}>
       {screen}
-      <View style={{ paddingHorizontal: 16, paddingVertical: 10, gap: 10, borderBottomWidth: 1, borderBottomColor: colors.borderSubtle }}>
+      <View style={{ paddingHorizontal: 16, paddingVertical: 0, gap: 4, borderBottomWidth: 1, borderBottomColor: colors.borderSubtle }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 }}>
           <StatusPill centered status={automationAcceptance ? undefined : run.status} label={automationAcceptance ? $t('待验收') : undefined} tone={automationAcceptance ? 'attention' : undefined} />
           {workspace.live ? <View accessibilityLabel={$t('实时同步')} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.live }} /> : null}
@@ -161,7 +168,7 @@ export default function TaskWorkspace() {
         {recovery?.type === 'node' ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {recovery.nodeIds.map((nodeId) => (
-              <Button key={nodeId} size="sm" variant="attention" icon={RotateCcw} disabled={runningTraces} loading={busy === 'retry-node:' + nodeId}
+              <Button key={nodeId} {...statusAction} variant="attention" icon={RotateCcw} disabled={runningTraces} loading={busy === 'retry-node:' + nodeId}
                 label={$t('从「{0}」恢复', [nodes.find((node) => node.id === nodeId)?.title || nodeId])}
                 onPress={() => void act('retry-node:' + nodeId, async () => { await client.post(`/api/runs/${run.id}/retry-failed-node`, { workflowNodeId: nodeId }); toast($t('已请求原员工继续失败投递；原会话与历史证据已保留。')); })} />
             ))}

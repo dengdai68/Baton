@@ -4,7 +4,7 @@
   <p><strong>An AI team operating system for one-person companies: configure agents like custom virtual employees, organize multi-agent groups or teams, and collaborate to deliver real files.</strong></p>
   <p>You own the goals and decisions; your AI employees each do their part.</p>
   <p>Claude Code · Codex · DeepSeek Harness · Cursor · Gemini CLI · Qwen Code · Kimi Code · Pi · OpenCode</p>
-  <p><a href="https://github.com/dengdai68/Baton/releases/latest">Download for macOS</a> · <a href="#quick-start">Quick start</a> · <a href="#cli">CLI</a> · <a href="docs/README.md">Docs (Chinese)</a> · <a href="https://github.com/dengdai68/Baton/issues">Feedback</a> · <a href="README.md">简体中文</a></p>
+  <p><a href="https://github.com/dengdai68/Baton/releases/latest">Download for macOS</a> · <a href="https://github.com/dengdai68/Baton/releases">Mobile beta downloads</a> · <a href="#quick-start">Quick start</a> · <a href="#cli">CLI</a> · <a href="docs/README.md">Docs (Chinese)</a> · <a href="https://github.com/dengdai68/Baton/issues">Feedback</a> · <a href="README.md">简体中文</a></p>
 </div>
 
 From software development, research and analysis to knowledge work and content production, you can define each agent's responsibilities, prompt, model and tools, talk with a single virtual employee, or form a team to carry out tasks together. Baton keeps members, collaboration, execution records and delivered files in one local workspace.

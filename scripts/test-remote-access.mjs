@@ -1,6 +1,6 @@
 // Isolated Electron acceptance for remote access inside Settings → 工作空间, with a
 // local Relay and a protocol-level phone (tests/relay-client.mjs). Never touches the
-// installed instance, ~/.baton or port 9443: the LAN form is rendered, never enabled.
+// installed instance, ~/.baton or port 9582: the LAN form is rendered, never enabled.
 // Usage: node scripts/test-remote-access.mjs
 //   BATON_LOCALE=en      run the same flow with the English catalog
 //   BATON_REMOTE_KEEP=1  keep the run directory (screenshots, logs) for inspection
@@ -38,9 +38,17 @@ const relayKey = join(root, 'relay-key.pem'), relayCert = join(root, 'relay-cert
 execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=localhost',
   '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1', '-keyout', relayKey, '-out', relayCert], { stdio: 'ignore' });
 const outer = { key: readFileSync(relayKey), cert: readFileSync(relayCert) };
-const relay = createRelay({ ...outer, allow: new Set() });
+const relay = createRelay(outer);
 relay.listen(0, '127.0.0.1'); await once(relay, 'listening');
 const relayUrl = 'https://127.0.0.1:' + relay.address().port;
+await writeFile(join(data,'setting.json'),JSON.stringify({env:{BATON_RELAY_URL:relayUrl}}),{mode:0o600});
+const listener = (await import('node:net')).createServer();
+listener.listen(0,'127.0.0.1'); await once(listener,'listening');
+const directPort = listener.address().port;
+await new Promise(resolve => listener.close(resolve));
+const directOrigin = 'http://127.0.0.1:'+directPort;
+const {provisionWorkspace} = await import('../server/workspace-config.mjs');
+provisionWorkspace(data,{mode:'local',origin:directOrigin,port:directPort,bind:'127.0.0.1'});
 const phoneKey = serviceIdentity(join(root, 'phone'));
 // The desktop starts its service from the login-shell environment, so trust the test Relay there.
 for (const profile of ['.zprofile', '.zshrc']) await writeFile(join(home, profile), `export NODE_EXTRA_CA_CERTS='${relayCert}'\n`, { mode: 0o600 });
@@ -77,31 +85,13 @@ try {
   const statusText = () => pill.textContent();
   await page.goto(origin + '/settings/workspaces');
   await section.waitFor({ state: 'visible' });
-  await poll('initial status is unset', async () => (await statusText()).includes(t('未设置', 'Not set')));
-  assert.equal(await page.locator('a[href="/phone/index.html"]').count(), 0, 'no link to the removed standalone page');
-  assert.ok(await section.locator('[data-add-phone]').isDisabled(), 'Add Phone waits for a connected Relay');
-  assert.match(await section.locator('[data-relay-devices]').textContent(), new RegExp(t('尚无配对手机', 'No paired phones yet')));
-  const directForm = section.locator('[data-direct-form]');
-  await directForm.waitFor();
-  assert.ok((await directForm.locator('input[name="origin"]').inputValue()).startsWith('http://'), 'LAN form suggests an address');
-  await page.screenshot({ path: join(shots, '1-unset.png'), fullPage: true });
-  // Element screenshots scroll the inner settings container, so lower panels are captured in full.
-  await section.screenshot({ path: join(shots, '1-unset-section.png') });
-  cases.push('unset: inline section, no standalone link, Add Phone disabled, empty device list, LAN form (not enabled)');
-
-  await section.locator('#relay-origin').fill(relayUrl);
-  await section.locator('[data-relay-form] button[type="submit"]').click();
-  await poll('Relay rejects an unlisted Mac', async () => (await statusText()).includes(t('未获准接入', 'Not allowed')), 60000);
+  assert.equal(await section.locator('[data-relay-form]').count(),0);
+  await poll('server environment supplies address',async ()=>(await section.locator('[data-relay-origin]').textContent())===relayUrl);
+  await poll('Relay connected', async () => (await statusText()).includes(t('已连接', 'Connected')), 60000);
   const pin = (await section.locator('[data-relay-pin]').textContent()).trim();
-  assert.match(pin, /^[a-f0-9]{64}$/, 'the Mac access fingerprint is shown in full');
-  assert.equal(pin, (await api('/api/account/relay')).pin);
-  await page.screenshot({ path: join(shots, '2-not-allowed.png'), fullPage: true });
-  cases.push('403: red "not allowed" with the full, copyable Mac access fingerprint');
-
-  relay.setAllowed([pin]);
-  await poll('Relay connected after allow-listing', async () => (await statusText()).includes(t('已连接', 'Connected')), 60000);
+  assert.equal(pin,(await api('/api/account/relay')).pin);
   await poll('Add Phone enabled', async () => !(await section.locator('[data-add-phone]').isDisabled()));
-  cases.push('allow-listed: green "connected", Add Phone enabled');
+  cases.push('routed: green "connected", Add Phone enabled');
 
   await section.locator('[data-add-phone]').first().click();
   const qr = section.locator('.phone-pairing-qr');
@@ -135,19 +125,16 @@ try {
   log('phone redeem ->', redeemed.status, redeemed.token ? 'token issued' : '(no token)');
   assert.equal(redeemed.status, 200);
   await poll('page reports the paired phone', async () => (await section.locator('[data-phone-pairing]').textContent()).includes('QA Pixel'), 15000);
-  assert.match(await section.locator('[data-relay-devices]').textContent(), /QA Pixel/);
+  await page.locator('[data-current-workspace]').getByText('QA Pixel',{exact:true}).waitFor();
   await section.screenshot({ path: join(shots, '4-paired-section.png') });
   cases.push('phone redeemed through the Relay: "Added QA Pixel" with "Not me, remove"; device listed');
 
-  await section.locator('[data-phone-pairing] [data-remove-device]').click();
+  await page.locator('[data-current-workspace] [data-revoke-session]').click();
   await page.locator('[data-confirm-dialog-accept]').waitFor();
   await page.screenshot({ path: join(shots, '5-confirm-remove.png') });
   await page.locator('[data-confirm-dialog-accept]').click();
   await poll('device removed', async () => (await api('/api/account/relay')).devices.length === 0);
-  await poll('list shows no phones', async () => (await section.locator('[data-relay-devices]').textContent()).includes(t('尚无配对手机', 'No paired phones yet')));
-  assert.ok(await section.locator('[data-phone-pairing]').isHidden(), 'the outcome panel closes after removing the phone');
-  cases.push('"Not me, remove": confirmation dialog, then the phone disappears from the Relay and the page');
-
+  await poll('unified list refreshed',async ()=>(await page.locator('[data-revoke-session]').count())===0);
   await section.locator('[data-add-phone]').first().click();
   await qr.waitFor();
   await page.evaluate(() => { const real = Date.now; Date.now = () => real() + 11 * 60 * 1000; });
@@ -172,6 +159,34 @@ try {
   await page.locator('[data-settings-page="workspaces"]').click();
   await poll('polling resumes on Workspaces', async () => relayRequests > 0, 5000);
   cases.push('in-app navigation: no Relay requests for 17s on General, polling resumes on Workspaces');
+  const login = await fetch(directOrigin+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'remote-qa',password,device:'Direct fixture',bearer:true})});
+  assert.equal(login.status,200); const directSession=await login.json();
+  const readDevice = () => fetch(directOrigin+'/api/settings/current-workspace',{headers:{Authorization:'Bearer '+directSession.token}});
+  assert.equal((await readDevice()).status,200);
+  await page.reload();
+  const directRow = page.locator('[data-current-workspace] .settings-row').filter({hasText:'Direct fixture'});
+  await directRow.waitFor(); assert.match(await directRow.textContent(),/127\.0\.0\.1/);
+  await directRow.locator('[data-revoke-session]').click();
+  await page.locator('[data-confirm-dialog-accept]').click();
+  await directRow.waitFor({state:'detached'});
+  assert.equal((await readDevice()).status,401);
+  const refreshSession=await fetch(directOrigin+'/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refreshToken:directSession.refreshToken})});
+  assert.equal(refreshSession.status,401);
+  cases.push('direct device shows peer IP, removing it invalidates both credentials');
+  const taskId = await page.evaluate(async () => {
+    const res = await fetch('/api/tasks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:'Pin fixture',objective:'Check pinning',managerAgentId:'system_project_manager',memberAgentIds:['system_project_manager']})});
+    if(!res.ok)throw Error('task fixture '+res.status);
+    return (await res.json()).task.id;
+  });
+  await page.goto(origin+'/tasks');
+  const taskRow = page.locator('[data-task-id="'+taskId+'"]');
+  await taskRow.locator('summary').click();
+  await taskRow.locator('[data-task-pin]').click();
+  await page.locator('[data-task-group="pinned"] [data-task-id="'+taskId+'"]').waitFor();
+  await taskRow.locator('summary').click();
+  await taskRow.locator('[data-task-pin]').click();
+  await page.locator('[data-task-group="backlog"] [data-task-id="'+taskId+'"]').waitFor();
+  cases.push('task pinned and unpinned through row menu');
   if (errors.length) throw Error('page errors: ' + errors.join(' | '));
   log('PASS', cases.length, 'cases');
   for (const item of cases) log(' -', item);

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import {networkInterfaces, hostname} from 'node:os';
 import { relayAccount } from './relay-account.mjs';
 import {workspaceIdentity} from './workspace-identity.mjs';
-import {provisionWorkspace,workspaceOrigin} from './workspace-config.mjs';
+import {provisionWorkspace,workspaceOrigin,workspaceRelayUrl} from './workspace-config.mjs';
 import {publicErrorMessage, startWorkspace} from './workspace-http.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {RUNTIME_IDS} from "../client/runtime-providers.mjs";
@@ -62,8 +62,11 @@ const instanceId = randomUUID();
 const storage = desktopServiceStoragePaths();
 const databasePath = storage.databasePath;
 let workspaceConfig, relayAccess;
+let relayUrl, relayConfigError;
+try { relayUrl = workspaceRelayUrl(storage.controlRoot); }
+catch (error) { relayConfigError = error.message; }
 function accountRelay() {
-  return relayAccess ??= relayAccount({root:storage.controlRoot, account:()=>auth.administratorIdentity(),
+  return relayAccess ??= relayAccount({root:storage.controlRoot, relayUrl, relayConfigError, account:()=>auth.administratorIdentity(),
     name:()=>workspaceConfig?.name || hostname(), api:gatewayApi, readJson, sendJson});
 }
 try { workspaceConfig = JSON.parse(await readFile(join(storage.controlRoot,'workspace-service.json'),'utf8')); }
@@ -330,9 +333,28 @@ async function routeApi(request, response, pathname, searchParams = new URLSearc
       sendJson(response,200,{local:true, connectionError:workspaceError || null, deviceId:'local', name:workspaceConfig?.name || hostname(), username:auth.session(request)?.username,
         origin:workspaceConfig?.origin || null,
         fingerprint:workspaceConfig?.cert && new X509Certificate(readFileSync(workspaceConfig.cert)).fingerprint256,
-        devices:[local, ...(identity?.accountDevices('human_operator') || [])]});
+        devices:[local, ...(identity?.accountDevices('human_operator') || []), ...(workspaceConfig?.mode === 'cloud' ? [] : accountRelay().settings().devices)]});
     } finally { identity?.close(); }
     return true;
+  }
+  const removeDevice = /^\/api\/account\/devices\/([a-f0-9-]{32,36})$/.exec(pathname);
+  if (removeDevice && request.method === 'DELETE') {
+    if (context.remote || !auth.session(request) || workspaceConfig?.mode === 'cloud') {
+      sendJson(response,403,{error:'请在本机管理登录设备'}); return true;
+    }
+    const id = removeDevice[1];
+    const relay = accountRelay();
+    if (relay.settings().devices.some(device => device.id === id)) relay.revoke(id);
+    else {
+      const identity = workspaceIdentity(storage.controlRoot,'local',auth);
+      try {
+        if (!identity.accountDevices('human_operator').some(device => device.id === id)) {
+          sendJson(response,404,{error:'设备不存在'}); return true;
+        }
+        identity.revoke(id);
+      } finally { identity.close(); }
+    }
+    sendJson(response,200,{ok:true}); return true;
   }
   if (pathname === '/api/account/relay' || pathname.startsWith('/api/account/relay/')) {
     if (context.remote || !auth.session(request) || workspaceConfig?.mode === 'cloud') {
@@ -341,12 +363,6 @@ async function routeApi(request, response, pathname, searchParams = new URLSearc
     const relay = accountRelay();
     response.setHeader('Cache-Control','no-store');
     if (pathname === '/api/account/relay' && request.method === 'GET') sendJson(response,200,relay.settings());
-    else if (pathname === '/api/account/relay' && request.method === 'PUT') {
-      const value = (await readJson(request,4096))?.relay;
-      if (typeof value !== 'string' || !value.trim()) throw Error('请输入 Relay 的 HTTPS 地址');
-      sendJson(response,200,relay.configure(value.trim()));
-    }
-    else if (pathname === '/api/account/relay' && request.method === 'DELETE') sendJson(response,200,relay.configure(''));
     else if (pathname === '/api/account/relay/invites' && request.method === 'POST') {
       const {default: QRCode} = await import('qrcode');
       const invite = await relay.invite();
@@ -360,14 +376,14 @@ async function routeApi(request, response, pathname, searchParams = new URLSearc
     if(workspaceConfig?.mode==='cloud'){sendJson(response,403,{error:'云端使用账号登录'});return true;}
     if(pathname==='/api/phone/status' && request.method==='GET'){
       const address=Object.values(networkInterfaces()).flat().find(a=>a?.family==='IPv4'&&!a.internal)?.address;
-      sendJson(response,200,{origin:workspaceConfig?.origin || null,pairingOrigin:workspaceConfig?.accessOrigin || workspaceConfig?.pairingOrigin || workspaceConfig?.origin || null,error:workspaceError||null,suggested:address?'http://'+address+':9443':''});return true;
+      sendJson(response,200,{origin:workspaceConfig?.origin || null,pairingOrigin:workspaceConfig?.accessOrigin || workspaceConfig?.pairingOrigin || workspaceConfig?.origin || null,error:workspaceError||null,suggested:address?'http://'+address+':9582':''});return true;
     }
     if(pathname==='/api/phone/enable' && request.method==='POST'){
       const {origin,relay}=await readJson(request);
       if(workspaceConfig)throw Error('手机连接已配置');
-      if(!relay && Number(new URL(origin).port||443)!==9443)throw Error('局域网直连端口为 9443');
+      if(!relay && Number(new URL(origin).port||443)!==9582)throw Error('局域网直连端口为 9582');
       lockWorkspace();
-      const config=provisionWorkspace(storage.controlRoot,{mode:'local',origin,port:9443,bind:relay?'127.0.0.1':'0.0.0.0'});
+      const config=provisionWorkspace(storage.controlRoot,{mode:'local',origin,port:9582,bind:relay?'127.0.0.1':'0.0.0.0'});
       workspaceConfig=config;
       try{await listenWorkspace();}catch(error){
         workspaceConfig=null;
@@ -800,6 +816,11 @@ async function routeApi(request, response, pathname, searchParams = new URLSearc
     sendJson(response, 201, { task });
     return true;
   }
+  const pinMatch = /^\/api\/tasks\/([^/]+)\/(pin|unpin)$/.exec(pathname);
+  if (pinMatch && request.method === 'POST') {
+    sendJson(response,200,{task:store.setTaskPinned(pinMatch[1],pinMatch[2] === 'pin')});
+    return true;
+  }
   const taskArchiveMatch = pathname.match(/^\/api\/tasks\/([^/]+)\/archive$/);
   const taskUnarchiveMatch = pathname.match(/^\/api\/tasks\/([^/]+)\/unarchive$/);
   if (request.method === "POST" && taskArchiveMatch) {
@@ -1074,11 +1095,7 @@ async function serveStatic(response, pathname, remote = false) {
   async function presented(content, extension) {
     if (extension !== ".html") return content;
     const css = (await Promise.all(["web/tokens.css", "apps/electron/compact.css"].map(path => readFile(join(root, path), "utf8")))).join("\n");
-    let workspaceMeta = remote ? '<meta name="baton-remote-workspace" content="true">' : '';
-    if (!remote && (pathname === "/login" || pathname === "/setup.html") && workspaceConfig?.origin) {
-      const address = workspaceConfig.origin.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
-      workspaceMeta = `<meta name="baton-workspace-origin" content="${address}">`;
-    }
+    const workspaceMeta = remote ? '<meta name="baton-remote-workspace" content="true">' : '';
     return content.toString("utf8").replace("</head>", () => `${workspaceMeta}<style id="baton-desktop-style">${css}</style></head>`);
   }
   const bundles = { "/vendor/marked.js": markedBundle, "/vendor/dompurify.js": domPurifyBundle, "/vendor/highlight.css": highlightStylesheet, "/vendor/x6.js": x6Bundle, "/vendor/elk.js": elkBundle };
@@ -1177,11 +1194,11 @@ server.listen(port, host, async () => {
   const listeningPort = server.address().port;
   authOptions.origins = [`http://127.0.0.1:${listeningPort}`];
   auth = createAuth(authOptions);
-  if (existsSync(join(storage.controlRoot,'relay-access.sqlite')) && workspaceConfig?.mode !== 'cloud') accountRelay();
+  if (relayUrl && workspaceConfig?.mode !== 'cloud') accountRelay();
   if (!workspaceConfig && process.env.BATON_AUTO_WORKSPACE === '1') {
     const address = Object.values(networkInterfaces()).flat().find(ip => ip?.family === 'IPv4' && !ip.internal)?.address;
     try {
-      workspaceConfig = provisionWorkspace(storage.controlRoot,{mode:'local',origin:'http://'+(address || hostname())+':9443',port:9443,bind:'0.0.0.0'});
+      workspaceConfig = provisionWorkspace(storage.controlRoot,{mode:'local',origin:'http://'+(address || hostname())+':9582',port:9582,bind:'0.0.0.0'});
     } catch (error) { workspaceError=error.message; diagnostic('workspace.provision_failed',{error}); }
   }
   if(workspaceConfig) {

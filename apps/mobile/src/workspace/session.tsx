@@ -8,7 +8,7 @@ import { createContext, type ReactNode, use, useCallback, useEffect, useMemo, us
 
 import Transport from 'baton-transport';
 import { relayInvitation } from './link';
-import { type ApiClient, closedClient, createApiClient, loginDevice } from '@/api/client';
+import { type ApiClient, type SessionTokens, hasTokens, closedClient, createApiClient, loginDevice } from '@/api/client';
 import { $t } from '@/i18n';
 
 import { type SavedWorkspace, workspaceId, workspaceStore } from './store';
@@ -34,7 +34,9 @@ function deviceLabel(): string {
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [active, setActive] = useState<SavedWorkspace | null>(null);
-  const [token, setToken] = useState<string | null>(null);
+  const [tokens, setTokens] = useState<SessionTokens | null>(null);
+  const currentSession = useRef<string | null>(null);
+  const pendingSave = useRef<Promise<void>>(Promise.resolve());
   const [expired, setExpired] = useState(false);
   const cache = useQueryClient();
   const busy = useRef(false);
@@ -43,7 +45,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       try {
         await workspaceStore.discardLegacy();
         const saved = await workspaceStore.current();
-        if (saved) { setActive(saved.workspace); setToken(saved.token); }
+        if (saved && hasTokens(saved.pair)) {
+          currentSession.current = saved.pair.refreshToken;
+          setActive(saved.workspace); setTokens(saved.pair);
+        } else if (saved) {
+          if (saved.workspace.deviceKey) await Transport.removeDeviceKey(saved.workspace.deviceKey);
+          await workspaceStore.clear();
+        }
       } finally { setReady(true); }
     })();
   }, []);
@@ -55,9 +63,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const result = await loginDevice(origin, pin, name, password, device);
       const workspace: SavedWorkspace = {id:workspaceId(origin, pin), origin, pin, name:result.workspace,
         mode:result.mode, user:name, device, addedAt:Date.now(), lastUsedAt:Date.now()};
-      try { await workspaceStore.save(workspace, result.token); }
-      catch (error) { await createApiClient({origin, pin, token:result.token}).post('/logout').catch(() => {}); throw error; }
-      setToken(result.token); setExpired(false); setActive(workspace);
+      try { await workspaceStore.save(workspace, result); }
+      catch (error) { await createApiClient({origin, pin, ...result}).post('/logout').catch(() => {}); throw error; }
+      currentSession.current = result.refreshToken; setTokens(result); setExpired(false); setActive(workspace);
     } finally { busy.current = false; }
   }, [active]);
   const pair = useCallback(async (link: string) => {
@@ -72,15 +80,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const response = await Transport.request({relay:invite.relay,deviceKey:key,pin:invite.pin,
         url:'https://'+invite.route+'.baton.invalid/relay/redeem',method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({t:invite.token,device}),timeout:20});
-      const result = JSON.parse(response.body || '{}');
-      if (response.status !== 200 || !/^[0-9a-f]{32}$/.test(result.channel) || !result.token)
+      const result = JSON.parse(response.body || '{}') as SessionTokens & {channel:string;workspace:string;mode:'local';user:string};
+      if (response.status !== 200 || !/^[0-9a-f]{32}$/.test(result.channel) || !hasTokens(result))
         throw Error($t('配对链接无效、已使用或已过期'));
       const origin = 'https://'+result.channel+'.baton.invalid';
       const workspace: SavedWorkspace = {id:'relay.'+result.channel,origin,pin:invite.pin,relay:invite.relay,deviceKey:key,
         name:result.workspace,mode:result.mode,user:result.user,device,addedAt:Date.now(),lastUsedAt:Date.now()};
-      await workspaceStore.save(workspace,result.token);
+      await workspaceStore.save(workspace,result);
       key=undefined;
-      setActive(workspace); setToken(result.token); setExpired(false);
+      setActive(workspace); currentSession.current = result.refreshToken; setTokens(result); setExpired(false);
     } catch (error) {
       if ((error as Error).message.includes('配对链接无效')) throw error;
       throw Error($t('无法建立配对连接，请检查 Mac 是否在线，并确认邀请仍然有效。'));
@@ -89,21 +97,46 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (key) await Transport.removeDeviceKey(key).catch(()=>{});
     }
   },[active]);
+  const client = useMemo(() => active && tokens ? createApiClient({
+    ...active, ...tokens,
+    onRefresh: pair => {
+      const write = pendingSave.current.catch(()=>{}).then(async () => {
+        if (currentSession.current === tokens.refreshToken) await workspaceStore.save(active,pair);
+      });
+      pendingSave.current = write;
+      return write;
+    },
+    onUnauthorized: () => { if (currentSession.current === tokens.refreshToken) setExpired(true); }
+  }) : null, [active,tokens]);
   const leave = useCallback(async () => {
-    if (active && token) await createApiClient({ ...active, token }).post('/logout').catch(() => {});
+    currentSession.current = null;
+    await client?.post('/logout').catch(() => {});
+    await pendingSave.current.catch(()=>{});
     if (active?.deviceKey) {
       await Transport.removeDeviceKey(active.deviceKey);
       await Transport.clearCache();
     } else if (active) await workspaceStore.remember(active.origin);
     await workspaceStore.clear();
-    setActive(null); setToken(null); setExpired(false);
+    setActive(null); setTokens(null); setExpired(false);
     cache.removeQueries({ queryKey:['ws'] });
-  }, [active, token, cache]);
+  }, [active, client, cache]);
 
-  const client = useMemo(
-    () => (active && token ? createApiClient({ ...active, token, onUnauthorized: () => setExpired(true) }) : null),
-    [active, token],
-  );
+  useEffect(() => {
+    if (!client || expired) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function renew() {
+      clearTimeout(timer);
+      if (AppState.currentState === 'background') return;
+      try { await client!.authorize(); } catch { /* Retry when connectivity returns. */ }
+      if (!stopped) timer = setTimeout(renew,Math.max(30000,client!.nextRefresh()-Date.now()));
+    }
+    void renew();
+    const subscription = AppState.addEventListener('change',state => {
+      if (state === 'active') void renew(); else clearTimeout(timer);
+    });
+    return () => { stopped=true; clearTimeout(timer); subscription.remove(); };
+  },[client,expired]);
 
   const [live, setLive] = useState(false);
   useEffect(() => {

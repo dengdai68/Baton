@@ -43,7 +43,7 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
   } else {
     if (!Object.hasOwn(resources, group) || !resources[group].operations.includes(operation)) throw usage('不存在此配置命令');
     if(group==='storage'){if(args.length!==2)throw usage('storage 不接受资源 ID');}
-    else if (['get', 'update', 'delete', 'test', 'start', 'terminate', 'progress', 'collaboration', 'questions', 'message', 'reply', 'artifacts', 'trigger', 'triggers', 'members', 'tools', 'check-compatibility', 'pause', 'resume', 'retry-now', 'retry-failed-node', 'retry-orchestration', 'archive', 'unarchive', 'console', 'console-content', 'files', 'file', 'download', 'changes', 'diff', 'attachment', 'artifact', 'read', 'retry'].includes(operation)) { if (args.length !== 3 || !(group === 'runtimes' && Object.values(RUNTIME_PROVIDERS).some(item=>item.label===id)) && !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw usage('需要精确资源ID，不能使用名称或路径'); }
+    else if (['get', 'update', 'delete', 'test', 'start', 'terminate', 'progress', 'collaboration', 'questions', 'message', 'reply', 'artifacts', 'trigger', 'triggers', 'members', 'tools', 'check-compatibility', 'pause', 'resume', 'retry-now', 'retry-failed-node', 'retry-orchestration', 'pin', 'unpin', 'archive', 'unarchive', 'console', 'console-content', 'files', 'file', 'download', 'changes', 'diff', 'attachment', 'artifact', 'read', 'retry'].includes(operation)) { if (args.length !== 3 || !(group === 'runtimes' && Object.values(RUNTIME_PROVIDERS).some(item=>item.label===id)) && !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw usage('需要精确资源ID，不能使用名称或路径'); }
     else if (operation === 'models') { if (args.length !== 3 || !RUNTIME_IDS.includes(id)) throw usage('models 需要已支持的 Provider ID'); }
     else if (args.length !== 2) throw usage('此命令不接受额外参数');
     if (['create', 'update', 'import'].includes(operation)) allowed.push('file');
@@ -212,7 +212,7 @@ const reference = (id, name) => id ? { id, name: name || null } : null;
 /** Comparator for record pages: later createdAt first; untimed records keep their order after timed ones. */
 const newestFirst = (a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
 function taskView(task, { summary = false } = {}) {
-  const base = { id: task.id, title: task.title, status: task.status, workflow: {id: task.workflowTemplateId || null, name: task.workflowSnapshot?.name || "默认协作"}, memberCount: task.memberAgentIds?.length || (task.memberSnapshots?.length || 0) + (task.managerSnapshot ? 1 : 0), updatedAt: task.updatedAt, archivedAt: task.archivedAt };
+  const base = { id: task.id, title: task.title, status: task.status, workflow: {id: task.workflowTemplateId || null, name: task.workflowSnapshot?.name || "默认协作"}, memberCount: task.memberAgentIds?.length || (task.memberSnapshots?.length || 0) + (task.managerSnapshot ? 1 : 0), updatedAt: task.updatedAt, archivedAt: task.archivedAt, pinnedAt: task.pinnedAt || null };
   if (summary) return base;
   return { ...base, objective: task.objective, acceptanceCriteria: task.acceptanceCriteria,
     workspacePath: task.workspacePath,
@@ -228,7 +228,7 @@ async function executeTaskCommand(client, operation, id, flags, page, stdin, opt
     const result = await client.request(`/api/tasks/${id}`, { method: 'DELETE', body: {} });
     return { task: keyFields(result.task, ['id', 'title', 'status']), runIds: result.runIds, runFileCleanup: result.runFileCleanup || 'completed' };
   }
-  if(['archive','unarchive'].includes(operation)){const {task}=await client.request(`/api/tasks/${id}/${operation}`,{method:'POST',body:{}});return {task:keyFields(task,['id','title','status','archivedAt'])};}
+  if(['pin','unpin','archive','unarchive'].includes(operation)){const {task}=await client.request(`/api/tasks/${id}/${operation}`,{method:'POST',body:{}});return {task:keyFields(task,['id','title','status','archivedAt','pinnedAt'])};}
   const paginate = items => ({ items: flags.all ? items : items.slice((page - 1) * 20, page * 20), total: items.length, page: flags.all ? null : page, pageSize: flags.all ? null : 20, hasMore: !flags.all && page * 20 < items.length });
   if (['create','update'].includes(operation)) {
     const input = await readInput(flags.file, stdin);

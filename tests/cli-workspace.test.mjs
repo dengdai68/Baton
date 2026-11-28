@@ -25,14 +25,14 @@ async function fixture(t,handler) {
 }
 
 test('task lifecycle uses exactly the desktop routes, selected Run and authoritative errors',async t=>{
-  const f=await fixture(t,(path,init)=>path==='/api/tasks/t'?Response.json({task:{id:'t',runs:[{id:'new'},{id:'old'}]}}):path.endsWith('/resume')?Response.json({error:'不能恢复'},{status:400}):path.endsWith('/archive')||path.endsWith('/unarchive')?Response.json({task:{id:'t',title:'任务',status:'done',archivedAt:null,managerSnapshot:{systemPrompt:'private'}}}):Response.json({run:{id:'old',taskId:'t',status:'paused',participants:[{systemPrompt:'private'}]}}));
+  const f=await fixture(t,(path,init)=>path==='/api/tasks/t'?Response.json({task:{id:'t',runs:[{id:'new'},{id:'old'}]}}):path.endsWith('/resume')?Response.json({error:'不能恢复'},{status:400}):['/pin','/unpin','/archive','/unarchive'].some(s=>path.endsWith(s))?Response.json({task:{id:'t',title:'任务',status:'done',archivedAt:null,managerSnapshot:{systemPrompt:'private'}}}):Response.json({run:{id:'old',taskId:'t',status:'paused',participants:[{systemPrompt:'private'}]}}));
   for(const operation of ['pause','retry-now','retry-orchestration','retry-failed-node']) {
     const result=await f.invoke(['tasks',operation,'t','--run','old',...(operation==='retry-failed-node'?['--file','-']:[])],{workflowNodeId:'n'});
     assert.equal(result.run.id,'old');assert.equal(JSON.stringify(result).includes('private'),false);
     assert.equal(f.calls.at(-1).path,`/api/runs/old/${operation}`);assert.equal(f.calls.at(-1).method,'POST');
   }
   await assert.rejects(f.invoke(['tasks','resume','t']),e=>e.code==='SERVER_REJECTED'&&e.status===400);
-  for(const operation of ['archive','unarchive']){const result=await f.invoke(['tasks',operation,'t']);assert.equal(f.calls.at(-1).path,`/api/tasks/t/${operation}`);assert.equal(JSON.stringify(result).includes('private'),false);}
+  for(const operation of ['pin','unpin','archive','unarchive']){const result=await f.invoke(['tasks',operation,'t']);assert.equal(f.calls.at(-1).path,`/api/tasks/t/${operation}`);assert.equal(JSON.stringify(result).includes('private'),false);}
   const count=f.calls.length;await assert.rejects(f.invoke(['tasks','pause','t','--run','foreign']),e=>e.code==='NOT_FOUND');assert.equal(f.calls.length,count+1);
 });
 

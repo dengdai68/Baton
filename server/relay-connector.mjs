@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { openTunnel, readMessages, routePattern, sendMessage } from '../relay/wire.mjs';
 
 export function connectRelay(origin, identity, routes, accept) {
@@ -13,7 +14,9 @@ export function connectRelay(origin, identity, routes, accept) {
       if (stopped) return socket.destroy();
       control = socket;
       socket.setTimeout(70000, () => socket.destroy());
+      let lastPong = Date.now();
       readMessages(socket, msg => {
+        if (msg.pong === true) { lastPong = Date.now(); return; }
         if (msg.registered === revision) { ready = true; online = true; lastError = ''; delay = 500; }
         if (!routePattern.test(msg.open) || !routePattern.test(msg.route)) return;
         if (!routes().some(entry => entry.id === msg.route)) return;
@@ -21,10 +24,13 @@ export function connectRelay(origin, identity, routes, accept) {
           if (control !== socket || !routes().some(entry => entry.id === msg.route)) return stream.destroy();
           sockets.add(stream);
           stream.once('close', () => sockets.delete(stream));
-          accept(msg.route, stream);
+          accept(msg.route, stream, typeof msg.address === 'string' && isIP(msg.address) ? msg.address : null);
         }).catch(() => {});
       });
-      heartbeat = setInterval(() => sendMessage(socket, {ping:true}), 25000);
+      heartbeat = setInterval(() => {
+        if (Date.now() - lastPong >= 70000) { lastError = 'Relay heartbeat timeout'; socket.destroy(); }
+        else sendMessage(socket, {ping:true});
+      }, 25000);
       socket.once('close', () => {
         clearInterval(heartbeat); ready = false; online = false; control = null;
         for (const stream of sockets) stream.destroy();

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Baton",
     "slug": "baton-mobile",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "scheme": "baton",
@@ -10,7 +10,7 @@
     "backgroundColor": "#ffffff",
     "ios": {
       "bundleIdentifier": "com.dengdai68.baton.mobile",
-      "buildNumber": "2",
+      "buildNumber": "3",
       "appleTeamId": "62UU2N6M4X",
       "supportsTablet": true,
       "infoPlist": {
@@ -28,6 +28,7 @@
       }
     },
     "android": {
+      "versionCode": 2,
       "package": "com.dengdai68.baton.mobile",
       "predictiveBackGestureEnabled": false,
       "blockedPermissions": [
@@ -55,7 +56,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "拍摄图片作为任务或沟通的附件",
+          "cameraPermission": "扫描工作空间登录二维码，或拍摄任务和沟通附件",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
@@ -64,7 +65,7 @@
         "expo-image-picker",
         {
           "photosPermission": "选择图片作为任务或沟通的附件",
-          "cameraPermission": "拍摄图片作为任务或沟通的附件",
+          "cameraPermission": "扫描工作空间登录二维码，或拍摄任务和沟通附件",
           "microphonePermission": false
         }
       ]

@@ -14,8 +14,8 @@ if (host?.workspaceChoices) {
   const menu = document.querySelector('#workspace-list');
   const status = new Map();
   let selected = 'local', generation = 0;
-  const localOrigin = document.querySelector('meta[name="baton-workspace-origin"]')?.content;
-  const localCaption = localOrigin ? localOrigin+' ('+$t("本机")+')' : $t("本机工作空间");
+  const initial = await host.workspaceChoices();
+  const localCaption = initial.machineName + ' (' + $t("本机") + ')';
   const caption = origin => origin === 'local' ? localCaption : origin;
 
   function paint(button, origin) {
@@ -66,9 +66,7 @@ if (host?.workspaceChoices) {
       }
       return row;
     });
-    const addRow = menuButton('workspace-add-row');
-    addRow.textContent = '＋ '+$t("添加工作空间");
-    menu.replaceChildren(...rows,addRow);
+    menu.replaceChildren(...rows);
     if (setup) {
       const external = selected !== 'local';
       document.body.classList.toggle('external-setup',external);
@@ -80,12 +78,16 @@ if (host?.workspaceChoices) {
     }
     void refresh();
   }
-  render(await host.workspaceChoices());
+  render(initial);
   document.querySelector('#workspace-choice').hidden = false;
   menu.addEventListener('toggle',event => {
     const open = event.newState === 'open';
     select.setAttribute('aria-expanded',String(open));
+    menu.querySelector('.workspace-add-row')?.remove();
     if (open) {
+      const addRow = menuButton('workspace-add-row');
+      addRow.textContent = '＋ ' + $t("添加工作空间");
+      menu.append(addRow);
       menu.querySelector('[aria-pressed="true"]')?.focus();
       void refresh();
     }

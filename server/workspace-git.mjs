@@ -17,7 +17,7 @@ async function repository(root) {
 }
 const directoryEntries=new Map(),comparisonBases=new Map();
 // Discover ordinary nested repositories without following filesystem links.
-export async function discoverWorkspaceRepositories(root) {
+export async function discoverWorkspaceRepositories(root, visible) {
   const found = [], excluded = new Set(['.git','.baton','node_modules','.data','.cache','.venv','__pycache__','coverage']);
   let visited = 0;
   async function walk(directory, prefix = '') {
@@ -29,6 +29,7 @@ export async function discoverWorkspaceRepositories(root) {
     for (const entry of cached.entries) {
       if (!entry.isDirectory() || excluded.has(entry.name) || entry.name.startsWith('.env')) continue;
       const path = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (visible && !await visible(path,true)) continue;
       await sourceControlPath(root,path);
       if (await repository(join(root,path))) found.push({path});
       await walk(join(root,path),path);
@@ -105,7 +106,7 @@ async function findComparisonBase(root, repositoryPath, registered) {
   }
   return { ref: 'HEAD', label: repositoryPath ? 'HEAD（未记录任务初始版本）' : 'HEAD（工作目录）' };
 }
-export async function workspaceGitStatus(root, sources = [], visible = () => true) {
+export async function workspaceGitStatus(root, sources = [], visible = () => true, excludes = []) {
   const groups = [];
   for (const item of [{path:'',label:'工作目录'},...sources.map(s=>({...s,label:s.path.split('/').at(-1)}))]) {
     const cwd = join(root,item.path);
@@ -113,23 +114,23 @@ export async function workspaceGitStatus(root, sources = [], visible = () => tru
     try {
       const base = await comparisonBase(root, item.path, item);
       const changes = new Map();
-      const add = (path, status) => {
+      const add = async (path, status) => {
         const full = item.path ? `${item.path}/${path}` : path;
         const submodule = !item.path && sources.some(source => source.path === full);
-        if (!visible(full) || sources.some(source=>source.path!==item.path && (!item.path || source.path.startsWith(item.path+'/')) && (full===source.path && source.dynamic || full.startsWith(source.path+'/')))) return;
+        if (!await visible(full,submodule) || sources.some(source=>source.path!==item.path && (!item.path || source.path.startsWith(item.path+'/')) && (full===source.path && source.dynamic || full.startsWith(source.path+'/')))) return;
         changes.set(full, {path:full, repositoryPath:item.path, ...(submodule ? {submodule:true} : {}), status});
       };
       const hasBase = await git(cwd, ['rev-parse', '--verify', base.ref]).then(() => true, () => false);
       if (hasBase) {
         const result = await git(cwd, ['diff', '--no-ext-diff', '--no-textconv', '--name-status', '-z', '--no-renames', '--ignore-submodules=dirty', base.ref, '--']);
         const entries = result.stdout.split('\0');
-        for (let i = 0; i < entries.length - 1; i += 2) add(entries[i+1], entries[i] === 'A' ? 'A' : entries[i] === 'D' ? 'D' : 'M');
+        for (let i = 0; i < entries.length - 1; i += 2) await add(entries[i+1], entries[i] === 'A' ? 'A' : entries[i] === 'D' ? 'D' : 'M');
       } else {
         const tracked = await git(cwd, ['ls-files', '-z']);
-        for (const path of tracked.stdout.split('\0').filter(Boolean)) add(path, 'A');
+        for (const path of tracked.stdout.split('\0').filter(Boolean)) await add(path, 'A');
       }
-      const untracked = await git(cwd, ['ls-files', '--others', '--exclude-standard', '-z']);
-      for (const path of untracked.stdout.split('\0').filter(Boolean)) add(path, 'A');
+      const untracked = await git(cwd, ['ls-files', '--others', '--exclude-standard', ...excludes.map(pattern=>'--exclude='+pattern), '--exclude=.*', '-z']);
+      for (const path of untracked.stdout.split('\0').filter(Boolean)) await add(path, 'A');
       groups.push({...item,initialized:true,baseRef:base.ref,baseLabel:base.label,...(item.dynamic && !item.baseRef ? {warning:'未记录仓库初始版本，仅显示未提交更改'} : {}),changes:[...changes.values()].sort((a,b)=>a.path.localeCompare(b.path))});
     } catch { groups.push({...item,initialized:true,changes:[],error:'无法读取 Git 差异或任务初始版本，请检查本机仓库后刷新。'}); }
   }

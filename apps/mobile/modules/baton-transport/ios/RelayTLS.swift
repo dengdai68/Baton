@@ -65,13 +65,14 @@ enum RelayDeviceKey {
   }
 }
 
-struct RelayTLS {
+final class RelayTLS {
+  private var tunnel: RelayHTTPBridge?
   let origin: URL
   let routeHost: String
   let pin: String
   let identity: SecIdentity
   init(origin: String, url: URL, pin: String, key: String, create: Bool) throws {
-    guard let relay = URL(string:origin), relay.scheme == "https", relay.host != nil, relay.user == nil, relay.password == nil,
+    guard let relay = URL(string:origin), ["http", "https"].contains(relay.scheme ?? ""), relay.host != nil, relay.user == nil, relay.password == nil,
           let host = url.host, host.range(of:"^[a-f0-9]{32}\\.baton\\.invalid$",options:.regularExpression) != nil,
           url.scheme == "https", url.port == nil, pin.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil else { throw RelayTLSFailure.invalid }
     self.origin = relay; self.routeHost = host; self.pin = pin
@@ -80,9 +81,13 @@ struct RelayTLS {
   func configuration() throws -> URLSessionConfiguration {
     guard #available(iOS 17.0, macOS 14.0, *) else { throw RelayTLSFailure.unavailable }
     let config = URLSessionConfiguration.ephemeral
-    let outer = NWProtocolTLS.Options()
-    sec_protocol_options_set_min_tls_protocol_version(outer.securityProtocolOptions,.TLSv13)
-    let proxy = ProxyConfiguration(httpCONNECTProxy:.hostPort(host:.init(origin.host!),port:NWEndpoint.Port(rawValue:UInt16(origin.port ?? 443))!),tlsOptions:outer)
+    let secure = origin.scheme == "https"
+    let outer = secure ? NWProtocolTLS.Options() : nil
+    if let outer { sec_protocol_options_set_min_tls_protocol_version(outer.securityProtocolOptions,.TLSv13) }
+    guard let port = NWEndpoint.Port(rawValue:UInt16(exactly:origin.port ?? (secure ? 443 : 80)) ?? 0), port.rawValue > 0 else { throw RelayTLSFailure.invalid }
+    let bridge = try RelayHTTPBridge(origin:origin, port:port, tls:outer, route:routeHost)
+    tunnel = bridge
+    let proxy = ProxyConfiguration(httpCONNECTProxy:.hostPort(host:"127.0.0.1",port:bridge.port),tlsOptions:nil)
     config.proxyConfigurations = [proxy]
     config.tlsMinimumSupportedProtocolVersion = .TLSv13
     config.httpShouldSetCookies = false
@@ -102,5 +107,74 @@ struct RelayTLS {
       SHA256.hash(data:RelayDeviceKey.spkiPrefix + raw).map({String(format:"%02x",$0)}).joined() == pin
     else { finish(.cancelAuthenticationChallenge,nil); return }
     finish(.useCredential,URLCredential(trust:trust))
+  }
+}
+
+// URLSession authenticates the inner TLS connection through a local CONNECT proxy.
+// Translate only this session's pinned route into an HTTP Upgrade for the reverse proxy.
+private final class RelayHTTPBridge {
+  private let queue = DispatchQueue(label:"com.baton.relay.bridge")
+  private let listener: NWListener
+  let port: NWEndpoint.Port
+  init(origin: URL, port remotePort: NWEndpoint.Port, tls: NWProtocolTLS.Options?, route: String) throws {
+    let params = NWParameters.tcp
+    params.requiredLocalEndpoint = .hostPort(host:"127.0.0.1",port:.any)
+    let listener = try NWListener(using:params)
+    self.listener = listener
+    let ready = DispatchSemaphore(value:0)
+    listener.stateUpdateHandler = { state in
+      switch state { case .ready, .failed: ready.signal(); default: break }
+    }
+    let queue = self.queue
+    listener.newConnectionHandler = { local in
+      let remote = NWConnection(host:.init(origin.host!),port:remotePort,using:NWParameters(tls:tls,tcp:NWProtocolTCP.Options()))
+      let close = { local.cancel(); remote.cancel() }
+      local.stateUpdateHandler = { state in if case .failed = state {close()} }
+      remote.stateUpdateHandler = { state in if case .failed = state {close()} }
+      local.start(queue:queue)
+      let timeout = DispatchWorkItem(block:close)
+      queue.asyncAfter(deadline:.now()+12,execute:timeout)
+      Self.header(local) { header, pending in
+        guard header?.components(separatedBy:"\r\n").first == "CONNECT \(route):443 HTTP/1.1" else {close();return}
+        remote.start(queue:queue)
+        let host = origin.host!.contains(":") && !origin.host!.hasPrefix("[") ? "[\(origin.host!)]" : origin.host!
+        let request = "GET /tunnel/\(route):443 HTTP/1.1\r\nHost: \(host):\(remotePort.rawValue)\r\nConnection: Upgrade\r\nUpgrade: baton-tunnel\r\n\r\n"
+        remote.send(content:Data(request.utf8),completion:.contentProcessed { error in
+          guard error == nil else {close();return}
+          Self.header(remote) { response, initial in
+            guard response?.hasPrefix("HTTP/1.1 101 ") == true else {close();return}
+            timeout.cancel()
+            local.send(content:Data("HTTP/1.1 200 Connection Established\r\n\r\n".utf8)+initial,completion:.contentProcessed { error in
+              if error == nil {Self.pipe(remote,to:local,close:close)} else {close()}
+            })
+            remote.send(content:pending,completion:.contentProcessed { error in
+              if error == nil {Self.pipe(local,to:remote,close:close)} else {close()}
+            })
+          }
+        })
+      }
+    }
+    listener.start(queue:queue)
+    guard ready.wait(timeout:.now()+4) == .success, let port = listener.port else {listener.cancel();throw RelayTLSFailure.invalid}
+    self.port = port
+  }
+  deinit {listener.cancel()}
+  private static func header(_ source:NWConnection, _ buffered:Data = Data(), done:@escaping(String?,Data)->Void) {
+    source.receive(minimumIncompleteLength:1,maximumLength:8192) { data,_,ended,error in
+      let bytes = buffered + (data ?? Data())
+      if let end = bytes.range(of:Data("\r\n\r\n".utf8)), end.upperBound <= 8192 {
+        done(String(data:bytes[..<end.lowerBound],encoding:.utf8),Data(bytes[end.upperBound...]));return
+      }
+      if error != nil || ended || bytes.count >= 8192 {done(nil,Data());return}
+      header(source,bytes,done:done)
+    }
+  }
+  private static func pipe(_ source:NWConnection,to target:NWConnection,close:@escaping()->Void) {
+    source.receive(minimumIncompleteLength:1,maximumLength:65536) { data,_,ended,error in
+      guard let data = data, error == nil else {close();return}
+      target.send(content:data,completion:.contentProcessed { sendError in
+        if ended || sendError != nil {close()} else {pipe(source,to:target,close:close)}
+      })
+    }
   }
 }

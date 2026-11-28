@@ -114,6 +114,7 @@ export function createClient({ endpointFile, sessionFile, fetcher = fetch, home 
       if (!info.isFile() || !privateStat(info) || info.size > 4096) throw new Error('unsafe');
       const saved = JSON.parse(await readBounded(file.createReadStream({ autoClose: false }), 4096));
       if (saved.origin !== origin || !/^baton_session=[a-f0-9]{64}$/.test(saved.cookie) || (saved.expiresAt !== null && (!Number.isFinite(saved.expiresAt) || saved.expiresAt <= Date.now()))) throw new Error('invalid');
+      if (saved.refreshCookie !== undefined && !/^baton_refresh=[0-9a-f]{64}$/.test(saved.refreshCookie)) throw new Error('invalid refresh cookie');
       return saved;
     } catch (error) {
       if (optional && error.code === 'ENOENT') return null;
@@ -148,7 +149,7 @@ export function createClient({ endpointFile, sessionFile, fetcher = fetch, home 
     const streamed=Boolean(body?.[Symbol.asyncIterator]),binary=Buffer.isBuffer(body)||streamed;
     let response, value;
     try {
-      response = await fetcher(origin + path, { method, redirect: 'error', signal: AbortSignal.timeout(timeoutMs), headers: { Origin: origin, 'Content-Type': binary ? 'application/octet-stream' : 'application/json', ...(cookie || session ? { Cookie: cookie || session.cookie } : {}) }, ...(body === undefined ? {} : { body: binary ? body : JSON.stringify(body),...(streamed?{duplex:'half'}:{}) }) });
+      response = await fetcher(origin + path, { method, redirect: 'error', signal: AbortSignal.timeout(timeoutMs), headers: { Origin: origin, 'Content-Type': binary ? 'application/octet-stream' : 'application/json', ...(cookie || session ? { Cookie: cookie || [session.cookie,session.refreshCookie].filter(Boolean).join("; ") } : {}) }, ...(body === undefined ? {} : { body: binary ? body : JSON.stringify(body),...(streamed?{duplex:'half'}:{}) }) });
       if(outputFile && response.ok) {
         let file;
         try {file=await open(resolve(outputFile),'wx',0o600);}
@@ -186,10 +187,11 @@ export function createClient({ endpointFile, sessionFile, fetcher = fetch, home 
     async login(username, password) {
       let previous;
       try { previous = await readSession(true); } catch (error) { if (error.code !== 'AUTH_REQUIRED') throw error; }
-      const { value, response } = await request('/api/auth/login', { method: 'POST', body: { username, password }, authenticated: false, cookie: previous?.cookie });
+      const { value, response } = await request('/api/auth/login', { method: 'POST', body: { username, password }, authenticated: false, cookie: previous && [previous.cookie,previous.refreshCookie].filter(Boolean).join("; ") });
       const cookie = response.headers.get('set-cookie')?.match(/(?:^|,\s*)baton_session=[a-f0-9]{64}(?=;)/)?.[0]?.replace(/^,\s*/, '');
       if (!cookie || (value.expiresAt !== null && !Number.isFinite(value.expiresAt))) throw new CliError('AUTH_REQUIRED', '登录响应缺少有效会话', '确认目标实例仍在运行，不使用代理或手工cookie。', 3);
-      try { await saveSession({ origin, cookie, expiresAt: value.expiresAt }); }
+      const refreshCookie = response.headers.get('set-cookie')?.match(/(?:^|,\s*)(baton_refresh=[a-f0-9]{64})(?=;)/)?.[1];
+      try { await saveSession({ origin, cookie, refreshCookie, expiresAt: value.expiresAt }); }
       catch { await request('/api/auth/logout', { method: 'POST', body: {}, authenticated: false, cookie }).catch(() => {}); throw new CliError('SESSION_FILE', '登录后无法安全保存CLI会话，已尝试撤销新会话', '选择本用户专用0700目录和0600文件，并检查磁盘空间。', 3); }
       return { username: value.username, expiresAt: value.expiresAt, sessionFile };
     },
@@ -197,7 +199,7 @@ export function createClient({ endpointFile, sessionFile, fetcher = fetch, home 
       let session;
       try { session = await readSession(true); } catch (error) { if (error.code !== 'AUTH_REQUIRED') throw error; }
       if (!session) return { loggedOut: false, message: '没有独立 CLI 会话；共享授权请在客户端退出登录。' };
-      await request('/api/auth/logout', { method: 'POST', body: {}, cookie: session.cookie });
+      await request('/api/auth/logout', { method: 'POST', body: {}, cookie: [session.cookie,session.refreshCookie].filter(Boolean).join("; ") });
       await unlink(sessionFile);
       return { loggedOut: true };
     }

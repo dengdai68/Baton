@@ -4,13 +4,13 @@ import { dirname } from "node:path";
 import { randomBytes, createHash, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 
+import { sessionTokens, sessionLifetime } from "./session-tokens.mjs";
+
 const derive = promisify(scrypt);
 const digest = value => createHash("sha256").update(value).digest("hex");
 const sessionCookieName = "baton_session";
 const bootstrapCookieName = "baton_bootstrap";
-// Browser cookie storage is finite; renew it on authenticated requests.
-// Server-side sessions have no time deadline (expires_at = 0).
-const cookieLifetimeSeconds = 400 * 24 * 60 * 60;
+const refreshCookieName = "baton_refresh";
 const windowMs = 15 * 60 * 1000;
 const hashPassword = (password, salt) => derive(password, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 });
 function tokenFrom(request, name = sessionCookieName) {
@@ -40,15 +40,20 @@ export function createAuth({ databasePath, origins = [], bootstrapToken = "", no
   chmodSync(databasePath, 0o600);
   db.exec(`PRAGMA busy_timeout=5000;
     CREATE TABLE IF NOT EXISTS administrator (id INTEGER PRIMARY KEY CHECK(id=1), username TEXT NOT NULL, salt TEXT NOT NULL, password_hash TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS login_limits (key TEXT PRIMARY KEY, started_at INTEGER NOT NULL, count INTEGER NOT NULL);`);
+  const tokens = sessionTokens(db,now);
   const originSet = new Set(origins.map(value => new URL(value).origin));
   const hosts = new Set([...originSet].map(value => new URL(value).host));
   const bootstrapSecret = /^[a-f0-9]{64}$/.test(bootstrapToken) ? bootstrapToken : "";
   let bootstrapSessionToken = "", bootstrapSessionExpiresAt = 0;
   const cookie = (name, token, maxAge, origin) => `${name}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${origin.startsWith("https:") ? "; Secure" : ""}`;
   const account = () => db.prepare("SELECT * FROM administrator WHERE id=1").get();
-  const revoke = request => { const hash = digest(tokenFrom(request)); if (!cliGrants.delete(hash)) db.prepare("DELETE FROM sessions WHERE token_hash=?").run(hash); };
+  const revoke = request => {
+    const token = tokenFrom(request);
+    if (cliGrants.delete(digest(token))) return;
+    const grant = tokens.access(token);
+    if (grant) tokens.revoke(grant.id);
+  };
   const bootstrapEnabled = () => Boolean(bootstrapSecret || (bootstrapSessionToken && bootstrapSessionExpiresAt > now())) && !account();
   const bootstrapAuthorized = request => bootstrapEnabled() && bootstrapSessionExpiresAt > now() && sameToken(tokenFrom(request, bootstrapCookieName), bootstrapSessionToken);
   const bootstrapHeaderAuthorized = request => sameToken(typeof request.headers["x-baton-bootstrap"] === "string" ? request.headers["x-baton-bootstrap"] : "", bootstrapSecret);
@@ -63,9 +68,9 @@ export function createAuth({ databasePath, origins = [], bootstrapToken = "", no
     const token = tokenFrom(request);
     if (!token) return null;
     const hash = digest(token), grant = cliGrants.get(hash);
-    const row = db.prepare("SELECT expires_at FROM sessions WHERE token_hash=? AND (expires_at=0 OR expires_at>?)").get(grant?.parentHash || hash, now());
-    if (grant && !row) cliGrants.delete(hash);
-    return row ? { username: account()?.username, expiresAt: row.expires_at === 0 ? null : row.expires_at } : null;
+    const row = grant ? db.prepare('SELECT expires FROM token_sessions WHERE id=? AND access_hash=? AND expires>?').get(grant.parentId,grant.parentHash,now()) : tokens.access(token);
+    if (grant && (!row || grant.expiresAt <= now())) { cliGrants.delete(hash); return null; }
+    return row ? { username:account()?.username, expiresAt:grant?.expiresAt || row.expires } : null;
   }
   function consumeAttempt(ip) {
     db.exec("BEGIN IMMEDIATE");
@@ -97,17 +102,15 @@ export function createAuth({ databasePath, origins = [], bootstrapToken = "", no
     try {
       if (account()) throw new Error("管理员已设置");
       db.prepare("INSERT INTO administrator VALUES (1, ?, ?, ?)").run(username, salt, hash.toString("hex"));
-      db.exec("DELETE FROM sessions; DELETE FROM login_limits; COMMIT;");
+      db.exec("DELETE FROM token_sessions; DELETE FROM login_limits; COMMIT;");
     } catch (error) { db.exec("ROLLBACK"); throw error; }
   }
   function issueSession(request, response, origin, extraCookies = []) {
     revoke(request);
-    db.prepare("DELETE FROM sessions WHERE expires_at>0 AND expires_at<=?").run(now());
-    const token = randomBytes(32).toString("hex"), expiresAt = 0;
-    db.prepare("INSERT INTO sessions VALUES (?, ?)").run(digest(token), expiresAt);
-    const cookies = [cookie(sessionCookieName, token, cookieLifetimeSeconds, origin), ...extraCookies];
-    response.setHeader("Set-Cookie", cookies.length === 1 ? cookies[0] : cookies);
-    return { username: account().username, expiresAt: null };
+    const pair = tokens.issue(randomBytes(16).toString("hex"));
+    const age = sessionLifetime/1000;
+    response.setHeader("Set-Cookie", [cookie(sessionCookieName,pair.token,age,origin),cookie(refreshCookieName,pair.refreshToken,age,origin),...extraCookies]);
+    return { username:account().username, expiresAt:pair.expiresAt };
   }
   return {
     close: () => db.close(),
@@ -117,7 +120,7 @@ export function createAuth({ databasePath, origins = [], bootstrapToken = "", no
       const admin = account();
       return admin && {name:admin.username, version:digest(admin.salt)};
     },
-    hasSession: () => Boolean(db.prepare('SELECT 1 FROM sessions WHERE expires_at=0 OR expires_at>? LIMIT 1').get(now())),
+    hasSession: () => Boolean(db.prepare('SELECT 1 FROM token_sessions WHERE expires>? LIMIT 1').get(now())),
     configured: () => Boolean(account()),
     async reauthenticate(request, password) {
       const current = session(request), admin = account();
@@ -128,7 +131,7 @@ export function createAuth({ databasePath, origins = [], bootstrapToken = "", no
     },
     establishResetSetup(response, origin) {
       if (account() || !originSet.has(origin)) throw new Error("无法创建首次设置会话");
-      response.setHeader("Set-Cookie", [cookie(sessionCookieName, "", 0, origin), cookie(bootstrapCookieName, issueBootstrapSession(), 600, origin)]);
+      response.setHeader("Set-Cookie", [cookie(sessionCookieName, "", 0, origin), cookie(refreshCookieName, "", 0, origin), cookie(bootstrapCookieName, issueBootstrapSession(), 600, origin)]);
     },
     async setAdministrator(username, password) {
       validateAdministrator(username, password);
@@ -136,7 +139,7 @@ export function createAuth({ databasePath, origins = [], bootstrapToken = "", no
       db.exec("BEGIN IMMEDIATE");
       try {
         db.prepare("INSERT OR REPLACE INTO administrator VALUES (1, ?, ?, ?)").run(username, salt, hash.toString("hex"));
-        db.exec("DELETE FROM sessions; DELETE FROM login_limits; COMMIT;");
+        db.exec("DELETE FROM token_sessions; DELETE FROM login_limits; COMMIT;");
       } catch (error) { db.exec("ROLLBACK"); throw error; }
     },
     async guard(request, response, url) {
@@ -150,6 +153,14 @@ export function createAuth({ databasePath, origins = [], bootstrapToken = "", no
       const attachmentUpload = request.method === 'POST' && /^\/api\/(?:communications\/chat_|runs\/run_)[A-Za-z0-9_-]+\/attachments$/.test(path) && /^application\/octet-stream(?:;|$)/i.test(request.headers['content-type'] || '');
       if (write && (!originSet.has(request.headers.origin) || new URL(request.headers.origin).host !== request.headers.host || (!/^application\/json(?:;|$)/i.test(request.headers["content-type"] || "") && !attachmentUpload))) {
         json(response, 403, { error: "same_origin_json_required" }); return true;
+      }
+      const refresh = tokenFrom(request,refreshCookieName);
+      if (refresh && tokenFrom(request) && !cliGrants.has(digest(tokenFrom(request)))) {
+        const pair = tokens.renew(refresh,undefined,tokenFrom(request));
+        if (pair && pair.token !== tokenFrom(request)) {
+          request.headers.cookie = (request.headers.cookie || "").split(";").filter(item => !item.trim().startsWith(sessionCookieName+"=")).concat(sessionCookieName+"="+pair.token).join("; ");
+          response.setHeader("Set-Cookie", cookie(sessionCookieName,pair.token,Math.ceil((pair.expiresAt-now())/1000),origins.find(value => new URL(value).host === request.headers.host)));
+        }
       }
       if (request.method === "GET" && path === "/api/auth/bootstrap-status") {
         json(response, 200, { available: bootstrapEnabled(), configured: Boolean(account()) }); return true;
@@ -187,7 +198,7 @@ export function createAuth({ databasePath, origins = [], bootstrapToken = "", no
         json(response, 200, issueSession(request, response, request.headers.origin)); return true;
       }
       if (request.method === "POST" && path === "/api/auth/logout") {
-        revoke(request); response.setHeader("Set-Cookie", cookie(sessionCookieName, "", 0, request.headers.origin)); json(response, 200, { ok: true }); return true;
+        revoke(request); response.setHeader("Set-Cookie", [cookie(sessionCookieName, "", 0, request.headers.origin), cookie(refreshCookieName, "", 0, request.headers.origin)]); json(response, 200, { ok: true }); return true;
       }
       // Pre-auth pages render brand assets too; icons/vendor are inert presentation files.
       // The interface translator module is equally inert; its catalog comes from the desktop
@@ -199,14 +210,14 @@ export function createAuth({ databasePath, origins = [], bootstrapToken = "", no
         else { response.writeHead(303, { Location: `/login?next=${encodeURIComponent(url.pathname + url.search)}` }); response.end(); }
         return true;
       }
-      if (current.expiresAt === null) response.setHeader("Set-Cookie", cookie(sessionCookieName, tokenFrom(request), cookieLifetimeSeconds, origins.find(value => new URL(value).host === request.headers.host) || origins[0]));
       if (path === "/api/auth/cli-session" && request.method === "POST") {
         const parentHash = digest(tokenFrom(request));
         if (cliGrants.has(parentHash)) { json(response, 403, { error: "客户端会话才能签发 CLI 授权" }); return true; }
-        for (const [hash, item] of cliGrants) if (!db.prepare("SELECT 1 FROM sessions WHERE token_hash=?").get(item.parentHash)) cliGrants.delete(hash);
+        const parentId = tokens.access(tokenFrom(request)).id;
+        for (const [hash, item] of cliGrants) if (item.expiresAt <= now() || !db.prepare("SELECT 1 FROM token_sessions WHERE id=?").get(item.parentId)) cliGrants.delete(hash);
         let grant = [...cliGrants.values()].find(item => item.parentHash === parentHash);
         if (!grant) {
-          grant = { parentHash, token: randomBytes(32).toString("hex") };
+          grant = { parentHash, parentId, expiresAt:current.expiresAt, token: randomBytes(32).toString("hex") };
           cliGrants.set(digest(grant.token), grant);
         }
         json(response, 200, { cookie: `${sessionCookieName}=${grant.token}`, expiresAt: current.expiresAt }); return true;

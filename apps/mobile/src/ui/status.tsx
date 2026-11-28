@@ -49,7 +49,9 @@ export function StatusIcon({ status, size = 16 }: { status: string; size?: numbe
   return <Icon size={size} color={tonePalette(colors, tone).text} strokeWidth={1.8} />;
 }
 
-/** 22pt pill: tinted background, same-hue text and border, icon + label. */
+export const STATUS_PILL_HEIGHT = 24;
+
+/** Tinted state label with room for scaled text. */
 export function StatusPill({ status, label, tone, centered }: { status?: string; label?: string; tone?: StatusTone; centered?: boolean }) {
   const { colors } = useTheme();
   const meta = status ? statusInfo(status) : { tone: tone || 'neutral', icon: null };
@@ -58,7 +60,7 @@ export function StatusPill({ status, label, tone, centered }: { status?: string;
   return (
     <View
       style={{
-        flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: centered ? 'center' : 'flex-start', minHeight: 24,
+        flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: centered ? 'center' : 'flex-start', minHeight: STATUS_PILL_HEIGHT,
         paddingHorizontal: 9, borderRadius: 999, backgroundColor: palette.bg, borderWidth: 1, borderColor: palette.border,
       }}
     >

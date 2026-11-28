@@ -1,5 +1,7 @@
 # 测试
 
+workspace-git.test.mjs 验证文件树与变更列表一致过滤、嵌套 .gitignore、例外规则和刷新。workspace-service.test.mjs 验证 Relay 配置优先级。
+
 根目录运行 `npm test` 执行本目录的 Node 测试。按需运行 `node --test tests/workspace-service.test.mjs` 验证工作空间网关，或运行 `node --test tests/client-projections.test.mjs` 验证共享投影。隔离测试数据与构造工具集中在 `fixture-*.mjs`。桌面专项验收见 [scripts/](../scripts/README.md)，手机测试见 [apps/mobile/tests/](../apps/mobile/tests/README.md)。
 
 仓库更名为 `dengdai68/Baton`：应用更新 API、严格附件来源、设置 GitHub 链接与打包发布配置使用新地址；应用身份、数据目录和 CLI 业务协议保持不变。README 仅介绍能力，安装/开发入口见 CONTRIBUTING。

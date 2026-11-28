@@ -197,5 +197,12 @@ test('configuration directories page newest created first; tasks keep latest act
     await new Promise(resolve=>setTimeout(resolve,5));
     store.updateTask(older.id,{title:'较早任务（刚编辑）'});
     assert.deepEqual(order('tasks').slice(0,2),[older.id,newer.id],'tasks follow updatedAt, not creation');
+    const pinned = store.setTaskPinned(newer.id,true);
+    assert.ok(pinned.pinnedAt);
+    assert.equal(store.setTaskPinned(newer.id,true).pinnedAt,pinned.pinnedAt);
+    assert.equal(store.queryDirectory('tasks',{pageSize:1}).items[0].id,newer.id);
+    assert.equal(store.queryDirectory('tasks',{pageSize:1,page:2}).items[0].id,older.id);
+    store.setTaskPinned(newer.id,false);
+    assert.equal(store.queryDirectory('tasks',{pageSize:1}).items[0].id,older.id);
   } finally {store.close();rmSync(root,{recursive:true,force:true});}
 });

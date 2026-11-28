@@ -15,10 +15,15 @@ export class ApiError extends Error {
   }
 }
 
-export type ClientOptions = {
+export type SessionTokens = {token:string; refreshToken:string; refreshAt:number; expiresAt:number};
+export function hasTokens(value: Partial<SessionTokens> | null): value is SessionTokens {
+  return !!value && /^[a-f0-9]{64}$/.test(value.token || '') && /^[a-f0-9]{64}$/.test(value.refreshToken || '') &&
+    Number.isSafeInteger(value.refreshAt) && Number.isSafeInteger(value.expiresAt);
+}
+export type ClientOptions = SessionTokens & {
   origin: string;
   pin: string | null;
-  token: string;
+  onRefresh?: (pair: SessionTokens) => Promise<void>;
   relay?: string;
   deviceKey?: string;
   /** Called once per 401: the device was revoked or the token expired. */
@@ -67,7 +72,7 @@ function subscribeStreams() {
 
 export type ApiClient = ReturnType<typeof createApiClient>;
 
-export function createApiClient({ origin, pin, token, relay, deviceKey, onUnauthorized }: ClientOptions) {
+export function createApiClient({ origin, pin, token, refreshToken, refreshAt, expiresAt, relay, deviceKey, onRefresh, onUnauthorized }: ClientOptions) {
   const base = (path: string, extra: Partial<TransportRequest> = {}): TransportRequest => ({
     url: origin + path,
     pin: pin ?? undefined, relay, deviceKey,
@@ -75,17 +80,16 @@ export function createApiClient({ origin, pin, token, relay, deviceKey, onUnauth
     ...extra,
   });
 
-  let renewAt = 0;
   let renewing: Promise<void> | undefined;
-  function authorize() {
-    if (!relay || Date.now() < renewAt) return Promise.resolve();
+  function authorize(force = false) {
+    if (!force && Date.now() < refreshAt && Date.now() < expiresAt) return Promise.resolve();
     return renewing ??= (async () => {
-      const response = await Transport.request(base('/relay/session',{method:'POST',body:'{}'}));
+      const response = await Transport.request(base('/refresh',{method:'POST',body:JSON.stringify({refreshToken})}));
       if (response.status === 401) onUnauthorized?.();
-      const data = JSON.parse(response.body || '{}');
-      if (response.status !== 200 || !data.token) throw new ApiError($t('无法恢复设备通道'),response.status);
-      token = data.token;
-      renewAt = Date.now()+12*60000;
+      const pair = JSON.parse(response.body || '{}');
+      if (response.status !== 200 || !hasTokens(pair)) throw new ApiError($t('无法恢复设备通道'),response.status);
+      await onRefresh?.(pair);
+      ({token,refreshToken,refreshAt,expiresAt} = pair);
     })().finally(()=>{renewing=undefined;});
   }
   async function call<T>(method: string, path: string, body?: unknown, extra: Partial<TransportRequest> = {}): Promise<T> {
@@ -94,15 +98,17 @@ export function createApiClient({ origin, pin, token, relay, deviceKey, onUnauth
       await authorize();
       const send = () => {
         const options = base(path, {method, body:body === undefined ? undefined : JSON.stringify(body), ...extra});
-        if (relay) options.headers = {...options.headers,Authorization:'Bearer '+token};
+        options.headers = {...options.headers,Authorization:'Bearer '+token};
         return Transport.request(options);
       };
+      const sentToken = token;
       response = await send();
-      if (relay && response.status === 401) {
-        renewAt = 0; await authorize(); response = await send();
+      if (response.status === 401) {
+        if (token === sentToken) await authorize(true);
+        response = await send();
       }
     } catch (error) {
-      throw transportError(error);
+      throw error instanceof ApiError ? error : transportError(error);
     }
     let payload: any = null;
     if (response.body) {
@@ -117,7 +123,7 @@ export function createApiClient({ origin, pin, token, relay, deviceKey, onUnauth
   }
 
   return {
-    origin,
+    origin, authorize, nextRefresh: () => refreshAt,
     get: <T>(path: string, query?: Query) => call<T>('GET', withQuery(path, query)),
     post: <T>(path: string, body: unknown = {}) => call<T>('POST', path, body),
     put: <T>(path: string, body: unknown = {}) => call<T>('PUT', path, body),
@@ -138,14 +144,14 @@ export function createApiClient({ origin, pin, token, relay, deviceKey, onUnauth
       subscribeStreams();
       const id = 'stream-' + ++streamCounter;
       streams.set(id, {...handlers,onEvent:(event,data)=>{
-        if (relay && event === 'auth-expired') {
-          renewAt = 0;
+        if (event === 'auth-expired') {
+          refreshAt = 0;
           streams.delete(id);
           Transport.closeStream(id);
           handlers.onEnd?.(null);
         } else handlers.onEvent(event,data);
       },onEnd:error=>{
-        if (relay && error?.status === 401) { renewAt=0; handlers.onEnd?.(null); }
+        if (error?.status === 401) { refreshAt=0; handlers.onEnd?.(null); }
         else handlers.onEnd?.(error);
       }});
       void authorize().then(()=>{
@@ -168,7 +174,7 @@ export function createApiClient({ origin, pin, token, relay, deviceKey, onUnauth
 export function closedClient(): ApiClient {
   const closed = async (): Promise<never> => { throw new ApiError($t('工作空间已关闭，请重新连接。'), 0, 'CLOSED'); };
   return {
-    origin: '',
+    origin: '', authorize:closed, nextRefresh:()=>0,
     get: closed, post: closed, put: closed, patch: closed, del: closed, upload: closed, file: closed,
     stream(_path: string, handlers: StreamHandlers) {
       handlers.onEnd?.(new ApiError($t('工作空间已关闭，请重新连接。'), 0, 'CLOSED'));
@@ -181,7 +187,7 @@ export async function loginDevice(origin: string, pin: string | null, name: stri
   const response = await Transport.request({url: origin + '/login', method: 'POST', pin:pin ?? undefined,
     headers:{'Content-Type':'application/json'}, body:JSON.stringify({name,password,device,bearer:true}), timeout:20}).catch(error => {throw transportError(error);});
   const result = JSON.parse(response.body || '{}');
-  if (response.status !== 200 || !result.token || !result.workspace)
+  if (response.status !== 200 || !hasTokens(result) || !('workspace' in result))
     throw new ApiError($tm(result.error || $t('登录失败，请检查地址和账号')), response.status);
-  return result as {token:string; workspace:string; mode:'local'|'cloud'};
+  return result as SessionTokens & {workspace:string; mode:'local'|'cloud'};
 }

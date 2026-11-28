@@ -479,7 +479,7 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       page.items=page.items.map(id=>{
         if(name==='tasks') {
           const task=getTask(id), runs=taskRuns(id);
-          return {id,title:task.title,objective:task.objective.slice(0,240),status:task.status,workspaceKind:task.workspaceManaged?'managed':'legacy',memberAgentIds:task.memberAgentIds,workflowTemplateId:task.workflowTemplateId,workflowSnapshot:{name:task.workflowSnapshot.name},archivedAt:task.archivedAt,createdAt:task.createdAt,updatedAt:task.updatedAt,deletionBlockedBy:taskDeletionBlock(id),runs:runs.map(({id,taskId,status})=>({id,taskId,status}))};
+          return {id,title:task.title,objective:task.objective.slice(0,240),status:task.status,workspaceKind:task.workspaceManaged?'managed':'legacy',memberAgentIds:task.memberAgentIds,workflowTemplateId:task.workflowTemplateId,workflowSnapshot:{name:task.workflowSnapshot.name},pinnedAt:task.pinnedAt || null,archivedAt:task.archivedAt,createdAt:task.createdAt,updatedAt:task.updatedAt,deletionBlockedBy:taskDeletionBlock(id),runs:runs.map(({id,taskId,status})=>({id,taskId,status}))};
         }
         const item=this.getDirectoryItem(name,id);
         if(name==='workflowTemplates')item.referenceCount=journal.select('tasks','workflowTemplateId',id).length;
@@ -1453,7 +1453,16 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       const candidate = this.buildTask({...next,...input},current);
       return this.transaction(() => { Object.assign(current,candidate); save(); return taskReadModel(current); });
     },
-    archiveTask(taskId) { const current = getTask(taskId); if (!current) throw new Error("任务不存在"); if (current.status !== "done") throw new Error("只有已完成任务可以归档"); if (current.archivedAt) throw new Error("任务已经归档"); if (journal.select("runs", "taskId", taskId).some(run => !this.canCompleteRun(run.id))) throw new Error("仍有未结束协作，不能归档"); current.archivedAt = now(); current.updatedAt = current.archivedAt; const latestRun = taskRuns(taskId)[0]; addEvent({ type: "task.archived", runId: latestRun?.id || null, message: `任务「${current.title}」已归档，交付记录仍可查看。`, data: { taskId, archivedAt: current.archivedAt } }); save(); return taskReadModel(current); },
+    setTaskPinned(taskId, pinned) {
+      const task = getTask(taskId);
+      if (!task || task.kind === 'automation' || task.archivedAt) throw Error("只能置顶任务中心的任务");
+      if (Boolean(task.pinnedAt) !== pinned) {
+        task.pinnedAt = pinned ? now() : null;
+        save();
+      }
+      return taskReadModel(task);
+    },
+    archiveTask(taskId) { const current = getTask(taskId); if (!current) throw new Error("任务不存在"); if (current.status !== "done") throw new Error("只有已完成任务可以归档"); if (current.archivedAt) throw new Error("任务已经归档"); if (journal.select("runs", "taskId", taskId).some(run => !this.canCompleteRun(run.id))) throw new Error("仍有未结束协作，不能归档"); current.pinnedAt = null; current.archivedAt = now(); current.updatedAt = current.archivedAt; const latestRun = taskRuns(taskId)[0]; addEvent({ type: "task.archived", runId: latestRun?.id || null, message: `任务「${current.title}」已归档，交付记录仍可查看。`, data: { taskId, archivedAt: current.archivedAt } }); save(); return taskReadModel(current); },
     unarchiveTask(taskId) { const current = getTask(taskId); if (!current) throw new Error("任务不存在"); if (!current.archivedAt) throw new Error("任务尚未归档"); current.archivedAt = null; current.updatedAt = now(); const latestRun = taskRuns(taskId)[0]; addEvent({ type: "task.unarchived", runId: latestRun?.id || null, message: `任务「${current.title}」已恢复至任务中心。`, data: { taskId } }); save(); return taskReadModel(current); },
     createRun(taskId) {
       const currentTask = getTask(taskId);

@@ -3,6 +3,8 @@
   "project": "baton",
   "distribution": "Baton-App is the self-contained desktop extraction from Baton c1277e5. Client-only: npm start/dev launch Electron; the loopback child requires IPC ownership, no standalone Web/server launch. server/web/client/cli are bundled dependencies. No sibling repository imports. See docs/23-desktop-extraction.md.",
   "coreAppCliParity": "AGENTS requires equivalent core management and task-creation capabilities. Store expands teamIds into independent members; CLI create --start preserves taskId on launch failure. App preserves capability tags and independent handoffFrom, exposes team status; task priority is retired. Covered by configuration-catalog/configuration-cli and isolated test-task-creation round trips.",
+  "workspaceRemoteAccess": "setting.json env.BATON_RELAY_URL takes precedence over the process environment; HTTP Upgrade, readiness and periodic acknowledged heartbeats; account devices show access method and support credential-family revocation.",
+  "taskPinning": "App and CLI pin/unpin a task before directory pagination. Archive clears the pin.",
   "taskWorkflowListing": "Task lists display frozen workflow names and filter by stable workflow IDs before pagination. CLI tasks list --workflow ID_OR_NAME resolves unique current/frozen names, exposes workflow ID/name references, and rejects missing or ambiguous names. Covered by configuration-cli tests and isolated directory-headers UI acceptance.",
   "purpose": "Module ownership, current contracts and change-impact requirements for the local Baton control plane and clients.",
   "instructions": [
@@ -935,6 +937,7 @@
     },
     {
       "id": "server.run-files",
+      "displayFilter": "Current tree and changes honor dot paths, generated files and hierarchical Git ignore rules before pagination, independently of Artifact capture.",
       "communicationFiles": "Original duplicate-safe attachment files live under communications/chat/attachments/id/name; no-follow component checks, SHA-256/bytes and 20 MiB bound. Redacted call content lives separately under chat/.baton/delivery/attempt and uses existing private integrity-bound reader.",
       "path": "server/run-files.mjs",
       "workingFileDownload": "Complete current-file streams share whole-workspace, sensitive-path and symlink checks with previews; no-follow regular file descriptor ownership passes to an auto-closing stream without the preview byte limit.",
@@ -951,6 +954,7 @@
         "tests/task-attachments.test.mjs"
       ],
       "allowedDependencies": [
+        "ignore",
         "node:crypto",
         "node:fs",
         "node:path",
@@ -3014,6 +3018,16 @@
       }
     },
     {
+      "id": "workspace.session-tokens",
+      "path": "server/session-tokens.mjs",
+      "kind": "service",
+      "owner": "client-platform",
+      "purpose": "Server-owned access and refresh credentials for desktop, direct and relayed workspace sessions",
+      "sourceOfTruth": ["docs/14-console-authentication.md", "docs/31-workspace-service.md"],
+      "tests": ["tests/auth.test.mjs", "tests/workspace-service.test.mjs", "tests/relay.test.mjs"],
+      "whenChanged": {"mustUpdate": ["docs/31-workspace-service.md"]}
+    },
+    {
       "id": "workspace.identity",
       "path": "server/workspace-identity.mjs",
       "kind": "workspace",
@@ -3171,7 +3185,7 @@
       "path": "web/workspace-choice.js",
       "kind": "ui",
       "owner": "client-platform",
-      "purpose": "Choose one local or external workspace during desktop login or first setup.",
+      "purpose": "Choose the local machine by its system name or select an external address; show the add action in the open chooser.",
       "sourceOfTruth": [
         "docs/31-workspace-service.md"
       ],
@@ -3199,7 +3213,7 @@
       "kind": "mobile-client",
       "owner": "client-platform",
       "purpose": "React Native + Expo iOS and Android client (one code base, same features): full Mac workspace features over the certificate-pinned HTTPS gateway (device pairing, tasks/collaboration, chats, automations, directories, settings).",
-      "androidParity": "modules/baton-transport/android (OkHttp) implements the Swift transport contract: SHA-256 leaf pins without host matching, system trust otherwise, fresh TLS for /login, no redirects or cookies, identical SSE framing, caches and CODE: detail errors; its manifest enables cleartext for explicit http:// workspaces. Header actions, menus, action lists, rename and image zoom use each platform's system controls via src/ui (header, menu, form, image-viewer). Android permissions are camera and network only. tests/e2e/android.mjs drives the same step JSON over adb; tests/e2e/workspace.mjs serves an isolated offline fixture workspace.",
+      "androidParity": "modules/baton-transport/android (OkHttp) implements the Swift transport contract: SHA-256 leaf pins without host matching, system trust otherwise, fresh TLS for /login, no redirects or cookies, identical SSE framing, caches and CODE: detail errors; its manifest enables cleartext for explicit http:// workspaces. Header actions, menus, action lists, rename and image zoom use each platform's system controls via src/ui (header, menu, form, image-viewer). Android Relay device keys support prehashed ECDSA for TLS client authentication. Task and automation headers use compact leading controls. Android permissions are camera and network only. tests/e2e/android.mjs drives the same step JSON over adb; tests/e2e/workspace.mjs serves an isolated offline fixture workspace.",
       "sourceOfTruth": [
         "apps/mobile/README.md",
         "docs/31-workspace-service.md"
@@ -3239,7 +3253,7 @@
       "path": "relay/wire.mjs",
       "kind": "service",
       "owner": "workspace",
-      "purpose": "TLS CONNECT transport and bounded route messages",
+      "purpose": "HTTP and HTTPS CONNECT transport, route-owner proof and bounded control frames.",
       "sourceOfTruth": [
         "relay/README.md",
         "docs/31-workspace-service.md"
@@ -3308,7 +3322,7 @@
       "path": "relay/",
       "kind": "service",
       "owner": "workspace",
-      "purpose": "Stateless HTTPS service for authenticated Baton hosts; a reconnecting host replaces its own stale control link",
+      "purpose": "HTTP Relay on TCP 9583 with optional TLS, readiness, signed HTTP Upgrade routing, and acknowledged host heartbeats",
       "sourceOfTruth": [
         "relay/README.md",
         "docs/31-workspace-service.md"
