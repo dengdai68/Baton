@@ -46,7 +46,7 @@ export function createAuth({ databasePath, origins = [], bootstrapToken = "", no
   const hosts = new Set([...originSet].map(value => new URL(value).host));
   const bootstrapSecret = /^[a-f0-9]{64}$/.test(bootstrapToken) ? bootstrapToken : "";
   let bootstrapSessionToken = "", bootstrapSessionExpiresAt = 0;
-  const cookie = (name, token, maxAge, origin) => `${name}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${origin.startsWith("https:") ? "; Secure" : ""}`;
+  const cookie = (name, token, maxAge, origin) => `${name}=${token}; Path=/; HttpOnly; SameSite=Strict${maxAge === undefined ? "" : "; Max-Age=" + maxAge}${origin.startsWith("https:") ? "; Secure" : ""}`;
   const account = () => db.prepare("SELECT * FROM administrator WHERE id=1").get();
   const revoke = request => {
     const token = tokenFrom(request);
@@ -57,10 +57,10 @@ export function createAuth({ databasePath, origins = [], bootstrapToken = "", no
   const bootstrapEnabled = () => Boolean(bootstrapSecret || (bootstrapSessionToken && bootstrapSessionExpiresAt > now())) && !account();
   const bootstrapAuthorized = request => bootstrapEnabled() && bootstrapSessionExpiresAt > now() && sameToken(tokenFrom(request, bootstrapCookieName), bootstrapSessionToken);
   const bootstrapHeaderAuthorized = request => sameToken(typeof request.headers["x-baton-bootstrap"] === "string" ? request.headers["x-baton-bootstrap"] : "", bootstrapSecret);
-  const issueBootstrapSession = () => {
+  const issueBootstrapCookie = (origin, maxAge) => {
     bootstrapSessionToken = randomBytes(32).toString("hex");
-    bootstrapSessionExpiresAt = now() + 10 * 60 * 1000;
-    return bootstrapSessionToken;
+    bootstrapSessionExpiresAt = maxAge === undefined ? Infinity : now() + maxAge * 1000;
+    return cookie(bootstrapCookieName, bootstrapSessionToken, maxAge, origin);
   };
   const revokeBootstrapSession = () => { bootstrapSessionToken = ""; bootstrapSessionExpiresAt = 0; };
   const cliGrants = new Map();
@@ -131,7 +131,7 @@ export function createAuth({ databasePath, origins = [], bootstrapToken = "", no
     },
     establishResetSetup(response, origin) {
       if (account() || !originSet.has(origin)) throw new Error("无法创建首次设置会话");
-      response.setHeader("Set-Cookie", [cookie(sessionCookieName, "", 0, origin), cookie(refreshCookieName, "", 0, origin), cookie(bootstrapCookieName, issueBootstrapSession(), 600, origin)]);
+      response.setHeader("Set-Cookie", [cookie(sessionCookieName, "", 0, origin), cookie(refreshCookieName, "", 0, origin), issueBootstrapCookie(origin, 600)]);
     },
     async setAdministrator(username, password) {
       validateAdministrator(username, password);
@@ -167,7 +167,7 @@ export function createAuth({ databasePath, origins = [], bootstrapToken = "", no
       }
       if (request.method === "GET" && path === "/setup") {
         if (!bootstrapEnabled() || !bootstrapHeaderAuthorized(request)) { json(response, 404, { error: "not_found" }); return true; }
-        response.setHeader("Set-Cookie", cookie(bootstrapCookieName, issueBootstrapSession(), 600, `http://${request.headers.host}`));
+        response.setHeader("Set-Cookie", issueBootstrapCookie(`http://${request.headers.host}`));
         response.writeHead(303, { Location: "/setup.html" }); response.end(); return true;
       }
       if (request.method === "GET" && ["/setup.html", "/setup.js"].includes(path)) {

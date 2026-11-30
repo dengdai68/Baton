@@ -740,7 +740,7 @@
       "path": "server/auth.mjs",
       "kind": "security",
       "owner": "server",
-      "purpose": "Single administrator credentials, persistent sessions, throttling and default-deny HTTP guard, plus a one-time Electron-owned loopback bootstrap handoff before any account exists, separate from workflow state.",
+      "purpose": "Single administrator credentials, persistent sessions, throttling and default-deny HTTP guard. The Electron-owned first-run setup session has no time limit and ends when the administrator is created, the handoff is renewed or the service restarts.",
       "sourceOfTruth": [
         "docs/14-console-authentication.md"
       ],

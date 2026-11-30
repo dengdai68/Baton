@@ -200,7 +200,7 @@ test("reset setup requires password reauthentication and grants only the request
 
 test("desktop bootstrap can create exactly one initial local administrator", async () => {
   const root = await mkdtemp(join(tmpdir(), "baton-auth-bootstrap-")), databasePath = join(root, "auth.sqlite"), secret = "a".repeat(64);
-  let auth;
+  let auth, clock = Date.now();
   const server = createServer(async (req, res) => {
     try { if (await auth.guard(req, res, new URL(req.url, "http://localhost"))) return; res.writeHead(200); res.end("bootstrap-page"); }
     catch { res.writeHead(500); res.end(); }
@@ -210,17 +210,26 @@ test("desktop bootstrap can create exactly one initial local administrator", asy
   const get = (path, headers = {}) => fetch(origin + path, { redirect: "manual", headers });
   const post = (path, body, headers = {}) => fetch(origin + path, { method: "POST", headers: { "Content-Type": "application/json", Origin: origin, ...headers }, body: JSON.stringify(body) });
   try {
-    auth = createAuth({ databasePath, origins: [origin], bootstrapToken: secret });
+    const options = { databasePath, origins: [origin], bootstrapToken: secret, now: () => clock };
+    auth = createAuth(options);
     const status = await get("/api/auth/bootstrap-status");
     assert.deepEqual(await status.json(), { available: true, configured: false });
     assert.equal(await (await get("/setup")).status, 404);
     assert.equal(await (await get("/setup", { "X-Baton-Bootstrap": "b".repeat(64) })).status, 404);
-    const handoff = await get("/setup", { "X-Baton-Bootstrap": secret });
+    const openSetup = () => get("/setup", { "X-Baton-Bootstrap": secret });
+    const previous = await openSetup();
+    const previousCookie = previous.headers.get("set-cookie").split(";")[0];
+    auth.close();
+    auth = createAuth(options);
+    assert.equal((await get("/setup.html", { Cookie: previousCookie })).status, 404);
+    const handoff = await openSetup();
     assert.equal(handoff.status, 303);
     assert.equal(handoff.headers.get("location"), "/setup.html");
     const bootstrapCookie = handoff.headers.get("set-cookie").match(/baton_bootstrap=[a-f0-9]{64}/)[0];
     assert.notEqual(bootstrapCookie.split("=")[1], secret, "the Electron handoff secret must never be persisted as a browser cookie");
     assert.doesNotMatch(handoff.headers.get("set-cookie"), new RegExp(secret));
+    assert.doesNotMatch(handoff.headers.get("set-cookie"), /Max-Age=|Expires=/i);
+    clock += 7 * 24 * 60 * 60 * 1000;
     assert.equal(await (await get("/setup.html", { Cookie: bootstrapCookie })).status, 200);
     assert.equal(await (await post("/api/auth/bootstrap", { username: "first-admin", password: "Bootstrap-password-1937" })).status, 404);
     assert.equal(await (await post("/api/auth/bootstrap", { username: "first-admin", password: "short" }, { Cookie: bootstrapCookie })).status, 400);

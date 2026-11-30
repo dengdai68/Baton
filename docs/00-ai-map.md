@@ -1,5 +1,7 @@
 # 代码导航
 
+Mac 首次设置管理员的会话生命周期由 `server/auth.mjs` 管理，无填写时限。契约见 [认证与登录态](14-console-authentication.md)，隔离时钟回归在 `tests/auth.test.mjs`。
+
 移动端任务和自动化的紧凑导航按钮在 `apps/mobile/src/ui/header.tsx`，Android Relay 设备密钥及 TLS 握手在 `apps/mobile/modules/baton-transport/android/src/main/java/expo/modules/batontransport/RelayTls.kt`。
 
 任务文件树和变更列表在分页前过滤点开头的路径、各级 .gitignore 命中的条目、构建目录、编译产物和临时文件。.gitignore 支持目录规则和 ! 例外。该过滤属于工作目录展示，交付快照继续使用原捕获规则。
