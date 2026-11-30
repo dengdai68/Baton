@@ -141,7 +141,7 @@ Runtime list/get/update/test/models 覆盖九项，可用固定 ID、Provider ID
 
 新增六种 runtimes models 查询原生候选和逐模型 levels，App/CLI 相同。effort 为原生思考档位，OpenCode 支持模型目录自定义 variant；Cursor/Gemini/OpenCode 非空 effort 需要 model。
 
-`storage get` / `storage update --file location.json` 与设置中的数据根目录共用受认证 HTTP；无资源 ID。更新仅接受 workspaceRoot。空闲时整理 Run Files 并重启，业务 SQLite 路径固定。restarting 回执表示已受理，重启后再次 get 核验。端点与认证发现位置不变；CLI 不直接访问文件/数据库。协议见 docs/21、目录事务见 docs/30。
+`storage get` 查询路径。设置页选择「切换并清除记录」，CLI 使用 `baton storage update --file location.json --yes` 确认。 输入文件只包含 workspaceRoot，服务忙碌时拒绝切换。确认切换工作目录后，清除全部任务、运行历史、自动化触发记录和沟通会话。原目录文件保留在原处，员工、角色、团队、工作流、自动化配置及账号继续使用。
 
 当前存储归属以 [配置目录与工作目录](../docs/30-storage-layout.md) 为准：配置、认证、Runtime 与扩展保存在 `~/.baton`。业务数据库与历史索引位于 `~/.baton/sqlite/`，执行文件位于工作目录。清除所有数据会清除当前工作目录和业务 SQLite，保留配置和登录。插件/MCP 列表与 Runtime 设置使用私有 JSON，SQLite 只存业务关联及配置提交 revision。
 

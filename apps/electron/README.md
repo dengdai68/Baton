@@ -31,7 +31,7 @@ runtime-paths.mjs 与 server/data-home.mjs 共用存储布局，默认根 ~/.bat
 | 文件 | 职责 |
 | --- | --- |
 | `main.mjs` | 窗口、菜单栏、自有子服务或连接常驻服务、启动与退出 |
-| `daemon.mjs` | 常驻服务监督进程：拥有业务服务子进程（同一 IPC 协议），经配置根 0600 `daemon.sock` 提供状态、通知订阅、空闲预约与数据目录搬运 |
+| `daemon.mjs` | 常驻服务监督进程：拥有业务服务子进程（同一 IPC 协议），经配置根 0600 `daemon.sock` 提供状态、通知订阅、空闲预约与工作目录切换重启 |
 | `daemon-service.mjs` | launchd 用户代理 `com.baton.daemon` 的定义、安装、重启与移除，以及 `daemon.sock` 客户端 |
 | `policy.mjs`、`preload.cjs` | 精确来源校验与封闭宿主方法 |
 | `runtime-paths.mjs` | 独立实例路径和后台环境 |
@@ -129,3 +129,5 @@ runtime-paths.mjs 与 server/data-home.mjs 共用存储布局，默认根 ~/.bat
 本机服务模式入口位于设置 → 工作空间。工作空间设置单独校验 IPC 发送页。
 
 Mac 登录页保存可选地址并检测连通状态。移除已选的外部地址后，选择器回到当前本机服务地址。常驻开关即时改变退出策略，运行中的服务保持原连接。
+
+「关于 Baton」显示应用图标、版本，以及独立排列的 Electron、Chromium 和 Node 版本；其受限弹窗加载共享排版 tokens。

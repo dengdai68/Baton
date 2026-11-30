@@ -66,12 +66,13 @@ test('storage commands share authenticated HTTP and report an accepted restart w
  const fetcher=async(url,init)=>{calls++;assert.equal(url,origin+'/api/settings/workspace');assert.equal(init.headers.Cookie,cookie);
    if(busy)return new Response(JSON.stringify({error:'仍有执行'}),{status:409});
    if(init.method==='GET')return new Response(JSON.stringify({workspaceRoot:'/work',businessRoot:'/work/records'}));
-   assert.equal(init.method,'PUT');assert.deepEqual(JSON.parse(init.body),{workspaceRoot:'/new-work'});return new Response(JSON.stringify({workspaceRoot:'/new-work',restarting:true}));
+   assert.equal(init.method,'PUT');assert.deepEqual(JSON.parse(init.body),{workspaceRoot:'/new-work',clearTaskHistory:true});return new Response(JSON.stringify({workspaceRoot:'/new-work',restarting:true}));
  };
  const invoke=(args,value)=>execute(['storage',...args,'--session-file',f.sessionFile],{fetcher,stdin:input(value??'')});
- assert.equal((await invoke(['get'])).workspaceRoot,'/work');assert.equal((await invoke(['update','--file','-'],{workspaceRoot:'/new-work'})).restarting,true);
- busy=true;await assert.rejects(invoke(['update','--file','-'],{workspaceRoot:'/new-work'}),error=>error.status===409);
- const before=calls;await assert.rejects(invoke(['update','--file','-'],{workspaceRoot:'/new-work',businessRoot:'/override'}),error=>error.code==='USAGE');await assert.rejects(invoke(['update','--file','-'],{root:'/new-work'}),error=>error.code==='USAGE');await assert.rejects(invoke(['get','unexpected-id']),error=>error.code==='USAGE');assert.equal(calls,before);
+ assert.equal((await invoke(['get'])).workspaceRoot,'/work');assert.equal((await invoke(['update','--file','-','--yes'],{workspaceRoot:'/new-work'})).restarting,true);
+ await assert.rejects(invoke(['update','--file','-'],{workspaceRoot:'/new-work'}),/--yes/);
+ busy=true;await assert.rejects(invoke(['update','--file','-','--yes'],{workspaceRoot:'/new-work'}),error=>error.status===409);
+ const before=calls;await assert.rejects(invoke(['update','--file','-','--yes'],{workspaceRoot:'/new-work',businessRoot:'/override'}),error=>error.code==='USAGE');await assert.rejects(invoke(['update','--file','-','--yes'],{root:'/new-work'}),error=>error.code==='USAGE');await assert.rejects(invoke(['get','unexpected-id']),error=>error.code==='USAGE');assert.equal(calls,before);
  const text=formatOutput(['storage','update'],await execute(['storage','update','--help']),{help:true});assert.match(text,/baton storage update --file/);assert.doesNotMatch(text,/storage update ID/);
 });
 

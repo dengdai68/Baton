@@ -73,23 +73,32 @@ try{
   evidence.checks.push('real private/group invocations use communications/conversationId; group peers read the same relative file and actual pwd while native sessions stay distinct');
  }
  await page.goto(origin+'/settings/workspace');await page.locator('#default-workspace-root').waitFor();await page.screenshot({path:join(root,'before.png')});
- await assert.rejects(api('/api/settings/workspace',{workspaceRoot:afterWork,businessRoot:join(afterWork,'wrong')},'PUT'),/仅接受 workspaceRoot/);
- const accepted=await cli(['storage','update','--file','-'],{workspaceRoot:afterWork});assert.equal(accepted.restarting,true);
+ await assert.rejects(api('/api/settings/workspace',{workspaceRoot:afterWork,businessRoot:join(afterWork,'wrong')},'PUT'),/参数无效/);
+ await assert.rejects(api('/api/settings/workspace',{workspaceRoot:afterWork},'PUT'),/确认/);
+ await writeFile(join(before,'keep-original.txt'),'keep');
+ const pendingChat=(await api('/api/communications',{kind:'agent',targetId:worker.id})).conversation;
+ assert.equal((await api('/api/tasks/'+task.id)).task.id,task.id);
+ await assert.rejects(cli(['storage','update','--file','-'],{workspaceRoot:afterWork}),/--yes/);
+ const accepted=await cli(['storage','update','--file','-','--yes'],{workspaceRoot:afterWork});assert.equal(accepted.restarting,true);
  await poll('owned service restart',async()=>{try{return new URL(page.url()).origin!==origin&&page.url().endsWith('/settings/workspace');}catch{return false;}},180000);origin=new URL(page.url()).origin;
  await page.locator('#default-workspace-root').waitFor();await poll('new delegation',()=>cli(['storage','get']).then(v=>v.workspaceRoot===afterWork).catch(()=>false));const updated=await cli(['storage','get']);assert.equal(updated.businessRoot,storageBusinessRoot(afterWork,instance));
  assert.equal(updated.runtimeConfigRoot,join(control,'runtime-configs'));const persisted=JSON.parse(await readFile(join(control,'storage.json'),'utf8'));assert.equal(Object.hasOwn(persisted,'businessRoot'),false);assert.equal(persisted.workspaceRoot,afterWork);
- for(const chat of chatEvidence){
-  assert.equal((await api('/api/communications/'+chat.id)).conversation.workspacePath,chat.path);
-  const downloaded=await page.evaluate(async({id,attachment})=>{const r=await fetch('/api/communications/'+id+'/attachments/'+attachment);if(!r.ok)throw Error('attachment '+r.status);return r.text();},{id:chat.id,attachment:chat.attachment.id});assert.equal(downloaded,chat.attachmentBytes);
-  const console=await api('/api/communications/'+chat.id+'/console?agentId='+chat.agentId),trace=console.traces.find(t=>t.promptRef);assert.ok(trace);await api('/api/communications/'+chat.id+'/traces/'+trace.id+'/prompt');assert.ok((await lstat(join(storageBusinessRoot(afterWork,instance),trace.promptRef.storagePath))).isFile());
+ const bootstrap=await api('/api/bootstrap');
+ assert.deepEqual(bootstrap.tasks,[]);assert.deepEqual(bootstrap.runs,[]);
+ assert.ok(bootstrap.agents.some(agent=>agent.id===worker.id));
+ assert.ok(bootstrap.agents.some(agent=>agent.id===manager.id));
+ await assert.rejects(api('/api/communications/'+pendingChat.id));
+ for (const chat of chatEvidence) {
+   await assert.rejects(api('/api/communications/'+chat.id));
+   assert.equal(await readFile(join(chat.path,chat.attachment.path),'utf8'),chat.attachmentBytes);
  }
- assert.equal((await api('/api/tasks/'+task.id)).task.workspacePath,frozen.workspacePath);assert.deepEqual((await api('/api/tasks/'+task.id)).task.memberSnapshots,frozen.memberSnapshots);
- const detail=await api('/api/runtime/marketplace/'+extension.id);assert.equal(detail.name,extension.name);assert.equal((await cli(['storage','get'])).databasePath,databasePath);assert.equal((await lstat(databasePath)).ino,databaseIdentity);await assert.rejects(lstat(join(storageBusinessRoot(afterWork,instance),'baton.sqlite')),{code:'ENOENT'});assert.ok((await lstat(join(control,'auth.sqlite'))).isFile());evidence.checks.push('CLI accepted change; host copied and verified, restarted only its service; new root active; old business files reclaimed; auth unchanged; frozen task path and members unchanged');
- if(real){
-  const callsBefore=(await readFile(mcpLog,'utf8')).split('called').length,prior=new Set((await api('/api/runs/'+runId+'/workspace?view=compact')).traces.map(t=>t.id));await api('/api/runs/'+runId+'/messages',{content:'继续原会话：再次使用 storage-fact 原生 Skill 读取事实文件，并调用 storage_proof MCP 的 read_validation_code 工具，回复两个完整原值，不改 report.txt 或 mcp-proof.txt，不启动新业务，不重复提交验收。'});
-  const w=await poll('native exact resume after relocation',async()=>{const w=await api('/api/runs/'+runId+'/workspace?view=compact');if(w.run.status==='failed')throw Error('Resume failed');const added=w.traces.find(t=>!prior.has(t.id));if(added?.status==='failed')throw Error('Native follow-up failed');return added?.status==='completed'?w:false;},240000);
-  const newTrace=w.traces.find(t=>!prior.has(t.id));assert.ok(sessionHashes.some(s=>s.id===newTrace.agentId&&s.hash===createHash('sha256').update(newTrace.providerSessionId||'').digest('hex')));assert.equal(w.run.status,'completed');assert.ok((await readFile(mcpLog,'utf8')).split('called').length>callsBefore);evidence.checks.push('original native session continued after physical move with frozen Skill and MCP references; real MCP tool called again');
- }
+ assert.equal(await readFile(join(before,'keep-original.txt'),'utf8'),'keep');
+ await assert.rejects(lstat(join(updated.businessRoot,'keep-original.txt')),{code:'ENOENT'});
+ assert.equal((await api('/api/runtime/marketplace/'+extension.id)).name,extension.name);
+ assert.equal((await lstat(databasePath)).ino,databaseIdentity);
+ const fresh=(await api('/api/tasks',{title:'新目录验收',objective:'核对工作目录',memberAgentIds:[worker.id,manager.id],managerAgentId:manager.id})).task;
+ assert.equal(fresh.workspacePath,join(afterWork,'tasks',fresh.id));
+ evidence.checks.push('confirmed CLI switch retains account, employees, extensions and original files; clears execution and conversations; fresh task uses new root');
  await page.screenshot({path:join(root,'after.png')});
  const catalogBefore=await api('/api/runtime/marketplace'),profilesBefore=await api('/api/settings/runtime-profiles');
  await writeFile(join(afterWork,'user-extra.txt'),'reset must remove this too');

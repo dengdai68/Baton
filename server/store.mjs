@@ -249,6 +249,17 @@ function runtimeConnection(value = {}) {
   return result;
 }
 
+export function clearWorkspaceHistory(databasePath, configurationDirectory) {
+  const persistence = createSqlitePersistence(databasePath, {configurationDirectory});
+  try {
+    persistence.clearExecutionCollections([
+      'tasks', 'runs', 'traces', 'artifacts', 'messages', 'decisions', 'dispatches', 'runAttachments',
+      'automationTriggers', 'communicationConversations', 'communicationDeliveries',
+      'communicationMessages', 'communicationEvents', 'communicationAttachments', 'consultationThreads'
+    ]);
+  } finally { persistence.close(); }
+}
+
 export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memory:", workspaceRoot = null,workspaceRootAuthoritative=false, onSaveDiagnostic, onLoadDiagnostic, configurationDirectory, configurationPublish, runtimeInstalled = () => true } = {}) {
   if (workspaceRoot !== null && (!isAbsolute(workspaceRoot) || resolve(workspaceRoot) === "/")) throw new Error("系统工作根目录必须是非根绝对目录");
   const persistence = createSqlitePersistence(databasePath, { onSaveDiagnostic, onLoadDiagnostic, configurationDirectory, configurationPublish }), loaded = persistence.load({lazy:true}); const initialState = (loaded?.settings?.installationId ? loaded : migrate(loaded)) || { agents: clone(agents), teams: [], tasks: [], workflowTemplates: [workflow(exampleWorkflow, { templateId: exampleWorkflow.id, current: true })], runs: [], traces: [], artifacts: [], messages: [], decisions: [], roles: [], events: [{ id: "evt_welcome", type: "workspace.ready", runId: null, timestamp: now(), actor: { type: "system", name: "Baton" }, message: "工作区已就绪。", data: {} }] };

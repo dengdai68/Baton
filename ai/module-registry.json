@@ -152,7 +152,7 @@
       "path": "apps/electron/updates.mjs",
       "kind": "desktop-host",
       "owner": "client-platform",
-      "purpose": "Stable GitHub Release discovery, explicit download and signed native installation; ad-hoc builds download verified DMG for manual installation. Closed host commands, no renderer URL/path input; restart requires an atomic idle lease from the owned service. Installer cache follows the active business data root after verified relocation.",
+      "purpose": "Stable GitHub Release discovery, explicit download and signed native installation; ad-hoc builds download verified DMG for manual installation. Closed host commands, no renderer URL/path input; restart requires an atomic idle lease from the owned service. Installer cache stays in the configuration directory.",
       "sourceOfTruth": [
         "docs/24-desktop-updates.md"
       ],
@@ -387,6 +387,7 @@
       "optionalSkillTools": "Skill allowed-tools/allowedTools metadata is preserved and never gates target compatibility. Other field/Hook/subagent/integrity rules remain; existing installation detail/resolve and App/CLI explicit compatibility cache refresh share current rules, without reinstall or frozen-history rewrite.",
       "humanMessageIdempotency": "tasks message/reply expose --client-request-id and the same run-scoped retry/conflict semantics as the App; collaboration output retains clientRequestId. Attachment-path retries compare saved attachment metadata before reusing IDs, through bounded collaboration pages rather than full workspaces.",
       "appParity": "Task pause/resume/retry/archive and long-term chat directly use existing desktop HTTP endpoints; all existing configuration groups retain shared input/state semantics. Detailed matrix in docs/21.",
+      "workspaceSwitch": "An explicitly confirmed destination and pending reset are published together. Reset execution history before opening the Store and retain the original workspace files.",
       "configurationRoot": "Installed configuration is directly ~/.baton. A one-time authorized startup rename from desktop runs before auth/Chromium, journals interruptions, refuses live legacy instances and collisions, and retains Runtime address aliases. CLI uses the new endpoint without legacy fallback; business records stay in workspaceRoot/records and dedicated workspace/workspace-dev subtrees remain safe.",
       "collaborationHistoryPresentation": "Older App pages prepend and deduplicate without removing loaded records, preserving the visible anchor and expansion. Task/chat message labels include local month/day and other years. Shared HTTP/CLI projection extracts known summary/handoff reports including closed historical quote errors; immutable messages, routing and Runtime behavior are unchanged.",
       "helpDirectory": "Root help renders the ordered catalog in cli/output.mjs, which must name every group registered in cli/commands.mjs plus auth (configuration-cli test). groupOperations gives tasks and communications their own summaries; communications list pages without search like the desktop. Help text only: commands, flags, output and HTTP are unchanged.",
@@ -428,6 +429,7 @@
           "recovery"
         ]
       },
+      "workspaceSwitch": "An explicitly confirmed destination and pending reset are published together. Reset execution history before opening the Store and retain the original workspace files.",
       "configurationRoot": "Installed configuration is directly ~/.baton. A one-time authorized startup rename from desktop runs before auth/Chromium, journals interruptions, refuses live legacy instances and collisions, and retains Runtime address aliases. CLI uses the new endpoint without legacy fallback; business records stay in workspaceRoot/records and dedicated workspace/workspace-dev subtrees remain safe."
     },
     {
@@ -468,6 +470,7 @@
         ]
       },
       "workspaceDefault": "defaultTaskWorkspaceRoot(home) resolves ~/.baton/workspace; explicit configured roots win. New Task/Run paths are under tasks/, communication business cwd under communications/, private content remains in Run Files.",
+      "workspaceSwitch": "An explicitly confirmed destination and pending reset are published together. Reset execution history before opening the Store and retain the original workspace files.",
       "configurationRoot": "Installed configuration is directly ~/.baton. A one-time authorized startup rename from desktop runs before auth/Chromium, journals interruptions, refuses live legacy instances and collisions, and retains Runtime address aliases. CLI uses the new endpoint without legacy fallback; business records stay in workspaceRoot/records and dedicated workspace/workspace-dev subtrees remain safe."
     },
     {
@@ -641,6 +644,7 @@
       "draftAssetsUpload": "The manual ad-hoc workflow may build an immutable existing tag and replace all six verified assets only on an existing draft. This mode never publishes; signed stable certificate gates remain separate.",
       "interfaceConsistency": "Settings model/effort controls share 13px/37.5px; selection/focus and previews use current tokens. Shared native renderer dialog preserves form drafts and returns focus; reduced-motion and coarse-pointer rules retain desktop density. Workspace refresh is an icon in the file source row; diff controls live in the viewer header. No host command or CLI contract change.",
       "interface-graphite": "石墨设计系统（2026-11-13 替代纸张，规范 .interface-design/system.md）：待我处理、下一步/更多菜单、命令面板、列表/看板、详情抽屉、精确回复上下文、即时保存与一体化 48px 标题栏（图标+标题+计数）、44px 工具栏、34px 浅底分组头、38px 行。共享 tokens 位于 web/tokens.css（冷灰中性色、蓝色主操作），组件位于 web/styles.css 且只引用 tokens，compact.css 只保留密度（控件28/行38/导航28）。员工和扩展使用同一目录语言，窄沟通窗口保留首屏发送。扩展新增 usage=all|unused 筛选，App/CLI/HTTP/Store 同步，当前未删除员工或角色引用均算使用；搜索筛选先于分页，不改导入、编辑、执行或冻结协议。",
+      "workspaceSwitch": "An explicitly confirmed destination and pending reset are published together. Reset execution history before opening the Store and retain the original workspace files.",
       "configurationRoot": "Installed configuration is directly ~/.baton. A one-time authorized startup rename from desktop runs before auth/Chromium, journals interruptions, refuses live legacy instances and collisions, and retains Runtime address aliases. CLI uses the new endpoint without legacy fallback; business records stay in workspaceRoot/records and dedicated workspace/workspace-dev subtrees remain safe.",
       "updateChannelBridge": "preload setAppUpdateChannel invokes desktop:updates:channel, accepted only from settings/updates (isUpdateSender) with exactly one argument; preferences.mjs reads/saves updateChannel (stable when missing or unknown) and merges it with closeMode, appearance and language so no write drops another choice."
     },
@@ -2381,6 +2385,7 @@
           "lifecycle"
         ]
       },
+      "workspaceSwitch": "An explicitly confirmed destination and pending reset are published together. Reset execution history before opening the Store and retain the original workspace files.",
       "configurationRoot": "Installed configuration is directly ~/.baton. A one-time authorized startup rename from desktop runs before auth/Chromium, journals interruptions, refuses live legacy instances and collisions, and retains Runtime address aliases. CLI uses the new endpoint without legacy fallback; business records stay in workspaceRoot/records and dedicated workspace/workspace-dev subtrees remain safe."
     },
     {
@@ -2388,7 +2393,7 @@
       "path": "apps/electron/storage-relocation.mjs",
       "kind": "desktop-host",
       "owner": "client-platform",
-      "purpose": "Relocate Run Files while stopped, verify bytes, atomically switch the locator, and clean up the old copies after health. SQLite, Task workspaces, and authentication stay in place.",
+      "purpose": "Offline relocation utility, outside the desktop settings path. Relocate Run Files while stopped, verify bytes, atomically switch the locator, and clean up the old copies after health. SQLite, Task workspaces, and authentication stay in place.",
       "sourceOfTruth": [
         "docs/30-storage-layout.md",
         "docs/18-electron-client.md"
@@ -2426,7 +2431,7 @@
       "path": "scripts/test-storage-layout.mjs",
       "kind": "acceptance-tooling",
       "owner": "client-platform",
-      "purpose": "Isolated Electron and authenticated CLI storage-root round trip; optional real native Skill task and exact resumed session after physical relocation.",
+      "purpose": "Isolated Electron and authenticated CLI storage-root round trip; confirmed switch clears execution history and preserves user files and configuration; optional real native Skill task before switching.",
       "sourceOfTruth": [
         "docs/30-storage-layout.md"
       ],
@@ -2729,7 +2734,7 @@
       "path": "apps/electron/daemon.mjs",
       "kind": "desktop-host",
       "owner": "client-platform",
-      "purpose": "Resident Mac service: launchd-run supervisor that owns the business service with the desktop environment and IPC protocol, serves status, notifications and idle reservations on a private 0600 Unix socket, and relocates storage. Never starts an empty instance when the saved data root is unreachable.",
+      "purpose": "Resident Mac service: launchd-run supervisor that owns the business service with the desktop environment and IPC protocol, serves status, notifications and idle reservations on a private 0600 Unix socket, and restarts the service on confirmed workspace switches. Never starts an empty instance when the saved data root is unreachable.",
       "sourceOfTruth": [
         "docs/32-resident-service.md",
         "docs/18-electron-client.md"

@@ -968,13 +968,13 @@ try {
         await input.waitFor();
         const blocker=join(directory,'workspace-file');await writeFile(blocker,'not a directory');
         await input.fill(join(blocker, "child"));
-        const saveWorkspace=page.getByRole('button',{name:'保存并整理目录',exact:true});
+        const saveWorkspace=page.getByRole('button',{name:'切换工作目录',exact:true});
         const rejected=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/settings/workspace'&&r.request().method()==='PUT');
-        await saveWorkspace.click();assert.equal((await rejected).status(),400);
+        await saveWorkspace.click();await page.locator('[data-confirm-dialog-accept]').click();assert.equal((await rejected).status(),400);
         await page.locator('#workspace-settings-form .field-error').filter({hasText:/./}).waitFor();
         assert.equal(await page.evaluate(async()=>(await(await fetch('/api/settings/workspace')).json()).workspaceRoot),storage.BATON_WORKSPACE_ROOT,'invalid destination preserves the current root');
         const nextRoot=join(directory,'new-workspaces','新目录'),previousOrigin=desktopOrigin;
-        await input.fill(nextRoot);await saveWorkspace.click();
+        await input.fill(nextRoot);await saveWorkspace.click();await page.locator('[data-confirm-dialog-accept]').click();
         await page.waitForURL(url=>url.origin!==previousOrigin&&url.pathname==='/settings/workspace',{timeout:60000});
         desktopOrigin=new URL(page.url()).origin;await input.waitFor();
         assert.equal(await input.inputValue(),nextRoot);
@@ -990,13 +990,13 @@ try {
           const response = await fetch("/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) });
           if (!response.ok) throw new Error(`Task creation rejected: ${await response.text()}`);
           const { task } = await response.json();
-          const existing = await (await fetch(`/api/runs/${existingRunId}/workspace?view=summary`)).json();
+          const existing = await fetch(`/api/runs/${existingRunId}/workspace?view=summary`);
           const cleanup = await fetch(`/api/tasks/${task.id}`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: "{}" });
           if (!cleanup.ok) throw new Error("Disposable Task cleanup rejected");
-          return { matches: task.workspacePath === `${root}/tasks/${task.id}`, oldPath: existing.run.task.taskWorkspacePath };
+          return { matches: task.workspacePath === `${root}/tasks/${task.id}`, oldRunAccessible: existing.ok };
         }, { input: {managerAgentId:'system_project_manager', title: "目录分配验收夹具", objective: "不启动 Provider", memberAgentIds: fixtureTask.memberAgentIds, workflowTemplateId: fixtureTask.workflowTemplateId }, root: nextRoot, existingRunId: fixtureRun.id });
         assert.equal(allocated.matches, true);
-        assert.equal(allocated.oldPath, fixtureTask.workspacePath);
+        assert.equal(allocated.oldRunAccessible, false);
       }
       if (category === "repositories") {
         await page.locator('[data-git-provider="github"] input').waitFor();

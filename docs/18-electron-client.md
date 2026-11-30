@@ -156,7 +156,7 @@ DeepSeek Harness 为第三个固定 Runtime，设置与员工选择复用现有�
 
 工作流画布仍是隔离renderer内的本地X6组件，使用既有认证HTTP保存结构；宿主只复用compact.css密度/模态布局，不新增文件或进程桥。经理读取的workflow.md由自有服务在Run Files生成，宿主不拼接工作流提示词。
 
-应用更新安装包缓存与业务数据一起使用配置数据盘。更换目录时禁止并发下载；已验证的安装包在 SHA256 搬运后按当前缓存目录打开，不继续使用旧盘路径。
+应用更新安装包缓存位于配置目录。更换工作目录后仍可打开已验证的缓存安装包。
 
 当前存储归属以 [配置目录与工作目录](30-storage-layout.md) 为准：配置、认证、Runtime 与扩展保存在 `~/.baton`。业务数据库与历史索引位于 `~/.baton/sqlite/`，执行文件位于工作目录。清除所有数据会清除当前工作目录和业务 SQLite，保留配置和登录。插件/MCP 列表与 Runtime 设置使用私有 JSON，SQLite 只存业务关联及配置提交 revision。
 
@@ -185,7 +185,7 @@ Baton使用com.baton.desktop、Baton.app及baton命令；认证数据库和任�
 
 ## 常驻服务
 
-标准安装（`~/.baton`）默认把本机服务交给 launchd 用户代理 `com.baton.daemon`：登录即启动、异常退出后重启，退出 Baton 后手机仍能连接。代理运行应用自身可执行文件的 Node 模式（`ELECTRON_RUN_AS_NODE=1` + `apps/electron/daemon.mjs`），保持 Baton 的代码身份与已授予的文件访问权限；监督进程以与宿主相同的登录 Shell 环境、桌面存储路径和 IPC 协议拥有 `server/index.mjs`。main 经配置根内 0600 的 `daemon.sock` 读取状态（origin、实例 ID、首次设置令牌）、订阅系统通知并预约空闲；更换数据目录由监督进程停机搬运。数据盘不可访问时监督进程拒绝启动，不创建空实例。
+标准安装（`~/.baton`）默认把本机服务交给 launchd 用户代理 `com.baton.daemon`：登录即启动、异常退出后重启，退出 Baton 后手机仍能连接。代理运行应用自身可执行文件的 Node 模式（`ELECTRON_RUN_AS_NODE=1` + `apps/electron/daemon.mjs`），保持 Baton 的代码身份与已授予的文件访问权限；监督进程以与宿主相同的登录 Shell 环境、桌面存储路径和 IPC 协议拥有 `server/index.mjs`。main 经配置根内 0600 的 `daemon.sock` 读取状态（origin、实例 ID、首次设置令牌）、订阅系统通知并预约空闲；确认切换工作目录后，监督进程按新定位重启服务，原文件留在原处。数据盘不可访问时监督进程拒绝启动，不创建空实例。
 
 宿主新增两条关闭式通道，仅限设置页：`getServiceStatus`（`desktop:service:status`）与 `setResidentService`（`desktop:service:resident`，仅 macOS；开关改变退出策略并保持同一服务和连接）。偏好保存在 `desktop-preferences.json` 的 `residentService`；非标准配置根、开发与测试默认关闭，`BATON_DESKTOP_RESIDENT=0/1` 可显式指定。应用更新不重启常驻服务；应用连接时比较构建标识（版本号 + 可执行文件修改时间，同版本号的本机重装也能识别），服务仍运行旧构建就在空闲时重启它，忙碌时 15 分钟后重试。本机安装应使用稳定签名身份（`npm run package:mac:local`），否则每次重装 macOS 都会收回外接卷等文件授权，服务打开数据时会停在等待授权。决策与公网安全模型见 [docs/32](32-resident-service.md)。
 

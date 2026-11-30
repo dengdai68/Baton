@@ -16,3 +16,10 @@ body.app-dialog { margin:0; padding:0; color:var(--text); background:var(--bg-ca
 .app-dialog .ghost-button { color:var(--text); background:var(--bg-canvas); }
 .app-dialog .ghost-button:hover { background:var(--desktop-hover); }
 .app-dialog .primary-button { color:var(--text-on-accent); background:var(--desktop-action); border-color:var(--desktop-action); }
+
+.app-dialog[data-kind="about"] header { display:flex; align-items:center; gap:var(--sp-5); padding:var(--sp-7) var(--sp-8); }
+.app-dialog[data-kind="about"] h1 { font-size:var(--fs-title); line-height:var(--lh-title); margin:0; }
+.app-dialog[data-kind="about"] header p { color:var(--text-secondary); font-size:var(--fs-body); line-height:var(--lh-body); }
+.about-versions:not([hidden]) { display:grid; grid-template-columns:repeat(3,1fr); gap:var(--sp-5); margin:0 var(--sp-8); padding-top:var(--sp-6); border-top:1px solid var(--border); }
+.about-versions dt { font-size:var(--fs-caption); line-height:var(--lh-caption); color:var(--text-secondary); }
+.about-versions dd { margin:var(--sp-1) 0 0; font:var(--fs-small)/var(--lh-small) var(--font-mono); user-select:text; }

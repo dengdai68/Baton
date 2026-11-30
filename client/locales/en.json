@@ -1,4 +1,10 @@
 {
+ "版本 {0}": "Version {0}",
+ "切换工作目录": "Switch working directory",
+ "切换并清除记录": "Switch and clear history",
+ "原目录的文件会保留。切换后将清除全部任务、运行历史和沟通会话，保留员工、角色、团队、工作流、自动化配置和账号。": "The original files stay in place. Switching clears all tasks, run history, and conversations. Employees, roles, teams, workflows, automation settings, and your account are kept.",
+ "切换到「{0}」后，将永久清除全部任务、运行历史和沟通会话。原目录文件、员工、角色、团队、工作流、自动化配置和账号会保留。": "Switching to “{0}” permanently clears all tasks, run history, and conversations. Your original files, employees, roles, teams, workflows, automation settings, and account are kept.",
+ "正在切换工作目录并重启服务…": "Switching the working directory and restarting the service…",
  "启用中": "Enabled",
  "确定退出当前账号？": "Sign out of this account?",
  "请输入有效的工作空间地址": "Enter a valid workspace address",

@@ -16,7 +16,7 @@ Server 优先从实例目录 setting.json 的 env.BATON_RELAY_URL 读取 Relay �
 
 「待我处理」角标实时统计符合任务目录条件的当前任务，标题汇总各状态列表的分页总数。角标和列表共用待处理状态定义。
 
-Baton 业务 SQLite 和派生历史索引固定在配置根的 `sqlite/`。工作目录的 `records` 保存执行文件。App 与 CLI 共享实际路径查询和 Run Files 搬运契约。清除数据保留工作目录和 records 目录，以便重启。
+Baton 业务 SQLite 和派生历史索引固定在配置根的 `sqlite/`。工作目录的 `records` 保存执行文件。App 与 CLI 共享实际路径查询和确认清除任务、运行历史与沟通会话的工作目录切换契约。清除数据保留工作目录和 records 目录，以便重启。
 
 手机任务状态筛选在 `apps/mobile/src/app/(workspace)/tasks/index.tsx`。沟通和协作记录共用 `ComposerLayout`，Android 由禁用触摸的容器内的 `BatonKeyboardInsetsModule.kt` 提供系统键盘遮挡尺寸。`apps/mobile/src/app/chat/[chatId].tsx` 和 `apps/mobile/src/features/workspace/collaboration.tsx` 在点击时显示待发记录，提交回执确认后异步刷新历史。
 
@@ -314,9 +314,9 @@ Runtime 扩展：portable-extensions.mjs 在既有市场完整性校验后物化
 
 模型与视频：model-catalog 从新六种 Runtime 的原生元数据投影 label/levels；portable-cli/portable-extensions 传递 Cursor 原生变体、Gemini thinkingLevel、Qwen reasoningEffort、Kimi 环境档位、Pi thinking 与 OpenCode #variant。当前文件 video 元数据与描述符由 Run Files 所有，index 认证流式 Range，app.js 原生播放器；无整文件缓冲或转码。
 
-统一存储：server/storage-layout.mjs 定义当前 locator 与冻结引用的物理地址解析；apps/electron/storage-relocation.mjs 负责独占停机拷贝、SHA256 校验、原子定位及健康后的旧资料清理。server/index.mjs 与 cli storage/get/update、web 设置共享同一忙碌门禁和重启回执。scripts/test-storage-layout.mjs 提供隔离/真实 Skill 续接验收；docs/30 为架构 source of truth。v0.1.7 视觉审查单独保存在 docs/development/design-review-2026-11-08.md，建议未实施。
+工作目录切换由 server/storage-layout.mjs 写入定位和一次性标记，Store 在开放业务读写前完成清理。App 与 CLI 共用确认、忙碌门禁及重启回执。scripts/test-storage-layout.mjs 核对旧文件和配置保留，详见 docs/30。
 
-配置目录拥有桌面更新缓存；更新器在工作目录整理期间阻止并发下载，并按配置目录打开已验证安装包，见 docs/24-desktop-updates.md。
+配置目录拥有桌面更新缓存；更新器从配置目录打开已验证安装包，见 docs/24-desktop-updates.md。
 
 存储搬运后的冻结 MCP 资源在 history/bridge 的前置检查前即解析，不能仅在 local-cli 执行边界解析；清单与计划校验、保留名称规则不变，整树 SHA256 不再作为加载门禁。
 

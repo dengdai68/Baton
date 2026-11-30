@@ -1,4 +1,4 @@
-import {readFile,open,mkdir,rename,unlink,lstat,chmod,realpath,statfs} from 'node:fs/promises';
+import {readFile,open,mkdir,rename,unlink,lstat,chmod,realpath,statfs,rmdir} from 'node:fs/promises';
 import {isAbsolute,join,resolve,dirname,parse,relative,sep} from 'node:path';
 import {randomUUID} from 'node:crypto';
 
@@ -20,10 +20,11 @@ export function assertStorageRoot(path) {
 }
 export function storageLocation(value) {
   if(value && typeof value==='object' && Object.hasOwn(value,'businessRoot'))throw new Error('storage.json 不再接受 businessRoot；记录目录由 workspaceRoot/records 推导，请整理定位配置后重启');
-  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!['version','workspaceRoot','previousRuntimeRoots'].includes(k))||value.version!==1)throw new Error('数据位置配置无效，请检查 storage.json；未创建新实例');
+  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!['version','workspaceRoot','previousRuntimeRoots','pendingHistoryReset'].includes(k))||value.version!==1)throw new Error('数据位置配置无效，请检查 storage.json；未创建新实例');
   const workspaceRoot=assertStorageRoot(value.workspaceRoot),previousRuntimeRoots=value.previousRuntimeRoots??[];
   if(!Array.isArray(previousRuntimeRoots)||previousRuntimeRoots.length>128||previousRuntimeRoots.some(p=>typeof p!=='string'||!isAbsolute(p)||resolve(p)!==p||!p.endsWith(sep+'runtime-configs')))throw new Error('受管扩展位置记录无效');
-  return {version:1,workspaceRoot,previousRuntimeRoots:[...new Set(previousRuntimeRoots)]};
+  if (Object.hasOwn(value,'pendingHistoryReset') && value.pendingHistoryReset !== true) throw new Error('工作目录切换记录无效');
+  return {version:1,workspaceRoot,previousRuntimeRoots:[...new Set(previousRuntimeRoots)],...(value.pendingHistoryReset ? {pendingHistoryReset:true} : {})};
 }
 export async function readStorageLocation(controlRoot,fallback) {
   const path=join(controlRoot,'storage.json');
@@ -78,4 +79,15 @@ export async function validateStorageDestination({sourceRoot,workspaceRoot,insta
   if(await lstat(target).catch(error=>{if(error.code==='ENOENT')return null;throw error;}))throw new Error('目标位置已有实例资料，请选择未占用的数据根目录');
   const free=await statfs(workspaceRoot);if(Number(free.bavail)*Number(free.bsize)<16*1024*1024)throw new Error('目标数据盘可用空间不足');
   return {workspaceRoot,businessRoot:target,unchanged:false};
+}
+
+/** Publish the confirmed destination together with its one-shot reset intent. */
+export async function commitWorkspaceSwitch(controlRoot, target, previousRuntimeRoots) {
+  await mkdir(target.businessRoot, {mode:0o700});
+  try {
+    await writeStorageLocation(controlRoot, {version:1,workspaceRoot:target.workspaceRoot,previousRuntimeRoots,pendingHistoryReset:true});
+  } catch (error) {
+    await rmdir(target.businessRoot);
+    throw error;
+  }
 }

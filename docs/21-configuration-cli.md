@@ -84,7 +84,7 @@ CLI 专属于客户端：源码和安装版都只发现运行中的客户端，�
 
 新实例数据根默认 ~/.baton/workspace，当前位置由宿主私有启动定位提供；业务 SQLite、Trace、插件/MCP 与任务文件使用同一配置根，认证、CLI 连接发现和运行日志保留 ~/.baton。已有 Task/Run 路径不改写。
 
-`baton storage get` 无 ID，返回实际工作目录、Run Files、配置根下的业务 SQLite、扩展、认证和日志位置。`baton storage update --file location.json` 接受唯一必填 `workspaceRoot`（非文件系统根的绝对路径）。与设置页同一 HTTP：忙碌返回 409，不排队搬运；空闲时验证目标、锁住实例并返回 `restarting:true`，表示已接受整理，不代表搬运已完成。客户端停机校验整理后重新发布原位置的 endpoint/CLI 委托。调用者应再次 `storage get` 验证实际位置，不能因切换期间连接中断盲目重发。help/schema 离线可用；不支持直连数据库、目标路径参数或额外权限。完整目录协议见 docs/30。
+`baton storage get` 返回实际工作目录、执行文件、SQLite、配置和日志路径。设置页选择「切换并清除记录」，CLI 使用 `baton storage update --file location.json --yes` 确认。 输入文件只包含绝对路径 `workspaceRoot`。服务忙碌时返回 409。`restarting:true` 表示已受理，重启后再次 get 核对实际路径。确认切换工作目录后，清除全部任务、运行历史、自动化触发记录和沟通会话。原目录文件保留在原处，员工、角色、团队、工作流、自动化配置及账号继续使用。
 
 `plugins import --file source.json` 安装时展开来源目录/所属 Git 仓库内的符号链接，形成不依赖原目录的普通文件副本；中文、空格等文件名保留。断链、循环、越界目标和特殊文件返回插件名/相对路径，整批不发布，不静默忽略。输入仍只有 url/path 二选一，`--help` 和 schema 同步说明，无额外兼容开关；员工选择及详情查询协议不变。
 

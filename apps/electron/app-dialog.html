@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; img-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; img-src 'self'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'" />
   <title>Baton</title>
   <link rel="stylesheet" href="../../web/tokens.css" />
   <link rel="stylesheet" href="compact.css" />
@@ -12,7 +12,8 @@
 </head>
 <body class="app-dialog">
   <main aria-labelledby="dialog-title">
-    <header><h1 id="dialog-title" data-dialog-title></h1><p data-dialog-message></p></header>
+    <header><img data-about-icon hidden width="48" height="48" alt="" /><div><h1 id="dialog-title" data-dialog-title></h1><p data-dialog-message></p></div></header>
+    <dl class="about-versions" hidden></dl>
     <div class="dialog-content"><p class="dialog-detail" data-dialog-detail hidden></p></div>
     <footer data-dialog-buttons></footer>
   </main>

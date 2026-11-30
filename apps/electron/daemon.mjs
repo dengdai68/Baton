@@ -18,7 +18,6 @@ import { readStorageLocation, writeStorageLocation } from "../../server/storage-
 import { diagnostic, installProcessDiagnostics } from "../../server/diagnostics.mjs";
 import { desktopControlPlaneEnvironment, desktopStoragePaths, defaultDesktopLocation } from "./runtime-paths.mjs";
 import { loadLoginShellEnvironment } from "./login-shell-env.mjs";
-import { relocateStorage } from "./storage-relocation.mjs";
 import { buildIdentity } from "./daemon-service.mjs";
 
 export const daemonSocketName = "daemon.sock";
@@ -70,7 +69,7 @@ export async function startDaemon({
   if (savedLocator && !(await lstat(storage.dataRoot).catch(() => null))?.isDirectory())
     throw Object.assign(new Error("配置的数据盘或实例目录不可访问，未启动本机服务"), { code: "DATA_ROOT_MISSING" });
   await mkdir(storage.dataRoot, { recursive: true, mode: 0o700 });
-  await writeStorageLocation(controlRoot, location);
+  if (!savedLocator) await writeStorageLocation(controlRoot, location);
   const environment = shellEnvironment || await loadLoginShellEnvironment({ onDiagnostic: (fields) => diagnostic("daemon.shell_environment", fields) });
 
   let child = null, origin = null, instanceId = null, bootstrapToken = null, startedAt = null, relocating = false, stopping = false;
@@ -88,7 +87,7 @@ export async function startDaemon({
     owned.on("message", (message) => {
       if (owned !== child) return;
       if (message?.type === "baton-notification") broadcast({ type: "notification", notice: message.notice });
-      else if (message?.type === "baton-storage-restart" && typeof message.workspaceRoot === "string") void relocate(owned, message);
+      else if (message?.type === "baton-workspace-switch" && typeof message.workspaceRoot === "string") void switchWorkspace(owned, message);
       else if (message?.type === "baton-update-readiness") pendingLeases.get(message.id)?.(message);
     });
     owned.once("exit", (code, signal) => {
@@ -119,23 +118,16 @@ export async function startDaemon({
     owned.kill();
   });
 
-  /** Same steps as the app's changeStorageRoot: stop, move, restart; on failure keep the original location. */
-  async function relocate(owned, message) {
+  async function switchWorkspace(owned, message) {
     if (relocating) return;
-    relocating = true; broadcast({ type: "service", state: "relocating" });
-    const previous = storage; let moved;
+    relocating = true;
     try {
       await stopChild(owned);
-      moved = await relocateStorage({ sourceRoot: previous.dataRoot, controlRoot, workspaceRoot: message.workspaceRoot, instance, previousRuntimeRoots: JSON.parse(previous.BATON_RUNTIME_PREVIOUS_ROOTS), onProgress: (entry) => diagnostic("daemon.storage_copy", { entry }) });
-      storage = desktopStoragePaths(controlRoot, { home, controlRoot, instance, workspaceRoot: moved.location.workspaceRoot, previousRuntimeRoots: moved.location.previousRuntimeRoots });
+      storage = desktopStoragePaths(controlRoot, {home,controlRoot,instance,workspaceRoot:message.workspaceRoot,previousRuntimeRoots:JSON.parse(storage.BATON_RUNTIME_PREVIOUS_ROOTS)});
       await startService();
-      await moved.cleanup().catch((error) => diagnostic("daemon.storage_source_cleanup_failed", { error }));
     } catch (error) {
-      diagnostic("daemon.storage_move_failed", { error });
-      if (moved && child) await stopChild(child, 5000).catch(() => {});
-      if (moved) { await writeStorageLocation(controlRoot, { version: 1, workspaceRoot: previous.BATON_WORKSPACE_ROOT, previousRuntimeRoots: JSON.parse(previous.BATON_RUNTIME_PREVIOUS_ROOTS) }); storage = previous; }
-      if (!child) await startService().catch((restartError) => diagnostic("daemon.restart_failed", { error: restartError }));
-      else if (child.connected) child.send({ type: "baton-update-release", id: message.id }, () => {});
+      diagnostic('daemon.workspace_restart_failed', {error});
+      onServiceLost({code:1});
     } finally { relocating = false; }
   }
 

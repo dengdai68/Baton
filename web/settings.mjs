@@ -618,7 +618,7 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
         container.innerHTML = `<div class="settings-group"><h4>${$t("存储位置")}</h4><div class="settings-box">${[[$t("工作目录"),result.workspaceRoot],[$t("配置目录"),result.configurationRoot]].map(([label,path])=>`<div class="settings-row"><strong>${label}</strong><code>${escape(path || '—')}</code></div>`).join('')}</div></div>`;
         return;
       }
-      container.innerHTML = `<div class="settings-group"><h4>${$t("存储位置")}</h4><form id="workspace-settings-form"><div class="settings-box"><div class="settings-row settings-row-wrap"><div class="settings-row-text"><label for="default-workspace-root">${$t("工作目录")}</label><small>${$t("任务工作文件、沟通附件和执行资料保存在此目录。")}</small></div><div class="form-field settings-workspace-input"><input id="default-workspace-root" name="workspaceRoot" value="${escape((workspaceLocation=result.workspaceRoot) || "")}" spellcheck="false" required /><div class="field-error" role="alert"></div></div></div><div class="settings-row"><div class="settings-row-text"><strong>${$t("业务资料")}</strong><code data-business-root>${escape(result.businessRoot || '')}</code></div><button type="button" class="ghost-button" data-copy-setting="[data-business-root]">${$t("复制")}</button>${globalThis.window?.batonDesktop?.openWorkspaceDirectory ? `<button type="button" class="small-button" data-open-workspace>${$t("打开工作目录")}</button>` : ''}</div><div class="settings-row"><div class="settings-row-text"><strong>${$t("数据库")}</strong><code data-database-path>${escape(result.databasePath || '')}</code></div><button type="button" class="ghost-button" data-copy-setting="[data-database-path]">${$t("复制")}</button></div><div class="settings-row"><div class="settings-row-text"><strong>${$t("配置目录")}</strong><code data-configuration-root>${escape(result.configurationRoot || '')}</code></div><button type="button" class="ghost-button" data-copy-setting="[data-configuration-root]">${$t("复制")}</button></div></div><p class="field-hint">${$t("默认 ~/.baton/workspace，请输入绝对路径。更换目录会整理应用资料并重启本机服务；有任务或沟通执行时不能更换。已有任务的工作路径保持原位。")}</p><div class="form-actions"><span data-workspace-status role="status"></span><button class="small-button" type="submit" disabled>${$t("保存并整理目录")}</button></div></form></div>`;
+      container.innerHTML = `<div class="settings-group"><h4>${$t("存储位置")}</h4><form id="workspace-settings-form"><div class="settings-box"><div class="settings-row settings-row-wrap"><div class="settings-row-text"><label for="default-workspace-root">${$t("工作目录")}</label><small>${$t("任务工作文件、沟通附件和执行资料保存在此目录。")}</small></div><div class="form-field settings-workspace-input"><input id="default-workspace-root" name="workspaceRoot" value="${escape((workspaceLocation=result.workspaceRoot) || "")}" spellcheck="false" required /><div class="field-error" role="alert"></div></div></div><div class="settings-row"><div class="settings-row-text"><strong>${$t("业务资料")}</strong><code data-business-root>${escape(result.businessRoot || '')}</code></div><button type="button" class="ghost-button" data-copy-setting="[data-business-root]">${$t("复制")}</button>${globalThis.window?.batonDesktop?.openWorkspaceDirectory ? `<button type="button" class="small-button" data-open-workspace>${$t("打开工作目录")}</button>` : ''}</div><div class="settings-row"><div class="settings-row-text"><strong>${$t("数据库")}</strong><code data-database-path>${escape(result.databasePath || '')}</code></div><button type="button" class="ghost-button" data-copy-setting="[data-database-path]">${$t("复制")}</button></div><div class="settings-row"><div class="settings-row-text"><strong>${$t("配置目录")}</strong><code data-configuration-root>${escape(result.configurationRoot || '')}</code></div><button type="button" class="ghost-button" data-copy-setting="[data-configuration-root]">${$t("复制")}</button></div></div><p class="field-hint">${$t("原目录的文件会保留。切换后将清除全部任务、运行历史和沟通会话，保留员工、角色、团队、工作流、自动化配置和账号。")}</p><div class="form-actions"><span data-workspace-status role="status"></span><button class="small-button" type="submit" disabled>${$t("切换工作目录")}</button></div></form></div>`;
       const form = container.querySelector("form");
       form.elements.workspaceRoot.addEventListener('input', () => { form.querySelector('[type="submit"]').disabled = form.elements.workspaceRoot.value.trim() === workspaceLocation; });
       form.addEventListener("submit", async (event) => {
@@ -626,14 +626,22 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
         const button = form.querySelector('[type="submit"]'), status = form.querySelector("[data-workspace-status]");
         button.disabled = true; status.textContent = "";
         try {
-          const saved = await api("/api/settings/workspace", { method: "PUT", body: JSON.stringify({ workspaceRoot: form.elements.workspaceRoot.value.trim() }) });
-          onWorkspaceSaved(saved);
+          const workspaceRoot = form.elements.workspaceRoot.value.trim();
+          if (!await confirmDialog({
+            title:$t("切换工作目录"), message:$t("切换到「{0}」后，将永久清除全部任务、运行历史和沟通会话。原目录文件、员工、角色、团队、工作流、自动化配置和账号会保留。",[workspaceRoot]),
+            confirmLabel:$t("切换并清除记录"), danger:true
+          })) return;
+          const saved = await api("/api/settings/workspace", {method:"PUT", body:JSON.stringify({workspaceRoot,clearTaskHistory:true})});
           if (!form.isConnected) return;
-          form.elements.workspaceRoot.value = saved.workspaceRoot;
-          workspaceLocation = saved.workspaceRoot;
-          status.textContent = saved.restarting ? $t("正在整理资料并重启本机服务，请勿退出应用。") : $t("当前已使用此数据目录。");
+          if (saved.restarting) {
+            status.textContent = $t("正在切换工作目录并重启服务…");
+            return;
+          }
+          onWorkspaceSaved(saved);
+          workspaceLocation = form.elements.workspaceRoot.value = saved.workspaceRoot;
+          status.textContent = $t("当前已使用此数据目录。");
         } catch (error) { if (form.isConnected) setInvalid(form.elements.workspaceRoot, error.message); }
-        finally { button.disabled = form.elements.workspaceRoot.value.trim() === workspaceLocation; }
+        finally { button.disabled = Boolean(status.textContent) || form.elements.workspaceRoot.value.trim() === workspaceLocation; }
       });
     } catch (error) {
       if (container.isConnected) container.innerHTML = `<p role="alert">${escape(error.message)}</p><button class="small-button" data-retry-workspace>${$t("重新读取")}</button>`;

@@ -135,3 +135,5 @@ portable-extensions 覆盖选中源完整性、相对资源、私有凭据引用
 portable-extensions 覆盖独立子代理原生投影、正文/资源保留和源工具约束的兼容边界；pi-plugin-agents 使用隔离原生加载器/子进程夹具验证独立会话、源工具清单、取消及启动失败，真实模型证据仍由 portable 两套脚本提供。
 
 model-catalog/portable-runtime 覆盖原生模型/variant 投影、凭据不泄漏和参数映射；run-files-security 覆盖视频元数据/流读取、签名与路径边界。真实播放器/HTTP Range 与运行档位由 portable 验收脚本另验。
+
+storage-layout.test.mjs 在隔离 SQLite 核对任务、运行历史、沟通及自动化触发记录清理，验证中断后重复清理和配置保留。

@@ -15,13 +15,13 @@ import { createServer } from "node:http";
 import { pipeline } from "node:stream/promises";
 import { randomUUID, X509Certificate } from "node:crypto";
 import { diagnostic, diagnostics, installProcessDiagnostics } from "./diagnostics.mjs";
-import { readFile, realpath, stat, access, mkdir, chmod } from "node:fs/promises";
+import { readFile, realpath, stat, access, mkdir, chmod, rm } from "node:fs/promises";
 import { constants, readFileSync, writeFileSync, renameSync } from "node:fs";
 import { extname, join, normalize, isAbsolute, parse, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import hljs from "highlight.js";
 import { createTaskPatrol } from "./task-patrol.mjs";
-import { createStore } from "./store.mjs";
+import { createStore, clearWorkspaceHistory } from "./store.mjs";
 import { executeRun, isRunExecuting, pauseRun, resumeRun, terminateRun, stopInquiries } from "./orchestrator.mjs";
 import { createRunFiles } from "./run-files.mjs";
 import { hasActiveExecution } from "./runtime/registry.mjs";
@@ -36,7 +36,7 @@ import { createCommunicationService } from "./communication.mjs";
 import { queryHistory } from "./history/bridge.mjs";
 import { createDataReset } from "./data-reset.mjs";
 import {createPluginUpdates} from './plugin-updates.mjs';
-import {validateStorageDestination} from './storage-layout.mjs';
+import {validateStorageDestination,commitWorkspaceSwitch,readStorageLocation,writeStorageLocation,storageDatabaseFiles,storageDatabasePath} from './storage-layout.mjs';
 import {createConfigurationStore} from './configuration-store.mjs';
 
 function localAccountDevice() {
@@ -164,6 +164,16 @@ function ensureBusiness() {
       enter('reset_recovery'); await dataReset.recover();
       enter('store'); diagnostic('business.starting', { phase });
       await prepareBusinessDatabase(storage);
+      const location = await readStorageLocation(storage.controlRoot, {version:1,workspaceRoot});
+      if (location.pendingHistoryReset) {
+        if (location.workspaceRoot !== workspaceRoot || databasePath !== storageDatabasePath(storage.controlRoot)) throw new Error('工作目录切换记录与当前实例不匹配');
+        clearWorkspaceHistory(databasePath, storage.controlRoot);
+        for (const path of storageDatabaseFiles(databasePath).filter(path => path.startsWith(databasePath+'.history.sqlite'))) {
+          await rm(path, {force:true});
+        }
+        const {pendingHistoryReset, ...completed} = location;
+        await writeStorageLocation(storage.controlRoot, completed);
+      }
       store = createStore(storeOptions); subscribeDesktopNotifications(store); runFiles = communicationFiles();
       enter('deletion_recovery');
       try {
@@ -588,13 +598,18 @@ async function routeApi(request, response, pathname, searchParams = new URLSearc
   if (pathname === "/api/settings/workspace" && request.method === "PUT") {
     if(process.env.BATON_WORKSPACE_DAEMON==='1')throw Error('独立部署请在停机后更换实例目录');
     const input = await readJson(request);
-    if(!input||Object.keys(input).some(key=>key!=='workspaceRoot'))throw new Error('数据目录仅接受 workspaceRoot');
+    if(!input||Object.keys(input).some(key=>!['workspaceRoot','clearTaskHistory'].includes(key)))throw new Error('工作目录切换参数无效');
     if(updateRestartLease||resettingData||writeRequests!==1||runtimeTestActive||taskDeletionLocks.size||pluginUpdates.status().running||communications.isActive()||store.pendingCommunications().length||store.listPatrolRunIds().length||store.listRecoveryRunIds().some(hasActiveExecution)){sendJson(response,409,{error:'仍有执行、排队任务或保存操作，请暂停执行并等待沟通结束后更换数据目录'});return true;}
+    if (input.workspaceRoot !== workspaceRoot && input.clearTaskHistory !== true) throw new Error('请确认清除任务、运行历史和沟通会话后再切换工作目录');
     updateRestartLease={id:randomUUID(),purpose:'storage',timer:null};
     try{
       const target=await validateStorageDestination({sourceRoot:storage.dataRoot,workspaceRoot:input.workspaceRoot,instance:process.env.BATON_INSTANCE_KIND||'desktop',configurationRoot:storage.controlRoot});
       if(target.unchanged){updateRestartLease=null;sendJson(response,200,{workspaceRoot:target.workspaceRoot,source:'startup',restarting:false,version});return true;}
-      response.once('finish',()=>process.send?.({type:'baton-storage-restart',id:updateRestartLease.id,workspaceRoot:target.workspaceRoot}));
+      if (input.clearTaskHistory !== true) throw new Error('切换工作目录需要确认');
+      await commitWorkspaceSwitch(storage.controlRoot, target, JSON.parse(process.env.BATON_RUNTIME_PREVIOUS_ROOTS || '[]'));
+      const restart = () => process.send?.({type:'baton-workspace-switch', workspaceRoot:target.workspaceRoot});
+      if (response.destroyed) { restart(); return true; }
+      response.once('close', restart);
       sendJson(response,200,{workspaceRoot:target.workspaceRoot,businessRoot:target.businessRoot,restarting:true,version});return true;
     }catch(error){updateRestartLease=null;throw error;}
   }

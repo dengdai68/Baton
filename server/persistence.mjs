@@ -132,6 +132,34 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
   };
 
   return {
+    clearExecutionCollections(names) {
+      database.exec('BEGIN IMMEDIATE');
+      try {
+        const snapshot = loadSnapshot.get(SNAPSHOT_ID);
+        const state = snapshot && JSON.parse(snapshot.state_json);
+        for (const name of names) {
+          for (const table of ['workspace_entities', 'workspace_event_rows', 'workspace_changes']) {
+            database.prepare(`DELETE FROM ${table} WHERE collection=?`).run(name);
+          }
+          if (state && Object.hasOwn(state, name)) state[name] = [];
+        }
+        // Preserve configuration audit events and their relative order.
+        const historyRows = `SELECT id FROM workspace_event_rows WHERE collection='events' AND
+          (json_extract(value_json,'$.runId') IS NOT NULL OR json_extract(value_json,'$.data.taskId') IS NOT NULL
+          OR json_extract(value_json,'$.data.triggerId') IS NOT NULL OR json_extract(value_json,'$.type') LIKE 'task.%')`;
+        for (const table of ['workspace_changes','workspace_event_rows']) {
+          database.exec(`DELETE FROM ${table} WHERE collection='events' AND id IN (${historyRows})`);
+        }
+        database.exec(`WITH ordered AS MATERIALIZED (
+          SELECT id, row_number() OVER (ORDER BY position) - 1 AS pos FROM workspace_event_rows WHERE collection='events'
+        ) UPDATE workspace_event_rows AS event SET position=ordered.pos FROM ordered WHERE event.collection='events' AND event.id=ordered.id`);
+        if (state) {
+          if (Array.isArray(state.events)) state.events = state.events.filter(e => !e.runId && !e.data?.taskId && !e.data?.triggerId && !e.type?.startsWith('task.'));
+          saveSnapshot.run(SNAPSHOT_ID,JSON.stringify(state),new Date().toISOString());
+        }
+        database.exec('UPDATE workspace_revision SET revision=revision+1 WHERE id=1; COMMIT');
+      } catch (error) { database.exec('ROLLBACK'); throw error; }
+    },
     configurationBlocked(){return configuration.blocked();},
     configurationValues(){return configuration.values();},
     load({lazy = false} = {}) {

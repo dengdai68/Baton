@@ -10,8 +10,8 @@
 
 - `apps/electron/daemon.mjs` 由 launchd 以用户 LaunchAgent（`~/Library/LaunchAgents/com.baton.daemon.plist`，非标准配置根追加根目录哈希后缀）运行：`RunAtLoad`（登录即启动）、`KeepAlive.SuccessfulExit=false`（异常退出后重启，正常停止不重启）、`ThrottleInterval=30`。
 - 程序是应用自己的可执行文件（`ELECTRON_RUN_AS_NODE=1`），保持与 Baton.app 相同的代码身份，因此沿用用户授予 Baton 的文件访问权限（外接卷、完全磁盘访问）。本机安装需使用稳定签名身份，否则每次重装 macOS 都会收回授权。
-- 监督进程像桌面应用一样拥有业务服务子进程：相同环境（登录 Shell 环境 + 桌面存储路径，不设 `BATON_WORKSPACE_DAEMON`，保持桌面语义）、相同 IPC 协议（`baton-ready`、`baton-notification`、`baton-update-prepare/readiness/release`、`baton-storage-restart`）。`server/index.mjs` 仍要求父进程 IPC，父进程断开即退出。
-- 配置根中的私有 Unix socket `daemon.sock`（0600，仅同一用户）向 Mac 应用提供：状态（含首次设置用的 bootstrap 令牌）、通知订阅、空闲预约（更新前确认没有执行中的任务、沟通或保存）。数据目录更换由监督进程执行（停止、搬运、重启；失败保留原位置）。
+- 监督进程像桌面应用一样拥有业务服务子进程：相同环境（登录 Shell 环境 + 桌面存储路径，不设 `BATON_WORKSPACE_DAEMON`，保持桌面语义）、相同 IPC 协议（`baton-ready`、`baton-notification`、`baton-update-prepare/readiness/release`、`baton-workspace-switch`）。`server/index.mjs` 仍要求父进程 IPC，父进程断开即退出。
+- 配置根中的私有 Unix socket `daemon.sock`（0600，仅同一用户）向 Mac 应用提供：状态（含首次设置用的 bootstrap 令牌）、通知订阅、空闲预约（更新前确认没有执行中的任务、沟通或保存）。确认新工作目录后，监督进程停止旧服务并按已保存的新位置启动，原目录文件保留在原处。
 - 已保存的数据位置不可访问（例如外接盘未连接）时监督进程拒绝启动，绝不创建空实例；launchd 稍后重试。
 - 代理标签由配置根的规范路径（解析符号链接）派生，首次启动与之后启动一致。`launchctl bootout` 是异步的：重新加载或移除代理时等待原进程退出后再 bootstrap 或返回，否则同名代理会被跳过而不再运行。
 - 应用侧：`设置 → 工作空间 → 本机服务 → 常驻后台运行`。标准实例（打包应用的 `~/.baton`）默认开启；其他配置根和测试默认关闭（`BATON_DESKTOP_RESIDENT=0/1` 可显式指定）。两种模式共享同一运行中的服务。开关只安装或移除下次登录的 LaunchAgent 定义，保留进程、端口、登录会话和实时连接。关闭常驻时，最后一个桌面宿主离开后服务停止。应用更新不重启常驻服务；应用连接时比较构建标识（版本号 + 可执行文件修改时间，签名会改写可执行文件，因此同版本号的本机重装也能识别），服务仍运行旧构建就在空闲时重启它（忙碌时 15 分钟后再试）。
