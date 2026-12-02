@@ -4,6 +4,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { workflowDescription } from "../client/workflow-description.mjs";
 import { fileFingerprint } from './file-fingerprints.mjs';
 import { execFile } from "node:child_process";
+import { tmpdir } from "node:os";
+import { isUtf8 } from "node:buffer";
 import { diagnostic, diagnosticRedactor } from "./diagnostics.mjs";
 import { constants } from "node:fs";
 import { promisify } from "node:util";
@@ -1095,6 +1097,35 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
         });
       }
       return { after, artifacts };
+    },
+    // Compare only integrity-checked snapshots. Current workspace files can
+    // change independently and cannot serve as a historical baseline.
+    async artifactLineChanges(previous, current) {
+      if (!previous || previous.runId !== current.runId || previous.name !== current.name ||
+          previous.version + 1 !== current.version || previous.deleted || current.deleted ||
+          [previous,current].some(file => !file.storagePath || !file.sha256 || file.bytes > DEFAULT_PREVIEW_BYTES)) return null;
+      let directory;
+      try {
+        const buffers = await Promise.all([previous,current].map(file =>
+          this.readArtifactBytes(file.storagePath,{maxBytes:DEFAULT_PREVIEW_BYTES,expected:file})));
+        if (buffers.some(bytes => bytes.includes(0) || !isUtf8(bytes))) return null;
+        const result = {fromVersion:previous.version,toVersion:current.version,added:0,removed:0};
+        if (buffers[0].equals(buffers[1])) return result;
+        directory = await mkdtemp(join(tmpdir(),'baton-snapshot-diff-'));
+        await writeFile(join(directory,'before'),buffers[0],{mode:0o600});
+        await writeFile(join(directory,'after'),buffers[1],{mode:0o600});
+        try {
+          await execFileAsync('git',['diff','--no-index','--no-ext-diff','--no-textconv','--numstat','--','before','after'],
+            {cwd:directory,env:{PATH:process.env.PATH,LC_ALL:'C',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null',GIT_CEILING_DIRECTORIES:directory},timeout:5000,maxBuffer:8192});
+        } catch (error) {
+          const counts = error.code === 1 && /^(\d+)\t(\d+)\t/.exec(error.stdout);
+          if (!counts) return null;
+          result.added = Number(counts[1]);
+          result.removed = Number(counts[2]);
+        }
+        return result;
+      } catch { return null; }
+      finally { if (directory) await rm(directory,{recursive:true,force:true}); }
     },
     async readArtifact(storagePath, options = null) {
       const { maxBytes, expected } = artifactReadOptions(options, DEFAULT_PREVIEW_BYTES);

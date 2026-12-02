@@ -180,14 +180,7 @@ function runtimeMessage({ providerEventType, presentation, subtype, failure }) {
   return "模型已更新执行进展";
 }
 
-// A session ID is a short-lived transport value for Store-owned session binding,
-// not an audit field. Callers bind it first, then persist only auditEvent.
-export function separateRuntimeSession(event) {
-  const data = event?.data && typeof event.data === "object" && !Array.isArray(event.data) ? event.data : {};
-  const { sessionId, ...auditData } = data;
-  const { content, ...summary } = event;
-  return { content, sessionId: typeof sessionId === "string" ? sessionId : null, auditEvent: { ...summary, data: auditData } };
-}
+export { separateRuntimeSession } from './trace-event.mjs';
 
 function contentText(value) {
   if (typeof value === "string") return value;
@@ -223,7 +216,8 @@ export function providerDiagnostic(event, provider) {
 }
 
 function claudeEvent(event, prompt = "") {
-  const { block, toolResult, presentation } = claudeDetails(event);
+  const { block, toolResult, presentation: blockPresentation } = claudeDetails(event);
+  const presentation = event.type === 'result' && claudeTerminalFailure(event) ? 'error' : blockPresentation;
   const providerEventType = publicEventType(event.type, "claude.event");
   const subtype = event.type === "system" && ["init", "api_retry"].includes(event.subtype) ? event.subtype : null;
   const failure = presentation === "error" ? event.error?.message || event.message?.error?.message || event.result?.error?.message : null;

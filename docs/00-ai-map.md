@@ -1,5 +1,7 @@
 # 代码导航
 
+Baton Trace v1 的版本与来源引用在 `client/baton-trace.mjs`，Runtime 适配由 `server/runtime/trace-event.mjs` 收口。任务事实经 `server/run-timeline.mjs` 提供分页读取，正式泳道入口在 `web/task-lanes.mjs`，版式依据设计稿 `.interface-design/redesign/pages/task-lanes.html`；跨视图契约见 [docs/33](33-baton-trace.md)。
+
 Mac 首次设置管理员的会话生命周期由 `server/auth.mjs` 管理，无填写时限。契约见 [认证与登录态](14-console-authentication.md)，隔离时钟回归在 `tests/auth.test.mjs`。
 
 移动端任务和自动化的紧凑导航按钮在 `apps/mobile/src/ui/header.tsx`，Android Relay 设备密钥及 TLS 握手在 `apps/mobile/modules/baton-transport/android/src/main/java/expo/modules/batontransport/RelayTls.kt`。

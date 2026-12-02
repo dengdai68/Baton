@@ -305,3 +305,20 @@ test('common records preserve communication content refs while attachments stay 
  await writeFile(join(pinned,attachment.path),'altered');await assert.rejects(moved.validateAttachment('communications',key,attachment),/完整性/);
  await assert.rejects(moved.writeCommunicationContent('../outside','chat_delivery_test',1,{}),/ID/);
 });
+
+test('version line counts require two verified consecutive text snapshots of the same file', async t => {
+  const root = await mkdtemp(join(tmpdir(),'baton-line-counts-'));
+  t.after(() => rm(root,{recursive:true,force:true}));
+  const files = createRunFiles({root});
+  const snapshot = async (version, body) => ({
+    ...await files.writeTraceFile('run_compare','trace_'+version,'note.txt',body), runId:'run_compare', version,
+  });
+  const first = await snapshot(1,'unchanged\nold\n');
+  const second = await snapshot(2,'unchanged\nnew\nextra\n');
+  assert.deepEqual(await files.artifactLineChanges(first,second),{fromVersion:1,toVersion:2,added:2,removed:1});
+  for (const base of [null,{...first,deleted:true},{...first,name:'other.txt'},{...first,runId:'other'},{...first,version:0},{...first,sha256:'0'.repeat(64)}]) {
+    assert.equal(await files.artifactLineChanges(base,second),null);
+  }
+  const binary = await snapshot(3,Buffer.from([0,1,2,3]));
+  assert.equal(await files.artifactLineChanges(second,binary),null);
+});

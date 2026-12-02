@@ -53,7 +53,7 @@ export function createCommunicationService(store, { root, invoke, files = create
           runtime: agent.runtime, workspacePath: cwd, traceDirectory: directory, schemaPath, finalPath, outputSchema: schema,
           ...input, contextDirectories, onPrompt, runId: key, executionKey: `communication:${key}:${agent.id}`, session,
           onEvent: async (event) => {
-            const { sessionId, auditEvent, content } = separateRuntimeSession(event);
+            const { sessionId, auditEvent, content } = separateRuntimeSession(event, { source: 'communicationEvent' });
             if (content && files) auditEvent.data.contentRef = await files.writeCommunicationContent(key, item.id, item.attempts, content);
             if ((auditEvent.providerEventType === "system" || auditEvent.providerEventType === "thread.started") && sessionId) { store.confirmCommunicationSession(key, item.id, sessionId); nativeConfirmed = true; }
             if (content && ['output','thinking','tool','tool_result'].includes(auditEvent.data?.presentation) && ['text','thinking','input','output'].some(key => content.fields?.[key]?.text)) inputProgress = true;

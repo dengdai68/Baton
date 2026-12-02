@@ -1,4 +1,5 @@
 import {nativeSessionId} from "../client/runtime-providers.mjs";
+import { runtimeTraceMetadata } from '../client/baton-trace.mjs';
 import { copyState } from "./state-journal.mjs";
 import { randomUUID, createHash } from "node:crypto";
 import {isAbsolute,resolve,basename} from "node:path";
@@ -77,8 +78,8 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
     const start = Math.max(0, end - limit), items = rows.slice(start, end);
     return { items: copy(items), hasMore: start > 0, nextBefore: items[0]?.id || null };
   };
-  const event = (item, type, content, data = {}) => {
-    state.communicationEvents.push({ id: id("chat_event"), conversationId: item.conversationId, deliveryId: item.id, agentId: item.agentId, attempt: item.attempts, type, content, data: copy(data), createdAt: now() });
+  const event = (item, type, content, data = {}, recordId = id("chat_event")) => {
+    state.communicationEvents.push({ id: recordId, conversationId: item.conversationId, deliveryId: item.id, agentId: item.agentId, attempt: item.attempts, type, content, data: copy(data), createdAt: now() });
   };
   const attachment = (key, attachmentId) => {
     conversation(key);
@@ -277,7 +278,7 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       save();
     },
     appendCommunicationEvent(key, deliveryId, input) {
-      const item = delivery(key, deliveryId); event(item, input.providerEventType || "output", input.message || "", input.data || {}); save();
+      const item = delivery(key, deliveryId); event(item, input.providerEventType || "output", input.message || "", input.data || {}, input.data?.batonTrace?.ref?.id); save();
     },
     completeCommunication(key, deliveryId, content, mentionAgentIds = []) {
       if (!Array.isArray(mentionAgentIds) || mentionAgentIds.some(value => typeof value !== "string") || new Set(mentionAgentIds).size !== mentionAgentIds.length) throw new Error("群聊 @ 必须是不重复的员工 ID 数组，不支持转交参数");
@@ -350,9 +351,16 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
           providerSessionId: invocation?.providerSessionId || null, sessionMode: invocation?.sessionMode || null, agent: { runtime: { provider: invocation?.provider } },
           promptRef: own.find(item => item.type === 'prompt.snapshot')?.data.contentRef || null };
       });
-      return { agents, traces, events: result.items.map(row => ({ id: row.id, timestamp: row.createdAt, actor: { type: 'agent', id: row.agentId, name: roster.get(row.agentId)?.name || '数字员工' },
-        type: row.type.startsWith('session.') ? row.type : row.data?.auditVersion === 2 ? 'runtime.event' : `communication.${row.type}`,
-        message: row.content, data: { ...row.data, traceId: callId(row), providerEventType: row.type } })), hasMore: result.hasMore, nextBefore: result.nextBefore };
+      const events = result.items.map(row => {
+        const type = row.type.startsWith('session.') ? row.type : row.data?.auditVersion === 2 ? 'runtime.event' : `communication.${row.type}`;
+        const data = { ...row.data, traceId: callId(row), providerEventType: row.type };
+        if (type === 'runtime.event') {
+          const metadata = runtimeTraceMetadata({ id: row.id, data }, 'communicationEvent');
+          if (metadata) data.batonTrace = metadata;
+        }
+        return { id: row.id, timestamp: row.createdAt, actor: { type: 'agent', id: row.agentId, name: roster.get(row.agentId)?.name || '数字员工' }, type, message: row.content, data };
+      });
+      return { agents, traces, events, hasMore: result.hasMore, nextBefore: result.nextBefore };
     },
     getCommunicationContentReference(key, eventId, { prompt = false } = {}) {
       conversation(key);

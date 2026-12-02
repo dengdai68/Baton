@@ -48,7 +48,7 @@
     ] },
   ];
   const PAGES = [
-    ['login.html', '登录 / 首次设置'], ['inbox.html', '待我处理'], ['tasks.html', '任务中心'], ['task.html', '任务工作区'],
+    ['login.html', '登录 / 首次设置'], ['inbox.html', '待我处理'], ['tasks.html', '任务中心'], ['task.html', '任务工作区'], ['task-lanes.html', '协作时序图（提案）'],
     ['automations.html', '自动化'], ['automation.html', '自动化详情'], ['chat.html', '沟通'], ['teams.html', '团队'],
     ['workflows.html', '工作流'], ['workflow-editor.html', '工作流编辑器'], ['agents.html', '数字员工'], ['roles.html', '角色'],
     ['plugins.html', '插件'], ['mcp.html', 'MCP'], ['settings.html', '设置'], ['states.html', '组件与状态'],
@@ -120,9 +120,9 @@
   function renderDesignControls() {
     if (embed) return;
     // 控制条只属于设计稿，不是产品界面，所以样式由脚本注入而不进入组件层
-    const style = document.createElement('style');
-    style.id = 'af-design-controls';
-    style.textContent = `.dc { position: fixed; left: 12px; bottom: 12px; z-index: 300; font: 12px/1.4 var(--font-sans); color: #F3F4F6; }
+    const stylesheet = document.createElement('style');
+    stylesheet.id = 'af-design-controls';
+    stylesheet.textContent = `.dc { position: fixed; left: 12px; bottom: 12px; z-index: 300; font: 12px/1.4 var(--font-sans); color: #F3F4F6; }
 .dc__toggle { height: 28px; padding: 0 12px; border: 1px solid rgba(255, 255, 255, .14); border-radius: 14px; background: rgba(20, 21, 26, .92); color: #F3F4F6; font-size: 12px; box-shadow: 0 6px 20px rgba(0, 0, 0, .25); backdrop-filter: blur(8px); }
 .dc__panel { position: absolute; left: 0; bottom: 36px; width: 380px; padding: 10px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 12px; background: rgba(20, 21, 26, .96); box-shadow: 0 16px 40px rgba(0, 0, 0, .35); }
 .dc__row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 5px 0; }
@@ -131,7 +131,7 @@
 .dc__row button.on { background: #F3F4F6; color: #111; border-color: #F3F4F6; }
 .dc__row a { color: #9DB4FF; margin-left: auto; }
 [data-embed="1"] .dc { display: none; }`;
-    document.head.append(style);
+    document.head.append(stylesheet);
     const current = location.pathname.split('/').pop();
     const bar = document.createElement('div');
     bar.className = 'dc';

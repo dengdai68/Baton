@@ -66,6 +66,155 @@
   ],
   "modules": [
     {
+      "id": "client.baton-trace",
+      "path": "client/baton-trace.mjs",
+      "kind": "contract",
+      "owner": "client-platform",
+      "purpose": "Canonical version and typed source identity used by task records, timelines and normalized runtime events.",
+      "sourceOfTruth": [
+        "docs/33-baton-trace.md"
+      ],
+      "tests": [
+        "tests/runtime-trace-event.test.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/00-ai-map.md",
+          "client/README.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
+      "id": "runtime.trace-event",
+      "path": "server/runtime/trace-event.mjs",
+      "kind": "module",
+      "owner": "runtime",
+      "purpose": "Normalize provider events to Baton Trace with an explicit allowlist of public metadata.",
+      "sourceOfTruth": [
+        "docs/33-baton-trace.md"
+      ],
+      "tests": [
+        "tests/runtime-trace-event.test.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/00-ai-map.md",
+          "server/runtime/README.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
+      "id": "server.run-timeline",
+      "path": "server/run-timeline.mjs",
+      "kind": "module",
+      "owner": "control-plane",
+      "purpose": "Page factual Run messages, execution boundaries, snapshots and public events with stable source references.",
+      "sourceOfTruth": [
+        "docs/33-baton-trace.md"
+      ],
+      "tests": [
+        "tests/run-timeline.test.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/00-ai-map.md",
+          "server/README.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
+      "id": "web.task-lanes",
+      "path": "web/task-lanes.mjs",
+      "kind": "presentation",
+      "owner": "desktop-client",
+      "purpose": "Render the authenticated Baton Trace timeline in the task collaboration workspace as the approved lanes design: shared collaboration bar, member lifelines with execution bars, file marks and anchored event details. Preserve focus, real execution links and read-only replay.",
+      "sourceOfTruth": [
+        "docs/33-baton-trace.md",
+        ".interface-design/redesign/pages/task-lanes.html"
+      ],
+      "tests": [
+        "scripts/test-trace-lanes.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/00-ai-map.md",
+          "web/README.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
+      "id": "web.task-lanes-style",
+      "path": "web/task-lanes.css",
+      "kind": "presentation",
+      "owner": "desktop-client",
+      "purpose": "Shared-token layout for the collaboration bar, sticky event notes, scrollable member lanes and keyboard navigation, matching the lanes design.",
+      "sourceOfTruth": [
+        "docs/33-baton-trace.md",
+        ".interface-design/redesign/pages/task-lanes.html"
+      ],
+      "tests": [
+        "scripts/test-trace-lanes.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/00-ai-map.md",
+          "web/README.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
+      "id": "web.vendored-renderers",
+      "path": "web/vendor/",
+      "kind": "presentation",
+      "owner": "desktop-client",
+      "purpose": "Offline draw.io sketch renderer with pinned Rough.js and upstream licenses.",
+      "sourceOfTruth": [
+        "docs/33-baton-trace.md"
+      ],
+      "tests": [
+        "scripts/test-trace-lanes.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/00-ai-map.md",
+          "web/README.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
+      "id": "scripts.trace-lanes-e2e",
+      "path": "scripts/test-trace-lanes.mjs",
+      "kind": "verification",
+      "owner": "verification",
+      "purpose": "Isolated Electron acceptance through the real workspace, paged HTTP, CLI and human confirmation.",
+      "sourceOfTruth": [
+        "docs/33-baton-trace.md"
+      ],
+      "tests": [
+        "scripts/test-trace-lanes.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/00-ai-map.md",
+          "scripts/README.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
       "id": "scripts.configuration-root",
       "path": "scripts/test-configuration-root.mjs",
       "kind": "verification",

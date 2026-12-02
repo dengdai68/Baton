@@ -55,7 +55,7 @@ test('storage HTTP validates before its single restart request and refuses busy 
 test('collaboration aligns by sender, never by the human recipient or human filter',async()=>{
   const source=await readFile(new URL('../web/app.js',import.meta.url),'utf8'),start=source.indexOf('function confirmTaskOutgoing('),end=source.indexOf('/* ---------- 任务空间数据与动作',start),dock={querySelector(){return null;},querySelectorAll(){return [];}};
   const messages=[{id:'human',createdAt:'2026-01-01T00:00:00Z',sender:{type:'human',name:'操作者'},recipient:{type:'agent',name:'员工'},content:'HUMAN-CONTENT'},{id:'employee',createdAt:'2026-01-01T00:00:01Z',sender:{type:'agent',name:'员工'},recipient:{type:'human',name:'操作者'},content:'AGENT-TO-HUMAN'}];
-  const render=runWithCache(`${source.slice(start,end)};renderCollaboration`,{$:selector=>selector==='#collaboration-panel'?dock:{addEventListener(){}},state:{workspace:{pendingQuestions:[]}},workspaceView:()=>({draft:'',collaborationItems:collaborationRecords({messages})}),collaborationRecords,communicationDayLabel,formatMessageTime,acceptanceReview:()=>null,esc:String,exactTime:String,roleColor:()=> 'color-system',initialsOf:agent=>agent.name?.slice(0,1)||'?',collaborationMessageMarkup:content=>content,sendInstruction(){},refreshCollaborationBodies(){},messageAttachments(){return "";},draftAttachments(){return "";},attachmentControls(){return "";},outgoingMessageFeedback(){return '';},outgoingAttachmentMarkup(){return '';},bindTaskAttachments(){},requestAnimationFrame:callback=>callback()});
+  const render=runWithCache(`${source.slice(start,end)};renderCollaboration`,{lanes:{captureFocus(){}},laneIcon:()=>'',$:selector=>selector==='#collaboration-panel'?dock:{addEventListener(){}},state:{workspace:{pendingQuestions:[]}},workspaceView:()=>({draft:'',collaborationItems:collaborationRecords({messages})}),collaborationRecords,communicationDayLabel,formatMessageTime,acceptanceReview:()=>null,esc:String,exactTime:String,roleColor:()=> 'color-system',initialsOf:agent=>agent.name?.slice(0,1)||'?',collaborationMessageMarkup:content=>content,sendInstruction(){},refreshCollaborationBodies(){},messageAttachments(){return "";},draftAttachments(){return "";},attachmentControls(){return "";},outgoingMessageFeedback(){return '';},outgoingAttachmentMarkup(){return '';},bindTaskAttachments(){},requestAnimationFrame:callback=>callback()});
   render({run:{id:'run',status:'paused',task:{}},messages},[]);
   const articles=dock.innerHTML.match(/<article[\s\S]*?<\/article>/g);assert.equal(articles.length,2);assert.match(articles[0],/class="collaboration-row from-human/);assert.match(articles[1],/AGENT-TO-HUMAN/);assert.doesNotMatch(articles[1],/from-human/);
 });
@@ -783,6 +783,7 @@ test("Console initializes Settings with ready validation helpers", async () => {
     document: { querySelector(){return {};} }, window: { addEventListener() {} },
     createToast: () => () => {},
     createCommunicationUI: () => ({}), readPreferences: () => normalizePreferences(null), applyPreferences() {},
+    createTaskLanes: () => ({}), handleLaneAction() {}, laneRecovery() {},
     createSettingsUI: (value) => { dependencies = value; return {}; },
     createMarketplaceUI: () => ({}), createMcpMarketplaceUI: () => ({}), actionMenu() {}, openModal() {}, closeModal() {},
   });
@@ -1098,7 +1099,7 @@ test('inbox rows derive real question identity, failure text and acceptance from
 });
 test('inbox state previews use exact context, inline reply, acceptance, raw error and pause reason',async()=>{
   const calls=[];
-  const h=await inboxHarness({api:async path=>{calls.push(path);return path.endsWith('/timeline')?{events:[{type:'run.paused',data:{reason:'等待录音'}}]}:{items:[{id:'input',from:'Noah',content:'原始交接 <script>'},{id:'unrelated',from:'其他成员',content:'无关消息'}]};}});
+  const h=await inboxHarness({api:async path=>{calls.push(path);return path.includes('/timeline?')?{items:[{kind:'run_paused',summary:'等待录音'}]}:{items:[{id:'input',from:'Noah',content:'原始交接 <script>'},{id:'unrelated',from:'其他成员',content:'无关消息'}]};}});
   const task={id:'a',title:'登录',status:'awaiting_human'};
   h.state.inboxDetails.a={run:{id:'r',task:{workflowSnapshot:{nodes:[{id:'dev',name:'功能开发'}]}},participants:[]},pendingQuestions:[{id:'q',traceId:'t',workflowNodeId:'dev',content:'问题全文',sender:{name:'Kai'},recipient:{type:'human'}}],traces:[{id:'t',inputMessageId:'input'}]};
   await h.controller.renderInboxPreview(task);

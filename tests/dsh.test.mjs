@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createStore } from '../server/store.mjs';
+import { separateRuntimeSession } from '../server/runtime/trace-event.mjs';
 import { runDshCli, executionContent, RuntimeCancelledError, RuntimeSessionMissingError } from '../server/runtime/local-cli.mjs';
 import { normalizeDshEvent, DSH_EFFORT_LEVELS } from '../server/runtime/dsh.mjs';
 import { hasActiveExecution, terminateExecution } from '../server/runtime/registry.mjs';
@@ -76,6 +77,8 @@ test('DeepSeek Harness public projection preserves reasoning and tool pairing, n
   const call = normalizeDshEvent({ type: 'tool/call', data: { callId: 'call-1', name: 'bash', arguments: '{"command":"true"}' } }, executionContent)[0];
   const result = normalizeDshEvent({ type: 'tool/result', data: { message: { callId: 'call-1', isError: true, content: [{ type: 'text', text: 'failed' }] } } }, executionContent)[0];
   assert.equal(call.data.toolUseId, result.data.toolResultId); assert.equal(result.data.status, 'failed');
+  assert.equal(separateRuntimeSession(call).auditEvent.data.batonTrace.kind, 'runtime_tool_started');
+  assert.equal(separateRuntimeSession(result).auditEvent.data.batonTrace.kind, 'runtime_tool_failed');
 });
 
 test('native DeepSeek Harness bridge keeps diagnostic debug off protocol stdout without changing child stdout', async t => {

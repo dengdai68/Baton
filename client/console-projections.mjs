@@ -1,5 +1,6 @@
 import { $t, $tm, currentLocale, intlLocale } from "./i18n.mjs";
 import {runtimeLabel} from "./runtime-providers.mjs";
+import { runtimeTraceKind, traceMetadata } from './baton-trace.mjs';
 // Browser-safe view models shared by Web and desktop hosts. These functions only
 // project already-authoritative API payloads; they never own domain state.
 
@@ -346,6 +347,12 @@ export function formatMessageTime(iso, now = new Date()) {
 export function classifyEvent(event = {}) {
   if (event.type === "node.completed") return "deliver";
   if (event.type !== "runtime.event") return "system";
+  if (event.data?.batonTrace) {
+    return ({
+      runtime_tool_started: 'tool', runtime_tool_completed: 'tool', runtime_tool_failed: 'tool',
+      runtime_thinking: 'thinking', runtime_error: 'error', runtime_retry: 'error', runtime_output: 'output',
+    })[runtimeTraceKind(event)] || 'system';
+  }
   if (event.data?.presentation === "tool_result") return "tool";
   // Claude Code can label natural-language assistant content as thinking. It is
   // still visible output in a client console, not hidden model reasoning.
@@ -388,6 +395,7 @@ export function isTransportFrame(event = {}) {
 export function isRoutineConsoleEvent(event = {}) {
   const data = event.data || {};
   if (data.contentRef || ["tool", "tool_result", "error"].includes(data.presentation)) return false;
+  if (event.type === 'runtime.event' && data.batonTrace?.kind === 'runtime_session') return true;
   if (/error|fail|cancel|reset|recover|retry|timeout|interrupt|escalat|blocked/i.test([event.type, data.providerEventType, data.subtype, data.status].join(" "))) return false;
   if (["session.created", "session.resumed", "communication.started", "communication.completed", "trace.started", "trace.completed", "trace.accepted"].includes(event.type)) return true;
   if (event.type !== "runtime.event" || data.auditVersion !== 2) return false;
@@ -560,6 +568,10 @@ function collaborationContent(message) {
   return facts.length ? facts.join("\n\n") : $t("员工已提交结构化交接结果，详情见本轮控制台。");
 }
 
+const interactionKinds = { inquiry: 'inquiry', inquiry_answer: 'inquiry_answer', agent_consultation: 'consult', consultation_answer: 'reply',
+      clarification_question: 'question', clarification_answer: 'answer', instruction: 'instruction', human_instruction: 'instruction',
+      handoff: 'handoff', manager_decision: 'decision' };
+
 export function collaborationRecords(workspace = {}) {
   const messages = asArray(workspace.messages), dispatches = asArray(workspace.dispatches);
   const traces = asArray(workspace.traces), events = asArray(workspace.events), run = workspace.run || {};
@@ -590,6 +602,8 @@ export function collaborationRecords(workspace = {}) {
     const selfAddressed = item.recipient?.type === "agent" && item.recipient?.id && item.recipient.id === item.sender?.id;
     return {
       id: item.id, ...(item.clientRequestId ? { clientRequestId: item.clientRequestId } : {}), timestamp: item.createdAt, category: "message", senderType: item.sender?.type, senderId: item.sender?.id || null,
+      interactionKind: Object.hasOwn(interactionKinds, item.kind) ? interactionKinds[item.kind] : 'message',
+      addressedRecipientId: item.recipient?.id || null, replyToMessageId: item.replyToMessageId || null, answerMessageId: answer?.id || null,
       from: item.sender?.name || "Baton", to: selfAddressed ? null : item.recipient?.type === "team" ? null : item.recipient?.name || (item.recipient?.type === "human" ? $t("你") : item.recipient?.id || null), recipientType: item.recipient?.type || null,
       title: kinds[item.kind] || (item.replyToMessageId ? $t("答复") : $t("协作消息")), content: collaborationContent(item), attachments: asArray(item.attachments),
       status: answer ? $t("当前：已回答") : waiting ? $t("当前：等待答复") : "", statusCode,
@@ -663,17 +677,27 @@ export function collaborationRecords(workspace = {}) {
       }).filter(Boolean).concat(deliveryHistory.get(delivery.id) || []).sort(chronological);
       const scope = ["manager", "delivery_review"].includes(delivery.purpose) ? $t("全流程协调") : nodes.find(node => node.id === delivery.workflowNodeId)?.title || delivery.workflowNodeId;
       const currentStatus = ({ queued: delivery.nextRetryAt ? $t("等待重试") : $t("排队中"), claimed: $t("执行中"), waiting: $t("等待答复"), done: $t("执行已结束"), cancelled: delivery.lastError ? $t("因失败停止") : $t("已取消") })[delivery.status] || delivery.status;
+      const sourceQueuedAt = source?.via === 'coalescedSourceMessageIds' && source.id !== delivery.sourceMessageId
+        ? events.find(event => event.type === 'dispatch.reports_coalesced' && event.data?.dispatchId === delivery.id &&
+            asArray(event.data?.messageIds).includes(source.id))?.timestamp || null
+        : delivery.createdAt || null;
       const details = {
         dispatchId: delivery.id, sourceMessageId: source?.id || null, sourceLink: source?.via || (recovery ? "recoveryEvent" : delivery.dedupeKey === "initial-manager" && start ? "runStart" : null),
         recipientAgentId: delivery.recipientAgentId, recipientName: memberName(delivery.recipientAgentId), workflowNodeId: delivery.workflowNodeId,
-        scope, purposeCode: delivery.purpose, purpose: purposes[delivery.purpose] || delivery.purpose, createdAt: delivery.createdAt, updatedAt: delivery.updatedAt,
+        scope, sourceQueuedAt, purposeCode: delivery.purpose, purpose: purposes[delivery.purpose] || delivery.purpose, createdAt: delivery.createdAt, updatedAt: delivery.updatedAt,
         currentStatusCode: delivery.status, currentStatus, attempts: delivery.attempts || 0,
         nextRetryAt: delivery.nextRetryAt || null, error: delivery.status === "done" ? null : delivery.lastError || null,
         previousError: delivery.status === "done" && delivery.lastError && !history.some(item => item.error === delivery.lastError) ? delivery.lastError : null,
         executionTraceId: asArray(delivery.traceIds).at(-1) || null, history,
       };
       record.deliveries.push(details);
-      if (source && byMessage.get(source.id)?.kind === "manager_decision" && delivery.purpose === "node") record.title = $t("派工");
+      const sourceMessage = source && byMessage.get(source.id);
+      if (delivery.purpose === 'node' && sourceMessage?.sender?.type === 'agent' &&
+          (sourceMessage.kind === 'manager_decision' || (sourceMessage.kind === 'handoff' &&
+            sourceMessage.sender.id === run.manager?.id && sourceMessage.recipient?.id === delivery.recipientAgentId))) {
+        record.interactionKind = 'dispatch';
+        record.title = $t("派工");
+      }
       record.human ||= history.some(item => item.senderType === "human");
       if (!record.dispatchId) {
         // Keep scalar references for existing clients; all mutable state is scoped
@@ -724,6 +748,7 @@ export function collaborationRecords(workspace = {}) {
   }
   return records.filter(record => record.category === "message" && ["agent", "human"].includes(record.senderType)).map(record => ({
     ...record,
+    batonTrace: traceMetadata(record.interactionKind, 'message', record.id),
     startMessageId: byMessage.get(record.id)?.startMessageId || byTrace.get(record.traceId || record.executionTraceId)?.inputMessageId || record.traceId || record.executionTraceId || null,
   })).sort(chronological);
 }

@@ -1,5 +1,7 @@
 # 工程脚本
 
+`node scripts/test-trace-lanes.mjs` 在隔离 Electron、数据库与工作目录验证分页、协作类型、执行和历史快照定位、回放、CLI 与人工确认。夹具还会读取渲染后的 SVG 坐标，核对交错派工时每个收件人的箭头和执行条，并比较记录与泳道的左侧切换位置。添加 `--real` 默认调用真实 Claude Code，`BATON_TRACE_PROVIDER=codex|dsh` 可验证对应 Runtime；`BATON_TRACE_LANES_APP` 可指定待验收的本机应用包。
+
 存储目录 E2E 验证更换工作目录前后 SQLite 路径和 inode 相同，并核对 Run Files 变化及清除数据的实际范围。配置目录升级验收在隔离旧实例退出后显式提供已验证的 SQLite 文件，同时保留旧工作目录。
 
 打包验收为每个实例建立隔离 HOME，在 `.data/packaged-*` 使用短路径以满足 macOS Unix socket 的长度限制。

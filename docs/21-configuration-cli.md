@@ -58,6 +58,14 @@ CLI tasks create schema 使用 teamIds 与 memberAgentIds，由 Store 合并为�
 
 协作记录只展示员工、经理、人类之间的沟通 Message；系统提示、启动、投递、重试和结算事件不作为记录行。底层不可变事件、Dispatch 和 Trace 继续保留，关联执行元数据供查询。消息保存本轮 `startMessageId`，对应 Trace 的 `inputMessageId`；“本轮控制台”按该 ID 打开、定位本次提示词，不受日志分页影响。成员原生会话贯穿任务且彼此隔离，每次执行拥有独立输入轮次 ID。
 
+### 任务时序图与精确定位
+
+`baton tasks timeline TASK_ID` 查询最近一次 Run 的协作消息、成员执行起止、已归档文件快照和任务里程碑。加 `--run RUN_ID` 可选该任务的历史执行。CLI 默认返回最近 20 条，最新在前。支持 `--limit 1..100`、`--page N` 或 `--all`，机器读取加 `--json`。加 `--runtime` 才会包含具有公开分类的 Runtime 活动。仅查询里程碑可用 `--kind run_paused,run_blocked` 等完整类型。
+
+协作记录与时序图共用互动分类。JSON 中用 `kind` 区分派工、指令、交接、咨询和答复，用 `actorId`、`recipientId` 定位双方。答复的 `replyToMessageId` 指向原问题，可用 `--at message:<原问题ID> --limit 1` 精确读取。投递的排队时间、各次执行起止、发信执行的 `traceId` 与轮次入口 `startMessageId` 分别给出。文件行的 `artifactId` 标识该版本快照；`tasks artifact TASK_ID --artifact ID` 可读取可用快照内容及与上一版本的 `diff`，无可用对比时该字段为空。[Baton Trace 协议](33-baton-trace.md)
+
+认证端点 `GET /api/runs/:id/timeline` 返回 `{items,total,hasMore,nextBefore}`，取代原来的 `{run,events}`。HTTP 默认从最新一页选 30 条，单页按时间正序返回。将返回的 `nextBefore` 用作 `before` 可取更早一页，`at` 返回截至指定行且含该行的一页。两个游标互斥，须属于同一 Run 和当前筛选范围。HTTP 的 `runtime=1`、`kind` 和 `limit` 与上述 CLI 参数对应。`total` 始终是当前筛选的总数。
+
 角色可交接给除自己之外的任意参与者；人类显式指定员工直接送达，未指定则交给经理。错误任务拒绝新指令，等待原员工重试。
 
 重复手动导入按同一来源地址＋插件名称匹配插件，按安装名称（去首尾空格、区分大小写）匹配 MCP；不同来源的同名插件保留。成功以新不可变版本覆盖当前目录项，原子更新所有当前员工（含停用）的选择并合并重复引用；Task/Run、排队投递和历史文件不变。失败整批保留原目录及绑定，候选从当前目录退役。首次安装不自动绑定员工；已存在的重复项在下次同标识导入时一并替换，不做全库清理。响应增加 replacements（kind/id/previousId/name）、employees（仅 ID/名称）、historyRetained；原 plugins/mcps 或 MCP 摘要字段不变。

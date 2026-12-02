@@ -13,8 +13,8 @@ import { collaborationRecords } from '../client/console-projections.mjs';
 
 function parse(argv) {
   const args = [], flags = {};
-  const switches = new Set(['help', 'yes', 'all', 'password-stdin', 'json', 'archived', 'start', 'refresh', 'follow', 'full']);
-  const values = new Set(['file', 'session-file', 'username', 'page', 'search', 'endpoint-file', 'status', 'run', 'workflow', 'role', 'usage', 'client-request-id', 'agent', 'event', 'before', 'path', 'output', 'offset', 'attachment', 'artifact']);
+  const switches = new Set(['help', 'yes', 'all', 'password-stdin', 'json', 'archived', 'start', 'refresh', 'follow', 'full', 'runtime']);
+  const values = new Set(['file', 'session-file', 'username', 'page', 'search', 'endpoint-file', 'status', 'run', 'workflow', 'role', 'usage', 'client-request-id', 'agent', 'event', 'before', 'at', 'limit', 'kind', 'path', 'output', 'offset', 'attachment', 'artifact']);
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (!arg.startsWith('--')) { args.push(arg); continue; }
@@ -43,7 +43,7 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
   } else {
     if (!Object.hasOwn(resources, group) || !resources[group].operations.includes(operation)) throw usage('不存在此配置命令');
     if(group==='storage'){if(operation==='update')allowed.push('yes');if(args.length!==2)throw usage('storage 不接受资源 ID');}
-    else if (['get', 'update', 'delete', 'test', 'start', 'terminate', 'progress', 'collaboration', 'questions', 'message', 'reply', 'artifacts', 'trigger', 'triggers', 'members', 'tools', 'check-compatibility', 'pause', 'resume', 'retry-now', 'retry-failed-node', 'retry-orchestration', 'pin', 'unpin', 'archive', 'unarchive', 'console', 'console-content', 'files', 'file', 'download', 'changes', 'diff', 'attachment', 'artifact', 'read', 'retry'].includes(operation)) { if (args.length !== 3 || !(group === 'runtimes' && Object.values(RUNTIME_PROVIDERS).some(item=>item.label===id)) && !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw usage('需要精确资源ID，不能使用名称或路径'); }
+    else if (['get', 'update', 'delete', 'test', 'start', 'terminate', 'progress', 'timeline', 'collaboration', 'questions', 'message', 'reply', 'artifacts', 'trigger', 'triggers', 'members', 'tools', 'check-compatibility', 'pause', 'resume', 'retry-now', 'retry-failed-node', 'retry-orchestration', 'pin', 'unpin', 'archive', 'unarchive', 'console', 'console-content', 'files', 'file', 'download', 'changes', 'diff', 'attachment', 'artifact', 'read', 'retry'].includes(operation)) { if (args.length !== 3 || !(group === 'runtimes' && Object.values(RUNTIME_PROVIDERS).some(item=>item.label===id)) && !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw usage('需要精确资源ID，不能使用名称或路径'); }
     else if (operation === 'models') { if (args.length !== 3 || !RUNTIME_IDS.includes(id)) throw usage('models 需要已支持的 Provider ID'); }
     else if (args.length !== 2) throw usage('此命令不接受额外参数');
     if (['create', 'update', 'import'].includes(operation)) allowed.push('file');
@@ -76,8 +76,9 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
       if (['message', 'reply', 'members'].includes(operation)) allowed.push('file');
       if (['message', 'reply'].includes(operation)) allowed.push('client-request-id');
       if (operation === 'list') allowed.push('status', 'archived', 'workflow');
-      if (['progress', 'collaboration', 'questions', 'message', 'reply', 'artifacts', 'terminate', 'members', 'pause', 'resume', 'retry-now', 'retry-failed-node', 'retry-orchestration', 'console', 'console-content', 'files', 'file', 'download', 'changes', 'diff', 'attachment', 'artifact'].includes(operation)) allowed.push('run');
-      if (['collaboration', 'questions', 'artifacts'].includes(operation)) allowed.push('page', 'all');
+      if (['progress', 'timeline', 'collaboration', 'questions', 'message', 'reply', 'artifacts', 'terminate', 'members', 'pause', 'resume', 'retry-now', 'retry-failed-node', 'retry-orchestration', 'console', 'console-content', 'files', 'file', 'download', 'changes', 'diff', 'attachment', 'artifact'].includes(operation)) allowed.push('run');
+      if (['collaboration', 'timeline', 'questions', 'artifacts'].includes(operation)) allowed.push('page', 'all');
+      if (operation === 'timeline') allowed.push('before','at','limit','kind','runtime');
     }
   }
   if (Object.keys(flags).some(key => !allowed.includes(key))) throw usage('选项不适用于此命令；请查阅该命令 --help');
@@ -85,7 +86,13 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
   const page = flags.page === undefined ? 1 : Number(flags.page);
   if (!Number.isSafeInteger(page) || page < 1) throw usage('--page 必须是正整数');
   if (flags.run && !/^[A-Za-z0-9_-]{1,128}$/.test(flags.run)) throw usage('--run 需要精确执行ID');
-  for(const key of ['agent','event','before','attachment','artifact'])if(flags[key]!==undefined&&!validResourceId(flags[key]))throw usage(`--${key} 需要精确 ID`);
+  for(const key of ['agent','event','before','attachment','artifact'])if(flags[key]!==undefined && !(operation==='timeline' && key==='before') && !validResourceId(flags[key]))throw usage(`--${key} 需要精确 ID`);
+  if (operation === 'timeline') {
+    if (flags.kind && !/^run_[a-z_]+(?:,run_[a-z_]+)*$/.test(flags.kind)) throw usage('--kind 需要运行里程碑类型，例如 run_paused');
+    const cursor = /^(?:message|artifact|trace_started|trace_ended|event|run_started):[a-zA-Z0-9_-]{1,128}$/;
+    if ((flags.at && flags.before) || [flags.at,flags.before].some(value => value !== undefined && !cursor.test(value))) throw usage('请提供一个有效的 --before 或 --at 时序图记录 ID');
+    if (flags.limit !== undefined && (!/^\d+$/.test(flags.limit) || Number(flags.limit) < 1 || Number(flags.limit) > 100)) throw usage('--limit 必须为 1 至 100 的整数');
+  }
   if(operation==='console' && group==='tasks' && !flags.agent)throw usage('tasks console 需要 --agent 员工ID');
   if(operation==='console-content' && !flags.event)throw usage('console-content 需要 --event 事件ID');
   if(operation==='artifact' && !flags.artifact)throw usage('artifact 需要 --artifact 交付快照ID');
@@ -307,15 +314,24 @@ async function executeTaskCommand(client, operation, id, flags, page, stdin, opt
     const result = await client.request(`/api/runs/${run.id}/terminate`, { method: 'POST', body: { reason: '用户通过 CLI 终止任务' } });
     return { taskId: id, run: runReceipt(result.run) };
   }
-  if(run && ['collaboration','artifacts'].includes(operation)) {
-    const query=new URLSearchParams({limit:'20'});let result,items=[],current=1;
-    do {
-      result=await client.request(`/api/runs/${run.id}/${operation}?${query}`);
-      if(flags.all||current===page)items.push(...(operation==='collaboration'?result.items.slice().reverse().map(({tone,statusCode,...record})=>record):result.items));
-      if(!result.hasMore||!flags.all&&current>=page)break;
-      query.set('before',result.nextBefore);current++;
-    }while(true);
-    return {taskId:id,runId:run.id,items,total:result.total,page:flags.all?null:current,pageSize:flags.all?null:20,hasMore:!flags.all&&result.hasMore};
+  if (['timeline','collaboration','artifacts'].includes(operation) && (run || operation === 'timeline')) {
+    const pageSize = Number(flags.limit || 20);
+    const query = new URLSearchParams({limit:String(pageSize)});
+    for (const key of ['before','at','kind']) if (flags[key]) query.set(key,flags[key]);
+    if (flags.runtime) query.set('runtime','1');
+    let result = {total:0,hasMore:false,nextBefore:null}, current = 1;
+    const items = [];
+    while (run) {
+      result = await client.request(`/api/runs/${run.id}/${operation}?${query}`);
+      if (flags.all || current === page) {
+        const ordered = operation === 'artifacts' ? result.items : result.items.slice().reverse();
+        items.push(...(operation === 'collaboration' ? ordered.map(({tone,statusCode,...record}) => record) : ordered));
+      }
+      if (!result.hasMore || (!flags.all && current >= page)) break;
+      query.delete('at'); query.set('before',result.nextBefore); current++;
+    }
+    return {taskId:id, runId:run?.id || null, items, total:result.total, page:flags.all ? null : page, pageSize:flags.all ? null : pageSize,
+      hasMore:!flags.all && result.hasMore, ...(operation === 'timeline' ? {nextBefore:result.nextBefore} : {})};
   }
   const workspace = run ? await client.request(`/api/runs/${run.id}/workspace?view=compact`) : { run: null, pendingQuestions: [], traces: [], dispatches: [], artifacts: [], messages: [] };
   if(operation==='members') {

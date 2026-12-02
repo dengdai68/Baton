@@ -25,6 +25,9 @@ const frames=(provider,id=uuid)=>({
 for(const provider of PORTABLE_RUNTIME_IDS)test(`${provider}: native events bind the exact session, complete and redact audit content`,()=>{
  const id=provider==='opencode'?'ses_native_example_123456':uuid,p=portableEvents(provider,{session:{sessionId:id,resume:true},content:fields=>executionContent(fields)}),events=frames(provider,id).flatMap(frame=>p.normalize(frame)).filter(Boolean);
  assert.equal(p.getFinal(),'done');assert.equal(p.getTerminalFailure(),null);const session=events.map(separateRuntimeSession).find(event=>event.sessionId);assert.equal(session.sessionId,id);assert.equal(session.auditEvent.data.sessionId,undefined);
+ const metadata=events.map(event=>separateRuntimeSession(event).auditEvent.data.batonTrace);
+ assert.ok(metadata.some(meta=>meta.kind==='runtime_session'));assert.ok(metadata.some(meta=>meta.kind==='runtime_output'));
+ assert.ok(metadata.every(meta=>meta.version===1 && meta.ref.source==='event' && meta.ref.id!==id));
  const incomplete=portableEvents(provider,{session:{sessionId:id},content:fields=>executionContent(fields)});assert.throws(()=>incomplete.getFinal(),/完成/);
  if(provider!=='kimi'){const mismatch=portableEvents(provider,{session:{sessionId:uuid,resume:true},content:fields=>executionContent(fields)});assert.throws(()=>mismatch.normalize(frames(provider,'another_native_session_123456')[0]),/不一致/);}
 });

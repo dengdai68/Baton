@@ -13,6 +13,31 @@ const taskDirectoryClauses = archived => [
   `${directoryField('archivedAt')} IS ${archived ? 'NOT ' : ''}NULL`
 ];
 
+// The same partial-index predicates are used for counting and seeking. Keep
+// marker fields in the Runtime index so even rejected audit rows stay cold.
+const eventType = directoryField('type');
+const timelineSources = [
+  { key:'run_started', collection:'runs', time:'startedAt' },
+  { key:'trace_started', collection:'traces', time:'startedAt' },
+  { key:'message', collection:'messages', time:'createdAt', condition:`${directoryField('sender.type')} IN ('human','agent')` },
+  { key:'artifact', collection:'artifacts', time:'createdAt' },
+  { key:'trace_ended', collection:'traces', time:'endedAt' },
+  { key:'event', family:'milestone', collection:'events', time:'timestamp', condition:`substr(${eventType},1,4)='run.'`, extra:[eventType] },
+  { key:'event', family:'runtime', collection:'events', time:'timestamp', condition:`${eventType}='runtime.event'`, extra:[
+    directoryField('data.batonTrace.version'), directoryField('data.batonTrace.kind'), "json_type(value_json,'$.data.batonTrace')",
+    directoryField('data.auditVersion'), directoryField('data.presentation'),
+  ] },
+].map(({key,family=key,collection,time,condition,extra=[]},rank) => {
+  const table = collection === 'events' ? 'workspace_event_rows' : 'workspace_entities';
+  const timeField = directoryField(time);
+  const predicate = [`collection='${collection}'`, `${timeField} IS NOT NULL`, condition].filter(Boolean).join(' AND ');
+  const run = collection === 'runs' ? 'id' : directoryField('runId');
+  const index = `workspace_timeline_${family}`;
+  const columns = [run,timeField,'position','id',...extra].join(',');
+  return {key,family,collection,rank,table,timeField,predicate,run,index,
+    indexSql:collection === 'runs' ? '' : `CREATE INDEX IF NOT EXISTS ${index} ON ${table}(${columns}) WHERE ${predicate};`};
+});
+
 // Cold rows retain identities/order only; bodies are loaded when a command reads them.
 // A bounded clean-row cache is safe because dirty rows stay pinned until commit.
 export const ROW_SOURCE = Symbol.for('baton.rows');
@@ -79,6 +104,7 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
     CREATE INDEX IF NOT EXISTS workspace_entity_conversation ON workspace_entities(collection,json_extract(value_json,'$.conversationId'),position);
     CREATE INDEX IF NOT EXISTS workspace_entity_conversation_agent ON workspace_entities(collection,json_extract(value_json,'$.conversationId'),json_extract(value_json,'$.agentId'),position);
     CREATE INDEX IF NOT EXISTS workspace_message_role ON workspace_entities(collection,json_extract(value_json,'$.runId'),json_extract(value_json,'$.sender.type'),position);
+    CREATE INDEX IF NOT EXISTS workspace_message_reply ON workspace_entities(json_extract(value_json,'$.runId'),json_extract(value_json,'$.replyToMessageId'),position,id) WHERE collection='messages' AND json_extract(value_json,'$.replyToMessageId') IS NOT NULL;
     CREATE INDEX IF NOT EXISTS workspace_message_sender ON workspace_entities(collection,json_extract(value_json,'$.conversationId'),json_extract(value_json,'$.sender.type'),position);
     CREATE INDEX IF NOT EXISTS workspace_entity_automation ON workspace_entities(collection,json_extract(value_json,'$.automationId'),json_extract(value_json,'$.plannedAt') DESC,id DESC);
     CREATE INDEX IF NOT EXISTS workspace_automation_due ON workspace_entities(collection,json_extract(value_json,'$.enabled'),json_extract(value_json,'$.nextTriggerAt'));
@@ -96,6 +122,7 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
     CREATE INDEX IF NOT EXISTS workspace_event_error_time ON workspace_event_rows((CASE WHEN json_extract(value_json,'$.type')='failed' OR json_extract(value_json,'$.type') LIKE '%.failed' OR json_extract(value_json,'$.data.presentation')='error' OR json_extract(value_json,'$.data.status')='failed' THEN 1 ELSE 0 END),COALESCE(json_extract(value_json,'$.timestamp'),json_extract(value_json,'$.createdAt')) DESC,id DESC);
     CREATE INDEX IF NOT EXISTS workspace_event_global_time ON workspace_event_rows(COALESCE(json_extract(value_json,'$.timestamp'),json_extract(value_json,'$.createdAt')) DESC,id DESC);
     CREATE INDEX IF NOT EXISTS workspace_event_time ON workspace_event_rows(collection,COALESCE(json_extract(value_json,'$.timestamp'),json_extract(value_json,'$.createdAt')) DESC,id DESC);
+    ${timelineSources.map(source => source.indexSql).join('\n')}
   `);
   const loadSnapshot = database.prepare("SELECT state_json FROM workspace_snapshots WHERE id = ?");
   const saveSnapshot = database.prepare(`
@@ -213,6 +240,79 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
       const position=thread.humanReadThroughMessageId?database.prepare("SELECT position FROM workspace_entities WHERE collection='communicationMessages' AND id=? AND json_extract(value_json,'$.conversationId')=?").get(thread.humanReadThroughMessageId,thread.id)?.position:-1;
       return database.prepare("SELECT count(*) total FROM workspace_entities WHERE collection='communicationMessages' AND json_extract(value_json,'$.conversationId')=? AND json_extract(value_json,'$.sender.type')='agent' AND position>?").get(thread.id,position??-1).total;
     },
+    // Page lightweight keys in SQLite first. Transcript text, provider payloads and
+    // snapshots are never deserialized en masse to serve a small timeline page.
+    runTimelinePage(runId, { before, at, limit, milestoneTypes, runtime, runtimeVersion, runtimeKinds, runtimePresentations, filterTypes }) {
+      const sources = timelineSources.filter(({family}) => (!filterTypes || family === 'milestone') && (runtime || family !== 'runtime'));
+      const params = {run:runId};
+      const branches = sources.map(source => {
+        const bindings = {run:runId};
+        let where = `${source.predicate} AND ${source.run}=:run`;
+        if (source.family === 'milestone') {
+          bindings.milestones = JSON.stringify(filterTypes || milestoneTypes);
+          where += ` AND ${eventType} IN (SELECT value FROM json_each(:milestones))`;
+        }
+        if (source.family === 'runtime') {
+          Object.assign(bindings,{runtimeVersion,runtimeKinds:JSON.stringify(runtimeKinds),presentations:JSON.stringify(runtimePresentations)});
+          where += ` AND ((${directoryField('data.batonTrace.version')}=:runtimeVersion AND ${directoryField('data.batonTrace.kind')} IN (SELECT value FROM json_each(:runtimeKinds)))
+            OR (COALESCE(json_type(value_json,'$.data.batonTrace'),'null')='null' AND ${directoryField('data.auditVersion')}=2
+               AND ${directoryField('data.presentation')} IN (SELECT value FROM json_each(:presentations))))`;
+        }
+        Object.assign(params,bindings);
+        const from = source.table + (source.collection === 'runs' ? '' : ' INDEXED BY ' + source.index);
+        return {...source, where, from, bindings};
+      });
+      const cursor = before || at;
+      let anchor;
+      if (cursor) {
+        const [prefix,id] = cursor.split(':');
+        for (const source of branches.filter(item => item.key === prefix)) {
+          // Primary-key seek verifies the exact same Run and visibility predicate.
+          anchor = database.prepare(`SELECT ${source.timeField} AS timestamp, ${source.rank} AS rank, position,id
+            FROM ${source.table} WHERE collection='${source.collection}' AND id=:anchorId AND ${source.where}`).get({...source.bindings,anchorId:id});
+          if (anchor) break;
+        }
+        if (!anchor) throw new Error('时序图游标不属于当前执行或筛选结果');
+      }
+      const counts = branches.map(({from,where}) => `(SELECT count(*) FROM ${from} WHERE ${where})`);
+      const total = database.prepare(`SELECT ${counts.join(' + ')} AS total`).get(params).total;
+      const pages = branches.map(({key,collection,rank,timeField,from,where}) => {
+        let boundary = '';
+        if (anchor && rank === anchor.rank) {
+          boundary = ` AND ${timeField}<=:timestamp AND (${timeField},position,id) ${at ? '<=' : '<'} (:timestamp,:position,:id)`;
+        } else if (anchor) {
+          boundary = ` AND ${timeField} ${rank < anchor.rank ? '<=' : '<'} :timestamp`;
+        }
+        return `SELECT * FROM (SELECT '${key}:' || id AS key,'${collection}' AS collection,id,${timeField} AS timestamp,
+          ${rank} AS rank,position FROM ${from} WHERE ${where}${boundary}
+          ORDER BY timestamp DESC,position DESC,id DESC LIMIT :size)`;
+      });
+      // Each branch supplies at most one page, independent of Run length.
+      if (anchor) Object.assign(params,{timestamp:anchor.timestamp,position:anchor.position,id:anchor.id});
+      const rows = database.prepare(`SELECT key,collection,id,timestamp FROM (${pages.join(' UNION ALL ')})
+        ORDER BY timestamp DESC,rank DESC,position DESC,id DESC LIMIT :size`).all({...params,size:limit+1});
+      const selected = rows.slice(0,limit).reverse();
+      return { selected, total, hasMore:rows.length > limit, nextBefore:selected[0]?.key || null };
+    },
+    // Read only the public fields consumed by the timeline, including when a
+    // cold legacy audit record still contains a large private message or tool body.
+    runTimelineEvents(runId, ids) {
+      if (!ids.length) return new Map();
+      const rows = database.prepare(`SELECT e.id, ${eventType} type,
+        ${directoryField('actor.id')} actorId, ${directoryField('actor.name')} actorName,
+        COALESCE(${directoryField('data.traceId')},${directoryField('data.acceptanceRequest.traceId')}) traceId,
+        CASE WHEN ${eventType} IN ('run.paused','run.blocked') THEN ${directoryField('data.reason')} END reason,
+        ${directoryField('data.batonTrace.version')} version, ${directoryField('data.batonTrace.kind')} kind,
+        ${directoryField('data.auditVersion')} auditVersion, ${directoryField('data.presentation')} presentation,
+        ${directoryField('data.subtype')} subtype, ${directoryField('data.status')} status,
+        COALESCE(${directoryField('data.providerEventType')},${directoryField('providerEventType')}) providerEventType,
+        (COALESCE(${directoryField('data.contentRef')},'') != '' OR COALESCE(${directoryField('content.fields.text')},'') != '') contentRef
+        FROM json_each(?) ids CROSS JOIN workspace_event_rows e
+        WHERE e.collection='events' AND e.id=ids.value AND ${directoryField('runId')}=?`).all(JSON.stringify(ids),runId);
+      return new Map(rows.map(({id,type,actorId,actorName,traceId,reason,version,kind,...audit}) => [id,{
+        id,type,actor:{id:actorId,name:actorName},data:{traceId,reason,...audit,batonTrace:version ? {version,kind} : null},
+      }]));
+    },
     collaborationPage(runId,{before=null,limit=30,human=false}={}) {
       const where=["collection='messages'","json_extract(value_json,'$.runId')=?","json_extract(value_json,'$.sender.type') IN ('agent','human')"],values=[runId];
       if(human)where.push("(json_extract(value_json,'$.sender.type')='human' OR json_extract(value_json,'$.recipient.type')='human' OR (json_extract(value_json,'$.kind')='manager_decision' AND EXISTS(SELECT 1 FROM workspace_event_rows a WHERE a.collection='events' AND json_extract(a.value_json,'$.runId')=json_extract(workspace_entities.value_json,'$.runId') AND json_extract(a.value_json,'$.type')='run.awaiting_acceptance' AND json_extract(a.value_json,'$.data.acceptanceRequest.traceId')=json_extract(workspace_entities.value_json,'$.traceId'))))");
@@ -221,10 +321,16 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
       const rows=database.prepare(`SELECT id FROM workspace_entities INDEXED BY workspace_entity_run WHERE ${where.join(' AND ')} ORDER BY position DESC LIMIT ?`).all(...values,limit+1);
       const selected=rows.slice(0,limit).reverse().map(row=>row.id);return {selected,total,hasMore:rows.length>limit,nextBefore:selected[0]||null};
     },
+    collaborationAnswers(runId, ids) {
+      const rows = database.prepare(`SELECT (SELECT id FROM workspace_entities WHERE collection='messages'
+        AND ${directoryField('runId')}=? AND ${directoryField('replyToMessageId')}=question.value
+        ORDER BY position,id LIMIT 1) AS id FROM json_each(?) question`).all(runId,JSON.stringify(ids));
+      return rows.map(row => row.id).filter(Boolean);
+    },
     collaborationContext(runId,messageIds,traceIds) {
       if(!messageIds.length)return {dispatchIds:[],eventIds:[]};const placeholders=messageIds.map(()=>'?').join(',');
       const dispatchIds=database.prepare(`SELECT id FROM workspace_entities WHERE collection='dispatches' AND json_extract(value_json,'$.runId')=? AND (json_extract(value_json,'$.sourceMessageId') IN (${placeholders}) OR json_extract(value_json,'$.waitingMessageId') IN (${placeholders}) OR EXISTS(SELECT 1 FROM json_each(value_json,'$.messageIds') WHERE value IN (${placeholders})))`).all(runId,...messageIds,...messageIds,...messageIds).map(row=>row.id);
-      const eventIds=database.prepare(`SELECT id FROM workspace_event_rows WHERE collection='events' AND json_extract(value_json,'$.runId')=? AND json_extract(value_json,'$.type') IN ('run.awaiting_acceptance','dispatch.retry_scheduled','dispatch.retry_stopped','dispatch.escalated','session.reset','run.retry_requested','run.orchestration_retry_requested') AND ((json_extract(value_json,'$.data.acceptanceRequest.traceId') IN (SELECT value FROM json_each(?))) OR json_extract(value_json,'$.data.traceId') IN (SELECT value FROM json_each(?)) OR json_extract(value_json,'$.data.dispatchId') IN (SELECT value FROM json_each(?))) ORDER BY position`).all(runId,JSON.stringify(traceIds),JSON.stringify(traceIds),JSON.stringify(dispatchIds)).map(row=>row.id);
+      const eventIds=database.prepare(`SELECT id FROM workspace_event_rows WHERE collection='events' AND json_extract(value_json,'$.runId')=? AND json_extract(value_json,'$.type') IN ('run.awaiting_acceptance','dispatch.reports_coalesced','dispatch.retry_scheduled','dispatch.retry_stopped','dispatch.escalated','session.reset','run.retry_requested','run.orchestration_retry_requested') AND ((json_extract(value_json,'$.data.acceptanceRequest.traceId') IN (SELECT value FROM json_each(?))) OR json_extract(value_json,'$.data.traceId') IN (SELECT value FROM json_each(?)) OR json_extract(value_json,'$.data.dispatchId') IN (SELECT value FROM json_each(?))) ORDER BY position`).all(runId,JSON.stringify(traceIds),JSON.stringify(traceIds),JSON.stringify(dispatchIds)).map(row=>row.id);
       return {dispatchIds,eventIds};
     },
     acceptanceFiles(runId,timestamp) {
@@ -297,6 +403,11 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
     },
     communicationConsoleMembers(conversationId) {
       return database.prepare("SELECT id,json_extract(value_json,'$.agentId') agentId,MAX(position) FROM workspace_entities INDEXED BY workspace_entity_conversation_agent WHERE collection='communicationDeliveries' AND json_extract(value_json,'$.conversationId')=? GROUP BY json_extract(value_json,'$.agentId')").all(conversationId);
+    },
+    artifactVersionId(runId, name, version) {
+      return database.prepare(`SELECT id FROM workspace_entities WHERE collection='artifacts'
+        AND json_extract(value_json,'$.runId')=? AND json_extract(value_json,'$.name')=?
+        AND json_extract(value_json,'$.version')=? LIMIT 1`).get(runId,name,version)?.id;
     },
     findEntities(collection, filters, {limit=100,last=false}={}) {
       const where=['collection=?'], values=[collection];

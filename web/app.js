@@ -2,6 +2,7 @@ import { requestId as newRequestId } from './workspace/request-id.mjs';
 import { $t, $tm, localizeStatic, currentLocale, intlLocale } from "../client/i18n.mjs";
 import { captureConsoleReading, restoreConsoleReading, followConsoleLatest, onConsoleLatest, readConsoleTail, applyConsoleRead, appendConsoleLive } from './console-stream.mjs';
 import { createToast } from './toast.mjs';
+import { createTaskLanes, laneIcon } from './task-lanes.mjs';
 import {runtimeLabel,RUNTIME_IDS} from "../client/runtime-providers.mjs";
 import { workflowConnections } from '/client/workflow-description.mjs';
 import { createWorkflowEditor } from './workflow-editor.mjs';
@@ -49,6 +50,10 @@ const state = {
 const workspaceViews = new Map();
 const consolePages = new Map();
 const vendorLoads = new Map();
+const lanes = createTaskLanes({
+  api, esc: value => esc(value ?? ''), loadVendor, onAction: handleLaneAction, canRecover: laneRecovery,
+  isCurrent: id => state.currentView === 'workspace' && state.selectedRunId === id && workspaceView(id).tab === 'collaboration' && workspaceView(id).collabView === 'lanes',
+});
 function loadVendor(name) {
   if (!vendorLoads.has(name)) vendorLoads.set(name, new Promise((resolve, reject) => {
     const script = document.createElement("script"); script.src = `/vendor/${name}.js`; script.async = true;
@@ -84,13 +89,22 @@ function failedRunRecovery(workspace = {}) {
   const run = workspace.run;
   if (!run || run.status !== "failed" || run.task?.archivedAt) return null;
   if (run.failure?.phase === "workspace_baseline_missing") return null;
-  const nodeIds = [...new Set((workspace.traces || []).filter(trace => {
+  const failedTraces = (workspace.traces || []).filter(trace => {
     if (trace.status !== "failed" || !["node", "instruction", "consultation"].includes(trace.type)) return false;
     const delivery = (workspace.dispatches || []).find(item => item.traceIds.includes(trace.id));
     if (run.failure?.dispatchId && delivery?.id !== run.failure.dispatchId) return false;
     return !delivery || (!delivery.interactionOnly && !delivery.escalatedAt && ["cancelled", "queued"].includes(delivery.status) && delivery.traceIds.at(-1) === trace.id);
-  }).map(trace => trace.workflowNodeId))];
-  return nodeIds.length ? { type: "node", nodeIds } : { type: "orchestration", nodeIds: [] };
+  });
+  const nodeIds = [...new Set(failedTraces.map(trace => trace.workflowNodeId))];
+  return nodeIds.length ? { type: "node", nodeIds, failedTraces } : { type: "orchestration", nodeIds: [] };
+}
+function laneRecovery(workspace, row, lastFailedId) {
+  if (!['run_failed','trace_ended'].includes(row.kind) || workspace.traces?.some(trace=>trace.status==='running')) return null;
+  const recovery=failedRunRecovery(workspace);
+  if (row.kind==='trace_ended') return recovery?.failedTraces?.some(trace=>trace.id===row.traceId) ? 'node' : null;
+  // Older failures in this Run must never trigger a recovery for its current failure.
+  if (recovery?.type==='node' && recovery.nodeIds.length!==1) return null;
+  return row.id === lastFailedId && Date.parse(row.timestamp)>=Date.parse(workspace.run.completedAt) ? recovery?.type : null;
 }
 function failedRunMessage(workspace = {}) {
   const failure = workspace.run?.failure;
@@ -459,6 +473,7 @@ function setView(view, { replace = false, taskArchiveView = state.taskArchiveVie
   if (view !== "mcp-marketplace") mcpMarketplaceUI.unmount();
   if (view !== "marketplace") marketplaceUI.unmount();
   if (view !== "workspace") {
+    lanes.dispose();
     if(state.selectedRunId){const reading=workspaceView();reading.collaborationRequest=(reading.collaborationRequest||0)+1;reading.collaborationPending=null;reading.collaborationLoading=false;}
     if (state.eventSource?.runId) { state.eventSource.close(); state.eventSource = null; }
     clearTimeout(workspaceRefreshTimer); clearTimeout(consoleRenderTimer);
@@ -735,8 +750,8 @@ async function renderInboxPreview(task) {
     } else if (task.status === 'failed') {
       body = `<h3>${$t("执行中断")}</h3><pre class="inbox-error">${esc(error || $t("没有记录错误原文，请查看任务控制台。"))}</pre>${run ? `<button class="primary-button" data-open-run="${esc(run.id)}">${$t("查看恢复选项")}</button>` : ''}`;
     } else if (['paused','blocked'].includes(task.status)) {
-      const timeline = run ? await api(`/api/runs/${encodeURIComponent(run.id)}/timeline`) : {};
-      const reason = timeline.events?.filter(item => ['run.paused','run.blocked'].includes(item.type)).at(-1)?.data?.reason;
+      const timeline = run ? await api(`/api/runs/${encodeURIComponent(run.id)}/timeline?kind=run_paused,run_blocked&limit=1`) : {};
+      const reason = timeline.items?.[0]?.summary;
       body = `<h3>${task.status === 'paused' ? $t("暂停原因") : $t("等待恢复")}</h3><p>${esc($tm(reason) || inboxFacts(task,workspace).reason || $t("请查看任务中的暂停或阻塞记录。"))}</p>${run ? `<button class="primary-button" data-open-run="${esc(run.id)}">${$t("查看并继续")}</button>` : ''}`;
     } else body = `<div class="inbox-summary"><strong>${$t("任务内容")}</strong><p>${esc(run?.task?.objective || task.objective || $t("未记录任务内容。"))}</p></div><h3>${$t("处理结果")}</h3><p>${esc(run?.acceptanceRequest?.summary || run?.summary || $t("你已确认任务完成。"))}</p>`;
     if (!valid()) return;
@@ -1529,6 +1544,7 @@ function updateWorkspaceMarkup(box, markup, preserveConsole) {
 
 function renderWorkspace() {
   const box = $("#run-workspace");
+  const restoreLaneFocus = lanes.captureFocus();
   const workspace = state.workspace?.run?.id === state.selectedRunId ? state.workspace : null;
   if (!workspace) {
     disposeWorkflowGraphs("task");
@@ -1538,7 +1554,7 @@ function renderWorkspace() {
   const { run, artifacts, messages, events, traces = [] } = workspace;
   const view = workspaceView(run.id);
   view.detailsByTab ||= {};
-  view.detailsOpen = view.detailsByTab[view.tab] ?? (view.tab === "collaboration" && !window.matchMedia("(max-width: 1180px)").matches);
+  view.detailsOpen = view.detailsByTab[detailsTab(view)] ?? (view.tab === "collaboration" && view.collabView !== "lanes" && !window.matchMedia("(max-width: 1180px)").matches);
   const oldStream = box.querySelector("#trace-stream");
   if (box.dataset.runId === run.id) {
     rememberDirectoryReading(view);
@@ -1560,6 +1576,7 @@ function renderWorkspace() {
   const focus = workflowFocus(run, traces);
   const agents = workspaceAgents(workspace, state.agents);
   const tab = view.tab;
+  if (tab !== "collaboration" || view.collabView !== "lanes") lanes.dispose();
   const consoleAgents = tab === 'console' ? workspaceAgents(workspace, state.agents, { includeDeleted: true }) : agents;
   if (!consoleAgents.some((agent) => agent.id === state.selectedAgentId)) state.selectedAgentId = tab === 'console' ? latestExecutedAgentId(agents,traces) : null;
   const selected = consoleAgents.find((agent) => agent.id === state.selectedAgentId);
@@ -1633,6 +1650,7 @@ function renderWorkspace() {
   if (tab === "directory") renderWorkingDirectory(run.id);
   if (tab === "diff") { renderWorkingChanges(run.id); if (!view.changes && !view.changesLoading) void loadWorkingChanges(run.id); }
   if (tab === "collaboration") renderCollaboration(workspace, agents);
+  restoreLaneFocus?.();
   const stream = $("#trace-stream");
   const consoleView = view.consoleViews.get(selected?.id);
   if (consoleView) {
@@ -2490,8 +2508,83 @@ function confirmTaskOutgoing(view, entry, {message, record} = {}) {
   if(view.sendRequest?.id===entry.id)view.sendRequest=null;
 }
 
+
+function detailsTab(view) {
+  return view.tab === 'collaboration' && view.collabView === 'lanes' ? 'lanes' : view.tab;
+}
+
+/** Records / Lanes switch; both views render it at the left of the same collaboration bar. */
+function collaborationSwitch(view) {
+  return `<div class="collab-seg" role="group" aria-label="${esc($t("协作视图"))}"><button type="button" data-collab-view="records" aria-pressed="${view.collabView !== 'lanes'}">${laneIcon('list')}${$t("记录")}</button><button type="button" data-collab-view="lanes" aria-pressed="${view.collabView === 'lanes'}">${laneIcon('branch')}${$t("泳道")}</button></div>`;
+}
+
+async function handleLaneAction(action, row, runId, lastFailedId) {
+  if (state.currentView !== 'workspace' || state.selectedRunId !== runId) return;
+  const view = workspaceView(runId);
+  if (action === 'console') return openCollaborationTurn(row.traceId, row.startMessageId);
+  if (action === 'acceptance') return openCompletionModal(runId);
+  if (action === 'recover') {
+    const recovery=laneRecovery(state.workspace,row,lastFailedId);
+    if (recovery==='orchestration') return retryFailedOrchestration(runId);
+    const nodes=failedRunRecovery(state.workspace)?.nodeIds || [];
+    if (recovery==='node' && (row.workflowNodeId || nodes.length===1)) return retryFailedWorkspace(runId,row.workflowNodeId || nodes[0]);
+    return;
+  }
+  if (action === 'reply') {
+    if (!(state.workspace.pendingQuestions || []).some(q=>q.id === row.messageId && q.recipient?.type === 'human')) return toast($t("此问题已不再等待答复。"), true);
+    view.replyToMessageId = row.messageId; view.sendRequest = null;
+    renderWorkspace(); $('#instruction-text')?.focus({preventScroll:true});
+    return;
+  }
+  if (action === 'record') {
+    view.collabView = 'records'; view.jumpLatest = false; renderWorkspace();
+    const active = () => state.currentView==='workspace' && state.selectedRunId===runId && view.tab==='collaboration' && view.collabView==='records';
+    if (!view.collaborationLoaded || view.collaborationPending) await loadCollaboration(runId);
+    while (active() && !view.collaborationItems?.some(item=>item.id===row.messageId) && view.collaborationHasMore) {
+      const cursor=view.collaborationBefore;
+      await loadCollaboration(runId,{older:true});
+      if (view.collaborationBefore===cursor) break;
+    }
+    if (!active()) return;
+    const found=document.querySelector(`[data-collaboration-record="${CSS.escape(row.messageId)}"]`);
+    if (!found) return toast(view.collaborationError || $t("找不到这条协作记录"),true);
+    requestAnimationFrame(()=>{
+      if (!found.isConnected) return;
+      found.tabIndex=-1;found.focus({preventScroll:true});found.scrollIntoView({block:'center'});
+      found.classList.add('tl-located'); setTimeout(()=>found.classList.remove('tl-located'),2200);
+    });
+    return;
+  }
+  if (action === 'snapshot') {
+    const base=`/api/runs/${encodeURIComponent(runId)}/artifacts/${encodeURIComponent(row.artifactId)}`;
+    openModal(`<h2>${esc(row.name)}</h2><p class="modal-intro">${$t("查看已保存的交付快照")} · ${esc($t("版本 {0}",[row.version]))}</p><div data-lane-snapshot role="status">${$t("正在读取…")}</div><div class="form-actions"><button type="button" class="ghost-button" data-close-modal>${$t("关闭")}</button></div>`);
+    const host=$('[data-lane-snapshot]');
+    try {
+      if (/^image\/(png|jpeg|gif|webp)$/.test(row.mediaType)) {
+        const img=document.createElement('img');img.className='tl-snapshot-image';img.alt=row.name;
+        img.onerror=()=>{host.textContent=$t("快照读取失败");host.setAttribute('role','alert');};
+        img.src=base+'/raw';host.replaceChildren(img);return;
+      }
+      if (row.mediaType?.startsWith('video/')) {host.textContent=$t("二进制文件不支持文本预览"); return;}
+      const result=await api(base+'/content');
+      if (!host.isConnected) return;
+      if ((row.mediaType && !/^(text\/|application\/(json|xml|javascript))/.test(row.mediaType)) && (result.content.includes('\u0000') || result.content.includes('\uFFFD'))) {
+        host.textContent=$t("二进制文件不支持文本预览");return;
+      }
+      const pre=document.createElement('pre');pre.className='tl-snapshot';pre.textContent=result.content;host.replaceChildren(pre);
+      const diff=result.diff;
+      if (diff && Number.isSafeInteger(diff.added) && Number.isSafeInteger(diff.removed)) {
+        const line=document.createElement('p');line.className='tl-snapshot-diff';
+        line.textContent=`v${diff.fromVersion} → v${diff.toVersion}　+${diff.added} / −${diff.removed}`;
+        host.prepend(line);
+      }
+    } catch(error) {if(host.isConnected){host.setAttribute('role','alert');host.textContent=error.message;}}
+  }
+}
+
 function renderCollaboration(workspace, agents) {
   const { run } = workspace, dock = $("#collaboration-panel"), view = workspaceView(run.id);
+  const restoreLaneFocus = lanes.captureFocus();
   const previousInput = dock.querySelector('#instruction-text');
   const draftReading = previousInput && previousInput.value === view.draft ? {
     focused: document.activeElement === previousInput, top: previousInput.scrollTop,
@@ -2531,7 +2624,7 @@ function renderCollaboration(workspace, agents) {
     return `<div class="collaboration-body ${expanded ? "is-expanded" : ""}" data-collaboration-body="${esc(key)}"><div class="collaboration-body-content" id="${esc(id)}">${collaborationMessageMarkup(content, agents.map(agent => agent.name))}</div><button type="button" class="text-action collaboration-expand" data-expand-collaboration-body aria-expanded="${expanded}" aria-controls="${esc(id)}" hidden>${expanded ? $t("收起") : $t("展开全文")}</button></div>`;
   };
   dock.innerHTML = `
-    <div class="collaboration-toolbar"><button class="small-button" data-collaboration-latest>${$t("↓ 最新")}</button></div>
+    ${view.collabView === 'lanes' ? '<div data-task-lane-mount></div>' : `<div class="collab-bar">${collaborationSwitch(view)}<span class="collab-bar__spacer"></span><button type="button" class="collab-btn" data-collaboration-latest>${laneIcon('arrow-down')}${$t("最新")}</button></div>
 
     <div class="human-message-list">
       ${view.collaborationError ? `<div class="collaboration-read-error" role="alert">${esc(view.collaborationError)}<button type="button" class="text-action" data-retry-collaboration ${view.collaborationLoading ? 'disabled' : ''}>${$t("重试")}</button></div>` : ''}
@@ -2552,7 +2645,7 @@ function renderCollaboration(workspace, agents) {
           ${item.canReply ? `<button class="small-button primary" data-answer-message="${esc(item.replyId)}">${$t("回复此问题")}</button>` : ""}
           ${item.traceId || item.executionTraceId ? `<button class="text-action trace-link" data-open-collaboration-trace="${esc(item.traceId || item.executionTraceId)}" data-start-message-id="${esc(item.startMessageId)}" title="${$t("定位本轮对话开始时的提示词")}">${$t("本轮控制台 ↗")}</button>` : ""}
         </div>${outgoingMessageFeedback(item.outgoing,'task')}</div></article>`; }).join("") : view.collaborationError ? '' : !view.collaborationItems || view.collaborationLoading ? `<div class="human-empty" role="status">${$t("正在读取协作记录…")}</div>` : `<div class="human-empty"><strong>${$t("暂无协作消息")}</strong><p>${$t("角色之间的沟通会按时间出现在这里；执行细节请查看控制台。")}</p></div>`}
-    </div>
+    </div>` }
     ${autonomous ? '' : `<form class="instruction-form" id="instruction-form">
       <input type="hidden" name="replyToMessageId" value="${esc(view.replyToMessageId || '')}">
       <label class="sr-only" for="instruction-text">${$t("消息内容")}</label><div class="message-composer-card">
@@ -2562,6 +2655,9 @@ function renderCollaboration(workspace, agents) {
       <div class="communication-composer-actions">${attachmentControls("task", messagingBlocked || view.sending)}<button type="button" class="composer-icon-button" data-task-mention aria-label="${$t("提及成员")}" title="${$t("提及成员")}" ${messagingBlocked || view.sending ? "disabled" : ""}>@</button><span class="composer-hint">${$t("Enter 发送 · Shift + Enter 换行")}</span><button class="primary-button" type="submit" data-send-instruction ${messagingBlocked || view.sending ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>${$t("发送")}</button></div></div>
 
     </form>`}`;
+  const laneMount = dock.querySelector('[data-task-lane-mount]');
+  if (laneMount) lanes.mount(laneMount,workspace,collaborationSwitch(view));
+  restoreLaneFocus?.();
   $("#instruction-form")?.addEventListener("submit", sendInstruction);
   $("#reply-question")?.addEventListener("change", event => { view.replyToMessageId = event.target.value; });
   if ($("#instruction-text")) { $("#instruction-text").value = view.draft; $("#instruction-text").disabled = messagingBlocked; $("#instruction-text").addEventListener('input',()=>{view.draftRevision=(view.draftRevision || 0)+1;view.sendRequest=null;}); }
@@ -2664,7 +2760,10 @@ async function loadWorkspace(runId = state.selectedRunId, { quiet = false } = {}
     if (run) { run.status = workspace.run.status; run.traceCount = workspace.run.traceCount; run.artifactCount = workspace.run.artifactCount; }
     if (state.currentView === "workspace" && location.pathname !== `/runs/${encodeURIComponent(runId)}`) history.replaceState({}, "", `/runs/${encodeURIComponent(runId)}`);
     render();
-    if(workspaceView(runId).tab==='collaboration')void loadCollaboration(runId);
+    if(workspaceView(runId).tab==='collaboration') {
+      if (workspaceView(runId).collabView==='lanes') void lanes.refresh();
+      else void loadCollaboration(runId);
+    }
   } catch (error) {
     if (request !== workspaceRequest || state.selectedRunId !== runId || state.currentView !== 'workspace') return;
     state.workspaceError = error.message;
@@ -3528,14 +3627,21 @@ document.addEventListener("click", (event) => {
   if ((target = el("[data-unarchive-task]"))) return api(`/api/tasks/${target.dataset.unarchiveTask}/unarchive`, { method: "POST", body: "{}" }).then(async () => { toast($t("任务已恢复到任务中心。")); await refresh(); }).catch((error) => toast(error.message, true));
   if ((target = el("[data-delete-task]"))) return openDeleteTaskModal(target.dataset.deleteTask);
   if ((target = el("[data-task-mention]"))) { const input = $("#instruction-text"); input.focus(); input.setRangeText("@", input.selectionStart, input.selectionEnd, "end"); input.dispatchEvent(new Event("input", {bubbles:true})); return; }
-  if ((target = el("[data-close-task-details]"))) { workspaceView().detailsByTab ||= {}; workspaceView().detailsByTab[workspaceView().tab] = false; renderWorkspace(); $("[data-toggle-task-details]")?.focus(); return; }
-  if ((target = el("[data-toggle-task-details]"))) { workspaceView().detailsByTab ||= {}; workspaceView().detailsByTab[workspaceView().tab] = !workspaceView().detailsOpen; return renderWorkspace(); }
+  if ((target = el("[data-close-task-details]"))) { workspaceView().detailsByTab ||= {}; workspaceView().detailsByTab[detailsTab(workspaceView())] = false; renderWorkspace(); $("[data-toggle-task-details]")?.focus(); return; }
+  if ((target = el("[data-toggle-task-details]"))) { workspaceView().detailsByTab ||= {}; workspaceView().detailsByTab[detailsTab(workspaceView())] = !workspaceView().detailsOpen; return renderWorkspace(); }
   if ((target = el("[data-toggle-task-description]"))) { workspaceView().descriptionExpanded = !workspaceView().descriptionExpanded; return renderWorkspace(); }
   if ((target = el("[data-edit-task-members]"))) return editTaskMembers();
   if ((target = el("[data-task-member-console]"))) { state.selectedAgentId=target.dataset.taskMemberConsole;workspaceView().tab='console';workspaceView().jumpLatest=true;return renderWorkspace(); }
   if ((target = el("[data-task-member-detail]"))) { const member=workspaceAgents(state.workspace,state.agents).find(a=>a.id===target.dataset.taskMemberDetail);if(member)void showEmployeeDetail({...member,taskRole:member.id===state.workspace.run.manager.id ? "manager" : "member"});return; }
   if ((target = el("[data-task-workflow-details]"))) return workflowDetails(workflowDisplay(state.workspace.run.task.workflowSnapshot), { frozen: true });
-  if ((target = el("[data-ws-tab]"))) { workspaceView().jumpLatest = true; workspaceView().tab = target.dataset.wsTab; renderWorkspace(); if(target.dataset.wsTab==='collaboration')return loadCollaboration().catch(error=>toast(error.message,true)); if (target.dataset.wsTab === "diff" && workspaceView().changes && !workspaceView().changesLoading) return loadWorkingChanges(state.selectedRunId); if (target.dataset.wsTab === "directory" && workspaceView().directory && !workspaceView().directoryLoading) return loadWorkingDirectory(state.selectedRunId); return; }
+  if ((target = el("[data-collab-view]"))) {
+    const view=workspaceView();view.collabView=target.dataset.collabView;
+    renderWorkspace();
+    if (view.collabView==='records') void loadCollaboration();
+    document.querySelector(`[data-collab-view="${view.collabView}"]`)?.focus({preventScroll:true});
+    return;
+  }
+  if ((target = el("[data-ws-tab]"))) { workspaceView().jumpLatest = true; workspaceView().tab = target.dataset.wsTab; renderWorkspace(); if(target.dataset.wsTab==='collaboration' && workspaceView().collabView!=='lanes')return loadCollaboration().catch(error=>toast(error.message,true)); if (target.dataset.wsTab === "diff" && workspaceView().changes && !workspaceView().changesLoading) return loadWorkingChanges(state.selectedRunId); if (target.dataset.wsTab === "directory" && workspaceView().directory && !workspaceView().directoryLoading) return loadWorkingDirectory(state.selectedRunId); return; }
   if ((target = el("[data-reload-workspace]"))) return loadWorkspace();
   if ((target = el('[data-retry-collaboration]'))) return loadCollaboration(undefined,{older:Boolean(workspaceView().collaborationRetryOlder)});
   if ((target = el("[data-load-directory]"))) return loadWorkingDirectory(state.selectedRunId,{path:target.dataset.loadDirectory});

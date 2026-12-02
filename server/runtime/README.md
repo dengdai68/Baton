@@ -1,5 +1,7 @@
 # 本机 Runtime
 
+`trace-event.mjs` 在任务和沟通的共同审计边界分离原生会话句柄、已脱敏内容及可持久化摘要，使用 `client/baton-trace.mjs` 的版本、事件类型和记录引用。协议见 [docs/29](../../docs/29-runtime-providers.md#baton-trace-v1)，回归见 `tests/runtime-trace-event.test.mjs`。
+
 运行时读取用户的普通偏好，再应用当前数字员工的模型、思考档位和所选扩展。Claude Code 的输出预算及自动压缩环境参数通过子进程传入。 入口见 server/runtime/extensions.mjs 与 portable-extensions.mjs。
 
 `registry.mjs` 登记、查询和终止活动执行，`configuration.mjs` 管理 Runtime 配置，`marketplace.mjs` 处理扩展目录，`local-cli.mjs`、`codex-app-server.mjs` 和 `dsh.mjs` 对接各自执行协议。DeepSeek Harness 的内置桥接副本及来源在 [vendor/dsh-hooks/](vendor/dsh-hooks/README.md)。

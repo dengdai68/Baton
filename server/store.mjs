@@ -1,5 +1,6 @@
 import {RUNTIME_IDS,RUNTIME_EFFORT_LEVELS,runtimeLabel,nativeSessionId} from "../client/runtime-providers.mjs";
 import { workflowConnections } from "../client/workflow-description.mjs";
+import { runtimeTraceMetadata } from '../client/baton-trace.mjs';
 import { TASK_ATTENTION_STATUSES } from "../client/console-projections.mjs";
 import { createStateJournal, copyState } from "./state-journal.mjs";
 import { automationCommands } from "./automations.mjs";
@@ -9,6 +10,7 @@ import { isAbsolute, resolve, dirname } from "node:path";
 import { createSqlitePersistence } from "./persistence.mjs";
 import { communicationCommands } from "./communication-store.mjs";
 import { historyCommands } from "./history/index.mjs";
+import { timelineQuery, timelineRows } from "./run-timeline.mjs";
 import { executionLogs } from "./execution-logs.mjs";
 
 const now = () => new Date().toISOString(); let sequence = 0;
@@ -16,7 +18,14 @@ const id = (prefix) => `${prefix}_${Date.now().toString(36)}_${(++sequence).toSt
 const clone = copyState;
 function consoleAuditProjection(event) {
   const legacyAudit = ["runtime.event", "trace.failed"].includes(event?.type) && event.data?.auditVersion !== 2;
-  if (!legacyAudit) return clone(event);
+  if (!legacyAudit) {
+    const result = clone(event);
+    if (result.type === 'runtime.event') {
+      const metadata = runtimeTraceMetadata(result, 'event');
+      if (metadata) result.data.batonTrace = metadata;
+    }
+    return result;
+  }
   const traceId = typeof event.data?.traceId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(event.data.traceId) ? event.data.traceId : null;
   return {
     id: event.id,
@@ -368,13 +377,30 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
   const listeners = new Set(), save = () => { if (!transactionDepth) { persistence.save(state, journal); journal.commit(); } }, getAgent = (value) => journal.get("agents", value), getTeam = (value) => journal.get("teams", value), getTask = (value) => journal.get("tasks", value), getRun = (value) => journal.get("runs", value), getTrace = (value) => journal.get("traces", value), getRole = (value) => journal.get("roles", value);
   const taskRuns = taskId => journal.select('runs','taskId',taskId).sort((a,b)=>b.startedAt.localeCompare(a.startedAt)||(journal.entry('runs',b.id).position-journal.entry('runs',a.id).position));
   const runAgent = (current, agentId) => current?.participants?.find((item) => item.type === "agent" && item.id === agentId && !(current.removedParticipantIds || []).includes(item.id)) || (current?.manager?.id === agentId ? current.manager : null);
-  const addEvent = ({ type, runId = null, actor = { type: "system", name: "Baton" }, message, data = {} }) => { const item = { id: id("evt"), type, runId, timestamp: now(), actor: clone(actor), message: text(message, "事件说明"), data: clone(data) }; state.events.push(item); save();
+  const addEvent = ({ type, runId = null, actor = { type: "system", name: "Baton" }, message, data = {} }, recordId = id("evt")) => { const item = { id: recordId, type, runId, timestamp: now(), actor: clone(actor), message: text(message, "事件说明"), data: clone(data) }; state.events.push(item); save();
     if(['run.awaiting_acceptance','run.completed'].includes(type)) {
       const task=getTask(getRun(runId)?.taskId);
       if(task)notify({id:item.id,type,runId,taskId:task.id,title:task.title});
     }
     if (transactionDepth) pendingEvents.push(item); else listeners.forEach((listener) => listener(clone(item))); return item; };
   const definition = (current, nodeId) => getTask(current.taskId)?.workflowSnapshot?.nodes.find((item) => item.id === nodeId); const assertNode = (current, nodeId) => { if (!definition(current, nodeId)) throw new Error("工作流节点不存在"); };
+  function collaborationWorkspace(current, selected) {
+    const runId = current.id;
+    const included = new Map(selected.map(id => [id, journal.get('messages', id)]));
+    for(const item of [...included.values()]) {
+      if(item.replyToMessageId){const question=journal.get('messages',item.replyToMessageId);if(question?.runId===runId)included.set(question.id,question);}
+    }
+    for (const id of persistence.collaborationAnswers(runId,selected)) included.set(id,journal.get('messages',id));
+    const context=persistence.collaborationContext(runId,[...included.keys()],[...included.values()].map(item=>item.traceId).filter(Boolean));
+    const dispatches=context.dispatchIds.map(id=>journal.get('dispatches',id)),events=context.eventIds.map(id=>journal.get('events',id));
+    const traces=new Map([...included.values()].filter(item=>item.traceId).map(item=>[item.traceId,getTrace(item.traceId)]));
+    for(const delivery of dispatches)for(const id of delivery.traceIds||[]){const trace=getTrace(id);if(trace)traces.set(id,trace);}
+    return {
+      run: { id:runId, participants:current.participants, manager:current.manager, task:{kind:getTask(current.taskId).kind,workflowSnapshot:getTask(current.taskId).workflowSnapshot} },
+      messages:[...included.values()], dispatches, traces:[...traces.values()].filter(Boolean), events,
+      acceptanceFiles:Object.fromEntries(events.filter(e=>e.type==='run.awaiting_acceptance').map(e=>[e.id,persistence.acceptanceFiles(runId,e.timestamp)])), artifacts:[],
+    };
+  }
   function assignments(currentMembers, template, input = {}) { const result = {}; for (const item of template.nodes) { const agentId = input[item.id] || (item.reuseOwnerFrom && result[item.reuseOwnerFrom]); if (!agentId || !currentMembers.memberAgentIds.includes(agentId) || getAgent(agentId)?.status !== "active") throw new Error(`节点「${item.title}」必须显式分配给一位可用任务成员`); result[item.id] = agentId; } const repositories = new Map(); for (const item of template.nodes.filter((node) => node.repositoryPath)) { const owner = result[item.id]; if (repositories.has(owner) && repositories.get(owner) !== item.repositoryPath) throw new Error("一个成员只能处理一个 Git 仓库"); repositories.set(owner, item.repositoryPath); } return result; }
   const currentEmployee = value => { const employee = getAgent(value); return employee?.status === "deleted" ? null : employee; };
   // The former separate team manager is a member in the current read model.
@@ -1099,6 +1125,12 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
     hasRunTraces(runId) { return journal.select("traces", "runId", runId, {idsOnly:true}).length > 0; },
     getRunMessage(runId, messageId) { const item=journal.get('messages',messageId);return clone(item?.runId===runId?item:null); },
     latestRunMessageId(runId) { return journal.select('messages','runId',runId,{last:1})[0]?.id || null; },
+    getPreviousArtifactVersion(runId, artifactId) {
+      const current = this.getRunArtifact(runId, artifactId);
+      if (!current || current.deleted || current.version < 2) return null;
+      const previousId = persistence.artifactVersionId(runId, current.name, current.version - 1);
+      return previousId ? this.getRunArtifact(runId, previousId) : null;
+    },
     getRunArtifact(runId, artifactId) { const item=journal.get('artifacts',artifactId);return clone(item?.runId===runId?item:null); },
     getRunExecutionContext(runId) {
       if (!getRun(runId)) throw new Error("Run 不存在");
@@ -1124,16 +1156,19 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
     getRunCollaboration(runId,{before=null,limit=30,human=false}={}) {
       const current=getRun(runId);if(!current)throw new Error('Run 不存在');
       if(!Number.isInteger(limit)||limit<1||limit>100)throw new Error('协作分页大小必须在 1 至 100 之间');
-      const page=persistence.collaborationPage(runId,{before,limit,human}),selected=page.selected,included=new Map(selected.map(id=>[id,journal.get('messages',id)]));
-      for(const item of [...included.values()]) {
-        if(item.replyToMessageId){const question=journal.get('messages',item.replyToMessageId);if(question?.runId===runId)included.set(question.id,question);}
-        for(const answer of journal.select('messages','replyToMessageId',item.id,{limit:1}))if(answer.runId===runId)included.set(answer.id,answer);
-      }
-      const context=persistence.collaborationContext(runId,[...included.keys()],[...included.values()].map(item=>item.traceId).filter(Boolean));
-      const dispatches=context.dispatchIds.map(id=>journal.get('dispatches',id)),events=context.eventIds.map(id=>journal.get('events',id));
-      const traces=new Map([...included.values()].filter(item=>item.traceId).map(item=>[item.traceId,getTrace(item.traceId)]));
-      for(const delivery of dispatches)for(const id of delivery.traceIds||[]){const trace=getTrace(id);if(trace)traces.set(id,trace);}
-      return clone({...page,workspace:{run:{id:runId,participants:current.participants,manager:current.manager,task:{kind:getTask(current.taskId).kind,workflowSnapshot:getTask(current.taskId).workflowSnapshot}},messages:[...included.values()],dispatches,traces:[...traces.values()].filter(Boolean),events,acceptanceFiles:Object.fromEntries(events.filter(e=>e.type==='run.awaiting_acceptance').map(e=>[e.id,persistence.acceptanceFiles(runId,e.timestamp)])),artifacts:[]}});
+      const page = persistence.collaborationPage(runId, {before,limit,human});
+      return clone({...page,workspace:collaborationWorkspace(current, page.selected)});
+    },
+    getRunTimeline(runId, options = {}) {
+      const run = getRun(runId);
+      if (!run) throw new Error('Run 不存在');
+      const query = timelineQuery(options);
+      const {selected, ...pagination} = persistence.runTimelinePage(runId, query);
+      const messageIds = selected.filter(row => row.collection === 'messages').map(row => row.id);
+      const workspace = messageIds.length ? collaborationWorkspace(run, messageIds) : null;
+      const events = persistence.runTimelineEvents(runId, selected.filter(row => row.collection === 'events').map(row => row.id));
+      const get = (collection,id) => collection === 'events' ? events.get(id) : journal.get(collection,id);
+      return {...pagination, items:timelineRows(selected, run, workspace, get)};
     },
     getRunArtifacts(runId,{before=null,limit=20}={}) {
       if(!getRun(runId))throw new Error('Run 不存在');if(!Number.isSafeInteger(limit)||limit<1||limit>100)throw new Error('分页大小无效');

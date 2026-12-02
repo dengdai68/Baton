@@ -1847,18 +1847,21 @@ test("workspace shows current files and CHANGE while retaining documented Artifa
 test("Console exposes immediate retry only for executable scheduled Dispatches", async () => {
   const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
   const start = source.indexOf("function retryableDispatches"), end = source.indexOf("\n\nconst $", start);
-  const { retryableDispatches, failedRunRecovery, failedRunMessage } = new Function(`${source.slice(start, end)}; return { retryableDispatches, failedRunRecovery, failedRunMessage };`)();
+  const { retryableDispatches, failedRunRecovery, failedRunMessage, laneRecovery } = new Function(`${source.slice(start, end)}; return { retryableDispatches, failedRunRecovery, failedRunMessage, laneRecovery };`)();
   const scheduled = { id: "scheduled", status: "queued", nextRetryAt: "2026-09-21T00:00:00.000Z", interactionOnly: false };
   const inquiry = { id: "inquiry", status: "queued", nextRetryAt: "2026-09-21T00:00:00.000Z", interactionOnly: true };
   assert.deepEqual(retryableDispatches({ run: { status: "running", task: {} }, dispatches: [scheduled] }).map((item) => item.id), ["scheduled"]);
   assert.deepEqual(retryableDispatches({ run: { status: "paused", task: {} }, dispatches: [scheduled, inquiry] }).map((item) => item.id), ["inquiry"]);
   assert.deepEqual(retryableDispatches({ run: { status: "running", task: { archivedAt: "2026-09-21T00:00:00.000Z" } }, dispatches: [scheduled] }), []);
-  assert.deepEqual(failedRunRecovery({ run: { status: "failed", task: {} }, traces: [{ status: "failed", type: "node", workflowNodeId: "requirements" }] }), { type: "node", nodeIds: ["requirements"] });
+  const failure = { id: "requirements-trace", status: "failed", type: "node", workflowNodeId: "requirements" };
+  assert.deepEqual(failedRunRecovery({ run: { status: "failed", task: {} }, traces: [failure] }), { type: "node", nodeIds: ["requirements"], failedTraces: [failure] });
   assert.deepEqual(failedRunRecovery({ run: { status: "failed", task: {} }, traces: [{ status: "failed", type: "manager", workflowNodeId: "requirements" }] }), { type: "orchestration", nodeIds: [] });
   const oldFailure = {id:"old", status:"failed", type:"node", workflowNodeId:"requirements"};
   const currentFailure = {id:"current", status:"failed", type:"node", workflowNodeId:"testing"};
   const recoveryWorkspace = {run:{status:"failed",task:{},failure:{dispatchId:"active"}},traces:[oldFailure,currentFailure],dispatches:[{id:"done",status:"done",traceIds:["old"]},{id:"active",status:"cancelled",traceIds:["current"]}]};
-  assert.deepEqual(failedRunRecovery(recoveryWorkspace),{type:"node",nodeIds:["testing"]});
+  assert.deepEqual(failedRunRecovery(recoveryWorkspace),{type:"node",nodeIds:["testing"],failedTraces:[currentFailure]});
+  assert.equal(laneRecovery(recoveryWorkspace,{kind:"trace_ended",traceId:oldFailure.id}),null);
+  assert.equal(laneRecovery(recoveryWorkspace,{kind:"trace_ended",traceId:currentFailure.id}),"node");
   recoveryWorkspace.traces[1]={...currentFailure,type:"manager"};
   assert.deepEqual(failedRunRecovery(recoveryWorkspace),{type:"orchestration",nodeIds:[]});
   assert.equal(failedRunRecovery({ run: { status: "failed", task: { archivedAt: "2026-09-21T00:00:00.000Z" } }, traces: [] }), null);
@@ -1922,7 +1925,7 @@ test("collaboration is chronological without pinned acceptance duplicates and un
   assert.match(source, /acceptance\?\.verified \? `<button[^`]*data-open-completion-confirm/);
   assert.doesNotMatch(source, /acceptancePanel|collaboration-review|data-stop-inquiries|停止答疑/);
   assert.match(source, /confirm-completion.*disabled/);
-  const renderSource = "const outgoingMessageFeedback=()=>'',outgoingAttachmentMarkup=()=>'';" + source.slice(source.indexOf("function confirmTaskOutgoing("), source.indexOf("/* ---------- 任务空间数据与动作"));
+  const renderSource = "const lanes={captureFocus(){}},laneIcon=()=>'',outgoingMessageFeedback=()=>'',outgoingAttachmentMarkup=()=>'';" + source.slice(source.indexOf("function confirmTaskOutgoing("), source.indexOf("/* ---------- 任务空间数据与动作"));
   const view = { draft: "", collaborationFilter: "all" };
   const elements = new Map();
   const select = (id) => {

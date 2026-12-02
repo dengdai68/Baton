@@ -28,3 +28,8 @@ Image thumbnails use sharp (Apache-2.0) and its distributed libvips binaries
 (the bundled @img distribution is LGPL-3.0-or-later). The macOS distribution
 includes the upstream sharp LICENSE and libvips dependency licensing README
 under Contents/Resources/licenses/sharp and licenses/sharp-libvips.
+
+The offline task swimlanes use draw.io v32.7.10 sketch rendering functions
+from JGraph Holdings Ltd and draw.io AG (Apache-2.0), and the distributed
+Rough.js 4.6.6 build (MIT). Their licenses are included in
+web/vendor/drawio-sketch/LICENSE-Drawio.txt and LICENSE-RoughJS.txt.

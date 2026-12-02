@@ -1,5 +1,7 @@
 # 长期沟通
 
+沟通控制台的原生调用事件携带 Baton Trace v1 元数据。其 `ref.source` 为 `communicationEvent`，`ref.id` 是该条沟通事件 ID；投递 ID 与尝试次数继续标识本轮调用。工具输入输出、公开思考和正文使用原有归属校验读取内容文件。协议见[多 Runtime 原生 CLI 接入](29-runtime-providers.md#baton-trace-v1)。
+
 CLI 长期沟通现提供 communications list/get/create/update/delete/message/read/retry/console/console-content/attachment；调用桌面同一认证 HTTP，不改 Store 或原生会话协议。get 不隐式标记已读，read 明确指定 messageId；消息使用必填 clientRequestId 保留原请求重放语义，群聊删除、成员与失败恢复规则同桌面。完整参数见 docs/21。
 
 成员选择chips自然换行，新增成员保持可见；协作与沟通安全Markdown按真实senderId对应的头像身份提供同色系强调，正文中性并保持浅深可读。协作以Run冻结身份为先，未知引用不按姓名猜测；CLI协作输出保留senderId，未改变消息路由或成员会话隔离。Baton使用当前BATON_*环境与私有配置位置，既有沟通工作目录和历史引用不因品牌名称重写。

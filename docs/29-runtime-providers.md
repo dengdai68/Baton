@@ -1,5 +1,21 @@
 # 多 Runtime 原生 CLI 接入
 
+## Baton Trace v1
+
+Claude Code、Codex、DeepSeek Harness、Cursor、Gemini、Qwen、Kimi、Pi 和 OpenCode 的任务与沟通调用通过同一个审计入口。适配器先解释原生事件；审计入口只保存 Baton 的事件类别、已知诊断字段和受控内容引用。公开摘要取自固定类别，正文、公开思考或工具输入输出仅按已有脱敏规则另存至 Run Files。
+
+任务 Runtime 使用 `source=event`，沟通使用 `source=communicationEvent`，ID 定位已持久化的平台事件。任务 NDJSON、时序图和控制台共用这条引用。原生会话 ID 用于既有会话绑定。一次调用关联的 Trace 继续使用现有 `traceId`。公共元数据与来源定义见 [Baton Trace v1](33-baton-trace.md)。
+
+| kind | 已观察到的事实 |
+| --- | --- |
+| `runtime_session` | 原生会话连接或初始化 |
+| `runtime_status` | 运行时状态通知 |
+| `runtime_output`、`runtime_thinking` | 正文或公开思考事件 |
+| `runtime_tool_started`、`runtime_tool_completed`、`runtime_tool_failed` | 工具调用与该次工具结果 |
+| `runtime_retry`、`runtime_error` | 原生请求重试或错误诊断 |
+
+Run 的完成、失败与恢复依据 Store 的状态转换；文件变更依据 Artifact 快照。人类答复、派工、交接和成员咨询依据 Message 与关联 Dispatch。读取旧审计记录时，仅对 `auditVersion:2` 中有明确语义的展示字段投影 v1 引用，数据库与历史文件维持原始记录。
+
 ## 决策与边界
 
 固定 Runtime 目录扩展为 Claude Code、Codex、DeepSeek Harness、Cursor、Gemini CLI、Qwen Code、Kimi Code、Pi 和 OpenCode，每项保留独立模型、思考等级及可用开关。共享 `client/runtime-providers.mjs` 管理 ID、标签、执行文件与真实参数词汇，App、Store、HTTP、CLI 不各自维护不同目录。

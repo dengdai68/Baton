@@ -890,7 +890,12 @@ async function routeApi(request, response, pathname, searchParams = new URLSearc
   }
   const timelineMatch = pathname.match(/^\/api\/runs\/([^/]+)\/timeline$/);
   if (request.method === "GET" && timelineMatch) {
-    sendJson(response, 200, { events: store.timeline(timelineMatch[1]), run: store.getRunSummary(timelineMatch[1]).run });
+    const runtime = searchParams.get('runtime');
+    if (runtime !== null && !['0','1'].includes(runtime)) throw new Error('runtime 必须为 0 或 1');
+    sendJson(response, 200, store.getRunTimeline(timelineMatch[1], {
+      before:searchParams.get('before'), at:searchParams.get('at'), kind:searchParams.get('kind'),
+      limit:Number(searchParams.get('limit') ?? 30), runtime:runtime === '1',
+    }));
     return true;
   }
   const artifactList=pathname.match(/^\/api\/runs\/([^/]+)\/artifacts$/);
@@ -991,7 +996,9 @@ async function routeApi(request, response, pathname, searchParams = new URLSearc
     if (!artifact) throw new Error("Artifact 不存在");
     if (!artifact.storagePath) throw new Error(artifact.unavailableReason || "该 Artifact 没有可读取的真实文件");
     const file = await readArtifactSafely(() => runFiles.readArtifact(artifact.storagePath, { expected: artifact }));
-    sendJson(response, 200, { artifact, ...file, ...artifactPresentation(artifact, file.content) });
+    const previous = store.getPreviousArtifactVersion(artifact.runId, artifact.id);
+    const diff = previous ? await runFiles.artifactLineChanges(previous, artifact) : null;
+    sendJson(response, 200, { artifact, ...file, ...artifactPresentation(artifact, file.content), diff });
     return true;
   }
   const artifactRawMatch = pathname.match(/^\/api\/runs\/([^/]+)\/artifacts\/([^/]+)\/raw$/);

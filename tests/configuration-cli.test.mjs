@@ -181,6 +181,34 @@ test('task CLI queries scoped progress, filters and collaboration and rejects st
   for (const operation of ['confirm', 'complete', 'delete']) await assert.rejects(invoke([operation, task.id]), error => error.code === 'USAGE');
 });
 
+test('task timeline CLI consumes bounded pages, preserves exact references, and validates timeline arguments', async t => {
+  const f=await fixture();
+  t.after(()=>rm(f.root,{recursive:true,force:true}));
+  const requests=[];
+  const rows=['one','two','three'].map((id,index)=>({id:'message:'+id,kind:'handoff',title:'交接',timestamp:`2026-01-0${index+1}`,actorName:'Noah',summary:id}));
+  const fetcher=async address=>{
+    const url=new URL(address);
+    if(url.pathname==='/api/tasks/t') return Response.json({task:{id:'t',runs:[{id:'r'}]}});
+    assert.equal(url.pathname,'/api/runs/r/timeline');
+    requests.push(url.searchParams);
+    const before=url.searchParams.get('before'),at=url.searchParams.get('at');
+    const end=before?rows.findIndex(row=>row.id===before):at?rows.findIndex(row=>row.id===at)+1:rows.length;
+    const start=Math.max(0,end-Number(url.searchParams.get('limit')));
+    return Response.json({items:rows.slice(start,end),total:rows.length,hasMore:start>0,nextBefore:rows[start]?.id});
+  };
+  const args=['tasks','timeline','t','--session-file',f.sessionFile,'--run','r'];
+  const all=await execute([...args,'--all','--limit','2','--runtime'],{fetcher});
+  assert.deepEqual(all.items.map(row=>row.id),rows.map(row=>row.id).reverse());
+  assert.deepEqual(requests.map(query=>query.get('before')),[null,'message:two']);
+  assert.ok(requests.every(query=>query.get('runtime')==='1'));
+  const one=await execute([...args,'--at','message:two','--limit','1'],{fetcher});
+  assert.equal(one.items[0].id,'message:two');
+  const help=await execute(['schema','tasks','timeline']);
+  assert.ok(help.query.at && help.query.limit && help.query.runtime);
+  assert.match(formatOutput(['tasks','timeline'],one),/Noah.*two/);
+  for(const extra of [['--limit','0'],['--at','two'],['--at','message:two','--before','message:one']])
+    await assert.rejects(execute([...args,...extra],{fetcher}),error=>error.code==='USAGE');
+});
 test('task collaboration CLI exposes complete dispatch flow in text and JSON without nested snapshots', async () => {
   const f = await fixture();
   const task = { id: 'task_flow', title: '协作流', status: 'running' };
