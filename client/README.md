@@ -1,5 +1,7 @@
 # 共享展示投影
 
+文件标签中的产物数量以 Run 的 artifactFileCount 展示，版本详情使用原始 Artifact ID。
+
 `baton-trace.mjs` 定义 Baton Trace v1 的事件元数据与类型化来源引用。控制台、任务泳道和协作记录通过同一来源 ID 定位，分类规则见 [docs/33](../docs/33-baton-trace.md)。
 
 工作空间远程访问与手机扫码登录的提示文本共用英文及繁体中文目录。

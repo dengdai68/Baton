@@ -1841,7 +1841,8 @@ test("workspace shows current files and CHANGE while retaining documented Artifa
   assert.match(app, /data-ws-tab="diff"/);
   assert.match(app, /CHANGE/);
   assert.match(app, /当前工作文件/);
-  assert.match(artifactDoc, /不删除 Trace 绑定的不可变 Artifact 历史/);
+  assert.doesNotMatch(app, /data-ws-tab="products"/);
+  assert.match(artifactDoc, /泳道按快照 ID 打开历史版本/);
 });
 
 test("Console exposes immediate retry only for executable scheduled Dispatches", async () => {

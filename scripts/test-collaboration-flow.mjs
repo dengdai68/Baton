@@ -1,3 +1,5 @@
+import { scrollEarlier } from '../tests/scroll-history.mjs';
+import {desktopStoragePaths} from '../apps/electron/runtime-paths.mjs';
 import {writeStorageLocation} from '../server/storage-layout.mjs';
 // Isolated Electron/API/CLI presentation acceptance; all work is a terminal
 // Store fixture. This script does not invoke Providers or operator instances.
@@ -21,10 +23,12 @@ const home = join(root, 'home');
 const data = appBundle ? join(home, '.baton') : join(root, 'client');
 await mkdir(home, { recursive: true });
 await mkdir(data,{recursive:true,mode:0o700});
+const storage=desktopStoragePaths(data,{home,workspaceRoot:join(root,'work'),instance:appBundle?'desktop':'desktop-dev'});
+await mkdir(storage.dataRoot,{recursive:true});
 const password = randomBytes(24).toString('hex');
 const auth = createAuth({ databasePath: join(data, 'auth.sqlite') });
 await auth.setAdministrator('flow-qa', password); auth.close();
-const s = createFixtureStore({ databasePath:join(root,'work','records','baton.sqlite'),configurationDirectory:data, workspaceRoot: join(root, 'work') });
+const s = createFixtureStore({ databasePath:storage.BATON_DB_PATH,configurationDirectory:data, workspaceRoot: join(root, 'work') });
 const run = s.createRun(s.listTasks()[0].id);
 s.updateRun(run.id, { status: 'running' }); s.setTaskStatus(run.taskId, 'running');
 const analyst = s.getRunAgent(run.id, 'agent_analyst'), tester = s.getRunAgent(run.id, 'agent_tester');
@@ -39,7 +43,7 @@ const work = s.enqueueDispatch(run.id, { recipientAgentId: analyst.id, workflowN
 s.claimDispatch(run.id); const t1 = trace(work, analyst);
 assert.ok(run.workspacePath.startsWith(root + '/'));
 await mkdir(run.workspacePath, { recursive: true });
-const files = createRunFiles({ root: join(root,'work','records') });
+const files = createRunFiles({ root: storage.BATON_RUN_FILES_ROOT });
 s.attachTracePrompt(t0.id, await files.writePromptSnapshot(run.id,t0.id,promptSnapshot('FLOW_TURN_START: original manager input')));
 for(let i=0;i<120;i++)s.addEvent({type:'runtime.event',runId:run.id,actor:actor(run.manager),message:'FLOW_MANAGER_LOG_'+i,data:{traceId:t0.id,auditVersion:2,providerEventType:'assistant',presentation:'text'}});
 const before = await files.snapshotWorkspace(run.workspacePath);
@@ -105,7 +109,7 @@ const timeChat=s.openCommunication({kind:'agent',targetId:analyst.id});s.sendCom
 s.close();
 
 await writeStorageLocation(data,{version:1,workspaceRoot:join(root,'work'),previousRuntimeRoots:[]});
-const app = await electron.launch({ ...(appBundle ? { executablePath: resolve(appBundle, 'Contents/MacOS/Baton'), args: [] } : { args: ['apps/electron/main.mjs'] }), env: { ...process.env, HOME: home, BATON_DESKTOP_DATA_ROOT: data, BATON_LOG_DIR: join(root, 'logs') }, timeout: 180000 });
+const app = await electron.launch({ ...(appBundle ? { executablePath: resolve(appBundle, 'Contents/MacOS/Baton'), args: [] } : { args: ['apps/electron/main.mjs'] }), env: { ...process.env, HOME: home, BATON_DESKTOP_RESIDENT:'0', BATON_DESKTOP_DATA_ROOT: data, BATON_LOG_DIR: join(root, 'logs') }, timeout: 180000 });
 try {
   const page = await app.firstWindow({ timeout: 180000 });
   await page.waitForURL(/^http:\/\/127\.0\.0\.1:/, { timeout:180000 });
@@ -140,7 +144,7 @@ try {
   const delayDirectory=async route=>{await directoryWait;await route.continue();handledDirectory();};
   await page.route('**/working-directory?*',delayDirectory);await page.locator('#directory-mode').click();await page.locator('.directory-loading').first().waitFor();
   assert.doesNotMatch(await page.locator('#working-directory-panel').innerText(),/读取中|正在读取|加载中/);releaseDirectory();await directoryHandled;await page.unroute('**/working-directory?*',delayDirectory);await page.locator('[data-ws-tab="collaboration"]').click();
-  while (await page.locator('[data-collaboration-older]').count()) { const response=page.waitForResponse(r=>r.url().includes('/collaboration?')&&r.url().includes('before=')); await page.locator('[data-collaboration-older]').click(); await response; await page.waitForTimeout(150); }
+  while (await page.locator('.human-message-list[data-history-before]').count()) { const response=page.waitForResponse(r=>r.url().includes('/collaboration?')&&r.url().includes('before=')); await scrollEarlier(page,'.human-message-list'); await response; await page.waitForTimeout(150); }
   const rows = page.locator('.collaboration-row');
   const row = marker => rows.filter({ has: page.locator('.collaboration-markdown, .collaboration-plain').filter({ hasText: marker }) });
     assert.equal(await row('FLOW_ASSIGN').count(), 1, 'assignment body is not duplicated by its Dispatch');
@@ -163,7 +167,7 @@ try {
     await startPrompt.locator('.prompt-snapshot-text').waitFor().catch(async error=>{console.error('Prompt fixture diagnostics:',await startPrompt.innerText());throw error;});
     await page.waitForFunction(id=>{const e=document.querySelector(`[data-turn-message-id="${id}"]`),stream=e?.closest('.chat-stream');return stream && e.getBoundingClientRect().top>=stream.getBoundingClientRect().top && e.getBoundingClientRect().top<stream.getBoundingClientRect().top+140;},t0.inputMessageId);
     await page.locator('#collaboration-mode').click();
-    while(await page.locator('[data-collaboration-older]').count()){const response=page.waitForResponse(r=>r.url().includes('/collaboration?')&&r.url().includes('before='));await page.locator('[data-collaboration-older]').click();await response;await page.waitForTimeout(150);}
+    while(await page.locator('.human-message-list[data-history-before]').count()){const response=page.waitForResponse(r=>r.url().includes('/collaboration?')&&r.url().includes('before='));await scrollEarlier(page,'.human-message-list');await response;await page.waitForTimeout(150);}
 
     await sourceLink.click();
     assert.equal(await page.locator('#console-mode').getAttribute('aria-selected'), 'true');
@@ -244,7 +248,7 @@ try {
     await row('FLOW_FINAL').waitFor();
     assert.equal(await row('FLOW_FINAL').count(),1);
     assert.equal(await row('FLOW_ACCEPTANCE').count(),0,'same-invocation platform acceptance explanation does not duplicate the manager report');
-    while(!await row('FLOW_HANDOFF').count() && await page.locator('[data-collaboration-older]').count()){const response=page.waitForResponse(r=>r.url().includes('/collaboration?')&&r.url().includes('before='));await page.locator('[data-collaboration-older]').click();await response;await page.waitForTimeout(150);}
+    while(!await row('FLOW_HANDOFF').count() && await page.locator('.human-message-list[data-history-before]').count()){const response=page.waitForResponse(r=>r.url().includes('/collaboration?')&&r.url().includes('before='));await scrollEarlier(page,'.human-message-list');await response;await page.waitForTimeout(150);}
     const reportBody=row('FLOW_HANDOFF').locator('.collaboration-body-content');
     await reportBody.locator('h1').waitFor();
     assert.equal(await reportBody.locator('strong').count(),1,'collapsed message already renders Markdown');
@@ -276,7 +280,7 @@ try {
     assert.ok(records.items.some(r=>r.id===malformedHandoff.id && r.content===malformedReport),'CLI shares malformed historical envelope display extraction');
     const malformedRow=page.locator(`[data-collaboration-record="${malformedHandoff.id}"]`);
     // The list was reset to the latest page above; load history until the record is present.
-    while(!await malformedRow.count() && await page.locator('[data-collaboration-older]:not([disabled])').count()){const response=page.waitForResponse(r=>r.url().includes('/collaboration?')&&r.url().includes('before='));await page.locator('[data-collaboration-older]').click();await response;await page.waitForTimeout(150);}
+    while(!await malformedRow.count() && await page.locator('.human-message-list[data-history-before]').count()){const response=page.waitForResponse(r=>r.url().includes('/collaboration?')&&r.url().includes('before='));await scrollEarlier(page,'.human-message-list');await response;await page.waitForTimeout(150);}
     await malformedRow.waitFor();
     assert.equal(await malformedRow.locator('pre').count(),0);assert.equal(await malformedRow.locator('strong').last().innerText(),'未验证，等待审片。');
     assert.ok(records.items.every(r => r.category === 'message' && r.senderType !== 'system'));
@@ -285,14 +289,14 @@ try {
     assert.ok(records.items.every(r => !('tone' in r) && !('statusCode' in r)));
     await writeFile(join(root, 'cli-records.json'), JSON.stringify(records, null, 2));
     assert.equal(await page.locator('[data-collaboration-filter]').count(),0,'collaboration exposes one complete chronological conversation');
-    while(await row('FLOW_HUMAN').count()===0 && await page.locator('[data-collaboration-older]').count()){
+    while(await row('FLOW_HUMAN').count()===0 && await page.locator('.human-message-list[data-history-before]').count()){
       const response=page.waitForResponse(r=>r.url().includes('/collaboration?') && r.url().includes('before='));
-      await page.locator('[data-collaboration-older]').click();const olderPage=await (await response).json();
+      await scrollEarlier(page,'.human-message-list');const olderPage=await (await response).json();
       if(olderPage.items.length)await page.locator(`[data-collaboration-record="${olderPage.items[0].id}"]`).waitFor();else break;
     }
     await row('FLOW_HUMAN').waitFor();assert.equal(await row('FLOW_ASSIGN').count(),1,'employee and human records remain together');
     await page.locator('[data-collaboration-latest]').click();await row('FLOW_FINAL').waitFor();
-  while (await page.locator('[data-collaboration-older]').count()) { const response=page.waitForResponse(r=>r.url().includes('/collaboration?')&&r.url().includes('before=')); await page.locator('[data-collaboration-older]').click(); await response; await page.waitForTimeout(150); }
+  while (await page.locator('.human-message-list[data-history-before]').count()) { const response=page.waitForResponse(r=>r.url().includes('/collaboration?')&&r.url().includes('before=')); await scrollEarlier(page,'.human-message-list'); await response; await page.waitForTimeout(150); }
   await page.locator('.human-message-list').evaluate(el => { el.scrollTop = 0; });
   await page.screenshot({ path: join(root, 'flow-wide.png'), fullPage: true });
   await app.evaluate(({ BrowserWindow }, origin) => BrowserWindow.getAllWindows().find(w => w.webContents.getURL().startsWith(origin)).setContentSize(760, 800), origin);
@@ -323,7 +327,7 @@ try {
     assert.equal(messageLayout.border,'1px','messages retain a light divider');
     assert.ok(messageLayout.width>=messageLayout.container-12,'message rows follow the available pane width');
     await page.screenshot({path:join(root,`graphite-records-${theme}-${width}.png`),fullPage:true});
-    while(await row('FLOW_HUMAN').count()===0 && await page.locator('[data-collaboration-older]').count()){await page.locator('[data-collaboration-older]').click();await page.waitForTimeout(150);}
+    while(await row('FLOW_HUMAN').count()===0 && await page.locator('.human-message-list[data-history-before]').count()){await scrollEarlier(page,'.human-message-list');await page.waitForTimeout(150);}
     await row('FLOW_HUMAN').waitFor();
     const humanLayout=await row('FLOW_HUMAN').evaluate(row=>({border:getComputedStyle(row).borderBottomWidth,width:row.getBoundingClientRect().width,container:row.parentElement.clientWidth,bubble:row.querySelector('.collaboration-content').getBoundingClientRect().width}));
     assert.equal(humanLayout.border,'1px','human messages also have full-width dividers');
@@ -356,11 +360,9 @@ try {
     const malformed=page.locator(`[data-collaboration-record="${reportId}"]`);assert.equal(await malformed.locator('pre').count(),0);assert.equal(await malformed.locator('strong').last().innerText(),'未验证，等待审片。');
     const cliRecords=await cli(['tasks','collaboration',taskId,'--all','--endpoint-file',join(data,'desktop-endpoint.json')],{home});assert.ok(cliRecords.items.some(item=>item.id===reportId && item.content===malformedReport),'CLI and App display the same historical report');
     const latestIds=await page.locator('[data-collaboration-record]').evaluateAll(rows=>rows.map(row=>row.dataset.collaborationRecord));
-    const older=page.locator('[data-collaboration-older]');await older.scrollIntoViewIfNeeded();
-    const center=await older.evaluate(button=>{const a=button.getBoundingClientRect(),list=button.closest('.human-message-list'),b=list.getBoundingClientRect();return Math.abs(a.x+a.width/2-b.x-list.clientLeft-list.clientWidth/2);});
-    assert.ok(center<2,`load earlier is horizontally centered in the scrollable area (${center})`);
+    assert.equal(await page.locator('[data-collaboration-older]').count(),0);
     const failOlder=route=>new URL(route.request().url()).searchParams.has('before') ? route.fulfill({status:503,json:{error:'CONTROLLED_OLDER_READ_FAILURE'}}) : route.continue();
-    await page.route('**/api/runs/'+runId+'/collaboration?*',failOlder);await older.click();await page.getByText('CONTROLLED_OLDER_READ_FAILURE',{exact:false}).waitFor();
+    await page.route('**/api/runs/'+runId+'/collaboration?*',failOlder);await scrollEarlier(page,'.human-message-list');await page.getByText('CONTROLLED_OLDER_READ_FAILURE',{exact:false}).waitFor();
     assert.equal(await page.locator('[data-collaboration-record]').count(),latestIds.length,'failed older request preserves every current row');
     await page.unroute('**/api/runs/'+runId+'/collaboration?*',failOlder);
     const anchorId=latestIds[0],anchor=page.locator(`[data-collaboration-record="${anchorId}"]`);
@@ -402,8 +404,8 @@ try {
     const workspace = await (await page.request.get(origin+'/api/runs/'+runId+'/workspace?view=compact')).json();
     assert.equal(workspace.run.status,'paused','scroll verification does not start execution');
     assert.equal(workspace.run.traceCount,0,'no Provider is invoked');
-    await page.waitForFunction(()=>!document.querySelector('[data-collaboration-older]')?.disabled);
-    const beforeOlder=await page.locator('[data-collaboration-record]').count();await page.locator('[data-collaboration-older]').click();
+    await page.locator('.human-message-list[data-history-before]').waitFor();
+    const beforeOlder=await page.locator('[data-collaboration-record]').count();await scrollEarlier(page,'.human-message-list');
     await page.waitForFunction(count=>document.querySelectorAll('[data-collaboration-record]').length>count,beforeOlder);
     assert.equal(await page.locator('.collaboration-row.from-human').filter({hasText:reply}).count(),1,'new reply remains when older history is added');
     await page.locator('[data-collaboration-latest]').click();

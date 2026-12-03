@@ -11,7 +11,7 @@ import { communicationDayLabel } from './communication.js';
 const PAGE = 40;
 const ROW_H = { more: 34, day: 34, gap: 26, msg: 52, file: 30, fail: 52 };
 const NOW_H = 44;
-const HEAD_H = 73; // sticky lane header: 12 + 47 + 13 plus its 1px rule
+const HEAD_H = 63; // sticky lane header: 7 + 47 + 8 plus its 1px rule
 const GAP_MS = 15 * 60 * 1000; // quieter periods get a "N 分钟后" row
 const FULL_DRAW = 6000; // bodies up to this height are drawn at once
 const SNAP = 480; // taller bodies redraw in steps around the viewport
@@ -307,7 +307,7 @@ export function createTaskLanes({ api, esc, loadVendor, onAction, canRecover = (
       const all = range(s);
       const merged = [...new Map([...older.items, ...all.items].map(row => [row.id, row])).values()];
       Object.assign(all, { items: merged, nextBefore: older.nextBefore, hasMore: older.hasMore });
-      s.error = '';
+      s.error = ''; s.retryKind = null;
       s.older = false;
       render(s, reading);
     } catch (error) { if (valid(s)) { s.error = error.message; s.retryKind = 'earlier'; } }
@@ -1078,10 +1078,15 @@ export function createTaskLanes({ api, esc, loadVendor, onAction, canRecover = (
       if (!s.root.isConnected) return;
       s.follow = !s.history && s.scroll.scrollHeight - s.scroll.clientHeight - s.scroll.scrollTop < 30;
       if (s.follow && s.unseen) { s.unseen = 0; controls(s); }
+      const movedUp = s.scroll.scrollTop < s.top;
       s.top = s.scroll.scrollTop; s.left = s.scroll.scrollLeft;
+      if (movedUp && s.top <= 4 && s.ready && !s.error) void earlier(s);
       positionDetail(s);
       if (!s.frame) s.frame = requestAnimationFrame(() => { s.frame = 0; if (valid(s)) drawWindow(s); });
     }, { passive: true });
+    s.scroll.addEventListener('wheel', event => {
+      if (event.deltaY < 0 && s.scroll.scrollTop <= 4 && s.ready && !s.error) void earlier(s);
+    }, {passive:true});
     s.window.addEventListener('mouseover', event => setHot(s, event.target.closest('[data-lane-row]')?.dataset.laneRow || null));
     s.window.addEventListener('mouseleave', () => setHot(s, null));
     s.head.addEventListener('focusin', event => {

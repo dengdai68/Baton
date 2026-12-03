@@ -1,5 +1,7 @@
 # CLI 指南
 
+tasks artifacts 返回的 total 按版本统计，fileCount 按出现过的相对路径去重。tasks progress 对应返回 artifactCount 与 artifactFileCount。环境目录从历史产物分页和 timeline 的文件事实中一并排除。
+
 任务文件树和变更列表在分页前过滤点开头的路径、各级 .gitignore 命中的条目、构建目录、编译产物和临时文件。.gitignore 支持目录规则和 ! 例外。该过滤属于工作目录展示，交付快照继续使用原捕获规则。
 
 tasks pin ID 和 tasks unpin ID 设置或取消置顶。任务目录按 pinnedAt、updatedAt 顺序分页。归档后清除置顶。

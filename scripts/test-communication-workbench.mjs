@@ -1,3 +1,4 @@
+import { scrollEarlier } from '../tests/scroll-history.mjs';
 import {writeStorageLocation} from '../server/storage-layout.mjs';
 // Isolated real UI/API acceptance. REAL=1 uses the operator's existing Claude
 // login read-only; it never modifies credentials, real instances or projects.
@@ -148,9 +149,8 @@ try {
   const consoleData = await api('/api/communications/' + chat.id + '/console?agentId=' + employee.id + '&limit=200');
   if (real) {
     assert.ok(consoleData.events.some(row => row.data?.contentRef));
-    while (await page.locator('[data-communication-console-older]').isVisible()) {
-      await page.locator('[data-communication-console-older]').click();
-      await page.waitForFunction(() => !document.querySelector('[data-communication-console-older]')?.disabled);
+    while (await page.locator('[data-communication-stream][data-history-before]').isVisible()) {
+      await scrollEarlier(page,'[data-communication-stream]');
     }
     await page.locator('.console-tool-call').first().waitFor();
     // Open real tool bodies through the same renderer used in Task workspaces.
@@ -198,10 +198,10 @@ try {
   assert.equal(await page.locator('[data-communication-agent], [data-communication-members]').count(),0,'only the selected member has a Console');
   await assertSplitHeaders(page);
   if (!real) {
-    const older = page.locator('[data-communication-console-older]');
+    const older = page.locator('[data-communication-stream][data-history-before]');
     await older.waitFor(); assert.equal(await page.locator('.communication-console-toolbar [data-communication-console-older]').count(), 0);
     while (await older.isVisible()) {
-      await older.click(); await page.waitForFunction(() => !document.querySelector('[data-communication-console-older]').disabled);
+      await scrollEarlier(page,'[data-communication-stream]');
       assert.ok(await page.locator('[data-communication-stream] .log-row').filter({ hasText: '隔离分页夹具记录' }).count() <= 200);
     }
     await page.getByText('隔离分页夹具记录 0', { exact: true }).waitFor();

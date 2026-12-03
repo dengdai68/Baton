@@ -123,6 +123,17 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
     CREATE INDEX IF NOT EXISTS workspace_event_global_time ON workspace_event_rows(COALESCE(json_extract(value_json,'$.timestamp'),json_extract(value_json,'$.createdAt')) DESC,id DESC);
     CREATE INDEX IF NOT EXISTS workspace_event_time ON workspace_event_rows(collection,COALESCE(json_extract(value_json,'$.timestamp'),json_extract(value_json,'$.createdAt')) DESC,id DESC);
     ${timelineSources.map(source => source.indexSql).join('\n')}
+    CREATE INDEX IF NOT EXISTS workspace_venv_markers ON workspace_entities(json_extract(value_json,'$.runId'),json_extract(value_json,'$.name'))
+      WHERE collection='artifacts' AND json_extract(value_json,'$.name') GLOB '*/pyvenv.cfg';
+    CREATE TEMP VIEW visible_artifacts AS SELECT a.* FROM workspace_entities a
+      WHERE a.collection='artifacts'
+        AND '/' || json_extract(a.value_json,'$.name') NOT GLOB '*/venv/*'
+        AND '/' || json_extract(a.value_json,'$.name') NOT GLOB '*/.venv/*'
+        AND NOT EXISTS (SELECT 1 FROM workspace_entities marker
+          WHERE marker.collection='artifacts' AND json_extract(marker.value_json,'$.name') GLOB '*/pyvenv.cfg'
+            AND json_extract(marker.value_json,'$.runId')=json_extract(a.value_json,'$.runId')
+            AND instr(json_extract(a.value_json,'$.name'),substr(json_extract(marker.value_json,'$.name'),1,length(json_extract(marker.value_json,'$.name'))-10))=1);
+
   `);
   const loadSnapshot = database.prepare("SELECT state_json FROM workspace_snapshots WHERE id = ?");
   const saveSnapshot = database.prepare(`
@@ -259,8 +270,8 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
                AND ${directoryField('data.presentation')} IN (SELECT value FROM json_each(:presentations))))`;
         }
         Object.assign(params,bindings);
-        const from = source.table + (source.collection === 'runs' ? '' : ' INDEXED BY ' + source.index);
-        return {...source, where, from, bindings};
+        const from = source.family === 'artifact' ? 'visible_artifacts' : source.table + (source.collection === 'runs' ? '' : ' INDEXED BY ' + source.index);
+        return {...source, where, from, bindings, table:source.family === 'artifact' ? 'visible_artifacts' : source.table};
       });
       const cursor = before || at;
       let anchor;
@@ -334,7 +345,7 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
       return {dispatchIds,eventIds};
     },
     acceptanceFiles(runId,timestamp) {
-      const latest="WITH ranked AS (SELECT id,value_json,row_number() OVER (PARTITION BY json_extract(value_json,'$.name') ORDER BY COALESCE(json_extract(value_json,'$.createdAt'),'') DESC,position DESC) rank FROM workspace_entities WHERE collection='artifacts' AND json_extract(value_json,'$.runId')=? AND (json_extract(value_json,'$.createdAt') IS NULL OR json_extract(value_json,'$.createdAt')<=?))";
+      const latest="WITH ranked AS (SELECT id,value_json,row_number() OVER (PARTITION BY json_extract(value_json,'$.name') ORDER BY COALESCE(json_extract(value_json,'$.createdAt'),'') DESC,position DESC) rank FROM visible_artifacts WHERE collection='artifacts' AND json_extract(value_json,'$.runId')=? AND (json_extract(value_json,'$.createdAt') IS NULL OR json_extract(value_json,'$.createdAt')<=?))";
       const where="rank=1 AND NOT COALESCE(json_extract(value_json,'$.deleted'),0) AND json_extract(value_json,'$.storagePath') IS NOT NULL";
       const count=database.prepare(`${latest} SELECT count(*) count FROM ranked WHERE ${where}`).get(runId,timestamp).count;
       const files=database.prepare(`${latest} SELECT id,json_extract(value_json,'$.name') name FROM ranked WHERE ${where} ORDER BY id DESC LIMIT 8`).all(runId,timestamp);
@@ -351,7 +362,7 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
     overviewCounts() {
       const tasks=database.prepare("SELECT json_extract(value_json,'$.status') status,count(*) total FROM workspace_entities WHERE collection='tasks' AND COALESCE(json_extract(value_json,'$.kind'),'ordinary')!='automation' GROUP BY status").all();
       const runs=database.prepare("SELECT json_extract(r.value_json,'$.status') status,count(*) total FROM workspace_entities r JOIN workspace_entities t ON t.collection='tasks' AND t.id=json_extract(r.value_json,'$.taskId') WHERE r.collection='runs' AND COALESCE(json_extract(t.value_json,'$.kind'),'ordinary')!='automation' GROUP BY status").all();
-      const artifacts=database.prepare("SELECT count(*) total FROM workspace_entities a JOIN workspace_entities r ON r.collection='runs' AND r.id=json_extract(a.value_json,'$.runId') JOIN workspace_entities t ON t.collection='tasks' AND t.id=json_extract(r.value_json,'$.taskId') WHERE a.collection='artifacts' AND COALESCE(json_extract(t.value_json,'$.kind'),'ordinary')!='automation'").get().total;
+      const artifacts=database.prepare("SELECT count(*) total FROM visible_artifacts a JOIN workspace_entities r ON r.collection='runs' AND r.id=json_extract(a.value_json,'$.runId') JOIN workspace_entities t ON t.collection='tasks' AND t.id=json_extract(r.value_json,'$.taskId') WHERE a.collection='artifacts' AND COALESCE(json_extract(t.value_json,'$.kind'),'ordinary')!='automation'").get().total;
       return {tasks:Object.fromEntries(tasks.map(row=>[row.status,row.total])),runs:Object.fromEntries(runs.map(row=>[row.status,row.total])),artifacts};
     },
     dueAutomations(at) { return database.prepare("SELECT id,json_extract(value_json,'$.nextTriggerAt') plannedAt FROM workspace_entities WHERE collection='automations' AND json_extract(value_json,'$.enabled')=1 AND json_extract(value_json,'$.nextTriggerAt')<=? ORDER BY json_extract(value_json,'$.nextTriggerAt'),id").all(at.toISOString()); },
@@ -403,6 +414,22 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
     },
     communicationConsoleMembers(conversationId) {
       return database.prepare("SELECT id,json_extract(value_json,'$.agentId') agentId,MAX(position) FROM workspace_entities INDEXED BY workspace_entity_conversation_agent WHERE collection='communicationDeliveries' AND json_extract(value_json,'$.conversationId')=? GROUP BY json_extract(value_json,'$.agentId')").all(conversationId);
+    },
+    artifactCounts(runId) {
+      return database.prepare(`SELECT count(*) artifactCount,count(DISTINCT ${directoryField('name')}) artifactFileCount
+        FROM visible_artifacts WHERE ${directoryField('runId')}=?`).get(runId);
+    },
+    visibleArtifactIds(runId) {
+      return database.prepare(`SELECT id FROM visible_artifacts WHERE ${directoryField('runId')}=? ORDER BY position`).all(runId).map(row=>row.id);
+    },
+    artifactPage(runId, before, limit) {
+      const run = directoryField('runId');
+      const anchor = before && database.prepare(`SELECT position FROM visible_artifacts WHERE ${run}=? AND id=?`).get(runId,before);
+      if (before && !anchor) throw new Error('产物游标无效');
+      const ids = database.prepare(`SELECT id FROM visible_artifacts WHERE ${run}=? ${anchor ? 'AND position<?' : ''}
+        ORDER BY position DESC LIMIT ?`).all(runId,...(anchor ? [anchor.position] : []),limit+1);
+      const {artifactCount:total,artifactFileCount:fileCount} = this.artifactCounts(runId);
+      return {ids:ids.slice(0,limit).map(row=>row.id),total,fileCount,hasMore:ids.length>limit};
     },
     artifactVersionId(runId, name, version) {
       return database.prepare(`SELECT id FROM workspace_entities WHERE collection='artifacts'

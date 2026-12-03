@@ -1,6 +1,6 @@
 import { requestId as newRequestId } from './workspace/request-id.mjs';
 import { $t, $tm, localizeStatic, currentLocale, intlLocale } from "../client/i18n.mjs";
-import { captureConsoleReading, restoreConsoleReading, followConsoleLatest, onConsoleLatest, readConsoleTail, applyConsoleRead, appendConsoleLive } from './console-stream.mjs';
+import { captureConsoleReading, restoreConsoleReading, followConsoleLatest, onConsoleLatest, onHistoryStart, readConsoleTail, applyConsoleRead, appendConsoleLive } from './console-stream.mjs';
 import { createToast } from './toast.mjs';
 import { createTaskLanes, laneIcon } from './task-lanes.mjs';
 import {runtimeLabel,RUNTIME_IDS} from "../client/runtime-providers.mjs";
@@ -462,6 +462,11 @@ async function refreshNavigation() {
 }
 
 function setView(view, { replace = false, taskArchiveView = state.taskArchiveView } = {}) {
+  if (view === "workspace" && state.selectedRunId) {
+    const reading = workspaceView();
+    reading.tab = "collaboration";
+    reading.collabView = "records";
+  }
   ++refreshRequest;++directoryRequest;clearTimeout(directoryTimer);
   closeFloatingLists(document);
   if(view!=='workspace' && state.currentView==='workspace'){
@@ -746,7 +751,7 @@ async function renderInboxPreview(task) {
         try { const artifacts = await api(`/api/runs/${encodeURIComponent(run.id)}/artifacts?limit=20`); files = (artifacts.items || []).filter(item=>item.name).map(item=>`<button class="inbox-file-chip" data-inbox-artifact="${esc(item.id)}" data-run-id="${esc(run.id)}" title="${$t("查看已保存的交付快照")}"><span class="file-kind">${esc((item.name.split('.').at(-1) || 'FILE').slice(0,4).toUpperCase())}</span>${esc(item.name)}</button>`).join(''); if(artifacts.hasMore)files += `<button class="text-action" data-open-run="${esc(run.id)}">${$t("在任务工作区查看其余记录")}</button>`; }
         catch(error) { fileError = `<p role="alert">${$t("交付文件读取失败：{0}", [esc(error.message)])}</p>`; }
       }
-      body = `<div class="inbox-summary"><strong>${$t("经理总结")}</strong><p>${esc(run?.acceptanceRequest?.summary || $t("请核对交付文件与原任务要求。"))}</p></div><h3>${$t("{0} 项交付文件", [run?.artifactCount ?? 0])}</h3><div class="inbox-files">${files}${fileError}</div><details class="inbox-criteria"><summary>${$t("验收标准")}</summary>${acceptanceCriteriaMarkup(acceptance || {criteria:[]})}</details>${run ? `<div class="inbox-review-actions">${acceptance?.verified ? `<button class="primary-button" data-inbox-confirm="${esc(run.id)}">${$t("确认完成")}</button>` : ''}<button class="ghost-button" data-open-run="${esc(run.id)}">${$t("继续咨询")}</button></div>` : ''}`;
+      body = `<div class="inbox-summary"><strong>${$t("经理总结")}</strong><p>${esc(run?.acceptanceRequest?.summary || $t("请核对交付文件与原任务要求。"))}</p></div><h3>${$t("{0} 项交付文件", [run?.artifactFileCount ?? run?.artifactCount ?? 0])}</h3><div class="inbox-files">${files}${fileError}</div><details class="inbox-criteria"><summary>${$t("验收标准")}</summary>${acceptanceCriteriaMarkup(acceptance || {criteria:[]})}</details>${run ? `<div class="inbox-review-actions">${acceptance?.verified ? `<button class="primary-button" data-inbox-confirm="${esc(run.id)}">${$t("确认完成")}</button>` : ''}<button class="ghost-button" data-open-run="${esc(run.id)}">${$t("继续咨询")}</button></div>` : ''}`;
     } else if (task.status === 'failed') {
       body = `<h3>${$t("执行中断")}</h3><pre class="inbox-error">${esc(error || $t("没有记录错误原文，请查看任务控制台。"))}</pre>${run ? `<button class="primary-button" data-open-run="${esc(run.id)}">${$t("查看恢复选项")}</button>` : ''}`;
     } else if (['paused','blocked'].includes(task.status)) {
@@ -818,7 +823,7 @@ function renderOverview() {
     ${current ? `<div class="run-card">
         <div class="run-card-top"><span class="run-name">${esc(current.task?.title || $t("执行中"))}</span>${pill(current.status)}</div>
         <p class="run-objective">${esc(current.task?.objective || "")}</p>
-        <div class="run-meta"><span>${$t("{0} · {1} 条 Trace · {2} 个文件", [statusText[current.status] || current.status, current.traceCount || 0, current.artifactCount || 0])}</span><span>${esc(current.id)}</span></div>
+        <div class="run-meta"><span>${$t("{0} · {1} 条 Trace · {2} 个文件", [statusText[current.status] || current.status, current.traceCount || 0, current.artifactFileCount ?? current.artifactCount ?? 0])}</span><span>${esc(current.id)}</span></div>
       </div>` : `<div class="empty-state"><strong>${$t("没有进行中或待处理任务")}</strong>${$t("创建一个任务，Baton 会自动组建流程并开始交付。")}<br /><button class="primary-button compact" data-goto="tasks">${$t("去任务中心创建")}</button></div>`}`;
 
   const latest = state.events.slice(-6).reverse();
@@ -877,7 +882,7 @@ function taskRowStatus(task, run) {
   const labels = { awaiting_human:$t("等待你的澄清"), awaiting_acceptance:$t("待你验收"), failed:$t("错误中断"), blocked:$t("错误中断"), backlog:$t("尚未开始"), done:$t("你已确认完成"), completed:$t("你已确认完成") };
   const label = labels[task.status] || statusText[task.status] || task.status;
   // Directory Run summaries may contain only IDs/status. Never invent details.
-  const detail = task.status === 'awaiting_acceptance' && Number.isInteger(run?.artifactCount) ? $t("{0} 个文件", [run.artifactCount])
+  const detail = task.status === 'awaiting_acceptance' && Number.isInteger(run?.artifactFileCount) ? $t("{0} 个文件", [run.artifactFileCount])
     : ['failed', 'blocked'].includes(task.status) ? $tm(run?.failure?.message) : '';
   return `<span>${esc(label)}</span>${detail ? `<span class="task-step-detail"> · ${esc(detail)}</span>` : ''}`;
 }
@@ -1581,6 +1586,7 @@ function renderWorkspace() {
   if (!consoleAgents.some((agent) => agent.id === state.selectedAgentId)) state.selectedAgentId = tab === 'console' ? latestExecutedAgentId(agents,traces) : null;
   const selected = consoleAgents.find((agent) => agent.id === state.selectedAgentId);
   const artifactCount = Number.isInteger(run.artifactCount) ? run.artifactCount : null;
+  const artifactFileCount = run.artifactFileCount;
   const currentFocusNode = run.currentFocus?.nodeId ? run.task.workflowSnapshot.nodes.find((node) => node.id === run.currentFocus.nodeId) : null;
   const activeStatus = ["planning", "running", "awaiting_human", "review"].includes(run.status);
   const scheduledRetries = retryableDispatches(workspace);
@@ -1610,7 +1616,7 @@ function renderWorkspace() {
     </div>
     <div class="ws-tabs workspace-mode-tabs" role="tablist" aria-label="${$t("任务工作区")}">
       <button id="collaboration-mode" class="ws-tab ${tab === "collaboration" ? "active" : ""}" data-ws-tab="collaboration" role="tab" aria-controls="collaboration-panel" aria-selected="${tab === "collaboration"}">${$t("协作{0}", [workspace.pendingQuestions?.some((item) => item.recipient.type === "human") ? `<span class="collaboration-unread" aria-label="${$t("{0} 条待你回复", [workspace.pendingQuestions.filter((item) => item.recipient.type === "human").length])}">${workspace.pendingQuestions.filter((item) => item.recipient.type === "human").length}</span>` : ""])}</button>
-      <button id="directory-mode" class="ws-tab ${["directory", "diff"].includes(tab) ? "active" : ""}" data-ws-tab="directory" role="tab" aria-controls="working-directory-panel working-diff-panel" aria-selected="${["directory", "diff"].includes(tab)}">${$t("文件{0}", [artifactCount===null?'':`<span class="tab-count" title="${$t("{0} 项已记录交付快照", [artifactCount])}">${artifactCount}</span>`])}</button>
+      <button id="directory-mode" class="ws-tab ${["directory", "diff"].includes(tab) ? "active" : ""}" data-ws-tab="directory" role="tab" aria-controls="working-directory-panel working-diff-panel" aria-selected="${["directory", "diff"].includes(tab)}">${$t("文件{0}", [artifactFileCount==null?'':`<span class="tab-count" title="${$t("{0} 项已记录交付快照", [artifactCount])}">${artifactFileCount}</span>`])}</button>
       <button id="console-mode" title="${$t("控制台")}" aria-label="${$t("控制台")}" class="ws-tab ${tab === "console" ? "active" : ""}" data-ws-tab="console" role="tab" aria-controls="console-panel" aria-selected="${tab === "console"}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="m6 9 3 3-3 3m6 0h5"/></svg></button>
     </div>
     <div class="workspace-body ${view.detailsOpen ? "details-open" : ""}">
@@ -1705,7 +1711,7 @@ function renderConsolePage({ prepend = false } = {}) {
   const traces = page.loaded ? [...new Map([...(page.traces || []), ...state.workspace.traces].map(trace => [trace.id, trace])).values()] : [];
   renderChatStream(page.events, agent, { traceId: page.traceId, hasMore: page.hasMore, boundary: page.windowStart, historical: Boolean(page.liveEvents), traces, showEmpty: page.loaded && !page.hasMore && !page.error });
   const controls = document.createElement("div"); controls.className = "console-history-controls";
-  controls.innerHTML = `${page.hasMore ? `<button class="small-button" data-console-older>${$t("加载更早记录")}</button>` : ""}${page.traceId ? `<button class="small-button" data-console-reset>${$t("查看该角色全部执行")}</button>` : ""}${page.loading && !page.silent ? `<span role="status">${$t("正在加载记录…")}</span>` : ""}${page.error ? `<span role="alert">${esc(page.error)}</span><button class="small-button" data-console-retry>${$t("重试")}</button>` : ""}`;
+  controls.innerHTML = `${page.traceId ? `<button class="small-button" data-console-reset>${$t("查看该角色全部执行")}</button>` : ""}${page.loading && !page.silent ? `<span role="status">${$t("正在加载记录…")}</span>` : ""}${page.error ? `<span role="alert">${esc(page.error)}</span><button class="small-button" data-console-retry>${$t("重试")}</button>` : ""}`;
   for (const button of controls.querySelectorAll("button")) button.disabled = page.loading && !page.silent;
   const oldControls = stream.querySelector(".console-history-controls");
   if (!oldControls) stream.prepend(controls);
@@ -1713,6 +1719,8 @@ function renderConsolePage({ prepend = false } = {}) {
   for (const details of stream.querySelectorAll("details[data-console-key]")) details.open = open.has(details.dataset.consoleKey) || (details.dataset.defaultOpen !== undefined && !closed.has(details.dataset.consoleKey));
   restoreConsoleReading(stream, reading, { prepend, latest: page.forceLatest });
   page.forceLatest = false;
+  onHistoryStart(stream, page.hasMore && !page.error ? page.nextBefore : null,
+    () => loadConsolePage(state.selectedRunId, agent.id, { older:true }));
 }
 
 async function openCollaborationTurn(traceId, startMessageId) {
@@ -2265,7 +2273,7 @@ function workingFileSources(view) {
 function renderWorkingDirectory(runId) {
   if (state.selectedRunId !== runId) return;
   const host = $("#working-directory-panel"), view = workspaceView(runId);
-  if (!host) return;
+  if (!host || view.tab !== "directory") return;
   rememberDirectoryReading(view);
   syncWorkingRefresh(runId);
   const preview = view.filePreview;
@@ -2559,6 +2567,7 @@ async function handleLaneAction(action, row, runId, lastFailedId) {
     const base=`/api/runs/${encodeURIComponent(runId)}/artifacts/${encodeURIComponent(row.artifactId)}`;
     openModal(`<h2>${esc(row.name)}</h2><p class="modal-intro">${$t("查看已保存的交付快照")} · ${esc($t("版本 {0}",[row.version]))}</p><div data-lane-snapshot role="status">${$t("正在读取…")}</div><div class="form-actions"><button type="button" class="ghost-button" data-close-modal>${$t("关闭")}</button></div>`);
     const host=$('[data-lane-snapshot]');
+    if (row.deleted) { host.textContent=$t("文件删除快照"); return; }
     try {
       if (/^image\/(png|jpeg|gif|webp)$/.test(row.mediaType)) {
         const img=document.createElement('img');img.className='tl-snapshot-image';img.alt=row.name;
@@ -2591,6 +2600,7 @@ function renderCollaboration(workspace, agents) {
     selection: [previousInput.selectionStart, previousInput.selectionEnd, previousInput.selectionDirection],
   } : null;
   const previousList = dock.querySelector('.human-message-list');
+  const listFocused = previousList && document.activeElement === previousList;
   if(view.collaborationRestore){view.collaborationScroll=view.collaborationRestore;view.collaborationRestore=null;view.jumpLatest=false;}
   else if (previousList?.clientHeight) view.collaborationScroll = {
     top: previousList.scrollTop,
@@ -2626,9 +2636,8 @@ function renderCollaboration(workspace, agents) {
   dock.innerHTML = `
     ${view.collabView === 'lanes' ? '<div data-task-lane-mount></div>' : `<div class="collab-bar">${collaborationSwitch(view)}<span class="collab-bar__spacer"></span><button type="button" class="collab-btn" data-collaboration-latest>${laneIcon('arrow-down')}${$t("最新")}</button></div>
 
-    <div class="human-message-list">
+    <div class="human-message-list" tabindex="0" aria-label="${$t("协作记录")}" aria-busy="${Boolean(view.collaborationLoading)}">
       ${view.collaborationError ? `<div class="collaboration-read-error" role="alert">${esc(view.collaborationError)}<button type="button" class="text-action" data-retry-collaboration ${view.collaborationLoading ? 'disabled' : ''}>${$t("重试")}</button></div>` : ''}
-      ${view.collaborationHasMore ? `<div class="collaboration-history-loader"><button class="small-button" data-collaboration-older ${view.collaborationLoading ? 'disabled aria-busy="true"' : ''}>${view.collaborationLoading ? $t("正在加载…") : $t("加载更早协作记录")}</button></div>` : ""}
       ${records.length ? visibleRecords.map((item, index) => {
         // Sender identity is saved with the Message. Frozen participants also
         // cover historical members missing from the compact latest Trace page.
@@ -2676,12 +2685,12 @@ function renderCollaboration(workspace, agents) {
   // Sending also renders this panel directly, outside renderWorkspace. Restore
   // reading state here so every replacement of the list follows the same rule.
   const messageList = dock.querySelector('.human-message-list');
+  if (listFocused) messageList?.focus({ preventScroll:true });
   const readingRevision=view.collaborationReadingRevision || 0;
   const readingIntent=()=>{view.collaborationReadingRevision=(view.collaborationReadingRevision || 0)+1;view.jumpLatest=false;};
   for(const type of ['wheel','touchmove','pointerdown'])messageList?.addEventListener(type,readingIntent,{passive:true});
   messageList?.addEventListener('keydown',event=>{if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(event.key))readingIntent();});
   dock.querySelector('[data-collaboration-latest]')?.addEventListener('click',readingIntent);
-  dock.querySelector('[data-collaboration-older]')?.addEventListener('click',readingIntent);
   const restoreReading = () => {
     if (!messageList?.isConnected || !messageList.clientHeight || (view.collaborationReadingRevision || 0)!==readingRevision) return;
     if (prepending) {
@@ -2691,6 +2700,10 @@ function renderCollaboration(workspace, agents) {
   };
   restoreReading();
   requestAnimationFrame(restoreReading);
+  if (messageList) onHistoryStart(messageList, view.collaborationHasMore && !view.collaborationError ? view.collaborationBefore : null, () => {
+    readingIntent();
+    return loadCollaboration(run.id, { older:true });
+  });
   const input = dock.querySelector('#instruction-text');
   if (input && draftReading) {
     if (draftReading.focused && !input.disabled) input.focus({ preventScroll: true });
@@ -2704,11 +2717,13 @@ async function loadCollaboration(runId=state.selectedRunId,{older=false,latest=f
   if(!runId || state.currentView!=='workspace' || state.selectedRunId!==runId)return;
   const view=workspaceView(runId);
   if(latest){view.collaborationRequest=(view.collaborationRequest||0)+1;view.collaborationPending=null;view.collaborationRefreshQueued=false;view.collaborationBrowsing=false;view.collaborationPrependReading=null;}
-  if(view.collaborationPending){if(!older)view.collaborationRefreshQueued=true;return view.collaborationPending;}
+  if(!older && !latest && view.collaborationRetryOlder)return;
+  if(older && (!view.collaborationHasMore || !view.collaborationBefore))return;
+  if(view.collaborationPending && (!older || view.collaborationLoadingOlder)){if(!older)view.collaborationRefreshQueued=true;return view.collaborationPending;}
   const query=new URLSearchParams({limit:'30',human:'false'});
   if(older&&view.collaborationBefore)query.set('before',view.collaborationBefore);
   const token=(view.collaborationRequest||0)+1;view.collaborationRequest=token;
-  view.collaborationLoading=true;if(!older)view.collaborationError=null;
+  view.collaborationLoading=true;view.collaborationLoadingOlder=older;if(!older)view.collaborationError=null;
   const current=()=>state.currentView==='workspace' && state.selectedRunId===runId && token===view.collaborationRequest;
   const pending=(async()=>{
     try {
@@ -2757,7 +2772,7 @@ async function loadWorkspace(runId = state.selectedRunId, { quiet = false } = {}
     const task = state.tasks.find((item) => item.id === workspace.run.taskId);
     if (task) { task.status = workspace.run.task.status; task.archivedAt = workspace.run.task.archivedAt; task.deletionBlockedBy = workspace.run.task.deletionBlockedBy; task.updatedAt = workspace.run.task.updatedAt; }
     const run = state.runs.find((item) => item.id === runId);
-    if (run) { run.status = workspace.run.status; run.traceCount = workspace.run.traceCount; run.artifactCount = workspace.run.artifactCount; }
+    if (run) { run.status = workspace.run.status; run.traceCount = workspace.run.traceCount; run.artifactCount = workspace.run.artifactCount; run.artifactFileCount = workspace.run.artifactFileCount; }
     if (state.currentView === "workspace" && location.pathname !== `/runs/${encodeURIComponent(runId)}`) history.replaceState({}, "", `/runs/${encodeURIComponent(runId)}`);
     render();
     if(workspaceView(runId).tab==='collaboration') {
@@ -3641,12 +3656,11 @@ document.addEventListener("click", (event) => {
     document.querySelector(`[data-collab-view="${view.collabView}"]`)?.focus({preventScroll:true});
     return;
   }
-  if ((target = el("[data-ws-tab]"))) { workspaceView().jumpLatest = true; workspaceView().tab = target.dataset.wsTab; renderWorkspace(); if(target.dataset.wsTab==='collaboration' && workspaceView().collabView!=='lanes')return loadCollaboration().catch(error=>toast(error.message,true)); if (target.dataset.wsTab === "diff" && workspaceView().changes && !workspaceView().changesLoading) return loadWorkingChanges(state.selectedRunId); if (target.dataset.wsTab === "directory" && workspaceView().directory && !workspaceView().directoryLoading) return loadWorkingDirectory(state.selectedRunId); return; }
+  if ((target = el("[data-ws-tab]"))) { workspaceView().jumpLatest = true; workspaceView().tab = target.dataset.wsTab; renderWorkspace(); if(target.dataset.wsTab==='collaboration' && workspaceView().collabView!=='lanes')return loadCollaboration().catch(error=>toast(error.message,true)); if (target.dataset.wsTab === "diff" && workspaceView().changes && !workspaceView().changesLoading) return loadWorkingChanges(state.selectedRunId); if (workspaceView().tab === "directory" && workspaceView().directory && !workspaceView().directoryLoading) return loadWorkingDirectory(state.selectedRunId); return; }
   if ((target = el("[data-reload-workspace]"))) return loadWorkspace();
   if ((target = el('[data-retry-collaboration]'))) return loadCollaboration(undefined,{older:Boolean(workspaceView().collaborationRetryOlder)});
   if ((target = el("[data-load-directory]"))) return loadWorkingDirectory(state.selectedRunId,{path:target.dataset.loadDirectory});
   if ((target = el("[data-load-more-directory]"))) return loadWorkingDirectory(state.selectedRunId,{path:target.dataset.loadMoreDirectory,more:true});
-  if ((target = el("[data-console-older]"))) return loadConsolePage(state.selectedRunId, state.selectedAgentId, { older: true });
   if ((target = el("[data-console-reset]"))) return loadConsolePage(state.selectedRunId, state.selectedAgentId, { reset: true, traceId: null });
   if ((target = el("[data-console-retry]"))) return loadConsolePage(state.selectedRunId, state.selectedAgentId, consolePage(state.selectedRunId, state.selectedAgentId).retryOptions || {});
   if ((target = el("[data-back-to-tasks]"))) { if(state.workspace?.run.task.kind === "automation") { state.automationId=state.workspace.run.task.automationId; return setView("automations"); } return setView("tasks"); }
@@ -3671,7 +3685,6 @@ document.addEventListener("click", (event) => {
   if ((target = el("[data-open-collaboration-trace]"))) { void openCollaborationTurn(target.dataset.openCollaborationTrace, target.dataset.startMessageId); return; }
   if ((target = el("[data-open-acceptance-review]"))) { const trace = state.workspace?.traces.find((item) => item.id === target.dataset.openAcceptanceReview); if (!trace) return toast($t("经理交接记录在当前 Run 中不可读取。"), true); state.selectedAgentId = trace.agentId; workspaceView().jumpLatest = true; workspaceView().tab = "console"; loadConsolePage(state.selectedRunId, trace.agentId, { reset: true, traceId: trace.id }); renderWorkspace(); return; }
   if ((target = el("[data-console-latest]"))) return loadConsolePage(state.selectedRunId, state.selectedAgentId, { reset: true, traceId: null });
-  if ((target = el("[data-collaboration-older]"))) {loadCollaboration(state.selectedRunId,{older:true}).catch(error=>toast(error.message,true));return;}
   if ((target = el("[data-select-agent]"))) { state.selectedAgentId = target.dataset.selectAgent; workspaceView().jumpLatest = true; return renderWorkspace(); }
   if ((target = el("[data-mention-insert]"))) {
     const textarea = $("#instruction-text");

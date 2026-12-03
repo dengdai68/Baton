@@ -1,17 +1,22 @@
 // Isolated presentation acceptance. Events/transport faults are fixtures, no Provider calls.
+import { scrollEarlier } from '../tests/scroll-history.mjs';
 import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {randomBytes} from 'node:crypto';
 import {_electron as electron} from 'playwright-core';
+import {desktopStoragePaths} from '../apps/electron/runtime-paths.mjs';
 import {createAuth} from '../server/auth.mjs';
 import {createFixtureStore} from '../tests/fixture-store.mjs';
 import {writeStorageLocation} from '../server/storage-layout.mjs';
 import {testEnvironment} from './run-tests.mjs';
 const root=await mkdtemp(join(tmpdir(),'baton-console-live-')),home=join(root,'home'),data=join(home,'.baton'),work=join(root,'workspace');await mkdir(home,{mode:0o700});
+const bundle=process.env.BATON_CONSOLE_LIVE_APP;
+const storage=desktopStoragePaths(data,{home,workspaceRoot:work,instance:bundle?'desktop':'desktop-dev'});
+await mkdir(storage.dataRoot,{recursive:true});
 const password=randomBytes(24).toString('hex'),auth=createAuth({databasePath:join(data,'auth.sqlite')});await auth.setAdministrator('console-preview',password);auth.close();
-const store=createFixtureStore({databasePath:join(work,'records/baton.sqlite'),configurationDirectory:data,workspaceRoot:work});
+const store=createFixtureStore({databasePath:storage.BATON_DB_PATH,configurationDirectory:data,workspaceRoot:work});
 const run=store.createRun(store.listTasks()[0].id),agent=store.getRunAgent(run.id,'agent_engineer'),trace=store.createTrace(run.id,{agentId:agent.id,type:'node',workflowNodeId:'requirements'});store.completeTrace(trace.id);store.pauseRun(run.id,'控制台优化预览：隔离演示，不启动员工。');
 const chat=store.openCommunication({kind:'agent',targetId:agent.id});
 store.sendCommunication(chat.id,{content:'控制台分页验收',clientRequestId:'persisted-console-test'});
@@ -28,8 +33,7 @@ store.transaction(()=>{
 });
 store.close();await writeStorageLocation(data,{version:1,workspaceRoot:work,previousRuntimeRoots:[]});
 await writeFile(join(data,'desktop-preferences.json'),JSON.stringify({language:'zh-CN'}));
-const bundle=process.env.BATON_CONSOLE_LIVE_APP;
-const app=await electron.launch({...(bundle?{executablePath:resolve(bundle,'Contents/MacOS/Baton')}:{args:[resolve('apps/electron/main.mjs')]}),env:{...testEnvironment({...process.env,HOME:home}),BATON_DESKTOP_DATA_ROOT:data,BATON_LOG_DIR:join(root,'logs')},timeout:120000});
+const app=await electron.launch({...(bundle?{executablePath:resolve(bundle,'Contents/MacOS/Baton')}:{args:[resolve('apps/electron/main.mjs')]}),env:{...testEnvironment({...process.env,HOME:home}),BATON_DESKTOP_RESIDENT:'0',BATON_DESKTOP_DATA_ROOT:data,BATON_LOG_DIR:join(root,'logs')},timeout:120000});
 const evidence={root,bundle:bundle||'source',cases:[],rendererErrors:[]};console.log('EVIDENCE '+root);let page,releaseBody,releasePage,leaveOpen=false;
 try{
  page=await app.firstWindow({timeout:120000});page.setDefaultTimeout(20000);page.on('pageerror',error=>evidence.rendererErrors.push(error.message));await page.waitForURL(/^http:\/\/127\.0\.0\.1:/,{timeout:90000});const origin=new URL(page.url()).origin;await page.locator('#username').waitFor();await page.waitForLoadState('load');await page.locator('#username').fill('console-preview');await page.locator('#password').fill(password);await page.getByRole('button',{name:'登录',exact:true}).click();await page.locator('#account-name').waitFor();
@@ -43,7 +47,7 @@ try{
   await page.locator(kind==='task'?'#console-mode':'[data-toggle-communication-console]').click();
   const stream=page.locator(kind==='task'?'#trace-stream':'[data-communication-stream]');
   await stream.getByText('持久化控制台验收 59',{exact:true}).waitFor();
-  await page.locator(kind==='task'?'[data-console-older]':'[data-communication-console-older]').click();
+  await scrollEarlier(page,kind==='task'?'#trace-stream':'[data-communication-stream]');
   await stream.getByText('持久化控制台验收 0',{exact:true}).waitFor();
   assert.equal(await stream.getByText('持久化控制台验收 59',{exact:true}).count(),1);
   evidence.cases.push(kind+' persisted archive: 280 status events after 60 outputs; latest and older both readable');
@@ -63,7 +67,7 @@ try{
  if(failNext || before && failOlder){failNext=false;failOlder=false;await route.fulfill({status:503,json:{error:'隔离网络故障'}});return;}const value=response(route.request().url());if(holdNext || before && holdOlder){holdNext=false;holdOlder=false;await new Promise(r=>releasePage=r);}await route.fulfill({json:value});});
  await page.route('**/console-content/*',async route=>{const id=new URL(route.request().url()).pathname.split('/').at(-1);if(id===slowId)await new Promise(r=>releaseBody=r);await route.fulfill({json:{version:1,fields:{text:{text:body.get(id)||'隔离记录',redacted:false,truncated:false}}}}).catch(()=>{});});
  const gap=stream=>stream.evaluate(n=>n.scrollHeight-n.scrollTop-n.clientHeight);
- const append=async(kind,rows)=>{if(kind==='task')await page.evaluate(rows=>{const source=window.__consoleSources.findLast(s=>s.readyState!==2);for(const row of rows){source.dispatchEvent(new MessageEvent('run-event',{data:JSON.stringify(row)}));source.dispatchEvent(new MessageEvent('run-event',{data:JSON.stringify(row)}));}},rows);};
+ const append=async(kind,rows)=>{if(kind==='task')await page.evaluate(rows=>{const source=window.__consoleSources.findLast(s=>s.readyState!==2);for(const row of rows){source.dispatchEvent(new MessageEvent('run-event',{data:JSON.stringify(row)}));source.dispatchEvent(new MessageEvent('run-event',{data:JSON.stringify(row)}));}},rows);else await page.evaluate(()=>window.__consoleSources.findLast(s=>s.readyState!==2).dispatchEvent(new MessageEvent('workspace-change',{data:JSON.stringify(['chat-console'])})));};
  const settle=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
  const verifyPiNoise=async(kind,stream,latest)=>{
   const piNoise=['thread.started','agent_start','turn_start','message_start','message_update','message_end','turn_end','agent_end','agent_settled','tool_execution_update'].map((type,index)=>({...events.at(-1),id:`pi-state-${index}`,message:kind==='task'?`${type}: Provider 执行状态`:'Provider 执行状态',data:{auditVersion:2,presentation:'system',providerEventType:type,traceId:trace.id}}));
@@ -80,25 +84,28 @@ try{
   await app.evaluate(({BrowserWindow},{origin,width})=>{const w=BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith(origin));w.setContentSize(width,820);},{origin,width});
   await page.goto(origin+(kind==='task'?'/runs/'+run.id:'/communication/'+chat.id));await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
   if(kind==='task')await page.locator('#console-mode').click();else await page.locator('[data-toggle-communication-console]').click();
-  const stream=page.locator(kind==='task'?'#trace-stream':'[data-communication-stream]'),older=page.locator(kind==='task'?'[data-console-older]':'[data-communication-console-older]'),latest=page.locator(kind==='task'?'[data-console-latest]':'[data-communication-console-latest]');
+  const stream=page.locator(kind==='task'?'#trace-stream':'[data-communication-stream]'),latest=page.locator(kind==='task'?'[data-console-latest]':'[data-communication-console-latest]');
   await stream.locator('[data-console-row="preview-00120"]').waitFor({timeout:10000});await page.waitForFunction(sel=>{const n=document.querySelector(sel);return n.scrollHeight-n.scrollTop-n.clientHeight<5;},kind==='task'?'#trace-stream':'[data-communication-stream]');
   if(process.env.BATON_CONSOLE_NOISE_ONLY==='1'){
    await verifyPiNoise(kind,stream,latest);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
    await page.screenshot({path:join(root,`${kind}-${theme}-${width}.png`)});evidence.cases.push(`${kind}/${theme}/${width}: Pi live and saved status rows hidden; body and failure retained`);console.log('PASS '+evidence.cases.at(-1));
    if(kind==='chat')await page.locator('[data-close-chat-console]').click();continue;
   }
-  await older.scrollIntoViewIfNeeded();await settle();const center=await older.evaluate(n=>{const container=n.closest('#trace-stream')||n.parentElement;return Math.abs(n.getBoundingClientRect().left+n.offsetWidth/2-container.getBoundingClientRect().left-container.clientWidth/2);});assert.ok(center<3,`older centered: ${kind} ${center}`);
   await latest.click();await settle();
   const preserved=await stream.locator('[data-console-row="preview-00120"]').elementHandle();
   const first=add()[0];await append(kind,[first]);await stream.locator(`[data-console-row="${first.id}"]`).waitFor();await settle();assert.ok(await gap(stream)<5,'tail follows live appended content');assert.equal(await stream.locator(`[data-console-row="${first.id}"]`).count(),1);assert.equal(await preserved.evaluate(n=>n.isConnected),true,'unchanged row DOM preserved');
   await stream.evaluate(n=>n.scrollTop=Math.max(0,n.scrollTop-350));await settle();
   const anchor=await stream.evaluateHandle(n=>[...n.querySelectorAll('[data-console-row]')].find(x=>x.getBoundingClientRect().bottom>n.getBoundingClientRect().top));const anchorTop=await anchor.evaluate(n=>n.getBoundingClientRect().top);
   const up=add()[0];await append(kind,[up]);await stream.locator(`[data-console-row="${up.id}"]`).waitFor();await settle();assert.ok(await gap(stream)>200,'new records do not steal historical reading');assert.ok(Math.abs(await anchor.evaluate(n=>n.getBoundingClientRect().top)-anchorTop)<3,'reading anchor stable');
-  await latest.click();await settle();const slow=add()[0];slowId=slow.id;body.set(slow.id,'异步正文\n\n'+Array.from({length:70},(_,i)=>`第 ${i+1} 段：异步正文展开后继续跟随最新。`).join('\n\n'));await append(kind,[slow]);await stream.locator(`[data-console-row="${slow.id}"]`).waitFor();await page.waitForFunction(()=>Boolean(document.querySelector('[data-console-content][data-content-loading="1"]')));for(let spin=0;!releaseBody&&spin<500;spin++)await new Promise(r=>setTimeout(r,20));assert.ok(releaseBody,'delayed body was requested');releaseBody();releaseBody=null;await stream.locator(`[data-console-row="${slow.id}"] .console-markdown`).waitFor();await settle();assert.ok(await gap(stream)<5,'delayed large body follows bottom');slowId=null;
-  await older.scrollIntoViewIfNeeded();await settle();
+  await latest.click();
+  const selector=kind==='task'?'#trace-stream':'[data-communication-stream]';
+  const atTail=selector=>{const el=document.querySelector(selector);return el.scrollHeight-el.scrollTop-el.clientHeight<5;};
+  await page.waitForFunction(atTail,selector);
+  const slow=add()[0];slowId=slow.id;body.set(slow.id,'异步正文\n\n'+Array.from({length:70},(_,i)=>`第 ${i+1} 段：异步正文展开后继续跟随最新。`).join('\n\n'));await append(kind,[slow]);await stream.locator(`[data-console-row="${slow.id}"]`).waitFor();await page.waitForFunction(()=>Boolean(document.querySelector('[data-console-content][data-content-loading="1"]')));for(let spin=0;!releaseBody&&spin<500;spin++)await new Promise(r=>setTimeout(r,20));assert.ok(releaseBody,'delayed body was requested');releaseBody();releaseBody=null;await stream.locator(`[data-console-row="${slow.id}"] .console-markdown`).waitFor();await page.waitForFunction(atTail,selector);slowId=null;
+  await settle();
   const beforeOlder=await stream.locator('[data-console-row^="preview-"]').first().getAttribute('data-console-row');
   const oldRow=await stream.locator('[data-console-row^="preview-"]').first().elementHandle();
-  failOlder=true;await older.click();
+  failOlder=true;await scrollEarlier(page,kind==='task'?'#trace-stream':'[data-communication-stream]');
   const error=page.locator(kind==='task'?'.console-history-controls [role=alert]':'[data-communication-console-error]');
   await error.filter({hasText:'隔离网络故障'}).waitFor();
   assert.ok(await oldRow.evaluate(node=>node.isConnected));
@@ -115,15 +122,15 @@ try{
   assert.equal(await stream.locator(`[data-console-row="${concurrent.id}"]`).count(),1);
   assert.ok(await oldRow.evaluate(node=>node.isConnected),'simultaneous output and history preserve existing row');
   await latest.click();await page.waitForFunction(sel=>{const n=document.querySelector(sel);return n.scrollHeight-n.scrollTop-n.clientHeight<5;},kind==='task'?'#trace-stream':'[data-communication-stream]');
-  const burst=add(75);if(kind==='task')await page.evaluate(()=>window.__consoleSources.findLast(s=>s.readyState!==2).dispatchEvent(new Event('open')));await stream.locator(`[data-console-row="${burst.at(-1).id}"]`).waitFor({timeout:15000});for(const event of burst)assert.equal(await stream.locator(`[data-console-row="${event.id}"]`).count(),1,'burst catchup has no gaps');
+  const burst=add(75);await page.evaluate(()=>window.__consoleSources.findLast(s=>s.readyState!==2).dispatchEvent(new Event('open')));await stream.locator(`[data-console-row="${burst.at(-1).id}"]`).waitFor({timeout:15000});for(const event of burst)assert.equal(await stream.locator(`[data-console-row="${event.id}"]`).count(),1,'burst catchup has no gaps');
   // Once an explicitly paged history window is full, keep that window stable
   // while receiving new records into the bounded tail; scrolling to its end resumes live.
-  const more=add(105);if(kind==='task')await page.evaluate(()=>window.__consoleSources.findLast(s=>s.readyState!==2).dispatchEvent(new Event('open')));await stream.locator(`[data-console-row="${more.at(-1).id}"]`).waitFor({timeout:15000});
-  await older.scrollIntoViewIfNeeded();const retained=await stream.locator('[data-console-row]').first().getAttribute('data-console-row');await older.click();await stream.locator(`[data-console-row="${retained}"]`).waitFor();await settle();
+  const more=add(105);await page.evaluate(()=>window.__consoleSources.findLast(s=>s.readyState!==2).dispatchEvent(new Event('open')));await stream.locator(`[data-console-row="${more.at(-1).id}"]`).waitFor({timeout:15000});
+  const retained=await stream.locator('[data-console-row]').first().getAttribute('data-console-row');await scrollEarlier(page,kind==='task'?'#trace-stream':'[data-communication-stream]');await stream.locator(`[data-console-row="${retained}"]`).waitFor();await settle();
   const historyFirst=await stream.locator('[data-console-row]').first().getAttribute('data-console-row');const duringHistory=add()[0];await append(kind,[duringHistory]);await page.waitForTimeout(kind==='task'?5500:2600);assert.equal(await stream.locator(`[data-console-row="${historyFirst}"]`).count(),1,'live reconciliation preserves the explicitly paged window');
   await stream.evaluate(n=>n.scrollTop=n.scrollHeight);await stream.locator(`[data-console-row="${duringHistory.id}"]`).waitFor({timeout:15000});await settle();assert.ok(await gap(stream)<5,'scrolling to the end resumes the live tail without refresh');
   if(kind==='task'){
-   await older.scrollIntoViewIfNeeded();await older.click();await settle();holdNext=true;await latest.click();for(let spin=0;!releasePage&&spin<500;spin++)await new Promise(r=>setTimeout(r,20));assert.ok(releasePage,'latest response is held');
+   await scrollEarlier(page,kind==='task'?'#trace-stream':'[data-communication-stream]');await settle();holdNext=true;await latest.click();for(let spin=0;!releasePage&&spin<500;spin++)await new Promise(r=>setTimeout(r,20));assert.ok(releasePage,'latest response is held');
    const concurrent=add()[0];await append(kind,[concurrent]);await page.waitForTimeout(200);assert.equal(await stream.locator(`[data-console-row="${concurrent.id}"]`).count(),0,'new SSE stays buffered until latest page resolves');releasePage();releasePage=null;await stream.locator(`[data-console-row="${concurrent.id}"]`).waitFor();await settle();assert.ok(await gap(stream)<5,'latest response merges its concurrent live tail');
   }
   await verifyPiNoise(kind,stream,latest);

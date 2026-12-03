@@ -131,3 +131,25 @@ test('SQLite pages retain their boundary as another writer adds events at the sa
   assert.deepEqual([...details.values()].map(runtimeTraceKind),['runtime_output','runtime_tool_started']);
   assert.doesNotMatch(JSON.stringify([...details.values()]),/PRIVATE_/);
 });
+
+test('products and timeline filter historical environments before counting, paging and seeking', async t => {
+  const {store,run}=await fixture(t);
+  const trace=store.createTrace(run.id,{agentId:'agent_analyst',workflowNodeId:'requirements'});
+  for(const name of ['work/venv/tool.py','release/report.md','work/tools/pyvenv.cfg','work/tools/lib/lib.py','release/report.md','work/tools-extra/note.md']) {
+    store.acceptNodeResult(run.id,'requirements',trace.id,{},[{name,storagePath:'test/snapshot',sha256:'abc',bytes:5}]);
+  }
+  const timeline=store.getRunTimeline(run.id,{limit:100}).items.filter(row=>row.kind==='artifact');
+  const first=store.getRunArtifacts(run.id,{limit:2});
+  const second=store.getRunArtifacts(run.id,{limit:2,before:first.nextBefore});
+  assert.deepEqual([first.total,first.fileCount,first.hasMore,second.hasMore],[3,2,true,false]);
+  const ids=[...first.items,...second.items].map(row=>row.id).sort();
+  assert.deepEqual(timeline.map(row=>row.artifactId).sort(),ids);
+  const compact=store.getRunSummary(run.id).run;
+  assert.equal(compact.artifactFileCount,2);
+  assert.equal(compact.artifactCount,3);
+  assert.deepEqual(store.getRunWorkspace(run.id).artifacts.map(row=>row.id).sort(),ids);
+  const hidden=store.getRunWorkspace(run.id).traces[0].outputArtifactIds.find(id=>!ids.includes(id));
+  assert.ok(hidden);
+  assert.throws(()=>store.getRunTimeline(run.id,{at:'artifact:'+hidden}),/游标/);
+  assert.throws(()=>store.getRunArtifacts(run.id,{before:hidden}),/游标/);
+});

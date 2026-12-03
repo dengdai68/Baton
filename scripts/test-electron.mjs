@@ -1,3 +1,4 @@
+import { scrollEarlier } from '../tests/scroll-history.mjs';
 import {writeStorageLocation} from '../server/storage-layout.mjs';
 import vm from "node:vm";
 import {RUNTIME_IDS,RUNTIME_PROVIDERS} from "../client/runtime-providers.mjs";
@@ -267,8 +268,8 @@ async function verifyTaskSearch(page, prefix) {
     await page.locator('.console-history-controls').waitFor();
     await page.waitForFunction(() => !document.querySelector('.console-history-controls')?.textContent.includes('正在加载'));
     await page.locator('.log-row').first().waitFor();
-    while (all && await page.locator('[data-console-older]').count()) {
-      await page.locator('[data-console-older]').click();
+    while (all && await page.locator('#trace-stream[data-history-before]').count()) {
+      await scrollEarlier(page,'#trace-stream');
       await page.waitForFunction(() => !document.querySelector('.console-history-controls')?.textContent.includes('正在加载'));
     }
   };

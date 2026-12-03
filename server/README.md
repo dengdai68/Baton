@@ -1,5 +1,7 @@
 # 控制面
 
+Run Files 在遍历前跳过 Python 虚拟环境。产物和泳道在分页及计数前共用 visible_artifacts。快照数与去重文件数分别由 artifactCount、artifactFileCount 表示。
+
 任务时间线通过 `run-timeline.mjs` 将已保存的领域事实投影为 Baton Trace 行。查询支持历史游标与按来源定位，正式协议见 [docs/33](../docs/33-baton-trace.md)。
 
 `auth.mjs` 为桌面首次设置签发会话 Cookie。用户可一直停留在表单上，创建管理员、重新签发授权或重启服务时旧授权失效。

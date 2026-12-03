@@ -57,8 +57,15 @@ async function seedHistory(store, team, storage) {
   await mkdir(run.workspacePath, { recursive: true });
   const before = await files.snapshotWorkspace(run.workspacePath);
   await writeFile(join(run.workspacePath, 'trace-check.txt'), 'BATON_TRACE_OK\n');
+  for (const dir of ['venv','custom-python']) {
+    await mkdir(join(run.workspacePath,dir));
+    await writeFile(join(run.workspacePath,dir,'pyvenv.cfg'),'home = test');
+    await writeFile(join(run.workspacePath,dir,'dependency.py'),'# dependency');
+  }
   const { artifacts, after } = await files.captureWorkspaceChanges({ runId: run.id, traceId: origin.id, workspacePath: run.workspacePath, before });
+  assert.deepEqual(artifacts.map(a=>a.name),['trace-check.txt']);
   store.acceptNodeResult(run.id, 'check', origin.id, { summary: '已创建验收文件。' }, artifacts);
+  store.acceptNodeResult(run.id, 'check', origin.id, {}, [{name:'historical/venv/library.py',storagePath:'test/old',bytes:3,sha256:'abc'}]);
   await writeFile(join(run.workspacePath, 'trace-check.txt'), 'BATON_TRACE_OK\nsecond version\n');
   const revision = store.createTrace(run.id, { agentId:worker.id,workflowNodeId:'check',type:'node' });
   const second = await files.captureWorkspaceChanges({runId:run.id,traceId:revision.id,workspacePath:run.workspacePath,before:after});
@@ -123,17 +130,19 @@ async function checkArrowGeometry(page, origin, fixture) {
   await page.locator('[data-collaboration-record]').first().waitFor();
   assert.equal(await page.locator('[data-open-message-lane]').count(),0,'records have no per-message locate action');
   async function switchOffset() {
-    return page.locator('#collaboration-panel .collab-seg:visible').evaluate(group=>{
+    return (await page.waitForFunction(()=>{
+      const group=document.querySelector('#collaboration-panel .collab-seg');
+      if (!group?.getBoundingClientRect().width) return false;
       const bar=group.closest('.collab-bar'),panel=group.closest('#collaboration-panel');
       return {inBar:group.getBoundingClientRect().left-bar.getBoundingClientRect().left,
         padding:parseFloat(getComputedStyle(bar).paddingLeft),inPanel:group.getBoundingClientRect().left-panel.getBoundingClientRect().left};
-    });
+    })).jsonValue();
   }
   const recordsOffset=await switchOffset();
   await page.locator('[data-collab-view=lanes]:visible').click();
   await page.locator('.tl-layer .tl-ev__motion').first().waitFor({state:'attached'});
   const lanesOffset=await switchOffset();
-  for(const view of [recordsOffset,lanesOffset]) assert(Math.abs(view.inBar-view.padding)<2,'switch starts at the left toolbar padding');
+  for(const view of [recordsOffset,lanesOffset]) assert(Math.abs(view.inBar-view.padding)<2,'switch starts at the left toolbar padding '+JSON.stringify(view));
   assert(Math.abs(recordsOffset.inPanel-lanesOffset.inPanel)<2,'switch stays in place when changing views');
   const result=await page.evaluate(({runId,humanId,managerId,jobs})=>{
     const violations=[];
@@ -283,8 +292,40 @@ async function checkDesktop(root) {
     const denied=await fetch(origin+endpoint+'/timeline');assert([401,403].includes(denied.status));
     if(geometry)await checkArrowGeometry(page,origin,geometry);
     await page.goto(origin+'/runs/'+run.id);
+    await page.locator('[data-collab-view=records][aria-pressed=true]').waitFor();
+    assert.equal(await page.locator('.collab-bar').evaluate(el=>el.offsetHeight),40);
+    const products=await api(endpoint+'/artifacts?limit=100');
+    assert.deepEqual(products.items.map(row=>row.id).sort(),rows.filter(row=>row.kind==='artifact').map(row=>row.artifactId).sort());
+    await page.locator('#directory-mode').click();
+    assert.equal(await page.locator('#directory-mode .tab-count').innerText(), String(products.fileCount));
+    assert.deepEqual(await page.locator('.file-source-switch [data-ws-tab]').evaluateAll(nodes=>nodes.map(n=>n.dataset.wsTab)),['directory','diff']);
+    await page.locator('[data-select-working-file="trace-check.txt"]').click();
+    async function checkBars() {
+      const result=await page.evaluate(()=>{
+        const panel=document.querySelector('#working-directory-panel:not([hidden]),#working-diff-panel:not([hidden])');
+        const left=panel.querySelector('.file-source-switch').getBoundingClientRect(),right=panel.querySelector('.artifact-viewer-head').getBoundingClientRect();
+        return { left:left.height,right:right.height,aligned:left.x===right.x || (left.top===right.top && left.bottom===right.bottom) };
+      });
+      assert.deepEqual(result,{left:40,right:40,aligned:true});
+    }
+    for(const width of [1320,760]){
+      await app.evaluate(({BrowserWindow},width)=>BrowserWindow.getAllWindows()[0].setContentSize(width,820),width);
+      await page.waitForFunction(w=>innerWidth===w,width);
+      await checkBars();
+      await page.locator('.file-source-switch [data-ws-tab=diff]').click();
+      await checkBars();
+      await page.locator('.file-source-switch [data-ws-tab=directory]').click();
+    }
+    assert.equal(await page.locator('[data-directory-path=venv],[data-directory-path=custom-python]').count(),0);
+    await page.locator('#collaboration-mode').click();
+    await page.locator('[data-collab-view=lanes]:visible').click();
+    await page.locator('.nav-item[data-view=tasks]').click();
+    await page.locator('[data-open-task="'+team.task.id+'"]').first().click();
+    await page.locator('[data-collab-view=records][aria-pressed=true]').waitFor();
     await page.locator('[data-collab-view=lanes]:visible').click();
     await page.locator('[data-lane-row]').first().waitFor();
+    assert.equal(await page.locator('.tl-bar.collab-bar').evaluate(el=>el.offsetHeight),40);
+    assert.equal(await page.locator('.tl-header').evaluate(el=>el.offsetHeight),63);
     console.log(real?'Real timeline':'Fixture timeline',rows.length,'rows');
     if (!real) {
       const cdp=await page.context().newCDPSession(page);
@@ -312,18 +353,16 @@ async function checkDesktop(root) {
         const narrow=await metrics(760);
         assert(narrow.excess>100);
         const scroller=page.locator('.tl-scroll');
-        const box=await scroller.boundingBox();await page.mouse.move(box.x+50,box.y+120);
-        // Chromium can lock a diagonal wheel gesture to one axis. Exercise
-        // both native scroll directions separately, like two trackpad gestures.
-        await page.mouse.wheel(0,-10000);
-        await page.waitForFunction(()=>document.querySelector('.tl-scroll').scrollTop===0);
-        await page.mouse.wheel(6000,0);
+        const olderPage=page.waitForResponse(r=>r.url().includes('/timeline?') && new URL(r.url()).searchParams.has('before'));
+        await scroller.evaluate(el=>{el.scrollTop=0;el.dispatchEvent(new WheelEvent('wheel',{deltaY:-1000}));});
+        await olderPage;
+        await page.waitForFunction(()=>document.querySelector('.tl-scroll').scrollTop>4);
+        await scroller.evaluate(el=>el.scrollBy({left:6000}));
         await page.waitForFunction(()=>document.querySelector('.tl-scroll').scrollLeft>0);
         assert.equal((await dimensions()).notes,narrow.notes);
         await scroller.evaluate(el=>el.scrollLeft=0);
       } finally {await cdp.send('Emulation.clearDeviceMetricsOverride');await cdp.detach();}
     }
-    const earlier=page.locator('[data-lane-action=earlier]:visible');
     const lane=id=>page.locator('[data-lane-row="'+id+'"]');
     // Rows have design heights (messages 52px, files 30px) and long histories are
     // drawn around the viewport, so load every page from the top, then scroll
@@ -331,13 +370,12 @@ async function checkDesktop(root) {
     async function showRow(fact) {
       const scroll=page.locator('.tl-scroll:visible');
       const settle=()=>page.evaluate(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(ok))));
-      for(;;){
-        await scroll.evaluate(el=>{el.scrollTop=0;});await settle();
-        if(!(await earlier.count()))break;
-        const previous=await page.locator('.tl-body:visible').evaluate(el=>el.offsetHeight);
-        await earlier.click();
-        await page.waitForFunction(n=>document.querySelector('.tl-body').offsetHeight>n,previous);
-      }
+      await page.waitForFunction(() => {
+        const scroller=document.querySelector('.tl-scroll');
+        scroller.scrollTop=0;
+        scroller.dispatchEvent(new WheelEvent('wheel',{deltaY:-30}));
+        return !scroller.querySelector('.tl-more') && Boolean(scroller.querySelector('[data-lane-row^="run_started:"]'));
+      },null,{polling:80});
       for(let step=0;!(await lane(fact.id).count());step++){
         assert(step<400,'lane row '+fact.id+' is reachable by scrolling');
         await scroll.evaluate(el=>{el.scrollTop+=el.clientHeight/2;});await settle();
@@ -384,6 +422,13 @@ async function checkDesktop(root) {
       ? await execute(join(resolve(bundle),'Contents/Resources/cli/baton'),args,{env})
       : await execute(process.execPath,[resolve('cli/main.mjs'),...args],{env});
     assert.equal(JSON.parse(cli.stdout).ok,true);assert.deepEqual(errors,[]);
+    const executable=bundle ? join(resolve(bundle),'Contents/Resources/cli/baton') : process.execPath;
+    const artifactArgs=['tasks','artifacts',team.task.id,'--all','--endpoint-file',join(control,'desktop-endpoint.json')];
+    const invoke=extra=>execute(executable,[...(bundle?[]:[resolve('cli/main.mjs')]),...artifactArgs,...extra],{env});
+    const cliProducts=JSON.parse((await invoke(['--json'])).stdout).data;
+    assert.equal(cliProducts.fileCount,products.fileCount);
+    assert.deepEqual(cliProducts.items.map(row=>row.id).sort(),products.items.map(row=>row.id).sort());
+    assert((await invoke([])).stdout.includes(products.fileCount+' 个文件'));
     console.log('PASS '+(real?provider:'persisted fixture')+' → HTTP, CLI, lanes, console, snapshot, replay and human confirmation');
   } finally {
     if(app)await app.close();

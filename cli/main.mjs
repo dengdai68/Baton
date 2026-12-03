@@ -314,12 +314,12 @@ async function executeTaskCommand(client, operation, id, flags, page, stdin, opt
     const result = await client.request(`/api/runs/${run.id}/terminate`, { method: 'POST', body: { reason: '用户通过 CLI 终止任务' } });
     return { taskId: id, run: runReceipt(result.run) };
   }
-  if (['timeline','collaboration','artifacts'].includes(operation) && (run || operation === 'timeline')) {
+  if (['timeline','collaboration','artifacts'].includes(operation) && (run || operation !== 'collaboration')) {
     const pageSize = Number(flags.limit || 20);
     const query = new URLSearchParams({limit:String(pageSize)});
     for (const key of ['before','at','kind']) if (flags[key]) query.set(key,flags[key]);
     if (flags.runtime) query.set('runtime','1');
-    let result = {total:0,hasMore:false,nextBefore:null}, current = 1;
+    let result = {total:0,fileCount:0,hasMore:false,nextBefore:null}, current = 1;
     const items = [];
     while (run) {
       result = await client.request(`/api/runs/${run.id}/${operation}?${query}`);
@@ -331,7 +331,7 @@ async function executeTaskCommand(client, operation, id, flags, page, stdin, opt
       query.delete('at'); query.set('before',result.nextBefore); current++;
     }
     return {taskId:id, runId:run?.id || null, items, total:result.total, page:flags.all ? null : page, pageSize:flags.all ? null : pageSize,
-      hasMore:!flags.all && result.hasMore, ...(operation === 'timeline' ? {nextBefore:result.nextBefore} : {})};
+      hasMore:!flags.all && result.hasMore, ...(operation === 'artifacts' ? {fileCount:result.fileCount} : {}), ...(operation === 'timeline' ? {nextBefore:result.nextBefore} : {})};
   }
   const workspace = run ? await client.request(`/api/runs/${run.id}/workspace?view=compact`) : { run: null, pendingQuestions: [], traces: [], dispatches: [], artifacts: [], messages: [] };
   if(operation==='members') {
@@ -390,7 +390,7 @@ async function executeTaskCommand(client, operation, id, flags, page, stdin, opt
     participants: (workspace.run?.participants || []).map(({ id, name }) => reference(id, name)),
     activeTraces: workspace.traces.filter(trace => trace.status === 'running').map(({ id, agentId, workflowNodeId, status }) => ({ id, agentId, workflowNodeId, status })),
     pendingDispatches: workspace.dispatches.filter(dispatch => ['queued', 'claimed', 'waiting'].includes(dispatch.status)).map(dispatch => keyFields(dispatch, ['id', 'recipientAgentId', 'workflowNodeId', 'purpose', 'status', 'attempts', 'lastErrorKind', 'lastError', 'nextRetryAt'])),
-    pendingQuestions: questions.map(question => reference(question.id, question.questionType || '人类澄清')), artifactCount: workspace.artifacts.length,
+    pendingQuestions: questions.map(question => reference(question.id, question.questionType || '人类澄清')), artifactCount: workspace.run?.artifactCount ?? 0, artifactFileCount: workspace.run?.artifactFileCount ?? 0,
     acceptanceRequest: workspace.run?.acceptanceRequest ? { summary: workspace.run.acceptanceRequest.summary } : null,
     deliveryReview: workspace.run?.deliveryReview ? { verdict: workspace.run.deliveryReview.verdict } : null,
     nextAction: task.archivedAt ? '任务已归档，只读查看已有记录。' : !run ? '任务尚未启动；使用 tasks start 任务ID。' : workspace.run.status === 'failed' ? (workspace.traces.some(trace => trace.status === 'running') ? '任务因错误中断，其他员工正在收尾；收尾后在客户端重试原失败员工。' : '任务因错误中断；使用 tasks retry-failed-node 或 retry-orchestration 恢复原失败投递；不能发送新消息。') : questions.length ? '请使用 tasks reply 精确回复待答问题；未答完仍阻塞。' : backoffDispatch && ['planning', 'running', 'review'].includes(workspace.run.status) ? `投递 ${backoffDispatch.id} 上次失败（类别 ${backoffDispatch.lastErrorKind || 'execution'}，已尝试 ${backoffDispatch.attempts} 次），将于 ${backoffDispatch.nextRetryAt} 自动重试；可用 tasks retry-now 请求立即重试。该队列等待既有恢复调度；新的外部错误会停止任务，修复后由人类重试原员工。` : ({ awaiting_acceptance: '等待人类在 客户端核对产物并确认完成。', completed: '人类已确认完成。', paused: '执行已暂停；使用 tasks resume 任务ID 继续。', failed: '执行失败；查看失败原因、协作记录，在 客户端选择适用恢复操作。', cancelled: '执行已终止，历史记录保留。' })[workspace.run.status] || '查询协作记录和最新进度；状态由服务推进。' };

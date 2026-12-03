@@ -214,6 +214,10 @@ export function formatOutput(args, data, { columns = 100, help: isHelp = false }
   const [group, operation] = args;
   if (operation === 'list') return list(group, data, columns);
   if (group === 'tasks') {
+    if (operation === 'artifacts') {
+      const {fileCount,total,...page} = data;
+      return [`交付文件（${fileCount} 个文件，${total} 条版本记录）`,details(page,columns)].join('\n\n');
+    }
     if (operation === 'timeline') {
       const lines = data.items.map(item => {
         const parties = [item.actorName, item.recipientName].filter(Boolean).join(' → ');
@@ -248,4 +252,4 @@ export function formatError(error, exitCode, { columns = 100 } = {}) {
   return [`错误 [${text(error.code)}]：${text(error.message)}`, ...(error.status ? [`HTTP 状态：${error.status}`] : []), `处理建议：${text(error.hint)}`, `退出码：${exitCode}`, '查看参数：在命令后加 --help，例如 baton agents get --help；脚本需显式 --json。'].map(value => paragraph(value, columns)).join('\n');
 }
 
-Object.assign(labels,{managerAgentId:"本次经理员工ID",tools:"工具",inputSchema:"输入参数",outputSchema:"返回值定义",annotations:"工具属性",checkedAt:"读取时间",availableTotal:"服务工具总数"});
+Object.assign(labels,{artifactFileCount:'产物文件数',managerAgentId:"本次经理员工ID",tools:"工具",inputSchema:"输入参数",outputSchema:"返回值定义",annotations:"工具属性",checkedAt:"读取时间",availableTotal:"服务工具总数"});

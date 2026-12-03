@@ -1,5 +1,7 @@
 # SQLite
 
+连接内的 visible_artifacts 视图按 Run 过滤 Python 环境目录及其历史 pyvenv.cfg 所标识的目录。时间线、产物分页、快照计数和去重文件数均先应用这一视图。
+
 任务目录在 SQLite 查询中先按 pinnedAt 降序、再按 updatedAt 降序排列，之后分页。缺少 pinnedAt 的任务按未置顶处理，归档按 archivedAt 排序。
 
 待处理角标在每次读取导航通知时，通过任务状态索引实时汇总普通未归档任务。计数与分页目录共用任务筛选条件。

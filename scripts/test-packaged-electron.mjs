@@ -456,7 +456,10 @@ async function runPackagedTask(page) {
       currentFolders = (await page.locator('#working-directory-panel .explorer-folder > summary').allTextContents()).map(text=>text.replaceAll('›','').trim()).filter(text=>text!=='empty');
       assert.deepEqual(await page.locator('.file-source-switch [data-ws-tab]').allTextContents(), ['当前文件', '变更']);
       assert.equal(await page.locator('#working-directory-panel .artifact-files .file-source-switch').count(), 1, 'file sources stay in the tree header');
-      currentRootSpacing = await page.locator('#working-directory-panel .artifact-root').first().evaluate(root => { const style = getComputedStyle(root); return { marginBottom: style.marginBottom, paddingBottom: style.paddingBottom }; });
+      currentRootSpacing = await page.evaluate(() => {
+        const style = getComputedStyle(document.querySelector('#working-directory-panel .artifact-root'));
+        return {marginBottom:style.marginBottom, paddingBottom:style.paddingBottom};
+      });
       assert.equal(await page.locator('[data-ws-tab="artifacts"], #artifact-snapshots-panel').count(), 0);
       const titleBox = await page.locator('.workspace-title h3').boundingBox(), backBox = await page.getByRole('button', { name: '返回任务列表', exact: true }).boundingBox();
       assert.ok(titleBox.x - backBox.x - backBox.width >= 10, 'back icon and title have deliberate spacing');
@@ -466,9 +469,10 @@ async function runPackagedTask(page) {
       assert.deepEqual((await page.locator('#working-diff-panel .explorer-folder > summary').allTextContents()).map(text=>text.replaceAll('›','').trim()), currentFolders);
       assert.equal(await page.locator('.source-control-group h4').count(), 0);
       assert.equal(await page.locator('#working-diff-panel .artifact-root').filter({ hasText: '没有更改' }).count(), 0, 'directory roots never repeat no-change messages');
-      assert.equal(await page.locator('#working-diff-panel .artifact-root').evaluateAll((roots, expected) => roots.every(root => {
-        const style = getComputedStyle(root); return style.marginBottom === expected.marginBottom && style.paddingBottom === expected.paddingBottom;
-      }), currentRootSpacing), true, 'file changes and current files share compact root spacing');
+      const diffRootSpacing = await page.locator('#working-diff-panel .artifact-root').evaluateAll(roots => roots.map(root => {
+        const style = getComputedStyle(root); return {marginBottom:style.marginBottom, paddingBottom:style.paddingBottom};
+      }));
+      for (const spacing of diffRootSpacing) assert.deepEqual(spacing, currentRootSpacing, 'file changes and current files share compact root spacing');
       await page.locator('[data-select-diff="docs/packaged/report.md"]').click();
       await page.locator('#working-diff-panel .source-diff-add').first().waitFor();
       await page.locator('#working-diff-panel [data-diff-directory="docs/packaged"] > summary').click();
@@ -493,7 +497,7 @@ async function runPackagedTask(page) {
       // The fixture emits 75 empty init notifications. Its visible history
       // fits on one page, including the prompt at the start of this call.
       await page.locator('.log-row-trace-prompt').waitFor();
-      assert.equal(await page.locator('[data-console-older]').count(), 0, 'hidden init events do not create an extra UI page');
+      assert.equal(await page.locator('#trace-stream[data-history-before]').count(), 0, 'hidden init events do not create an extra UI page');
       assert.equal(await page.locator('.log-row-trace-prompt').count(), 1);
       const inputPrompt = page.locator('.prompt-snapshot').first();
       await inputPrompt.locator('summary').click();
@@ -608,9 +612,12 @@ async function runPackagedTask(page) {
   assert.equal(await page.locator('.file-source-switch [data-refresh-directory]').count(),1);
   assert.equal(await page.locator('#working-directory-panel .artifact-viewer-head [data-download-working-file]').count(),1);
   assert.equal(await page.locator('#working-directory-panel > .directory-toolbar').count(),0);
-  const refreshBox=await page.locator('[data-refresh-directory]').boundingBox(),toolbarBox=await page.locator('.file-source-switch').boundingBox();
-  assert.ok(refreshBox && toolbarBox && Math.abs(toolbarBox.x+toolbarBox.width-refreshBox.x-refreshBox.width)<=20,'refresh stays at the tab row right edge');
-  assert.equal(await page.locator('.file-source-switch').evaluate(el=>getComputedStyle(el).borderBottomWidth),'1px','the sticky tree header is separated from file rows by a light divider');
+  await page.waitForFunction(() => {
+    const bar=document.querySelector('#working-directory-panel .file-source-switch');
+    const button=bar?.querySelector('[data-refresh-directory]');
+    if (!button || !bar.clientWidth) return false;
+    return Math.abs(bar.getBoundingClientRect().right-button.getBoundingClientRect().right)<=20 && getComputedStyle(bar).borderBottomWidth==='1px';
+  });
   await page.screenshot({ path: join(evidenceRoot, "packaged-file-short.png"), animations: "disabled" });
   await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1320, 860));
   await page.getByRole('button', { name: '返回任务列表', exact: true }).click();

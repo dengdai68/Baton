@@ -34,6 +34,12 @@ const generatedPatterns = [
 ];
 const generated = ignore({ignorecase:false}).add(generatedPatterns);
 
+async function pythonEnvironment(folder) {
+  if (["venv", ".venv"].includes(basename(folder))) return true;
+  try { return (await lstat(join(folder,"pyvenv.cfg"))).isFile(); }
+  catch (error) { if (error.code === "ENOENT" || error.code === "ENOTDIR") return false; throw error; }
+}
+
 async function readIgnoreRules(folder) {
   let file;
   try {
@@ -60,6 +66,7 @@ function workspaceVisibility(root) {
       inherited = await rules(parent === '.' ? '' : parent);
       if (!inherited || !matches(inherited,folder,true)) return null;
       await sourceControlPath(root, folder);
+      if (await pythonEnvironment(join(root,folder))) return null;
       const marker = await lstat(join(root,folder,'.git')).catch(error => {
         if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
       });
@@ -82,7 +89,7 @@ function workspaceVisibility(root) {
   return async (path, directory = false) => {
     const parent = dirname(path);
     const scopes = await rules(parent === '.' ? '' : parent);
-    return scopes !== null && matches(scopes,path,directory);
+    return scopes !== null && matches(scopes,path,directory) && (!directory || (await rules(path)) !== null);
   };
 }
 
@@ -319,6 +326,8 @@ function belongsToIncludedRoots(path, roots) {
 }
 
 async function walk(root, current, entries, restrictedEntries, limits, excludedRoots = [], inventories = new Map(), includeRoots = null) {
+  // A Python environment can have any directory name. Prune it before hashing or applying file limits.
+  if (current !== root && await pythonEnvironment(current)) return;
   const directory = await readdir(current, { withFileTypes: true });
   for (const entry of directory) {
     const filePath = join(current, entry.name);
@@ -1054,7 +1063,9 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
       const changes = [];
       // Restricted entries are excluded from Artifact capture. Their presence or
       // modification does not impose an execution permission on the employee.
+      const previousEnvironments = [...before.keys()].filter(name => name.endsWith('/pyvenv.cfg')).map(name => name.slice(0,-'pyvenv.cfg'.length));
       for (const workspaceRelativePath of [...new Set([...before.keys(), ...after.keys()])].sort()) {
+        if (/(?:^|\/)\.?venv\//.test(workspaceRelativePath) || (!after.has(workspaceRelativePath) && previousEnvironments.some(prefix => workspaceRelativePath.startsWith(prefix)))) continue;
         const oldEntry = before.get(workspaceRelativePath);
         const newEntry = after.get(workspaceRelativePath);
         if (oldEntry?.hash === newEntry?.hash) continue;

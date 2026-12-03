@@ -35,15 +35,15 @@
 .tl-callout { display:flex; align-items:flex-start; gap:var(--sp-4); padding:var(--sp-4) var(--sp-5); border:1px solid var(--st-failed-border, var(--border)); border-radius:var(--r-md); background:var(--st-failed-bg); color:var(--st-failed); font-size:var(--fs-small); }
 .tl-callout__body { display:flex; flex:1; flex-direction:column; gap:2px; min-width:0; }
 .tl-callout__body span { color:var(--text-secondary); overflow-wrap:anywhere; }
-.tl-scroll { position:relative; flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; scroll-padding:73px var(--tl-notes) 0 0; }
+.tl-scroll { position:relative; flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; scroll-padding:63px var(--tl-notes) 0 0; }
 .tl-scroll:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
 .tl-header, .tl-body { width:calc(var(--tl-pad) + var(--tl-graph) + var(--tl-notes)); }
 
 /* ---------- Lane heads and legend ---------- */
 .tl-header { position:sticky; top:0; z-index:5; display:grid; grid-template-columns:calc(var(--tl-pad) + var(--tl-graph)) minmax(0, 1fr); align-items:end; background:var(--tl-board); border-bottom:1px solid var(--border-subtle); }
-.tl-members { display:grid; grid-template-columns:repeat(var(--tl-count), var(--tl-lane)); padding:12px 0 13px var(--tl-pad); background:var(--tl-board); box-shadow:inset -1px 0 var(--border-subtle); }
+.tl-members { display:grid; grid-template-columns:repeat(var(--tl-count), var(--tl-lane)); padding:7px 0 8px var(--tl-pad); background:var(--tl-board); box-shadow:inset -1px 0 var(--border-subtle); }
 .tl-member { position:relative; isolation:isolate; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; width:calc(100% - 6px); max-width:94px; height:47px; min-width:0; justify-self:center; margin:0; padding:4px 3px; border:0; border-radius:0; background:transparent; color:var(--text); }
-.tl-member::after { content:""; position:absolute; top:calc(100% - 2px); left:50%; height:15px; border-left:1px dashed var(--border-strong); }
+.tl-member::after { content:""; position:absolute; top:calc(100% - 2px); left:50%; height:10px; border-left:1px dashed var(--border-strong); }
 .tl-member__frame { --tl-card:color-mix(in srgb, var(--lane-ink) 17%, var(--tl-board)); position:absolute; inset:0; z-index:-1; width:100%; height:100%; overflow:visible; color:var(--lane-ink); }
 .tl-member:is(:hover, .is-focused, .is-hot) .tl-member__frame { --tl-card:color-mix(in srgb, var(--lane-ink) 32%, var(--tl-board)); }
 .tl-member:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
