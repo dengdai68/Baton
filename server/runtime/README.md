@@ -22,7 +22,7 @@ MCP mcpEditInput 复用 parseMcpJson 与既有安装校验；脱敏值只在相�
 
 promptSnapshot 完整保存脱敏系统指令/本轮输入，控制台如实展示二者和已确认原生会话 ID。Codex 工具阶段按原生调用 ID 关联，完成事件不重复保存相同参数，晚到或改变的参数与 search/open action 仍保留。Codex 每次调用关闭账号 Apps；市场调用继续禁用全局 MCP、插件和自动技能发现，仅加载所选扩展与平台历史服务。基础 Shell/文件/原生搜索工具仍由 Runtime 提供，不把扩展隔离称为沙箱。
 
-应用 systemPrompt 与当前 prompt 分离。Claude 使用 Trace 私有追加指令文件并关闭旧系统快照，Codex 使用 developer_instructions/原生 developerInstructions；均续接原生会话。定位参数只含当前输入，不额外注入技能文件清单。要求 CLI 支持这些参数，详见 docs/22。
+应用 systemPrompt 与当前 prompt 分离。Claude 使用 Trace 私有追加指令文件并关闭旧系统快照，Codex 在创建时使用 developer_instructions/原生 developerInstructions。Codex 续接时若已确认摘要缺失或变化，经 app-server 的 `thread/inject_items` 写入完整 developer 消息，进程正常退出后记录 `instructions.synced` 再执行本轮。同步期限默认 30 秒，超时或失败停止本轮，会话缺失交回既有重建流程。定位参数只含当前输入，不额外注入技能文件清单。要求 CLI 支持这些参数，详见 docs/22。
 
 来源内文件/目录链接仅在安装复制时展开（含同仓库共享资源），安装副本全为真实文件/目录；断链、循环、来源外链接和特殊文件按插件/相对路径明确失败，整批回滚。普通文件名的中文、空格保持不变，展开后仍计入大小/数量限制；执行期实际组件读取仍拒绝链接路径，不再遍历整个安装树比较哈希。
 
@@ -88,7 +88,7 @@ mcp-tools.mjs复用mcp-launcher读取真实工具定义（initialize/tools/list�
 
 Gemini 非交互调用显式信任任务工作目录并指定 extensions none，保持现有账号配置与全局文件不变。系统设置路径在原生 CLI 中要求 root 所有权，适配器不写入该路径，也不以未经验证的设置覆盖宣称扩展已隔离。Cursor thinking delta 按原生事件保存公开思考。
 
-Gemini 使用稳定的成员私有 GEMINI_CLI_HOME 投影用户偏好和认证设置，原生钥匙串/旧 OAuth 路径仍由 CLI 自行读取。Qwen 使用 safe-mode 禁用扩展而保留认证；不使用会跳过账号设置的 bare 模式。
+Gemini 使用稳定的成员私有 GEMINI_CLI_HOME 投影用户偏好和认证设置，原生钥匙串/旧 OAuth 路径仍由 CLI 自行读取。Qwen 调用快照取自实际传给 --append-system-prompt 的完整文本，供任务和沟通确认指令摘要。Qwen 使用 safe-mode 禁用扩展而保留认证；不使用会跳过账号设置的 bare 模式。
 
 Cursor 在成员稳定的私有 HOME 中保存原生会话，仅引用已有钥匙串/文件认证并投影普通 CLI 设置，关闭全局扩展隐式加载。原用户目录通过调用指令及 BATON_HOST_HOME 提供；不限制本机文件操作。
 

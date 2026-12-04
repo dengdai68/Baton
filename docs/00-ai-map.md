@@ -334,9 +334,9 @@ Runtime 扩展：portable-extensions.mjs 在既有市场完整性校验后物化
 
 工作目录定位只持久化 workspaceRoot，records 路径固定由 workspaceRoot/records 推导；storage.json 不接受 businessRoot。App/CLI 返回的 businessRoot 为只读计算结果，开发实例通过独立工作根隔离，见 docs/30。
 
-待实施的共享协作与提示词设计见 `docs/development/prompt-assembly-and-shared-collaboration-design.md`：目标是当前 Run 全员可读公开角色消息，按成员原生会话增量补齐；阅读与业务待办分别确认，不因旁观记录唤醒全员。文件分开列出 Leader/成员、自动化及私聊/群聊的完整拟实施 systemPrompt、每轮 userPrompt 与响应协议；仅动态数据使用 mock，不代表 prompts/store/communication 已切换到新协议。现行固定文案的逐字函数导出及安装包源码校验见 `docs/development/current-prompt-wording-export.md`。
+待实施的共享协作与提示词设计见 `docs/development/prompt-assembly-and-shared-collaboration-design.md`：目标是当前 Run 全员可读公开角色消息，按成员原生会话增量补齐；阅读与业务待办分别确认，不因旁观记录唤醒全员。文件分开列出 Leader/成员、自动化及私聊/群聊的完整拟实施 systemPrompt、每轮 userPrompt 与响应协议；仅动态数据使用 mock，不代表 prompts/store/communication 已切换到新协议。该设计阶段的固定文案导出及安装包源码校验见 `docs/development/current-prompt-wording-export.md`。
 
-提示词增量与资料入口：prompts.mjs 统一长正文资料计划、按实体状态增量和巡检消息去重；communication-store 的原生会话消息回执区分输入已接收与回复成功。run-files 保存内容寻址 input-materials 与稳定 workflow 入口，orchestrator/communication 在调用前写入并传实际目录。契约 docs/22，回归 prompts/communication/run-files-security，App/CLI 公共字段不变。
+提示词增量与资料入口：prompts.mjs 将稳定系统指令与每轮 Trace、职责和未读消息分开，提供员工目录引导。任务与沟通在输入回执保存 instructionsSha，Codex 续接时若已确认摘要缺失或变化，经 app-server 的 `thread/inject_items` 写入完整 developer 消息，进程正常退出后记录 `instructions.synced` 再执行本轮。prompts.mjs 统一长正文资料计划、按实体状态增量和巡检消息去重；communication-store 的原生会话消息回执区分输入已接收与回复成功。run-files 保存内容寻址 input-materials 与稳定 workflow 入口，orchestrator/communication 在调用前写入并传实际目录。契约 docs/22，回归 prompts/communication/run-files-security，App/CLI 公共字段不变。
 
 共享协作输入：store.memberInputMessages 按成员回执补齐当前 Run 全部公开外部消息，prompts 明确本轮处理消息与背景，orchestrator 在附件异步校验前固定水位；回复解析按原顺序保留正文和尾部 JSON 中不同的完整 summary，相同文本只保留一次。Store 合并经理队尾未尝试报告并保留多来源/幂等键，console-projections 同时服务 App/CLI 关联。契约 docs/22、03，覆盖 prompts/task-parallel/smoke。
 

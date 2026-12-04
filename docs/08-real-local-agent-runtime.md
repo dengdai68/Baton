@@ -30,7 +30,7 @@ Codex 平台历史 MCP 使用 Bridge 提供的完整子进程环境；打包版�
 
 `server/runtime/local-cli.mjs` 适配 Claude Code 和 Codex CLI。连接配置、目录查询、环境与扩展加载由同目录模块负责；领域状态由 Store 和 Orchestrator 管理。
 
-每次调用分离应用系统指令和当前输入：工作流仅经理、环境与可咨询成员目录进入系统层；原生会话保留历史，平台只投递新消息，不重放 transcript。Claude 追加系统文件并关闭旧快照，Codex 使用 developer_instructions；分层快照覆盖平台最终指令和输入，不包含 Provider 内部上下文。详见 [提示词组装](22-prompt-assembly.md)。
+每次调用分离应用系统指令和当前输入：工作流仅经理、环境与可咨询成员目录进入系统层；原生会话保留历史，平台只投递新消息，不重放 transcript。Claude 追加系统文件并关闭旧快照，Codex 创建会话时传入 developer 指令，续接时按已确认摘要通过 app-server 的 `thread/inject_items` 同步更新；分层快照覆盖平台最终指令和输入，不包含 Provider 内部上下文。详见 [提示词组装](22-prompt-assembly.md)。
 
 工作目录完整文件下载由 Run Files 与认证 HTTP 负责，不调用 Runtime；它复用文件预览的可见性检查，但流式返回完整字节，不使用预览截断。见 [文件读取边界](13-local-artifact-rendering.md)。
 

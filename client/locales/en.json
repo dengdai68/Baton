@@ -290,6 +290,7 @@
   "other": "{0} days ago"
  },
  "Provider 会话已初始化": "Provider session initialized",
+ "已向 Codex 原生会话写入更新后的应用指令。": "Updated application instructions were written to the native Codex session.",
  "成员会话已连接": "Member session connected",
  "Provider 已返回结构化结果": "Provider returned a structured result",
  "模型已更新执行进展": "Model updated progress",

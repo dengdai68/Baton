@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { runDshSdk } from "./dsh.mjs";
 import {runPortableCli} from './portable-cli.mjs';
 import {PORTABLE_RUNTIME_IDS} from '../../client/runtime-providers.mjs';
-import { runCodexAppServer } from "./codex-app-server.mjs";
+import { instructionsSyncedMessage } from "./trace-event.mjs";
+import { runCodexAppServer, syncCodexDeveloperInstructions } from "./codex-app-server.mjs";
 import { constants } from "node:fs";
 import { createInterface } from "node:readline";
 import { registerExecution, hasActiveExecution } from "./registry.mjs";
@@ -531,7 +532,7 @@ async function invokeCodexCli(input) {
   }
   // Hook trust is a root CLI flag, not an app-server subcommand option.
   const nativeArgs = args.filter(arg => arg !== '--dangerously-bypass-hook-trust');
-  nativeArgs[nativeArgs.indexOf('exec')] = 'app-server';
+  nativeArgs[runtime.profile ? 2 : 0] = 'app-server';
   if (args.includes('--dangerously-bypass-hook-trust')) nativeArgs.unshift('--dangerously-bypass-hook-trust');
   if (input.session?.resume) args.push("resume", input.session.sessionId);
   args.push("--json", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check", "--output-last-message", finalPath);
@@ -582,8 +583,17 @@ async function invokeCodexCli(input) {
     getTerminalFailure: exit => exit.code === 0 && recovered ? null : terminalFailure,
     async getFinal() { return (await readFile(finalPath, "utf8").catch(error => { diagnostic("provider.final_file_error", { error }); return ""; })) || finalText; }
   };
+  const nativeInput={...input,runtime:nativeRuntime};
+  const nativeOptions={args:nativeArgs,env:transport.env,cancelledError:message=>new RuntimeCancelledError(message),missingSessionError:message=>new RuntimeSessionMissingError(message)};
+  // 2026-12-03, codex-cli 0.171.0 and 0.173.0: exec resume and thread/resume ignore
+  // replacement developer instructions. A user prefix cannot override conflicting rules.
+  // A thread/inject_items developer message takes effect and persists across both transports.
+  if(input.session?.resume && input.session.instructionsSha!==input.instructionsSha){
+    await syncCodexDeveloperInstructions(nativeInput,nativeOptions);
+    await onEvent({providerEventType:'instructions.synced',message:instructionsSyncedMessage,data:{auditVersion:2,presentation:'system'}});
+  }
   return runtime.skillPaths?.length
-    ? runCodexAppServer({...input,runtime:nativeRuntime}, {args:nativeArgs, normalizeEvent:transport.normalizeEvent, authenticationFailure:runtimeAuthenticationFailure, cancelledError:message=>new RuntimeCancelledError(message), missingSessionError:message=>new RuntimeSessionMissingError(message)})
+    ? runCodexAppServer(nativeInput,{...nativeOptions,normalizeEvent:transport.normalizeEvent,authenticationFailure:runtimeAuthenticationFailure})
     : executeJsonl(transport);
 }
 

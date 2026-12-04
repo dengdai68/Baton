@@ -650,7 +650,7 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       // addressed to somebody else. Per-message receipts are authoritative.
       return clone(messages.filter(item => !received.has(item.id) && ['agent','human'].includes(item.sender.type) && item.sender.id !== delivery.recipientAgentId));
     },
-    confirmMemberInput(traceId, messageId, inputContext, messageIds) {
+    confirmMemberInput(traceId, messageId, inputContext, messageIds, instructionsSha) {
       const trace = getTrace(traceId), current = getRun(trace?.runId), session = current?.memberSessions?.[trace?.agentId];
       if (!session || session.lastTraceId !== traceId) throw new Error("不能确认其他成员会话的输入");
       if (messageId && !journal.select("messages", "runId", current.id).some(item => item.id === messageId)) throw new Error("输入游标不属于 Run");
@@ -659,6 +659,7 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       session.inputMessageIds = [...new Set([...(session.inputMessageIds || []), ...delivered])];
       session.inputThroughMessageId = messageId;
       if (inputContext) session.inputContext = clone(inputContext);
+      if (instructionsSha) session.instructionsSha = instructionsSha;
       save();
     },
     resetMemberSession(traceId, reason) {
@@ -667,6 +668,7 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       const previousSessionId = session.sessionId;
       session.sessionId = null; session.nativeConfirmed = false;
       delete session.inputContext;
+      delete session.instructionsSha;
       addEvent({ type: "session.reset", runId: current.id, actor: { type: "agent", id: trace.agentId, name: runAgent(current, trace.agentId).name }, message: "原生会话不可用，下次创建新会话；已确认的平台消息不重放，需要过去资料时查询历史工具。", data: { traceId, sessionId: previousSessionId, reason } });
       save();
     },

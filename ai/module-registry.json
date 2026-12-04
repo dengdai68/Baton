@@ -1,6 +1,7 @@
 {
   "runProductFiles": "visible_artifacts in server/persistence.mjs supplies the Run product list, historical timeline, and separate snapshot/path counts. Run Files prunes Python environments before capture. Desktop File opens the working directory or changes. The lanes and CLI tasks artifacts share snapshot identities. Scrolling to the top loads older records.",
   "schemaVersion": 1,
+  "runProductFiles": "visible_artifacts in server/persistence.mjs supplies the Run product list, historical timeline, and separate snapshot/path counts. Run Files prunes Python environments before capture. Desktop File opens the working directory or changes. The lanes and CLI tasks artifacts share snapshot identities. Scrolling to the top loads older records.",
   "project": "baton",
   "distribution": "Baton-App is the self-contained desktop extraction from Baton c1277e5. Client-only: npm start/dev launch Electron; the loopback child requires IPC ownership, no standalone Web/server launch. server/web/client/cli are bundled dependencies. No sibling repository imports. See docs/23-desktop-extraction.md.",
   "coreAppCliParity": "AGENTS requires equivalent core management and task-creation capabilities. Store expands teamIds into independent members; CLI create --start preserves taskId on launch failure. App preserves capability tags and independent handoffFrom, exposes team status; task priority is retired. Covered by configuration-catalog/configuration-cli and isolated test-task-creation round trips.",
@@ -423,8 +424,8 @@
       "path": "server/prompts.mjs",
       "kind": "pure-composition",
       "owner": "orchestration",
-      "purpose": "Compose separate application system instructions and current input for Task and communication calls. Only the manager receives a frozen workflow.md reference, never inline graph JSON; execution environment is system context. Native sessions own conversation history; Store supplies unacknowledged cross-member messages and content-hashed context deltas; actual model activity acknowledges input even if a turn later fails.",
-      "roleContract": "A bound role's shared prompt arrives as snapshot data (agent.roleSnapshots) and joins the persona system-instruction section for both Task and communication composition; it never enters the current input, and this module never resolves roles itself.",
+      "purpose": "Compose separate application system instructions and current input for Task and communication calls. Only the manager receives a frozen workflow.md reference, never inline graph JSON; the stable environment, roster and rules for all applicable purposes are system context. Trace ID and output directory belong to current delivery, and file locations follow the node delta. Session preparation hashes the complete application instructions after history guidance is appended and preserves the current input. Native sessions own conversation history; Store supplies unacknowledged cross-member messages and content-hashed context deltas; actual model activity acknowledges input even if a turn later fails.",
+      "roleContract": "A bound role's shared prompt joins the persona section from snapshot data (agent.roleSnapshots). A full Codex instruction refresh includes that section. This module never resolves roles itself.",
       "sourceOfTruth": [
         "docs/22-prompt-assembly.md",
         "docs/03-domain-model.md"
@@ -695,8 +696,8 @@
     },
     {
       "id": "server.history",
-      "instructionDependency": "History registers a transient MCP and a short evidence policy without Runtime prompt preparation or Provider execution ownership.",
-      "promptContract": "Actual MCP tool definitions and server instructions own capability names/schema/paging. Only a short historical-evidence policy remains in application instructions, with no tool list or Skill path injection; snapshots cover platform input, not Provider catalogs.",
+      "instructionDependency": "History registers a transient MCP and appends its evidence policy before final session input preparation by server/prompts.mjs.",
+      "promptContract": "Actual MCP tool definitions and server instructions own capability names/schema/paging. Directory guidance refers to list_employees. The bridge appends only the historical-evidence policy; snapshots cover platform input, not Provider catalogs.",
       "path": "server/history/",
       "kind": "read-model",
       "owner": "server",
@@ -713,6 +714,7 @@
         "node:*",
         "@modelcontextprotocol/sdk",
         "Store-injected state and queries",
+        "server/prompts.mjs",
         "server/storage-layout.mjs"
       ],
       "forbiddenDependencies": [
@@ -800,7 +802,7 @@
     },
     {
       "id": "server.communication-store",
-      "promptContract": "Native member sessions retain their ID across persona and selected-extension edits; new configuration is reapplied on invocation. Actual Runtime connection/cwd changes reset native context while retaining stored history and confirmed external-message cursor.",
+      "promptContract": "Communication input receipts persist instructionsSha per employee. Native member sessions retain their ID across persona and selected-extension edits; new configuration is reapplied on invocation. Actual Runtime connection/cwd changes reset native context while retaining stored history and confirmed external-message cursor.",
       "roleContract": "Delivery agent snapshots embed the bound role's text (ordered roleSnapshots) at send and explicit retry time, exactly like the employee systemPrompt; queued deliveries keep their send-time snapshot and role edits never rewrite history or rebuild sessions.",
       "workbenchContract": "Conversation-owned attachment metadata and immutable message references; per-attempt native session binding stays out of audit events. Member-scoped 50-event console projection groups actual deliveries/attempts in one pass and validates content references against the conversation.",
       "path": "server/communication-store.mjs",
@@ -983,7 +985,7 @@
       "workspaceFiles": "Workflow artifactPaths are canonical workspace-relative file/directory hints, empty by default; preserve custom paths on reload and frozen tasks without docs rewrites. File metadata may refer to any business root.",
       "pluginUpdates": "Manual updates atomically compare and replace current employee and role bindings by installation source with system audit; frozen work and MCP references remain immutable. Store owns no automatic plugin toggle or interval.",
       "mcpEditing": "replaceMcpExtension atomically compares current employee runtime bindings, rebinds current selectors and retires the previous version with an audit; frozen tasks/deliveries remain unchanged.",
-      "promptContract": "Member input cursors confirm only accepted calls. Trace.providerSessionId remains null for unconfirmed Codex placeholders and binds only the real thread ID. Responsibilities derive from actual Dispatches, not static Task nodeAssignments.",
+      "promptContract": "Member input cursors and instructionsSha confirm only accepted calls. Trace.providerSessionId remains null for unconfirmed Codex placeholders and binds only the real thread ID. Responsibilities derive from actual Dispatches, not static Task nodeAssignments.",
       "roleContract": "Roles are name plus plain-text prompt records; employees bind an ordered unique roleIds array (omitted keeps, [] clears; retired roleId writes reject). Task creation freezes ordered roleSnapshots (id/name/prompt text) into member and manager snapshots; deletion rejects any current employee reference including inactive ones, listing their names, and frozen history stays verifiable. The retired legacy `role` field is never reused.",
       "path": "server/store.mjs",
       "kind": "domain",
@@ -1185,7 +1187,7 @@
       "sourceMarkdownCompatibility": "v3 plans map known source model aliases and native Skill/question tools while preserving v2 frozen digests. A narrow description-colon YAML repair is materialized only in private invocation copies. Format errors expose relative paths/positions without YAML buffers and isolate the affected catalog entry. External-source acceptance imports ai-minions once and checks every plugin against all three Runtimes.",
       "pluginUpdates": "Git HEAD/ref/sha probing and original-market/dependency provenance prepare only requested installed names. Automatic source clones are transient; failed candidates never replace active bindings, and bundled MCP is excluded from auto installation.",
       "mcpEditing": "mcpEditInput preserves unchanged redacted JSON fields and reuses current configuration validation; edits create immutable files and leave frozen references readable.",
-      "nativeSkills": "Selected Claude plugins retain native Skill activation with ambient settings excluded. Selected Codex Skills use an invocation-owned app-server with explicit extra roots, native per-thread enablement and exact session resume, rather than prompt path instructions. Non-Skill Codex calls retain exec transport over the same native thread store.",
+      "nativeSkills": "Selected Claude plugins retain native Skill activation with ambient settings excluded. Selected Codex Skills use an invocation-owned app-server with explicit extra roots, native per-thread enablement and exact session resume, rather than prompt path instructions. Codex turns without selected Skills use exec over the same native thread store. Before either resume transport, a missing or changed instruction receipt requires an invocation-owned app-server to persist the full developer message via thread/inject_items and exit normally. The console records instructions.synced before the turn starts. A missing thread uses session recovery, other sync failures stop the invocation.",
       "packagedHistory": "Codex receives the complete bridge-owned MCP child environment, including Electron Node mode, plus required=true. Provider environment still strips Electron bootstrap fields. A missing history service fails native startup/resume instead of silently omitting tools; no global config change.",
       "snapshotPresentation": "Complete redacted system/current audit snapshots render together with confirmed native session ID; no hidden Provider history is claimed.",
       "thinkingPresentation": "Recorded public thinking remains visible after credential filtering; whitespace normalization alone is not redaction. Renderer explains empty historical bodies without a misleading redacted-only placeholder; unavailable private reasoning is never fabricated.",
@@ -1203,6 +1205,7 @@
         "docs/26-runtime-plugin-compatibility.md"
       ],
       "tests": [
+        "tests/native-skills.test.mjs",
         "tests/cli-environment.test.mjs",
         "tests/diagnostics.test.mjs",
         "tests/runtime-configuration.test.mjs",

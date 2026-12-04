@@ -72,7 +72,7 @@ test-directory-headers.mjs 覆盖任务操作顺序、任务/归档顶栏名称�
 
 test-electron.mjs 用两个不同原生 ID、完全相同参数的 MCP 调用验证两行各自输入/输出，同时重复投递每个调用的开始/完成阶段，确认只修复单次调用重复渲染，不按参数合并真实调用。
 
-`BATON_PROMPT_E2E_REAL=1 node scripts/test-prompt-e2e.mjs` 在隔离客户端以真实 Claude/Codex 验证系统指令及原生会话记忆（不重发随机码），再以 Claude 团队执行澄清阻塞、代码实现、独立测试及界面人类确认。只使用已有 CLI 登录，不复制/修改凭据，不接触真实任务。
+`BATON_PROMPT_E2E_REAL=1 node scripts/test-prompt-e2e.mjs` 在隔离客户端以真实 Claude/Codex 验证系统指令及原生会话记忆（不重发随机码），再以 Claude 团队执行澄清阻塞、代码实现、独立测试及界面人类确认。私聊中途更新系统指令后，Claude 与 Codex 的续接回复都必须按新指令作答，并按第二轮 Trace 验证沟通控制台仅在 Codex 时记录 `instructions.synced`。只使用已有 CLI 登录，不复制/修改凭据，不接触真实任务。
 
 失败后可通过 BATON_PROMPT_E2E_RESUME=.data/prompt-e2e-<证据目录> 续接同一隔离 Run；只允许该测试目录，保留失败记录和原生会话，通过正常消息请求经理继续，不编辑领域数据库。测试可使用正常 retry-now 命令作最多两次显式重试，不以重跑抹去失败。
 

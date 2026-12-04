@@ -269,12 +269,13 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       if (invocation) invocation.providerSessionId = sessionId;
       save();
     },
-    confirmCommunicationInput(key, deliveryId, messageIds) {
+    confirmCommunicationInput(key, deliveryId, messageIds, instructionsSha) {
       const thread = conversation(key), item = delivery(key, deliveryId), session = thread.sessions[item.agentId];
       if (item.status !== 'running' || !session || !Array.isArray(messageIds) || messageIds.some(id => journal.get('communicationMessages',id)?.conversationId !== key)) throw new Error('沟通输入回执无效');
       session.inputMessageIds = [...new Set([...(session.inputMessageIds || []), ...messageIds])];
       const all = journal.select('communicationMessages','conversationId',key,{idsOnly:true});
       if (all.indexOf(item.messageId) > all.indexOf(session.inputThroughMessageId)) session.inputThroughMessageId = item.messageId;
+      if (instructionsSha) session.instructionsSha = instructionsSha;
       save();
     },
     appendCommunicationEvent(key, deliveryId, input) {
@@ -308,7 +309,7 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       item.status = "failed"; item.error = String(reason).slice(0, 2000); item.updatedAt = now();
       item.nextAttemptAt = null;
       event(item, "failed", item.error);
-      if (resetSession) { const session = conversation(key).sessions[item.agentId]; if (session) { session.sessionId = null; session.confirmed = false; delete session.inputMessageIds; } event(item, "session_reset", "模型会话不存在，创建新会话但不重放已确认消息；历史仍可按需查询"); }
+      if (resetSession) { const session = conversation(key).sessions[item.agentId]; if (session) { session.sessionId = null; session.confirmed = false; delete session.inputMessageIds; delete session.instructionsSha; } event(item, "session_reset", "模型会话不存在，创建新会话但不重放已确认消息；历史仍可按需查询"); }
       save();
     },
     retryCommunication(key, deliveryId) {

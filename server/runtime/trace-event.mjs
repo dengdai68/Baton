@@ -11,11 +11,13 @@ const identifier = value => typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,200
 const eventTypes = new Set([
   'system','assistant','user','result','error','warning','thinking','tool','tool_progress','tool_use_summary',
   'thread.started','turn.started','turn.completed','turn.failed','item.started','item.completed',
-  'session_recovery','assistant.message','tool.started','tool.completed','provider.event','stderr','stdout',
+  'instructions.synced','session_recovery','assistant.message','tool.started','tool.completed','provider.event','stderr','stdout',
   'turn_start','turn_end','agent_start','agent_end','agent_settled','message_start','message_update','message_end',
   'tool_execution_update','dsh.assistant','dsh.tool.call','dsh.tool.result','dsh.turn.end','dsh.subagent',
   'dsh.hook.invoked','dsh.hook.result','session','init','message','step_start','step_finish',
 ]);
+
+export const instructionsSyncedMessage = '已向 Codex 原生会话写入更新后的应用指令。';
 
 const summaries = {
   runtime_session: '成员会话已连接', runtime_status: 'Provider 执行状态',
@@ -47,6 +49,6 @@ export function separateRuntimeSession(event, { source = 'event' } = {}) {
   return {
     sessionId: typeof input.sessionId === 'string' ? input.sessionId : null,
     content,
-    auditEvent: { providerEventType, message: summaries[kind], data },
+    auditEvent: { providerEventType, message: providerEventType === 'instructions.synced' ? instructionsSyncedMessage : summaries[kind], data },
   };
 }

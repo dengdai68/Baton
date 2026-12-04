@@ -367,6 +367,9 @@ async function directoryTree(root, current, entries, limit) {
     const filePath = join(current, entry.name);
     const name = safeRelativePath(relative(root, filePath));
     if (entry.isDirectory()) {
+      // Match walk(): a Python environment can use any directory name (venv, venv2, …),
+      // so prune it here too rather than only by the fixed hiddenWorkspaceEntry name list.
+      if (await pythonEnvironment(filePath)) continue;
       const children = [];
       entries.push({ name, path: name, type: "directory", children });
       limit.count += 1;

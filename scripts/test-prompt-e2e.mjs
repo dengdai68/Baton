@@ -96,6 +96,7 @@ try {
     await api('/api/communications/' + chat.id + '/messages', { content: '复述上轮给你的校验码，并实际调用 read_validation_code 工具，把它返回的 verificationCode 原样写在回复中。另外必须实际使用 baton_history 的 search_private_chat 搜索“' + historyQuery + '”，再用 read_context 读取匹配原文，回复原文的随机值和 recordId。'+(nativeSkills?'另外执行原生能力验证，输出 native-proof.json。可以按技能使用文件和脚本工具，但不要读取数据库或凭据。':'只使用这三个 MCP 工具，不读文件或数据库；找不到工具就如实报错。'), clientRequestId: randomBytes(12).toString('hex') });
     const result = await settle();
     const reply = result.messages.filter(item => item.sender.type === 'agent').at(-1); assert.ok(reply.content.includes(marker) && reply.content.includes(proof), 'native memory and an actually called MCP return are required, not a prose capability claim');
+    assert.ok(reply.content.includes('更新指令生效'), '续接的原生会话必须按更新后的系统指令回答');
     assert.ok(reply.content.includes(historyValue), 'a real history tool result must supply the unprompted random value');
     if(nativeSkills)assert.equal(JSON.parse(await readFile(join(memberDirectory,'native-proof.json'),'utf8')).proof,nativeProof,'native Skill script ran; marker was absent from user/system prompt');
     assert.match(await readFile(log, 'utf8'), /called/); const afterSelected = await readFile(log, 'utf8');
@@ -104,12 +105,20 @@ try {
     const removed = await settle(); assert.ok(removed.messages.filter(item => item.sender.type === 'agent').at(-1).content.includes(marker));
     assert.equal(await readFile(log, 'utf8'), afterSelected, 'removed MCP is not started or called on resumed turn');
     await assert.rejects(readFile(join(root, agent.runtime.provider + '-unselected.log')), error => error.code === 'ENOENT', 'ambient MCP must never start, even without an explicit extensionSelection field');
-    const console = await api('/api/communications/' + chat.id + '/console?agentId=' + agent.id);
+    const consoleUrl='/api/communications/'+chat.id+'/console?agentId='+agent.id+'&limit=200';
+    let pageOfEvents=await api(consoleUrl);
+    const console={events:pageOfEvents.events,traces:pageOfEvents.traces};
+    while(pageOfEvents.hasMore){
+      pageOfEvents=await api(consoleUrl+'&before='+encodeURIComponent(pageOfEvents.nextBefore));
+      console.events.unshift(...pageOfEvents.events);
+      console.traces=[...new Map([...pageOfEvents.traces,...console.traces].map(trace=>[trace.id,trace])).values()];
+    }
     const traces = console.traces; assert.equal(traces.length, 3); assert.equal(new Set(traces.map(trace => trace.providerSessionId)).size, 1); assert.equal(traces[1].sessionMode, 'resume'); assert.equal(traces[2].sessionMode, 'resume');
     for (const name of ['search_private_chat', 'read_context']) assert.ok(console.events.some(event => event.data?.toolResultId && event.data?.toolName?.endsWith(name)), 'native history call/result recorded: ' + name);
     const snapshot = await api('/api/communications/' + chat.id + '/traces/' + traces[1].id + '/prompt');
     assert.match(snapshot.prompt.text, /\[应用系统指令\]/); assert.match(snapshot.prompt.text, /\[本轮输入\]/); assert.ok(!snapshot.prompt.text.includes(marker), 'marker was recalled from native memory, not platform replay');
     assert.match(snapshot.prompt.text, /当前职责已更新/);
+    assert.equal(console.events.filter(event=>event.type==='runtime.event' && event.data?.traceId===traces[1].id && event.data.providerEventType==='instructions.synced').length,agent.runtime.provider==='codex'?1:0,'第二轮仅 Codex 记录一次原生应用指令同步');
     assert.doesNotMatch(snapshot.prompt.text.split('[本轮输入]')[0],/已配置技能文件|mcp__baton_history__|installed-plugins|平台已向本次调用注册/);
     if(nativeSkills && agent.runtime.provider==='claude-code')assert.ok(console.events.some(event=>event.data?.toolName==='Skill'&&event.data?.toolUseId),'Claude native Skill activation recorded');
     evidence.providers[agent.runtime.provider] = { reply: reply.content, sameNativeSession: true, noHistoryReplay: true, platformHistoryCalled: true, historyValue, updatedSystemInstructionDispatched: true, updatedPrefixFollowed: reply.content.includes('更新指令生效'), selectedMcpCalled: true, removedMcpNotStarted: true, ambientMcpNotStarted: true };
@@ -153,8 +162,8 @@ try {
     const snapshot = await api('/api/runs/' + runId + '/traces/' + trace.id + '/prompt');
     const [system, input] = snapshot.prompt.text.split('[本轮输入]');
     assert.match(system, /执行环境/);
-    if (trace.agentId === final.run.manager.id) assert.match(system, /工作流定义/);
-    else assert.doesNotMatch(snapshot.prompt.text, /工作流定义|"dependsOn"|"handoffFrom"/);
+    if (trace.agentId === final.run.manager.id) assert.match(system, /本轮冻结工作流文件：/);
+    else assert.doesNotMatch(snapshot.prompt.text, /本轮冻结工作流文件|"dependsOn"|"handoffFrom"/);
     assert.match(system, /可咨询角色：/);
     assert.doesNotMatch(system,/已配置技能文件|mcp__baton_history__|installed-plugins|平台已向本次调用注册/);
     assert.doesNotMatch(input, /^(角色工作法|团队共享仓库|本次运行目录|群聊\/私聊记录|相关消息：|可咨询角色：)/m);
