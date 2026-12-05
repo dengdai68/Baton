@@ -537,6 +537,7 @@
       "bareSkillImport": "Root SKILL.md or skills/<directory>/SKILL.md without plugin manifests is wrapped per Skill with exact name/full description, original source retained and generated manifest only in private installation. Same URL/path imports, source identity, Git updates, bindings, frozen history and Runtime compatibility; no Skill CRUD resource.",
       "optionalSkillTools": "Skill allowed-tools/allowedTools metadata is preserved and never gates target compatibility. Other field/Hook/subagent/integrity rules remain; existing installation detail/resolve and App/CLI explicit compatibility cache refresh share current rules, without reinstall or frozen-history rewrite.",
       "humanMessageIdempotency": "tasks message/reply expose --client-request-id and the same run-scoped retry/conflict semantics as the App; collaboration output retains clientRequestId. Attachment-path retries compare saved attachment metadata before reusing IDs, through bounded collaboration pages rather than full workspaces.",
+      "runtimeHandover": "Running tasks follow the employee's current effective Runtime each turn (identity/roles stay frozen; deleted employees keep the frozen value). Member and communication sessions record the runtime connection fingerprint; a connection/workspace change or a lost native session creates a fresh session with a handover marker, prepends a review block to the next turn input (read_console first, then a background/plan/approach/progress summary kept in the console), and clears the marker at the confirmed input receipt. Traces record the runtime actually used; session.runtime_changed enters collaboration history.",
       "appParity": "Task pause/resume/retry/archive and long-term chat directly use existing desktop HTTP endpoints; all existing configuration groups retain shared input/state semantics. Detailed matrix in docs/21.",
       "workspaceSwitch": "An explicitly confirmed destination and pending reset are published together. Reset execution history before opening the Store and retain the original workspace files.",
       "configurationRoot": "Installed configuration is directly ~/.baton. A one-time authorized startup rename from desktop runs before auth/Chromium, journals interruptions, refuses live legacy instances and collisions, and retains Runtime address aliases. CLI uses the new endpoint without legacy fallback; business records stay in workspaceRoot/records and dedicated workspace/workspace-dev subtrees remain safe.",
@@ -696,6 +697,7 @@
     },
     {
       "id": "server.history",
+      "readConsole": "read_console(runId|conversationId, from=start|latest, cursor, limit) is the only caller-scoped tool: it pages the calling employee's own console records (bodies, thinking, tools, errors and session/execution boundaries) from redacted, integrity-checked Run Files content. Prompt snapshots and raw provider diagnostics stay out; the task first page carries the member's execution overview.",
       "instructionDependency": "History registers a transient MCP and appends its evidence policy before final session input preparation by server/prompts.mjs.",
       "promptContract": "Actual MCP tool definitions and server instructions own capability names/schema/paging. Directory guidance refers to list_employees. The bridge appends only the historical-evidence policy; snapshots cover platform input, not Provider catalogs.",
       "path": "server/history/",
@@ -802,6 +804,7 @@
     },
     {
       "id": "server.communication-store",
+      "runtimeHandover": "Communication sessions share the task connection fingerprint definition; runtime/workspace changes and lost sessions reset the native session with a handover marker that the next turn input surfaces, cleared at the confirmed input receipt.",
       "promptContract": "Communication input receipts persist instructionsSha per employee. Native member sessions retain their ID across persona and selected-extension edits; new configuration is reapplied on invocation. Actual Runtime connection/cwd changes reset native context while retaining stored history and confirmed external-message cursor.",
       "roleContract": "Delivery agent snapshots embed the bound role's text (ordered roleSnapshots) at send and explicit retry time, exactly like the employee systemPrompt; queued deliveries keep their send-time snapshot and role edits never rewrite history or rebuild sessions.",
       "workbenchContract": "Conversation-owned attachment metadata and immutable message references; per-attempt native session binding stays out of audit events. Member-scoped 50-event console projection groups actual deliveries/attempts in one pass and validates content references against the conversation.",

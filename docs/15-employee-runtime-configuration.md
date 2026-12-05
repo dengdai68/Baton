@@ -18,6 +18,10 @@ MCP 详情提供编辑名称、说明及 JSON；保存生成新版本并原子�
 
 删除在同一 Store/SQLite 事务中将目录条目标为 deletedAt，并解除所有数字员工（含停用、已删除目录记录）的当前绑定与派生加载路径；回执包含 employees 的 ID/名称。成功后从目录和选择器隐藏，详情返回 404，禁止新绑定；独立 MCP 不随插件删除。历史任务/执行的冻结引用和不可变文件保留，删除不是清理历史文件或撤销正在运行的历史执行。
 
+## 运行中任务与沟通的 Runtime 生效时机
+
+修改员工的 Runtime（切换 provider、模型或可执行文件）对正在运行的任务和沟通在下一轮生效：任务成员的身份、人设与角色快照仍按任务开始时冻结，但每一轮调用使用员工当前的有效 Runtime。平台识别连接变化后为新会话写入交接标记，员工先用 `read_console` 回顾自己的控制台历史再继续，详见 [领域模型](03-domain-model.md) 与 [提示词组装](22-prompt-assembly.md)。员工被删除或当前配置失效时沿用任务冻结的 Runtime。
+
 ## 当前迭代契约：仓库整批安装与跨 Runtime 加载
 
 安装入口仅输入 HTTPS Git 地址或本机目录，直接安装来源中全部插件，不再提供信任勾选、候选读取或单插件选择。识别 Claude `.claude-plugin`、Codex `.codex-plugin`/`.agents/plugins` 和 Agent Plugins 根 manifest；组件标准化后按 Runtime 生成加载投影，不改全局 CLI 配置。可共用 Skill；Subagent/Hook 使用本机 Provider 的真实能力，不能映射的事件明确报告兼容性，不用提示词冒充已执行。

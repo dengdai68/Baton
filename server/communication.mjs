@@ -32,7 +32,7 @@ export function createCommunicationService(store, { root, invoke, files = create
         store.appendCommunicationEvent(key, item.id, { providerEventType: session.resume ? 'session.resumed' : 'session.created', message: session.resume ? '继续该成员的独立会话。' : '为该成员建立独立会话。' });
         const context = store.communicationContext(key, item.id);
         const message = ({ id, sender, content, attachments = [], replyToMessageId, createdAt }) => ({ id, sender, content, replyToMessageId, createdAt, attachments: attachments.map(file => ({ name: file.name, bytes: file.bytes, sha256: file.sha256, path: resolve(cwd, file.path) })) });
-        const input = communicationPrompt({ agent, context: { ...context, message: message(context.message) }, cwd, messages: context.messages.map(message), materialDirectory: files.communicationInputDirectory(key) });
+        const input = communicationPrompt({ agent, context: { ...context, message: message(context.message) }, cwd, session, messages: context.messages.map(message), materialDirectory: files.communicationInputDirectory(key) });
         await files.writeCommunicationInputMaterials(key, input.materials);
         let instructionsSha, inputAcknowledged = false, inputProgress = false, nativeConfirmed = session.resume;
         const acknowledgeInput = () => {

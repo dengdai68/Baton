@@ -1,4 +1,4 @@
-import {RUNTIME_IDS,RUNTIME_EFFORT_LEVELS,runtimeLabel,nativeSessionId} from "../client/runtime-providers.mjs";
+import {RUNTIME_IDS,RUNTIME_EFFORT_LEVELS,runtimeLabel,runtimeDisplayName,nativeSessionId} from "../client/runtime-providers.mjs";
 import { workflowConnections } from "../client/workflow-description.mjs";
 import { runtimeTraceMetadata } from '../client/baton-trace.mjs';
 import { TASK_ATTENTION_STATUSES } from "../client/console-projections.mjs";
@@ -8,7 +8,7 @@ import { statSync } from "node:fs";
 import { randomUUID, createHash } from "node:crypto";
 import { isAbsolute, resolve, dirname } from "node:path";
 import { createSqlitePersistence } from "./persistence.mjs";
-import { communicationCommands } from "./communication-store.mjs";
+import { communicationCommands, runtimeConnectionKey, sessionHandover } from "./communication-store.mjs";
 import { historyCommands } from "./history/index.mjs";
 import { timelineQuery, timelineRows } from "./run-timeline.mjs";
 import { executionLogs } from "./execution-logs.mjs";
@@ -16,6 +16,9 @@ import { executionLogs } from "./execution-logs.mjs";
 const now = () => new Date().toISOString(); let sequence = 0;
 const id = (prefix) => `${prefix}_${Date.now().toString(36)}_${(++sequence).toString(36)}`;
 const clone = copyState;
+// Key-order independent comparison: stored Runtimes can be re-normalized
+// without any configuration change.
+const canonicalJson = value => JSON.stringify(value, (key, item) => item && typeof item === "object" && !Array.isArray(item) ? Object.fromEntries(Object.keys(item).sort().map(name => [name, item[name]])) : item);
 function consoleAuditProjection(event) {
   const legacyAudit = ["runtime.event", "trace.failed"].includes(event?.type) && event.data?.auditVersion !== 2;
   if (!legacyAudit) {
@@ -349,7 +352,10 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
     if (!value.profileId) return runtime(value);
     const profile = profiles().find(item => item.id === value.profileId);
     if (!profile) throw new Error("Runtime 配置不存在，请重新选择");
-    return { ...runtime({ ...value, ...runtimeConnection({ provider: profile.provider, model: profile.model, effort: profile.effort }) }), profileId: profile.id };
+    // The shared profile owns provider/model/effort; the employee keeps its own
+    // executable, which a profile reload must not drop.
+    const connection = runtimeConnection({ provider: profile.provider, model: profile.model, effort: profile.effort });
+    return { ...runtime({ ...value, ...connection, executable: value.executable ?? null }), profileId: profile.id };
   };
   const bindRuntime = (value = {}) => {
     const resolved = resolveAgentRuntime(value);
@@ -377,6 +383,29 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
   const listeners = new Set(), save = () => { if (!transactionDepth) { persistence.save(state, journal); journal.commit(); } }, getAgent = (value) => journal.get("agents", value), getTeam = (value) => journal.get("teams", value), getTask = (value) => journal.get("tasks", value), getRun = (value) => journal.get("runs", value), getTrace = (value) => journal.get("traces", value), getRole = (value) => journal.get("roles", value);
   const taskRuns = taskId => journal.select('runs','taskId',taskId).sort((a,b)=>b.startedAt.localeCompare(a.startedAt)||(journal.entry('runs',b.id).position-journal.entry('runs',a.id).position));
   const runAgent = (current, agentId) => current?.participants?.find((item) => item.type === "agent" && item.id === agentId && !(current.removedParticipantIds || []).includes(item.id)) || (current?.manager?.id === agentId ? current.manager : null);
+  // Identity, duties and role text stay frozen for a Run. From the next turn the
+  // Runtime follows the employee once its selected connection differs from the one
+  // frozen into the task; an unchanged employee keeps the frozen (or task-level)
+  // Runtime. The comparison uses the user-selected connection identity
+  // (provider/model/profile/effort and extension selection), not the executable
+  // path: the executable is resolved from the shared profile at load time and is
+  // not part of what the user picked. Deleted employees and an invalid live
+  // configuration keep the frozen value.
+  const connectionIdentity = value => canonicalJson({ provider: value?.provider || "claude-code", model: value?.model || "", profile: value?.profile || "", effort: value?.effort || "", extensionSelection: value?.extensionSelection || null });
+  const followedRuntime = (employeeId, frozenRuntime, runRuntime = frozenRuntime) => {
+    const employee = getAgent(employeeId);
+    if (!employee || employee.status === "deleted") return runRuntime;
+    let live;
+    try { live = effectiveRuntime(employee); } catch { return runRuntime; }
+    return connectionIdentity(live) === connectionIdentity(frozenRuntime) ? runRuntime : live;
+  };
+  const currentRunAgent = (current, agentId) => {
+    const member = runAgent(current, agentId);
+    if (!member) return member;
+    const frozen = member.id === current.manager?.id ? getTask(current.taskId)?.managerSnapshot?.runtime : member.runtime;
+    const runtime = followedRuntime(member.sourceAgentId || member.id, frozen || member.runtime, member.runtime);
+    return runtime === member.runtime ? member : { ...member, runtime };
+  };
   const addEvent = ({ type, runId = null, actor = { type: "system", name: "Baton" }, message, data = {} }, recordId = id("evt")) => { const item = { id: recordId, type, runId, timestamp: now(), actor: clone(actor), message: text(message, "事件说明"), data: clone(data) }; state.events.push(item); save();
     if(['run.awaiting_acceptance','run.completed'].includes(type)) {
       const task=getTask(getRun(runId)?.taskId);
@@ -548,7 +577,7 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       const trace = traceId ? getTrace(traceId) : null;
       if (traceId && (!trace || trace.runId !== runId || trace.agentId !== agentId)) throw new Error("Trace 不属于当前成员");
       const result=persistence.consolePage(runId,agentId,{traceId,before,limit});
-      return {...result,events:result.events.map(consoleAuditProjection),traces:[...new Set([...result.events.map(event=>event.data?.traceId),traceId].filter(Boolean))].map(id=>getTrace(id)).filter(Boolean).map(clone)};
+      return {...result,events:result.events.map(consoleAuditProjection),traces:[...new Set([...result.events.map(event=>event.data?.traceId),traceId].filter(Boolean))].map(id=>getTrace(id)).filter(Boolean).map(trace=>clone(trace.runtime ? {...trace,agent:{id:trace.agentId,runtime:trace.runtime}} : trace))};
 
     },
     transaction(command) {
@@ -618,26 +647,43 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       const item = journal.select("dispatches", "runId", runId).findLast(item => item.recipientAgentId === agentId && ["node", "instruction"].includes(item.purpose));
       return item?.workflowNodeId || null;
     },
-    prepareMemberSession(dispatchId, traceId, cwd) {
+    // `runtime` is the Runtime this invocation actually uses. The orchestrator
+    // pins the one read by getRunAgent before waiting for execution resources,
+    // so the native session, the Trace and the Provider call cannot disagree.
+    prepareMemberSession(dispatchId, traceId, cwd, runtime = null) {
       const delivery = this.getDispatch(dispatchId), current = getRun(delivery.runId), trace = getTrace(traceId);
-      if (delivery.status !== "claimed" || trace?.dispatchId !== dispatchId || trace.status !== "running" || !isAbsolute(cwd)) throw new Error("会话必须绑定已领取的成员执行");
+      runtime ||= currentRunAgent(current, trace?.agentId)?.runtime;
+      if (delivery.status !== "claimed" || trace?.dispatchId !== dispatchId || trace.status !== "running" || !isAbsolute(cwd) || !RUNTIME_IDS.includes(runtime?.provider)) throw new Error("会话必须绑定已领取的成员执行");
       current.memberSessions ||= {};
       let session = current.memberSessions[delivery.recipientAgentId];
-      const needsNativeConfirmation = runAgent(current, trace.agentId).runtime.provider !== "claude-code";
-      const resume = Boolean(session?.sessionId && (!needsNativeConfirmation || session.nativeConfirmed));
       if (session && session.cwd !== cwd) throw new Error("同一成员会话的工作目录不能改变");
+      const actor = { type: "agent", id: trace.agentId, name: runAgent(current, trace.agentId).name }, connectionKey = runtimeConnectionKey(runtime);
+      // Sessions saved before connection tracking belong to the frozen Runtime.
+      if (session && !session.connectionKey) { const frozen = runAgent(current, trace.agentId).runtime; Object.assign(session, { provider: frozen.provider, model: frozen.model || "", connectionKey: runtimeConnectionKey(frozen) }); }
+      if (session && session.connectionKey !== connectionKey) {
+        // Another Provider cannot resume this native conversation. Keep the
+        // platform receipts (no replay); ask the new session to review first.
+        const from = { provider: session.provider, model: session.model || "" }, to = { provider: runtime.provider, model: runtime.model || "" };
+        session.handover ||= sessionHandover("runtime_changed", session, session.sessionId);
+        session.sessionId = null; session.nativeConfirmed = false;
+        delete session.inputContext; delete session.instructionsSha;
+        addEvent({ type: "session.runtime_changed", runId: current.id, actor, message: `员工 Runtime 已从 ${runtimeDisplayName(from)} 切换为 ${runtimeDisplayName(to)}；已建立新会话，先回顾控制台历史再继续，已确认的平台消息不重放。`, data: { traceId, dispatchId, from, to, previousSessionId: session.handover.previousSessionId } });
+      }
+      const needsNativeConfirmation = runtime.provider !== "claude-code";
+      const resume = Boolean(session?.sessionId && (!needsNativeConfirmation || session.nativeConfirmed));
       if (!session?.sessionId) {
         session = { ...session, sessionId: randomUUID(), cwd, createdAt: now(), lastTraceId: traceId };
         current.memberSessions[delivery.recipientAgentId] = session;
       }
-      session.lastTraceId = traceId;
+      Object.assign(session, { provider: runtime.provider, model: runtime.model || "", connectionKey, lastTraceId: traceId });
+      trace.runtime = { provider: runtime.provider, model: runtime.model || "" };
       trace.providerSessionId = needsNativeConfirmation && !session.nativeConfirmed ? null : session.sessionId; trace.sessionMode = resume ? "resume" : "new";
-      addEvent({ type: resume ? "session.resumed" : "session.created", runId: current.id, actor: { type: "agent", id: trace.agentId, name: runAgent(current, trace.agentId).name }, message: resume ? "续接该成员的既有会话。" : "为该成员建立独立会话。", data: { traceId, dispatchId, sessionId: session.sessionId } });
+      addEvent({ type: resume ? "session.resumed" : "session.created", runId: current.id, actor, message: resume ? "续接该成员的既有会话。" : "为该成员建立独立会话。", data: { traceId, dispatchId, sessionId: session.sessionId } });
       save(); return { ...clone(session), resume };
     },
     bindProviderSession(traceId, providerSessionId) {
       const trace = getTrace(traceId), current = getRun(trace?.runId), session = current?.memberSessions?.[trace?.agentId];
-      if (!session || session.lastTraceId !== traceId || trace.status !== "running" || runAgent(current, trace.agentId).runtime.provider === "claude-code" || !nativeSessionId(providerSessionId)) throw new Error("Provider 会话绑定无效");
+      if (!session || session.lastTraceId !== traceId || trace.status !== "running" || session.provider === "claude-code" || !nativeSessionId(providerSessionId)) throw new Error("Provider 会话绑定无效");
       if (session.nativeConfirmed && session.sessionId !== providerSessionId) throw new Error("Provider 会话与成员绑定不一致");
       session.sessionId = providerSessionId; session.nativeConfirmed = true; trace.providerSessionId = providerSessionId;
       save();
@@ -660,16 +706,19 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       session.inputThroughMessageId = messageId;
       if (inputContext) session.inputContext = clone(inputContext);
       if (instructionsSha) session.instructionsSha = instructionsSha;
+      // The handover request reached a native session that made progress.
+      delete session.handover;
       save();
     },
     resetMemberSession(traceId, reason) {
       const trace = getTrace(traceId), current = getRun(trace?.runId), session = current?.memberSessions?.[trace?.agentId];
       if (!session || session.sessionId !== trace.providerSessionId || session.lastTraceId !== traceId) throw new Error("不能重建其他执行的会话");
       const previousSessionId = session.sessionId;
+      session.handover ||= sessionHandover("session_lost", session, previousSessionId);
       session.sessionId = null; session.nativeConfirmed = false;
       delete session.inputContext;
       delete session.instructionsSha;
-      addEvent({ type: "session.reset", runId: current.id, actor: { type: "agent", id: trace.agentId, name: runAgent(current, trace.agentId).name }, message: "原生会话不可用，下次创建新会话；已确认的平台消息不重放，需要过去资料时查询历史工具。", data: { traceId, sessionId: previousSessionId, reason } });
+      addEvent({ type: "session.reset", runId: current.id, actor: { type: "agent", id: trace.agentId, name: runAgent(current, trace.agentId).name }, message: "原生会话不可用，下次创建新会话并先回顾控制台历史；已确认的平台消息不重放。", data: { traceId, sessionId: previousSessionId, reason } });
       save();
     },
     listPatrolRunIds() {
@@ -1120,7 +1169,7 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       return { ...team, memberAgentIds, members: memberAgentIds.map(value => ({ ...employeeConfiguration(getAgent(value)), type: "agent" })) };
     })), listTasks: () => state.tasks.filter(task => task.kind !== "automation").map(taskReadModel), listWorkflowTemplates: () => clone(state.workflowTemplates), timeline: (runId = null) => clone(runId ? journal.select("events", "runId", runId) : state.events),
     listRuns: () => clone(state.runs.map((item) => ({ ...item, task: taskReadModel(getTask(item.taskId)), traceCount: journal.select("traces", "runId", item.id).length, ...persistence.artifactCounts(item.id) }))),
-    getRun(runId) { const item = getRun(runId); if (!item) throw new Error("Run 不存在"); return clone(item); }, getTask(taskId) { const item = getTask(taskId); if (!item) throw new Error("任务不存在"); return taskReadModel(item); }, getRunAgent(runId, agentId) { return clone(runAgent(getRun(runId), agentId)); },
+    getRun(runId) { const item = getRun(runId); if (!item) throw new Error("Run 不存在"); return clone(item); }, getTask(taskId) { const item = getTask(taskId); if (!item) throw new Error("任务不存在"); return taskReadModel(item); }, getRunAgent(runId, agentId) { return clone(currentRunAgent(getRun(runId), agentId)); },
     getRunTask(runId) { const current = getRun(runId); if (!current) throw new Error("Run 不存在"); const task = getTask(current.taskId); return clone({ ...taskReadModel(task), memberAgentIds: current.participants.filter(item=>item.type==="agent" && !(current.removedParticipantIds || []).includes(item.id)).map(item=>item.id), taskWorkspacePath: task.workspacePath, workspacePath: current.workspacePath || task.workspacePath, deletionBlockedBy: taskDeletionBlock(task.id) }); },
     // Scheduling needs facts, not the UI's expanded history or employee configuration.
     hasRunTraces(runId) { return journal.select("traces", "runId", runId, {idsOnly:true}).length > 0; },
@@ -1177,7 +1226,7 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       return {...page,items:ids.map(id=>clone(journal.get('artifacts',id))),nextBefore:ids.at(-1)||null};
     },
     getRunTrace(runId,traceId){const trace=getTrace(traceId);if(!trace||trace.runId!==runId)throw new Error('Trace 不属于当前 Run');return clone(trace);},
-    getRunWorkspace(runId, { summary = false } = {}) { const current = getRun(runId); if (!current) throw new Error("Run 不存在"); const traces = journal.select("traces", "runId", runId).map((item) => ({ ...item, agent: { id: item.agentId, name: current.participants.find(member=>member.id===item.agentId)?.name } })); const artifacts = persistence.visibleArtifactIds(runId).map(id=>journal.get("artifacts",id)).map((item) => (summary ? { ...item } : { ...item, trace: getTrace(item.traceId), agent: { id: item.ownerAgentId, name: current.participants.find(member=>member.id===item.ownerAgentId)?.name } })); return clone({ deletedAgentIds: state.agents.filter(item => item.status === "deleted").map(item => item.id), failureEvents: journal.select("events", "runId", runId).filter(event => event.type === "trace.failed").slice(-20).map(consoleAuditProjection), pendingQuestions: this.pendingQuestions(runId), dispatches: this.listDispatches(runId), run: { ...current, task: this.getRunTask(runId), ...persistence.artifactCounts(runId) }, traces, artifacts, messages: journal.select("messages", "runId", runId), decisions: journal.select("decisions", "runId", runId), events: journal.select("events", "runId", runId).filter(item => (!summary || ["dispatch.retry_scheduled", "dispatch.retry_requested", "dispatch.retry_stopped", "dispatch.escalated", "dispatch.coordination_followups_settled", "session.reset", "run.completed", "run.awaiting_acceptance", "run.acceptance_reopened", "run.recovered", "run.cancelled", "run.paused", "run.resumed", "run.inquiries_cancelled", "run.failed", "run.retry_requested", "run.orchestration_retry_requested", "run.reassessment_requested"].includes(item.type))) }); },
+    getRunWorkspace(runId, { summary = false } = {}) { const current = getRun(runId); if (!current) throw new Error("Run 不存在"); const traces = journal.select("traces", "runId", runId).map((item) => ({ ...item, agent: { id: item.agentId, name: current.participants.find(member=>member.id===item.agentId)?.name, ...(item.runtime ? { runtime: item.runtime } : {}) } })); const artifacts = persistence.visibleArtifactIds(runId).map(id=>journal.get("artifacts",id)).map((item) => (summary ? { ...item } : { ...item, trace: getTrace(item.traceId), agent: { id: item.ownerAgentId, name: current.participants.find(member=>member.id===item.ownerAgentId)?.name } })); return clone({ deletedAgentIds: state.agents.filter(item => item.status === "deleted").map(item => item.id), failureEvents: journal.select("events", "runId", runId).filter(event => event.type === "trace.failed").slice(-20).map(consoleAuditProjection), pendingQuestions: this.pendingQuestions(runId), dispatches: this.listDispatches(runId), run: { ...current, participants: current.participants.map(member => member.type === "agent" ? currentRunAgent(current, member.id) || member : member), manager: currentRunAgent(current, current.manager.id) || current.manager, task: this.getRunTask(runId), ...persistence.artifactCounts(runId) }, traces, artifacts, messages: journal.select("messages", "runId", runId), decisions: journal.select("decisions", "runId", runId), events: journal.select("events", "runId", runId).filter(item => (!summary || ["dispatch.retry_scheduled", "dispatch.retry_requested", "dispatch.retry_stopped", "dispatch.escalated", "dispatch.coordination_followups_settled", "session.reset", "session.runtime_changed", "run.completed", "run.awaiting_acceptance", "run.acceptance_reopened", "run.recovered", "run.cancelled", "run.paused", "run.resumed", "run.inquiries_cancelled", "run.failed", "run.retry_requested", "run.orchestration_retry_requested", "run.reassessment_requested"].includes(item.type))) }); },
     createWorkflowTemplate(input = {}) { validateWorkflowInput(input); const item = workflow(input, {current: true,enforceBranches:true}); if (state.workflowTemplates.some((candidate) => candidate.name === item.name)) throw new Error("工作流名称必须唯一"); state.workflowTemplates.push(item); save(); return clone(item); },
     updateWorkflowTemplate(templateId, input = {}) { const current = journal.get("workflowTemplates", templateId); if (!current) throw new Error("工作流不存在"); validateWorkflowInput(input); Object.assign(current, workflow(input, { templateId, system: current.system, current: true,enforceBranches:true })); save(); return clone(current); },
     deleteWorkflowTemplate(templateId) {
@@ -1518,7 +1567,9 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       if (!sourceManager?.id || sourceManager.id !== currentTask.managerAgentId || !Array.isArray(currentTask.memberSnapshots)) throw new Error("任务缺少冻结成员或负责经理，请重新创建任务");
       const frozen = [sourceManager, ...currentTask.memberSnapshots];
       if (frozen.some(employee => getAgent(employee.id)?.status === "deleted")) throw new Error("任务尚未开始且有成员已删除，请重新选择成员创建任务");
-      for (const employee of frozen) assertRuntimeEnabled(employee.runtime);
+      // Check the Runtime each member will actually use: a reconfigured employee is followed.
+      for (const employee of currentTask.memberSnapshots) assertRuntimeEnabled(followedRuntime(employee.id, employee.runtime));
+      assertRuntimeEnabled(followedRuntime(sourceManager.id, sourceManager.runtime, currentTask.managerRuntime));
       const manager = { ...withRoleSnapshot(clone(sourceManager)), id: id("manager"), sourceAgentId: sourceManager.id, runtime: clone(currentTask.managerRuntime) };
       const participants = [...currentTask.memberSnapshots.map(item => ({ ...withRoleSnapshot(clone(item)), type: "agent" })), { ...manager, type: "agent" }, ...(currentTask.kind === "automation" ? [] : [clone(humanMember)])];
       const runId = id("run"), item = { id: runId, workspacePath: currentTask.workspaceManaged ? resolve(currentTask.workspacePath, runId) : currentTask.workspacePath, taskId, manager, participants, status: "running", currentFocus: null, waitingConversationId: null, waitingNodeId: null, waitingAgentId: null, pendingMessageIds: [], startedAt: now(), completedAt: null, failure: null, summary: null, deliveryReview: null };

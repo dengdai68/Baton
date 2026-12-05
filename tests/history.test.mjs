@@ -11,6 +11,7 @@ import { createFixtureStore as createStore } from "./fixture-store.mjs";
 import { historyCommands, communicationVisibility, historyTools } from "../server/history/index.mjs";
 import { withHistoryTools, queryHistory } from "../server/history/bridge.mjs";
 import { runClaudeCodeCli, runCodexCli, redactExternalText } from "../server/runtime/local-cli.mjs";
+import { createRunFiles } from "../server/run-files.mjs";
 
 // A clean checkout has no ignored runtime directory; test fixtures own their setup.
 await mkdir(new URL("../.data/", import.meta.url), { recursive: true });
@@ -312,7 +313,10 @@ test("real MCP SDK handshake/tool calls bind identity, paginate and clean up aft
     try{
       await client.connect(transport);
       const tools=(await client.listTools()).tools;
-      assert.equal(tools.length,10);
+      assert.equal(tools.length,11);
+      const consoleTool=tools.find(tool=>tool.name==="read_console");
+      assert.deepEqual(consoleTool.inputSchema.properties.from.enum,["start","latest"]);
+      assert.equal(consoleTool.inputSchema.required.length,0);
       const artifactTool=tools.find(tool=>tool.name==="read_artifact");
       const searchTool=tools.find(tool=>tool.name==="search_private_chat");
       assert.equal(artifactTool.inputSchema.properties.length.maximum,16000);
@@ -378,4 +382,65 @@ test('relocated MCP resolves before history preflight and still rejects reserved
  const original=structuredClone(input);await writeFile(current,JSON.stringify({mcpServers:{proof:{command:'unused'}}}));
  await withHistoryTools(s,agent,input,async prepared=>{assert.equal(prepared.runtime.mcpConfigPaths[0],current);assert.equal(prepared.runtime.extensionManifest[0].path,current);assert.equal(prepared.runtime.extensionManifest[0].sha256,'frozen');});assert.deepEqual(input,original);
  await writeFile(current,JSON.stringify({mcpServers:{baton_history:{command:'unused'}}}));await assert.rejects(withHistoryTools(s,agent,input,async()=>assert.fail('reserved server must not invoke provider')),/保留/);
+});
+
+
+test("read_console reads only the caller's own task console, oldest first, with a pinned cursor and execution overview", async () => {
+  const root = await mkdtemp(join(tmpdir(), 'af-history-console-'));
+  const s = createStore({ databasePath: join(root, 'state.sqlite') }), files = createRunFiles({ root: join(root, 'records') });
+  try {
+    const run = s.createRun(s.listTasks()[0].id), node = s.getRunTask(run.id).workflowSnapshot.nodes[0].id;
+    const mine = s.createTrace(run.id, { agentId: employee, workflowNodeId: node }), other = s.createTrace(run.id, { agentId: peer, workflowNodeId: node });
+    const record = async (trace, actor, type, data) => {
+      const contentRef = data.content ? await files.writeConsoleContent(run.id, trace.id, data.content) : null;
+      return s.addEvent({ type, runId: run.id, actor: { type: 'agent', id: actor, name: actor }, message: data.message || '', data: { traceId: trace.id, ...(data.data || {}), ...(contentRef ? { auditVersion: 2, contentRef } : {}) } });
+    };
+    // The envelope in `data.data` is what the store persists; `data.content` is the Run Files body.
+    s.completeTrace(mine.id, { status: 'completed' });
+    const first = await record(mine, employee, 'runtime.event', { message: `执行 · assistant: 先梳理目标`, data: { providerEventType: 'assistant', presentation: 'output' }, content: { version: 1, fields: { text: { text: '先梳理目标，列出步骤', truncated: false, redacted: false } } } });
+    await record(other, peer, 'runtime.event', { message: '别人的工具', data: { providerEventType: 'tool', presentation: 'tool', toolName: 'Bash' }, content: { version: 1, fields: { input: { text: 'echo 别人', truncated: false, redacted: false } } } });
+    const boundary = await record(mine, employee, 'session.reset', { message: '原生会话不可用，下次创建新会话并先回顾控制台历史；已确认的平台消息不重放。', data: { reason: 'lost' } });
+    const last = await record(mine, employee, 'runtime.event', { message: '执行 · tool: 调用', data: { providerEventType: 'tool', presentation: 'tool', toolName: 'Read', status: 'running' }, content: { version: 1, fields: { input: { text: '读取 docs/brief.md', truncated: false, redacted: false } } } });
+    const page = await queryHistory(s, employee, 'read_console', { runId: run.id, limit: 2 }, files);
+    console.log('read_console page 1', JSON.stringify(page));
+    assert.equal(page.scope.kind, 'task'); assert.equal(page.order, 'oldest_first');
+    assert.deepEqual(page.items.map(item => item.eventId), [first.id, boundary.id], 'only my records, in order');
+    assert.equal(page.items[0].kind, 'output'); assert.equal(page.items[0].content.text.text, '先梳理目标，列出步骤');
+    assert.equal(page.items[0].message, '先梳理目标', 'the audit envelope is removed');
+    assert.equal(page.items[1].kind, 'lifecycle'); assert.equal(page.items[1].type, 'session.reset');
+    assert.equal(page.executions.total, 1, 'the overview lists only my executions'); assert.equal(page.executions.items[0].traceId, mine.id);
+    assert.equal(page.hasMore, true);
+    s.addEvent({ type: 'runtime.event', runId: run.id, actor: { id: employee }, message: 'after cursor', data: { traceId: mine.id, auditVersion: 2, providerEventType: 'assistant', presentation: 'output', contentRef: last.data.contentRef } });
+    const second = await queryHistory(s, employee, 'read_console', { runId: run.id, cursor: page.nextCursor, limit: 2 }, files);
+    assert.deepEqual(second.items.map(item => item.eventId), [last.id], 'the pinned cursor does not shift with new records');
+    assert.equal(second.hasMore, false); assert.equal(second.items[0].toolName, 'Read');
+    const latest = await queryHistory(s, employee, 'read_console', { runId: run.id, from: 'latest', limit: 1 }, files);
+    assert.equal(latest.order, 'newest_first'); assert.notEqual(latest.items[0].eventId, first.id);
+    assert.throws(() => query(s, 'read_console', { runId: run.id, conversationId: 'chat_x' }), /历史查询参数无效/);
+    assert.throws(() => query(s, 'read_console', {}), /缺少历史查询标识/);
+    assert.throws(() => query(s, 'read_console', { runId: 'run_missing' }), /不存在或不可访问/);
+    assert.throws(() => query(s, 'read_console', { runId: run.id, cursor: 'not-a-cursor' }), /历史游标无效/);
+  } finally { s.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test("read_console keeps members out of each other's records and pages own conversation console with content from Run Files", async () => {
+  const root = await mkdtemp(join(tmpdir(), 'af-history-console-chat-'));
+  const s = createStore({ databasePath: join(root, 'state.sqlite') }), files = createRunFiles({ root: join(root, 'records'), communicationsRoot: join(root, 'communications'), resolveCommunicationWorkspace: key => s.getCommunicationWorkspace(key) });
+  try {
+    const chat = privateChat(s), message = send(s, chat.id, '需要我做的事');
+    const delivery = s.claimCommunication(chat.id);
+    const session = s.prepareCommunicationSession(chat.id, delivery.id, s.getCommunicationWorkspace(chat.id));
+    s.confirmCommunicationSession(chat.id, delivery.id, session.sessionId);
+    const reference = await files.writeCommunicationContent(chat.id, delivery.id, delivery.attempts, { version: 1, fields: { text: { text: '本轮我先确认需求', truncated: false, redacted: false } } });
+    s.appendCommunicationEvent(chat.id, delivery.id, { providerEventType: 'assistant', message: '本轮我先确认需求', data: { auditVersion: 2, presentation: 'output', contentRef: reference } });
+    s.appendCommunicationEvent(chat.id, delivery.id, { providerEventType: 'prompt.snapshot', data: { contentRef: reference } });
+    s.completeCommunication(chat.id, delivery.id, '已经确认');
+    const page = await queryHistory(s, employee, 'read_console', { conversationId: chat.id }, files);
+    console.log('read_console conversation', JSON.stringify(page.items.map(item => [item.type, item.kind, item.hasContent])));
+    assert.equal(page.scope.kind, 'private'); assert.equal(page.items.length, 3, 'the prompt snapshot stays out');
+    assert.deepEqual(page.items.map(item => item.type), ['started', 'assistant', 'completed']);
+    assert.equal(page.items[0].kind, 'lifecycle');
+    assert.equal(page.items[1].content.text.text, '本轮我先确认需求'); assert.equal(page.items[1].deliveryId, delivery.id);
+    await assert.rejects(queryHistory(s, peer, 'read_console', { conversationId: chat.id }, files), /不存在或不可访问/, 'a non-member cannot read it');
+  } finally { s.close(); await rm(root, { recursive: true, force: true }); }
 });

@@ -524,8 +524,27 @@ test('employee persona and MCP edits preserve native memory; real Runtime connec
   const third = next(); assert.equal(third.session.sessionId, first.session.sessionId); assert.equal(third.session.resume, true); assert.equal(third.item.agentSnapshot.runtime.extensionManifest[0].id, entry.id); store.completeCommunication(chat.id, third.item.id, 'updated extensions');
   store.updateAgent('agent_analyst', { runtime: { provider: 'claude-code', model: 'different-model' } });
   const changed = next(); assert.notEqual(changed.session.sessionId, first.session.sessionId); assert.equal(changed.session.resume, false);
+  assert.equal(changed.session.handover.reason, 'runtime_changed'); assert.equal(changed.session.handover.from.model, '');
   const resets = store.getCommunicationEvents(chat.id, changed.item.id).items.filter(item => item.type === 'session_reset'); assert.equal(resets.length, 1); assert.match(resets[0].content, /Runtime 连接变化/);
+  store.confirmCommunicationInput(chat.id, changed.item.id, [], 'a'.repeat(64));
   assert.equal(store.getCommunication(chat.id).messages.length, 7, 'all chat messages remain stored'); store.close();
+});
+
+test('a lost model session in a chat marks the next fresh session for handover', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'af-chat-lost-')); t.after(() => rm(root, { recursive: true, force: true }));
+  const store = createStore();
+  const chat = store.openCommunication({ kind: 'agent', targetId: 'agent_analyst' });
+  send(store, chat.id, 'first'); const item = store.claimCommunication(chat.id);
+  const session = store.prepareCommunicationSession(chat.id, item.id, root);
+  store.confirmCommunicationSession(chat.id, item.id, session.sessionId); store.completeCommunication(chat.id, item.id, 'remembered');
+  send(store, chat.id, 'second'); const next = store.claimCommunication(chat.id);
+  store.prepareCommunicationSession(chat.id, next.id, root);
+  store.failCommunication(chat.id, next.id, 'missing', true);
+  store.retryCommunication(chat.id, next.id);
+  const retried = store.claimCommunication(chat.id);
+  const fresh = store.prepareCommunicationSession(chat.id, retried.id, root);
+  assert.notEqual(fresh.sessionId, session.sessionId); assert.equal(fresh.handover.reason, 'session_lost');
+  store.close();
 });
 
 test("real CLI adapter permits distinct member keys and rejects duplicates before spawn", async () => {

@@ -46,6 +46,8 @@ test-directory-headers.mjs 同时验证任务工作流列、冻结名称、工�
 
 客户端专用验收：源码/安装包均操作 Electron，自有服务随机端口。test-prompt-e2e 验证真实任务和历史；test-communication-workbench 验证沟通；已移除固定端口 Web 设置/历史脚本和独立浏览器分支。
 
+`BATON_HANDOVER_REAL=1 node scripts/test-handover-real.mjs` 用本机真实 Claude Code 与 Codex 验证任务 Runtime 交接：员工在 Claude 上完成第一轮后切换为 Codex，下一轮实际调用 `read_console` 回顾本人控制台并输出「背景、规划、方案、进展」交接总结后继续。`BATON_HANDOVER_REAL=1 node scripts/test-handover-chat-real.mjs` 同样验证私聊交接（Codex 经 `read_console` 回忆前轮校验码）。两个脚本直接使用已安装的 CLI，不安装或升级。
+
 test-roles-ui.mjs 在隔离 Electron 验收角色目录：导航入口、创建/编辑、搜索、每页20条分页、员工单选绑定/清空、绑定角色删除拒绝就地列出员工及窄窗口工具栏；不调用模型。BATON_ROLES_REAL=1 node scripts/test-roles-real.mjs 以真实 Claude Code/Codex 验证角色提示词进入沟通与任务的应用系统/developer 指令并生效（随机探针前缀），对照未绑定员工与经理不受污染，覆盖解绑/编辑后的后续投递与任务冻结原文；只使用已有 CLI 登录，证据写 .data/roles-real-*。
 
 独立客户端源码 UI 验收按真实目录树逐级展开 docs/notes 后读取夹具，不假设工作目录仍有 docs 特殊默认展开。所有验收与构建都从 Baton-App 自身依赖运行，不连接原仓库服务。

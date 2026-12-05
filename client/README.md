@@ -28,7 +28,7 @@ workspaceAgents 使用服务端 deletedAgentIds 过滤已删除员工（经理�
 
 角色可交接给除自己之外的任意参与者；人类显式指定员工直接送达，未指定则交给经理。错误任务拒绝新指令，等待原员工重试。
 
-`console-projections.mjs` 将已认证读模型转为任务状态、员工执行状态、协作记录、工具分组、Shell 和 Diff 展示数据。
+`console-projections.mjs` 将已认证读模型转为任务状态、员工执行状态、协作记录、工具分组、Shell 和 Diff 展示数据。协作记录为 `session.runtime_changed` 提供「Runtime 交接」标题，控制台按 Trace 记录的实际 Runtime 显示标签。
 
 纯函数不访问 DOM、网络、文件、数据库或 Runtime，不发领域命令。Web 和 Electron 使用同一投影；HTTP 始终负责认证。测试见 `tests/client-projections.test.mjs`。
 
@@ -73,7 +73,7 @@ workflow-description.mjs 是不读文件、不执行派工的纯投影：将工�
 
 工作流文字投影继续排除position及端口等呈现参数；process单出口、condition分支由Store写入校验，编辑器与CLI同步。既有冻结workflow.md不修改。
 
-共享 runtime-providers.mjs 统一九种 Runtime ID、显示名、执行文件、思考词汇和原生会话标识；不拥有调用或领域状态。
+共享 runtime-providers.mjs 统一九种 Runtime ID、显示名、执行文件、思考词汇和原生会话标识；`runtimeDisplayName` 组合显示名与模型用于交接记录。不拥有调用或领域状态。
 
 Runtime 原生 thinking 与最终回复使用不同事件类型；Cursor thinking delta 仅作为公开思考呈现，不可用作完成或会话确认。
 

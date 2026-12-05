@@ -7,7 +7,7 @@
 
 侧栏待处理角标每次刷新读取当前普通未归档任务的总数，待处理页标题汇总各状态分页总数。
 
-协作呈现与 renderer 共用：加载更早记录向前累加、去重、保留可见锚点，显式最新回到最新范围。任务/沟通时间显示月日、非当年包含年；summary/handoff 报告展示与 CLI 共用投影，原始历史及控制台不改写。
+协作呈现与 renderer 共用：加载更早记录向前累加、去重、保留可见锚点，显式最新回到最新范围。员工切换 Runtime 或会话重建产生的 `session.runtime_changed` / `session.reset` 事件以「Runtime 交接」「会话重建」标题进入协作记录，控制台按 Trace 记录的实际 Runtime 显示会话标签。任务/沟通时间显示月日、非当年包含年；summary/handoff 报告展示与 CLI 共用投影，原始历史及控制台不改写。
 
 任务与沟通输入在renderer按Run/会话保留发送中或未确认记录，使用服务器保存的message ID/clientRequestId精确合并；任务请求标识与CLI共享HTTP/Store契约。宿主不保存消息、不重试派工，界面切换与后续输入不被延迟回执覆盖。
 

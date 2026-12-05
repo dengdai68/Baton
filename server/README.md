@@ -16,6 +16,8 @@ Server 优先从实例目录 setting.json 的 env.BATON_RELAY_URL 读取 Relay �
 
 导航接口每次从任务目录查询待处理任务数量。SQLite 计数使用普通未归档任务的当前状态，和列表匹配。
 
+成员会话（任务 `run.memberSessions` 与沟通 `thread.sessions`）记录本轮 Runtime 的连接指纹；Runtime 连接/启动目录变化或原生会话丢失时建立新会话并写入交接标记，下一轮输入以交接块开头（先 `read_console` 回顾本人控制台历史、输出交接总结），输入回执后清除。运行中任务的成员 Runtime 跟随员工当前配置，身份与角色仍冻结；Trace 记录每轮实际使用的 Runtime。
+
 `index.mjs` 装配桌面接口、工作空间网关和后台恢复。`workspace-admin.mjs` 是独立部署入口，`workspace-http.mjs` 与 `workspace-identity.mjs` 负责远端访问和设备会话。`store.mjs`、`persistence.mjs` 与 `orchestrator.mjs` 分别处理领域状态、SQLite 持久化和执行调度。`run-files.mjs` 管理运行文件。[runtime/](runtime/README.md) 连接各 Provider，[history/](history/README.md) 提供受控历史查询。
 
 本机工作空间信息及登录页的地址取自工作空间服务配置的 origin。公网网关独立限制登录请求大小、校验并发和来源失败次数，详见 docs/31-workspace-service.md。
