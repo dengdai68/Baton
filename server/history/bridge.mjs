@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { runtimeStorageReferences } from "../storage-layout.mjs";
+import { prepareSessionInput } from "../prompts.mjs";
 
 const adapter = fileURLToPath(new URL("./mcp.mjs",import.meta.url));
 const socketPathBudget = 96;
@@ -64,8 +65,13 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
     const mcp = { command: electronNode || process.execPath, args: [adapter], env: { BATON_HISTORY_SOCKET: socket, ...(electronNode ? { ELECTRON_RUN_AS_NODE: "1" } : {}) } };
     await writeFile(configPath,JSON.stringify({mcpServers:{baton_history:{...mcp,alwaysLoad:true}}}),{mode:0o600});
     const prepared = { ...input, historyMcp: { configPath, ...mcp }, systemPrompt: [input.systemPrompt, historyInstructions].filter(Boolean).join("\n\n") };
-    if(!PORTABLE_RUNTIME_IDS.includes(input.runtime?.provider))await input.onPrompt?.(prepared);
-    return await invoke(prepared);
+    if (PORTABLE_RUNTIME_IDS.includes(input.runtime?.provider)) {
+      // These adapters add their final host context/schema before publishing the snapshot.
+      return await invoke({ ...prepared, onPrompt: value => input.onPrompt?.(prepareSessionInput(value)) });
+    }
+    const invocation = prepareSessionInput(prepared);
+    await input.onPrompt?.(invocation);
+    return await invoke(invocation);
   } finally {
     server.closeAllConnections();
     if (server.listening) await new Promise(resolve => server.close(resolve));

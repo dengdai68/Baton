@@ -251,10 +251,10 @@ async function invokeDispatch(store, files, delivery, runBaseline) {
       await files.readRunAttachment(runId, attachment);
       attachment.path = files.runAttachmentPath(runId, attachment);
     }
-    let input, inputAcknowledged = false, inputProgress = false, nativeSessionConfirmed = agent.runtime.provider === 'claude-code' || session.resume;
+    let input, instructionsSha, inputAcknowledged = false, inputProgress = false, nativeSessionConfirmed = agent.runtime.provider === 'claude-code' || session.resume;
     const acknowledgeInput = () => {
       if (!inputAcknowledged) {
-        store.confirmMemberInput(trace.id, inputThroughMessageId, input.inputContext, messages.map(item => item.id));
+        store.confirmMemberInput(trace.id, inputThroughMessageId, input.inputContext, messages.map(item => item.id), instructionsSha);
         inputAcknowledged = true;
       }
     };
@@ -268,22 +268,23 @@ async function invokeDispatch(store, files, delivery, runBaseline) {
       if (inputProgress && nativeSessionConfirmed) acknowledgeInput();
       if (content) auditEvent.data.contentRef = await files.writeConsoleContent(runId, trace.id, content);
       await files.appendTrace(runId, trace.id, { occurredAt: new Date().toISOString(), runId, traceId: trace.id, workflowNodeId: node.id, agentId: agent.id, provider: agent.runtime.provider, type: auditEvent.providerEventType, message: auditEvent.message, data: auditEvent.data });
-      store.addEvent({ type: "runtime.event", runId, actor: { type: "agent", id: agent.id, name: agent.name }, message: auditEvent.providerEventType + ": " + (auditEvent.message || "收到运行时事件"), data: { traceId: trace.id, workflowNodeId: node.id, providerEventType: auditEvent.providerEventType, ...auditEvent.data } });
+      store.addEvent({ type: "runtime.event", runId, actor: { type: "agent", id: agent.id, name: agent.name }, message: auditEvent.message, data: { traceId: trace.id, workflowNodeId: node.id, providerEventType: auditEvent.providerEventType, ...auditEvent.data } }, auditEvent.data.batonTrace.ref.id);
     };
     const effectiveNode = delivery.purpose === "node" && task.repositoryMode === "agent" ? { ...node, repositoryPath: task.repositoryBindings?.[agent.id]?.path || null } : node;
     const workflowContext = agent.id === run.manager.id ? await files.writeWorkflowContext(runId, trace.id, task.workflowSnapshot) : null;
-    input = taskPrompt({ task, run, node: effectiveNode, trace, agent, directory, cwd, workspace, messages, roster, mode: delivery.purpose, delivery, session, workflowContext, materialDirectory: files.taskInputDirectory(runId) });
+    input = taskPrompt({ task, run, node: effectiveNode, trace, agent, directory, cwd, workspace, messages, roster, delivery, session, workflowContext, materialDirectory: files.taskInputDirectory(runId) });
     await files.writeTaskInputMaterials(runId, input.materials);
     const onPrompt = async value => {
+      instructionsSha = value.instructionsSha;
       try { store.attachTracePrompt(trace.id, await files.writePromptSnapshot(runId, trace.id, promptSnapshot(value))); }
       catch (error) { diagnostic("task.prompt_snapshot_failed", { error, runId, traceId: trace.id }); }
     };
     // The runtime returns text; coordination fields are interpreted when present.
     const contextDirectories=[...new Set([...messages.flatMap(message=>(message.attachments || []).map(file=>dirname(file.path))), ...input.materials.map(file=>dirname(file.path)), ...(workflowContext ? [dirname(workflowContext.path)] : [])])];
     const runtimeResult = await invokeRuntime(store, agent, { ...input, contextDirectories, onPrompt, traceId: trace.id, session, executionKey: `${runId}:${agent.id}`, canStart: () => store.canExecuteDispatch(delivery.id), runtime: agent.runtime, workspacePath: cwd, traceDirectory: directory, finalPath, runId, onEvent }, files);
+    acknowledgeInput();
     output = parseEmployeeResponse(runtimeResult.finalText);
     artifacts = await capture(files, runId, trace.id, task.workspacePath, before, output, effectiveNode, delivery.purpose);
-    acknowledgeInput();
     store.transaction(() => acceptDelivery(store, delivery, trace, output, artifacts));
   } catch (error) {
     if (error instanceof RoutingError) {

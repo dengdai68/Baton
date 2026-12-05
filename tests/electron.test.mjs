@@ -404,6 +404,7 @@ test('app dialog accepts only exact local main-frame choices, sizes to content a
   assert.equal(picked.request(new URL('../compact.css', picked.child.url).href).cancel, true);
   assert.equal(picked.request(new URL('./app-dialog.css', picked.child.url).href).cancel, false);
   assert.equal(picked.request(new URL('./compact.css', picked.child.url).href).cancel, false);
+  for (const path of ['../../web/tokens.css','../../web/icons/application-ui.png']) assert.equal(picked.request(new URL(path,picked.child.url).href).cancel,false);
   picked.choose('choice-0', false); assert.equal(picked.child.destroyed, false);
   picked.choose('choice-0', true, 'file:///arbitrary/app-dialog.html'); assert.equal(picked.child.destroyed, false);
   picked.choose('choice-9'); assert.equal(picked.child.destroyed, false, 'out-of-range choice is ignored');

@@ -1,5 +1,7 @@
 # 系统架构
 
+Runtime 适配器把 Provider 事件映射为 Baton Trace，Store 持有协调事实，服务端按来源构建时间线。控制台、泳道和协作记录复用版本与引用。离线 draw.io 草图渲染只负责 SVG 笔触；渲染资产随桌面包分发。详见 [Baton Trace](33-baton-trace.md)。
+
 Store 拥有任务独立成员、唯一经理及逻辑删除规则；团队仅是批量选人的配置集合，不参与 Run 调度。Task/Run 冻结事实与当前目录可见性分离；删除员工或团队不会改写运行中的成员、消息及会话。群聊同样独立保存成员集合，详见 [领域模型](03-domain-model.md) 与 [长期沟通](17-communication.md)。
 
 群聊使用 `kind=group`、独立 `name` 和 `memberAgentIds`；每次创建产生新会话，即使成员相同也不复用团队群。可修改名字与成员，添加团队仅批量加入员工。私聊继续按员工复用，已删除员工的私聊从列表隐藏，原历史不删除。旧团队会话保留原消息/会话 ID；读模型从已记录成员事实读取，显式编辑/删除团队或员工时脱离旧团队标识，保存独立成员，不进行全库迁移或重置。
@@ -16,7 +18,7 @@ Store 拥有员工逻辑删除、成员校验和公开消息的定向投递；HT
 
 原生 Skill 传输决策：完整插件安装/员工选择协议不变。Claude 使用既有 --plugin-dir 原生 Skill，不全局禁用。Codex 仅在有所选 Skill 时使用调用独占的 stdio App Server：额外根注册、原生发现、线程级启用列表、thread/turn 执行；无 Skill 的 exec 不作无关迁移，二者共用 Provider thread 身份和控制台投影。这是能力驱动的传输选择，不是旧数据兼容或失败回退。单次进程避免共享工作目录员工混用进程级根；取消/超时清理自有进程组。不新增服务、依赖、凭据副本或领域状态来源，最终完成仍由人类确认。
 
-server/prompts.mjs 分离应用系统指令和当前输入：完整工作流仅经理持有，执行环境进系统层。Store 保存成员平台消息输入游标及上下文摘要，模型产生内容/成功返回后确认送达，后续只追加新消息和变化上下文，原生会话拥有对话历史，不重放 transcript。Runtime 分别适配 Claude 系统追加文件和 Codex developer_instructions，详细协议见 docs/22。
+server/prompts.mjs 分离应用系统指令和当前输入：经理持有 Run 级冻结工作流指针。系统层保留稳定执行环境和各 purpose 规则，Trace ID 与输出目录进入当前投递。Store 随成员输入回执保存完整应用指令的 instructionsSha，Codex 续接时若已确认摘要缺失或变化，经 app-server 的 `thread/inject_items` 写入完整 developer 消息，进程正常退出后记录 `instructions.synced` 再执行本轮。会话缺失进入重建流程，其他同步错误停止本轮。成员平台消息游标及上下文摘要在模型产生内容/成功返回后确认送达，后续只追加新消息和变化上下文，原生会话拥有对话历史，不重放 transcript。Runtime 分别适配 Claude 系统追加文件和 Codex developer_instructions，详细协议见 docs/22。
 
 Runtime 外部故障立即保留脱敏原始错误并标记任务失败，禁止新消息；修复后在客户端重试原员工投递和会话，CLI 不新增恢复权限。只有确认的原生会话丢失允许重建一次；经理非终止安排仍尊重已有投递，验收后的协调跟进结算只保留审计事件。
 

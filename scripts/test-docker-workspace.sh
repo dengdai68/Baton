@@ -87,8 +87,8 @@ for protocol in http https; do
   if [[ $protocol == http ]]; then docker rm -f "$server" >/dev/null; fi
 done
 
-pin=$(admin status | jq -er '.pin | select(test("^[0-9a-f]{64}$"))')
-jq -n --arg pin "$pin" '{bind:"0.0.0.0",port:8443,cert:"/config/cert.pem",key:"/config/key.pem",allow:[$pin]}' > "$scratch/relay.test/relay.json"
+admin status | jq -e '.pin | test("^[0-9a-f]{64}$")' >/dev/null
+jq -n '{bind:"0.0.0.0",port:8443,cert:"/config/cert.pem",key:"/config/key.pem"}' > "$scratch/relay.test/relay.json"
 chmod 640 "$scratch/relay.test/relay.json"
 docker run -d --name "$relay" --network "$network" --network-alias relay.test "${group[@]}" \
   -p 127.0.0.1::8443 -v "$scratch/relay.test:/config:ro" "$relay" /config/relay.json >/dev/null

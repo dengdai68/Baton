@@ -185,15 +185,12 @@ export async function startWorkspace({
     throw Error("工作空间可信代理需要有效的 IP 地址列表");
   const trustedProxies = new Set(proxyAddresses.map(normalizeAddress));
   const identity = workspaceIdentity(root, config.mode, administrator);
-  const issueCookie = (res, token, days, https) =>
-    res.setHeader(
-      "Set-Cookie",
-      cookieName(https) +
-        "=" +
-        token +
-        (https ? "; Secure" : "") + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" +
-        days * 86400,
-    );
+  function issueCookies(res, pair, https) {
+    const age = pair ? Math.max(0,Math.ceil((pair.expiresAt-Date.now())/1000)) : 0;
+    const flags = (https ? "; Secure" : "") + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" + age;
+    const name = cookieName(https);
+    res.setHeader("Set-Cookie", [name+"="+(pair?.token || "")+flags, name+"_refresh="+(pair?.refreshToken || "")+flags]);
+  }
   /** Forward an allowed /api request of a paired local device to the desktop API. */
   async function deviceApi(req, res, url, credentials, address, requestOrigin) {
     if (config.mode !== "local" || !api) throw fail(404, "未找到");
@@ -274,6 +271,14 @@ export async function startWorkspace({
           return sendJson(res, ready ? 200 : 503, {service:'baton-workspace', status:ready ? 'ready' : 'unavailable'});
         }
         const credentials = credentialsOf(req, cookieName(https));
+        if (!credentials.bearer && credentials.token) {
+          const refresh = credentialsOf(req, cookieName(https) + '_refresh').token;
+          const pair = refresh && identity.renew(refresh,credentials.token);
+          if (pair && pair.token !== credentials.token) {
+            credentials.token = pair.token;
+            issueCookies(res,pair,https);
+          }
+        }
         const desktopUser = !credentials.bearer && credentials.token && identity.session(credentials.token, {address});
         if (desktopUser?.scope === 'desktop' && config.mode === 'local' && desktopAssets && req.method === 'GET' &&
             (path === '/tasks' || path.startsWith('/settings/') || (!path.startsWith('/api/') && path !== '/' && !assets.has(path) && !['/device-info','/workspace','/login','/logout','/signed-out'].includes(path)))) {
@@ -301,6 +306,12 @@ export async function startWorkspace({
           !/^application\/json(?:;|$)/i.test(req.headers["content-type"] || "")
         )
           throw fail(403, "需要同源 JSON 请求");
+        if (write && path === '/refresh') {
+          if (req.headers.origin && req.headers.origin !== requestOrigin.origin) throw fail(403, "需要同源请求");
+          const pair = identity.renew((await readJson(req,4096))?.refreshToken);
+          if (!pair) throw fail(401, "请重新登录");
+          return sendJson(res,200,pair);
+        }
         const signingIn = write && path === "/login";
         const user = !signingIn && (desktopUser || identity.session(credentials.token, {address}));
         if (!signingIn && !user) throw fail(401, "请重新登录");
@@ -340,15 +351,15 @@ export async function startWorkspace({
             res.setHeader("Retry-After", "1");
             throw fail(429, "登录请求繁忙，请稍后再试");
           }
-          let token;
+          let pair;
           pendingPasswordChecks++;
           try {
-            token = await identity.login(data.name, data.password, {
+            pair = await identity.login(data.name, data.password, {
               label, scope: native ? "mobile" : "desktop", address, canIssue: () => !accountWait(),
             });
           }
           finally { pendingPasswordChecks--; }
-          if (!token) {
+          if (!pair) {
             authFailed(address, "/login");
             const wait = recordAccount && identity.recordLoginFailure(name, address);
             if (wait) {
@@ -364,8 +375,8 @@ export async function startWorkspace({
           }
           diagnostic('workspace.member_signed_in', {address, label});
           const facts = {workspace:config.name, mode:config.mode};
-          if (native) return sendJson(res, 200, { ...facts, ok:true, token });
-          issueCookie(res, token, 30, https);
+          if (native) return sendJson(res, 200, { ...facts, ok:true, ...pair });
+          issueCookies(res,pair,https);
           return sendJson(res, 200, { ...facts, ok:true });
         }
         if (!write && ['/device-info','/api/settings/current-workspace'].includes(path)) {
@@ -375,7 +386,7 @@ export async function startWorkspace({
         }
         if (write && path === "/logout") {
           identity.revoke(user.deviceId);
-          if (!credentials.bearer) issueCookie(res, "", 0, https);
+          if (!credentials.bearer) issueCookies(res,null,https);
           return sendJson(res, 200, { ok: true });
         }
         const store = await ensureBusiness();

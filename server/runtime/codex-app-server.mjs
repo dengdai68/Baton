@@ -1,4 +1,4 @@
-// Native Skill transport for selected Codex capabilities. Store still owns
+// Native Skill turns and developer instruction sync over Codex app-server. Store still owns
 // sessions; this invocation-local stdio process never writes domain state.
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -16,70 +16,122 @@ export function nativeItem(item) {
     aggregated_output: item.aggregatedOutput, exit_code: item.exitCode };
 }
 
-export async function runCodexAppServer(input, { args, normalizeEvent, authenticationFailure = () => false, cancelledError, missingSessionError }) {
-  const {runtime, workspacePath, traceDirectory, onEvent, session} = input;
-  const key = input.executionKey || input.runId;
-  if (input.canStart && !input.canStart()) throw cancelledError('执行在启动前已暂停或终止');
-  if (hasActiveExecution(key)) throw new Error('该执行会话已有本地 Agent 进程在执行');
-  const command = runtime.executable || 'codex';
-  const child = spawn(command, args, {cwd:workspacePath, env:cliEnvironment(command,{BATON_TRACE_OUTPUT_DIR:`${traceDirectory}/output`}), stdio:['pipe','pipe','pipe'], detached:process.platform !== 'win32'});
-  const pending = new Map(); let serial=0, closed=false, cancelled=null, finalText='', threadId=null, turnId=null, failure=null;
-  let killTimer;
-  const signal = name => {try {process.platform==='win32'?child.kill(name):process.kill(-child.pid,name);}catch{}};
-  const stop = () => {if(closed)return;signal('SIGTERM');if(!killTimer){killTimer=setTimeout(()=>{if(!closed)signal('SIGKILL')},3000);killTimer.unref();}};
-  const unregister = registerExecution(key,{terminate(reason){cancelled=cancelledError(reason);abort(cancelled);}}, input.runId || key);
-  let complete, rejectComplete;
-  const completion = new Promise((resolve,reject)=>{complete=resolve;rejectComplete=reject}); completion.catch(()=>{});
-  let idle, retryTimer;
-  const abort = error => { failure ||= error; for(const p of pending.values())p.reject(failure);pending.clear();rejectComplete(failure);stop(); };
-  const touch = () => {clearTimeout(idle);idle=setTimeout(()=>abort(new Error('Codex 原生调用超过等待时间，详见运行日志')),input.idleTimeoutMs || 600000);idle.unref();};
-  const send = value => child.stdin.write(JSON.stringify(value)+'\n');
-  const request = (method,params) => new Promise((resolve,reject)=>{if(failure)return reject(failure);const id=++serial;pending.set(id,{resolve,reject,method});send({id,method,params});});
+// Both operations own one registered child from spawn through close. Only a turn
+// consumes model notifications. Sync closes stdin and requires a clean exit.
+async function withCodexAppServer(input, {args,env,cancelledError,missingSessionError,onNotification,onStderr,deadlineMs,formatError=error=>error}, exchange) {
+  const {runtime,workspacePath,traceDirectory}=input, key=input.executionKey || input.runId;
+  if(input.canStart && !input.canStart())throw cancelledError('执行在启动前已暂停或终止');
+  if(hasActiveExecution(key))throw formatError(new Error('该执行会话已有本地 Agent 进程在执行'));
+  const command=runtime.executable || 'codex';
+  let child;
+  try {child=spawn(command,args,{cwd:workspacePath,env:env || cliEnvironment(command,{BATON_TRACE_OUTPUT_DIR:`${traceDirectory}/output`}),stdio:['pipe','pipe','pipe'],detached:process.platform!=='win32'});}
+  catch(error){throw formatError(error);}
+  const pending=new Map();
+  let serial=0,closed=false,ending=false,failure,cancelled,timer,killTimer;
+  const signal=name=>{try {process.platform==='win32'?child.kill(name):process.kill(-child.pid,name);}catch{}};
+  const stop=()=>{if(closed || killTimer)return;signal('SIGTERM');killTimer=setTimeout(()=>{if(!closed)signal('SIGKILL');},3000);killTimer.unref();};
+  const {promise:aborted,reject}=Promise.withResolvers();
+  const abort=error=>{failure ||= error;reject(failure);for(const waiter of pending.values())waiter.reject(failure);pending.clear();stop();};
+  const unregister=registerExecution(key,{terminate(reason){cancelled=cancelledError(reason);abort(cancelled);}},input.runId || key);
+  const touch=()=>{clearTimeout(timer);timer=setTimeout(()=>abort(new Error('Codex 原生调用超过等待时间，详见运行日志')),deadlineMs || input.idleTimeoutMs || 600000);timer.unref();};
+  const send=value=>child.stdin.write(JSON.stringify(value)+'\n');
+  const request=(method,params)=>new Promise((resolve,reject)=>{
+    if(failure)return reject(failure);
+    const id=++serial;pending.set(id,{method,resolve,reject});send({id,method,params});
+  });
+  const exited=new Promise(resolve=>child.once('close',(code,signal)=>{
+    closed=true;diagnostic('provider.exit',{code,signal,childPid:child.pid});
+    resolve({code,signal});
+  }));
+  child.stdin.on('error',abort);
+  child.on('error',error=>{diagnostic('provider.spawn_error',{error});abort(error);});
+  const stderrTask=(async()=>{for await(const line of createInterface({input:child.stderr})){diagnostic('provider.stderr',{text:line});await onStderr?.(line);}})().catch(abort);
+  const receive=(async()=>{
+    for await(const line of createInterface({input:child.stdout})){
+      if(!line.trim())continue;
+      const message=JSON.parse(line);
+      if(!deadlineMs){diagnostic('provider.stdout',{frame:message});if(!ending)touch();}
+      if(message.id!==undefined && !message.method){
+        const waiter=pending.get(message.id);if(!waiter)continue;pending.delete(message.id);
+        if(message.error)waiter.reject(Object.assign(new Error(`Codex ${waiter.method}: ${message.error.message}`),{rpcMethod:waiter.method,rpcCode:message.error.code}));
+        else waiter.resolve(message.result);
+      } else if(message.id!==undefined){
+        send({id:message.id,error:{code:-32601,message:'Interactive server requests are not supported by this unattended Runtime'}});
+        throw new Error(`Codex 需要交互式处理：${message.method}`);
+      } else await onNotification?.(message,abort);
+    }
+  })().catch(abort);
+  // Consume buffered responses and notifications before interpreting process exit.
+  const drained=Promise.all([exited,receive,stderrTask]).then(([{code,signal}])=>{
+    if(!ending)abort(new Error(`Codex 原生进程提前退出 (${code ?? signal})`));
+    else if(code!==0)abort(new Error(`Codex 原生进程退出 (${code ?? signal})`));
+  });
+  const end=async()=>{ending=true;child.stdin.end();await drained;if(failure)throw failure;};
+  diagnostic('provider.spawn',{command,cwd:workspacePath,childPid:child.pid,provider:'Codex app-server'});touch();
+  try {
+    const operation=async()=>{
+      await request('initialize',{clientInfo:{name:'baton',title:'Baton',version:'1.0.0'},capabilities:{experimentalApi:true}});send({method:'initialized'});
+      return exchange(request,end);
+    };
+    return await Promise.race([operation(),aborted]);
+  } catch(error){
+    diagnostic('provider.native_error',{error});
+    if(cancelled)throw cancelled;
+    if(error.rpcMethod==='thread/resume' && /no rollout|not found|does not exist|could not find/i.test(error.message))throw missingSessionError('Codex 未找到指定会话');
+    throw formatError(error);
+  } finally {ending=true;clearTimeout(timer);stop();await drained;clearTimeout(killTimer);unregister();}
+}
+
+export function syncCodexDeveloperInstructions(input, options) {
+  const threadId=input.session.sessionId;
+  return withCodexAppServer(input,{...options,deadlineMs:input.instructionSyncTimeoutMs || 30000,
+    formatError:error=>new Error(`无法向 Codex 原生会话同步更新后的应用指令：${error.message}`,{cause:error}),
+    onNotification(message){if(message.method==='error')throw new Error(message.params?.error?.message || 'Codex 原生调用失败');}
+  },async(request,end)=>{
+    const result=await request('thread/resume',{threadId,cwd:input.workspacePath,approvalPolicy:'never',sandbox:'danger-full-access',excludeTurns:true});
+    if(result?.thread?.id!==threadId)throw new Error('Provider 返回的会话 ID 与当前成员绑定不一致');
+    const text=`应用指令已更新：以下是本轮起生效的完整应用指令，替代此前所有版本（包括成员目录）。\n<应用指令>\n${input.systemPrompt}\n</应用指令>`;
+    await request('thread/inject_items',{threadId,items:[{type:'message',role:'developer',content:[{type:'input_text',text}]}]});
+    await end();
+  });
+}
+
+export async function runCodexAppServer(input, options) {
+  const {args,normalizeEvent,authenticationFailure=()=>false}=options;
+  const {runtime,workspacePath,onEvent,session}=input;
+  let finalText='',threadId=null,turnId=null,retryTimer;
+  const {promise:completion,resolve:complete}=Promise.withResolvers();
   const emit = async frame => {for(const event of [normalizeEvent(frame)].flat().filter(Boolean)) await onEvent(event);};
   const bind = async id => {
     if(threadId && threadId !== id)throw new Error('Provider 返回的会话 ID 与当前成员绑定不一致');
     if(session?.resume && session.sessionId !== id)throw new Error('Provider 返回的会话 ID 与当前成员绑定不一致');
     if(!threadId){threadId=id;await emit({type:'thread.started',thread_id:id});}
   };
-  child.stdin.on('error',error=>abort(error));
-  child.on('error',error=>{diagnostic('provider.spawn_error',{error});abort(error)});
-  child.on('close',(code,signal)=>{closed=true;diagnostic('provider.exit',{code,signal,childPid:child.pid});if(!finalText || failure)abort(failure || new Error(`Codex 原生进程提前退出 (${code ?? signal})`));});
-  const errors=createInterface({input:child.stderr});
-  const stderrTask=(async()=>{for await(const line of errors){diagnostic('provider.stderr',{text:line});if(/error|fail|retry|timeout|timed out|429|401|403|502|503|504|ECONN|ENOTFOUND/i.test(line))await emit({type:'stderr',message:line});if(!threadId && authenticationFailure(line))abort(new Error(line));}})();
-  const reader=createInterface({input:child.stdout});
-  const receive=(async()=>{
-    try { for await(const line of reader) {
-      if(!line.trim())continue;
-      const message=JSON.parse(line);diagnostic('provider.stdout',{frame:message});touch();
-      if(message.id !== undefined && !message.method) {
-        const waiter=pending.get(message.id);if(!waiter)continue;pending.delete(message.id);
-        if(message.error){const error=new Error(`Codex ${waiter.method}: ${message.error.message}`);error.rpcCode=message.error.code;waiter.reject(error);}else waiter.resolve(message.result);
-        continue;
-      }
-      if(message.id !== undefined) {send({id:message.id,error:{code:-32601,message:'Interactive server requests are not supported by this unattended Runtime'}});throw new Error(`Codex 需要交互式处理：${message.method}`);}
-      const p=message.params || {};
-      if(message.method==='error')await emit({type:'error',error:p.error,willRetry:p.willRetry});
-      if(message.method==='error' && !threadId && authenticationFailure(p.error?.message))throw new Error(p.error.message);
-      if(message.method==='error' && p.willRetry && !retryTimer){retryTimer=setTimeout(()=>abort(new Error('Codex API 连续重试超过等待时间')),input.apiRetryTimeoutMs || 300000);retryTimer.unref();}
-      if(message.method==='thread/started')await bind(p.thread.id);
-      if(['item/started','item/completed'].includes(message.method)) {
-        clearTimeout(retryTimer);retryTimer=null;
-        if(p.threadId !== threadId || (turnId && p.turnId !== turnId))continue;
-        const item=nativeItem(p.item);if(!item)continue;
-        if(message.method==='item/completed' && item.type==='agent_message')finalText=item.text || '';
-        await emit({type:message.method==='item/started'?'item.started':'item.completed',item});
-      }
-      if(message.method==='error' && !p.willRetry)throw new Error(p.error?.message || 'Codex 原生调用失败');
-      if(message.method==='turn/completed' && p.threadId===threadId) {
-        if(p.turn.status!=='completed')throw new Error(p.turn.error?.message || `Codex turn ${p.turn.status}`);
-        if(!finalText.trim())throw new Error('Codex 未返回可验证的最终结构化结果');
-        complete();
-      }
-    }} catch(error){abort(error);}
-  })();
-  diagnostic('provider.spawn',{command,cwd:workspacePath,childPid:child.pid,provider:'Codex app-server'});touch();
-  try {
-    await request('initialize',{clientInfo:{name:'baton',title:'Baton',version:'1.0.0'},capabilities:{experimentalApi:true}});send({method:'initialized'});
+  const onStderr=async line=>{
+    if(/error|fail|retry|timeout|timed out|429|401|403|502|503|504|ECONN|ENOTFOUND/i.test(line))await emit({type:'stderr',message:line});
+    if(!threadId && authenticationFailure(line))throw new Error(line);
+  };
+  const onNotification=async(message,abort)=>{
+    const p=message.params || {};
+    if(message.method==='error')await emit({type:'error',error:p.error,willRetry:p.willRetry});
+    if(message.method==='error' && !threadId && authenticationFailure(p.error?.message))throw new Error(p.error.message);
+    if(message.method==='error' && p.willRetry && !retryTimer){retryTimer=setTimeout(()=>abort(new Error('Codex API 连续重试超过等待时间')),input.apiRetryTimeoutMs || 300000);retryTimer.unref();}
+    if(message.method==='thread/started')await bind(p.thread.id);
+    if(['item/started','item/completed'].includes(message.method)) {
+      clearTimeout(retryTimer);retryTimer=null;
+      if(p.threadId !== threadId || (turnId && p.turnId !== turnId))return;
+      const item=nativeItem(p.item);if(!item)return;
+      if(message.method==='item/completed' && item.type==='agent_message')finalText=item.text || '';
+      await emit({type:message.method==='item/started'?'item.started':'item.completed',item});
+    }
+    if(message.method==='error' && !p.willRetry)throw new Error(p.error?.message || 'Codex 原生调用失败');
+    if(message.method==='turn/completed' && p.threadId===threadId) {
+      if(p.turn.status!=='completed')throw new Error(p.turn.error?.message || `Codex turn ${p.turn.status}`);
+      if(!finalText.trim())throw new Error('Codex 未返回可验证的最终结构化结果');
+      complete();
+    }
+  };
+  await withCodexAppServer(input,{...options,onNotification,onStderr},async request=>{
     await request('skills/extraRoots/set',{extraRoots:[...new Set((runtime.skillPaths || []).map(path=>dirname(path)))]});
     const catalog=await request('skills/list',{cwds:[workspacePath],forceReload:true});
     const selected=new Set((runtime.skillPaths || []).map(path=>resolve(path)));
@@ -92,16 +144,12 @@ export async function runCodexAppServer(input, { args, normalizeEvent, authentic
     if(args.includes('--dangerously-bypass-hook-trust'))config.bypass_hook_trust=true;
     diagnostic('provider.native_skills',{selectedCount:selected.size,disabledCount:rows.filter(row=>!selected.has(resolve(row.path))).length});
     const params={cwd:workspacePath,developerInstructions:input.systemPrompt || '',approvalPolicy:'never',sandbox:'danger-full-access',config,...(runtime.model?{model:runtime.model}:{})};
-    let thread;
-    try {thread=await request(session?.resume?'thread/resume':'thread/start',{...params,...(session?.resume?{threadId:session.sessionId,excludeTurns:true}:{})});}
-    catch(error){if(session?.resume && /no rollout|not found|does not exist|could not find/i.test(error.message))throw missingSessionError('Codex 未找到指定会话');throw error;}
+    const thread=session?.resume ? await request('thread/resume',{...params,threadId:session.sessionId,excludeTurns:true}) : await request('thread/start',params);
     await bind(thread.thread.id);
     const outputSchema=input.outputSchema || (input.schemaPath?JSON.parse(await readFile(input.schemaPath,'utf8')):undefined);
     const turn=await request('turn/start',{threadId,input:[{type:'text',text:input.prompt}],...(runtime.effort?{effort:runtime.effort}:{}),...(outputSchema?{outputSchema}:{})});turnId=turn.turn.id;
     await completion;
-    if(cancelled)throw cancelled;
-    if(input.finalPath)await writeFile(input.finalPath,finalText,{mode:0o600});
-    return {finalText};
-  } catch(error){diagnostic('provider.native_error',{error});throw cancelled || error;}
-  finally {clearTimeout(idle);clearTimeout(retryTimer);stop();await Promise.allSettled([receive,stderrTask]);clearTimeout(killTimer);unregister();}
+  }).finally(()=>clearTimeout(retryTimer));
+  if(input.finalPath)await writeFile(input.finalPath,finalText,{mode:0o600});
+  return {finalText};
 }

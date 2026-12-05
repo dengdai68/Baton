@@ -11,7 +11,7 @@
 
 [![任务工作空间：经理分工、资料分析、内容编辑与独立审校的交接记录](docs/media/workspace-collaboration.png)](docs/media/workspace-collaboration.png)
 
-*任务工作空间：在同一处跟进分工、交接与人类验收。本文截图与动图来自 v0.1.10 隔离实例，使用公开示例数据，未调用模型；点击截图可查看原图。*
+*在任务工作空间跟进分工、交接与人类验收。点击截图可查看原图。*
 
 ## 能做什么
 
@@ -50,6 +50,12 @@
 | [![新建任务：目标、验收标准、成员与本次经理](docs/media/task-create.png)](docs/media/task-create.png) | [![工作目录：文件列表与 Markdown 内容预览](docs/media/workspace-files.png)](docs/media/workspace-files.png) |
 
 可直接复制的员工提示词与任务素材见[第一次使用教程](docs/quickstart.md)。
+
+### 回放任务泳道
+
+打开任务的「协作 → 泳道」，点击「回放」。在这份社区活动周报里，可以看到主编派工、资料员和编辑分别写入文件并交接，最后由主编提交验收。
+
+[![泳道回放中，派工和交接箭头依次出现，文件图标标出活动清单和周报的写入位置](docs/media/task-lanes-replay.gif)](docs/media/task-lanes-replay.gif)
 
 ## CLI
 

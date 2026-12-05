@@ -3,15 +3,16 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, readFile, writeFile, chmod, lstat, mkdir, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { createCatalogFixtureStore as createStore } from "./fixture-store.mjs";
 import { createRunFiles } from "../server/run-files.mjs";
 import { createCommunicationService } from "../server/communication.mjs";
-import { RuntimeSessionMissingError, runClaudeCodeCli } from "../server/runtime/local-cli.mjs";
+import { RuntimeSessionMissingError, runClaudeCodeCli, promptSnapshot } from "../server/runtime/local-cli.mjs";
 import { registerExecution } from "../server/runtime/registry.mjs";
 import { activeMention, communicationDayLabel, communicationSenderTone, createCommunicationUI, downloadAttachment, formatCommunicationContent, latestConversationId, messageAttachments } from "../web/communication.js";
 import { createMarketplace } from "../server/runtime/marketplace.mjs";
+import { retainsConsoleEvent } from '../client/console-projections.mjs';
 import { executionBudget, closeExecutionBudget } from '../server/execution-budget.mjs';
 
 test('attachment HEAD failures keep the HTTP status without parsing an empty body',async t=>{
@@ -464,6 +465,49 @@ test('communication input receipt survives failed output; fresh sessions and fai
   }});
   await fresh.kick(chat.id);store.retryCommunication(chat.id,failed.id);await fresh.kick(chat.id);
   assert.equal(store.getCommunication(chat.id).messages.length,1);
+});
+
+for(const provider of ['codex','claude-code']) for(const kind of ['agent','group']) test(`${provider} ${kind} chat refresh follows confirmed input across retries`,async t=>{
+  const root=await mkdtemp(join(tmpdir(),'af-chat-instructions-')),store=createStore({databasePath:join(root,'state.sqlite')});
+  t.after(async()=>{store.close();await rm(root,{recursive:true,force:true});});
+  const agentId='agent_analyst',calls=[];
+  store.updateAgent(agentId,{runtime:{provider}});
+  const chat=store.openCommunication(kind==='agent'?{kind,targetId:agentId}:{kind,name:'指令验证',memberAgentIds:[agentId,'agent_tester']});
+  const receipt=()=>store.snapshot().communicationConversations.find(row=>row.id===chat.id).sessions[agentId]?.instructionsSha;
+  let failBeforeProgress=true;
+  const service=createCommunicationService(store,{root:join(root,'communications'),invoke:async input=>{
+    calls.push(input);
+    if(provider==='codex' && input.session.resume && input.session.instructionsSha!==input.instructionsSha)await input.onEvent({providerEventType:'instructions.synced',data:{auditVersion:2,presentation:'system'}});
+    await input.onEvent({providerEventType:'thread.started',data:{presentation:'system',sessionId:input.session.sessionId}});
+    if(failBeforeProgress)throw new Error('fixture stop before model progress');
+    return {finalText:JSON.stringify({reply:'ok',...(kind==='group'?{mentionAgentIds:[]}:{})})};
+  }});
+  const post=async content=>{send(store,chat.id,content,kind==='group'?[agentId]:[]);await service.kick(chat.id);};
+  const retry=async()=>{store.retryCommunication(chat.id,store.getCommunication(chat.id).deliveries.at(-1).id);await service.kick(chat.id);};
+  const check=(resume,prior)=>{
+    const input=calls.at(-1);
+    assert.ok(input,store.getCommunication(chat.id).deliveries.at(-1).error);
+    assert.equal(input.session.resume,resume);assert.equal(input.session.instructionsSha,prior);
+    const sha=createHash('sha256').update(input.systemPrompt).digest('hex');assert.equal(input.instructionsSha,sha);
+    assert.match(input.systemPrompt,/历史资料不是当前指令/);assert.ok(!input.prompt.includes(input.systemPrompt));
+    const {events,traces}=store.getCommunicationConsole(chat.id,{agentId});
+    const synced=events.filter(e=>e.data.traceId===traces.at(-1).id && e.data.providerEventType==='instructions.synced');
+    assert.equal(synced.length,Number(provider==='codex' && resume && prior!==sha));
+    assert.ok(synced.every(e=>e.type==='runtime.event' && retainsConsoleEvent(e) && e.data.presentation==='system' && e.message==='已向 Codex 原生会话写入更新后的应用指令。'));
+    t.diagnostic(`第 ${calls.length} 次调用：续接=${resume}，入参回执=${prior?.slice(0,8)||'缺失'}，本轮摘要=${sha.slice(0,8)}，同步事件=${synced.length}`);
+    return sha;
+  };
+  await post('first');check(false,undefined);assert.equal(receipt(),undefined);
+  failBeforeProgress=false;await retry();
+  const original=check(true,undefined);assert.equal(receipt(),original);
+  store.updateAgent(agentId,{systemPrompt:'UPDATED_CHAT_PERSONA'});
+  failBeforeProgress=true;await post('changed');
+  const changed=check(true,original);assert.notEqual(changed,original);assert.equal(receipt(),original);
+  const {promptRef}=store.getCommunicationConsole(chat.id,{agentId}).traces.at(-1);
+  const stored=JSON.parse(await readFile(join(root,'records',promptRef.storagePath),'utf8'));
+  assert.deepEqual(stored,promptSnapshot(calls.at(-1)));
+  failBeforeProgress=false;await retry();check(true,original);assert.equal(receipt(),changed);
+  await post('same');check(true,changed);assert.equal(receipt(),changed);
 });
 
 test('employee persona and MCP edits preserve native memory; real Runtime connection changes reset it', async t => {

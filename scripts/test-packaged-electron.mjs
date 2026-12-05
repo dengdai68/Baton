@@ -333,20 +333,29 @@ async function runPackagedTask(page) {
   const workspaceRoot = join(evidenceRoot, "configured-workspaces");
   await mkdir(workspaceRoot, { recursive: true });
   await page.goto(new URL('/settings/workspace', page.url()).href);
-  const { databasePath } = await api(page, '/api/settings/workspace');
+  const {databasePath,workspaceRoot:originalRoot} = await api(page,'/api/settings/workspace');
+  const proof = join(originalRoot,'records','keep-original.txt');
+  await writeFile(proof,'original');
+
   await page.locator("#default-workspace-root").fill(workspaceRoot);
   const previousOrigin=new URL(page.url()).origin;
-  await page.getByRole("button", { name: "保存并整理目录", exact: true }).click();
+  await page.getByRole("button", { name: "切换工作目录", exact: true }).click();
+  await page.locator('[data-confirm-dialog-cancel]').click();
+  assert.equal((await api(page,'/api/settings/workspace')).workspaceRoot,originalRoot);
+  await page.getByRole("button", { name: "切换工作目录", exact: true }).click();
+  await page.locator('[data-confirm-dialog-accept]').click();
   await waitFor('configured storage restarts the owned service',()=>new URL(page.url()).origin!==previousOrigin&&new URL(page.url()).pathname==='/settings/workspace');
   await page.locator('#default-workspace-root').waitFor();
   ownedOrigin=new URL(page.url()).origin;
   const storage = await api(page, '/api/settings/workspace');
   assert.equal(storage.workspaceRoot, workspaceRoot);
+  assert.equal(await readFile(proof,'utf8'),'original');
+  await assert.rejects(readFile(join(workspaceRoot,'records','keep-original.txt')),{code:'ENOENT'});
   assert.equal(storage.databasePath, databasePath);
   // Independent CLI sessions bind the exact origin; authentication stays local
   // but an explicit terminal must sign in to the new service origin.
   await packagedCli(['auth','login','--username',username,'--password-stdin'],password);
-  console.log('PASS packaged App moves Run Files, keeps SQLite in place and preserves the logged-in client after restart');
+  console.log('PASS packaged App retains original files, keeps SQLite in place and preserves the logged-in client after restart');
   await page.screenshot({ path: join(evidenceRoot, "packaged-workspace-settings.png"), animations: "disabled" });
   const fixture = await installFixtureProvider();
   const connection = (await api(page,'/api/settings/runtime-profiles')).profiles.find(item=>item.provider==='claude-code');
@@ -484,7 +493,7 @@ async function runPackagedTask(page) {
       // The fixture emits 75 empty init notifications. Its visible history
       // fits on one page, including the prompt at the start of this call.
       await page.locator('.log-row-trace-prompt').waitFor();
-      assert.equal(await page.locator('[data-console-older]').count(), 0, 'hidden init events do not create an extra UI page');
+      assert.equal(await page.locator('#trace-stream[data-history-before]').count(), 0, 'hidden init events do not create an extra UI page');
       assert.equal(await page.locator('.log-row-trace-prompt').count(), 1);
       const inputPrompt = page.locator('.prompt-snapshot').first();
       await inputPrompt.locator('summary').click();
@@ -793,6 +802,25 @@ try {
   });
   await page.locator("#setup-form").waitFor();
   await page.screenshot({ path: join(evidenceRoot, "packaged-first-run-in-app.png"), animations: "disabled" });
+  const originalSize=await desktop.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].getContentSize());
+  for (const [width,theme] of [[1320,'light'],[760,'dark']]) {
+    await desktop.evaluate(({BrowserWindow,nativeTheme},{width,theme})=>{BrowserWindow.getAllWindows()[0].setContentSize(width,680);nativeTheme.themeSource=theme;},{width,theme});
+    const opened=desktop.waitForEvent('window');
+    await desktop.evaluate(({Menu})=>Menu.getApplicationMenu().getMenuItemById('about-baton').click());
+    const about=await opened;
+    await about.locator('[data-dialog-choice="0"]').waitFor();
+    const appVersion=await desktop.evaluate(({app})=>app.getVersion());
+    assert.equal(await about.locator('[data-dialog-message]').textContent(),'版本 '+appVersion);
+    assert.deepEqual(await about.locator('.about-versions dt').allTextContents(),['Electron','Chromium','Node']);
+    assert.equal(await about.locator('.about-versions dd').first().evaluate(n=>getComputedStyle(n).fontSize),'12px');
+    assert.equal(await about.locator('h1').evaluate(n=>getComputedStyle(n).fontSize),'20px');
+    assert.ok(await about.locator('[data-about-icon]').evaluate(n=>n.naturalWidth>0));
+    assert.ok(await about.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await about.screenshot({path:join(evidenceRoot,'about-'+theme+'.png')});
+    const closed=about.waitForEvent('close');await about.keyboard.press('Escape').catch(()=>{});await closed;
+  }
+  await desktop.evaluate(({BrowserWindow,nativeTheme},size)=>{BrowserWindow.getAllWindows()[0].setContentSize(...size);nativeTheme.themeSource='system';},originalSize);
+
   assert.equal(await page.locator('head #baton-desktop-style').count(), 1, 'packaged setup has desktop style before render');
   await page.locator("#username").fill(username);
   await page.locator("#password").fill(password);
@@ -963,6 +991,9 @@ try {
     await unlink(join(controlRoot, 'workspace-service.json')).catch(error => { if (error.code !== 'ENOENT') throw error; });
     // First close asks through the app-styled dialog window; cancel keeps the
     // main window visible and saves no preference.
+    const readPreferences = () => readFile(join(controlRoot,'desktop-preferences.json'),'utf8').catch(error => { if (error.code === 'ENOENT') return null; throw error; });
+    const savedPreferences = await readPreferences();
+    assert.equal(JSON.parse(savedPreferences || '{}').closeMode,undefined);
     const closingEvent = desktop.waitForEvent('window');
     await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
     const closing = await closingEvent;
@@ -975,7 +1006,7 @@ try {
     await closing.locator('[data-dialog-choice="2"]').click();
     await closingClosed;
     assert.equal(await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), true, 'cancel must keep the window visible');
-    await assert.rejects(access(join(controlRoot, "desktop-preferences.json")), /ENOENT/);
+    assert.equal(await readPreferences(),savedPreferences);
     const blockedPreference = join(controlRoot, "desktop-preferences.json.tmp");
     await mkdir(blockedPreference);
     try {
@@ -983,7 +1014,7 @@ try {
       await page.locator('input[name="closeMode"][value="tray"]').click();
       await page.getByText("保存失败，已恢复原设置；请重新选择。", { exact: true }).waitFor();
       assert.equal(await page.locator('input[name="closeMode"]:checked').count(), 0, 'failed immediate save restores the original unset preference');
-      await assert.rejects(access(join(controlRoot, "desktop-preferences.json")), /ENOENT/);
+      assert.equal(await readPreferences(),savedPreferences);
       assert.equal(await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), true);
     } finally { await rmdir(blockedPreference); }
     await page.locator('input[name="closeMode"][value="tray"]').check();

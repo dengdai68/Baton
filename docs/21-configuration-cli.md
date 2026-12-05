@@ -1,5 +1,9 @@
 # CLI 指南
 
+tasks artifacts 返回的 total 按版本统计，fileCount 按出现过的相对路径去重。tasks progress 对应返回 artifactCount 与 artifactFileCount。环境目录从历史产物分页和 timeline 的文件事实中一并排除。
+
+独立 CLI 登录将访问和刷新 Cookie 一并保存在原有私有会话文件中。Server 每三天按使用换发访问凭据，90 天截止后需要重新登录。桌面委托随父会话失效。命令、参数与公开输出沿用现有契约。
+
 任务协作报告使用与 App 相同的 collaborationContent 投影：summary/handoff 信封提取正文，历史中边界完整但正文引号错误的两字段信封可仅作展示提取；不执行或修正交接，未知或不完整内容保留原文。CLI 保留原时间戳、分页与 --all；App 的累加历史及本地时间标签不新增命令或权限。
 
 安装版配置直接位于 `~/.baton`，默认连接文件为 `~/.baton/desktop-endpoint.json`，委托授权同目录。安装版首次启动负责用户授权的旧 `desktop` 配置搬迁，CLI 不自行迁移、不回退旧路径、不读取认证数据库；命令、schema 与 HTTP 语义不变，storage get 的 configurationRoot 为新根。
@@ -52,6 +56,14 @@ CLI tasks create schema 使用 teamIds 与 memberAgentIds，由 Store 合并为�
 
 协作记录只展示员工、经理、人类之间的沟通 Message；系统提示、启动、投递、重试和结算事件不作为记录行。底层不可变事件、Dispatch 和 Trace 继续保留，关联执行元数据供查询。消息保存本轮 `startMessageId`，对应 Trace 的 `inputMessageId`；“本轮控制台”按该 ID 打开、定位本次提示词，不受日志分页影响。成员原生会话贯穿任务且彼此隔离，每次执行拥有独立输入轮次 ID。
 
+### 任务时序图与精确定位
+
+`baton tasks timeline TASK_ID` 查询最近一次 Run 的协作消息、成员执行起止、已归档文件快照和任务里程碑。加 `--run RUN_ID` 可选该任务的历史执行。CLI 默认返回最近 20 条，最新在前。支持 `--limit 1..100`、`--page N` 或 `--all`，机器读取加 `--json`。加 `--runtime` 才会包含具有公开分类的 Runtime 活动。仅查询里程碑可用 `--kind run_paused,run_blocked` 等完整类型。
+
+协作记录与时序图共用互动分类。JSON 中用 `kind` 区分派工、指令、交接、咨询和答复，用 `actorId`、`recipientId` 定位双方。答复的 `replyToMessageId` 指向原问题，可用 `--at message:<原问题ID> --limit 1` 精确读取。投递的排队时间、各次执行起止、发信执行的 `traceId` 与轮次入口 `startMessageId` 分别给出。文件行的 `artifactId` 标识该版本快照；`tasks artifact TASK_ID --artifact ID` 可读取可用快照内容及与上一版本的 `diff`，无可用对比时该字段为空。[Baton Trace 协议](33-baton-trace.md)
+
+认证端点 `GET /api/runs/:id/timeline` 返回 `{items,total,hasMore,nextBefore}`，取代原来的 `{run,events}`。HTTP 默认从最新一页选 30 条，单页按时间正序返回。将返回的 `nextBefore` 用作 `before` 可取更早一页，`at` 返回截至指定行且含该行的一页。两个游标互斥，须属于同一 Run 和当前筛选范围。HTTP 的 `runtime=1`、`kind` 和 `limit` 与上述 CLI 参数对应。`total` 始终是当前筛选的总数。
+
 角色可交接给除自己之外的任意参与者；人类显式指定员工直接送达，未指定则交给经理。错误任务拒绝新指令，等待原员工重试。
 
 重复手动导入按同一来源地址＋插件名称匹配插件，按安装名称（去首尾空格、区分大小写）匹配 MCP；不同来源的同名插件保留。成功以新不可变版本覆盖当前目录项，原子更新所有当前员工（含停用）的选择并合并重复引用；Task/Run、排队投递和历史文件不变。失败整批保留原目录及绑定，候选从当前目录退役。首次安装不自动绑定员工；已存在的重复项在下次同标识导入时一并替换，不做全库清理。响应增加 replacements（kind/id/previousId/name）、employees（仅 ID/名称）、historyRetained；原 plugins/mcps 或 MCP 摘要字段不变。
@@ -78,7 +90,7 @@ CLI 专属于客户端：源码和安装版都只发现运行中的客户端，�
 
 新实例数据根默认 ~/.baton/workspace，当前位置由宿主私有启动定位提供；业务 SQLite、Trace、插件/MCP 与任务文件使用同一配置根，认证、CLI 连接发现和运行日志保留 ~/.baton。已有 Task/Run 路径不改写。
 
-`baton storage get` 无 ID，返回实际工作目录、Run Files、配置根下的业务 SQLite、扩展、认证和日志位置。`baton storage update --file location.json` 接受唯一必填 `workspaceRoot`（非文件系统根的绝对路径）。与设置页同一 HTTP：忙碌返回 409，不排队搬运；空闲时验证目标、锁住实例并返回 `restarting:true`，表示已接受整理，不代表搬运已完成。客户端停机校验整理后重新发布原位置的 endpoint/CLI 委托。调用者应再次 `storage get` 验证实际位置，不能因切换期间连接中断盲目重发。help/schema 离线可用；不支持直连数据库、目标路径参数或额外权限。完整目录协议见 docs/30。
+`baton storage get` 返回实际工作目录、执行文件、SQLite、配置和日志路径。设置页选择「切换并清除记录」，CLI 使用 `baton storage update --file location.json --yes` 确认。 输入文件只包含绝对路径 `workspaceRoot`。服务忙碌时返回 409。`restarting:true` 表示已受理，重启后再次 get 核对实际路径。确认切换工作目录后，清除全部任务、运行历史、自动化触发记录和沟通会话。原目录文件保留在原处，员工、角色、团队、工作流、自动化配置及账号继续使用。
 
 `plugins import --file source.json` 安装时展开来源目录/所属 Git 仓库内的符号链接，形成不依赖原目录的普通文件副本；中文、空格等文件名保留。断链、循环、越界目标和特殊文件返回插件名/相对路径，整批不发布，不静默忽略。输入仍只有 url/path 二选一，`--help` 和 schema 同步说明，无额外兼容开关；员工选择及详情查询协议不变。
 

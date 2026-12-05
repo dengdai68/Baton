@@ -4,7 +4,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { publicPin, readMessages, routePattern, sendMessage } from './wire.mjs';
 
-export function createRelay({cert, key, allow}) {
+export function createRelay({cert, key}) {
   const controls = new Map();
   const routes = new Map(), waiting = new Map(), sockets = new Set();
   const server = createServer({cert, key, requestCert:true, rejectUnauthorized:false,
@@ -25,7 +25,7 @@ export function createRelay({cert, key, allow}) {
     const cert = socket.getPeerCertificate().raw;
     const owner = cert && publicPin(cert);
     if (target === 'control.baton.invalid:443') {
-      if (!allow.has(owner)) return reply(socket, '403 Forbidden');
+      if (!owner) return reply(socket, '403 Forbidden');
       // A reconnecting Baton replaces its own stale control socket (sleep, network switch).
       for (const [previous, pin] of controls) if (pin === owner) previous.destroy();
       const owned = new Map(), active = new Set();
@@ -58,7 +58,7 @@ export function createRelay({cert, key, allow}) {
     const attach = /^([a-f0-9]{32})\.attach\.invalid:443$/.exec(target);
     if (attach) {
       const client = waiting.get(attach[1]);
-      if (!client || !allow.has(owner) || owner !== client.peer.owner) return reply(socket,'403 Forbidden');
+      if (!client || !owner || owner !== client.peer.owner) return reply(socket,'403 Forbidden');
       waiting.delete(attach[1]);
       clearTimeout(client.timer);
       if (client.socket.destroyed || routes.get(client.route)?.peer !== client.peer) return reply(socket,'404 Not Found');
@@ -79,10 +79,6 @@ export function createRelay({cert, key, allow}) {
     socket.once('close', () => { waiting.delete(id); clearTimeout(timer); item.peer.active.delete(socket); });
     sendMessage(item.peer.socket, {open:id, route});
   });
-  server.setAllowed = pins => {
-    allow = new Set(pins);
-    for (const [socket, owner] of controls) if (!allow.has(owner)) socket.destroy();
-  };
   server.shutdown = () => {
     for (const socket of sockets) socket.destroy();
     return new Promise(resolve => server.close(resolve));
@@ -95,15 +91,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   const [configFile] = process.argv.slice(2);
   if (!configFile) throw Error('用法: node relay/server.mjs /path/to/relay.json');
   const conf = JSON.parse(readFileSync(configFile));
-  if (!Array.isArray(conf.allow) || conf.allow.some(pin => !/^[a-f0-9]{64}$/.test(pin))) throw Error('无效的 Baton 公钥指纹');
-  const server = createRelay({key:readFileSync(conf.key), cert:readFileSync(conf.cert), allow:new Set(conf.allow)});
-  process.on('SIGHUP', () => {
-    try {
-      const pins = JSON.parse(readFileSync(configFile)).allow;
-      if (!Array.isArray(pins) || pins.some(pin => !/^[a-f0-9]{64}$/.test(pin))) throw Error();
-      server.setAllowed(pins);
-    } catch { console.error('Relay 接入名单重载失败'); }
-  });
+  if (Object.hasOwn(conf,'allow')) throw Error('Relay 已取消接入名单，请移除配置中的 allow 字段后启动');
+  const server = createRelay({key:readFileSync(conf.key), cert:readFileSync(conf.cert)});
   server.listen(conf.port ?? 443, conf.bind ?? '0.0.0.0', () => console.log('Baton Relay listening on port ' + server.address().port));
   for (const signal of ['SIGINT','SIGTERM']) process.once(signal, () => { void server.shutdown(); });
 }

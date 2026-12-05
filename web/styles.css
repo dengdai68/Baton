@@ -1255,9 +1255,6 @@ button { cursor:pointer; }
 /* Cross-member collaboration, distinct from the per-member operation console. */
 #run-workspace .collaboration-panel { flex:1; min-height:0; min-width:0; display:flex; flex-direction:column; padding:0 20px 16px; gap:10px; overflow:hidden; }
 #run-workspace .collaboration-panel[hidden] { display:none; }
-.collaboration-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:8px 0; }
-.collaboration-toolbar small { display:block; margin-top:4px; color:var(--text-secondary); font-size:12px; }
-.collaboration-history-loader { display:flex; justify-content:center; padding:8px 0; }
 .collaboration-filters { display:flex; gap:6px; flex-wrap:wrap; }
 .collaboration-unread { margin-left:8px; color:var(--text); background:var(--amber); padding:3px 7px; border-radius:20px; font-size:11px; }
 #run-workspace .collaboration-panel .human-message-list { flex:1; min-height:100px; height:auto; border:0; border-radius:0; padding:0; background:var(--bg-canvas); }
@@ -1354,7 +1351,6 @@ button { cursor:pointer; }
 .communication-chat,.communication-console { display:flex; flex-direction:column; min-width:0; min-height:0; }
 .communication-console { border-left:1px solid var(--border); background:var(--bg-canvas); }
 .communication-console-toolbar { flex:none; padding:10px 12px; border-bottom:1px solid var(--border); }
-.communication-console-older { flex:none; align-self:center; margin:8px auto; font-size:11px; }
 .communication-console-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px; }
 .communication-console-actions button { font-size:11px; }
 .communication-console-error { margin:0; padding:8px 12px; color:var(--danger-ink); font-size:12px; }
@@ -1551,9 +1547,6 @@ button { cursor:pointer; }
 #run-workspace .workspace-acceptance-actions > span { width:auto; text-align:left; }
 #run-workspace .workspace-failure { margin:12px 20px; border-radius:5px; }
 #run-workspace .collaboration-panel { padding:0 20px 14px; gap:6px; }
-#run-workspace .collaboration-toolbar { padding:12px 0 6px; }
-#run-workspace .collaboration-toolbar strong { font-size:13px; }
-#run-workspace .collaboration-toolbar small { font-size:11px; }
 #run-workspace .human-guide { margin:0 0 6px; font-size:12px; }
 #run-workspace .collaboration-row { display:block; max-width:none; margin:0; padding:14px 0; border-bottom:1px solid var(--border); font-size:13px; line-height:1.7; }
 #run-workspace .collaboration-row.needs-answer { padding-inline:12px; }
@@ -2796,7 +2789,6 @@ button:disabled { cursor:not-allowed; opacity:.45; pointer-events:none; }
 .await-banner,#run-workspace .await-banner { padding:10px 14px; border:1px solid var(--st-attention-border); border-radius:var(--r-md); background:var(--st-attention-bg); color:var(--text); font-size:13px; line-height:1.6; }
 .await-banner strong { color:var(--st-attention); font-size:13px; }
 /* Collaboration records: full width with fluid side padding, light dividers. */
-#run-workspace .collaboration-toolbar strong { color:var(--text); font-size:13px; }
 .collaboration-filters .small-button,.collaboration-filters .small-button.primary { border-color:transparent; background:transparent; color:var(--text-secondary); }
 .collaboration-filters .small-button:hover { background:var(--bg-hover); color:var(--text); }
 .collaboration-filters .small-button[aria-pressed="true"],.collaboration-filters .small-button[aria-pressed="true"]:hover { background:var(--bg-active); color:var(--text); }
@@ -3673,14 +3665,14 @@ html:root,html:root[data-theme] {
   #run-workspace :is([data-collaboration-latest],[data-console-latest]):hover { background:var(--bg-hover); color:var(--text); }
   .task-member-error { color:var(--st-failed); }
   .task-member-waiting { color:var(--st-attention); }
-  #run-workspace .collaboration-panel { display:flex; flex:1; min-height:0; overflow:hidden; padding:0 var(--sp-7) 16px; gap:0; }
+  /* The collaboration bar and lanes run edge to edge; the record list and composer keep the reading inset. */
+  #run-workspace .collaboration-panel { display:flex; flex:1; min-height:0; overflow:hidden; padding:0 0 16px; gap:0; }
   #run-workspace .workspace-failure { margin-inline:var(--sp-7); }
-  #run-workspace .collaboration-toolbar { display:flex; justify-content:flex-end; flex:none; padding:8px 0 0; min-height:32px; }
-  #run-workspace .collaboration-panel .human-message-list { flex:1; min-height:0; height:auto; max-height:none; padding:4px 0 24px; overflow:auto; }
+  #run-workspace .collaboration-panel .human-message-list { flex:1; min-height:0; height:auto; max-height:none; padding:4px var(--sp-7) 24px; overflow:auto; }
   #run-workspace .collaboration-row header { min-height:20px; }
   .collaboration-question-heading { margin-bottom:8px; color:var(--st-attention); font-size:var(--fs-small); font-weight:600; }
   #run-workspace .collaboration-row.needs-answer .collaboration-content { padding:12px 16px; }
-  #run-workspace .collaboration-panel .instruction-form { padding-top:8px; gap:4px; }
+  #run-workspace .collaboration-panel .instruction-form { margin-inline:var(--sp-7); padding-top:8px; gap:4px; }
   #run-workspace .directive-note { font-size:var(--fs-caption); color:var(--text-tertiary); }
   .composer-hint { flex:1 1 auto; min-width:0; margin:0 8px 0 0; overflow:hidden; text-align:right; text-overflow:ellipsis; white-space:nowrap; font-size:var(--fs-small); color:var(--text-tertiary); }
   .communication-composer-actions > [type=submit] { height:var(--control-h-sm); min-height:var(--control-h-sm); padding:0 10px; gap:4px; font-size:var(--fs-small); }
@@ -3808,7 +3800,9 @@ html:root,html:root[data-theme] {
     #run-workspace .workspace-title { gap:6px; }
     .workspace-crumb { display:none; }
     #run-workspace .workspace-mode-tabs { padding-inline:12px; }
-    #run-workspace .collaboration-panel { padding-inline:var(--sp-6); padding-bottom:12px; }
+    #run-workspace .collaboration-panel { padding-bottom:12px; }
+    #run-workspace .collaboration-panel .human-message-list { padding-inline:var(--sp-6); }
+    #run-workspace .collaboration-panel .instruction-form { margin-inline:var(--sp-6); }
     #run-workspace .workspace-failure { margin-inline:var(--sp-6); }
     #run-workspace .workspace-grid { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(80px,auto) minmax(0,1fr); }
     #run-workspace .role-nav { max-height:34vh; border-right:0; border-bottom:1px solid var(--border-subtle); }
@@ -4223,6 +4217,7 @@ html:root :is(#run-workspace,.communication-messages) :is(.collaboration-row,.co
 
 /* Console pagination belongs to the timeline; browser anchoring must not fight
    the explicit reader when delayed content grows or live rows are appended. */
+.console-history-controls:empty { display:none; }
 .console-history-controls { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px; padding:8px 0; }
 #trace-stream,.communication-trace-stream { overflow-anchor:none; }
 
@@ -4250,3 +4245,17 @@ html:root #run-workspace > .empty-state { align-self:center; }
 html:root #run-workspace .human-message-list > :nth-last-child(1 of .collaboration-row),
 html:root .communication-chat .communication-messages > :nth-last-child(1 of .communication-message) { border-bottom:0; }
 html:root #run-workspace .collaboration-panel .instruction-form, html:root .communication-chat .communication-composer { border-top:0; }
+
+
+/* Align the file tree, preview and collaboration controls on one baseline. */
+#run-workspace { --workspace-toolbar-height:40px; }
+#run-workspace :is(#working-directory-panel,#working-diff-panel) .artifact-viewer {
+  border:0; border-radius:0; box-shadow:none;
+}
+#run-workspace :is(#working-directory-panel,#working-diff-panel) :is(.file-source-switch,.artifact-viewer-head),
+#run-workspace .collab-bar {
+  height:var(--workspace-toolbar-height); min-height:var(--workspace-toolbar-height);
+  flex:none; flex-wrap:nowrap; align-items:center; padding-block:0;
+  border-bottom:1px solid var(--border-subtle); background:var(--bg-canvas);
+}
+#run-workspace :is(#working-directory-panel,#working-diff-panel) .working-file-identity { flex:1 1 0; min-width:0; }

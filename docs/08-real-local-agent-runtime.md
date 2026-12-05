@@ -1,5 +1,9 @@
 # 本机 Runtime
 
+员工同步等待原生子 Agent 时，父调用继续持有执行 Trace 和已认领投递。Claude Code 适配器跟踪 task_started、background_tasks_changed 和 task_notification，存在已报告的后台任务时会跳过静默超时。十秒巡检只在没有进行中的调用且队列空闲时请求经理推进。Runtime 自行脱离父调用的后台工作没有独立的 Baton 成员投递。
+
+任务和沟通把九种 CLI 的输出归一为带版本、种类和源记录引用的 Baton Trace。控制台和任务时序图可由同一平台事件 ID 定位原执行事实。字段、历史读取和正文存储见[多 Runtime 原生 CLI 接入](29-runtime-providers.md#baton-trace-v1)。
+
 运行时读取用户的普通偏好，再应用当前数字员工的模型、思考档位和所选扩展。Claude Code 的输出预算及自动压缩环境参数通过子进程传入。 入口见 server/runtime/extensions.mjs 与 portable-extensions.mjs。
 
 纸张设计继续落地：待我处理、下一步/更多菜单、命令面板、列表/看板、详情抽屉、精确回复上下文、即时保存与一体化标题栏。共享 tokens 位于 web/tokens.css，组件位于 web/styles.css，compact.css 只保留密度。员工和扩展使用同一目录语言，窄沟通窗口保留首屏发送。扩展新增 usage=all|unused 筛选，App/CLI/HTTP/Store 同步，当前未删除员工或角色引用均算使用；搜索筛选先于分页，不改导入、编辑、执行或冻结协议。
@@ -24,7 +28,7 @@ Codex 平台历史 MCP 使用 Bridge 提供的完整子进程环境；打包版�
 
 `server/runtime/local-cli.mjs` 适配 Claude Code 和 Codex CLI。连接配置、目录查询、环境与扩展加载由同目录模块负责；领域状态由 Store 和 Orchestrator 管理。
 
-每次调用分离应用系统指令和当前输入：工作流仅经理、环境与可咨询成员目录进入系统层；原生会话保留历史，平台只投递新消息，不重放 transcript。Claude 追加系统文件并关闭旧快照，Codex 使用 developer_instructions；分层快照覆盖平台最终指令和输入，不包含 Provider 内部上下文。详见 [提示词组装](22-prompt-assembly.md)。
+每次调用分离应用系统指令和当前输入：工作流仅经理、环境与可咨询成员目录进入系统层；原生会话保留历史，平台只投递新消息，不重放 transcript。Claude 追加系统文件并关闭旧快照，Codex 创建会话时传入 developer 指令，续接时按已确认摘要通过 app-server 的 `thread/inject_items` 同步更新；分层快照覆盖平台最终指令和输入，不包含 Provider 内部上下文。详见 [提示词组装](22-prompt-assembly.md)。
 
 工作目录完整文件下载由 Run Files 与认证 HTTP 负责，不调用 Runtime；它复用文件预览的可见性检查，但流式返回完整字节，不使用预览截断。见 [文件读取边界](13-local-artifact-rendering.md)。
 

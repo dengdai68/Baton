@@ -1,7 +1,22 @@
 const parameters = new URLSearchParams(location.search);
 const cancelIndex = Number(parameters.get('cancel')) || 0;
 const defaultIndex = Number(parameters.get('default')) || 0;
-document.body.dataset.kind = parameters.get('kind') === 'error' ? 'error' : 'question';
+document.body.dataset.kind = parameters.get('kind');
+if (document.body.dataset.kind === 'about') {
+  const icon = document.querySelector('[data-about-icon]');
+  icon.src = '../../web/icons/application-ui.png';
+  icon.hidden = false;
+  const list = document.querySelector('.about-versions');
+  for (const name of ['Electron','Chromium','Node']) {
+    const row = document.createElement('div');
+    const label = document.createElement('dt'), value = document.createElement('dd');
+    label.textContent = name;
+    value.textContent = parameters.get(name);
+    row.append(label,value);
+    list.append(row);
+  }
+  list.hidden = false;
+}
 const title = parameters.get('title') || 'Baton';
 document.title = title;
 document.querySelector('[data-dialog-title]').textContent = title;

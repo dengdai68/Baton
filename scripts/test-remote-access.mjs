@@ -38,7 +38,7 @@ const relayKey = join(root, 'relay-key.pem'), relayCert = join(root, 'relay-cert
 execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=localhost',
   '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1', '-keyout', relayKey, '-out', relayCert], { stdio: 'ignore' });
 const outer = { key: readFileSync(relayKey), cert: readFileSync(relayCert) };
-const relay = createRelay({ ...outer, allow: new Set() });
+const relay = createRelay(outer);
 relay.listen(0, '127.0.0.1'); await once(relay, 'listening');
 const relayUrl = 'https://127.0.0.1:' + relay.address().port;
 const phoneKey = serviceIdentity(join(root, 'phone'));
@@ -91,17 +91,11 @@ try {
 
   await section.locator('#relay-origin').fill(relayUrl);
   await section.locator('[data-relay-form] button[type="submit"]').click();
-  await poll('Relay rejects an unlisted Mac', async () => (await statusText()).includes(t('未获准接入', 'Not allowed')), 60000);
+  await poll('Relay connected', async () => (await statusText()).includes(t('已连接', 'Connected')), 60000);
   const pin = (await section.locator('[data-relay-pin]').textContent()).trim();
-  assert.match(pin, /^[a-f0-9]{64}$/, 'the Mac access fingerprint is shown in full');
-  assert.equal(pin, (await api('/api/account/relay')).pin);
-  await page.screenshot({ path: join(shots, '2-not-allowed.png'), fullPage: true });
-  cases.push('403: red "not allowed" with the full, copyable Mac access fingerprint');
-
-  relay.setAllowed([pin]);
-  await poll('Relay connected after allow-listing', async () => (await statusText()).includes(t('已连接', 'Connected')), 60000);
+  assert.equal(pin,(await api('/api/account/relay')).pin);
   await poll('Add Phone enabled', async () => !(await section.locator('[data-add-phone]').isDisabled()));
-  cases.push('allow-listed: green "connected", Add Phone enabled');
+  cases.push('routed: green "connected", Add Phone enabled');
 
   await section.locator('[data-add-phone]').first().click();
   const qr = section.locator('.phone-pairing-qr');

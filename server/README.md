@@ -1,5 +1,13 @@
 # 控制面
 
+Run Files 在遍历前跳过 Python 虚拟环境。产物和泳道在分页及计数前共用 visible_artifacts。快照数与去重文件数分别由 artifactCount、artifactFileCount 表示。
+
+任务时间线通过 `run-timeline.mjs` 将已保存的领域事实投影为 Baton Trace 行。查询支持历史游标与按来源定位，正式协议见 [docs/33](../docs/33-baton-trace.md)。
+
+`auth.mjs` 为桌面首次设置签发会话 Cookie。用户可一直停留在表单上，创建管理员、重新签发授权或重启服务时旧授权失效。
+
+本机与远程入口复用 `session-tokens.mjs`。Server 签发、轮换和撤销凭据，Relay 仅转发通道。
+
 运行时读取用户的普通偏好，再应用当前数字员工的模型、思考档位和所选扩展。Claude Code 的输出预算及自动压缩环境参数通过子进程传入。 入口见 server/runtime/extensions.mjs 与 portable-extensions.mjs。
 
 导航接口每次从任务目录查询待处理任务数量。SQLite 计数使用普通未归档任务的当前状态，和列表匹配。
@@ -42,7 +50,7 @@ Codex 的平台历史 MCP 接收 Bridge 全部自有环境，包含打包版 Nod
 
 私有提示词快照保留完整脱敏系统指令/本轮输入，共享控制台展示完整内容和已确认原生会话 ID；静态应用图标 PNG 返回正确 MIME。员工姓名/职责/能力及插件/MCP 选择变化续接原生沟通会话，下一次调用应用新配置；只有实际 Runtime 连接或启动目录变化才重建。Codex Apps 在调用级关闭，不修改全局配置。
 
-prompts.mjs 纯组装系统指令与当前输入：身份/入口/环境进系统层，完整工作流仅经理；用户目标、职责和状态按内容摘要增量追加。员工绑定角色的共用提示词作为快照数据（有序 `roleSnapshots`，已有单角色历史仍读取冻结值）并入身份段，组装层不查询 Store。Store 游标在模型产生内容或成功返回后确认，明确目标也不重投，不重放原生历史；派工使用经理显式员工 ID。协议见 docs/22。
+prompts.mjs 纯组装系统指令与当前输入：系统层含身份、稳定环境、成员目录和各 purpose 的规则，经理另获 Run 级工作流引用。当前投递含 Trace ID 与输出目录，文件位置随职责增量送达。成员输入回执记录最终应用指令的 SHA256，Codex 续接时若已确认摘要缺失或变化，经 app-server 的 `thread/inject_items` 写入完整 developer 消息，进程正常退出后记录 `instructions.synced` 再执行本轮。员工绑定角色的共用提示词作为快照数据（有序 `roleSnapshots`，已有单角色历史仍读取冻结值）并入身份段，组装层不查询 Store。Store 游标在模型产生内容或成功返回后确认，明确目标也不重投，不重放原生历史；派工使用经理显式员工 ID。协议见 docs/22。
 
 Store 拥有 roles 集合：名称＋纯文本提示词，员工经 有序 `roleIds` 多选绑定（可空数组），绑定校验存在性；Task 创建冻结整组 `roleSnapshots` 文本，沟通投递在发送/重试时嵌入，删除拒绝当前员工（含停用）引用并列出名称。HTTP 提供认证 `/api/roles` CRUD 与 bootstrap 摘要；Runtime 不持有角色状态。
 
@@ -163,7 +171,7 @@ Runtime 固定目录与本机安装门禁覆盖九项；任务/沟通/探测复�
 
 工作目录 content?media=1 的 GET/HEAD 使用 Run Files 视频描述符，单段 Range 返回206/416；保护认证及文件边界，有界流与断连清理，不转码。Runtime 保存的 model/effort 与 App/CLI 共用原生目录。
 
-工作目录由宿主启动参数提供，生产 Store 以当前启动工作根分配新任务，不再让旧库内工作目录设置覆盖它。业务 SQLite 固定在配置根；Run Files 使用工作根。HTTP storage 查询/修改先冻结调度与写入，再通知唯一 IPC 父进程停机整理；Runtime 与目录读取只解析受管资源地址，不变更冻结事实。数据清理包含独立 Git 凭据，日志实例以稳定认证位置标识；完整协议见 docs/30。
+工作目录由宿主启动参数提供，生产 Store 以当前启动工作根分配新任务，不再让旧库内工作目录设置覆盖它。业务 SQLite 固定在配置根；Run Files 使用工作根。HTTP storage 查询/修改先冻结调度与写入，保存已确认的新目录与一次性标记，再通知唯一 IPC 父进程重启；新服务打开业务库前清除任务、运行历史和沟通会话；Runtime 与目录读取只解析受管资源地址，不变更冻结事实。数据清理包含独立 Git 凭据，日志实例以稳定认证位置标识；完整协议见 docs/30。
 
 当前存储归属以 [配置目录与工作目录](../docs/30-storage-layout.md) 为准：配置、认证、Runtime 与扩展保存在 `~/.baton`。业务数据库与历史索引位于 `~/.baton/sqlite/`，执行文件位于工作目录。清除所有数据会清空工作目录与业务 SQLite，保留用于重启的工作目录和 `records` 目录。配置和登录保留。插件/MCP 列表与 Runtime 设置使用私有 JSON，SQLite 只存业务关联及配置提交 revision。
 

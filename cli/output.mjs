@@ -27,7 +27,7 @@ Object.assign(operations, {updates:'查询插件更新状态','check-updates':'�
 // tasks have a run lifecycle, and conversations page like the desktop list
 // without search.
 const groupOperations = {
-  tasks: { list: '搜索任务列表', get: '读取任务目标与要求', create: '创建待启动任务', update: '编辑尚未启动的任务草稿', start: '启动真实任务执行', terminate: '终止执行并保留记录', delete: '永久删除任务及本地记录', progress: '读取当前执行进度与下一步', collaboration: '查看完整协作记录（消息、派工与状态）', questions: '查询未答人类澄清', message: '向一位指定成员发送指令', reply: '按问题 ID 精确回复澄清', artifacts: '查询已接纳交付信息', members: '查询或修改当前执行成员' },
+  tasks: { list: '搜索任务列表', get: '读取任务目标与要求', create: '创建待启动任务', update: '编辑尚未启动的任务草稿', start: '启动真实任务执行', terminate: '终止执行并保留记录', delete: '永久删除任务及本地记录', progress: '读取当前执行进度与下一步', timeline:'查看任务协作时序图记录', collaboration: '查看完整协作记录（消息、派工与状态）', questions: '查询未答人类澄清', message: '向一位指定成员发送指令', reply: '按问题 ID 精确回复澄清', artifacts: '查询已接纳交付信息', members: '查询或修改当前执行成员' },
   communications: { list: '列出私聊与群聊', get: '读取会话消息与投递状态', create: '打开私聊或新建群聊', update: '修改群聊名称或成员', delete: '删除群聊' }
 };
 /** One-line summary of an operation: the group's own wording first, then the shared one. */
@@ -37,7 +37,7 @@ const operationLabel = (group, operation) => groupOperations[group]?.[operation]
 const catalog = [
   ['tasks', '任务 / 进度 / 协作 / 澄清'], ['communications', '私聊 / 群聊 / 消息与附件'], ['automations', '自动化 / 定时执行 / 触发记录'],
   ['agents', '数字员工'], ['roles', '角色（共用系统提示词）'], ['mcps', 'MCP 市场'], ['plugins', '插件市场'], ['workflows', '工作流'], ['teams', '团队'],
-  ['runtimes', 'Runtime 配置与连接查询'], ['storage', '数据目录 / 搬运与重启'], ['auth', '登录 / 会话状态 / 退出登录']
+  ['runtimes', 'Runtime 配置与连接查询'], ['storage', '数据目录 / 切换与清除历史'], ['auth', '登录 / 会话状态 / 退出登录']
 ];
 const catalogWidth = Math.max(...catalog.map(([name]) => name.length));
 const labels = { startMessageId: '本轮输入消息 ID', dispatchId: '投递 ID', sourceMessageId: '来源消息 ID', recipientAgentId: '接手成员 ID', workflowNodeId: '节点 ID', workflowNodeName: '节点', executionTraceId: '接手执行 Trace ID', attempts: '尝试次数', nextRetryAt: '下次重试', error: '失败原因', relatedDispatchIds: '关联投递 ID', eventType: '协作事件', senderType: '发起者类型', purpose: '投递用途', replacements: '覆盖版本', id: 'ID', name: '名称', description: '说明', kind: '类型', status: '状态', provider: 'Provider', enabled: '可用', model: '模型', executable: 'CLI 路径', profile: 'Codex profile', profileId: 'Runtime 配置 ID', runtime: '执行配置', systemPrompt: '执行与协作提示词', roleIds: '绑定角色 ID', prompt: '共用系统提示词', capabilities: '能力', memberAgentIds: '员工 ID', managerAgentId: '项目经理 ID', mission: '团队目标', nodes: '工作流节点', staffingGuidance: '人员需求', dependsOn: '前置节点', handoffFrom: '交接来源', deliverable: '交付要求', artifactPaths: '建议交付位置', inheritedExtensionSelection: '角色继承扩展', extensionSelection: '直接扩展选择', pluginIds: '整插件版本 ID', mcpIds: 'MCP 版本 ID', username: '管理员', expiresAt: '会话到期时间', sessionFile: '私有会话文件', system: '系统配置', createdAt: '创建时间', updatedAt: '更新时间', logPath: '本机日志', testId: '连接测试 ID', unsupported: '未加载组件', plugins: '插件', skills: '技能', entries: '组件', effort: '思考等级', levels: '可选档位', models: '模型', notes: '来源说明', source: '来源', current: '当前生效', resolvedTo: '解析到模型', supportedInApi: 'API 可用', default: '默认档位' };
@@ -77,7 +77,8 @@ export function commandUsage(group, operation) {
   if(group==='communications')return `baton communications ${operation}${['list','create'].includes(operation)?'':' CONVERSATION_ID'}${['create','update','message','read','retry'].includes(operation)?' --file FILE.json':''}${operation==='delete'?' --yes':''}${['get','list'].includes(operation)?' [--page N | --all]':''}${operation==='console'?' [--agent ID] [--before ID | --follow]':operation==='console-content'?' --event EVENT_ID':operation==='attachment'?' --attachment ID --output FILE':operation==='artifact'?' --artifact ID [--output FILE]':''}`;
   if(group==='tasks' && ['pause','resume','retry-now','retry-failed-node','retry-orchestration','archive','unarchive','console','console-content','files','file','download','changes','diff','attachment','artifact'].includes(operation))return `baton tasks ${operation} TASK_ID${['archive','unarchive'].includes(operation)?'':' [--run RUN_ID]'}${operation==='retry-failed-node'?' --file FILE.json':operation==='console'?' --agent ID [--before ID | --follow]':operation==='console-content'?' --event ID':operation==='files'?' [--path DIR] [--offset N]':operation==='file'?' --path FILE':operation==='download'?' --path FILE --output FILE':operation==='diff'?' [--path FILE] [--full]':operation==='attachment'?' --attachment ID --output FILE':operation==='artifact'?' --artifact ID [--output FILE]':''}`;
 
-  if(group==='storage')return `baton storage ${operation}${operation==='update'?' --file FILE.json':''}`;
+  if(group==='storage')return `baton storage ${operation}${operation==='update'?' --file FILE.json --yes':''}`;
+  if (group === 'tasks' && operation === 'timeline') return 'baton tasks timeline TASK_ID [--run RUN_ID] [--page N | --all] [--limit N] [--at ROW_ID | --before ROW_ID] [--kind run_paused] [--runtime]';
   if (group === 'tasks') return `baton tasks ${operation}${['list', 'create'].includes(operation) ? '' : ' TASK_ID'}${['create', 'update', 'message', 'reply'].includes(operation) ? ' --file FILE.json' : ''}${['create','update'].includes(operation) ? ' [--workflow ID_OR_NAME] [--start]' : operation === 'members' ? ' [--file FILE.json] [--run RUN_ID]' : ''}${operation === 'list' ? ' [--search TEXT] [--status STATUS] [--workflow ID_OR_NAME] [--archived] [--page N | --all]' : ['collaboration', 'questions', 'artifacts'].includes(operation) ? ' [--run RUN_ID] [--page N | --all]' : ['progress', 'message', 'reply', 'terminate'].includes(operation) ? ' [--run RUN_ID]' : ''}${['terminate', 'delete'].includes(operation) ? ' --yes' : ''}`;
   if (group === 'auth') return `baton auth ${operation}${operation === 'login' ? ' --username NAME [--password-stdin]' : ''}`;
   const id = ['get', 'update', 'delete', 'test', 'trigger', 'triggers', 'tools', 'check-compatibility'].includes(operation) ? ' ID' : operation === 'models' ? ' PROVIDER' : '';
@@ -111,13 +112,14 @@ function applicableFlags(group, ops) {
     ...(ops.some(op => ['terminate', 'delete'].includes(op)) ? ['--yes：显式确认终止执行或永久删除任务及本地交付记录；活跃任务须先 terminate。'] : []),
     ...guide.flags.filter(([flag]) => ['--help', '--json', '--session-file PATH', '--endpoint-file PATH'].includes(flag)).map(([flag, description]) => `${flag}：${description}`),
     ...(ops.some(op => ['create', 'update', 'message', 'reply', 'members'].includes(op)) ? ['--file PATH | -：JSON 对象文件；- 从 stdin 读取，最多1MiB；字段与示例见下方。'] : []),
+    ...(ops.includes('timeline') ? ['--limit N：每页 1–100 条，默认 20。','--at ROW_ID | --before ROW_ID：定位指定记录，或读取更早记录。','--kind TYPES：按运行里程碑代码筛选，可用逗号分隔。','--runtime：包括已归一化的成员运行时活动。'] : []),
     ...(ops.includes('list') ? ['--search TEXT：任务名称不区分大小写包含匹配。', '--status STATUS：精确任务状态：backlog（草稿）/planning/running/awaiting_human/review/awaiting_acceptance/paused/blocked/failed/done/cancelled。', '--workflow ID_OR_NAME：按工作流精确 ID 或唯一名称筛选（含任务冻结名称），与名称、状态组合后分页。', '--archived：仅查询已归档任务，默认只显示未归档。'] : []),
-    ...(ops.some(op => ['list', 'collaboration', 'questions', 'artifacts'].includes(op)) ? ['--page N | --all：默认每页20项、最新在前（任务按最近更新，协作记录、待答问题与交付记录按时间）；--all 显式读取全部，不可与 --page 混用。'] : []),
-    ...(ops.some(op => ['progress', 'collaboration', 'questions', 'artifacts', 'message', 'reply', 'terminate', 'members'].includes(op)) ? ['--run RUN_ID：可选，选择同一任务的指定执行；默认最新执行，输出回显所选 runId。'] : [])
+    ...(ops.some(op => ['list', 'timeline', 'collaboration', 'questions', 'artifacts'].includes(op)) ? ['--page N | --all：默认每页20项、最新在前（任务按最近更新，协作记录、待答问题与交付记录按时间）；--all 显式读取全部，不可与 --page 混用。'] : []),
+    ...(ops.some(op => ['progress', 'timeline', 'collaboration', 'questions', 'artifacts', 'message', 'reply', 'terminate', 'members'].includes(op)) ? ['--run RUN_ID：可选，选择同一任务的指定执行；默认最新执行，输出回显所选 runId。'] : [])
   ];
   if(['plugins','mcps'].includes(group) && ops.includes('list')) return ['--usage all|unused：默认 all；unused 为未被当前员工或角色使用，与搜索组合后分页。', ...guide.flags.filter(([flag])=>['--help','--json','--search TEXT','--page N | --all','--session-file PATH','--endpoint-file PATH'].includes(flag)).map(([flag,description])=>`${flag}：${description}`)];
   return guide.flags.filter(([flag]) => {
-    if(group==='storage')return ['--help','--json'].includes(flag)||flag.startsWith('--file')&&ops.includes('update')||flag.startsWith('--session-file')||flag.startsWith('--endpoint-file');
+    if(group==='storage')return flag==='--yes'&&ops.includes('update')||['--help','--json'].includes(flag)||flag.startsWith('--file')&&ops.includes('update')||flag.startsWith('--session-file')||flag.startsWith('--endpoint-file');
     if (flag.startsWith('--file')) return ops.some(op => ['create', 'update', 'import'].includes(op));
     if (flag === '--yes') return ops.some(op => ['delete', 'test'].includes(op));
     if (flag.startsWith('--page') || flag.startsWith('--search')) return ops.includes('list') || (group === 'automations' && flag.startsWith('--page') && ops.includes('triggers'));
@@ -126,7 +128,8 @@ function applicableFlags(group, ops) {
     if (flag.startsWith('--executable')) return ops.includes('models');
     return true;
   }).map(([flag, description]) => {
-    if (flag === '--yes' && ops.length === 1) description = ops[0] === 'delete'
+    if (flag === '--yes' && group === 'storage') description = '确认切换目录并清除全部任务、运行历史和沟通会话。';
+    else if (flag === '--yes' && ops.length === 1) description = ops[0] === 'delete'
       ? '显式确认删除该 ID 的配置；真实引用仍由服务校验，不自动解除引用或删除历史。'
       : '授权一次真实模型连接测试，可能消耗账号额度；不是业务交付。';
     return `${flag}：${description}`;
@@ -161,7 +164,7 @@ function help(data, columns, { schema = false } = {}) {
   const notes = schema ? data.notes : writing
     ? data.notes.filter(note => !/^(delete |test )/.test(note))
     : data.notes.filter(note => note.startsWith(`${data.operation} `));
-  const id = data.group!=='storage' && ['get', 'update', 'delete', 'test', 'start', 'progress', 'collaboration', 'questions', 'message', 'reply', 'artifacts', 'trigger', 'triggers', 'members', 'tools', 'check-compatibility'].includes(data.operation);
+  const id = data.group!=='storage' && ['get', 'update', 'delete', 'test', 'start', 'progress', 'timeline', 'collaboration', 'questions', 'message', 'reply', 'artifacts', 'trigger', 'triggers', 'members', 'tools', 'check-compatibility'].includes(data.operation);
   return [
     `Baton CLI — ${groups[data.group]}${data.operation ? ' / ' + data.operation : ''}`,
     paragraph(data.description, columns),
@@ -170,7 +173,7 @@ function help(data, columns, { schema = false } = {}) {
     section('参数与前置条件', bullets([guide.transport, ...(id ? ['ID：必填精确资源ID，从本组 list/get 返回值获取；不能使用名称或路径。'] : []), ...applicableFlags(data.group, ops), '认证会话与客户端独立。用法未列的专用参数不可混用。'], columns)),
     ...(writing ? [section('输入模式', paragraph(data.inputMode, columns, '  ')), section('完整字段说明', fields(data.schema, columns).join('\n')), section('JSON 输入模板（替换占位 ID 后保存到 FILE.json）', JSON.stringify(data.example, null, 2).split('\n').map(line => '  ' + line).join('\n'))] : []),
     ...((data.group === 'tasks' ? data.notes : notes).length ? [section('行为、限制与更新语义', bullets(data.group === 'tasks' ? data.notes : notes, columns))] : []),
-    section('回读与下一步', bullets([...(writing ? [data.readBeforeWrite] : []), data.group==='storage'?'整理后回读：baton storage get；确认工作根及业务目录与请求一致。':`查看${groups[data.group]}：baton ${data.group} list；详情：baton ${data.group} get ID。`, `完整字段：baton schema ${data.group}；机器目录加 --json。配置保存不代表已执行，也不确认任何 Task 完成。`], columns)),
+    section('回读与下一步', bullets([...(writing ? [data.readBeforeWrite] : []), data.group==='storage'?'重启后回读：baton storage get；确认工作根及业务目录与请求一致。':`查看${groups[data.group]}：baton ${data.group} list；详情：baton ${data.group} get ID。`, `完整字段：baton schema ${data.group}；机器目录加 --json。配置保存不代表已执行，也不确认任何 Task 完成。`], columns)),
     section('输出', paragraph(guide.output, columns, '  ')),
     section('失败恢复', bullets(Object.entries(guide.exitCodes).map(([code, value]) => `${code}：${value}`), columns)),
     section('安全与非效果', bullets(data.safety, columns))
@@ -211,6 +214,18 @@ export function formatOutput(args, data, { columns = 100, help: isHelp = false }
   const [group, operation] = args;
   if (operation === 'list') return list(group, data, columns);
   if (group === 'tasks') {
+    if (operation === 'artifacts') {
+      const {fileCount,total,...page} = data;
+      return [`交付文件（${fileCount} 个文件，${total} 条版本记录）`,details(page,columns)].join('\n\n');
+    }
+    if (operation === 'timeline') {
+      const lines = data.items.map(item => {
+        const parties = [item.actorName, item.recipientName].filter(Boolean).join(' → ');
+        const summary = item.summary !== item.title ? String(item.summary || '').split('\n')[0] : '';
+        return text([item.timestamp, item.title, parties, summary, item.id].filter(Boolean).join('  '));
+      });
+      return [`任务时序图（${data.items.length} / ${data.total} 条，最新在前）`, ...lines].join('\n');
+    }
     const title = { get: '任务详情', create: data.run ? '任务已创建并启动' : '任务草稿已保存（尚未启动）', update: data.run ? '任务修改已保存并启动' : '任务草稿修改已保存（尚未启动）', start: '任务执行已启动', terminate: '任务执行已终止（记录保留）', delete: '任务已删除', progress: '任务进度', collaboration: '协作记录（最新在前）', questions: '待答人类澄清', message: '协作指令已提交', reply: '澄清回答已提交', artifacts: '已接纳交付信息', pause:'任务已暂停',resume:'任务已继续', 'retry-now':'已请求立即重试','retry-failed-node':'已请求恢复失败节点','retry-orchestration':'已请求恢复协调执行',archive:'任务已归档',unarchive:'任务已恢复归档',console:'控制台事件','console-content':'执行正文',files:'工作目录',file:'文件内容',download:'文件已下载',changes:'工作区变更',diff:'文件差异',attachment:'附件已下载',artifact:'交付快照' }[operation];
     const task = operation === 'get' ? data : data.task;
     const taskId = task?.id || data.taskId || data.run?.taskId || args[2];
@@ -237,4 +252,4 @@ export function formatError(error, exitCode, { columns = 100 } = {}) {
   return [`错误 [${text(error.code)}]：${text(error.message)}`, ...(error.status ? [`HTTP 状态：${error.status}`] : []), `处理建议：${text(error.hint)}`, `退出码：${exitCode}`, '查看参数：在命令后加 --help，例如 baton agents get --help；脚本需显式 --json。'].map(value => paragraph(value, columns)).join('\n');
 }
 
-Object.assign(labels,{managerAgentId:"本次经理员工ID",tools:"工具",inputSchema:"输入参数",outputSchema:"返回值定义",annotations:"工具属性",checkedAt:"读取时间",availableTotal:"服务工具总数"});
+Object.assign(labels,{artifactFileCount:'产物文件数',managerAgentId:"本次经理员工ID",tools:"工具",inputSchema:"输入参数",outputSchema:"返回值定义",annotations:"工具属性",checkedAt:"读取时间",availableTotal:"服务工具总数"});

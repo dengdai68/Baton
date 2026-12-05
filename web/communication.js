@@ -1,6 +1,6 @@
 import { requestId as newRequestId } from './workspace/request-id.mjs';
 import { $t, $tm, currentLocale, intlLocale } from "../client/i18n.mjs";
-import { captureConsoleReading, restoreConsoleReading, followConsoleLatest, onConsoleLatest, readConsoleTail, applyConsoleRead } from './console-stream.mjs';
+import { captureConsoleReading, restoreConsoleReading, followConsoleLatest, onConsoleLatest, onHistoryStart, readConsoleTail, applyConsoleRead } from './console-stream.mjs';
 import { runtimeLabel } from '../client/runtime-providers.mjs';
 import { ByteCache } from "../client/byte-cache.mjs";
 import { formatMessageTime, partyName } from "../client/console-projections.mjs";
@@ -372,9 +372,8 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
     if (!state.consoleOpen) return;
     query('[data-communication-console-error]').textContent = state.consoleError;
     const page = consolePage(state);
-    query('[data-communication-console-older]').hidden = !page.hasMore;
-    query('[data-communication-console-older]').disabled = Boolean(state.consoleRequest && !state.consoleRequest.silent);
     const stream = query('[data-communication-stream]');
+    onHistoryStart(stream, page.loaded && page.hasMore && !state.consoleError ? page.nextBefore : null, () => loadConsole(true));
     const agent = state.consoleMembers.find(row => row.id === state.consoleAgentId);
     query("[data-chat-console-name]").textContent = agent?.name || $t("控制台");
     const identity = state.conversation?.members.find(member => member.id === state.consoleAgentId) || contacts.find(member => member.id === state.consoleAgentId) || agent;
@@ -528,7 +527,7 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
       <aside class="communication-roster" aria-label="${$t("聊天成员")}" hidden><header><strong data-chat-member-count>${$t("成员")}</strong><button type="button" class="text-action" data-edit-chat-group aria-label="${$t("编辑群聊")}" title="${$t("编辑群聊")}">${settingsIcon}</button><button type="button" class="text-action" data-close-chat-members aria-label="${$t("关闭成员列表")}">×</button></header><div data-chat-roster></div></aside>
       <dialog class="communication-picker communication-member-detail" aria-label="${$t("员工详细信息")}"></dialog>
       <aside id="communication-console-panel" class="communication-console" data-communication-console hidden>
-        <div class="communication-console-toolbar"><span class="communication-console-avatar" data-chat-console-avatar></span><div class="communication-console-identity"><strong data-chat-console-name></strong><small data-chat-console-runtime></small></div><div class="communication-console-actions"><button type="button" class="text-action" data-communication-console-latest>${$t("↓ 最新")}</button><button type="button" class="text-action" data-communication-console-refresh>${$t("刷新")}</button><button type="button" class="text-action" data-close-chat-console aria-label="${$t("关闭控制台")}">×</button></div></div><button type="button" class="text-action communication-console-older" data-communication-console-older hidden>${$t("加载更早记录")}</button><p class="communication-console-error" data-communication-console-error role="alert"></p><div class="communication-trace-stream" data-communication-stream tabindex="0" role="log" aria-label="${$t("沟通控制台")}"></div>
+        <div class="communication-console-toolbar"><span class="communication-console-avatar" data-chat-console-avatar></span><div class="communication-console-identity"><strong data-chat-console-name></strong><small data-chat-console-runtime></small></div><div class="communication-console-actions"><button type="button" class="text-action" data-communication-console-latest>${$t("↓ 最新")}</button><button type="button" class="text-action" data-communication-console-refresh>${$t("刷新")}</button><button type="button" class="text-action" data-close-chat-console aria-label="${$t("关闭控制台")}">×</button></div></div><p class="communication-console-error" data-communication-console-error role="alert"></p><div class="communication-trace-stream" data-communication-stream tabindex="0" role="log" aria-label="${$t("沟通控制台")}"></div>
       </aside>
     </div>`;
     state.nameEditing = false; renderHeading();
@@ -547,7 +546,6 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
     query('[data-edit-chat-group]').onclick = () => showGroupEditor(state.conversation);
     query('[data-close-chat-console]').onclick = () => { state.consoleOpen = false; renderConsolePanel(); };
     query('[data-toggle-communication-console]').onclick = () => { state.consoleOpen = !state.consoleOpen; state.consoleRequest = null; state.consoleRenderKey = null; renderConsolePanel(); if (state.consoleOpen) void loadConsole(); };
-    query('[data-communication-console-older]').onclick = () => void loadConsole(true);
     query('[data-communication-console-refresh]').onclick = () => { state.consoleRenderKey = null; state.consoleRefresh = true; state.consoleRequest = null; const retry = consolePage(state).retryOptions; void loadConsole(Boolean(retry?.older), { latest: Boolean(retry?.latest) }); };
     query('[data-communication-console-latest]').onclick = () => { state.consoleRequest = null; void loadConsole(false, { latest: true }); };
     const fileInput = query('[data-chat-file]');

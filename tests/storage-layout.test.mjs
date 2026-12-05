@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {createHash} from 'node:crypto';
 import {storageBusinessRoot,storageDatabasePath,storageLocation,readStorageLocation,writeStorageLocation,runtimeStorageReferences,runtimeStoragePath,validateStorageDestination} from '../server/storage-layout.mjs';
 import {desktopStoragePaths,defaultDesktopLocation} from '../apps/electron/runtime-paths.mjs';
+import {createStore,clearWorkspaceHistory} from '../server/store.mjs';
 import {relocateStorage} from '../apps/electron/storage-relocation.mjs';
 import {readExtensionFile} from '../server/runtime/marketplace.mjs';
 
@@ -76,4 +77,41 @@ test('flat configuration permits dedicated default workspaces but still protects
   const target=join(control,name),result=await validateStorageDestination({sourceRoot:source,workspaceRoot:target,configurationRoot:control});assert.equal(result.workspaceRoot,target);
  }
  for(const target of [control,root,join(control,'credentials'),join(control,'browser'),join(control,'runtime-configs'),join(control,'other')])await assert.rejects(validateStorageDestination({sourceRoot:source,workspaceRoot:target,configurationRoot:control}),/私有配置/);
+});
+
+test('confirmed switch clears task and conversation history while retaining configuration',async t=>{
+ const {source,target}=await fixture(t);
+ const databasePath=storageDatabasePath(source), options={databasePath,workspaceRoot:target,configurationDirectory:source};
+ const store=createStore(options);
+ const role=store.createRole({name:'保留角色',prompt:'测试'});
+ const worker=store.createAgent({name:'保留员工',roleIds:[role.id],systemPrompt:'测试'});
+ const team=store.createTeam({name:'保留团队',memberAgentIds:[worker.id]});
+ const input={title:'周期任务',objective:'测试',memberAgentIds:[worker.id,'system_project_manager'],managerAgentId:'system_project_manager'};
+ const automation=store.saveAutomation({...input,cron:'0 9 * * *'});
+ const triggered=store.triggerAutomation(automation.id);
+ assert.ok(triggered.runId,triggered.reason);
+ const ordinary=store.createTask(input);store.createRun(ordinary.id);
+ const chat=store.openCommunication({kind:'agent',targetId:worker.id});
+ store.sendCommunication(chat.id,{content:'旧消息',clientRequestId:'switch-test'});
+ const workflowIds=store.listWorkflowTemplates().map(item=>item.id);
+ const before=store.getBootstrap().installationId;
+ store.close();
+ clearWorkspaceHistory(databasePath,source);
+ clearWorkspaceHistory(databasePath,source); // Restart before the locator was acknowledged.
+ const fresh=createStore(options);
+ try {
+   const state=fresh.getBootstrap();
+   assert.equal(state.installationId,before);
+   assert.deepEqual(state.tasks,[]);assert.deepEqual(state.runs,[]);
+   assert.deepEqual(fresh.listCommunications(),[]);
+   assert.ok(state.agents.some(item=>item.id===worker.id));
+   assert.ok(state.roles.some(item=>item.id===role.id));
+   assert.ok(state.teams.some(item=>item.id===team.id));
+   assert.deepEqual(state.workflowTemplates.map(item=>item.id),workflowIds);
+   assert.equal(fresh.getAutomation(automation.id).cron,automation.cron);
+   assert.equal(fresh.getAutomation(automation.id).latestTrigger,null);
+   assert.equal(fresh.getAutomation(automation.id).latestExecution,null);
+   assert.deepEqual(fresh.listAutomationTriggers(automation.id).items,[]);
+   assert.ok(fresh.createTask(input).id);
+ } finally {fresh.close();}
 });

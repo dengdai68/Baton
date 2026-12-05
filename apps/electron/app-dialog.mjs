@@ -14,12 +14,15 @@ import { fileURLToPath } from "node:url";
 const WIDTH = 480, MAX_WIDTH = 720, MIN_HEIGHT = 148, WORK_AREA_MARGIN = 64;
 const MEASURE = "Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)";
 
-export function showAppDialog({ BrowserWindow, parent = null, kind = "question", title, message, detail = "", buttons, defaultIndex = 0, cancelIndex = buttons.length - 1, signal, workAreaHeight, backgroundColor = "#ffffff" }) {
+export function showAppDialog({ BrowserWindow, parent = null, kind = "question", title, message, detail = "", versions, buttons, defaultIndex = 0, cancelIndex = buttons.length - 1, signal, workAreaHeight, backgroundColor = "#ffffff" }) {
   if (!Array.isArray(buttons) || buttons.length === 0 || buttons.some(label => typeof label !== "string" || !label)) throw new Error($t("对话框按钮无效"));
   for (const index of [defaultIndex, cancelIndex]) if (!Number.isInteger(index) || index < 0 || index >= buttons.length) throw new Error($t("对话框按钮索引无效"));
   if (signal?.aborted || parent?.isDestroyed()) return Promise.resolve(cancelIndex);
   const page = new URL("./app-dialog.html", import.meta.url);
-  page.searchParams.set("kind", kind === "error" ? "error" : "question");
+  page.searchParams.set("kind", ["error", "about"].includes(kind) ? kind : "question");
+  if (kind === "about") {
+    for (const name of ["Electron","Chromium","Node"]) page.searchParams.set(name, versions[name]);
+  }
   page.searchParams.set("title", title);
   page.searchParams.set("message", message);
   if (detail) page.searchParams.set("detail", detail);
@@ -31,6 +34,8 @@ export function showAppDialog({ BrowserWindow, parent = null, kind = "question",
     new URL("./app-dialog.js", import.meta.url).href,
     new URL("./app-dialog.css", import.meta.url).href,
     new URL("./compact.css", import.meta.url).href,
+    new URL("../../web/tokens.css", import.meta.url).href,
+    new URL("../../web/icons/application-ui.png", import.meta.url).href,
   ]);
   const dialog = new BrowserWindow({
     ...(parent ? { parent, modal: true } : {}),

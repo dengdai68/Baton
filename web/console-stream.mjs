@@ -68,6 +68,42 @@ export function followConsoleLatest(stream) {
 
 export function onConsoleLatest(stream, callback) { reader(stream).onLatest = callback; }
 
+// Listen once per scroll area. Rebinding after a render replaces the cursor and
+// callback. Opening a short first page at scrollTop=0 does not request history.
+const historyStarts = new WeakMap();
+export function onHistoryStart(stream, cursor, load) {
+  let binding = historyStarts.get(stream);
+  if (!binding) {
+    binding = { navigating:false };
+    historyStarts.set(stream, binding);
+    function earlier() {
+      if (!binding.navigating || !binding.cursor || !stream.isConnected || stream.scrollTop > 2) return;
+      binding.navigating = false;
+      void binding.load();
+    }
+    // Replacing the latest page can briefly shrink it to the viewport and emit
+    // a native scroll to zero. Only a user's navigation should request history.
+    stream.addEventListener('wheel', event => {
+      binding.navigating = event.deltaY < 0;
+      earlier();
+    }, {passive:true});
+    stream.addEventListener('keydown', event => {
+      binding.navigating = ['Home','PageUp','ArrowUp'].includes(event.key);
+      earlier();
+    });
+    stream.addEventListener('pointerdown', () => { binding.navigating = true; }, {passive:true});
+    stream.addEventListener('touchmove', () => { binding.navigating = true; }, {passive:true});
+    stream.addEventListener('scroll', () => {
+      if (stream.scrollHeight > stream.clientHeight) earlier();
+    }, {passive:true});
+    stream.addEventListener('scrollend', () => { binding.navigating = false; });
+  }
+  binding.cursor = cursor;
+  binding.load = load;
+  if (cursor) stream.dataset.historyBefore = cursor;
+  else delete stream.dataset.historyBefore;
+}
+
 // before/headId refer to raw archive positions. Only displayable records and
 // prompt boundaries consume the reading window. Polls can therefore rejoin a
 // previous raw head even when every intervening record was hidden.

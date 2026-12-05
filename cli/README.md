@@ -1,5 +1,9 @@
 # CLI
 
+tasks artifacts 返回逐版本列表与去重文件数 fileCount，tasks timeline 的文件行共享同一版本 ID。tasks progress 提供两种计数。
+
+独立登录的访问及刷新 Cookie 保存在同一私有会话文件中，Server 按三天周期续期，最长 90 天。
+
 `main.mjs` 定义命令入口，`commands.mjs` 和 `workspace.mjs` 处理配置资源、任务与沟通命令，`client.mjs` 负责已认证 HTTP 请求，`output.mjs` 格式化文本和 JSON。源码帮助使用 `npm run cli -- help`，操作示例见 [配置 CLI](../docs/21-configuration-cli.md)。
 
 tasks collaboration 与桌面共用报告投影：已知 summary/handoff 信封只输出报告正文，包含边界完整但正文引号未转义的历史两字段信封。原始消息、路由与执行事实不变；未知内容保留原文。列表分页、--all、时间戳和字段不变，视觉累加及本地时间标签只属于 App。
@@ -135,7 +139,7 @@ Runtime list/get/update/test/models 覆盖九项，可用固定 ID、Provider ID
 
 新增六种 runtimes models 查询原生候选和逐模型 levels，App/CLI 相同。effort 为原生思考档位，OpenCode 支持模型目录自定义 variant；Cursor/Gemini/OpenCode 非空 effort 需要 model。
 
-`storage get` / `storage update --file location.json` 与设置中的数据根目录共用受认证 HTTP；无资源 ID。更新仅接受 workspaceRoot。空闲时整理 Run Files 并重启，业务 SQLite 路径固定。restarting 回执表示已受理，重启后再次 get 核验。端点与认证发现位置不变；CLI 不直接访问文件/数据库。协议见 docs/21、目录事务见 docs/30。
+`storage get` 查询路径。设置页选择「切换并清除记录」，CLI 使用 `baton storage update --file location.json --yes` 确认。 输入文件只包含 workspaceRoot，服务忙碌时拒绝切换。确认切换工作目录后，清除全部任务、运行历史、自动化触发记录和沟通会话。原目录文件保留在原处，员工、角色、团队、工作流、自动化配置及账号继续使用。
 
 当前存储归属以 [配置目录与工作目录](../docs/30-storage-layout.md) 为准：配置、认证、Runtime 与扩展保存在 `~/.baton`。业务数据库与历史索引位于 `~/.baton/sqlite/`，执行文件位于工作目录。清除所有数据会清除当前工作目录和业务 SQLite，保留配置和登录。插件/MCP 列表与 Runtime 设置使用私有 JSON，SQLite 只存业务关联及配置提交 revision。
 
@@ -156,3 +160,8 @@ tasks update ID --file patch.json [--workflow ID_OR_NAME] [--start] 与 App 编�
 Skill allowed-tools/allowedTools 不参与平台兼容性判断；已有插件用 `plugins check-compatibility ID` 刷新目录摘要即可，无需重新导入。get、员工/角色绑定与 App 使用同一当前计算，字段保留，其他不兼容原因仍拒绝。
 
 automations get 包含最近实际运行 latestExecution；列表中的 latestTrigger 仍包含跳过及失败的触发。
+
+
+### 任务时序图
+
+`baton tasks timeline TASK_ID` 通过同一认证端点读取 App 时序图所用的消息、执行起止、版本化文件快照与运行里程碑。默认读取最近执行的 20 条，最新在前。用 `--run RUN_ID` 选择同任务的历史执行，`--page N` 或 `--all` 翻页，`--limit N` 设置每页 1–100 条。为取得原问题，将答复行的 `replyToMessageId` 用于 `--at message:<原问题ID> --limit 1`。当前运行时活动按需加 `--runtime`，等待资源和实际执行区间保留各自的时间语义。机器读取加 `--json`。

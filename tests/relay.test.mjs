@@ -72,15 +72,14 @@ async function online(account) {
 test('two Baton hosts share one relay, credentials and live routes are isolated', {timeout:40000}, async t => {
   const root=mkdtempSync(join(tmpdir(),'baton-relay-test-'));
   const outer=relayFixture(root), a=accountFixture(join(root,'A'),outer.cert,'Alice'), b=accountFixture(join(root,'B'),outer.cert,'Bob');
-  const allowed=new Set([a.settings().pin,b.settings().pin]);
-  let relay=createRelay({...outer,allow:allowed});
+  let relay=createRelay(outer);
   const start=async port=>{relay.listen(port,'127.0.0.1');await once(relay,'listening');};
   await start(0);
   const port=relay.address().port, url='https://127.0.0.1:'+port;
   t.after(async()=>{a.close();b.close();await relay.shutdown();rmSync(root,{recursive:true,force:true});});
   a.configure(url); b.configure(url);await Promise.all([online(a),online(b)]);
   const d1=serviceIdentity(join(root,'phone1')),d2=serviceIdentity(join(root,'phone2'));
-  await assert.rejects(openTunnel(url,'control.baton.invalid:443',{ca:outer.cert,...d1}),/403/);
+  await assert.rejects(openTunnel(url,'control.baton.invalid:443',{ca:outer.cert}),/403/);
   const invite=async account=>Object.fromEntries(new URL((await account.invite()).link).searchParams);
   const send=(key,target,path,data,token)=>call(url,outer.cert,key,target,path,data,token);
   const expired=await invite(a);
@@ -112,28 +111,27 @@ test('two Baton hosts share one relay, credentials and live routes are isolated'
   await Promise.all([online(a),online(b)]);
   a.revoke(first.channel);await online(a);
   // The removed phone still reaches its Mac and learns it was removed, not that the Mac is offline.
-  assert.equal((await send(key,channel,'/relay/session',{})).status,401);
+  assert.equal((await send(key,channel,'/refresh',{refreshToken:first.refreshToken})).status,401);
   assert.equal((await send(key,channel,'/api/tasks',null,first.token)).status,401);
   const alive={r:two.channel,fp:second.fp}, separate={r:bob.channel,fp:third.fp};
   assert.equal((await send(other,alive,'/api/tasks',null,two.token)).user,'Alice');
   assert.equal((await send(key,separate,'/api/tasks',null,bob.token)).user,'Bob');
   await relay.shutdown();
-  relay=createRelay({...outer,allow:allowed});await start(port);
+  relay=createRelay(outer);await start(port);
   await new Promise(resolve=>setTimeout(resolve,100));
   await Promise.all([online(a),online(b)]);
-  assert.equal((await send(other,alive,'/relay/session',{})).user,'Alice');
+  assert.equal((await send(other,alive,'/refresh',{refreshToken:bob.refreshToken})).status,401);
+  assert.equal((await send(other,alive,'/refresh',{refreshToken:two.refreshToken})).token,two.token);
   a.configure('');
-  assert.equal((await send(key,separate,'/relay/session',{})).user,'Bob');
-  relay.setAllowed([]);
-  for (let i=0;i<50 && b.settings().online;i++) await new Promise(resolve=>setTimeout(resolve,20));
-  assert.equal(b.settings().online,false);
-  await assert.rejects(send(key,separate,'/relay/session',{}),/404/);
+  assert.equal((await send(key,separate,'/refresh',{refreshToken:bob.refreshToken})).token,bob.token);
+  b.configure('');
+  await assert.rejects(send(key,separate,'/api/tasks',null,bob.token),/404/);
 });
 
 test('a reconnecting Baton replaces its stale control link; another Baton cannot take its routes', {timeout:20000}, async t => {
   const root=mkdtempSync(join(tmpdir(),'baton-relay-takeover-'));
   const outer=relayFixture(root), mac=serviceIdentity(join(root,'mac')), other=serviceIdentity(join(root,'other'));
-  const relay=createRelay({...outer,allow:new Set([publicPin(mac.cert),publicPin(other.cert)])});
+  const relay=createRelay(outer);
   relay.listen(0,'127.0.0.1');await once(relay,'listening');
   t.after(async()=>{await relay.shutdown();rmSync(root,{recursive:true,force:true});});
   const url='https://127.0.0.1:'+relay.address().port, route='a'.repeat(32);

@@ -1,5 +1,9 @@
 # 工作空间服务与手机客户端
 
+移动任务摘要用 artifactFileCount 显示不同产物文件数，交付快照页继续按 artifactCount 显示版本数。
+
+所有客户端由工作空间 Server 校验身份与业务权限。手机直连暴露的 Server 地址使用账号密码，经公网 Relay 使用扫码邀请；Relay 在两端间转发加密流。Server 在原生登录或邀请兑换时返回 `token`、`refreshToken`、`refreshAt`、`expiresAt`（Unix 毫秒）。手机每 3 天调用同一 Server 的 `POST /refresh`，离线后在回到前台或下次请求时补刷新。访问 token 在刷新后被替换；重复续期可取回同一周期的凭据。两个凭据的绝对期限均为登录后 90 天。退出、移除设备或重置账号可提前撤销。升级后的旧登录态需要重新登录或扫码。
+
 每个 Baton 服务实例拥有一个工作空间和一份业务数据库。云端由多个人类账号共用，本地使用 human_operator。手机和桌面浏览器使用相同的工作空间界面和 API。Electron 的原有管理接口仍受本机认证保护。网络接口逐操作授权，任务和自动化默认只对创建者可见，可指定负责人、协作者和只读成员。自动化运行继承定义的访问权限。私聊按用户和员工隔离。工作空间成员属于同一信任团队，Agent 使用实例运行账户的操作系统权限，部署应使用专用操作系统账号和工作目录。
 
 手机和 Mac 可通过显式 HTTP 或 HTTPS 地址登录工作空间，HTTPS 可使用受信任的域名证书。Mac 托管的服务使用管理员账号登录，每次登录建立可撤销的设备会话。自建 Relay 使用 HTTPS 接入，每台手机与签发邀请的服务端建立独立的加密通道。原有 SSH 远程转发仍可单独配置。每个实例独享工作目录。部署步骤见本文的[独立运行服务](#独立运行服务)。
@@ -94,7 +98,7 @@ curl --fail https://workspace.example.com:9444/healthz
 
 ### 无图形界面接入 Relay
 
-在运行中的单管理员 Server 容器内登录。CLI 通过容器内随机回环端口访问现有授权 API，宿主只发布工作空间网关端口。首次运行 `status` 会给出 `pin`，将它加入 Relay 配置的 `allow`，然后重载 Relay。
+在运行中的单管理员 Server 容器内登录。CLI 通过容器内随机回环端口访问现有授权 API，宿主只发布工作空间网关端口。首次运行 `status` 可查看 Server 公钥指纹。
 
 ```bash
 INSTANCE=/home/node/.baton
@@ -107,7 +111,7 @@ docker exec baton-server node server/workspace-admin.mjs relay "$INSTANCE" statu
 docker exec baton-server node server/workspace-admin.mjs relay "$INSTANCE" invite
 ```
 
-手机可以直接输入返回的配对地址，或从系统打开链接。`status` 返回已配对的设备；`remove CHANNEL` 移除指定设备，`clear` 撤销本账号的通道并清除 Relay 地址。多个独立 Server 使用自己的卷与接入指纹，可以连接同一 Relay。测试 CA 可通过只读挂载和 `NODE_EXTRA_CA_CERTS=/path/to/ca.pem` 交给 Server；公网使用系统受信任的证书。
+手机可从系统打开邀请链接，或在登录页扫描二维码。`status` 返回已配对的设备；`remove CHANNEL` 移除指定设备，`clear` 撤销本账号的通道并清除 Relay 地址。多个独立 Server 使用自己的卷与接入指纹，可以连接同一 Relay。测试 CA 可通过只读挂载和 `NODE_EXTRA_CA_CERTS=/path/to/ca.pem` 交给 Server；公网使用系统受信任的证书。
 
 ## 手机客户端（apps/mobile：iPhone 与 Android）
 
@@ -133,4 +137,4 @@ Mac 的登录选择器和本机设置都显示 workspace-service.json 的 origin
 
 ## 手机通过 Relay 访问 Mac
 
-在 Mac 的「设置 → 工作空间」页面的「远程访问」区块中配置，不再跳转独立页面。区块显示 Relay 连接状态、签发账号和可复制的 Mac 接入指纹。配置 Relay 并登记 Mac 公钥后，每次「添加手机」都会在页内生成独立邀请：二维码、可复制的配对地址和十分钟倒计时；配对成功后可直接「不是我，移除」，过期后可重新生成。「经 Relay 配对的手机」列表可核对和移除已配对的手机（移除前二次确认），被移除的手机显示「此设备已被移除」并引导重新配对，不会误报 Mac 离线。手机使用扫码或手输入口完成端到端配对。配置、有效期、撤销及通信协议见 [Relay 部署说明](../relay/README.md)。
+在 Mac 的「设置 → 工作空间」页面的「远程访问」区块中配置，不再跳转独立页面。区块显示 Relay 连接状态、签发账号和可复制的 Mac 接入指纹。连接 Relay 后，每次「添加手机」都会在页内生成独立邀请：二维码、可复制的配对地址和十分钟倒计时；配对成功后可直接「不是我，移除」，过期后可重新生成。「经 Relay 配对的手机」列表可核对和移除已配对的手机（移除前二次确认），被移除的手机显示「此设备的授权已失效」并引导重新配对，不会误报 Mac 离线。手机使用登录页右侧的扫码图标完成端到端配对。配置、有效期、撤销及通信协议见 [Relay 部署说明](../relay/README.md)。

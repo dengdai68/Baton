@@ -35,3 +35,5 @@
 [31 · 工作空间服务与手机客户端](31-workspace-service.md) 说明两种部署、成员权限和 Relay 的职责。
 
 [32 · 本机常驻服务与公网访问安全](32-resident-service.md)：launchd 常驻服务、daemon 与客户端的配对范围、公网暴露的软件层安全模型与加密取舍。
+
+[33 · Baton Trace](33-baton-trace.md) 定义 Runtime、控制台、任务泳道和协作记录共用的事件协议。

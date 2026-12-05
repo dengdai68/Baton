@@ -43,19 +43,19 @@ test('task console defaults to the latest executed known member, not the last fi
   assert.match(source,/if \(!consoleAgents.some\(\(agent\) => agent.id === state.selectedAgentId\)\) state.selectedAgentId = tab === 'console' \? latestExecutedAgentId/);
 });
 test('storage HTTP validates before its single restart request and refuses busy writes',async t=>{
-  const {validateStorageDestination}=await import('../server/storage-layout.mjs');
+  const {validateStorageDestination,commitWorkspaceSwitch}=await import('../server/storage-layout.mjs');
   await mkdir('.data',{recursive:true});const root=await mkdtemp(resolve('.data/storage-route-'));t.after(()=>rm(root,{recursive:true,force:true}));const data=join(root,'source');await mkdir(data);
   const source=await readFile(new URL('../server/index.mjs',import.meta.url),'utf8'),start=source.indexOf('  if (pathname === "/api/settings/workspace" && request.method === "PUT")'),end=source.indexOf('  // CLI paths',start);
   const requests=[];let busy=false;
-  async function save(workspaceRoot){let result,finish;await runWithCache(`(async()=>{${source.slice(start,end)}})()`,{pathname:'/api/settings/workspace',request:{method:'PUT'},response:{once(event,callback){assert.equal(event,'finish');finish=callback;}},readJson:async()=>({workspaceRoot}),version:'test',validateStorageDestination,storage:{dataRoot:data,controlRoot:data},updateRestartLease:null,resettingData:false,writeRequests:1,runtimeTestActive:false,taskDeletionLocks:new Set(),pluginUpdates:{status:()=>({running:false})},communications:{isActive:()=>false},store:{pendingCommunications:()=>[],listPatrolRunIds:()=>busy?['active']:[],listRecoveryRunIds:()=>[]},hasActiveExecution:()=>false,randomUUID:()=> 'lease',process:{env:{},send:value=>requests.push(value)},sendJson(response,status,value){result={status,value};}});finish?.();return result;}
+  async function save(workspaceRoot,clearTaskHistory=true){let result,finish;await runWithCache(`(async()=>{${source.slice(start,end)}})()`,{pathname:'/api/settings/workspace',request:{method:'PUT'},response:{once(event,callback){assert.equal(event,'close');finish=callback;}},workspaceRoot:data,readJson:async()=>({workspaceRoot,clearTaskHistory}),version:'test',validateStorageDestination,commitWorkspaceSwitch,storage:{dataRoot:data,controlRoot:data},updateRestartLease:null,resettingData:false,writeRequests:1,runtimeTestActive:false,taskDeletionLocks:new Set(),pluginUpdates:{status:()=>({running:false})},communications:{isActive:()=>false},store:{pendingCommunications:()=>[],listPatrolRunIds:()=>busy?['active']:[],listRecoveryRunIds:()=>[]},hasActiveExecution:()=>false,randomUUID:()=> 'lease',process:{env:{},send:value=>requests.push(value)},sendJson(response,status,value){result={status,value};}});finish?.();return result;}
   for(const invalid of ['/',root+'/../'.repeat(root.split('/').length),'relative','',null,'/bad\0path'])await assert.rejects(save(invalid));assert.equal(requests.length,0);
-  const target=join(root,'任务 根');const result=await save(target);assert.equal(result.status,200);assert.equal(result.value.restarting,true);assert.equal(requests.length,1);assert.equal(requests[0].workspaceRoot,await realpath(target));
+  const target=join(root,'任务 根');await assert.rejects(save(target,false),/确认/);const result=await save(target);assert.equal(result.status,200);assert.equal(result.value.restarting,true);assert.equal(requests.length,1);assert.equal(requests[0].workspaceRoot,await realpath(target));
   await writeFile(join(target,'keep.txt'),'keep');busy=true;assert.equal((await save(target)).status,409);assert.equal(requests.length,1);assert.equal(await readFile(join(target,'keep.txt'),'utf8'),'keep');
 });
 test('collaboration aligns by sender, never by the human recipient or human filter',async()=>{
   const source=await readFile(new URL('../web/app.js',import.meta.url),'utf8'),start=source.indexOf('function confirmTaskOutgoing('),end=source.indexOf('/* ---------- 任务空间数据与动作',start),dock={querySelector(){return null;},querySelectorAll(){return [];}};
   const messages=[{id:'human',createdAt:'2026-01-01T00:00:00Z',sender:{type:'human',name:'操作者'},recipient:{type:'agent',name:'员工'},content:'HUMAN-CONTENT'},{id:'employee',createdAt:'2026-01-01T00:00:01Z',sender:{type:'agent',name:'员工'},recipient:{type:'human',name:'操作者'},content:'AGENT-TO-HUMAN'}];
-  const render=runWithCache(`${source.slice(start,end)};renderCollaboration`,{$:selector=>selector==='#collaboration-panel'?dock:{addEventListener(){}},state:{workspace:{pendingQuestions:[]}},workspaceView:()=>({draft:'',collaborationItems:collaborationRecords({messages})}),collaborationRecords,communicationDayLabel,formatMessageTime,acceptanceReview:()=>null,esc:String,exactTime:String,roleColor:()=> 'color-system',initialsOf:agent=>agent.name?.slice(0,1)||'?',collaborationMessageMarkup:content=>content,sendInstruction(){},refreshCollaborationBodies(){},messageAttachments(){return "";},draftAttachments(){return "";},attachmentControls(){return "";},outgoingMessageFeedback(){return '';},outgoingAttachmentMarkup(){return '';},bindTaskAttachments(){},requestAnimationFrame:callback=>callback()});
+  const render=runWithCache(`${source.slice(start,end)};renderCollaboration`,{lanes:{captureFocus(){}},laneIcon:()=>'',$:selector=>selector==='#collaboration-panel'?dock:{addEventListener(){}},state:{workspace:{pendingQuestions:[]}},workspaceView:()=>({draft:'',collaborationItems:collaborationRecords({messages})}),collaborationRecords,communicationDayLabel,formatMessageTime,acceptanceReview:()=>null,esc:String,exactTime:String,roleColor:()=> 'color-system',initialsOf:agent=>agent.name?.slice(0,1)||'?',collaborationMessageMarkup:content=>content,sendInstruction(){},refreshCollaborationBodies(){},messageAttachments(){return "";},draftAttachments(){return "";},attachmentControls(){return "";},outgoingMessageFeedback(){return '';},outgoingAttachmentMarkup(){return '';},bindTaskAttachments(){},requestAnimationFrame:callback=>callback()});
   render({run:{id:'run',status:'paused',task:{}},messages},[]);
   const articles=dock.innerHTML.match(/<article[\s\S]*?<\/article>/g);assert.equal(articles.length,2);assert.match(articles[0],/class="collaboration-row from-human/);assert.match(articles[1],/AGENT-TO-HUMAN/);assert.doesNotMatch(articles[1],/from-human/);
 });
@@ -783,6 +783,7 @@ test("Console initializes Settings with ready validation helpers", async () => {
     document: { querySelector(){return {};} }, window: { addEventListener() {} },
     createToast: () => () => {},
     createCommunicationUI: () => ({}), readPreferences: () => normalizePreferences(null), applyPreferences() {},
+    createTaskLanes: () => ({}), handleLaneAction() {}, laneRecovery() {},
     createSettingsUI: (value) => { dependencies = value; return {}; },
     createMarketplaceUI: () => ({}), createMcpMarketplaceUI: () => ({}), actionMenu() {}, openModal() {}, closeModal() {},
   });
@@ -1098,7 +1099,7 @@ test('inbox rows derive real question identity, failure text and acceptance from
 });
 test('inbox state previews use exact context, inline reply, acceptance, raw error and pause reason',async()=>{
   const calls=[];
-  const h=await inboxHarness({api:async path=>{calls.push(path);return path.endsWith('/timeline')?{events:[{type:'run.paused',data:{reason:'等待录音'}}]}:{items:[{id:'input',from:'Noah',content:'原始交接 <script>'},{id:'unrelated',from:'其他成员',content:'无关消息'}]};}});
+  const h=await inboxHarness({api:async path=>{calls.push(path);return path.includes('/timeline?')?{items:[{kind:'run_paused',summary:'等待录音'}]}:{items:[{id:'input',from:'Noah',content:'原始交接 <script>'},{id:'unrelated',from:'其他成员',content:'无关消息'}]};}});
   const task={id:'a',title:'登录',status:'awaiting_human'};
   h.state.inboxDetails.a={run:{id:'r',task:{workflowSnapshot:{nodes:[{id:'dev',name:'功能开发'}]}},participants:[]},pendingQuestions:[{id:'q',traceId:'t',workflowNodeId:'dev',content:'问题全文',sender:{name:'Kai'},recipient:{type:'human'}}],traces:[{id:'t',inputMessageId:'input'}]};
   await h.controller.renderInboxPreview(task);
@@ -1295,7 +1296,6 @@ test("remote access status names each Relay state without inventing progress", (
     [null, "", "未设置"],
     [{ origin: "" }, "", "未设置"],
     [{ origin: "https://relay.example.com", online: true }, "done", "已连接"],
-    [{ origin: "https://relay.example.com", online: false, error: "Relay HTTP 403" }, "failed", "未获准接入"],
     [{ origin: "https://relay.example.com", online: false, error: "ECONNREFUSED" }, "failed", "无法连接"],
     [{ origin: "https://relay.example.com", online: false, error: null }, "running", "正在连接"],
   ];

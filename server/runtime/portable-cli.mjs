@@ -281,7 +281,8 @@ async function invokePortableCli(input,api,privateHome) {
   if(!nativeSessionId(session.sessionId))throw new Error('会话 ID 无效');
   const instructions=join(traceDirectory,'baton-instructions.md');
   const schema=input.outputSchema?`\n返回符合以下 JSON Schema 的 JSON，不包含代码围栏：\n${JSON.stringify(input.outputSchema)}`:'';
-  const applicationInstructions=[hostContext,input.systemPrompt || ''].filter(Boolean).join('\n')+schema;
+  // Qwen's native append argument contains the application text and schema only.
+  const applicationInstructions=[provider!=='qwen' && hostContext,input.systemPrompt || ''].filter(Boolean).join('\n')+schema;
   await input.onPrompt?.({...input,systemPrompt:applicationInstructions});
   await writeFile(instructions,applicationInstructions,{mode:0o600});
   const prompt=provider==='cursor'?`[应用指令]\n${hostContext}\n${input.systemPrompt || ''}${schema}\n\n[本轮输入]\n${input.prompt}`:input.prompt;
@@ -295,7 +296,7 @@ async function invokePortableCli(input,api,privateHome) {
   let args;
   if(provider==='cursor')args=['--print','--force','--trust','--approve-mcps',...extensions.plugins.flatMap(path=>['--plugin-dir',path]),'--output-format','stream-json',...(session.resume?['--resume',session.sessionId]:[])];
   if(provider==='gemini')args=['--skip-trust','--extensions','none','--output-format','stream-json','--approval-mode','yolo',...(session.resume?['--resume',session.sessionId]:[])];
-  if(provider==='qwen')args=['--output-format','stream-json','--approval-mode','yolo','--append-system-prompt',(input.systemPrompt || '')+schema,...(session.resume?['--resume',session.sessionId]:[])];
+  if(provider==='qwen')args=['--output-format','stream-json','--approval-mode','yolo','--append-system-prompt',applicationInstructions,...(session.resume?['--resume',session.sessionId]:[])];
   if(provider==='kimi'){
     const key=createHash('sha256').update(input.executionKey || input.runId || traceDirectory).digest('hex').slice(0,24),context=join(input.workspacePath,'.baton','runtime-context',key),active=join(context,'instructions.md');
     await mkdir(context,{recursive:true,mode:0o700});await writeFile(active,(input.systemPrompt || '')+schema,{mode:0o600});

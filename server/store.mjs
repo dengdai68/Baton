@@ -1,5 +1,6 @@
 import {RUNTIME_IDS,RUNTIME_EFFORT_LEVELS,runtimeLabel,nativeSessionId} from "../client/runtime-providers.mjs";
 import { workflowConnections } from "../client/workflow-description.mjs";
+import { runtimeTraceMetadata } from '../client/baton-trace.mjs';
 import { TASK_ATTENTION_STATUSES } from "../client/console-projections.mjs";
 import { createStateJournal, copyState } from "./state-journal.mjs";
 import { automationCommands } from "./automations.mjs";
@@ -9,6 +10,7 @@ import { isAbsolute, resolve, dirname } from "node:path";
 import { createSqlitePersistence } from "./persistence.mjs";
 import { communicationCommands } from "./communication-store.mjs";
 import { historyCommands } from "./history/index.mjs";
+import { timelineQuery, timelineRows } from "./run-timeline.mjs";
 import { executionLogs } from "./execution-logs.mjs";
 
 const now = () => new Date().toISOString(); let sequence = 0;
@@ -16,7 +18,14 @@ const id = (prefix) => `${prefix}_${Date.now().toString(36)}_${(++sequence).toSt
 const clone = copyState;
 function consoleAuditProjection(event) {
   const legacyAudit = ["runtime.event", "trace.failed"].includes(event?.type) && event.data?.auditVersion !== 2;
-  if (!legacyAudit) return clone(event);
+  if (!legacyAudit) {
+    const result = clone(event);
+    if (result.type === 'runtime.event') {
+      const metadata = runtimeTraceMetadata(result, 'event');
+      if (metadata) result.data.batonTrace = metadata;
+    }
+    return result;
+  }
   const traceId = typeof event.data?.traceId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(event.data.traceId) ? event.data.traceId : null;
   return {
     id: event.id,
@@ -249,6 +258,17 @@ function runtimeConnection(value = {}) {
   return result;
 }
 
+export function clearWorkspaceHistory(databasePath, configurationDirectory) {
+  const persistence = createSqlitePersistence(databasePath, {configurationDirectory});
+  try {
+    persistence.clearExecutionCollections([
+      'tasks', 'runs', 'traces', 'artifacts', 'messages', 'decisions', 'dispatches', 'runAttachments',
+      'automationTriggers', 'communicationConversations', 'communicationDeliveries',
+      'communicationMessages', 'communicationEvents', 'communicationAttachments', 'consultationThreads'
+    ]);
+  } finally { persistence.close(); }
+}
+
 export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memory:", workspaceRoot = null,workspaceRootAuthoritative=false, onSaveDiagnostic, onLoadDiagnostic, configurationDirectory, configurationPublish, runtimeInstalled = () => true } = {}) {
   if (workspaceRoot !== null && (!isAbsolute(workspaceRoot) || resolve(workspaceRoot) === "/")) throw new Error("系统工作根目录必须是非根绝对目录");
   const persistence = createSqlitePersistence(databasePath, { onSaveDiagnostic, onLoadDiagnostic, configurationDirectory, configurationPublish }), loaded = persistence.load({lazy:true}); const initialState = (loaded?.settings?.installationId ? loaded : migrate(loaded)) || { agents: clone(agents), teams: [], tasks: [], workflowTemplates: [workflow(exampleWorkflow, { templateId: exampleWorkflow.id, current: true })], runs: [], traces: [], artifacts: [], messages: [], decisions: [], roles: [], events: [{ id: "evt_welcome", type: "workspace.ready", runId: null, timestamp: now(), actor: { type: "system", name: "Baton" }, message: "工作区已就绪。", data: {} }] };
@@ -357,13 +377,30 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
   const listeners = new Set(), save = () => { if (!transactionDepth) { persistence.save(state, journal); journal.commit(); } }, getAgent = (value) => journal.get("agents", value), getTeam = (value) => journal.get("teams", value), getTask = (value) => journal.get("tasks", value), getRun = (value) => journal.get("runs", value), getTrace = (value) => journal.get("traces", value), getRole = (value) => journal.get("roles", value);
   const taskRuns = taskId => journal.select('runs','taskId',taskId).sort((a,b)=>b.startedAt.localeCompare(a.startedAt)||(journal.entry('runs',b.id).position-journal.entry('runs',a.id).position));
   const runAgent = (current, agentId) => current?.participants?.find((item) => item.type === "agent" && item.id === agentId && !(current.removedParticipantIds || []).includes(item.id)) || (current?.manager?.id === agentId ? current.manager : null);
-  const addEvent = ({ type, runId = null, actor = { type: "system", name: "Baton" }, message, data = {} }) => { const item = { id: id("evt"), type, runId, timestamp: now(), actor: clone(actor), message: text(message, "事件说明"), data: clone(data) }; state.events.push(item); save();
+  const addEvent = ({ type, runId = null, actor = { type: "system", name: "Baton" }, message, data = {} }, recordId = id("evt")) => { const item = { id: recordId, type, runId, timestamp: now(), actor: clone(actor), message: text(message, "事件说明"), data: clone(data) }; state.events.push(item); save();
     if(['run.awaiting_acceptance','run.completed'].includes(type)) {
       const task=getTask(getRun(runId)?.taskId);
       if(task)notify({id:item.id,type,runId,taskId:task.id,title:task.title});
     }
     if (transactionDepth) pendingEvents.push(item); else listeners.forEach((listener) => listener(clone(item))); return item; };
   const definition = (current, nodeId) => getTask(current.taskId)?.workflowSnapshot?.nodes.find((item) => item.id === nodeId); const assertNode = (current, nodeId) => { if (!definition(current, nodeId)) throw new Error("工作流节点不存在"); };
+  function collaborationWorkspace(current, selected) {
+    const runId = current.id;
+    const included = new Map(selected.map(id => [id, journal.get('messages', id)]));
+    for(const item of [...included.values()]) {
+      if(item.replyToMessageId){const question=journal.get('messages',item.replyToMessageId);if(question?.runId===runId)included.set(question.id,question);}
+    }
+    for (const id of persistence.collaborationAnswers(runId,selected)) included.set(id,journal.get('messages',id));
+    const context=persistence.collaborationContext(runId,[...included.keys()],[...included.values()].map(item=>item.traceId).filter(Boolean));
+    const dispatches=context.dispatchIds.map(id=>journal.get('dispatches',id)),events=context.eventIds.map(id=>journal.get('events',id));
+    const traces=new Map([...included.values()].filter(item=>item.traceId).map(item=>[item.traceId,getTrace(item.traceId)]));
+    for(const delivery of dispatches)for(const id of delivery.traceIds||[]){const trace=getTrace(id);if(trace)traces.set(id,trace);}
+    return {
+      run: { id:runId, participants:current.participants, manager:current.manager, task:{kind:getTask(current.taskId).kind,workflowSnapshot:getTask(current.taskId).workflowSnapshot} },
+      messages:[...included.values()], dispatches, traces:[...traces.values()].filter(Boolean), events,
+      acceptanceFiles:Object.fromEntries(events.filter(e=>e.type==='run.awaiting_acceptance').map(e=>[e.id,persistence.acceptanceFiles(runId,e.timestamp)])), artifacts:[],
+    };
+  }
   function assignments(currentMembers, template, input = {}) { const result = {}; for (const item of template.nodes) { const agentId = input[item.id] || (item.reuseOwnerFrom && result[item.reuseOwnerFrom]); if (!agentId || !currentMembers.memberAgentIds.includes(agentId) || getAgent(agentId)?.status !== "active") throw new Error(`节点「${item.title}」必须显式分配给一位可用任务成员`); result[item.id] = agentId; } const repositories = new Map(); for (const item of template.nodes.filter((node) => node.repositoryPath)) { const owner = result[item.id]; if (repositories.has(owner) && repositories.get(owner) !== item.repositoryPath) throw new Error("一个成员只能处理一个 Git 仓库"); repositories.set(owner, item.repositoryPath); } return result; }
   const currentEmployee = value => { const employee = getAgent(value); return employee?.status === "deleted" ? null : employee; };
   // The former separate team manager is a member in the current read model.
@@ -491,9 +528,8 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       if(light)return {installationId:state.settings.installationId,...this.getNavigationNotifications()};
       const tasks = state.tasks.filter(task => task.kind !== "automation").map((task) => ({ id: task.id, title: task.title, objective: task.objective.slice(0, 240), status: task.status, workspaceKind: task.workspaceManaged ? "managed" : "legacy", memberAgentIds: task.memberAgentIds || [...(task.memberSnapshots || []).map(member => member.id), task.managerSnapshot?.id || task.managerAgentId].filter(Boolean), workflowTemplateId: task.workflowTemplateId, workflowSnapshot: { name: task.workflowSnapshot.name }, archivedAt: task.archivedAt, deletionBlockedBy: taskDeletionBlock(task.id), createdAt: task.createdAt, updatedAt: task.updatedAt }));
       const taskById = new Map(tasks.map((task) => [task.id, task]));
-      const counts = new Map(state.runs.map((run) => [run.id, { traceCount: 0, artifactCount: 0 }]));
+      const counts = new Map(state.runs.map((run) => [run.id, { traceCount: 0, ...persistence.artifactCounts(run.id) }]));
       for (const trace of state.traces) if (counts.has(trace.runId)) counts.get(trace.runId).traceCount++;
-      for (const artifact of state.artifacts) if (counts.has(artifact.runId)) counts.get(artifact.runId).artifactCount++;
       return { installationId: state.settings.installationId, communicationUnreadCount: this.listCommunications().reduce((sum, item) => sum + item.unreadCount, 0), tasks: clone(tasks), runs: state.runs.filter(run => taskById.has(run.taskId)).map((run) => ({ id: run.id, taskId: run.taskId, status: run.status, startedAt: run.startedAt, completedAt: run.completedAt, task: clone(taskById.get(run.taskId)), ...counts.get(run.id) })), agents: this.listAgents(), roles: this.listRoles(), teams: this.listTeams(), workflowTemplates: this.listWorkflowTemplates(), events: state.events.filter(event => !event.type.startsWith("automation.") && (!event.runId || taskById.has(getRun(event.runId)?.taskId))).slice(-6).map((event) => ({ id: event.id, type: event.type, runId: event.runId, actor: clone(event.actor), timestamp: event.timestamp, message: event.message.slice(0, 240), data: {} })) };
     },
     getConsoleContentReference(runId, eventId) {
@@ -614,7 +650,7 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       // addressed to somebody else. Per-message receipts are authoritative.
       return clone(messages.filter(item => !received.has(item.id) && ['agent','human'].includes(item.sender.type) && item.sender.id !== delivery.recipientAgentId));
     },
-    confirmMemberInput(traceId, messageId, inputContext, messageIds) {
+    confirmMemberInput(traceId, messageId, inputContext, messageIds, instructionsSha) {
       const trace = getTrace(traceId), current = getRun(trace?.runId), session = current?.memberSessions?.[trace?.agentId];
       if (!session || session.lastTraceId !== traceId) throw new Error("不能确认其他成员会话的输入");
       if (messageId && !journal.select("messages", "runId", current.id).some(item => item.id === messageId)) throw new Error("输入游标不属于 Run");
@@ -623,6 +659,7 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       session.inputMessageIds = [...new Set([...(session.inputMessageIds || []), ...delivered])];
       session.inputThroughMessageId = messageId;
       if (inputContext) session.inputContext = clone(inputContext);
+      if (instructionsSha) session.instructionsSha = instructionsSha;
       save();
     },
     resetMemberSession(traceId, reason) {
@@ -631,6 +668,7 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       const previousSessionId = session.sessionId;
       session.sessionId = null; session.nativeConfirmed = false;
       delete session.inputContext;
+      delete session.instructionsSha;
       addEvent({ type: "session.reset", runId: current.id, actor: { type: "agent", id: trace.agentId, name: runAgent(current, trace.agentId).name }, message: "原生会话不可用，下次创建新会话；已确认的平台消息不重放，需要过去资料时查询历史工具。", data: { traceId, sessionId: previousSessionId, reason } });
       save();
     },
@@ -1081,20 +1119,26 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       const { managerAgentId, ...team } = item, memberAgentIds = teamMembers(item);
       return { ...team, memberAgentIds, members: memberAgentIds.map(value => ({ ...employeeConfiguration(getAgent(value)), type: "agent" })) };
     })), listTasks: () => state.tasks.filter(task => task.kind !== "automation").map(taskReadModel), listWorkflowTemplates: () => clone(state.workflowTemplates), timeline: (runId = null) => clone(runId ? journal.select("events", "runId", runId) : state.events),
-    listRuns: () => clone(state.runs.map((item) => ({ ...item, task: taskReadModel(getTask(item.taskId)), traceCount: journal.select("traces", "runId", item.id).length, artifactCount: journal.select("artifacts", "runId", item.id).length }))),
+    listRuns: () => clone(state.runs.map((item) => ({ ...item, task: taskReadModel(getTask(item.taskId)), traceCount: journal.select("traces", "runId", item.id).length, ...persistence.artifactCounts(item.id) }))),
     getRun(runId) { const item = getRun(runId); if (!item) throw new Error("Run 不存在"); return clone(item); }, getTask(taskId) { const item = getTask(taskId); if (!item) throw new Error("任务不存在"); return taskReadModel(item); }, getRunAgent(runId, agentId) { return clone(runAgent(getRun(runId), agentId)); },
     getRunTask(runId) { const current = getRun(runId); if (!current) throw new Error("Run 不存在"); const task = getTask(current.taskId); return clone({ ...taskReadModel(task), memberAgentIds: current.participants.filter(item=>item.type==="agent" && !(current.removedParticipantIds || []).includes(item.id)).map(item=>item.id), taskWorkspacePath: task.workspacePath, workspacePath: current.workspacePath || task.workspacePath, deletionBlockedBy: taskDeletionBlock(task.id) }); },
     // Scheduling needs facts, not the UI's expanded history or employee configuration.
     hasRunTraces(runId) { return journal.select("traces", "runId", runId, {idsOnly:true}).length > 0; },
     getRunMessage(runId, messageId) { const item=journal.get('messages',messageId);return clone(item?.runId===runId?item:null); },
     latestRunMessageId(runId) { return journal.select('messages','runId',runId,{last:1})[0]?.id || null; },
+    getPreviousArtifactVersion(runId, artifactId) {
+      const current = this.getRunArtifact(runId, artifactId);
+      if (!current || current.deleted || current.version < 2) return null;
+      const previousId = persistence.artifactVersionId(runId, current.name, current.version - 1);
+      return previousId ? this.getRunArtifact(runId, previousId) : null;
+    },
     getRunArtifact(runId, artifactId) { const item=journal.get('artifacts',artifactId);return clone(item?.runId===runId?item:null); },
     getRunExecutionContext(runId) {
       if (!getRun(runId)) throw new Error("Run 不存在");
       return {
         traces: journal.select("traces", "runId", runId,{last:18}).map(({id,workflowNodeId,agentId,type,status,error}) => ({id,workflowNodeId,agentId,type,status,error})),
         dispatches: journal.select("dispatches", "runId", runId).filter(item => !['done','cancelled'].includes(item.status)).map(({id,recipientAgentId,workflowNodeId,purpose,status}) => ({id,recipientAgentId,workflowNodeId,purpose,status})),
-        artifacts: journal.select("artifacts", "runId", runId).map(({name,deleted,sha256,bytes}) => ({name,deleted,sha256,bytes})),
+        artifacts: persistence.visibleArtifactIds(runId).map(id=>journal.get("artifacts",id)).map(({name,deleted,sha256,bytes}) => ({name,deleted,sha256,bytes})),
         pendingQuestions: this.pendingQuestions(runId),
         decisions: journal.select("decisions", "runId", runId).map(item => clone(item))
       };
@@ -1107,30 +1151,33 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       }
       const acceptanceId=current.acceptanceRequest?.traceId;if(acceptanceId&&!Array.from(latest.values()).some(t=>t.id===acceptanceId)){const trace=getTrace(acceptanceId);if(trace)latest.set(acceptanceId,trace);}
       const dispatches=['queued','claimed','waiting','failed'].flatMap(status=>journal.select('dispatches','status',status)).filter(item=>item.runId===runId);if(current.failure?.dispatchId&&!dispatches.some(item=>item.id===current.failure.dispatchId)){const item=journal.get('dispatches',current.failure.dispatchId);if(item)dispatches.push(item);}
-      return clone({run:{...current,task:this.getRunTask(runId),traceCounts,traceCount:Object.values(traceCounts).reduce((n,value)=>n+value,0),artifactCount:journal.select('artifacts','runId',runId,{idsOnly:true}).length},
+      return clone({run:{...current,task:this.getRunTask(runId),traceCounts,traceCount:Object.values(traceCounts).reduce((n,value)=>n+value,0),...persistence.artifactCounts(runId)},
         traces:[...latest.values()],dispatches,pendingQuestions:this.pendingQuestions(runId),artifacts:[],messages:[],decisions:[],events:[],failureEvents:[],deletedAgentIds:state.agents.filter(item=>item.status==='deleted').map(item=>item.id)});
     },
     getRunCollaboration(runId,{before=null,limit=30,human=false}={}) {
       const current=getRun(runId);if(!current)throw new Error('Run 不存在');
       if(!Number.isInteger(limit)||limit<1||limit>100)throw new Error('协作分页大小必须在 1 至 100 之间');
-      const page=persistence.collaborationPage(runId,{before,limit,human}),selected=page.selected,included=new Map(selected.map(id=>[id,journal.get('messages',id)]));
-      for(const item of [...included.values()]) {
-        if(item.replyToMessageId){const question=journal.get('messages',item.replyToMessageId);if(question?.runId===runId)included.set(question.id,question);}
-        for(const answer of journal.select('messages','replyToMessageId',item.id,{limit:1}))if(answer.runId===runId)included.set(answer.id,answer);
-      }
-      const context=persistence.collaborationContext(runId,[...included.keys()],[...included.values()].map(item=>item.traceId).filter(Boolean));
-      const dispatches=context.dispatchIds.map(id=>journal.get('dispatches',id)),events=context.eventIds.map(id=>journal.get('events',id));
-      const traces=new Map([...included.values()].filter(item=>item.traceId).map(item=>[item.traceId,getTrace(item.traceId)]));
-      for(const delivery of dispatches)for(const id of delivery.traceIds||[]){const trace=getTrace(id);if(trace)traces.set(id,trace);}
-      return clone({...page,workspace:{run:{id:runId,participants:current.participants,manager:current.manager,task:{kind:getTask(current.taskId).kind,workflowSnapshot:getTask(current.taskId).workflowSnapshot}},messages:[...included.values()],dispatches,traces:[...traces.values()].filter(Boolean),events,acceptanceFiles:Object.fromEntries(events.filter(e=>e.type==='run.awaiting_acceptance').map(e=>[e.id,persistence.acceptanceFiles(runId,e.timestamp)])),artifacts:[]}});
+      const page = persistence.collaborationPage(runId, {before,limit,human});
+      return clone({...page,workspace:collaborationWorkspace(current, page.selected)});
+    },
+    getRunTimeline(runId, options = {}) {
+      const run = getRun(runId);
+      if (!run) throw new Error('Run 不存在');
+      const query = timelineQuery(options);
+      const {selected, ...pagination} = persistence.runTimelinePage(runId, query);
+      const messageIds = selected.filter(row => row.collection === 'messages').map(row => row.id);
+      const workspace = messageIds.length ? collaborationWorkspace(run, messageIds) : null;
+      const events = persistence.runTimelineEvents(runId, selected.filter(row => row.collection === 'events').map(row => row.id));
+      const get = (collection,id) => collection === 'events' ? events.get(id) : journal.get(collection,id);
+      return {...pagination, items:timelineRows(selected, run, workspace, get)};
     },
     getRunArtifacts(runId,{before=null,limit=20}={}) {
       if(!getRun(runId))throw new Error('Run 不存在');if(!Number.isSafeInteger(limit)||limit<1||limit>100)throw new Error('分页大小无效');
-      const ids=journal.select('artifacts','runId',runId,{idsOnly:true}),end=before?ids.indexOf(before):ids.length;if(end<0)throw new Error('产物游标无效');
-      const selected=ids.slice(Math.max(0,end-limit),end).reverse();return {items:selected.map(id=>clone(journal.get('artifacts',id))),total:ids.length,hasMore:end>limit,nextBefore:selected.at(-1)||null};
+      const {ids,...page}=persistence.artifactPage(runId,before,limit);
+      return {...page,items:ids.map(id=>clone(journal.get('artifacts',id))),nextBefore:ids.at(-1)||null};
     },
     getRunTrace(runId,traceId){const trace=getTrace(traceId);if(!trace||trace.runId!==runId)throw new Error('Trace 不属于当前 Run');return clone(trace);},
-    getRunWorkspace(runId, { summary = false } = {}) { const current = getRun(runId); if (!current) throw new Error("Run 不存在"); const traces = journal.select("traces", "runId", runId).map((item) => ({ ...item, agent: { id: item.agentId, name: current.participants.find(member=>member.id===item.agentId)?.name } })); const artifacts = journal.select("artifacts", "runId", runId).map((item) => (summary ? { ...item } : { ...item, trace: getTrace(item.traceId), agent: { id: item.ownerAgentId, name: current.participants.find(member=>member.id===item.ownerAgentId)?.name } })); return clone({ deletedAgentIds: state.agents.filter(item => item.status === "deleted").map(item => item.id), failureEvents: journal.select("events", "runId", runId).filter(event => event.type === "trace.failed").slice(-20).map(consoleAuditProjection), pendingQuestions: this.pendingQuestions(runId), dispatches: this.listDispatches(runId), run: { ...current, task: this.getRunTask(runId), artifactCount: artifacts.length }, traces, artifacts, messages: journal.select("messages", "runId", runId), decisions: journal.select("decisions", "runId", runId), events: journal.select("events", "runId", runId).filter(item => (!summary || ["dispatch.retry_scheduled", "dispatch.retry_requested", "dispatch.retry_stopped", "dispatch.escalated", "dispatch.coordination_followups_settled", "session.reset", "run.completed", "run.awaiting_acceptance", "run.acceptance_reopened", "run.recovered", "run.cancelled", "run.paused", "run.resumed", "run.inquiries_cancelled", "run.failed", "run.retry_requested", "run.orchestration_retry_requested", "run.reassessment_requested"].includes(item.type))) }); },
+    getRunWorkspace(runId, { summary = false } = {}) { const current = getRun(runId); if (!current) throw new Error("Run 不存在"); const traces = journal.select("traces", "runId", runId).map((item) => ({ ...item, agent: { id: item.agentId, name: current.participants.find(member=>member.id===item.agentId)?.name } })); const artifacts = persistence.visibleArtifactIds(runId).map(id=>journal.get("artifacts",id)).map((item) => (summary ? { ...item } : { ...item, trace: getTrace(item.traceId), agent: { id: item.ownerAgentId, name: current.participants.find(member=>member.id===item.ownerAgentId)?.name } })); return clone({ deletedAgentIds: state.agents.filter(item => item.status === "deleted").map(item => item.id), failureEvents: journal.select("events", "runId", runId).filter(event => event.type === "trace.failed").slice(-20).map(consoleAuditProjection), pendingQuestions: this.pendingQuestions(runId), dispatches: this.listDispatches(runId), run: { ...current, task: this.getRunTask(runId), ...persistence.artifactCounts(runId) }, traces, artifacts, messages: journal.select("messages", "runId", runId), decisions: journal.select("decisions", "runId", runId), events: journal.select("events", "runId", runId).filter(item => (!summary || ["dispatch.retry_scheduled", "dispatch.retry_requested", "dispatch.retry_stopped", "dispatch.escalated", "dispatch.coordination_followups_settled", "session.reset", "run.completed", "run.awaiting_acceptance", "run.acceptance_reopened", "run.recovered", "run.cancelled", "run.paused", "run.resumed", "run.inquiries_cancelled", "run.failed", "run.retry_requested", "run.orchestration_retry_requested", "run.reassessment_requested"].includes(item.type))) }); },
     createWorkflowTemplate(input = {}) { validateWorkflowInput(input); const item = workflow(input, {current: true,enforceBranches:true}); if (state.workflowTemplates.some((candidate) => candidate.name === item.name)) throw new Error("工作流名称必须唯一"); state.workflowTemplates.push(item); save(); return clone(item); },
     updateWorkflowTemplate(templateId, input = {}) { const current = journal.get("workflowTemplates", templateId); if (!current) throw new Error("工作流不存在"); validateWorkflowInput(input); Object.assign(current, workflow(input, { templateId, system: current.system, current: true,enforceBranches:true })); save(); return clone(current); },
     deleteWorkflowTemplate(templateId) {

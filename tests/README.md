@@ -1,5 +1,9 @@
 # 测试
 
+run-timeline.test.mjs 校验环境过滤先于时间线和产物分页，并覆盖旧快照与去重计数。
+
+Baton Trace 的 Runtime 规范和任务时间线投影分别在 `runtime-trace-event.test.mjs` 与 `run-timeline.test.mjs`。正式客户端的端到端验收见 [scripts/](../scripts/README.md)。
+
 根目录运行 `npm test` 执行本目录的 Node 测试。按需运行 `node --test tests/workspace-service.test.mjs` 验证工作空间网关，或运行 `node --test tests/client-projections.test.mjs` 验证共享投影。隔离测试数据与构造工具集中在 `fixture-*.mjs`。桌面专项验收见 [scripts/](../scripts/README.md)，手机测试见 [apps/mobile/tests/](../apps/mobile/tests/README.md)。
 
 仓库更名为 `dengdai68/Baton`：应用更新 API、严格附件来源、设置 GitHub 链接与打包发布配置使用新地址；应用身份、数据目录和 CLI 业务协议保持不变。README 仅介绍能力，安装/开发入口见 CONTRIBUTING。
@@ -20,7 +24,7 @@ native-skills.test.mjs 使用明确的 stdio 协议夹具检查额外根、线�
 
 控制台投影覆盖常规通知隐藏、正文/思考/工具及异常/未知记录保留、源事件不变，以及降噪后的工具配对/分组；原始事件仍用于分页和提示词时间边界。
 
-prompts.test.mjs 覆盖系统/当前输入分层、经理独占工作流、消息确认游标、真实 CLI 参数和续接环境更新；既有协调夹具显式读取系统文件并选择员工，不依赖旧节点映射。真实模型验收另见 scripts/test-prompt-e2e.mjs。
+prompts.test.mjs 覆盖跨 Trace 与 purpose 的系统指令稳定性、经理工作流引用、职责增量、名单变更后的 Codex developer 消息同步及输入回执。native-skills.test.mjs 的双传输夹具记录同步进程退出、本轮进程启动和原生请求，覆盖两种传输及同步失败。communication.test.mjs 对私聊与群聊分别检查 Codex 和 Claude 的新建、续接及失败重试；既有协调夹具显式读取系统文件并选择员工，不依赖旧节点映射。真实模型验收另见 scripts/test-prompt-e2e.mjs。
 
 roles.test.mjs 覆盖角色 CRUD 校验与审计事件、员工 roleId 绑定/解绑/非法拒绝、删除引用拒绝（含停用员工）、Task/Run 快照冻结角色文本与删除后可核验、沟通投递快照发送时嵌入与显式重试刷新、角色提示词只进系统指令不进当前输入、旧 role 字段不复活，以及 roles CLI 渐进帮助/schema 和认证 CRUD 请求形态。
 
@@ -133,3 +137,5 @@ portable-extensions 覆盖选中源完整性、相对资源、私有凭据引用
 portable-extensions 覆盖独立子代理原生投影、正文/资源保留和源工具约束的兼容边界；pi-plugin-agents 使用隔离原生加载器/子进程夹具验证独立会话、源工具清单、取消及启动失败，真实模型证据仍由 portable 两套脚本提供。
 
 model-catalog/portable-runtime 覆盖原生模型/variant 投影、凭据不泄漏和参数映射；run-files-security 覆盖视频元数据/流读取、签名与路径边界。真实播放器/HTTP Range 与运行档位由 portable 验收脚本另验。
+
+storage-layout.test.mjs 在隔离 SQLite 核对任务、运行历史、沟通及自动化触发记录清理，验证中断后重复清理和配置保留。

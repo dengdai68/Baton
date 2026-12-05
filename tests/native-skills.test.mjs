@@ -1,36 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';
+import {mkdtemp,realpath,copyFile,chmod,writeFile,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {runtimeAuthenticationFailure} from '../server/runtime/local-cli.mjs';
+import {prepareSessionInput} from '../server/prompts.mjs';
+import {runtimeAuthenticationFailure,runCodexCli,RuntimeSessionMissingError,RuntimeCancelledError} from '../server/runtime/local-cli.mjs';
+import {historyInstructions} from '../server/history/bridge.mjs';
 import {runCodexAppServer,nativeItem} from '../server/runtime/codex-app-server.mjs';
 import {hasActiveExecution,terminateExecution} from '../server/runtime/registry.mjs';
 
 async function fixture(t,mode='success') {
-  const root=await mkdtemp(join(tmpdir(),'af-native-unit-'));t.after(()=>rm(root,{recursive:true,force:true}));
+  const root=await realpath(await mkdtemp(join(tmpdir(),'af-native-unit-')));t.after(()=>rm(root,{recursive:true,force:true}));
   const executable=join(root,'codex.mjs'),capture=join(root,'requests.jsonl');
-  await writeFile(executable,`#!${process.execPath}
-import{createInterface}from'node:readline';import{appendFileSync}from'node:fs';
-const mode=${JSON.stringify(mode)},id='0199a213-81c0-7800-8aa1-bbab2a035a53';
-const send=v=>console.log(JSON.stringify(v));
-createInterface({input:process.stdin}).on('line',line=>{
- const r=JSON.parse(line);appendFileSync(${JSON.stringify(capture)},line+'\\n');if(r.id===undefined)return;
- const reply=result=>send({id:r.id,result});
- if(r.method==='initialize'&&mode==='unauthenticated'){send({method:'error',params:{willRetry:true,error:{message:'401 Unauthorized: not logged in'}}});return;}
- if(r.method==='initialize'||r.method==='skills/extraRoots/set')return reply({});
- if(r.method==='skills/list')return reply({data:[{skills:mode==='missing'?[]:[{name:'selected',path:${JSON.stringify(join(root,'SKILL.md'))}},{name:'ambient',path:'/ambient/SKILL.md'}],errors:[]}]});
- if(r.method==='thread/resume'&&mode==='missing-session')return send({id:r.id,error:{code:-1,message:'no rollout found for thread id'}});
- if(r.method.startsWith('thread/'))return reply({thread:{id:mode==='mismatch'?'0199a213-81c0-7800-8aa1-bbab2a035a54':id}});
- if(r.method==='turn/start'){
-  reply({turn:{id:'turn-1'}});
-  if(mode==='hang')return;
-  if(mode==='retry'){send({method:'error',params:{willRetry:true,error:{message:'retry'}}});return;}
-  if(mode==='request'){send({id:900,method:'item/tool/requestUserInput',params:{}});return;}
-  const params={threadId:id,turnId:'turn-1',item:{id:'message-1',type:'agentMessage',text:'{"ok":true}'}};
-  send({method:'item/completed',params});send({method:'turn/completed',params:{threadId:id,turn:{id:'turn-1',status:mode==='failure'?'failed':'completed',error:mode==='failure'?{message:'original failure'}:null}}});
- }
-});`,{mode:0o700});
+  await copyFile(new URL('./codex-cli-fixture.mjs',import.meta.url),executable);await chmod(executable,0o700);
+  await writeFile(join(root,'mode'),mode);await writeFile(join(root,'SKILL.md'),'# Selected');
   const input={runtime:{executable,skillPaths:[join(root,'SKILL.md')]},workspacePath:root,traceDirectory:root,finalPath:join(root,'final.json'),runId:root,systemPrompt:'PERSONA_ONLY',prompt:'USER_ONLY',idleTimeoutMs:10000,onEvent:async()=>{}};
   const options={args:['app-server'],authenticationFailure:runtimeAuthenticationFailure,normalizeEvent:e=>e,cancelledError:m=>Object.assign(new Error(m),{name:'RuntimeCancelledError'}),missingSessionError:m=>Object.assign(new Error(m),{name:'RuntimeSessionMissingError'})};
   return {root,input,options,capture,invoke:(patch={})=>runCodexAppServer({...input,...patch},options)};
@@ -48,11 +31,90 @@ test('native selected skills use extra roots and per-thread enablement, never pr
   assert.deepEqual(turn.params.outputSchema,{type:'object'});assert.equal(hasActiveExecution(f.input.runId),false);
 });
 
-test('native resume preserves exact provider thread identity',async t=>{
-  const f=await fixture(t);await f.invoke({session:{resume:true,sessionId:'0199a213-81c0-7800-8aa1-bbab2a035a53'}});
-  const requests=(await readFile(f.capture,'utf8')).trim().split('\n').map(JSON.parse);
-  assert.ok(requests.some(r=>r.method==='thread/resume'&&r.params.excludeTurns));
-  assert.ok(!requests.some(r=>r.method==='thread/start'));
+const sessionId='0199a213-81c0-7800-8aa1-bbab2a035a53';
+const records=async f=>(await readFile(f.capture,'utf8')).trim().split('\n').map(JSON.parse);
+const providerSpawns=rows=>rows.filter(r=>r.phase==='spawn' && (r.args.includes('exec') || r.args.includes('app-server')));
+
+function resumeInput(f,session,skills=false) {
+  return prepareSessionInput({...f.input,runtime:{...f.input.runtime,provider:'codex',profile:'test-profile',skillPaths:skills?f.input.runtime.skillPaths:[]},
+    systemPrompt:'PERSONA_ONLY\n\n'+historyInstructions,workspaceHook:{command:'fixture-workspace-hook'},historyMcp:{command:'node',args:['fixture-history'],env:{}},session});
+}
+for(const [label,resume,receipt,skills,sync] of [
+  ['changed',true,'old',false,true],['missing receipt',true,undefined,false,true],
+  ['same receipt',true,'current',false,false],['new',false,undefined,false,false],['selected Skill',true,'old',true,true]
+])test(`Codex ${label} preserves business input and uses the expected native transport`,async t=>{
+  const f=await fixture(t),input=resumeInput(f,{sessionId,resume,instructionsSha:receipt},skills),events=[];
+  if(receipt==='current')input.session.instructionsSha=input.instructionsSha;
+  await runCodexCli({...input,onEvent:async event=>{
+    events.push(event);
+    if(event.providerEventType==='instructions.synced'){
+      assert.equal(hasActiveExecution(input.runId),false);
+      assert.equal(providerSpawns(await records(f)).length,1,'本轮进程须在同步事件之后启动');
+    }
+  }});
+  const rows=await records(f),calls=providerSpawns(rows),turn=calls.at(-1);
+  assert.deepEqual(calls.map(r=>r.args.includes('exec')?'exec':'app-server'),[...(sync?['app-server']:[]),skills?'app-server':'exec']);
+  assert.deepEqual(events.filter(e=>e.providerEventType==='instructions.synced'),sync?[{providerEventType:'instructions.synced',message:'已向 Codex 原生会话写入更新后的应用指令。',data:{auditVersion:2,presentation:'system'}}]:[]);
+  if(sync){
+    const [writer]=calls,rpc=rows.filter(r=>r.pid===writer.pid && r.method);
+    assert.deepEqual(rpc.map(r=>r.method),['initialize','initialized','thread/resume','thread/inject_items']);
+    assert.deepEqual(rpc[0].params,{clientInfo:{name:'baton',title:'Baton',version:'1.0.0'},capabilities:{experimentalApi:true}});
+    assert.deepEqual(rpc[2].params,{threadId:sessionId,cwd:f.root,approvalPolicy:'never',sandbox:'danger-full-access',excludeTurns:true});
+    const text=`应用指令已更新：以下是本轮起生效的完整应用指令，替代此前所有版本（包括成员目录）。\n<应用指令>\n${input.systemPrompt}\n</应用指令>`;
+    assert.deepEqual(rpc[3].params,{threadId:sessionId,items:[{type:'message',role:'developer',content:[{type:'input_text',text}]}]});
+    const end=rows.findIndex(r=>r.pid===writer.pid && r.phase==='stdin-closed'),exit=rows.findIndex(r=>r.pid===writer.pid && r.phase==='exit' && r.code===0);
+    assert.ok(end>rows.indexOf(rpc[3]) && exit>end && exit<rows.indexOf(turn));
+    assert.equal(writer.args[0],'--dangerously-bypass-hook-trust');assert.ok(turn.args.includes(writer.args[0]));
+    assert.equal(writer.traceOutput,turn.traceOutput);assert.equal(writer.cwd,turn.cwd);
+    for(const arg of ['test-profile','mcp_servers.ambient.enabled=false','mcp_servers.baton_history.required=true','features.plugins=false'])assert.ok(writer.args.includes(arg) && turn.args.includes(arg));
+    if(skills)assert.deepEqual(writer.args,turn.args);
+    t.diagnostic(`developer 写入一次 → stdin 关闭 → 同步进程退出 0 → ${skills?'Skill app-server':'exec resume'}`);
+  }
+  if(skills){
+    const rpc=rows.filter(r=>r.pid===turn.pid);
+    const resume=rpc.find(r=>r.method==='thread/resume').params;
+    assert.equal(resume.threadId,sessionId);assert.equal(resume.excludeTurns,true);assert.equal(resume.developerInstructions,input.systemPrompt);
+    assert.ok(!rpc.some(r=>r.method==='thread/start'));
+    assert.deepEqual(rpc.find(r=>r.method==='turn/start').params.input,[{type:'text',text:'USER_ONLY'}]);
+  }else{
+    assert.equal(turn.args.includes('resume'),resume);
+    if(resume)assert.equal(turn.args[turn.args.indexOf('resume')+1],sessionId);
+    assert.equal(turn.args.at(-1),'USER_ONLY');
+  }
+  assert.equal(hasActiveExecution(input.runId),false);
+  t.diagnostic(`${label}：本轮业务输入逐字一致，系统同步事件 ${Number(sync)} 条`);
+});
+
+for(const [mode,expected,instructionSyncTimeoutMs] of [
+  ['missing-session',RuntimeSessionMissingError],['inject-error',/无法向 Codex 原生会话同步更新后的应用指令：.*Method not found/],
+  ['exit-error',/无法向 Codex 原生会话同步更新后的应用指令：.*17/],['inject-interactive',/无法向 Codex 原生会话同步更新后的应用指令：.*交互式处理/],
+  ['stuck-exit',/无法向 Codex 原生会话同步更新后的应用指令：.*超过等待时间/,300]
+])test(`Codex sync failure (${mode}) releases ownership before rejecting and never starts a turn`,async t=>{
+  const f=await fixture(t,mode),events=[];
+  await assert.rejects(runCodexCli({...resumeInput(f,{sessionId,resume:true}),instructionSyncTimeoutMs,onEvent:async e=>events.push(e)}),expected);
+  const rows=await records(f),calls=providerSpawns(rows);
+  assert.equal(calls.length,1);assert.ok(calls[0].args.includes('app-server'));assert.deepEqual(events,[]);
+  assert.equal(hasActiveExecution(f.input.runId),false);
+  assert.throws(()=>process.kill(calls[0].pid,0),{code:'ESRCH'});
+  assert.ok(!rows.some(r=>r.method==='turn/start'));
+  assert.equal(rows.filter(r=>r.method==='thread/inject_items').length,mode==='missing-session'?0:1);
+  if(mode==='stuck-exit')assert.ok(rows.some(r=>r.phase==='SIGTERM'));
+  t.diagnostic(`${mode}：同步进程已退出，本轮进程和同步事件均为 0`);
+});
+
+test('Codex sync honors admission and cancellation by member execution key',async t=>{
+  const f=await fixture(t,'inject-hang'),input={...resumeInput(f,{sessionId,resume:true}),executionKey:f.root+':member'};
+  await assert.rejects(runCodexCli({...input,canStart:()=>false}),RuntimeCancelledError);
+  assert.deepEqual(providerSpawns(await records(f)),[]);
+  const pending=runCodexCli(input),rejected=assert.rejects(pending,RuntimeCancelledError);
+  const deadline=Date.now()+5000;
+  while(!(await records(f)).some(r=>r.method==='thread/inject_items')){
+    assert.ok(Date.now()<deadline,'fixture did not reach injection');await new Promise(done=>setTimeout(done,15));
+  }
+  assert.ok(hasActiveExecution(input.executionKey));assert.ok(terminateExecution(input.runId,'stop sync'));
+  await rejected;assert.equal(hasActiveExecution(input.executionKey),false);
+  const calls=providerSpawns(await records(f));assert.equal(calls.length,1);assert.throws(()=>process.kill(calls[0].pid,0),{code:'ESRCH'});
+  t.diagnostic('启动许可拒绝时无同步进程，已启动的成员同步进程可按 Run 分组终止');
 });
 
 test('employees sharing a cwd have independent native roots and enablement',async t=>{

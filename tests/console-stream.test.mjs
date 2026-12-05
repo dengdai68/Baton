@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readConsoleTail, applyConsoleRead, appendConsoleLive } from '../web/console-stream.mjs';
+import { onHistoryStart, readConsoleTail, applyConsoleRead, appendConsoleLive } from '../web/console-stream.mjs';
 import { consoleEventWindow } from '../client/console-projections.mjs';
 
 const rows = (start, end) => Array.from({ length: end - start }, (_, i) => ({ id: `event-${start + i}` }));
@@ -91,4 +91,28 @@ test('all-hidden reads prove exhaustion and cancelled scans stop requesting hist
   const calls = [];
   assert.equal(await readConsoleTail([], pages(all, calls), { isCurrent: () => calls.length === 0 }), null);
   assert.equal(calls.length, 1);
+});
+
+test('scrolling to the top loads history once, while layout changes keep the latest page', () => {
+  const stream = Object.assign(new EventTarget(), {
+    isConnected:true, dataset:{}, scrollTop:100, scrollHeight:500, clientHeight:200,
+  });
+  const reads = [];
+  const bind = cursor => onHistoryStart(stream, cursor, () => reads.push(cursor));
+  bind('first');
+  stream.scrollTop = 0;
+  stream.dispatchEvent(new Event('scroll'));
+  assert.deepEqual(reads, []);
+  stream.scrollTop = 100;
+  stream.dispatchEvent(Object.assign(new Event('wheel'), {deltaY:-120}));
+  stream.scrollTop = 0;
+  stream.dispatchEvent(new Event('scroll'));
+  stream.dispatchEvent(new Event('scroll'));
+  assert.deepEqual(reads, ['first']);
+  bind('next');
+  stream.scrollHeight = stream.clientHeight;
+  stream.dispatchEvent(Object.assign(new Event('keydown'), {key:'Home'}));
+  bind(null);
+  stream.dispatchEvent(Object.assign(new Event('wheel'), {deltaY:-120}));
+  assert.deepEqual(reads, ['first','next']);
 });

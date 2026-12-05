@@ -66,12 +66,13 @@ test('storage commands share authenticated HTTP and report an accepted restart w
  const fetcher=async(url,init)=>{calls++;assert.equal(url,origin+'/api/settings/workspace');assert.equal(init.headers.Cookie,cookie);
    if(busy)return new Response(JSON.stringify({error:'仍有执行'}),{status:409});
    if(init.method==='GET')return new Response(JSON.stringify({workspaceRoot:'/work',businessRoot:'/work/records'}));
-   assert.equal(init.method,'PUT');assert.deepEqual(JSON.parse(init.body),{workspaceRoot:'/new-work'});return new Response(JSON.stringify({workspaceRoot:'/new-work',restarting:true}));
+   assert.equal(init.method,'PUT');assert.deepEqual(JSON.parse(init.body),{workspaceRoot:'/new-work',clearTaskHistory:true});return new Response(JSON.stringify({workspaceRoot:'/new-work',restarting:true}));
  };
  const invoke=(args,value)=>execute(['storage',...args,'--session-file',f.sessionFile],{fetcher,stdin:input(value??'')});
- assert.equal((await invoke(['get'])).workspaceRoot,'/work');assert.equal((await invoke(['update','--file','-'],{workspaceRoot:'/new-work'})).restarting,true);
- busy=true;await assert.rejects(invoke(['update','--file','-'],{workspaceRoot:'/new-work'}),error=>error.status===409);
- const before=calls;await assert.rejects(invoke(['update','--file','-'],{workspaceRoot:'/new-work',businessRoot:'/override'}),error=>error.code==='USAGE');await assert.rejects(invoke(['update','--file','-'],{root:'/new-work'}),error=>error.code==='USAGE');await assert.rejects(invoke(['get','unexpected-id']),error=>error.code==='USAGE');assert.equal(calls,before);
+ assert.equal((await invoke(['get'])).workspaceRoot,'/work');assert.equal((await invoke(['update','--file','-','--yes'],{workspaceRoot:'/new-work'})).restarting,true);
+ await assert.rejects(invoke(['update','--file','-'],{workspaceRoot:'/new-work'}),/--yes/);
+ busy=true;await assert.rejects(invoke(['update','--file','-','--yes'],{workspaceRoot:'/new-work'}),error=>error.status===409);
+ const before=calls;await assert.rejects(invoke(['update','--file','-','--yes'],{workspaceRoot:'/new-work',businessRoot:'/override'}),error=>error.code==='USAGE');await assert.rejects(invoke(['update','--file','-','--yes'],{root:'/new-work'}),error=>error.code==='USAGE');await assert.rejects(invoke(['get','unexpected-id']),error=>error.code==='USAGE');assert.equal(calls,before);
  const text=formatOutput(['storage','update'],await execute(['storage','update','--help']),{help:true});assert.match(text,/baton storage update --file/);assert.doesNotMatch(text,/storage update ID/);
 });
 
@@ -180,6 +181,34 @@ test('task CLI queries scoped progress, filters and collaboration and rejects st
   for (const operation of ['confirm', 'complete', 'delete']) await assert.rejects(invoke([operation, task.id]), error => error.code === 'USAGE');
 });
 
+test('task timeline CLI consumes bounded pages, preserves exact references, and validates timeline arguments', async t => {
+  const f=await fixture();
+  t.after(()=>rm(f.root,{recursive:true,force:true}));
+  const requests=[];
+  const rows=['one','two','three'].map((id,index)=>({id:'message:'+id,kind:'handoff',title:'交接',timestamp:`2026-01-0${index+1}`,actorName:'Noah',summary:id}));
+  const fetcher=async address=>{
+    const url=new URL(address);
+    if(url.pathname==='/api/tasks/t') return Response.json({task:{id:'t',runs:[{id:'r'}]}});
+    assert.equal(url.pathname,'/api/runs/r/timeline');
+    requests.push(url.searchParams);
+    const before=url.searchParams.get('before'),at=url.searchParams.get('at');
+    const end=before?rows.findIndex(row=>row.id===before):at?rows.findIndex(row=>row.id===at)+1:rows.length;
+    const start=Math.max(0,end-Number(url.searchParams.get('limit')));
+    return Response.json({items:rows.slice(start,end),total:rows.length,hasMore:start>0,nextBefore:rows[start]?.id});
+  };
+  const args=['tasks','timeline','t','--session-file',f.sessionFile,'--run','r'];
+  const all=await execute([...args,'--all','--limit','2','--runtime'],{fetcher});
+  assert.deepEqual(all.items.map(row=>row.id),rows.map(row=>row.id).reverse());
+  assert.deepEqual(requests.map(query=>query.get('before')),[null,'message:two']);
+  assert.ok(requests.every(query=>query.get('runtime')==='1'));
+  const one=await execute([...args,'--at','message:two','--limit','1'],{fetcher});
+  assert.equal(one.items[0].id,'message:two');
+  const help=await execute(['schema','tasks','timeline']);
+  assert.ok(help.query.at && help.query.limit && help.query.runtime);
+  assert.match(formatOutput(['tasks','timeline'],one),/Noah.*two/);
+  for(const extra of [['--limit','0'],['--at','two'],['--at','message:two','--before','message:one']])
+    await assert.rejects(execute([...args,...extra],{fetcher}),error=>error.code==='USAGE');
+});
 test('task collaboration CLI exposes complete dispatch flow in text and JSON without nested snapshots', async () => {
   const f = await fixture();
   const task = { id: 'task_flow', title: '协作流', status: 'running' };

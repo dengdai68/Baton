@@ -252,6 +252,7 @@ test("Codex adapter uses explicit resume, retains only tool audit metadata and c
     assert.equal(args[0], 'exec'); assert.ok(args.includes('features.apps=false')); assert.equal(args[args.indexOf('resume') + 1], input.session.sessionId);
     assert.ok(args.includes("--output-schema")); assert.ok(!args.includes("--last"));
     assert.equal(events.find((event) => event.data.toolResultId)?.message, "本机工具已返回结果");
+    assert.equal(separateRuntimeSession(events.find(event=>event.data.toolResultId)).auditEvent.data.batonTrace.kind, 'runtime_tool_completed');
     assert.equal(events.find((event) => event.data.toolResultId)?.data.toolOutput, undefined);
     assert.equal(events.find((event) => event.data.toolResultId)?.data.toolInput, undefined);
     assert.equal(events.find((event) => event.data.toolUseId === "tool2")?.data.toolInput, undefined);
@@ -363,6 +364,8 @@ console.log(JSON.stringify({type:"result",structured_output:{ok:true}}));`);
     assert.ok(events.every((event) => event.data.auditVersion === 2));
     assert.ok(events.every((event) => event.data.toolInput === undefined && event.data.toolOutput === undefined));
     const persisted = events.map((event) => separateRuntimeSession(event).auditEvent);
+    assert.ok(persisted.some(event=>event.data.batonTrace.kind==='runtime_tool_started'));
+    assert.ok(persisted.some(event=>event.data.batonTrace.kind==='runtime_tool_completed'));
     assert.doesNotMatch(JSON.stringify(persisted), /AUDIT_SENTINEL|11111111-1111-4111-8111-111111111111|\/private\//);
   } finally { await rm(root, { recursive: true, force: true }); }
 });

@@ -110,7 +110,7 @@ test("authentication gates real HTTP, persists revocable sessions and never stor
     const login = await post("/api/auth/login", {username:"admin",password});
     assert.equal(login.status, 200);
     const cookie = login.headers.get("set-cookie").split(";")[0];
-    assert.match(login.headers.get("set-cookie"), /HttpOnly; SameSite=Strict; Max-Age=34560000/);
+    assert.match(login.headers.get("set-cookie"), /HttpOnly; SameSite=Strict; Max-Age=7776000/);
     assert.equal((await get("/api/bootstrap",cookie)).status, 200);
     assert.equal((await get("/api/bootstrap", "baton_session=invalid")).status, 401);
     const invalidHostStatus = await new Promise((resolve, reject) => {
@@ -123,7 +123,7 @@ test("authentication gates real HTTP, persists revocable sessions and never stor
     assert.equal((await post("/api/tasks", {}, cookie)).status, 200);
     const stored = new DatabaseSync(databasePath);
     assert.notEqual(stored.prepare("SELECT password_hash FROM administrator").get().password_hash, password);
-    assert.notEqual(stored.prepare("SELECT token_hash FROM sessions").get().token_hash, cookie.split("=")[1]);
+    assert.notEqual(stored.prepare("SELECT access_hash AS token_hash FROM token_sessions").get().token_hash, cookie.split("=")[1]);
     stored.close();
     auth.close(); auth = createAuth({databasePath,origins:[origin],now:() => clock});
     const before = await (await get("/api/auth/session",cookie)).json();
@@ -133,12 +133,22 @@ test("authentication gates real HTTP, persists revocable sessions and never stor
     assert.equal((await get("/api/bootstrap",cookie)).status, 401);
     const login2 = await post("/api/auth/login",{username:"admin",password});
     const cookie2 = login2.headers.get("set-cookie").split(";")[0];
-    clock += 10*365*24*60*60*1000;
+    const both = login2.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+    clock += 3*86400000;
+    const refreshed = await get('/api/auth/session',both);
+    assert.equal(refreshed.status,200);
+    const next = refreshed.headers.getSetCookie()[0].split(';')[0];
+    const refreshOnly = login2.headers.getSetCookie()[1].split(';')[0];
+    assert.equal((await get('/api/bootstrap',refreshOnly)).status,401);
+    assert.equal((await get('/api/bootstrap',cookie+'; '+refreshOnly)).status,401);
+    const retry = await get('/api/auth/session',both);
+    assert.equal(retry.headers.getSetCookie()[0].split(';')[0],next);
+    assert.notEqual(next,cookie2);
+    assert.equal((await get('/api/bootstrap',cookie2)).status,401);
+    assert.equal((await get('/api/bootstrap',next)).status,200);
+    clock += 87*86400000;
     auth.close(); auth = createAuth({databasePath,origins:[origin],now:() => clock});
-    const persistent = await get("/api/auth/session",cookie2);
-    assert.equal(persistent.status, 200);
-    assert.equal((await persistent.json()).expiresAt, null);
-    assert.match(persistent.headers.get("set-cookie"), /Max-Age=34560000/);
+    assert.equal((await get('/api/auth/session',both)).status,401);
     const login3 = await post("/api/auth/login",{username:"admin",password});
     const cookie3 = login3.headers.get("set-cookie").split(";")[0];
     await auth.setAdministrator("admin",password + "reset");
@@ -195,7 +205,7 @@ test("reset setup requires password reauthentication and grants only the request
 
 test("desktop bootstrap can create exactly one initial local administrator", async () => {
   const root = await mkdtemp(join(tmpdir(), "baton-auth-bootstrap-")), databasePath = join(root, "auth.sqlite"), secret = "a".repeat(64);
-  let auth;
+  let auth, clock = Date.now();
   const server = createServer(async (req, res) => {
     try { if (await auth.guard(req, res, new URL(req.url, "http://localhost"))) return; res.writeHead(200); res.end("bootstrap-page"); }
     catch { res.writeHead(500); res.end(); }
@@ -205,17 +215,26 @@ test("desktop bootstrap can create exactly one initial local administrator", asy
   const get = (path, headers = {}) => fetch(origin + path, { redirect: "manual", headers });
   const post = (path, body, headers = {}) => fetch(origin + path, { method: "POST", headers: { "Content-Type": "application/json", Origin: origin, ...headers }, body: JSON.stringify(body) });
   try {
-    auth = createAuth({ databasePath, origins: [origin], bootstrapToken: secret });
+    const options = { databasePath, origins: [origin], bootstrapToken: secret, now: () => clock };
+    auth = createAuth(options);
     const status = await get("/api/auth/bootstrap-status");
     assert.deepEqual(await status.json(), { available: true, configured: false });
     assert.equal(await (await get("/setup")).status, 404);
     assert.equal(await (await get("/setup", { "X-Baton-Bootstrap": "b".repeat(64) })).status, 404);
-    const handoff = await get("/setup", { "X-Baton-Bootstrap": secret });
+    const openSetup = () => get("/setup", { "X-Baton-Bootstrap": secret });
+    const previous = await openSetup();
+    const previousCookie = previous.headers.get("set-cookie").split(";")[0];
+    auth.close();
+    auth = createAuth(options);
+    assert.equal((await get("/setup.html", { Cookie: previousCookie })).status, 404);
+    const handoff = await openSetup();
     assert.equal(handoff.status, 303);
     assert.equal(handoff.headers.get("location"), "/setup.html");
     const bootstrapCookie = handoff.headers.get("set-cookie").match(/baton_bootstrap=[a-f0-9]{64}/)[0];
     assert.notEqual(bootstrapCookie.split("=")[1], secret, "the Electron handoff secret must never be persisted as a browser cookie");
     assert.doesNotMatch(handoff.headers.get("set-cookie"), new RegExp(secret));
+    assert.doesNotMatch(handoff.headers.get("set-cookie"), /Max-Age=|Expires=/i);
+    clock += 7 * 24 * 60 * 60 * 1000;
     assert.equal(await (await get("/setup.html", { Cookie: bootstrapCookie })).status, 200);
     assert.equal(await (await post("/api/auth/bootstrap", { username: "first-admin", password: "Bootstrap-password-1937" })).status, 404);
     assert.equal(await (await post("/api/auth/bootstrap", { username: "first-admin", password: "short" }, { Cookie: bootstrapCookie })).status, 400);
@@ -267,17 +286,17 @@ test("remote configuration requires exact HTTPS origins and sets Secure cookies"
     const request = {method:"POST",headers:{host:"example.com",origin:"https://example.com","content-type":"application/json"},socket:{remoteAddress:"127.0.0.1"},async *[Symbol.asyncIterator]() {yield JSON.stringify({username:"admin",password});}};
     const response = {setHeader:(k,v)=>headers[k]=v,writeHead:status=>assert.equal(status,200),end:()=>{}};
     await auth.guard(request,response,new URL("https://example.com/api/auth/login"));
-    assert.match(headers["Set-Cookie"], /; Secure$/);
+    assert.ok(headers["Set-Cookie"].every(value => value.endsWith("; Secure")));
     for (const host of ["127.0.0.1:4310", "localhost:4310"]) {
       request.headers.host = host; request.headers.origin = `http://${host}`;
       await auth.guard(request,response,new URL(`http://${host}/api/auth/login`));
-      assert.doesNotMatch(headers["Set-Cookie"], /; Secure/);
-      assert.match(headers["Set-Cookie"], /HttpOnly; SameSite=Strict/);
-      request.headers.cookie = headers["Set-Cookie"].split(";")[0];
+      assert.ok(headers["Set-Cookie"].every(value => !value.includes("; Secure")));
+      assert.ok(headers["Set-Cookie"].every(value => value.includes("HttpOnly; SameSite=Strict")));
+      request.headers.cookie = headers["Set-Cookie"][0].split(";")[0];
       assert.ok(auth.session(request));
       await auth.guard(request,response,new URL(`http://${host}/api/auth/logout`));
       assert.equal(auth.session(request), null);
-      assert.match(headers["Set-Cookie"], /Max-Age=0/);
+      assert.ok(headers["Set-Cookie"].every(value => value.includes("Max-Age=0")));
     }
     request.headers.host = "example.com"; request.headers.origin = "http://127.0.0.1:4310";
     await auth.guard(request,{...response,writeHead:status=>assert.equal(status,403)},new URL("https://example.com/api/auth/login"));

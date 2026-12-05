@@ -22,6 +22,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { storageDatabasePath } from '../../../../server/storage-layout.mjs';
 
 import { createAuth } from '../../../../server/auth.mjs';
 import { createRunFiles } from '../../../../server/run-files.mjs';
@@ -49,7 +50,7 @@ const raster = (width, height, background) => sharp({ create: { width, height, c
 /** Seed the business records through Store commands (no Provider is called). */
 async function seed(root) {
   const work = join(root, 'workspace');
-  const store = createCatalogFixtureStore({ databasePath: join(work, 'records', 'baton.sqlite'), configurationDirectory: root, workspaceRoot: work });
+  const store = createCatalogFixtureStore({ databasePath: storageDatabasePath(root), configurationDirectory: root, workspaceRoot: work });
   const files = createRunFiles({ root: join(work, 'records'), communicationsRoot: join(work, 'communications') });
   try {
     for (const agent of store.listAgents()) store.updateAgent(agent.id, { runtime: OFFLINE_RUNTIME });

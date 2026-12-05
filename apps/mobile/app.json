@@ -55,7 +55,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "拍摄图片作为任务或沟通的附件",
+          "cameraPermission": "扫描工作空间登录二维码，或拍摄任务和沟通附件",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
@@ -64,7 +64,7 @@
         "expo-image-picker",
         {
           "photosPermission": "选择图片作为任务或沟通的附件",
-          "cameraPermission": "拍摄图片作为任务或沟通的附件",
+          "cameraPermission": "扫描工作空间登录二维码，或拍摄任务和沟通附件",
           "microphonePermission": false
         }
       ]

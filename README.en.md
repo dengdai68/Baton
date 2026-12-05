@@ -11,7 +11,7 @@ From software development, research and analysis to knowledge work and content p
 
 [![Task workspace: handoff records between the manager, research, content editing and independent review](docs/media/workspace-collaboration.en.png)](docs/media/workspace-collaboration.en.png)
 
-*Task workspace: follow assignments, handoffs and human review in one place. Screenshots and the animation show the English interface in an isolated instance with public sample data and no model calls; click a screenshot to see the full image.*
+*Follow assignments, handoffs and human review in the task workspace. Click a screenshot to see the full image.*
 
 ## What it does
 
@@ -50,6 +50,12 @@ From software development, research and analysis to knowledge work and content p
 | [![New task: goal, acceptance criteria, members and the manager for this task](docs/media/task-create.en.png)](docs/media/task-create.en.png) | [![Working directory: file list and Markdown preview](docs/media/workspace-files.en.png)](docs/media/workspace-files.en.png) |
 
 Ready-to-copy employee prompts and task material are in the [first-use tutorial](docs/quickstart.md) (Chinese).
+
+### Replay a task in the lanes view
+
+Open **Collaboration → Lanes** in a task and select **Replay**. In this community events digest, the lead assigns the work, the researcher and editor each write a file and hand it back, and the lead submits the digest for review.
+
+[![The lanes replay shows assignment and handoff arrows appearing in order, with file icons marking when the event list and digest were written](docs/media/task-lanes-replay.en.gif)](docs/media/task-lanes-replay.en.gif)
 
 ## CLI
 

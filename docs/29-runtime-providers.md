@@ -1,10 +1,28 @@
 # 多 Runtime 原生 CLI 接入
 
+## Baton Trace v1
+
+Claude Code、Codex、DeepSeek Harness、Cursor、Gemini、Qwen、Kimi、Pi 和 OpenCode 的任务与沟通调用通过同一个审计入口。适配器先解释原生事件；审计入口只保存 Baton 的事件类别、已知诊断字段和受控内容引用。公开摘要取自固定类别，正文、公开思考或工具输入输出仅按已有脱敏规则另存至 Run Files。
+
+任务 Runtime 使用 `source=event`，沟通使用 `source=communicationEvent`，ID 定位已持久化的平台事件。任务 NDJSON、时序图和控制台共用这条引用。原生会话 ID 用于既有会话绑定。一次调用关联的 Trace 继续使用现有 `traceId`。公共元数据与来源定义见 [Baton Trace v1](33-baton-trace.md)。
+
+| kind | 已观察到的事实 |
+| --- | --- |
+| `runtime_session` | 原生会话连接或初始化 |
+| `runtime_status` | 运行时状态通知 |
+| `runtime_output`、`runtime_thinking` | 正文或公开思考事件 |
+| `runtime_tool_started`、`runtime_tool_completed`、`runtime_tool_failed` | 工具调用与该次工具结果 |
+| `runtime_retry`、`runtime_error` | 原生请求重试或错误诊断 |
+
+Run 的完成、失败与恢复依据 Store 的状态转换；文件变更依据 Artifact 快照。人类答复、派工、交接和成员咨询依据 Message 与关联 Dispatch。读取旧审计记录时，仅对 `auditVersion:2` 中有明确语义的展示字段投影 v1 引用，数据库与历史文件维持原始记录。
+
 ## 决策与边界
 
 固定 Runtime 目录扩展为 Claude Code、Codex、DeepSeek Harness、Cursor、Gemini CLI、Qwen Code、Kimi Code、Pi 和 OpenCode，每项保留独立模型、思考等级及可用开关。共享 `client/runtime-providers.mjs` 管理 ID、标签、执行文件与真实参数词汇，App、Store、HTTP、CLI 不各自维护不同目录。
 
 新增适配器复用已有进程执行、取消、空闲检测、脱敏日志及调用注册，不建立第二个任务引擎，不直接访问领域 Store。任务、自动化和沟通走同一个 Runtime 分派器。仅凭原生事件确认会话，后续显式传精确会话 ID；不使用“最近会话”，不将平台占位 UUID 当作已创建会话。OpenCode 的 `ses_` ID 保留合法下划线。
+
+2026-12-03 实测 codex-cli 0.171.0 与 0.173.0 的 `exec resume` 和 `thread/resume` 均忽略新传的 developer 指令，用户输入中的更新无法覆盖冲突规则。任务和沟通续接时若已确认摘要缺失或变化，Runtime 通过同配置 app-server 的 `thread/inject_items` 写入完整 developer 消息。该消息持久化后，实测普通续接保留原生记忆并遵循更新的角色工作法。同步进程正常退出后，控制台记录 `instructions.synced`，再运行本轮 exec 或 Skill 传输。同步期限默认 30 秒。会话缺失走现有重建流程，其他失败或超时停止本轮。Claude Code 2.1.332 使用 `--append-system-prompt-file` 与 `--system-prompt-snapshot off` 已实测可在续接时刷新。Qwen 的摘要与快照来自实际传给 --append-system-prompt 的文本。回执及快照契约见[提示词组装](22-prompt-assembly.md)。
 
 只在原生完成事件及正常进程退出后接受最终文本；非零退出、明确错误、缺少完成及会话 ID 不匹配均失败。公开正文、思考和工具调用写现有 Trace 内容，原始帧和凭据不进入持久审计字段。结构化输出要求交给原生参数或本轮指令；最终业务响应仍由现有解析和协调逻辑解释。
 

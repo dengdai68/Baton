@@ -34,13 +34,14 @@ export function createCommunicationService(store, { root, invoke, files = create
         const message = ({ id, sender, content, attachments = [], replyToMessageId, createdAt }) => ({ id, sender, content, replyToMessageId, createdAt, attachments: attachments.map(file => ({ name: file.name, bytes: file.bytes, sha256: file.sha256, path: resolve(cwd, file.path) })) });
         const input = communicationPrompt({ agent, context: { ...context, message: message(context.message) }, cwd, messages: context.messages.map(message), materialDirectory: files.communicationInputDirectory(key) });
         await files.writeCommunicationInputMaterials(key, input.materials);
-        let inputAcknowledged = false, inputProgress = false, nativeConfirmed = session.resume;
+        let instructionsSha, inputAcknowledged = false, inputProgress = false, nativeConfirmed = session.resume;
         const acknowledgeInput = () => {
           if (inputAcknowledged) return;
-          store.confirmCommunicationInput(key, item.id, [...new Set([...context.messages.map(message => message.id), context.message.id])]);
+          store.confirmCommunicationInput(key, item.id, [...new Set([...context.messages.map(message => message.id), context.message.id])], instructionsSha);
           inputAcknowledged = true;
         };
         const onPrompt = async value => {
+          instructionsSha = value.instructionsSha;
           if (!files?.writeCommunicationContent) return;
           try {
             const contentRef = await files.writeCommunicationContent(key, item.id, item.attempts, promptSnapshot(value));
@@ -53,7 +54,7 @@ export function createCommunicationService(store, { root, invoke, files = create
           runtime: agent.runtime, workspacePath: cwd, traceDirectory: directory, schemaPath, finalPath, outputSchema: schema,
           ...input, contextDirectories, onPrompt, runId: key, executionKey: `communication:${key}:${agent.id}`, session,
           onEvent: async (event) => {
-            const { sessionId, auditEvent, content } = separateRuntimeSession(event);
+            const { sessionId, auditEvent, content } = separateRuntimeSession(event, { source: 'communicationEvent' });
             if (content && files) auditEvent.data.contentRef = await files.writeCommunicationContent(key, item.id, item.attempts, content);
             if ((auditEvent.providerEventType === "system" || auditEvent.providerEventType === "thread.started") && sessionId) { store.confirmCommunicationSession(key, item.id, sessionId); nativeConfirmed = true; }
             if (content && ['output','thinking','tool','tool_result'].includes(auditEvent.data?.presentation) && ['text','thinking','input','output'].some(key => content.fields?.[key]?.text)) inputProgress = true;

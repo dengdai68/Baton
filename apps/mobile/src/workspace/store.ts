@@ -1,4 +1,5 @@
 // Paired workspaces and their device tokens live in the iOS Keychain (expo-secure-store).
+import type { SessionTokens } from '@/api/client';
 import * as SecureStore from 'expo-secure-store';
 
 export type SavedWorkspace = {
@@ -46,9 +47,9 @@ export const workspaceStore = {
     await SecureStore.setItemAsync(addressesKey, JSON.stringify(addresses));
     return addresses;
   },
-  current: () => readJson<{workspace: SavedWorkspace; token: string} | null>('baton.login.v1', null),
-  async save(workspace: SavedWorkspace, token: string) {
-    await SecureStore.setItemAsync('baton.login.v1', JSON.stringify({workspace, token}));
+  current: () => readJson<{workspace: SavedWorkspace; pair: SessionTokens} | null>('baton.login.v1', null),
+  async save(workspace: SavedWorkspace, pair: SessionTokens) {
+    await SecureStore.setItemAsync('baton.login.v1', JSON.stringify({workspace, pair}));
   },
   clear: () => SecureStore.deleteItemAsync('baton.login.v1'),
   async discardLegacy() {

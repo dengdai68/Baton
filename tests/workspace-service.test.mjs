@@ -295,7 +295,7 @@ test("local gateway forwards allowed desktop API routes for an explicit device t
   const paired = await request("/login", { ...credentials, bearer: true, device: "iPhone\u0007 Kai" }, "", native);
   console.log("native pairing", paired.s, Object.keys(paired.b), "cookie:", paired.cookie ?? "none");
   assert.equal(paired.s, 200);
-  assert.match(paired.b.token, /^[A-Za-z0-9_-]{43}$/);
+  assert.match(paired.b.token, /^[0-9a-f]{64}$/);
   assert.equal(paired.cookie, undefined, "native pairing must not plant a cookie");
   assert.equal(identity.devices()[0].label, "iPhone Kai", "device label is printable and trimmed");
   const bearer = { ...native, authorization: "Bearer " + paired.b.token };
@@ -484,26 +484,31 @@ test("login throttling preserves existing sessions and bounds unauthenticated in
   assert.equal((await request("/device-info", undefined, login.cookie)).s, 200);
   assert.equal((await request("/healthz")).s, 200);
 });
-test("security: device sessions record use, expire after 30 idle days, stay private", async (t) => {
+test("security: device sessions record use, retain a fixed 90-day deadline, stay private", async (t) => {
   const { DatabaseSync } = await import("node:sqlite");
   const { statSync } = await import("node:fs");
   const { identity, request, root } = await setup(t, "local", { api: async (req, res) => { res.writeHead(200); res.end("{}"); } });
   const native = { origin: null, "x-forwarded-for": "198.51.100.7" };
-  const token = (await request("/login", { ...credentials, bearer: true, device: "iPhone" }, "", native)).b.token;
+  const pair = (await request("/login", { ...credentials, bearer:true, device:"iPhone" },"",native)).b;
+  const {token,refreshToken} = pair;
+  assert.equal(pair.expiresAt-pair.refreshAt,87*86400000);
+  assert.equal((await request("/api/tasks",undefined,"",{...native,authorization:"Bearer "+refreshToken})).s,401);
+  assert.equal((await request("/refresh",{refreshToken:token},"",native)).s,401);
+  assert.equal((await request("/refresh",{refreshToken},"",native)).b.token,token);
   const [device] = identity.devices();
   console.log("device", { created: Boolean(device.created), lastSeen: Boolean(device.lastSeen), lastAddress: device.lastAddress, scope: device.scope });
   assert.equal(device.lastAddress, "198.51.100.7");
-  assert.ok(device.expires - Date.now() > 29 * 86400000, "30 days from the last use");
+  assert.ok(device.expires - Date.now() > 89 * 86400000, "90 days from login");
   const mode = statSync(join(root, "workspace-access.sqlite")).mode & 0o777;
   console.log("access database mode", mode.toString(8));
   assert.equal(mode, 0o600, "token and password hashes are private");
-  // An old session that is used again slides forward; one idle past 30 days is gone.
+  // Ordinary use cannot extend the deadline.
   const db = new DatabaseSync(join(root, "workspace-access.sqlite"));
   db.prepare("UPDATE devices SET lastSeen=?, expires=? WHERE id=?").run(Date.now() - 20 * 86400000, Date.now() + 10 * 86400000, device.id);
   assert.equal((await request("/api/tasks", undefined, "", { ...native, authorization: "Bearer " + token })).s, 200);
   const renewed = identity.devices()[0];
   console.log("renewed expiry in days", Math.round((renewed.expires - Date.now()) / 86400000));
-  assert.ok(renewed.expires - Date.now() > 29 * 86400000, "use renews the idle expiry");
+  assert.ok(renewed.expires - Date.now() <= 10 * 86400000, "use does not renew the deadline");
   db.prepare("UPDATE devices SET expires=? WHERE id=?").run(Date.now() - 1000, device.id);
   db.close();
   assert.equal((await request("/api/tasks", undefined, "", { ...native, authorization: "Bearer " + token })).s, 401, "an idle session ends");

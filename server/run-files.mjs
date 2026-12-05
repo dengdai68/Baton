@@ -3,6 +3,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { workflowDescription } from "../client/workflow-description.mjs";
 import { fileFingerprint } from './file-fingerprints.mjs';
 import { execFile } from "node:child_process";
+import { tmpdir } from "node:os";
+import { isUtf8 } from "node:buffer";
 import { diagnostic, diagnosticRedactor } from "./diagnostics.mjs";
 import { constants } from "node:fs";
 import { promisify } from "node:util";
@@ -20,6 +22,12 @@ const ignoredDirectories = new Set([".git", "node_modules", ".data", ".baton"]);
 const sensitiveWorkspaceEntry = (name) => [".npmrc", ".pypirc", "credentials.json"].includes(name) || /^\.env(?:\.|$)/i.test(name) || /\.(pem|key|p12|pfx)$/i.test(name) || /^id_(rsa|ed25519)(?:\.|$)/.test(name);
 const hiddenWorkspaceEntry = (name) => ignoredDirectories.has(name) || [".DS_Store", "__pycache__", ".cache", ".venv", "coverage", ".baton-workspace.json"].includes(name) || sensitiveWorkspaceEntry(name);
 const privateWorkspaceEntry = (name) => [".git", ".baton", ".baton-workspace.json", ".DS_Store"].includes(name) || sensitiveWorkspaceEntry(name);
+
+async function pythonEnvironment(folder) {
+  if (["venv", ".venv"].includes(basename(folder))) return true;
+  try { return (await lstat(join(folder,"pyvenv.cfg"))).isFile(); }
+  catch (error) { if (error.code === "ENOENT" || error.code === "ENOTDIR") return false; throw error; }
+}
 
 function workspaceRelative(path) {
   if (typeof path !== "string" || !path || isAbsolute(path) || path.includes("\\") || path.includes("\0") || path.split("/").some((part) => !part || part === "." || part === "..")) throw new Error("工作目录路径必须是规范的相对路径");
@@ -254,6 +262,8 @@ function belongsToIncludedRoots(path, roots) {
 }
 
 async function walk(root, current, entries, restrictedEntries, limits, excludedRoots = [], inventories = new Map(), includeRoots = null) {
+  // A Python environment can have any directory name. Prune it before hashing or applying file limits.
+  if (current !== root && await pythonEnvironment(current)) return;
   const directory = await readdir(current, { withFileTypes: true });
   for (const entry of directory) {
     const filePath = join(current, entry.name);
@@ -293,6 +303,9 @@ async function directoryTree(root, current, entries, limit) {
     const filePath = join(current, entry.name);
     const name = safeRelativePath(relative(root, filePath));
     if (entry.isDirectory()) {
+      // Match walk(): a Python environment can use any directory name (venv, venv2, …),
+      // so prune it here too rather than only by the fixed hiddenWorkspaceEntry name list.
+      if (await pythonEnvironment(filePath)) continue;
       const children = [];
       entries.push({ name, path: name, type: "directory", children });
       limit.count += 1;
@@ -700,7 +713,16 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
       if(path){workspaceRelative(path);if(path.split('/').some(privateWorkspaceEntry))throw new Error('不能读取内部或敏感文件');}
       const folder=path?await workspaceFile(task.workspacePath,path):await workspaceRoot(task.workspacePath);
       if(!(await lstat(folder)).isDirectory())throw new Error('所选路径不是目录');
-      const children=await directoryEntries(folder);
+      let ancestor=folder;
+      while (ancestor !== resolve(task.workspacePath)) {
+        if (await pythonEnvironment(ancestor)) throw new Error("该目录已从任务文件列表隐藏");
+        ancestor=dirname(ancestor);
+      }
+      const children=[];
+      for (const entry of await directoryEntries(folder)) {
+        if (entry.isDirectory() && await pythonEnvironment(join(folder,entry.name))) continue;
+        children.push(entry);
+      }
       const entries=[];
       for(const child of children.slice(offset,offset+DIRECTORY_PAGE_SIZE)){
         const childPath=path?`${path}/${child.name}`:child.name;
@@ -719,7 +741,7 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
         try { await workspaceFile(task.workspacePath, entry.path); }
         catch (error) { if (error.code !== "ENOENT") throw error; }
       }
-      const visible = (path) => !path.split("/").some(privateWorkspaceEntry);
+      const visible = (path) => !path.split("/").some(part => privateWorkspaceEntry(part) || part === "venv" || part === ".venv");
       return workspaceGitStatus(task.workspacePath, repositories, visible);
     },
     async readWorkingDiff(task, path, { full = false } = {}) {
@@ -976,7 +998,9 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
       const changes = [];
       // Restricted entries are excluded from Artifact capture. Their presence or
       // modification does not impose an execution permission on the employee.
+      const previousEnvironments = [...before.keys()].filter(name => name.endsWith('/pyvenv.cfg')).map(name => name.slice(0,-'pyvenv.cfg'.length));
       for (const workspaceRelativePath of [...new Set([...before.keys(), ...after.keys()])].sort()) {
+        if (/(?:^|\/)\.?venv\//.test(workspaceRelativePath) || (!after.has(workspaceRelativePath) && previousEnvironments.some(prefix => workspaceRelativePath.startsWith(prefix)))) continue;
         const oldEntry = before.get(workspaceRelativePath);
         const newEntry = after.get(workspaceRelativePath);
         if (oldEntry?.hash === newEntry?.hash) continue;
@@ -1019,6 +1043,35 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
         });
       }
       return { after, artifacts };
+    },
+    // Compare only integrity-checked snapshots. Current workspace files can
+    // change independently and cannot serve as a historical baseline.
+    async artifactLineChanges(previous, current) {
+      if (!previous || previous.runId !== current.runId || previous.name !== current.name ||
+          previous.version + 1 !== current.version || previous.deleted || current.deleted ||
+          [previous,current].some(file => !file.storagePath || !file.sha256 || file.bytes > DEFAULT_PREVIEW_BYTES)) return null;
+      let directory;
+      try {
+        const buffers = await Promise.all([previous,current].map(file =>
+          this.readArtifactBytes(file.storagePath,{maxBytes:DEFAULT_PREVIEW_BYTES,expected:file})));
+        if (buffers.some(bytes => bytes.includes(0) || !isUtf8(bytes))) return null;
+        const result = {fromVersion:previous.version,toVersion:current.version,added:0,removed:0};
+        if (buffers[0].equals(buffers[1])) return result;
+        directory = await mkdtemp(join(tmpdir(),'baton-snapshot-diff-'));
+        await writeFile(join(directory,'before'),buffers[0],{mode:0o600});
+        await writeFile(join(directory,'after'),buffers[1],{mode:0o600});
+        try {
+          await execFileAsync('git',['diff','--no-index','--no-ext-diff','--no-textconv','--numstat','--','before','after'],
+            {cwd:directory,env:{PATH:process.env.PATH,LC_ALL:'C',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null',GIT_CEILING_DIRECTORIES:directory},timeout:5000,maxBuffer:8192});
+        } catch (error) {
+          const counts = error.code === 1 && /^(\d+)\t(\d+)\t/.exec(error.stdout);
+          if (!counts) return null;
+          result.added = Number(counts[1]);
+          result.removed = Number(counts[2]);
+        }
+        return result;
+      } catch { return null; }
+      finally { if (directory) await rm(directory,{recursive:true,force:true}); }
     },
     async readArtifact(storagePath, options = null) {
       const { maxBytes, expected } = artifactReadOptions(options, DEFAULT_PREVIEW_BYTES);

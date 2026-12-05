@@ -1,4 +1,5 @@
 // Opt-in real Claude code delivery; isolated metadata, public read-only source, no push.
+import { scrollEarlier } from '../tests/scroll-history.mjs';
 import assert from "node:assert/strict";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -280,8 +281,8 @@ try {
   // Use the visible all-invocations command rather than assuming one Trace.
   if(await page.locator('[data-console-reset]').count()) await page.locator('[data-console-reset]').click();
   await page.waitForFunction(() => !document.querySelector('.console-history-controls')?.textContent.includes('正在加载'));
-  while(await page.locator('[data-console-older]').count()) {
-    await page.locator('[data-console-older]').click();
+  while(await page.locator('#trace-stream[data-history-before]').count()) {
+    await scrollEarlier(page,'#trace-stream');
     await page.waitForFunction(() => !document.querySelector('.console-history-controls')?.textContent.includes('正在加载'));
   }
   for (const group of await page.locator('.console-tool-group > summary').all()) await group.click();

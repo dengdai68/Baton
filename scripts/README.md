@@ -1,5 +1,9 @@
 # 工程脚本
 
+test-trace-lanes.mjs 覆盖产物与泳道快照 ID 一致、虚拟环境过滤、到顶自动加载与任务重入。
+
+`node scripts/test-trace-lanes.mjs` 在隔离 Electron、数据库与工作目录验证分页、协作类型、执行和历史快照定位、回放、CLI 与人工确认。夹具还会读取渲染后的 SVG 坐标，核对交错派工时每个收件人的箭头和执行条，并比较记录与泳道的左侧切换位置。添加 `--real` 默认调用真实 Claude Code，`BATON_TRACE_PROVIDER=codex|dsh` 可验证对应 Runtime；`BATON_TRACE_LANES_APP` 可指定待验收的本机应用包。
+
 存储目录 E2E 验证更换工作目录前后 SQLite 路径和 inode 相同，并核对 Run Files 变化及清除数据的实际范围。配置目录升级验收在隔离旧实例退出后显式提供已验证的 SQLite 文件，同时保留旧工作目录。
 
 打包验收为每个实例建立隔离 HOME，在 `.data/packaged-*` 使用短路径以满足 macOS Unix socket 的长度限制。
@@ -68,7 +72,7 @@ test-directory-headers.mjs 覆盖任务操作顺序、任务/归档顶栏名称�
 
 test-electron.mjs 用两个不同原生 ID、完全相同参数的 MCP 调用验证两行各自输入/输出，同时重复投递每个调用的开始/完成阶段，确认只修复单次调用重复渲染，不按参数合并真实调用。
 
-`BATON_PROMPT_E2E_REAL=1 node scripts/test-prompt-e2e.mjs` 在隔离客户端以真实 Claude/Codex 验证系统指令及原生会话记忆（不重发随机码），再以 Claude 团队执行澄清阻塞、代码实现、独立测试及界面人类确认。只使用已有 CLI 登录，不复制/修改凭据，不接触真实任务。
+`BATON_PROMPT_E2E_REAL=1 node scripts/test-prompt-e2e.mjs` 在隔离客户端以真实 Claude/Codex 验证系统指令及原生会话记忆（不重发随机码），再以 Claude 团队执行澄清阻塞、代码实现、独立测试及界面人类确认。私聊中途更新系统指令后，Claude 与 Codex 的续接回复都必须按新指令作答，并按第二轮 Trace 验证沟通控制台仅在 Codex 时记录 `instructions.synced`。只使用已有 CLI 登录，不复制/修改凭据，不接触真实任务。
 
 失败后可通过 BATON_PROMPT_E2E_RESUME=.data/prompt-e2e-<证据目录> 续接同一隔离 Run；只允许该测试目录，保留失败记录和原生会话，通过正常消息请求经理继续，不编辑领域数据库。测试可使用正常 retry-now 命令作最多两次显式重试，不以重跑抹去失败。
 
@@ -229,13 +233,13 @@ test-portable-runtimes 支持 BATON_PORTABLE_EFFORT，真实模式先经 CLI 查
 
 正式包验收 test-packaged-electron 从共享 RUNTIME_IDS 核对九项配置，任务创建显式选择所选成员中的经理；协议夹具按 taskRole 派工，不依赖员工类型或已移除的全量 Trace 上下文。真实模型验收仍独立记录。
 
-`node scripts/test-storage-layout.mjs` 在独立 HOME/locator 中验证设置与 CLI 查询、资料校验搬运、自有服务重启、旧资料清理、认证保留和冻结引用；`BATON_STORAGE_APP=/absolute/Baton.app` 改验安装包，`BATON_STORAGE_REAL=1` 额外执行真实 Claude 原生 Skill 完整任务、客户端人类确认及搬运后精确会话续接。不是用协议夹具冒充真实模型。其他专项脚本显式设置当前协议的隔离 locator，打包总验收另检查默认数据/认证分离。
+`node scripts/test-storage-layout.mjs` 使用隔离 HOME 验证 CLI 显式确认、宿主重启、旧文件保留、任务和会话清除，以及登录与员工配置保留。`BATON_STORAGE_APP` 可指定打包客户端。`BATON_STORAGE_REAL=1` 在切换前运行真实 Claude 任务和沟通。
 
 存储布局引入的控制根、认证根、先前 Runtime 根和实例类型环境变量同样由测试入口清除，防止客户端内发起测试时继承真实实例位置。
 
 安装包冒烟的工作目录配置现在按“业务数据整理并重启服务”验收：核验新端点与当前根、客户端登录保留，以及独立 CLI 按新 origin 重新登录；不再等待旧的仅保存工作目录提示。
 
-存储生命周期验收绑定真实 stdio MCP 探针；REAL 模式除原生 Skill 外，须实际调用工具取得随机事实，搬运后原会话再调用一次，不能仅以目录可读替代调用前链路验证。
+存储生命周期验收的 REAL 模式用真实 stdio MCP 和 Skill 核对切换前的交付内容。
 
 存储验收可用 BATON_STORAGE_TEST_ROOT 指定专用临时父目录；默认仍保存到忽略的 .data。NAS 源码冷启动超时时优先使用已构建 ASAR 与系统临时数据目录复核，不能用调整产品重试次数掩盖读取入口错误。
 

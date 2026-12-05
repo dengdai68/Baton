@@ -10,6 +10,8 @@ import { promisify } from "node:util";
 import { join } from "node:path";
 import { chmodSync, statSync } from "node:fs";
 
+import { sessionTokens } from "./session-tokens.mjs";
+
 const derive = promisify(scrypt);
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 const secret = () => randomBytes(32).toString("base64url");
@@ -18,9 +20,7 @@ const loginFailureLimit = 20;
 const maxLoginFailurePairs = 10000;
 const loginFailureKey = (name, address) => digest(JSON.stringify([name, address]));
 export const localUser = "human_operator";
-/** A device session ends after this long without use (sliding, renewed on use). */
-export const deviceIdleMs = 30 * day;
-/** Use is recorded (last seen, address, renewed expiry) at most this often per device. */
+/** Record device activity at most once per minute. */
 const touchIntervalMs = 60000;
 /** Paired clients: "mobile" (phone, no configuration changes) or "desktop" (a Mac client). */
 export const deviceScopes = Object.freeze(["mobile", "desktop"]);
@@ -48,6 +48,7 @@ export function workspaceIdentity(root, mode, administrator = null) {
   ensure("invites", "scope", "TEXT NOT NULL DEFAULT 'mobile'");
   // Sessions issued before this record held a fixed 30-day expiry from pairing.
   db.prepare("UPDATE devices SET created=expires-? WHERE created IS NULL").run(30 * day);
+  const tokens = sessionTokens(db);
   const members = () =>
     mode === "local"
       ? [{ id: localUser, name: administrator?.administratorIdentity()?.name || "本机用户" }]
@@ -55,11 +56,15 @@ export function workspaceIdentity(root, mode, administrator = null) {
   const issue = (id, label, scope = "mobile", address = null, version = null) => {
     const now = Date.now();
     db.prepare("DELETE FROM devices WHERE expires<=?").run(now);
-    const token = secret();
-    db.prepare("INSERT INTO devices (id,hash,member,label,expires,created,lastSeen,lastAddress,scope,accountVersion) VALUES (?,?,?,?,?,?,?,?,?,?)").run(
-      randomUUID(), digest(token), id, label, now + deviceIdleMs, now, now, address, scope, version,
-    );
-    return token;
+    const deviceId = randomUUID();
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const pair = tokens.issue(deviceId);
+      db.prepare("INSERT INTO devices (id,member,label,expires,created,lastSeen,lastAddress,scope,accountVersion) VALUES (?,?,?,?,?,?,?,?,?)").run(
+        deviceId, id, label, pair.expiresAt, now, now, address, scope, version);
+      db.exec('COMMIT');
+      return pair;
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
   };
   return {
     members,
@@ -140,24 +145,28 @@ export function workspaceIdentity(root, mode, administrator = null) {
       db.prepare("DELETE FROM failures WHERE name=?").run(key);
       return issue(member.id, label, scope, address);
     },
-    /** The member behind a token; use renews the idle expiry and records when and from where. */
+    renew(refreshToken, presentedAccess) {
+      const pair = tokens.renew(refreshToken,undefined,presentedAccess);
+      return pair && this.session(pair.token) ? pair : null;
+    },
     session(token, { address = null } = {}) {
       if (!token) return null;
       const now = Date.now();
-      const row = db.prepare("SELECT id,member,scope,lastSeen,accountVersion FROM devices WHERE hash=? AND expires>?").get(digest(token), now);
+      const grant = tokens.access(token);
+      const row = grant && db.prepare("SELECT id,member,scope,lastSeen,accountVersion FROM devices WHERE id=? AND expires>?").get(grant.id, now);
       if (!row || (mode === "local" && (!row.accountVersion || row.accountVersion !== administrator?.administratorIdentity()?.version))) return null;
       if (!row.lastSeen || now - row.lastSeen >= touchIntervalMs)
-        db.prepare("UPDATE devices SET lastSeen=?, expires=?, lastAddress=COALESCE(?,lastAddress) WHERE id=?").run(now, now + deviceIdleMs, address, row.id);
+        db.prepare("UPDATE devices SET lastSeen=?, lastAddress=COALESCE(?,lastAddress) WHERE id=?").run(now, address, row.id);
       const member = members().find((m) => m.id === row.member);
       return member && { ...member, deviceId: row.id, scope: row.scope || "mobile" };
     },
     accountDevices(member) {
       const version = mode === 'local' ? administrator?.administratorIdentity()?.version : null;
-      return db.prepare('SELECT id,label,scope,created,lastSeen,lastAddress FROM devices WHERE member=? AND accountVersion IS ? AND expires>? ORDER BY lastSeen DESC').all(member, version ?? null, Date.now());
+      return db.prepare('SELECT id,label,scope,created,lastSeen,lastAddress FROM devices WHERE member=? AND accountVersion IS ? AND expires>? AND id IN (SELECT id FROM token_sessions) ORDER BY lastSeen DESC').all(member, version ?? null, Date.now());
     },
     devices: () =>
       db.prepare("SELECT id,member,label,expires,created,lastSeen,lastAddress,scope FROM devices ORDER BY created").all(),
-    revoke: (id) => db.prepare("DELETE FROM devices WHERE id=?").run(id),
+    revoke(id) { tokens.revoke(id); return db.prepare("DELETE FROM devices WHERE id=?").run(id); },
     close: () => db.close(),
   };
 }

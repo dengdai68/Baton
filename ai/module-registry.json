@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "runProductFiles": "visible_artifacts in server/persistence.mjs supplies the Run product list, historical timeline, and separate snapshot/path counts. Run Files prunes Python environments before capture. Desktop File opens the working directory or changes. The lanes and CLI tasks artifacts share snapshot identities. Scrolling to the top loads older records.",
   "project": "baton",
   "distribution": "Baton-App is the self-contained desktop extraction from Baton c1277e5. Client-only: npm start/dev launch Electron; the loopback child requires IPC ownership, no standalone Web/server launch. server/web/client/cli are bundled dependencies. No sibling repository imports. See docs/23-desktop-extraction.md.",
   "coreAppCliParity": "AGENTS requires equivalent core management and task-creation capabilities. Store expands teamIds into independent members; CLI create --start preserves taskId on launch failure. App preserves capability tags and independent handoffFrom, exposes team status; task priority is retired. Covered by configuration-catalog/configuration-cli and isolated test-task-creation round trips.",
@@ -63,6 +64,155 @@
     }
   ],
   "modules": [
+    {
+      "id": "client.baton-trace",
+      "path": "client/baton-trace.mjs",
+      "kind": "contract",
+      "owner": "client-platform",
+      "purpose": "Canonical version and typed source identity used by task records, timelines and normalized runtime events.",
+      "sourceOfTruth": [
+        "docs/33-baton-trace.md"
+      ],
+      "tests": [
+        "tests/runtime-trace-event.test.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/00-ai-map.md",
+          "client/README.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
+      "id": "runtime.trace-event",
+      "path": "server/runtime/trace-event.mjs",
+      "kind": "module",
+      "owner": "runtime",
+      "purpose": "Normalize provider events to Baton Trace with an explicit allowlist of public metadata.",
+      "sourceOfTruth": [
+        "docs/33-baton-trace.md"
+      ],
+      "tests": [
+        "tests/runtime-trace-event.test.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/00-ai-map.md",
+          "server/runtime/README.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
+      "id": "server.run-timeline",
+      "path": "server/run-timeline.mjs",
+      "kind": "module",
+      "owner": "control-plane",
+      "purpose": "Page factual Run messages, execution boundaries, snapshots and public events with stable source references.",
+      "sourceOfTruth": [
+        "docs/33-baton-trace.md"
+      ],
+      "tests": [
+        "tests/run-timeline.test.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/00-ai-map.md",
+          "server/README.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
+      "id": "web.task-lanes",
+      "path": "web/task-lanes.mjs",
+      "kind": "presentation",
+      "owner": "desktop-client",
+      "purpose": "Render the authenticated Baton Trace timeline in the task collaboration workspace as the approved lanes design: shared collaboration bar, member lifelines with execution bars, file marks and anchored event details. Preserve focus, real execution links and read-only replay.",
+      "sourceOfTruth": [
+        "docs/33-baton-trace.md",
+        ".interface-design/redesign/pages/task-lanes.html"
+      ],
+      "tests": [
+        "scripts/test-trace-lanes.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/00-ai-map.md",
+          "web/README.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
+      "id": "web.task-lanes-style",
+      "path": "web/task-lanes.css",
+      "kind": "presentation",
+      "owner": "desktop-client",
+      "purpose": "Shared-token layout for the collaboration bar, sticky event notes, scrollable member lanes and keyboard navigation, matching the lanes design.",
+      "sourceOfTruth": [
+        "docs/33-baton-trace.md",
+        ".interface-design/redesign/pages/task-lanes.html"
+      ],
+      "tests": [
+        "scripts/test-trace-lanes.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/00-ai-map.md",
+          "web/README.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
+      "id": "web.vendored-renderers",
+      "path": "web/vendor/",
+      "kind": "presentation",
+      "owner": "desktop-client",
+      "purpose": "Offline draw.io sketch renderer with pinned Rough.js and upstream licenses.",
+      "sourceOfTruth": [
+        "docs/33-baton-trace.md"
+      ],
+      "tests": [
+        "scripts/test-trace-lanes.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/00-ai-map.md",
+          "web/README.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
+      "id": "scripts.trace-lanes-e2e",
+      "path": "scripts/test-trace-lanes.mjs",
+      "kind": "verification",
+      "owner": "verification",
+      "purpose": "Isolated Electron acceptance through the real workspace, paged HTTP, CLI and human confirmation.",
+      "sourceOfTruth": [
+        "docs/33-baton-trace.md"
+      ],
+      "tests": [
+        "scripts/test-trace-lanes.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/00-ai-map.md",
+          "scripts/README.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
     {
       "id": "scripts.configuration-root",
       "path": "scripts/test-configuration-root.mjs",
@@ -150,7 +300,7 @@
       "path": "apps/electron/updates.mjs",
       "kind": "desktop-host",
       "owner": "client-platform",
-      "purpose": "Stable GitHub Release discovery, explicit download and signed native installation; ad-hoc builds download verified DMG for manual installation. Closed host commands, no renderer URL/path input; restart requires an atomic idle lease from the owned service. Installer cache follows the active business data root after verified relocation.",
+      "purpose": "Stable GitHub Release discovery, explicit download and signed native installation; ad-hoc builds download verified DMG for manual installation. Closed host commands, no renderer URL/path input; restart requires an atomic idle lease from the owned service. Installer cache stays in the configuration directory.",
       "sourceOfTruth": [
         "docs/24-desktop-updates.md"
       ],
@@ -271,8 +421,8 @@
       "path": "server/prompts.mjs",
       "kind": "pure-composition",
       "owner": "orchestration",
-      "purpose": "Compose separate application system instructions and current input for Task and communication calls. Only the manager receives a frozen workflow.md reference, never inline graph JSON; execution environment is system context. Native sessions own conversation history; Store supplies unacknowledged cross-member messages and content-hashed context deltas; actual model activity acknowledges input even if a turn later fails.",
-      "roleContract": "A bound role's shared prompt arrives as snapshot data (agent.roleSnapshots) and joins the persona system-instruction section for both Task and communication composition; it never enters the current input, and this module never resolves roles itself.",
+      "purpose": "Compose separate application system instructions and current input for Task and communication calls. Only the manager receives a frozen workflow.md reference, never inline graph JSON; the stable environment, roster and rules for all applicable purposes are system context. Trace ID and output directory belong to current delivery, and file locations follow the node delta. Session preparation hashes the complete application instructions after history guidance is appended and preserves the current input. Native sessions own conversation history; Store supplies unacknowledged cross-member messages and content-hashed context deltas; actual model activity acknowledges input even if a turn later fails.",
+      "roleContract": "A bound role's shared prompt joins the persona section from snapshot data (agent.roleSnapshots). A full Codex instruction refresh includes that section. This module never resolves roles itself.",
       "sourceOfTruth": [
         "docs/22-prompt-assembly.md",
         "docs/03-domain-model.md"
@@ -385,6 +535,7 @@
       "optionalSkillTools": "Skill allowed-tools/allowedTools metadata is preserved and never gates target compatibility. Other field/Hook/subagent/integrity rules remain; existing installation detail/resolve and App/CLI explicit compatibility cache refresh share current rules, without reinstall or frozen-history rewrite.",
       "humanMessageIdempotency": "tasks message/reply expose --client-request-id and the same run-scoped retry/conflict semantics as the App; collaboration output retains clientRequestId. Attachment-path retries compare saved attachment metadata before reusing IDs, through bounded collaboration pages rather than full workspaces.",
       "appParity": "Task pause/resume/retry/archive and long-term chat directly use existing desktop HTTP endpoints; all existing configuration groups retain shared input/state semantics. Detailed matrix in docs/21.",
+      "workspaceSwitch": "An explicitly confirmed destination and pending reset are published together. Reset execution history before opening the Store and retain the original workspace files.",
       "configurationRoot": "Installed configuration is directly ~/.baton. A one-time authorized startup rename from desktop runs before auth/Chromium, journals interruptions, refuses live legacy instances and collisions, and retains Runtime address aliases. CLI uses the new endpoint without legacy fallback; business records stay in workspaceRoot/records and dedicated workspace/workspace-dev subtrees remain safe.",
       "collaborationHistoryPresentation": "Older App pages prepend and deduplicate without removing loaded records, preserving the visible anchor and expansion. Task/chat message labels include local month/day and other years. Shared HTTP/CLI projection extracts known summary/handoff reports including closed historical quote errors; immutable messages, routing and Runtime behavior are unchanged.",
       "helpDirectory": "Root help renders the ordered catalog in cli/output.mjs, which must name every group registered in cli/commands.mjs plus auth (configuration-cli test). groupOperations gives tasks and communications their own summaries; communications list pages without search like the desktop. Help text only: commands, flags, output and HTTP are unchanged.",
@@ -426,6 +577,7 @@
           "recovery"
         ]
       },
+      "workspaceSwitch": "An explicitly confirmed destination and pending reset are published together. Reset execution history before opening the Store and retain the original workspace files.",
       "configurationRoot": "Installed configuration is directly ~/.baton. A one-time authorized startup rename from desktop runs before auth/Chromium, journals interruptions, refuses live legacy instances and collisions, and retains Runtime address aliases. CLI uses the new endpoint without legacy fallback; business records stay in workspaceRoot/records and dedicated workspace/workspace-dev subtrees remain safe."
     },
     {
@@ -466,6 +618,7 @@
         ]
       },
       "workspaceDefault": "defaultTaskWorkspaceRoot(home) resolves ~/.baton/workspace; explicit configured roots win. New Task/Run paths are under tasks/, communication business cwd under communications/, private content remains in Run Files.",
+      "workspaceSwitch": "An explicitly confirmed destination and pending reset are published together. Reset execution history before opening the Store and retain the original workspace files.",
       "configurationRoot": "Installed configuration is directly ~/.baton. A one-time authorized startup rename from desktop runs before auth/Chromium, journals interruptions, refuses live legacy instances and collisions, and retains Runtime address aliases. CLI uses the new endpoint without legacy fallback; business records stay in workspaceRoot/records and dedicated workspace/workspace-dev subtrees remain safe."
     },
     {
@@ -540,8 +693,8 @@
     },
     {
       "id": "server.history",
-      "instructionDependency": "History registers a transient MCP and a short evidence policy without Runtime prompt preparation or Provider execution ownership.",
-      "promptContract": "Actual MCP tool definitions and server instructions own capability names/schema/paging. Only a short historical-evidence policy remains in application instructions, with no tool list or Skill path injection; snapshots cover platform input, not Provider catalogs.",
+      "instructionDependency": "History registers a transient MCP and appends its evidence policy before final session input preparation by server/prompts.mjs.",
+      "promptContract": "Actual MCP tool definitions and server instructions own capability names/schema/paging. Directory guidance refers to list_employees. The bridge appends only the historical-evidence policy; snapshots cover platform input, not Provider catalogs.",
       "path": "server/history/",
       "kind": "read-model",
       "owner": "server",
@@ -558,6 +711,7 @@
         "node:*",
         "@modelcontextprotocol/sdk",
         "Store-injected state and queries",
+        "server/prompts.mjs",
         "server/storage-layout.mjs"
       ],
       "forbiddenDependencies": [
@@ -639,12 +793,13 @@
       "draftAssetsUpload": "The manual ad-hoc workflow may build an immutable existing tag and replace all six verified assets only on an existing draft. This mode never publishes; signed stable certificate gates remain separate.",
       "interfaceConsistency": "Settings model/effort controls share 13px/37.5px; selection/focus and previews use current tokens. Shared native renderer dialog preserves form drafts and returns focus; reduced-motion and coarse-pointer rules retain desktop density. Workspace refresh is an icon in the file source row; diff controls live in the viewer header. No host command or CLI contract change.",
       "interface-graphite": "石墨设计系统（2026-11-13 替代纸张，规范 .interface-design/system.md）：待我处理、下一步/更多菜单、命令面板、列表/看板、详情抽屉、精确回复上下文、即时保存与一体化 48px 标题栏（图标+标题+计数）、44px 工具栏、34px 浅底分组头、38px 行。共享 tokens 位于 web/tokens.css（冷灰中性色、蓝色主操作），组件位于 web/styles.css 且只引用 tokens，compact.css 只保留密度（控件28/行38/导航28）。员工和扩展使用同一目录语言，窄沟通窗口保留首屏发送。扩展新增 usage=all|unused 筛选，App/CLI/HTTP/Store 同步，当前未删除员工或角色引用均算使用；搜索筛选先于分页，不改导入、编辑、执行或冻结协议。",
+      "workspaceSwitch": "An explicitly confirmed destination and pending reset are published together. Reset execution history before opening the Store and retain the original workspace files.",
       "configurationRoot": "Installed configuration is directly ~/.baton. A one-time authorized startup rename from desktop runs before auth/Chromium, journals interruptions, refuses live legacy instances and collisions, and retains Runtime address aliases. CLI uses the new endpoint without legacy fallback; business records stay in workspaceRoot/records and dedicated workspace/workspace-dev subtrees remain safe.",
       "updateChannelBridge": "preload setAppUpdateChannel invokes desktop:updates:channel, accepted only from settings/updates (isUpdateSender) with exactly one argument; preferences.mjs reads/saves updateChannel (stable when missing or unknown) and merges it with closeMode, appearance and language so no write drops another choice."
     },
     {
       "id": "server.communication-store",
-      "promptContract": "Native member sessions retain their ID across persona and selected-extension edits; new configuration is reapplied on invocation. Actual Runtime connection/cwd changes reset native context while retaining stored history and confirmed external-message cursor.",
+      "promptContract": "Communication input receipts persist instructionsSha per employee. Native member sessions retain their ID across persona and selected-extension edits; new configuration is reapplied on invocation. Actual Runtime connection/cwd changes reset native context while retaining stored history and confirmed external-message cursor.",
       "roleContract": "Delivery agent snapshots embed the bound role's text (ordered roleSnapshots) at send and explicit retry time, exactly like the employee systemPrompt; queued deliveries keep their send-time snapshot and role edits never rewrite history or rebuild sessions.",
       "workbenchContract": "Conversation-owned attachment metadata and immutable message references; per-attempt native session binding stays out of audit events. Member-scoped 50-event console projection groups actual deliveries/attempts in one pass and validates content references against the conversation.",
       "path": "server/communication-store.mjs",
@@ -738,7 +893,7 @@
       "path": "server/auth.mjs",
       "kind": "security",
       "owner": "server",
-      "purpose": "Single administrator credentials, persistent sessions, throttling and default-deny HTTP guard, plus a one-time Electron-owned loopback bootstrap handoff before any account exists, separate from workflow state.",
+      "purpose": "Single administrator credentials, persistent sessions, throttling and default-deny HTTP guard. The Electron-owned first-run setup session has no time limit and ends when the administrator is created, the handoff is renewed or the service restarts.",
       "sourceOfTruth": [
         "docs/14-console-authentication.md"
       ],
@@ -827,7 +982,7 @@
       "workspaceFiles": "Workflow artifactPaths are canonical workspace-relative file/directory hints, empty by default; preserve custom paths on reload and frozen tasks without docs rewrites. File metadata may refer to any business root.",
       "pluginUpdates": "Manual updates atomically compare and replace current employee and role bindings by installation source with system audit; frozen work and MCP references remain immutable. Store owns no automatic plugin toggle or interval.",
       "mcpEditing": "replaceMcpExtension atomically compares current employee runtime bindings, rebinds current selectors and retires the previous version with an audit; frozen tasks/deliveries remain unchanged.",
-      "promptContract": "Member input cursors confirm only accepted calls. Trace.providerSessionId remains null for unconfirmed Codex placeholders and binds only the real thread ID. Responsibilities derive from actual Dispatches, not static Task nodeAssignments.",
+      "promptContract": "Member input cursors and instructionsSha confirm only accepted calls. Trace.providerSessionId remains null for unconfirmed Codex placeholders and binds only the real thread ID. Responsibilities derive from actual Dispatches, not static Task nodeAssignments.",
       "roleContract": "Roles are name plus plain-text prompt records; employees bind an ordered unique roleIds array (omitted keeps, [] clears; retired roleId writes reject). Task creation freezes ordered roleSnapshots (id/name/prompt text) into member and manager snapshots; deletion rejects any current employee reference including inactive ones, listing their names, and frozen history stays verifiable. The retired legacy `role` field is never reused.",
       "path": "server/store.mjs",
       "kind": "domain",
@@ -1027,7 +1182,7 @@
       "sourceMarkdownCompatibility": "v3 plans map known source model aliases and native Skill/question tools while preserving v2 frozen digests. A narrow description-colon YAML repair is materialized only in private invocation copies. Format errors expose relative paths/positions without YAML buffers and isolate the affected catalog entry. External-source acceptance imports ai-minions once and checks every plugin against all three Runtimes.",
       "pluginUpdates": "Git HEAD/ref/sha probing and original-market/dependency provenance prepare only requested installed names. Automatic source clones are transient; failed candidates never replace active bindings, and bundled MCP is excluded from auto installation.",
       "mcpEditing": "mcpEditInput preserves unchanged redacted JSON fields and reuses current configuration validation; edits create immutable files and leave frozen references readable.",
-      "nativeSkills": "Selected Claude plugins retain native Skill activation with ambient settings excluded. Selected Codex Skills use an invocation-owned app-server with explicit extra roots, native per-thread enablement and exact session resume, rather than prompt path instructions. Non-Skill Codex calls retain exec transport over the same native thread store.",
+      "nativeSkills": "Selected Claude plugins retain native Skill activation with ambient settings excluded. Selected Codex Skills use an invocation-owned app-server with explicit extra roots, native per-thread enablement and exact session resume, rather than prompt path instructions. Codex turns without selected Skills use exec over the same native thread store. Before either resume transport, a missing or changed instruction receipt requires an invocation-owned app-server to persist the full developer message via thread/inject_items and exit normally. The console records instructions.synced before the turn starts. A missing thread uses session recovery, other sync failures stop the invocation.",
       "packagedHistory": "Codex receives the complete bridge-owned MCP child environment, including Electron Node mode, plus required=true. Provider environment still strips Electron bootstrap fields. A missing history service fails native startup/resume instead of silently omitting tools; no global config change.",
       "snapshotPresentation": "Complete redacted system/current audit snapshots render together with confirmed native session ID; no hidden Provider history is claimed.",
       "thinkingPresentation": "Recorded public thinking remains visible after credential filtering; whitespace normalization alone is not redaction. Renderer explains empty historical bodies without a misleading redacted-only placeholder; unavailable private reasoning is never fabricated.",
@@ -1045,6 +1200,7 @@
         "docs/26-runtime-plugin-compatibility.md"
       ],
       "tests": [
+        "tests/native-skills.test.mjs",
         "tests/cli-environment.test.mjs",
         "tests/diagnostics.test.mjs",
         "tests/runtime-configuration.test.mjs",
@@ -1333,7 +1489,7 @@
       "senderIdentityColors": "Collaboration records retain senderId. Renderer resolves frozen Run identity before the current directory and never matches names; sender headings and Markdown emphasis use the same avatar hue with readable theme contrast, while prose stays neutral.",
       "compactTaskForms": "Task and automation member pickers share the 28px empty control height with workflow select and grow naturally for wrapped chips. Automation schedule presents one Cron field without preset/preview requests; live task and communication member chips wrap and remain visible.",
       "progressiveDirectories": "Inbox task rows paint before four concurrent compact summaries, with truthful preview loading and stale-visit guards. Marketplace requests the current HTTP page rather than collecting every page; auxiliary usage/employee metadata hydrates separately. Existing counts and CLI query semantics remain authoritative.",
-      "consoleLiveReading": "Task SSE and chat polling append while history is being read. Shared console-stream retains a visible-row anchor, disclosure DOM and sticky bottom across body hydration. Task reconciles every five seconds while visible/open, chat every two; archive reconciliation tracks a raw head independently of up to 200 displayable events and prompt boundaries. Initial and older reads collect up to 50 retained events across noise-only pages. Latest explicitly resumes following. History paging is centered; closed/hidden views do not poll. Existing HTTP/CLI/state contracts remain unchanged.",
+      "consoleLiveReading": "Task SSE and chat polling append while history is being read. Shared console-stream retains a visible-row anchor, disclosure DOM and sticky bottom across body hydration. Task reconciles every five seconds while visible/open, chat every two; archive reconciliation tracks a raw head independently of up to 200 displayable events and prompt boundaries. Initial and older reads collect up to 50 retained events across noise-only pages. Latest explicitly resumes following. Task and chat consoles and task collaboration load earlier history at the top; closed/hidden views do not poll. Existing HTTP/CLI/state contracts remain unchanged.",
       "coreCliParity": "Workflow editor exposes all business fields; MCP details share tool search/paging projection with CLI and disclose schema. Existing routes and domain rules unchanged.",
       "collaborationHistoryPresentation": "Older App pages prepend and deduplicate without removing loaded records, preserving the visible anchor and expansion. Task/chat message labels include local month/day and other years. Shared HTTP/CLI projection extracts known summary/handoff reports including closed historical quote errors; immutable messages, routing and Runtime behavior are unchanged.",
       "mediaPresentation": "Shared task/chat images render authenticated inline previews, max 320px height/container width with aspect ratio and no upscaling. Draft images cover 56px square tiles matching file-card height. Bounded native dialog preserves margins, download, Esc/outside close and focus. Both responsive and manual collapsed sidebar hide counts. No HTTP/CLI/Store attachment contract changes; source/packaged isolated media acceptance covers both themes and widths.",
@@ -2377,6 +2533,7 @@
           "lifecycle"
         ]
       },
+      "workspaceSwitch": "An explicitly confirmed destination and pending reset are published together. Reset execution history before opening the Store and retain the original workspace files.",
       "configurationRoot": "Installed configuration is directly ~/.baton. A one-time authorized startup rename from desktop runs before auth/Chromium, journals interruptions, refuses live legacy instances and collisions, and retains Runtime address aliases. CLI uses the new endpoint without legacy fallback; business records stay in workspaceRoot/records and dedicated workspace/workspace-dev subtrees remain safe."
     },
     {
@@ -2384,7 +2541,7 @@
       "path": "apps/electron/storage-relocation.mjs",
       "kind": "desktop-host",
       "owner": "client-platform",
-      "purpose": "Relocate Run Files while stopped, verify bytes, atomically switch the locator, and clean up the old copies after health. SQLite, Task workspaces, and authentication stay in place.",
+      "purpose": "Offline relocation utility, outside the desktop settings path. Relocate Run Files while stopped, verify bytes, atomically switch the locator, and clean up the old copies after health. SQLite, Task workspaces, and authentication stay in place.",
       "sourceOfTruth": [
         "docs/30-storage-layout.md",
         "docs/18-electron-client.md"
@@ -2422,7 +2579,7 @@
       "path": "scripts/test-storage-layout.mjs",
       "kind": "acceptance-tooling",
       "owner": "client-platform",
-      "purpose": "Isolated Electron and authenticated CLI storage-root round trip; optional real native Skill task and exact resumed session after physical relocation.",
+      "purpose": "Isolated Electron and authenticated CLI storage-root round trip; confirmed switch clears execution history and preserves user files and configuration; optional real native Skill task before switching.",
       "sourceOfTruth": [
         "docs/30-storage-layout.md"
       ],
@@ -2725,7 +2882,7 @@
       "path": "apps/electron/daemon.mjs",
       "kind": "desktop-host",
       "owner": "client-platform",
-      "purpose": "Resident Mac service: launchd-run supervisor that owns the business service with the desktop environment and IPC protocol, serves status, notifications and idle reservations on a private 0600 Unix socket, and relocates storage. Never starts an empty instance when the saved data root is unreachable.",
+      "purpose": "Resident Mac service: launchd-run supervisor that owns the business service with the desktop environment and IPC protocol, serves status, notifications and idle reservations on a private 0600 Unix socket, and restarts the service on confirmed workspace switches. Never starts an empty instance when the saved data root is unreachable.",
       "sourceOfTruth": [
         "docs/32-resident-service.md",
         "docs/18-electron-client.md"
@@ -3012,6 +3169,16 @@
           "Taiwan terminology"
         ]
       }
+    },
+    {
+      "id": "workspace.session-tokens",
+      "path": "server/session-tokens.mjs",
+      "kind": "service",
+      "owner": "client-platform",
+      "purpose": "Server-owned access and refresh credentials for desktop, direct and relayed workspace sessions",
+      "sourceOfTruth": ["docs/14-console-authentication.md", "docs/31-workspace-service.md"],
+      "tests": ["tests/auth.test.mjs", "tests/workspace-service.test.mjs", "tests/relay.test.mjs"],
+      "whenChanged": {"mustUpdate": ["docs/31-workspace-service.md"]}
     },
     {
       "id": "workspace.identity",

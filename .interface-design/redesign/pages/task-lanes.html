@@ -1,0 +1,1770 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>协作泳道（提案）· 任务工作区 · Baton 重设计稿</title>
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/drawio/rough.min.js"></script>
+<script src="../assets/drawio/drawio-rough.js"></script>
+<script src="../assets/sketch-shape.js"></script>
+<script src="../assets/icons.js"></script>
+<script src="../assets/prototype.js"></script>
+<style>
+/* ==========================================================================
+   任务工作区 · 协作 →「泳道」视图（提案，待确认）
+   - 只引用语义 Token；身份色（--av-*）只表达「谁」，状态仍用 --st-* 与 --live。
+   - 每位成员一条泳道（生命线）：派工 / 交接 / 提问是泳道之间的箭头，
+     执行（Trace）是泳道上的激活条，文件更新（Artifact）是激活条上的提交点。
+   - 动画只作用于新到达的事件；prefers-reduced-motion 时全部关闭。
+   ========================================================================== */
+.panel { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.panel[hidden], .collab-view[hidden], [data-tools][hidden], .replay-ctl[hidden], .focus-chip[hidden],
+.lanes__pill[hidden], .lanes__state[hidden], .lanes__banner[hidden], .lpop[hidden],
+.composer__context[hidden], .count-badge[hidden], .demo__body[hidden] { display: none !important; }
+.tab .count { display: inline-block; }
+
+/* 身份色：只表达成员身份；深色下与正文色混合，保证线条与姓名可读 */
+[data-c] { --lane-c: var(--av-system); --lane-ink: light-dark(var(--lane-c), color-mix(in srgb, var(--lane-c), var(--text) 45%)); --lane-soft: color-mix(in srgb, var(--lane-c) 15%, var(--bg-canvas)); }
+[data-c="violet"] { --lane-c: var(--av-violet); }
+[data-c="cyan"] { --lane-c: var(--av-cyan); }
+[data-c="blue"] { --lane-c: var(--av-blue); }
+[data-c="orange"] { --lane-c: var(--av-orange); }
+[data-c="green"] { --lane-c: var(--av-green); }
+[data-c="human"] { --lane-c: var(--accent); }
+.av.av-human { background: var(--accent); }
+
+/* ---------- 协作工具条：左侧视图切换，右侧泳道工具 ---------- */
+.collab-bar { position: relative; flex: none; display: flex; align-items: center; gap: var(--sp-4); min-height: 44px; padding: var(--sp-3) var(--sp-6) var(--sp-3) var(--pad-page); border-bottom: 1px solid var(--border-subtle); }
+.collab-bar [data-tools], .replay-ctl { display: flex; align-items: center; gap: var(--sp-3); }
+.focus-chip { display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--control-h-sm); padding: 0 var(--sp-1) 0 var(--sp-4); border-radius: var(--r-sm); background: var(--bg-active); color: var(--text-secondary); font-size: var(--fs-small); white-space: nowrap; }
+.focus-chip b { color: var(--lane-ink); font-weight: var(--fw-semibold); }
+.focus-chip .btn { width: 20px; height: 20px; }
+.replay-progress { position: absolute; left: 0; bottom: -1px; width: 0; height: 2px; background: var(--accent); transition: width var(--dur-slow) var(--ease); pointer-events: none; }
+.collab-views { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.records { flex: 1; min-height: 0; overflow: auto; }
+.msg.is-located { background: var(--bg-selected); box-shadow: 0 0 0 8px var(--bg-selected); border-radius: var(--r-sm); }
+.records .msg__tools { display: flex; opacity: 0; pointer-events: none; }
+.records .msg:is(:hover, :focus-within, .is-located) .msg__tools { opacity: 1; pointer-events: auto; }
+.msg { transition: background 1.2s var(--ease), box-shadow 1.2s var(--ease); }
+
+/* ---------- 泳道框架 ---------- */
+.lanes { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; --lanes-pad: 16px; --graph-w: 480px; --notes-w: 420px; --viewport-w: 916px; --lane-w: 80px; --lane-count: 6;
+  --board: var(--bg-canvas);
+  --pen: color-mix(in srgb, var(--text) 78%, var(--text-secondary));
+}
+.lanes__banner { flex: none; padding: var(--sp-5) var(--pad-page) 0; }
+.lanes__scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-padding: 73px var(--notes-w) 0 0; }
+.lanes__scroll:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.lanes__scroll::-webkit-scrollbar-thumb { background-color: var(--border-strong); }
+.lanes__head, .lanes__body { width: calc(var(--lanes-pad) + var(--graph-w) + var(--notes-w)); }
+.lanes__head { position: sticky; top: 0; z-index: 5; display: grid; grid-template-columns: calc(var(--lanes-pad) + var(--graph-w)) minmax(0, 1fr); align-items: end; background: var(--bg-canvas); border-bottom: 1px solid var(--border-subtle); }
+.lanes__heads { display: grid; grid-template-columns: repeat(var(--lane-count), var(--lane-w)); padding: 12px 0 13px var(--lanes-pad); }
+.lanes__heads, .lanes__body::before { background: var(--board); box-shadow: inset -1px 0 var(--border-subtle); }
+.lhead { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 47px; width: calc(100% - 6px); max-width: 94px; justify-self: center; min-width: 0; padding: 4px 3px; border: 0; background: transparent; color: var(--text); }
+.lhead::after { content: ""; position: absolute; top: calc(100% - 2px); height: 15px; border-left: 1px dashed var(--border-strong); }
+.lhead__frame { --card-fill: color-mix(in srgb, var(--lane-ink) 17%, var(--board)); position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; color: var(--lane-ink); overflow: visible; }
+.lhead:is(:hover, .is-focused, .is-hot) .lhead__frame { --card-fill: color-mix(in srgb, var(--lane-ink) 32%, var(--board)); }
+.lhead:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.lhead__name { max-width: 100%; font: 600 var(--fs-body)/17px var(--font-sans); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lhead__state { max-width: 100%; display: inline-flex; align-items: center; gap: 3px; min-height: 13px; font-size: var(--fs-caption); line-height: 13px; color: var(--text-secondary); overflow: hidden; white-space: nowrap; }
+.lhead__state > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.lhead__state.st-live { color: var(--live); }
+.lhead__state.st-attention { color: var(--st-attention); font-weight: var(--fw-medium); }
+.lhead__state.st-failed { color: var(--st-failed); font-weight: var(--fw-medium); }
+.lhead.is-receiving .lhead__frame { animation: lh-ink 900ms var(--ease-out); }
+@keyframes lh-ink { from { filter: drop-shadow(0 0 2px var(--lane-ink)); } }
+.lhead__float { position: absolute; top: 3px; left: calc(50% + 8px); z-index: 1; height: 16px; padding: 0 5px; border-radius: var(--r-full); background: var(--lane-ink); color: var(--on-solid); font-size: var(--fs-caption); font-weight: var(--fw-semibold); line-height: 16px; white-space: nowrap; pointer-events: none; animation: lh-float 1500ms var(--ease-out) forwards; }
+.lhead__float.is-attention { background: var(--st-attention); }
+@keyframes lh-float { 0% { opacity: 0; transform: translateY(6px) scale(.8); } 15% { opacity: 1; transform: translateY(0) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-3px); } }
+.lanes__legend { position: sticky; right: 0; align-self: stretch; align-content: flex-end; background: var(--board); border-left: 1px solid var(--border-subtle); display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2) var(--sp-6); padding: 0 var(--sp-6) var(--sp-4) var(--sp-7); font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--text-tertiary); }
+.lg { display: inline-flex; align-items: center; gap: var(--sp-3); white-space: nowrap; }
+#interaction-legend { display: contents; }
+.lanes__compact-title { display: none; }
+.lg svg { width: 22px; height: 12px; flex: none; overflow: visible; }
+
+/* ---------- 事件行（右侧说明列）---------- */
+.lanes__body { position: relative; padding-bottom: var(--sp-6); }
+.lanes__body::before { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(var(--lanes-pad) + var(--graph-w)); pointer-events: none; }
+.lanes__rows { position: relative; z-index: 2; }
+.lrow { position: relative; isolation: isolate; display: grid; grid-template-columns: calc(var(--lanes-pad) + var(--graph-w)) minmax(0, 1fr); outline: none; }
+.lrow__text { position: sticky; right: 0; overflow: clip; background: var(--row-surface, var(--board)); border-left: 1px solid var(--border-subtle); min-width: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 var(--sp-6) 0 var(--sp-7); }
+.lrow[data-ev] { cursor: pointer; }
+.lrow[data-ev]:hover { --row-surface: var(--bg-hover); background: color-mix(in srgb, var(--text) 4%, transparent); }
+.lrow.is-selected, .lrow.is-selected:hover { --row-surface: var(--bg-selected); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.lrow:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.lrow--msg .lrow__text, .lrow--fail .lrow__text { box-shadow: inset 0 1px 0 var(--border-subtle); }
+.lrow--day + .lrow .lrow__text, .lrow--gap + .lrow .lrow__text { box-shadow: none; }
+.lrow.is-muted .lrow__text > * { opacity: .36; }
+.lrow__l1 { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; height: 20px; }
+.lrow__l2 { margin-top: 2px; font-size: var(--fs-body); line-height: 20px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lrow__l2.is-failed { color: var(--st-failed); }
+.who { flex: 0 1 auto; min-width: 0; font-size: var(--fs-body); font-weight: var(--fw-semibold); color: var(--lane-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lrow__to { flex: none; display: inline-flex; color: var(--text-tertiary); }
+.lrow__node { flex: 0 1 auto; min-width: 0; font-size: var(--fs-small); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lrow__state { flex: none; font-size: var(--fs-small); color: var(--text-tertiary); white-space: nowrap; }
+.lrow__state.st-attention { color: var(--st-attention); font-weight: var(--fw-medium); }
+.lrow time { flex: none; margin-left: auto; padding-left: var(--sp-4); font-size: var(--fs-small); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.lrow .tag { flex: none; }
+.tag--attention { background: var(--st-attention-bg); color: var(--st-attention); }
+.tag--failed { background: var(--st-failed-bg); color: var(--st-failed); }
+.lrow--file .lrow__text { flex-direction: row; align-items: center; gap: var(--sp-3); font-size: var(--fs-small); color: var(--text-tertiary); }
+.lrow--file .who { font-size: var(--fs-small); }
+.lrow__op { flex: none; }
+.lrow__path { flex: 0 1 auto; min-width: 0; font-family: var(--font-mono); font-size: var(--fs-small); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lrow--file .tag { height: 18px; }
+.diff-add { color: var(--code-add-text); }
+.diff-del { color: var(--code-del-text); }
+.lrow--day .day { margin: 0; }
+.lrow--gap .lrow__text { flex-direction: row; align-items: center; gap: var(--sp-3); font-size: var(--fs-caption); color: var(--text-tertiary); }
+.lrow--now .lrow__text { flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--sp-6); font-size: var(--fs-small); color: var(--text-tertiary); overflow: hidden; white-space: nowrap; }
+.now-label { flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); font-weight: var(--fw-medium); color: var(--text-secondary); }
+.now-chip { flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); }
+.now-chip b { font-weight: var(--fw-semibold); color: var(--lane-ink); }
+.now-chip.st-attention, .now-chip.st-failed { color: var(--c); }
+.now-chip .icon { width: 14px; height: 14px; color: var(--c, currentColor); }
+.live-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--live); animation: af-live 2s var(--ease) infinite; }
+.lrow.is-entering { animation: row-in 320ms var(--ease-out) both; }
+@keyframes row-in { from { opacity: 0; transform: translateY(6px); } }
+.lrow.is-flash::before { content: ""; position: absolute; inset: 0; z-index: -1; background: color-mix(in srgb, var(--accent) 12%, transparent); pointer-events: none; animation: row-flash 2200ms var(--ease) forwards; }
+.lrow--fail.is-flash::before { background: color-mix(in srgb, var(--st-failed) 12%, transparent); }
+@keyframes row-flash { 0%, 35% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ---------- 图形层（左侧泳道）：生命线、激活条、等待、箭头 ---------- */
+.lanes__overlay { position: absolute; top: 0; left: var(--lanes-pad); z-index: 1; width: var(--graph-w); pointer-events: none; }
+.lanes__overlay[hidden] { display: none; }
+.lanes__svg { position: absolute; left: 0; top: 0; overflow: visible; z-index: 3; }
+.lifeline { position: absolute; top: 0; z-index: 0; width: 6px; margin-left: -3px; transition: height var(--dur-slow) var(--ease); }
+.lifeline svg { display: block; width: 100%; height: 100%; }
+.lifeline path { fill: none; stroke: var(--text-tertiary); stroke-opacity: .62; stroke-width: 1; stroke-dasharray: 4 5; stroke-linecap: round; }
+.lifeline.is-focused path { stroke: var(--lane-ink); stroke-opacity: .85; stroke-dasharray: none; }
+.xmile { position: absolute; z-index: 1; height: 0; border-top: 1px dashed var(--border-strong); transform-origin: 0 50%; }
+.xmile.is-attention { border-top-color: var(--st-attention-border); }
+.xmile.is-new { animation: sweep 700ms var(--ease-out) both; }
+@keyframes sweep { from { transform: scaleX(0); } }
+.xbar { position: absolute; z-index: 2; width: 14px; margin-left: -7px; color: var(--lane-ink); transform-origin: 50% 0; transition: height var(--dur-slow) var(--ease), opacity var(--dur-base) var(--ease); }
+.xbar > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.xbar.is-running::after { content: ""; position: absolute; left: 50%; bottom: -5px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--live); animation: af-live 2s var(--ease) infinite; }
+.xbar.is-failed { color: var(--st-failed); }
+.xbar__fail { position: absolute; left: 50%; bottom: -8px; width: 16px; height: 16px; margin-left: -8px; display: grid; place-items: center; border-radius: 50%; background: var(--st-failed); color: var(--on-solid); box-shadow: 0 0 0 2px var(--bg-canvas); }
+.xbar__fail .icon { width: 10px; height: 10px; stroke-width: 2.6; }
+.xbar__fail.is-new { animation: pop 360ms var(--ease-out) both; }
+.xbar.is-pending { transform: scaleY(0); }
+.xbar.is-growing { animation: bar-grow 480ms var(--ease-out); }
+@keyframes bar-grow { from { transform: scaleY(0); } }
+.xwait { position: absolute; z-index: 2; width: 0; margin-left: -1px; border-left: 2px dashed var(--st-attention); transition: height var(--dur-slow) var(--ease), opacity var(--dur-base) var(--ease); }
+.xwait.is-open::after { content: "?"; position: absolute; left: -9px; bottom: -9px; width: 16px; height: 16px; border-radius: 50%; background: var(--st-attention); color: var(--on-solid); font-size: var(--fs-caption); font-weight: var(--fw-semibold); line-height: 16px; text-align: center; animation: wait-pulse 1.8s var(--ease) infinite; }
+@keyframes wait-pulse { 0% { box-shadow: 0 0 0 0 var(--st-attention-border); } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
+.xbar.is-muted, .xwait.is-muted, .ev.is-muted, .xmile.is-muted { opacity: .2; }
+.nowline { position: absolute; left: -8px; right: -8px; z-index: 1; height: 0; border-top: 1px dashed var(--border-strong); }
+.ev { --event-ink: var(--pen); transition: opacity var(--dur-base) var(--ease); }
+.ev.is-hot { --event-ink: var(--lane-ink); }
+.ev.ev--attention { --event-ink: var(--st-attention); }
+.ev--return .ev__path path { stroke-dasharray: 6 3.5; }
+.ev--consult .ev__path path { stroke-dasharray: 1 3.6; }
+.ev__label { fill: var(--event-ink); font: 500 13px var(--font-sans); text-anchor: middle; paint-order: stroke fill; stroke: var(--board); stroke-width: 4px; stroke-linejoin: round; }
+.lanes__overlay.has-hot .ev:not(.is-hot) { opacity: .22; }
+.ev.is-hot .ev__path path { stroke-width: 2.4; }
+.ev.is-new .ev__path { clip-path: inset(-4px var(--untraced, 100%) -4px -4px) stroke-box; }
+.ev.is-new.ev--left .ev__path { clip-path: inset(-4px -4px -4px var(--untraced, 100%)) stroke-box; }
+.ev.is-new.is-arrived .ev__path { clip-path: none; }
+.ev.is-new .ev__head { opacity: 0; }
+.ev.is-new .ev__node, .ev.is-arrived .ev__head, .ev.is-new .ev__file { transform-box: fill-box; transform-origin: center; }
+.ev.is-new .ev__node { animation: pop 300ms var(--ease-out) both; }
+.ev.is-arrived .ev__head { opacity: 1; animation: pop 280ms var(--ease-out); }
+.ev.is-new .ev__file { animation: pop 380ms var(--ease-out) both; }
+@keyframes pop { 0% { transform: scale(0); } 60% { transform: scale(1.4); } 100% { transform: scale(1); } }
+
+/* 动态效果：派工包裹、文件涟漪、文件飞出、计数跳动 */
+.lanes__fx { position: absolute; inset: 0; z-index: 4; }
+.packet { position: absolute; left: 0; top: 0; width: 18px; height: 18px; margin: -9px 0 0 -9px; display: grid; place-items: center; border-radius: 6px; background: var(--lane-ink); color: var(--on-solid); box-shadow: 0 0 0 2px var(--bg-canvas); will-change: transform; transition: opacity var(--dur-fast) var(--ease); }
+.packet .icon { width: 11px; height: 11px; stroke-width: 2.2; }
+.packet--attention { background: var(--st-attention); border-radius: 50%; }
+.packet--human { border-radius: 50%; }
+.ripple { position: absolute; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border: 1.5px solid var(--ft-c); border-radius: 3px; animation: ripple 900ms var(--ease-out) both; }
+@keyframes ripple { from { transform: scale(1); opacity: .9; } to { transform: scale(3.6); opacity: 0; } }
+.fly-chip { position: absolute; display: inline-flex; align-items: center; gap: var(--sp-2); height: 22px; padding: 0 var(--sp-3) 0 3px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--bg-raised); color: var(--text); font-size: var(--fs-caption); font-weight: var(--fw-medium); white-space: nowrap; animation: fly 1300ms var(--ease-out) both; }
+@keyframes fly { 0% { opacity: 0; transform: translate(0, 4px) scale(.85); } 18% { opacity: 1; transform: translate(6px, -13px) scale(1); } 70% { opacity: 1; transform: translate(calc(var(--fly-x) * .82), -13px); } 100% { opacity: 0; transform: translate(var(--fly-x), -13px); } }
+.is-bump { animation: bump 460ms var(--ease-out); }
+@keyframes bump { 0% { transform: scale(1); } 35% { transform: scale(1.45); } 100% { transform: scale(1); } }
+
+/* 新动态提示、空态 / 加载 */
+.lanes__pill { position: absolute; left: 50%; bottom: var(--sp-5); z-index: 6; transform: translateX(-50%); display: inline-flex; align-items: center; gap: var(--sp-3); height: 28px; padding: 0 var(--sp-5); border: 1px solid var(--border); border-radius: var(--r-full); background: var(--bg-raised); box-shadow: var(--shadow-pop); color: var(--text); font-size: var(--fs-small); font-weight: var(--fw-medium); animation: af-pop var(--dur-base) var(--ease-out); }
+.lanes__state { position: sticky; left: 0; width: var(--viewport-w); padding: var(--sp-6) 0; }
+.lanes__state .empty { padding-top: var(--sp-10); }
+.sk-row { display: grid; grid-template-columns: minmax(0, 1fr) var(--notes-w); align-items: center; height: 52px; }
+.sk-row .sk-text { display: grid; gap: 8px; padding: 0 var(--sp-6) 0 var(--sp-7); }
+.sk-row .sk-graph { position: relative; height: 100%; margin-left: var(--lanes-pad); }
+
+/* ---------- 事件详情浮层 ---------- */
+.lpop { position: fixed; z-index: var(--z-dropdown); width: min(400px, calc(100vw - 24px)); padding: var(--sp-5) var(--sp-6); border-radius: var(--r-md); background: var(--bg-raised); box-shadow: var(--shadow-pop); font-size: var(--fs-body); animation: af-pop var(--dur-base) var(--ease-out); }
+.lpop__head { display: flex; align-items: center; gap: var(--sp-3); min-height: 24px; }
+.lpop__head time { margin-left: auto; font-size: var(--fs-small); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.lpop__route { display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-4); min-width: 0; }
+.lpop__route .who { font-size: var(--fs-body); }
+.lpop__body { margin-top: var(--sp-4); max-height: 154px; overflow: auto; font-size: var(--fs-read); line-height: var(--lh-read); overflow-wrap: anywhere; }
+.lpop__body.is-failed { color: var(--st-failed); }
+.lpop .kv { margin-top: var(--sp-5); grid-template-columns: 60px minmax(0, 1fr); gap: var(--sp-3) var(--sp-5); font-size: var(--fs-small); }
+.lpop .kv dd { flex-wrap: wrap; color: var(--text-secondary); }
+.related-message { max-width: 100%; padding: 0; border: 0; background: transparent; color: var(--accent); font: inherit; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.related-message:hover, .related-message:focus-visible { text-decoration: underline; }
+.lpop .file-chip { height: 24px; }
+.lpop__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-top: var(--sp-5); padding-top: var(--sp-4); border-top: 1px solid var(--border-subtle); }
+.lpop__actions .btn--primary { margin-left: auto; }
+
+/* ---------- 文件 / 控制台页签（简化示意）---------- */
+.flist { flex: 1; min-height: 0; overflow: auto; }
+.frow { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: var(--sp-4); min-height: 34px; padding: 0 var(--sp-6) 0 var(--pad-page); border-bottom: 1px solid var(--border-subtle); font-size: var(--fs-body); }
+.frow__path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.frow.is-located { background: var(--bg-selected); }
+
+/* ---------- 原型演示控制（只属于设计稿，不是产品界面；与 prototype.js 设计稿控制条同一外观）---------- */
+.demo { position: fixed; left: 12px; bottom: 48px; z-index: 300; width: 208px; padding: 8px 10px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 12px; background: rgba(20, 21, 26, .96); color: #E6E7EA; font: 12px/1.45 var(--font-sans); box-shadow: 0 16px 40px rgba(0, 0, 0, .35); }
+.demo.is-collapsed { width: auto; }
+[data-embed="1"] .demo { display: none; }
+.demo__head { display: flex; align-items: center; gap: 8px; }
+.demo__head strong { font-weight: 600; color: #F3F4F6; white-space: nowrap; }
+.demo__meta { color: #9DA1AB; white-space: nowrap; }
+.demo.is-collapsed .demo__meta { display: none; }
+.demo__x { margin-left: auto; width: 22px; height: 22px; flex: none; border: 1px solid rgba(255, 255, 255, .12); border-radius: 6px; background: transparent; color: #E6E7EA; line-height: 1; }
+.demo__row { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; padding-top: 7px; }
+.demo__row > span { width: 26px; color: #9DA1AB; }
+.demo__row button { height: 24px; padding: 0 7px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 7px; background: transparent; color: #E6E7EA; font-size: 12px; }
+.demo__row button:hover { border-color: rgba(255, 255, 255, .3); }
+.demo__row button.on { background: #F3F4F6; border-color: #F3F4F6; color: #111; }
+.demo__hint { margin-top: 8px; padding: 6px 8px; border-radius: 7px; background: rgba(240, 178, 90, .14); color: #F0C27E; }
+.demo__hint:empty { display: none; }
+.demo__tip { margin-top: 8px; color: #9DA1AB; }
+
+.lanes__legend, .lrow__text { container: lane-notes / inline-size; }
+@container lane-notes (max-width: 390px) {
+  .lg, .now-chip__time, .lrow__node, .lrow__op, .lrow--file .tag { display: none; }
+  .lanes__compact-title { display: inline; margin-right: auto; font-size: var(--fs-small); color: var(--text-secondary); }
+}
+@container lane-notes (max-width: 215px) {
+  .lrow__l1 { gap: var(--sp-2); }
+  .lrow__l1 .lrow__state, .lrow--file .diff-add, .lrow--file .diff-del { display: none; }
+}
+@container lane-notes (max-width: 185px) {
+  .lrow__l1 time { display: none; }
+}
+@media (max-width: 860px) {
+  .lanes__legend { align-content: center; padding: 0 var(--sp-5); }
+  .lrow__text { padding-inline: var(--sp-5); }
+  .collab-bar { padding-right: var(--sp-5); }
+  .collab-bar .btn-label { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lrow.is-entering, .lrow.is-flash::before, .ev *, .xbar, .xmile, .xwait::after, .xbar::after, .lhead__frame, .lhead__float,
+  .packet, .ripple, .fly-chip, .is-bump, .live-dot, .lanes__pill, .lpop, .xbar__fail { animation: none !important; transition: none !important; }
+  .ev.is-new .ev__path, .ev.is-new.ev--left .ev__path { clip-path: none; }
+  .ev.is-new .ev__head { opacity: 1; }
+}
+</style>
+</head>
+<body data-page="tasks">
+<div class="app">
+  <aside class="sidebar" data-shell="sidebar"></aside>
+
+  <main class="main" data-tab-scope>
+    <header class="titlebar">
+      <a class="btn btn--ghost btn--icon btn--sm" href="tasks.html" aria-label="返回任务列表" title="返回任务列表  ⌘["><i data-icon="chevron-left"></i></a>
+      <nav class="crumbs" aria-label="位置"><a href="tasks.html">任务</a><span class="sep">/</span><strong>重构登录页并补齐单元测试</strong></nav>
+      <span class="status status--pill st-neutral" id="run-status" aria-live="polite"></span>
+      <span class="spacer"></span>
+      <div class="tb-actions">
+        <button class="btn btn--ghost btn--sm" id="pause-btn" type="button" title="暂停运行：保留会话与记录"><i data-icon="pause" class="icon--sm"></i>暂停</button>
+        <button class="btn btn--ghost btn--icon btn--sm" type="button" aria-label="更多操作"><i data-icon="more"></i></button>
+        <span class="vdivider"></span>
+        <button class="btn btn--ghost btn--icon btn--sm" id="inspector-toggle" type="button" aria-pressed="false" aria-controls="task-inspector" aria-label="任务详情" title="任务详情  ⌘I"><i data-icon="panel-right"></i></button>
+      </div>
+    </header>
+
+    <div class="subtabs" role="tablist" aria-label="任务工作区" data-tab-group="ws">
+      <button class="tab is-active" type="button" role="tab" aria-selected="true" data-tab="collab">协作<span class="count-badge count-badge--attention" id="collab-badge" hidden></span></button>
+      <button class="tab" type="button" role="tab" aria-selected="false" data-tab="files">文件<span class="count" id="files-count">—</span></button>
+      <button class="tab" type="button" role="tab" aria-selected="false" data-tab="console">控制台</button>
+    </div>
+
+    <div class="ws is-inspector-hidden" id="ws">
+      <div class="ws__main">
+        <!-- 协作：「记录」是现有消息流；「泳道」是同一批事实的图形视图，两者共用底部输入卡片 -->
+        <section class="panel" data-tab-panel="collab" data-group="ws">
+          <div class="collab-bar">
+            <div class="seg" role="group" aria-label="协作视图">
+              <button class="seg__item" type="button" data-collab-view="records" aria-pressed="false"><i data-icon="list" class="icon--sm"></i>记录</button>
+              <button class="seg__item is-active" type="button" data-collab-view="lanes" aria-pressed="true"><i data-icon="branch" class="icon--sm"></i>泳道</button>
+            </div>
+            <span class="focus-chip" id="focus-chip" hidden></span>
+            <span class="spacer"></span>
+            <div data-tools="lanes">
+              <button class="btn btn--ghost btn--sm" type="button" id="toggle-files" aria-pressed="true" title="在泳道中显示文件更新"><i data-icon="file" class="icon--sm"></i><span class="btn-label">文件更新</span></button>
+              <span class="vdivider"></span>
+              <span class="replay-ctl" id="replay-ctl" hidden>
+                <span class="faint tnum" id="replay-count"></span>
+                <span class="seg" role="group" aria-label="回放速度"><button class="seg__item is-active" type="button" data-speed="1">1×</button><button class="seg__item" type="button" data-speed="2">2×</button><button class="seg__item" type="button" data-speed="4">4×</button></span>
+              </span>
+              <button class="btn btn--ghost btn--sm" type="button" id="replay-btn" title="从头回放本任务的协作过程"><i data-icon="play" class="icon--sm"></i><span class="btn-label">回放</span></button>
+            </div>
+            <button class="btn btn--ghost btn--sm" type="button" id="latest-btn"><i data-icon="arrow-down" class="icon--sm"></i>最新</button>
+            <div class="replay-progress" id="replay-progress"></div>
+          </div>
+
+          <div class="collab-views">
+            <div class="collab-view lanes" id="lanes">
+              <div class="lanes__banner" id="lanes-banner" hidden></div>
+              <div class="lanes__scroll" id="lanes-scroll" tabindex="0" role="region" aria-label="协作泳道图，左右滚动查看成员，上下滚动查看时间">
+                <div class="lanes__head">
+                  <div class="lanes__heads" id="lanes-heads" role="group" aria-label="成员泳道，点击聚焦成员"></div>
+                  <div class="lanes__legend" role="group" aria-label="时序图图例">
+                    <span class="lanes__compact-title">协作记录</span>
+                    <span id="interaction-legend"></span>
+                    <span class="lg"><svg viewBox="0 0 22 12"><rect x="7" y="0.75" width="8" height="10.5" rx="0.6" style="fill:var(--bg-active);stroke:currentColor;stroke-width:1.5"/></svg>执行</span>
+                    <span class="lg"><svg id="legend-file" viewBox="-12 -8 24 16" aria-hidden="true"></svg>文件</span>
+                    <span class="lg"><svg viewBox="0 0 22 12"><path d="M11 0V12" style="stroke:var(--st-attention);stroke-width:2;stroke-dasharray:3 2"/></svg>等待你</span>
+                  </div>
+                </div>
+                <div class="lanes__body" id="lanes-body">
+                  <div class="lanes__state" id="lanes-state" hidden></div>
+                  <div class="lanes__rows" id="lanes-rows" role="list" aria-label="协作事件，按时间排列">
+                    <div class="lrow lrow--now" id="lanes-now" style="height:44px"><div></div><div class="lrow__text" id="now-text"></div></div>
+                  </div>
+                  <div class="lanes__overlay" id="lanes-overlay" aria-hidden="true">
+                    <div id="ov-lines"></div>
+                    <svg class="lanes__svg" id="ov-svg"></svg>
+                    <div class="nowline" id="nowline"></div>
+                    <div class="lanes__fx" id="ov-fx"></div>
+                  </div>
+                </div>
+              </div>
+              <button class="lanes__pill" id="new-pill" type="button" hidden></button>
+            </div>
+
+            <div class="collab-view records" id="records" hidden>
+              <div class="thread" id="thread"></div>
+            </div>
+          </div>
+
+          <div class="composer-dock">
+            <form class="composer" id="composer" onsubmit="return false">
+              <div class="composer__context" id="composer-context" hidden><i data-icon="reply" class="icon--sm"></i><span id="composer-context-text"></span></div>
+              <textarea rows="2" id="composer-input" placeholder="输入消息；@ 可指定成员" aria-label="消息内容"></textarea>
+              <div class="composer__bar">
+                <button class="btn btn--ghost btn--icon btn--sm" type="button" aria-label="添加文件"><i data-icon="paperclip"></i></button>
+                <button class="btn btn--ghost btn--icon btn--sm" type="button" aria-label="添加图片"><i data-icon="image"></i></button>
+                <button class="btn btn--ghost btn--icon btn--sm" type="button" aria-label="提及成员"><i data-icon="at"></i></button>
+                <span class="composer__hint" id="composer-hint">Enter 发送 · ⇧Enter 换行</span>
+                <button class="btn btn--primary btn--sm" type="submit" id="composer-send"><i data-icon="send" class="icon--sm"></i>发送</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <section class="panel" data-tab-panel="files" data-group="ws" hidden>
+          <div class="flist" id="files"></div>
+        </section>
+
+        <section class="panel" data-tab-panel="console" data-group="ws" hidden>
+          <div class="empty" style="flex:1">
+            <div class="empty__icon"><i data-icon="terminal"></i></div>
+            <h3>控制台沿用现有设计</h3>
+            <p id="console-target">泳道里的「本轮控制台」会跳到这里，并定位到该成员的那一次执行。</p>
+            <div class="actions"><a class="btn btn--sm" href="task.html?tab=console">打开任务工作区原型的控制台 ↗</a></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- 任务详情：与 task.html 相同，成员状态与协作焦点随事件实时变化 -->
+      <aside class="inspector" id="task-inspector" aria-label="任务详情">
+        <section class="insp-section">
+          <div class="insp-title">概要</div>
+          <dl class="kv">
+            <dt>状态</dt><dd id="insp-status"></dd>
+            <dt>经理</dt><dd><span class="av av--20 violet">项</span>项目经理</dd>
+            <dt>工作流</dt><dd><a href="workflows.html">软件交付</a></dd>
+            <dt>开始于</dt><dd class="tnum" id="insp-start"></dd>
+            <dt>交付文件</dt><dd><button class="link-btn" type="button" data-tab="files" id="insp-files">0 个文件</button></dd>
+          </dl>
+        </section>
+        <section class="insp-section">
+          <div class="insp-title">协作焦点</div>
+          <div class="steps" id="insp-steps"></div>
+          <p class="faint" style="font-size:11px;line-height:16px;margin-top:10px">依据交接记录与经理当前焦点呈现，不代表平台判定完成度。</p>
+        </section>
+        <section class="insp-section">
+          <div class="insp-title">成员<span class="faint" id="insp-member-count" style="font-weight:400"></span></div>
+          <div id="insp-members"></div>
+        </section>
+        <section class="insp-section">
+          <div class="insp-title">描述</div>
+          <p style="font-size:13px;color:var(--text-secondary)">登录页在窄窗口下错位、错误提示不可读；请重构布局并为表单校验补齐单元测试，交付前给出截图与测试报告。</p>
+        </section>
+      </aside>
+    </div>
+  </main>
+</div>
+
+<div class="lpop" id="lanes-pop" role="dialog" aria-label="事件详情" hidden></div>
+
+<div class="demo" id="demo" role="region" aria-label="原型演示控制">
+  <div class="demo__head"><strong>原型演示</strong><span class="demo__meta" id="demo-meta"></span><button class="demo__x" type="button" id="demo-collapse" aria-label="收起演示控制" aria-expanded="true">–</button></div>
+  <div class="demo__body" id="demo-body">
+    <div class="demo__row" role="group" aria-label="任务示例"><button type="button" data-scene="normal">普通示例</button><button type="button" data-scene="large">多人长任务</button></div>
+    <div class="demo__row"><button type="button" data-demo="play">▶ 自动推进</button><button type="button" data-demo="step" title="快捷键 N">下一条</button><button type="button" data-demo="reset" title="快捷键 R">重置</button></div>
+    <div class="demo__row"><button type="button" data-demo="fail">模拟执行失败</button></div>
+    <div class="demo__row"><span>速度</span><button type="button" data-speed="1" class="on">1×</button><button type="button" data-speed="2">2×</button><button type="button" data-speed="4">4×</button></div>
+    <div class="demo__row"><button type="button" data-mode="normal" class="on">正常</button><button type="button" data-mode="empty">空态</button><button type="button" data-mode="loading">加载中</button><button type="button" data-mode="error">读取失败</button></div>
+    <div class="demo__hint" id="demo-hint"></div>
+    <p class="demo__tip">示例数据，不连后端。可直接在输入框回复 Kai，点事件行看详情。</p>
+  </div>
+</div>
+
+<script>
+/* 协作泳道原型：纯前端示例，不连接后端。
+   示例使用 Baton 已有的协调字段；图上的简称只供原型展示：
+   - Message 与通过 sourceMessageId 关联的 Dispatch → 交互箭头；replyToMessageId → 原问题
+   - Trace（agentId / startedAt / endedAt / status）→ 泳道上的激活条
+   - Artifact（ownerAgentId / traceId / name / version / createdAt）→ 激活条上的文件提交点
+   - 待答问题、提交验收（pendingQuestions、run.awaiting_acceptance）→ 琥珀虚线与「你」泳道的待处理计数 */
+document.addEventListener('DOMContentLoaded', () => {
+  'use strict';
+
+  /* ======================= 1. 示例数据（与 task.html 同一任务） ======================= */
+  const params = new URLSearchParams(location.search);
+  const scene = params.get('scene') === 'large' ? 'large' : 'normal';
+  const specialties = [
+    ['Ada', '交互设计师', '键盘导航', 'keyboard'], ['Bo', '客户端工程师', '缩放布局', 'zoom'],
+    ['Cleo', '本地化工程师', '长译文换行', 'translation'], ['Drew', '前端工程师', '暗色主题', 'dark-mode'],
+    ['Eli', '测试工程师', '错误提示', 'error-copy'], ['Faye', '无障碍设计师', '焦点恢复', 'focus'],
+    ['Gus', '研发工程师', '表单校验', 'validation'], ['Hana', '移动端工程师', '触控热区', 'touch'],
+    ['Ivan', '测试工程师', '横屏布局', 'landscape'], ['Juno', '产品设计师', '找回入口', 'recovery'],
+    ['Kira', '前端工程师', '浏览器自动填充', 'autofill'], ['Leo', '质量工程师', '重复提交', 'resubmit'],
+    ['Mia', '交互设计师', '输入法回车', 'ime'], ['Nico', '移动端工程师', '软键盘遮挡', 'soft-keyboard'],
+    ['Ola', '无障碍工程师', '读屏提示', 'screen-reader'], ['Paz', '产品设计师', '大字号', 'text-size'],
+    ['Quinn', '前端工程师', '弱网反馈', 'slow-network'], ['Rin', '测试工程师', '跨端回归', 'cross-platform'],
+  ];
+  const extendedTeam = scene === 'large' ? specialties.map(([short, role, topic, slug], index) => ({
+    id: short.toLowerCase(), short, role, name: `${short} · ${role}`, glyph: short[0],
+    color: ['cyan', 'orange', 'blue', 'green', 'violet'][index % 5], topic, slug,
+  })) : [];
+  const MEMBERS = [
+    { id: 'you', name: '你', short: '你', role: '人类', color: 'human', glyph: '你' },
+    { id: 'pm', name: '项目经理', short: '项目经理', role: '经理', color: 'violet', glyph: '项', manager: true },
+    { id: 'noah', name: 'Noah · 需求分析师', short: 'Noah', role: '需求分析师', color: 'cyan', glyph: 'N' },
+    { id: 'kai', name: 'Kai · 研发工程师', short: 'Kai', role: '研发工程师', color: 'blue', glyph: 'K' },
+    { id: 'lena', name: 'Lena · 产品设计师', short: 'Lena', role: '产品设计师', color: 'orange', glyph: 'L' },
+    { id: 'sora', name: 'Sora · 测试工程师', short: 'Sora', role: '测试工程师', color: 'green', glyph: 'S' },
+    ...extendedTeam,
+  ].map((item, index) => ({ ...item, index }));
+  const MEMBER = Object.fromEntries(MEMBERS.map((item) => [item.id, item]));
+
+  /** 消息种类 → 标签、图标、包裹图标与线型（dashed = 返回类消息，沿用时序图惯例）。 */
+  const KINDS = {
+    start: { label: '开始协作', icon: 'flag', tag: 'tag--accent', packet: 'flag', milestone: true },
+    dispatch: { arrowLabel: '派工', label: '派工', icon: 'flag', tag: 'tag--violet', packet: 'flag' },
+    handoff: { arrowLabel: '交接', label: '交接', icon: 'handoff', tag: '', packet: 'check', dashed: true },
+    instruction: { arrowLabel: '指令', label: '追加指令', icon: 'message', tag: 'tag--accent', packet: 'message' },
+    consult: { arrowLabel: '咨询', dotted: true, label: '成员咨询', icon: 'question', tag: 'tag--violet', packet: 'question' },
+    reply: { arrowLabel: '答复', label: '咨询答复', icon: 'reply', tag: '', packet: 'reply', dashed: true },
+    question: { arrowLabel: '提问', dotted: true, label: '向你提问', icon: 'question', tag: 'tag--attention', packet: 'question', attention: true },
+    answer: { arrowLabel: '答复', label: '你的答复', icon: 'reply', tag: 'tag--accent', packet: 'reply', dashed: true },
+    message: { arrowLabel: '消息', label: '协作消息', icon: 'message', tag: '', packet: 'message' },
+    decision: { arrowLabel: '决策', label: '经理决策', icon: 'flag', tag: '', packet: 'flag' },
+    retry: { label: '人类恢复', icon: 'refresh', tag: '', packet: 'refresh' },
+    acceptance: { label: '提交验收', icon: 'user-check', tag: 'tag--attention', packet: 'user-check', attention: true, milestone: true },
+  };
+  const MESSAGE_KINDS = {
+    handoff: 'handoff', manager_decision: 'decision', instruction: 'instruction', human_instruction: 'instruction',
+    agent_consultation: 'consult', consultation_answer: 'reply', clarification_question: 'question', clarification_answer: 'answer',
+  };
+  // 经理的派工指令也写作 handoff。按消息和实际接收者关联节点投递，其他投递仍保留原消息类型。
+  function projectEvent(event) {
+    if (event.kind) return event;
+    const delivery = event.delivery;
+    const assignment = ['handoff', 'manager_decision'].includes(event.messageKind) && MEMBER[event.from]?.manager &&
+      delivery?.purpose === 'node' && delivery.sourceMessageId === event.id && delivery.recipientAgentId === event.to;
+    const messageKind = Object.hasOwn(MESSAGE_KINDS, event.messageKind) ? MESSAGE_KINDS[event.messageKind] : 'message';
+    return { ...event, kind: assignment ? 'dispatch' : messageKind };
+  }
+
+  const FT = { md: 'MD', js: 'JS', test: 'T', css: 'CS', json: 'JN' };
+  const OPS = { add: '新增', modify: '修改', delete: '删除' };
+  const STEPS = ['需求与验收标准', '方案与交互设计', '功能开发', '质量验证与缺陷清单', '缺陷修复', '回归验证'];
+
+  /* starts / ends：本事件开始或结束了哪些成员的执行（Trace）；waits / resolves：开始或结束等待人类。 */
+  const standardHistory = [
+    { id: 'h1', time: '09:58:04', kind: 'start', from: 'you', to: 'pm', node: '重构登录页并补齐单元测试', text: '登录页在窄窗口下错位、错误提示不可读；请重构布局并为表单校验补齐单元测试，交付前给出截图与测试报告。', starts: ['pm'] },
+    { id: 'h2', time: '09:59:40', messageKind: 'handoff', delivery: { sourceMessageId: 'h2', recipientAgentId: 'noah', purpose: 'node' }, from: 'pm', to: 'noah', node: '需求与验收标准', text: '已拆分为三步：Noah 明确窄窗口与错误提示的验收标准；Kai 重构布局并补齐表单校验单测；Sora 在 760px 与 1320px 下回归并出具报告。先由 Noah 开始。', ends: ['pm'], starts: ['noah'] },
+    { id: 'h3', time: '10:06:21', kind: 'file', who: 'noah', path: 'docs/requirements/login-acceptance.md', op: 'add', ver: 1, ft: 'md' },
+    { id: 'h4', time: '10:15:02', kind: 'file', who: 'noah', path: 'docs/requirements/login-acceptance.md', op: 'modify', ver: 2, ft: 'md', diff: [12, 3] },
+    { id: 'h5', time: '10:18:30', messageKind: 'handoff', delivery: { sourceMessageId: 'h5', recipientAgentId: 'pm', purpose: 'manager' }, from: 'noah', to: 'pm', node: '需求与验收标准', text: '验收标准已交付，覆盖三项：760px 宽度下表单无横向滚动；错误提示与字段关联（aria-describedby）；连续 3 次失败后显示找回入口。未覆盖：第三方登录按钮的样式，需要人类确认是否在范围内。', files: ['docs/requirements/login-acceptance.md'], ends: ['noah'], starts: ['pm'] },
+    { id: 'h6', time: '10:19:12', messageKind: 'handoff', delivery: { sourceMessageId: 'h6', recipientAgentId: 'kai', purpose: 'node' }, from: 'pm', to: 'kai', node: '功能开发', text: '按 login-acceptance.md 重构布局并补齐表单校验单测；第三方登录按钮先保持原样，等人类确认范围。', starts: ['kai'] },
+    { id: 'h7', time: '10:19:58', messageKind: 'handoff', delivery: { sourceMessageId: 'h7', recipientAgentId: 'sora', purpose: 'node' }, from: 'pm', to: 'sora', node: '质量验证与缺陷清单', text: '先准备 760px 与 1320px 两组回归用例，Kai 交付后执行并出具缺陷清单。', ends: ['pm'], starts: ['sora'] },
+    { id: 'h8', time: '10:21:07', messageKind: 'instruction', delivery: { sourceMessageId: 'h8', recipientAgentId: 'kai', purpose: 'instruction' }, from: 'you', to: 'kai', text: '补充：登录按钮保持品牌蓝，不要改动注册流程。实现时请同时覆盖中文输入法回车。' },
+    { id: 'h9', time: '10:22:45', messageKind: 'agent_consultation', delivery: { sourceMessageId: 'h9', recipientAgentId: 'lena', purpose: 'consultation' }, from: 'kai', to: 'lena', text: '错误提示的颜色与间距有现成规范吗？想与设计系统保持一致。', ends: ['kai'], starts: ['lena'] },
+    { id: 'h10', time: '10:25:10', kind: 'file', who: 'lena', path: 'docs/design/login-error-states.md', op: 'add', ver: 1, ft: 'md' },
+    { id: 'h11', time: '10:26:33', messageKind: 'consultation_answer', replyToMessageId: 'h9', from: 'lena', to: 'kai', text: '沿用 tokens 中的 --st-failed，提示与字段间距 4px，图标 14px；已整理到 docs/design/login-error-states.md。', files: ['docs/design/login-error-states.md'], ends: ['lena'], starts: ['kai'] },
+    { id: 'h12', time: '10:29:18', kind: 'file', who: 'kai', path: 'web/login.css', op: 'modify', ver: 1, ft: 'css', diff: [24, 9] },
+    { id: 'h13', time: '10:31:02', kind: 'file', who: 'kai', path: 'src/login/validate.js', op: 'add', ver: 1, ft: 'js' },
+    { id: 'h14', time: '10:33:40', kind: 'file', who: 'sora', path: 'tests/e2e/login-narrow.spec.js', op: 'add', ver: 1, ft: 'test' },
+    { id: 'h15', time: '10:34:26', kind: 'file', who: 'kai', path: 'src/login/validate.test.js', op: 'add', ver: 1, ft: 'test' },
+    { id: 'h16', time: '10:36:12', messageKind: 'clarification_question', from: 'kai', to: 'you', text: '第三方登录（GitHub / 企业微信）按钮是否也要按新布局调整？如果要，需要提供企业微信的品牌规范。', ends: ['kai'], waits: ['kai'] },
+  ].map(projectEvent);
+  function longTaskHistory() {
+    const start = { ...standardHistory[0], time: '07:28:04' };
+    const events = [start];
+    let clock = secondsOf(start.time);
+    function add(after, event, purpose) {
+      clock += after;
+      const record = { ...event, id: `large-${events.length}`, time: fmtClock(clock) };
+      if (purpose) record.delivery = { sourceMessageId: record.id, recipientAgentId: record.to, purpose };
+      events.push(projectEvent(record));
+      return record.id;
+    }
+    extendedTeam.forEach((member, index) => {
+      const { id, topic, slug } = member;
+      const peer = extendedTeam[(index + 1) % extendedTeam.length].id;
+      const node = '质量验证与缺陷清单';
+      const report = `reports/login/${slug}.md`;
+      const spec = `tests/login/${slug}.spec.js`;
+      add(30, { messageKind: 'handoff', from: 'pm', to: id, node, text: `请检查登录页的${topic}，提交复现记录和回归用例。`, ends: ['pm'], starts: [id] }, 'node');
+      add(80, { kind: 'file', who: id, path: report, ft: 'md', op: 'add', ver: 1 });
+      const question = add(35, { messageKind: 'agent_consultation', from: id, to: peer, text: `${topic}需要同时覆盖桌面和移动端吗？`, ends: [id], starts: [peer] }, 'consultation');
+      add(50, { messageKind: 'consultation_answer', from: peer, to: id, replyToMessageId: question, text: `请对照桌面与移动端结果，把${topic}的差异记在同一份报告中。`, ends: [peer], starts: [id] });
+      add(80, { kind: 'file', who: id, path: report, ft: 'md', op: 'modify', ver: 2, diff: [8, 1] });
+      add(60, { kind: 'file', who: id, path: spec, ft: 'test', op: 'add', ver: 1 });
+      add(65, { kind: 'file', who: id, path: spec, ft: 'test', op: 'modify', ver: 2, diff: [4, 1] });
+      add(35, { messageKind: 'handoff', from: id, to: 'pm', node, text: `已提交${topic}的双端复现步骤与回归用例。`, files: [report, spec], ends: [id], starts: ['pm'] }, 'manager');
+    });
+    // 接续原任务中 Kai 的待答问题，保留可手动推进和回放的后续演示。
+    return [...events, ...standardHistory.slice(1, -1), projectEvent({
+      id: 'large-instruction', time: '10:35:10', messageKind: 'instruction', from: 'you', to: 'rin',
+      delivery: { sourceMessageId: 'large-instruction', recipientAgentId: 'rin', purpose: 'instruction' },
+      text: '请把桌面与移动端的检查结果按同一套验收标准列在回归报告中。', starts: ['rin'],
+    }), standardHistory.at(-1)];
+  }
+  const HISTORY = scene === 'large' ? longTaskHistory() : standardHistory;
+  /* 后续「实时」脚本：needsHuman 的事件会等你在输入框回复（或点「下一条」代答）。 */
+  const SCRIPT = [
+    { id: 's1', time: '10:39:15', kind: 'file', who: 'sora', path: 'tests/e2e/login-narrow.spec.js', op: 'modify', ver: 2, ft: 'test', diff: [18, 4] },
+    ...(scene === 'large' ? [
+      { id: 'large-comparison', time: '10:39:30', kind: 'file', who: 'rin', path: 'reports/login/cross-platform.md', ft: 'md', op: 'modify', ver: 3, diff: [9, 2] },
+      { id: 'large-delivery', time: '10:39:54', messageKind: 'handoff', from: 'rin', to: 'pm',
+        delivery: { sourceMessageId: 'large-delivery', recipientAgentId: 'pm', purpose: 'manager' },
+        text: '双端回归报告已按验收项对齐，开发与测试可以引用同一份结果。', files: ['reports/login/cross-platform.md'], ends: ['rin'] },
+    ] : []),
+    { id: 's2', time: '10:40:02', kind: 'file', who: 'sora', path: 'tests/e2e/login-wide.spec.js', op: 'add', ver: 1, ft: 'test' },
+    { id: 's3', time: '10:57:40', messageKind: 'clarification_answer', from: 'you', to: 'kai', replyToMessageId: 'h16', text: '这次不调整第三方登录按钮，保持现状即可。', resolves: ['kai'], starts: ['kai'], needsHuman: true },
+    { id: 's4', time: '10:59:10', kind: 'file', who: 'kai', path: 'src/login/validate.js', op: 'modify', ver: 2, ft: 'js', diff: [8, 2] },
+    { id: 's5', time: '11:00:24', kind: 'file', who: 'kai', path: 'src/login/validate.test.js', op: 'modify', ver: 2, ft: 'test', diff: [21, 0] },
+    { id: 's6', time: '11:01:48', messageKind: 'handoff', delivery: { sourceMessageId: 's6', recipientAgentId: 'pm', purpose: 'manager' }, from: 'kai', to: 'pm', node: '功能开发', text: '布局改为单列栅格，错误提示紧贴字段并支持中文输入法回车；单测 6 / 6 通过。', files: ['web/login.css', 'src/login/validate.js', 'src/login/validate.test.js'], ends: ['kai'], starts: ['pm'] },
+    { id: 's7', time: '11:02:30', messageKind: 'handoff', delivery: { sourceMessageId: 's7', recipientAgentId: 'pm', purpose: 'manager' }, from: 'sora', to: 'pm', node: '质量验证与缺陷清单', text: '回归用例已就绪：760 / 1320 两组共 9 条，暂无缺陷。', files: ['tests/e2e/login-narrow.spec.js', 'tests/e2e/login-wide.spec.js'], ends: ['sora'] },
+    { id: 's8', time: '11:03:05', messageKind: 'handoff', delivery: { sourceMessageId: 's8', recipientAgentId: 'sora', purpose: 'node' }, from: 'pm', to: 'sora', node: '回归验证', text: 'Kai 已交付，请按两组用例执行回归，并附截图与报告。', ends: ['pm'], starts: ['sora'] },
+    { id: 's9', time: '11:06:42', kind: 'file', who: 'sora', path: 'reports/login-regression.md', op: 'add', ver: 1, ft: 'md' },
+    { id: 's10', time: '11:08:15', messageKind: 'handoff', delivery: { sourceMessageId: 's10', recipientAgentId: 'pm', purpose: 'manager' }, from: 'sora', to: 'pm', node: '回归验证', text: '回归通过：760 / 1320 均无横向滚动，9 / 9 用例通过；报告见 reports/login-regression.md。', files: ['reports/login-regression.md'], ends: ['sora'], starts: ['pm'] },
+    { id: 's11', time: '11:09:02', kind: 'acceptance', from: 'pm', to: 'you', text: '验收标准、功能开发与回归验证均已交接，提交你验收。', ends: ['pm'] },
+  ].map(projectEvent);
+
+  /* ======================= 2. 常量、DOM 与状态 ======================= */
+  const ROW_H = { day: 34, gap: 26, msg: 52, file: 30, fail: 52 };
+  const NOW_H = 44;
+  const GAP_SECONDS = 15 * 60;
+  const START_CLOCK = '10:38:00';
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+  const lanesEl = $('#lanes'), scrollEl = $('#lanes-scroll'), headsEl = $('#lanes-heads'), rowsEl = $('#lanes-rows');
+  const nowRowEl = $('#lanes-now'), nowTextEl = $('#now-text'), overlayEl = $('#lanes-overlay'), linesEl = $('#ov-lines');
+  const svgEl = $('#ov-svg'), fxEl = $('#ov-fx'), nowlineEl = $('#nowline'), stateEl = $('#lanes-state'), bannerEl = $('#lanes-banner');
+  const pillEl = $('#new-pill'), popEl = $('#lanes-pop'), recordsEl = $('#records'), threadEl = $('#thread'), filesEl = $('#files');
+  const statusEl = $('#run-status'), collabBadge = $('#collab-badge'), filesCount = $('#files-count');
+  const composerInput = $('#composer-input'), composerContext = $('#composer-context'), composerContextText = $('#composer-context-text');
+  const wsEl = $('#ws'), inspectorToggle = $('#inspector-toggle');
+
+  const state = {
+    events: [], byId: new Map(), script: [], showFiles: params.get('files') !== '0', view: params.get('view') === 'records' ? 'records' : 'lanes',
+    tab: 'collab', focus: null, hot: null, selected: null, unseen: 0, speed: Number(params.get('speed')) || 1,
+    autoplay: false, timer: null, replaying: false, replayToken: 0, replaySnapshot: null, clock: secondsOf(START_CLOCK),
+    pendingStarts: new Set(), mode: 'normal', uid: 0, width: 0,
+  };
+  const geo = { pad: 16, graphW: 480, laneW: 80, x: (id) => geo.laneW * (MEMBER[id].index + 0.5) };
+  let model = derive([]);
+  let layout = computeRows([]);
+
+  /* ======================= 3. 工具函数 ======================= */
+  /** 把 HH:MM(:SS) 转成当天秒数。 */
+  function secondsOf(time) { const [h, m, s = 0] = String(time).split(':').map(Number); return h * 3600 + m * 60 + s; }
+  /** 两位补零。 */
+  function pad2(value) { return String(value).padStart(2, '0'); }
+  /** 当天秒数 → HH:MM:SS。 */
+  function fmtClock(seconds) { const s = Math.max(0, Math.round(seconds)); return `${pad2(Math.floor(s / 3600) % 24)}:${pad2(Math.floor((s % 3600) / 60))}:${pad2(s % 60)}`; }
+  /** 只保留时分。 */
+  function hhmm(time) { return String(time).slice(0, 5); }
+  /** 持续时间的中文短格式（实时计时用，精确到秒）。 */
+  function fmtDuration(seconds) {
+    const s = Math.max(0, Math.round(seconds));
+    if (s < 60) return `${s} 秒`;
+    if (s < 3600) return `${Math.floor(s / 60)} 分 ${pad2(s % 60)} 秒`;
+    return `${Math.floor(s / 3600)} 小时 ${Math.floor((s % 3600) / 60)} 分`;
+  }
+  /** 时间间隔标签（只到分钟）。 */
+  function fmtSpan(seconds) {
+    const minutes = Math.max(1, Math.round(seconds / 60));
+    return minutes < 60 ? `${minutes} 分钟` : `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分钟`;
+  }
+  /** HTML 转义，所有业务文本都经过它。 */
+  function esc(value) { return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]); }
+  /** 路径的文件名部分。 */
+  function basename(path) { return String(path).split('/').pop(); }
+  /** 路径的目录部分。 */
+  function dirname(path) { const parts = String(path).split('/'); parts.pop(); return parts.join('/'); }
+  /** 是否为成员之间的消息（而非文件或失败事件）。 */
+  function isMessage(event) { return Boolean(KINDS[event.kind]); }
+  /** 事件涉及的成员 ID。 */
+  function participantsOf(event) { return isMessage(event) ? [event.from, event.to] : [event.who]; }
+  /** 事件是否涉及某位成员。 */
+  function involves(event, memberId) { return participantsOf(event).includes(memberId); }
+  /** 创建带类名的 div。 */
+  function div(className) { const el = document.createElement('div'); el.className = className; return el; }
+  /** 创建 SVG 元素并设置属性。 */
+  function svgNode(tag, attrs) { const el = document.createElementNS(SVGNS, tag); for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value); return el; }
+  /** 保留一位小数，避免 SVG 路径过长。 */
+  function round(value) { return Math.round(value * 10) / 10; }
+  /** Promise 版定时器。 */
+  function wait(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
+  /** 重新触发一次 CSS 动画类。 */
+  function replayClass(el, className) { if (!el || reduceMotion) return; el.classList.remove(className); void el.offsetWidth; el.classList.add(className); }
+  /** 成员头像（大圆角方形；经理星标；执行中绿点）。 */
+  function avatar(member, size, running = false) {
+    const tone = member.id === 'you' ? 'av-human' : member.color;
+    const badge = member.manager ? `<span class="av__badge" title="本次经理">${icon('star')}</span>` : '';
+    const live = running ? '<span class="av__presence is-live" title="执行中"></span>' : '';
+    return `<span class="av av--${size} ${tone}">${esc(member.glyph)}${badge}${live}</span>`;
+  }
+  /** 增删行数：为 0 的一侧不显示（不出现「−0」）。 */
+  function diffMarkup(diff) {
+    if (!diff) return '';
+    const [added, removed] = diff;
+    const parts = [added ? `<span class="diff-add">+${added}</span>` : '', removed ? `<span class="diff-del">−${removed}</span>` : ''].filter(Boolean);
+    return parts.length ? `<span class="tnum">${parts.join(' ')}</span>` : '';
+  }
+  /** 文件 chip（与协作记录中的文件卡片同一组件）。 */
+  function fileChip(path) {
+    const ft = model.files.get(path)?.ft || 'md';
+    return `<button class="file-chip" type="button" data-open-file="${esc(path)}"><span class="ft ft--${ft}">${FT[ft]}</span>${esc(basename(path))}<small>${esc(dirname(path))}</small></button>`;
+  }
+
+  /* ======================= 4. 投影：从事实推导执行、等待与状态 ======================= */
+  /** 按时间扫描事件，得到执行区间、等待区间、成员状态、文件和节点状态。 */
+  function derive(events) {
+    const execs = [], waits = [], openExec = {}, openWait = {}, execCount = {}, waitCount = {}, fileCount = {}, failed = {};
+    const files = new Map(), nodes = new Map(), questions = new Map();
+    let acceptance = null;
+    for (const event of events) {
+      const t = secondsOf(event.time);
+      // 同一事件里先结束（经理结束协调回合），再开始（接收者开始执行）
+      for (const id of event.ends || []) {
+        const open = openExec[id];
+        if (!open) continue;
+        Object.assign(open, { endId: event.id, endT: t, failed: event.kind === 'fail' });
+        delete openExec[id];
+      }
+      for (const id of event.resolves || []) if (openWait[id]) { Object.assign(openWait[id], { endId: event.id, endT: t }); delete openWait[id]; }
+      for (const id of event.starts || []) {
+        execCount[id] = (execCount[id] || 0) + 1;
+        const item = { member: id, n: execCount[id], startId: event.id, startT: t, endId: null, endT: null, failed: false, node: event.node || null };
+        execs.push(item); openExec[id] = item; delete failed[id];
+      }
+      for (const id of event.waits || []) {
+        waitCount[id] = (waitCount[id] || 0) + 1;
+        const item = { member: id, n: waitCount[id], startId: event.id, startT: t, endId: null, endT: null };
+        waits.push(item); openWait[id] = item;
+      }
+      if (event.kind === 'file') { fileCount[event.who] = (fileCount[event.who] || 0) + 1; files.set(event.path, { ...event, t }); }
+      if (event.kind === 'fail') failed[event.who] = event;
+      if (event.kind === 'question') questions.set(event.id, event);
+      if (event.kind === 'answer' && event.replyToMessageId) questions.delete(event.replyToMessageId);
+      if (event.kind === 'acceptance') acceptance = event;
+      if (event.kind === 'dispatch' && event.node) nodes.set(event.node, { who: event.to, done: false });
+      if (event.kind === 'handoff' && nodes.get(event.node)?.who === event.from) nodes.get(event.node).done = true;
+    }
+    const states = {};
+    for (const member of MEMBERS) {
+      states[member.id] = {
+        running: openExec[member.id] || null, waiting: openWait[member.id] || null, failed: failed[member.id] || null,
+        execs: execCount[member.id] || 0, files: fileCount[member.id] || 0,
+        attention: member.id === 'you' ? questions.size + (acceptance ? 1 : 0) : 0,
+      };
+    }
+    return { execs, waits, states, files, nodes, questions, acceptance };
+  }
+
+  /** 把事件排成行：日期分隔、超过 15 分钟的时间间隔、消息 / 文件 / 失败行，并算出每行中心 y。 */
+  function computeRows(events) {
+    const rows = [];
+    let top = 0, previous = null;
+    const push = (row) => { row.top = top; row.cy = top + row.h / 2; rows.push(row); top += row.h; };
+    if (events.length) push({ key: 'day', type: 'day', h: ROW_H.day });
+    for (const event of events) {
+      if (event.kind === 'file' && !state.showFiles) continue;
+      const t = secondsOf(event.time);
+      if (previous !== null && t - previous >= GAP_SECONDS) push({ key: `gap:${event.id}`, type: 'gap', h: ROW_H.gap, span: t - previous });
+      previous = t;
+      const type = event.kind === 'file' ? 'file' : event.kind === 'fail' ? 'fail' : 'msg';
+      push({ key: event.id, type, h: ROW_H[type], ev: event });
+    }
+    const pos = {};
+    for (const row of rows) if (row.ev) pos[row.ev.id] = row.cy;
+    return { rows, height: top, pos };
+  }
+
+  /** 成员是否正在执行（派工包裹落地前不提前显示为执行中）。 */
+  function isRunning(memberId) { return Boolean(model.states[memberId].running) && !state.pendingStarts.has(memberId); }
+  /** 泳道顶部的状态文字：只有执行中、等待你、错误着色，其余安静显示。 */
+  function headState(member) {
+    if (state.mode === 'loading') return { text: '—', cls: '', title: '正在读取协作记录' };
+    const st = model.states[member.id];
+    if (member.id === 'you') return st.attention ? { text: `待处理 ${st.attention}`, cls: 'st-attention', title: '有需要你回答或验收的事项' } : { text: '—', cls: '', title: '暂无待你处理的事项' };
+    if (st.failed) return { text: '执行中断', cls: 'st-failed' };
+    if (isRunning(member.id)) return { text: '执行中', cls: 'st-live', dot: true };
+    if (st.waiting) return { text: '等待你', cls: 'st-attention' };
+    if (!st.execs) return { text: '未参与', cls: '' };
+    const count = `${st.execs} 次`;
+    return { text: count + '执行', compactText: count, cls: '' };
+  }
+  /** 任务整体状态胶囊。 */
+  function runStatus() {
+    if (state.mode === 'loading') return { cls: 'st-neutral', icon: 'loader', text: '读取中' };
+    if (state.mode === 'empty') return { cls: 'st-neutral', icon: 'st-draft', text: '待开始' };
+    if (MEMBERS.some((member) => model.states[member.id].failed)) return { cls: 'st-failed', icon: 'st-failed', text: '错误中断' };
+    if (model.acceptance) return { cls: 'st-attention', icon: 'st-review', text: '待你验收' };
+    if (model.questions.size) return { cls: 'st-attention', icon: 'st-attention', text: '等待你的澄清' };
+    return { cls: 'st-running', icon: 'st-running', text: '进行中' };
+  }
+  /** 协作焦点中某个节点的呈现状态。 */
+  function nodeState(title) {
+    if (state.mode === 'loading') return { state: 'todo', who: '—' };
+    const node = model.nodes.get(title);
+    if (!node) return { state: 'todo', who: '未派工' };
+    const member = MEMBER[node.who], st = model.states[node.who];
+    if (node.done) return { state: 'done', who: `${member.short} · 已交接` };
+    if (st.failed) return { state: 'failed', who: `${member.short} · 错误` };
+    if (st.waiting) return { state: 'attention', who: `${member.short} · 等待你` };
+    if (isRunning(node.who)) return { state: 'running', who: `${member.short} · 执行中` };
+    return { state: 'waiting', who: `${member.short} · 等待协作` };
+  }
+
+  /* ======================= 5. 渲染：几何、泳道头、行、图形层 ======================= */
+  /** 两侧共用可用宽度，泳道与记录均已收紧时才扩展画布。 */
+  function measure() {
+    const width = scrollEl.clientWidth || lanesEl.clientWidth || 900;
+    const count = MEMBERS.length;
+    const pad = Math.min(16, Math.max(8, Math.floor(width / 64)));
+    const available = width - pad;
+    const minNotesW = Math.min(224, Math.floor(width / 2));
+    const preferredGraphW = Math.min(count * 116, Math.max(count * 72, Math.round(width / 2) - pad));
+    const graphW = Math.max(count * 56, Math.min(preferredGraphW, available - minNotesW));
+    const notesW = Math.max(minNotesW, available - graphW);
+    lanesEl.style.setProperty('--viewport-w', `${width}px`);
+    lanesEl.style.setProperty('--notes-w', `${notesW}px`);
+    Object.assign(geo, { pad, graphW, laneW: graphW / count });
+    state.width = width;
+    lanesEl.style.setProperty('--lanes-pad', `${pad}px`);
+    lanesEl.style.setProperty('--graph-w', `${graphW}px`);
+    lanesEl.style.setProperty('--lane-w', `${geo.laneW}px`);
+    lanesEl.style.setProperty('--lane-count', String(count));
+  }
+
+  /** 生成泳道头骨架（只建一次，之后原位更新，避免打断动效）。 */
+  function buildHeads() {
+    headsEl.innerHTML = MEMBERS.map((member) => `<button class="lhead" type="button" data-member="${member.id}" data-c="${member.color}" aria-pressed="false"><svg aria-hidden="true" class="lhead__frame"></svg><span class="lhead__name">${esc(member.short)}</span><span class="lhead__state"></span></button>`).join('');
+  }
+  /** 原位更新泳道头：姓名框、执行状态、聚焦态。 */
+  function updateHeads() {
+    for (const member of MEMBERS) {
+      const el = headsEl.querySelector(`[data-member="${member.id}"]`);
+      const status = headState(member);
+      const frame = el.querySelector('.lhead__frame');
+      const width = Math.max(8, Math.min(94, geo.laneW - 6));
+      if (frame.dataset.drawnWidth !== String(width)) {
+        frame.dataset.drawnWidth = width;
+        frame.setAttribute('viewBox', `0 0 ${width} 47`);
+        frame.replaceChildren();
+        drawSketchShape(frame, member.id, ['rectangle', 3, 3, width - 6, 41], {
+          fill: 'var(--card-fill)', fillStyle: 'hachure', hachureGap: 7, fillWeight: .8,
+        });
+        if (member.manager) el.querySelector('.lhead__name').textContent = geo.laneW < 64 ? '经理' : member.short;
+      }
+      const stateText = el.querySelector('.lhead__state');
+      stateText.className = `lhead__state ${status.cls}`;
+      const caption = geo.laneW < 64 && status.compactText ? status.compactText : status.text;
+      stateText.innerHTML = `${status.dot ? '<span class="live-dot"></span>' : ''}<span>${esc(caption)}</span>`;
+      el.title = `${member.name} · ${status.title || status.text}（点击只看与 TA 有关的事件）`;
+      el.classList.toggle('is-focused', state.focus === member.id);
+      el.setAttribute('aria-pressed', String(state.focus === member.id));
+      el.setAttribute('aria-label', `${member.name}，${status.text}`);
+    }
+  }
+
+  /** 单行的说明内容。 */
+  function rowContent(row) {
+    if (row.type === 'day') return '<div class="day">今天</div>';
+    if (row.type === 'gap') return `${icon('clock', 'icon--sm')}<span>${fmtSpan(row.span)}后</span>`;
+    const event = row.ev, time = `<time datetime="2026-12-01T${event.time}" title="今天 ${event.time}">${hhmm(event.time)}</time>`;
+    if (event.kind === 'file') {
+      const who = MEMBER[event.who];
+      return `<span class="ft ft--${event.ft}">${FT[event.ft]}</span><span class="who" data-c="${who.color}">${esc(who.short)}</span><span class="lrow__op">${OPS[event.op]}</span><span class="lrow__path" title="${esc(event.path)}">${esc(event.path)}</span><span class="tag tag--mono">v${event.ver}</span>${diffMarkup(event.diff)}${time}`;
+    }
+    if (event.kind === 'fail') {
+      const who = MEMBER[event.who];
+      return `<div class="lrow__l1"><span class="who" data-c="${who.color}">${esc(who.short)}</span><span class="tag tag--failed">${icon('x-circle')}执行中断</span>${event.node ? `<span class="lrow__node">${esc(event.node)}</span>` : ''}${time}</div><div class="lrow__l2 is-failed">${esc(event.text)}</div>`;
+    }
+    const kind = KINDS[event.kind], from = MEMBER[event.from], to = MEMBER[event.to];
+    const pending = event.kind === 'question' || event.kind === 'acceptance' ? `<span class="lrow__state" data-qstate="${event.id}"></span>` : '';
+    return `<div class="lrow__l1"><span class="who" data-c="${from.color}">${esc(from.short)}</span><span class="lrow__to">${icon('arrow-right', 'icon--sm')}</span><span class="who" data-c="${to.color}">${esc(to.short)}</span><span class="tag ${kind.tag}">${icon(kind.icon)}${kind.label}</span>${event.node ? `<span class="lrow__node">${esc(event.node)}</span>` : ''}${pending}${time}</div><div class="lrow__l2">${esc(event.text)}</div>`;
+  }
+  /** 无障碍描述：谁 → 谁 · 类型 · 时间：内容。 */
+  function ariaLabel(event) {
+    if (event.kind === 'file') return `${MEMBER[event.who].name} ${OPS[event.op]} ${event.path}，版本 ${event.ver}，${hhmm(event.time)}`;
+    if (event.kind === 'fail') return `${MEMBER[event.who].name} 执行中断，${hhmm(event.time)}：${event.text}`;
+    return `${MEMBER[event.from].name} 到 ${MEMBER[event.to].name}，${KINDS[event.kind].label}，${hhmm(event.time)}：${event.text}`;
+  }
+  /** 创建一行 DOM。 */
+  function createRow(row) {
+    const el = div(`lrow lrow--${row.type}`);
+    el.dataset.key = row.key;
+    el.style.height = `${row.h}px`;
+    if (row.ev) { el.dataset.ev = row.ev.id; el.tabIndex = 0; el.setAttribute('role', 'listitem'); el.setAttribute('aria-label', ariaLabel(row.ev)); }
+    el.innerHTML = `<div></div><div class="lrow__text">${rowContent(row)}</div>`;
+    return el;
+  }
+  /** 行同步：只追加新行（已有行位置不变）；顺序不一致时整体重建。 */
+  function syncRows(animId) {
+    const existing = $$(':scope > .lrow:not(.lrow--now)', rowsEl);
+    const keys = layout.rows.map((row) => row.key);
+    const prefix = existing.every((el, index) => el.dataset.key === keys[index]);
+    if (!prefix) existing.forEach((el) => el.remove());
+    const fragment = document.createDocumentFragment();
+    for (const row of layout.rows.slice(prefix ? existing.length : 0)) {
+      const el = createRow(row);
+      if (animId && (row.ev?.id === animId || row.key === `gap:${animId}` || row.key === 'day')) {
+        el.classList.add('is-entering');
+        if (row.ev) el.classList.add('is-flash');
+        el.addEventListener('animationend', (event) => { if (event.target === el) el.classList.remove('is-entering'); });
+      }
+      fragment.append(el);
+    }
+    rowsEl.insertBefore(fragment, nowRowEl);
+    if (state.selected) rowsEl.querySelector(`[data-ev="${state.selected}"]`)?.classList.add('is-selected');
+  }
+
+  function fileMark(group, id, stroke) {
+    const pen = { stroke, strokeWidth: 1.15, jiggle: .55 };
+    drawSketchShape(group, id, ['path', 'M-5.5 -7 H1 L5.5 -2.5 V7 H-5.5 Z'], { ...pen, fill: 'var(--board)' });
+    drawSketchShape(group, id + '-fold', ['path', 'M1 -7 V-2.5 H5.5 M-3 1 H2.8 M-3 3.6 H1'], pen);
+  }
+
+  /** 起终点表示消息方向；所有可见笔触都由 draw.io 绘制。 */
+  function eventGroup(event, y) {
+    if (event.kind === 'fail') return null;
+    const group = svgNode('g', { class: `ev ev--${event.kind}`, 'data-ev': event.id });
+    if (event.kind === 'file') {
+      group.dataset.c = MEMBER[event.who].color;
+      const anchor = svgNode('g', { transform: `translate(${round(geo.x(event.who))} ${y}) scale(1.4)` });
+      const file = svgNode('g', { class: 'ev__file' });
+      fileMark(file, event.id, `color-mix(in srgb, var(--ft-${event.ft}) 65%, var(--pen))`);
+      anchor.append(file);
+      group.append(anchor);
+      return group;
+    }
+    const kind = KINDS[event.kind], from = geo.x(event.from), to = geo.x(event.to);
+    const dir = Math.sign(to - from), start = round(from + dir * 3.5), end = round(to - dir * 6.8);
+    const open = Boolean(kind.dashed || kind.dotted);
+    group.dataset.c = MEMBER[event.from].color;
+    group.classList.toggle('ev--left', dir < 0);
+    group.classList.toggle('ev--return', Boolean(kind.dashed));
+    group.classList.toggle('ev--consult', Boolean(kind.dotted));
+    group.classList.toggle('ev--attention', Boolean(kind.attention));
+
+    const line = svgNode('g', { class: 'ev__path' });
+    const head = svgNode('g', { class: 'ev__head' });
+    const node = svgNode('g', { class: 'ev__node' });
+    const pen = { stroke: 'var(--event-ink)' };
+    drawSketchShape(line, event.id, ['line', start, y, end, y], { ...pen, disableMultiStroke: open });
+    const back = round(end - dir * 8);
+    drawSketchShape(head, event.id + '-head', ['path', `M${back} ${y - 4.1} L${end} ${y} L${back} ${y + 4.1}${open ? '' : ' Z'}`],
+      { ...pen, jiggle: .6, fill: open ? 'none' : pen.stroke });
+    drawSketchShape(node, event.id + '-origin', ['ellipse', from, y, 5, 5], { ...pen, jiggle: .5, fill: 'var(--board)' });
+    // Rough 的同一条连线可能有两次落笔；回放包裹沿消息方向只走一次。
+    const motion = svgNode('path', { class: 'ev__motion', d: `M${start} ${y} H${end}`, fill: 'none', stroke: 'none' });
+    group.append(motion, line, head, node);
+    if (kind.arrowLabel) {
+      const lanes = Math.abs(MEMBER[event.to].index - MEMBER[event.from].index);
+      const middleGap = Math.floor((lanes - 1) / 2) + .5;
+      const label = svgNode('text', { class: 'ev__label', x: round(from + dir * middleGap * geo.laneW), y: y - (geo.laneW < 60 ? 11 : 7) });
+      label.textContent = kind.arrowLabel;
+      group.append(label);
+    }
+    return group;
+  }
+
+  /** 图形层同步：生命线、里程碑线、激活条、等待虚线按 key 原位更新；SVG 事件只创建一次。 */
+  function syncOverlay(animId) {
+    const nowY = layout.height + NOW_H / 2, total = layout.height + NOW_H;
+    overlayEl.style.height = `${total}px`;
+    svgEl.setAttribute('width', String(geo.graphW));
+    svgEl.setAttribute('height', String(total));
+    const keep = new Set();
+    const place = (key, className, memberId, top, height) => {
+      let el = linesEl.querySelector(`[data-key="${key}"]`);
+      const fresh = !el;
+      if (fresh) { el = div(className); el.dataset.key = key; if (memberId) { el.dataset.member = memberId; el.dataset.c = MEMBER[memberId].color; } linesEl.append(el); }
+      el.style.left = `${memberId ? geo.x(memberId) : 0}px`;
+      el.style.top = `${top}px`;
+      el.style.height = `${Math.max(0, height)}px`;
+      keep.add(key);
+      return { el, fresh };
+    };
+    for (const member of MEMBERS) {
+      const { el, fresh } = place(`life:${member.id}`, 'lifeline', member.id, 0, nowY);
+      if (fresh) el.append(svgNode('svg', {}));
+      const shape = el.firstElementChild;
+      if (shape.dataset.drawnHeight !== String(nowY)) {
+        shape.replaceChildren();
+        drawSketchShape(shape, el.dataset.key, ['line', 3, 0, 3, nowY], { jiggle: .45, bowing: .2, disableMultiStroke: true });
+        shape.dataset.drawnHeight = nowY;
+      }
+    }
+    for (const row of layout.rows) {
+      const kind = row.ev && KINDS[row.ev.kind];
+      if (!kind?.milestone) continue;
+      const { el, fresh } = place(`mile:${row.ev.id}`, 'xmile', null, row.cy, 0);
+      el.style.width = `${geo.graphW}px`;
+      el.classList.toggle('is-attention', Boolean(kind.attention));
+      if (fresh && animId === row.ev.id) el.classList.add('is-new');
+    }
+    for (const item of model.execs) {
+      const y1 = layout.pos[item.startId], y2 = item.endId ? layout.pos[item.endId] : nowY;
+      if (y1 === undefined || y2 === undefined) continue;
+      const height = Math.max(16, y2 - y1 + (item.endId ? 18 : 9));
+      const { el, fresh } = place(`bar:${item.member}:${item.n}`, 'xbar', item.member, y1 - 9, height);
+      if (fresh) el.append(svgNode('svg', {}));
+      const shape = el.firstElementChild;
+      if (shape.dataset.drawnHeight !== String(height)) {
+        shape.replaceChildren();
+        drawSketchShape(shape, el.dataset.key, ['rectangle', 1.5, 1, 11, height - 2], {
+          fill: 'color-mix(in srgb, currentColor 52%, var(--board))', strokeWidth: 1,
+          fillStyle: 'hachure', hachureGap: 5, fillWeight: .85, jiggle: .65,
+        });
+        shape.dataset.drawnHeight = height;
+      }
+      el.dataset.start = item.startId;
+      el.title = `${MEMBER[item.member].name} · 执行 #${item.n}`;
+      el.classList.toggle('is-running', !item.endId);
+      el.classList.toggle('is-failed', item.failed);
+      if (fresh && animId && item.startId === animId) el.classList.add('is-pending');
+      if (item.failed && !el.querySelector('.xbar__fail')) {
+        el.insertAdjacentHTML('beforeend', `<span class="xbar__fail">${icon('x')}</span>`);
+        if (animId === item.endId) el.lastElementChild.classList.add('is-new');
+      }
+    }
+    for (const item of model.waits) {
+      const y1 = layout.pos[item.startId], y2 = item.endId ? layout.pos[item.endId] : nowY;
+      if (y1 === undefined || y2 === undefined) continue;
+      const { el } = place(`wait:${item.member}:${item.n}`, 'xwait', item.member, y1, y2 - y1);
+      el.classList.toggle('is-open', !item.endId);
+    }
+    $$('[data-key]', linesEl).forEach((el) => { if (!keep.has(el.dataset.key)) el.remove(); });
+    const visible = new Set(layout.rows.filter((row) => row.ev).map((row) => row.ev.id));
+    $$('g[data-ev]', svgEl).forEach((group) => { if (!visible.has(group.dataset.ev)) group.remove(); });
+    for (const row of layout.rows) {
+      if (!row.ev || svgEl.querySelector(`g[data-ev="${row.ev.id}"]`)) continue;
+      const group = eventGroup(row.ev, row.cy);
+      if (!group) continue;
+      if (row.ev.id === animId) group.classList.add('is-new');
+      svgEl.append(group);
+    }
+    nowlineEl.style.top = `${nowY}px`;
+  }
+
+  /** 问题 / 验收行的实时状态（等待回答 → 已回答）。 */
+  function refreshRowStates() {
+    $$('[data-qstate]', rowsEl).forEach((el) => {
+      const id = el.dataset.qstate, event = state.byId.get(id);
+      const pending = event?.kind === 'acceptance' ? model.acceptance?.id === id : model.questions.has(id);
+      el.className = `lrow__state${pending ? ' st-attention' : ''}`;
+      el.textContent = pending ? (event?.kind === 'acceptance' ? '待你验收' : '等待回答') : '已回答';
+    });
+  }
+  /** 底部「现在」行：谁在执行、谁在等你，带实时计时。 */
+  function renderNow() {
+    const chips = [];
+    if (model.acceptance) chips.push(`<span class="now-chip st-attention">${icon('st-review')}待你验收</span>`);
+    for (const member of MEMBERS) {
+      const st = model.states[member.id];
+      if (st.failed) chips.push(`<span class="now-chip st-failed">${icon('st-failed')}<b data-c="${member.color}">${esc(member.short)}</b>执行中断</span>`);
+      else if (isRunning(member.id)) chips.push(`<span class="now-chip"><span class="live-dot"></span><b data-c="${member.color}">${esc(member.short)}</b>执行中<span class="now-chip__time"> · <span class="tnum" data-since="${st.running.startT}">${fmtDuration(state.clock - st.running.startT)}</span></span></span>`);
+      else if (st.waiting) chips.push(`<span class="now-chip st-attention">${icon('st-attention')}<b data-c="${member.color}">${esc(member.short)}</b>等待你回答<span class="now-chip__time"> · <span class="tnum" data-since="${st.waiting.startT}">${fmtDuration(state.clock - st.waiting.startT)}</span></span></span>`);
+    }
+    nowTextEl.innerHTML = `<span class="now-label">${icon('clock', 'icon--sm')}现在 <span class="tnum" id="now-clock">${hhmm(fmtClock(state.clock))}</span></span>${chips.join('') || '<span>成员均已空闲</span>'}`;
+  }
+  /** 标题栏状态、页签计数、任务详情（成员、协作焦点）。 */
+  function renderChrome(before, animate) {
+    const status = runStatus();
+    statusEl.className = `status status--pill ${status.cls}`;
+    statusEl.innerHTML = `${icon(status.icon)}${status.text}`;
+    const attention = model.states.you.attention;
+    collabBadge.hidden = !attention;
+    collabBadge.textContent = String(attention);
+    const loading = state.mode === 'loading';
+    filesCount.textContent = loading ? '—' : String(model.files.size);
+    $('#pause-btn').disabled = loading || state.mode === 'empty';
+    if (animate && before) {
+      if (attention > before.attention) replayClass(collabBadge, 'is-bump');
+      if (model.files.size > before.files) replayClass(filesCount, 'is-bump');
+    }
+    $('#insp-status').innerHTML = `<span class="status ${status.cls}">${icon(status.icon)}${status.text}</span>`;
+    $('#insp-files').textContent = loading ? '—' : `${model.files.size} 个文件`;
+    $('#insp-start').textContent = loading || state.mode === 'empty' ? '—' : `今天 ${hhmm(HISTORY[0].time)}`;
+    const stepIcon = { done: ['st-done', 'st-done'], running: ['st-running', 'st-running'], attention: ['st-attention', 'st-attention'], failed: ['st-failed', 'st-failed'], waiting: ['st-planning', 'st-neutral'], todo: ['st-draft', 'st-neutral'] };
+    $('#insp-steps').innerHTML = STEPS.map((title) => {
+      const node = nodeState(title), [name, tone] = stepIcon[node.state];
+      const whoStyle = node.state === 'running' ? ' style="color:var(--live)"' : node.state === 'attention' ? ' style="color:var(--st-attention)"' : '';
+      return `<div class="step ${node.state === 'todo' ? 'is-todo' : ''} ${['running', 'attention', 'failed'].includes(node.state) ? 'is-current' : ''}">${icon(name, `st ${tone}`)}<span class="step__title">${esc(title)}</span><span class="step__who"${whoStyle}>${esc(node.who)}</span></div>`;
+    }).join('');
+    $('#insp-members').innerHTML = MEMBERS.filter((member) => member.id !== 'you').map((member) => {
+      const st = model.states[member.id];
+      const label = st.failed ? ['错误', 'st-failed'] : st.waiting ? ['等待你', 'st-attention'] : isRunning(member.id) ? ['执行中', 'st-live'] : null;
+      return `<div class="member">${avatar(member, 24, isRunning(member.id))}<span class="member__name">${esc(member.name)}</span>${label ? `<span class="member__state ${label[1]}">${label[0]}</span>` : ''}<button class="btn btn--ghost btn--icon btn--sm member__console" type="button" data-open-console="${member.id}" aria-label="打开 ${esc(member.name)} 的控制台" title="控制台">${icon('terminal', 'icon--sm')}</button></div>`;
+    }).join('');
+  }
+
+  /* ======================= 6. 动效 ======================= */
+  /** 沿 SVG 路径推进：每帧回调当前点和进度，结束后回调 done。 */
+  function travel(path, ms, onFrame, done) {
+    const length = path.getTotalLength(), started = performance.now();
+    const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    const frame = (now) => {
+      const t = Math.min(1, (now - started) / ms), eased = ease(t);
+      onFrame(path.getPointAtLength(length * eased), eased);
+      if (t < 1) requestAnimationFrame(frame); else done();
+    };
+    requestAnimationFrame(frame);
+  }
+  /** 泳道头被点亮：姓名框短暂加深，可选浮出小标签（如「新任务」）。 */
+  function pulseHead(memberId, floatText, attention = false) {
+    const el = headsEl.querySelector(`[data-member="${memberId}"]`);
+    if (!el || reduceMotion) return;
+    replayClass(el, 'is-receiving');
+    setTimeout(() => el.classList.remove('is-receiving'), 950);
+    if (!floatText) return;
+    const tag = document.createElement('span');
+    tag.className = `lhead__float${attention ? ' is-attention' : ''}`;
+    tag.textContent = floatText;
+    tag.addEventListener('animationend', () => tag.remove());
+    el.append(tag);
+  }
+  /** 消息动效：发送点弹出 → 线条边画边走、包裹沿线飞行 → 落地后箭头出现、接收方点亮、激活条生长。 */
+  function animateMessage(event, group) {
+    const path = group.querySelector('.ev__motion'), length = path.getTotalLength(), kind = KINDS[event.kind];
+    const line = group.querySelector('.ev__path');
+    const packet = div(`packet${kind.attention ? ' packet--attention' : ''}${event.from === 'you' ? ' packet--human' : ''}`);
+    packet.dataset.c = MEMBER[event.from].color;
+    packet.innerHTML = icon(kind.packet);
+    const start = path.getPointAtLength(0);
+    packet.style.transform = `translate(${start.x}px, ${start.y}px)`;
+    packet.style.opacity = '0';
+    fxEl.append(packet);
+    const ms = Math.max(260, (420 + length * 0.9) / state.speed);
+    setTimeout(() => {
+      packet.style.opacity = '1';
+      travel(path, ms, (point, progress) => {
+        packet.style.transform = `translate(${point.x}px, ${point.y}px)`;
+        line.style.setProperty('--untraced', `${(1 - progress) * 100}%`);
+      }, () => {
+        packet.remove();
+        group.classList.add('is-arrived');
+        line.style.removeProperty('--untraced');
+        arrive(event);
+        setTimeout(() => group.classList.remove('is-new', 'is-arrived'), 420);
+      });
+    }, 160 / state.speed);
+  }
+  /** 包裹落地：接收者开始执行、泳道头点亮。 */
+  function arrive(event) {
+    for (const id of event.starts || []) state.pendingStarts.delete(id);
+    $$('.xbar.is-pending', linesEl).forEach((bar) => {
+      if (bar.dataset.start !== event.id) return;
+      bar.classList.remove('is-pending');
+      replayClass(bar, 'is-growing');
+      bar.addEventListener('animationend', () => bar.classList.remove('is-growing'), { once: true });
+    });
+    updateHeads();
+    renderNow();
+    renderChrome(null, false);
+    const floats = { dispatch: '新任务', question: '新问题', acceptance: '待验收', instruction: '新指令', consult: '咨询' };
+    pulseHead(event.to, floats[event.kind] || null, Boolean(KINDS[event.kind]?.attention));
+  }
+  /** 文件动效：提交方块弹出 + 两圈涟漪 + 文件名飞向说明列；文件页签计数跳动。 */
+  function animateFile(event, group) {
+    pulseHead(event.who, null);
+    if (!group) return;
+    const y = layout.pos[event.id], x = geo.x(event.who);
+    for (let index = 0; index < 2; index += 1) {
+      const ring = div('ripple');
+      Object.assign(ring.style, { left: `${x}px`, top: `${y}px`, animationDelay: `${(index * 200) / state.speed}ms`, animationDuration: `${900 / state.speed}ms` });
+      ring.style.setProperty('--ft-c', `var(--ft-${event.ft})`);
+      ring.addEventListener('animationend', () => ring.remove());
+      fxEl.append(ring);
+    }
+    const chip = div('fly-chip');
+    chip.innerHTML = `<span class="ft ft--${event.ft}">${FT[event.ft]}</span>${esc(basename(event.path))}${event.diff ? ` ${diffMarkup(event.diff)}` : ''}`;
+    Object.assign(chip.style, { left: `${x + 12}px`, top: `${y - 11}px`, animationDuration: `${1300 / state.speed}ms` });
+    chip.style.setProperty('--fly-x', `${Math.max(48, geo.graphW - x + 8)}px`);
+    chip.addEventListener('animationend', () => chip.remove());
+    fxEl.append(chip);
+    setTimeout(() => group.classList.remove('is-new'), 520 / state.speed);
+  }
+  /** 新事件的动效分派。 */
+  function runAnimation(event) {
+    const group = svgEl.querySelector(`g[data-ev="${event.id}"]`);
+    if (event.kind === 'file') animateFile(event, group);
+    else if (event.kind === 'fail') pulseHead(event.who, '中断', true);
+    else if (group) animateMessage(event, group);
+    else arrive(event);
+  }
+
+  /* ======================= 7. 追加事件 / 整体重建 ======================= */
+  /** 是否停在底部（停在底部时自动跟随最新）。 */
+  function isNearBottom() { return scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight < 64; }
+  /** 滚到最新。 */
+  function scrollToBottom(smooth) {
+    const target = state.view === 'records' ? recordsEl : scrollEl;
+    target.scrollTo({ top: target.scrollHeight, behavior: smooth && !reduceMotion ? 'smooth' : 'auto' });
+    state.unseen = 0;
+    updatePill();
+  }
+  /** 不在底部时累计「新动态」并显示提示。 */
+  function updatePill() {
+    pillEl.hidden = !state.unseen || state.view !== 'lanes';
+    pillEl.innerHTML = `${icon('arrow-down', 'icon--sm')}${state.unseen} 条新动态`;
+  }
+  /** 追加一个事件（实时到达 / 回放 / 演示），只为这个事件播放动效。 */
+  function append(event, { animate = true } = {}) {
+    const following = isNearBottom();
+    const before = { attention: model.states.you.attention, files: model.files.size };
+    state.events.push(event);
+    state.byId.set(event.id, event);
+    state.clock = Math.max(state.clock, secondsOf(event.time));
+    model = derive(state.events);
+    layout = computeRows(state.events);
+    const animId = animate && !reduceMotion && state.view === 'lanes' ? event.id : null;
+    if (animId && isMessage(event)) for (const id of event.starts || []) state.pendingStarts.add(id);
+    syncRows(animId);
+    syncOverlay(animId);
+    updateHeads();
+    refreshRowStates();
+    renderNow();
+    renderChrome(before, animate);
+    applyFocus();
+    renderComposer();
+    if (state.view === 'records') renderRecords();
+    if (state.tab === 'files') renderFiles();
+    renderState();
+    if (following || state.replaying) requestAnimationFrame(() => scrollToBottom(animate));
+    else if (animate) { state.unseen += 1; updatePill(); }
+    if (animId) runAnimation(event);
+    updateDemo();
+  }
+  /** 整体重建（尺寸变化、筛选变化、重置时），不播放动效。 */
+  function rebuild() {
+    measure();
+    state.pendingStarts.clear();
+    const events = visibleEvents();
+    model = derive(events);
+    layout = computeRows(events);
+    $$(':scope > .lrow:not(.lrow--now)', rowsEl).forEach((el) => el.remove());
+    linesEl.innerHTML = '';
+    svgEl.innerHTML = '';
+    fxEl.innerHTML = '';
+    syncRows(null);
+    syncOverlay(null);
+    updateHeads();
+    refreshRowStates();
+    renderNow();
+    renderChrome(null, false);
+    applyFocus();
+    renderComposer();
+    renderState();
+    if (state.view === 'records') renderRecords();
+    if (state.tab === 'files') renderFiles();
+    updateDemo();
+  }
+
+  /* ======================= 8. 交互：悬停、聚焦成员、详情浮层 ======================= */
+  /** 悬停一行：高亮对应箭头与两端泳道，其余变淡。 */
+  function setHot(id) {
+    if (state.hot === id) return;
+    state.hot = id;
+    overlayEl.classList.toggle('has-hot', Boolean(id));
+    $$('.ev.is-hot', svgEl).forEach((group) => group.classList.remove('is-hot'));
+    $$('.lhead.is-hot', headsEl).forEach((head) => head.classList.remove('is-hot'));
+    if (!id) return;
+    svgEl.querySelector(`g[data-ev="${id}"]`)?.classList.add('is-hot');
+    for (const memberId of participantsOf(state.byId.get(id))) headsEl.querySelector(`[data-member="${memberId}"]`)?.classList.add('is-hot');
+  }
+  /** 聚焦成员：只突出与 TA 有关的事件、执行和等待。 */
+  function applyFocus() {
+    const focus = state.focus;
+    $$('.lrow[data-ev]', rowsEl).forEach((row) => row.classList.toggle('is-muted', Boolean(focus) && !involves(state.byId.get(row.dataset.ev), focus)));
+    $$('g[data-ev]', svgEl).forEach((group) => group.classList.toggle('is-muted', Boolean(focus) && !involves(state.byId.get(group.dataset.ev), focus)));
+    $$('.xbar, .xwait', linesEl).forEach((el) => el.classList.toggle('is-muted', Boolean(focus) && el.dataset.member !== focus));
+    $$('.lifeline', linesEl).forEach((el) => el.classList.toggle('is-focused', el.dataset.member === focus));
+    const chip = $('#focus-chip');
+    chip.hidden = !focus;
+    if (focus) {
+      const member = MEMBER[focus];
+      chip.dataset.c = member.color;
+      chip.innerHTML = `只看 <b>${esc(member.short)}</b> 相关<button class="btn btn--ghost btn--icon btn--sm" type="button" data-clear-focus aria-label="取消聚焦">${icon('x', 'icon--sm')}</button>`;
+    }
+  }
+  /** 选中一行。 */
+  function selectRow(id) {
+    state.selected = id;
+    $$('.lrow.is-selected', rowsEl).forEach((row) => row.classList.remove('is-selected'));
+    if (id) rowsEl.querySelector(`[data-ev="${id}"]`)?.classList.add('is-selected');
+  }
+  /** 某条消息开始 / 结束了哪次执行。 */
+  function execInfo(item) {
+    if (!item) return '';
+    const member = MEMBER[item.member];
+    const span = item.endId ? `${hhmm(fmtClock(item.startT))}–${hhmm(fmtClock(item.endT))} · ${fmtSpan(item.endT - item.startT)}` : `<span style="color:var(--live)">执行中 · ${fmtDuration(state.clock - item.startT)}</span>`;
+    return `<span class="who" data-c="${member.color}">${esc(member.short)}</span>执行 #${item.n} · ${span}${item.failed ? ' · <span style="color:var(--st-failed)">失败</span>' : ''}`;
+  }
+  /** 详情浮层内容：路由、正文、关联执行与文件、可执行的下一步。 */
+  function popoverContent(event) {
+    const time = `<time>今天 ${event.time}</time>`, rows = [];
+    let head, route = '', body, actions = '';
+    if (event.kind === 'file') {
+      const who = MEMBER[event.who], exec = model.execs.find((item) => item.member === event.who && secondsOf(event.time) >= item.startT && (!item.endT || secondsOf(event.time) <= item.endT));
+      head = `<span class="tag tag--mono">${OPS[event.op]} · v${event.ver}</span>`;
+      route = `<div class="lpop__route">${avatar(who, 20)}<span class="who" data-c="${who.color}">${esc(who.name)}</span><span class="faint">写入文件</span></div>`;
+      body = `<div class="lpop__body"><span class="mono">${esc(event.path)}</span></div>`;
+      if (event.diff) rows.push(['变更', `${diffMarkup(event.diff)} 行`]);
+      if (exec) rows.push(['所属执行', execInfo(exec)]);
+      rows.push(['来源', 'Artifact 快照（绑定该次执行，不可变）']);
+      actions = `<button class="btn btn--sm" type="button" data-pop-action="files" data-path="${esc(event.path)}">${icon('file', 'icon--sm')}在文件中查看</button><button class="btn btn--ghost btn--sm" type="button" data-pop-action="console" data-member="${event.who}">${icon('terminal', 'icon--sm')}本轮控制台</button>`;
+    } else if (event.kind === 'fail') {
+      const who = MEMBER[event.who], exec = model.execs.find((item) => item.endId === event.id);
+      head = `<span class="tag tag--failed">${icon('x-circle')}执行中断</span>`;
+      route = `<div class="lpop__route">${avatar(who, 20)}<span class="who" data-c="${who.color}">${esc(who.name)}</span></div>`;
+      body = `<div class="lpop__body is-failed">${esc(event.text)}</div>`;
+      if (exec) rows.push(['中断执行', execInfo(exec)]);
+      rows.push(['保留', '原会话、消息引用与累计次数']);
+      const recovered = state.events.some((item) => item.kind === 'retry' && item.recovers === event.id);
+      actions = `<button class="btn btn--ghost btn--sm" type="button" data-pop-action="console" data-member="${event.who}">${icon('terminal', 'icon--sm')}查看控制台日志</button>${recovered ? '<span class="faint" style="margin-left:auto">已重试</span>' : `<button class="btn btn--primary btn--sm" type="button" data-pop-action="retry" data-ev="${event.id}">${icon('refresh', 'icon--sm')}重试</button>`}`;
+    } else {
+      const kind = KINDS[event.kind], from = MEMBER[event.from], to = MEMBER[event.to];
+      const started = model.execs.find((item) => item.startId === event.id && item.member === event.to);
+      const ended = model.execs.find((item) => item.endId === event.id && item.member === event.from);
+      head = `<span class="tag ${kind.tag}">${icon(kind.icon)}${kind.label}</span>${event.node ? `<span class="lrow__node">${esc(event.node)}</span>` : ''}`;
+      route = `<div class="lpop__route">${avatar(from, 20)}<span class="who" data-c="${from.color}">${esc(from.name)}</span><span class="lrow__to">${icon('arrow-right', 'icon--sm')}</span>${avatar(to, 20)}<span class="who" data-c="${to.color}">${esc(to.name)}</span></div>`;
+      body = `<div class="lpop__body">${esc(event.text)}</div>`;
+      if (event.messageKind) {
+        const delivery = event.delivery;
+        const linked = delivery?.sourceMessageId === event.id && delivery.recipientAgentId === event.to;
+        const proof = [`消息 <code>${esc(event.messageKind)}</code>`];
+        if (linked) proof.push(`关联投递 <code>${esc(delivery.purpose)}</code>`);
+        rows.push(['类型依据', proof.join(' · ')]);
+      }
+      const question = state.byId.get(event.replyToMessageId);
+      const answer = ['consult', 'question'].includes(event.kind) && state.events.find((item) => item.replyToMessageId === event.id);
+      const related = question || answer;
+      if (related) rows.push([question ? '原问题' : '对应答复', `<button type="button" class="related-message" data-pop-action="related" data-ev="${esc(related.id)}">${hhmm(related.time)} · ${esc(MEMBER[related.from].short)} · ${esc(related.text)}</button>`]);
+      if (ended) rows.push(['结束执行', execInfo(ended)]);
+      if (started) rows.push(['接手执行', execInfo(started)]);
+      if (event.files?.length) rows.push(['交付文件', event.files.map(fileChip).join('')]);
+      const pending = event.kind === 'question' && model.questions.has(event.id);
+      if (event.kind === 'question') rows.push(['状态', pending ? '<span class="status st-attention">等待你回答</span>' : '已回答']);
+      actions = `<button class="btn btn--sm" type="button" data-pop-action="records" data-ev="${event.id}">${icon('list', 'icon--sm')}在记录中查看</button>${event.from !== 'you' ? `<button class="btn btn--ghost btn--sm" type="button" data-pop-action="console" data-member="${event.from}">${icon('terminal', 'icon--sm')}本轮控制台</button>` : ''}${pending ? `<button class="btn btn--primary btn--sm" type="button" data-pop-action="reply" data-ev="${event.id}">${icon('reply', 'icon--sm')}回复</button>` : ''}${event.kind === 'acceptance' && model.acceptance ? `<button class="btn btn--primary btn--sm" type="button" data-pop-action="noop">${icon('check', 'icon--sm')}去验收</button>` : ''}`;
+    }
+    const kv = rows.length ? `<dl class="kv">${rows.map(([key, value]) => `<dt>${key}</dt><dd>${value}</dd>`).join('')}</dl>` : '';
+    return `<div class="lpop__head">${head}${time}</div>${route}${body}${kv}<div class="lpop__actions">${actions}</div>`;
+  }
+  /** 打开详情浮层，锚定在该行说明列下方（空间不足时在上方）。 */
+  function openPopover(id) {
+    const event = state.byId.get(id), row = rowsEl.querySelector(`[data-ev="${id}"]`);
+    if (!event || !row) return;
+    selectRow(id);
+    popEl.innerHTML = popoverContent(event);
+    popEl.dataset.ev = id;
+    popEl.hidden = false;
+    positionPopover();
+    popEl.querySelector('.btn--primary, .btn')?.focus({ preventScroll: true });
+  }
+  /** 按锚点行重新定位浮层；行滚出可视区时关闭。 */
+  function positionPopover() {
+    if (popEl.hidden) return;
+    const row = rowsEl.querySelector(`[data-ev="${popEl.dataset.ev}"]`);
+    if (!row) { closePopover(); return; }
+    const rect = row.getBoundingClientRect(), view = scrollEl.getBoundingClientRect();
+    if (rect.bottom <= headsEl.parentElement.getBoundingClientRect().bottom || rect.top >= view.bottom) { closePopover(); return; }
+    const textLeft = row.querySelector('.lrow__text').getBoundingClientRect().left;
+    const width = popEl.offsetWidth, height = popEl.offsetHeight;
+    const left = Math.min(Math.max(8, textLeft), innerWidth - width - 8);
+    const top = rect.bottom + 4 + height > innerHeight - 8 ? Math.max(8, rect.top - height - 4) : rect.bottom + 4;
+    popEl.style.left = `${left}px`;
+    popEl.style.top = `${top}px`;
+  }
+  /** 关闭浮层；键盘关闭时焦点回到原行。 */
+  function closePopover(restoreFocus = false) {
+    if (popEl.hidden) return;
+    const id = popEl.dataset.ev;
+    popEl.hidden = true;
+    selectRow(null);
+    if (restoreFocus) rowsEl.querySelector(`[data-ev="${id}"]`)?.focus({ preventScroll: true });
+  }
+
+  /* ======================= 9. 记录视图、文件页签、输入卡片 ======================= */
+  /** 记录视图：与现有协作消息流一致，可回到泳道定位。 */
+  function renderRecords() {
+    if (state.mode === 'loading') { threadEl.innerHTML = '<div class="empty" role="status">正在读取协作记录…</div>'; return; }
+    const messages = visibleEvents().filter(isMessage);
+    if (!messages.length) { threadEl.innerHTML = '<div class="empty"><div class="empty__icon">' + icon('message') + '</div><h3>暂无协作消息</h3><p>角色之间的沟通会按时间出现在这里；执行细节请查看控制台。</p></div>'; return; }
+    threadEl.innerHTML = '<div class="day">今天</div>' + messages.map((event) => {
+      const kind = KINDS[event.kind], from = MEMBER[event.from], to = MEMBER[event.to];
+      const tools = `<div class="msg__tools"><button class="btn btn--ghost btn--sm" type="button" data-locate="${event.id}">${icon('branch', 'icon--sm')}在泳道中定位</button></div>`;
+      if (event.from === 'you') return `<article class="msg msg--human" data-record="${event.id}"><div class="msg__head"><span class="msg__type">${kind.label} → ${esc(to.name)}</span><span class="msg__time">${hhmm(event.time)}</span><span class="msg__name">你</span></div><div class="bubble">${esc(event.text)}</div>${tools}</article>`;
+      const pending = event.kind === 'question' && model.questions.has(event.id);
+      const body = pending
+        ? `<div class="ask"><div class="ask__head">${icon('st-attention', 'icon--sm')}需要你回答</div><div class="msg__body">${esc(event.text)}</div><div class="ask__actions"><button class="btn btn--sm btn--primary" type="button" data-reply="${event.id}">${icon('reply', 'icon--sm')}回复</button></div></div>`
+        : `<div class="msg__body"><p>${esc(event.text)}</p></div>`;
+      const files = event.files?.length ? `<div class="msg__foot">${event.files.map(fileChip).join('')}</div>` : '';
+      return `<article class="msg" data-record="${event.id}" data-c="${from.color}">${avatar(from, 28)}<div><div class="msg__head"><span class="msg__name" style="color:var(--lane-ink)">${esc(from.name)}</span>${from.manager ? '<span class="tag tag--violet">经理</span>' : ''}<span class="msg__type">${icon(kind.icon)}${kind.label} → ${esc(to.name)}${event.node ? ` · ${esc(event.node)}` : ''}</span><span class="msg__time">${hhmm(event.time)}</span></div>${body}${files}</div>${tools}</article>`;
+    }).join('');
+  }
+  /** 文件页签（简化示意）：每个路径的最新版本。 */
+  function renderFiles(highlight) {
+    if (state.mode === 'loading') { filesEl.innerHTML = '<div class="empty" role="status">正在读取文件…</div>'; return; }
+    const list = [...model.files.values()].sort((a, b) => b.t - a.t);
+    filesEl.innerHTML = list.length
+      ? `<div class="pane-head"><strong>当前文件</strong><span class="faint">${list.length}</span><span class="spacer"></span><span class="faint">简化示意 · 完整文件页见 task.html</span></div>` + list.map((file) => `<div class="frow${file.path === highlight ? ' is-located' : ''}" data-path="${esc(file.path)}"><span class="ft ft--${file.ft}">${FT[file.ft]}</span><span class="frow__path mono">${esc(file.path)}</span><span class="faint tnum">${esc(MEMBER[file.who].short)} ${OPS[file.op]} · v${file.ver} · ${hhmm(file.time)}</span></div>`).join('')
+      : `<div class="empty"><div class="empty__icon">${icon('folder')}</div><h3>还没有文件</h3><p>成员写入的文件会出现在这里。</p></div>`;
+  }
+  /** 输入卡片：有待答问题时默认进入精确回复；执行中断时禁用。 */
+  function renderComposer() {
+    let unavailable = '';
+    if (state.mode === 'empty') unavailable = '任务开始后可发送消息';
+    else if (state.mode === 'loading') unavailable = '正在读取协作记录…';
+    else if (runStatus().cls === 'st-failed') unavailable = '任务因错误中断，重试后可继续发送消息';
+    const blocked = Boolean(unavailable);
+    const question = [...model.questions.values()][0];
+    const replyTo = blocked ? null : question;
+    state.replyTo = replyTo?.id || null;
+    composerContext.hidden = !replyTo;
+    if (replyTo) composerContextText.textContent = `回复 ${MEMBER[replyTo.from].name}：${replyTo.text}`;
+    composerInput.disabled = blocked;
+    $('#composer-send').disabled = blocked;
+    composerInput.placeholder = unavailable || (replyTo ? `回复 ${MEMBER[replyTo.from].short} 的问题` : '输入消息；默认发给项目经理，@ 可指定成员');
+    $('#composer-hint').textContent = blocked ? '' : 'Enter 发送 · ⇧Enter 换行';
+  }
+  /** 发送：精确回复变成「你的答复」，否则是追加指令（@ 指定成员，默认经理）。 */
+  function sendComposer() {
+    const text = composerInput.value.trim();
+    if (!text || composerInput.disabled) return;
+    stopReplay();
+    state.clock += 1;
+    const time = fmtClock(state.clock);
+    let event;
+    if (state.replyTo) {
+      const question = state.byId.get(state.replyTo);
+      event = { id: `u${++state.uid}`, time, messageKind: 'clarification_answer', from: 'you', to: question.from, replyToMessageId: question.id, text, resolves: [question.from], starts: [question.from] };
+      state.script = state.script.filter((item) => !(item.kind === 'answer' && item.replyToMessageId === question.id));
+    } else {
+      const target = MEMBERS.find((member) => member.id !== 'you' && text.includes(`@${member.short}`)) || MEMBER.pm;
+      event = { id: `u${++state.uid}`, time, messageKind: 'instruction', from: 'you', to: target.id, text };
+    }
+    composerInput.value = '';
+    if (state.view !== 'lanes') setView('lanes');
+    requestAnimationFrame(() => { append(projectEvent(event)); scheduleNext(); });
+  }
+
+  /* ======================= 10. 视图、页签与任务详情栏 ======================= */
+  const inspectorManual = {};
+  /** 任务详情栏的记忆键：协作按视图区分，其余按页签。 */
+  function inspectorKey() { return state.tab === 'collab' ? `collab:${state.view}` : state.tab; }
+  /** 窄窗口时详情栏改为浮层。 */
+  function isNarrow() { return innerWidth <= 1180; }
+  /** 详情栏当前是否展开：记录视图默认展开，泳道默认收起给图形让出宽度。 */
+  function inspectorOpen() { const key = inspectorKey(); return isNarrow() ? inspectorManual[key] === true : (inspectorManual[key] ?? key === 'collab:records'); }
+  /** 应用详情栏开关。 */
+  function applyInspector() {
+    const open = inspectorOpen();
+    wsEl.classList.toggle('is-inspector-hidden', !isNarrow() && !open);
+    wsEl.classList.toggle('is-inspector-open', isNarrow() && open);
+    inspectorToggle.classList.toggle('is-active', open);
+    inspectorToggle.setAttribute('aria-pressed', String(open));
+  }
+  /** 切换「记录 / 泳道」。 */
+  function setView(view) {
+    state.view = view;
+    closePopover();
+    $$('[data-collab-view]').forEach((button) => { const on = button.dataset.collabView === view; button.classList.toggle('is-active', on); button.setAttribute('aria-pressed', String(on)); });
+    lanesEl.hidden = view !== 'lanes';
+    recordsEl.hidden = view !== 'records';
+    $('[data-tools="lanes"]').hidden = view !== 'lanes';
+    applyInspector();
+    if (view === 'records') { renderRecords(); requestAnimationFrame(() => scrollToBottom(false)); }
+    else requestAnimationFrame(() => { rebuild(); scrollToBottom(false); });
+    updatePill();
+  }
+  /** 在记录视图中定位某条消息。 */
+  function locateRecord(id) {
+    setView('records');
+    requestAnimationFrame(() => {
+      const el = threadEl.querySelector(`[data-record="${id}"]`);
+      if (!el) return;
+      el.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
+      el.classList.add('is-located');
+      setTimeout(() => el.classList.remove('is-located'), 1800);
+    });
+  }
+  /** 在泳道中定位某个事件。 */
+  function locateLane(id) {
+    setView('lanes');
+    setTimeout(() => {
+      const row = rowsEl.querySelector(`[data-ev="${id}"]`);
+      if (!row) return;
+      row.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
+      selectRow(id);
+      row.classList.remove('is-flash'); void row.offsetWidth; row.classList.add('is-flash');
+      row.focus({ preventScroll: true });
+    }, 60);
+  }
+  /** 切换到某个工作区页签。 */
+  function openTab(tab) { $(`[data-tab-group="ws"] [data-tab="${tab}"]`).click(); }
+
+  /* ======================= 11. 状态示意（空态 / 加载 / 读取失败） ======================= */
+  function visibleEvents() {
+    return state.mode === 'empty' || state.mode === 'loading' ? [] : state.events;
+  }
+  /** 根据演示状态渲染空态、骨架或错误提示；错误时保留已显示的内容。 */
+  function renderState() {
+    const empty = state.mode === 'empty' || (state.mode === 'normal' && !state.events.length);
+    const loading = state.mode === 'loading';
+    $('#replay-btn').disabled = !state.replaying && (empty || loading || state.events.length < 2);
+    $('#latest-btn').disabled = empty || loading;
+    bannerEl.hidden = state.mode !== 'error';
+    if (state.mode === 'error') bannerEl.innerHTML = `<div class="callout st-failed" role="alert">${icon('x-circle')}<div class="callout__body"><div class="callout__title">泳道读取失败</div><div class="callout__text">协作记录与执行元数据读取失败（HTTP 503），已显示的内容保持不变，不会清空成空态。</div><div class="callout__actions"><button class="btn btn--sm btn--primary" type="button" data-mode-retry>重试</button></div></div></div>`;
+    stateEl.hidden = !(empty || loading);
+    overlayEl.hidden = empty || loading;
+    nowRowEl.hidden = empty || loading;
+    if (loading) {
+      stateEl.innerHTML = Array.from({ length: 6 }, (_, index) => `<div class="sk-row" role="${index ? 'presentation' : 'status'}" aria-label="${index ? '' : '正在读取泳道'}"><div class="sk-graph"></div><div class="sk-text"><span class="skeleton" style="width:${40 + ((index * 17) % 30)}%"></span><span class="skeleton" style="width:${60 + ((index * 23) % 30)}%;height:8px"></span></div></div>`).join('');
+    } else if (empty) {
+      stateEl.innerHTML = `<div class="empty"><div class="empty__icon">${icon('branch')}</div><h3>还没有协作动态</h3><p>经理开始派工后，成员之间的指派、交接、提问与文件更新会按时间画在这里，新事件到达时会有动效提示。</p></div>`;
+    }
+  }
+  /** 切换演示状态。 */
+  function setMode(mode) {
+    stopAutoplay();
+    stopReplay();
+    closePopover();
+    state.mode = mode;
+    $$('[data-mode]').forEach((button) => button.classList.toggle('on', button.dataset.mode === mode));
+    rebuild();
+    scrollToBottom(false);
+  }
+
+  /* ======================= 12. 回放（产品功能）与演示脚本（仅原型） ======================= */
+  /** 从头回放当前任务的全部事件。 */
+  async function startReplay() {
+    if (state.replaying) { stopReplay(); return; }
+    stopAutoplay();
+    closePopover();
+    const all = state.events.slice(), token = ++state.replayToken;
+    state.replaying = true;
+    state.replaySnapshot = all;
+    state.events = [];
+    state.byId.clear();
+    updateReplayUI(0, all.length);
+    rebuild();
+    scrollEl.scrollTop = 0;
+    for (let index = 0; index < all.length; index += 1) {
+      if (token !== state.replayToken || !state.replaying) return;
+      append(all[index]);
+      updateReplayUI(index + 1, all.length);
+      await wait((all[index].kind === 'file' ? 560 : 1150) / state.speed);
+    }
+    if (token === state.replayToken) { state.replaying = false; state.replaySnapshot = null; updateReplayUI(); }
+  }
+  /** 停止回放并恢复到完整状态。 */
+  function stopReplay() {
+    if (!state.replaying) return;
+    state.replaying = false;
+    state.replayToken += 1;
+    state.events = state.replaySnapshot || state.events;
+    state.byId = new Map(state.events.map((event) => [event.id, event]));
+    state.replaySnapshot = null;
+    rebuild();
+    scrollToBottom(false);
+    updateReplayUI();
+  }
+  /** 回放按钮、进度与计数。 */
+  function updateReplayUI(done = 0, total = 0) {
+    const button = $('#replay-btn');
+    button.innerHTML = state.replaying ? `${icon('stop', 'icon--sm')}<span class="btn-label">停止回放</span>` : `${icon('play', 'icon--sm')}<span class="btn-label">回放</span>`;
+    button.setAttribute('aria-pressed', String(state.replaying));
+    $('#replay-ctl').hidden = !state.replaying;
+    $('#replay-count').textContent = state.replaying ? `${done} / ${total}` : '';
+    $('#replay-progress').style.width = state.replaying && total ? `${(done / total) * 100}%` : '0';
+  }
+  /** 重置为初始示例数据。 */
+  function resetData() {
+    if (state.replaying) stopReplay();
+    state.events = HISTORY.map((event) => ({ ...event }));
+    state.byId = new Map(state.events.map((event) => [event.id, event]));
+    state.script = SCRIPT.map((event) => ({ ...event }));
+    state.clock = secondsOf(START_CLOCK);
+    state.focus = null;
+    state.selected = null;
+  }
+  /** 下一条脚本事件（时间不早于当前时钟）。 */
+  function stepScript() {
+    if (state.mode !== 'normal') return;
+    const next = state.script.shift();
+    if (!next) return;
+    stopReplay();
+    append({ ...next, time: fmtClock(Math.max(secondsOf(next.time), state.clock + 2)) });
+  }
+  /** 当前是否在等待人类（下一条需要你的答复）。 */
+  function waitingForHuman() { const next = state.script[0]; return Boolean(next?.needsHuman && model.questions.has(next.replyToMessageId)); }
+  /** 自动推进：需要人类答复或执行中断时暂停并提示。 */
+  function scheduleNext() {
+    clearTimeout(state.timer);
+    updateDemo();
+    if (!state.autoplay || state.mode !== 'normal') return;
+    if (!state.script.length) { stopAutoplay(); return; }
+    if (waitingForHuman() || runStatus().cls === 'st-failed') return;
+    const next = state.script[0];
+    state.timer = setTimeout(() => { stepScript(); scheduleNext(); }, (next.kind === 'file' ? 1800 : 2800) / state.speed);
+  }
+  /** 开始自动推进。 */
+  function startAutoplay() { if (state.mode !== 'normal') setMode('normal'); state.autoplay = true; scheduleNext(); }
+  /** 停止自动推进。 */
+  function stopAutoplay() { state.autoplay = false; clearTimeout(state.timer); updateDemo(); }
+  /** 模拟一次执行失败（选执行时间最长的成员）。 */
+  function simulateFailure() {
+    const running = MEMBERS.filter((member) => model.states[member.id].running).sort((a, b) => model.states[a.id].running.startT - model.states[b.id].running.startT)[0];
+    if (!running) { $('#demo-hint').textContent = '当前没有执行中的成员，先推进到有人执行时再试。'; return; }
+    stopReplay();
+    state.clock += 2;
+    append({ id: `x${++state.uid}`, time: fmtClock(state.clock), kind: 'fail', who: running.id, node: model.states[running.id].running.node, text: 'Claude Code 进程退出（code 127）：未找到可执行文件。修复后由原员工继续，原会话与记录保留。', ends: [running.id] });
+    scheduleNext();
+  }
+  /** 人类重试失败投递：保留原会话，创建新的执行。 */
+  function retryFailure(failId) {
+    const fail = state.byId.get(failId);
+    if (!fail) return;
+    closePopover();
+    state.clock += 2;
+    append({ id: `r${++state.uid}`, time: fmtClock(state.clock), kind: 'retry', from: 'you', to: fail.who, node: fail.node, recovers: fail.id, text: '重试原失败投递：保留原会话、消息引用与累计次数，本轮输入加「继续」。', starts: [fail.who] });
+    scheduleNext();
+  }
+  /** 演示面板的按钮状态与提示。 */
+  function updateDemo() {
+    $('[data-demo="play"]').classList.toggle('on', state.autoplay);
+    $('[data-demo="play"]').textContent = state.autoplay ? '⏸ 暂停推进' : '▶ 自动推进';
+    $('#demo-meta').textContent = state.script.length ? `脚本剩余 ${state.script.length} 条` : '脚本已播完';
+    const hint = $('#demo-hint');
+    if (state.mode !== 'normal') hint.textContent = '当前为状态示意，点「正常」回到示例任务。';
+    else if (runStatus().cls === 'st-failed') hint.textContent = '执行已中断：点击泳道里的失败行 →「重试」，自动推进会继续。';
+    else if (waitingForHuman()) hint.textContent = '等你回复 Kai：直接在下方输入框回答（Enter 发送），或点「下一条」代答。';
+    else if (!state.script.length) hint.textContent = '脚本已播完：可点工具栏「回放」从头重看，或「重置」。';
+    else hint.textContent = '';
+  }
+
+  /* ======================= 13. 事件绑定 ======================= */
+  rowsEl.addEventListener('mouseover', (event) => setHot(event.target.closest('.lrow[data-ev]')?.dataset.ev || null));
+  rowsEl.addEventListener('mouseleave', () => setHot(null));
+  rowsEl.addEventListener('click', (event) => {
+    const row = event.target.closest('.lrow[data-ev]');
+    if (!row) return;
+    event.stopPropagation();
+    if (!popEl.hidden && popEl.dataset.ev === row.dataset.ev) closePopover(); else openPopover(row.dataset.ev);
+  });
+  rowsEl.addEventListener('keydown', (event) => {
+    const row = event.target.closest('.lrow[data-ev]');
+    if (!row) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const rows = $$('.lrow[data-ev]', rowsEl), index = rows.indexOf(row);
+      rows[Math.max(0, Math.min(rows.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))]?.focus();
+    }
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openPopover(row.dataset.ev); }
+  });
+  headsEl.addEventListener('focusin', (event) => {
+    const head = event.target.closest('.lhead');
+    if (!head) return;
+    const rect = head.getBoundingClientRect();
+    const left = scrollEl.getBoundingClientRect().left + 3;
+    const right = headsEl.nextElementSibling.getBoundingClientRect().left - 3;
+    if (rect.right > right) scrollEl.scrollLeft += rect.right - right;
+    else if (rect.left < left) scrollEl.scrollLeft += rect.left - left;
+  });
+  headsEl.addEventListener('click', (event) => {
+    const head = event.target.closest('.lhead');
+    if (!head) return;
+    state.focus = state.focus === head.dataset.member ? null : head.dataset.member;
+    updateHeads();
+    applyFocus();
+  });
+  scrollEl.addEventListener('scroll', () => {
+    positionPopover();
+    if (isNearBottom() && state.unseen) { state.unseen = 0; updatePill(); }
+  }, { passive: true });
+  pillEl.addEventListener('click', () => scrollToBottom(true));
+  popEl.addEventListener('click', (event) => {
+    const file = event.target.closest('[data-open-file]');
+    if (file) { closePopover(); openTab('files'); renderFiles(file.dataset.openFile); return; }
+    const button = event.target.closest('[data-pop-action]');
+    if (!button) return;
+    const action = button.dataset.popAction;
+    if (action === 'related') {
+      const row = rowsEl.querySelector(`[data-ev="${button.dataset.ev}"]`);
+      row?.scrollIntoView({ block: 'center', behavior: 'instant' });
+      openPopover(button.dataset.ev);
+    }
+    if (action === 'records') { closePopover(); locateRecord(button.dataset.ev); }
+    if (action === 'console') { const member = MEMBER[button.dataset.member]; closePopover(); openTab('console'); $('#console-target').textContent = `已定位：${member.name} 的本轮执行（原型示意）。泳道里的每个事件都能跳到对应成员与那一次执行的提示词。`; }
+    if (action === 'files') { closePopover(); openTab('files'); renderFiles(button.dataset.path); }
+    if (action === 'reply') { closePopover(); renderComposer(); composerInput.focus(); }
+    if (action === 'retry') retryFailure(button.dataset.ev);
+    if (action === 'noop') closePopover();
+  });
+  document.addEventListener('mousedown', (event) => { if (!popEl.hidden && !popEl.contains(event.target) && !event.target.closest('.lrow[data-ev]')) closePopover(); });
+  document.addEventListener('click', (event) => {
+    const view = event.target.closest('[data-collab-view]');
+    if (view) setView(view.dataset.collabView);
+    if (event.target.closest('[data-clear-focus]')) { state.focus = null; updateHeads(); applyFocus(); }
+    const speed = event.target.closest('[data-speed]');
+    if (speed) {
+      state.speed = Number(speed.dataset.speed);
+      $$('[data-speed]').forEach((item) => { const on = Number(item.dataset.speed) === state.speed; item.classList.toggle('on', on); item.classList.toggle('is-active', on); });
+      scheduleNext();
+    }
+    const locate = event.target.closest('[data-locate]');
+    if (locate) locateLane(locate.dataset.locate);
+    const reply = event.target.closest('[data-reply]');
+    if (reply) { renderComposer(); composerInput.focus(); }
+    const fileButton = event.target.closest('#records [data-open-file]');
+    if (fileButton) { openTab('files'); renderFiles(fileButton.dataset.openFile); }
+    const consoleButton = event.target.closest('[data-open-console]');
+    if (consoleButton) { openTab('console'); $('#console-target').textContent = `已定位：${MEMBER[consoleButton.dataset.openConsole].name} 的控制台（原型示意）。`; }
+    if (event.target.closest('[data-mode-retry]')) setMode('normal');
+    const tab = event.target.closest('[data-tab-group="ws"] [data-tab], [data-tab="files"]');
+    if (tab) {
+      state.tab = tab.dataset.tab;
+      closePopover();
+      applyInspector();
+      if (state.tab === 'files') renderFiles();
+      if (state.tab === 'collab' && state.view === 'lanes') requestAnimationFrame(rebuild);
+    }
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !popEl.hidden) { event.preventDefault(); closePopover(true); return; }
+    const typing = /input|textarea|select/i.test(document.activeElement?.tagName || '');
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'i') { event.preventDefault(); inspectorManual[inspectorKey()] = !inspectorOpen(); applyInspector(); return; }
+    if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key.toLowerCase() === 'n') stepScript();
+    if (event.key.toLowerCase() === 'r') { stopAutoplay(); resetData(); setMode('normal'); }
+  });
+  inspectorToggle.addEventListener('click', (event) => { event.stopPropagation(); inspectorManual[inspectorKey()] = !inspectorOpen(); applyInspector(); });
+  document.addEventListener('click', (event) => {
+    if (isNarrow() && inspectorOpen() && !$('#task-inspector').contains(event.target) && event.target !== inspectorToggle) { inspectorManual[inspectorKey()] = false; applyInspector(); }
+  });
+  $('#toggle-files').addEventListener('click', (event) => {
+    state.showFiles = !state.showFiles;
+    event.currentTarget.setAttribute('aria-pressed', String(state.showFiles));
+    event.currentTarget.classList.toggle('is-active', state.showFiles);
+    rebuild();
+  });
+  $('#replay-btn').addEventListener('click', startReplay);
+  $('#latest-btn').addEventListener('click', () => scrollToBottom(true));
+  $('#composer').addEventListener('submit', (event) => { event.preventDefault(); sendComposer(); });
+  composerInput.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); sendComposer(); } });
+  $('#demo').addEventListener('click', (event) => {
+    const sceneButton = event.target.closest('[data-scene]');
+    if (sceneButton) {
+      if (sceneButton.dataset.scene !== scene) {
+        const url = new URL(location.href);
+        if (sceneButton.dataset.scene === 'large') url.searchParams.set('scene', 'large');
+        else url.searchParams.delete('scene');
+        url.searchParams.set('view', state.view);
+        url.searchParams.set('speed', String(state.speed));
+        url.searchParams.set('files', state.showFiles ? '1' : '0');
+        location.assign(url.href);
+      }
+      return;
+    }
+    const button = event.target.closest('[data-demo], [data-mode]');
+    if (!button) return;
+    if (button.dataset.mode) { setMode(button.dataset.mode); return; }
+    const action = button.dataset.demo;
+    if (action === 'play') { if (state.autoplay) stopAutoplay(); else startAutoplay(); }
+    if (action === 'step') { if (state.mode !== 'normal') setMode('normal'); stepScript(); scheduleNext(); }
+    if (action === 'reset') { stopAutoplay(); resetData(); setMode('normal'); }
+    if (action === 'fail') { if (state.mode !== 'normal') setMode('normal'); simulateFailure(); }
+  });
+  /** 收起 / 展开演示面板（窄窗口默认收起，避免遮挡界面）。 */
+  function setDemoCollapsed(collapsed) {
+    const button = $('#demo-collapse');
+    $('#demo-body').hidden = collapsed;
+    $('#demo').classList.toggle('is-collapsed', collapsed);
+    button.textContent = collapsed ? '+' : '–';
+    button.setAttribute('aria-expanded', String(!collapsed));
+    button.setAttribute('aria-label', collapsed ? '展开演示控制' : '收起演示控制');
+  }
+  $('#demo-collapse').addEventListener('click', () => setDemoCollapsed(!$('#demo-body').hidden));
+  addEventListener('resize', () => { applyInspector(); positionPopover(); });
+  new ResizeObserver(() => {
+    if (lanesEl.hidden || !scrollEl.clientWidth || scrollEl.clientWidth === state.width) return;
+    requestAnimationFrame(() => { const following = isNearBottom(); rebuild(); if (following) scrollToBottom(false); });
+  }).observe(scrollEl);
+  /* 计时：每秒推进模拟时钟，刷新「现在」与执行时长 */
+  setInterval(() => {
+    if (state.replaying || state.mode !== 'normal') return;
+    state.clock += 1;
+    const clock = $('#now-clock');
+    if (clock) clock.textContent = hhmm(fmtClock(state.clock));
+    $$('[data-since]', nowTextEl).forEach((el) => { el.textContent = fmtDuration(state.clock - Number(el.dataset.since)); });
+  }, 1000);
+
+  /* ======================= 14. 启动 ======================= */
+  $('#insp-member-count').textContent = MEMBERS.filter((member) => member.id !== 'you').length;
+  $$('[data-scene]').forEach((button) => {
+    const active = button.dataset.scene === scene;
+    button.setAttribute('aria-pressed', String(active));
+    button.classList.toggle('on', active);
+  });
+  $('#toggle-files').setAttribute('aria-pressed', String(state.showFiles));
+  $('#interaction-legend').innerHTML = ['dispatch', 'instruction', 'handoff', 'consult', 'reply'].map((key) => {
+    const kind = KINDS[key];
+    return `<span class="lg">${icon(kind.icon, 'icon--sm')}${kind.arrowLabel}</span>`;
+  }).join('');
+  fileMark($('#legend-file'), 'legend-file', 'currentColor');
+  buildHeads();
+  resetData();
+  setDemoCollapsed(innerWidth <= 1000 || params.get('demo') === '0');
+  const initialMode = ['empty', 'loading', 'error'].includes(params.get('state')) ? params.get('state') : 'normal';
+  $$('[data-speed]').forEach((item) => { const on = Number(item.dataset.speed) === state.speed; item.classList.toggle('on', on); item.classList.toggle('is-active', on); });
+  setView(state.view);
+  setMode(initialMode);
+  if (params.get('autoplay') !== '0' && initialMode === 'normal') state.timer = setTimeout(startAutoplay, 1400);
+});
+</script>
+</body>
+</html>

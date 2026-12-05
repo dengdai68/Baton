@@ -16,7 +16,6 @@ import { randomBytes, X509Certificate } from "node:crypto";
 import { isConsoleURL, isExternalURL, isPreferencesSender, isWorkspaceSender, isCliSender, isUpdateSender, health, initialRoute } from "./policy.mjs";
 import { desktopBrowserPaths, desktopControlPlaneEnvironment, desktopStoragePaths, legacyDesktopDataRoot, resolveDesktopDataRoot,defaultDesktopLocation } from "./runtime-paths.mjs";
 import {readStorageLocation,writeStorageLocation} from '../../server/storage-layout.mjs';
-import {relocateStorage,finishStorageRelocation} from './storage-relocation.mjs';
 import { diagnostic, diagnostics, installProcessDiagnostics } from "../../server/diagnostics.mjs";
 import { legacyDataRequiresMigration, migrationGuidance } from "../../server/data-home.mjs";
 import { createInterface } from "node:readline";
@@ -153,8 +152,8 @@ async function startControlPlane() {
   owned.on('message',message=>{
     if(owned!==child)return;
     if(message?.type==='baton-notification') { void desktopNotifications.receive(message.notice,()=>owned===child&&!quitting);return; }
-    if(message?.type!=='baton-storage-restart'||typeof message.workspaceRoot!=='string')return;
-    void changeStorageRoot(message.workspaceRoot).catch(error=>diagnostic('desktop.storage_restart_failed',{error})).finally(()=>{if(child===owned&&owned.connected)owned.send({type:'baton-update-release',id:message.id},()=>{});});
+    if(message?.type!=='baton-workspace-switch'||typeof message.workspaceRoot!=='string')return;
+    void changeStorageRoot(message.workspaceRoot).catch(error=>diagnostic('desktop.storage_restart_failed',{error}));
   });
   for (const stream of ["stdout", "stderr"]) createInterface({ input: owned[stream] }).on("line", text => diagnostic(`desktop.server_${stream}`, { text, childPid: owned.pid }));
   owned.once("exit", (code, signal) => { diagnostic("desktop.server_exit", { code, signal }); if (child === owned) { desktopNotifications.clear(); child = null; childBootstrapToken = null; controlOrigin = null; childInstanceId = null; } });
@@ -182,7 +181,8 @@ async function startControlPlane() {
 }
 
 /** Build identity of this app; the resident service reports the one it runs. */
-const currentBuild = () => buildIdentity(process.execPath, app.isPackaged ? app.getVersion() : JSON.parse(readFileSync(join(sourceRoot,"package.json"),"utf8")).version);
+const appVersion = () => app.isPackaged ? app.getVersion() : JSON.parse(readFileSync(join(sourceRoot,"package.json"),"utf8")).version;
+const currentBuild = () => buildIdentity(process.execPath, appVersion());
 /** Page to return to after reconnecting (same service origin only). */
 function currentRoute() {
   try { const url = new URL(window?.webContents.getURL() || ""); return url.origin === controlOrigin ? url.pathname + url.search + url.hash : null; }
@@ -279,22 +279,20 @@ async function setResidentService(next) {
 
 async function changeStorageRoot(workspaceRoot){
   if(connecting||quitting)throw new Error($t("客户端正在连接或退出，数据目录未更改"));
-  connecting=true;const previous=storage;let moved;
-  try{
-    if(applicationUpdates?.snapshot().phase==='downloading')throw new Error($t("安装包正在下载，请下载完成后再更换数据目录"));
-    window?.setTitle($t("Baton · 正在整理数据目录…"));
-    const owned=child;if(!owned)throw new Error($t("没有可停止的本机服务"));
-    await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error($t("本机服务未退出，未搬运数据"))),15000);owned.once('exit',()=>{clearTimeout(timer);resolve();});owned.kill();});
-    moved=await relocateStorage({sourceRoot:previous.dataRoot,controlRoot,workspaceRoot,instance:app.isPackaged?'desktop':'desktop-dev',previousRuntimeRoots:JSON.parse(previous.BATON_RUNTIME_PREVIOUS_ROOTS),onProgress:entry=>diagnostic('desktop.storage_copy',{entry})});
-    storage=desktopStoragePaths(controlRoot,{controlRoot,instance:app.isPackaged?'desktop':'desktop-dev',workspaceRoot:moved.location.workspaceRoot,previousRuntimeRoots:moved.location.previousRuntimeRoots});
-    await startControlPlane();
-    await moved.cleanup().catch(error=>diagnostic('desktop.storage_source_cleanup_failed',{error}));
-  }catch(error){
-    diagnostic('desktop.storage_move_failed',{error});
-    if(moved&&child){const failed=child;await new Promise(resolve=>{const timer=setTimeout(resolve,5000);failed.once('exit',()=>{clearTimeout(timer);resolve();});failed.kill();});}
-    if(!child&&moved){await writeStorageLocation(controlRoot,{version:1,workspaceRoot:previous.BATON_WORKSPACE_ROOT,previousRuntimeRoots:JSON.parse(previous.BATON_RUNTIME_PREVIOUS_ROOTS)});storage=previous;}
-    await appDialog({parent:window,kind:'error',title:$t("数据目录未切换"),message:$t("未能完成数据目录整理，原始资料已保留。"),detail:error.message,buttons:[$t("好")],cancelIndex:0});
-  }finally{connecting=false;}
+  connecting=true;
+  try {
+    const owned = child;
+    if (!owned) throw new Error($t("没有可停止的本机服务"));
+    await new Promise((resolve,reject) => {
+      const timer=setTimeout(()=>reject(new Error($t("本机服务未退出"))),15000);
+      owned.once('exit',()=>{clearTimeout(timer);resolve();});
+      owned.kill();
+    });
+    storage=desktopStoragePaths(controlRoot,{controlRoot,instance:app.isPackaged?'desktop':'desktop-dev',workspaceRoot,previousRuntimeRoots:JSON.parse(storage.BATON_RUNTIME_PREVIOUS_ROOTS)});
+  } catch (error) {
+    await appDialog({parent:window,kind:'error',title:$t("切换工作目录"),message:error.message,buttons:[$t("好")],cancelIndex:0});
+    return;
+  } finally { connecting=false; }
   await connect('/settings/workspace');
 }
 
@@ -347,7 +345,6 @@ async function connect(preferredRoute=null) {
       window.setTitle("Baton");
       publishedCliParent = null;
       await syncCliSession();
-      await finishStorageRelocation({businessRoot:storage.dataRoot,previousRuntimeRoots:JSON.parse(storage.BATON_RUNTIME_PREVIOUS_ROOTS)}).catch(error=>diagnostic('desktop.storage_source_cleanup_failed',{error}));
     }
   } catch (error) {
     diagnostic("desktop.connection_failed", { error });
@@ -475,9 +472,9 @@ async function closeWindow() {
 // longer triggers the system About panel (orderFrontStandardAboutPanel).
 function showAboutDialog() {
   const parent = window && !window.isDestroyed() ? window : null;
-  void appDialog({ parent, kind: "question",
-    title: $t("关于 Baton"), message: $t("Baton 桌面客户端\n版本 {0}", [app.getVersion()]),
-    detail: `Electron ${process.versions.electron} · Chromium ${process.versions.chrome} · Node ${process.versions.node}`,
+  void appDialog({ parent, kind: "about",
+    title: $t("关于 Baton"), message: $t("版本 {0}", [appVersion()]),
+    versions: {Electron:process.versions.electron, Chromium:process.versions.chrome, Node:process.versions.node},
     buttons: [$t("好")], cancelIndex: 0
   }).catch(error => diagnostic("desktop.about_failed", { error }));
 }
@@ -678,7 +675,7 @@ async function start() {
   const savedLocator=await lstat(join(controlRoot,'storage.json')).catch(error=>{if(error.code==='ENOENT')return null;throw error;});
   if(savedLocator&&!(await lstat(storage.dataRoot).catch(error=>{if(error.code==='ENOENT')return null;throw error;}))?.isDirectory())throw new Error($t("配置的数据盘或实例目录不可访问，请重新连接原数据盘；未创建新实例。"));
   await mkdir(storage.dataRoot,{recursive:true,mode:0o700});
-  await writeStorageLocation(controlRoot,location);
+  if (!savedLocator) await writeStorageLocation(controlRoot,location);
   // Hard protection: a legacy default location with real instance data must
   // never be silently replaced by a fresh instance under the new data home.
   const legacyRoot = legacyDesktopDataRoot({ packaged: app.isPackaged, userData: previousUserData, env: process.env, sourceRoot });

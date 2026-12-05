@@ -1,10 +1,18 @@
 # 代码导航
 
+泳道和 CLI 的产物列表共用 SQLite 的 visible_artifacts 读模型。任务文件页展示当前文件和变更；文件、协作工具栏对齐。控制台和协作记录通过 web/console-stream.mjs 的 onHistoryStart 触顶分页。文件角标按路径计数。泳道触顶分页、版本预览和重新进入任务空间的验收见 scripts/test-trace-lanes.mjs。
+
+Baton Trace v1 的版本与来源引用在 `client/baton-trace.mjs`，Runtime 适配由 `server/runtime/trace-event.mjs` 收口。任务事实经 `server/run-timeline.mjs` 提供分页读取，正式泳道入口在 `web/task-lanes.mjs`，版式依据设计稿 `.interface-design/redesign/pages/task-lanes.html`；跨视图契约见 [docs/33](33-baton-trace.md)。
+
+Mac 首次设置管理员的会话生命周期由 `server/auth.mjs` 管理，无填写时限。契约见 [认证与登录态](14-console-authentication.md)，隔离时钟回归在 `tests/auth.test.mjs`。
+
+客户端经直连或 Relay 访问 Server。共享令牌契约在 server/session-tokens.mjs、docs/14 与 docs/31；手机登录、扫码与续期在 apps/mobile/src/app 和 workspace/session.tsx。
+
 运行时读取用户的普通偏好，再应用当前数字员工的模型、思考档位和所选扩展。Claude Code 的输出预算及自动压缩环境参数通过子进程传入。 入口见 server/runtime/extensions.mjs 与 portable-extensions.mjs。
 
 「待我处理」角标实时统计符合任务目录条件的当前任务，标题汇总各状态列表的分页总数。角标和列表共用待处理状态定义。
 
-Baton 业务 SQLite 和派生历史索引固定在配置根的 `sqlite/`。工作目录的 `records` 保存执行文件。App 与 CLI 共享实际路径查询和 Run Files 搬运契约。清除数据保留工作目录和 records 目录，以便重启。
+Baton 业务 SQLite 和派生历史索引固定在配置根的 `sqlite/`。工作目录的 `records` 保存执行文件。App 与 CLI 共享实际路径查询和确认清除任务、运行历史与沟通会话的工作目录切换契约。清除数据保留工作目录和 records 目录，以便重启。
 
 手机任务状态筛选在 `apps/mobile/src/app/(workspace)/tasks/index.tsx`。沟通和协作记录共用 `ComposerLayout`，Android 由禁用触摸的容器内的 `BatonKeyboardInsetsModule.kt` 提供系统键盘遮挡尺寸。`apps/mobile/src/app/chat/[chatId].tsx` 和 `apps/mobile/src/features/workspace/collaboration.tsx` 在点击时显示待发记录，提交回执确认后异步刷新历史。
 
@@ -302,9 +310,9 @@ Runtime 扩展：portable-extensions.mjs 在既有市场完整性校验后物化
 
 模型与视频：model-catalog 从新六种 Runtime 的原生元数据投影 label/levels；portable-cli/portable-extensions 传递 Cursor 原生变体、Gemini thinkingLevel、Qwen reasoningEffort、Kimi 环境档位、Pi thinking 与 OpenCode #variant。当前文件 video 元数据与描述符由 Run Files 所有，index 认证流式 Range，app.js 原生播放器；无整文件缓冲或转码。
 
-统一存储：server/storage-layout.mjs 定义当前 locator 与冻结引用的物理地址解析；apps/electron/storage-relocation.mjs 负责独占停机拷贝、SHA256 校验、原子定位及健康后的旧资料清理。server/index.mjs 与 cli storage/get/update、web 设置共享同一忙碌门禁和重启回执。scripts/test-storage-layout.mjs 提供隔离/真实 Skill 续接验收；docs/30 为架构 source of truth。v0.1.7 视觉审查单独保存在 docs/development/design-review-2026-11-08.md，建议未实施。
+工作目录切换由 server/storage-layout.mjs 写入定位和一次性标记，Store 在开放业务读写前完成清理。App 与 CLI 共用确认、忙碌门禁及重启回执。scripts/test-storage-layout.mjs 核对旧文件和配置保留，详见 docs/30。
 
-配置目录拥有桌面更新缓存；更新器在工作目录整理期间阻止并发下载，并按配置目录打开已验证安装包，见 docs/24-desktop-updates.md。
+配置目录拥有桌面更新缓存；更新器从配置目录打开已验证安装包，见 docs/24-desktop-updates.md。
 
 存储搬运后的冻结 MCP 资源在 history/bridge 的前置检查前即解析，不能仅在 local-cli 执行边界解析；清单与计划校验、保留名称规则不变，整树 SHA256 不再作为加载门禁。
 
@@ -318,9 +326,9 @@ Runtime 扩展：portable-extensions.mjs 在既有市场完整性校验后物化
 
 工作目录定位只持久化 workspaceRoot，records 路径固定由 workspaceRoot/records 推导；storage.json 不接受 businessRoot。App/CLI 返回的 businessRoot 为只读计算结果，开发实例通过独立工作根隔离，见 docs/30。
 
-待实施的共享协作与提示词设计见 `docs/development/prompt-assembly-and-shared-collaboration-design.md`：目标是当前 Run 全员可读公开角色消息，按成员原生会话增量补齐；阅读与业务待办分别确认，不因旁观记录唤醒全员。文件分开列出 Leader/成员、自动化及私聊/群聊的完整拟实施 systemPrompt、每轮 userPrompt 与响应协议；仅动态数据使用 mock，不代表 prompts/store/communication 已切换到新协议。现行固定文案的逐字函数导出及安装包源码校验见 `docs/development/current-prompt-wording-export.md`。
+待实施的共享协作与提示词设计见 `docs/development/prompt-assembly-and-shared-collaboration-design.md`：目标是当前 Run 全员可读公开角色消息，按成员原生会话增量补齐；阅读与业务待办分别确认，不因旁观记录唤醒全员。文件分开列出 Leader/成员、自动化及私聊/群聊的完整拟实施 systemPrompt、每轮 userPrompt 与响应协议；仅动态数据使用 mock，不代表 prompts/store/communication 已切换到新协议。该设计阶段的固定文案导出及安装包源码校验见 `docs/development/current-prompt-wording-export.md`。
 
-提示词增量与资料入口：prompts.mjs 统一长正文资料计划、按实体状态增量和巡检消息去重；communication-store 的原生会话消息回执区分输入已接收与回复成功。run-files 保存内容寻址 input-materials 与稳定 workflow 入口，orchestrator/communication 在调用前写入并传实际目录。契约 docs/22，回归 prompts/communication/run-files-security，App/CLI 公共字段不变。
+提示词增量与资料入口：prompts.mjs 将稳定系统指令与每轮 Trace、职责和未读消息分开，提供员工目录引导。任务与沟通在输入回执保存 instructionsSha，Codex 续接时若已确认摘要缺失或变化，经 app-server 的 `thread/inject_items` 写入完整 developer 消息，进程正常退出后记录 `instructions.synced` 再执行本轮。prompts.mjs 统一长正文资料计划、按实体状态增量和巡检消息去重；communication-store 的原生会话消息回执区分输入已接收与回复成功。run-files 保存内容寻址 input-materials 与稳定 workflow 入口，orchestrator/communication 在调用前写入并传实际目录。契约 docs/22，回归 prompts/communication/run-files-security，App/CLI 公共字段不变。
 
 共享协作输入：store.memberInputMessages 按成员回执补齐当前 Run 全部公开外部消息，prompts 明确本轮处理消息与背景，orchestrator 在附件异步校验前固定水位；回复解析按原顺序保留正文和尾部 JSON 中不同的完整 summary，相同文本只保留一次。Store 合并经理队尾未尝试报告并保留多来源/幂等键，console-projections 同时服务 App/CLI 关联。契约 docs/22、03，覆盖 prompts/task-parallel/smoke。
 
