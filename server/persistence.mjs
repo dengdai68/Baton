@@ -341,7 +341,7 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
     collaborationContext(runId,messageIds,traceIds) {
       if(!messageIds.length)return {dispatchIds:[],eventIds:[]};const placeholders=messageIds.map(()=>'?').join(',');
       const dispatchIds=database.prepare(`SELECT id FROM workspace_entities WHERE collection='dispatches' AND json_extract(value_json,'$.runId')=? AND (json_extract(value_json,'$.sourceMessageId') IN (${placeholders}) OR json_extract(value_json,'$.waitingMessageId') IN (${placeholders}) OR EXISTS(SELECT 1 FROM json_each(value_json,'$.messageIds') WHERE value IN (${placeholders})))`).all(runId,...messageIds,...messageIds,...messageIds).map(row=>row.id);
-      const eventIds=database.prepare(`SELECT id FROM workspace_event_rows WHERE collection='events' AND json_extract(value_json,'$.runId')=? AND json_extract(value_json,'$.type') IN ('run.awaiting_acceptance','dispatch.reports_coalesced','dispatch.retry_scheduled','dispatch.retry_stopped','dispatch.escalated','session.reset','run.retry_requested','run.orchestration_retry_requested') AND ((json_extract(value_json,'$.data.acceptanceRequest.traceId') IN (SELECT value FROM json_each(?))) OR json_extract(value_json,'$.data.traceId') IN (SELECT value FROM json_each(?)) OR json_extract(value_json,'$.data.dispatchId') IN (SELECT value FROM json_each(?))) ORDER BY position`).all(runId,JSON.stringify(traceIds),JSON.stringify(traceIds),JSON.stringify(dispatchIds)).map(row=>row.id);
+      const eventIds=database.prepare(`SELECT id FROM workspace_event_rows WHERE collection='events' AND json_extract(value_json,'$.runId')=? AND json_extract(value_json,'$.type') IN ('run.awaiting_acceptance','dispatch.reports_coalesced','dispatch.retry_scheduled','dispatch.retry_stopped','dispatch.escalated','session.reset','session.runtime_changed','run.retry_requested','run.orchestration_retry_requested') AND ((json_extract(value_json,'$.data.acceptanceRequest.traceId') IN (SELECT value FROM json_each(?))) OR json_extract(value_json,'$.data.traceId') IN (SELECT value FROM json_each(?)) OR json_extract(value_json,'$.data.dispatchId') IN (SELECT value FROM json_each(?))) ORDER BY position`).all(runId,JSON.stringify(traceIds),JSON.stringify(traceIds),JSON.stringify(dispatchIds)).map(row=>row.id);
       return {dispatchIds,eventIds};
     },
     acceptanceFiles(runId,timestamp) {
@@ -398,6 +398,23 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
       const rows=database.prepare(`SELECT value_json FROM workspace_event_rows WHERE ${where.join(' AND ')} ORDER BY position DESC LIMIT ?`).all(...values,limit+1);
       const events=rows.slice(0,limit).reverse().map(row=>JSON.parse(row.value_json));
       return {events,total,hasMore:rows.length>limit,nextBefore:events[0]?.id||null};
+    },
+    // Handover review of one member's own console, from a pinned high-water
+    // position in either direction: bodies, tools, errors and session or
+    // execution boundaries. Prompt snapshots and routine bookkeeping stay out.
+    consoleReviewPage({runId=null,conversationId=null,actorIds,boundary=null,high=null,descending=false,limit=20}) {
+      if(!Array.isArray(actorIds)||!actorIds.length||!Number.isSafeInteger(limit)||limit<1||limit>200)throw new Error('控制台回顾参数无效');
+      const type="json_extract(value_json,'$.type')",runtimeBody="(json_extract(value_json,'$.data.auditVersion')=2 AND (json_extract(value_json,'$.data.contentRef') IS NOT NULL OR json_extract(value_json,'$.data.presentation') IN ('tool','tool_result','error')))";
+      const actors=actorIds.map(()=>'?').join(',');
+      const where=runId!==null
+        ? ["collection='events'","json_extract(value_json,'$.runId')=?",`json_extract(value_json,'$.actor.id') IN (${actors})`,`(${type} IN ('trace.accepted','trace.failed','trace.cancelled','session.created','session.resumed','session.reset','session.runtime_changed') OR (${type}='runtime.event' AND ${runtimeBody}))`]
+        : ["collection='communicationEvents'","json_extract(value_json,'$.conversationId')=?",`json_extract(value_json,'$.agentId') IN (${actors})`,`(${type} IN ('started','completed','failed','cancelled','session_reset','session.created','session.resumed') OR (${type}!='prompt.snapshot' AND ${runtimeBody}))`];
+      const values=[runId!==null?runId:conversationId,...actorIds];
+      const top=high??(database.prepare(`SELECT MAX(position) high FROM workspace_event_rows WHERE ${where.join(' AND ')}`).get(...values).high||0);
+      where.push('position<=?');values.push(top);
+      if(boundary!==null){where.push(descending?'position<?':'position>?');values.push(boundary);}
+      const rows=database.prepare(`SELECT position,value_json FROM workspace_event_rows WHERE ${where.join(' AND ')} ORDER BY position ${descending?'DESC':'ASC'} LIMIT ?`).all(...values,limit+1);
+      return {high:top,rows:rows.slice(0,limit).map(row=>({position:row.position,event:JSON.parse(row.value_json)})),hasMore:rows.length>limit};
     },
     communicationEventPage(conversationId,{agentId=null,deliveryId=null,before=null,limit=100,excludePrompts=false}={}) {
       if(!Number.isInteger(limit)||limit<1||limit>200)throw new Error('分页大小必须为 1–200');
@@ -475,7 +492,7 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
       // Directories read newest first, shared by the App and CLI: tasks and
       // conversations by latest activity, configuration records by creation
       // (their write position, which edits keep; workflows carry no timestamps).
-      const order=collection==='tasks'?`${field(archived?'archivedAt':'updatedAt')} DESC,id`:collection==='communicationConversations'?`${field('updatedAt')} DESC,id`:NEWEST_CREATED_FIRST.has(collection)?'position DESC':'position';
+      const order=collection==='tasks' && !archived ? `${field('pinnedAt')} DESC,${field('updatedAt')} DESC,id` :collection==='tasks'?`${field(archived?'archivedAt':'updatedAt')} DESC,id`:collection==='communicationConversations'?`${field('updatedAt')} DESC,id`:NEWEST_CREATED_FIRST.has(collection)?'position DESC':'position';
       const items=database.prepare(`SELECT id FROM workspace_entities WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`).all(...values,pageSize,(page-1)*pageSize).map(row=>row.id);
       return {items,total,page,pageSize,totalPages,hasMore:page<totalPages};
     },

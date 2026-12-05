@@ -1,19 +1,21 @@
 # 工作空间服务与手机客户端
 
-移动任务摘要用 artifactFileCount 显示不同产物文件数，交付快照页继续按 artifactCount 显示版本数。
+手机待验收行在 Run 摘要提供 `artifactFileCount` 时显示不同产物文件数，省略时隐藏数量。交付快照页用 `artifactCount` 显示版本数。
+
+Android Relay 设备的私钥保存在 Android Keystore。密钥允许 SHA-256 和原始 ECDSA 签名，使系统 TLS 能直接签署已计算的握手摘要。
 
 所有客户端由工作空间 Server 校验身份与业务权限。手机直连暴露的 Server 地址使用账号密码，经公网 Relay 使用扫码邀请；Relay 在两端间转发加密流。Server 在原生登录或邀请兑换时返回 `token`、`refreshToken`、`refreshAt`、`expiresAt`（Unix 毫秒）。手机每 3 天调用同一 Server 的 `POST /refresh`，离线后在回到前台或下次请求时补刷新。访问 token 在刷新后被替换；重复续期可取回同一周期的凭据。两个凭据的绝对期限均为登录后 90 天。退出、移除设备或重置账号可提前撤销。升级后的旧登录态需要重新登录或扫码。
 
 每个 Baton 服务实例拥有一个工作空间和一份业务数据库。云端由多个人类账号共用，本地使用 human_operator。手机和桌面浏览器使用相同的工作空间界面和 API。Electron 的原有管理接口仍受本机认证保护。网络接口逐操作授权，任务和自动化默认只对创建者可见，可指定负责人、协作者和只读成员。自动化运行继承定义的访问权限。私聊按用户和员工隔离。工作空间成员属于同一信任团队，Agent 使用实例运行账户的操作系统权限，部署应使用专用操作系统账号和工作目录。
 
-手机和 Mac 可通过显式 HTTP 或 HTTPS 地址登录工作空间，HTTPS 可使用受信任的域名证书。Mac 托管的服务使用管理员账号登录，每次登录建立可撤销的设备会话。自建 Relay 使用 HTTPS 接入，每台手机与签发邀请的服务端建立独立的加密通道。原有 SSH 远程转发仍可单独配置。每个实例独享工作目录。部署步骤见本文的[独立运行服务](#独立运行服务)。
+手机和 Mac 可通过显式 HTTP 或 HTTPS 地址登录工作空间，HTTPS 可使用受信任的域名证书。Mac 托管的服务使用管理员账号登录，每次登录建立可撤销的设备会话。自建 Relay 支持局域网 HTTP 和公网 HTTPS 接入，每台手机与签发邀请的服务端建立独立的加密通道。原有 SSH 远程转发仍可单独配置。每个实例独享工作目录。部署步骤见本文的[独立运行服务](#独立运行服务)。
 
 | 部署 | 登录 | 手机路径 |
 | --- | --- | --- |
 | 本地单账号 | 工作空间地址和管理员账号 | iOS / Android → 局域网 HTTP，或经公网 HTTPS 反向代理 → Baton |
 | 云端多人 | 每人独立账号 | iOS / Android 或桌面 → HTTP 或 HTTPS → Baton |
 
-需要验收或回复的普通任务仅进入有处理权限成员的待办。任一成员提交验收后，所有成员看到相同的结果和实际处理人。自动化异常按定义当前的成员权限展示。手机发送消息、创建任务和手动触发支持断线后重发。云端成员管理和共享资源配置由主机运营者执行。Relay 无需知道任务、账号或工作空间，HTTPS Relay 连接方式见下文。手机客户端的构建与安装见 [apps/mobile](../apps/mobile/README.md)。
+需要验收或回复的普通任务仅进入有处理权限成员的待办。任一成员提交验收后，所有成员看到相同的结果和实际处理人。自动化异常按定义当前的成员权限展示。手机发送消息、创建任务和手动触发支持断线后重发。云端成员管理和共享资源配置由主机运营者执行。Relay 无需知道任务、账号或工作空间，HTTP 与 HTTPS Relay 的连接方式见下文。手机客户端的构建与安装见 [apps/mobile](../apps/mobile/README.md)。
 
 手机在连接失败时显示系统错误，并允许用户在同一地址重新连接。使用 HTTPS 时，已登录的手机重连时校验登录时确认的服务器证书。
 
@@ -23,7 +25,7 @@
 
 ```sh
 npm ci
-npm run workspace -- init /srv/baton/local local http://127.0.0.1:9443 9443 127.0.0.1
+npm run workspace -- init /srv/baton/local local http://127.0.0.1:9582 9582 127.0.0.1
 npm run workspace -- operator /srv/baton/local operator < /private/operator-password
 npm run workspace -- serve /srv/baton/local
 ```
@@ -31,7 +33,7 @@ npm run workspace -- serve /srv/baton/local
 云端多人模式需要为对外域名配置 DNS 和入站端口。以下示例由 Baton 终止 TLS。初始化后，在实例的 `workspace-service.json` 中将 `cert` 和 `key` 指向该域名的受信任证书链和私钥，再启动服务。
 
 ```sh
-npm run workspace -- init /srv/baton/cloud cloud https://baton.example:9443 9443 0.0.0.0
+npm run workspace -- init /srv/baton/cloud cloud https://baton.example:9582 9582 0.0.0.0
 npm run workspace -- member /srv/baton/cloud alice < /private/alice-password
 npm run workspace -- operator /srv/baton/cloud operator < /private/operator-password
 npm run workspace -- serve /srv/baton/cloud
@@ -57,19 +59,19 @@ docker build -f relay/Dockerfile -t baton-relay relay
 
 ### HTTP 单管理员工作空间
 
-以下示例使用 Bash。把 `WORKSPACE_ORIGIN` 改成客户端实际填写的协议、主机和端口。Server 校验 Host，示例将宿主 9443 端口映射至容器 9443。HTTP 会明文传输登录信息，适合可信内网。
+以下示例使用 Bash。把 `WORKSPACE_ORIGIN` 改成客户端实际填写的协议、主机和端口。Server 校验 Host，示例将宿主 9582 端口映射至容器 9582。HTTP 会明文传输登录信息，适合可信内网。
 
 ```bash
-WORKSPACE_ORIGIN=http://192.168.1.20:9443
+WORKSPACE_ORIGIN=http://192.168.1.20:9582
 INSTANCE=/home/node/.baton
 docker volume create baton-data
 docker run --rm -v baton-data:/home/node baton-workspace\
-  init "$INSTANCE" local "$WORKSPACE_ORIGIN" 9443 0.0.0.0
+  init "$INSTANCE" local "$WORKSPACE_ORIGIN" 9582 0.0.0.0
 read -rsp '新管理员密码（10–128 字符）: ' BATON_NEW_PASSWORD; echo
 printf '%s\n' "$BATON_NEW_PASSWORD" | docker run --rm -i -v baton-data:/home/node\
   baton-workspace operator "$INSTANCE" operator
 unset BATON_NEW_PASSWORD
-docker run -d --name baton-server -p 9443:9443 -v baton-data:/home/node baton-workspace
+docker run -d --name baton-server -p 9582:9582 -v baton-data:/home/node baton-workspace
 curl --fail "$WORKSPACE_ORIGIN/healthz"
 ```
 
@@ -85,11 +87,11 @@ TLS_DIR=/srv/baton/workspace-tls
 TLS_GID=$(stat -c %g "$TLS_DIR")
 docker volume create baton-secure-data
 docker run --rm --group-add "$TLS_GID" -v baton-secure-data:/home/node -v "$TLS_DIR:/tls:ro"\
-  baton-workspace init "$INSTANCE" local https://workspace.example.com:9444 9443 0.0.0.0 /tls/fullchain.pem /tls/privkey.pem
+  baton-workspace init "$INSTANCE" local https://workspace.example.com:9444 9582 0.0.0.0 /tls/fullchain.pem /tls/privkey.pem
 read -rsp '新管理员密码（10–128 字符）: ' BATON_NEW_PASSWORD; echo
 printf '%s\n' "$BATON_NEW_PASSWORD" | docker run --rm -i -v baton-secure-data:/home/node baton-workspace operator "$INSTANCE" operator
 unset BATON_NEW_PASSWORD
-docker run -d --name baton-secure -p 9444:9443 --group-add "$TLS_GID"\
+docker run -d --name baton-secure -p 9444:9582 --group-add "$TLS_GID"\
   -v baton-secure-data:/home/node -v "$TLS_DIR:/tls:ro" baton-workspace
 curl --fail https://workspace.example.com:9444/healthz
 ```
@@ -98,20 +100,18 @@ curl --fail https://workspace.example.com:9444/healthz
 
 ### 无图形界面接入 Relay
 
-在运行中的单管理员 Server 容器内登录。CLI 通过容器内随机回环端口访问现有授权 API，宿主只发布工作空间网关端口。首次运行 `status` 可查看 Server 公钥指纹。
+Server 启动时优先读取实例目录的 setting.json（Mac 默认为 ~/.baton/setting.json）。示例：`{"env":{"BATON_RELAY_URL":"https://relay.example.com"}}`。文件或此键缺失时读取同名进程环境变量，Docker 可用 --env-file 注入。显式配置空字符串可关闭 Relay。在运行中的单管理员 Server 容器内登录。CLI 通过容器内随机回环端口访问现有授权 API，宿主只发布工作空间网关端口。首次运行 `status` 可查看 Server 公钥指纹。
 
 ```bash
 INSTANCE=/home/node/.baton
 docker exec -it baton-server node cli/main.mjs --endpoint-file "$INSTANCE/desktop-endpoint.json"\
   --session-file "$INSTANCE/cli-session.json" auth login --username operator
 docker exec baton-server node server/workspace-admin.mjs relay "$INSTANCE" status
-docker exec baton-server node server/workspace-admin.mjs relay "$INSTANCE" set https://relay.example.com
-docker exec baton-server node server/workspace-admin.mjs relay "$INSTANCE" status
 # registered 为 true 后签发邀请。完整 link 是一次性凭据，请私下传给手机。
 docker exec baton-server node server/workspace-admin.mjs relay "$INSTANCE" invite
 ```
 
-手机可从系统打开邀请链接，或在登录页扫描二维码。`status` 返回已配对的设备；`remove CHANNEL` 移除指定设备，`clear` 撤销本账号的通道并清除 Relay 地址。多个独立 Server 使用自己的卷与接入指纹，可以连接同一 Relay。测试 CA 可通过只读挂载和 `NODE_EXTRA_CA_CERTS=/path/to/ca.pem` 交给 Server；公网使用系统受信任的证书。
+手机可从系统打开邀请链接，或在登录页扫描二维码。`status` 返回已配对的设备；`remove CHANNEL` 移除指定设备，同时使该设备的 access token 与 refresh token 失效。多个独立 Server 使用自己的卷与接入指纹，可以连接同一 Relay。测试 CA 可通过只读挂载和 `NODE_EXTRA_CA_CERTS=/path/to/ca.pem` 交给 Server；公网使用系统受信任的证书。
 
 ## 手机客户端（apps/mobile：iPhone 与 Android）
 
@@ -127,7 +127,7 @@ Android 与 iPhone 是同一套 React Native 代码、同一网关协议和同�
 
 ## 工作空间目录与实时连接
 
-Mac 登录时可选择本机或已保存的外部地址。两端登录页均可在登录按钮下方添加或移除保存的地址。选择器和列表以单行 URL 和小圆点显示连接状态，检测中为灰色，可用为绿色，失败或未就绪为红色。移除当前地址后，Mac 回到本机，iPhone 选择剩余首项或清空选择。省略协议使用 HTTPS，明确填写 http:// 则使用明文 HTTP，密码及会话信息不受传输加密保护。Mac 自动创建的工作空间使用 HTTP，桌面本机连接使用回环 HTTP。公网由 Lucky 等路由终止 HTTPS，以 HTTP 转发到内网端口并保留原始 Host。在 workspace-service.json 中用 origin 指定监听地址，用 accessOrigin 登记公网 HTTPS 地址；浏览器同源检查、Cookie 与设备信息会使用对应入口的协议。外部登录使用独立沙箱窗口，主机管理接口仅在本机生效。设置页展示当前机器、空间和登录设备的 IP，本机额外提供工作目录、后台服务开关和清除数据。
+Mac 登录时可选择本机或已保存的外部地址。两端登录页均可在登录按钮下方添加或移除保存的地址。收起时只显示当前选择，展开后才有「添加工作空间」。Mac 本机项显示系统机器名及「(本机)」，外部地址显示 URL；小圆点显示连接状态，检测中为灰色，可用为绿色，失败或未就绪为红色。移除当前地址后，Mac 回到本机，iPhone 选择剩余首项或清空选择。省略协议优先使用 HTTPS；手机添加未写协议的私网 IP 或 .local 名称时，若 TLS 不通且 Mac 的 HTTP 9582 端口返回 Baton 健康响应，则展示完整 HTTP 地址待用户再次确认。明确填写 http:// 则使用明文 HTTP，密码及会话信息不受传输加密保护。Mac 自动创建的工作空间使用 HTTP，桌面本机连接使用回环 HTTP。公网由 Lucky 等路由终止 HTTPS，以 HTTP 转发到内网端口并保留原始 Host。在 workspace-service.json 中用 origin 指定监听地址，用 accessOrigin 登记公网 HTTPS 地址；浏览器同源检查、Cookie 与设备信息会使用对应入口的协议。外部登录使用独立沙箱窗口，主机管理接口仅在本机生效。设置页展示当前机器、空间和登录设备的 IP，本机额外提供工作目录、后台服务开关和清除数据。
 
 Mac 的登录选择器和本机设置都显示 workspace-service.json 的 origin（工作空间服务端地址）。回环控制端口仅用于桌面内部连接。远端设置返回当前访问的登记地址。登录请求体上限为 8 KiB，同时最多进行 4 次密码校验。每个来源 IP 在 10 分钟内登录失败 20 次后暂停登录 10 分钟。同一账号和来源 IP 在 24 小时内累计失败 20 次后，从第 20 次失败起封禁该组合 24 小时。封禁保存在访问库中，重启后继续生效。封禁前成功登录会清空该组合的失败计数。封禁期内继续尝试不会延长封禁。HTTP 429 的 `Retry-After` 提供剩余秒数。已认证会话与健康查询仍可用。
 
@@ -136,5 +136,8 @@ Mac 的登录选择器和本机设置都显示 workspace-service.json 的 origin
 已认证的 Mac 和已登录设备使用 `GET /api/workspace/events`。连接就绪后，`workspace-change` 按批次通知任务、沟通、自动化及两类控制台发生变化；客户端通过各自的已授权分页接口补读。Mac 可用 `runId` 在同一连接订阅当前运行的详细事件。心跳持续校验会话，设备撤销、退出和应用切入后台都会结束相应订阅。旧 Run 流仍服务已有调用者。
 
 ## 手机通过 Relay 访问 Mac
+
+局域网 Relay 可以配置 `protocol: "http"`，Mac 上填写带协议的地址，如 `http://192.168.1.10:9583`。二维码携带连接协议；iOS 和 Android 在两种入口上均验证签发 Mac 的指纹。
+
 
 在 Mac 的「设置 → 工作空间」页面的「远程访问」区块中配置，不再跳转独立页面。区块显示 Relay 连接状态、签发账号和可复制的 Mac 接入指纹。连接 Relay 后，每次「添加手机」都会在页内生成独立邀请：二维码、可复制的配对地址和十分钟倒计时；配对成功后可直接「不是我，移除」，过期后可重新生成。「经 Relay 配对的手机」列表可核对和移除已配对的手机（移除前二次确认），被移除的手机显示「此设备的授权已失效」并引导重新配对，不会误报 Mac 离线。手机使用登录页右侧的扫码图标完成端到端配对。配置、有效期、撤销及通信协议见 [Relay 部署说明](../relay/README.md)。

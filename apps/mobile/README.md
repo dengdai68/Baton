@@ -1,6 +1,10 @@
 # Baton for iPhone 与 Android
 
-任务列表的文件数采用 Run 的去重产物路径数，交付快照页按版本数展示。
+待验收任务的 Run 摘要含有 `artifactFileCount` 时，列表显示去重后的产物文件数。交付快照页按版本数展示。
+
+任务和自动化详情页的返回图标占 32 个布局单位，标题下的状态与操作同行显示。任务详情标题下的状态标签与行内操作共用 24 点基准高度，自动化启用开关使用相同的轨道高度。Android Relay 配对使用 Android Keystore 中的 EC 设备密钥，允许 TLS 对握手摘要签名。
+
+手机通过 HTTP/1.1 Upgrade（baton-tunnel）在反向代理后建立 Relay 通道，内层 TLS 校验设备身份和 Server 指纹。
 
 Android 的沟通和协作记录根据系统键盘实际遮挡范围调整输入区，键盘打开时仍可点击发送。两页在点击发送后立即清空草稿并显示待发消息，提交确认后后台刷新记录。发送未确认的消息可恢复草稿或重试。iPhone 与 Android 的任务列表支持搜索、快捷分组和状态筛选。
 
@@ -26,7 +30,7 @@ React Native + Expo（SDK 58）重写的手机客户端：iOS 与 Android 共用
 - **更多**（只读）：数字员工、团队、工作流、角色、插件、MCP 的列表（服务端搜索）与详情页（简介、运行配置、工具、提示词、成员、节点时间线、兼容性、组件、MCP 工具与脱敏配置、使用者）。新建与修改在 Mac 上进行；手机登录会话在网关层就禁止修改这些配置。
 - **设置**：顶部是当前连接；二级页面 常规（界面语言、版本）、外观（跟随系统/浅色/深色预览）、工作空间、运行时、CLI、仓库访问、运行日志。「工作空间」只展示当前工作空间信息，退出登录位于设置首页。外观与语言是这台手机的偏好，其余只读展示 Mac 的设置。
 
-登录时输入账号密码，在登录按钮下方选择或添加工作空间。地址省略协议时使用 HTTPS，明确填写 http:// 时使用明文连接。局域网自签名证书需核对指纹，设备令牌保存在钥匙串（Android 为 Keystore 加密存储）。
+登录时输入账号密码，在登录按钮下方选择或添加工作空间。展开选择器后显示添加入口。地址省略协议时优先使用 HTTPS；输入局域网 IP 或 .local 名称时可探测到 Mac 的 HTTP 9582 服务，确认提示中的明文地址即可添加，明确填写 http:// 时使用明文连接。局域网自签名证书需核对指纹，设备令牌保存在钥匙串（Android 为 Keystore 加密存储）。
 
 界面约定：能用图标的操作都用图标（`src/ui/icon-button.tsx`、原生菜单 `src/ui/menu.tsx`），详情与设置页用分组卡片（`src/ui/grouped.tsx`），颜色全部来自 Graphite tokens，浅色与深色同时验收。
 
@@ -90,6 +94,8 @@ E2E 驱动通过 bundle id / 包名驱动已安装的 App；步骤 JSON 支持 l
 
 ## 打包真机
 
+GitHub 测试包使用 `BATON_MOBILE_DISTRIBUTION=github`。Android 发布构建读取 `BATON_ANDROID_KEYSTORE` 与 `BATON_ANDROID_KEYSTORE_PASSWORD`，使用别名 `baton-release`；升级使用同一发布签名。macOS 默认从 `~/.config/baton-signing/android-release.p12` 和钥匙串条目 `com.baton.android.release` 取值。iOS 公共 IPA 供使用者用自己的 Apple 身份重新签名安装。
+
 ```bash
 ./package-device.sh build/BatonMobile.ipa   # iPhone
 ./package-device.sh build/BatonMobile.apk   # Android：release APK（默认只含 arm64-v8a，ANDROID_ARCHS 可覆盖）
@@ -115,4 +121,4 @@ Android release 包使用 Expo 模板自带的调试签名，适合本机或测�
 
 登录页单行显示工作空间 URL，选择器和列表用相同的小圆点表示连通状态。每个已添加的地址都可单独移除。更多页显示当前账号，工作空间详情位于设置。
 
-登录页还支持在标题右侧点扫码图标，扫描 Mac 生成的二维码。Relay 通道使用手机自己的客户端证书。iOS 的 HTTPS CONNECT 入口要求 iOS 17 及以上。Mac 移除这台手机后，授权失效页显示「此设备的授权已失效」和「重新配对」，直连登录仍显示原有的重新登录提示。安装与接入见 [Relay 部署说明](../../relay/README.md)。
+登录页还支持在标题右侧点扫码图标，扫描 Mac 生成的二维码。Relay 通道使用手机自己的客户端证书。Relay 地址可以显式使用 HTTP 或 HTTPS，HTTP 邀请保留内层 TLS 及 Mac 公钥指纹。iOS 的 CONNECT 入口要求 iOS 17 及以上。Mac 移除这台手机后，授权失效页显示「此设备的授权已失效」和「重新配对」，直连登录仍显示原有的重新登录提示。安装与接入见 [Relay 部署说明](../../relay/README.md)。

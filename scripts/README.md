@@ -1,6 +1,6 @@
 # 工程脚本
 
-test-trace-lanes.mjs 覆盖产物与泳道快照 ID 一致、虚拟环境过滤、到顶自动加载与任务重入。
+`test-trace-lanes.mjs` 核对泳道和产物快照 ID、Python 虚拟环境过滤、触顶加载和重进任务的默认视图，并在宽窄窗口测量文件与泳道工具栏。
 
 `node scripts/test-trace-lanes.mjs` 在隔离 Electron、数据库与工作目录验证分页、协作类型、执行和历史快照定位、回放、CLI 与人工确认。夹具还会读取渲染后的 SVG 坐标，核对交错派工时每个收件人的箭头和执行条，并比较记录与泳道的左侧切换位置。添加 `--real` 默认调用真实 Claude Code，`BATON_TRACE_PROVIDER=codex|dsh` 可验证对应 Runtime；`BATON_TRACE_LANES_APP` 可指定待验收的本机应用包。
 
@@ -45,6 +45,8 @@ test-directory-headers.mjs 同时验证任务工作流列、冻结名称、工�
 任务/团队验收夹具使用显式 memberAgentIds，团队选人仅作为 UI 展开来源；真实任务按冻结成员运行。test-task-creation 与 test-communication-workbench 覆盖独立成员和群聊，test-prompt-e2e 验证真实完整任务与人类验收。
 
 客户端专用验收：源码/安装包均操作 Electron，自有服务随机端口。test-prompt-e2e 验证真实任务和历史；test-communication-workbench 验证沟通；已移除固定端口 Web 设置/历史脚本和独立浏览器分支。
+
+`BATON_HANDOVER_REAL=1 node scripts/test-handover-real.mjs` 用本机真实 Claude Code 与 Codex 验证任务 Runtime 交接：员工在 Claude 上完成第一轮后切换为 Codex，下一轮实际调用 `read_console` 回顾本人控制台并输出「背景、规划、方案、进展」交接总结后继续。`BATON_HANDOVER_REAL=1 node scripts/test-handover-chat-real.mjs` 同样验证私聊交接（Codex 经 `read_console` 回忆前轮校验码）。两个脚本直接使用已安装的 CLI，不安装或升级。
 
 test-roles-ui.mjs 在隔离 Electron 验收角色目录：导航入口、创建/编辑、搜索、每页20条分页、员工单选绑定/清空、绑定角色删除拒绝就地列出员工及窄窗口工具栏；不调用模型。BATON_ROLES_REAL=1 node scripts/test-roles-real.mjs 以真实 Claude Code/Codex 验证角色提示词进入沟通与任务的应用系统/developer 指令并生效（随机探针前缀），对照未绑定员工与经理不受污染，覆盖解绑/编辑后的后续投递与任务冻结原文；只使用已有 CLI 登录，证据写 .data/roles-real-*。
 
@@ -257,7 +259,7 @@ test-portable-runtimes 支持 BATON_PORTABLE_EFFORT，真实模式先经 CLI 查
 
 `BATON_PACKAGED_APP=/path/Baton.app node scripts/test-startup-loading.mjs` 在临时 HOME 验证首次设置前无业务库、设置/市场只发连接与配置查询、偏好身份保留，以及进入任务中心后业务就绪。独立于操作者资料，不调用真实模型。
 
-`node scripts/test-progressive-loading.mjs` 使用隔离数据与真实 Electron，延迟或拒绝关联资料、协作记录和自动化附属请求，核对元信息/当前页先显示、控制台未点击不读取、切页不被旧响应覆盖、错误恢复及快速新建依赖。可设 `BATON_PACKAGED_APP` 验证打包版本；不调用 Provider。
+`node scripts/test-progressive-loading.mjs` 使用隔离数据与真实 Electron，先核对登录页本机机器名及展开、收起时的添加入口，再延迟或拒绝关联资料、协作记录和自动化附属请求，核对元信息/当前页先显示、控制台未点击不读取、切页不被旧响应覆盖、错误恢复及快速新建依赖。可设 `BATON_PACKAGED_APP` 验证打包版本；不调用 Provider。
 
 `node scripts/test-task-drafts.mjs` 使用临时 HOME、真实隔离 Electron/HTTP/CLI 验证草稿编辑、回填/取消、两主题宽窄布局、错误/重复提交、双端回读和启动拒绝保留修改。`BATON_TASK_DRAFTS_REAL=1` 另调用真实 Claude，从编辑后的同一 Task 启动、读取产出核验并在客户端确认完成。`BATON_TASK_DRAFTS_APP=/path/Baton.app` 可验证打包版；所有资料保存在系统临时目录，不改真实实例。
 

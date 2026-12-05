@@ -958,6 +958,7 @@ function renderTasks() {
  }
  if (!archiveView) {
    const groups = [
+     ['pinned',$t("已置顶"),'running',task => Boolean(task.pinnedAt)],
      ['attention',$t("待我处理"),'awaiting_human',task => task.status !== 'paused' && taskNeedsAttention(task.status)],
      ['active',$t("进行中"),'running',task => ['planning','running','review'].includes(task.status)],
      ['paused',$t("已暂停"),'paused',task => task.status === 'paused'],
@@ -965,12 +966,12 @@ function renderTasks() {
      ['done',$t("已完成"),'done',task => ['done','completed','cancelled'].includes(task.status)],
    ];
    $('#tasks-table').innerHTML = `<div class="task-list">${groups.map(([id,label,status,match]) => {
-     const tasks = page.items.filter(match);
+     const tasks = page.items.filter(task => (id === 'pinned' || !task.pinnedAt) && match(task));
      if (!tasks.length) return '';
      return `<section class="task-list-group" aria-label="${label}" data-task-group="${id}"><h3 class="task-group-heading"><span class="task-state-icon" data-status-tone="${statusTone(status)}" aria-hidden="true">${statusShape(status)}</span>${label}<span class="task-group-count">${tasks.length}</span>${id === 'attention' ? `<span class="task-group-hint">${$t("回答澄清、验收交付或处理中断")}</span>` : ''}</h3>${tasks.map(task => {
        const run = runOfTask(task.id), editable = task.status === 'backlog' && !run;
        const title = `<button class="task-title-link" ${editable ? `data-edit-task="${esc(task.id)}"` : `data-open-task="${esc(task.id)}"`} title="${esc(task.title)}">${esc(task.title)}</button>`;
-       const menu = `${editable ? `<button class="small-button" data-edit-task="${esc(task.id)}">${$t("编辑")}</button>` : ''}${task.status === 'done' ? `<button class="small-button" data-archive-task="${esc(task.id)}">${$t("归档")}</button>` : ''}${task.deletionBlockedBy === null ? `<button class="small-button danger" data-delete-task="${esc(task.id)}">${$t("删除任务")}</button>` : ''}`;
+       const menu = `<button class="small-button" data-task-pin="${esc(task.id)}" data-pinned="${Boolean(task.pinnedAt)}">${task.pinnedAt ? $t("取消置顶") : $t("置顶")}</button>${editable ? `<button class="small-button" data-edit-task="${esc(task.id)}">${$t("编辑")}</button>` : ''}${task.status === 'done' ? `<button class="small-button" data-archive-task="${esc(task.id)}">${$t("归档")}</button>` : ''}${task.deletionBlockedBy === null ? `<button class="small-button danger" data-delete-task="${esc(task.id)}">${$t("删除任务")}</button>` : ''}`;
        const next = task.status === 'backlog' ? `<button class="small-button" data-run-task="${esc(task.id)}">${$t("启动")}</button>` : task.status === 'done' ? `<button class="small-button" data-archive-task="${esc(task.id)}">${$t("归档")}</button>` : run ? `<button class="small-button" data-open-task="${esc(task.id)}">${taskActionLabel(task.status)}</button>` : '';
        const members = (task.memberAgentIds || []).slice(0,5).map(id => task.memberSnapshots?.find(agent => agent.id === id) || (state.catalogReferences?.agents || state.agents || []).find(agent => agent.id === id)).filter(Boolean);
        return `<article class="task-row" data-task-id="${esc(task.id)}"><span class="task-state-icon" data-status-tone="${statusTone(task.status)}" title="${esc(statusText[task.status] || task.status)}" aria-hidden="true">${statusShape(task.status)}</span><div class="task-row-title">${title}<span class="task-workflow">${esc(workflowDisplay(task.workflowSnapshot)?.name || task.workflowTemplateId || '—')}</span></div><div class="task-row-step" data-status-tone="${statusTone(task.status)}">${taskRowStatus(task,run)}</div><div class="task-row-members">${members.map(agent => `<span class="stack-avatar ${esc(roleColor(agent))}" title="${esc(agent.name)}">${esc(initialsOf(agent))}</span>`).join('')}</div><time class="task-row-time" title="${esc(exactTime(task.updatedAt))}">${timeAgo(task.updatedAt)}</time><div class="task-row-actions" data-status-tone="${statusTone(task.status)}">${next}${task.deletionBlockedBy === 'active_inquiries' ? `<span class="task-deletion-notice" title="${$t("请等待当前答疑完成后重试删除。")}">${$t("答疑进行中")}</span>` : ''}${actionMenu(menu,$t("任务更多操作"))}</div></article>`;
@@ -1616,7 +1617,7 @@ function renderWorkspace() {
     <div class="ws-tabs workspace-mode-tabs" role="tablist" aria-label="${$t("任务工作区")}">
       <button id="collaboration-mode" class="ws-tab ${tab === "collaboration" ? "active" : ""}" data-ws-tab="collaboration" role="tab" aria-controls="collaboration-panel" aria-selected="${tab === "collaboration"}">${$t("协作{0}", [workspace.pendingQuestions?.some((item) => item.recipient.type === "human") ? `<span class="collaboration-unread" aria-label="${$t("{0} 条待你回复", [workspace.pendingQuestions.filter((item) => item.recipient.type === "human").length])}">${workspace.pendingQuestions.filter((item) => item.recipient.type === "human").length}</span>` : ""])}</button>
       <button id="directory-mode" class="ws-tab ${["directory", "diff"].includes(tab) ? "active" : ""}" data-ws-tab="directory" role="tab" aria-controls="working-directory-panel working-diff-panel" aria-selected="${["directory", "diff"].includes(tab)}">${$t("文件{0}", [artifactFileCount==null?'':`<span class="tab-count" title="${$t("{0} 项已记录交付快照", [artifactCount])}">${artifactFileCount}</span>`])}</button>
-      <button id="console-mode" class="ws-tab ${tab === "console" ? "active" : ""}" data-ws-tab="console" role="tab" aria-controls="console-panel" aria-selected="${tab === "console"}">${$t("控制台")}</button>
+      <button id="console-mode" title="${$t("控制台")}" aria-label="${$t("控制台")}" class="ws-tab ${tab === "console" ? "active" : ""}" data-ws-tab="console" role="tab" aria-controls="console-panel" aria-selected="${tab === "console"}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="m6 9 3 3-3 3m6 0h5"/></svg></button>
     </div>
     <div class="workspace-body ${view.detailsOpen ? "details-open" : ""}">
     <div class="workspace-main">
@@ -3628,6 +3629,10 @@ document.addEventListener("click", (event) => {
   if ((target = el("[data-run-task]"))) return runTask(target.dataset.runTask);
   if ((target = el('[data-edit-task]'))) return editTaskDraft(target.dataset.editTask);
   if ((target = el("[data-task-center-page]"))) return setView("tasks", { taskArchiveView: target.dataset.taskCenterPage === "archive" });
+  if ((target = el("[data-task-pin]"))) {
+    const action = target.dataset.pinned === 'true' ? 'unpin' : 'pin';
+    return api(`/api/tasks/${encodeURIComponent(target.dataset.taskPin)}/${action}`,{method:'POST',body:'{}'}).then(() => refresh()).catch(error => toast(error.message,true));
+  }
   if ((target = el("[data-archive-task]"))) {
     const task = state.tasks.find((item) => item.id === target.dataset.archiveTask);
     if (!task) return;

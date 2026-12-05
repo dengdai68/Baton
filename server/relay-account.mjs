@@ -63,12 +63,12 @@ export function serviceIdentity(root) {
   return readServiceIdentity(dir);
 }
 
-export function relayAccount({root, account, api, readJson, sendJson, name, tlsOptions}) {
+export function relayAccount({root, account, api, readJson, sendJson, name, tlsOptions, relayUrl = '', relayConfigError = null}) {
   const path = join(root, 'relay-access.sqlite');
   const db = new DatabaseSync(path);
   chmodSync(path, 0o600);
   db.exec(`PRAGMA busy_timeout=3000;
-    CREATE TABLE IF NOT EXISTS settings(account TEXT PRIMARY KEY, origin TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS channel_addresses(id TEXT PRIMARY KEY, address TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS invitations(id TEXT PRIMARY KEY, owner TEXT NOT NULL, hash BLOB NOT NULL, expires INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS channels(id TEXT PRIMARY KEY, owner TEXT NOT NULL, device TEXT NOT NULL, label TEXT NOT NULL, created INTEGER NOT NULL, invitation TEXT NOT NULL, lastSeen INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS revoked(id TEXT PRIMARY KEY, owner TEXT NOT NULL, expires INTEGER NOT NULL);`);
@@ -76,7 +76,10 @@ export function relayAccount({root, account, api, readJson, sendJson, name, tlsO
   let connector, connectedOrigin;
   const sessions = sessionTokens(db), streams = new Map();
   const owner = () => account()?.version;
-  const origin = () => db.prepare('SELECT origin FROM settings WHERE account=?').get(owner() || '')?.origin;
+  let configuredOrigin = '', configError = relayConfigError;
+  try { if (relayUrl) configuredOrigin = relayOrigin(relayUrl); }
+  catch { configError = 'BATON_RELAY_URL 无效'; }
+  const origin = () => configuredOrigin;
   const liveRoutes = () => {
     const now = Date.now();
     db.prepare('DELETE FROM invitations WHERE expires<=?').run(now);
@@ -98,27 +101,13 @@ export function relayAccount({root, account, api, readJson, sendJson, name, tlsO
   }
   function settings() {
     connect();
-    return {account:account()?.name, origin:origin() || '', pin, online:connector?.online || false, registered:connector?.ready || false, error:connector?.error || null,
-      devices:db.prepare('SELECT id,label,created,invitation,lastSeen FROM channels WHERE owner=? ORDER BY created DESC').all(owner() || '')};
+    return {account:account()?.name, origin:origin() || '', pin, online:connector?.online || false, registered:connector?.ready || false, error:configError || connector?.error || null,
+      devices:db.prepare("SELECT c.id,label,created,invitation,lastSeen,address AS lastAddress,'relay' AS access FROM channels c LEFT JOIN channel_addresses a ON c.id=a.id WHERE owner=? AND c.id IN (SELECT id FROM token_sessions WHERE expires>?) ORDER BY created DESC").all(owner() || '', Date.now())};
   }
   function transaction(fn) {
     db.exec('BEGIN IMMEDIATE');
     try { const result = fn(); db.exec('COMMIT'); return result; }
     catch (error) { db.exec('ROLLBACK'); throw error; }
-  }
-  function configure(input) {
-    if (typeof input !== 'string') throw Error('请输入 Relay 的 HTTPS 地址');
-    const url = input ? relayOrigin(input) : '';
-    if (!owner()) throw Error('请先登录');
-    if (url !== (origin() || '')) {
-      transaction(() => {
-        db.prepare('DELETE FROM token_sessions WHERE id IN (SELECT id FROM channels WHERE owner=?)').run(owner());
-        for (const table of ['invitations','channels','revoked','settings']) db.prepare('DELETE FROM ' + table + ' WHERE ' + (table === 'settings' ? 'account' : 'owner') + '=?').run(owner());
-        if (url) db.prepare('INSERT INTO settings VALUES (?,?)').run(owner(), url);
-      });
-      connect();
-    }
-    return settings();
   }
   async function invite() {
     if (!connector?.ready || !origin()) throw Error('Relay 尚未连接，请检查服务地址和连接');
@@ -130,19 +119,22 @@ export function relayAccount({root, account, api, readJson, sendJson, name, tlsO
     for (let i=0; i<100 && !connector?.ready; i++) await new Promise(resolve => setTimeout(resolve,50));
     if (!connector?.ready) throw Error('Relay 登记邀请超时，请重试');
     const link = new URL('baton://pair');
-    link.search = new URLSearchParams({v:'1', relay:new URL(origin()).host, r:route, fp:pin, t:token}).toString();
+    const endpoint = new URL(origin());
+    const address = endpoint.protocol === 'http:' ? {v:'2', relay:endpoint.origin} : {v:'1', relay:endpoint.host};
+    link.search = new URLSearchParams({...address, r:route, fp:pin, t:token}).toString();
     return {link:link.href, expires};
   }
   function revoke(route) {
     transaction(() => {
       if (db.prepare('DELETE FROM channels WHERE id=? AND owner=?').run(route, owner() || '').changes)
         db.prepare('INSERT OR REPLACE INTO revoked VALUES (?,?,?)').run(route, owner(), Date.now()+revokedLifetime);
+      sessions.revoke(route);
+      db.prepare('DELETE FROM channel_addresses WHERE id=?').run(route);
     });
-    sessions.revoke(route);
     for (const stream of streams.get(route) || []) stream.destroy();
     connector?.sync();
   }
-  function accept(route, stream) {
+  function accept(route, stream, address) {
     const open = streams.get(route) || new Set();
     open.add(stream); streams.set(route, open);
     stream.once('close', () => {open.delete(stream); if (!open.size) streams.delete(route);});
@@ -169,6 +161,7 @@ export function relayAccount({root, account, api, readJson, sendJson, name, tlsO
             db.prepare('DELETE FROM invitations WHERE id=?').run(route);
             const label = String(data.device || 'Baton Mobile').replace(/[\x00-\x1f\x7f]/g,'').slice(0,60);
             db.prepare('INSERT INTO channels VALUES (?,?,?,?,?,?,?)').run(channel,owner(),device,label,Date.now(),route,Date.now());
+            if (address) db.prepare('INSERT OR REPLACE INTO channel_addresses VALUES (?,?)').run(channel,address);
             return sessions.issue(channel);
           });
           if (!paired) return reject(410,'配对链接无效、已使用或已过期');
@@ -177,7 +170,6 @@ export function relayAccount({root, account, api, readJson, sendJson, name, tlsO
         }
         const row = db.prepare('SELECT device,lastSeen,created FROM channels WHERE id=? AND owner=?').get(route, owner());
         if (!row || row.device !== device || row.created <= Date.now()-sessionLifetime) return reject(401,'设备未获授权或已撤销');
-        if (Date.now()-row.lastSeen > 60000) db.prepare('UPDATE channels SET lastSeen=? WHERE id=?').run(Date.now(),route);
         if (req.method === 'POST' && url.pathname === '/refresh') {
           const pair = sessions.renew((await readJson(req,4096))?.refreshToken,route);
           return pair ? sendJson(res,200,pair) : reject(401,'请重新登录');
@@ -186,6 +178,10 @@ export function relayAccount({root, account, api, readJson, sendJson, name, tlsO
         const valid = () => sessions.access(token)?.id === route &&
           db.prepare('SELECT 1 FROM channels WHERE id=? AND owner=?').get(route,owner() || '');
         if (!valid()) return reject(401,'请重新登录');
+        if (Date.now()-row.lastSeen > 60000) {
+          db.prepare('UPDATE channels SET lastSeen=? WHERE id=?').run(Date.now(),route);
+          if (address) db.prepare('INSERT OR REPLACE INTO channel_addresses VALUES (?,?)').run(route,address);
+        }
         if (url.pathname === '/logout' && req.method === 'POST') {
           res.once('finish', () => revoke(route));
           return sendJson(res,200,{ok:true});
@@ -200,5 +196,5 @@ export function relayAccount({root, account, api, readJson, sendJson, name, tlsO
     inner.emit('connection',stream);
   }
   connect();
-  return {settings, configure, invite, revoke, close() {connector?.close(); db.close();}};
+  return {settings, invite, revoke, close() {connector?.close(); db.close();}};
 }

@@ -52,7 +52,7 @@ export function defaultDesktopLocation({home=homedir(),packaged}){
 export function desktopControlPlaneEnvironment({ environment = {}, storage, electronExecutable, bootstrapToken }) {
   if (!storage?.dataRoot || typeof electronExecutable !== "string" || !electronExecutable) throw new Error($t("桌面控制面启动配置无效"));
   const inherited = Object.fromEntries(Object.entries(environment)
-    .filter(([key]) => key !== "HOST" && !key.startsWith("BATON_")));
+    .filter(([key]) => key !== "HOST" && (key === "BATON_RELAY_URL" || !key.startsWith("BATON_"))));
   const values = Object.fromEntries(Object.entries(storage)
     .filter(([key]) => key !== "dataRoot")
     .map(([key, value]) => [key, value]));

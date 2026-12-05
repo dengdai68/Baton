@@ -50,6 +50,28 @@ test('workflow is manager-only file context; complete graph never enters system 
   assert.doesNotMatch(continued.prompt, /CURRENT_DELIVERY/);
 });
 
+
+test('runtime handover is turn input, never system instructions, and only with a marker', () => {
+  const input = taskInput();
+  const plain = taskPrompt(input);
+  assert.doesNotMatch(plain.prompt, /Runtime 交接|read_console/, 'no marker, no handover block');
+  assert.doesNotMatch(plain.systemPrompt, /Runtime 交接|read_console/);
+  const handover = { reason: 'runtime_changed', from: { provider: 'claude-code', model: '' }, previousSessionId: 'old', at: 'now' };
+  const agent = { ...input.agent, runtime: { provider: 'codex', model: 'gpt-5.5' } };
+  const switched = taskPrompt({ ...input, agent, session: { ...input.session, handover } });
+  assert.match(switched.prompt, /^Runtime 交接：Runtime 已从 Claude Code 切换为 Codex · gpt-5\.5/, 'the block leads the turn input');
+  assert.match(switched.prompt, /read_console（runId="run-one"）/);
+  assert.match(switched.prompt, /背景、规划、方案、进展/);
+  assert.equal(switched.systemPrompt, plain.systemPrompt, 'system instructions stay byte-identical');
+  const lost = taskPrompt({ ...input, agent, session: { ...input.session, handover: { reason: 'session_lost', from: { provider: 'codex', model: 'gpt-5.5' }, at: 'now' } } });
+  assert.match(lost.prompt, /原生会话已丢失/); assert.match(lost.prompt, /背景、规划、方案、进展/);
+  const chatContext = { conversation: { id: 'chat_one', kind: 'agent' }, message: { id: 'm1', sender: { id: 'human_operator' }, content: '继续' } };
+  const chat = communicationPrompt({ agent, context: chatContext, cwd: '/work', messages: [], session: { handover } });
+  assert.match(chat.prompt, /Runtime 交接：Runtime 已从 Claude Code 切换为 Codex · gpt-5\.5/);
+  assert.match(chat.prompt, /conversationId="chat_one"/);
+  assert.equal(chat.systemPrompt, communicationPrompt({ agent, context: chatContext, cwd: '/work', messages: [] }).systemPrompt);
+});
+
 for (const manager of [false,true]) for (const autonomous of [false,true]) test(`stable task instructions across dispatches (manager=${manager}, automation=${autonomous})`, t => {
   const input=taskInput();
   if(manager)input.agent.id=input.run.manager.id;

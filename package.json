@@ -1,6 +1,6 @@
 {
   "name": "baton-app",
-  "version": "0.1.13-beta.3",
+  "version": "0.1.14-beta.1",
   "private": true,
   "license": "Apache-2.0",
   "description": "Local AI teams, collaborative tasks and scheduled automation",
@@ -50,6 +50,7 @@
     "electron-updater": "6.8.11",
     "elkjs": "^0.10.0",
     "highlight.js": "^11.12.0",
+    "ignore": "7.0.17",
     "js-yaml": "4.3.2",
     "jsonc-parser": "3.3.1",
     "marked": "^18.0.12",

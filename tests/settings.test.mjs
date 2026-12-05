@@ -1295,7 +1295,7 @@ test("remote access status names each Relay state without inventing progress", (
   const cases = [
     [null, "", "未设置"],
     [{ origin: "" }, "", "未设置"],
-    [{ origin: "https://relay.example.com", online: true }, "done", "已连接"],
+    [{ origin: "https://relay.example.com", registered: true }, "done", "已连接"],
     [{ origin: "https://relay.example.com", online: false, error: "ECONNREFUSED" }, "failed", "无法连接"],
     [{ origin: "https://relay.example.com", online: false, error: null }, "running", "正在连接"],
   ];

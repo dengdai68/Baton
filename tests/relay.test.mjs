@@ -44,9 +44,9 @@ function relayFixture(root) {
     '-addext','subjectAltName=DNS:localhost,IP:127.0.0.1','-keyout',keyFile,'-out',certFile],{stdio:'ignore'});
   return {key:readFileSync(keyFile),cert:readFileSync(certFile)};
 }
-function accountFixture(root, ca, username) {
+function accountFixture(root, ca, username, relayUrl) {
   mkdirSync(root,{recursive:true});
-  return relayAccount({root, tlsOptions:{ca},name:()=>username+' workspace',account:()=>({version:'v1',name:username}),
+  return relayAccount({root, relayUrl, tlsOptions:{ca},name:()=>username+' workspace',account:()=>({version:'v1',name:username}),
     async readJson(req) {let value='';for await(const chunk of req) value+=chunk;return JSON.parse(value);},
     sendJson(res,status,payload) {res.writeHead(status,{'content-type':'application/json','connection':'close'});res.end(JSON.stringify(payload));},
     async api(req,res) {
@@ -69,17 +69,18 @@ async function online(account) {
   }
   throw Error('registration timeout ' + account.settings().error);
 }
-test('two Baton hosts share one relay, credentials and live routes are isolated', {timeout:40000}, async t => {
+for (const protocol of ['https','http']) test(protocol + ': two Baton hosts share one relay, credentials and live routes are isolated', {timeout:40000}, async t => {
   const root=mkdtempSync(join(tmpdir(),'baton-relay-test-'));
-  const outer=relayFixture(root), a=accountFixture(join(root,'A'),outer.cert,'Alice'), b=accountFixture(join(root,'B'),outer.cert,'Bob');
-  let relay=createRelay(outer);
+  const outer=relayFixture(root);
+  let relay=createRelay(protocol === 'https' ? outer : {protocol});
   const start=async port=>{relay.listen(port,'127.0.0.1');await once(relay,'listening');};
   await start(0);
-  const port=relay.address().port, url='https://127.0.0.1:'+port;
+  const port=relay.address().port, url=protocol+'://127.0.0.1:'+port;
+  const a=accountFixture(join(root,'A'),outer.cert,'Alice',url), b=accountFixture(join(root,'B'),outer.cert,'Bob',url);
   t.after(async()=>{a.close();b.close();await relay.shutdown();rmSync(root,{recursive:true,force:true});});
-  a.configure(url); b.configure(url);await Promise.all([online(a),online(b)]);
+  await Promise.all([online(a),online(b)]);
   const d1=serviceIdentity(join(root,'phone1')),d2=serviceIdentity(join(root,'phone2'));
-  await assert.rejects(openTunnel(url,'control.baton.invalid:443',{ca:outer.cert}),/403/);
+  await assert.rejects(openTunnel(url,'control.baton.invalid:443',{ca:outer.cert}),/401/);
   const invite=async account=>Object.fromEntries(new URL((await account.invite()).link).searchParams);
   const send=(key,target,path,data,token)=>call(url,outer.cert,key,target,path,data,token);
   const expired=await invite(a);
@@ -90,6 +91,8 @@ test('two Baton hosts share one relay, credentials and live routes are isolated'
   assert.ok(denied[0].status==='rejected' || denied[0].value.status===410);
   assert.equal(a.settings().devices.length,0);
   const link=await invite(a);
+  assert.equal(link.v, protocol === 'http' ? '2' : '1');
+  assert.equal(link.relay, protocol === 'http' ? url : new URL(url).host);
   await assert.rejects(send(d1,{...link,fp:'wrong'},'/relay/redeem',{t:link.t}));
   const bad=await send(d1,link,'/relay/redeem',{t:'forged'});
   assert.equal(bad.status,410);
@@ -117,24 +120,24 @@ test('two Baton hosts share one relay, credentials and live routes are isolated'
   assert.equal((await send(other,alive,'/api/tasks',null,two.token)).user,'Alice');
   assert.equal((await send(key,separate,'/api/tasks',null,bob.token)).user,'Bob');
   await relay.shutdown();
-  relay=createRelay(outer);await start(port);
+  relay=createRelay(protocol === 'https' ? outer : {protocol});await start(port);
   await new Promise(resolve=>setTimeout(resolve,100));
   await Promise.all([online(a),online(b)]);
   assert.equal((await send(other,alive,'/refresh',{refreshToken:bob.refreshToken})).status,401);
   assert.equal((await send(other,alive,'/refresh',{refreshToken:two.refreshToken})).token,two.token);
-  a.configure('');
+  a.revoke(two.channel);
   assert.equal((await send(key,separate,'/refresh',{refreshToken:bob.refreshToken})).token,bob.token);
-  b.configure('');
-  await assert.rejects(send(key,separate,'/api/tasks',null,bob.token),/404/);
+  b.revoke(bob.channel);
+  assert.equal((await send(key,separate,'/api/tasks',null,bob.token)).status,401);
 });
 
-test('a reconnecting Baton replaces its stale control link; another Baton cannot take its routes', {timeout:20000}, async t => {
+for (const protocol of ['https','http']) test(protocol + ': a reconnecting Baton replaces its stale control link; another Baton cannot take its routes', {timeout:20000}, async t => {
   const root=mkdtempSync(join(tmpdir(),'baton-relay-takeover-'));
   const outer=relayFixture(root), mac=serviceIdentity(join(root,'mac')), other=serviceIdentity(join(root,'other'));
-  const relay=createRelay(outer);
+  const relay=createRelay(protocol === 'https' ? outer : {protocol});
   relay.listen(0,'127.0.0.1');await once(relay,'listening');
   t.after(async()=>{await relay.shutdown();rmSync(root,{recursive:true,force:true});});
-  const url='https://127.0.0.1:'+relay.address().port, route='a'.repeat(32);
+  const url=protocol+'://127.0.0.1:'+relay.address().port, route='a'.repeat(32);
   async function register(identity) {
     const socket=await openTunnel(url,'control.baton.invalid:443',{ca:outer.cert,...identity});
     const replies=[];readMessages(socket,msg=>replies.push(msg));

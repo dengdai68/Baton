@@ -1,10 +1,12 @@
 # 员工历史查询
 
-打包版 Bridge 的命令是客户端内置 Electron，MCP env 包含 ELECTRON_RUN_AS_NODE=1。Codex 适配器完整转发该 Bridge 自有 env，并设置 required=true；缺失/无法初始化会真实失败，不能只在提示词写「已注册」后忽略故障。Codex 本身不继承 Node 模式；不用全局 Node、不改操作者配置。安装包测试实际握手并调用十工具目录及已存随机记录，真实模型验收另需显式运行。
+打包版 Bridge 的命令是客户端内置 Electron，MCP env 包含 ELECTRON_RUN_AS_NODE=1。Codex 适配器完整转发该 Bridge 自有 env，并设置 required=true；缺失/无法初始化会真实失败，不能只在提示词写「已注册」后忽略故障。Codex 本身不继承 Node 模式；不用全局 Node、不改操作者配置。安装包测试实际握手并调用十一工具目录及已存随机记录，真实模型验收另需显式运行。
 
 历史工具目录、连接、身份绑定说明、schema 和分页由 MCP tools/list 与服务 instructions 提供，应用指令在遇到目录外姓名时引导使用 list_employees。历史桥追加的核对说明也计入成员输入回执的指令摘要。平台不重放历史，快照只证明平台系统/当前输入，不包含 Provider 自动生成的技能/工具目录。
 
 数字员工自动获得平台历史查询能力，可读取已保存的私聊、群聊、任务、Trace 和交付；无需手工添加平台 MCP。调用身份用于归属记录，当前历史查询不按员工身份隔离已保存数据。
+
+`read_console` 是唯一按调用者隔离的工具：只读取调用员工本人在一个任务 Run（`runId`）或沟通会话（`conversationId`）中的控制台记录，用于 Runtime 交接或记忆不足时回顾进度。按时间正序（`from=start`，默认）或倒序（`from=latest`）分页，游标固定高水位；任务首页附本人执行概览。正文来自 Run Files 中已脱敏、带完整性校验的控制台内容，提示词快照与原始 Provider 诊断不进入查询。
 
 ## 实现
 
@@ -18,7 +20,7 @@
 
 列表每页 1–100 条，文本/Artifact 读取每次 1–16000 字符，使用游标继续。稳定记录 ID 可用于来源追溯。Artifact 按冻结 SHA-256 与字节验证，损坏或缺失返回明确错误。
 
-派发提示词快照不进入历史工具；控制台通过单独的 Trace 快照接口查看。私有凭据与原始 Provider 诊断不进入查询。
+派发提示词快照不进入历史工具；人类通过单独的 Trace 快照接口查看，员工通过 `read_console` 读取本人控制台。私有凭据与原始 Provider 诊断不进入查询。
 
 每次调用在系统临时目录创建私有 socket/config，结束后清理。打包使用 Electron 内置 Node，避免依赖系统 Node；不会把管理员会话交给员工。
 

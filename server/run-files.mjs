@@ -1,4 +1,5 @@
 import { initializeWorkspaceGit, workspaceGitStatus, workspaceGitDiff, sourceControlPath, discoverWorkspaceRepositories, cloneComparisonBase } from "./workspace-git.mjs";
+import ignore from "ignore";
 import { createHash, randomUUID } from "node:crypto";
 import { workflowDescription } from "../client/workflow-description.mjs";
 import { fileFingerprint } from './file-fingerprints.mjs';
@@ -23,10 +24,73 @@ const sensitiveWorkspaceEntry = (name) => [".npmrc", ".pypirc", "credentials.jso
 const hiddenWorkspaceEntry = (name) => ignoredDirectories.has(name) || [".DS_Store", "__pycache__", ".cache", ".venv", "coverage", ".baton-workspace.json"].includes(name) || sensitiveWorkspaceEntry(name);
 const privateWorkspaceEntry = (name) => [".git", ".baton", ".baton-workspace.json", ".DS_Store"].includes(name) || sensitiveWorkspaceEntry(name);
 
+// These are file-browser defaults. Artifact capture and frozen snapshots have their own contract.
+const generatedPatterns = [
+  'node_modules/', 'venv/', '__pycache__/', '__pypackages__/', 'build/', 'dist/', 'target/', 'coverage/', 'CMakeFiles/',
+  'DerivedData/', 'obj/', 'tmp/', 'temp/', 'cmake-build-*/', '*.egg-info/',
+  '*.pyc', '*.pyo', '*.class', '*.o', '*.obj', '*.a', '*.lib', '*.dylib', '*.so', '*.so.*',
+  '*.dll', '*.pdb', '*.dSYM/', '*.tsbuildinfo', 'CMakeCache.txt', 'cmake_install.cmake',
+  '*.tmp', '*.temp', '*.swp', '*.swo', '*.part', '*.crdownload', '*~', '#*#',
+];
+const generated = ignore({ignorecase:false}).add(generatedPatterns);
+
 async function pythonEnvironment(folder) {
   if (["venv", ".venv"].includes(basename(folder))) return true;
   try { return (await lstat(join(folder,"pyvenv.cfg"))).isFile(); }
   catch (error) { if (error.code === "ENOENT" || error.code === "ENOTDIR") return false; throw error; }
+}
+
+async function readIgnoreRules(folder) {
+  let file;
+  try {
+    file = await open(join(folder,'.gitignore'), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    if ((await file.stat()).isFile()) return ignore({ignorecase:false}).add(await file.readFile('utf8'));
+  } catch (error) {
+    if (!['ENOENT','ENOTDIR','ELOOP'].includes(error.code)) throw error;
+  } finally { await file?.close(); }
+  return null;
+}
+
+// A request shares ancestor rules across siblings. A later request rereads .gitignore,
+// even when its contents changed without a directory mtime change.
+function workspaceVisibility(root) {
+  const directories = new Map();
+  function rules(folder) {
+    if (!directories.has(folder)) directories.set(folder, load(folder));
+    return directories.get(folder);
+  }
+  async function load(folder) {
+    let inherited = [];
+    if (folder) {
+      const parent = dirname(folder);
+      inherited = await rules(parent === '.' ? '' : parent);
+      if (!inherited || !matches(inherited,folder,true)) return null;
+      await sourceControlPath(root, folder);
+      if (await pythonEnvironment(join(root,folder))) return null;
+      const marker = await lstat(join(root,folder,'.git')).catch(error => {
+        if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
+      });
+      if (marker?.isDirectory() || marker?.isFile()) inherited = [];
+    }
+    const matcher = await readIgnoreRules(join(root,folder));
+    return matcher ? [...inherited,{prefix:folder ? folder.length+1 : 0, matcher}] : inherited;
+  }
+  function matches(scopes,path,directory) {
+    const name = basename(path);
+    if (name.startsWith('.') || privateWorkspaceEntry(name) || generated.ignores(name+(directory ? '/' : ''))) return false;
+    const candidate = path+(directory ? '/' : '');
+    for (let i=scopes.length-1;i>=0;i--) {
+      const {prefix,matcher} = scopes[i];
+      const result = matcher.test(candidate.slice(prefix));
+      if (result.ignored || result.unignored) return !result.ignored;
+    }
+    return true;
+  }
+  return async (path, directory = false) => {
+    const parent = dirname(path);
+    const scopes = await rules(parent === '.' ? '' : parent);
+    return scopes !== null && matches(scopes,path,directory) && (!directory || (await rules(path)) !== null);
+  };
 }
 
 function workspaceRelative(path) {
@@ -400,10 +464,15 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
     if (typeof runId !== "string" || !runId || runId === "." || runId === ".." || runId.includes("/") || runId.includes("\\") || runId.includes("\0")) throw new Error("Run ID 不合法");
     return runId;
   };
-  async function registeredRepositories(task) {
+  async function registeredRepositories(task, visible) {
     const key = resolve(task.workspacePath), storage = pathForRun(task.runId);
     const scanKey = storage;
-    if (repositoryScans.has(scanKey)) return repositoryScans.get(scanKey);
+    const running = repositoryScans.get(scanKey);
+    if (running) {
+      if (running.browsing === Boolean(visible)) return running.pending;
+      await running.pending;
+      return registeredRepositories(task,visible);
+    }
     const pending = (async () => {
       await workspaceRoot(key);
       const name = 'workspace-repositories.json';
@@ -418,7 +487,7 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
       catch (error) { if (error.code !== 'ENOENT') throw error; }
       if (!Array.isArray(saved) || saved.some(item=>!item || typeof item.path!=='string' || !/^[a-f0-9]{40,64}$/.test(item.baseRef || ''))) throw new Error('仓库初始版本记录无效');
       for (const item of saved) workspaceRelative(item.path);
-      const frozen = workspaceRepositories(task), discovered = await discoverWorkspaceRepositories(key);
+      const frozen = workspaceRepositories(task), discovered = await discoverWorkspaceRepositories(key,visible);
       let changed = false;
       for (const item of discovered) {
         if (frozen.some(old=>old.path===item.path) || saved.some(old=>old.path===item.path)) continue;
@@ -433,7 +502,7 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
       const dynamic = [...new Set([...discovered,...saved].map(item=>item.path))].filter(path=>!frozen.some(item=>item.path===path)).map(path=>({path,dynamic:true,...saved.find(item=>item.path===path)}));
       return [...frozen,...dynamic].sort((a,b)=>a.path.localeCompare(b.path));
     })();
-    repositoryScans.set(scanKey,pending);
+    repositoryScans.set(scanKey,{browsing:Boolean(visible),pending});
     try { return await pending; } finally { repositoryScans.delete(scanKey); }
   }
   const pathForRun = (runId) => assertInside(runRoot, join(runRoot, "runs", runIdSegment(runId)));
@@ -713,15 +782,11 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
       if(path){workspaceRelative(path);if(path.split('/').some(privateWorkspaceEntry))throw new Error('不能读取内部或敏感文件');}
       const folder=path?await workspaceFile(task.workspacePath,path):await workspaceRoot(task.workspacePath);
       if(!(await lstat(folder)).isDirectory())throw new Error('所选路径不是目录');
-      let ancestor=folder;
-      while (ancestor !== resolve(task.workspacePath)) {
-        if (await pythonEnvironment(ancestor)) throw new Error("该目录已从任务文件列表隐藏");
-        ancestor=dirname(ancestor);
-      }
-      const children=[];
-      for (const entry of await directoryEntries(folder)) {
-        if (entry.isDirectory() && await pythonEnvironment(join(folder,entry.name))) continue;
-        children.push(entry);
+      const visible = workspaceVisibility(task.workspacePath);
+      if (path && !await visible(path,true)) throw new Error('该目录已从任务文件列表隐藏');
+      const children = [];
+      for (const child of await directoryEntries(folder)) {
+        if (await visible(path ? path+'/'+child.name : child.name,child.isDirectory())) children.push(child);
       }
       const entries=[];
       for(const child of children.slice(offset,offset+DIRECTORY_PAGE_SIZE)){
@@ -736,19 +801,22 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
     registerWorkingRepositories: registeredRepositories,
     async listWorkingChanges(task) {
       await workspaceRoot(task.workspacePath);
-      const repositories=await registeredRepositories(task);
-      for (const entry of repositories) {
+      const visible = workspaceVisibility(task.workspacePath);
+      const repositories = [];
+      for (const entry of await registeredRepositories(task,visible)) {
+        if (!await visible(entry.path,true)) continue;
+        repositories.push(entry);
         try { await workspaceFile(task.workspacePath, entry.path); }
         catch (error) { if (error.code !== "ENOENT") throw error; }
       }
-      const visible = (path) => !path.split("/").some(part => privateWorkspaceEntry(part) || part === "venv" || part === ".venv");
-      return workspaceGitStatus(task.workspacePath, repositories, visible);
+      return workspaceGitStatus(task.workspacePath, repositories, visible, generatedPatterns);
     },
     async readWorkingDiff(task, path, { full = false } = {}) {
       workspaceRelative(path);
       if (path.split("/").some(privateWorkspaceEntry)) throw new Error("不能读取内部或敏感文件");
       await workspaceRoot(task.workspacePath);
-      const repository = (await registeredRepositories(task)).sort((a,b)=>b.path.length-a.path.length).find(entry => path.startsWith(`${entry.path}/`) || path === entry.path);
+      const visible = workspaceVisibility(task.workspacePath);
+      const repository = (await registeredRepositories(task,await visible(path) ? visible : undefined)).sort((a,b)=>b.path.length-a.path.length).find(entry => path.startsWith(`${entry.path}/`) || path === entry.path);
       await sourceControlPath(task.workspacePath, path);
       const submodule = Boolean(repository && !repository.dynamic && path === repository.path);
       return workspaceGitDiff(task.workspacePath, repository && !submodule ? repository.path : "", path, { submodule, full, registered: repository });

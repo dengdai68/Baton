@@ -79,15 +79,18 @@ internal class RelayTls(private val relay: HttpUrl, private val route: String, p
       local.soTimeout = 12000
       if (header(local) != "CONNECT $route:443 HTTP/1.1") return
       raw.connect(InetSocketAddress(relay.host,relay.port),12000)
-      val tls = (SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(raw,relay.host,relay.port,true) as SSLSocket
-      tls.use { outer ->
-        outer.soTimeout = 12000
-        outer.enabledProtocols = arrayOf("TLSv1.3")
-        outer.sslParameters = outer.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
-        outer.startHandshake()
-        outer.outputStream.write("CONNECT $route:443 HTTP/1.1\r\nHost: $route:443\r\n\r\n".toByteArray())
+      raw.soTimeout = 12000
+      val transport = if (relay.isHttps) {
+        val tls = (SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(raw,relay.host,relay.port,true) as SSLSocket
+        tls.enabledProtocols = arrayOf("TLSv1.3")
+        tls.sslParameters = tls.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
+        tls.startHandshake()
+        tls
+      } else raw
+      transport.use { outer ->
+        outer.outputStream.write("GET /tunnel/$route:443 HTTP/1.1\r\nHost: ${relay.toUri().rawAuthority}\r\nConnection: Upgrade\r\nUpgrade: baton-tunnel\r\n\r\n".toByteArray())
         val status = header(outer)
-        if (!status.startsWith("HTTP/1.1 200 ")) {
+        if (!status.startsWith("HTTP/1.1 101 ")) {
           local.outputStream.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n".toByteArray()); return
         }
         local.outputStream.write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray())
@@ -119,7 +122,8 @@ internal class RelayTls(private val relay: HttpUrl, private val route: String, p
         require(create) { "无法读取设备密钥" }
         val generator = KeyPairGenerator.getInstance("EC","AndroidKeyStore")
         generator.initialize(KeyGenParameterSpec.Builder(key,KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY)
-          .setDigests(KeyProperties.DIGEST_SHA256).build())
+          // Conscrypt signs the TLS handshake digest using NONEwithECDSA.
+          .setDigests(KeyProperties.DIGEST_NONE, KeyProperties.DIGEST_SHA256).build())
         generator.generateKeyPair()
       }
       return db.getEntry(key,null) as KeyStore.PrivateKeyEntry

@@ -13,6 +13,23 @@ import { isAbsolute, join } from "node:path";
 import { createSecureContext } from "node:tls";
 import { execFileSync } from "node:child_process";
 
+export function workspaceRelayUrl(root, environment = process.env) {
+  let settings;
+  try {
+    settings = JSON.parse(readFileSync(join(root, 'setting.json'), 'utf8'));
+  } catch (error) {
+    if (error.code === 'ENOENT') return environment.BATON_RELAY_URL;
+    throw new Error('无法读取工作空间 setting.json，请检查文件和 JSON 格式');
+  }
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings) ||
+      (settings.env !== undefined && (!settings.env || typeof settings.env !== 'object' || Array.isArray(settings.env)))) {
+    throw new Error('setting.json 及其中的 env 必须是 JSON 对象');
+  }
+  if (!Object.hasOwn(settings.env || {}, 'BATON_RELAY_URL')) return environment.BATON_RELAY_URL;
+  if (typeof settings.env.BATON_RELAY_URL !== 'string') throw new Error('setting.json 中的 env.BATON_RELAY_URL 必须是字符串');
+  return settings.env.BATON_RELAY_URL.trim();
+}
+
 export function provisionWorkspace(
   root,
   { mode, origin: address, port, bind = "127.0.0.1", cert: suppliedCert, key: suppliedKey },

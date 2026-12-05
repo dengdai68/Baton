@@ -4,7 +4,7 @@
   <p><strong>面向超级个体的 AI 团队操作系统：像定制虚拟员工一样配置 Agent，组织多 Agent 小组或团队，协作完成任务并交付真实文件。</strong></p>
   <p>你负责目标与决策，让 AI 员工各司其职。</p>
   <p>Claude Code · Codex · DeepSeek Harness · Cursor · Gemini CLI · Qwen Code · Kimi Code · Pi · OpenCode</p>
-  <p><a href="https://github.com/dengdai68/Baton/releases/latest">下载 macOS 版</a> · <a href="#快速上手">快速上手</a> · <a href="#cli">CLI</a> · <a href="docs/README.md">文档</a> · <a href="https://github.com/dengdai68/Baton/issues">反馈</a> · <a href="README.en.md">English</a></p>
+  <p><a href="https://github.com/dengdai68/Baton/releases/latest">下载 macOS 版</a> · <a href="https://github.com/dengdai68/Baton/releases">手机测试包</a> · <a href="#快速上手">快速上手</a> · <a href="#cli">CLI</a> · <a href="docs/README.md">文档</a> · <a href="https://github.com/dengdai68/Baton/issues">反馈</a> · <a href="README.en.md">English</a></p>
 </div>
 
 从代码开发、调研分析到知识整理和内容生产，你可以为 Agent 定义职责、提示词、模型与工具，与单个虚拟员工交流，也可以组建团队共同执行任务。Baton 将成员、协作、执行记录和交付文件组织在同一个本机工作空间中。
@@ -126,7 +126,7 @@ npm start
 | [cli/](cli/README.md) | Baton 命令行、认证 HTTP 客户端和输出格式 |
 | [scripts/](scripts/README.md) · [tests/](tests/README.md) | 构建、专项验收、自动回归和夹具 |
 | [docs/](docs/README.md) · [ai/](ai/README.md) | 文档导航、架构说明和模块注册表 |
-| [.github/](.github/README.md) · [.codex/](.codex/README.md) · [.interface-design/](.interface-design/README.md) | CI 与发布、仓库工作流程、界面规范及原型 |
+| [.github/](.github/AUTOMATION.md) · [.codex/](.codex/README.md) · [.interface-design/](.interface-design/README.md) | CI 与发布、仓库工作流程、界面规范及原型 |
 
 依赖、原生工程、安装包、日志和测试产物的归属见 [Git 跟踪与本机文件](CONTRIBUTING.md#git-跟踪与本机文件)。
 

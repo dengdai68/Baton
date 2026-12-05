@@ -16,7 +16,7 @@ Artifact 按冻结信息验证。派发提示词快照及私有凭据不进入�
 
 索引不再投影独立问题清单集合；历史问题与处理反馈通过原有任务 Message/Trace 读取，不合成历史发言或改写权威记录。
 
-新增只读 list_employees(query/status/page/limit) 与 read_employee(agentId)，共十个工具。详情复用 Store 员工配置并附角色；身份由服务绑定，不提供配置写入或登录凭据。
+新增只读 list_employees(query/status/page/limit) 与 read_employee(agentId)，共十一个工具。详情复用 Store 员工配置并附角色；身份由服务绑定，不提供配置写入或登录凭据。read_console(runId|conversationId/from/cursor/limit) 只读调用者本人在该任务或沟通的控制台记录（正文、思考、工具、错误与会话/执行边界），正文经 Run Files 脱敏与完整性校验，按字符预算分页；任务首页附本人执行概览。
 
 索引同步读取主库提交水位与变化 ID，不在每次工具查询遍历历史。主库正文按需加载，read_trace 使用位置/高水位分页；首次建索引与后续增量成本分别记录。所有已知员工按当前平台历史可见规则查询，入口验证身份，不维护记录与全部员工的笛卡尔关联。索引水位提交失败可重试，不推进主库或抹掉冻结记录。
 

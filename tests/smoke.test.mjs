@@ -702,6 +702,46 @@ test("member sessions persist across retry and restart, isolate members and audi
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
+
+test("a running task follows the employee runtime; the next turn gets a new session and a handover block, and the receipt clears it", async () => {
+  const root = await directory("baton-handover-");
+  try {
+    const store = createStore({ databasePath: join(root, "state.sqlite") }), run = store.createRun(fixtureTaskInput(store).id);
+    store.initializeDispatches(run.id);
+    const delivery = store.claimDispatch(run.id), trace = store.createTrace(run.id, { workflowNodeId: delivery.workflowNodeId, agentId: delivery.recipientAgentId });
+    store.attachDispatchTrace(delivery.id, trace.id);
+    const worker = store.getRun(run.id).participants.find(member => member.id === delivery.recipientAgentId);
+    const first = store.prepareMemberSession(delivery.id, trace.id, root, store.getRunAgent(run.id, delivery.recipientAgentId).runtime);
+    assert.equal(first.resume, false); assert.equal(first.handover, undefined);
+    store.completeTrace(trace.id); store.completeDispatch(delivery.id);
+    // The employee switches to Codex; identity and role stay frozen, the next turn follows the new runtime.
+    const employeeId = worker.sourceAgentId || worker.id;
+    store.updateAgent(employeeId, { runtime: { provider: "codex", model: "gpt-5.5" } });
+    const followed = store.getRunAgent(run.id, delivery.recipientAgentId);
+    assert.equal(followed.runtime.provider, "codex"); assert.equal(followed.systemPrompt, worker.systemPrompt);
+    assert.ok(store.getRunWorkspace(run.id).run.participants.find(member => member.id === followed.id).runtime.provider === "codex", "the console roster follows the employee");
+    const next = store.enqueueDispatch(run.id, { recipientAgentId: followed.id, workflowNodeId: delivery.workflowNodeId, purpose: "node" });
+    store.claimDispatch(run.id);
+    const nextTrace = store.createTrace(run.id, { workflowNodeId: delivery.workflowNodeId, agentId: followed.id });
+    store.attachDispatchTrace(next.id, nextTrace.id);
+    const second = store.prepareMemberSession(next.id, nextTrace.id, root, followed.runtime);
+    assert.notEqual(second.sessionId, first.sessionId); assert.equal(second.resume, false);
+    assert.equal(second.handover.reason, "runtime_changed"); assert.equal(second.handover.from.provider, "claude-code"); assert.equal(second.handover.previousSessionId, first.sessionId);
+    assert.equal(store.getRunWorkspace(run.id).traces.find(item => item.id === nextTrace.id).runtime.provider, "codex", "the trace records the runtime actually used");
+    const changed = store.getRunWorkspace(run.id).events.find(item => item.type === "session.runtime_changed");
+    assert.ok(changed); assert.equal(changed.data.from.provider, "claude-code"); assert.equal(changed.data.to.provider, "codex");
+    // A failed attempt before the receipt keeps the marker; the next preparation reuses it.
+    store.completeTrace(nextTrace.id, { status: "failed" }); store.retryDispatch(next.id, "startup failed", 0);
+    const retry = store.claimDispatch(run.id), retryTrace = store.createTrace(run.id, { workflowNodeId: delivery.workflowNodeId, agentId: followed.id });
+    store.attachDispatchTrace(retry.id, retryTrace.id);
+    const third = store.prepareMemberSession(retry.id, retryTrace.id, root, followed.runtime);
+    assert.equal(third.sessionId, second.sessionId, "the same fresh session is reused"); assert.equal(third.handover.reason, "runtime_changed");
+    store.confirmMemberInput(retryTrace.id, null, null, [], "a".repeat(64));
+    assert.equal(store.getRun(run.id).memberSessions[followed.id].handover, undefined, "the input receipt clears the handover");
+    store.completeTrace(retryTrace.id);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test("runtime uses explicit session IDs and only classifies missing sessions for reconstruction", async () => {
   const root = await directory("baton-session-cli-");
   try {

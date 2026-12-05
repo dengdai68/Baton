@@ -265,7 +265,7 @@ class BatonTransportModule : Module() {
       .writeTimeout(millis, TimeUnit.MILLISECONDS)
     options.relay?.let { value ->
       val relay = value.toHttpUrlOrNull() ?: throw TransportFailure("INVALID_URL")
-      require(relay.isHttps && relay.username.isEmpty() && relay.password.isEmpty() && relay.encodedPath == "/" && relay.query == null)
+      require(relay.username.isEmpty() && relay.password.isEmpty() && relay.encodedPath == "/" && relay.query == null)
       require(url.isHttps && Regex("[0-9a-f]{32}\\.baton\\.invalid").matches(url.host) && url.port == 443)
       val handle = requireNotNull(options.deviceKey)
       val pin = requireNotNull(options.pin)

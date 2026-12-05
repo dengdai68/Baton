@@ -2,6 +2,8 @@
 
 连接内的 visible_artifacts 视图按 Run 过滤 Python 环境目录及其历史 pyvenv.cfg 所标识的目录。时间线、产物分页、快照计数和去重文件数均先应用这一视图。
 
+任务目录在 SQLite 查询中先按 pinnedAt 降序、再按 updatedAt 降序排列，之后分页。缺少 pinnedAt 的任务按未置顶处理，归档按 archivedAt 排序。
+
 待处理角标在每次读取导航通知时，通过任务状态索引实时汇总普通未归档任务。计数与分页目录共用任务筛选条件。
 
 扩展目录增加只读使用筛选 `usage=all|unused`，默认 all。Store 汇总当前未删除员工的直接扩展选择与当前角色选择，传入配置目录查询的排除 ID 集合；搜索与排除先于排序后分页，不新增存储字段、迁移或执行状态。业务存储不可用时拒绝 unused，不将未知引用显示为空。App 与 CLI plugins/mcps list --usage 共用相同结果。
@@ -19,6 +21,8 @@
 ## 实体持久化和历史读取
 
 `workspace_snapshots` 仅保存小型业务标量与 installationId；带 ID 的领域集合存 `workspace_entities(collection,id,position,value_json)`，事件沿用独立表，扩展主清单在配置 JSON。实体变更日志提供脏 ID/集合替换标记，增量写入与 `workspace_revision/workspace_changes` 同一事务；无变化事务不落盘。失败不推进持久缓存/水位，并由 Store 回滚内存逆操作。启动按 ID/位置建立稀疏集合，历史正文按需读取，干净强引用每集合最多 256 项；当前目录仍可按需查询完整详情。
+
+`consoleReviewPage` 按成员位置（position）双向分页读取某一员工在 Run 或沟通中的控制台事件（正文/工具/错误及会话、执行边界），供历史工具 `read_console` 使用；提示词快照与例行记账事件在 SQL 层排除，游标固定高水位。
 
 任务时序图在 SQLite 内按 Run 读取消息、Trace 起止、文件版本以及不可变事件。部分表达式索引按 Run、时间、集合位置及 ID 排列。消息索引只含人类或员工发送的记录，Runtime 索引额外保存公开分类的版本、类型与旧审计标记。默认查询跳过 Runtime 分支。按需加入时，未识别版本及没有安全分类的旧记录不进入结果。每个来源只取一页候选，在同时间按来源顺序、集合位置和 ID 稳定合并。游标由实体类型和 ID 组成，可经主键直接定位，并再次校验 Run 和当前筛选。回答索引通过同一 Run 与 `replyToMessageId` 查到原问题的首条精确答复。
 

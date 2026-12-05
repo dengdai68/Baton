@@ -244,7 +244,7 @@ async function invokeDispatch(store, files, delivery, runBaseline) {
     const roster = run.participants.filter(member=>!(run.removedParticipantIds || []).includes(member.id)).map(({ id, type, name, description, capabilities }) => ({ id, type, name, taskRole:id===run.manager.id ? "manager" : type==="agent" ? "member" : "human", description, capabilities }));
     // A member keeps one cwd/session even when answering another node's question.
     const cwd = task.repositoryMode === "agent" ? (task.repositoryBindings[agent.id] ? resolve(task.workspacePath, task.repositoryBindings[agent.id].path) : task.workspacePath) : task.workspacePath;
-    const session = store.prepareMemberSession(delivery.id, trace.id, cwd);
+    const session = store.prepareMemberSession(delivery.id, trace.id, cwd, agent.runtime);
     const inputThroughMessageId = store.latestRunMessageId(runId);
     const messages = store.memberInputMessages(delivery.id);
     for (const message of messages) for (const attachment of message.attachments || []) {

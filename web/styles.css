@@ -4226,18 +4226,19 @@ html:root :is(#run-workspace,.communication-messages) :is(.collaboration-row,.co
 .workflow-advanced-fields > label { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
 html:root #modal-backdrop .workflow-editor-modal .workflow-advanced-fields input[type=checkbox] { width:16px; height:16px; min-height:16px; padding:0; }
 
-[data-current-workspace] .settings-row > strong { flex: 0 0 auto; }
-[data-current-workspace] .settings-row > span { min-width: 0; overflow-wrap: anywhere; }
-
 [data-settings-panel="workspaces"] .settings-group { margin-block:14px; }
-[data-settings-panel="workspaces"] .settings-row { min-height:36px; padding-block:7px; }
-.workspace-fact { display:grid;grid-template-columns:minmax(85px, 0.32fr) minmax(0, 1fr); gap:12px;align-items:baseline;padding:6px 12px;line-height:1.4;font-size:var(--fs-small); }
-.workspace-fact + .workspace-fact,.workspace-cert {border-top:1px solid var(--border);}
-.workspace-fact strong,.workspace-cert summary {color:var(--text-secondary);font-weight:500;}
-.workspace-fact span,.workspace-cert code {overflow-wrap:anywhere;}
-.workspace-cert {padding:6px 12px;font-size:var(--fs-small);}
-.workspace-cert summary {cursor:pointer;}
-.workspace-cert code {display:block;padding-top:4px;}
+html:root #settings-root {
+  .workspace-value { min-width:0; max-width:70%; overflow-wrap:anywhere; text-align:end; color:var(--text-secondary); font-size:13px; }
+  .workspace-cert { border-top:1px solid var(--border-subtle); }
+  .workspace-cert summary { cursor:pointer; }
+  .workspace-chevron { color:var(--text-secondary); }
+  .workspace-cert[open] .workspace-chevron { transform:rotate(90deg); }
+  .workspace-cert code { display:block; padding:0 16px 12px; overflow-wrap:anywhere; user-select:text; }
+  .workspace-device { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 5ch minmax(60px,max-content); color:var(--text-secondary); font-size:12px; }
+  .workspace-device :is(strong,.device-address) { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .device-address { user-select:text; font-variant-numeric:tabular-nums; }
+  .workspace-device > :nth-child(4) { justify-self:end; white-space:nowrap; }
+}
 
 /* A pending task has no inline task header yet. Keep the page title above its content. */
 html:root .main-content:has(#workspace-view.active #run-workspace > .empty-state) > .topbar { display:flex; }
@@ -4245,6 +4246,10 @@ html:root #run-workspace > .empty-state { align-self:center; }
 html:root #run-workspace .human-message-list > :nth-last-child(1 of .collaboration-row),
 html:root .communication-chat .communication-messages > :nth-last-child(1 of .communication-message) { border-bottom:0; }
 html:root #run-workspace .collaboration-panel .instruction-form, html:root .communication-chat .communication-composer { border-top:0; }
+
+#run-workspace #console-mode { margin-inline-start: auto; }
+[data-relay-pill]::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-inline-end: 6px; border-radius: 50%; background: var(--danger); }
+[data-relay-pill].done::before { background: var(--success); }
 
 
 /* Align the file tree, preview and collaboration controls on one baseline. */

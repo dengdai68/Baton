@@ -1,6 +1,6 @@
 # 共享展示投影
 
-文件标签中的产物数量以 Run 的 artifactFileCount 展示，版本详情使用原始 Artifact ID。
+文件标签按 Run 的 `artifactFileCount` 显示去重文件数。手机待验收行以同一字段填入「{0} 个文件」的译文，版本详情使用原始 Artifact ID。
 
 `baton-trace.mjs` 定义 Baton Trace v1 的事件元数据与类型化来源引用。控制台、任务泳道和协作记录通过同一来源 ID 定位，分类规则见 [docs/33](../docs/33-baton-trace.md)。
 
@@ -28,7 +28,7 @@ workspaceAgents 使用服务端 deletedAgentIds 过滤已删除员工（经理�
 
 角色可交接给除自己之外的任意参与者；人类显式指定员工直接送达，未指定则交给经理。错误任务拒绝新指令，等待原员工重试。
 
-`console-projections.mjs` 将已认证读模型转为任务状态、员工执行状态、协作记录、工具分组、Shell 和 Diff 展示数据。
+`console-projections.mjs` 将已认证读模型转为任务状态、员工执行状态、协作记录、工具分组、Shell 和 Diff 展示数据。协作记录为 `session.runtime_changed` 提供「Runtime 交接」标题，控制台按 Trace 记录的实际 Runtime 显示标签。
 
 纯函数不访问 DOM、网络、文件、数据库或 Runtime，不发领域命令。Web 和 Electron 使用同一投影；HTTP 始终负责认证。测试见 `tests/client-projections.test.mjs`。
 
@@ -73,7 +73,7 @@ workflow-description.mjs 是不读文件、不执行派工的纯投影：将工�
 
 工作流文字投影继续排除position及端口等呈现参数；process单出口、condition分支由Store写入校验，编辑器与CLI同步。既有冻结workflow.md不修改。
 
-共享 runtime-providers.mjs 统一九种 Runtime ID、显示名、执行文件、思考词汇和原生会话标识；不拥有调用或领域状态。
+共享 runtime-providers.mjs 统一九种 Runtime ID、显示名、执行文件、思考词汇和原生会话标识；`runtimeDisplayName` 组合显示名与模型用于交接记录。不拥有调用或领域状态。
 
 Runtime 原生 thinking 与最终回复使用不同事件类型；Cursor thinking delta 仅作为公开思考呈现，不可用作完成或会话确认。
 

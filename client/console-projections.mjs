@@ -584,7 +584,7 @@ export function collaborationRecords(workspace = {}) {
   const chronological = (a, b) => time(a.timestamp) - time(b.timestamp);
   const kinds = { inquiry: $t("人类咨询"), inquiry_answer: $t("答疑回复"), agent_consultation: $t("成员咨询"), clarification_question: $t("询问人类"), consultation_answer: $t("咨询答复"), clarification_answer: $t("人类答复"), human_instruction: $t("追加指令"), instruction: $t("追加指令"), handoff: $t("交接"), manager_decision: $t("经理决策"), escalation: $t("升级协调"), coordination_notice: $t("协调说明"), automatic_retry: $t("重试说明") };
   const purposes = { manager: $t("经理协调"), node: $t("节点派工"), consultation: $t("咨询投递"), instruction: $t("指令投递"), inquiry: $t("答疑投递"), delivery_review: $t("交付复核") };
-  const eventTitles = { "dispatch.retry_scheduled": $t("安排重试"), "dispatch.retry_requested": $t("人类重试"), "dispatch.retry_stopped": $t("因失败停止"), "dispatch.escalated": $t("升级协调"), "dispatch.coordination_followups_settled": $t("协调投递结算"), "session.reset": $t("会话重建"), "run.completed": $t("人类确认完成"), "run.awaiting_acceptance": $t("提交人类验收"), "run.acceptance_reopened": $t("重新协作"), "run.recovered": $t("中断恢复"), "run.cancelled": $t("人类终止"), "run.paused": $t("任务暂停"), "run.resumed": $t("任务继续"), "run.inquiries_cancelled": $t("停止答疑"), "run.failed": $t("执行失败"), "run.retry_requested": $t("人类恢复"), "run.orchestration_retry_requested": $t("重新协调"), "run.reassessment_requested": $t("重新评估") };
+  const eventTitles = { "dispatch.retry_scheduled": $t("安排重试"), "dispatch.retry_requested": $t("人类重试"), "dispatch.retry_stopped": $t("因失败停止"), "dispatch.escalated": $t("升级协调"), "dispatch.coordination_followups_settled": $t("协调投递结算"), "session.reset": $t("会话重建"), "session.runtime_changed": $t("Runtime 交接"), "run.completed": $t("人类确认完成"), "run.awaiting_acceptance": $t("提交人类验收"), "run.acceptance_reopened": $t("重新协作"), "run.recovered": $t("中断恢复"), "run.cancelled": $t("人类终止"), "run.paused": $t("任务暂停"), "run.resumed": $t("任务继续"), "run.inquiries_cancelled": $t("停止答疑"), "run.failed": $t("执行失败"), "run.retry_requested": $t("人类恢复"), "run.orchestration_retry_requested": $t("重新协调"), "run.reassessment_requested": $t("重新评估") };
   const publicEvent = event => ({
     id: event.id, timestamp: event.timestamp, category: "event", eventType: event.type,
     title: eventTitles[event.type], content: event.message || "", from: event.actor?.name || "Baton",
@@ -655,7 +655,7 @@ export function collaborationRecords(workspace = {}) {
   const deliveryHistory = new Map(dispatches.map(item => [item.id, []]));
   const absorbedEvents = new Set();
   for (const event of events) {
-    if (!["dispatch.retry_scheduled", "dispatch.retry_stopped", "dispatch.escalated", "session.reset"].includes(event.type)) continue;
+    if (!["dispatch.retry_scheduled", "dispatch.retry_stopped", "dispatch.escalated", "session.reset", "session.runtime_changed"].includes(event.type)) continue;
     const id = event.data?.dispatchId || byTrace.get(event.data?.traceId)?.dispatchId;
     if (!deliveryHistory.has(id)) continue;
     deliveryHistory.get(id).push(publicEvent(event)); absorbedEvents.add(event.id);

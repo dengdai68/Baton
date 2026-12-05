@@ -97,6 +97,55 @@ process.exitCode=1;
   assert.equal(store.getDispatch(delivery.id).attempts,3);
 });
 
+
+test('switching an employee to a codex fixture mid-task starts a new session whose first input is the handover block', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'af-runtime-switch-'));
+  t.after(() => rm(root, { recursive:true, force:true }));
+  const claude = join(root, 'claude.mjs'), codex = join(root, 'codex.mjs'), capture = join(root, 'inputs.jsonl');
+  const worker = join(root, 'worker.done');
+  await writeFile(claude, `#!/usr/bin/env node
+import {appendFileSync,existsSync,writeFileSync,readFileSync} from 'node:fs';
+const input=process.argv.at(-1),system=readFileSync(process.argv[process.argv.indexOf('--append-system-prompt-file')+1],'utf8');
+appendFileSync(${JSON.stringify(capture)},JSON.stringify({runtime:'claude',system, input})+String.fromCharCode(10));
+if(input.includes('HANDOFF_MARKER') && !existsSync(${JSON.stringify(worker)})){writeFileSync(${JSON.stringify(worker)},'1');console.log(JSON.stringify({type:'result',is_error:false,result:'HANDOFF_MARKER done by claude'}));}
+else console.log(JSON.stringify({type:'result',is_error:false,result:'claude ok'}));
+`, {mode:0o700});
+  await writeFile(codex, `#!/usr/bin/env node
+import {appendFileSync,readFileSync} from 'node:fs';
+const args=process.argv.slice(2);
+if(args.includes('features')){console.log('skip_host_skill_discovery stable false');process.exit(0);}
+if(args.includes('mcp')&&args.includes('list')){console.log('[]');process.exit(0);}
+const input=args.at(-1),system=(args.find(a=>a.startsWith('developer_instructions='))||'').slice('developer_instructions='.length);
+appendFileSync(${JSON.stringify(capture)},JSON.stringify({runtime:'codex',system:JSON.parse(system),input})+String.fromCharCode(10));
+const text=JSON.stringify({summary:'codex ok'});
+process.stdout.write(JSON.stringify({type:'thread.started',thread_id:'0199a213-81c0-7800-8aa1-bbab2a035a53'})+String.fromCharCode(10));
+process.stdout.write(JSON.stringify({type:'item.completed',item:{type:'agent_message',text}})+String.fromCharCode(10));
+process.stdout.write(JSON.stringify({type:'turn.completed'})+String.fromCharCode(10));
+`, {mode:0o700});
+  const store=createCatalogFixtureStore({workspaceRoot:join(root,'work')}); t.after(()=>store.close());
+  store.updateAgent('agent_analyst',{runtime:{provider:'claude-code',executable:claude}});
+  const task=store.createTask({managerAgentId:'system_project_manager',title:'Runtime 切换',objective:'OBJECTIVE_SWITCH',memberAgentIds:store.listTeams()[0].memberAgentIds,workflowTemplateId:'software_delivery'});
+  const run=store.createRun(task.id); store.updateRun(run.id,{status:'running'});store.setTaskStatus(task.id,'running');
+  const message=store.addMessage({runId:run.id,recipientAgentId:'agent_analyst',content:'HANDOFF_MARKER'});
+  store.enqueueDispatch(run.id,{recipientAgentId:'agent_analyst',workflowNodeId:'requirements',purpose:'node',messageIds:[message.id]});
+  await executeRun(store,run.id,{runFilesRoot:join(root,'audit')});
+  // The first turn finished; now the employee moves to a Codex fixture and a follow-up is dispatched.
+  store.updateAgent('agent_analyst',{runtime:{provider:'codex',executable:codex}});
+  store.enqueueDispatch(run.id,{recipientAgentId:'agent_analyst',workflowNodeId:'requirements',purpose:'instruction'});
+  await executeRun(store,run.id,{runFilesRoot:join(root,'audit')});
+  const inputs=(await readFile(capture,'utf8')).trim().split('\n').map(JSON.parse);
+  const codexInputs=inputs.filter(row=>row.runtime==='codex');
+  assert.equal(codexInputs.length,1,'one codex turn');
+  assert.match(codexInputs[0].input,/^Runtime 交接：Runtime 已从 Claude Code 切换为 Codex/,'the new session starts with the handover block');
+  assert.match(codexInputs[0].input,/read_console（runId=/);
+  assert.equal(codexInputs[0].system,inputs[0].system,'system instructions are byte-identical across the switch');
+  assert.equal(store.getRun(run.id).memberSessions.agent_analyst.handover,undefined,'the receipt cleared the marker');
+  const workspace=store.getRunWorkspace(run.id);
+  assert.ok(workspace.events.some(item=>item.type==='session.runtime_changed'));
+  const codexTrace=workspace.traces.find(item=>item.agentId==='agent_analyst'&&item.runtime?.provider==='codex');
+  assert.ok(codexTrace,'the trace records the codex runtime');
+});
+
 test('native init and provider errors do not acknowledge unconsumed member input', async t => {
   const root=await mkdtemp(join(tmpdir(),'af-unconsumed-native-'));t.after(()=>rm(root,{recursive:true,force:true}));
   const executable=join(root,'provider.mjs'),capture=join(root,'inputs.jsonl');

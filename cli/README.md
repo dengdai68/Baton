@@ -2,6 +2,10 @@
 
 tasks artifacts 返回逐版本列表与去重文件数 fileCount，tasks timeline 的文件行共享同一版本 ID。tasks progress 提供两种计数。
 
+任务文件树和变更列表在分页前过滤点开头的路径、各级 .gitignore 命中的条目、构建目录、编译产物和临时文件。.gitignore 支持目录规则和 ! 例外。该过滤属于工作目录展示，交付快照继续使用原捕获规则。
+
+tasks pin ID 和 tasks unpin ID 设置或取消置顶。任务目录按 pinnedAt、updatedAt 顺序分页。归档后清除置顶。
+
 独立登录的访问及刷新 Cookie 保存在同一私有会话文件中，Server 按三天周期续期，最长 90 天。
 
 `main.mjs` 定义命令入口，`commands.mjs` 和 `workspace.mjs` 处理配置资源、任务与沟通命令，`client.mjs` 负责已认证 HTTP 请求，`output.mjs` 格式化文本和 JSON。源码帮助使用 `npm run cli -- help`，操作示例见 [配置 CLI](../docs/21-configuration-cli.md)。

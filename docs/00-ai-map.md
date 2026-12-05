@@ -1,10 +1,18 @@
 # 代码导航
 
-泳道和 CLI 的产物列表共用 SQLite 的 visible_artifacts 读模型。任务文件页展示当前文件和变更；文件、协作工具栏对齐。控制台和协作记录通过 web/console-stream.mjs 的 onHistoryStart 触顶分页。文件角标按路径计数。泳道触顶分页、版本预览和重新进入任务空间的验收见 scripts/test-trace-lanes.mjs。
+泳道和 CLI 的产物列表共用 SQLite 的 visible_artifacts 读模型。任务文件页展示当前文件和变更；文件、协作工具栏对齐。控制台和协作记录通过 web/console-stream.mjs 的 onHistoryStart 触顶分页。文件角标按路径计数。手机待验收行在摘要含有 `artifactFileCount` 时展示文件数，入口在 `apps/mobile/src/features/tasks/model.ts`。泳道触顶分页、版本预览和重新进入任务空间的验收见 scripts/test-trace-lanes.mjs。
 
 Baton Trace v1 的版本与来源引用在 `client/baton-trace.mjs`，Runtime 适配由 `server/runtime/trace-event.mjs` 收口。任务事实经 `server/run-timeline.mjs` 提供分页读取，正式泳道入口在 `web/task-lanes.mjs`，版式依据设计稿 `.interface-design/redesign/pages/task-lanes.html`；跨视图契约见 [docs/33](33-baton-trace.md)。
 
 Mac 首次设置管理员的会话生命周期由 `server/auth.mjs` 管理，无填写时限。契约见 [认证与登录态](14-console-authentication.md)，隔离时钟回归在 `tests/auth.test.mjs`。
+
+移动端任务和自动化的紧凑导航按钮在 `apps/mobile/src/ui/header.tsx`，Android Relay 设备密钥及 TLS 握手在 `apps/mobile/modules/baton-transport/android/src/main/java/expo/modules/batontransport/RelayTls.kt`。
+
+任务文件树和变更列表在分页前过滤点开头的路径、各级 .gitignore 命中的条目、构建目录、编译产物和临时文件。.gitignore 支持目录规则和 ! 例外。该过滤属于工作目录展示，交付快照继续使用原捕获规则。
+
+Server 优先从实例目录 setting.json 的 env.BATON_RELAY_URL 读取 Relay 地址，未配置该键时读取同名进程环境变量。工作空间设置显示连接状态和配对二维码，统一设备列表支持撤销直连与 Relay 会话。Relay 首页和 /healthz 返回准备状态。 任务目录分页优先返回置顶任务。
+
+登录工作空间选择由 `web/workspace-choice.js` 和 `apps/mobile/src/app/connect.tsx` 呈现。Relay 监听和 CONNECT 协议在 `relay/server.mjs` 与 `relay/wire.mjs`，手机端在 `apps/mobile/modules/baton-transport` 选择外层 HTTP 或 HTTPS。无协议局域网地址的探测规则位于 `apps/mobile/src/workspace/link.ts`。
 
 客户端经直连或 Relay 访问 Server。共享令牌契约在 server/session-tokens.mjs、docs/14 与 docs/31；手机登录、扫码与续期在 apps/mobile/src/app 和 workspace/session.tsx。
 
@@ -44,7 +52,7 @@ MCP 超时与详情编辑：server/runtime/mcp-tools.mjs 使用45秒发现预算
 
 消息输入与 MCP 编辑：`web/communication.js`、`web/app.js` 在显示本地消息时清空 composer，只对未确认失败展示恢复操作；保留精确回执合并及新草稿保护。`web/marketplace.mjs` 在详情读取失败后恢复编辑按钮，点击重新读取配置，复用原编辑表单。验证：communication/smoke tests、test-market-catalog；HTTP/CLI/Store 无协议变化。
 
-远程访问入口：`web/settings.mjs` 的 `createRemoteAccessUI` 在「设置 → 工作空间」页内渲染 Relay 地址与连接状态、Mac 接入指纹、页内一次性配对面板、经 Relay 配对的手机以及局域网与 SSH 转发，只在 Mac 本机会话显示，调用 `/api/account/relay` 与 `/api/phone/*`；`web/phone/` 只保留早期云端入口。协议见 relay/README 与 docs/31，纯函数由 tests/settings.test.mjs 覆盖，隔离 Electron 与本地 Relay 的宽窄、双主题验收见 `scripts/test-remote-access.mjs`。无 HTTP/Store 契约变化；Relay 管理是 Mac 本机操作，CLI 无对应命令。
+远程访问入口：`web/settings.mjs` 的 `createRemoteAccessUI` 在「设置 → 工作空间」页内只读显示 Server 配置的 Relay 地址与连接状态、Mac 接入指纹、页内一次性配对面板、统一设备列表以及局域网与 SSH 转发，只在 Mac 本机会话显示，调用 `/api/account/relay` 与 `/api/phone/*`；`web/phone/` 只保留早期云端入口。协议见 relay/README 与 docs/31，纯函数由 tests/settings.test.mjs 覆盖，隔离 Electron 与本地 Relay 的宽窄、双主题验收见 `scripts/test-remote-access.mjs`。无 HTTP/Store 契约变化；Relay 管理是 Mac 本机操作，CLI 无对应命令。
 
 CLI 设置文案与自动化行内状态：`web/settings.mjs` 的分类/标题为「CLI」，保留宿主安装/刷新和快速开始，移除安装说明与登录提示；`web/styles.css` 的 `.automation-latest .status-pill` 在清除底色/圆角时同时清除共享内阴影，保留图标语义及控件焦点。隔离验收见 `scripts/test-runtime-settings.mjs`、`scripts/test-automations.mjs`；无 CLI/HTTP/Store 契约变化。
 
@@ -76,7 +84,7 @@ GitHub 发布入口：`.codex/skills/baton-release/SKILL.md`；默认 Beta、正
 
 下拉定位：`web/floating-list.mjs` 以原生 Popover 顶层容器统一成员/扩展、Runtime 模型和 @ 列表的窗口定位与生命周期，避免弹框滚动裁剪；视觉与退出规则见 docs/06。沟通列表头像复用员工身份颜色，新建对话默认不聚焦选人；居中表单弹框仅显式退出；目录详情与角色编辑抽屉点击外部或 Escape 关闭，内部候选菜单不触发退出，textarea 拖动不改变弹框顶部。
 
-任务成员与删除：`server/store.mjs` 负责独立 `memberAgentIds`、唯一经理、员工逻辑删除及冻结任务；契约见 [领域模型](03-domain-model.md)。`client/console-projections.mjs` 过滤当前员工 Tab，历史控制台仍可按 Trace 打开。
+任务成员与删除：`server/store.mjs` 负责独立 `memberAgentIds`、唯一经理、员工逻辑删除及冻结任务；运行中任务每轮跟随员工当前 Runtime（身份/角色冻结），成员与沟通会话记录连接指纹，变化或会话丢失时建立带交接标记的新会话并在下一轮输入前置 `read_console` 回顾要求。契约见 [领域模型](03-domain-model.md)。`client/console-projections.mjs` 过滤当前员工 Tab，历史控制台仍可按 Trace 打开。
 
 群聊：`server/communication-store.mjs` 管理独立名字/成员与定向投递，`communication.mjs` 调用 Runtime，`web/communication.js` 展示成员详情及最右侧控制台。创建/编辑 API、公开交流与轮次规则见 [长期沟通](17-communication.md)。
 
@@ -385,4 +393,4 @@ Pi 控制台降噪：`client/console-projections.mjs` 的已知类型/精确摘�
 
 手机 Relay 服务、出站连接器、Mac 接入证书和旧版指纹迁移见 [部署与协议](../relay/README.md)。配对回归入口为 `tests/relay.test.mjs`，覆盖 Mac 证书兼容性、撤销后的 401 移除提示和同一 Mac 重连接管路由。完整手机 App 的模拟器操作及验证边界见 [交互报告](../relay/INTERACTION-REPORT.md)。
 
-容器入口为 `server/Dockerfile`、`relay/Dockerfile`。构建上下文、初始账号和无界面 Relay 管理见[工作空间部署](31-workspace-service.md#docker-部署独立-server)。
+Server（9582）和 Relay（9583）的容器入口为 `server/Dockerfile`、`relay/Dockerfile`。构建上下文、初始账号和无界面 Relay 管理见[工作空间部署](31-workspace-service.md#docker-部署独立-server)。

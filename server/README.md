@@ -6,11 +6,17 @@ Run Files 在遍历前跳过 Python 虚拟环境。产物和泳道在分页及�
 
 `auth.mjs` 为桌面首次设置签发会话 Cookie。用户可一直停留在表单上，创建管理员、重新签发授权或重启服务时旧授权失效。
 
+任务文件树和变更列表在分页前过滤点开头的路径、各级 .gitignore 命中的条目、构建目录、编译产物和临时文件。.gitignore 支持目录规则和 ! 例外。该过滤属于工作目录展示，交付快照继续使用原捕获规则。
+
+Server 优先从实例目录 setting.json 的 env.BATON_RELAY_URL 读取 Relay 地址，未配置该键时读取同名进程环境变量。工作空间设置显示连接状态和配对二维码，统一设备列表支持撤销直连与 Relay 会话。Relay 首页和 /healthz 返回准备状态。
+
 本机与远程入口复用 `session-tokens.mjs`。Server 签发、轮换和撤销凭据，Relay 仅转发通道。
 
 运行时读取用户的普通偏好，再应用当前数字员工的模型、思考档位和所选扩展。Claude Code 的输出预算及自动压缩环境参数通过子进程传入。 入口见 server/runtime/extensions.mjs 与 portable-extensions.mjs。
 
 导航接口每次从任务目录查询待处理任务数量。SQLite 计数使用普通未归档任务的当前状态，和列表匹配。
+
+成员会话（任务 `run.memberSessions` 与沟通 `thread.sessions`）记录本轮 Runtime 的连接指纹；Runtime 连接/启动目录变化或原生会话丢失时建立新会话并写入交接标记，下一轮输入以交接块开头（先 `read_console` 回顾本人控制台历史、输出交接总结），输入回执后清除。运行中任务的成员 Runtime 跟随员工当前配置，身份与角色仍冻结；Trace 记录每轮实际使用的 Runtime。
 
 `index.mjs` 装配桌面接口、工作空间网关和后台恢复。`workspace-admin.mjs` 是独立部署入口，`workspace-http.mjs` 与 `workspace-identity.mjs` 负责远端访问和设备会话。`store.mjs`、`persistence.mjs` 与 `orchestrator.mjs` 分别处理领域状态、SQLite 持久化和执行调度。`run-files.mjs` 管理运行文件。[runtime/](runtime/README.md) 连接各 Provider，[history/](history/README.md) 提供受控历史查询。
 
@@ -222,3 +228,7 @@ Store.subscribeNotifications 发布未来已提交的任务待验收/完成及�
 `relay-account.mjs` 负责 Mac 邀请与设备通道，`relay-connector.mjs` 向公网建立出站连接。部署入口在 [relay/](../relay/README.md)。
 
 独立 Server 的 Dockerfile 使用仓库根作为构建上下文，入口为 `workspace-admin.mjs`。HTTP、证书挂载、持久卷及容器内管理命令见[工作空间部署](../docs/31-workspace-service.md#docker-部署独立-server)。
+
+工作空间的 Relay 地址可使用 HTTP 或 HTTPS。签发 HTTP 邀请时保留完整 origin，设备会话与令牌仍由 Server 管理。
+
+工作空间服务的默认监听端口为 9582，独立部署可通过 `workspace init` 指定其他端口。

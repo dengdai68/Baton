@@ -11,7 +11,7 @@ import { TextField } from '@/ui/form';
 import { Notice } from '@/ui/states';
 import { Txt } from '@/ui/text';
 import { useTheme } from '@/theme';
-import { loginOrigin } from '@/workspace/link';
+import { localHttpSuggestion, loginOrigin } from '@/workspace/link';
 import { useSession } from '@/workspace/session';
 
 type Health = 'ready' | 'offline' | 'unavailable';
@@ -21,6 +21,18 @@ function HealthDot({state}: {state?: Health}) {
   return <View style={{width:7,height:7,borderRadius:4,backgroundColor}}/>;
 }
 
+async function workspaceHealth(origin: string): Promise<Health> {
+  try {
+    const cert = origin.startsWith('https://') ? await Transport.inspectCertificate(origin) : null;
+    const response = await Transport.request({url:origin+'/healthz', pin:cert?.fingerprint, timeout:4});
+    const data = JSON.parse(response.body || '{}');
+    if (data.service === 'baton-workspace') {
+      if (response.status === 200 && data.status === 'ready') return 'ready';
+      if (response.status === 503 && data.status === 'unavailable') return 'unavailable';
+    }
+  } catch {}
+  return 'offline';
+}
 function confirmCertificate(origin: string, fingerprint: string) {
   return new Promise<boolean>(resolve => Alert.alert($t('确认服务器证书'), origin + '\nSHA-256\n' + fingerprint, [
     {text:$t('取消'), style:'cancel', onPress:()=>resolve(false)},
@@ -38,6 +50,8 @@ export default function Connect() {
   const [choosing, setChoosing] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [checkingAddress, setCheckingAddress] = useState(false);
+  const [addressHint, setAddressHint] = useState('');
   const [draft, setDraft] = useState('');
   const [addressError, setAddressError] = useState('');
   useEffect(() => {
@@ -53,13 +67,7 @@ export default function Connect() {
       if (checking || AppState.currentState === 'background') return;
       checking = true;
       await Promise.all(addresses.map(async origin => {
-        let state: Health = 'offline';
-        try {
-          const cert = origin.startsWith('https://') ? await Transport.inspectCertificate(origin) : null;
-          const response = await Transport.request({url:origin+'/healthz', pin:cert?.fingerprint, timeout:4});
-          const data = JSON.parse(response.body || '{}');
-          if (data.service === 'baton-workspace') state = response.status === 200 && data.status === 'ready' ? 'ready' : 'unavailable';
-        } catch {}
+        const state = await workspaceHealth(origin);
         if (mounted) setHealth(previous => ({...previous,[origin]:state}));
       }));
       checking = false;
@@ -70,13 +78,24 @@ export default function Connect() {
     return () => { mounted=false; clearInterval(timer); subscription.remove(); };
   }, [addresses]);
   const status = (origin: string) => health[origin] === undefined ? $t('检测中') : health[origin] === 'ready' ? $t('健康') : health[origin] === 'unavailable' ? $t('服务未就绪') : $t('无法连接');
-  function startAdd() { setChoosing(false); Keyboard.dismiss(); setDraft(''); setAddressError(''); setAdding(true); }
+  function startAdd() { setChoosing(false); Keyboard.dismiss(); setDraft(''); setAddressHint(''); setAddressError(''); setAdding(true); }
   async function addAddress() {
+    if (checkingAddress) return;
+    setCheckingAddress(true); setAddressError('');
     try {
       const origin = loginOrigin(draft);
+      const suggestion = await localHttpSuggestion(draft,
+        async candidate => { try { await Transport.inspectCertificate(candidate); return true; } catch { return false; } },
+        async candidate => (await workspaceHealth(candidate)) !== 'offline');
+      if (suggestion) {
+        setDraft(suggestion);
+        setAddressHint($t('检测到局域网 HTTP 服务。确认添加后，登录信息将通过此地址明文传输。'));
+        return;
+      }
       setAddresses(await workspaceStore.remember(origin));
       setAddress(origin); setAdding(false);
     } catch { setAddressError($t('请输入有效的工作空间地址')); }
+    finally { setCheckingAddress(false); }
   }
   async function removeAddress(origin: string) {
     setRemoving(true);
@@ -151,15 +170,16 @@ export default function Connect() {
           <Plus size={16} color={colors.accentText}/><Txt variant="small" tone="accent" numberOfLines={1}>{$t('添加工作空间')}</Txt>
         </Pressable>
       </View>}
-      <Modal visible={adding} transparent animationType="fade" onRequestClose={()=>setAdding(false)}>
+      <Modal visible={adding} transparent animationType="fade" onRequestClose={()=>{ if (!checkingAddress) setAdding(false); }}>
         <View style={{flex:1,backgroundColor:'rgba(0,0,0,0.32)',justifyContent:'center',padding:24}}>
           <View accessibilityViewIsModal style={{width:'100%',maxWidth:420,alignSelf:'center',backgroundColor:colors.bgRaised,borderRadius:14,padding:20,gap:12}}>
             <Txt variant="titleSm" weight="semibold">{$t('添加工作空间')}</Txt>
             <Txt variant="small">{$t('工作空间地址')}</Txt>
-            <TextField autoFocus accessibilityLabel={$t('工作空间地址')} value={draft} onChangeText={setDraft} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://www.baton.com" onSubmitEditing={addAddress}/>
+            <TextField autoFocus accessibilityLabel={$t('工作空间地址')} value={draft} editable={!checkingAddress} onChangeText={value=>{setDraft(value);setAddressHint('');setAddressError('');}} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://www.baton.com" onSubmitEditing={addAddress}/>
+            {addressHint ? <Txt variant="small" tone="secondary">{addressHint}</Txt> : null}
             {addressError ? <Notice tone="failed" text={addressError}/> : null}
             <View style={{flexDirection:'row',justifyContent:'flex-end',gap:8}}>
-              <Button label={$t('取消')} onPress={()=>setAdding(false)}/><Button variant="primary" label={$t('添加')} disabled={!draft.trim()} onPress={addAddress}/>
+              <Button label={$t('取消')} disabled={checkingAddress} onPress={()=>setAdding(false)}/><Button variant="primary" label={$t(checkingAddress ? '检测中' : '添加')} disabled={checkingAddress||!draft.trim()} onPress={addAddress}/>
             </View>
           </View>
         </View>

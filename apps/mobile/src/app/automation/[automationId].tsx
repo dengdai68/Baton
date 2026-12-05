@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { History, Play, SlidersHorizontal, Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
-import { Alert, Switch, View } from 'react-native';
+import { Alert, Pressable, View } from 'react-native';
 
 import { automationScheduleLabel, formatExactTime, formatNextTriggerTime, providerLabel } from '@shared/console-projections.mjs';
 import { useWorkspaceKey } from '@/api/queries';
@@ -13,11 +13,11 @@ import { TriggerRow } from '@/features/automations/trigger-row';
 import { $t, useLocale } from '@/i18n';
 import { useTheme } from '@/theme';
 import { GroupedBlock, GroupedPage, GroupedRow, GroupedSection } from '@/ui/grouped';
-import { HeaderButtons, headerRightOptions } from '@/ui/header';
+import { compactLeadingOptions, HeaderButtons, headerRightOptions } from '@/ui/header';
 import { IconButton } from '@/ui/icon-button';
 import { Markdown } from '@/ui/markdown';
 import { ErrorState, LoadingState } from '@/ui/states';
-import { StatusPill, statusLabel } from '@/ui/status';
+import { STATUS_PILL_HEIGHT, StatusPill, statusLabel } from '@/ui/status';
 import { Txt } from '@/ui/text';
 import { useToast } from '@/ui/toast';
 import { useClient } from '@/workspace/session';
@@ -77,6 +77,7 @@ export default function AutomationDetail() {
         // Like a task: the title is the page; no generic "自动化" heading.
         title: item?.title || '',
         headerLargeTitle: false,
+        ...compactLeadingOptions(),
         ...headerRightOptions(
           <HeaderButtons>
             <IconButton icon={Play} label={$t('立即执行')} loading={busy === 'trigger'} disabled={!item?.enabled} onPress={runNow} />
@@ -94,14 +95,22 @@ export default function AutomationDetail() {
   return (
     <GroupedPage>
       {screen}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 16 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32, paddingHorizontal: 16 }}>
         <StatusPill centered label={item.enabled ? $t('已启用') : $t('已停用')} tone={item.enabled ? 'done' : 'neutral'} />
         <Txt variant="small" tone="tertiary" numberOfLines={1} style={{ flex: 1 }}>
           {item.enabled && item.nextTriggerAt ? $t('下次 {0}', [formatNextTriggerTime(item.nextTriggerAt, item.timeZone)]) : ''}
         </Txt>
-        <Switch accessibilityLabel={$t('启用')} value={item.enabled} disabled={busy === 'toggle'} trackColor={{ true: colors.accent, false: colors.borderStrong }} onValueChange={setEnabled} />
+        <Pressable accessibilityRole="switch" accessibilityLabel={$t('启用')}
+          accessibilityState={{ checked: item.enabled, disabled: busy === 'toggle' }}
+          disabled={busy === 'toggle'} hitSlop={8} onPress={() => void setEnabled(!item.enabled)}
+          style={({ pressed }) => ({ width: 48, alignSelf: 'stretch', justifyContent: 'center', alignItems: 'flex-end', opacity: busy === 'toggle' || pressed ? 0.65 : 1 })}>
+          <View style={{ width: 42, height: STATUS_PILL_HEIGHT, borderRadius: STATUS_PILL_HEIGHT / 2, paddingHorizontal: 3,
+            justifyContent: 'center', alignItems: item.enabled ? 'flex-end' : 'flex-start', backgroundColor: item.enabled ? colors.accent : colors.borderStrong }}>
+            <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: colors.onSolid }} />
+          </View>
+        </Pressable>
       </View>
-      <GroupedSection style={{ marginTop: 8 }}>
+      <GroupedSection style={{ marginTop: 4 }}>
         <GroupedRow title={$t('最近执行')} subtitle={item.latestExecution ? formatExactTime(item.latestExecution.startedAt) : undefined} value={item.latestExecution ? statusLabel(item.latestExecution.status) : $t('尚未执行')} onPress={openTask(item.latestExecution?.taskId)} />
         <GroupedRow title={$t('执行规则')} subtitle={item.cron} mono value={automationScheduleLabel(item.cron)} />
         <GroupedRow title={$t('时区')} value={item.timeZone || $t('本机时区')} />

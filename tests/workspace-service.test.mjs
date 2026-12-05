@@ -593,3 +593,24 @@ test("supplied workspace certificates require HTTPS and a complete readable pair
   assert.equal(http.cert, undefined);
   assert.equal(http.key, undefined);
 });
+
+test('Server relay setting takes precedence over its process environment', async t => {
+  const {workspaceRelayUrl}=await import('../server/workspace-config.mjs');
+  const fs=await import('node:fs/promises');
+  const root=await fs.mkdtemp(join(tmpdir(),'baton-setting-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const env={BATON_RELAY_URL:'https://env.example.test'};
+  await fs.writeFile(join(root,'.env'),'BATON_RELAY_URL=https://obsolete.example.test');
+  assert.equal(workspaceRelayUrl(root,env),env.BATON_RELAY_URL);
+  for (const value of [{}, {env:{OTHER:'keep'}}]) {
+    await fs.writeFile(join(root,'setting.json'),JSON.stringify(value));
+    assert.equal(workspaceRelayUrl(root,env),env.BATON_RELAY_URL);
+  }
+  for(const address of ['https://settings.example.test','']) {
+    await fs.writeFile(join(root,'setting.json'),JSON.stringify({env:{BATON_RELAY_URL:address}}));
+    assert.equal(workspaceRelayUrl(root,env),address);
+  }
+  await fs.writeFile(join(root,'setting.json'),'{');
+  assert.throws(()=>workspaceRelayUrl(root,env),/setting.json/);
+  await fs.writeFile(join(root,'setting.json'),'{"env":{"BATON_RELAY_URL":false}}');
+  assert.throws(()=>workspaceRelayUrl(root,env),/字符串/);
+});

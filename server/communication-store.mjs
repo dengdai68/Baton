@@ -1,4 +1,4 @@
-import {nativeSessionId} from "../client/runtime-providers.mjs";
+import {nativeSessionId,runtimeDisplayName} from "../client/runtime-providers.mjs";
 import { runtimeTraceMetadata } from '../client/baton-trace.mjs';
 import { copyState } from "./state-journal.mjs";
 import { randomUUID, createHash } from "node:crypto";
@@ -8,6 +8,19 @@ import { communicationVisibility } from "./history/index.mjs";
 const copy = copyState;
 const now = () => new Date().toISOString();
 const id = (prefix) => prefix + "_" + randomUUID();
+
+/**
+ * One definition of "the same native conversation" for chats and task members:
+ * Provider, executable, model and provider profile. Persona, effort and
+ * extensions are reapplied per invocation and keep the native memory.
+ */
+export const runtimeConnectionKey = runtime => createHash('sha256').update(JSON.stringify([runtime.provider, runtime.executable || null, runtime.model || '', runtime.profile || ''])).digest('hex');
+/**
+ * A fresh native session that keeps the platform delivery watermarks has lost
+ * the member's private working memory. The marker survives failed attempts and
+ * clears at the first confirmed input receipt; the first cause is kept.
+ */
+export const sessionHandover = (reason, session, previousSessionId = null) => ({ reason, from: { provider: session.provider || null, model: session.model || '' }, previousSessionId, at: now() });
 
 // Invoked only inside createStore. No IO, Provider calls or external domain writes.
 export function communicationCommands(state, save, employeeSnapshot, journal, persistence, notify = () => {}) {
@@ -247,15 +260,21 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       if (item.status !== "running") throw new Error("投递未执行");
       const provider = item.agentSnapshot.runtime.provider;
       const runtime = item.agentSnapshot.runtime;
-      const connectionKey = createHash('sha256').update(JSON.stringify([runtime.provider, runtime.executable || null, runtime.model || '', runtime.profile || ''])).digest('hex');
+      const connectionKey = runtimeConnectionKey(runtime);
       let session = thread.sessions[item.agentId];
       const inputThroughMessageId = session?.inputThroughMessageId;
+      let handover = session?.handover || null;
       // Persona and selected extensions are reapplied to each invocation. They
       // do not change native conversation identity or erase its memory.
-      if (session && (session.provider !== provider || session.cwd !== cwd || session.connectionKey !== connectionKey)) { event(item, "session_reset", session.cwd!==cwd ? "启动目录变化，重建模型上下文，聊天记录保留" : "Runtime 连接变化，重建模型上下文，聊天记录保留"); session = null; }
+      if (session && (session.provider !== provider || session.cwd !== cwd || session.connectionKey !== connectionKey)) {
+        const moved = session.cwd !== cwd;
+        event(item, "session_reset", moved ? "启动目录变化，重建模型上下文；先回顾控制台历史再回复，聊天记录保留" : `Runtime 连接变化（${runtimeDisplayName(session)} → ${runtimeDisplayName(runtime)}），重建模型上下文；先回顾控制台历史再回复，聊天记录保留`);
+        handover ||= sessionHandover(moved ? 'workspace_changed' : 'runtime_changed', session, session.sessionId);
+        session = null;
+      }
       const resume = Boolean(session?.confirmed);
-      if (!session?.sessionId) session = { sessionId: randomUUID(), provider, cwd, confirmed: false, connectionKey, ...(inputThroughMessageId ? { inputThroughMessageId } : {}) };
-      session.connectionKey = connectionKey;
+      if (!session?.sessionId) session = { sessionId: randomUUID(), provider, cwd, confirmed: false, connectionKey, ...(inputThroughMessageId ? { inputThroughMessageId } : {}), ...(handover ? { handover } : {}) };
+      session.connectionKey = connectionKey; session.model = runtime.model || '';
       item.invocations ||= [];
       if (!item.invocations.some(row => row.attempt === item.attempts)) item.invocations.push({ attempt: item.attempts, provider, sessionMode: resume ? 'resume' : 'create', providerSessionId: session.confirmed ? session.sessionId : null });
       thread.sessions[item.agentId] = session; save(); return { ...copy(session), resume };
@@ -276,6 +295,8 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       const all = journal.select('communicationMessages','conversationId',key,{idsOnly:true});
       if (all.indexOf(item.messageId) > all.indexOf(session.inputThroughMessageId)) session.inputThroughMessageId = item.messageId;
       if (instructionsSha) session.instructionsSha = instructionsSha;
+      // The handover request reached a native session that made progress.
+      delete session.handover;
       save();
     },
     appendCommunicationEvent(key, deliveryId, input) {
@@ -309,7 +330,7 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       item.status = "failed"; item.error = String(reason).slice(0, 2000); item.updatedAt = now();
       item.nextAttemptAt = null;
       event(item, "failed", item.error);
-      if (resetSession) { const session = conversation(key).sessions[item.agentId]; if (session) { session.sessionId = null; session.confirmed = false; delete session.inputMessageIds; delete session.instructionsSha; } event(item, "session_reset", "模型会话不存在，创建新会话但不重放已确认消息；历史仍可按需查询"); }
+      if (resetSession) { const session = conversation(key).sessions[item.agentId]; if (session) { session.handover ||= sessionHandover('session_lost', session, session.sessionId); session.sessionId = null; session.confirmed = false; delete session.inputMessageIds; delete session.instructionsSha; } event(item, "session_reset", "模型会话不存在，创建新会话但不重放已确认消息；先回顾控制台历史再回复"); }
       save();
     },
     retryCommunication(key, deliveryId) {

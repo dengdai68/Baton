@@ -7,11 +7,11 @@ import { Platform, Pressable, View } from 'react-native';
 
 import { useTheme } from '@/theme';
 
-export function HeaderButton({ icon: Icon, label, onPress, disabled }: { icon: LucideIcon; label: string; onPress: () => void; disabled?: boolean }) {
+export function HeaderButton({ icon: Icon, label, onPress, disabled, compact }: { compact?: boolean; icon: LucideIcon; label: string; onPress: () => void; disabled?: boolean }) {
   const { colors } = useTheme();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} hitSlop={8}
-      style={({ pressed }) => ({ width: 36, height: 36, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : pressed ? 0.5 : 1 })}>
+      style={({ pressed }) => ({ width: compact ? 32 : 36, height: compact ? 44 : 36, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : pressed ? 0.5 : 1 })}>
       <Icon size={22} color={colors.accentText} strokeWidth={1.8} />
     </Pressable>
   );
@@ -24,6 +24,15 @@ export function HeaderButtons({ children }: { children: React.ReactNode }) {
 // iOS 26 draws glass behind native bar items unless the item opts out.
 export function plainHeaderItem(element: React.ReactElement) {
   return [{ type: 'custom' as const, element, hidesSharedBackground: true }];
+}
+
+// Keep the leading icon to two body-text characters. Android's built-in
+// navigation icon reserves an additional toolbar inset before the title.
+export function compactLeadingOptions(icon: LucideIcon = ChevronLeft, label = $t('后退')) {
+  const element = <HeaderButton icon={icon} label={label} compact onPress={() => router.back()} />;
+  return Platform.OS === 'ios'
+    ? { unstable_headerLeftItems: ({ canGoBack }: { canGoBack?: boolean }) => canGoBack ? plainHeaderItem(element) : [] }
+    : { headerBackVisible: false, headerLeft: ({ canGoBack }: { canGoBack?: boolean }) => canGoBack ? element : null };
 }
 
 export function backHeaderItems({canGoBack}: {canGoBack?: boolean}) {
