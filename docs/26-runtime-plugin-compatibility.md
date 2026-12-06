@@ -24,6 +24,9 @@ MCP 使用统一解析与完整性启动器映射 command/args/env/cwd/传输，
 
 ## 源清单与执行计划
 
+冻结引用记录 adapterVersion、planTarget、sourceDialect 和 planSha256。安装保留 sourceRoot/sourceSha256；引用不保存原始指令或 Hook 命令。
+v3 的 sourceModel 表示源模型到目标 Runtime 的映射；v2 冻结任务按 v2 规则核对原摘要。mcpAdapterVersion=2 保留来源服务名。
+
 源 Markdown 的顶层单行 description 若只因未转义的冒号+空格导致 YAML 映射错误，按完整单行字面描述重新编码；不修复其他结构错误、标签或脚本。解析错误仅带相对组件路径和行列，不将 YAML 缓冲区、原始提示正文或片段带入诊断。原始 source 与已安装冻结目录不改写；必要时只在调用私有投影中规范化 frontmatter，正文与支持文件保持原字节。某个已安装插件的格式错误以该插件不兼容说明呈现，不使整个目录读取失败；执行仍明确拒绝不能解析的内容，导入则按组件隔离规则处理。
 
 v3 将源 opus/sonnet/haiku 等 Claude 别名在其他 Runtime 中明确映射为继承目标 Runtime 的已配置模型，保留 sourceModel 元信息，不声称使用同一个模型。非已知别名仍明确拒绝未知固定模型。DeepSeek 的 Skill、AskUserQuestion 依原生 skill、ask_user_question 工具映射；Codex 的原生委派/等待、读取技能和提问按源工具能力映射。插件包含 Codex 清单时，DeepSeek 使用该完整源方言配置，不混拼两份 Hook。已有 v2 引用仍按 v2 计划重算与验摘要，不转换历史事实。

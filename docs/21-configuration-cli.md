@@ -30,7 +30,7 @@ CLI 只调用桌面现有的受认证 HTTP 接口；Store、Orchestrator、Run F
 | 暂停、继续、立即重试 | `tasks pause/resume/retry-now TASK_ID [--run ID]` | `POST /api/runs/:id/pause\|resume\|retry-now` |
 | 原失败投递恢复 | `tasks retry-failed-node TASK_ID --file node.json`（`workflowNodeId`）；`retry-orchestration` | `POST /api/runs/:id/retry-failed-node\|retry-orchestration` |
 | 归档与恢复归档 | `tasks archive/unarchive TASK_ID` | `POST /api/tasks/:id/archive\|unarchive` |
-| 脱敏控制台 | `tasks console TASK_ID --agent ID [--before ID | --follow]`；`communications console ID [--agent ID]` | `GET /api/runs/:id/console`、`/api/communications/:id/console` |
+| 脱敏控制台 | `tasks console TASK_ID --agent ID [--before ID \| --follow]`；`communications console ID [--agent ID]` | `GET /api/runs/:id/console`、`/api/communications/:id/console` |
 | 按需读取执行正文 | `tasks/communications console-content ID --event EVENT_ID` | 对应 `GET .../console-content/:eventId` |
 | 当前工作目录 | `tasks files ID [--path DIR] [--offset N]`、`file ID --path FILE`、`download ID --path FILE --output LOCAL` | `GET .../working-directory`、`.../working-directory/content` |
 | 交付快照 | `tasks artifact ID --artifact ARTIFACT_ID [--output LOCAL]` | `GET .../artifacts/:id/content\|raw` |
@@ -64,7 +64,7 @@ mcps update ID --file patch.json 编辑名称/说明/单服务 JSON，至少提�
 
 员工通过 `runtime.profileId` 引用连接，扩展只接受完整 `extensionSelection:{pluginIds:[],mcpIds:[]}`。拒绝单 Skill、员工 `mcpJson`、手工路径及派生字段。工作流用 `staffingGuidance` 表达人员需求；员工仅 business/manager 两类，仓库说明写入 systemPrompt；拒绝 developer 与 repository 输入。`pluginSources`、工作流 `ownerRole/repositoryPath/reuseOwnerFrom` 不属于当前写入协议。
 
-插件：`plugins list` 只列已装摘要；`plugins get ID` 按需返回 Skill/Subagent/Hook 详情。`plugins import --file source.json` 接受 `{"url":"https://…git"}` 或 `{"path":"/absolute/plugins"}`，一次原子安装来源全部 Claude/Codex 插件，返回插件摘要与拆分 MCP 摘要；任何条目失败则整批不发布。不再接受 discover/sourceId/pluginName 或安装信任参数。自带 MCP 另入 MCP 市场，员工单独选择，不随插件启用。`mcps create --file mcp.json` 安装单服务 JSON，支持 stdio/SSE/Streamable HTTP，九种 Runtime 均可用；`mcps get ID` 返回脱敏 JSON。安装不执行 Hook/依赖、不自动绑定。员工 create/update 可指定 status 为 active/inactive。详细字段用操作后的 `--help` 查看，在线市场暂不提供。
+插件：`plugins list` 只列已装摘要；`plugins get ID` 按需返回 Skill/Subagent/Hook 详情。`plugins import --file source.json` 接受 `{"url":"https://…git"}` 或 `{"path":"/absolute/plugins"}`，一次原子安装来源全部 Claude/Codex 插件，返回插件摘要与拆分 MCP 摘要；组件定义错误返回 warnings，清单、路径或完整性错误拒绝整批发布。不再接受 discover/sourceId/pluginName 或安装信任参数。自带 MCP 另入 MCP 市场，员工单独选择，不随插件启用。`mcps create --file mcp.json` 安装单服务 JSON，支持 stdio/SSE/Streamable HTTP，九种 Runtime 均可用；`mcps get ID` 返回脱敏 JSON。安装不执行 Hook/依赖、不自动绑定。员工 create/update 可指定 status 为 active/inactive。详细字段用操作后的 `--help` 查看，在线市场暂不提供。
 
 `runtimes models PROVIDER` 返回真实模型/思考等级目录；`effort` 空值使用 CLI 默认。详细参数以当前命令帮助为准。
 
@@ -110,6 +110,9 @@ tasks pin ID 和 tasks unpin ID 设置或取消置顶。任务目录按 pinnedAt
 
 ## 协作与执行
 
+tasks progress 的 activeTraces 列出所有在途调用，pendingDispatches 列出 claimed、queued 和 waiting 投递。currentFocus 只代表当前关注对象。
+失败后有成员收尾时，nextAction 说明仍在执行；tasks terminate --yes 同时停止全部调用。多条经理报告可以关联同一个 dispatchId 与 Trace。
+
 等待自动重试时，tasks progress 的 pendingDispatches、tasks collaboration 的投递历史和 communications get 的 deliveries 均提供 autoRetry 对象，含 attempt、limit 和 ISO 时间 nextRetryAt。文本和 JSON 共用这些字段。
 
 tasks artifacts 返回的 total 按版本统计，fileCount 按出现过的相对路径去重。tasks progress 对应返回 artifactCount 与 artifactFileCount。环境目录从历史产物分页和 timeline 的文件事实中一并排除。
@@ -142,6 +145,8 @@ automations get 的 automation.latestExecution 显示最近一次实际 Run 的�
 JSON 成功回执的 data 含 target、freedBytes、details。工作目录查询与切换仍通过 storage get/update。详见[存储用量与清理](30-storage-layout.md#存储用量与显式清理)。
 
 ## 输出与失败
+
+tasks file 和 tasks artifact 的媒体结果给出 audio/video、binary、mediaType、bytes 和空正文；tasks download 和 tasks artifact --output 保存原始字节。
 
 `--json` 成功为 `{ok:true,data:...}`，失败为 `{ok:false,error:...}`。普通文本错误写 stderr；交互密码提示也只写 stderr。
 

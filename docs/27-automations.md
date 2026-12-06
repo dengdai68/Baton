@@ -10,6 +10,9 @@ GET/POST /api/automations；GET/PUT/DELETE /api/automations/:id；GET /api/autom
 
 ## 调度与完成
 
+自动化创建的 Task 冻结 automationId、automationTriggerId 和 automationVersion。定时任务以计划时刻命名，手动触发取实际触发时刻，格式为「自动化名称#yyyy-MM-dd HH:mm:ss」（当地时间）。
+触发回执、历史和 latestTrigger 的 taskTitle 为实际任务名；未创建任务时为 null。下一轮成功确认的 Run 保存 confirmedBy=automation 和 confirmedByTriggerId。
+
 10秒检测，只同步领取到期记录并异步执行；同一计划时刻幂等。每个自动化最多一轮活跃执行（含暂停），重叠时记 skipped；离线错过不补跑。手动立即执行不改变计划时间。禁用不终止已运行任务。
 
 实际创建下一轮前，在同一 Store 事务验证配置与 Runtime、创建新 Task/Run，并自动确认所有已无活动执行/待投递的待验收前轮。确认记录 actor=system、时间和下一触发ID，不生成协作消息。不确认错误、暂停、取消或执行中的记录；新配置失效或触发跳过时不确认。调度启动后的模型错误保留新轮失败，前轮确认不回滚。
@@ -34,7 +37,7 @@ GET/POST /api/automations；GET/PUT/DELETE /api/automations/:id；GET /api/autom
 
 自动化和触发记录采用 SQL 搜索/筛选/分页，先取当前页再关联任务/Run，最新触发使用索引。到期检测只读已启用且到期定义，每批最多处理 8 个并让出事件循环，实际执行进入任务/沟通共享资源池；原有幂等、冲突跳过、下一轮验收规则不变。
 
-删除已停用自动化时一次构造全部 Task/Run ID，各关联集合一次过滤并在同一事务提交；文件暂存/清理的恢复机制保留，清理未完成仍返回 pending，不伪报完成。
+删除停用的自动化须先锁定并终止关联执行、等待退出，再暂存 Run 文件。Task、Run 与触发记录在同一事务删除；事务失败恢复已暂存文件。提交成功但最终文件清理失败返回 HTTP 202 和 runFileCleanup=pending。
 
 云端自动化保存创建者与负责人，各轮任务的访问权限以当前自动化授权为准。见[工作空间服务](31-workspace-service.md)。
 

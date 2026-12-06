@@ -159,4 +159,4 @@ Mac 的登录选择器和本机设置都显示 workspace-service.json 的 origin
 
 Android Relay 设备的私钥保存在 Android Keystore。密钥允许 SHA-256 和原始 ECDSA 签名，使系统 TLS 能直接签署已计算的握手摘要。
 
-客户端提交的字段与生成类型见[共享输入契约](02-system-architecture.md#手机端类型生成与一致性检查)。直连与 Relay 的媒体下载均验证归属；断线重试沿用[媒体预览协议](13-local-artifact-rendering.md#当前文件与历史快照的音视频预览)。
+客户端提交的字段与生成类型见[共享输入契约](02-system-architecture.md#手机端类型生成与一致性检查)。

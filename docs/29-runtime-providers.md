@@ -16,7 +16,7 @@ Gemini 的 quota exceeded 若带每分钟限额、rate limit 或明确的短时�
 
 适配器复用已有进程执行、取消、空闲检测、脱敏日志及调用注册，不建立第二个任务引擎，不直接访问领域 Store。任务、自动化和沟通走同一个 Runtime 分派器。仅凭原生事件确认会话，后续显式传精确会话 ID；不使用“最近会话”，不将平台占位 UUID 当作已创建会话。OpenCode 的 `ses_` ID 保留合法下划线。
 
-Codex 指令同步的默认期限为 30 秒。会话缺失按重建协议处理，其他同步失败或超时停止调用。Claude 和 Codex 续接的指令回执见[提示词组装](22-prompt-assembly.md)。Qwen 的摘要与快照取实际传给 --append-system-prompt 的文本。
+Qwen 的指令摘要和快照取实际传给 --append-system-prompt 的文本。Claude 与 Codex 的续接及超时由[指令传输](22-prompt-assembly.md#provider-适配)规定。
 
 只在原生完成事件及正常进程退出后接受最终文本；非零退出、明确错误、缺少完成及会话 ID 不匹配均失败。公开正文、思考和工具调用写现有 Trace 内容，原始帧和凭据不进入持久审计字段。结构化输出要求交给原生参数或本轮指令；最终业务响应仍由现有解析和协调逻辑解释。
 
@@ -39,14 +39,14 @@ OpenCode 使用 `opencode api --standalone model.list` 查询模型及变体元�
 
 ## 启动与续接
 
-| Runtime | 协议样例版本 | 调用约束 |
-| --- | --- | --- |
-| Cursor | 2026.11.05-86047df | 精确 `--resume`；账号由 `cursor-agent login` 管理 |
-| Gemini CLI | 0.67.0 | 原生系统文件与 `--resume`；首次在 `gemini` 登录 |
-| Qwen Code | 0.26.9 | 私有 QWEN_HOME 投影连接设置与所选 Skill/MCP；QWEN_RUNTIME_DIR 保留原生会话存储；原生 `--resume` |
-| Kimi Code | 2.5.2 | Markdown Agent 仅创建时传入 |
-| Pi | 1.5.0 | 原生 JSON / 精确会话，显式关闭未选择扩展 |
-| OpenCode | 2.2.6 | 独立服务器；v2 Agent/system；MCP、Skill 原生策略默认拒绝并精确放行所选名称；未选择的原生插件配置拒绝加载 |
+| Runtime | 调用约束 |
+| --- | --- |
+| Cursor | 精确 `--resume`；账号由 `cursor-agent login` 管理 |
+| Gemini CLI | 原生系统文件与 `--resume`；首次在 `gemini` 登录 |
+| Qwen Code | 私有 QWEN_HOME 投影连接设置与所选 Skill/MCP；QWEN_RUNTIME_DIR 保留原生会话存储；原生 `--resume` |
+| Kimi Code | Markdown Agent 仅创建时传入 |
+| Pi | 原生 JSON / 精确会话，显式关闭未选择扩展 |
+| OpenCode | 独立服务器；v2 Agent/system；MCP、Skill 原生策略默认拒绝并精确放行所选名称；未选择的原生插件配置拒绝加载 |
 
 OpenCode v2 的 `run --session` 在 ID 不存在时会创建会话。因此续接先用精确 ID 执行只读 `session export --sanitize`，仅校验退出状态，流式丢弃所有输出；不缓存或复制历史，不把导出内容写入控制台。未找到会话走现有明确恢复路径，不在旧 ID 下静默新建。
 
@@ -83,6 +83,8 @@ Gemini/Qwen/Kimi/OpenCode 使用原生子代理定义及工具选择；Pi 使用
 Cursor CLI 的 Markdown 子代理接口只提供 readonly 而非等价 tools/disallowedTools 选择：含这些源约束的子代理仍明确不兼容；不删除约束或改成提示词承诺。没有工具约束的定义可以加载。需要完整工具选择时须使用其他已兼容 Runtime，不能把宽松工具集当作等价映射。
 
 ## 模型与思考选择
+
+Cursor、Gemini 和 OpenCode 的非空 effort 需要 model。OpenCode 也接受模型目录声明的自定义 variant，须是安全的单行标识。其余 Provider 按已登记档位校验。
 原生模型目录的候选来源：Cursor --list-models；Gemini models --output-format json；Kimi provider list --json 只投影 models 的名称/档位，忽略 providers、鉴权和地址；Pi --list-models；OpenCode 原生 API 模型元数据；Qwen 使用本机 modelProviders 与官方 OAuth 模型别名。目录输出统一 label、levels（id/default），来源和错误不展示私有配置。未知模型允许手工输入，不将未知能力误判为无思考。设置/CLI 使用同一模型校验。思考参数只写本轮原生配置/参数/环境，不写全局账号配置，冻结任务的选择不变。
 
 原生思考传递：Cursor 从已列出的同族档位变体映射原生模型 ID（保留 fast），手工参数化模型使用 effort 覆盖；Gemini 3 在私有 modelConfigs.overrides 为选中模型设置 thinkingLevel（minimal/low/medium/high），Auto 和仅 token-budget 模型保持默认；Qwen 私有 model.reasoningEffort；Kimi 每轮 KIMI_MODEL_THINKING_EFFORT 并按目录 supportEfforts 校验；Pi --thinking（包括 max）；OpenCode --model provider/model#variant。目录错误不把原生 stdout/stderr 或 cause 附到公开错误，缓存只保留投影结果。

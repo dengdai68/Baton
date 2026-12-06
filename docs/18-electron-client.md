@@ -4,6 +4,8 @@ Electron 使用本仓库 renderer 界面，宿主代码位于 `apps/electron/`�
 
 ## 运行与数据
 
+Chromium userData 和 sessionData 位于该认证实例的 browser/。数据盘不可访问时报告启动错误，避免意外创建空实例。
+
 主进程启动自己的 loopback 子服务，随机端口与实例 ID 经 IPC 回传并匹配。子服务要求 IPC 父进程和 bootstrap 信息，父进程断开即退出，没有独立 Web 启动或部署配置。
 
 开发可显式设置 `BATON_DESKTOP_DATA_ROOT` 隔离启动资料，并用当前协议 locator 选择专用业务根；测试绝不改写真实安装。旧目录有实例而新目录空时拒绝静默新建，不自动执行旧数据转换或重置。
@@ -27,6 +29,9 @@ Electron 使用本仓库 renderer 界面，宿主代码位于 `apps/electron/`�
 工作目录的「打开」调用零参数 `openWorkspaceDirectory`。宿主仅接受本窗口主 frame 的当前 `/runs/:id` 页面，通过同一登录 Session 的认证 workspace summary 读取该 Run 的绝对目录，核对 Run ID、页面未切换和真实目录后调用 shell.openPath；不接受 renderer 提供的路径。未登录、目录不可用或系统打开失败明确报错。此能力不扩展 CLI/HTTP 协议。
 
 ## 外观与语言
+
+本机主窗在受限页面经 preload 的 setAppearance 调用 desktop:appearance:set。宿主校验来源，将 light、dark 或 system 应用于 nativeTheme.themeSource。
+缺省为浅色。appearance 和其他偏好在 desktop-preferences.json 串行写入，原生对话框随宿主换色。
 
 界面语言：默认跟随 macOS 首选语言（繁体地区与 zh-Hant 解析为繁體中文，其他中文为简体，其余为英文），设置 → 常规 → 语言可显式选择并保存到 `desktop-preferences.json` 的 `language` 键（与其他偏好序列化合并写入）。宿主用 `client/i18n.mjs` 与 `client/locales/` 翻译菜单、托盘、原生对话框、系统通知和 CLI 安装确认；renderer 仅新增两条关闭式通道：preload 同步读取一次的只读 `batonDesktop.locale`（`desktop:locale:get`，仅主窗口控制台页面，返回语言、已解析 locale 与目录，其他框架为 null）与 `setLanguage`（仅常规设置可写），没有通用文件或进程能力。同步交付使翻译模块无需顶层 await，Node 仍可 require 包含它的 ESM。`BATON_LOCALE` 只覆盖“跟随系统”时的系统语言，供隔离验收确定结果。业务数据、提示词、CLI 输出与存储历史不翻译；记录中由平台写入的默认工作流（默认协作 / 完成任务）与操作者“你”等非成员参与方名称以源文字存储，仅在界面展示时翻译。
 
@@ -54,6 +59,7 @@ CLI 使用[父会话委托](14-console-authentication.md#客户端授权供-cli-
 
 ## 常驻服务
 
-宿主提供两条关闭式通道，仅限设置页：`getServiceStatus`（`desktop:service:status`）与 `setResidentService`（`desktop:service:resident`，仅 macOS；开关改变退出策略并保持同一服务和连接）。偏好保存在 `desktop-preferences.json` 的 `residentService`；非标准配置根、开发与测试默认关闭，`BATON_DESKTOP_RESIDENT=0/1` 可显式指定。应用更新不重启常驻服务；应用连接时比较构建标识（版本号 + 可执行文件修改时间，同版本号的本机重装也能识别），服务仍运行旧构建就在空闲时重启它，忙碌时 15 分钟后重试。本机安装应使用稳定签名身份（`npm run package:mac:local`），否则每次重装 macOS 都会收回外接卷等文件授权，服务打开数据时会停在等待授权。决策与公网安全模型见 [docs/32](32-resident-service.md)。
+设置页可调用 getServiceStatus（desktop:service:status）查询状态，macOS 另提供 setResidentService（desktop:service:resident）写入 residentService 偏好。
+启动策略、服务构建标识和空闲重启条件见[常驻服务](32-resident-service.md)。
 
 工作空间登录位于登录页及首次设置页。本机项显示当前桌面服务 URL 与「(本机)」，移除外部地址只更新登录偏好。外部地址打开单一沙箱窗口；本机设置 /settings/workspaces 管理目录、设备与后台运行。

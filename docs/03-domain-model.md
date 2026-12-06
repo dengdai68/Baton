@@ -4,6 +4,9 @@
 
 ## 目录、任务与成员
 
+新任务的 repositoryMode 为 workspace，repositorySources 和 repositoryBindings 为空，员工从 Run 工作根启动。已有任务的仓库引用、成员与工作流快照继续按冻结值读取。
+普通任务的 kind 为 manual；自动化 Task 的来源字段见[触发与确认](27-automations.md#调度与完成)。
+
 任务创建接受可选 teamIds 和 memberAgentIds；至少选一人或一个团队。Store 展开可用团队中的 active 成员，与显式员工合并去重，校验显式 managerAgentId 为最终员工集合中的一位可用员工；显式停用/删除员工、停用/不存在团队、数组内重复 ID 拒绝。teamIds 不持久化，不恢复旧 teamId 团队绑定。任务不再使用任务优先级，废弃字段明确拒绝；冻结事实和人类最终确认不变。
 
 | 对象 | 含义 |
@@ -64,6 +67,9 @@ Task 创建时冻结独立员工集合与工作流配置；历史已冻结的仓
 工作流当前写入规则：process节点最多一条出口连线（包含前置依赖和普通交接），多出口必须显式改为condition；所有创建/完整替换入口和新Task冻结当前模板时使用同一Store校验。已有模板读取及已冻结Task/Run不改写、不推断类型；编辑存在多出口的流程节点时先显式转换。edge可选sourcePort/targetPort为top/right/bottom/left，省略交由视图自动选侧；四边端口只影响呈现，不改变source/target和协作执行。
 
 ## 协调与运行状态
+
+问题、修复与验证通过角色消息报告。输出出现 defects、resolvesDefectIds 或 verifiedDefectIds 时明确拒绝，提示使用 summary、consultation 或 handoff。
+业务结果与文件证据由参与者判断；读模型不从旧清单生成替代消息。
 
 任务由经理首次推进。员工、经理、人类均可向其他任务参与者发送消息；不得 @ 自己。模型使用 handoff.recipientAgentId 定向交接，向人类咨询使用 consultation.audience=human；经理仍通过 managerDecision 明确工作节点和接收者或提交人类验收。人类指定员工时直接送达，不因该员工尚无节点分配而转发经理。
 

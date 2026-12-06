@@ -15,6 +15,16 @@ Baton 用同一份记录描述任务中发生的事。每条记录都有协议�
 
 ## Runtime 适配
 
+任务事件 ref.source 为 event，沟通为 communicationEvent。ref.id 指向已持久化的事件，traceId 或投递 ID 与尝试号标识调用。
+原生会话只在确认后绑定到 providerSessionId。读取 auditVersion:2 记录时，仅从语义明确的展示字段投影引用，保留原始数据库与文件。
+
+| Runtime 事件种类 | 已记录的事实 |
+| --- | --- |
+| runtime_session、runtime_status | 原生会话连接、初始化与状态 |
+| runtime_output、runtime_thinking | 正文或公开思考 |
+| runtime_tool_started、runtime_tool_completed、runtime_tool_failed | 工具调用和对应结果 |
+| runtime_retry、runtime_error | 原生重试和失败诊断 |
+
 Claude Code、Codex、DeepSeek Harness 及六个 portable Runtime 在适配层解析各自的会话信号、公开输出、工具调用与结果、错误、重试和状态，映射到版本化的 Baton 事件。执行与沟通各自保留内部会话隔离。执行明细通过受认证的控制台内容接口读取，遵循现有脱敏与输出边界。时间线和协作列表不传输原始 Provider JSON、系统提示或工具参数。未保存的事件与逐消息已读时间保持未知。
 
 ## 读取和操作

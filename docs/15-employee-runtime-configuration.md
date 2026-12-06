@@ -88,6 +88,9 @@ Claude 使用所选 --plugin-dir 原生加载 Skill/Subagent/Hook，空 setting-
 
 ## 目录、搜索与工具发现
 
+configuration.json 的 extensionCatalog 保存当前目录摘要，extensionRemovals 保存退役标识。配置提交与业务引用更新遵循[跨文件事务](30-storage-layout.md#json-与业务事务)。
+删除事件 configuration.extension_deleted、编辑 MCP 的 configuration.mcp_updated 和批量更新的 configuration.plugins_updated 保留操作事实。
+
 员工、角色、Runtime、插件及 MCP 的请求字段和查询由共享契约校验，错误返回 HTTP 400 和 `{error, field}`。通过形状校验后再检查安装版本、角色引用、Provider 能力及配置内容。
 
 列表接受 `page`（正整数，默认1）与 `search`（名称/说明包含匹配，最多200字符），固定每页20项；返回原资源键 plugins/entries，加 total/page/pageSize/totalPages/hasMore。先过滤软删除和搜索再分页，按 createdAt 降序、ID 稳定排序；超尾页收敛到最后一页。拒绝未知或重复参数。App 翻页和防抖搜索、CLI --page/--search/--all 使用同一查询，员工选择器按页收集摘要，不读取组件正文。
@@ -100,7 +103,7 @@ Claude 使用所选 --plugin-dir 原生加载 Skill/Subagent/Hook，空 setting-
 
 MCP工具发现：POST /api/runtime/mcp-marketplace/:id/tools，空对象或{refresh?:boolean}；只允许当前已安装项，读取不可变配置，使用与真实调用相同的mcp-launcher进行initialize/tools/list，支持stdio/SSE/HTTP，不调用业务工具。返回{tools:[{name,title?,description,inputSchema,outputSchema?,annotations?}],total,checkedAt}，名称/参数结构保留，真实凭据值脱敏。45秒总超时，成功缓存60秒且同配置请求合并，刷新绕过缓存，失败不缓存；进程与连接总会关闭，最多4个并发发现，每项最多2000工具/2MiB并限制分页。列表页仍只查询配置元数据缓存，不连接全部MCP。详情在静态展示的连接配置下独立加载并完整显示工具名称和说明，保留刷新；不显示搜索、分页和参数定义，失败不伪装成空列表。HTTP/CLI保留完整参数结构与既有查询能力，CLI mcps tools ID --all [--refresh]读取全部工具。
 
-mcps tools支持--search名称/说明筛选后分页，默认每页20条，--page N与--all互斥；--all返回全部匹配工具。输出tools、匹配total、服务availableTotal、page/pageSize/totalPages/hasMore及checkedAt；与App详情搜索和20条分页相同，查询只读取一次工具定义。
+MCP 工具搜索、分页和强制刷新参数见[CLI 资源查询](21-configuration-cli.md#资源列表与关联引用)。
 
 桌面 MCP 工具发现沿用宿主提供的 Node 可执行文件。若本地服务的 Python/Node 环境位于 NAS 等受系统保护位置，应用重新签名后既有 macOS 文件访问授权可能失效；应根据系统 TCC 日志恢复操作者原有授权。工具查询不绕过系统权限，不自动更改服务配置；超时不是工具列表为空的依据。
 
