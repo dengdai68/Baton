@@ -11,14 +11,9 @@
 .app-update-progress::-webkit-progress-value { background:var(--accent); border-radius:var(--r-full); }
 .app-update-progress-row [data-app-update-percent] { flex:none; min-width:4ch; color:var(--text-secondary); font-size:12px; font-variant-numeric:tabular-nums; text-align:right; }
 .settings-update-module + .settings-update-module { margin-top:24px; padding-top:20px; border-top:1px solid var(--border); }
-.app-update-version { display:flex; align-items:baseline; flex-wrap:wrap; gap:8px; }
-.app-update-version a { color:var(--accent); text-underline-offset:2px; white-space:nowrap; }
-.workspace-card { display:flex; align-items:center; gap:10px; padding:10px; margin-bottom:24px; border:1px solid var(--on-solid-line); border-radius:12px; background:var(--dark); }
 .workspace-avatar,.user-avatar { display:grid; place-items:center; width:29px; height:29px; border-radius:9px; color:var(--dark); background:var(--accent); font-weight:700; font-size:12px; }
 .workspace-card small,.user-card small { display:block; color:var(--text-tertiary); font-size:var(--fs-caption); line-height:1.4; }
 .workspace-card strong,.user-card strong { display:block; color:var(--on-solid-text); font-size:11px; font-weight:500; }
-.workspace-tag { margin-left:auto; padding:3px 6px; border:1px solid var(--on-solid-line); border-radius:5px; color:var(--text-tertiary); font:var(--fs-caption) var(--font-sans);
-  letter-spacing:.06em; }
 .nav-label { margin:0 10px 9px; color:var(--text-secondary); font:500 var(--fs-caption) var(--font-sans); letter-spacing:.16em; }
 .nav-label-spaced { margin-top:26px; }
 .nav-item { width:100%; display:flex; align-items:center; gap:11px; padding:10px 11px; border:0; border-radius:9px; background:transparent; color:var(--text-tertiary); text-align:left;
@@ -55,21 +50,14 @@
 #tasks-table .table-actions { flex-wrap:wrap; }
 #tasks-table .task-inventory .small-button,#tasks-table .task-inventory summary { min-height:28px; padding:5px 8px; font-size:12px; white-space:nowrap; }
 @media(max-width:600px) { .task-search-form label { flex:1; min-width:120px; } .task-search-form .task-search-name { flex-basis:100%; } }
-.runtime-card { padding:13px 12px; margin:14px 0 12px; border:1px solid var(--on-solid-line); border-radius:12px; background:var(--dark); }
-.runtime-card > p { margin:0 0 10px; color:var(--text-secondary); font-size:var(--fs-caption); line-height:1.5; }
 .runtime-title { display:flex; align-items:center; gap:6px; margin-bottom:10px; font-size:var(--fs-caption); color:var(--on-solid-text); }
-.runtime-title .runtime-version { margin-left:auto; color:var(--text-secondary); font:var(--fs-caption) var(--font-mono); }
 .pulse { width:6px; height:6px; border-radius:50%; background:var(--accent); box-shadow:0 0 0 3px var(--focus); animation:pulse 2.4s ease infinite; }
 @keyframes pulse { 50% { box-shadow:0 0 0 6px var(--focus); } }
-.provider-row { display:flex; align-items:center; gap:7px; padding:6px 0; border-top:1px solid var(--on-solid-line); font-size:var(--fs-caption); color:var(--text-tertiary); }
-.provider-row small { margin-left:auto; color:var(--text-secondary); font:var(--fs-caption) var(--font-sans); }
-.provider-dot { width:5px; height:5px; border-radius:50%; background:var(--accent); }
 .user-card { display:flex; align-items:center; gap:9px; padding:10px; border-top:1px solid var(--on-solid-line); }
 .user-identity { min-width:0; flex:1; }
 .user-identity strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .live-label { white-space:nowrap; }
 .user-card .user-avatar { flex:none; width:27px; height:27px; border-radius:50%; background:var(--st-running-bg); color:var(--st-running); font-size:var(--fs-caption); }
-.user-more { margin-left:auto; border:0; background:transparent; color:var(--text-secondary); font-size:12px; letter-spacing:1px; }
 #logout-button { display:inline-flex; min-height:var(--control-h); padding:0 12px; white-space:nowrap; cursor:pointer; }
 @media(max-width:900px) { .user-card { flex-wrap:wrap; justify-content:center; } #logout-button { margin:0; } }
 

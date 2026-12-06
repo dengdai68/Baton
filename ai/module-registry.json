@@ -67,6 +67,28 @@
   ],
   "modules": [
     {
+      "id": "scripts.style-usage",
+      "path": "scripts/check-style-usage.mjs",
+      "kind": "verification",
+      "owner": "quality",
+      "purpose": "Report component selector branches with missing renderer hooks for manual review.",
+      "sourceOfTruth": [
+        "docs/06-design-system.md",
+        "scripts/README.md"
+      ],
+      "tests": [
+        "tests/style-usage.test.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/00-ai-map.md",
+          "scripts/README.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
       "id": "web.styles",
       "path": "web/styles/",
       "kind": "module",

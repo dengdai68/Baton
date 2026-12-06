@@ -90,26 +90,7 @@
 .workflow-diagram-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 12px 8px;border-top:1px solid var(--border-subtle)}
 .workflow-diagram-note{margin:0;padding:0;color:var(--text-tertiary);font-size:var(--fs-caption);line-height:1.5}
 .workflow-name{display:inline-block;max-width:190px;overflow:hidden;color:var(--text-secondary);font-size:var(--fs-caption);font-weight:600;text-overflow:ellipsis;white-space:nowrap}
-.repository-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:8px 0 14px}
-.repository-head h3{margin:5px 0 4px;font:600 15px var(--font-sans);color:var(--text)}
-.repository-head p{max-width:560px;margin:0;color:var(--text-secondary);font-size:11px;line-height:1.55}
-.repository-head>span{flex:none;padding:6px 9px;border-radius:999px;background:var(--bg-active);color:var(--text-secondary);font-size:var(--fs-caption)}
-.repository-tree{overflow:auto;max-height:510px;border:1px solid var(--border);border-radius:14px;background:var(--bg-raised);padding:11px 14px}
-.repository-tree-list{margin:0;padding:0;list-style:none}
-.repository-tree-list .repository-tree-list{margin-left:18px;padding-left:12px;border-left:1px solid var(--border)}
-.repository-directory summary{display:flex;align-items:center;gap:7px;min-height:28px;cursor:pointer;color:var(--text-secondary);font-size:11px;list-style:none}
-.repository-directory summary::-webkit-details-marker{display:none}
-.repository-directory summary .repository-icon{font-size:var(--fs-caption);color:var(--accent-text);transition:transform .16s}
-.repository-directory details:not([open]) summary .repository-icon{transform:rotate(-90deg)}
-.repository-file{display:grid;grid-template-columns:14px minmax(0,1fr) auto;align-items:center;gap:7px;min-height:27px;color:var(--text-secondary);font:11px var(--font-sans)}
-.repository-file code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.repository-file small{color:var(--text-tertiary);font:var(--fs-caption) var(--font-sans)}
-.repository-icon{color:var(--accent-text)}
-.repository-empty,.repository-notice{margin:5px 0 7px 20px;color:var(--text-tertiary);font-size:var(--fs-caption)}
-.repository-notice{padding:9px 10px;border-radius:10px;background:var(--st-attention-bg);color:var(--st-attention)}
 @media (max-width:780px){ .workflow-template-viewport,.task-workflow-viewport{ height:164px }
   .workflow-diagram-foot{ align-items:flex-start; flex-direction:column }
   .workflow-name{ max-width:130px }
-  .repository-head{ flex-direction:column; gap:8px }
-  .repository-tree{ max-height:390px }
   }

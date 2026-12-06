@@ -34,7 +34,6 @@
 .settings-description { margin:0 0 20px; color:var(--text-secondary); font-size:13px; line-height:1.7; }
 .settings-section-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; }
 .settings-section-heading h3 { margin:0; }
-.settings-divider { border:0; border-top:1px solid var(--border); margin:16px 0; }
 .settings-radio-group { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:0; padding:0; border:0; min-width:0; }
 .settings-radio-group legend { margin-bottom:10px; color:var(--text); font-size:13px; font-weight:500; }
 .settings-radio-option { display:flex; align-items:flex-start; gap:10px; padding:10px 12px; border:1px solid var(--border); border-radius:8px; cursor:pointer; }
@@ -65,15 +64,10 @@
 .settings-toggle strong { font-size:13px; font-weight:500; }
 .settings-toggle small { display:block; margin-top:4px; color:var(--text-secondary); font-size:12px; line-height:1.5; }
 .settings-toggle input { flex-shrink:0; width:18px; height:18px; margin:0; accent-color:var(--accent); }
-.settings-subheading { margin:24px 0 8px; font-size:14px; }
 .settings-section h4 { margin:0 0 6px; font-size:16px; font-weight:600; letter-spacing:0; }
 .settings-section .repository-access-card h4 { margin:0; }
 .settings-section .form-field input { font-size:13px; }
 .settings-section .repository-access-card { background:var(--bg-hover); }
-.runtime-details { margin:20px 0; }
-.runtime-details > div { display:grid; grid-template-columns:140px minmax(0,1fr); gap:16px; padding:14px 0; border-bottom:1px solid var(--border); font-size:13px; line-height:1.6; }
-.runtime-details dt { color:var(--text-secondary); }
-.runtime-details dd { margin:0; overflow-wrap:anywhere; }
 .settings-note { margin:20px 0; padding:14px; border-radius:8px; background:var(--bg-hover); color:var(--text-secondary); font-size:12px; line-height:1.7; }
 @media (max-width:900px) {
   .settings-layout { grid-template-columns:minmax(0,1fr); gap:18px; }
@@ -85,7 +79,6 @@
   .theme-options { grid-template-columns:minmax(0,1fr); }
   .theme-preview { height:100px; }
   .settings-section-heading { align-items:flex-start; flex-direction:column; }
-  .runtime-details > div { grid-template-columns:minmax(0,1fr); gap:4px; }
 }
 
 /* Status and avatar colors are defined once in web/tokens.css. */

@@ -464,3 +464,5 @@ client/usage.mjs 和 web/usage.mjs 呈现本地化摘要与明细。tests/usage.
 源码断言使用 `tests/helpers/renderer-source.mjs`。入口链接及首页成功、登录失效夹具见 `tests/renderer-startup.test.mjs`。
 
 共享组件与页面布局见 [web/styles/](../web/styles/)，加载顺序见 `web/index.html`。本地与网关样式响应回归见 `tests/renderer-startup.test.mjs`。
+
+样式引用检查入口是 `scripts/check-style-usage.mjs`，动态类、选择器列表与嵌套规则的夹具见 `tests/style-usage.test.mjs`。

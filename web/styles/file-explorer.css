@@ -41,10 +41,6 @@
 .working-diff-panel { display:flex; flex:1; flex-direction:column; min-height:0; overflow:hidden; padding:0 20px 16px; }
 .working-diff-panel .artifact-layout { flex:1; min-height:0; }
 .working-diff-panel .artifact-files { overflow:auto; }
-.source-control-file { display:flex; align-items:center; gap:8px; width:100%; padding:5px 8px; border:0; border-radius:3px; text-align:left; background:transparent; color:var(--text);
-  font:12px/1.5 ui-monospace,monospace; }
-.source-control-file > span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.source-control-file:hover,.source-control-file.selected { background:var(--bg-active); }
 #working-diff-panel .source-status-A { color:var(--st-done); }#working-diff-panel .source-status-M { color:var(--st-attention); }#working-diff-panel .source-status-D { color:var(--st-failed); }
 .source-diff-reader { flex:1; min-height:0; overflow:auto; background:var(--bg-raised); color:var(--text); }
 .source-diff-table { border-collapse:collapse; width:100%; font:12px/1.6 ui-monospace,SFMono-Regular,monospace; }

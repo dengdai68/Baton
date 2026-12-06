@@ -134,6 +134,7 @@ CLI 安装作为独立设置分类，始终由客户端展示；宿主方法缺�
 - `manual-graphs.mjs`：本地图形加载、布局与销毁。
 - `preferences.mjs`：显示偏好；`pagination.mjs`：列表分页。
 - `marketplace.mjs`：插件/MCP 响应式卡片；来源一键整批安装，无信任勾选/读取来源/单插件选择；详情概览与 Skill/Subagent/Hook 键盘标签页；员工插件/MCP 搜索器分行，不单选 Skill 或编辑独立 JSON，新建也可停用。
+- 样式删除前用 `node scripts/check-style-usage.mjs` 查找待复核选择器，并对照页面模板、动态类与库生成的节点。检查方法见[工程脚本](../scripts/README.md#检查组件样式引用)。
 - [styles/](styles/) 按组件、页面和历史覆盖层存放样式。顺序以 [index.html](index.html) 的链接为准，新增样式的归属见[界面约定](../docs/06-design-system.md#样式文件与加载顺序)。
 
 所有数据来自认证 HTTP/SSE。控制台点击员工后每页读取 50 条，可见工具行无需展开就读取 Bash 命令和 Read/Write 文件摘要（复用完整性校验内容缓存）；工具正文和提示词在展开且接近视口时读取。成功 Read 显示 Done，失败保留输出，Write 直接显示已记录写入文本，不能解析时回退原始内容；协作记录先渲染 30 条。工作目录、CHANGE 和文件预览按选择加载。

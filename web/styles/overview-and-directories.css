@@ -70,10 +70,6 @@
 .page-heading { display:flex; justify-content:space-between; align-items:flex-end; gap:18px; margin-bottom:22px; }
 .page-heading h2 { margin:12px 0 7px; font-size:32px; letter-spacing:-.06em; }
 .filter-bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:14px; }
-.filter-bar .filter-note { margin-left:auto; color:var(--text-tertiary); font:var(--fs-caption) var(--font-sans); }
-.heading-actions { display:flex; align-items:center; gap:9px; flex-wrap:wrap; justify-content:flex-end; }
-.archive-count { display:inline-grid; min-width:18px; height:18px; place-items:center; padding:0 5px; border-radius:999px; background:var(--bg-selected); color:var(--accent-text);
-  font:600 var(--fs-caption) var(--font-sans); }
 .full-panel { padding:0 8px; }
 .table-wrap { overflow-x:auto; }
 /* 固定布局：列宽由 <colgroup> 分配，长文本一律省略，保证「状态 / 更新 / 动作」列始终可见 */
@@ -83,8 +79,6 @@
 .table td { padding:14px; border-bottom:1px solid var(--border-subtle); color:var(--text-secondary); font-size:11px; vertical-align:middle; }
 .table .col-task { width:27%; }
 .table .col-workflow { width:13%; }
-.table .col-path { width:19%; }
-.table .col-team { width:11%; }
 .table .col-status { width:9%; }
 .table .col-updated { width:8%; }
 .table .col-actions { width:13%; }
@@ -93,8 +87,6 @@
   .table { min-width:0; }
   .table .col-task { width:32%; }
   .table .col-workflow { width:11%; }
-  .table .col-path { width:18%; }
-  .table .col-team { width:10%; }
   .table .col-status { width:8%; }
   .table .col-updated { width:8%; }
   .table .col-actions { width:13%; }
@@ -103,7 +95,6 @@
 .table tbody tr:hover { background:var(--bg-hover); }
 .table tr:last-child td { border-bottom:0; }
 .table-title { display:block; overflow:hidden; color:var(--text); font-weight:600; text-overflow:ellipsis; white-space:nowrap; }
-.table-sub { display:block; margin-top:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-tertiary); font-size:var(--fs-caption); }
 .table td .workflow-name { display:block; max-width:none; }
 .table td .path-mono { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .table td .team-name { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -117,26 +108,13 @@
 #run-workspace .empty-state strong { display:block; margin-bottom:8px; color:var(--text-secondary); font-size:14px; }
 #run-workspace .empty-state .primary-button { margin-top:16px; }
 
-/* 团队卡片：统一最小高度 */
-.team-card { min-height:200px; display:flex; flex-direction:column; }
-.team-card > p { flex:1; }
-
 /* 开发手册图表：响应式高度 */
 .diagram-viewport { height:min(520px, calc(100vh - 340px)); min-height:380px; }
 
 /* ================= 团队 ================= */
 .team-cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
-.team-card { padding:20px; border:1px solid var(--border); border-radius:12px; background:rgba(251,252,248,.78); box-shadow:var(--shadow); transition:box-shadow .2s,transform .2s; }
-.team-card:hover { box-shadow:var(--shadow-hover); transform:translateY(-1px); }
-.team-card-header { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; }
-.team-card h3 { margin:0; font-size:16px; letter-spacing:-.04em; }
-.team-card > p { margin:8px 0 16px; color:var(--text-tertiary); font-size:11px; line-height:1.6; min-height:34px; }
-.team-badge { padding:5px 8px; border-radius:6px; background:var(--bg-active); color:var(--accent-text); font:var(--fs-caption) var(--font-sans); white-space:nowrap; }
 .team-member-stack { display:flex; align-items:center; }
 .stack-avatar { width:28px; height:28px; margin-right:-6px; display:grid; place-items:center; border:2px solid var(--bg-canvas); border-radius:50%; color:var(--on-solid);
-  font:var(--fs-caption) var(--font-sans); }
-.team-roles { display:flex; gap:5px; flex-wrap:wrap; margin-top:12px; }
-.team-footer { display:flex; justify-content:space-between; gap:10px; margin-top:16px; padding-top:13px; border-top:1px solid var(--border-subtle); color:var(--text-tertiary);
   font:var(--fs-caption) var(--font-sans); }
 .sysrole-note { margin-top:14px; padding:10px 12px; border-left:2px solid var(--border-strong); background:var(--bg-subtle); color:var(--text-secondary); font-size:var(--fs-caption);
   line-height:1.55; border-radius:0 var(--r-md) var(--r-md) 0; }
@@ -169,7 +147,5 @@
 .capability { padding:4px 7px; border-radius:5px; background:var(--bg-hover); color:var(--text-tertiary); font:var(--fs-caption) var(--font-sans); }
 .agent-runtime { margin-top:13px; padding:9px 10px; border:1px solid var(--border); border-radius:8px; background:var(--bg-subtle); color:var(--text-secondary);
   font:var(--fs-caption) var(--font-sans); line-height:1.7; }
-.agent-footer { display:flex; justify-content:space-between; align-items:center; margin-top:14px; padding-top:11px; border-top:1px solid var(--border-subtle); color:var(--text-tertiary);
-  font:var(--fs-caption) var(--font-sans); }
 .agent-status { display:inline-flex; align-items:center; padding:2px 6px; border:1px solid var(--accent-line); border-radius:4px; color:var(--accent); background:var(--accent-soft); }
 .agent-status[data-status="inactive"] { border-color:var(--border); color:var(--text-secondary); background:var(--bg-hover); }

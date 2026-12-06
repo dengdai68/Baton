@@ -17,15 +17,11 @@
 .collaboration-kind,.collaboration-status { font-size:11px; color:var(--text-secondary); }
 .collaboration-status { margin-left:auto; white-space:nowrap; }
 .collaboration-row p { margin:7px 0; white-space:pre-wrap; overflow-wrap:anywhere; }
-.collaboration-row .collaboration-dispatch { color:var(--text-secondary); font-size:12px; }
-.collaboration-row .collaboration-error { color:var(--record-warning); }
-.collaboration-row .collaboration-source-note { color:var(--text-secondary); font-size:12px; }
 .collaboration-body-content { line-height:1.7; max-height:var(--collaboration-collapse-height,17em); overflow:hidden; }
 .collaboration-body.is-expanded > .collaboration-body-content { max-height:none; }
 .collaboration-body-content .collaboration-markdown > :first-child { margin-top:0; }
 .collaboration-body-content .collaboration-markdown > :last-child { margin-bottom:0; }
 .collaboration-expand { display:block; margin-top:5px; color:var(--text-secondary); font-size:12px; }
-#run-workspace .role-card .agent-runtime-status.error { color:var(--danger-ink); }
 .collaboration-row small { color:var(--text-secondary); overflow-wrap:anywhere; }
 .collaboration-row summary { font-size:12px; color:var(--text-secondary); cursor:pointer; }
 .collaboration-row pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:11px; }
@@ -45,35 +41,18 @@
 .collaboration-panel .mention-wrap { grid-column:1; min-width:0; }
 .collaboration-panel .instruction-form textarea { min-height:65px; max-height:130px; }
 .collaboration-panel .instruction-form button[type=submit] { grid-column:2; align-self:end; }
-.collaboration-panel .directive-note { grid-column:1/-1; margin:0; font-size:11px; }
-.collaboration-panel .human-guide { margin:0; font-size:12px; color:var(--text-secondary); }
 @media (max-width:760px), (max-height:620px) {
   #run-workspace .collaboration-panel { overflow:visible; flex:none; padding:0 12px 12px; }
   #run-workspace .collaboration-panel .human-message-list { flex:none; height:50dvh; }
   .collaboration-row { grid-template-columns:minmax(0,1fr); gap:4px; }
   .collaboration-status { margin-left:0; }
 }
-#plugin-choices { max-height: none; }
-.plugin-source { padding: 14px; margin-top: 12px; background: var(--bg, var(--bg-subtle)); border-radius: 12px; min-width: 0; }
-.plugin-source-heading { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; font-size: 13px; }
-.plugin-source-heading strong { overflow-wrap: anywhere; }
-.plugin-source-heading span { white-space: nowrap; color: var(--text-muted, var(--text-secondary)); }
-.plugin-source-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px 0; font-size: 12px; }
-.plugin-source-actions label { display: flex !important; align-items: center; gap: 6px; margin: 0 !important; }
-.plugin-source-actions input { width: auto !important; }
-.plugin-source summary { cursor: pointer; font-size: 13px; padding: 6px 0; }
-.plugin-source-list { max-height: 240px; overflow-y: auto; }
-.plugin-source .plugin-choice span { min-width: 0; overflow-wrap: anywhere; }
 /* Persistent person/team communications, isolated from the Run console. */
 .communication-layout { display:grid; grid-template-columns:minmax(230px,290px) minmax(0,1fr); height:calc(100dvh - 132px); min-height:480px; background:var(--bg-canvas); border-radius:22px;
   overflow:hidden; box-shadow:var(--shadow); }
 .communication-sidebar { padding:20px 14px; background:var(--bg-subtle); display:flex; flex-direction:column; min-height:0; min-width:0; gap:12px; }
 .communication-sidebar h2 { margin:0; font-size:20px; }
 .communication-sidebar label { font-size:12px; color:var(--text); }
-.communication-sidebar-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.communication-sidebar-heading button { display:grid; place-items:center; flex:none; box-sizing:border-box; width:36px; height:36px; min-width:36px; min-height:36px; padding:0;
-  border-radius:9px; line-height:1; }
-.communication-sidebar-heading button svg { display:block; width:18px; height:18px; }
 .communication-picker { width:min(520px,calc(100vw - 32px)); max-height:80dvh; overflow:visible; padding:24px; border:0; border-radius:20px; color:var(--text); background:var(--bg-canvas);
   box-shadow:var(--shadow-hover); }
 .communication-picker::backdrop { background:rgba(30,36,29,.3); }
@@ -82,7 +61,6 @@
 .communication-picker p,.communication-picker label { font-size:13px; color:var(--text-secondary); }
 .communication-picker label { display:block; margin:16px 0 8px; }
 .communication-picker input { width:100%; padding:12px; border:1px solid var(--border); border-radius:12px; background:var(--bg-subtle); }
-.communication-picker-list { max-height:48dvh; overflow:auto; margin-top:12px; }
 .communication-list { overflow:auto; min-height:0; }
 .communication-contact { display:flex; gap:10px; align-items:center; width:100%; text-align:left; padding:13px 10px; border:0; border-radius:12px; background:transparent; color:var(--text);
   margin-bottom:4px; }
@@ -146,8 +124,6 @@
 .communication-contact i { color:var(--record-info); }
 .communication-error:not(:empty) { color:var(--danger-ink); background:var(--danger-soft); padding:8px 12px; border-radius:4px; }
 .communication-message blockquote { margin:0 0 8px;padding:8px 12px;border-left:3px solid var(--border);font-size:12px;color:var(--text-secondary);overflow-wrap:anywhere; }
-.communication-delivery { font-size:11px;color:var(--text-secondary);margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center; }
-.communication-delivery p { width:100%;margin:0;color:var(--danger-ink);overflow-wrap:anywhere; }
 .communication-composer { position:relative;padding:14px 28px 20px;border-top:1px solid var(--border); }
 .communication-composer label { font-size:12px;display:block;margin-bottom:7px; }
 .communication-composer textarea { width:100%; resize:vertical; min-height:80px; max-height:220px; padding:12px; font-size:14px; border:1px solid var(--border); border-radius:12px;

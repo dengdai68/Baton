@@ -44,7 +44,6 @@ html .runtime-model-row .model-refresh:hover { background:var(--bg-active); }
 .diff-icon-button:disabled { opacity:.45; cursor:wait; }
 @media(max-width:600px) { #working-diff-panel .directory-toolbar { flex-wrap:wrap; } }
 
-.settings-signout { margin-top:28px; padding-top:20px; border-top:1px solid var(--border); }
 
 .console-session-id { display:flex; align-items:baseline; flex-wrap:wrap; gap:6px 10px; margin-top:5px; color:var(--text-secondary); font-size:11px; }
 .console-session-id code { user-select:text; overflow-wrap:anywhere; font:11px/1.6 ui-monospace,SFMono-Regular,monospace; color:var(--text); }
@@ -72,10 +71,6 @@ html .runtime-model-row .model-refresh:hover { background:var(--bg-active); }
 .workflow-detail-modal .workflow-detail-nav button { min-width:0; width:100%; }
 .workflow-detail-modal .workflow-detail-nav button > div { min-width:0; overflow-wrap:anywhere; }
 .workflow-detail-modal #workflow-node-detail { min-width:0; overflow-wrap:anywhere; }
-.workflow-editor-modal .workflow-edit-node { border:1px solid var(--border); padding:16px; }
-.workflow-editor-modal .workflow-edit-node-head { cursor:pointer; gap:12px; margin:0; font-size:14px; }
-.workflow-editor-modal .workflow-edit-node-head strong { min-width:0; overflow-wrap:anywhere; }
-.workflow-editor-modal .workflow-edit-node[open] > summary { margin-bottom:16px; }
 .employee-picker { min-width:0; }
 .employee-search-results { max-height:260px; overflow:auto; margin-top:6px; border:1px solid var(--border); border-radius:8px; background:var(--bg-canvas); }
 .employee-search-results[hidden] { display:none; }

@@ -33,8 +33,6 @@ html:root .automation-detail-identity h2 { flex:1; min-width:0; margin:0; overfl
 html:root .automation-detail-identity [data-auto-back] { display:flex; align-items:center; justify-content:center; flex:none; width:24px; height:24px; padding:0; color:var(--text-secondary); }
 html:root .automation-detail-identity [data-auto-back]:hover { background:var(--bg-hover); }
 @media(max-width:860px) { .automation-detail-identity > .automation-crumb { display:none; } }
-.automation-breadcrumb { display:flex; align-items:center; gap:8px; margin-bottom:8px; color:var(--text-tertiary); font-size:12px; }
-html:root .automation-breadcrumb .text-action { min-height:0; padding:0; color:var(--text-secondary); font-size:12px; }
 .automation-facts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin:20px 0; border:1px solid var(--border); border-radius:var(--r-md); }
 .automation-facts > div { min-width:0; padding:12px 16px; }
 .automation-facts > div + div { border-left:1px solid var(--border-subtle); }
@@ -46,8 +44,6 @@ html:root .automation-breadcrumb .text-action { min-height:0; padding:0; color:v
 .automation-fact-members .directory-avatar-stack .agent-card-avatar { width:24px; height:24px; font-size:11px; border-radius:30%; }
 .automation-enabled-control { display:flex; gap:8px; min-height:0; padding:0; border:0; font-size:12px; color:var(--text-secondary); }
 .automation-enabled-control input { flex:none; }
-html:root #automations-root .automation-detail-tabs { display:flex; align-items:center; min-height:44px; height:44px; padding:0; margin-bottom:0; border-bottom:1px solid var(--border-subtle); }
-.automation-detail-tabs button span { font-size:11px; opacity:.7; }
 html:root #automations-root .automation-config-layout { max-width:760px; padding:20px 0; }
 html:root #automations-root .automation-config-section { grid-template-columns:96px minmax(0,1fr); gap:16px; margin-bottom:24px; }
 html:root #automations-root .automation-config-objective { padding:12px 16px; background:var(--bg-subtle); border-radius:var(--r-md); font-size:var(--fs-read); line-height:var(--lh-read); }

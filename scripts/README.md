@@ -1,5 +1,13 @@
 # 工程脚本
 
+## 检查组件样式引用
+
+在仓库根目录运行 `node scripts/check-style-usage.mjs`。脚本按入口 HTML 的顺序检查 `web/styles/`，逐行输出文件、行号、选择器分支及缺少的 class、ID 或 data 属性，末行汇总数量。报告只读，候选数量可以非零。
+
+引用来源包括 `web/` 下的 JS、MJS 和 HTML、`client/` 下的 MJS，以及 `apps/electron/` 下的 HTML 和脚本（含 CJS preload）。检查识别字面量、`dataset` 驼峰属性、模板插值和字符串拼接前缀。未分类的同名词也算可能引用，因此结果是保守估计。
+
+复核时对照对应页面的 DOM 生成逻辑、第三方组件和测试。选择器列表逐分支报告，混合了活跃分支的整条规则保留。X6 的 `.x6-node` 等类由库生成；控制台的 `hljs-` 和文件树的 `source-status-` 来自动态命名。
+
 `migrate-data-home.mjs` 从 `server/storage-layout.mjs` 读取旧配置与开发实例的目标目录名。两份文件按相同相对路径随安装包附带，供停机迁移时独立运行。
 
 `test-trace-lanes.mjs` 核对泳道和产物快照 ID、Python 虚拟环境过滤、触顶加载和重进任务的默认视图，并在宽窄窗口测量文件与泳道工具栏。

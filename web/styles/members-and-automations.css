@@ -20,12 +20,9 @@
 .communication-member-detail { width:min(600px,calc(100vw - 32px)); overflow:auto; }
 .communication-member-detail dt { margin-top:16px; color:var(--text-secondary); font-size:12px; }
 .communication-member-detail dd { margin:6px 0 0; overflow-wrap:anywhere; font-size:13px; }
-.communication-member-prompt { white-space:pre-wrap; line-height:1.6; }
-.communication-member-prompt h4 { margin:12px 0 4px; font-size:12px; }
 .communication-console-toolbar { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .communication-console-toolbar > strong { min-width:0; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .communication-console-actions { flex:none; }
-.communication-addressed { display:block; margin-bottom:6px; color:var(--text-secondary); }
 [data-toggle-chat-members] { display:none; }
 @media(max-width:1200px) {
   .communication-panes.has-group.console-open { grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -66,10 +63,6 @@
 
 /* Automations reuse directory, modal and workspace controls. */
 #automations-root { min-width: 0; }
-.automation-heading, .automation-actions, .automation-schedule { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.automation-heading { justify-content: space-between; margin-bottom: 8px; }
-.automation-heading h3 { margin: 0; overflow-wrap: anywhere; }
-.automation-heading .workspace-title { min-width: 0; flex: 1; }
 
 .automation-table-scroll { overflow-x: auto; }
 .automation-table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -80,7 +73,6 @@
 .automation-trigger-table { min-width:820px; table-layout:fixed; }
 .automation-trigger-table .trigger-title { width:28%; }
 .automation-trigger-title { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.automation-trigger-table .trigger-time { width:170px; }
 .automation-trigger-table .trigger-source { width:80px; }
 .automation-trigger-table .trigger-completion { width:90px; }
 .automation-trigger-table .trigger-action { width:100px; }
@@ -93,7 +85,6 @@
 #automation-search { flex-wrap: wrap; }
 #automation-search input { flex: 1; min-width: 140px; }
 #automation-search select { width: auto; }
-@media (max-width: 800px) { .automation-heading { align-items: flex-start; } .automation-heading .workspace-title { flex-basis: 100%; } }
 
 .automation-create-modal #task-objective { height: clamp(130px, 20vh, 210px); min-height: 110px; }
 .automation-create-modal .task-workspace-hint { overflow-wrap: anywhere; }
@@ -103,10 +94,6 @@
 #automation-search [data-auto-new] { margin-left: auto; }
 
 /* Shared member activity and compact inline editing. */
-.team-name-row { display:flex; align-items:center; gap:12px; }
-.team-name-row > input { flex:1; min-width:0; }
-.team-name-row .inline-check { display:flex; align-items:center; gap:6px; white-space:nowrap; margin:0; }
-.team-name-row .inline-check input { width:16px; height:16px; margin:0; accent-color:var(--accent); }
 .communication-header .communication-name-input { width:min(100%,360px); height:30px; min-height:30px; padding:3px 7px; border:1px solid var(--accent); box-shadow:none; outline:none;
   font-size:14px; border-radius:4px; }
 .communication-header .communication-name-input:focus { border-color:var(--accent); box-shadow:none; outline:none; }
@@ -127,12 +114,6 @@
 .task-member-row .member-console-icon { width:var(--control-h-sm); height:var(--control-h-sm); padding:4px; }
 .task-member-row .member-console-icon svg { width:16px; height:16px; }
 
-.automation-cron-row { display:flex; align-items:center; gap:14px; min-width:0; }
-.automation-cron-row > input { flex:0 0 33%; min-width:120px; max-width:240px; font-family:ui-monospace,monospace; }
-.automation-schedule { display:flex; flex-wrap:wrap; gap:6px 20px; margin:0; font-size:12px; }
-.automation-schedule > span { display:inline-flex; align-items:center; gap:4px; }
-.automation-schedule-label { color:var(--text-secondary); }
-.automation-schedule code,.automation-schedule time { padding:2px 6px; border-radius:4px; background:var(--bg-hover); color:var(--text); }
 .automation-table td { vertical-align:middle; }
 .automation-config-layout { margin:0; padding:16px 0 24px; font-size:13px; }
 .automation-config-section { display:grid; grid-template-columns:84px minmax(0,1fr); gap:12px; margin-bottom:20px; line-height:1.7; }
@@ -175,7 +156,6 @@
 .communication-roster-member { min-height:35px; }
 .main-content:has(#automations-view.active .automation-detail-header) > .topbar { display:none; }
 .automation-detail-header { border-bottom:1px solid var(--border); padding-bottom:8px; margin-bottom:0; }
-.automation-detail-header .automation-schedule { margin-bottom:0; }
 #agents-role-filter { min-width:140px; max-width:240px; }
 
 #run-workspace .collaboration-row > time, #run-workspace .collaboration-row > div > header { padding-inline:0.5em; }

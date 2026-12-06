@@ -87,8 +87,6 @@ html:root .paper-filter-toolbar > .primary-button { flex:none; margin-left:0; }
 .directory-avatar-stack { display:inline-flex; align-items:center; flex:none; padding-right:6px; }
 .directory-avatar-stack .agent-card-avatar { width:22px; height:22px; flex:none; margin-right:-6px; border:1px solid var(--bg-canvas); border-radius:30%; font-size:var(--fs-caption); }
 .directory-avatar-overflow { padding-left:10px; color:var(--text-secondary); font-size:var(--fs-caption); }
-.directory-members { display:flex; align-items:center; gap:8px; min-width:0; }
-.directory-member-names { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 html:root .automation-directory-table { table-layout:fixed; min-width:880px; font-size:var(--fs-body); }
 html:root .automation-directory-table :is(th,td) { padding:6px 10px; border-bottom:1px solid var(--border-subtle); background:transparent; }
 html:root .automation-directory-table th { font-size:var(--fs-caption); color:var(--text-tertiary); }
@@ -130,7 +128,6 @@ html:root .installed-extension-card .extension-card-heading { height:40px; min-h
 :is(html:root,html:root[data-theme]) .extension-title-line .extension-name { display:block; min-width:0; min-height:20px; line-height:20px; padding:0; overflow:hidden;
   text-overflow:ellipsis; white-space:nowrap; font-size:var(--fs-body); font-weight:600; text-decoration:none; }
 .extension-tag,.extension-update-tag { flex:none; padding:2px 5px; border-radius:var(--r-xs); background:var(--bg-hover); color:var(--text-secondary); font:var(--fs-caption) var(--font-mono); }
-.extension-update-tag { background:var(--accent-soft); color:var(--accent-text); font-family:var(--font-sans); }
 .extension-source { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-tertiary); font-size:var(--fs-small); line-height:20px; }
 .extension-error,.extension-warning { flex:none; align-self:flex-start; color:var(--st-failed); font-size:var(--fs-caption); }
 .extension-warning { color:var(--st-attention); }

@@ -1,20 +1,5 @@
 /* Human Channel */
-.human-dock { position:sticky; top:16px; align-self:start; min-width:0; margin:16px 16px 16px 0; padding:16px; border:1px solid var(--border); border-radius:12px;
-  background:var(--bg-subtle); box-shadow:var(--shadow); }
-.human-dock h3 { margin:6px 0 0; font-size:13px; letter-spacing:-.03em; }
-.human-dock .dock-kicker { display:flex; justify-content:space-between; color:var(--text-tertiary); font:var(--fs-caption) var(--font-sans); letter-spacing:.12em; }
-.await-banner { margin-top:12px; padding:11px 12px; border:1px solid var(--st-attention-border); border-left:3px solid var(--amber); border-radius:8px; background:var(--bg-hover);
-  color:var(--st-attention); font-size:var(--fs-caption); line-height:1.55; }
-.await-banner strong { display:block; margin-bottom:3px; font-size:var(--fs-caption); }
-.human-guide { margin:10px 0 0; color:var(--text-tertiary); font-size:var(--fs-caption); line-height:1.55; }
 .human-message-list { height:300px; margin-top:10px; overflow:auto; padding:7px; border:1px solid var(--border); border-radius:9px; background:var(--bg-canvas); }
-.message-bubble { max-width:94%; margin:6px 0; padding:8px 10px; border-radius:8px; background:var(--bg-hover); color:var(--text-secondary); }
-.message-bubble.human { margin-left:auto; background:var(--bg-selected); color:var(--text); }
-.message-bubble.question { border:1px solid var(--st-attention-border); background:var(--bg-hover); color:var(--st-attention); }
-.message-bubble strong,.message-bubble small { display:block; }
-.message-bubble strong { font-size:var(--fs-caption); }
-.message-bubble small { margin-top:3px; color:var(--text-tertiary); font:var(--fs-caption) var(--font-sans); }
-.message-bubble p { margin:6px 0 0; font-size:var(--fs-caption); line-height:1.5; white-space:pre-wrap; }
 .human-empty { padding:28px 12px; color:var(--text-secondary); text-align:center; font-size:var(--fs-caption); line-height:1.6; }
 .human-empty strong { display:block; margin-bottom:5px; color:var(--text); }
 .instruction-form { display:grid; gap:7px; margin-top:12px; }
@@ -23,8 +8,6 @@
   font-size:var(--fs-caption); outline:none; }
 .instruction-form textarea { min-height:62px; resize:vertical; line-height:1.5; }
 .instruction-form select:focus,.instruction-form textarea:focus { border-color:var(--accent-border); box-shadow:0 0 0 3px var(--focus); }
-.directive-note { margin:0; padding:8px 10px; border-left:2px solid var(--st-attention-border); background:var(--st-attention-bg); color:var(--st-attention); font-size:var(--fs-caption);
-  line-height:1.55; border-radius:0 var(--r-md) var(--r-md) 0; }
 
 /* ================= 弹窗 / Toast / 骨架屏 ================= */
 .modal-backdrop { box-sizing:border-box; width:100%; height:100%; max-width:none; max-height:none; margin:0; border:0; color:var(--text); position:fixed; inset:0; z-index:var(--z-dialog);
@@ -57,14 +40,9 @@
 .field-error { display:none; margin-top:6px; color:var(--st-failed); font-size:var(--fs-caption); line-height:1.5; }
 .form-field.invalid .field-error { display:block; }
 .field-hint { margin-top:6px; color:var(--text-tertiary); font-size:var(--fs-caption); line-height:1.5; }
-.plugin-update-interval { max-width:280px; margin-top:20px; }
-[data-plugin-update-form] > label { display:inline-flex; align-items:center; gap:8px; }
-[data-plugin-update-form] [type=checkbox] { width:16px; height:16px; margin:0; }
 .segmented { display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:4px; border:1px solid var(--border); border-radius:9px; background:var(--bg-hover); }
 .segmented button { padding:8px; border:0; border-radius:6px; background:transparent; color:var(--text-secondary); font-size:var(--fs-caption); font-weight:600; transition:.15s; }
 .segmented button.active { background:var(--bg-canvas); color:var(--text); box-shadow:0 2px 8px rgba(31,39,32,.1); }
-.provider-only { display:none; }
-.provider-only.show { display:block; }
 .check-grid { display:grid; grid-template-columns:1fr 1fr; gap:7px; }
 .check-option { display:flex; align-items:center; gap:8px; padding:8px 9px; border:1px solid var(--border); border-radius:8px; color:var(--text-secondary); font-size:var(--fs-caption);
   cursor:pointer; transition:.15s; }
@@ -73,7 +51,6 @@
 .check-option input { display:none; }
 .check-avatar { width:22px; height:22px; flex:none; display:grid; place-items:center; border-radius:7px; color:var(--on-solid); font:var(--fs-caption) var(--font-sans); }
 .check-option small { display:block; color:var(--text-tertiary); font-size:var(--fs-caption); }
-.coverage-hint { margin-top:8px; padding:8px 10px; border-radius:7px; background:var(--bg-hover); color:var(--text-secondary); font-size:var(--fs-caption); line-height:1.55; }
 .form-actions { display:flex; justify-content:flex-end; gap:9px; margin-top:6px; padding-top:12px; border-top:1px solid var(--border-subtle); }
 .modal [role=alert] { margin:6px 0 0; font-size:11px; line-height:1.5; }
 /* In-app confirmation: short content sizes the dialog; never a scrolling body. */
