@@ -170,4 +170,4 @@ Runtime 将原生用量归一成单次调用快照，通过 onUsage 回调传给
 
 ## Renderer 结构
 
-桌面和远程工作空间从同一个 `web/app.js` 启动，浏览器通过已有静态资源路由加载 `web/app/` 的 ES 模块。state、components 和 manual 管理共享阅读状态、界面组件与参考手册。
+桌面和远程工作空间从同一个 `web/app.js` 启动，浏览器通过已有静态资源路由加载 `web/app/` 的 ES 模块。state、components 和 manual 管理共享阅读状态、界面组件与参考手册。 工作区分为详情、控制台记录与内容、文件、协作、实时事件和任务操作。

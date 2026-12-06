@@ -39,7 +39,7 @@ test('update settings expose application updates without plugin controls or requ
 });
 test('task console defaults to the latest executed known member, not the last finished long call',async()=>{
   const source=await readRendererSource();
-  const select=runWithCache(source.slice(source.indexOf('function latestExecutedAgentId('),source.indexOf('function workspaceDirectoryDetails('))+';latestExecutedAgentId');
+  const select=runWithCache(rendererSection("workspace-details", "function latestExecutedAgentId(", "function workspaceDirectoryDetails(")+';latestExecutedAgentId');
   const agents=[{id:'manager'},{id:'worker'}];
   assert.equal(select(agents,[]),null);
   assert.equal(select(agents,[{agentId:'worker',startedAt:'2026-10-01',endedAt:'2026-10-05'},{agentId:'manager',startedAt:'2026-10-02',endedAt:'2026-10-03'},{agentId:'unknown',startedAt:'2026-10-06'}]),'manager');
@@ -107,17 +107,21 @@ test('storage HTTP validates before its single restart request and refuses busy 
   t.diagnostic('Invalid inputs and busy saves produced no restart. The successful switch notified the host once on close.');
 });
 test('collaboration aligns by sender, never by the human recipient or human filter',async()=>{
-  const source=await readRendererSource(),start=source.indexOf('function confirmTaskOutgoing('),end=source.indexOf('/* ---------- 任务空间数据与动作',start),dock={querySelector(){return null;
+  const dock={querySelector(){return null;
     },querySelectorAll(){return [];}};
   const messages=[{id:'human',createdAt:'2026-01-01T00:00:00Z',sender:{type:'human',name:'操作者'},recipient:{type:'agent',name:'员工'},content:'HUMAN-CONTENT'},{id:'employee',createdAt:'2026-01-01T00:00:01Z',sender:{type:'agent',name:'员工'},recipient:{type:'human',name:'操作者'},content:'AGENT-TO-HUMAN'}];
-  const render=runWithCache(`${source.slice(start,end)};renderCollaboration`,{lanes:{captureFocus(){}},laneIcon:()=>'',$:selector=>selector==='#collaboration-panel'?dock:{addEventListener(){}},state:{workspace:{pendingQuestions:[]}},workspaceView:()=>({draft:'',collaborationItems:collaborationRecords({messages})}),collaborationRecords,communicationDayLabel,formatMessageTime,acceptanceReview:()=>null,esc:String,exactTime:String,roleColor:()=> 'color-system',initialsOf:agent=>agent.name?.slice(0,1)||'?',collaborationMessageMarkup:content=>content,sendInstruction(){},refreshCollaborationBodies(){},messageAttachments(){return "";},draftAttachments(){return "";},attachmentControls(){return "";},outgoingMessageFeedback(){return '';},outgoingAttachmentMarkup(){return '';},bindTaskAttachments(){},requestAnimationFrame:callback=>callback()});
+  const render=runWithCache(`${rendererSection("collaboration", "function confirmTaskOutgoing(", "/* ---------- 任务空间数据与动作")};renderCollaboration`,{lanes:{captureFocus(){}},laneIcon:()=>'',
+    $:selector=>selector==='#collaboration-panel'?dock:{addEventListener(){}},state:{workspace:{pendingQuestions:[]}},workspaceView:()=>({draft:'',collaborationItems:collaborationRecords({
+    messages})}),collaborationRecords,communicationDayLabel,formatMessageTime,acceptanceReview:()=>null,esc:String,exactTime:String,roleColor:()=> 'color-system',initialsOf:agent=>agent.name?.slice(0,
+    1)||'?',collaborationMessageMarkup:content=>content,sendInstruction(){},refreshCollaborationBodies(){},messageAttachments(){return "";},draftAttachments(){return "";},attachmentControls(){
+    return "";},outgoingMessageFeedback(){return '';},outgoingAttachmentMarkup(){return '';},bindTaskAttachments(){},requestAnimationFrame:callback=>callback()});
   render({run:{id:'run',status:'paused',task:{}},messages},[]);
   const articles=dock.innerHTML.match(/<article[\s\S]*?<\/article>/g);assert.equal(articles.length,2);assert.match(articles[0],/class="collaboration-row from-human/);assert.match(articles[1],/AGENT-TO-HUMAN/);assert.doesNotMatch(articles[1],/from-human/);
 });
 test('collaboration history accumulates pages, preserves failure state and rejects stale pages after latest',async()=>{
-  const source=await readRendererSource(),start=source.indexOf('async function loadCollaboration('),end=source.indexOf('async function loadWorkspace(',start);
   const state={currentView:'workspace',selectedRunId:'run'},view={tab:'collaboration'},requests=[];
-  const load=runWithCache(source.slice(start,end)+';loadCollaboration',{URLSearchParams,state,workspaceView:()=>view,$:()=>null,renderWorkspace(){},api:path=>new Promise((resolve,reject)=>requests.push({path,resolve,reject}))});
+  const load=runWithCache(rendererSection("collaboration", "async function loadCollaboration(", "\n  return { confirmTaskOutgoing")+';loadCollaboration',{URLSearchParams,state,workspaceView:()=>view,
+    $:()=>null,renderWorkspace(){},api:path=>new Promise((resolve,reject)=>requests.push({path,resolve,reject}))});
   let pending=load('run',{render:false});requests.at(-1).resolve({items:[{id:'new'}],hasMore:true,nextBefore:'new'});await pending;
   pending=load('run',{older:true,render:false});assert.match(requests.at(-1).path,/before=new/);requests.at(-1).resolve({items:[{id:'old'},{id:'new'}],hasMore:true,nextBefore:'old'});await pending;
   assert.equal(JSON.stringify(view.collaborationItems.map(x=>x.id)),JSON.stringify(['old','new']));
@@ -211,8 +215,7 @@ test("Runtime headings stay subordinate and General uses an explicit native radi
 });
 
 test("team edits preserve inactive members and allow an empty manager-free roster", async () => {
-  const source=await readRendererSource();
-  const controller=source.slice(source.indexOf('async function teamModal('),source.indexOf('const newTeamModal ='));
+  const controller=rendererSection("entry", "async function teamModal(", "const newTeamModal =");
   const agents=[{id:'active',status:'active',kind:'business',name:'员工'},{id:'inactive',status:'inactive',kind:'business',name:'停用员工'}];
   const handlers={},calls=[],errors=[],enabledToggle={};let selected=['active','inactive'],picker;
   const form={name:{value:'更新团队名'},mission:{value:'使命'},elements:{status:{value:'inactive'}},querySelector:selector=>selector==='[data-enabled-toggle]'?enabledToggle:null,closest:()=>({classList:{add(){}}}),addEventListener:(name,handler)=>{handlers[name]=handler;}};
@@ -226,8 +229,7 @@ test("team edits preserve inactive members and allow an empty manager-free roste
 });
 
 test("configuration deletion responses cannot close or contaminate a replacement modal", async () => {
-  const source = await readRendererSource();
-  const controller = source.slice(source.indexOf("function configurationDeletionModal("), source.indexOf("async function teamModal("));
+  const controller = rendererSection("entry", "function configurationDeletionModal(", "async function teamModal(");
   const fixture = () => {
     const button = { isConnected: true, disabled: false }, originalError = {}, replacementError = {}, requests = [], notices = [];
     let callback, resolve, reject, closed = 0, refreshed = 0, currentError = originalError;
@@ -266,8 +268,7 @@ test("configuration deletion responses cannot close or contaminate a replacement
 });
 
 test("sidebar counts only human attention and unread replies rather than inventory", async () => {
-  const source = await readRendererSource();
-  const shell = source.slice(source.indexOf("function renderShell()"), source.indexOf("let navigationRequest"))
+  const shell = rendererSection("entry", "function renderShell()", "let navigationRequest")
     + rendererSection("components", "function renderTitleCount()", "function actionMenu(");
   const nodes = new Map();
   const headers = ['tasks','inbox','agents'].map(headerView => ({dataset:{headerView},hidden:true}));
@@ -290,8 +291,7 @@ test("sidebar counts only human attention and unread replies rather than invento
 });
 
 test("overview presents execution facts without inferred completion percentages", async () => {
-  const source = await readRendererSource();
-  const renderSource = source.slice(source.indexOf("function renderOverview()"), source.indexOf("/* ---------- 任务中心 ---------- */"));
+  const renderSource = rendererSection("entry", "function renderOverview()", "/* ---------- 任务中心 ---------- */");
   const escape = value => String(value).replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   function render(runs, tasks = []) {
     const panels = new Map();
@@ -344,7 +344,7 @@ test("workspace removes delivery-version navigation without removing backend Art
 
 test("acceptance and deletion counts do not claim human-approved Artifacts and retain explicit acknowledgement", async () => {
   const source = await readRendererSource();
-  const slice = (start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
+  const slice = (start, end) => rendererSection("task-actions", start, end);
   const acceptance = { verified: true, findings: ["checked"], criteria: ["criterion"], artifactCount: 2, reviewTraceId: "trace", legacy: false };
   const run = { id: "run", status: "awaiting_acceptance", task: { title: "task" } };
   const nodes = new Map(), requests = [];
@@ -354,7 +354,7 @@ test("acceptance and deletion counts do not claim human-approved Artifacts and r
     openModal: html => { context.html = html; }, toast: () => {}, api: (...args) => { requests.push(args); },
     $: selector => { if (!nodes.has(selector)) nodes.set(selector, { disabled: true, checked: false, handlers: {}, addEventListener(type, handler) { this.handlers[type] = handler; } }); return nodes.get(selector); },
   };
-  const collaboration = slice("function renderCollaboration(", "/* ---------- 任务空间数据与动作");
+  const collaboration = rendererSection("collaboration", "function renderCollaboration(", "/* ---------- 任务空间数据与动作");
   assert.doesNotMatch(collaboration, /acceptancePanel|acceptanceReview|collaboration-review|经理交接说明/);
   assert.doesNotMatch(source, /data-stop-inquiries|停止答疑/);
   for (const [start, end, invocation, ack, confirm] of [
@@ -383,8 +383,8 @@ test("acceptance and deletion counts do not claim human-approved Artifacts and r
 // Timeline unit cases exercise generated rows; persistent DOM is verified by
 // scripts/test-collaboration-flow.mjs through the real Electron renderer.
 test("console rendering keeps chronological events separate from directory sorting", async () => {
-  const source = await readRendererSource();
-  const slice = source.slice(source.indexOf("function renderChatStream("), source.indexOf("function rememberDirectoryReading("));
+  const slice = (rendererSection("console-stream", "function renderChatStream(", "\nexport {")
+    + rendererSection("console-content", "const consoleContentCache", "export {"));
   const stream = { innerHTML: "", scrollHeight: 120, scrollTop: 0 };
   const context = { queueMicrotask: () => {}, updateConsoleRows: (stream, rows) => { stream.innerHTML = rows.map(row => row.html).join(""); stream.scrollTop = stream.scrollHeight; }, $: () => stream, isTransportFrame: () => false, summarizeHistoricalAuditEntries: entries => entries, buildConsoleEntries: events => events.map(event => ({ type: "event", event })), renderChatEvent: event => event.id, state: { selectedRunId: "run", workspace: null } };
   runWithCache(`${slice}; renderChatStream([{id:'later',timestamp:'2026-01-02',actor:{id:'a'}},{id:'earlier',timestamp:'2026-01-01',actor:{id:'a'}}],{id:'a'});`, context);
@@ -393,8 +393,8 @@ test("console rendering keeps chronological events separate from directory sorti
 });
 
 test("console does not echo collaboration messages as a second system result", async () => {
-  const source = await readRendererSource();
-  const slice = source.slice(source.indexOf('function renderChatStream('), source.indexOf('function rememberDirectoryReading('));
+  const slice = (rendererSection("console-stream", "function renderChatStream(", "\nexport {")
+    + rendererSection("console-content", "const consoleContentCache", "export {"));
   for (const id of ['employee', 'manager']) {
     const stream = { innerHTML: '', scrollHeight: 100 };
     const events = [
@@ -410,10 +410,10 @@ test("console does not echo collaboration messages as a second system result", a
 });
 
 test('CHANGE shares complete workspace hierarchy and retains deleted files and gitlinks', async () => {
-  const source = await readRendererSource();
   const { workingDirectoryIcon } = await import('../client/console-projections.mjs');
   const context = vm.createContext({ $t, $tm, workingDirectoryIcon, esc: value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;') });
-  vm.runInContext(source.slice(source.indexOf('function directoryNodeIcon('), source.indexOf('function renderWorkingDirectory(')) + source.slice(source.indexOf('function workingChangesTree('), source.indexOf('function rememberDiffReading(')), context);
+  vm.runInContext(rendererSection("files", "function directoryNodeIcon(", "function renderWorkingDirectory(") + rendererSection("files", "function workingChangesTree(",
+    "function rememberDiffReading("), context);
   const view = { directoryOpen: {}, directory: { directories: [{ path: 'docs/content', type: 'files' }] } };
   const repo = { path: '', changes: [{ path: 'docs/content/nested/a.js', status: 'M' }, { path: 'docs/content/deleted.md', status: 'D' }] };
   const current = context.workingFileTree([{type:'directory',path:'docs',name:'docs',children:[{ type: 'directory', path: 'docs/content', name: 'content', children: [{ type: 'directory', path: 'docs/content/nested', name: 'nested', children: [{ type: 'file', path: 'docs/content/nested/a.js', name: 'a.js' }] }] }]}], view, 'vscode-light');
@@ -430,9 +430,8 @@ test('CHANGE shares complete workspace hierarchy and retains deleted files and g
 });
 
 test('CHANGE is independent of the current-file directory page and can show deleted paths', async () => {
-  const source = await readRendererSource();
   const view = { changesRequest: 0, changes: null };
-  const load = runWithCache(`${source.slice(source.indexOf('async function loadWorkingChanges('), source.indexOf('async function loadWorkingDiff('))}; loadWorkingChanges`, {
+  const load = runWithCache(`${rendererSection("files", "async function loadWorkingChanges(", "async function loadWorkingDiff(")}; loadWorkingChanges`, {
     workspaceView: () => view, renderWorkingChanges: () => {}, api: async () => ({ repositories: [] }), loadWorkingDirectory: async () => { view.directoryError = '工作目录不可读取'; }
   });
   await load('run');
@@ -440,12 +439,12 @@ test('CHANGE is independent of the current-file directory page and can show dele
 });
 
 test('CHANGE keeps its tree free of explanatory text and surfaces read errors outside it', async () => {
-  const source = await readRendererSource();
   const view = { changes: { repositories: [] } }, tree = { scrollTop: 0 };
   const host = { innerHTML: '', dataset: {}, querySelector: () => tree };
-  const render = runWithCache(`${source.slice(source.indexOf('function workingFileSources('), source.indexOf('function renderWorkingDirectory('))}${source.slice(source.indexOf('function renderWorkingChanges('), source.indexOf('async function loadWorkingChanges('))}; renderWorkingChanges;`, {
+  const render = runWithCache(`${rendererSection("files", "function workingFileSources(", "function renderWorkingDirectory(")}${rendererSection("files", "function renderWorkingChanges(",
+    "async function loadWorkingChanges(")}; renderWorkingChanges;`, {
     state: { selectedRunId: 'run' }, $: () => host, workspaceView: () => view,
-    syncWorkingRefresh: () => {}, workingRefreshMarkup: () => '<button class="workspace-refresh">刷新</button>', rememberDiffReading: () => {}, presentationPreferences: {}, esc: String,
+    syncWorkingRefresh: () => {}, workingRefreshMarkup: () => '<button class="workspace-refresh">刷新</button>', rememberDiffReading: () => {}, session: { presentationPreferences: {} }, esc: String,
     workingChangesTree: repo => `<ul>${repo.path || 'docs'}</ul>`, workingDiffMarkup: () => ''
   });
   const repo = (path, changes = [], rest = {}) => ({ path, initialized: true, changes, ...rest });
@@ -468,7 +467,7 @@ test('CHANGE keeps its tree free of explanatory text and surfaces read errors ou
 
 test('file downloads capture the selected path, avoid duplicate clicks and surface errors in place', async () => {
   const source = await readRendererSource();
-  const body = source.slice(source.indexOf('async function downloadWorkingFile('), source.indexOf('async function loadWorkingFile('));
+  const body = rendererSection("files", "async function downloadWorkingFile(", "async function loadWorkingFile(");
   const view = { selectedPath: null }, links = [], errors = [], revoked = [];
   let fetches = 0, respond, cleanup;
   const context = {
@@ -496,9 +495,9 @@ test('file downloads capture the selected path, avoid duplicate clicks and surfa
 });
 
 test("console timeline binds a prompt entry to each invocation's own Trace", async () => {
-  const source = await readRendererSource();
-  const slice = source.slice(source.indexOf("function tracePromptMarkup("), source.indexOf("function renderConsolePage("))
-    + source.slice(source.indexOf("function renderChatStream("), source.indexOf("function rememberDirectoryReading("));
+  const slice = rendererSection("console-stream", "function tracePromptMarkup(", "function isCurrentRuntimeAudit")
+    + (rendererSection("console-stream", "function renderChatStream(", "\nexport {")
+    + rendererSection("console-content", "const consoleContentCache", "export {"));
   const stream = { innerHTML: "", scrollHeight: 0, scrollTop: 0 };
   const traces = [
     { id: "trace-old", workflowNodeId: "requirements", startedAt: "t0", promptRef: null },
@@ -533,9 +532,9 @@ test("console timeline binds a prompt entry to each invocation's own Trace", asy
 });
 
 test("prompt entries follow invocation records and tool groups respect Trace boundaries", async () => {
-  const source = await readRendererSource();
-  const slice = source.slice(source.indexOf("function tracePromptMarkup("), source.indexOf("function renderConsolePage("))
-    + source.slice(source.indexOf("function renderChatStream("), source.indexOf("function rememberDirectoryReading("));
+  const slice = rendererSection("console-stream", "function tracePromptMarkup(", "function isCurrentRuntimeAudit")
+    + (rendererSection("console-stream", "function renderChatStream(", "\nexport {")
+    + rendererSection("console-content", "const consoleContentCache", "export {"));
   const mkContext = (stream, traces) => ({
     queueMicrotask: () => {}, updateConsoleRows: (stream, rows) => { stream.innerHTML = rows.map(row => row.html).join(""); stream.scrollTop = stream.scrollHeight; }, $: () => stream, isTransportFrame: () => false,
     summarizeHistoricalAuditEntries: entries => entries,
@@ -587,9 +586,9 @@ test("prompt entries follow invocation records and tool groups respect Trace bou
 });
 
 test("prompt is a paginated chronological entry, including interleaved invocations", async () => {
-  const source = await readRendererSource();
-  const slice = source.slice(source.indexOf("function tracePromptMarkup("), source.indexOf("function renderConsolePage("))
-    + source.slice(source.indexOf("function renderChatStream("), source.indexOf("function rememberDirectoryReading("));
+  const slice = rendererSection("console-stream", "function tracePromptMarkup(", "function isCurrentRuntimeAudit")
+    + (rendererSection("console-stream", "function renderChatStream(", "\nexport {")
+    + rendererSection("console-content", "const consoleContentCache", "export {"));
   const stream = { innerHTML: "", scrollHeight: 0, scrollTop: 0 };
   const traces = [{ id: "long", agentId: "a", startedAt: "2026-01-01T00:00:00Z", status: "running", promptRef: {} }, { id: "short", agentId: "a", startedAt: "2026-01-01T00:03:00Z", promptRef: {} }];
   const context = { queueMicrotask: () => {}, updateConsoleRows: (stream, rows) => { stream.innerHTML = rows.map(row => row.html).join(""); stream.scrollTop = stream.scrollHeight; }, $: () => stream, isTransportFrame: e => e.type === "transport",
@@ -618,8 +617,9 @@ test("prompt is a paginated chronological entry, including interleaved invocatio
 
 test("tool audit rows expand safe facts without rendering raw provider fields", async () => {
   const source = await readRendererSource();
-  const start = source.indexOf("function renderToolCall("), end = source.indexOf("function renderToolEntry", start);
-  const render = new Function("esc", "exactTime", "isCurrentRuntimeAudit", "consoleContentMarkup", "isShellTool", `${source.slice(start, end)}; return renderToolCall;`)(value => String(value).replaceAll("<", "&lt;"), value => value, event => event.data?.auditVersion === 2, () => "", name => name === "Bash");
+
+  const render = new Function("esc", "exactTime", "isCurrentRuntimeAudit", "consoleContentMarkup", "isShellTool", `${rendererSection("console-stream", "function renderToolCall(",
+    "function renderToolEntry")}; return renderToolCall;`)(value => String(value).replaceAll("<", "&lt;"), value => value, event => event.data?.auditVersion === 2, () => "", name => name === "Bash");
   const event = { id: "safe-id", timestamp: "now", data: { auditVersion: 2, toolName: "Read", traceId: "trace-1", toolUseId: "call-1", input: "SECRET_SENTINEL", output: "SECRET_SENTINEL" } };
   const html = render({ event, result: null });
   assert.match(html, /<details data-console-key="tool:safe-id"/);
@@ -720,9 +720,11 @@ test("task search combines name and exact status without a team relation", async
   // Matching is server-side; the client must forward name+status+workflow exactly once
   // and never invent a team/relation parameter.
   assert.match(source, /query\.set\('search',state\.taskSearch\.name\);query\.set\('status',state\.taskSearch\.status\);query\.set\('workflow',state\.taskSearch\.workflow\)/);
-  assert.doesNotMatch(source.slice(source.indexOf("if(view==='tasks')"), source.indexOf("const request=++directoryRequest")), /teamId|memberAgentIds/);
+  assert.doesNotMatch(rendererSection("entry", "if(view==='tasks')", "const request=++directoryRequest"), /teamId|memberAgentIds/);
   // Chip mapping stays client-side: attention/active/done semantics cannot drift.
-  const chips = runWithCache(`const taskNeedsAttention = status => ["awaiting_human","awaiting_acceptance","paused","blocked","failed"].includes(status);${source.slice(source.indexOf("function taskMatchesChip("), source.indexOf("function taskGroupOrder("))}; [taskMatchesChip("awaiting_human","attention"), taskMatchesChip("review","active"), taskMatchesChip("completed","done"), taskMatchesChip("paused","attention"), taskMatchesChip("backlog","active")]`);
+  const chips = runWithCache((`const taskNeedsAttention = status => ["awaiting_human","awaiting_acceptance","paused","blocked","failed"].includes(status);${rendererSection("entry",
+    "function taskMatchesChip(", "function taskGroupOrder(")}; [taskMatchesChip("awaiting_human","attention"), taskMatchesChip("review","active"), taskMatchesChip("completed","done"),` +
+    ` taskMatchesChip("paused","attention"), taskMatchesChip("backlog","active")]`));
   assert.equal(chips.join(","), "true,true,true,true,false");
   assert.match(source, /name="runtimeProfileId"/);
   assert.doesNotMatch(source, /name="executable"/);
@@ -833,11 +835,11 @@ test("settings categories are refreshable routes and configuration leaves the em
 test("Console initializes Settings with ready validation helpers", async () => {
   const initialization = rendererSection("components", "const $ =", "const statusTone")
     + rendererSection("entry", "const communicationUI =", "window.addEventListener")
-    + rendererSection("entry", "function openModal(", "/* ---------- 壳层")
-    + rendererSection("entry", "async function api(", "const directoryResources");
+    + rendererSection("dialogs", "function openModal(", "export {")
+    + rendererSection("api", "async function api(", "export {");
   let dependencies;
   runWithCache(initialization, {
-    actionMenu() {},
+    actionMenu() {}, session: {},
     location: { pathname: "/settings/repositories", hash: "" },
     document: { querySelector(){return {};} }, window: { addEventListener() {} },
     createToast: () => () => {},
@@ -852,8 +854,7 @@ test("Console initializes Settings with ready validation helpers", async () => {
 });
 
 test("in-app confirm dialog resolves on buttons and cancels on modal close", async () => {
-  const app = await readRendererSource();
-  const slice = app.slice(app.indexOf("function openModal("), app.indexOf("function clearInvalidField"));
+  const slice = rendererSection("dialogs", "function openModal(", "function clearInvalidField");
   const classList = () => { const set = new Set(); return { add: (...names) => names.forEach(name => set.add(name)), remove: (...names) => names.forEach(name => set.delete(name)), contains: name => set.has(name), toggle(name,force){const enabled=force ?? !set.has(name);if(enabled)set.add(name);else set.delete(name);return enabled;} }; };
   const button = () => ({ handlers: {}, addEventListener(type, handler) { this.handlers[type] = handler; }, click() { this.handlers.click?.(); }, focus() {} });
   const cancelButton = button(), acceptButton = button();
@@ -869,7 +870,7 @@ test("in-app confirm dialog resolves on buttons and cancels on modal close", asy
     },
   };
   const run = runWithCache(`${slice}\n({ confirmDialog, closeModal })`, {
-    disposeWorkflowGraphs() {}, resetRequestActive: false,
+    disposeWorkflowGraphs() {}, session: { resetRequestActive: false },
     document: { activeElement:null, body:{classList:classList()}, querySelector(){return null;} },
     closeFloatingLists() {},
     esc: (value = "") => String(value),
@@ -957,10 +958,9 @@ test("Runtime catalog requests are sequenced so stale responses never overwrite 
 });
 
 test('Diff explorer nests changed files, preserves collapsed directories and escapes paths', async () => {
-  const source = await readRendererSource();
   const {workingDirectoryIcon} = await import('../client/console-projections.mjs');
   const context = vm.createContext({$t,$tm,workingDirectoryIcon, esc: value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')});
-  vm.runInContext(source.slice(source.indexOf('function directoryNodeIcon'),source.indexOf('function renderWorkingDirectory')) + source.slice(source.indexOf('function workingChangesTree'),source.indexOf('function renderWorkingChanges')),context);
+  vm.runInContext(rendererSection("files", "function directoryNodeIcon", "function renderWorkingDirectory") + rendererSection("files", "function workingChangesTree", "function renderWorkingChanges"),context);
   const repo = {path:'repos/app',changes:[{path:'repos/app/src/a.js',status:'M'},{path:'repos/app/src/nested/<b>.js',status:'A'},{path:'repos/app/tests/a.js',status:'D'}]};
   const html = context.workingChangesTree(repo,{selectedDiffPath:'repos/app/src/a.js',diffTreeOpen:{'repos/app/src':false}},'vscode-light');
   assert.match(html,/data-diff-directory="repos\/app\/src" >/);
@@ -973,10 +973,9 @@ test('Diff explorer nests changed files, preserves collapsed directories and esc
 });
 
 test('Edit diff separates block rows without extra newline text nodes, retaining source blank lines', async () => {
-  const source = await readRendererSource();
   const {editDiff} = await import('../client/console-projections.mjs');
   const context = vm.createContext({$t,$tm,editDiff,esc:String});
-  vm.runInContext(source.slice(source.indexOf('function editDiffMarkup'),source.indexOf('async function hydrateConsoleContent')),context);
+  vm.runInContext(rendererSection("console-content", "function editDiffMarkup", "async function hydrateConsoleContent"),context);
   const html = context.editDiffMarkup({filePath:'src/a.js',oldText:'a\n\nb',newText:'a\n\nc'});
   assert.doesNotMatch(html,/<\/span>\n/);
   assert.match(html,/<span class="diff-line diff-context">  <\/span>/);
@@ -985,9 +984,8 @@ test('Edit diff separates block rows without extra newline text nodes, retaining
 });
 
 test('file tool bodies show Write text rather than its JSON envelope and preserve fallback', async () => {
-  const source = await readRendererSource();
   const { toolFileInput } = await import('../client/console-projections.mjs');
-  const render = runWithCache(`${source.slice(source.indexOf('function fileToolFieldMarkup('), source.indexOf('// Git-style diff for a real Edit'))}; fileToolFieldMarkup`, {
+  const render = runWithCache(`${rendererSection("console-content", "function fileToolFieldMarkup(", "// Git-style diff for a real Edit")}; fileToolFieldMarkup`, {
     toolFileInput, esc: value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
   });
   const field = { text: JSON.stringify({ file_path: 'a.js', content: '<script>\nconst answer = 42;\n' }), redacted: true, truncated: true };
@@ -1003,9 +1001,8 @@ test('file tool bodies show Write text rather than its JSON envelope and preserv
 });
 
 test('split Diff aligns replacements, preserves line numbers and escapes code',async()=>{
- const source=await readRendererSource();
  const context=vm.createContext({$t,$tm,esc:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;')});
- vm.runInContext(source.slice(source.indexOf('function workingDiffMarkup'),source.indexOf('function workingChangesTree')),context);
+ vm.runInContext(rendererSection("files", "function workingDiffMarkup", "function workingChangesTree"),context);
  const preview={patch:'--- a/a\n+++ b/a\n@@ -1,3 +1,3 @@\n same\n-old\n+<new>\n end\n'};
  const split=context.workingDiffMarkup(preview,'split');
  assert.match(split,/source-diff-split/);assert.match(split,/修改前/);assert.match(split,/&lt;new>/);assert.doesNotMatch(split,/<new>/);
@@ -1016,9 +1013,8 @@ test('split Diff aligns replacements, preserves line numbers and escapes code',a
 });
 
 test('console session labels use the event Trace and never expose a provisional Codex ID as native',async()=>{
- const source=await readRendererSource();
  const context=vm.createContext({$t,$tm,runtimeLabel,RUNTIME_IDS,esc:value=>String(value).replaceAll('<','&lt;')});
- vm.runInContext(source.slice(source.indexOf('function consoleSessionMarkup'),source.indexOf('function renderChatEvent')),context);
+ vm.runInContext(rendererSection("console-stream", "function consoleSessionMarkup", "function renderChatEvent"),context);
  const event={type:'session.created',actor:{id:'agent'},data:{traceId:'trace',sessionId:'allocated'}};
  const trace={id:'trace',agentId:'agent',providerSessionId:'allocated',sessionMode:'new'};
  const claude={runtime:{provider:'claude-code'}},codex={runtime:{provider:'codex'}};
@@ -1037,9 +1033,9 @@ test('console session labels use the event Trace and never expose a provisional 
 
 test('console bodies defer closed disclosures and stop queued reads after leaving the task', async () => {
   const source = await readRendererSource();
-  const start = source.indexOf('function consoleContentVisible('), end = source.indexOf('let consoleContentObserver', start);
+
   const state = { currentView: 'workspace' }, view = { tab: 'console' };
-  const visible = runWithCache(`${source.slice(start, end)}; consoleContentVisible`, { state, workspaceView: () => view });
+  const visible = runWithCache(`${rendererSection("console-content", "function consoleContentVisible(", "let consoleContentObserver")}; consoleContentVisible`, { state, workspaceView: () => view });
   const group = { tagName: 'DETAILS', open: false }, tool = { tagName: 'DETAILS', open: true, parentElement: group };
   const node = { isConnected: true, parentElement: tool };
   assert.equal(visible(node), false, 'nested content must wait for outer group');
@@ -1060,11 +1056,10 @@ test('console bodies defer closed disclosures and stop queued reads after leavin
 });
 
 test('tool summaries load without opening bodies, deduplicate reads and bound concurrency', async () => {
-  const source = await readRendererSource();
   const { toolCommandSummary } = await import('../client/console-projections.mjs');
   let reads = 0, active = 0, peak = 0;
   const cache = new Map();
-  const hydrate = runWithCache(`${source.slice(source.indexOf('async function hydrateConsoleContent('), source.indexOf('const promptSnapshotCache'))}; hydrateConsoleContent`, {
+  const hydrate = runWithCache(`${rendererSection("console-content", "async function hydrateConsoleContent(", "const promptSnapshotCache")}; hydrateConsoleContent`, {
     consoleContentVisible: node => node.isConnected, consoleContentCache: cache, toolCommandSummary,
     api: async url => {
       reads++; peak = Math.max(peak, ++active); await Promise.resolve(); active--;
@@ -1084,9 +1079,8 @@ test('tool summaries load without opening bodies, deduplicate reads and bound co
 });
 
 test('command and file tool groups expose their rows by default but other groups stay closed', async () => {
-  const source = await readRendererSource();
   const { isShellTool } = await import('../client/console-projections.mjs');
-  const render = runWithCache(`${source.slice(source.indexOf('function renderToolGroup('), source.indexOf('function consoleSessionMarkup('))}; renderToolGroup`, {
+  const render = runWithCache(`${rendererSection("console-stream", "function renderToolGroup(", "function consoleSessionMarkup(")}; renderToolGroup`, {
     isCurrentRuntimeAudit: event => event.data.auditVersion === 2, isShellTool, exactTime: String, esc: String, renderToolCall: () => '<tool-row>'
   });
   const group = name => ({ toolName: name, tools: [{ event: { id: 'one', data: { auditVersion: 2 } } }] });
@@ -1095,9 +1089,8 @@ test('command and file tool groups expose their rows by default but other groups
 });
 
 test('employee search limits large directories and excludes selected or inactive employees', async () => {
-  const source = await readRendererSource();
-  const start = source.indexOf('function employeeSearchResults('), end = source.indexOf('function mountEmployeePicker(', start);
-  const search = runWithCache(`${source.slice(start, end)}; employeeSearchResults`);
+
+  const search = runWithCache(`${rendererSection("entry", "function employeeSearchResults(", "function mountEmployeePicker(")}; employeeSearchResults`);
   const agents = Array.from({ length: 5000 }, (_, i) => ({ id: String(i), name: `员工 ${i}`, description: '媒体制作', capabilities: ['字幕'], status: i === 1 ? 'inactive' : 'active' }));
   assert.equal(search(agents, '', new Set()).length, 0);
   const results = search(agents, ' 媒体 ', new Set(['0']));
@@ -1110,9 +1103,8 @@ test('employee search limits large directories and excludes selected or inactive
 
 
 test("thinking hydration displays recorded public text and explains empty historical records", async () => {
-  const source = await readRendererSource();
   const fields = new Map([['body',{text:'公开思考 <script>unsafe()</script>',redacted:false}],['filtered',{text:'先检查输入\n[REDACTED]\n继续核对',redacted:true}],['empty',{text:'',redacted:true}],['whitespace',{text:' \n ',redacted:false}]]);
-  const hydrate = runWithCache(`${source.slice(source.indexOf('async function hydrateConsoleContent('),source.indexOf('const promptSnapshotCache'))};hydrateConsoleContent`,{
+  const hydrate = runWithCache(`${rendererSection("console-content", "async function hydrateConsoleContent(", "const promptSnapshotCache")};hydrateConsoleContent`,{
     consoleContentVisible:()=>true,consoleContentCache:new Map(),isShellTool:()=>false,
     esc:text=>String(text).replaceAll('<','&lt;').replaceAll('>','&gt;'),
     api:async url=>({fields:{thinking:fields.get(url.split('/').at(-1))}})
@@ -1126,12 +1118,11 @@ test("thinking hydration displays recorded public text and explains empty histor
 
 function runWithCache(source,context={},...options){context.$t=$t;context.$tm=$tm;context.partyName=partyName;context.workflowDisplay=workflowDisplay;context.ByteCache=ByteCache;context.runtimeLabel=runtimeLabel;context.RUNTIME_IDS=RUNTIME_IDS;return vm.runInNewContext(source,context,...options);}
 
-test('work-root reset preserves presentation preferences and reloads the retained login',async()=>{const source=await readRendererSource();const callback=source.slice(source.indexOf('onDataReset:'),
-  source.indexOf('onWorkspaceSaved:'));assert.doesNotMatch(callback,/removeItem|clear\(/);assert.match(callback,/location.replace/);});
+test('work-root reset preserves presentation preferences and reloads the retained login',async()=>{const callback=rendererSection("entry", "onDataReset:", "onWorkspaceSaved:");assert.doesNotMatch(callback,/removeItem|clear\(/);assert.match(callback,/location.replace/);});
 
 async function inboxHarness(extra = {}) {
-  const source = await readRendererSource();
-  const block = source.slice(source.indexOf('const inboxLabels ='),source.indexOf('/* ---------- 总览 ---------- */'));
+
+  const block = rendererSection("entry", "const inboxLabels =", "/* ---------- 总览 ---------- */");
   const state = {currentView:'inbox',inboxSelection:'a',inboxErrors:{},inboxResults:{awaiting_human:{total:2,tasks:[{id:'a',title:'登录',status:'awaiting_human',runs:[{id:'run/a'}]},{id:'b',title:'导出',status:'awaiting_human',runs:[{id:'run/b'}]}]}},inboxDetails:{}};
   const preview = {dataset:{},isConnected:true,innerHTML:'',querySelector(){return null;}};
   const list={innerHTML:''},host={innerHTML:'',querySelector:selector=>selector==='.inbox-list'?list:selector==='.inbox-layout'?{}:null};
@@ -1224,8 +1215,8 @@ test('inbox reply preserves the precise message contract and failure draft, then
     form.inboxQuestion={id:'question/a',content:'回答前的原问题'};form.inboxContext={content:'原始上下文'};
     h.controller.inboxDrafts.set('run/a:question/a',input.value);
     // Only rendering is stubbed; execute real send/refresh/query logic.
-    const source=await readRendererSource();
-    const send=runWithCache(source.slice(source.indexOf('async function sendInboxAnswer('),source.indexOf('/* ---------- 总览 ---------- */'))+';sendInboxAnswer',{
+
+    const send=runWithCache(rendererSection("entry", "async function sendInboxAnswer(", "/* ---------- 总览 ---------- */")+';sendInboxAnswer',{
       ...h, inboxTasks:h.controller.inboxTasks,inboxDrafts:h.controller.inboxDrafts,inboxAnswered:h.controller.inboxAnswered,advanceInbox:h.controller.advanceInbox,
       refreshInbox:async()=>{h.state.inboxResults.awaiting_human.tasks.shift();},renderInbox:()=>renders++,toast(){},Date,encodeURIComponent,
     });
@@ -1241,8 +1232,8 @@ test('inbox rich grouped rows hide empty groups and retain the live composer on 
   const h=await inboxHarness();
   const list={innerHTML:''},chips={innerHTML:''},host={innerHTML:'',querySelector:selector=>selector==='.inbox-list'?list:null};
   h.state.inboxDetails.a={run:{id:'r',participants:[{id:'kai',name:'Kai',color:'blue'}]},pendingQuestions:[{id:'q',content:'第三方登录是否在范围内？',sender:{id:'kai',name:'Kai'},recipient:{type:'human'}}]};
-  const source=await readRendererSource();
-  const render=runWithCache(source.slice(source.indexOf('function renderInbox()'),source.indexOf('async function renderInboxPreview('))+';renderInbox',{
+
+  const render=runWithCache(rendererSection("entry", "function renderInbox()", "async function renderInboxPreview(")+';renderInbox',{
     ...h,$:selector=>selector==='#inbox-content'?host:selector==='#inbox-header-actions'?chips:h.preview,inboxTasks:h.controller.inboxTasks,inboxVisibleGroups:()=>[['awaiting_human','等待你的澄清'],['failed','执行中断']],
     inboxFacts:h.controller.inboxFacts,inboxStatusIcon:()=>'<svg width="16"></svg>',renderInboxPreview(){},inboxPreviewRequest:0,setTitleCount(){},
   });
@@ -1339,11 +1330,10 @@ test('inbox paints confirmed rows before compact details and ignores a late deta
 });
 
 test('role rows expose the editor from the row and menu while capping bound avatars',async()=>{
-  const source=await readRendererSource();
   const nodes={'#roles-search':{value:''},'#roles-grid':{},'#roles-empty':{}};
   const employees=Array.from({length:7},(_,i)=>({id:'a'+i,name:'Employee '+i,roleIds:['role']}));
   const role={id:'role',name:'规范',prompt:'One long prompt',createdAt:'2026-11-01'};
-  const render=runWithCache(source.slice(source.indexOf('function renderRoles()'),source.indexOf('function roleModal('))+';renderRoles',{
+  const render=runWithCache(rendererSection("entry", "function renderRoles()", "function roleModal(")+';renderRoles',{
     $:selector=>nodes[selector],state:{roles:[role],listPages:{},directoryPages:{roles:{items:[role],page:1}},catalogReferences:{agents:employees}},paginate:()=>({}),esc:String,roleColor:()=> 'color-blue',initialsOf:()=> 'E',exactTime:String,timeAgo:()=> '昨天',renderListPager(){},setTitleCount(){},actionMenu:content=>`<details class="action-menu">${content}</details>`
   });render();
   const html=nodes['#roles-grid'].innerHTML;

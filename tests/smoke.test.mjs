@@ -1,4 +1,4 @@
-import { readRendererSource } from "./helpers/renderer-source.mjs";
+import { readRendererSource, readRendererModule, rendererSection } from "./helpers/renderer-source.mjs";
 import { requestId as newRequestId } from '../web/workspace/request-id.mjs';
 import { autoRetryLabel, formatMessageTime, retainsConsoleEvent, retryEventText, workflowFocusRows } from '../client/console-projections.mjs';
 import { communicationDayLabel } from '../web/communication.js';
@@ -443,11 +443,11 @@ test("system workspace root assigns isolated Task/Run paths and survives configu
 
 test("bootstrap Task lists use workspace labels instead of host paths", async () => {
   const source = await readRendererSource();
-  const listViews = source.slice(source.indexOf("function renderOverview()"), source.indexOf("/* ---------- 团队 ---------- */"));
+  const listViews = rendererSection("entry", "function renderOverview()", "/* ---------- 团队 ---------- */");
   assert.match(source, /const workspaceSummary = \(task = \{\}\)/);
   assert.match(listViews, /workspaceSummary\(task\)/);
   assert.doesNotMatch(listViews, /task\.workspacePath/);
-  assert.doesNotMatch(source.slice(source.indexOf("function renderTasks()"), source.indexOf("/* ---------- 团队 ---------- */")), /col-path/);
+  assert.doesNotMatch(rendererSection("entry", "function renderTasks()", "/* ---------- 团队 ---------- */"), /col-path/);
 });
 
 test("Task freezes explicit acceptance criteria, rejects malformed input, and preserves criteria across restarts", async () => {
@@ -519,8 +519,7 @@ test("task creation presents explicit acceptance criteria before execution", asy
 });
 
 test("task creation keeps optional criteria and a small workspace hint without execution boilerplate", async () => {
-  const source = await readRendererSource();
-  const modal = source.slice(source.indexOf("function newTaskModal("), source.indexOf("function workflowModal("));
+  const modal = rendererSection("entry", "function newTaskModal(", "function workflowModal(");
   assert.match(modal, /系统工作根目录/);
   assert.doesNotMatch(modal, /data-task-execution-boundary|modal-intro|团队项目经理/);
   assert.match(modal, /class="task-acceptance"/);
@@ -528,8 +527,8 @@ test("task creation keeps optional criteria and a small workspace hint without e
 });
 
 test("inline form validation clears stale errors only after the affected control changes", async () => {
-  const source = await readRendererSource();
-  const start = source.indexOf("function clearInvalidField"), end = source.indexOf("\n\n/* ---------- 壳层 ---------- */", start);
+  const source = readRendererModule("dialogs");
+  const start = source.indexOf("function clearInvalidField"), end = source.indexOf("\nexport {", start);
   assert.ok(start >= 0 && end > start);
   const { setInvalid, clearInvalid } = new Function(`${source.slice(start, end)}; return { setInvalid, clearInvalid };`)();
   const field = () => {
@@ -668,7 +667,7 @@ console.log(JSON.stringify({ type: "result", result: JSON.stringify(out) }));
 
 test("task form combines employee selections and workflow without expanded staffing details or preassignments", async () => {
   const source = await readRendererSource();
-  const modal = source.slice(source.indexOf("function newTaskModal("), source.indexOf("function workflowModal("));
+  const modal = rendererSection("entry", "function newTaskModal(", "function workflowModal(");
   assert.match(modal, /name="workflowTemplateId"/);
   assert.match(modal, /id: 'task-members'/);
   assert.doesNotMatch(modal, /name="teamId"/);
@@ -682,8 +681,7 @@ test("task creation has no delivery permission form", async () => {
 });
 
 test("console subscription invalidates stale visits and preserves history during live pagination", async () => {
-  const source = await readRendererSource();
-  const code = source.slice(source.indexOf("function connectEvents(runId)"), source.indexOf("async function runTask(taskId"));
+  const code = rendererSection("live-events", "function connectEvents(runId)", "\n  return { refreshWorkspaceTopics");
   const pages = new Map([["run:agent", { request: 0, loaded: true, events: [{ id: "stale" }] }]]);
   const state = { currentView: "workspace", selectedRunId: "run", selectedAgentId: "agent", eventSource: null };
   const timers = [];
@@ -693,7 +691,9 @@ test("console subscription invalidates stale visits and preserves history during
     close() { this.closed = true; }
     emit(event) { this.handlers["run-event"]({ data: JSON.stringify(event) }); }
   }
-  const connect = new Function("state", "consolePages", "EventSource", "setTimeout", "clearTimeout", "workspaceView", "setLiveIndicator", "loadConsolePage", "loadWorkspace", "renderConsolePage", "$", "retainsConsoleEvent", "appendConsoleLive", `let workspaceRefreshTimer, consoleRenderTimer; ${code}; return connectEvents;`)(state, pages, EventSource, (fn) => { timers.push(fn); return timers.length; }, () => {}, () => ({ tab: "console" }), () => {}, () => {}, () => {}, () => {}, () => null, retainsConsoleEvent, appendConsoleLive);
+  const connect = new Function("state", "consolePages", "EventSource", "setTimeout", "clearTimeout", "workspaceView", "setLiveIndicator", "loadConsolePage", "loadWorkspace", "renderConsolePage", "$",
+    "retainsConsoleEvent", "appendConsoleLive", `const session = {}; ${code}; return connectEvents;`)(state, pages, EventSource, (fn) => { timers.push(fn); return timers.length; }, () => {}, () => ({
+    tab: "console" }), () => {}, () => {}, () => {}, () => {}, () => null, retainsConsoleEvent, appendConsoleLive);
   connect("run");
   const page = pages.get("run:agent"); assert.equal(page.loaded, false); assert.deepEqual(page.events, []);
   page.loaded = true; page.browsingHistory = true;
@@ -820,14 +820,13 @@ test("workspace file rows match the two-cell markup and bound wide-screen naviga
   assert.match(css, /artifact-viewer:has\(\.artifact-placeholder\)/);
 });
 test("composer lists real members once and supports selection, newline and IME-safe submission", async () => {
-  const source = await readRendererSource();
   const members = mentionables;
   assert.equal(members([{ id: "pm", name: "经理" }, { id: "pm", name: "经理" }, { id: "worker", name: "成员" }]).length, 2);
   let handler, submits = 0, newlines = 0, selected = 0;
   const option = { classList: { contains: () => true }, click: () => selected++ };
   let options = [option];
   const list = { classList: { contains: () => true, remove() {} }, querySelectorAll: () => options };
-  const register = source.slice(source.indexOf('document.addEventListener("keydown",'), source.indexOf('window.addEventListener("popstate",'));
+  const register = rendererSection("entry", "document.addEventListener(\"keydown\",", "window.addEventListener(\"popstate\",");
   new Function("document", "$", "state", "Event", "closeModal", "insertComposerLineBreak", "window", register)({ addEventListener: (_, fn) => handler = fn }, () => list, { workspace: { run: { task: {} } } }, class {}, () => {}, () => newlines++, { matchMedia: () => ({ addEventListener() {} }) });
   const input = { closest: selector => selector === "#task-form" ? null : true, id: "instruction-text", selectionStart: 0, selectionEnd: 0, setRangeText: () => newlines++, dispatchEvent() {}, form: { requestSubmit: () => submits++ } };
   const press = (key, extra = {}) => handler({ key, target: input, preventDefault() {}, ...extra });
@@ -884,10 +883,11 @@ test("custom workflow deletion preserves Task template references", async () => 
   assert.equal(store.deleteWorkflowTemplate(workflow.id).id, workflow.id);
   assert.equal(store.listWorkflowTemplates().some((item) => item.id === workflow.id), false);
 
-  const source = await readRendererSource();
-  const start = source.indexOf("function renderWorkflows()"), end = source.indexOf("\n\nfunction workflowDetails", start);
+
+
   const host = {};
-  const render = new Function("state", "disposeWorkflowGraphs", "$", "esc", "paginate", "renderListPager", "workflowConnections", "closeFloatingLists", "actionMenu", "exactTime", `const setTitleCount=()=>{}; ${source.slice(start, end)}; return renderWorkflows;`)({
+  const render = new Function("state", "disposeWorkflowGraphs", "$", "esc", "paginate", "renderListPager", "workflowConnections", "closeFloatingLists", "actionMenu", "exactTime",
+    `const setTitleCount=()=>{}; ${rendererSection("entry", "function renderWorkflows()", "function workflowDetails")}; return renderWorkflows;`)({
     tasks: [{ workflowTemplateId: "referenced" }], listPages: { workflows: 1 },
     directoryPages:{workflows:{page:1,items:[
       { id: "referenced", referenceCount:1, name: "受引用", system: true, description: "", nodes: [{ id: "node", type:'condition', title:'通过？', dependsOn: [] }] },
@@ -910,12 +910,12 @@ test("custom workflow deletion preserves Task template references", async () => 
 });
 
 test("team rows retain chat and management actions with bounded avatar stacks and explicit status", async () => {
-  const source = await readRendererSource();
-  const start = source.indexOf('function renderTeams()'), end = source.indexOf('/* ---------- 工作流管理', start);
+
   const { extensionAvatarColor } = await import('../web/marketplace.mjs');
   const host = {}, agents = Array.from({length:7}, (_, index) => ({id:'a'+index, name:'成员'+index, color:'blue'}));
   const teams = [{id:'active', name:'交付团队', mission:'完整使命', status:'active', members:agents}, {id:'disabled', name:'暂停团队', status:'disabled', members:[]}];
-  const render = new Function('state', '$', 'closeFloatingLists', 'paginate', 'esc', 'roleColor', 'extensionAvatarColor', 'initialsOf', 'actionMenu', 'renderListPager', `const setTitleCount=()=>{}; ${source.slice(start,end)};return renderTeams;`)(
+  const render = new Function('state', '$', 'closeFloatingLists', 'paginate', 'esc', 'roleColor', 'extensionAvatarColor', 'initialsOf', 'actionMenu', 'renderListPager',
+    `const setTitleCount=()=>{}; ${rendererSection("entry", "function renderTeams()", "/* ---------- 工作流管理")};return renderTeams;`)(
     {teams, listPages:{}, directoryPages:{teams:{page:1,items:teams}}}, () => host, () => {}, () => ({}), String,
     agent => 'color-'+agent.color, extensionAvatarColor, agent => agent.name.slice(0,1), content => `<details class="action-menu">${content}</details>`, () => {});
   render();
@@ -934,7 +934,7 @@ test("team rows retain chat and management actions with bounded avatar stacks an
 
 test("task center exposes deletion only when the Store says it is safe", async t => {
   const source = await readRendererSource();
-  const start = source.indexOf("function taskMatchesChip("), end = source.indexOf("\n\n/* ---------- 团队", start);
+
   const hosts = { "#tasks-heading": {}, "#task-filter-bar": {}, "#tasks-table": {}, "#task-header-actions": { innerHTML: "" }, "#task-search-form .task-chips": { innerHTML: "" }, "#task-search-form select[name=workflow]": { innerHTML: "", value: "all" } };
   const state = {
     taskArchiveView: false, taskSearch: { name: "", status: "all", workflow: "all" }, listPages: { tasks: 1, archive: 1 },
@@ -956,7 +956,7 @@ test("task center exposes deletion only when the Store says it is safe", async t
   const render = new Function("state", "$", "TASK_FILTERS", "taskNeedsAttention", "taskMatchesFilter", "runOfTask", "taskActionLabel", "pill", "esc", "exactTime",
     "timeAgo", "workspaceSummary", "statusText", "paginate", "paginationMarkup", "window", "$$", "actionMenu", "autoRetryLabel",
      `const closeFloatingLists=()=>{}, setTitleCount=()=>{}, statusTone=s=>s, statusShape=()=>"○", roleColor=()=>"", initialsOf=()=>"";
-     ${source.slice(start, end)}; return renderTasks;`)(
+     ${rendererSection("entry", "function taskMatchesChip(", "/* ---------- 团队")}; return renderTasks;`)(
     state,
     (selector) => hosts[selector],
     [{ id: "all", label: "全部" }],
@@ -1521,8 +1521,8 @@ test("paused inquiry resumes its own nested consultation without claiming busine
 });
 
 test("task properties render safe recorded facts independently of the active tab", async t => {
-  const source = await readRendererSource();
-  const start = source.indexOf("function workspaceDirectoryDetails("), end = source.indexOf("\nfunction renderWorkspace()", start);
+  const source = readRendererModule("workspace-details");
+  const start = source.indexOf("function workspaceDirectoryDetails("), end = source.indexOf("\n  return { latestExecutedAgentId", start);
   assert.ok(start >= 0 && end > start);
   const esc = (value = "") => String(value).replace(/[&<>'"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[char]));
   const {taskUsageMarkup} = await import('../web/usage.mjs');
@@ -2033,8 +2033,9 @@ test("workspace shows current files and CHANGE while retaining documented Artifa
 
 test("Console exposes immediate retry only for executable scheduled Dispatches", async () => {
   const source = await readRendererSource();
-  const start = source.indexOf("function retryableDispatches"), end = source.indexOf("/* ---------- API", start);
-  const { retryableDispatches, failedRunRecovery, failedRunMessage, laneRecovery } = new Function(`${source.slice(start, end)}; return { retryableDispatches, failedRunRecovery, failedRunMessage, laneRecovery };`)();
+
+  const { retryableDispatches, failedRunRecovery, failedRunMessage, laneRecovery } = new Function(`${rendererSection("recovery", "function retryableDispatches",
+    "\nexport {")}; return { retryableDispatches, failedRunRecovery, failedRunMessage, laneRecovery };`)();
   const scheduled = { id: "scheduled", status: "queued", nextRetryAt: "2026-09-21T00:00:00.000Z", interactionOnly: false };
   const inquiry = { id: "inquiry", status: "queued", nextRetryAt: "2026-09-21T00:00:00.000Z", interactionOnly: true };
   assert.deepEqual(retryableDispatches({ run: { status: "running", task: {} }, dispatches: [scheduled] }).map((item) => item.id), ["scheduled"]);
@@ -2064,9 +2065,9 @@ test("Console exposes immediate retry only for executable scheduled Dispatches",
 
 test("human acceptance shows overall review and frozen user requirements without a criterion matrix", async () => {
   const source = await readRendererSource();
-  const start = source.indexOf("function acceptanceReview"), end = source.indexOf("/* ---------- API", start);
+  const start = readRendererModule("recovery").indexOf("function acceptanceReview"), end = readRendererModule("recovery").indexOf("\nexport {", start);
   assert.ok(start >= 0 && end > start);
-  const { acceptanceReview } = new Function(`${source.slice(start, end)}; return { acceptanceReview };`)();
+  const { acceptanceReview } = new Function(`${readRendererModule("recovery").slice(start, end)}; return { acceptanceReview };`)();
   const legacy = acceptanceReview({
     run: { status: "awaiting_acceptance", task: { acceptanceCriteria: ["真实 Artifact", "经理复核"] }, deliveryReview: { verdict: "pass", findings: ["已核对交付证据"] } },
     artifacts: [{ id: "artifact_document", name: "reports/review.md" }, { id: "artifact_media", name: "artifacts/source.mp4" }, { id: "artifact_code", name: "src/index.mjs" }],
@@ -2087,7 +2088,7 @@ test("human acceptance shows overall review and frozen user requirements without
   assert.match(source, /data-open-acceptance-review/);
   // Historical matrix facts may remain in saved runs, but current UI ignores them.
   assert.doesNotMatch(source, /data-open-acceptance-evidence|acceptance-criteria-list|逐条验收标准复核/);
-  assert.doesNotMatch(source.slice(source.indexOf("function acceptanceReview"), source.indexOf("/* ---------- API")), /criteriaAssessments/);
+  assert.doesNotMatch(rendererSection("recovery", "function acceptanceReview", "\nexport {"), /criteriaAssessments/);
   assert.match(source, /run\.acceptanceRequest\?\.traceId/);
   assert.match(source, /data-open-completion-confirm/);
   assert.match(source, /id="ack-completion"/);
@@ -2096,7 +2097,7 @@ test("human acceptance shows overall review and frozen user requirements without
 
 test("collaboration is chronological without pinned acceptance duplicates and unarchived tasks remain answerable", async t => {
   const source = await readRendererSource();
-  const reviewSource = source.slice(source.indexOf("function acceptanceReview"), source.indexOf("/* ---------- API"));
+  const reviewSource = rendererSection("recovery", "function acceptanceReview", "\nexport {");
   const esc = (value = "") => String(value).replaceAll("<", "&lt;");
   const acceptanceReview = new Function(`${reviewSource};return acceptanceReview;`)();
   const workspace = { run: { id: "run", status: "awaiting_acceptance", task: { acceptanceCriteria: [] }, deliveryReview: { verdict: "pass", traceId: "trace_review", findings: ["<真实复核>"] } }, traces: [{ id: "trace_review", type: "delivery_review", status: "completed" }] };
@@ -2112,7 +2113,8 @@ test("collaboration is chronological without pinned acceptance duplicates and un
   assert.match(source, /acceptance\?\.verified \? `<button[^`]*data-open-completion-confirm/);
   assert.doesNotMatch(source, /acceptancePanel|collaboration-review|data-stop-inquiries|停止答疑/);
   assert.match(source, /confirm-completion.*disabled/);
-  const renderSource = "const lanes={captureFocus(){}},laneIcon=()=>'',outgoingMessageFeedback=()=>'',outgoingAttachmentMarkup=()=>'';" + source.slice(source.indexOf("function confirmTaskOutgoing("), source.indexOf("/* ---------- 任务空间数据与动作"));
+  const renderSource = "const lanes={captureFocus(){}},laneIcon=()=>'',outgoingMessageFeedback=()=>'',outgoingAttachmentMarkup=()=>'';" + rendererSection("collaboration",
+    "function confirmTaskOutgoing(", "/* ---------- 任务空间数据与动作");
   const view = { draft: "", collaborationFilter: "all" };
   const elements = new Map();
   const select = (id) => {
@@ -2179,8 +2181,8 @@ test("collaboration is chronological without pinned acceptance duplicates and un
 });
 
 test("clarification submission preserves another Run or a newly edited draft, including API failure", async () => {
-  const source = await readRendererSource();
-  const submitSource = source.slice(source.indexOf('function confirmTaskOutgoing('),source.indexOf('function renderCollaboration(')) + source.slice(source.indexOf("async function sendInstruction("), source.indexOf("function openTerminateModal("));
+  const submitSource = rendererSection("collaboration", "function confirmTaskOutgoing(", "function renderCollaboration(") + rendererSection("task-actions", "async function sendInstruction(",
+    "function openTerminateModal(");
   for (const scenario of ["switch-run", "edit-draft", "edit-same-draft", "failure", "failure-scroll", "success"]) {
     const state = { currentView:'workspace', selectedRunId: "run-a", workspace: {run:{id:'run-a',manager:{name:'经理'},task:{}},pendingQuestions:[]} };
     const views = { "run-a": { draft: "原草稿", collaborationScroll:{top:120,following:false} }, "run-b": { draft: "另一个任务的草稿" } };
@@ -2213,9 +2215,8 @@ test("clarification submission preserves another Run or a newly edited draft, in
 });
 
 test('late task receipt owns an explicitly restored draft, but cannot clear a later edit',async()=>{
-  const source=await readRendererSource();
-  const confirm=new Function(source.slice(source.indexOf('function confirmTaskOutgoing('),source.indexOf('function renderCollaboration('))+';return confirmTaskOutgoing;')();
-  const recovery=source.slice(source.indexOf("  dock.querySelectorAll('[data-recover-task-message]')"),source.indexOf('  refreshCollaborationBodies(dock);',source.indexOf("  dock.querySelectorAll('[data-recover-task-message]')")));
+  const confirm=new Function(rendererSection("collaboration", "function confirmTaskOutgoing(", "function renderCollaboration(")+';return confirmTaskOutgoing;')();
+  const recovery=rendererSection("collaboration", "dock.querySelectorAll('[data-recover-task-message]')", "refreshCollaborationBodies(dock);");
   for(const edited of [false,true]){
     const attachment={file:{name:'saved.txt'},uploaded:{id:'file-id'}},entry={id:'request-id',content:'Original message',draft:'Original message',draftRevision:1,attachments:[attachment],signature:'signature',status:'unconfirmed'};
     const view={draft:'',draftRevision:2,attachments:[attachment],outbox:new Map([[entry.id,entry]])},button={dataset:{recoverTaskMessage:entry.id}};
@@ -2228,8 +2229,8 @@ test('late task receipt owns an explicitly restored draft, but cannot clear a la
 });
 
 test("task composer sends unmentioned messages to the manager, preserves explicit recipients and exact replies", async () => {
-  const source = await readRendererSource();
-  const submitSource = source.slice(source.indexOf('function confirmTaskOutgoing('),source.indexOf('function renderCollaboration(')) + source.slice(source.indexOf("async function sendInstruction("), source.indexOf("function openTerminateModal("));
+  const submitSource = rendererSection("collaboration", "function confirmTaskOutgoing(", "function renderCollaboration(") + rendererSection("task-actions", "async function sendInstruction(",
+    "function openTerminateModal(");
   for (const [content, replyToMessageId, recipientAgentId, notice] of [
     ["请处理", "", null, null],
     ["@经理 @研发 请处理", "", null, "一条消息只能 @ 一位当前任务成员"],
@@ -2251,8 +2252,7 @@ test("task composer sends unmentioned messages to the manager, preserves explici
 });
 
 test("a created Task remains actionable when its immediate Run launch is rejected or uncertain", async () => {
-  const source = await readRendererSource();
-  const runTaskSource = source.slice(source.indexOf("async function runTask(taskId"), source.indexOf("async function sendInstruction(event)"));
+  const runTaskSource = rendererSection("task-actions", "async function runTask(taskId", "async function sendInstruction(event)");
   const state = { selectedRunId: null, selectedAgentId: null, tasks: [], runs: [] };
   const notices = [], refreshes = [];
   let refreshedStatus = "backlog";
@@ -2485,8 +2485,7 @@ test("task orchestration does not request Provider output-schema enforcement", a
 });
 
 test("Console folds consecutive legacy audit frames without retaining their content", async () => {
-  const source = await readRendererSource();
-  const code = source.slice(source.indexOf("function isCurrentRuntimeAudit"), source.indexOf("function renderToolCall"));
+  const code = rendererSection("console-stream", "function isCurrentRuntimeAudit", "function renderToolCall");
   const { summarizeHistoricalAuditEntries } = new Function(`${code}; return { summarizeHistoricalAuditEntries };`)();
   const entries = summarizeHistoricalAuditEntries([
     { type: "event", event: { id: "old-1", type: "runtime.event", timestamp: "2026-10-12T08:00:00.000Z", data: { text: "must remain hidden" } } },
@@ -2553,10 +2552,9 @@ test("retired issue-ledger inputs reject without creating side effects; issues u
 
 
 test('task composite chips filter all HTTP pages before client pagination and preserve advanced queries', async () => {
-  const source = await readRendererSource();
   const {paginate} = await import('../web/pagination.mjs');
-  const directoryCode = source.slice(source.indexOf('const directoryResources='), source.indexOf('async function loadCatalogReferences'));
-  const chipCode = source.slice(source.indexOf('function taskMatchesChip('), source.indexOf('function taskRowStatus('));
+  const directoryCode = rendererSection("entry", "const directoryResources=", "async function loadCatalogReferences");
+  const chipCode = rendererSection("entry", "function taskMatchesChip(", "function taskRowStatus(");
   const rows = Array.from({length:43}, (_,i)=>({id:String(i),status:i<20?'backlog':['planning','running','review'][i%3],runs:[]}));
   const requests = [];
   let failPage = 0;

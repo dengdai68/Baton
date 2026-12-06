@@ -1,0 +1,319 @@
+// Run workspace layout, tabs, console paging and workspace loading.
+import { $t } from "../../client/i18n.mjs";
+import { captureConsoleReading, restoreConsoleReading, followConsoleLatest, onConsoleLatest, onHistoryStart, readConsoleTail, applyConsoleRead, appendConsoleLive } from "../console-stream.mjs";
+import { disposeWorkflowGraphs } from "../manual-graphs.mjs";
+import { autoRetryLabel, earliestAutoRetry, providerLabel, roleExecutionStatus, workflowDisplay, workspaceAgents, workflowFocus } from "/client/console-projections.mjs";
+import { state, consolePage, workspaceView, session } from "./state.mjs";
+import { retryableDispatches, failedRunRecovery, failedRunMessage, acceptanceReview } from "./recovery.mjs";
+import { $, toast, $$, esc, pill, roleColor, initialsOf, actionMenu } from "./components.mjs";
+import { api } from "./api.mjs";
+import { renderChatStream } from "./console-stream.mjs";
+import { hydratePromptSnapshots } from "./console-content.mjs";
+import { releaseMediaPreview, rememberDirectoryReading, renderWorkingDirectory, loadWorkingDirectory, rememberDiffReading, renderWorkingChanges, loadWorkingChanges } from "./files.mjs";
+
+/** Wire run workspace layout, tabs, console paging and workspace loading. */
+export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetailsMarkup, updateWorkspaceMarkup, detailsTab, renderCollaboration, loadCollaboration, connectEvents, render }) {
+  function renderWorkspace() {
+    const box = $("#run-workspace");
+    const restoreLaneFocus = lanes.captureFocus();
+    const workspace = state.workspace?.run?.id === state.selectedRunId ? state.workspace : null;
+    if (!workspace || box.dataset.runId !== workspace.run.id) releaseMediaPreview(box.querySelector("[data-media-preview]"));
+    if (!workspace) {
+      disposeWorkflowGraphs("task");
+      box.innerHTML = state.selectedRunId ? `<div class="empty-state" role="status"><strong>${state.workspaceError ? $t("任务加载失败") : $t("正在加载任务…")}</strong>${esc(state.workspaceError
+        || $t("正在读取协作记录与当前状态"))}${state.workspaceError ? `<button class="small-button" data-reload-workspace>${$t("重试")}</button>` : ""}</div>` : `<div class="empty-state"><strong>${$t(
+        "还没有选择任务")}</strong>${$t("请从任务中心进入一个任务。")}</div>`;
+      return;
+    }
+    const { run, artifacts, messages, events, traces = [] } = workspace;
+    const view = workspaceView(run.id);
+    view.detailsByTab ||= {};
+    view.detailsOpen = view.detailsByTab[detailsTab(view)] ?? (view.tab === "collaboration" && view.collabView !== "lanes" && !window.matchMedia("(max-width: 1180px)").matches);
+    const oldStream = box.querySelector("#trace-stream");
+    if (box.dataset.runId === run.id) {
+      rememberDirectoryReading(view);
+      rememberDiffReading(view);
+      for (const details of box.querySelectorAll("[data-workspace-disclosure]")) view.disclosures[details.dataset.workspaceDisclosure] = details.open;
+      if (oldStream?.clientHeight) view.consoleViews.set(box.dataset.agentId, {
+        ...captureConsoleReading(oldStream),
+        open: [...oldStream.querySelectorAll("details[open][data-console-key]")].map((item) => item.dataset.consoleKey),
+        closed: [...oldStream.querySelectorAll("details[data-default-open]:not([open])")].map((item) => item.dataset.consoleKey),
+      });
+    }
+    const draftFocused = document.activeElement?.id === "instruction-text" && box.dataset.runId === run.id;
+    const draftSelection = draftFocused ? [document.activeElement.selectionStart, document.activeElement.selectionEnd, document.activeElement.selectionDirection] : null;
+    const draftScrollTop = draftFocused ? document.activeElement.scrollTop : 0;
+    const humanScroll = box.dataset.runId === run.id ? box.querySelector(".human-message-list") : null;
+    const humanScrollState = humanScroll?.clientHeight ? { top: humanScroll.scrollTop, following: humanScroll.scrollHeight - humanScroll.scrollTop - humanScroll.clientHeight < 48 } : null;
+    if (humanScrollState) view.collaborationScroll = humanScrollState;
+    if (view.jumpLatest) { view.consoleViews.delete(state.selectedAgentId); view.collaborationScroll = null; }
+    const focus = workflowFocus(run, traces);
+    const agents = workspaceAgents(workspace, state.agents);
+    const tab = view.tab;
+    if (tab !== "collaboration" || view.collabView !== "lanes") lanes.dispose();
+    const consoleAgents = tab === 'console' ? workspaceAgents(workspace, state.agents, { includeDeleted: true }) : agents;
+    if (!consoleAgents.some((agent) => agent.id === state.selectedAgentId)) state.selectedAgentId = tab === 'console' ? latestExecutedAgentId(agents,traces) : null;
+    const selected = consoleAgents.find((agent) => agent.id === state.selectedAgentId);
+    const artifactCount = Number.isInteger(run.artifactCount) ? run.artifactCount : null;
+    const artifactFileCount = run.artifactFileCount;
+    const currentFocusNode = run.currentFocus?.nodeId ? run.task.workflowSnapshot.nodes.find((node) => node.id === run.currentFocus.nodeId) : null;
+    const activeStatus = ["planning", "running", "awaiting_human", "review"].includes(run.status);
+    const scheduledRetries = retryableDispatches(workspace);
+    const retryLabel = autoRetryLabel(earliestAutoRetry(scheduledRetries));
+    const failedRecovery = failedRunRecovery(workspace);
+    const failureMessage = run.status === "failed" ? failedRunMessage(workspace) : null;
+    const acceptance = acceptanceReview(workspace);
+
+    updateWorkspaceMarkup(box, (`
+    <div class="workspace-summary">
+      <div class="workspace-title">
+        <button class="workspace-back" data-back-to-tasks aria-label="${run.task.kind === 'automation' ? $t("返回触发记录") : $t("返回任务列表")}" title="${run.task.kind === 'automation'
+          ? $t("返回触发记录") : $t("返回任务列表")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"` +
+      ` aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
+        <span class="workspace-crumb">${$t("任务")} /</span><h3 title="${esc(run.task.title)}">${esc(run.task.title)}</h3>
+        ${run.task.kind === "automation" && run.status === "awaiting_acceptance" ? `<span class="status-pill awaiting_acceptance">${$t("待验收")}</span>` : pill(run.status, retryLabel)}
+      </div>
+      <div class="workspace-summary-meta">
+        ${acceptance?.verified ? `<button class="primary-button compact" data-open-completion-confirm="${esc(run.id)}">${$t("确认完成")}</button>` : ""}
+        ${scheduledRetries.length ? `<button class="small-button amber" data-retry-scheduled="${run.id}" title="${$t("立即启动等待退避的调用；失败 Trace 与原投递会保留。")}">${$t("立即重试 {0} 项调用",
+          [scheduledRetries.length])}</button>` : ""}
+        ${failedRecovery?.type === "orchestration" ? `<button class="small-button amber" data-retry-orchestration="${run.id}" ${traces.some(trace=>trace.status==="running")
+          ? "disabled" : ""} title="${$t("重新准备运行环境，继续原失败投递或待执行队列。")}">${$t("修复后重新尝试")}</button>` : ""}
+        ${failedRecovery?.type === "node" ? failedRecovery.nodeIds.map((nodeId) => {
+            const node = workflowDisplay(run.task.workflowSnapshot).nodes.find((item) => item.id === nodeId);
+            return `<button class="small-button amber" data-retry-failed-node="${run.id}" ${traces.some(trace=>trace.status==="running") ? "disabled" : ""} data-workflow-node-id="${esc(
+              nodeId)}" title="${$t("由原员工继续失败投递；原会话、历史调用记录 与产物会保留。")}">${$t("从「{0}」恢复", [esc(node?.title || nodeId)])}</button>`;
+          }).join("") : ""}
+        ${activeStatus
+          ? (`<button class="ghost-button" data-pause-run="${
+          run.id}"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="7" y="5" width="3.2" height="14" rx="1"/>` +
+          `<rect x="13.8" y="5" width="3.2" height="14" rx="1"/></svg>${$t("暂停")}</button>`) : run.status === "paused" ? (`<button class="primary-button" data-resume-run="${
+            run.id}"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">` +
+          `<path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>${$t("继续执行")}</button>`) : ""}
+        ${actionMenu(`${!run.task.archivedAt && !["completed", "cancelled"].includes(run.status) ? `<button data-edit-task-members>${$t("编辑成员")}</button>` : ''}<button data-open-workspace-directory>${
+          $t("打开工作目录")}</button>${activeStatus || ["paused", "awaiting_acceptance", "failed"].includes(run.status) ? `<button class="danger-button" data-terminate-run="${run.id}">${$t(
+          "终止执行")}</button>` : ''}`, $t("更多任务操作"))}
+        <button class="text-action workspace-details-toggle" data-toggle-task-details aria-expanded="${Boolean(view.detailsOpen)}" aria-controls="workspace-details" aria-label="${$t(
+          "任务详情")}" title="${$t("任务详情（⌘I）")}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">` +
+      `<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
+      </div>
+    </div>
+    <div class="ws-tabs workspace-mode-tabs" role="tablist" aria-label="${$t("任务工作区")}">
+      <button id="collaboration-mode" class="ws-tab ${tab === "collaboration" ? "active" : ""}" data-ws-tab="collaboration" role="tab" aria-controls="collaboration-panel" aria-selected="${
+        tab === "collaboration"}">${$t("协作{0}", [workspace.pendingQuestions?.some((item) => item.recipient.type === "human") ? `<span class="collaboration-unread" aria-label="${$t("{0} 条待你回复",
+        [workspace.pendingQuestions.filter((item) => item.recipient.type === "human").length])}">${workspace.pendingQuestions.filter((item) => item.recipient.type === "human").length}</span>` : ""])
+        }</button>
+      <button id="directory-mode" class="ws-tab ${["directory", "diff"].includes(tab)
+        ? "active" : ""}" data-ws-tab="directory" role="tab" aria-controls="working-directory-panel working-diff-panel" aria-selected="${["directory", "diff"].includes(tab)}">${$t("文件{0}",
+        [artifactFileCount==null?'':`<span class="tab-count" title="${$t("{0} 项已记录交付快照", [artifactCount])}">${artifactFileCount}</span>`])}</button>
+      <button id="console-mode" title="${$t("控制台")}" aria-label="${$t("控制台")}" class="ws-tab ${tab === "console"
+        ? "active" : ""}" data-ws-tab="console" role="tab" aria-controls="console-panel" aria-selected="${
+        tab === "console"}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">` +
+      `<rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="m6 9 3 3-3 3m6 0h5"/></svg></button>
+    </div>
+    <div class="workspace-body ${view.detailsOpen ? "details-open" : ""}">
+    <div class="workspace-main">
+    ${failureMessage && tab === "collaboration" ? `<div class="workspace-failure" role="alert"><strong>${$t("本轮未完成")}</strong><span>${esc(failureMessage)}</span><small>${
+      run.failure?.phase === "workspace_baseline_missing" ? $t("历史执行、调用记录和交付文件 保留供核对；此 Run 无法安全重试。") : failedRecovery ? $t("修复原因后可重试原员工的失败投递；原会话、历史调用记录、产物和消息都会保留。") : $t("任务已归档，不能重新启动。")}</small>${
+      run.failure?.phase === "workspace_baseline_missing" ? (run.task.kind === 'automation' ? `<button class="small-button" data-goto="automations">${$t(
+      "查看自动化配置")}</button>` : `<button class="small-button" data-action="new-task">${$t("新建任务")}</button>`) : ""}${failedRecovery ? `<div class="workspace-failure-actions">${scheduledRetries.length
+      ? `<button class="small-button amber" data-retry-scheduled="${run.id}">${$t("重试")}</button>` : ""}${failedRecovery.type === "orchestration"
+      ? `<button class="small-button amber" data-retry-orchestration="${run.id}" ${traces.some(trace=>trace.status==="running")
+      ? "disabled" : ""}>${$t("修复后重新尝试")}</button>` : ""}${failedRecovery.type === "node" ? `<button class="small-button amber" data-retry-failed-node="${run.id}" ${traces.some(trace=>
+      trace.status==="running") ? "disabled" : ""} data-workflow-node-id="${esc(failedRecovery.nodeIds[0])}">${$t("从失败节点恢复")}</button>` : ""}<button class="small-button" data-ws-tab="console">${$t(
+      "查看控制台日志")}</button></div>` : ""}</div>` : ""}
+    <div class="workspace-grid" id="console-panel" role="tabpanel" aria-labelledby="console-mode" ${tab !== "console" ? "hidden" : ""}>
+      <nav class="role-nav" aria-label="${$t("角色与执行")}">
+        <div class="console-members-heading">${$t("成员")} <span>${agents.length}</span></div><div class="role-list">
+          ${agents.map((agent) => {
+              const execution = roleExecutionStatus(run, traces, agent.id, workspace.dispatches);
+              return (`<button class="role-card ${agent.id === selected?.id ? "selected" : ""}" data-execution-state="${execution.state}" data-select-agent="${agent.id}" aria-pressed="${
+                agent.id === selected?.id}" aria-label="${$t("查看 {0} 的控制台，{1}", [esc(agent.name), esc(execution.label)])}">
+              <span class="role-avatar ${roleColor(agent)}">${esc(initialsOf(agent))}</span>
+              <span><strong title="${esc(agent.name)}">${esc(agent.name)}</strong><small><span>${providerLabel(agent)} ·</span> <span>${esc(execution.label)}</span></small></span>
+              <span class="role-console-affordance">${execution.active ? `<span class="member-running-dot" aria-label="${$t(
+                "正在执行")}"></span>` : ""}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">` +
+                `<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg></span>
+            </button>`);
+            }).join("")}
+        </div>
+      </nav>
+      <div class="console-main">
+        ${selected ? `<div class="console-heading"><div><strong>${esc(selected.name)}</strong><span>${$t("{0}{1} · {2} 次执行", [providerLabel(selected), selected.runtime?.model
+          ? ` · ${esc(selected.runtime.model)}` : "", traces.filter((trace) => trace.agentId === selected.id).length])}</span></div><button class="small-button" data-console-latest>${$t(
+          "↓ 回到最新")}</button></div>
+        ` : `<div class="chat-empty">${$t("请选择一位员工查看控制台。")}</div>`}
+        <div id="tab-console">
+          <div class="chat-stream" id="trace-stream" aria-live="polite" tabindex="0" aria-label="${$t("控制台")}"></div>
+        </div>
+      </div>
+    </div>
+    <section id="working-directory-panel" class="working-directory-panel" role="tabpanel" aria-labelledby="directory-mode" ${tab !== "directory" ? "hidden" : ""}></section>
+    <section id="working-diff-panel" class="working-diff-panel" role="tabpanel" aria-labelledby="directory-mode" ${tab !== "diff" ? "hidden" : ""}></section>
+    <section class="collaboration-panel" id="collaboration-panel" role="tabpanel" aria-labelledby="collaboration-mode" ${tab !== "collaboration" ? "hidden" : ""}></section>
+    </div>
+    ${view.detailsOpen ? `<button class="workspace-details-backdrop" data-close-task-details aria-label="${$t("关闭任务详情")}"></button>` + workspaceDetailsMarkup(workspace, { agents, currentFocusNode,
+      view, artifactCount: artifactCount ?? '—' }) : ""}
+    </div>`), tab === "console" && box.dataset.runId === run.id && box.dataset.agentId === selected?.id && !box.querySelector("#console-panel")?.hidden);
+    box.dataset.runId = run.id;
+    box.dataset.agentId = selected?.id || "";
+
+    if (tab === "console") renderConsolePage();
+    if (tab === "directory") renderWorkingDirectory(run.id);
+    if (tab === "diff") { renderWorkingChanges(run.id); if (!view.changes && !view.changesLoading) void loadWorkingChanges(run.id); }
+    if (tab === "collaboration") renderCollaboration(workspace, agents);
+    restoreLaneFocus?.();
+    const stream = $("#trace-stream");
+    const consoleView = view.consoleViews.get(selected?.id);
+    if (consoleView) {
+      for (const details of stream.querySelectorAll("details[data-console-key]")) details.open = consoleView.open.includes(details.dataset.consoleKey) || (details.dataset.defaultOpen !== undefined
+        && !(consoleView.closed || []).includes(details.dataset.consoleKey));
+      restoreConsoleReading(stream, consoleView);
+    }
+    const followConsole = !consoleView || consoleView.following || view.jumpLatest;
+    view.jumpLatest = false;
+    requestAnimationFrame(() => {
+      if (stream.isConnected && tab === "console" && followConsole && captureConsoleReading(stream).following) followConsoleLatest(stream);
+    });
+    if (draftFocused && $("#instruction-text")) {
+      $("#instruction-text").focus({ preventScroll: true });
+      $("#instruction-text").setSelectionRange(...draftSelection);
+      $("#instruction-text").scrollTop = draftScrollTop;
+    }
+    disposeWorkflowGraphs("task");
+    if (tab === "directory" && !view.directory && !view.directoryLoading && !view.directoryError) loadWorkingDirectory(run.id);
+    if (tab === "console" && selected) { const page = consolePage(run.id, selected.id); if (!page.loaded && !page.loading && !page.error) loadConsolePage(run.id, selected.id); }
+  }
+
+  function renderConsolePage({ prepend = false } = {}) {
+    if (state.currentView !== "workspace" || workspaceView().tab !== "console") return;
+    const stream = $("#trace-stream"), agent = workspaceAgents(state.workspace, state.agents, { includeDeleted: true }).find((item) => item.id === state.selectedAgentId);
+    if (!stream || !agent) return;
+    const page = consolePage(state.selectedRunId, agent.id);
+    if (stream.dataset.readingAgent !== agent.id) { followConsoleLatest(stream); stream.dataset.readingAgent = agent.id; }
+    onConsoleLatest(stream, () => { if (page.browsingHistory) void loadConsolePage(state.selectedRunId, agent.id, { reset: true, traceId: page.traceId }); });
+    const reading = captureConsoleReading(stream);
+    const open = new Set([...stream.querySelectorAll("details[open][data-console-key]")].map((item) => item.dataset.consoleKey));
+    const closed = new Set([...stream.querySelectorAll("details[data-default-open]:not([open])")].map((item) => item.dataset.consoleKey));
+    const traces = page.loaded ? [...new Map([...(page.traces || []), ...state.workspace.traces].map(trace => [trace.id, trace])).values()] : [];
+    renderChatStream(page.events, agent, { traceId: page.traceId, hasMore: page.hasMore, boundary: page.windowStart, historical: Boolean(page.liveEvents), traces, showEmpty: page.loaded
+      && !page.hasMore && !page.error });
+    const controls = document.createElement("div"); controls.className = "console-history-controls";
+    controls.innerHTML = `${page.traceId ? `<button class="small-button" data-console-reset>${$t("查看该角色全部执行")}</button>` : ""}${page.loading && !page.silent
+      ? `<span role="status">${$t("正在加载记录…")}</span>` : ""}${page.error ? `<span role="alert">${esc(page.error)}</span><button class="small-button" data-console-retry>${$t("重试")}</button>` : ""}`;
+    for (const button of controls.querySelectorAll("button")) button.disabled = page.loading && !page.silent;
+    const oldControls = stream.querySelector(".console-history-controls");
+    if (!oldControls) stream.prepend(controls);
+    else if (oldControls.outerHTML !== controls.outerHTML) oldControls.replaceWith(controls);
+    for (const details of stream.querySelectorAll("details[data-console-key]")) details.open = open.has(details.dataset.consoleKey) || (details.dataset.defaultOpen !== undefined
+      && !closed.has(details.dataset.consoleKey));
+    restoreConsoleReading(stream, reading, { prepend, latest: page.forceLatest });
+    page.forceLatest = false;
+    onHistoryStart(stream, page.hasMore && !page.error ? page.nextBefore : null,
+      () => loadConsolePage(state.selectedRunId, agent.id, { older:true }));
+  }
+
+  async function openCollaborationTurn(traceId, startMessageId) {
+    const runId = state.selectedRunId;
+    const trace = state.workspace.traces.find(item => item.id === traceId) || (await api(`/api/runs/${runId}/traces/${traceId}`)).trace;
+    if(trace&&!state.workspace.traces.some(item=>item.id===trace.id))state.workspace.traces.push(trace);
+    if (!trace) return toast($t("来源 Trace 在当前 Run 中不可读取。"), true);
+    state.selectedAgentId = trace.agentId;
+    workspaceView().jumpLatest = false; workspaceView().tab = "console";
+    renderWorkspace();
+    await loadConsolePage(runId, trace.agentId, { reset: true, traceId });
+    if (state.currentView !== "workspace" || state.selectedRunId !== runId || state.selectedAgentId !== trace.agentId || workspaceView(runId).tab !== "console" || consolePage(runId,
+      trace.agentId).traceId !== traceId) return;
+    const key = startMessageId || trace.inputMessageId || trace.id;
+    const prompt = document.querySelector(`[data-turn-message-id="${CSS.escape(key)}"]`);
+    if (!prompt) return toast($t("本轮提示词定位失败，请重试。"), true);
+    prompt.open = true;
+    if (prompt.closest(".console-execution")) prompt.closest(".console-execution").open = true;
+    consolePage(runId, trace.agentId).browsingHistory = true;
+    await hydratePromptSnapshots([...prompt.querySelectorAll("[data-prompt-snapshot]")]);
+    prompt.scrollIntoView({ block: "start" });
+    // A deliberate jump to history stops following the tail. Otherwise a prompt
+    // near the end still reads as "latest" and later body growth pulls it away.
+    const stream = prompt.closest("#trace-stream");
+    if (stream) restoreConsoleReading(stream, { ...captureConsoleReading(stream), following: false });
+    prompt.querySelector("summary")?.focus({ preventScroll: true });
+  }
+
+  async function loadConsolePage(runId, agentId, { older = false, reset = false, traceId } = {}) {
+    if(state.currentView!=='workspace' || state.selectedRunId!==runId || workspaceView(runId).tab!=='console')return;
+    const page = consolePage(runId, agentId);
+    if (page.loading && !reset && !(older && page.silent)) return;
+    if (older && (!page.hasMore || !page.nextBefore)) return;
+    if (traceId !== undefined && traceId !== page.traceId) {
+      Object.assign(page, { traceId, events: [], traces: [], loaded: false, browsingHistory: false, liveEvents: null, headId: null, hasMore: false, nextBefore: null });
+    }
+    const request = ++page.request;
+    const arriving = new Map(); page.loadingEvents = arriving;
+    const query = new URLSearchParams({ agentId, limit: "50" });
+    if (page.traceId) query.set("traceId", page.traceId);
+    page.silent = page.loaded && !older && !reset;
+    page.loadingMode = reset ? 'reset' : older ? 'older' : 'tail';
+    page.loading = true; page.error = null;
+    if (state.selectedRunId === runId && state.selectedAgentId === agentId) renderConsolePage();
+    try {
+      const fetchPage = (before, limit) => { const params = new URLSearchParams(query); params.set("limit", String(limit)); if (before) params.set('before', before);
+        return api(`/api/runs/${encodeURIComponent(runId)}/console?${params}`); };
+      const isCurrent = () => request === page.request && state.currentView === 'workspace' && state.selectedRunId === runId && workspaceView(runId).tab === 'console'
+        && state.selectedAgentId === agentId;
+      const result = await readConsoleTail(older || reset ? [] : page.liveEvents || page.events, fetchPage, {
+        headId: !older && !reset ? page.headId : null, before: older ? page.nextBefore : undefined, isCurrent
+      });
+      if (!result || !isCurrent()) return;
+      const stream = $("#trace-stream");
+      const holdReading = stream && !captureConsoleReading(stream).following;
+      applyConsoleRead(page, result, { older, latest: reset, arriving: [...arriving.values()], holdReading });
+      page.forceLatest = reset && !page.traceId;
+      page.retryOptions = null;
+    } catch (error) {
+      if (request === page.request) {
+        if (reset) appendConsoleLive(page, [...arriving.values()], true);
+        page.error = error.message; page.retryOptions = { older, reset, traceId };
+      }
+    } finally {
+      if (request === page.request) {
+        page.loading = false; page.loadingMode = null; page.loadingEvents = null;
+        if (state.selectedRunId === runId && state.selectedAgentId === agentId) renderConsolePage({ prepend: older && !page.error });
+      }
+    }
+  }
+
+  async function loadWorkspace(runId = state.selectedRunId, { quiet = false } = {}) {
+    if (!runId) { renderWorkspace(); return; }
+    const request = ++session.workspaceRequest;
+    state.selectedRunId = runId;
+    state.workspaceError = null;
+    if (state.currentView === "workspace" && state.workspace?.run.id !== runId) renderWorkspace();
+    connectEvents(runId);
+    try {
+      const workspace = await api(`/api/runs/${runId}/workspace?view=compact`);
+      if (request !== session.workspaceRequest || state.selectedRunId !== runId || state.currentView !== "workspace") return;
+      state.workspace = workspace;
+      if(workspace.run.task.kind === "automation") state.automationId=workspace.run.task.automationId;
+      $$(".nav-item").forEach(item=>item.classList.toggle("active", item.dataset.view === (workspace.run.task.kind === "automation" ? "automations" : "tasks")));
+      const task = state.tasks.find((item) => item.id === workspace.run.taskId);
+      if (task) { task.status = workspace.run.task.status; task.archivedAt = workspace.run.task.archivedAt; task.deletionBlockedBy = workspace.run.task.deletionBlockedBy;
+        task.updatedAt = workspace.run.task.updatedAt; }
+      const run = state.runs.find((item) => item.id === runId);
+      if (run) { run.status = workspace.run.status; run.traceCount = workspace.run.traceCount; run.artifactCount = workspace.run.artifactCount; run.artifactFileCount = workspace.run.artifactFileCount;
+        }
+      if (state.currentView === "workspace" && location.pathname !== `/runs/${encodeURIComponent(runId)}`) history.replaceState({}, "", `/runs/${encodeURIComponent(runId)}`);
+      render();
+      if(workspaceView(runId).tab==='collaboration') {
+        if (workspaceView(runId).collabView==='lanes') void lanes.refresh();
+        else void loadCollaboration(runId);
+      }
+    } catch (error) {
+      if (request !== session.workspaceRequest || state.selectedRunId !== runId || state.currentView !== 'workspace') return;
+      state.workspaceError = error.message;
+      if (!state.workspace || state.workspace.run.id !== runId) renderWorkspace();
+      if (!quiet) toast(error.message, true);
+    }
+  }
+
+  return { renderWorkspace, renderConsolePage, openCollaborationTurn, loadConsolePage, loadWorkspace };
+}

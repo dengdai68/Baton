@@ -20,6 +20,8 @@ function routeFromLocation() {
     manualPage: "data-model" };
 }
 const initialRoute = routeFromLocation();
+const session = { workspaceRequest: 0, resetRequestActive: false, modalCancel: null };
+
 const state = {
   automationId: initialRoute.automationId || null,
   agents: [], teams: [], tasks: [], runs: [], events: [], workflowTemplates: [], roles: [],
@@ -48,4 +50,4 @@ function workspaceView(runId = state.selectedRunId) {
 
 const runOfTask = (taskId) => state.runs.find((run) => run.taskId === taskId || run.task?.id === taskId);
 
-export { routeFromLocation, state, consolePages, consolePage, workspaceView, runOfTask };
+export { routeFromLocation, state, consolePages, consolePage, workspaceView, runOfTask, session };

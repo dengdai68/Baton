@@ -1,4 +1,4 @@
-import { readRendererModule } from "../tests/helpers/renderer-source.mjs";
+import { rendererSection } from "../tests/helpers/renderer-source.mjs";
 import { scrollEarlier } from '../tests/scroll-history.mjs';
 import {writeStorageLocation} from '../server/storage-layout.mjs';
 import vm from "node:vm";
@@ -576,9 +576,10 @@ async function verifyTaskSearch(page, prefix) {
   await page.locator('[data-view="settings"]').click();
   await page.locator('[data-settings-page="appearance"]').click();
   await page.locator('select[name="directoryTheme"]').selectOption('vscode-light');
-  const presentationSource = readRendererModule("entry");
+
   const presentationContext = vm.createContext({editDiff, workingDirectoryIcon, esc: value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')});
-  vm.runInContext(presentationSource.slice(presentationSource.indexOf('function editDiffMarkup'),presentationSource.indexOf('async function hydrateConsoleContent')) + presentationSource.slice(presentationSource.indexOf('function directoryNodeIcon'),presentationSource.indexOf('function renderWorkingDirectory')) + presentationSource.slice(presentationSource.indexOf('function workingChangesTree'),presentationSource.indexOf('function rememberDiffReading')), presentationContext);
+  vm.runInContext(rendererSection("console-content", "function editDiffMarkup", "async function hydrateConsoleContent") + rendererSection("files", "function directoryNodeIcon",
+    "function renderWorkingDirectory") + rendererSection("files", "function workingChangesTree", "function rememberDiffReading"), presentationContext);
   const probeHtml = presentationContext.editDiffMarkup({filePath:'src/a.js',oldText:'a\n\nb',newText:'a\n\nc'}) + presentationContext.workingChangesTree({path:'repos/app',changes:[{path:'repos/app/src/a.js',status:'M'}]}, {}, 'vscode-light');
   await page.evaluate(html => { const probe = document.createElement('section'); probe.id='presentation-regression-probe'; probe.innerHTML=html; document.body.append(probe); }, probeHtml);
   const rowMetrics = await page.locator('#presentation-regression-probe .diff-line').evaluateAll(rows => rows.map(row => { const box=row.getBoundingClientRect();return {top:box.top,bottom:box.bottom}; }));

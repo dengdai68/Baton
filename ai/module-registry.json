@@ -96,7 +96,7 @@
       "path": "web/app/",
       "kind": "module",
       "owner": "web",
-      "purpose": "state、components 和 manual 管理共享阅读状态、界面组件与参考手册。",
+      "purpose": "state、components 和 manual 管理共享阅读状态、界面组件与参考手册。 工作区分为详情、控制台记录与内容、文件、协作、实时事件和任务操作。",
       "sourceOfTruth": [
         "web/README.md"
       ],

@@ -335,4 +335,4 @@ Runtime 设置及员工选择覆盖九项，统一显示名来自 client/runtime
 
 ## 页面模块
 
-`index.html` 加载 `app.js`，页面代码位于 `app/`。state、components 和 manual 管理共享阅读状态、界面组件与参考手册。
+`index.html` 加载 `app.js`，页面代码位于 `app/`。state、components 和 manual 管理共享阅读状态、界面组件与参考手册。 工作区分为详情、控制台记录与内容、文件、协作、实时事件和任务操作。

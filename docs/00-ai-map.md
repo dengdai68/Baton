@@ -429,4 +429,4 @@ client/usage.mjs 和 web/usage.mjs 呈现本地化摘要与明细。tests/usage.
 
 ## Renderer 模块导航
 
-桌面入口为 `web/app.js`。页面与共享组件位于 `web/app/`。state、components 和 manual 管理共享阅读状态、界面组件与参考手册。
+桌面入口为 `web/app.js`。页面与共享组件位于 `web/app/`。state、components 和 manual 管理共享阅读状态、界面组件与参考手册。 工作区分为详情、控制台记录与内容、文件、协作、实时事件和任务操作。
