@@ -64,8 +64,22 @@ Artifact 内容使用冻结 SHA-256 与字节信息验证；错误不冒充为�
 
 经理工作流上下文作为内部输入文件：每次Trace的workflow.md由Task冻结定义确定性生成（0600、wx排他创建、最多1MiB，返回绝对路径/bytes/SHA256），与prompt-snapshot.json一起保留在Run Files私有Trace目录；它不是员工交付Artifact，不复制进业务工作目录。既有文件或符号链接拒绝覆盖，生成失败不启动该次Provider。
 
-## 工作目录视频
-当前文件对 MP4/M4V、MOV、WebM、OGV 显示原生视频播放器（控件、拖动进度及全屏，不自动播放）。元数据只读固定大小文件头，不受文本预览上限限制；解码能力以本机 Chromium 为准，失败显示下载/本地播放建议。认证 GET/HEAD content?media=1 使用同一工作根、敏感路径和无链接检查及 no-follow 文件描述符，校验容器文件头；单段 Range 支持有界、开放结尾和后缀范围，返回206/416与真实字节数，完整请求200。使用有界流，不缓存整个媒体，不转码、不新增文件/进程宿主桥。当前文件可变化，不冒充冻结 Artifact。CLI 既有文件下载不变，播放器属纯客户端能力。
+## 当前文件与历史快照的音视频预览
+
+工作文件的 `content` 和快照的 `content` 返回 `audio: true` 或 `video: true`、`binary: true`、MIME、字节数及空正文。快照按 Run 和 Artifact ID 读取。工作文件用 `content?media=1&path=…` 播放，快照用 `artifacts/:id/raw` 播放。两者接受认证 GET、HEAD 和单段字节 Range（闭区间、开放结尾、后缀），完整响应 200、部分 206、无效区间 416。
+
+| 格式 | MIME | 文件头 |
+| --- | --- | --- |
+| MP3 | audio/mpeg | ID3 或 MPEG 帧同步（0xFFE0 掩码） |
+| WAV | audio/wav | RIFF 且偏移 8 为 WAVE |
+| M4A | audio/mp4 | 偏移 4 为 ftyp |
+| AAC | audio/aac | ADTS 同步（0xFFF0 掩码） |
+| OGG、OGA、Opus | audio/ogg | OggS |
+| FLAC | audio/flac | fLaC |
+| MP4、M4V、MOV | video/mp4、video/quicktime | ftyp；MOV 也接受 moov、mdat、wide |
+| WebM、OGV | video/webm、video/ogg | EBML 标记、OggS |
+
+Run Files 检查路径、敏感文件、符号链接及常规文件，在 no-follow 描述符上校验文件头。快照每次读取都核验冻结字节数和完整 SHA-256，再按请求区间传输。文件头只标识容器，解码由客户端完成。Mac 原生控件支持暂停、定位与视频全屏，解码失败时可下载。手机先经直连或 Relay 下载到应用缓存，超过 500 MiB 的媒体须手动分享。手机在工作文件的媒体请求中附带 `maxBytes=524288000`；若文件在查询元数据后变大，服务端会在发送媒体字节前返回 413。
 
 Run Files 的物理根为 `<工作目录>/records`，集中保存任务与沟通的 Trace、快照、提示词和正文。任务 cwd 为 tasks/TaskID/RunID，沟通 cwd 为 communications/会话ID，沟通附件直接保存在该 cwd 的 attachments 子目录。内容逻辑引用与实际物理目录由 Run Files 解析，工作树不混入平台执行记录。现有业务路径不搬动，存储根搬运保留相对引用与内容摘要，见 docs/30。
 

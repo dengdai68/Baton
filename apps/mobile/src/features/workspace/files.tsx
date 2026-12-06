@@ -3,7 +3,7 @@
 // and highlighted code (server highlight.js classes → Graphite syntax tokens).
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { ChevronDown, ChevronRight, Code, Eye, FileText, Folder, FolderOpen, GitCompareArrows, Package, Share } from 'lucide-react-native';
 import { useState } from 'react';
@@ -14,6 +14,8 @@ import { useWorkspaceKey } from '@/api/queries';
 import { $t } from '@/i18n';
 import { formatBytes } from '@/lib/attachments';
 import { fileTreeRows } from '@/lib/file-tree';
+import { maxPreviewBytes, mediaPreviewKind } from '@/lib/media-preview';
+import { CachedMediaPreview } from './media-preview';
 import { type Colors, monoFont, useTheme } from '@/theme';
 import { IconButton } from '@/ui/icon-button';
 import { Segmented } from '@/ui/form';
@@ -229,7 +231,10 @@ export function CodeView({ html, text }: { html?: string | null; text: string })
   );
 }
 
-type Preview = { path?: string; name?: string; bytes?: number; modifiedAt?: string; mediaType?: string; image?: boolean; binary?: boolean; content?: string; language?: string; highlightedHtml?: string; truncated?: boolean };
+type Preview = {
+  path?: string; name?: string; bytes?: number; modifiedAt?: string; mediaType?: string;
+  image?: boolean; audio?: boolean; video?: boolean; binary?: boolean; content?: string; language?: string; highlightedHtml?: string; truncated?: boolean;
+};
 type DiffLine = { type?: string; kind?: string; content?: string; text?: string; line?: string };
 
 /** Preview of a working file, a saved snapshot, or a Git diff. */
@@ -238,6 +243,7 @@ export function FilePreview({ runId, path, source, artifactId, repo }: { runId: 
   const scope = useWorkspaceKey();
   const toast = useToast();
   const { colors } = useTheme();
+  const focused = useIsFocused();
   const [rendered, setRendered] = useState(true);
   const [sharing, setSharing] = useState(false);
   const base = `/api/runs/${encodeURIComponent(runId)}`;
@@ -254,6 +260,7 @@ export function FilePreview({ runId, path, source, artifactId, repo }: { runId: 
     enabled: image && source !== 'diff',
   });
 
+  /** Share the complete selected file, including media above the automatic preview limit. */
   async function share() {
     setSharing(true);
     try {
@@ -266,15 +273,19 @@ export function FilePreview({ runId, path, source, artifactId, repo }: { runId: 
     }
   }
 
+  const shareButton = source !== 'diff' ? <IconButton icon={Share} label={$t('分享')} size={32} loading={sharing} onPress={() => void share()} /> : null;
   if (preview.isPending) return <LoadingState screen label={$t('正在读取文件…')} />;
-  if (preview.error) return <ErrorState message={preview.error.message} onRetry={() => void preview.refetch()} />;
+  if (preview.error) return <View>{shareButton}<ErrorState message={preview.error.message} onRetry={() => void preview.refetch()} /></View>;
   const data = preview.data as Preview & { lines?: DiffLine[]; hunks?: Array<{ header?: string; lines?: DiffLine[] }>; diff?: string; patch?: string };
+  const kind = mediaPreviewKind(data);
+  const mediaPath = source === 'artifact' ? rawPath : previewPath + '&media=1&maxBytes=' + maxPreviewBytes;
+  const version = data.modifiedAt || artifactId || '';
   const markdown = /\.(md|markdown)$/i.test(name) && typeof data.content === 'string';
   const toolbar = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.borderSubtle }}>
       <Txt variant="small" tone="tertiary" style={{ flex: 1 }} numberOfLines={1}>{[formatBytes(data.bytes), data.language, data.modifiedAt ? formatExactTime(data.modifiedAt) : ''].filter(Boolean).join(' · ')}</Txt>
       {markdown ? <IconButton icon={rendered ? Code : Eye} label={rendered ? $t('源码') : $t('预览')} tone="neutral" size={32} onPress={() => setRendered(!rendered)} /> : null}
-      {source !== 'diff' ? <IconButton icon={Share} label={$t('分享')} size={32} loading={sharing} onPress={() => void share()} /> : null}
+      {shareButton}
     </View>
   );
   if (source === 'diff') {
@@ -295,7 +306,11 @@ export function FilePreview({ runId, path, source, artifactId, repo }: { runId: 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingBottom: 40 }}>
       {toolbar}
-      {image ? (
+      {kind === 'large' ? (
+        <EmptyState icon={FileText} title={$t('文件较大，建议在 Mac 上查看')} />
+      ) : kind ? (
+        focused ? <CachedMediaPreview key={mediaPath + version} path={mediaPath} name={name} version={version} bytes={data.bytes!} kind={kind} /> : null
+      ) : image ? (
         imageFile.data ? <Image source={{ uri: imageFile.data }} style={{ width: '100%', aspectRatio: 1 }} contentFit="contain" /> : imageFile.error ? <ErrorState message={imageFile.error.message} /> : <LoadingState />
       ) : data.binary ? (
         <EmptyState icon={FileText} title={$t('二进制文件')} description={$t('无法预览此文件，可通过「分享」下载后打开。')} />

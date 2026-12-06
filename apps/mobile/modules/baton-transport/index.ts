@@ -19,6 +19,8 @@ export type TransportRequest = {
   responseType?: 'text' | 'base64' | 'file';
   /** File name used for "file" responses (share sheet, previews). */
   fileName?: string;
+  /** Optional correlation ID for file download progress events. */
+  downloadId?: string;
   /** Immutable content key: a cached file is returned without a network request. */
   cacheKey?: string;
   /** Seconds before the request times out (default 60). */
@@ -37,6 +39,7 @@ export type StreamEvent = { id: string; event: string; data: string };
 export type StreamEnd = { id: string; status: number; error: string | null };
 
 type TransportEvents = {
+  onFileProgress(event: { id: string; received: number }): void;
   onStreamEvent(event: StreamEvent): void;
   onStreamEnd(event: StreamEnd): void;
 };

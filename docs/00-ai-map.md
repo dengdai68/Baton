@@ -1,5 +1,7 @@
 # 代码导航
 
+音视频预览由 server/run-files.mjs 检查容器与快照摘要，server/index.mjs 提供单段字节 Range。web/app.js 维护工作文件及快照播放器，手机在 features/workspace/media-preview.tsx 播放原生传输下载的本地文件。协议见 [媒体预览](13-local-artifact-rendering.md#当前文件与历史快照的音视频预览)。
+
 `server/storage-layout.mjs` 定义配置根的精确目录名、随机目录前缀及旧版目录名。Electron、独立服务、迁移脚本和存储扫描共用该清单。只读分类和测试入口见[存储布局](30-storage-layout.md#存储用量与显式清理)。
 
 存储用量和受管文件清理位于 `server/storage-maintenance.mjs`。设置 → 工作空间 → 存储和 CLI storage usage/clean 共用认证 settings 接口。业务及历史库各用服务进程内的连接回收空间，Store 提交隐藏快照标记。契约见 [存储布局](30-storage-layout.md)，隔离回归见 `tests/storage-maintenance.test.mjs`。

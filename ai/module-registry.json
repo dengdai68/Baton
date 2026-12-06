@@ -1240,6 +1240,7 @@
       ],
       "tests": [
         "tests/smoke.test.mjs",
+        "tests/media-preview.test.mjs",
         "tests/run-files-security.test.mjs",
         "tests/task-attachments.test.mjs"
       ],
@@ -3547,6 +3548,7 @@
     },
     {
       "id": "workspace.mobile",
+      "mediaPreview": "Foreground Expo players use cached URIs. Direct and Relay downloads share byte progress and a 500 MiB automatic limit.",
       "taskFiltersAndComposer": "Mobile task lists filter by status and search. Both message screens use ComposerLayout, with Android keyboard overlap measured against native IME insets inside a non-interactive React Native view. Both screens display local outgoing messages immediately and settle the send state on the POST receipt independently of refreshing history.",
       "loginAddressPicker": "Desktop and iOS display the full origin on one line with a shared health dot in the trigger and list. Removing an address updates only local login choices.",
       "path": "apps/mobile/",
@@ -3559,6 +3561,7 @@
         "docs/31-workspace-service.md"
       ],
       "tests": [
+        "apps/mobile/tests/media-preview.test.ts",
         "apps/mobile/tests/link.test.ts",
         "apps/mobile/tests/android-driver.test.ts",
         "apps/mobile/modules/baton-transport/android/src/test/java/expo/modules/batontransport/TransportSupportTest.kt",
@@ -3701,7 +3704,7 @@
       "scripts/test-task-creation.mjs"
     ]
   },
-  "nativeModelsAndVideo": "Native CLI catalogs and per-model reasoning capabilities are shared by App/CLI. Current-file video uses authenticated no-follow descriptor streaming with single byte ranges, no transcoding or whole-media buffering; not a new Task execution rule.",
+  "nativeModelsAndVideo": "App/CLI share native model and effort catalogs. Working and frozen media use authenticated byte ranges with container checks and snapshot SHA-256 verification.",
   "graphiteRedesign": "石墨设计系统（2026-11-13 替代纸张，规范 .interface-design/system.md）：待我处理、下一步/更多菜单、命令面板、列表/看板、详情抽屉、精确回复上下文、即时保存与一体化 48px 标题栏（图标+标题+计数）。共享 tokens 位于 web/tokens.css，组件位于 web/styles.css 且只引用 tokens，compact.css 只保留密度。员工和扩展使用同一目录语言，窄沟通窗口保留首屏发送。扩展新增 usage=all|unused 筛选，App/CLI/HTTP/Store 同步，当前未删除员工或角色引用均算使用；搜索筛选先于分页，不改导入、编辑、执行或冻结协议。",
   "extensionUsageFilter": "App plugin/MCP directories and CLI plugins/mcps list --usage all|unused share authenticated HTTP filtering before pagination; unused excludes current non-deleted employee and role bindings. Configuration-only recovery rejects unused because business references are unavailable.",
   "appCliRuntimeParity": {

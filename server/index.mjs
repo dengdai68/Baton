@@ -24,7 +24,7 @@ import { createTaskPatrol } from "./task-patrol.mjs";
 import { storageWorker, cleanRequest } from "./storage-maintenance.mjs";
 import { createStore, clearWorkspaceHistory } from "./store.mjs";
 import { executeRun, isRunExecuting, pauseRun, resumeRun, terminateRun, stopInquiries } from "./orchestrator.mjs";
-import { createRunFiles } from "./run-files.mjs";
+import { createRunFiles, mediaTypeFor } from "./run-files.mjs";
 import { hasActiveExecution } from "./runtime/registry.mjs";
 import { createAuth } from "./auth.mjs";
 import { createRuntimeConfiguration } from "./runtime/configuration.mjs";
@@ -286,12 +286,52 @@ function attachmentImageType(bytes) {
 function artifactPresentation(artifact, content) { const language = languageFor(artifact.name); return { language, highlightedHtml: language ? hljs.highlight(content, { language, ignoreIllegals: true }).value : null }; }
 function artifactReadError(error) {
   const message = error instanceof Error ? error.message : "";
+  if (/^(音频|视频)容器文件头无法识别/.test(message)) return error;
   if (message === "产物路径不合法" || message === "Artifact 必须是常规文件" || message === "Artifact 快照完整性无法验证" || message === "Artifact 快照完整性校验失败" || /^产物大于 \d+ 字节，请在本地文件系统中查看$/.test(message)) return error;
   return new Error("Artifact 文件不可读取或已不存在");
 }
 async function readArtifactSafely(read) {
   try { return await read(); }
   catch (error) { throw artifactReadError(error); }
+}
+
+/** Send a full media file or one byte range, releasing the descriptor on every exit. */
+async function sendMedia(request, response, file, maxBytes = null) {
+  const headers = {
+    'Content-Type': file.mediaType, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox",
+  };
+  try {
+    // A working file can grow between mobile metadata lookup and automatic download.
+    if (maxBytes !== null) {
+      const limit = Number(maxBytes);
+      if (!/^\d+$/.test(maxBytes) || !Number.isSafeInteger(limit) || limit < 1) return sendJson(response, 400, { error: '媒体下载大小上限无效' });
+      if (file.bytes > limit) return sendJson(response, 413, { error: '文件超过媒体下载上限' });
+    }
+    let start = 0, end = file.bytes - 1, status = 200;
+    if (request.headers.range !== undefined) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(request.headers.range);
+      const a = match?.[1] ? Number(match[1]) : null, b = match?.[2] ? Number(match[2]) : null;
+      if (match && a === null && Number.isSafeInteger(b) && b > 0) start = Math.max(0, file.bytes - b);
+      else if (match && Number.isSafeInteger(a) && (b === null || Number.isSafeInteger(b) && b >= a)) {
+        start = a;
+        if (b !== null) end = Math.min(end, b);
+      } else start = file.bytes;
+      if (start > end) {
+        response.writeHead(416, { ...headers, 'Content-Range': `bytes */${file.bytes}`, 'Content-Length': 0 });
+        response.end();
+        return;
+      }
+      status = 206;
+      headers['Content-Range'] = `bytes ${start}-${end}/${file.bytes}`;
+    }
+    response.writeHead(status, { ...headers, 'Content-Length': end - start + 1 });
+    if (request.method === 'HEAD') response.end();
+    else await pipeline(file.stream(start, end), response);
+  } catch (error) {
+    if (!request.destroyed) diagnostic('http.media_stream_failed', { error });
+    response.destroy();
+  } finally { await file.handle.close(); }
 }
 
 function sendJson(response, status, payload) {
@@ -990,26 +1030,9 @@ async function routeApi(request, response, pathname, searchParams = new URLSearc
     if (!workingDirectoryMatch[2]) sendJson(response, 200, await runFiles.listWorkingDirectory(task,{path:searchParams.get('path') || '',offset:Number(searchParams.get('offset') || 0)}));
     else {
       if(searchParams.get('media')==='1'){
-        if(searchParams.get('raw')==='1' || searchParams.get('download')==='1')throw new Error('视频播放不能与其他读取模式同时使用');
-        const file=await runFiles.openWorkingVideo(task,searchParams.get('path') || '');
-        let transferred=false;
-        try {
-          const headers={'Content-Type':file.mediaType,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Accept-Ranges':'bytes','Content-Security-Policy':"default-src 'none'; sandbox"};
-          let start=0,end=file.bytes-1,status=200;
-          if(request.headers.range){
-            const match=/^bytes=(\d*)-(\d*)$/.exec(request.headers.range);
-            const a=match?.[1]?Number(match[1]):null,b=match?.[2]?Number(match[2]):null;
-            if(match && a===null && Number.isSafeInteger(b) && b>0){start=Math.max(0,file.bytes-b);}
-            else if(match && Number.isSafeInteger(a) && a>=0 && (b===null || Number.isSafeInteger(b) && b>=a)){start=a;end=b===null?end:Math.min(end,b);}
-            else start=file.bytes;
-            if(start>=file.bytes || end<start){response.writeHead(416,{...headers,'Content-Range':`bytes */${file.bytes}`,'Content-Length':0});response.end();return true;}
-            status=206;headers['Content-Range']=`bytes ${start}-${end}/${file.bytes}`;
-          }
-          response.writeHead(status,{...headers,'Content-Length':end-start+1});
-          if(request.method==='HEAD'){response.end();return true;}
-          const stream=file.handle.createReadStream({start,end});transferred=true;
-          try{await pipeline(stream,response);}catch(error){if(!request.destroyed)diagnostic('http.working_video_stream_failed',{runId:workingDirectoryMatch[1],error});response.destroy();}
-        }finally{if(!transferred)await file.handle.close();}
+        if (searchParams.get('raw') === '1' || searchParams.get('download') === '1') throw new Error('媒体播放不能与其他读取模式同时使用');
+        const media = await runFiles.openWorkingMedia(task, searchParams.get('path') || '');
+        await sendMedia(request, response, media, searchParams.get('maxBytes'));
         return true;
       }
       const raw = searchParams.get("raw") === "1";
@@ -1041,16 +1064,25 @@ async function routeApi(request, response, pathname, searchParams = new URLSearc
     if (!artifact) throw new Error("Artifact 不存在");
     if (!artifact.storagePath) throw new Error(artifact.unavailableReason || "该 Artifact 没有可读取的真实文件");
     const file = await readArtifactSafely(() => runFiles.readArtifact(artifact.storagePath, { expected: artifact }));
+    if (file.audio || file.video) {
+      sendJson(response, 200, { artifact, ...file, diff: null });
+      return true;
+    }
     const previous = store.getPreviousArtifactVersion(artifact.runId, artifact.id);
     const diff = previous ? await runFiles.artifactLineChanges(previous, artifact) : null;
     sendJson(response, 200, { artifact, ...file, ...artifactPresentation(artifact, file.content), diff });
     return true;
   }
   const artifactRawMatch = pathname.match(/^\/api\/runs\/([^/]+)\/artifacts\/([^/]+)\/raw$/);
-  if (request.method === "GET" && artifactRawMatch) {
+  if (["GET", "HEAD"].includes(request.method) && artifactRawMatch) {
     const artifact = store.getRunArtifact(artifactRawMatch[1], artifactRawMatch[2]);
     if (artifact?.contentPurgedAt) throw Error("内容已在存储清理中移除");
     if (!artifact?.storagePath) throw new Error("Artifact 不存在或不可读取");
+    if (!artifact.deleted && /^(audio|video)\//.test(mediaTypeFor(artifact.name))) {
+      const file = await readArtifactSafely(() => runFiles.openArtifactMedia(artifact.storagePath, { expected: artifact }));
+      await sendMedia(request, response, file);
+      return true;
+    }
     if (!rasterImageType(artifact.mediaType)) throw new Error("raw 预览仅支持 PNG、JPEG、GIF 和 WebP 图片");
     const content = await readArtifactSafely(() => runFiles.readArtifactBytes(artifact.storagePath, { expected: artifact }));
     response.writeHead(200, { "Content-Type": artifact.mediaType || "application/octet-stream", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; sandbox" });

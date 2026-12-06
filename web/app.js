@@ -11,6 +11,7 @@ import { createWorkflowEditor } from './workflow-editor.mjs';
 import { ByteCache } from "/client/byte-cache.mjs";
 import { createAutomationUI } from "./automations.mjs";
 import { disposeManualGraphs, disposeWorkflowGraphs, fitManualGraph, fitWorkflowGraph, formatWorkflowGraph, resetWorkflowGraph, zoomWorkflowGraph, mountManualGraph, mountWorkflowGraph, zoomManualGraph } from "./manual-graphs.mjs";
+import { attachmentSize } from "./communication.js";
 import { insertComposerLineBreak, communicationDayLabel, imageAttachment, attachmentControls, draftAttachments, messageAttachments, outgoingMessageFeedback, outgoingAttachmentMarkup, attachmentImageError, openAttachmentImage, downloadAttachment, createCommunicationUI, formatCommunicationContent, memberMentionMarkup, employeeDetailMarkup } from "./communication.js";
 import { applyPreferences, NAVIGATION, normalizePreferences, PREFERENCES_KEY, readPreferences, savePreferences } from "./preferences.mjs";
 import { createSettingsUI } from "./settings.mjs";
@@ -474,7 +475,12 @@ function setView(view, { replace = false, taskArchiveView = state.taskArchiveVie
   ++refreshRequest;++directoryRequest;clearTimeout(directoryTimer);
   closeFloatingLists(document);
   if(view!=='workspace' && state.currentView==='workspace'){
-    $('#working-directory-panel video')?.pause();const reading=workspaceView();rememberDirectoryReading(reading);delete reading.pendingVideoPreview;
+    const reading = workspaceView();
+    const media = $('#working-directory-panel [data-media-preview]');
+    media?.querySelector('audio, video').pause();
+    rememberDirectoryReading(reading);
+    delete reading.pendingMediaPreview;
+    releaseMediaPreview(media);
   }
   if (view !== "automations") automationUI.unmount();
   if (view !== "communication") communicationUI.unmount();
@@ -1581,6 +1587,7 @@ function renderWorkspace() {
   const box = $("#run-workspace");
   const restoreLaneFocus = lanes.captureFocus();
   const workspace = state.workspace?.run?.id === state.selectedRunId ? state.workspace : null;
+  if (!workspace || box.dataset.runId !== workspace.run.id) releaseMediaPreview(box.querySelector("[data-media-preview]"));
   if (!workspace) {
     disposeWorkflowGraphs("task");
     box.innerHTML = state.selectedRunId ? `<div class="empty-state" role="status"><strong>${state.workspaceError ? $t("任务加载失败") : $t("正在加载任务…")}</strong>${esc(state.workspaceError || $t("正在读取协作记录与当前状态"))}${state.workspaceError ? `<button class="small-button" data-reload-workspace>${$t("重试")}</button>` : ""}</div>` : `<div class="empty-state"><strong>${$t("还没有选择任务")}</strong>${$t("请从任务中心进入一个任务。")}</div>`;
@@ -2248,14 +2255,61 @@ async function hydratePromptSnapshots(nodes = []) {
 }
 
 
+/** Render native controls for the working file or a frozen snapshot. */
+function mediaPreviewMarkup(file, name, src, version, download = false) {
+  const tag = file.audio ? 'audio' : 'video';
+  const size = file.audio ? `<p class="field-hint">${esc(attachmentSize(file.bytes))}<span data-duration></span></p>` : '';
+  const link = download ? `<a class="secondary-button small" href="${esc(src)}" download="${esc(name.split('/').at(-1))}">${$t("下载")}</a>` : '';
+  return `<div class="working-${tag}-preview" data-media-preview data-path="${esc(name)}" data-version="${esc(version)}">
+    <${tag} controls playsinline preload="metadata" aria-label="${esc(name)}" src="${esc(src)}"></${tag}>
+    ${size}<p class="field-hint" data-media-error role="alert" hidden>${$t("当前格式无法在应用内播放")}</p>${link}</div>`;
+}
+
+/** Keep duration and decode errors next to the controls, including already resolved loads. */
+function bindMediaPreview(media) {
+  const player = media.querySelector('audio, video'), duration = media.querySelector('[data-duration]');
+  const showDuration = () => {
+    if (!duration || !Number.isFinite(player.duration)) return;
+    const seconds = Math.floor(player.duration);
+    duration.textContent = ' · ' + $t("时长 {0}", [Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')]);
+  };
+  const showError = () => { media.querySelector('[data-media-error]').hidden = false; };
+  player.addEventListener('durationchange', showDuration);
+  player.addEventListener('error', showError);
+  showDuration();
+  if (player.error) showError();
+}
+
+/** Abort the native media fetch and release the decoder when a view is discarded. */
+function releaseMediaPreview(media) {
+  const player = media?.querySelector('audio, video');
+  if (!player?.hasAttribute('src')) return;
+  player.pause();
+  player.removeAttribute('src');
+  player.load();
+}
+
+/** Install a snapshot player and release it on dialog dismissal or replacement. */
+function showSnapshotMedia(host, file, base) {
+  host.innerHTML = mediaPreviewMarkup(file, file.artifact.name, base + '/raw', file.artifact.id, true);
+  const media = host.querySelector('[data-media-preview]');
+  bindMediaPreview(media);
+  modalCancel = () => releaseMediaPreview(media);
+}
+
+/** Remember playback across redraws of the same file and stop it on tab changes. */
 function rememberDirectoryReading(view) {
   const host = $("#working-directory-panel");
   if (!host || host.hidden) return;
-  const media=host.querySelector('.working-video-preview'),video=media?.querySelector('video');
-  if(video){
-    if(video.readyState>=1)view.videoReading={path:media.dataset.videoPath,version:media.dataset.videoVersion,time:video.currentTime,volume:video.volume,muted:video.muted,rate:video.playbackRate,playing:!video.paused && view.tab==='directory'};
-    view.pendingVideoPreview=view.tab==='directory'?media:null;
-    if(view.tab!=='directory')video.pause();
+  const media = host.querySelector('[data-media-preview]'), player = media?.querySelector('audio, video');
+  if (player?.hasAttribute('src')) {
+    const staying = view.tab === 'directory' && view.selectedPath === media.dataset.path;
+    if (player.readyState >= 1) view.videoReading = {
+      path: media.dataset.path, version: media.dataset.version, time: player.currentTime,
+      volume: player.volume, muted: player.muted, rate: player.playbackRate, playing: !player.paused && staying,
+    };
+    view.pendingMediaPreview = staying ? media : null;
+    if (!staying) releaseMediaPreview(media);
   }
   host.querySelectorAll("details[data-directory-path]").forEach((item) => { view.directoryOpen[item.dataset.directoryPath] = item.open; });
   view.directoryScroll.tree = host.querySelector(".artifact-files")?.scrollTop || 0;
@@ -2309,7 +2363,7 @@ function workingFileSources(view) {
 }
 
 function renderWorkingDirectory(runId) {
-  if (state.selectedRunId !== runId) return;
+  if (state.currentView !== "workspace" || state.selectedRunId !== runId) return;
   const host = $("#working-directory-panel"), view = workspaceView(runId);
   if (!host || view.tab !== "directory") return;
   rememberDirectoryReading(view);
@@ -2323,25 +2377,39 @@ function renderWorkingDirectory(runId) {
   if (preview) {
     if (preview.error || preview.loading) content = preview.error ? `<div class="artifact-placeholder" role="alert">${esc(preview.error)}</div>` : `<div class="artifact-placeholder"><span class="directory-loading" role="status" aria-label="${$t("正在读取文件")}"></span></div>`;
     else if (preview.image) content = `<img class="artifact-image-preview" src="/api/runs/${encodeURIComponent(runId)}/working-directory/content?raw=1&path=${encodeURIComponent(view.selectedPath)}" alt="${esc(view.selectedPath)}" />`;
-    else if (preview.video) content = `<div class="working-video-preview" data-video-path="${esc(view.selectedPath)}" data-video-version="${esc(preview.modifiedAt)}"><video controls playsinline preload="metadata" aria-label="${esc(view.selectedPath)}" src="/api/runs/${encodeURIComponent(runId)}/working-directory/content?media=1&path=${encodeURIComponent(view.selectedPath)}"></video><p class="field-hint" data-video-error role="alert" hidden>${$t("此视频无法播放，可能是文件已变化或编码不受支持。请下载后使用本地播放器查看。")}</p></div>`;
+    else if (preview.video || preview.audio) {
+      const src = `/api/runs/${encodeURIComponent(runId)}/working-directory/content?media=1&path=${encodeURIComponent(view.selectedPath)}`;
+      content = mediaPreviewMarkup(preview, view.selectedPath, src, preview.modifiedAt);
+    }
     else if (preview.content == null) content = `<div class="artifact-placeholder">${$t("二进制文件不支持文本预览")}</div>`;
     else if (/\.md$/i.test(view.selectedPath) && window.marked && window.DOMPurify) content = `<article class="markdown-preview">${window.DOMPurify.sanitize(window.marked.parse(preview.content))}</article>`;
     else content = `<pre class="artifact-preview code-preview hljs"><code>${preview.highlightedHtml || esc(preview.content)}</code></pre>`;
   }
-  const existingVideo=view.pendingVideoPreview || (view.previewPath===view.selectedPath?host.querySelector('.working-video-preview'):null);
+  const existing = view.pendingMediaPreview || host.querySelector('[data-media-preview]');
+  const reuse = existing && (preview?.audio || preview?.video) && existing.dataset.path === view.selectedPath &&
+    existing.dataset.version === preview.modifiedAt && existing.querySelector('audio, video').hasAttribute('src');
+  if (reuse) content = '<div data-restore-media></div>';
+  else releaseMediaPreview(existing);
   host.innerHTML = `${view.directoryError ? `<p role="alert">${esc(view.directoryError)}</p>` : ""}${Object.entries(view.directoryPages || {}).filter(([,page])=>page.error).map(([path,page])=>`<p role="alert">${esc(path)}：${esc(page.error)}</p>`).join("")}
     <div class="artifact-layout"><div class="artifact-files">${workingFileSources(view)}<section class="artifact-root">${directoryPageMarkup('',view,theme)}</section></div><div class="artifact-viewer document"><div class="artifact-viewer-head"><div class="working-file-identity"><strong>${esc(view.selectedPath || $t("文件预览"))}</strong><small>${$t("当前工作文件 {0}", [preview?.modifiedAt ? "· " + esc(preview.modifiedAt) : ""])}</small></div><div class="directory-actions"><button class="ghost-button icon-only" data-copy="${esc(view.selectedPath || '')}" ${!view.selectedPath ? "disabled" : ""} aria-label="${$t("复制路径")}" title="${$t("复制路径")}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button><button class="secondary-button small" data-download-working-file ${!view.selectedPath || view.downloadingPath ? "disabled" : ""} ${view.downloadingPath ? 'aria-busy="true"' : ""}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>${view.downloadingPath ? $t("下载中…") : $t("下载")}</button></div></div>${content}</div></div>`;
   host.querySelector(".artifact-files").scrollTop = view.directoryScroll.tree || 0;
   const reader = host.querySelector(".markdown-preview, .artifact-preview");
-  const video=host.querySelector('.working-video-preview');
-  if(video && existingVideo && existingVideo.dataset.videoVersion===video.dataset.videoVersion && existingVideo.querySelector('video').getAttribute('src')===video.querySelector('video').getAttribute('src')){video.replaceWith(existingVideo);}
-  else if(video)video.querySelector('video').addEventListener('error',()=>{video.querySelector('[data-video-error]').hidden=false;});
+  if (reuse) host.querySelector('[data-restore-media]').replaceWith(existing);
+  const media = host.querySelector('[data-media-preview]');
+  if (media && !reuse) bindMediaPreview(media);
   if (reader) reader.scrollTop = view.directoryScroll[view.selectedPath] || 0;
-  delete view.pendingVideoPreview;
-  const player=host.querySelector('.working-video-preview video'),saved=view.videoReading;
-  if(player && saved?.path===view.selectedPath && saved.version===preview?.modifiedAt){
-    const restore=()=>{player.volume=saved.volume;player.muted=saved.muted;player.playbackRate=saved.rate;if(Number.isFinite(player.duration))player.currentTime=Math.min(saved.time,player.duration);if(saved.playing)void player.play().catch(()=>{});};
-    if(player.readyState>=1)restore();else player.addEventListener('loadedmetadata',restore,{once:true});
+  delete view.pendingMediaPreview;
+  const player = media?.querySelector('audio, video'), saved = view.videoReading;
+  if (player && saved?.path === view.selectedPath && saved.version === preview.modifiedAt) {
+    const restore = () => {
+      player.volume = saved.volume;
+      player.muted = saved.muted;
+      player.playbackRate = saved.rate;
+      if (!reuse && Number.isFinite(player.duration)) player.currentTime = Math.min(saved.time, player.duration);
+      if (saved.playing && player.paused) void player.play().catch(() => {});
+    };
+    if (player.readyState >= 1) restore();
+    else player.addEventListener('loadedmetadata', restore, { once: true });
   }
   view.previewPath = view.selectedPath;
 }
@@ -2612,9 +2680,9 @@ async function handleLaneAction(action, row, runId, lastFailedId) {
         img.onerror=()=>{host.textContent=$t("快照读取失败");host.setAttribute('role','alert');};
         img.src=base+'/raw';host.replaceChildren(img);return;
       }
-      if (row.mediaType?.startsWith('video/')) {host.textContent=$t("二进制文件不支持文本预览"); return;}
       const result=await api(base+'/content');
       if (!host.isConnected) return;
+      if (result.audio || result.video) return showSnapshotMedia(host, result, base);
       if ((row.mediaType && !/^(text\/|application\/(json|xml|javascript))/.test(row.mediaType)) && (result.content.includes('\u0000') || result.content.includes('\uFFFD'))) {
         host.textContent=$t("二进制文件不支持文本预览");return;
       }
@@ -3568,7 +3636,19 @@ document.addEventListener("click", (event) => {
   if ((target = el('[data-inbox-select]'))) { state.inboxReceipt = null; state.inboxSelection = target.dataset.inboxSelect; renderInbox(); return; }
   if ((target = el('[data-inbox-retry]'))) { void refreshInbox().then(renderInbox); return; }
   if ((target = el('[data-inbox-confirm]'))) { const runId=target.dataset.inboxConfirm; target.disabled=true; void api(`/api/runs/${encodeURIComponent(runId)}/workspace?view=compact`).then(workspace=>{if(target.isConnected && state.currentView==='inbox' && !$('#modal-backdrop').open)openCompletionModal(runId,workspace);}).catch(error=>toast(error.message,true)).finally(()=>{if(target.isConnected)target.disabled=false;}); return; }
-  if ((target = el('[data-inbox-artifact]'))) { const {runId,inboxArtifact}=target.dataset; target.disabled=true; void api(`/api/runs/${encodeURIComponent(runId)}/artifacts/${encodeURIComponent(inboxArtifact)}/content`).then(file=>{if(target.isConnected && state.currentView==='inbox' && !$('#modal-backdrop').open)openModal(`<h2>${esc(file.artifact.name)}</h2><p class="modal-intro">${$t("已保存的交付快照")}</p><pre class="inbox-artifact-content">${esc(file.content || $t("该文件没有可显示的文本内容。"))}</pre>`);}).catch(error=>toast(error.message,true)).finally(()=>{if(target.isConnected)target.disabled=false;}); return; }
+  if ((target = el('[data-inbox-artifact]'))) {
+    const { runId, inboxArtifact } = target.dataset;
+    const base = `/api/runs/${encodeURIComponent(runId)}/artifacts/${encodeURIComponent(inboxArtifact)}`;
+    target.disabled = true;
+    void api(base + '/content').then(file => {
+      if (!target.isConnected || state.currentView !== 'inbox' || $('#modal-backdrop').open) return;
+      const content = file.audio || file.video ? '<div data-inbox-media></div>'
+        : `<pre class="inbox-artifact-content">${esc(file.content || $t("该文件没有可显示的文本内容。"))}</pre>`;
+      openModal(`<h2>${esc(file.artifact.name)}</h2><p class="modal-intro">${$t("已保存的交付快照")}</p>${content}`);
+      if (file.audio || file.video) showSnapshotMedia($('[data-inbox-media]'), file, base);
+    }).catch(error => toast(error.message, true)).finally(() => { if (target.isConnected) target.disabled = false; });
+    return;
+  }
   if ((target = el('[data-agent-detail]'))) { const agent = state.agents.find(item => item.id === target.dataset.agentDetail); if(agent)void showEmployeeDetail(agent,{drawer:true}); return; }
   if ((target = el('[data-employee-layout]'))) { state.employeeLayout=target.dataset.employeeLayout;renderAgents();return; }
   if ((target = el('[data-agent-status]'))) { const button=target;button.disabled=true;void api(`/api/agents/${encodeURIComponent(button.dataset.agentStatus)}`,{method:'PUT',body:JSON.stringify({status:button.dataset.status})}).then(async()=>{toast(button.dataset.status==='active'?$t("员工已启用。"):$t("员工已停用。"));await refresh();}).catch(error=>toast(error.message,true)).finally(()=>{if(button.isConnected)button.disabled=false;});return; }

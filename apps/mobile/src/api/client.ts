@@ -137,8 +137,19 @@ export function createApiClient({ origin, pin, token, refreshToken, refreshAt, e
         timeout: 300,
       }),
     /** Download to the app cache and return the local file:// URI. */
-    file: (path: string, options: { fileName?: string; cacheKey?: string } = {}) =>
-      call<string>('GET', path, undefined, { responseType: 'file', ...options, cacheKey: options.cacheKey ? origin + '|' + options.cacheKey : undefined }),
+    async file(path: string, { onProgress, cacheKey, fileName }: {
+      fileName?: string; cacheKey?: string; onProgress?: (received: number) => void;
+    } = {}) {
+      const downloadId = onProgress ? 'file-' + ++streamCounter : undefined;
+      const subscription = onProgress && Transport.addListener('onFileProgress', event => {
+        if (event.id === downloadId) onProgress(event.received);
+      });
+      try {
+        return await call<string>('GET', path, undefined, {
+          responseType: 'file', fileName, downloadId, cacheKey: cacheKey ? origin + '|' + cacheKey : undefined,
+        });
+      } finally { subscription?.remove(); }
+    },
     /** Server-sent events (run events); returns a function that closes the stream. */
     stream(path: string, handlers: StreamHandlers): () => void {
       subscribeStreams();

@@ -1,0 +1,196 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fork, execFile } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { promisify } from 'node:util';
+import vm from 'node:vm';
+import { createAuth } from '../server/auth.mjs';
+import { desktopServiceStoragePaths } from '../server/data-home.mjs';
+import { createRunFiles } from '../server/run-files.mjs';
+import { createCatalogFixtureStore } from './fixture-store.mjs';
+
+const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+
+/** Give each test its own files and release them after the last reader exits. */
+async function directory(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'baton-media-preview-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+test('working audio requires matching container bytes and rejects private paths and links', async t => {
+  const root = await directory(t), files = createRunFiles({ root }), task = { workspacePath: root };
+  const samples = [
+    ['mp3', 'audio/mpeg', 'ID3'], ['mp3', 'audio/mpeg', Buffer.from([0xff, 0xe3])], ['wav', 'audio/wav', 'RIFF0000WAVE'],
+    ['m4a', 'audio/mp4', '0000ftypM4A '], ['aac', 'audio/aac', Buffer.from([0xff, 0xf1])],
+    ['ogg', 'audio/ogg', 'OggS'], ['oga', 'audio/ogg', 'OggS'], ['opus', 'audio/ogg', 'OggS'], ['flac', 'audio/flac', 'fLaC'],
+  ];
+  for (const [ext, mime, prefix] of samples) {
+    const name = 'sound.' + ext, bytes = Buffer.concat([Buffer.from(prefix), Buffer.alloc(15)]);
+    await writeFile(join(root, name), bytes);
+    const meta = await files.readWorkingFile(task, name);
+    assert.equal(meta.mediaType, mime); assert.equal(meta.audio, true); assert.equal(meta.binary, true);
+    assert.equal(meta.bytes, bytes.length); assert.equal(meta.content, null);
+    await writeFile(join(root, name), ext === 'wav' ? 'RIFF0000WEBP' : 'bogus');
+    await assert.rejects(files.readWorkingFile(task, name), /音频容器文件头无法识别/);
+    await assert.rejects(files.openWorkingMedia(task, name), /音频容器文件头无法识别/);
+    t.diagnostic(`${ext} → ${mime}, prefix ${Buffer.from(prefix).toString('hex')}; invalid header rejected`);
+  }
+  await writeFile(join(root, '.env.mp3'), 'ID3');
+  await symlink(join(root, '.env.mp3'), join(root, 'link.mp3'));
+  for (const name of ['.env.mp3', 'link.mp3']) {
+    await assert.rejects(files.readWorkingFile(task, name), /敏感|符号链接/);
+    await assert.rejects(files.openWorkingMedia(task, name), /敏感|符号链接/);
+  }
+});
+
+test('snapshot stream refuses in-place edits after whole-file verification', async t => {
+  const root = await directory(t), files = createRunFiles({ root });
+  const bytes = Buffer.concat([Buffer.from('OggS'), Buffer.alloc(100000)]);
+  const name = 'clip.opus', expected = { name, bytes: bytes.length, sha256: hash(bytes) };
+  await writeFile(join(root, name), bytes);
+  const media = await files.openArtifactMedia(name, { expected });
+  try {
+    bytes[70000] = 1;
+    await writeFile(join(root, name), bytes);
+    await assert.rejects(media.stream(70000, 70001).next(), /完整性校验失败/);
+    t.diagnostic('changed second 64 KiB block rejected before yielding requested bytes');
+  } finally { await media.handle.close(); }
+});
+
+/** Seed a stopped Run and two frozen media artifacts without scheduling a provider. */
+async function seedMedia(paths) {
+  await mkdir(dirname(paths.databasePath), { recursive: true });
+  const store = createCatalogFixtureStore({ databasePath: paths.databasePath, workspaceRoot: paths.workspaceRoot, configurationDirectory: paths.controlRoot });
+  try {
+    const task = store.createTask({ title: 'Media fixture', objective: 'Preview files', managerAgentId: 'agent_analyst', memberAgentIds: ['agent_analyst'] });
+    const run = store.createRun(task.id), node = task.workflowSnapshot.nodes[0].id;
+    const trace = store.createTrace(run.id, { workflowNodeId: node, agentId: run.manager.id });
+    const workspace = store.getRunTask(run.id).workspacePath;
+    const records = [], samples = [['track.mp3', 'ID3sample audio'], ['clip.webm', Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x80, 1, 2, 3])]];
+    for (const [name, content] of samples) {
+      const bytes = Buffer.from(content), storagePath = `runs/${run.id}/traces/${trace.id}/workspace/${name}`;
+      await mkdir(workspace, { recursive: true });
+      await mkdir(dirname(join(paths.runFilesRoot, storagePath)), { recursive: true });
+      await writeFile(join(workspace, name), bytes);
+      await writeFile(join(paths.runFilesRoot, storagePath), bytes);
+      records.push({ name, bytes: bytes.length, sha256: hash(bytes), storagePath });
+    }
+    const saved = store.acceptNodeResult(run.id, node, trace.id, {}, records);
+    store.completeTrace(trace.id); store.updateRun(run.id, { status: 'paused' });
+    return { task, run, records, ids: saved.outputArtifactIds, samples };
+  } finally { store.close(); }
+}
+
+test('authenticated HTTP and CLI deliver working and frozen media, ranges and integrity failures', async t => {
+  const home = await directory(t), paths = desktopServiceStoragePaths({ home, env: {} });
+  const { task, run, records, ids, samples } = await seedMedia(paths);
+  const password = randomBytes(24).toString('hex'), auth = createAuth({ databasePath: paths.authDatabasePath });
+  try { await auth.setAdministrator('fixture', password); } finally { auth.close(); }
+  const child = fork(new URL('../server/index.mjs', import.meta.url), [], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], env: {
+    ...process.env, HOME: home, BATON_DESKTOP_PORT: '0', BATON_BOOTSTRAP_TOKEN: randomBytes(32).toString('hex'),
+    BATON_DESKTOP_CONTROL_ROOT: paths.controlRoot, BATON_WORKSPACE_ROOT: paths.workspaceRoot, BATON_DB_PATH: paths.databasePath,
+    BATON_AUTH_DB_PATH: paths.authDatabasePath, BATON_RUN_FILES_ROOT: paths.runFilesRoot, BATON_LOG_DIR: join(home, 'logs'),
+  } });
+  try {
+    const [ready] = await once(child, 'message', { signal: AbortSignal.timeout(15000) });
+    const origin = 'http://127.0.0.1:' + ready.port, base = origin + '/api/runs/' + run.id;
+    assert.equal((await fetch(origin + '/api/health')).status, 200);
+    const login = await fetch(origin + '/api/auth/login', { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'fixture', password }) });
+    assert.equal(login.status, 200);
+    const cookie = login.headers.getSetCookie()[0].split(';')[0];
+    const api = (url, range, method = 'GET') => fetch(url, { method, headers: { Cookie: cookie, ...(range ? { Range: range } : {}) } });
+    const endpoint = join(home, 'endpoint.json'), session = join(home, 'session.json');
+    await writeFile(endpoint, JSON.stringify({ origin, instanceId: ready.instanceId }), { mode: 0o600 });
+    await writeFile(session, JSON.stringify({ origin, instanceId: ready.instanceId, cookie, expiresAt: Date.now() + 60000 }), { mode: 0o600 });
+    const cli = (...args) => promisify(execFile)(process.execPath, ['cli/main.mjs', ...args, '--endpoint-file', endpoint, '--session-file', session], { env: { ...process.env, HOME: home } });
+    for (const op of ['file', 'artifact']) {
+      const schema = JSON.parse((await cli('schema', 'tasks', op, '--json')).stdout).data;
+      assert.match(schema.inputMode, /audio 或 video/);
+      assert.match((await cli('tasks', op, '--help')).stdout, /音视频/);
+    }
+    for (const [index, [name, content]] of samples.entries()) {
+      const bytes = Buffer.from(content), kind = index ? 'video' : 'audio', type = index ? 'video/webm' : 'audio/mpeg';
+      const artifact = base + '/artifacts/' + ids[index];
+      const working = base + '/working-directory/content?path=' + name;
+      for (const url of [working, artifact + '/content']) {
+        const meta = await (await api(url)).json();
+        assert.equal(meta[kind], true); assert.equal(meta.content, null); assert.equal(meta.mediaType, type); assert.equal(meta.bytes, bytes.length);
+      }
+      for (const url of [working + '&media=1', artifact + '/raw']) {
+        assert.equal((await fetch(url)).status, 401);
+        const whole = await api(url);
+        assert.equal(whole.status, 200); assert.equal(whole.headers.get('Accept-Ranges'), 'bytes'); assert.equal(whole.headers.get('Content-Type'), type);
+        assert.match(whole.headers.get('Content-Security-Policy'), /sandbox/); assert.equal(whole.headers.get('X-Content-Type-Options'), 'nosniff');
+        assert.deepEqual(Buffer.from(await whole.arrayBuffer()), bytes);
+        for (const [range, start, end] of [['bytes=2-5', 2, 5], ['bytes=3-', 3, bytes.length - 1], ['bytes=-2', bytes.length - 2, bytes.length - 1]]) {
+          const partial = await api(url, range);
+          assert.equal(partial.status, 206); assert.equal(partial.headers.get('Content-Range'), `bytes ${start}-${end}/${bytes.length}`);
+          assert.deepEqual(Buffer.from(await partial.arrayBuffer()), bytes.subarray(start, end + 1));
+        }
+        const head = await api(url, 'bytes=0-2', 'HEAD');
+        assert.equal(head.status, 206); assert.equal(head.headers.get('Content-Length'), '3'); assert.equal((await head.arrayBuffer()).byteLength, 0);
+        assert.equal((await api(url, 'bytes=900-')).status, 416);
+      }
+      const limited = working + '&media=1&maxBytes=';
+      assert.equal((await api(limited + (bytes.length - 1))).status, 413);
+      assert.equal((await api(limited + bytes.length)).status, 200);
+      assert.equal((await api(limited + 'invalid')).status, 400);
+      const info = JSON.parse((await cli('tasks', 'file', task.id, '--path', name, '--json')).stdout);
+      assert.equal(info.data[kind], true);
+      const snapshot = JSON.parse((await cli('tasks', 'artifact', task.id, '--artifact', ids[index], '--json')).stdout);
+      assert.equal(snapshot.data[kind], true);
+      const output = join(home, name);
+      await cli('tasks', 'artifact', task.id, '--artifact', ids[index], '--output', output);
+      assert.deepEqual(await readFile(output), bytes);
+      bytes[bytes.length - 1] ^= 1;
+      await writeFile(join(paths.runFilesRoot, records[index].storagePath), bytes);
+      for (const suffix of ['/raw', '/content']) {
+        const bad = await api(artifact + suffix, 'bytes=0-2');
+        assert.equal(bad.status, 400); assert.match((await bad.json()).error, /完整性校验失败/);
+      }
+      t.diagnostic(`${name}: GET, HEAD, 206, 416, CLI metadata and download; tampering outside requested range rejected`);
+    }
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) { const exit = once(child, 'exit'); child.kill(); await exit; }
+  }
+});
+
+test('working and snapshot audio markup escapes filenames and keeps native controls', async t => {
+  const source = await readFile(new URL('../web/app.js', import.meta.url), 'utf8');
+  const escape = source.match(/^const esc = .*$/m)[0];
+  const markup = source.slice(source.indexOf('function mediaPreviewMarkup'), source.indexOf('function bindMediaPreview'));
+  const render = vm.runInNewContext(escape + '\n' + markup + '\nmediaPreviewMarkup', { $t: text => text, attachmentSize: n => n + ' B' });
+  const name = '"><img onerror=alert(1)>.mp3', file = { audio: true, bytes: 17 };
+  for (const download of [false, true]) {
+    const html = render(file, name, '/media?a=1&b=2', 'v1', download);
+    assert.match(html, /<audio controls/); assert.match(html, /&lt;img onerror/); assert.match(html, /17 B/); assert.match(html, /data-duration/);
+    assert.doesNotMatch(html, /<img|autoplay/i);
+    assert.equal(html.includes(' download="'), download);
+    assert.match(html, /当前格式无法在应用内播放/);
+  }
+  t.diagnostic('markup contains an escaped label, native audio controls, duration and a snapshot download link');
+});
+
+test('media controls update duration, expose decode errors and release the resource', async t => {
+  const source = await readFile(new URL('../web/app.js', import.meta.url), 'utf8');
+  const functions = source.slice(source.indexOf('function bindMediaPreview'), source.indexOf('function showSnapshotMedia'));
+  const { bindMediaPreview, releaseMediaPreview } = vm.runInNewContext(functions + '\n;({bindMediaPreview,releaseMediaPreview})', {
+    $t: (key, params) => key.replace('{0}', params[0]),
+  });
+  const events = [], duration = {}, hint = { hidden: true }, player = Object.assign(new EventTarget(), {
+    duration: NaN, hasAttribute: () => true, pause: () => events.push('pause'), removeAttribute: key => events.push('remove ' + key), load: () => events.push('load'),
+  });
+  const host = { querySelector: key => ({ 'audio, video': player, '[data-duration]': duration, '[data-media-error]': hint })[key] };
+  bindMediaPreview(host);
+  player.duration = 124.4; player.dispatchEvent(new Event('durationchange'));
+  assert.match(duration.textContent, /2:04/);
+  player.dispatchEvent(new Event('error')); assert.equal(hint.hidden, false);
+  releaseMediaPreview(host); assert.deepEqual(events, ['pause', 'remove src', 'load']);
+  t.diagnostic('124.4 seconds displayed as 2:04; decoder error visible; pause, remove src and load observed');
+});

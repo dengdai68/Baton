@@ -126,9 +126,27 @@ for (const [group,query] of Object.entries({tasks:{run:str('任务内 Run ID')},
 }
 
 Object.assign(resources.tasks.operationInputs, {
+  file: {
+    path: '/api/runs/{run}/working-directory/content', schema: object({}), example: {},
+    query: { run: '可选，同一任务的执行 ID', path: '必填，工作目录相对文件路径' },
+    inputMode: '只读。媒体返回 audio 或 video、binary、mediaType、bytes 和空正文；使用 tasks download 保存完整工作文件。',
+  },
+  artifact: {
+    path: '/api/runs/{run}/artifacts/{artifact}/content', schema: object({}), example: {},
+    query: { run: '可选，同一任务的执行 ID', artifact: '必填，交付快照 ID', output: '可选，本地目的文件；通过 raw 保存已校验的图片或音视频' },
+    inputMode: '只读。音视频快照返回 artifact、audio 或 video、binary、mediaType、bytes 和空正文；--output 保存原始字节。',
+  },
   'retry-failed-node':{schema:object({workflowNodeId:str('失败节点 ID，按 progress / 控制台事实指定。')},['workflowNodeId']),example:{workflowNodeId:'node_1'}},
 });
-resources.tasks.notes.push('pause/resume、retry-now、retry-failed-node --file、retry-orchestration 使用桌面同一 Run 接口，默认最新 Run，--run 选定历史执行；状态、在途收尾和恢复资格由服务判定。不会创建新 Task 或重置会话。', 'pin/unpin ID 设置或取消置顶，任务在分页前排序。','archive/unarchive ID 使用桌面同一任务接口；归档需任务已完成，归档后只读。人类最终确认仍仅在客户端。', 'console ID --agent AGENT_ID [--before EVENT_ID] [--follow] 查询脱敏控制台事件；--follow 持续追加，--json 输出逐行 JSON envelope，Ctrl+C 停止读取。console-content ID --event EVENT_ID 按需读取已保存脱敏正文。', 'files ID [--path DIR] [--offset N] 浏览当前工作目录；file ID --path FILE 读取可预览文本；download ID --path FILE --output LOCAL 保存原始字节，不覆盖已有文件。changes/diff ID [--path FILE] 查询工作区变更。attachment ID --attachment ATTACHMENT_ID --output LOCAL 下载附件；artifact ID --artifact ARTIFACT_ID 读取交付快照，附 --output LOCAL 下载原始字节。均可 --run 选执行，复用服务路径校验。');
+resources.tasks.notes.push(
+  'pause/resume、retry-now、retry-failed-node --file、retry-orchestration 使用桌面同一 Run 接口，默认最新 Run，--run 选定历史执行；状态、在途收尾和恢复资格由服务判定。不会创建新 Task 或重置会话。',
+  'pin/unpin ID 设置或取消置顶，任务在分页前排序。',
+  'archive/unarchive ID 使用桌面同一任务接口；归档需任务已完成，归档后只读。人类最终确认仍仅在客户端。',
+  'console ID --agent AGENT_ID [--before EVENT_ID] [--follow] 查询脱敏控制台事件；--follow 持续追加，--json 输出逐行 JSON envelope，Ctrl+C 停止读取。console-content ID --event EVENT_ID 按需读取已保存脱敏正文。',
+  'files ID [--path DIR] [--offset N] 浏览当前工作目录；file ID --path FILE 读取预览；download ID --path FILE --output LOCAL 保存原始字节，不覆盖已有文件。',
+  'changes/diff ID [--path FILE] 查询工作区变更。attachment ID --attachment ATTACHMENT_ID --output LOCAL 下载附件。',
+  'file 与 artifact 的音视频预览返回 audio 或 video、binary、mediaType、bytes 及空正文。artifact ID --artifact ARTIFACT_ID --output LOCAL 可保存校验通过的图片或音视频快照。均可用 --run 选择执行，复用服务路径校验。'
+);
 resources.communications = {description:'长期私聊与独立群聊；与桌面共用会话、消息、附件、失败重试和脱敏控制台。',path:'/api/communications',key:'conversations',operations:['list','get','create','update','delete','message','read','retry','console','console-content','attachment'],schema:chat,example:{kind:'group',name:'研发讨论',memberAgentIds:['<员工ID>']},operationInputs:{
   update:{schema:{...object({name:str('群名称'),memberAgentIds:{...strings('完整成员 ID 集合；[] 清空，省略保留。'),uniqueItems:true}}),minProperties:1},example:{name:'新的群名称'}},
   message:{schema:chatMessage,example:{content:'请分析这个问题',clientRequestId:'chat_request_001',mentionAgentIds:[]}},

@@ -1,5 +1,7 @@
 # CLI
 
+`tasks file` 与 `tasks artifact` 返回音视频的 MIME、大小和媒体标志，`tasks download` 保存工作原件，`tasks artifact --output` 保存已校验的图片或媒体快照。播放器在客户端提供。
+
 等待自动重试时，tasks progress 的 pendingDispatches、tasks collaboration 的投递历史和 communications get 的 deliveries 均提供 autoRetry 对象，含 attempt、limit 和 ISO 时间 nextRetryAt。文本和 JSON 共用这些字段。
 
 tasks artifacts 返回逐版本列表与去重文件数 fileCount，tasks timeline 的文件行共享同一版本 ID。tasks progress 提供两种计数。

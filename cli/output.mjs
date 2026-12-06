@@ -114,7 +114,17 @@ const section = (heading, content) => `${heading}\n${content}`;
 const bullets = (values, columns) => values.map(value => paragraph('• ' + value, columns, '  ')).join('\n');
 function applicableFlags(group, ops) {
   if(ops.length===1 && ['tasks','communications'].includes(group) && ['console','console-content','files','file','download','changes','diff','artifact','attachment','pause','resume','retry-now','retry-failed-node','retry-orchestration','pin','unpin','archive','unarchive'].includes(ops[0])) {
-    const extra={console:['--agent ID：任务必填，沟通选填；按成员读取。','--before EVENT_ID：向前分页；与 --follow 互斥。','--follow：每2秒补齐增量；--json 为逐行 envelope，Ctrl+C 停止。'],'console-content':['--event EVENT_ID：必填，读取已保存脱敏正文。'],files:['--path DIR：可选相对目录；--offset N：非负偏移。'],file:['--path FILE：必填，工作目录相对文件路径。'],download:['--path FILE --output LOCAL：必填，不覆盖已有目的文件。'],diff:['--path FILE：相对文件路径；--full：读取完整差异。'],artifact:['--artifact ID：必填；--output LOCAL：选填，下载原始快照字节。'],attachment:['--attachment ID --output LOCAL：必填，下载该任务/会话附件。'],'retry-failed-node':['--file PATH | -：必填，JSON 对象字段 workflowNodeId。']}[ops[0]] || [];
+    const extra = {
+      console:['--agent ID：任务必填，沟通选填；按成员读取。','--before EVENT_ID：向前分页；与 --follow 互斥。','--follow：每2秒补齐增量；--json 为逐行 envelope，Ctrl+C 停止。'],
+      'console-content':['--event EVENT_ID：必填，读取已保存脱敏正文。'],
+      files:['--path DIR：可选相对目录；--offset N：非负偏移。'],
+      file:['--path FILE：必填，工作目录相对文件路径；音视频返回格式与字节数。'],
+      download:['--path FILE --output LOCAL：必填，不覆盖已有目的文件。'],
+      diff:['--path FILE：相对文件路径；--full：读取完整差异。'],
+      artifact:['--artifact ID：必填；--output LOCAL：选填，保存已校验的图片或音视频快照。'],
+      attachment:['--attachment ID --output LOCAL：必填，下载该任务/会话附件。'],
+      'retry-failed-node':['--file PATH | -：必填，JSON 对象字段 workflowNodeId。'],
+    }[ops[0]] || [];
     return [...guide.flags.filter(([flag])=>['--help','--json','--session-file PATH','--endpoint-file PATH'].includes(flag)).map(([flag,description])=>`${flag}：${description}`),...extra,...(group==='tasks'&&!['pin','unpin','archive','unarchive'].includes(ops[0])?['--run RUN_ID：选择同任务执行；默认最新。']:[])];
   }
   if(group==='storage' && ops.length===1 && ops[0]==='clean')return [

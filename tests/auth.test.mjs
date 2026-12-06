@@ -271,7 +271,7 @@ test("HTTP authentication precedes business routes and active content is sandbox
   assert.equal(source.split("routeApi(").length - 1, 2, "routeApi is defined once and called only from serveApi");
   assert.ok(source.includes("auth.session(request)"));
   assert.ok(!source.includes('"Access-Control-Allow-Origin": "*"'));
-  const raw = source.slice(source.indexOf("const artifactRawMatch"), source.indexOf("const artifactRawMatch") + 1000);
+  const raw = source.slice(source.indexOf("const artifactRawMatch"), source.indexOf("const confirmMatch"));
   assert.match(raw, /Content-Security-Policy/);
   assert.match(await readFile(new URL("../web/login.js",import.meta.url),"utf8"), /password.value = ""/);
   const setup = await readFile(new URL("../web/setup.js", import.meta.url), "utf8");

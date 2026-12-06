@@ -21,6 +21,7 @@ struct TransportRequest: Record {
   @Field var responseType: String = "text"
   /// Suggested file name for "file" responses.
   @Field var fileName: String?
+  @Field var downloadId: String?
   /// Immutable content key: a cached "file" response is returned without a request.
   @Field var cacheKey: String?
   @Field var timeout: Double = 60
@@ -113,6 +114,36 @@ class PinningDelegate: NSObject, URLSessionTaskDelegate {
   }
 }
 
+/// One disk download observes cumulative byte counts on the existing pinned direct or Relay session.
+final class FileDownload: @unchecked Sendable {
+  private var observation: NSKeyValueObservation?
+  /// Move URLSession’s temporary file before its completion handler returns.
+  func download(_ request: URLRequest, session: URLSession, progress: ((Int64) -> Void)?) async throws -> (URL, URLResponse) {
+    try await withCheckedThrowingContinuation { continuation in
+      let task = session.downloadTask(with: request) { location, response, error in
+        self.observation?.invalidate()
+        continuation.resume(with: Result {
+          if let error { throw error }
+          guard let location, let response else { throw URLError(.badServerResponse) }
+          let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+          try FileManager.default.moveItem(at: location, to: url)
+          return (url, response)
+        })
+      }
+      if let progress {
+        var lastReport = 0.0
+        observation = task.observe(\.countOfBytesReceived, options: .new) { value, _ in
+          let now = ProcessInfo.processInfo.systemUptime
+          if now - lastReport >= 0.15 || value.countOfBytesReceived == value.countOfBytesExpectedToReceive {
+            lastReport = now
+            progress(value.countOfBytesReceived)
+          }
+        }
+      }
+      task.resume()
+    }
+  }
+}
 /// Server-sent events: parses "event:" / "data:" blocks and reports each to JavaScript.
 final class StreamDelegate: PinningDelegate, URLSessionDataDelegate, @unchecked Sendable {
   private struct StreamState {
@@ -222,7 +253,7 @@ public class BatonTransportModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("BatonTransport")
-    Events("onStreamEvent", "onStreamEnd")
+    Events("onStreamEvent", "onStreamEnd", "onFileProgress")
 
     OnCreate {
       self.streamDelegate.onEvent = { [weak self] id, event, data in
@@ -340,8 +371,18 @@ public class BatonTransportModule: Module {
     }
     let data: Data
     let response: URLResponse
+    var downloaded: URL?
+    defer { if let downloaded { try? FileManager.default.removeItem(at: downloaded) } }
     do {
-      if let file = options.bodyFile {
+      if options.responseType == "file" && request.httpMethod == "GET" {
+        let progress: ((Int64) -> Void)? = options.downloadId.map { id in
+          { [weak self] received in self?.sendEvent("onFileProgress", ["id": id, "received": received]) }
+        }
+        let (file, reply) = try await FileDownload().download(request, session: session, progress: progress)
+        downloaded = file
+        response = reply
+        data = (200..<300).contains((reply as? HTTPURLResponse)?.statusCode ?? 0) ? Data() : try Data(contentsOf: file)
+      } else if let file = options.bodyFile {
         guard let fileURL = URL(string: file), fileURL.isFileURL else { throw TransportFailure("INVALID_BODY: bodyFile must be a file:// URI") }
         (data, response) = try await session.upload(for: request, fromFile: fileURL)
       } else {
@@ -375,7 +416,12 @@ public class BatonTransportModule: Module {
       }
       let target = cachedFile ?? Self.downloadFile(named: options.fileName)
       try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-      try data.write(to: target, options: .atomic)
+      if let downloaded {
+        do { try FileManager.default.moveItem(at: downloaded, to: target) }
+        catch let error as CocoaError where cachedFile != nil && error.code == .fileWriteFileExists { /* Concurrent immutable cache hit. */ }
+      } else {
+        try data.write(to: target, options: .atomic)
+      }
       return ["status": status, "headers": headers, "body": nil, "fileUri": target.absoluteString]
     default:
       return ["status": status, "headers": headers, "body": String(decoding: data, as: UTF8.self), "fileUri": nil]

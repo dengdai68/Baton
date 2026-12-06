@@ -181,7 +181,7 @@ workflow当前写入及新Task冻结模板时校验process最多一出口，cond
 
 Runtime 固定目录与本机安装门禁覆盖九项；任务/沟通/探测复用 runRuntime，Store 仅保存配置和已确认会话，OpenCode ses_ 标识不再因下划线被拒绝。新增适配边界见 docs/29。
 
-工作目录 content?media=1 的 GET/HEAD 使用 Run Files 视频描述符，单段 Range 返回206/416；保护认证及文件边界，有界流与断连清理，不转码。Runtime 保存的 model/effort 与 App/CLI 共用原生目录。
+工作目录 content?media=1 的 GET/HEAD 与音视频快照 artifacts/:id/raw 共用 Run Files 的媒体读取与响应逻辑，快照先验证完整摘要，单段 Range 返回206/416；保护认证及文件边界，有界流与断连清理，不转码。Runtime 保存的 model/effort 与 App/CLI 共用原生目录。
 
 工作目录由宿主启动参数提供，生产 Store 以当前启动工作根分配新任务，不再让旧库内工作目录设置覆盖它。业务 SQLite 固定在配置根；Run Files 使用工作根。HTTP storage 查询/修改先冻结调度与写入，保存已确认的新目录与一次性标记，再通知唯一 IPC 父进程重启；新服务打开业务库前清除任务、运行历史和沟通会话；Runtime 与目录读取只解析受管资源地址，不变更冻结事实。数据清理包含独立 Git 凭据，日志实例以稳定认证位置标识；完整协议见 docs/30。
 

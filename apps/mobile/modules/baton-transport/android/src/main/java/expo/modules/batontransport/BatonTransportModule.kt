@@ -82,6 +82,7 @@ class TransportRequest : Record {
 
   /** Suggested file name for "file" responses. */
   @Field var fileName: String? = null
+  @Field var downloadId: String? = null
 
   /** Immutable content key: a cached "file" response is returned without a request. */
   @Field var cacheKey: String? = null
@@ -173,7 +174,7 @@ class BatonTransportModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("BatonTransport")
-    Events("onStreamEvent", "onStreamEnd")
+    Events("onStreamEvent", "onStreamEnd", "onFileProgress")
 
     AsyncFunction("newDeviceKey") { UUID.randomUUID().toString().replace("-","") }
     AsyncFunction("removeDeviceKey") { key: String ->
@@ -366,7 +367,7 @@ class BatonTransportModule : Module() {
         result(status, headers, body = String(bytes(), Charsets.UTF_8))
       } else {
         val target = cached ?: downloadFile(options.fileName)
-        save(response, target)
+        save(response, target, options.downloadId)
         result(status, headers, fileUri = Uri.fromFile(target).toString())
       }
       else -> result(status, headers, body = String(bytes(), Charsets.UTF_8))
@@ -377,13 +378,28 @@ class BatonTransportModule : Module() {
     mapOf("status" to status, "headers" to headers, "body" to body, "fileUri" to fileUri)
 
   /** Stream the body to a temporary sibling, then rename it into place (atomic, like iOS). */
-  private fun save(response: Response, target: File) {
+  private fun save(response: Response, target: File, downloadId: String?) {
     val directory = target.parentFile ?: throw TransportFailure("FILE: invalid target ${target.name}")
     if (!directory.isDirectory && !directory.mkdirs()) throw TransportFailure("FILE: unable to create ${directory.name}")
     val partial = File(directory, ".${target.name}.${UUID.randomUUID()}.part")
     try {
       val body = response.body ?: throw TransportFailure("FILE: empty response")
-      body.byteStream().use { input -> FileOutputStream(partial).use { output -> input.copyTo(output) } }
+      body.byteStream().use { input -> FileOutputStream(partial).use { output ->
+        val buffer = ByteArray(64 * 1024)
+        var received = 0L
+        var lastReport = 0L
+        while (true) {
+          val count = input.read(buffer)
+          if (count == -1) break
+          output.write(buffer, 0, count)
+          received += count
+          val now = android.os.SystemClock.elapsedRealtime()
+          if (downloadId != null && (now - lastReport >= 150 || received == body.contentLength())) {
+            sendEvent("onFileProgress", mapOf("id" to downloadId, "received" to received))
+            lastReport = now
+          }
+        }
+      } }
       if (!partial.renameTo(target)) throw TransportFailure("FILE: unable to save ${target.name}")
     } finally {
       if (partial.exists()) partial.delete()

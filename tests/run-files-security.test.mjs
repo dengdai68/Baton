@@ -36,9 +36,15 @@ test('working video metadata and descriptor streams do not read full media or we
  const root=await mkdtemp(join(tmpdir(),'af-video-'));t.after(()=>rm(root,{recursive:true,force:true}));const task={workspacePath:root},files=createRunFiles({root:join(root,'audit')});
  const bytes=Buffer.concat([Buffer.from([0,0,0,24]),Buffer.from('ftypisom'),Buffer.alloc(1024*1024)]);await writeFile(join(root,'sample.mp4'),bytes);
  const meta=await files.readWorkingFile(task,'sample.mp4');assert.equal(meta.video,true);assert.equal(meta.content,null);assert.equal(meta.bytes,bytes.length);
- const video=await files.openWorkingVideo(task,'sample.mp4');assert.equal(video.mediaType,'video/mp4');const chunks=[];for await(const chunk of video.handle.createReadStream({start:4,end:11}))chunks.push(chunk);assert.equal(Buffer.concat(chunks).toString(),'ftypisom');
+ const video = await files.openWorkingMedia(task, 'sample.mp4');
+ try {
+   assert.equal(video.mediaType, 'video/mp4');
+   const chunks = [];
+   for await (const chunk of video.stream(4, 11)) chunks.push(chunk);
+   assert.equal(Buffer.concat(chunks).toString(), 'ftypisom');
+ } finally { await video.handle.close(); }
  await writeFile(join(root,'invalid.mp4'),'not a video');await symlink(join(root,'sample.mp4'),join(root,'linked.mp4'));
- for(const path of ['invalid.mp4','linked.mp4','../sample.mp4','.env','audit','missing.mp4'])await assert.rejects(files.openWorkingVideo(task,path));
+ for(const path of ['invalid.mp4','linked.mp4','../sample.mp4','.env','audit','missing.mp4'])await assert.rejects(files.openWorkingMedia(task,path));
 });
 
 test("working downloads preserve complete bytes beyond preview size and retain file-read boundaries", async () => {

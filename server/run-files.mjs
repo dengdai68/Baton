@@ -267,7 +267,7 @@ function belongsToCaptureRoots(path, roots) {
   return roots === null || roots.some((root) => path===root || path.startsWith(`${root}/`));
 }
 
-function mediaTypeFor(name) {
+export function mediaTypeFor(name) {
   if (/\.(m?js|cjs|ts|tsx|jsx)$/i.test(name)) return "text/javascript";
   if (/\.json$/i.test(name)) return "application/json";
   if (/\.(md|mdx|txt|log|diff|patch|yml|yaml|toml)$/i.test(name)) return "text/plain";
@@ -277,12 +277,97 @@ function mediaTypeFor(name) {
   if (/\.jpe?g$/i.test(name)) return "image/jpeg";
   if (/\.gif$/i.test(name)) return "image/gif";
   if (/\.webp$/i.test(name)) return "image/webp";
+  if (/\.mp3$/i.test(name)) return "audio/mpeg";
+  if (/\.wav$/i.test(name)) return "audio/wav";
+  if (/\.m4a$/i.test(name)) return "audio/mp4";
+  if (/\.aac$/i.test(name)) return "audio/aac";
+  if (/\.(ogg|oga|opus)$/i.test(name)) return "audio/ogg";
+  if (/\.flac$/i.test(name)) return "audio/flac";
   if (/\.(mp4|m4v)$/i.test(name)) return "video/mp4";
   if (/\.mov$/i.test(name)) return "video/quicktime";
   if (/\.webm$/i.test(name)) return "video/webm";
   if (/\.ogv$/i.test(name)) return "video/ogg";
   if (/\.svg$/i.test(name)) return "image/svg+xml";
   return "application/octet-stream";
+}
+
+/** Match the declared container against bytes read from the open descriptor. */
+function validMediaHeader(type, head) {
+  const first = head.toString('latin1', 0, 4), box = head.toString('latin1', 4, 8);
+  const sync = head.length >= 2 ? head.readUInt16BE(0) : 0;
+  switch (type) {
+    case 'audio/mpeg': return head.toString('latin1', 0, 3) === 'ID3' || (sync & 0xffe0) === 0xffe0;
+    case 'audio/wav': return first === 'RIFF' && head.toString('latin1', 8, 12) === 'WAVE';
+    case 'audio/aac': return (sync & 0xfff0) === 0xfff0;
+    case 'audio/flac': return first === 'fLaC';
+    case 'audio/ogg':
+    case 'video/ogg': return first === 'OggS';
+    case 'video/webm': return head.length >= 4 && head.readUInt32BE(0) === 0x1a45dfa3;
+    case 'audio/mp4': return box === 'ftyp';
+    case 'video/mp4': return head.length >= 12 && box === 'ftyp';
+    case 'video/quicktime': return head.length >= 12 && ['ftyp', 'moov', 'mdat', 'wide'].includes(box);
+    default: return false;
+  }
+}
+
+/** Inspect a regular media file without consuming the position used for playback. */
+async function mediaMetadata(handle, name, verifiedHeader) {
+  const info = await handle.stat(), mediaType = mediaTypeFor(name);
+  if (!info.isFile() || !/^(audio|video)\//.test(mediaType)) throw new Error('所选文件不是支持的音视频');
+  let head = verifiedHeader;
+  if (!head) {
+    const buffer = Buffer.alloc(12), { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+    head = buffer.subarray(0, bytesRead);
+  }
+  const audio = mediaType.startsWith('audio/');
+  if (!validMediaHeader(mediaType, head)) {
+    throw new Error(audio ? '音频容器文件头无法识别，请下载后在本地查看' : '视频容器文件头无法识别，请下载后在本地查看');
+  }
+  return { mediaType, bytes: info.size, modifiedAt: info.mtime.toISOString(), [audio ? 'audio' : 'video']: true, binary: true, content: null };
+}
+
+const snapshotBlockBytes = 64 * 1024;
+
+/** Read a whole addressed block, including the short final block. */
+async function snapshotBlock(handle, offset, size) {
+  const buffer = Buffer.allocUnsafe(Math.min(snapshotBlockBytes, size - offset));
+  let read = 0;
+  while (read < buffer.length) {
+    const { bytesRead } = await handle.read(buffer, read, buffer.length - read, offset + read);
+    if (!bytesRead) throw new Error('Artifact 快照完整性校验失败');
+    read += bytesRead;
+  }
+  return buffer;
+}
+
+/** Check the frozen digest, retaining block hashes to detect writes between verification and streaming. */
+async function verifySnapshotHandle(handle, expected, maxBytes) {
+  if (typeof expected?.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(expected.sha256) || !Number.isSafeInteger(expected.bytes) || expected.bytes < 0) {
+    throw new Error('Artifact 快照完整性无法验证');
+  }
+  const info = await handle.stat();
+  if (!info.isFile()) throw new Error('Artifact 必须是常规文件');
+  if (info.size > maxBytes) throw new Error(`产物大于 ${maxBytes} 字节，请在本地文件系统中查看`);
+  if (info.size !== expected.bytes) throw new Error('Artifact 快照完整性校验失败');
+  const hash = createHash('sha256'), blocks = [];
+  let header = Buffer.alloc(0);
+  for (let offset = 0; offset < info.size; offset += snapshotBlockBytes) {
+    const buffer = await snapshotBlock(handle, offset, info.size);
+    if (offset === 0) header = Buffer.from(buffer.subarray(0, 12));
+    hash.update(buffer);
+    blocks.push(createHash('sha256').update(buffer).digest());
+  }
+  if ((await handle.stat()).size !== info.size || hash.digest('hex') !== expected.sha256.toLowerCase()) throw new Error('Artifact 快照完整性校验失败');
+  return { blocks, header };
+}
+
+/** Only emit bytes from blocks that match the authenticated snapshot. */
+async function* snapshotRange(handle, bytes, blocks, start, end) {
+  for (let i = Math.floor(start / snapshotBlockBytes); i <= Math.floor(end / snapshotBlockBytes); i++) {
+    const offset = i * snapshotBlockBytes, buffer = await snapshotBlock(handle, offset, bytes);
+    if (!createHash('sha256').update(buffer).digest().equals(blocks[i])) throw new Error('Artifact 快照完整性校验失败');
+    yield buffer.subarray(Math.max(0, start - offset), end - offset + 1);
+  }
 }
 
 async function digest(filePath) {
@@ -583,6 +668,20 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
   }
   const storedFile=storagePath=>{const location=storageLocation(storagePath);return artifactFile(location.root,location.path);};
   const readStored=(storagePath,maxBytes)=>{const location=storageLocation(storagePath);return readArtifactFile(location.root,location.path,maxBytes);};
+  /** Bind a verified snapshot to the same stored inode throughout the full SHA-256 scan. */
+  async function openVerifiedSnapshot(storagePath, options) {
+    const { expected, maxBytes } = artifactReadOptions(options, DEFAULT_MAX_FILE_BYTES);
+    const file = await storedFile(storagePath);
+    if (!file.info.isFile()) throw new Error('Artifact 必须是常规文件');
+    const handle = await open(file.path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      const info = await handle.stat();
+      const { blocks, header } = await verifySnapshotHandle(handle, expected, maxBytes);
+      const current = await storedFile(storagePath);
+      if ([current.info, file.info].some(entry => entry.ino !== info.ino || entry.dev !== info.dev)) throw new Error('Artifact 快照完整性校验失败');
+      return { handle, header, blocks, bytes: expected.bytes };
+    } catch (error) { await handle.close(); throw error; }
+  }
   async function writeAttachment(directory,id,name,input) {
     const file=await open(join(directory,name),'wx',0o600),hash=createHash('sha256');let bytes=0;
     try {
@@ -862,18 +961,15 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
       const submodule = Boolean(repository && !repository.dynamic && path === repository.path);
       return workspaceGitDiff(task.workspacePath, repository && !submodule ? repository.path : "", path, { submodule, full, registered: repository });
     },
-    async openWorkingVideo(task, path) {
+    /** Open the selected working file for an authenticated media response. */
+    async openWorkingMedia(task, path) {
       workspaceRelative(path);
       if (path.split('/').some(privateWorkspaceEntry)) throw new Error('不能读取内部或敏感文件');
-      const file=await workspaceFile(task.workspacePath,path),handle=await open(file,constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+      const file = await workspaceFile(task.workspacePath, path);
+      const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
       try {
-        const info=await handle.stat(),mediaType=mediaTypeFor(path);
-        if(!info.isFile() || !mediaType.startsWith('video/'))throw new Error('所选文件不是支持的视频');
-        const head=Buffer.alloc(32),{bytesRead}=await handle.read(head,0,32,0);
-        const valid=mediaType==='video/webm'?head.subarray(0,4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3])):mediaType==='video/ogg'?head.toString('ascii',0,4)==='OggS':bytesRead>=12 && (head.toString('ascii',4,8)==='ftyp' || mediaType==='video/quicktime' && ['moov','mdat','wide'].includes(head.toString('ascii',4,8)));
-        if(!valid)throw new Error('视频容器文件头无法识别，请下载后在本地查看');
-        return {handle,bytes:info.size,mediaType,modifiedAt:info.mtime.toISOString()};
-      } catch(error) {await handle.close();throw error;}
+        return { handle, ...await mediaMetadata(handle, path), stream: (start, end) => handle.createReadStream({ start, end, autoClose: false }) };
+      } catch (error) { await handle.close(); throw error; }
     },
     async readWorkingFile(task, path, { raw = false, download = false } = {}) {
       if (raw && download) throw new Error("下载与图片预览不能同时请求");
@@ -890,7 +986,11 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
       }
       const mediaType = mediaTypeFor(path), image = /^image\/(png|jpeg|gif|webp)$/.test(mediaType);
       if (raw && !image) throw new Error("raw 预览仅支持 PNG、JPEG、GIF 和 WebP 图片");
-      if(mediaType.startsWith('video/'))return {path,bytes:info.size,modifiedAt:info.mtime.toISOString(),mediaType,video:true,binary:true,content:null};
+      if (/^(audio|video)\//.test(mediaType)) {
+        const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+        try { return { path, ...await mediaMetadata(handle, path) }; }
+        finally { await handle.close(); }
+      }
       const maxBytes = image ? DEFAULT_MAX_FILE_BYTES : DEFAULT_PREVIEW_BYTES;
       if (info.size > maxBytes) throw new Error(`文件超过预览上限 ${maxBytes} 字节，请在本地查看`);
       const bytes = await readFile(file);
@@ -1188,6 +1288,11 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
     },
     async readArtifact(storagePath, options = null) {
       const { maxBytes, expected } = artifactReadOptions(options, DEFAULT_PREVIEW_BYTES);
+      if (expected && !expected.deleted && /^(audio|video)\//.test(mediaTypeFor(expected.name || storagePath))) {
+        const { handle, stream, ...metadata } = await this.openArtifactMedia(storagePath, { expected, maxBytes: options?.maxBytes ?? DEFAULT_MAX_FILE_BYTES });
+        await handle.close();
+        return metadata;
+      }
       const file = await readStored(storagePath, maxBytes);
       verifyArtifactSnapshot(file, expected);
       return { content: file.content.toString("utf8"), bytes: file.bytes };
@@ -1198,29 +1303,22 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
       verifyArtifactSnapshot(file, expected);
       return file.content;
     },
-    async verifyArtifact(storagePath, options) {
-      const { maxBytes, expected } = artifactReadOptions(options, DEFAULT_MAX_FILE_BYTES);
-      if (!expected || typeof expected.sha256 !== "string" || !/^[a-f0-9]{64}$/i.test(expected.sha256) || !Number.isSafeInteger(expected.bytes) || expected.bytes < 0) throw new Error("Artifact 快照完整性无法验证");
-      const file = await artifactFile(runRoot, storagePath);
-      if (!file.info.isFile()) throw new Error("Artifact 必须是常规文件");
-      if (file.info.size > maxBytes) throw new Error(`产物大于 ${maxBytes} 字节，请在本地文件系统中查看`);
-      const handle = await open(file.path, constants.O_RDONLY | constants.O_NOFOLLOW);
+    /** Verify the registered snapshot before making its media descriptor available to HTTP. */
+    async openArtifactMedia(storagePath, options) {
+      const name = options?.expected?.name || storagePath;
+      if ([name, storagePath].some(path => path.split('/').some(privateWorkspaceEntry))) throw new Error('不能读取内部或敏感文件');
+      const { handle, header, blocks, bytes } = await openVerifiedSnapshot(storagePath, options);
       try {
-        const before = await handle.stat();
-        if (!before.isFile() || before.dev !== file.info.dev || before.ino !== file.info.ino) throw new Error("Artifact 快照完整性校验失败");
-        const hash = createHash("sha256"), buffer = Buffer.allocUnsafe(64 * 1024);
-        let bytes = 0;
-        while (true) {
-          const { bytesRead } = await handle.read(buffer, 0, buffer.length, null);
-          if (!bytesRead) break;
-          bytes += bytesRead;
-          if (bytes > maxBytes) throw new Error(`产物大于 ${maxBytes} 字节，请在本地文件系统中查看`);
-          hash.update(buffer.subarray(0, bytesRead));
-        }
-        const after = await handle.stat(), current = await artifactFile(runRoot, storagePath);
-        if (!current.info.isFile() || current.info.dev !== before.dev || current.info.ino !== before.ino || after.size !== bytes || bytes !== expected.bytes || hash.digest("hex") !== expected.sha256.toLowerCase()) throw new Error("Artifact 快照完整性校验失败");
-        return { bytes };
-      } finally { await handle.close(); }
+        const metadata = await mediaMetadata(handle, name, header);
+        if (metadata.bytes !== bytes) throw new Error('Artifact 快照完整性校验失败');
+        return { handle, ...metadata, stream: (start, end) => snapshotRange(handle, bytes, blocks, start, end) };
+      } catch (error) { await handle.close(); throw error; }
+    },
+    /** Verify a snapshot without exposing its contents. */
+    async verifyArtifact(storagePath, options) {
+      const { handle, bytes } = await openVerifiedSnapshot(storagePath, options);
+      await handle.close();
+      return { bytes };
     },
     async listRepositoryTree(workspacePath, repositoryPath, maxEntries = DEFAULT_MAX_TREE_ENTRIES) {
       let safePath;

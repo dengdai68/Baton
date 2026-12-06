@@ -68,6 +68,19 @@
           "cameraPermission": "扫描工作空间登录二维码，或拍摄任务和沟通附件",
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-video",
+        { "supportsBackgroundPlayback": false, "supportsPictureInPicture": false }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
+        }
       ]
     ],
     "experiments": {
