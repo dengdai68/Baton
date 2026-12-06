@@ -1,5 +1,7 @@
 # CLI
 
+`baton notifications test [--file FILE.json] [--json]` 与 Mac 通知设置共用测试入口。文件可含已注册手机的 `deviceId`，省略时测试全部已注册设备。响应中的 `queued` 为排队设备数。
+
 `commands/` 中每个资源文件维护命令说明、操作列表、示例及专用选项。字段及写入校验引用 `client/contracts/`。
 `commands.mjs` 继续导出 `resources`、`guide`、`documentation`。完整机器目录的基线见 [catalog.json](../tests/fixtures/cli-help/catalog.json)。
 

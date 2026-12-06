@@ -1,5 +1,7 @@
 # 客户端共享模块
 
+通知测试的请求体为 `{ deviceId?: string }`。任务消息的接收人和回复 ID 均可省略。
+
 ## 共享 API 输入
 
 `contracts/index.mjs` 按资源和操作导出请求体、查询参数与 CLI 写入输入。字段说明与约束在各资源模块维护。`schema.mjs` 创建封闭对象，`validate.mjs` 返回首个错误的位置、规则和中文消息。

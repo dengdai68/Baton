@@ -1,5 +1,7 @@
 # 关注事项与手机推送
 
+`baton notifications test [--file FILE.json] [--json]` 与 Mac 通知设置共用测试入口。文件可含已注册手机的 `deviceId`，省略时测试全部已注册设备。响应中的 `queued` 为排队设备数。
+
 ## 决策
 
 Mac 服务持有设备授权、通知偏好和工作空间身份，直接向 Apple APNs 或 Google FCM HTTP v1 投递。直连和 Relay 只负责手机连接工作空间，推送无需手机保持这条连接。服务账号、签名私钥及原生 token 留在 Mac。手机使用 Expo 的原生设备 token API。

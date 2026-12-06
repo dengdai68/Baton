@@ -1,5 +1,7 @@
 # CLI 指南
 
+`baton notifications test [--file FILE.json] [--json]` 与 Mac 通知设置共用测试入口。文件可含已注册手机的 `deviceId`，省略时测试全部已注册设备。响应中的 `queued` 为排队设备数。
+
 字段说明、请求体与查询参数的来源是 `client/contracts/`。使用 `baton schema <资源> [操作]` 查看字段和模板，加 `--json` 可读取机器目录。
 CLI 的命令说明和示例在 `cli/commands/`。离线输出的逐字基线在 `tests/fixtures/cli-help/`，包括用量、自动重试、存储、通知和认证帮助。设计见 [API 契约 ADR](02-system-architecture.md#api-契约adr)。
 

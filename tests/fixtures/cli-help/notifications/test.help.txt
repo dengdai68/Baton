@@ -3,7 +3,7 @@ Baton CLI — 通知 / test
 查看通知偏好、修改 Mac 和手机的投递设置，或向已注册设备发送测试通知。
 
 用法
-  baton notifications test [--json] — 发送测试推送
+  baton notifications test [--file FILE.json] [--json] — 发送测试推送
 
 参数与前置条件
   • CLI 专属于客户端；源码和安装版均通过私有连接文件发现运行中的客户端，校验实例 ID 后才发送凭据。
@@ -11,6 +11,8 @@ Baton CLI — 通知 / test
   • --help：查看根、分组或当前命令的详细说明；不需要服务或登录。
   • --json：显式机器输出；普通命令输出单个 JSON envelope，console --follow 每个增量一行；交互密码提
   示仅写 stderr。可放在命令前后，管道不会自动启用。
+  • --file PATH | -：create/update/import 的 JSON 对象文件；- 表示从 stdin 读取，最多 1MiB。帮助中
+  的模板需替换占位 ID；不要提交含凭据的文件。
   • --session-file PATH：显式指定时只用独立 CLI 会话，不复用客户端；默认独立会话
   ~/.baton/cli-session.json；目录0700/文件0600，不要共享或提交。
   • --endpoint-file PATH：客户端开发/隔离测试：私有连接文件绝对路径，默认
@@ -19,7 +21,8 @@ Baton CLI — 通知 / test
   • 认证会话与客户端独立。用法未列的专用参数不可混用。
 
 行为、限制与更新语义
-  • test 返回 queued 设备数；最近发送结果在 Mac 通知设置中查看。
+  • test 可选 --file 提供 deviceId，省略时测试全部已注册设备。返回 queued 设备数；最近发送结果在
+  Mac 通知设置中查看。
 
 回读与下一步
   • 回读偏好：baton notifications get

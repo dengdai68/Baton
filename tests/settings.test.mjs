@@ -1240,7 +1240,7 @@ test('inbox reply preserves the precise message contract and failure draft, then
     });
     await send({preventDefault(){},currentTarget:form,submitter:{value:mode}});
     assert.equal(requests[0].path,'/api/runs/run%2Fa/messages');
-    assert.deepEqual(JSON.parse(requests[0].options.body),{recipientAgentId:null,replyToMessageId:'question/a',content:'只调整 GitHub',attachmentIds:[]});
+    assert.deepEqual(JSON.parse(requests[0].options.body),{replyToMessageId:'question/a',content:'只调整 GitHub',attachmentIds:[]});
     if(mode==='failure'){assert.equal(h.controller.inboxDrafts.get('run/a:question/a'),input.value);assert.equal(error.textContent,'发送失败');assert.equal(renders,0);}
     else {assert.equal(h.controller.inboxDrafts.has('run/a:question/a'),false);assert.equal(renders,1);assert.equal(h.state.inboxSelection,'b');assert.equal(h.state.inboxReceipt,null);assert.equal(h.controller.inboxAnswered.get('a').inboxQuestion.content,'回答前的原问题');assert.equal(h.controller.inboxAnswered.get('a').inboxContext.content,'原始上下文');}
     assert.ok(buttons.every(button=>!button.disabled));assert.equal(input.readOnly,false);

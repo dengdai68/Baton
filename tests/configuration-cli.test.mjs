@@ -1072,3 +1072,17 @@ test('keyed CLI file retries read bounded collaboration pages and reuse exact at
   const result=await invoke();assert.equal(result.replayed,true);assert.deepEqual(writes[0].attachmentIds,[attachment.id]);assert.equal(reads.length,2);
   await writeFile(file,'changed-file');await assert.rejects(invoke(),error=>error.code==='CLIENT_REQUEST_CONFLICT');assert.equal(writes.length,1);
 });
+
+test('notification test sends the selected device or all devices and rejects malformed IDs', async t => {
+  const f = await fixture();
+  t.after(() => rm(f.root, { recursive: true, force: true }));
+  const command = ['notifications', 'test'];
+  const selected = { deviceId: 'a'.repeat(32) };
+  await f.invoke(command);
+  await f.invoke([...command, '--file', '-'], selected);
+  const count = f.calls.length;
+  assert.deepEqual(f.calls.slice(-2).map(call => call.body), [{}, selected]);
+  await assert.rejects(f.invoke([...command, '--file', '-'], { deviceId: 'invalid' }), { message: 'input.deviceId 不符合长度或格式约束' });
+  assert.equal(f.calls.length, count);
+  t.diagnostic('Default and targeted notification requests sent, invalid device rejected before HTTP');
+});

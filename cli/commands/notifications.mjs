@@ -15,5 +15,5 @@ export const notifications = {
     get: { schema: inputs.get.body, example: {} },
     test: { path: "/api/settings/notifications/test", schema: inputs.test.body, example: {} }
   },
-  notes: ["get 和 update 返回完整偏好。", "test 返回 queued 设备数；最近发送结果在 Mac 通知设置中查看。"]
+  notes: ["get 和 update 返回完整偏好。", "test 可选 --file 提供 deviceId，省略时测试全部已注册设备。返回 queued 设备数；最近发送结果在 Mac 通知设置中查看。"]
 };

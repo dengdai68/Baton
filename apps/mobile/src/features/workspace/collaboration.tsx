@@ -100,7 +100,8 @@ export function Collaboration({ workspace, header, onOpenConsole, onSent }: {
         item.uploaded = result.attachment;
       }
       const result = await client.post<{ interactionOnly?: boolean; resumed?: boolean }>(`/api/runs/${encodeURIComponent(run.id)}/messages`, {
-        clientRequestId: entry.id, recipientAgentId: entry.recipientAgentId, replyToMessageId: entry.replyToMessageId, content: entry.content,
+        clientRequestId: entry.id, recipientAgentId: entry.recipientAgentId ?? undefined,
+        replyToMessageId: entry.replyToMessageId ?? undefined, content: entry.content,
         attachmentIds: entry.attachments.map((item) => item.uploaded?.id),
       });
       setOutbox((current) => current.map((item) => item.id === entry.id ? { ...item, status: 'accepted' } : item));

@@ -1916,7 +1916,7 @@
       "path": "client/contracts/",
       "kind": "shared-input-contract",
       "owner": "platform",
-      "purpose": "Portable per-operation body and query schemas, CLI input projections and first-error validation.",
+      "purpose": "Portable body and query schemas with first-error validation. Notification tests accept an optional deviceId in the desktop and CLI.",
       "sourceOfTruth": ["docs/02-system-architecture.md", "client/README.md"],
       "tests": ["tests/api-contracts.test.mjs", "tests/cli-help.test.mjs"],
       "allowedDependencies": ["client/attention.mjs", "client/runtime-providers.mjs"],

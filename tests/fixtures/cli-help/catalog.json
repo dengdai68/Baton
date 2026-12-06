@@ -306,7 +306,13 @@
             "schema": {
               "type": "object",
               "additionalProperties": false,
-              "properties": {},
+              "properties": {
+                "deviceId": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9-]{32,36}$",
+                  "description": "可选的已注册手机设备 ID。省略时测试全部已注册设备。"
+                }
+              },
               "required": []
             },
             "example": {}
@@ -314,7 +320,7 @@
         },
         "notes": [
           "get 和 update 返回完整偏好。",
-          "test 返回 queued 设备数；最近发送结果在 Mac 通知设置中查看。"
+          "test 可选 --file 提供 deviceId，省略时测试全部已注册设备。返回 queued 设备数；最近发送结果在 Mac 通知设置中查看。"
         ]
       },
       "storage": {

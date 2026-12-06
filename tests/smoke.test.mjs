@@ -2263,7 +2263,12 @@ test("task composer sends unmentioned messages to the manager, preserves explici
     );
     await submit({ preventDefault() {}, currentTarget: {} });
     if (notice) { assert.deepEqual(calls, []); assert.deepEqual(notices, [notice]); }
-    else { assert.equal(calls.length, 1); assert.equal(calls[0].recipientAgentId, recipientAgentId); assert.equal(calls[0].replyToMessageId, replyToMessageId || null);assert.match(calls[0].clientRequestId,/^[a-f0-9-]{36}$/); }
+    else {
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0].recipientAgentId, recipientAgentId ?? undefined);
+      assert.equal(calls[0].replyToMessageId, replyToMessageId || undefined);
+      assert.match(calls[0].clientRequestId, /^[a-f0-9-]{36}$/);
+    }
   }
 });
 

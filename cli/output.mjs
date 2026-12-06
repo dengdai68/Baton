@@ -80,7 +80,7 @@ function details(value, columns, indent = '', key = '') {
   }).join('\n');
 }
 export function commandUsage(group, operation) {
-  if (group === 'notifications') return 'baton notifications '+operation+(operation === 'update' ? ' --file FILE.json' : '')+' [--json]';
+  if (group === 'notifications') return 'baton notifications '+operation+(operation === 'update' ? ' --file FILE.json' : operation === 'test' ? ' [--file FILE.json]' : '')+' [--json]';
   if (group === 'usage') return 'baton usage [--from ISO --to ISO] [--by agent|model|task|provider|round] [--json]';
   if (operation === 'usage' && group !== 'storage') {
     const suffix = {tasks:'TASK_ID [--run RUN_ID]',agents:'AGENT_ID [--from ISO --to ISO]',automations:'AUTOMATION_ID'}[group];
@@ -146,7 +146,7 @@ function applicableFlags(group, ops) {
   ];
   if(['plugins','mcps'].includes(group) && ops.includes('list')) return ['--usage all|unused：默认 all；unused 为未被当前员工或角色使用，与搜索组合后分页。', ...guide.flags.filter(([flag])=>['--help','--json','--search TEXT','--page N | --all','--session-file PATH','--endpoint-file PATH'].includes(flag)).map(([flag,description])=>`${flag}：${description}`)];
   return guide.flags.filter(([flag]) => {
-    if(group==='notifications')return ['--help','--json','--session-file PATH','--endpoint-file PATH'].includes(flag) || flag.startsWith('--file') && ops.includes('update');
+    if(group==='notifications')return ['--help','--json','--session-file PATH','--endpoint-file PATH'].includes(flag) || flag.startsWith('--file') && ops.some(op => ['test','update'].includes(op));
     if(group==='storage')return flag==='--yes'&&ops.includes('update')||['--help','--json'].includes(flag)||flag.startsWith('--file')&&ops.includes('update')||flag.startsWith('--session-file')||flag.startsWith('--endpoint-file');
     if (flag.startsWith('--file')) return ops.some(op => ['create', 'update', 'import'].includes(op));
     if (flag === '--yes') return ops.some(op => ['delete', 'test'].includes(op));

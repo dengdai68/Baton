@@ -26,5 +26,7 @@ const deliveryChannels = {
 export const notifications = {
   get: operation(),
   update: operation(preferences(deliveryChannels), undefined, preferences(channelPatch)),
-  test: operation()
+  test: operation(object({
+    deviceId: { type: 'string', pattern: '^[a-f0-9-]{32,36}$', description: '可选的已注册手机设备 ID。省略时测试全部已注册设备。' }
+  }))
 };

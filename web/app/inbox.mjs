@@ -264,7 +264,7 @@ async function sendInboxAnswer(event) {
   form.dataset.sending = 'true'; input.readOnly = true; form.querySelectorAll('button').forEach(button => button.disabled = true);
   const errorBox = form.querySelector('[data-inbox-answer-error]'); errorBox.hidden = true;
   try {
-    await api(`/api/runs/${encodeURIComponent(runId)}/messages`, {method:'POST',body:JSON.stringify({recipientAgentId:null,replyToMessageId:questionId,content,attachmentIds:[]})});
+    await api(`/api/runs/${encodeURIComponent(runId)}/messages`, {method:'POST',body:JSON.stringify({replyToMessageId:questionId,content,attachmentIds:[]})});
     inboxDrafts.delete(`${runId}:${questionId}`);
     if (task) inboxAnswered.set(taskId,{...task,inboxAnsweredAt:new Date().toISOString(),inboxAnswer:content,inboxQuestion:question,inboxContext:form.inboxContext});
     toast($t("回答已发送"));

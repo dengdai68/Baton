@@ -93,8 +93,10 @@ export function createTaskActions({ refresh, setView, confirmTaskOutgoing, rende
       }
       const result = await api(`/api/runs/${runId}/messages`, {
         method: "POST",
-        body: JSON.stringify({ clientRequestId:outgoing.id, recipientAgentId: replyToMessageId ? null : target?.id ?? null, replyToMessageId, content, attachmentIds:attachments.map(item =>
-          item.uploaded.id) }),
+        body: JSON.stringify({
+          clientRequestId: outgoing.id, recipientAgentId: replyToMessageId ? undefined : target?.id,
+          replyToMessageId: replyToMessageId || undefined, content, attachmentIds: attachments.map(item => item.uploaded.id)
+        }),
       });
       confirmTaskOutgoing(view,outgoing,{message:result.message});
       toast(result.interactionOnly ? $t("问题已发送，仅答疑，不恢复业务流程") : result.resumed ? $t("澄清已发送，对应协作将继续") : $t("消息已入队，不打断正在执行的成员"));

@@ -1,5 +1,7 @@
 # Baton for iPhone 与 Android
 
+协作消息按实际选择提交 `recipientAgentId` 或 `replyToMessageId`。两项省略时由当前 Run 的经理接收。
+
 工作目录和交付快照支持音视频预览。直连与 Relay 都通过 BatonTransport 显示下载进度，写入缓存后由 `expo-video` 或 `expo-audio` 播放本地 URI。视频支持全屏，音频支持播放、定位和时长。超过 500 MiB 可手动分享。离开页面会释放播放器；插件只用于前台播放，无需麦克风权限。
 
 手机任务列表、任务头部及任务和沟通控制台使用与 Mac 相同的本地重试时间，跨天附日期。任务详情的成员与协作焦点显示「等待自动重试 n/3」，耗尽后显示失败。

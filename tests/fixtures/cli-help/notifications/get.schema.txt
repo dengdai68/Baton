@@ -29,7 +29,8 @@ JSON 输入模板（替换占位 ID 后保存到 FILE.json）
 
 行为、限制与更新语义
   • get 和 update 返回完整偏好。
-  • test 返回 queued 设备数；最近发送结果在 Mac 通知设置中查看。
+  • test 可选 --file 提供 deviceId，省略时测试全部已注册设备。返回 queued 设备数；最近发送结果在
+  Mac 通知设置中查看。
 
 回读与下一步
   • get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按

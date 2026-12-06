@@ -50,6 +50,7 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
     if (!Object.hasOwn(resources, group) || !resources[group].operations.includes(operation)) throw usage('不存在此配置命令');
     if (group === 'notifications') {
       if (args.length !== 2) throw usage('notifications 不接受资源 ID');
+      if (operation === 'test') allowed.push('file');
     } else if(group==='storage') {
       if(operation==='update') allowed.push('yes');
       if(operation==='clean') allowed.push('target','older-than-days','yes');
@@ -143,7 +144,11 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
   if (group === 'notifications') {
     const resource = resources.notifications;
     if (operation === 'get') return client.request(resource.path);
-    if (operation === 'test') return client.request(resource.operationInputs.test.path,{method:'POST',body:{}});
+    if (operation === 'test') {
+      const body = flags.file === undefined ? {} : await readInput(flags.file, stdin);
+      validateInput(body, contracts.notifications.test.input);
+      return client.request(resource.operationInputs.test.path, { method: 'POST', body });
+    }
     const body = await readInput(flags.file,stdin);
     validateInput(body, contracts.notifications.update.input);
     return client.request(resource.path,{method:'PUT',body});
