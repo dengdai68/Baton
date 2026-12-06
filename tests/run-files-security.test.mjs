@@ -348,7 +348,9 @@ test('artifact capture applies scoped ignore rules and prunes tool caches before
   assert.deepEqual([...snapshot.keys()].sort(),kept.sort());
   assert.deepEqual([...snapshot.restrictedEntries.keys()],['linked/.gitignore']);
   const browser = await files.listWorkingDirectory({workspacePath:workspace});
-  for (const name of [...caches,'build','dist','tmp','out']) assert.ok(!browser.entries.some(entry => entry.name === name));
+  for (const name of [...caches,'build','dist','tmp']) assert.ok(!browser.entries.some(entry => entry.name === name));
+  // out/ often holds rendered media, so the browser keeps it visible like other deliverables.
+  assert.ok(browser.entries.some(entry => entry.name === 'out'), 'out/ stays browsable');
 
   // An earlier snapshot may still contain a path ignored and removed during this Trace.
   await writeFile(join(workspace,'.gitignore'),rules + '.scan2/\n');

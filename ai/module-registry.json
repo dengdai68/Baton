@@ -1137,7 +1137,7 @@
     },
     {
       "id": "server.run-files",
-      "displayFilter": "Browsing and capture share hierarchical .gitignore rules and tool-cache exclusions. Only browsing applies dot-path and generated-file defaults.",
+      "displayFilter": "Browsing and capture share hierarchical .gitignore rules and tool-cache exclusions. Only browsing applies dot-path and generated-file defaults; out/ stays visible.",
       "communicationFiles": "Original duplicate-safe attachment files live under communications/chat/attachments/id/name; no-follow component checks, SHA-256/bytes and 20 MiB bound. Redacted call content lives separately under chat/.baton/delivery/attempt and uses existing private integrity-bound reader.",
       "path": "server/run-files.mjs",
       "workingFileDownload": "Complete current-file streams share whole-workspace, sensitive-path and symlink checks with previews; no-follow regular file descriptor ownership passes to an auto-closing stream without the preview byte limit.",

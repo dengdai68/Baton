@@ -28,7 +28,7 @@ const privateWorkspaceEntry = (name) => [".git", ".baton", ".baton-workspace.jso
 // These are file-browser defaults. Artifact capture and frozen snapshots have their own contract.
 const generatedPatterns = [
   'node_modules/', 'venv/', '__pycache__/', '__pypackages__/', 'build/', 'dist/', 'target/', 'coverage/', 'CMakeFiles/',
-  'DerivedData/', 'obj/', 'out/', 'tmp/', 'temp/', 'cmake-build-*/', '*.egg-info/',
+  'DerivedData/', 'obj/', 'tmp/', 'temp/', 'cmake-build-*/', '*.egg-info/',
   '*.pyc', '*.pyo', '*.class', '*.o', '*.obj', '*.a', '*.lib', '*.dylib', '*.so', '*.so.*',
   '*.dll', '*.pdb', '*.dSYM/', '*.tsbuildinfo', 'CMakeCache.txt', 'cmake_install.cmake',
   '*.tmp', '*.temp', '*.swp', '*.swo', '*.part', '*.crdownload', '*~', '#*#',

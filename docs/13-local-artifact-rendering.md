@@ -7,7 +7,7 @@
 捕获和文件浏览按任意层级的完整目录名排除工具缓存。`TOOL_CACHE_DIRECTORIES` 包含以下目录名。
 
 `.pip-cache`、`.npm`、`.pnpm-store`、`.uv-cache`、`.mypy_cache`、`.pytest_cache`、`.ruff_cache`、`.tox`、`.nox`、`.gradle`、`.parcel-cache`、`.turbo`。
-文件树和变更列表另有点路径、构建产物及临时文件的展示过滤。可交付的 `build/`、`dist/`、`tmp/`、`out/` 按普通文件捕获，除非项目显式忽略。
+文件树和变更列表另有点路径、构建产物及临时文件的展示过滤，默认隐藏 `build/`、`dist/`、`tmp/` 等生成目录；`out/` 常存放渲染成品，保持可见。可交付的 `build/`、`dist/`、`tmp/`、`out/` 按普通文件捕获，除非项目显式忽略。
 
 恢复 Run 时按当前规则过滤旧基线中的条目，保留基线原件。历史产物通过 SQLite 视图隐藏缓存目录，原记录和文件保留；历史 `.gitignore` 无法重算，不追溯过滤。
 
