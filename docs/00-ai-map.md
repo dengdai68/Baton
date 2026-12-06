@@ -1,5 +1,7 @@
 # 代码导航
 
+原 HTTP 分发顺序和响应基线见 `tests/fixtures/http-routes.json`。隔离验收入口是 `tests/http-routes.test.mjs`。
+
 音视频预览由 server/run-files.mjs 检查容器与快照摘要，server/index.mjs 提供单段字节 Range。web/app.js 维护工作文件及快照播放器，手机在 features/workspace/media-preview.tsx 播放原生传输下载的本地文件。协议见 [媒体预览](13-local-artifact-rendering.md#当前文件与历史快照的音视频预览)。
 
 `server/storage-layout.mjs` 定义配置根的精确目录名、随机目录前缀及旧版目录名。Electron、独立服务、迁移脚本和存储扫描共用该清单。只读分类和测试入口见[存储布局](30-storage-layout.md#存储用量与显式清理)。

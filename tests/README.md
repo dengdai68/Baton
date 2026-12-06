@@ -1,5 +1,7 @@
 # 测试
 
+`http-routes.test.mjs` 用临时管理员和已终止 Run 逐项对照 `fixtures/http-routes.json` 中的方法、路径、查询和响应。清单按原处理顺序记录，含全局 OPTIONS 与按任意方法返回 410 的旧入口。
+
 run-timeline.test.mjs 校验环境过滤先于时间线和产物分页，并覆盖旧快照与去重计数。
 
 Baton Trace 的 Runtime 规范和任务时间线投影分别在 `runtime-trace-event.test.mjs` 与 `run-timeline.test.mjs`。正式客户端的端到端验收见 [scripts/](../scripts/README.md)。

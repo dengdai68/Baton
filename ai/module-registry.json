@@ -1949,6 +1949,16 @@
       "workflowCanvas": "Minimal X6 canvas and authenticated CLI share process/condition node types, description/position and directed edges with condition/description; condition branches are interpreted by the manager, never evaluated by the platform. Store derives node relationships, freezes Task definitions and validates dependency-only cycles; ordinary handoffs may loop. Manager Trace context is deterministic private workflow.md; application instructions reference path/SHA only, workers get current-node text."
     },
     {
+      "id": "tests.http-route-fixtures",
+      "path": "tests/fixtures/",
+      "owner": "quality",
+      "kind": "verification",
+      "purpose": "Ordered baseline of HTTP methods, raw path parameters, query conditions and isolated authenticated responses.",
+      "sourceOfTruth": ["tests/README.md"],
+      "tests": ["tests/http-routes.test.mjs"],
+      "whenChanged": {"mustUpdate": ["ai/module-registry.json", "docs/00-ai-map.md", "CHANGELOG.md"]}
+    },
+    {
       "id": "tests",
       "collaborationReadability": "Role-to-role Messages only; no system, dispatch or lifecycle event rows. Explicit saved references associate delivery/history metadata. Trace.inputMessageId and Message.startMessageId identify each invocation prompt; one console link loads and focuses that prompt across pagination. Native member sessions remain isolated. Failed tasks reject new messages; manual retry resumes the failed member with transient continue input. CLI shares message records without visual metadata.",
       "collaborationFlow": "Role-to-role Messages only; no system, dispatch or lifecycle event rows. Explicit saved references associate delivery/history metadata. Trace.inputMessageId and Message.startMessageId identify each invocation prompt; one console link loads and focuses that prompt across pagination. Native member sessions remain isolated. Failed tasks reject new messages; manual retry resumes the failed member with transient continue input. CLI shares message records without visual metadata.",
