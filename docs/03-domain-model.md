@@ -5,6 +5,7 @@
 - 工作流保存与任务冻结共用节点和连线校验，验收标准在 Task 写入时规范化。实现见 `shared.mjs`、`inputs.mjs`。
 - 已有安装标识的实例直接使用持久化读模型，旧快照在加载时恢复历史参与者。实现见 `initial-state.mjs`。
 - 当前目录可以修改员工及角色的扩展选择，已冻结的任务成员保留创建时的配置。实现见 `catalog-context.mjs`、`catalog.mjs`、`extensions.mjs`。
+- 投递按 Run 与成员领取，咨询消息和答复引用原投递，成员会话保存输入回执。实现见 `dispatch.mjs`、`member-sessions.mjs`、`collaboration.mjs`。
 
 Run 的 artifactCount 统计可见产物的版本记录，artifactFileCount 统计这些版本中的不同相对路径。文件修改或删除保留各自的版本 ID。Python 虚拟环境与工具缓存目录从产物投影排除，原始历史保留。
 

@@ -12,6 +12,9 @@
 | [store/catalog-context.mjs](store/catalog-context.mjs) | 实例内员工、角色、团队和 Runtime 绑定的查找与校验 |
 | [store/catalog.mjs](store/catalog.mjs) | 员工、角色、团队、工作流模板和 Runtime 设置命令 |
 | [store/extensions.mjs](store/extensions.mjs) | 扩展目录查询、导入替换及角色与员工的引用更新 |
+| [store/dispatch.mjs](store/dispatch.mjs) | 投递入队、领取、巡检、重试与失败升级 |
+| [store/member-sessions.mjs](store/member-sessions.mjs) | 成员会话、原生会话绑定与输入回执 |
+| [store/collaboration.mjs](store/collaboration.mjs) | 协作消息、咨询、答复、附件和等待状态 |
 
 Run Files 在遍历前跳过 Python 虚拟环境。产物和泳道在分页及计数前共用 visible_artifacts。快照数与去重文件数分别由 artifactCount、artifactFileCount 表示。
 

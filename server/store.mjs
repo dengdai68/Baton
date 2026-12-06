@@ -1,22 +1,21 @@
 import { TASK_ATTENTION_STATUSES } from "../client/console-projections.mjs";
-import { RUNTIME_IDS, nativeSessionId, runtimeDisplayName } from "../client/runtime-providers.mjs";
+import { RUNTIME_IDS } from "../client/runtime-providers.mjs";
 import { automationCommands } from "./automations.mjs";
 import { communicationCommands, runtimeConnectionKey, sessionHandover } from "./communication-store.mjs";
 import { executionLogs } from "./execution-logs.mjs";
 import { historyCommands } from "./history/index.mjs";
 import { createSqlitePersistence } from "./persistence.mjs";
-import { nextProviderRetry,
-  pendingProviderRetry,
-  providerRetriesExhausted,
-  providerRetryMessage } from "./provider-retry.mjs";
+import { pendingProviderRetry } from "./provider-retry.mjs";
 import { timelineQuery, timelineRows } from "./run-timeline.mjs";
-import { openingUsage } from "./runtime/usage.mjs";
 import { createStateJournal } from "./state-journal.mjs";
 import { createCatalogContext } from "./store/catalog-context.mjs";
 import { employeeCommands, roleCommands, settingsCommands, teamCommands, workflowCommands } from "./store/catalog.mjs";
+import { collaborationCommands, messageCommands } from "./store/collaboration.mjs";
+import { dispatchCommands } from "./store/dispatch.mjs";
 import { extensionCommands } from "./store/extensions.mjs";
 import { initialWorkspaceState, restoreLegacyRuns } from "./store/initial-state.mjs";
 import { assertWorkflowBranches, runtime, taskAcceptanceCriteria } from "./store/inputs.mjs";
+import { memberSessionCommands } from "./store/member-sessions.mjs";
 import { canonicalJson, clone, consoleAuditProjection, humanMember, id, now, text } from "./store/shared.mjs";
 import { usageReport } from "./usage.mjs";
 import { createHash, randomUUID } from "node:crypto";
@@ -71,7 +70,6 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
     profiles,
     ensureProfile,
     assertRuntimeEnabled,
-    resolveAgentRuntime,
     bindRuntime,
     currentEmployee,
     teamMembers,
@@ -227,9 +225,34 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
     return clone(current);
   }
   let communicationNotificationCache, catalogCache;
-  const context = { ...catalog, addEvent, getRole, getTeam, journal, persistence, runtimeInstalled, save, state, workspaceRoot, workspaceRootAuthoritative };
+  const context = {
+    ...catalog,
+    addEvent,
+    assertNode,
+    beginWait,
+    currentRunAgent,
+    dispatchView,
+    getRole,
+    getRun,
+    getTask,
+    getTeam,
+    getTrace,
+    journal,
+    notify,
+    persistence,
+    runAgent,
+    runAutoRetry,
+    runtimeConnectionKey,
+    runtimeInstalled,
+    save,
+    sessionHandover,
+    state,
+    workspaceRoot,
+    workspaceRootAuthoritative
+  };
   // Preserve the order of Store methods whose domains interleave at the public entry point.
   const { deleteAgent, ...employeeWrites } = employeeCommands(context);
+  const { nextProviderRetryAt, listDispatches, enqueueManagerAssignments, ...dispatchQueue } = dispatchCommands(context);
   return {
     ...communicationCommands(state, save, withRoleSnapshot, journal, persistence, notify),
     ...automationCommands(state, journal, persistence),
@@ -389,513 +412,12 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       return result;
     },
     ...settingsCommands(context),
-    // The active dispatcher can wake on a deadline while other members are still working.
-    nextProviderRetryAt(runId, after) { return runAutoRetry(getRun(runId), after)?.nextRetryAt || null; },
-    listDispatches(runId) { return clone(journal.select("dispatches", "runId", runId).map(dispatchView)); },
-    enqueueManagerAssignments(runId, delivery, assignments) {
-      return this.transaction(() => {
-        const current = getRun(runId);
-        if (delivery.recipientAgentId !== current.manager.id) throw new Error("只有当前经理可以派工");
-        if (!Array.isArray(assignments) || !assignments.length) throw new Error("assignments 必须是非空派工数组");
-        const recipients = new Set();
-        for (const assignment of assignments) {
-          if (!assignment || typeof assignment !== 'object' || Array.isArray(assignment) || Object.keys(assignment).some(key => !['nextNodeId', 'nextAgentId', 'instruction'].includes(key))) throw new Error("派工项仅接受 nextNodeId、nextAgentId、instruction");
-          assertNode(current, assignment.nextNodeId);
-          if (!runAgent(current, assignment.nextAgentId) || assignment.nextAgentId === current.manager.id || recipients.has(assignment.nextAgentId)) throw new Error("派工接收者必须是其他成员，且同批不能重复");
-          text(assignment.instruction, "派工指令"); recipients.add(assignment.nextAgentId);
-        }
-        if (assignments.length === 1) this.setCurrentFocus(runId, assignments[0].nextNodeId);
-        return assignments.map((assignment, index) => {
-          const dedupeKey = `assignment:${delivery.id}:${index}`;
-          const existing = journal.select("dispatches", "runId", runId).find(item => item.dedupeKey === dedupeKey);
-          if (existing) return clone(existing);
-          const message = this.addMessage({ runId, workflowNodeId: assignment.nextNodeId, traceId: delivery.traceIds?.at(-1), sender: { type: 'agent', id: current.manager.id, name: current.manager.name }, recipientAgentId: assignment.nextAgentId, kind: 'handoff', content: assignment.instruction });
-          return this.enqueueDispatch(runId, { recipientAgentId: assignment.nextAgentId, workflowNodeId: assignment.nextNodeId, purpose: 'node', messageIds: [message.id], sourceMessageId: message.id, dedupeKey });
-        });
-      });
-    },
-    memberResponsibility(runId, agentId) {
-      const item = journal.select("dispatches", "runId", runId).findLast(item => item.recipientAgentId === agentId && ["node", "instruction"].includes(item.purpose));
-      return item?.workflowNodeId || null;
-    },
-    // `runtime` is the Runtime this invocation actually uses. The orchestrator
-    // pins the one read by getRunAgent before waiting for execution resources,
-    // so the native session, the Trace and the Provider call cannot disagree.
-    prepareMemberSession(dispatchId, traceId, cwd, runtime = null) {
-      const delivery = this.getDispatch(dispatchId), current = getRun(delivery.runId), trace = getTrace(traceId);
-      runtime ||= currentRunAgent(current, trace?.agentId)?.runtime;
-      if (delivery.status !== "claimed" || trace?.dispatchId !== dispatchId || trace.status !== "running" || !isAbsolute(cwd) || !RUNTIME_IDS.includes(runtime?.provider)) throw new Error("会话必须绑定已领取的成员执行");
-      current.memberSessions ||= {};
-      let session = current.memberSessions[delivery.recipientAgentId];
-      if (session && session.cwd !== cwd) throw new Error("同一成员会话的工作目录不能改变");
-      const actor = { type: "agent", id: trace.agentId, name: runAgent(current, trace.agentId).name }, connectionKey = runtimeConnectionKey(runtime);
-      // Sessions saved before connection tracking belong to the frozen Runtime.
-      if (session && !session.connectionKey) { const frozen = runAgent(current, trace.agentId).runtime; Object.assign(session, { provider: frozen.provider, model: frozen.model || "", connectionKey: runtimeConnectionKey(frozen) }); }
-      if (session && session.connectionKey !== connectionKey) {
-        // Another Provider cannot resume this native conversation. Keep the
-        // platform receipts (no replay); ask the new session to review first.
-        const from = { provider: session.provider, model: session.model || "" }, to = { provider: runtime.provider, model: runtime.model || "" };
-        session.handover ||= sessionHandover("runtime_changed", session, session.sessionId);
-        session.sessionId = null; session.nativeConfirmed = false;
-        delete session.inputContext; delete session.instructionsSha;
-        addEvent({ type: "session.runtime_changed", runId: current.id, actor, message: `员工 Runtime 已从 ${runtimeDisplayName(from)} 切换为 ${runtimeDisplayName(to)}；已建立新会话，先回顾控制台历史再继续，已确认的平台消息不重放。`, data: { traceId, dispatchId, from, to, previousSessionId: session.handover.previousSessionId } });
-      }
-      const needsNativeConfirmation = runtime.provider !== "claude-code";
-      const resume = Boolean(session?.sessionId && (!needsNativeConfirmation || session.nativeConfirmed));
-      if (!session?.sessionId) {
-        session = { ...session, sessionId: randomUUID(), usageBaseline: null, cwd, createdAt: now(), lastTraceId: traceId };
-        current.memberSessions[delivery.recipientAgentId] = session;
-      }
-      Object.assign(session, { provider: runtime.provider, model: runtime.model || "", connectionKey, lastTraceId: traceId });
-      trace.usage = openingUsage(runtime,session,resume);
-      trace.runtime = { provider: runtime.provider, model: runtime.model || "" };
-      trace.providerSessionId = needsNativeConfirmation && !session.nativeConfirmed ? null : session.sessionId; trace.sessionMode = resume ? "resume" : "new";
-      addEvent({ type: resume ? "session.resumed" : "session.created", runId: current.id, actor, message: resume ? "续接该成员的既有会话。" : "为该成员建立独立会话。", data: { traceId, dispatchId, sessionId: session.sessionId } });
-      save(); return { ...clone(session), resume };
-    },
-    bindProviderSession(traceId, providerSessionId) {
-      const trace = getTrace(traceId), current = getRun(trace?.runId), session = current?.memberSessions?.[trace?.agentId];
-      if (!session || session.lastTraceId !== traceId || trace.status !== "running" || session.provider === "claude-code" || !nativeSessionId(providerSessionId)) throw new Error("Provider 会话绑定无效");
-      if (session.nativeConfirmed && session.sessionId !== providerSessionId) throw new Error("Provider 会话与成员绑定不一致");
-      session.sessionId = providerSessionId; session.nativeConfirmed = true; trace.providerSessionId = providerSessionId;
-      save();
-    },
-    memberInputMessages(dispatchId) {
-      const delivery = this.getDispatch(dispatchId), current = getRun(delivery.runId);
-      const messages = journal.select("messages", "runId", current.id);
-      const received = new Set(current.memberSessions?.[delivery.recipientAgentId]?.inputMessageIds || []);
-      // An older global watermark is not proof that this member read a message
-      // addressed to somebody else. Per-message receipts are authoritative.
-      return clone(messages.filter(item => !received.has(item.id) && ['agent','human'].includes(item.sender.type) && item.sender.id !== delivery.recipientAgentId));
-    },
-    confirmMemberInput(traceId, messageId, inputContext, messageIds, instructionsSha) {
-      const trace = getTrace(traceId), current = getRun(trace?.runId), session = current?.memberSessions?.[trace?.agentId];
-      if (!session || session.lastTraceId !== traceId) throw new Error("不能确认其他成员会话的输入");
-      if (messageId && !journal.select("messages", "runId", current.id).some(item => item.id === messageId)) throw new Error("输入游标不属于 Run");
-      const delivered = messageIds || this.memberInputMessages(trace.dispatchId).map(item => item.id);
-      if (delivered.some(id => !journal.select("messages", "runId", current.id).some(item => item.id === id))) throw new Error('输入消息不属于 Run');
-      session.inputMessageIds = [...new Set([...(session.inputMessageIds || []), ...delivered])];
-      session.inputThroughMessageId = messageId;
-      if (inputContext) session.inputContext = clone(inputContext);
-      if (instructionsSha) session.instructionsSha = instructionsSha;
-      // The handover request reached a native session that made progress.
-      delete session.handover;
-      save();
-    },
-    resetMemberSession(traceId, reason) {
-      const trace = getTrace(traceId), current = getRun(trace?.runId), session = current?.memberSessions?.[trace?.agentId];
-      if (!session || session.sessionId !== trace.providerSessionId || session.lastTraceId !== traceId) throw new Error("不能重建其他执行的会话");
-      const previousSessionId = session.sessionId;
-      session.handover ||= sessionHandover("session_lost", session, previousSessionId);
-      session.sessionId = null; session.nativeConfirmed = false;
-      delete session.usageBaseline;
-      delete session.inputContext;
-      delete session.instructionsSha;
-      addEvent({ type: "session.reset", runId: current.id, actor: { type: "agent", id: trace.agentId, name: runAgent(current, trace.agentId).name }, message: "原生会话不可用，下次创建新会话并先回顾控制台历史；已确认的平台消息不重放。", data: { traceId, sessionId: previousSessionId, reason } });
-      save();
-    },
-    listPatrolRunIds() {
-      const candidates=new Map(['planning','running','review'].flatMap(status=>journal.select('runs','status',status)).map(run=>[run.id,run]));
-      for(const dispatch of journal.select('dispatches','status','queued')) if(dispatch.interactionOnly){const run=getRun(dispatch.runId);if(run && ['completed','cancelled','paused'].includes(run.status))candidates.set(run.id,run);}
-      return [...candidates.values()].filter(run=>!getTask(run.taskId)?.archivedAt).map(run=>run.id);
-    },
-    hasRun(runId) { return Boolean(getRun(runId)); },
-    taskRunIds(taskId) { return journal.select('runs','taskId',taskId,{idsOnly:true}); },
-    listRecoveryRunIds() {
-      return [...new Set([...this.listPatrolRunIds(),...journal.select('runs','status','awaiting_human',{idsOnly:true}),...journal.select('traces','status','running').map(row=>row.runId),...journal.select('dispatches','status','claimed').map(row=>row.runId)])];
-    },
-    prepareRunPatrol(runId) {
-      // Detection only reads metadata; clone/persist only when creating work.
-      const current = getRun(runId);
-      if (!current || getTask(current.taskId).archivedAt || current.status === "failed" || this.hasPendingHumanQuestion(runId)) return false;
-      const deliveries = journal.select("dispatches", "runId", runId);
-      if (deliveries.some(item => item.status === "claimed") || journal.select("traces", "runId", runId).some(trace => trace.status === "running")) return false;
-      const active = ["planning", "running", "review"].includes(current.status);
-      const queued = deliveries.filter(item => item.status === "queued" && (active || item.interactionOnly));
-      if (queued.length) return queued.some(item => !item.nextRetryAt || Date.parse(item.nextRetryAt) <= Date.now());
-      if (!active) return false;
-      return this.transaction(() => {
-        const lastTrace = journal.select("traces", "runId", runId).at(-1);
-        this.enqueueDispatch(runId, { recipientAgentId: current.manager.id, workflowNodeId: current.currentFocus?.nodeId || getTask(current.taskId).workflowSnapshot.nodes[0].id, purpose: "manager", dedupeKey: "patrol:" + (lastTrace?.id || "initial"), coordinationFollowup: true, patrol: true });
-        addEvent({ type: "run.manager_patrol", runId, message: "运行中暂无执行者，已触发经理继续推进。", data: { trigger: "idle", intervalMs: 10000 } });
-        return true;
-      });
-    },
-    initializeDispatches(runId) {
-      return this.transaction(() => {
-        const current = getRun(runId), task = getTask(current.taskId);
-        if (journal.select("dispatches", "runId", runId, {idsOnly:true}).length > 0 || ["completed", "cancelled", "failed", "awaiting_acceptance"].includes(current.status)) return;
-        const nodeId = current.waitingNodeId || task.workflowSnapshot.nodes[0].id;
-        const question = journal.select("messages", "runId", runId).filter(item => item.conversationId === current.waitingConversationId && ["agent_consultation", "clarification_question"].includes(item.kind)).at(-1);
-        if (question) {
-          const parent = this.enqueueDispatch(runId, { recipientAgentId: question.sender.id, workflowNodeId: nodeId, purpose: question.sender.id === current.manager.id ? "manager" : "node", messageIds: [question.id], dedupeKey: "legacy-wait:" + question.id });
-          const record = journal.get("dispatches", parent.id); record.status = "waiting"; record.waitingMessageId = question.id;
-          if (question.recipient.type === "agent") this.enqueueDispatch(runId, { recipientAgentId: question.recipient.id, workflowNodeId: task.workflowSnapshot.nodes.find((node) => task.nodeAssignments[node.id] === question.recipient.id)?.id || nodeId, purpose: "consultation", messageIds: [question.id], parentDispatchId: parent.id, dedupeKey: "question:" + question.id });
-        } else this.enqueueDispatch(runId, { recipientAgentId: current.manager.id, workflowNodeId: nodeId, purpose: "manager", messageIds: current.pendingMessageIds || [], dedupeKey: "initial-manager" });
-        this.syncWaiting(runId);
-      });
-    },
-    getDispatch(dispatchId) { const item = journal.get("dispatches", dispatchId); if (!item) throw new Error("Dispatch 不存在"); return clone(item); },
-    enqueueDispatch(runId, input) {
-      const current = getRun(runId);
-      if (input.parentDispatchId && journal.get("dispatches", input.parentDispatchId)?.runId !== runId) throw new Error("父投递不属于当前 Run");
-      const interactionOnly = input.purpose === "inquiry" || Boolean(input.parentDispatchId && journal.get("dispatches", input.parentDispatchId)?.interactionOnly);
-      // A peer already in flight may finish after another peer fails. Preserve
-      // its trace-backed handoff, but claimDispatch keeps this work stopped.
-      const source = input.sourceMessageId && journal.get("messages", input.sourceMessageId);
-      const settlingTrace = source?.traceId && getTrace(source.traceId);
-      const settling = settlingTrace?.runId === runId && ['running', 'completed'].includes(settlingTrace.status);
-      if (!current || getTask(current.taskId).archivedAt || (current.status === "failed" && !settling || ["completed", "cancelled"].includes(current.status) && !interactionOnly)) throw new Error("Run 不接受新投递");
-      if (!runAgent(current, input.recipientAgentId)) throw new Error("投递收件人必须是 Run 数字员工");
-      assertNode(current, input.workflowNodeId);
-      if (!["manager", "node", "consultation", "instruction", "delivery_review", "inquiry"].includes(input.purpose)) throw new Error("投递用途无效");
-      if (input.sourceMessageId != null && journal.get("messages", input.sourceMessageId)?.runId !== runId) throw new Error("投递来源消息不属于 Run");
-      const existing = input.dedupeKey && journal.select("dispatches", "runId", runId).find(item => item.dedupeKey === input.dedupeKey || item.coalescedDedupeKeys?.includes(input.dedupeKey));
-      if (existing) return clone(existing);
-      const messageIds = [...new Set(input.messageIds || [])];
-      if (messageIds.some((value) => journal.get("messages", value)?.runId !== runId)) throw new Error("投递消息不属于 Run");
-      // Only untouched report notifications at the same manager FIFO tail may
-      // share a future invocation. Never amend an already claimed model input.
-      const isReport = item => {
-        const message = journal.get('messages', item.sourceMessageId);
-        return item.recipientAgentId === current.manager.id && item.purpose === 'manager' && !item.parentDispatchId && !item.interactionOnly && !item.patrol && !item.deferredRevisit &&
-          message?.runId === runId && message.kind === 'handoff' && message.sender.type === 'agent' && message.sender.id !== current.manager.id && getTrace(message.traceId)?.agentId === message.sender.id;
-      };
-      const tail = journal.select('dispatches','runId',runId).filter(item => item.recipientAgentId === input.recipientAgentId).at(-1);
-      if (messageIds.length === 1 && messageIds[0] === input.sourceMessageId && isReport(input) && tail?.status === 'queued' && tail.attempts === 0 && !tail.nextRetryAt && isReport(tail)) {
-        tail.messageIds = [...new Set([...tail.messageIds, ...messageIds])];
-        tail.coalescedSourceMessageIds = [...new Set([tail.sourceMessageId, ...(tail.coalescedSourceMessageIds || []), input.sourceMessageId])];
-        tail.coalescedDedupeKeys = [...new Set([...(tail.coalescedDedupeKeys || []), ...(input.dedupeKey ? [input.dedupeKey] : [])])];
-        tail.updatedAt = now();
-        addEvent({ type:'dispatch.reports_coalesced', runId, message:'员工报告已合并到经理待处理投递。', data:{dispatchId:tail.id,messageIds} });
-        save(); return clone(tail);
-      }
-      const item = {
-        id: id("dispatch"), runId, recipientAgentId: input.recipientAgentId, workflowNodeId: input.workflowNodeId, purpose: input.purpose, interactionOnly, messageIds,
-        sourceMessageId: input.sourceMessageId || null, parentDispatchId: input.parentDispatchId || null, waitingMessageId: null,
-        status: "queued", attempts: 0, autoRetryCount: 0, nextRetryAt: null, traceIds: [], dedupeKey: input.dedupeKey || null,
-        ...(input.patrol ? { patrol: true } : {}), ...(input.coordinationFollowup ? { coordinationFollowup: true } : {}),
-        ...(input.deferredRevisit ? { deferredRevisit: true } : {}), createdAt: now(), updatedAt: now()
-      };
-      state.dispatches.push(item); save(); return clone(item);
-    },
-    hasPendingHumanQuestion(runId) { return this.pendingQuestions(runId).some((item) => item.recipient.type === "human"); },
-    canExecuteDispatch(dispatchId) {
-      const item = journal.get("dispatches", dispatchId), current = getRun(item?.runId);
-      return Boolean(current && !getTask(current.taskId).archivedAt && item.status === "claimed" && (["running", "review", "failed", "awaiting_human"].includes(current.status) || item.interactionOnly));
-    },
-    cancelInquiries(runId) {
-      if (!getRun(runId)) throw new Error("Run 不存在");
-      for (const item of journal.select("dispatches", "runId", runId).filter(item => item.interactionOnly && !["done", "cancelled"].includes(item.status))) { item.status = "cancelled"; item.nextRetryAt = null; item.updatedAt = now(); }
-      this.syncWaiting(runId);
-      addEvent({ type: "run.inquiries_cancelled", runId, actor: humanMember, message: "人类已停止本轮答疑；原任务状态不变。", data: {} }); save();
-    },
-    claimDispatch(runId) {
-      const current = getRun(runId);
-      if (!current || current.status === "failed" || getTask(current.taskId).archivedAt) return null;
-      if (this.hasPendingHumanQuestion(runId)) return null;
-      const deliveries = journal.select("dispatches", "runId", runId);
-      const busy = new Set(deliveries.filter(item => item.status === 'claimed').map(item => item.recipientAgentId));
-      const belongsToRetry = item => {
-        if (!current.retryingDispatchId) return true;
-        const seen = new Set();
-        for (let parent = item; parent && !seen.has(parent.id); parent = journal.get("dispatches", parent.parentDispatchId)) {
-          if (parent.id === current.retryingDispatchId) return true;
-          seen.add(parent.id);
-        }
-        return false;
-      };
-      const pendingWork = deliveries.some(item => !item.deferredRevisit && !['done', 'cancelled'].includes(item.status));
-      const deferredReady = item => !item.deferredRevisit || !pendingWork || current.retryingDispatchId === item.id;
-      const ready = item => item.runId === runId && item.status === "queued" && !busy.has(item.recipientAgentId)
-        && belongsToRetry(item)
-        && deferredReady(item)
-        && (current.pendingRetryDispatchId === item.id || !deliveries.some(earlier => earlier.recipientAgentId === item.recipientAgentId && earlier.status === 'queued' && deferredReady(earlier) && belongsToRetry(earlier) && (['planning', 'running', 'review'].includes(current.status) || earlier.interactionOnly) && deliveries.indexOf(earlier) < deliveries.indexOf(item)))
-        && (["planning", "running", "review"].includes(current.status) || item.interactionOnly) && (!item.nextRetryAt || Date.parse(item.nextRetryAt) <= Date.now());
-      const requested = journal.get("dispatches", current.pendingRetryDispatchId);
-      const item = requested && ready(requested) ? requested : journal.select("dispatches", "runId", runId).find(ready);
-      if (!item) return null;
-      if (current.pendingRetryDispatchId === item.id) delete current.pendingRetryDispatchId;
-      item.status = "claimed"; item.nextRetryAt = null; item.attempts += 1; item.updatedAt = now(); save(); return clone(item);
-    },
-    attachDispatchTrace(dispatchId, traceId) {
-      const item = journal.get("dispatches", dispatchId), trace = getTrace(traceId);
-      if (!item || item.status !== "claimed" || trace?.runId !== item.runId || trace.agentId !== item.recipientAgentId) throw new Error("投递与 Trace 不匹配");
-      item.traceIds.push(traceId); trace.dispatchId = dispatchId; save();
-    },
-    // Spend the original delivery's allowance and preserve the member's received input.
-    retryTransientDispatch(dispatchId, error, failure, delayMs) {
-      const item = journal.get("dispatches", dispatchId);
-      if (item?.status !== "claimed") return;
-      const retry = nextProviderRetry(item.autoRetryCount, delayMs);
-      if (!retry) return this.stopFailedDispatch(dispatchId, error, failure, true);
-      item.autoRetryCount = retry.attempt;
-      item.continueRequested = true;
-      return this.retryDispatch(dispatchId, error, delayMs, failure, retry);
-    },
-    retryDispatch(dispatchId, error, delayMs = 300000, failure = null, autoRetry = null) {
-      const item = journal.get("dispatches", dispatchId);
-      if (!item || item.status !== "claimed") return;
-      item.status = "queued"; item.lastError = String(error); item.nextRetryAt = autoRetry?.nextRetryAt || new Date(Date.now() + delayMs).toISOString(); item.updatedAt = now();
-      if (failure) { item.lastErrorKind = failure.kind; item.lastErrorSignature = failure.signature; item.errorStreak = failure.streak || 1; }
-      else if (item.lastErrorKind === "provider") delete item.lastErrorKind;
-      addEvent({
-        type: "dispatch.retry_scheduled", runId: item.runId,
-        message: autoRetry ? providerRetryMessage(autoRetry) : "调用未完成，投递已保留并安排重试。",
-        data: { dispatchId, nextRetryAt: item.nextRetryAt, error: item.lastError, ...(autoRetry && { autoRetry }), ...(failure && { failureKind: failure.kind, errorStreak: item.errorStreak }) }
-      });
-      save();
-      return clone(item);
-    },
-    rejectDispatchRouting(dispatchId, traceId, reason) {
-      return this.transaction(() => {
-        const item = journal.get('dispatches', dispatchId), trace = getTrace(traceId);
-        if (item?.routingError?.traceId === traceId) return clone(item);
-        if (!item || item.status !== 'claimed' || trace?.dispatchId !== dispatchId || trace.status !== 'running') throw new Error('协调拒收必须关联当前执行的投递与 Trace');
-        const message = `协调指令未生效：${text(reason, '协调错误')}。本次没有建立派工、咨询或验收。`;
-        item.routingError = { traceId, message };
-        this.completeTrace(traceId, { status: 'failed', error: message });
-        const correctionScheduled = (item.routingCorrectionCount || 0) < 1;
-        const failure = { kind: 'routing', signature: 'routing', streak: (item.routingCorrectionCount || 0) + 1 };
-        if (correctionScheduled) {
-          item.autoRetryCount = 0;
-          item.routingCorrectionCount = 1;
-          this.retryDispatch(dispatchId, message, 0, failure);
-        } else this.stopFailedDispatch(dispatchId, message, failure);
-        addEvent({ type: 'run.routing_incomplete', runId: item.runId, message, data: { auditVersion: 2, traceId, dispatchId, failureKind: 'routing', correctionScheduled } });
-        return clone(item);
-      });
-    },
-    stopFailedDispatch(dispatchId, error, failure, exhausted = false) {
-      return this.transaction(() => {
-        const item = journal.get("dispatches", dispatchId), current = item && getRun(item.runId);
-        if (!item || item.status !== 'claimed') throw new Error('投递未领取，不能停止失败重试');
-        item.status = 'cancelled'; item.nextRetryAt = null; item.updatedAt = now(); item.lastError = String(error);
-        if (!exhausted && failure?.kind !== 'session') item.autoRetryCount = 0;
-        item.lastErrorKind = failure?.kind; item.lastErrorSignature = failure?.signature; item.errorStreak = failure?.streak || 1;
-        addEvent({
-          type: 'dispatch.retry_stopped', runId: item.runId,
-          message: exhausted ? providerRetriesExhausted : '自动重试已停止；请先排查原始错误，再由人类明确恢复。',
-          data: { dispatchId, error: item.lastError, attempts: item.attempts, failureKind: failure?.kind, ...(exhausted && { autoRetryExhausted: true }) }
-        });
-        if (!item.interactionOnly && ['planning', 'running', 'review', 'awaiting_human', 'failed'].includes(current.status)) {
-          delete current.retryingDispatchId;
-          this.failRun(item.runId, item.lastError, 'runtime'); current.failure.dispatchId = item.id;
-        }
-        return clone(item);
-      });
-    },
-    escalateFailedDispatch(dispatchId, { error, kind, signature, streak } = {}) {
-      return this.transaction(() => {
-        const item = journal.get("dispatches", dispatchId), current = item && getRun(item.runId);
-        if (!item || item.status !== "claimed" || !current) throw new Error("投递未领取，不能升级");
-        if (!["node", "instruction"].includes(item.purpose)) throw new Error("只有业务投递可以升级经理处置");
-        const kindLabel = kind === "workspace_artifact" ? "工作区/Artifact 校验" : "协议/结果校验";
-        item.status = "cancelled"; item.nextRetryAt = null;
-        item.lastError = String(error); item.lastErrorKind = kind; item.lastErrorSignature = signature; item.errorStreak = streak || 1;
-        item.escalatedAt = now(); item.updatedAt = now();
-        const note = this.addMessage({ runId: item.runId, workflowNodeId: item.workflowNodeId, sender: { type: "system", id: "baton", name: "Baton" }, recipientAgentId: current.manager.id, kind: "escalation", content: `自动升级：投递 ${dispatchId}（职责 ${item.workflowNodeId} → 成员 ${item.recipientAgentId}）连续两次遭确定性拒收，最近一次是${kindLabel}错误；自动重试已停止，原投递作为事实保留为已终止。失败摘要：${item.lastError}。请先安排团队成员做具体修复（例如由责任成员清理其引入的受限文件/符号链接、修正交付路径或结果格式），并核对修复后的真实 Artifact；只有确需产品取舍、额外权限或团队无法取得的外部事实时才询问人类。无法修复时在协作记录中明确阻塞原因；失败 Trace 与投递历史均未改写。` });
-        this.enqueueDispatch(item.runId, { recipientAgentId: current.manager.id, workflowNodeId: item.workflowNodeId, purpose: "manager", messageIds: [note.id], sourceMessageId: note.id, dedupeKey: "escalate:" + dispatchId });
-        addEvent({ type: "dispatch.escalated", runId: item.runId, message: `连续两次确定性拒收，最近一次为${kindLabel}错误；已停止重试并升级项目经理处置。`, data: { dispatchId, failureKind: kind, attempts: item.attempts, errorStreak: item.errorStreak, error: item.lastError } });
-        return clone(item);
-      });
-    },
-    retryScheduledDispatches(runId) {
-      return this.transaction(() => {
-        const current = getRun(runId), task = getTask(current?.taskId);
-        if (!current || !task || task.archivedAt) throw new Error("Run 不存在或任务已归档");
-        const retries = journal.select("dispatches", "runId", runId).filter(item => item.status === "queued" && item.nextRetryAt && (["planning", "running", "review"].includes(current.status) || item.interactionOnly));
-        if (!retries.length) throw new Error("当前没有等待退避的可重试调用");
-        const dispatchIds = retries.map((item) => item.id);
-        for (const item of retries) { item.autoRetryCount = 0; item.nextRetryAt = null; item.updatedAt = now(); }
-        addEvent({ type: "dispatch.retry_requested", runId, actor: humanMember, message: `人类请求立即重试 ${retries.length} 个等待退避的调用；失败 Trace 与原投递已保留。`, data: { dispatchIds } });
-        return { run: clone(current), dispatchIds };
-      });
-    },
-    completeDispatch(dispatchId) {
-      return this.transaction(() => {
-        const item = journal.get("dispatches", dispatchId);
-        if (!item || item.status !== "claimed") throw new Error("投递未领取，不能确认");
-        item.status = "done"; item.autoRetryCount = 0; item.updatedAt = now(); item.nextRetryAt = null;
-        delete item.continueRequested; delete item.routingError; delete item.routingCorrectionCount; save();
-        const current = getRun(item.runId);
-        if (current.retryingDispatchId === item.id) {
-          delete current.retryingDispatchId;
-          const other = journal.select("dispatches", "runId", item.runId).find(value => value.status === 'cancelled' && value.lastError && !value.interactionOnly && !value.escalatedAt && getTrace(value.traceIds.at(-1))?.status === 'failed');
-          if (other) { this.failRun(item.runId, other.lastError, 'runtime'); current.failure.dispatchId = other.id; }
-          save();
-        }
-      });
-    },
-    pendingQuestions(runId) {
-      const ids = journal.select("dispatches", "status", "waiting").filter(item => item.runId === runId).map((item) => item.waitingMessageId);
-      return clone(ids.map(id=>journal.get('messages',id)).filter(Boolean));
-    },
-    syncWaiting(runId) {
-      const current = getRun(runId), task = getTask(current.taskId);
-      const question = this.pendingQuestions(runId).find((item) => item.recipient.type === "human") || this.pendingQuestions(runId).at(-1);
-      const previous = current.status;
-      current.waitingNodeId = question?.workflowNodeId || null;
-      current.waitingConversationId = question?.conversationId || null;
-      current.waitingAgentId = question?.recipient.type === "agent" ? question.recipient.id : null;
-      if (!["paused", "cancelled", "completed", "failed", "awaiting_acceptance"].includes(current.status)) {
-        if (question?.recipient.type === "human") { current.status = "awaiting_human"; task.status = "awaiting_human"; }
-        else if (current.status === "awaiting_human") { current.status = "running"; task.status = "running"; }
-      }
-      save();
-      if (current.status === 'awaiting_human' && current.status !== previous) beginWait(runId,current.status,question.createdAt);
-    },
-    handoffDispatch(dispatchId, recipientAgentId, content, traceId) {
-      return this.transaction(() => {
-        const delivery = journal.get("dispatches", dispatchId), current = getRun(delivery?.runId);
-        if (!delivery || !this.canExecuteDispatch(dispatchId)) throw new Error("当前投递不能交接");
-        if (recipientAgentId === delivery.recipientAgentId) throw new Error("不能 @ 自己");
-        const sender = runAgent(current, delivery.recipientAgentId);
-        if (recipientAgentId === humanMember.id) return this.askQuestion(dispatchId, { audience: "human", question: content }, traceId);
-        if (!runAgent(current, recipientAgentId)) throw new Error("交接接收者不属于当前 Run");
-        if (delivery.purpose === "consultation") {
-          const parent = journal.get("dispatches", delivery.parentDispatchId);
-          if (parent?.recipientAgentId === recipientAgentId) {
-            const message = this.answerQuestion(current.id, parent.waitingMessageId, content, { type: "agent", id: sender.id, name: sender.name }, traceId);
-            this.completeDispatch(dispatchId); return message;
-          }
-          return this.askQuestion(dispatchId, { audience: "agent", recipientAgentId, question: content }, traceId);
-        }
-        const message = this.addMessage({ runId: current.id, workflowNodeId: delivery.workflowNodeId, traceId, sender: { type: "agent", id: sender.id, name: sender.name }, recipientAgentId, kind: "handoff", content });
-        this.completeDispatch(dispatchId);
-        this.enqueueDispatch(current.id, { recipientAgentId, workflowNodeId: this.memberResponsibility(current.id, recipientAgentId) || delivery.workflowNodeId, purpose: recipientAgentId === current.manager.id ? "manager" : "instruction", messageIds: [message.id], sourceMessageId: message.id, dedupeKey: "handoff-message:" + message.id });
-        return message;
-      });
-    },
-    askQuestion(dispatchId, consultation, traceId) {
-      return this.transaction(() => {
-        const delivery = journal.get("dispatches", dispatchId), current = getRun(delivery?.runId);
-        if (!delivery || delivery.status !== "claimed") throw new Error("咨询投递未领取");
-        const questionType = consultation.questionType || "协作", routingReason = consultation.routingReason || "员工请求转交";
-        const considered = Array.isArray(consultation.consideredMemberIds) ? consultation.consideredMemberIds : [];
-        const human = consultation.audience === "human", recipientId = consultation.recipientAgentId;
-        if (human && getTask(current.taskId).kind === "automation") throw new Error("自动化不接受人类澄清，请咨询经理或其他员工；无法继续则明确报告错误");
-        if (!human && consultation.audience !== "agent") throw new Error("咨询受众无效");
-        if (!human && (!runAgent(current, recipientId) || recipientId === delivery.recipientAgentId)) throw new Error("消息需要一个可送达的其他成员");
-        const sender = runAgent(current, delivery.recipientAgentId);
-        const message = this.addMessage({ runId: current.id, workflowNodeId: delivery.workflowNodeId, traceId, conversationId: id("conversation"), sender: { type: "agent", id: sender.id, name: sender.name }, recipientHuman: human, recipientAgentId: human ? null : recipientId, kind: human ? "clarification_question" : "agent_consultation", content: consultation.question, questionType, routingReason, consideredMemberIds: considered });
-        delivery.autoRetryCount = 0; delete delivery.continueRequested;
-        delivery.status = "waiting"; delivery.waitingMessageId = message.id; delivery.updatedAt = now(); delivery.messageIds.push(message.id);
-        delete delivery.routingError; delete delivery.routingCorrectionCount;
-        if (!human) {
-          this.enqueueDispatch(current.id, { recipientAgentId: recipientId, workflowNodeId: this.memberResponsibility(current.id, recipientId) || delivery.workflowNodeId, purpose: "consultation", messageIds: [message.id], sourceMessageId: message.id, parentDispatchId: delivery.id, dedupeKey: "question:" + message.id });
-        }
-        this.syncWaiting(current.id);
-        if (human && current.status === 'awaiting_human') {
-          const task = getTask(current.taskId);
-          notify({id:message.id, type:'run.awaiting_human', runId:current.id, taskId:task.id, title:task.title});
-        }
-        return message;
-      });
-    },
-    answerQuestion(runId, questionId, content, sender, traceId = null, attachmentIds = []) {
-      return this.transaction(() => {
-        const current = getRun(runId), question = journal.get("messages", questionId);
-        const waiting = journal.select("dispatches", "runId", runId).find(item => item.status === "waiting" && item.waitingMessageId === questionId);
-        if (!current || getTask(current.taskId).archivedAt || !waiting || (sender.type !== "human" && question?.recipient.id !== sender.id) || question?.recipient.type !== sender.type) throw new Error("不存在匹配的待回答问题");
-        const message = this.addMessage({ runId, workflowNodeId: question.workflowNodeId, conversationId: question.conversationId, replyToMessageId: questionId, traceId, sender, recipientAgentId: question.sender.id, kind: sender.type === "human" ? "clarification_answer" : "consultation_answer", content, attachmentIds });
-        waiting.status = "queued"; waiting.waitingMessageId = null; waiting.nextRetryAt = null; waiting.messageIds.push(message.id); waiting.updatedAt = now();
-        this.syncWaiting(runId); return message;
-      });
-    },
-    updateRunMembers(runId, input = {}) {
-      return this.transaction(() => {
-        const current=getRun(runId), task=getTask(current?.taskId);
-        if(!current || task.archivedAt || ["completed","cancelled"].includes(current.status)) throw new Error("当前任务状态不允许修改成员");
-        if(!input || Object.keys(input).some(key=>key!=="memberAgentIds") || !Array.isArray(input.memberAgentIds) || new Set(input.memberAgentIds).size!==input.memberAgentIds.length || input.memberAgentIds.some(id=>typeof id!=="string"))throw new Error("请提供不重复的 memberAgentIds 数组");
-        const selected=input.memberAgentIds.map(agentId => agentId === current.manager.sourceAgentId ? current.manager.id : agentId);
-        if(new Set(selected).size!==selected.length)throw new Error("请勿重复选择同一员工");
-        if(!selected.includes(current.manager.id))throw new Error("任务必须保留当前项目经理");
-        const before=current.participants.filter(item=>item.type==="agent" && !(current.removedParticipantIds || []).includes(item.id));
-        const removed=before.filter(item=>!selected.includes(item.id));
-        for(const member of removed) {
-          if(journal.select("traces", "runId", runId).some(trace => trace.agentId===member.id&&trace.status==="running") || journal.select("dispatches", "runId", runId).some(delivery => delivery.recipientAgentId===member.id&&!["done","cancelled"].includes(delivery.status)))throw new Error(`「${member.name}」仍有执行、待处理或等待回复的投递，暂不能移除`);
-        }
-        const added=selected.filter(id=>!before.some(member=>member.id===id));
-        for(const agentId of added) {
-          const employee=currentEmployee(agentId);
-          if(!employee || employee.status!=="active")throw new Error("新增成员必须是可用数字员工");
-          const frozen=current.participants.find(item=>item.id===agentId);
-          if(!frozen){assertRuntimeEnabled(resolveAgentRuntime(employee.runtime));current.participants.push({...withRoleSnapshot(employeeConfiguration(employee)),type:"agent"});}
-        }
-        current.removedParticipantIds=current.participants.filter(item=>item.type==="agent"&&!selected.includes(item.id)).map(item=>item.id);
-        task.updatedAt=now();
-        addEvent({type:"run.members_updated",runId,actor:humanMember,message:"人类更新了当前任务成员；历史快照和记录保留。",data:{addedAgentIds:added,removedAgentIds:removed.map(item=>item.id)}});
-        save();return {runId,memberAgentIds:selected,members:current.participants.filter(item=>item.type==="agent"&&selected.includes(item.id)).map(({id,name,kind})=>({id,name,kind}))};
-      });
-    },
-    assertRunAttachmentUpload(runId) {
-      const run = getRun(runId), task = getTask(run?.taskId);
-      if (!run || task.archivedAt || task.kind === 'automation' || run.status === 'failed') throw new Error('当前任务不接受附件，请先处理任务状态');
-    },
-    registerRunAttachment(runId, record) {
-      this.assertRunAttachmentUpload(runId);
-      if (!record || !/^attachment_[a-f0-9-]{36}$/.test(record.id) || typeof record.name !== 'string' || !record.name.trim() || /[/\\\0]/.test(record.name) || record.path !== `attachments/${record.id}/${record.name}` || !Number.isSafeInteger(record.bytes) || record.bytes < 0 || record.bytes > 20*1024*1024 || !/^[a-f0-9]{64}$/.test(record.sha256)) throw new Error('附件元数据无效');
-      if (state.runAttachments.some(item => item.id === record.id)) throw new Error('附件已存在');
-      const item = {...clone(record), runId, createdAt:now()}; state.runAttachments.push(item); save(); return clone(item);
-    },
-    getRunAttachment(runId, attachmentId) {
-      const record = journal.select("runAttachments", "runId", runId).find(item => item.id === attachmentId);
-      if (!record) throw new Error('附件不属于当前任务或不存在');
-      return clone(record);
-    },
-    submitHumanMessage(runId, input, { initialize = false, actor = humanMember } = {}) {
-      return this.transaction(() => {
-        const current = getRun(runId), task = getTask(current?.taskId);
-        if (input.content !== undefined && typeof input.content !== "string") throw new Error("消息内容必须为文本");
-        for (const key of ["recipientAgentId", "replyToMessageId"]) if (input[key] != null && typeof input[key] !== "string") throw new Error(`${key} 必须为文本 ID`);
-        const attachmentIds = input.attachmentIds ?? [];
-        if (!Array.isArray(attachmentIds) || attachmentIds.length > 10 || new Set(attachmentIds).size !== attachmentIds.length || attachmentIds.some(value => typeof value !== "string")) throw new Error("每条消息最多 10 个不重复的附件");
-        const clientRequestId = input.clientRequestId;
-        if (clientRequestId !== undefined && (typeof clientRequestId !== "string" || !/^[A-Za-z0-9_-]{8,100}$/.test(clientRequestId))) throw new Error("clientRequestId 必须为 8–100 位字母、数字、下划线或连字符");
-        const fingerprint = clientRequestId === undefined ? null : createHash("sha256").update(JSON.stringify({ content: input.content ?? "", recipientAgentId: input.recipientAgentId ?? null, replyToMessageId: input.replyToMessageId ?? null, attachmentIds: input.attachmentIds ?? [] })).digest("hex");
-        const previous = clientRequestId === undefined ? null : journal.select("messages", "clientRequestId", clientRequestId).find(message => message.runId === runId && message.sender.id === actor.id);
-        if (previous) {
-          if (previous.clientRequest.fingerprint !== fingerprint) throw Object.assign(new Error("clientRequestId 已用于不同的协作内容、接收人、回复或附件"), { code: "CLIENT_REQUEST_CONFLICT" });
-          return { ...clone(previous.clientRequest.receipt), message: clone(previous), replayed: true };
-        }
-        if (!current || task.archivedAt) throw new Error("任务已归档，不接受新消息");
-        if (task.kind === "automation") throw new Error("自动化不接受人类协作消息");
-        if (current.status === "failed") throw new Error("任务因错误中断，请先重试失败员工；当前不能发送消息或 @ 其他成员");
-        if (!input.replyToMessageId && this.pendingQuestions(runId).some(question => question.recipient.type === "human")) throw new Error("任务正在等待人类澄清，请先回复待回答问题，不能追加新指令");
-        // Keep first-send initialization in the same atomic command. Replays
-        // return above without creating dispatches or waking execution.
-        if (initialize) this.initializeDispatches(runId);
-        const receipt = result => {
-          if (clientRequestId === undefined) return result;
-          const saved = journal.get("messages", result.message.id);
-          const { message, ...flags } = result;
-          saved.clientRequestId = clientRequestId;
-          saved.clientRequest = { fingerprint, receipt: flags };
-          return { ...result, message: clone(saved), replayed: false };
-        };
-        const interactionOnly = ["completed", "cancelled", "paused"].includes(current.status);
-        if (current.status === "awaiting_acceptance" && !input.replyToMessageId) {
-          current.status = "running"; current.deliveryReview = null; current.acceptanceRequest = null; task.status = "running"; task.updatedAt = now();
-          addEvent({ type: "run.acceptance_reopened", runId, actor, message: "人类追加消息，重新进入团队协作并等待新的验收结论。", data: {} });
-        }
-        if (input.replyToMessageId) return receipt({ message: this.answerQuestion(runId, input.replyToMessageId, input.content, { type: "human", id: actor.id, name: actor.name }, null, input.attachmentIds), resumed: current.status !== "paused", queued: true });
-        const recipientId = input.recipientAgentId ?? current.manager.id;
-        const recipient = runAgent(current, recipientId);
-        if (!recipient) throw new Error("消息接收者不属于当前 Run");
-        if (interactionOnly && getAgent(recipient.sourceAgentId || recipient.id)?.status === "deleted") throw new Error("此员工已删除，任务结束后不再接收新答疑");
-        const message = this.addMessage({ runId, sender: {type:"human",id:actor.id,name:actor.name}, recipientAgentId: recipientId, content: input.content, attachmentIds: input.attachmentIds, kind: interactionOnly ? "inquiry" : "instruction" });
-        const ownNode = this.memberResponsibility(runId, recipientId);
-        if (interactionOnly) {
-          this.enqueueDispatch(runId, { recipientAgentId: recipientId, workflowNodeId: ownNode || task.workflowSnapshot.nodes[0].id, purpose: "inquiry", messageIds: [message.id], sourceMessageId: message.id, dedupeKey: "message:" + message.id });
-        } else if (recipientId === current.manager.id) {
-          this.enqueueDispatch(runId, { recipientAgentId: current.manager.id, workflowNodeId: task.workflowSnapshot.nodes[0].id, purpose: "manager", messageIds: [message.id], sourceMessageId: message.id, dedupeKey: "message:" + message.id });
-        } else {
-          this.enqueueDispatch(runId, { recipientAgentId: recipientId, workflowNodeId: ownNode || current.currentFocus?.nodeId || task.workflowSnapshot.nodes[0].id, purpose: "instruction", messageIds: [message.id], sourceMessageId: message.id, dedupeKey: "message:" + message.id });
-        }
-        this.syncWaiting(runId); return receipt({ message, queued: true, resumed: false, interactionOnly });
-      });
-    },
+    nextProviderRetryAt,
+    listDispatches,
+    enqueueManagerAssignments,
+    ...memberSessionCommands(context),
+    ...dispatchQueue,
+    ...collaborationCommands(context),
     confirmAutomationCompletion(runId, triggerId) {
       const current = getRun(runId), task = getTask(current?.taskId);
       if (!current || task.kind !== "automation" || current.status !== "awaiting_acceptance" || !this.canCompleteRun(runId)) throw new Error("自动确认只能用于已结束执行的自动化待验收记录");
@@ -1292,14 +814,8 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       save();
       return clone(currentTrace);
     }, failNode(runId, nodeId, traceId, error) { const current = getRun(runId); assertNode(current, nodeId); this.completeTrace(traceId, { status: "failed", error }); save(); },
-    addMessage(input = {}) { const current = getRun(input.runId); if (!current) throw new Error("Run 不存在"); if (getTask(current.taskId).kind === "automation" && (input.recipientHuman || input.sender?.type === "human" || !input.sender)) throw new Error("自动化只允许员工与经理之间沟通"); const recipient = input.recipientHuman ? { type: "human", id: "human_operator", name: "你" } : input.recipientAgentId ? runAgent(current, input.recipientAgentId) : { type: "team", id: "team", name: "全体团队" }; if (!recipient) throw new Error("消息接收者不属于当前 Run");
-        const ids = input.attachmentIds ?? [];
-        if (!Array.isArray(ids) || ids.length > 10 || new Set(ids).size !== ids.length || ids.some(id => typeof id !== 'string')) throw new Error('每条消息最多 10 个不重复的附件');
-        if (ids.length && input.sender && input.sender.type !== 'human') throw new Error('只有人类上传消息可以绑定附件');
-        const attachments = ids.map(id => this.getRunAttachment(current.id, id));
-        const content = attachments.length && (input.content === undefined || input.content === '') ? '' : text(input.content, '消息内容');
-        const item = { id: id("message"), runId: current.id, conversationId: input.conversationId || `conversation_${current.id}_${input.workflowNodeId || "general"}`, workflowNodeId: input.workflowNodeId || null, sender: input.sender || { type: "human", id: "human_operator", name: "你" }, recipient: { type: recipient.type || "agent", id: recipient.id, name: recipient.name }, traceId: input.traceId || null, startMessageId: input.traceId ? getTrace(input.traceId)?.inputMessageId || null : null, replyToMessageId: input.replyToMessageId || null, questionType: input.questionType || null, routingReason: input.routingReason || null, consideredMemberIds: input.consideredMemberIds || [], kind: input.kind || "instruction", content, ...(attachments.length ? {attachments} : {}), createdAt: now() }; state.messages.push(item); addEvent({ type: "message.sent", runId: current.id, actor: item.sender, message: item.content || `发送了 ${attachments.length} 个附件`, data: { messageId: item.id, conversationId: item.conversationId, workflowNodeId: item.workflowNodeId } }); return clone(item); }, waitForHuman(runId, nodeId, conversationId) { const current = getRun(runId); if (getTask(current.taskId).kind === "automation") throw new Error("自动化不等待人类澄清"); current.waitingNodeId = nodeId; current.waitingAgentId = null; current.waitingConversationId = conversationId; current.currentFocus = { nodeId, reason: "等待人类澄清", updatedAt: now() }; current.status = "awaiting_human"; getTask(current.taskId).status = "awaiting_human"; save(); }, resumeHuman(runId, messageId) { const current = getRun(runId), message = journal.get("messages", messageId); if (!current?.waitingNodeId || !message || message.conversationId !== current.waitingConversationId) throw new Error("当前 Run 没有匹配的人类澄清"); current.waitingNodeId = null; current.waitingAgentId = null; current.waitingConversationId = null; current.status = "running"; getTask(current.taskId).status = "running"; save(); return clone(current); }, waitForAgent(runId, nodeId, agentId, conversationId) { const current = getRun(runId); if (!runAgent(current, agentId)) throw new Error("被咨询数字员工不属于当前 Run"); current.waitingNodeId = nodeId; current.waitingAgentId = agentId; current.waitingConversationId = conversationId; current.currentFocus = { nodeId, reason: "等待角色协作答复", updatedAt: now() }; save(); }, resumeAgent(runId, conversationId) { const current = getRun(runId); if (!current?.waitingNodeId || !current.waitingAgentId || current.waitingConversationId !== conversationId) throw new Error("当前 Run 没有匹配的角色协作"); current.waitingNodeId = null; current.waitingAgentId = null; current.waitingConversationId = null; save(); return clone(current); },
-    requestReplan(runId, messageId) { const current = getRun(runId); current.pendingMessageIds.push(messageId); save(); }, pendingMessages(runId) { const current = getRun(runId); return clone((current?.pendingMessageIds || []).map(id=>journal.get("messages",id)).filter(Boolean).sort((a,b)=>journal.entry("messages",a.id).position-journal.entry("messages",b.id).position)); }, consumePendingMessages(runId) { getRun(runId).pendingMessageIds = []; save(); }, noteReassessment(runId, nodeIds, reason = "项目经理确认变更影响") { const current = getRun(runId); for (const nodeId of nodeIds) assertNode(current, nodeId); addEvent({ type: "run.reassessment_requested", runId, message: reason, data: { nodeIds } }); save(); return clone(current); },
+    ...messageCommands(context),
+
     cancelRun(runId, reason) {
       const current = getRun(runId), task = getTask(current?.taskId);
       if (!current || !task || !["planning", "running", "awaiting_human", "review", "awaiting_acceptance", "paused", "failed"].includes(current.status)) return clone(current);

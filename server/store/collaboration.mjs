@@ -1,0 +1,549 @@
+import { clone, humanMember, id, now, text } from "./shared.mjs";
+import { createHash } from "node:crypto";
+
+// Route questions, handoffs, attachments and human messages within a Run.
+export function collaborationCommands(
+  {
+    addEvent,
+    assertRuntimeEnabled,
+    beginWait,
+    currentEmployee,
+    employeeConfiguration,
+    getAgent,
+    getRun,
+    getTask,
+    journal,
+    notify,
+    resolveAgentRuntime,
+    runAgent,
+    save,
+    state,
+    withRoleSnapshot,
+  },
+) {
+  return {
+    pendingQuestions(runId) {
+      const ids = journal.select("dispatches", "status", "waiting").filter((item) => item.runId === runId).map((item) =>
+        item.waitingMessageId
+      );
+      return clone(ids.map((id) => journal.get("messages", id)).filter(Boolean));
+    },
+
+    syncWaiting(runId) {
+      const current = getRun(runId), task = getTask(current.taskId);
+      const question = this.pendingQuestions(runId).find((item) => item.recipient.type === "human") ||
+        this.pendingQuestions(runId).at(-1);
+      const previous = current.status;
+      current.waitingNodeId = question?.workflowNodeId || null;
+      current.waitingConversationId = question?.conversationId || null;
+      current.waitingAgentId = question?.recipient.type === "agent" ? question.recipient.id : null;
+      if (!["paused", "cancelled", "completed", "failed", "awaiting_acceptance"].includes(current.status)) {
+        if (question?.recipient.type === "human") {
+          current.status = "awaiting_human";
+          task.status = "awaiting_human";
+        } else if (current.status === "awaiting_human") {
+          current.status = "running";
+          task.status = "running";
+        }
+      }
+      save();
+      if (current.status === "awaiting_human" && current.status !== previous) {
+        beginWait(runId, current.status, question.createdAt);
+      }
+    },
+
+    handoffDispatch(dispatchId, recipientAgentId, content, traceId) {
+      return this.transaction(() => {
+        const delivery = journal.get("dispatches", dispatchId), current = getRun(delivery?.runId);
+        if (!delivery || !this.canExecuteDispatch(dispatchId)) throw new Error("当前投递不能交接");
+        if (recipientAgentId === delivery.recipientAgentId) throw new Error("不能 @ 自己");
+        const sender = runAgent(current, delivery.recipientAgentId);
+        if (recipientAgentId === humanMember.id) {
+          return this.askQuestion(dispatchId, { audience: "human", question: content }, traceId);
+        }
+        if (!runAgent(current, recipientAgentId)) throw new Error("交接接收者不属于当前 Run");
+        if (delivery.purpose === "consultation") {
+          const parent = journal.get("dispatches", delivery.parentDispatchId);
+          if (parent?.recipientAgentId === recipientAgentId) {
+            const message = this.answerQuestion(current.id, parent.waitingMessageId, content, {
+              type: "agent",
+              id: sender.id,
+              name: sender.name,
+            }, traceId);
+            this.completeDispatch(dispatchId);
+            return message;
+          }
+          return this.askQuestion(dispatchId, { audience: "agent", recipientAgentId, question: content }, traceId);
+        }
+        const message = this.addMessage({
+          runId: current.id,
+          workflowNodeId: delivery.workflowNodeId,
+          traceId,
+          sender: { type: "agent", id: sender.id, name: sender.name },
+          recipientAgentId,
+          kind: "handoff",
+          content,
+        });
+        this.completeDispatch(dispatchId);
+        this.enqueueDispatch(current.id, {
+          recipientAgentId,
+          workflowNodeId: this.memberResponsibility(current.id, recipientAgentId) || delivery.workflowNodeId,
+          purpose: recipientAgentId === current.manager.id ? "manager" : "instruction",
+          messageIds: [message.id],
+          sourceMessageId: message.id,
+          dedupeKey: "handoff-message:" + message.id,
+        });
+        return message;
+      });
+    },
+
+    askQuestion(dispatchId, consultation, traceId) {
+      return this.transaction(() => {
+        const delivery = journal.get("dispatches", dispatchId), current = getRun(delivery?.runId);
+        if (!delivery || delivery.status !== "claimed") throw new Error("咨询投递未领取");
+        const questionType = consultation.questionType || "协作",
+          routingReason = consultation.routingReason || "员工请求转交";
+        const considered = Array.isArray(consultation.consideredMemberIds) ? consultation.consideredMemberIds : [];
+        const human = consultation.audience === "human", recipientId = consultation.recipientAgentId;
+        if (human && getTask(current.taskId).kind === "automation") {
+          throw new Error("自动化不接受人类澄清，请咨询经理或其他员工；无法继续则明确报告错误");
+        }
+        if (!human && consultation.audience !== "agent") throw new Error("咨询受众无效");
+        if (!human && (!runAgent(current, recipientId) || recipientId === delivery.recipientAgentId)) {
+          throw new Error("消息需要一个可送达的其他成员");
+        }
+        const sender = runAgent(current, delivery.recipientAgentId);
+        const message = this.addMessage({
+          runId: current.id,
+          workflowNodeId: delivery.workflowNodeId,
+          traceId,
+          conversationId: id("conversation"),
+          sender: { type: "agent", id: sender.id, name: sender.name },
+          recipientHuman: human,
+          recipientAgentId: human ? null : recipientId,
+          kind: human ? "clarification_question" : "agent_consultation",
+          content: consultation.question,
+          questionType,
+          routingReason,
+          consideredMemberIds: considered,
+        });
+        delivery.autoRetryCount = 0;
+        delete delivery.continueRequested;
+        delivery.status = "waiting";
+        delivery.waitingMessageId = message.id;
+        delivery.updatedAt = now();
+        delivery.messageIds.push(message.id);
+        delete delivery.routingError;
+        delete delivery.routingCorrectionCount;
+        if (!human) {
+          this.enqueueDispatch(current.id, {
+            recipientAgentId: recipientId,
+            workflowNodeId: this.memberResponsibility(current.id, recipientId) || delivery.workflowNodeId,
+            purpose: "consultation",
+            messageIds: [message.id],
+            sourceMessageId: message.id,
+            parentDispatchId: delivery.id,
+            dedupeKey: "question:" + message.id,
+          });
+        }
+        this.syncWaiting(current.id);
+        if (human && current.status === "awaiting_human") {
+          const task = getTask(current.taskId);
+          notify({ id: message.id, type: "run.awaiting_human", runId: current.id, taskId: task.id, title: task.title });
+        }
+        return message;
+      });
+    },
+
+    answerQuestion(runId, questionId, content, sender, traceId = null, attachmentIds = []) {
+      return this.transaction(() => {
+        const current = getRun(runId), question = journal.get("messages", questionId);
+        const waiting = journal.select("dispatches", "runId", runId).find((item) =>
+          item.status === "waiting" && item.waitingMessageId === questionId
+        );
+        if (
+          !current || getTask(current.taskId).archivedAt || !waiting ||
+          (sender.type !== "human" && question?.recipient.id !== sender.id) || question?.recipient.type !== sender.type
+        ) throw new Error("不存在匹配的待回答问题");
+        const message = this.addMessage({
+          runId,
+          workflowNodeId: question.workflowNodeId,
+          conversationId: question.conversationId,
+          replyToMessageId: questionId,
+          traceId,
+          sender,
+          recipientAgentId: question.sender.id,
+          kind: sender.type === "human" ? "clarification_answer" : "consultation_answer",
+          content,
+          attachmentIds,
+        });
+        waiting.status = "queued";
+        waiting.waitingMessageId = null;
+        waiting.nextRetryAt = null;
+        waiting.messageIds.push(message.id);
+        waiting.updatedAt = now();
+        this.syncWaiting(runId);
+        return message;
+      });
+    },
+
+    updateRunMembers(runId, input = {}) {
+      return this.transaction(() => {
+        const current = getRun(runId), task = getTask(current?.taskId);
+        if (!current || task.archivedAt || ["completed", "cancelled"].includes(current.status)) {
+          throw new Error("当前任务状态不允许修改成员");
+        }
+        if (
+          !input || Object.keys(input).some((key) => key !== "memberAgentIds") ||
+          !Array.isArray(input.memberAgentIds) || new Set(input.memberAgentIds).size !== input.memberAgentIds.length ||
+          input.memberAgentIds.some((id) => typeof id !== "string")
+        ) throw new Error("请提供不重复的 memberAgentIds 数组");
+        const selected = input.memberAgentIds.map((agentId) =>
+          agentId === current.manager.sourceAgentId ? current.manager.id : agentId
+        );
+        if (new Set(selected).size !== selected.length) throw new Error("请勿重复选择同一员工");
+        if (!selected.includes(current.manager.id)) throw new Error("任务必须保留当前项目经理");
+        const before = current.participants.filter((item) =>
+          item.type === "agent" && !(current.removedParticipantIds || []).includes(item.id)
+        );
+        const removed = before.filter((item) => !selected.includes(item.id));
+        for (const member of removed) {
+          if (
+            journal.select("traces", "runId", runId).some((trace) =>
+              trace.agentId === member.id && trace.status === "running"
+            ) || journal.select("dispatches", "runId", runId).some((delivery) =>
+              delivery.recipientAgentId === member.id && !["done", "cancelled"].includes(delivery.status)
+            )
+          ) throw new Error(`「${member.name}」仍有执行、待处理或等待回复的投递，暂不能移除`);
+        }
+        const added = selected.filter((id) => !before.some((member) => member.id === id));
+        for (const agentId of added) {
+          const employee = currentEmployee(agentId);
+          if (!employee || employee.status !== "active") throw new Error("新增成员必须是可用数字员工");
+          const frozen = current.participants.find((item) => item.id === agentId);
+          if (!frozen) {
+            assertRuntimeEnabled(resolveAgentRuntime(employee.runtime));
+            current.participants.push({ ...withRoleSnapshot(employeeConfiguration(employee)), type: "agent" });
+          }
+        }
+        current.removedParticipantIds = current.participants.filter((item) =>
+          item.type === "agent" && !selected.includes(item.id)
+        ).map((item) => item.id);
+        task.updatedAt = now();
+        addEvent({
+          type: "run.members_updated",
+          runId,
+          actor: humanMember,
+          message: "人类更新了当前任务成员；历史快照和记录保留。",
+          data: { addedAgentIds: added, removedAgentIds: removed.map((item) => item.id) },
+        });
+        save();
+        return {
+          runId,
+          memberAgentIds: selected,
+          members: current.participants.filter((item) => item.type === "agent" && selected.includes(item.id)).map((
+            { id, name, kind },
+          ) => ({ id, name, kind })),
+        };
+      });
+    },
+
+    assertRunAttachmentUpload(runId) {
+      const run = getRun(runId), task = getTask(run?.taskId);
+      if (!run || task.archivedAt || task.kind === "automation" || run.status === "failed") {
+        throw new Error("当前任务不接受附件，请先处理任务状态");
+      }
+    },
+
+    registerRunAttachment(runId, record) {
+      this.assertRunAttachmentUpload(runId);
+      if (
+        !record || !/^attachment_[a-f0-9-]{36}$/.test(record.id) || typeof record.name !== "string" ||
+        !record.name.trim() || /[/\\\0]/.test(record.name) ||
+        record.path !== `attachments/${record.id}/${record.name}` || !Number.isSafeInteger(record.bytes) ||
+        record.bytes < 0 || record.bytes > 20 * 1024 * 1024 || !/^[a-f0-9]{64}$/.test(record.sha256)
+      ) throw new Error("附件元数据无效");
+      if (state.runAttachments.some((item) => item.id === record.id)) throw new Error("附件已存在");
+      const item = { ...clone(record), runId, createdAt: now() };
+      state.runAttachments.push(item);
+      save();
+      return clone(item);
+    },
+
+    getRunAttachment(runId, attachmentId) {
+      const record = journal.select("runAttachments", "runId", runId).find((item) => item.id === attachmentId);
+      if (!record) throw new Error("附件不属于当前任务或不存在");
+      return clone(record);
+    },
+
+    submitHumanMessage(runId, input, { initialize = false, actor = humanMember } = {}) {
+      return this.transaction(() => {
+        const current = getRun(runId), task = getTask(current?.taskId);
+        if (input.content !== undefined && typeof input.content !== "string") throw new Error("消息内容必须为文本");
+        for (const key of ["recipientAgentId", "replyToMessageId"]) {
+          if (input[key] != null && typeof input[key] !== "string") throw new Error(`${key} 必须为文本 ID`);
+        }
+        const attachmentIds = input.attachmentIds ?? [];
+        if (
+          !Array.isArray(attachmentIds) || attachmentIds.length > 10 ||
+          new Set(attachmentIds).size !== attachmentIds.length || attachmentIds.some((value) =>
+            typeof value !== "string"
+          )
+        ) throw new Error("每条消息最多 10 个不重复的附件");
+        const clientRequestId = input.clientRequestId;
+        if (
+          clientRequestId !== undefined &&
+          (typeof clientRequestId !== "string" || !/^[A-Za-z0-9_-]{8,100}$/.test(clientRequestId))
+        ) throw new Error("clientRequestId 必须为 8–100 位字母、数字、下划线或连字符");
+        const fingerprint = clientRequestId === undefined ? null : createHash("sha256").update(
+          JSON.stringify({
+            content: input.content ?? "",
+            recipientAgentId: input.recipientAgentId ?? null,
+            replyToMessageId: input.replyToMessageId ?? null,
+            attachmentIds: input.attachmentIds ?? [],
+          }),
+        ).digest("hex");
+        const previous = clientRequestId === undefined
+          ? null
+          : journal.select("messages", "clientRequestId", clientRequestId).find((message) =>
+            message.runId === runId && message.sender.id === actor.id
+          );
+        if (previous) {
+          if (previous.clientRequest.fingerprint !== fingerprint) {
+            throw Object.assign(new Error("clientRequestId 已用于不同的协作内容、接收人、回复或附件"), {
+              code: "CLIENT_REQUEST_CONFLICT",
+            });
+          }
+          return { ...clone(previous.clientRequest.receipt), message: clone(previous), replayed: true };
+        }
+        if (!current || task.archivedAt) throw new Error("任务已归档，不接受新消息");
+        if (task.kind === "automation") throw new Error("自动化不接受人类协作消息");
+        if (current.status === "failed") {
+          throw new Error("任务因错误中断，请先重试失败员工；当前不能发送消息或 @ 其他成员");
+        }
+        if (
+          !input.replyToMessageId &&
+          this.pendingQuestions(runId).some((question) => question.recipient.type === "human")
+        ) throw new Error("任务正在等待人类澄清，请先回复待回答问题，不能追加新指令");
+        // Keep first-send initialization in the same atomic command. Replays
+        // return above without creating dispatches or waking execution.
+        if (initialize) this.initializeDispatches(runId);
+        const receipt = (result) => {
+          if (clientRequestId === undefined) return result;
+          const saved = journal.get("messages", result.message.id);
+          const { message, ...flags } = result;
+          saved.clientRequestId = clientRequestId;
+          saved.clientRequest = { fingerprint, receipt: flags };
+          return { ...result, message: clone(saved), replayed: false };
+        };
+        const interactionOnly = ["completed", "cancelled", "paused"].includes(current.status);
+        if (current.status === "awaiting_acceptance" && !input.replyToMessageId) {
+          current.status = "running";
+          current.deliveryReview = null;
+          current.acceptanceRequest = null;
+          task.status = "running";
+          task.updatedAt = now();
+          addEvent({
+            type: "run.acceptance_reopened",
+            runId,
+            actor,
+            message: "人类追加消息，重新进入团队协作并等待新的验收结论。",
+            data: {},
+          });
+        }
+        if (input.replyToMessageId) {
+          return receipt({
+            message: this.answerQuestion(
+              runId,
+              input.replyToMessageId,
+              input.content,
+              { type: "human", id: actor.id, name: actor.name },
+              null,
+              input.attachmentIds,
+            ),
+            resumed: current.status !== "paused",
+            queued: true,
+          });
+        }
+        const recipientId = input.recipientAgentId ?? current.manager.id;
+        const recipient = runAgent(current, recipientId);
+        if (!recipient) throw new Error("消息接收者不属于当前 Run");
+        if (interactionOnly && getAgent(recipient.sourceAgentId || recipient.id)?.status === "deleted") {
+          throw new Error("此员工已删除，任务结束后不再接收新答疑");
+        }
+        const message = this.addMessage({
+          runId,
+          sender: { type: "human", id: actor.id, name: actor.name },
+          recipientAgentId: recipientId,
+          content: input.content,
+          attachmentIds: input.attachmentIds,
+          kind: interactionOnly ? "inquiry" : "instruction",
+        });
+        const ownNode = this.memberResponsibility(runId, recipientId);
+        if (interactionOnly) {
+          this.enqueueDispatch(runId, {
+            recipientAgentId: recipientId,
+            workflowNodeId: ownNode || task.workflowSnapshot.nodes[0].id,
+            purpose: "inquiry",
+            messageIds: [message.id],
+            sourceMessageId: message.id,
+            dedupeKey: "message:" + message.id,
+          });
+        } else if (recipientId === current.manager.id) {
+          this.enqueueDispatch(runId, {
+            recipientAgentId: current.manager.id,
+            workflowNodeId: task.workflowSnapshot.nodes[0].id,
+            purpose: "manager",
+            messageIds: [message.id],
+            sourceMessageId: message.id,
+            dedupeKey: "message:" + message.id,
+          });
+        } else {
+          this.enqueueDispatch(runId, {
+            recipientAgentId: recipientId,
+            workflowNodeId: ownNode || current.currentFocus?.nodeId || task.workflowSnapshot.nodes[0].id,
+            purpose: "instruction",
+            messageIds: [message.id],
+            sourceMessageId: message.id,
+            dedupeKey: "message:" + message.id,
+          });
+        }
+        this.syncWaiting(runId);
+        return receipt({ message, queued: true, resumed: false, interactionOnly });
+      });
+    },
+  };
+}
+
+// Record collaboration messages, waits and reassessments.
+export function messageCommands({ addEvent, assertNode, getRun, getTask, getTrace, journal, runAgent, save, state }) {
+  return {
+    addMessage(input = {}) {
+      const current = getRun(input.runId);
+      if (!current) throw new Error("Run 不存在");
+      if (
+        getTask(current.taskId).kind === "automation" &&
+        (input.recipientHuman || input.sender?.type === "human" || !input.sender)
+      ) throw new Error("自动化只允许员工与经理之间沟通");
+      const recipient = input.recipientHuman
+        ? { type: "human", id: "human_operator", name: "你" }
+        : input.recipientAgentId
+        ? runAgent(current, input.recipientAgentId)
+        : { type: "team", id: "team", name: "全体团队" };
+      if (!recipient) throw new Error("消息接收者不属于当前 Run");
+      const ids = input.attachmentIds ?? [];
+      if (
+        !Array.isArray(ids) || ids.length > 10 || new Set(ids).size !== ids.length ||
+        ids.some((id) => typeof id !== "string")
+      ) throw new Error("每条消息最多 10 个不重复的附件");
+      if (ids.length && input.sender && input.sender.type !== "human") throw new Error("只有人类上传消息可以绑定附件");
+      const attachments = ids.map((id) => this.getRunAttachment(current.id, id));
+      const content = attachments.length && (input.content === undefined || input.content === "")
+        ? ""
+        : text(input.content, "消息内容");
+      const item = {
+        id: id("message"),
+        runId: current.id,
+        conversationId: input.conversationId || `conversation_${current.id}_${input.workflowNodeId || "general"}`,
+        workflowNodeId: input.workflowNodeId || null,
+        sender: input.sender || { type: "human", id: "human_operator", name: "你" },
+        recipient: { type: recipient.type || "agent", id: recipient.id, name: recipient.name },
+        traceId: input.traceId || null,
+        startMessageId: input.traceId ? getTrace(input.traceId)?.inputMessageId || null : null,
+        replyToMessageId: input.replyToMessageId || null,
+        questionType: input.questionType || null,
+        routingReason: input.routingReason || null,
+        consideredMemberIds: input.consideredMemberIds || [],
+        kind: input.kind || "instruction",
+        content,
+        ...(attachments.length ? { attachments } : {}),
+        createdAt: now(),
+      };
+      state.messages.push(item);
+      addEvent({
+        type: "message.sent",
+        runId: current.id,
+        actor: item.sender,
+        message: item.content || `发送了 ${attachments.length} 个附件`,
+        data: { messageId: item.id, conversationId: item.conversationId, workflowNodeId: item.workflowNodeId },
+      });
+      return clone(item);
+    },
+
+    waitForHuman(runId, nodeId, conversationId) {
+      const current = getRun(runId);
+      if (getTask(current.taskId).kind === "automation") throw new Error("自动化不等待人类澄清");
+      current.waitingNodeId = nodeId;
+      current.waitingAgentId = null;
+      current.waitingConversationId = conversationId;
+      current.currentFocus = { nodeId, reason: "等待人类澄清", updatedAt: now() };
+      current.status = "awaiting_human";
+      getTask(current.taskId).status = "awaiting_human";
+      save();
+    },
+
+    resumeHuman(runId, messageId) {
+      const current = getRun(runId), message = journal.get("messages", messageId);
+      if (!current?.waitingNodeId || !message || message.conversationId !== current.waitingConversationId) {
+        throw new Error("当前 Run 没有匹配的人类澄清");
+      }
+      current.waitingNodeId = null;
+      current.waitingAgentId = null;
+      current.waitingConversationId = null;
+      current.status = "running";
+      getTask(current.taskId).status = "running";
+      save();
+      return clone(current);
+    },
+
+    waitForAgent(runId, nodeId, agentId, conversationId) {
+      const current = getRun(runId);
+      if (!runAgent(current, agentId)) throw new Error("被咨询数字员工不属于当前 Run");
+      current.waitingNodeId = nodeId;
+      current.waitingAgentId = agentId;
+      current.waitingConversationId = conversationId;
+      current.currentFocus = { nodeId, reason: "等待角色协作答复", updatedAt: now() };
+      save();
+    },
+
+    resumeAgent(runId, conversationId) {
+      const current = getRun(runId);
+      if (!current?.waitingNodeId || !current.waitingAgentId || current.waitingConversationId !== conversationId) {
+        throw new Error("当前 Run 没有匹配的角色协作");
+      }
+      current.waitingNodeId = null;
+      current.waitingAgentId = null;
+      current.waitingConversationId = null;
+      save();
+      return clone(current);
+    },
+
+    requestReplan(runId, messageId) {
+      const current = getRun(runId);
+      current.pendingMessageIds.push(messageId);
+      save();
+    },
+
+    pendingMessages(runId) {
+      const current = getRun(runId);
+      return clone(
+        (current?.pendingMessageIds || []).map((id) => journal.get("messages", id)).filter(Boolean).sort((a, b) =>
+          journal.entry("messages", a.id).position - journal.entry("messages", b.id).position
+        ),
+      );
+    },
+
+    consumePendingMessages(runId) {
+      getRun(runId).pendingMessageIds = [];
+      save();
+    },
+
+    noteReassessment(runId, nodeIds, reason = "项目经理确认变更影响") {
+      const current = getRun(runId);
+      for (const nodeId of nodeIds) assertNode(current, nodeId);
+      addEvent({ type: "run.reassessment_requested", runId, message: reason, data: { nodeIds } });
+      save();
+      return clone(current);
+    },
+  };
+}
