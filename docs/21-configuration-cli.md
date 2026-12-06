@@ -1,5 +1,8 @@
 # CLI 指南
 
+字段说明、请求体与查询参数的来源是 `client/contracts/`。使用 `baton schema <资源> [操作]` 查看字段和模板，加 `--json` 可读取机器目录。
+CLI 的命令说明和示例在 `cli/commands/`。离线输出的逐字基线在 `tests/fixtures/cli-help/`，包括用量、自动重试、存储、通知和认证帮助。设计见 [API 契约 ADR](02-system-architecture.md#api-契约adr)。
+
 等待自动重试时，tasks progress 的 pendingDispatches、tasks collaboration 的投递历史和 communications get 的 deliveries 均提供 autoRetry 对象，含 attempt、limit 和 ISO 时间 nextRetryAt。文本和 JSON 共用这些字段。
 
 tasks artifacts 返回的 total 按版本统计，fileCount 按出现过的相对路径去重。tasks progress 对应返回 artifactCount 与 artifactFileCount。环境目录从历史产物分页和 timeline 的文件事实中一并排除。

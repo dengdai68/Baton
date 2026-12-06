@@ -1,5 +1,8 @@
 # CLI
 
+`commands/` 中每个资源文件维护命令说明、操作列表、示例及专用选项。字段及写入校验引用 `client/contracts/`。
+`commands.mjs` 继续导出 `resources`、`guide`、`documentation`。完整机器目录的基线见 [catalog.json](../tests/fixtures/cli-help/catalog.json)。
+
 `tasks file` 与 `tasks artifact` 返回音视频的 MIME、大小和媒体标志，`tasks download` 保存工作原件，`tasks artifact --output` 保存已校验的图片或媒体快照。播放器在客户端提供。
 
 等待自动重试时，tasks progress 的 pendingDispatches、tasks collaboration 的投递历史和 communications get 的 deliveries 均提供 autoRetry 对象，含 attempt、limit 和 ISO 时间 nextRetryAt。文本和 JSON 共用这些字段。
@@ -12,7 +15,7 @@ tasks pin ID 和 tasks unpin ID 设置或取消置顶。任务目录按 pinnedAt
 
 独立登录的访问及刷新 Cookie 保存在同一私有会话文件中，Server 按三天周期续期，最长 90 天。
 
-`main.mjs` 定义命令入口，`commands.mjs` 和 `workspace.mjs` 处理配置资源、任务与沟通命令，`client.mjs` 负责已认证 HTTP 请求，`output.mjs` 格式化文本和 JSON。源码帮助使用 `npm run cli -- help`，操作示例见 [配置 CLI](../docs/21-configuration-cli.md)。
+`main.mjs` 执行资源命令，`workspace.mjs` 处理沟通及工作区读操作，`client.mjs` 负责已认证 HTTP 请求，`output.mjs` 格式化文本和 JSON。源码帮助使用 `npm run cli -- help`，操作示例见 [配置 CLI](../docs/21-configuration-cli.md)。
 
 tasks collaboration 与桌面共用报告投影：已知 summary/handoff 信封只输出报告正文，包含边界完整但正文引号未转义的历史两字段信封。原始消息、路由与执行事实不变；未知内容保留原文。列表分页、--all、时间戳和字段不变，视觉累加及本地时间标签只属于 App。
 
@@ -64,7 +67,7 @@ CLI 仅连接运行中的客户端；源码/安装版统一通过私有 endpoint
 
 插件和 MCP 增加 `delete ID --yes`；帮助说明当前员工引用会阻止删除、冻结历史文件保留，插件与独立 MCP 不连带删除。搜索继续使用 `list --search 文本`，UI 布局不引入额外 CLI 协议。
 
-`main.mjs` 处理命令；`commands.mjs` 定义帮助与 schema；`client.mjs` 负责认证 HTTP；`output.mjs` 渲染文本/JSON；`password.mjs` 隐藏终端密码输入。`baton` 是安装包内的 Electron Node 启动器。
+`main.mjs` 处理命令；`commands.mjs` 汇总各资源帮助；`client.mjs` 负责认证 HTTP；`output.mjs` 渲染文本/JSON；`password.mjs` 隐藏终端密码输入。`baton` 是安装包内的 Electron Node 启动器。
 
 `roles` 组管理员工可共用的纯文本提示词角色（list/get/create/update/delete，update 部分更新，delete 需 `--yes` 且被绑定时拒绝）；员工经 `agents create/update` 的 有序 `roleIds` 数组绑定多个角色，[] 全部解绑；旧 roleId 输入拒绝。角色文本并入应用系统/developer 指令，冻结任务保持原文本；语义详见 docs/03、22。
 

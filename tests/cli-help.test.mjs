@@ -22,13 +22,13 @@ async function stdout(argv) {
 test('offline CLI help, schemas and guide match the public command catalog byte for byte', async t => {
   const catalog = Object.fromEntries(Object.entries(resources).map(([group, resource]) => [group, resource.operations]));
   const groups = { root: [], ...catalog, auth: ['login', 'status', 'logout'], usage: [] };
-  assert.deepEqual((await readdir(fixtures)).sort(), [...Object.keys(groups), 'guide.json'].sort());
+  assert.deepEqual((await readdir(fixtures)).sort(), [...Object.keys(groups), 'guide.json', 'catalog.json'].sort());
   let topics = 0;
   for (const [group, operations] of Object.entries(groups)) {
     const directory = new URL(group + '/', fixtures);
     const files = [];
     for (const operation of ['', ...operations]) {
-      const topic = group === 'root' ? [] : [group, ...operation ? [operation] : []];
+      const topic = group === 'root' ? [] : [group, ...(operation ? [operation] : [])];
       const help = [...topic, '--help'];
       const schema = ['schema', ...topic];
       const variants = [
@@ -36,8 +36,10 @@ test('offline CLI help, schemas and guide match the public command catalog byte 
       ];
       for (const [suffix, argv] of variants) {
         const file = (operation || 'index') + '.' + suffix;
-        files.push(file);
-        assert.equal(await stdout(argv), await readFile(new URL(file, directory), 'utf8'), argv.join(' '));
+        const catalogSnapshot = group === 'root' && suffix === 'schema.json';
+        const snapshot = catalogSnapshot ? new URL('catalog.json', fixtures) : new URL(file, directory);
+        if (!catalogSnapshot) files.push(file);
+        assert.equal(await stdout(argv), await readFile(snapshot, 'utf8'), argv.join(' '));
       }
       topics++;
     }

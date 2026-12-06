@@ -790,6 +790,16 @@
       "sharedCollaboration": "Unread public Run messages are caught up on each legitimate member invocation, separate from current work IDs. Only untouched manager tail report notifications coalesce, preserving all source references and idempotency; App/CLI share those references. Native prose and a distinct nonempty summary in one trailing coordination envelope are both preserved in order; identical report text appears once; no enforced discussion count or review."
     },
     {
+      "id": "cli.command-documents",
+      "path": "cli/commands/",
+      "kind": "command-catalog",
+      "owner": "developer-experience",
+      "purpose": "CLI presentation, examples and help topics bound to shared input contracts.",
+      "sourceOfTruth": ["cli/README.md", "docs/21-configuration-cli.md"],
+      "tests": ["tests/cli-help.test.mjs"],
+      "whenChanged": {"mustUpdate": ["ai/module-registry.json", "docs/00-ai-map.md", "cli/README.md", "docs/21-configuration-cli.md", "CHANGELOG.md"]}
+    },
+    {
       "id": "cli.configuration",
       "collaborationReadability": "Role-to-role Messages only; no system, dispatch or lifecycle event rows. Explicit saved references associate delivery/history metadata. Trace.inputMessageId and Message.startMessageId identify each invocation prompt; one console link loads and focuses that prompt across pagination. Native member sessions remain isolated. Failed tasks reject new messages; manual retry resumes the failed member with transient continue input. CLI shares message records without visual metadata.",
       "collaborationFlow": "Role-to-role Messages only; no system, dispatch or lifecycle event rows. Explicit saved references associate delivery/history metadata. Trace.inputMessageId and Message.startMessageId identify each invocation prompt; one console link loads and focuses that prompt across pagination. Native member sessions remain isolated. Failed tasks reject new messages; manual retry resumes the failed member with transient continue input. CLI shares message records without visual metadata.",
@@ -817,6 +827,7 @@
         "scripts/test-app-cli-parity.mjs"
       ],
       "allowedDependencies": [
+        "client/contracts/",
         "node:*",
         "authenticated loopback HTTP",
         "client/console-projections.mjs",
@@ -1899,6 +1910,24 @@
       "workflowCanvas": "Minimal X6 canvas and authenticated CLI share process/condition node types, description/position and directed edges with condition/description; condition branches are interpreted by the manager, never evaluated by the platform. Store derives node relationships, freezes Task definitions and validates dependency-only cycles; ordinary handoffs may loop. Manager Trace context is deterministic private workflow.md; application instructions reference path/SHA only, workers get current-node text.",
       "inputCompaction": "Writes prompt material plans before invoking the existing Runtime, supplies real reference directories, and keeps original-content input acknowledgements.",
       "sharedCollaboration": "Unread public Run messages are caught up on each legitimate member invocation, separate from current work IDs. Only untouched manager tail report notifications coalesce, preserving all source references and idempotency; App/CLI share those references. Native prose and a distinct nonempty summary in one trailing coordination envelope are both preserved in order; identical report text appears once; no enforced discussion count or review."
+    },
+    {
+      "id": "client.api-contracts",
+      "path": "client/contracts/",
+      "kind": "shared-input-contract",
+      "owner": "platform",
+      "purpose": "Portable per-operation body and query schemas, CLI input projections and first-error validation.",
+      "sourceOfTruth": ["docs/02-system-architecture.md", "client/README.md"],
+      "tests": ["tests/api-contracts.test.mjs", "tests/cli-help.test.mjs"],
+      "allowedDependencies": ["client/attention.mjs", "client/runtime-providers.mjs"],
+      "forbiddenDependencies": ["cli/*", "server/*", "node:*"],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json", "docs/00-ai-map.md", "client/README.md", "docs/21-configuration-cli.md", "CHANGELOG.md",
+          "tests/fixtures/cli-help/catalog.json", "client/contracts/types.d.ts"
+        ],
+        "reviewIf": ["CLI snapshots or generated TypeScript inputs", "HTTP boundary validation", "mobile input consumers"]
+      }
     },
     {
       "id": "client.console-projections",

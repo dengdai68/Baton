@@ -1,4 +1,11 @@
-# 共享展示投影
+# 客户端共享模块
+
+## 共享 API 输入
+
+`contracts/index.mjs` 按资源和操作导出请求体、查询参数与 CLI 写入输入。字段说明与约束在各资源模块维护。`schema.mjs` 创建封闭对象，`validate.mjs` 返回首个错误的位置、规则和中文消息。
+模块可以在 Node、renderer 和手机端导入，加载时只构造数据。类型入口为 `contracts/types.d.ts`。接口维护步骤见 [系统架构](../docs/02-system-architecture.md#api-契约adr)。
+
+## 共享展示投影
 
 Mac 与手机的媒体格式错误、时长、下载进度和大文件提示共用语言目录。文件名按用户原文展示。
 

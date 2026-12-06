@@ -1,0 +1,19 @@
+import { runtimeProfiles as inputs } from '../../client/contracts/runtime-profiles.mjs';
+
+export const runtimes = {
+  description: "固定九种原生 CLI Runtime，各一项；开关与模型配置共享，冻结工作不变。",
+  path: "/api/settings/runtime-profiles",
+  key: "profiles",
+  operations: ["list", "get", "update", "test", "models"],
+  schema: inputs.update.body,
+  example: { enabled: true, model: "", effort: "" },
+  notes: [
+    "每种 Provider 仅一项，不能 create/delete/命名；按 ID、完整展示名称或 claude-code/codex/dsh/cursor/gemini/qwen/kimi/pi/opencode 引用。" +
+      "list/get 返回只读 installed 与实际 enabled；未安装（或当前客户端 PATH 找不到可执行文件）时 enabled 固定为 false，拒绝修改 enabled；安装不等于授权或调用成功。",
+    "update 是 model/effort/enabled 非空部分更新；名称、Provider、CLI 路径和 Codex profile 不可写。停用阻止新任务、沟通和后续调用，不中断已执行调用；重新启用后按原恢复入口继续。",
+    "test ID --yes 会实际调用模型，最长约90秒且可能消耗额度；停用时拒绝测试。",
+    "models PROVIDER [--refresh] 查询本机真实目录；默认缓存30秒，--refresh 强制重新查询，并发请求合并。查询来源（Codex 用 codex debug models，DeepSeek Harness " +
+      "用原生 SDK），不支持 --executable；Cursor/Gemini/Kimi/Pi/OpenCode 查询原生目录，Qwen 投影本机模型配置与官方 OAuth 别名；失败明确报错，不编造目录，保留手工输入；目录可见不代表账号实际可用。",
+    "model 也接受手工输入，effort 按 Provider 和已知模型支持校验；保存影响当前员工及后续工作，已有快照不变。"
+  ]
+};

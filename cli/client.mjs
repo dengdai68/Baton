@@ -1,3 +1,4 @@
+import { validateInput as inputIssue } from '../client/contracts/validate.mjs';
 import { open, lstat, mkdir, rename, unlink } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
@@ -44,25 +45,12 @@ export async function readInput(path, stdin) {
   } catch { throw usage('配置必须是有效JSON对象', '使用 schema 的 example；不要传 Markdown 围栏、数组、截断JSON或注释。输入原文不会回显。'); }
 }
 
+// Translate the shared first violation into the established CLI exit code and recovery hint.
 export function validateInput(value, schema, path = 'input', partial = false) {
-  const types = Array.isArray(schema.type) ? schema.type : [schema.type];
-  const type = value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;
-  if (!types.includes(type) && !(types.includes('integer') && Number.isInteger(value))) throw usage(`${path} 类型应为 ${types.join('|')}`);
-  if(typeof value==='number' && (schema.minimum!==undefined && value<schema.minimum || schema.maximum!==undefined && value>schema.maximum))throw usage(`${path} 必须介于 ${schema.minimum}–${schema.maximum}`);
-  if (schema.enum && !schema.enum.includes(value)) throw usage(`${path} 必须是 ${schema.enum.join(' / ')}`);
-  if (typeof value === 'string' && (schema.maxLength && value.length > schema.maxLength || schema.pattern && !new RegExp(schema.pattern).test(value))) throw usage(`${path} 不符合长度或格式约束`);
-  if (Array.isArray(value)) {
-    if(schema.uniqueItems && new Set(value.map(item=>JSON.stringify(item))).size!==value.length)throw usage(`${path} 不能包含重复项`);
-    if (schema.maxItems !== undefined && value.length > schema.maxItems) throw usage(`${path} 最多允许 ${schema.maxItems} 项`);
-    if (schema.minItems && value.length < schema.minItems) throw usage(`${path} 至少需要 ${schema.minItems} 项`);
-    value.forEach((item, index) => validateInput(item, schema.items, `${path}[${index}]`));
-  } else if (type === 'object') {
-    if(schema.minProperties && Object.keys(value).length<schema.minProperties)throw usage(`${path} 至少提供 ${schema.minProperties} 个字段`);
-    if (!partial) for (const key of schema.required || []) if (!Object.hasOwn(value, key)) throw usage(`${path}.${key} 必填`);
-    for (const [key, item] of Object.entries(value)) {
-      if (!Object.hasOwn(schema.properties, key)) throw usage(`${path} 包含未知字段`, '对照 schema 的 properties 修正字段；不会静默忽略或回显字段内容。');
-      validateInput(item, schema.properties[key], `${path}.${key}`);
-    }
+  const issue = inputIssue(value, schema, path, partial);
+  if (issue) {
+    const hint = issue.rule === 'additionalProperties' ? '对照 schema 的 properties 修正字段；不会静默忽略或回显字段内容。' : undefined;
+    throw usage(issue.message, hint);
   }
 }
 

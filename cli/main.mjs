@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { realpath, open } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { resources, documentation, guide } from './commands.mjs';
+import { contracts } from '../client/contracts/index.mjs';
 import { CliError, usage, createClient, readBounded, readInput, validateInput } from './client.mjs';
 import { formatOutput, formatError } from './output.mjs';
 import { executeCommunication, workspaceRead, resourceId as validResourceId } from './workspace.mjs';
@@ -43,7 +44,7 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
     if (args.length !== 1) throw usage('usage 不接受资源 ID');
     allowed.push('from','to','by');
   } else if (group === 'auth') {
-    if (args.length !== 2 || !['login', 'status', 'logout'].includes(operation)) throw usage('auth 仅支持 login/status/logout');
+    if (args.length !== 2 || !Object.hasOwn(contracts.auth, operation)) throw usage('auth 仅支持 login/status/logout');
     if (operation === 'login') allowed.push('username', 'password-stdin');
   } else {
     if (!Object.hasOwn(resources, group) || !resources[group].operations.includes(operation)) throw usage('不存在此配置命令');
@@ -103,10 +104,11 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
   if (flags.run && !/^[A-Za-z0-9_-]{1,128}$/.test(flags.run)) throw usage('--run 需要精确执行ID');
   for(const key of ['agent','event','before','attachment','artifact'])if(flags[key]!==undefined && !(operation==='timeline' && key==='before') && !validResourceId(flags[key]))throw usage(`--${key} 需要精确 ID`);
   if (operation === 'timeline') {
-    if (flags.kind && !/^run_[a-z_]+(?:,run_[a-z_]+)*$/.test(flags.kind)) throw usage('--kind 需要运行里程碑类型，例如 run_paused');
-    const cursor = /^(?:message|artifact|trace_started|trace_ended|event|run_started):[a-zA-Z0-9_-]{1,128}$/;
+    const { kind, at, limit } = contracts.tasks.timeline.query.properties;
+    if (flags.kind && !new RegExp(kind.pattern).test(flags.kind)) throw usage('--kind 需要运行里程碑类型，例如 run_paused');
+    const cursor = new RegExp(at.pattern);
     if ((flags.at && flags.before) || [flags.at,flags.before].some(value => value !== undefined && !cursor.test(value))) throw usage('请提供一个有效的 --before 或 --at 时序图记录 ID');
-    if (flags.limit !== undefined && (!/^\d+$/.test(flags.limit) || Number(flags.limit) < 1 || Number(flags.limit) > 100)) throw usage('--limit 必须为 1 至 100 的整数');
+    if (flags.limit !== undefined && (!/^\d+$/.test(flags.limit) || Number(flags.limit) < limit.minimum || Number(flags.limit) > limit.maximum)) throw usage('--limit 必须为 1 至 100 的整数');
   }
   if(operation==='console' && group==='tasks' && !flags.agent)throw usage('tasks console 需要 --agent 员工ID');
   if(operation==='console-content' && !flags.event)throw usage('console-content 需要 --event 事件ID');
@@ -119,18 +121,19 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
   const client = createClient({ endpointFile: flags['endpoint-file'], sessionFile: flags['session-file'], fetcher, home });
   if (group === 'usage' || operation === 'usage' && group !== 'storage') {
     const query = new URLSearchParams(keyFields(flags,['from','to','by','run']));
-    if (flags.by && !documentation('usage').query.by.enum.includes(flags.by)) throw usage('--by 分组无效');
+    if (flags.by && !contracts.usage.get.query.properties.by.enum.includes(flags.by)) throw usage('--by 分组无效');
     const path = group === 'usage' ? '/api/usage' : resources[group].path+'/'+id+'/usage';
     return client.request(path+(query.size ? '?'+query : ''));
   }
   if (group === 'auth') {
     if (operation === 'status') return client.request('/api/auth/session');
     if (operation === 'logout') return client.logout();
-    if (!flags.username || !/^[A-Za-z0-9_.-]{1,64}$/.test(flags.username)) throw usage('login 需要有效的 --username 用户名', '使用 Baton 工作区管理员用户名；回车后隐藏输入密码。');
+    const loginFields = contracts.auth.login.input.properties;
+    if (!flags.username || !new RegExp(loginFields.username.pattern).test(flags.username)) throw usage('login 需要有效的 --username 用户名', '使用 Baton 工作区管理员用户名；回车后隐藏输入密码。');
     if (flags['password-stdin'] && stdin.isTTY) throw usage('--password-stdin 需要管道输入', '交互终端请去掉 --password-stdin，回车后按提示输入密码。');
     if (!flags['password-stdin'] && !stdin.isTTY) throw usage('非交互登录需要 --password-stdin', '通过标准输入管道提供密码；不要把密码放在命令参数中。');
     const password = flags['password-stdin'] ? (await readBounded(stdin, 1024)).replace(/\r?\n$/, '') : await readPassword({ input: stdin, output: stderr });
-    if (password.length < 10 || password.length > 128 || /[\r\n]/.test(password)) throw usage('密码输入应为一行10–128字符');
+    if (password.length < loginFields.password.minLength || password.length > loginFields.password.maxLength || /[\r\n]/.test(password)) throw usage('密码输入应为一行10–128字符');
     return client.login(flags.username, password);
   }
   if(group==='mcps' && operation==='tools') {
@@ -142,7 +145,7 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
     if (operation === 'get') return client.request(resource.path);
     if (operation === 'test') return client.request(resource.operationInputs.test.path,{method:'POST',body:{}});
     const body = await readInput(flags.file,stdin);
-    validateInput(body,resource.schema);
+    validateInput(body, contracts.notifications.update.input);
     return client.request(resource.path,{method:'PUT',body});
   }
   if(group==='storage'){
@@ -156,11 +159,11 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
         if(flags.target!=='logs' || !/^\d+$/.test(flags['older-than-days']))throw usage('--older-than-days 只接受正整数，且仅适用于 logs');
         body.olderThanDays = Number(flags['older-than-days']);
       }
-      validateInput(body,resources.storage.operationInputs.clean.schema);
+      validateInput(body, contracts.storage.clean.input);
       return client.request(resources.storage.operationInputs.clean.path,{method:'POST',body});
     }
     if(!flags.yes)throw usage('切换工作目录并清除任务、运行历史和沟通会话需要 --yes');
-    const input=await readInput(flags.file,stdin);validateInput(input,resources.storage.schema);
+    const input=await readInput(flags.file,stdin);validateInput(input, contracts.storage.update.input);
     return client.request(resources.storage.path,{method:'PUT',body:{...input,clearTaskHistory:true}});
   }
   if (group === 'automations') return executeAutomationCommand(client, operation, id, flags, page, stdin);
@@ -200,7 +203,7 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
     return result;
   }
   if (operation === 'list' && ['plugins','mcps'].includes(group)) {
-    if(flags.usage && !['all','unused'].includes(flags.usage))throw usage('扩展使用筛选只能为 all 或 unused');
+    if(flags.usage && !contracts[group].list.query.properties.usage.enum.includes(flags.usage))throw usage('扩展使用筛选只能为 all 或 unused');
     const query = new URLSearchParams({page:String(page),search:flags.search || '',usage:flags.usage || 'all'});
     const readPage = async () => {
       const result = await client.request(`${path}?${query}`);
@@ -240,7 +243,7 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
   }
   let input = await readInput(flags.file, stdin);
   if (group === 'mcps' && operation === 'create' && input.description === undefined) input.description = '';
-  validateInput(input, resource.operationInputs?.[operation]?.schema || resource.schema, 'input', operation === 'update' && ['agents', 'teams', 'roles'].includes(group));
+  validateInput(input, contracts[group][operation].input);
   if(group==='mcps' && operation==='update' && !Object.keys(input).length)throw usage('MCP 编辑至少提供 name、description、content 中一项');
   if (operation === 'update' && group === 'agents' && input.runtime) {
     const { item } = await get();
@@ -302,7 +305,9 @@ async function executeTaskCommand(client, operation, id, flags, page, stdin, opt
   const paginate = items => ({ items: flags.all ? items : items.slice((page - 1) * 20, page * 20), total: items.length, page: flags.all ? null : page, pageSize: flags.all ? null : 20, hasMore: !flags.all && page * 20 < items.length });
   if (['create','update'].includes(operation)) {
     const input = await readInput(flags.file, stdin);
-    validateInput(input, operation === 'update' ? {...resources.tasks.operationInputs.update.schema,minProperties:flags.workflow?0:1} : resources.tasks.schema);
+    // --workflow supplies a patch field after its reference is resolved.
+    const schema = contracts.tasks[operation].input;
+    validateInput(input, operation === 'update' && flags.workflow ? { ...schema, minProperties: 0 } : schema);
     if ((operation === 'create' || Object.hasOwn(input,'memberAgentIds') || Object.hasOwn(input,'teamIds')) && !(input.memberAgentIds?.length || input.teamIds?.length)) throw usage('至少选择一位员工或一个团队');
     if (flags.workflow) {
       const refs = await client.request('/api/catalog-references');
@@ -330,12 +335,12 @@ async function executeTaskCommand(client, operation, id, flags, page, stdin, opt
       if (Object.hasOwn(input, 'clientRequestId') && input.clientRequestId !== flags['client-request-id']) throw usage('--client-request-id 与文件中的 clientRequestId 冲突');
       input.clientRequestId = flags['client-request-id'];
     }
-    validateInput(input, resources.tasks.operationInputs[operation].schema);
+    validateInput(input, contracts.tasks[operation].input);
     if (!input.content.trim() && !input.attachmentPaths?.length && !input.attachmentIds?.length) throw usage('协作内容不能为空');
     for (const key of ['recipientAgentId', 'replyToMessageId']) if (input[key] !== undefined && !/^[A-Za-z0-9_-]{1,128}$/.test(input[key])) throw usage(`${key} 需要精确ID`);
   }
   if (operation === 'list') {
-    if (flags.status && !['backlog','planning','running','awaiting_human','review','awaiting_acceptance','paused','blocked','failed','done','cancelled'].includes(flags.status)) throw usage('任务状态无效，请查看 tasks list --help');
+    if (flags.status && (flags.status === 'all' || !contracts.tasks.list.query.properties.status.enum.includes(flags.status))) throw usage('任务状态无效，请查看 tasks list --help');
     const query=new URLSearchParams({page:String(page),search:flags.search||'',status:flags.status||'',archived:String(Boolean(flags.archived))});
     if(flags.workflow){
       const refs=await client.request('/api/catalog-references'), candidates=[...refs.workflowTemplates,...refs.taskWorkflows];
@@ -365,7 +370,10 @@ async function executeTaskCommand(client, operation, id, flags, page, stdin, opt
     const base=`/api/runs/${run.id}`;
     if(['pause','resume','retry-now','retry-failed-node','retry-orchestration'].includes(operation)) {
       let body=operation==='pause'?{reason:'用户通过 CLI 暂停'}:{};
-      if(operation==='retry-failed-node'){body=await readInput(flags.file,stdin);validateInput(body,resources.tasks.operationInputs[operation].schema);}
+      if (operation === 'retry-failed-node') {
+        body = await readInput(flags.file, stdin);
+        validateInput(body, contracts.tasks[operation].input);
+      }
       const result=await client.request(`${base}/${operation}`,{method:'POST',body});
       return {taskId:id,...result,...(result.run?{run:runReceipt(result.run)}:{})};
     }
@@ -398,7 +406,11 @@ async function executeTaskCommand(client, operation, id, flags, page, stdin, opt
   const workspace = run ? await client.request(`/api/runs/${run.id}/workspace?view=compact`) : { run: null, pendingQuestions: [], traces: [], dispatches: [], artifacts: [], messages: [] };
   if(operation==='members') {
     if(!run)throw new CliError('RUN_REQUIRED','任务尚未启动，暂不能修改执行成员','先启动任务。',4);
-    if(flags.file){const patch=await readInput(flags.file,stdin);validateInput(patch,resources.tasks.operationInputs.members.schema);return client.request(`/api/runs/${run.id}/members`,{method:'PUT',body:patch});}
+    if (flags.file) {
+      const patch = await readInput(flags.file, stdin);
+      validateInput(patch, contracts.tasks.members.input);
+      return client.request(`/api/runs/${run.id}/members`, { method: 'PUT', body: patch });
+    }
     return {taskId:id,runId:run.id,members:workspace.run.participants.filter(member=>member.type==='agent'&&!(workspace.run.removedParticipantIds || []).includes(member.id)).map(member=>keyFields(member,['id','name','kind']))};
   }
   const questions = workspace.pendingQuestions.filter(question => question.recipient?.type === 'human');
@@ -508,7 +520,7 @@ async function executeAutomationCommand(client, operation, id, flags, page, stdi
   if(operation==='trigger'){const result=await client.request(detail+'/trigger',{method:'POST',body:{}});return {trigger:projectTrigger(result.trigger)};}
   if(operation==='delete'){if(!flags.yes)throw usage('删除需要 --yes；有触发历史请使用 update 停用');return client.request(detail,{method:'DELETE'});}
   const input=await readInput(flags.file,stdin);
-  validateInput(input,operation==='update'?{...resources.automations.schema,required:[],minProperties:1}:resources.automations.schema);
+  validateInput(input, contracts.automations[operation].input);
   const result=await client.request(operation==='create'?path:detail,{method:operation==='create'?'POST':'PUT',body:input});
   return {automation:project(result.automation)};
 }

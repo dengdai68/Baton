@@ -2,7 +2,7 @@ import {open} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {usage, readInput, validateInput, CliError} from './client.mjs';
-import {resources} from './commands.mjs';
+import { communications } from '../client/contracts/communications.mjs';
 
 const fields=(value,keys)=>Object.fromEntries(keys.filter(key=>Object.hasOwn(value,key)).map(key=>[key,value[key]]));
 const conversationView=value=>({...fields(value,['id','kind','targetId','name','workspacePath','unreadCount','createdAt','updatedAt','preview','pending']),members:value.members?.map(member=>fields(member,['id','name','status','running'])) || []});
@@ -69,7 +69,7 @@ export async function executeCommunication(client,operation,id,flags,page,stdin,
   if(consoleResult!==undefined)return consoleResult;
   let input=await readInput(flags.file,stdin);
   if(operation==='message' && flags['client-request-id']!==undefined){if(input.clientRequestId && input.clientRequestId!==flags['client-request-id'])throw usage('clientRequestId 两处输入不一致');input.clientRequestId=flags['client-request-id'];}
-  validateInput(input,resources.communications.operationInputs?.[operation]?.schema || resources.communications.schema);
+  validateInput(input,communications[operation].input);
   if(operation==='create') {
     if(input.kind==='agent' && (!resourceId(input.targetId) || Object.hasOwn(input,'name') || Object.hasOwn(input,'memberAgentIds')))throw usage('私聊仅接受 kind=agent 和 targetId');
     if(input.kind==='group' && (input.targetId!==undefined || !input.memberAgentIds?.length))throw usage('群聊需要 memberAgentIds，不接受 targetId');

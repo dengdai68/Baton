@@ -1,0 +1,147 @@
+import { str, strings, object, operation } from './schema.mjs';
+import { directory, pageSize, history, consoleQuery, attachmentQuery } from './queries.mjs';
+import { attachmentFields, clientRequestId, uploadedMessage } from './messages.mjs';
+import { taskUsage } from './usage.mjs';
+
+export const task = object({
+  managerAgentId: str('必填：从所选员工或团队展开的员工中指定一位可用员工为本次经理；与员工kind无关，不自动推断。'),
+  title: str('任务名称。'),
+  objective: str('完整用户目标、输入事实和约束。'),
+  memberAgentIds: { ...strings('可选的个人员工 ID；与 teamIds 中可用团队的 active 成员合并去重，不按员工类型限制成员。'), uniqueItems: true },
+  teamIds: { ...strings('可选的团队 ID 数组，服务端展开 active 成员并与个人成员合并；只用于创建时选人，不保存团队绑定。'), uniqueItems: true },
+  workflowTemplateId: { type: ['string', 'null'], description: '可选工作流 ID；省略、null 或空字符串使用固定的默认协作提示，不自动选择已有模板。' },
+  acceptanceCriteria: {
+    type: 'array',
+    items: { type: 'string', maxLength: 500 },
+    maxItems: 20,
+    description: '可选验收标准，省略或 [] 表示无额外验收标准；最多20条，每条最多500字符。'
+  }
+}, ['title', 'objective', 'managerAgentId']);
+
+const taskUpdate = {
+  ...task,
+  required: [],
+  minProperties: 1,
+  properties: {
+    ...task.properties,
+    managerAgentId: str('省略保持原经理；必须属于修改后的最终成员集合，移除原经理时须同时指定新经理。'),
+    memberAgentIds: { ...task.properties.memberAgentIds, description: '与 teamIds 都省略时保留成员；提供其中任一字段时，用两者展开的并集替换全部成员。' },
+    teamIds: { ...task.properties.teamIds, description: '可用团队 ID 数组，展开 active 成员并参与替换任务成员；不保存团队绑定。' },
+    workflowTemplateId: {
+      ...task.properties.workflowTemplateId,
+      description: '省略保留所选工作流 ID；null 或空字符串恢复默认协作。每次保存重新冻结当前所选工作流。'
+    },
+    acceptanceCriteria: { ...task.properties.acceptanceCriteria, description: '省略保持原值；[] 清空；最多20条，每条最多500字符。' }
+  }
+};
+
+const message = object({
+  ...attachmentFields,
+  clientRequestId,
+  content: str('本次协作内容；有附件时可以为空。'),
+  recipientAgentId: str('可选：progress 返回的当前 Run 成员 ID；省略交给本次 Run 的项目经理。明确指定时每条消息只发送给一位成员。')
+}, ['content']);
+
+const reply = object({
+  ...attachmentFields,
+  clientRequestId,
+  content: str('对指定人类澄清问题的回答。'),
+  replyToMessageId: str('questions 返回的未答人类问题 ID，精确指定，不猜名称。')
+}, ['content', 'replyToMessageId']);
+
+const runMessage = object({
+  ...uploadedMessage(message).properties,
+  replyToMessageId: reply.properties.replyToMessageId
+});
+
+const membersInput = object({
+  memberAgentIds: {
+    type: "array",
+    items: { type: "string" },
+    minItems: 1,
+    uniqueItems: true,
+    description: "当前 Run 的完整成员 ID 集合，必须保留经理；只新增可用普通员工。"
+  }
+}, ["memberAgentIds"]);
+
+const retryFailedNodeInput = object({ workflowNodeId: str("失败节点 ID，按 progress / 控制台事实指定。") }, ["workflowNodeId"]);
+
+const reason = object({ reason: str('执行状态变更原因。') });
+
+const workspaceQuery = object({
+  view: { type: 'string', enum: ['compact', 'summary'], description: '工作区查询视图。' }
+});
+
+const path = str('工作目录相对路径。');
+
+const fileQuery = object({
+  path,
+  raw: { type: 'boolean', description: '读取原始文件。' },
+  download: { type: 'boolean', description: '下载文件。' },
+  media: { type: 'boolean', description: '按媒体读取。' },
+  maxBytes: { type: 'integer', minimum: 1, description: '媒体传输长度上限。' }
+}, ['path']);
+
+const timelineCursor = /^(?:message|artifact|trace_started|trace_ended|event|run_started):[a-zA-Z0-9_-]{1,128}$/.source;
+
+const diffQuery = object({ path, full: { type: 'boolean', description: '读取完整差异。' } });
+
+const taskStatus = {
+  type: 'string',
+  enum: ['', 'all', 'backlog', 'planning', 'running', 'awaiting_human', 'review', 'awaiting_acceptance', 'paused', 'blocked', 'failed', 'done', 'cancelled'],
+  description: '任务状态，空字符串表示全部。'
+};
+
+export const tasks = {
+  list: operation(undefined, object({
+    ...directory.properties,
+    status: taskStatus,
+    archived: { type: 'boolean', description: '查询归档任务。' },
+    workflow: str('工作流 ID。')
+  })),
+  get: operation(),
+  create: operation(task),
+  update: operation(taskUpdate),
+  start: operation(),
+  terminate: operation(reason),
+  delete: operation(),
+  progress: operation(undefined, workspaceQuery),
+  timeline: operation(undefined, object({
+    before: { ...history.properties.before, pattern: timelineCursor },
+    limit: pageSize,
+    at: { ...str('定位时间线记录。'), pattern: timelineCursor },
+    kind: { ...str('运行里程碑代码，可用逗号分隔。'), pattern: '^run_[a-z_]+(?:,run_[a-z_]+)*$' },
+    runtime: { type: 'boolean', description: '包括运行时事件。' }
+  })),
+  collaboration: operation(undefined, object({
+    before: history.properties.before, limit: pageSize,
+    human: { type: 'boolean', description: '仅查询人类协作。' }
+  })),
+  questions: operation(undefined, workspaceQuery),
+  message: operation(runMessage, undefined, message),
+  reply: operation(runMessage, undefined, reply),
+  artifacts: operation(undefined, object({ before: history.properties.before, limit: pageSize })),
+  members: operation(membersInput, workspaceQuery),
+  pause: operation(reason),
+  resume: operation(),
+  "retry-now": operation(),
+  "retry-failed-node": operation(retryFailedNodeInput),
+  "retry-orchestration": operation(),
+  pin: operation(),
+  unpin: operation(),
+  archive: operation(),
+  unarchive: operation(),
+  console: operation(undefined, object({ ...consoleQuery.properties, traceId: str('按 Trace ID 查询。') })),
+  "console-content": operation(),
+  files: operation(undefined, object({
+    path,
+    offset: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER, description: '目录条目偏移。' }
+  })),
+  file: operation(undefined, fileQuery),
+  download: operation(undefined, fileQuery),
+  changes: operation(undefined, diffQuery),
+  diff: operation(undefined, diffQuery),
+  attachment: operation(undefined, attachmentQuery),
+  artifact: operation(),
+  usage: taskUsage
+};

@@ -1,0 +1,32 @@
+import { agents as inputs } from '../../client/contracts/agents.mjs';
+import { timeRange } from '../../client/contracts/usage.mjs';
+import { usageHelp } from './usage.mjs';
+
+export const agents = {
+  description: "数字员工：连接、提示词、能力、角色绑定和插件/MCP选择。",
+  path: "/api/agents",
+  key: "agents",
+  operations: ["list", "get", "create", "update", "delete", "usage"],
+  schema: inputs.create.body,
+  example: {
+    name: "内容编辑",
+    description: "中文知识文章编辑与结构化改写",
+    systemPrompt: "只根据提供的事实和可核验材料交付；事实不足时向项目经理澄清。",
+    roleIds: [],
+    capabilities: ["中文编辑", "事实核查"],
+    runtime: { profileId: "<runtimes-list返回的ID>", extensionSelection: { pluginIds: [], mcpIds: [] } }
+  },
+  notes: [
+    "list --role ID_OR_NAME 按绑定角色筛选，支持精确 ID 或唯一名称；与 --search、分页组合。",
+    "先 runtimes list、plugins list、mcps list 取得精确ID；需要绑定角色时先 roles list。",
+    "create/update 均可指定 active/inactive，默认 active；停用不改变冻结历史。",
+    "roleIds 绑定有序的一组角色：省略保持不变，[] 清空；角色提示词与员工提示词共同进入应用系统/developer 指令，冻结任务保持创建时的角色文本。",
+    "update 合并提供的顶层字段及 runtime 顶层字段；显式 extensionSelection 完整替换，必须含 pluginIds/mcpIds。",
+    "不再接受 developer 类型或 repository；仓库说明写入 systemPrompt。",
+    "不再接受 skillIds、mcpJson 或手工路径；插件和 MCP 必须先安装再选择。",
+    "delete ID --yes 将员工标记为已删除并从当前团队/群聊移除，目录及选人不可见；在途任务继续使用冻结成员，历史对话保留。"
+  ],
+  operationInputs: {
+    usage: usageHelp("/api/agents/{id}/usage", timeRange)
+  }
+};

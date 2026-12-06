@@ -1,5 +1,8 @@
 # 代码导航
 
+共享 API 输入与查询契约由 `client/contracts/index.mjs` 汇总，结构化错误在 `client/contracts/validate.mjs`。CLI 命令说明位于 `cli/commands/`，汇总入口为 `cli/commands.mjs`。
+资源覆盖、错误路径与 CLI 输入转换由 `tests/api-contracts.test.mjs` 验证。边界见 [API 契约 ADR](02-system-architecture.md#api-契约adr)。
+
 CLI 离线帮助的逐字基线在 `tests/fixtures/cli-help/`。回归入口 `tests/cli-help.test.mjs` 按命令目录检查每个分组、操作以及根帮助和 guide。
 
 原 HTTP 分发顺序和响应基线见 `tests/fixtures/http-routes.json`。隔离验收入口是 `tests/http-routes.test.mjs`。
