@@ -4,6 +4,7 @@
 
 | 主题 | 文档 |
 | --- | --- |
+| 关注事项 | [通知与手机推送](34-push-notifications.md) |
 | 第一次使用 | [安装、配置员工与检查第一次文件交付](quickstart.md) |
 | 代码导航 | [模块地图](00-ai-map.md) |
 | 产品 | [功能与协作方式](01-product-requirements.md) |

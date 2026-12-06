@@ -1,3 +1,4 @@
+import {attentionTypes,reminderIntervals} from '../client/attention.mjs';
 import {RUNTIME_IDS,RUNTIME_PROVIDERS} from "../client/runtime-providers.mjs";
 const str = description => ({ type: 'string', description });
 const strings = description => ({ type: 'array', items: { type: 'string' }, description });
@@ -76,6 +77,18 @@ const automation = object({...task.properties, cron: str('五段 Cron：分 时 
 const chat = object({kind:{type:'string',enum:['agent','group']},targetId:str('私聊员工 ID，仅 kind=agent 使用。'),name:str('群名称；省略由 Store 按成员名称生成。'),memberAgentIds:{...strings('群聊独立成员 ID 集合；至少一位。团队请先查询成员，不保存团队绑定。'),uniqueItems:true}},['kind']);
 const chatMessage = object({...attachmentFields,clientRequestId,content:{...str('消息正文；有附件时可空。'),maxLength:32000},mentionAgentIds:{...strings('群聊明确 @ 的成员 ID；省略或 [] 发给全部可用成员。私聊交给唯一员工。'),uniqueItems:true}},['content','clientRequestId']);
 export const resources = {
+  notifications: {
+    description:'查看通知偏好、修改 Mac 和手机的投递设置，或向已注册设备发送测试通知。',path:'/api/settings/notifications',operations:['get','update','test'],
+    schema:{...object({
+      events:{...object(Object.fromEntries(attentionTypes.map(type => [type,{...object({desktop:{type:'boolean'},push:{type:'boolean'}}),minProperties:1}]))),minProperties:1},
+      reminderHours:{type:'integer',enum:reminderIntervals,description:'0 关闭；默认 24 小时。'},
+      showNames:{type:'boolean',description:'推送显示任务、会话或员工名称。'}
+    }),minProperties:1},
+    example:{events:{'run.failed':{desktop:true,push:false}},reminderHours:12,showNames:false},
+    inputMode:'提交部分字段，仅更新列出的通知类型和渠道。',
+    operationInputs:{get:{schema:object({}),example:{}},test:{path:'/api/settings/notifications/test',schema:object({}),example:{}}},
+    notes:['get 和 update 返回完整偏好。','test 返回 queued 设备数；最近发送结果在 Mac 通知设置中查看。']
+  },
   storage: {
     description:'查询存储用量，显式回收空间，或查询和切换工作目录。', path:'/api/settings/workspace', operations:['get','update','usage','clean'],
     schema:object({workspaceRoot:{...str('工作目录绝对路径，默认 ~/.baton/workspace；任务与沟通正文和 Trace 由 records 保存。业务 SQLite 与历史索引固定在配置根的 sqlite/，原目录文件保留原位。'),maxLength:4096}},['workspaceRoot']),

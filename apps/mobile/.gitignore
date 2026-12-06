@@ -45,3 +45,6 @@ yarn-error.*
 
 # Locally signed device packages
 /build/
+
+# Personal Firebase configuration
+/google-services.json

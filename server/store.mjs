@@ -275,7 +275,8 @@ export function clearWorkspaceHistory(databasePath, configurationDirectory) {
   } finally { persistence.close(); }
 }
 
-export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memory:", workspaceRoot = null,workspaceRootAuthoritative=false, onSaveDiagnostic, onLoadDiagnostic, configurationDirectory, configurationPublish, runtimeInstalled = () => true } = {}) {
+export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memory:", workspaceRoot = null, workspaceRootAuthoritative=false,
+  onSaveDiagnostic, onLoadDiagnostic, onAttentionWaitStart, configurationDirectory, configurationPublish, runtimeInstalled = () => true } = {}) {
   if (workspaceRoot !== null && (!isAbsolute(workspaceRoot) || resolve(workspaceRoot) === "/")) throw new Error("系统工作根目录必须是非根绝对目录");
   const persistence = createSqlitePersistence(databasePath, { onSaveDiagnostic, onLoadDiagnostic, configurationDirectory, configurationPublish }), loaded = persistence.load({lazy:true}); const initialState = (loaded?.settings?.installationId ? loaded : migrate(loaded)) || { agents: clone(agents), teams: [], tasks: [], workflowTemplates: [workflow(exampleWorkflow, { templateId: exampleWorkflow.id, current: true })], runs: [], traces: [], artifacts: [], messages: [], decisions: [], roles: [], events: [{ id: "evt_welcome", type: "workspace.ready", runId: null, timestamp: now(), actor: { type: "system", name: "Baton" }, message: "工作区已就绪。", data: {} }] };
   if(!loaded){const values=persistence.configurationValues();initialState.settings={...values.settings,...initialState.settings};for(const key of ['extensionCatalog','extensionRemovals'])if(values[key])initialState[key]=values[key];}
@@ -380,6 +381,17 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
   if(!loaded?.settings?.installationId)Object.assign(initialState,persistence.load({lazy:true}));
   let transactionDepth = 0;
   const pendingEvents = [], pendingNotifications = [];
+  // Remember the exact transition even if a pause and resume occur between two reminder checks.
+  const waitStarts = new Map();
+  // Delivery observers run after the outer transaction commits.
+  function deliverWaitStart(wait) {
+    try { onAttentionWaitStart?.(wait); } catch { /* Notification state cannot change a committed Run. */ }
+  }
+  function beginWait(runId,status,since) {
+    const wait = {runId,status,since:Date.parse(since)};
+    if (transactionDepth) waitStarts.set(runId,wait);
+    else deliverWaitStart(wait);
+  }
   const notificationListeners = new Set();
   const deliverNotification = notice => { for (const listener of notificationListeners) { try { listener(clone(notice)); } catch { /* Presentation cannot roll back business state. */ } } };
   const notify = notice => { if(transactionDepth)pendingNotifications.push(notice);else deliverNotification(notice); };
@@ -410,7 +422,7 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
     return runtime === member.runtime ? member : { ...member, runtime };
   };
   const addEvent = ({ type, runId = null, actor = { type: "system", name: "Baton" }, message, data = {} }, recordId = id("evt")) => { const item = { id: recordId, type, runId, timestamp: now(), actor: clone(actor), message: text(message, "事件说明"), data: clone(data) }; state.events.push(item); save();
-    if(['run.awaiting_acceptance','run.completed'].includes(type)) {
+    if (type === 'run.completed' && data.completion !== 'automatic') {
       const task=getTask(getRun(runId)?.taskId);
       if(task)notify({id:item.id,type,runId,taskId:task.id,title:task.title});
     }
@@ -546,6 +558,35 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       if (state.runs.some(run => ["planning", "running", "review"].includes(run.status)) || state.traces.some(trace => trace.status === "running") || state.dispatches.some(delivery => delivery.status === "claimed") || state.communicationDeliveries.some(delivery => ["claimed", "running"].includes(delivery.status))) throw new Error("请先停止正在执行的任务和沟通，再清除数据");
       return state.runs.filter(run => getTask(run.taskId)?.workspaceManaged).map(run => ({ taskId: run.taskId, runId: run.id, path: resolve(run.workspacePath) }));
     },
+    // Read only live candidate runs; notification progress lives outside the business database.
+    async *attentionWaits() {
+      let scanned = 0;
+      for (const status of ['awaiting_human', 'awaiting_acceptance', 'failed']) {
+        for (const runId of journal.select('runs', 'status', status, {idsOnly:true})) {
+          if (++scanned % 32 === 0) await new Promise(resolve=>setImmediate(resolve));
+          const run = getRun(runId);
+          if (run?.status !== status) continue;
+          const task = getTask(run.taskId);
+          if (!task || task.archivedAt || ![status, ...(status === 'failed' ? ['blocked'] : [])].includes(task.status)) continue;
+          let since = run.acceptanceRequest?.requestedAt || task.updatedAt;
+          if (status === 'failed') since = run.completedAt || task.updatedAt;
+          if (status === 'awaiting_human') {
+            const question = journal.select('dispatches','runId',runId).filter(d=>d.status === 'waiting')
+              .map(d=>journal.get('messages',d.waitingMessageId)).find(m=>m?.recipient.type === 'human');
+            if (!question) continue;
+            since = question.createdAt > task.updatedAt ? question.createdAt : task.updatedAt;
+          }
+          if (status === 'awaiting_acceptance' && task.automationId && this.canCompleteRun(run.id)) {
+            const automation = journal.get('automations', task.automationId);
+            if (automation?.enabled && automation.nextTriggerAt) continue;
+            if (automation?.updatedAt > since) since = automation.updatedAt;
+          }
+          yield {runId, taskId:task.id, title:task.title, status, since:Date.parse(since)};
+        }
+      }
+    },
+    // A stable installation identifier scopes navigation independently of the access path.
+    getInstallationId() { return state.settings.installationId; },
     getNavigationNotifications() {
       const communicationVersion = ['communicationConversations', 'communicationMessages', 'communicationDeliveries', 'agents']
         .map(name => journal.version(name)).join(':');
@@ -632,8 +673,9 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       journal.begin(); transactionDepth = 1;
       let result;
       try { result = command(); if (result?.then) throw new Error("Store 事务必须同步"); persistence.save(state, journal); journal.commit(); }
-      catch (error) { if(error.committed)journal.commit();else journal.rollback(); pendingEvents.length = 0; pendingNotifications.length=0; throw error; }
+      catch (error) { if(error.committed)journal.commit();else journal.rollback(); pendingEvents.length = 0; pendingNotifications.length=0; waitStarts.clear(); throw error; }
       finally { transactionDepth = 0; }
+      const starts = [...waitStarts.values()]; waitStarts.clear(); starts.forEach(deliverWaitStart);
       const events = pendingEvents.splice(0); events.forEach((event) => listeners.forEach((listener) => { try { listener(clone(event)); } catch { /* A subscriber cannot roll back committed state. */ } }));
       pendingNotifications.splice(0).forEach(deliverNotification);
       return result;
@@ -1011,6 +1053,7 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
     syncWaiting(runId) {
       const current = getRun(runId), task = getTask(current.taskId);
       const question = this.pendingQuestions(runId).find((item) => item.recipient.type === "human") || this.pendingQuestions(runId).at(-1);
+      const previous = current.status;
       current.waitingNodeId = question?.workflowNodeId || null;
       current.waitingConversationId = question?.conversationId || null;
       current.waitingAgentId = question?.recipient.type === "agent" ? question.recipient.id : null;
@@ -1019,6 +1062,7 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
         else if (current.status === "awaiting_human") { current.status = "running"; task.status = "running"; }
       }
       save();
+      if (current.status === 'awaiting_human' && current.status !== previous) beginWait(runId,current.status,question.createdAt);
     },
     handoffDispatch(dispatchId, recipientAgentId, content, traceId) {
       return this.transaction(() => {
@@ -1060,7 +1104,12 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
         if (!human) {
           this.enqueueDispatch(current.id, { recipientAgentId: recipientId, workflowNodeId: this.memberResponsibility(current.id, recipientId) || delivery.workflowNodeId, purpose: "consultation", messageIds: [message.id], sourceMessageId: message.id, parentDispatchId: delivery.id, dedupeKey: "question:" + message.id });
         }
-        this.syncWaiting(current.id); return message;
+        this.syncWaiting(current.id);
+        if (human && current.status === 'awaiting_human') {
+          const task = getTask(current.taskId);
+          notify({id:message.id, type:'run.awaiting_human', runId:current.id, taskId:task.id, title:task.title});
+        }
+        return message;
       });
     },
     answerQuestion(runId, questionId, content, sender, traceId = null, attachmentIds = []) {
@@ -1207,11 +1256,18 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       if (current.status === 'failed' || journal.select("traces", "runId", runId).some(item => item.status === 'running') || journal.select("dispatches", "runId", runId).some(item => !['done', 'cancelled'].includes(item.status) && !item.deferredRevisit)) throw Object.assign(new Error("仍有成员执行、排队或等待答复，不能提交验收"), { code: 'COORDINATION_PENDING' });
       if (task.kind === "automation" && summary === "项目经理已提交人类验收。") summary = "项目经理已完成本轮交付。";
       this.settleCoordinationFollowups(runId);
+      const entering = current.status !== "awaiting_acceptance";
       current.acceptanceRequest = { traceId, summary, requestedAt: now(), managerAgentId: current.manager.id };
       current.status = "awaiting_acceptance"; current.summary = summary;
       task.status = "awaiting_acceptance"; task.updatedAt = now();
-      addEvent({ type: "run.awaiting_acceptance", runId, actor: { type: "agent", id: current.manager.id, name: current.manager.name }, message: summary, data: { acceptanceRequest: clone(current.acceptanceRequest) } });
-      save(); return clone(current);
+      const event = addEvent({type:"run.awaiting_acceptance",runId,actor:{type:"agent",id:current.manager.id,name:current.manager.name},
+        message:summary,data:{acceptanceRequest:clone(current.acceptanceRequest)}});
+      save();
+      if (entering) {
+        beginWait(runId,current.status,current.acceptanceRequest.requestedAt);
+        notify({id:event.id,type:event.type,runId,taskId:task.id,title:task.title});
+      }
+      return clone(current);
     },
     canCompleteRun(runId) { return !journal.select("traces", "runId", runId).some(item => item.status === "running") && !journal.select("dispatches", "runId", runId).some(item => !["done", "cancelled"].includes(item.status)); },
     assertTaskDeletionAllowed(taskId, {automationId} = {}) { const task = getTask(taskId); if (!task) throw new Error("Task 不存在"); if (task.kind === "automation" && task.automationId !== automationId) throw new Error("自动化任务请从已停用的自动化中统一删除"); const blockedBy = taskDeletionBlock(taskId); if (blockedBy) throw new Error(taskDeletionError(blockedBy)); return taskReadModel(task); },
@@ -1711,9 +1767,14 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
         const current = getRun(runId), task = getTask(current?.taskId);
         if (!current || !task || !["planning", "running", "review", "awaiting_human", "failed"].includes(current.status)) throw new Error("只有活跃 Run 可以标记为失败");
         if (phase !== 'runtime' && (journal.select("traces", "runId", runId).some(trace => trace.status === "running") || journal.select("dispatches", "runId", runId).some(item => item.status === "claimed"))) throw new Error("存在活跃执行，不能标记 Run 失败");
+        const firstFailure = current.status !== "failed";
         current.status = "failed"; current.completedAt = now(); current.failure = { phase, message: text(reason, "失败原因") };
         task.status = "blocked"; task.updatedAt = now();
-        addEvent({ type: "run.failed", runId, message: current.failure.message, data: { phase } });
+        const event = addEvent({ type: "run.failed", runId, message: current.failure.message, data: { phase } });
+        if (firstFailure) {
+          beginWait(runId,current.status,current.completedAt);
+          notify({id:event.id,type:event.type,runId,taskId:task.id,title:task.title});
+        }
         return clone(current);
       });
     },
@@ -1766,6 +1827,7 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
           item.autoRetryCount = 0; item.nextRetryAt = null; item.updatedAt = now();
         }
         current.status = restoredStatus; task.status = restoredStatus; task.updatedAt = now(); delete current.pausedFromStatus;
+        if (restoredStatus === "awaiting_human") beginWait(runId,restoredStatus,task.updatedAt);
         addEvent({ type: "run.resumed", runId, message: "Run 已继续；项目经理将依据当前状态决定后续角色协作。", data: {} }); save(); return clone(current);
       });
     },

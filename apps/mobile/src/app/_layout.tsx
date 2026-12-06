@@ -11,6 +11,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { queryClient } from '@/lib/query';
 import { ThemeProvider, useTheme } from '@/theme';
 import { ToastProvider } from '@/ui/toast';
+import {usePushLifecycle} from '@/workspace/push-lifecycle';
 import { SessionProvider, useSession } from '@/workspace/session';
 
 void SplashScreen.preventAutoHideAsync();
@@ -18,6 +19,7 @@ void SplashScreen.preventAutoHideAsync();
 LogBox.ignoreLogs(['Sending `onAnimatedValueUpdate` with no listeners registered.', 'Sending `websocketMessage` with no listeners registered.']);
 
 function Shell() {
+  usePushLifecycle();
   const { scheme, colors } = useTheme();
   const { ready } = useSession();
   useEffect(() => {

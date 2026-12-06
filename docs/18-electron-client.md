@@ -175,7 +175,7 @@ DeepSeek Harness 为第三个固定 Runtime，设置与员工选择复用现有�
 
 ## 系统通知与页面反馈
 
-`apps/electron/notifications.mjs` 只接收自有子服务通过 IPC 发出的 `baton-notification` 元数据。Store 在成功提交后发布临时通知：`run.awaiting_acceptance` 提交验收、`run.completed` 最终完成、`communication.message` 员工的新沟通回复（私聊和群聊）。通知不新增业务事件类型、不读取历史事件、不轮询数据库；历史读取、重启恢复历史、失败回滚和重复完成沟通不发送通知。业务状态、冻结会话与人类验收规则不变。
+`apps/electron/notifications.mjs` 只接收自有子服务通过 IPC 发出的 `baton-notification` 元数据。Store 在提交后发布提问（run.awaiting_human）、待验收（run.awaiting_acceptance）、失败（run.failed）、人类确认完成（run.completed）和员工新消息（communication.message）。服务按类型和渠道过滤；历史读取、回滚和重启恢复不重放。独立调度器每五分钟检查真正需要人类处理的等待，到期产生 attention.reminder。Mac 设置 → 通知可分别控制两种渠道和推送名称，间隔可关闭或选 4、12、24 小时，默认 24 小时，同一次等待最多三次。详见[关注事项与手机推送](34-push-notifications.md)。
 
 宿主逐项验证通知类型与业务 ID，在当前 Session 经同源 `/api/auth/session` 认证后才调用 Electron Notification；不增加 renderer 发送通知的方法，不开放浏览器 Notification 权限。IPC 仅携带事件/消息 ID、任务/Run 或会话 ID、任务/会话名称及发送员工姓名；系统通知不含消息正文、附件、提示词、Trace 或路径，文本经过凭据形态脱敏、控制字符清理和长度限制。每个存活宿主内按事件/消息 ID 去重，缓存有上限，退出登录、后台更换和退出时清理原通知。通知失败只记录诊断，不影响业务提交，也不自动重试。
 

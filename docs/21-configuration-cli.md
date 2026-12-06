@@ -274,3 +274,9 @@ baton usage [--from ISO --to ISO] [--by agent|model|task|provider|round]
 HTTP 对应 GET /api/usage 及 /api/{tasks|agents|automations}/{id}/usage。可选 period=today、7d 或 30d，依服务本地日历计算，与 from/to 互斥。by 控制分组；tasks 可用 run 指定一次执行，外部 Run 返回错误。
 返回 range、totals 与 groups。每组保留 key、label，模型组另含 provider。calls 包含未计量历史，recordedCalls 表示具有用量结构的调用数。
 costCoverage.reported / costCoverage.total 表示报告费用的次数 / 调用数；没有报告时 costUsd 为 null，报告零美元时为 0。一份调用可进入多个模型组，总调用数从原始调用统计。
+
+## 通知设置
+
+`baton notifications get` 读取完整偏好。`baton notifications update --file FILE.json` 支持部分更新和 `--file -`。例如 `{"events":{"run.failed":{"desktop":true,"push":false}},"reminderHours":12,"showNames":false}`。提醒间隔取 0、4、12、24，0 表示关闭。配置由本机认证 HTTP 保存。
+
+`baton notifications test` 向已注册设备排队测试通知，返回 queued 数量；设备最近发送结果可在 Mac 设置查看。三条命令均支持 --json、--help。完整字段和六类事件见 `baton schema notifications`。

@@ -1,6 +1,6 @@
 import { Alert } from 'react-native';
 import { router, Stack } from 'expo-router';
-import { Cpu, FolderTree, KeyRound, ScrollText, SlidersHorizontal, SquareTerminal, SunMoon } from 'lucide-react-native';
+import { Bell, Cpu, FolderTree, KeyRound, ScrollText, SlidersHorizontal, SquareTerminal, SunMoon } from 'lucide-react-native';
 
 import { themeName } from '@/features/settings';
 import { $t, LOCALE_NAMES, useLocale } from '@/i18n';
@@ -18,6 +18,7 @@ export default function Settings() {
       <Stack.Screen options={{ title: $t('设置') }} />
       <GroupedSection title={$t('通用')}>
         <GroupedRow icon={SlidersHorizontal} title={$t('常规')} value={LOCALE_NAMES[locale] || locale} onPress={go('/settings/general')} />
+        <GroupedRow icon={Bell} title={$t('通知')} onPress={go('../settings/notifications')} />
         <GroupedRow icon={SunMoon} title={$t('外观')} value={themeName(preferences.theme)} onPress={go('/settings/appearance')} />
         <GroupedRow icon={FolderTree} title={$t('工作空间')} onPress={go('/settings/connection')} />
       </GroupedSection>

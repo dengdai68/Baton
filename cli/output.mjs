@@ -20,7 +20,8 @@ function paragraph(value, columns, indent = '') {
     return [...lines, current].join('\n');
   }).join('\n');
 }
-const groups = { communications:'沟通', storage:'数据存储', automations: '自动化', tasks: '任务', agents: '数字员工', roles: '角色', teams: '团队', workflows: '工作流', runtimes: 'Runtime', plugins: '插件', mcps: 'MCP' };
+const groups = { notifications:'通知', communications:'沟通', storage:'数据存储', automations: '自动化', tasks: '任务', agents: '数字员工', roles: '角色', teams: '团队',
+  workflows: '工作流', runtimes: 'Runtime', plugins: '插件', mcps: 'MCP' };
 const operations = {pause:'暂停当前执行',resume:'继续原执行','retry-now':'立即重试待恢复投递','retry-failed-node':'恢复原失败节点','retry-orchestration':'恢复原协调执行',pin:'置顶任务',unpin:'取消置顶',archive:'归档已完成任务',unarchive:'恢复归档任务',console:'读取脱敏控制台事件','console-content':'读取已保存执行正文',files:'浏览工作目录',file:'读取文件内容',download:'下载文件原始字节',changes:'读取工作区变更',diff:'读取文件差异',artifact:'读取交付快照',attachment:'下载附件',message:'发送消息与附件',read:'标记会话已读',retry:'重试原失败回复',tools:'查询 MCP 工具','check-compatibility':'刷新扩展兼容性', trigger: '立即执行自动化', triggers: '分页查询触发记录', list: '列出与搜索配置', get: '读取完整详情', create: '创建配置', update: '更新配置', delete: '删除允许删除的配置', test: '真实测试模型连接', import: '安装来源中的全部插件', models: '查询 Provider 可用模型与思考档位' };
 operations.usage = '查询 Token 用量与已报告费用';
 Object.assign(operations, {updates:'查询插件更新状态','check-updates':'立即检查Git插件更新'});
@@ -28,6 +29,7 @@ Object.assign(operations, {updates:'查询插件更新状态','check-updates':'�
 // tasks have a run lifecycle, and conversations page like the desktop list
 // without search.
 const groupOperations = {
+  notifications:{get:"查看通知偏好",update:"修改通知偏好",test:"发送测试推送"},
   storage: {usage:'查看存储用量与可回收空间', clean:'清理指定项目'},
   tasks: { list: '搜索任务列表', get: '读取任务目标与要求', create: '创建待启动任务', update: '编辑尚未启动的任务草稿', start: '启动真实任务执行', terminate: '终止执行并保留记录', delete: '永久删除任务及本地记录', progress: '读取当前执行进度与下一步', timeline:'查看任务协作时序图记录', collaboration: '查看完整协作记录（消息、派工与状态）', questions: '查询未答人类澄清', message: '向一位指定成员发送指令', reply: '按问题 ID 精确回复澄清', artifacts: '查询已接纳交付信息', members: '查询或修改当前执行成员' },
   communications: { list: '列出私聊与群聊', get: '读取会话消息与投递状态', create: '打开私聊或新建群聊', update: '修改群聊名称或成员', delete: '删除群聊' }
@@ -40,7 +42,7 @@ const catalog = [
   ['usage', 'Token 用量与已报告费用'],
   ['tasks', '任务 / 进度 / 协作 / 澄清'], ['communications', '私聊 / 群聊 / 消息与附件'], ['automations', '自动化 / 定时执行 / 触发记录'],
   ['agents', '数字员工'], ['roles', '角色（共用系统提示词）'], ['mcps', 'MCP 市场'], ['plugins', '插件市场'], ['workflows', '工作流'], ['teams', '团队'],
-  ['runtimes', 'Runtime 配置与连接查询'], ['storage', '数据目录 / 存储用量与清理'], ['auth', '登录 / 会话状态 / 退出登录']
+  ['runtimes', 'Runtime 配置与连接查询'], ['notifications','系统通知与手机推送'], ['storage', '数据目录 / 存储用量与清理'], ['auth', '登录 / 会话状态 / 退出登录']
 ];
 const catalogWidth = Math.max(...catalog.map(([name]) => name.length));
 const labels = { startMessageId: '本轮输入消息 ID', dispatchId: '投递 ID', sourceMessageId: '来源消息 ID', recipientAgentId: '接手成员 ID', workflowNodeId: '节点 ID', workflowNodeName: '节点', executionTraceId: '接手执行 Trace ID', attempts: '尝试次数', nextRetryAt: '下次重试', error: '失败原因', relatedDispatchIds: '关联投递 ID', eventType: '协作事件', senderType: '发起者类型', purpose: '投递用途', replacements: '覆盖版本', id: 'ID', name: '名称', description: '说明', kind: '类型', status: '状态', provider: 'Provider', enabled: '可用', model: '模型', executable: 'CLI 路径', profile: 'Codex profile', profileId: 'Runtime 配置 ID', runtime: '执行配置', systemPrompt: '执行与协作提示词', roleIds: '绑定角色 ID', prompt: '共用系统提示词', capabilities: '能力', memberAgentIds: '员工 ID', managerAgentId: '项目经理 ID', mission: '团队目标', nodes: '工作流节点', staffingGuidance: '人员需求', dependsOn: '前置节点', handoffFrom: '交接来源', deliverable: '交付要求', artifactPaths: '建议交付位置', inheritedExtensionSelection: '角色继承扩展', extensionSelection: '直接扩展选择', pluginIds: '整插件版本 ID', mcpIds: 'MCP 版本 ID', username: '管理员', expiresAt: '会话到期时间', sessionFile: '私有会话文件', system: '系统配置', createdAt: '创建时间', updatedAt: '更新时间', logPath: '本机日志', testId: '连接测试 ID', unsupported: '未加载组件', plugins: '插件', skills: '技能', entries: '组件', effort: '思考等级', levels: '可选档位', models: '模型', notes: '来源说明', source: '来源', current: '当前生效', resolvedTo: '解析到模型', supportedInApi: 'API 可用', default: '默认档位' };
@@ -78,6 +80,7 @@ function details(value, columns, indent = '', key = '') {
   }).join('\n');
 }
 export function commandUsage(group, operation) {
+  if (group === 'notifications') return 'baton notifications '+operation+(operation === 'update' ? ' --file FILE.json' : '')+' [--json]';
   if (group === 'usage') return 'baton usage [--from ISO --to ISO] [--by agent|model|task|provider|round] [--json]';
   if (operation === 'usage' && group !== 'storage') {
     const suffix = {tasks:'TASK_ID [--run RUN_ID]',agents:'AGENT_ID [--from ISO --to ISO]',automations:'AUTOMATION_ID'}[group];
@@ -143,6 +146,7 @@ function applicableFlags(group, ops) {
   ];
   if(['plugins','mcps'].includes(group) && ops.includes('list')) return ['--usage all|unused：默认 all；unused 为未被当前员工或角色使用，与搜索组合后分页。', ...guide.flags.filter(([flag])=>['--help','--json','--search TEXT','--page N | --all','--session-file PATH','--endpoint-file PATH'].includes(flag)).map(([flag,description])=>`${flag}：${description}`)];
   return guide.flags.filter(([flag]) => {
+    if(group==='notifications')return ['--help','--json','--session-file PATH','--endpoint-file PATH'].includes(flag) || flag.startsWith('--file') && ops.includes('update');
     if(group==='storage')return flag==='--yes'&&ops.includes('update')||['--help','--json'].includes(flag)||flag.startsWith('--file')&&ops.includes('update')||flag.startsWith('--session-file')||flag.startsWith('--endpoint-file');
     if (flag.startsWith('--file')) return ops.some(op => ['create', 'update', 'import'].includes(op));
     if (flag === '--yes') return ops.some(op => ['delete', 'test'].includes(op));
@@ -175,7 +179,7 @@ function help(data, columns, { schema = false } = {}) {
     section('子命令', (data.group === 'auth' ? [
       ['login', '登录已有管理员账号'], ['status', '验证本 CLI 会话状态'], ['logout', '退出本 CLI 会话']
     ] : data.operations.map(op => [op, operationLabel(data.group, op)])).map(([op, description]) => `  ${op.padEnd(14)} ${description}`).join('\n')),
-    `查看具体操作参数：在命令后加 --help，例如 baton ${data.group} ${data.group === 'auth' ? 'login' : data.group==='storage'?'get':'list'} --help。`
+    `查看具体操作参数：在命令后加 --help，例如 baton ${data.group} ${data.group === 'auth' ? 'login' : ['storage','notifications'].includes(data.group)?'get':'list'} --help。`
   ].join('\n\n');
   if (data.group === 'auth') return [
     'Baton CLI — 管理员会话',
@@ -192,7 +196,9 @@ function help(data, columns, { schema = false } = {}) {
   const notes = schema ? data.notes : writing
     ? data.notes.filter(note => !/^(delete |test )/.test(note))
     : data.notes.filter(note => note.startsWith(`${data.operation} `));
-  const id = data.group!=='storage' && ['get', 'update', 'delete', 'test', 'start', 'progress', 'timeline', 'collaboration', 'questions', 'message', 'reply', 'artifacts', 'trigger', 'triggers', 'members', 'tools', 'check-compatibility'].includes(data.operation);
+  const singleton = ['storage','notifications'].includes(data.group);
+  const id = !singleton && ['get', 'update', 'delete', 'test', 'start', 'progress', 'timeline', 'collaboration', 'questions',
+    'message', 'reply', 'artifacts', 'trigger', 'triggers', 'members', 'tools', 'check-compatibility'].includes(data.operation);
   return [
     `Baton CLI — ${groups[data.group]}${data.operation ? ' / ' + data.operation : ''}`,
     paragraph(data.description, columns),
@@ -202,6 +208,7 @@ function help(data, columns, { schema = false } = {}) {
     ...(writing ? [section('输入模式', paragraph(data.inputMode, columns, '  ')), section('完整字段说明', fields(data.schema, columns).join('\n')), section('JSON 输入模板（替换占位 ID 后保存到 FILE.json）', JSON.stringify(data.example, null, 2).split('\n').map(line => '  ' + line).join('\n'))] : []),
     ...((data.group === 'tasks' ? data.notes : notes).length ? [section('行为、限制与更新语义', bullets(data.group === 'tasks' ? data.notes : notes, columns))] : []),
     section('回读与下一步', bullets([...(writing ? [data.readBeforeWrite] : []),
+      data.group==='notifications' ? '回读偏好：baton notifications get' :
       data.group==='storage' ? (['usage','clean'].includes(data.operation) ? '回读用量：baton storage usage' : '重启后回读：baton storage get；确认工作根及业务目录与请求一致。')
         : `查看${groups[data.group]}：baton ${data.group} list；详情：baton ${data.group} get ID。`,
       `完整字段：baton schema ${data.group}；机器目录加 --json。配置保存不代表已执行，也不确认任何 Task 完成。`], columns)),
@@ -245,6 +252,11 @@ export function formatOutput(args, data, { columns = 100, help: isHelp = false }
   columns = Math.max(40, Math.min(160, columns || 100));
   if (!args.length || ['help', 'schema'].includes(args[0]) || isHelp) return help(data, columns, { schema: args[0] === 'schema' });
   const [group, operation] = args;
+  if (group === 'notifications') {
+    if (operation === 'test') return '测试通知已排队：'+data.queued+' 台设备';
+    return ['提醒间隔：'+(data.reminderHours ? data.reminderHours+' 小时' : '关闭'),'推送显示名称：'+(data.showNames ? '开启' : '关闭'),
+      ...Object.entries(data.events).map(([type,value]) => type+'  Mac '+(value.desktop ? '开启' : '关闭')+'  手机 '+(value.push ? '开启' : '关闭'))].join('\n');
+  }
   if (group === 'usage' || operation === 'usage' && group !== 'storage') {
     const line = row => {
       const tokens = row.totalTokens?.toLocaleString('zh-CN') ?? (row.calls === 0 ? '暂无调用' : row.recordedCalls ? '未提供' : '未记录');

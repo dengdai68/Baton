@@ -32,6 +32,7 @@
       "package": "com.dengdai68.baton.mobile",
       "predictiveBackGestureEnabled": false,
       "blockedPermissions": [
+        "android.permission.RECEIVE_BOOT_COMPLETED",
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE"
@@ -39,6 +40,7 @@
     },
     "plugins": [
       "expo-router",
+      ["expo-notifications", {"defaultChannel": "attention", "enableBackgroundRemoteNotifications": false}],
       [
         "expo-splash-screen",
         {

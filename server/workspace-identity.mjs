@@ -25,7 +25,7 @@ const touchIntervalMs = 60000;
 /** Paired clients: "mobile" (phone, no configuration changes) or "desktop" (a Mac client). */
 export const deviceScopes = Object.freeze(["mobile", "desktop"]);
 
-export function workspaceIdentity(root, mode, administrator = null) {
+export function workspaceIdentity(root, mode, administrator = null, onRevoked = () => {}) {
   const path = join(root, "workspace-access.sqlite");
   const db = new DatabaseSync(path);
   // Token and password hashes stay private to the instance user.
@@ -160,13 +160,19 @@ export function workspaceIdentity(root, mode, administrator = null) {
       const member = members().find((m) => m.id === row.member);
       return member && { ...member, deviceId: row.id, scope: row.scope || "mobile" };
     },
+    // Push eligibility follows the same account version and session lifetime as the gateway.
+    pushDeviceValid(id) {
+      const version = administrator?.administratorIdentity()?.version;
+      return Boolean(version && db.prepare(`SELECT 1 FROM devices d JOIN token_sessions s ON s.id=d.id
+        WHERE d.id=? AND d.scope='mobile' AND d.accountVersion=? AND MIN(d.expires,s.expires)>?`).get(id,version,Date.now()));
+    },
     accountDevices(member) {
       const version = mode === 'local' ? administrator?.administratorIdentity()?.version : null;
       return db.prepare('SELECT id,label,scope,created,lastSeen,lastAddress FROM devices WHERE member=? AND accountVersion IS ? AND expires>? AND id IN (SELECT id FROM token_sessions) ORDER BY lastSeen DESC').all(member, version ?? null, Date.now());
     },
     devices: () =>
       db.prepare("SELECT id,member,label,expires,created,lastSeen,lastAddress,scope FROM devices ORDER BY created").all(),
-    revoke(id) { tokens.revoke(id); return db.prepare("DELETE FROM devices WHERE id=?").run(id); },
+    revoke(id) { tokens.revoke(id); const result = db.prepare("DELETE FROM devices WHERE id=?").run(id); onRevoked(id); return result; },
     close: () => db.close(),
   };
 }

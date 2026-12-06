@@ -141,3 +141,5 @@ portable-extensions 覆盖独立子代理原生投影、正文/资源保留和�
 model-catalog/portable-runtime 覆盖原生模型/variant 投影、凭据不泄漏和参数映射；run-files-security 覆盖视频元数据/流读取、签名与路径边界。真实播放器/HTTP Range 与运行档位由 portable 验收脚本另验。
 
 storage-layout.test.mjs 在隔离 SQLite 核对任务、运行历史、沟通及自动化触发记录清理，验证中断后重复清理和配置保留。
+
+attention.test.mjs 使用本机 HTTP/2、FCM、OAuth 夹具与可控时钟验证投递。attention-http.test.mjs 验证 Mac、直连、Relay 和 CLI 的认证与注册生命周期。 [关注事项协议](../docs/34-push-notifications.md)

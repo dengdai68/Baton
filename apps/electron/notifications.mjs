@@ -1,20 +1,22 @@
-import { $t } from "../../client/i18n.mjs";
+import {attentionTypes, attentionTitle, noticeLabel, validNoticeId as identifier} from '../../client/attention.mjs';
 import {diagnosticRedactor} from '../../server/diagnostics.mjs';
 const redact=diagnosticRedactor();
-const identifier=value=>typeof value==='string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
-const label=value=>typeof value==='string'?redact(value).replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,160):'';
+
+const label = value => noticeLabel(value,redact);
 // Only metadata from the owned service is accepted. No URL, message body,
 // prompt, attachment or renderer-provided notification payload is supported.
 export function desktopNotice(input) {
   if(!input || typeof input!=='object' || Array.isArray(input) || !identifier(input.id))return null;
   const title=label(input.title);if(!title)return null;
-  if(['run.awaiting_acceptance','run.completed'].includes(input.type) && identifier(input.runId) && identifier(input.taskId))return {
+  if (!attentionTypes.includes(input.type)) return null;
+  if (input.type === 'attention.reminder' && !(Number.isSafeInteger(input.hours) && input.hours > 0)) return null;
+  if(input.type !== 'communication.message' && identifier(input.runId) && identifier(input.taskId))return {
     id:input.id,type:input.type,targetId:input.runId,route:'/runs/'+input.runId,
-    options:{id:input.id,groupId:'task-'+input.taskId,title:input.type==='run.completed'?$t("任务已完成"):$t("任务待验收"),body:title}
+    options:{id:input.id,groupId:'task-'+input.taskId,title:attentionTitle(input.type, null, input.hours),body:title}
   };
   if(input.type==='communication.message' && identifier(input.conversationId) && label(input.senderName))return {
     id:input.id,type:input.type,targetId:input.conversationId,route:'/communication/'+input.conversationId,
-    options:{id:input.id,groupId:'chat-'+input.conversationId,title:$t("{0} 发来新消息", [label(input.senderName)]),body:title}
+    options:{id:input.id,groupId:'chat-'+input.conversationId,title:attentionTitle(input.type,label(input.senderName)),body:title}
   };
   return null;
 }

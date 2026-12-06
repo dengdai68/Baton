@@ -47,7 +47,8 @@ export function setLocale(locale, messages = {}) {
 export function currentLocale() { return current; }
 export function intlLocale() { return INTL_LOCALES[current]; }
 
-function interpolate(template, params) {
+/** Format a translated template without changing names or the process locale. */
+export function interpolate(template, params) {
   if (params == null) return template;
   return template.replace(/\{(\w+)\}/g, (match, name) => (Object.hasOwn(params, name) && params[name] != null ? String(params[name]) : match));
 }

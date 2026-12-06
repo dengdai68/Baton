@@ -128,3 +128,9 @@ Android release 包使用 Expo 模板自带的调试签名，适合本机或测�
 登录页还支持在标题右侧点扫码图标，扫描 Mac 生成的二维码。Relay 通道使用手机自己的客户端证书。Relay 地址可以显式使用 HTTP 或 HTTPS，HTTP 邀请保留内层 TLS 及 Mac 公钥指纹。iOS 的 CONNECT 入口要求 iOS 17 及以上。Mac 移除这台手机后，授权失效页显示「此设备的授权已失效」和「重新配对」，直连登录仍显示原有的重新登录提示。安装与接入见 [Relay 部署说明](../../relay/README.md)。
 
 任务详情的概要显示本任务累计 Token、USD 费用及报告覆盖率，来自已认证 workspace 的 taskUsage，与 Mac 共用格式化函数。
+
+## 原生推送
+
+1. iOS 为 com.dengdai68.baton.mobile 的 App ID 开启 Push Notifications，用包含 aps-environment 的 provisioning profile 重新生成并签名原生工程。Mac 设置 → 通知上传 APNs .p8 并填写对应 Key ID、Team ID 和 Bundle ID。开发签名使用 sandbox，分发签名使用 production。后台远程通知保持关闭。
+2. Android 在 Firebase 为同一 Android 包名注册应用，把 google-services.json 放在 apps/mobile/（已忽略），或设置 BATON_GOOGLE_SERVICES_FILE 指向个人配置文件后重新生成原生工程。在 Mac 上传同项目有发送权限的服务账号 JSON。缺少 google-services.json 时仍可构建并使用应用，推送设置显示未配置。
+3. 登录手机，打开设置 → 通知 → 开启推送并允许系统通知；Android 使用高优先级 attention 渠道。Mac 设备行可发送测试并刷新查看最近结果。关闭推送只注销本机，退出登录同时撤销连接。

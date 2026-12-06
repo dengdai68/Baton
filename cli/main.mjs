@@ -47,7 +47,9 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
     if (operation === 'login') allowed.push('username', 'password-stdin');
   } else {
     if (!Object.hasOwn(resources, group) || !resources[group].operations.includes(operation)) throw usage('不存在此配置命令');
-    if(group==='storage') {
+    if (group === 'notifications') {
+      if (args.length !== 2) throw usage('notifications 不接受资源 ID');
+    } else if(group==='storage') {
       if(operation==='update') allowed.push('yes');
       if(operation==='clean') allowed.push('target','older-than-days','yes');
       if(args.length!==2) throw usage('storage 不接受资源 ID');
@@ -65,7 +67,7 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
     if (operation === 'list') allowed.push('page', 'all', 'search');
     if (['plugins','mcps'].includes(group) && operation === 'list') allowed.push('usage');
     if (group === 'agents' && operation === 'list') allowed.push('role');
-    if (['delete', 'terminate', 'test'].includes(operation)) allowed.push('yes');
+    if (group !== 'notifications' && ['delete', 'terminate', 'test'].includes(operation)) allowed.push('yes');
     if (group === 'automations' && ['list','triggers'].includes(operation)) allowed.push('status', 'page', 'all');
     if(['tasks','communications'].includes(group)) {
       if(operation==='console')allowed.push('agent','before','follow');
@@ -134,6 +136,14 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
   if(group==='mcps' && operation==='tools') {
     const result=await client.request(`/api/runtime/mcp-marketplace/${id}/tools`,{method:'POST',body:{refresh:Boolean(flags.refresh)}});
     return mcpToolPage(result,{search:flags.search,page,all:flags.all});
+  }
+  if (group === 'notifications') {
+    const resource = resources.notifications;
+    if (operation === 'get') return client.request(resource.path);
+    if (operation === 'test') return client.request(resource.operationInputs.test.path,{method:'POST',body:{}});
+    const body = await readInput(flags.file,stdin);
+    validateInput(body,resource.schema);
+    return client.request(resource.path,{method:'PUT',body});
   }
   if(group==='storage'){
     if(operation==='get')return client.request(resources.storage.path);

@@ -179,3 +179,5 @@ automations get 包含最近实际运行 latestExecution；列表中的 latestTr
 `baton storage usage [--json]` 查看分类用量。桌面日志与崩溃转储合计只读，旧版目录和未识别目录分别附路径。`baton storage clean --target logs --older-than-days 7 --yes` 清理指定时间以前的运行日志。其余目标及确认规则见 `baton storage clean --help`。
 
 使用 `baton usage --by model` 检查全局 Token 与已报告费用。tasks usage、agents usage 和 automations usage 查询指定对象，均支持 --json。时间边界和分组详见[CLI 指南](../docs/21-configuration-cli.md#token-与美元用量)。
+
+notifications get、update --file 和 test 使用本机认证通知接口，支持文本与 JSON。 [关注事项协议](../docs/34-push-notifications.md)

@@ -74,6 +74,8 @@ const mobileReadOnly = [
 const mcpToolsRead = /^\/api\/runtime\/mcp-marketplace\/[^/]+\/tools$/;
 /** Whether a paired device of this scope may call this desktop API route. */
 export function deviceApiAllowed(method, path, scope = "mobile") {
+  if (path === '/api/devices/current/push') return scope === 'mobile' && ['PUT','DELETE'].includes(method);
+  if (path === '/api/settings/notifications') return method === 'GET';
   if (path === "/api/usage") return method === "GET";
   if (path === "/api/settings/storage") return method === "GET";
   if (path.startsWith("/api/settings/workspace") && method !== "GET") return false;
@@ -172,6 +174,7 @@ export async function startWorkspace({
   administrator,
   desktopAssets,
   hostDevice,
+  onDeviceRevoked,
 }) {
   const origin = new URL(config.origin);
   if (
@@ -186,7 +189,7 @@ export async function startWorkspace({
   if (!Array.isArray(proxyAddresses) || proxyAddresses.some(address => !normalizeAddress(address)))
     throw Error("工作空间可信代理需要有效的 IP 地址列表");
   const trustedProxies = new Set(proxyAddresses.map(normalizeAddress));
-  const identity = workspaceIdentity(root, config.mode, administrator);
+  const identity = workspaceIdentity(root, config.mode, administrator, onDeviceRevoked);
   function issueCookies(res, pair, https) {
     const age = pair ? Math.max(0,Math.ceil((pair.expiresAt-Date.now())/1000)) : 0;
     const flags = (https ? "; Secure" : "") + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" + age;
@@ -225,6 +228,7 @@ export async function startWorkspace({
     }
     await api(req, res, url, {
       remote: true,
+      device:{source:"direct",id:user.deviceId,scope:user.scope},
       sessionValid: () => Boolean(identity.session(credentials.token)),
     });
   }

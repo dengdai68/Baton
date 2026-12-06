@@ -64,7 +64,7 @@ export function serviceIdentity(root) {
   return readServiceIdentity(dir);
 }
 
-export function relayAccount({root, account, api, readJson, sendJson, name, tlsOptions, relayUrl = '', relayConfigError = null}) {
+export function relayAccount({root, account, api, readJson, sendJson, name, tlsOptions, relayUrl = '', relayConfigError = null, onDeviceRevoked = () => {}}) {
   const path = join(root, 'relay-access.sqlite');
   const db = new DatabaseSync(path);
   chmodSync(path, 0o600);
@@ -125,14 +125,15 @@ export function relayAccount({root, account, api, readJson, sendJson, name, tlsO
     link.search = new URLSearchParams({...address, r:route, fp:pin, t:token}).toString();
     return {link:link.href, expires};
   }
-  function revoke(route) {
+  function revoke(route,replyStream) {
     transaction(() => {
       if (db.prepare('DELETE FROM channels WHERE id=? AND owner=?').run(route, owner() || '').changes)
         db.prepare('INSERT OR REPLACE INTO revoked VALUES (?,?,?)').run(route, owner(), Date.now()+revokedLifetime);
       sessions.revoke(route);
       db.prepare('DELETE FROM channel_addresses WHERE id=?').run(route);
     });
-    for (const stream of streams.get(route) || []) stream.destroy();
+    onDeviceRevoked(route);
+    for (const stream of streams.get(route) || []) if (stream !== replyStream) stream.destroy();
     connector?.sync();
   }
   function accept(route, stream, address) {
@@ -184,18 +185,24 @@ export function relayAccount({root, account, api, readJson, sendJson, name, tlsO
           if (address) db.prepare('INSERT OR REPLACE INTO channel_addresses VALUES (?,?)').run(route,address);
         }
         if (url.pathname === '/logout' && req.method === 'POST') {
-          res.once('finish', () => revoke(route));
+          revoke(route,stream);
+          res.setHeader('Connection','close');
           return sendJson(res,200,{ok:true});
         }
         if (req.method === 'GET' && url.pathname === '/api/settings/current-workspace')
           return sendJson(res,200,{name:name(),origin:origin(),username:account().name,deviceId:route,local:false});
         if (!['GET','HEAD','POST','PATCH','DELETE','PUT'].includes(req.method) || !deviceApiAllowed(req.method,url.pathname,'mobile'))
           return reject(403,'此操作仅可在 Mac 上进行');
-        await api(req,res,url,{remote:true,sessionValid:valid});
+        await api(req,res,url,{remote:true,sessionValid:valid,device:{source:'relay',id:route,scope:'mobile'}});
       } catch { if (!res.headersSent) reject(400,'请求处理失败'); else res.destroy(); }
     });
     inner.emit('connection',stream);
   }
   connect();
-  return {settings, invite, revoke, close() {connector?.close(); db.close();}};
+  // Delivery checks channel ownership even when the relay connection is offline.
+  function pushDeviceValid(id) {
+    return Boolean(db.prepare(`SELECT 1 FROM channels c JOIN token_sessions s ON s.id=c.id
+      WHERE c.id=? AND c.owner=? AND c.created>? AND s.expires>?`).get(id,owner() || '',Date.now()-sessionLifetime,Date.now()));
+  }
+  return {settings, invite, revoke, pushDeviceValid, close() {connector?.close(); db.close();}};
 }

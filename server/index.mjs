@@ -1,3 +1,4 @@
+import {createAttention} from './attention.mjs';
 import { existsSync } from 'node:fs';
 import {networkInterfaces, hostname} from 'node:os';
 import { relayAccount } from './relay-account.mjs';
@@ -62,12 +63,13 @@ const host = "127.0.0.1";
 const instanceId = randomUUID();
 const storage = desktopServiceStoragePaths();
 const databasePath = storage.databasePath;
-let workspaceConfig, relayAccess;
+let workspaceConfig, relayAccess, pushIdentity, attention, reminderCheck;
 let relayUrl, relayConfigError;
 try { relayUrl = workspaceRelayUrl(storage.controlRoot); }
 catch (error) { relayConfigError = error.message; }
 function accountRelay() {
   return relayAccess ??= relayAccount({root:storage.controlRoot, relayUrl, relayConfigError, account:()=>auth.administratorIdentity(),
+    onDeviceRevoked:id=>notifications().unregister('relay',id),
     name:()=>workspaceConfig?.name || hostname(), api:gatewayApi, readJson, sendJson});
 }
 try { workspaceConfig = JSON.parse(await readFile(join(storage.controlRoot,'workspace-service.json'),'utf8')); }
@@ -90,7 +92,8 @@ const usesDefaultRoot = [storage.databasePath, storage.authDatabasePath, storage
 const authOptions = { databasePath: storage.authDatabasePath, origins: [], bootstrapToken };
 const dataReset = createDataReset({workspaceRoot,configurationRoot:storage.controlRoot,databasePath,protectedPaths:[root,diagnostics().status().directory]});
 let auth;
-const storeOptions = { databasePath, workspaceRoot,workspaceRootAuthoritative:true, configurationDirectory:storage.controlRoot, runtimeInstalled, onSaveDiagnostic: (record) => {
+const storeOptions = { databasePath, workspaceRoot,workspaceRootAuthoritative:true, configurationDirectory:storage.controlRoot, runtimeInstalled,
+  onAttentionWaitStart:wait=>notifications().beginWait(wait), onSaveDiagnostic: (record) => {
   if (record.outcome === "error" || record.elapsedMs >= 250) diagnostic("persistence.save", record);
 }, onLoadDiagnostic: record => diagnostic('persistence.collection_loaded',record) };
 let store = null, businessInitialization = null, businessFailure = null;
@@ -133,13 +136,34 @@ function importExtensions(prepare) {
 }
 const pluginUpdates=createPluginUpdates({getStore:()=>store,marketplace,canRun:()=>!resettingData && !updateRestartLease && !store.configurationBlocked()});
 const runExecutionOptions = { runFilesRoot, resolveGitCredential: (url) => runtimeConfiguration.resolveGitCredential(url) };
-// Subscribe only to future committed metadata. No history scan or polling.
+// Read the current gateway authority on every delivery, including retries.
+function deviceValid(source,id) {
+  if (!auth.administratorIdentity() || workspaceConfig?.mode === 'cloud') return false;
+  if (source === 'relay') return accountRelay().pushDeviceValid(id);
+  if (source !== 'direct' || workspaceConfig?.mode !== 'local') return false;
+  pushIdentity ??= workspaceIdentity(storage.controlRoot,'local',auth);
+  return pushIdentity.pushDeviceValid(id);
+}
+// Open notification state independently of business history.
+function notifications() {
+  return attention ??= createAttention({root:storage.controlRoot,credentialsRoot:storage.credentialsRoot,
+    installationId:()=>store.getInstallationId(),deviceValid,diagnostic,
+    desktop(notice) {
+      if (process.connected) process.send({type:'baton-notification',notice},error=>{if(error)diagnostic('desktop.notification_send_failed',{error});});
+    }});
+}
 function subscribeDesktopNotifications(current) {
   current.subscribeNotifications(notice=>{
-    if(store!==current || resettingData || !process.connected)return;
-    try { process.send({type:'baton-notification',notice},error=>{if(error)diagnostic('desktop.notification_send_failed',{error});}); }
-    catch(error){diagnostic('desktop.notification_send_failed',{error});}
+    if (store === current && !resettingData) notifications().publish(notice);
   });
+}
+// Run once on startup, then every five minutes. A slow check never overlaps its successor.
+function checkAttention() {
+  if (reminderCheck || resettingData) return;
+  if (!store && !existsSync(join(storage.controlRoot,'notifications.sqlite'))) return;
+  const current = store;
+  reminderCheck = notifications().check(current?.attentionWaits() || [], Boolean(current),()=>current === store && !resettingData)
+    .catch(() => diagnostic('attention.check_failed')).finally(() => { reminderCheck = null; });
 }
 const wakeCommunication = (id) => setImmediate(() => { if (!resettingData && !updateRestartLease && !store.configurationBlocked()) communications.kick(id).catch(error => diagnostic("communication.dispatch_error", { conversationId: id, error })); });
 
@@ -190,6 +214,7 @@ function ensureBusiness() {
         if (store.getRunRecoveryPlan(runId).shouldExecute) void executeRun(store, runId, runExecutionOptions).catch(error => diagnostic('task.recovery_error', { error, runId }));
       }
       startSchedulers();
+      setImmediate(checkAttention);
       void communications.poll().catch(error => diagnostic('communication.recovery_error', { error }));
       enter('ready');
       diagnostic('business.ready', { elapsedMs: performance.now() - started });
@@ -377,6 +402,38 @@ async function withTaskDeletionLock(locks, taskId, work) {
 async function routeApi(request, response, pathname, searchParams = new URLSearchParams(), context = {}) {
   // context.sessionValid lets a caller that authenticated the request elsewhere
   // (the workspace gateway's device session) keep long-lived streams authorized.
+  const settingsPath = '/api/settings/notifications';
+  if (pathname === settingsPath && request.method === 'GET') {
+    sendJson(response,200,notifications().preferences()); return true;
+  }
+  if (pathname === '/api/devices/current/push') {
+    const {device} = context;
+    if (!context.remote || device?.scope !== 'mobile' || !context.sessionValid?.()) {
+      sendJson(response,403,{error:'仅当前手机设备可注册推送'}); return true;
+    }
+    const input = await readJson(request,8192);
+    if (!context.sessionValid()) { sendJson(response,401,{error:'请重新登录'}); return true; }
+    if (request.method === 'PUT') sendJson(response,200,notifications().register(device.source,device.id,input));
+    else if (request.method === 'DELETE' && input && !Array.isArray(input) && typeof input === 'object' && !Object.keys(input).length) {
+      notifications().unregister(device.source,device.id); sendJson(response,200,{registered:false});
+    } else throw Error('仅可操作当前设备的推送注册');
+    return true;
+  }
+  if (pathname === settingsPath || pathname.startsWith(settingsPath+'/')) {
+    if (context.remote || !auth.session(request)) { sendJson(response,403,{error:'请在本机管理通知'}); return true; }
+    const service = notifications();
+    const kind = /^\/api\/settings\/notifications\/credentials\/(apns|fcm)$/.exec(pathname)?.[1];
+    if (pathname === settingsPath && request.method === 'PUT') sendJson(response,200,service.update(await readJson(request,8192)));
+    else if (kind && request.method === 'GET') sendJson(response,200,service.credentials.metadata(kind));
+    else if (kind && request.method === 'PUT') sendJson(response,200,service.credentials.save(kind,await readJson(request,32768)));
+    else if (kind && request.method === 'DELETE') sendJson(response,200,service.credentials.remove(kind));
+    else if (pathname === settingsPath+'/test' && request.method === 'POST') {
+      const {deviceId} = await readJson(request,1024);
+      if (deviceId !== undefined && (typeof deviceId !== 'string' || !/^[a-f0-9-]{32,36}$/.test(deviceId))) throw Error('设备 ID 无效');
+      sendJson(response,202,service.test(deviceId));
+    } else return false;
+    return true;
+  }
   if (pathname === '/api/settings/current-workspace' && request.method === 'GET') {
     const identity = workspaceConfig?.mode === 'local' ? workspaceIdentity(storage.controlRoot,'local',auth) : null;
     try {
@@ -384,7 +441,8 @@ async function routeApi(request, response, pathname, searchParams = new URLSearc
       sendJson(response,200,{local:true, connectionError:workspaceError || null, deviceId:'local', name:workspaceConfig?.name || hostname(), username:auth.session(request)?.username,
         origin:workspaceConfig?.origin || null,
         fingerprint:workspaceConfig?.cert && new X509Certificate(readFileSync(workspaceConfig.cert)).fingerprint256,
-        devices:[local, ...(identity?.accountDevices('human_operator') || []), ...(workspaceConfig?.mode === 'cloud' ? [] : accountRelay().settings().devices)]});
+        devices:[local, ...(identity?.accountDevices('human_operator') || []).map(d=>({...d,push:notifications().publicDevice('direct',d.id)})),
+          ...(workspaceConfig?.mode === 'cloud' ? [] : accountRelay().settings().devices.map(d=>({...d,push:notifications().publicDevice('relay',d.id)})))]});
     } finally { identity?.close(); }
     return true;
   }
@@ -402,7 +460,7 @@ async function routeApi(request, response, pathname, searchParams = new URLSearc
         if (!identity.accountDevices('human_operator').some(device => device.id === id)) {
           sendJson(response,404,{error:'设备不存在'}); return true;
         }
-        identity.revoke(id);
+        identity.revoke(id); notifications().unregister('direct',id);
       } finally { identity.close(); }
     }
     sendJson(response,200,{ok:true}); return true;
@@ -1254,7 +1312,9 @@ async function serveApi(request, response, url, context = {}) {
     '/api/settings/storage','/api/settings/workspace','/api/settings/log-files','/api/runtime/git-credentials',
     '/api/runtime/marketplace','/api/runtime/mcp-marketplace','/api/runtime/marketplace/updates'
   ].includes(url.pathname);
-  if (url.pathname.startsWith('/api/') && url.pathname !== '/api/health' && !connectionRead && !configurationRead) {
+  const notificationConfig = url.pathname === '/api/devices/current/push' || url.pathname === '/api/settings/notifications'
+    || url.pathname.startsWith('/api/settings/notifications/credentials/');
+  if (url.pathname.startsWith('/api/') && url.pathname !== '/api/health' && !connectionRead && !configurationRead && !notificationConfig) {
     try { await ensureBusiness(); }
     catch (error) { sendJson(response, 503, { error: context.remote ? "业务数据未就绪" : `业务数据未就绪：${error.message}` }); return true; }
     if(store.configurationBlocked()){sendJson(response,503,{error:'配置发布尚未完成，请修复配置目录后重启恢复；不要重复提交'});return true;}
@@ -1286,7 +1346,7 @@ function gatewayApi(request, response, url, context) {
 
 function listenWorkspace() {
   return startWorkspace({config:workspaceConfig,root:storage.controlRoot,ensureBusiness,readJson,sendJson,api:gatewayApi,
-      administrator:auth, desktopAssets:(response, path) => serveStatic(response, path, true),
+      administrator:auth, onDeviceRevoked:id=>notifications().unregister('direct',id), desktopAssets:(response, path) => serveStatic(response, path, true),
       isReady:()=>!resettingData && !businessFailure && (workspaceConfig.mode !== "local" || auth.configured()),
       hostDevice:()=>auth.hasSession() ? [localAccountDevice()] : [],
       execute:runId=>{void executeRun(store,runId,runExecutionOptions).catch(error=>diagnostic('workspace.execute_failed',{error,runId}));},
@@ -1298,6 +1358,7 @@ server.listen(port, host, async () => {
   const listeningPort = server.address().port;
   authOptions.origins = [`http://127.0.0.1:${listeningPort}`];
   auth = createAuth(authOptions);
+  if (existsSync(join(storage.controlRoot,'notifications.sqlite'))) setImmediate(checkAttention);
   if (relayUrl && workspaceConfig?.mode !== 'cloud') accountRelay();
   if (!workspaceConfig && process.env.BATON_AUTO_WORKSPACE === '1') {
     const address = Object.values(networkInterfaces()).flat().find(ip => ip?.family === 'IPv4' && !ip.internal)?.address;
@@ -1358,6 +1419,8 @@ const backgroundBootstrap = setInterval(() => {
   if (!businessInitialization && auth?.configured()) void ensureBusiness().catch(() => {});
 }, 10000);
 backgroundBootstrap.unref();
+const attentionTimer = setInterval(checkAttention,300000);
+attentionTimer.unref();
 const communicationPoll = setInterval(() => { if (communications && !businessFailure && !resettingData && !updateRestartLease && !store.configurationBlocked()) communications.poll().catch(error => diagnostic("communication.poll_error", { error })); }, 15000);
 communicationPoll.unref();
 function startSchedulers() {
@@ -1371,4 +1434,7 @@ function startSchedulers() {
   automationScheduler = createAutomationScheduler({ getStore: () => store, execute: (current, runId) => executeRun(current, runId, runExecutionOptions), blocked: () => resettingData || Boolean(updateRestartLease) || store.configurationBlocked(), onError: (error, runId) => diagnostic('automation.scheduler_failed', { error, runId }) });
   taskPatrol.start(); automationScheduler.start();
 }
-server.on('close', () => { clearInterval(backgroundBootstrap); clearInterval(communicationPoll); taskPatrol?.stop(); automationScheduler?.stop(); });
+server.on('close', () => {
+  clearInterval(attentionTimer); attention?.close(); pushIdentity?.close();
+  clearInterval(backgroundBootstrap); clearInterval(communicationPoll); taskPatrol?.stop(); automationScheduler?.stop();
+});

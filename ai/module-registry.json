@@ -67,6 +67,90 @@
   ],
   "modules": [
     {
+      "id": "attention.types",
+      "path": "client/attention.mjs",
+      "kind": "module",
+      "owner": "client-platform",
+      "purpose": "Shared notification types, preferences and display text",
+      "sourceOfTruth": [
+        "docs/34-push-notifications.md"
+      ],
+      "tests": [
+        "tests/attention.test.mjs",
+        "tests/attention-http.test.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/34-push-notifications.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
+      "id": "attention.delivery",
+      "path": "server/attention.mjs",
+      "kind": "module",
+      "owner": "client-platform",
+      "purpose": "Private notification delivery ledger, reminder scheduling and device delivery",
+      "sourceOfTruth": [
+        "docs/34-push-notifications.md"
+      ],
+      "tests": [
+        "tests/attention.test.mjs",
+        "tests/attention-http.test.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/34-push-notifications.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
+      "id": "attention.push",
+      "path": "server/push.mjs",
+      "kind": "module",
+      "owner": "client-platform",
+      "purpose": "Native push credentials and APNs/FCM transports",
+      "sourceOfTruth": [
+        "docs/34-push-notifications.md"
+      ],
+      "tests": [
+        "tests/attention.test.mjs",
+        "tests/attention-http.test.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/34-push-notifications.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
+      "id": "attention.settings",
+      "path": "web/notification-settings.mjs",
+      "kind": "module",
+      "owner": "client-platform",
+      "purpose": "Mac notification preferences, credentials and device delivery results",
+      "sourceOfTruth": [
+        "docs/34-push-notifications.md"
+      ],
+      "tests": [
+        "tests/attention.test.mjs",
+        "tests/attention-http.test.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/34-push-notifications.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
       "id": "server.usage",
       "path": "server/usage.mjs",
       "kind": "module",
@@ -3554,8 +3638,8 @@
       "path": "apps/mobile/",
       "kind": "mobile-client",
       "owner": "client-platform",
-      "purpose": "React Native + Expo iOS and Android client (one code base, same features): full Mac workspace features over the certificate-pinned HTTPS gateway (device pairing, tasks/collaboration, chats, automations, directories, settings).",
-      "androidParity": "modules/baton-transport/android (OkHttp) implements the Swift transport contract: SHA-256 leaf pins without host matching, system trust otherwise, fresh TLS for /login, no redirects or cookies, identical SSE framing, caches and CODE: detail errors; its manifest enables cleartext for explicit http:// workspaces. Header actions, menus, action lists, rename and image zoom use each platform's system controls via src/ui (header, menu, form, image-viewer). Android Relay device keys support prehashed ECDSA for TLS client authentication. Task and automation headers use compact leading controls. Android permissions are camera and network only. tests/e2e/android.mjs drives the same step JSON over adb; tests/e2e/workspace.mjs serves an isolated offline fixture workspace.",
+      "purpose": "React Native + Expo iOS and Android client with native push registration and installation-scoped notification navigation: full Mac workspace features over the certificate-pinned HTTPS gateway (device pairing, tasks/collaboration, chats, automations, directories, settings).",
+      "androidParity": "modules/baton-transport/android (OkHttp) implements the Swift transport contract: SHA-256 leaf pins without host matching, system trust otherwise, fresh TLS for /login, no redirects or cookies, identical SSE framing, caches and CODE: detail errors; its manifest enables cleartext for explicit http:// workspaces. Header actions, menus, action lists, rename and image zoom use each platform's system controls via src/ui (header, menu, form, image-viewer). Android Relay device keys support prehashed ECDSA for TLS client authentication. Task and automation headers use compact leading controls. Android supports optional FCM notifications on the attention channel. tests/e2e/android.mjs drives the same step JSON over adb; tests/e2e/workspace.mjs serves an isolated offline fixture workspace.",
       "sourceOfTruth": [
         "apps/mobile/README.md",
         "docs/31-workspace-service.md"

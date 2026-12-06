@@ -406,3 +406,5 @@ Server（9582）和 Relay（9583）的容器入口为 `server/Dockerfile`、`rel
 
 调用用量协议见 docs/03 与 docs/29。server/runtime/usage.mjs 归一原生帧，server/usage.mjs 与 persistence.usageCalls 生成任务、沟通和自动化读模型。
 client/usage.mjs 和 web/usage.mjs 呈现本地化摘要与明细。tests/usage.test.mjs、tests/native-skills.test.mjs 覆盖离线协议和查询链路。
+
+关注事项类型与标题位于 client/attention.mjs，Store 在提交后交出元数据。server/attention.mjs 管理投递状态，server/push.mjs 处理签名与发送，web/notification-settings.mjs 和手机 settings/notifications.tsx 提供设置入口。协议见[通知与手机推送](34-push-notifications.md)。

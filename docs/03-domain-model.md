@@ -232,3 +232,5 @@ inputTokens、cachedInputTokens、cacheWriteInputTokens、outputTokens、reasoni
 costUsd 只接受 Claude 报告的美元费用，costSource 为 provider 或 unavailable。modelUsage 保存按模型的原生明细，调用总数只计一次。历史记录缺少 usage 时显示「未记录」。
 
 汇总以调用开始时间归属，时间区间左闭右开。costCoverage 的 reported / total 分别为报告费用的调用数和全部调用数，零美元也算已报告。没有已知费用时费用为 null。
+
+关注事项复用已提交的业务状态。提问、失败和超时提醒的投递 ID、计数与设备状态均独立于业务事件及冻结快照。[投递契约](34-push-notifications.md)

@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { connect } from 'node:tls';
 import { openTunnel, publicPin, routeHost } from '../relay/wire.mjs';
 
-export async function call(url, ca, key, target, path, data, token) {
+export async function call(url, ca, key, target, path, data, token, method = data ? 'POST' : 'GET') {
   const stream = await openTunnel(url,routeHost(target.r)+':443',{ca});
   const phone = connect({...key,socket:stream,rejectUnauthorized:false,minVersion:'TLSv1.3'});
   try {
@@ -11,7 +11,9 @@ export async function call(url, ca, key, target, path, data, token) {
     assert.equal(publicPin(phone.getPeerCertificate().raw),target.fp);
     const body = Buffer.isBuffer(data) ? data : data ? JSON.stringify(data) : '';
     const type = Buffer.isBuffer(data) ? 'application/octet-stream' : 'application/json';
-    phone.write((data?'POST':'GET')+' '+path+' HTTP/1.1\r\nHost: '+routeHost(target.r)+'\r\nConnection: close\r\nContent-type: '+type+'\r\nContent-length: '+Buffer.byteLength(body)+'\r\n'+(token?'Authorization: Bearer '+token+'\r\n':'')+'\r\n');
+    const headers = [method+' '+path+' HTTP/1.1','Host: '+routeHost(target.r),'Connection: close','Content-type: '+type,'Content-length: '+Buffer.byteLength(body)];
+    if (token) headers.push('Authorization: Bearer '+token);
+    phone.write(headers.join('\r\n')+'\r\n\r\n');
     if (body.length) phone.write(body);
     let result='';
     for await(const chunk of phone) {

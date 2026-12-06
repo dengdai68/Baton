@@ -7,6 +7,7 @@ import * as Device from 'expo-device';
 import { createContext, type ReactNode, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import Transport from 'baton-transport';
+import {disablePush} from './push';
 import { relayInvitation } from './link';
 import { type ApiClient, type SessionTokens, hasTokens, closedClient, createApiClient, loginDevice } from '@/api/client';
 import { $t } from '@/i18n';
@@ -110,6 +111,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }) : null, [active,tokens]);
   const leave = useCallback(async () => {
     currentSession.current = null;
+    if (client) await disablePush(client,true).catch(()=>{});
     await client?.post('/logout').catch(() => {});
     await pendingSave.current.catch(()=>{});
     if (active?.deviceKey) {

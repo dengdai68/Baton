@@ -287,7 +287,7 @@ test('default CLI help progressively discloses root, groups and operation detail
   for (const group of Object.keys(resources)) {
     const result = await captured(['help', group], { columns: 160 });
     assert.equal(result.code, 0);
-    assert.match(result.stdout, /子命令/); assert.match(result.stdout, new RegExp(`例如 baton ${group} ${group==='storage'?'get':'list'} --help`));
+    assert.match(result.stdout, /子命令/); assert.match(result.stdout, new RegExp(`例如 baton ${group} ${['storage','notifications'].includes(group)?'get':'list'} --help`));
     assert.doesNotMatch(result.stdout, /下一层帮助|GROUP|OPERATION/);
     assert.ok(!result.stdout.includes('完整字段说明') && !result.stdout.includes('JSON 输入模板'));
     for (const operation of resources[group].operations) assert.ok(result.stdout.includes(operation));
@@ -482,7 +482,7 @@ test('text failures go only to stderr with exit code and recovery; no raw errors
 test('AI CLI provides offline comprehensive group/command schemas and safe examples', async () => {
   const failFetch = () => { throw new Error('help must be offline'); };
   const help = await execute(['help'], { fetcher: failFetch });
-  assert.equal(Object.keys(help.resources).length, 11); assert.match(help.sequence.join(' '), /runtimes.*plugins.*mcps.*roles.*agents.*teams.*workflows/);
+  assert.equal(Object.keys(help.resources).length, 12); assert.match(help.sequence.join(' '), /runtimes.*plugins.*mcps.*roles.*agents.*teams.*workflows/);
   for (const group of Object.keys(resources)) {
     const schema = await execute(['schema', group], { fetcher: failFetch });
     assert.equal(schema.schema.additionalProperties, false); assert.ok(schema.notes.length);

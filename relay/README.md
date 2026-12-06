@@ -105,3 +105,5 @@ node --test tests/relay.test.mjs
 当前客户端使用 HTTP/1.1 Upgrade 建立转发流，流内运行端到端 TLS；Relay 同时接受直接 CONNECT 请求。
 
 [测试报告](TEST-REPORT.md) · [交互报告](INTERACTION-REPORT.md)
+
+Mac 在内层已认证的通道上下文绑定手机推送注册，退出或撤销通道同时注销。APNs/FCM 由 Mac 服务直连。 [关注事项协议](../docs/34-push-notifications.md)

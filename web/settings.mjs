@@ -1,10 +1,11 @@
+import {mountNotificationSettings} from './notification-settings.mjs';
 import {mountUsage} from './usage.mjs';
 import { $t, $tm, LANGUAGE_PREFERENCES, LOCALE_NAMES } from "../client/i18n.mjs";
 import {runtimeLabel,RUNTIME_EFFORT_LEVELS} from "../client/runtime-providers.mjs";
 import { DIRECTORY_THEMES, NAVIGATION, normalizePreferences, THEMES } from "./preferences.mjs";
 import { createFloatingList, closeFloatingLists } from './floating-list.mjs';
 
-export const SETTINGS_PAGES = { usage:$t("用量"),
+export const SETTINGS_PAGES = { notifications:$t("通知"), usage:$t("用量"),
   general: $t("常规"), appearance: $t("外观"), workspaces: $t("工作空间"), workspace: $t("工作目录"), cli: "CLI", repositories: $t("仓库访问"),
   runtime: $t("运行时"), devices: $t("手机连接"), updates: $t("更新"), logs: $t("运行日志") };
 const escape = (value = "") => String(value).replace(/[&<>'"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[char]));
@@ -851,7 +852,7 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
       root = target;
       root.innerHTML = `<div class="settings-layout">
         <nav class="settings-nav" aria-label="${$t("设置分类")}">${[
-          [$t("通用"),['general','appearance','workspaces']],[$t("集成"),['runtime','cli','repositories']],[$t("系统"),['usage','updates','logs']]
+          [$t("通用"),['general','appearance','notifications','workspaces']],[$t("集成"),['runtime','cli','repositories']],[$t("系统"),['usage','updates','logs']]
         ].map(([group,ids]) => `<div class="settings-nav-group"><span>${group}</span>${ids.map(id =>
           `<button type="button" data-settings-page="${id}">${settingsIcon(id)}${SETTINGS_PAGES[id]}</button>`).join('')}</div>`).join('')}</nav>
         <div class="settings-content">
@@ -898,6 +899,7 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
             <h3>${$t("更新")}</h3><p class="settings-description">${$t("按所选渠道检查更新；不会自动下载，也不会打断正在执行的任务。")}</p>
             <section class="settings-group settings-update-module" aria-labelledby="app-update-title"><h4 id="app-update-title">${$t("应用")}</h4><div class="settings-box"><div class="settings-row"><img src="/icons/application-ui.png" alt="" width="28" height="28"><div class="settings-row-text"><strong>Baton</strong><small><span data-app-version>${$t("正在读取当前版本…")}</span> · <a data-app-github href="https://github.com/dengdai68/Baton" target="_blank" rel="noopener noreferrer">GitHub</a></small></div><button type="button" class="small-button" data-app-update-check>${$t("检查更新")}</button></div><form class="settings-row" data-app-update-channel-form><div class="settings-row-text"><strong><label for="settings-update-channel">${$t("更新渠道")}</label></strong><small>${$t("稳定版只接收正式版；Beta 版同时接收测试版。切换后立即检查，不会降级。")}</small></div><select id="settings-update-channel" name="updateChannel" data-app-update-channel disabled><option value="stable">${$t("稳定版（正式版）")}</option><option value="beta">${$t("Beta 版（测试版）")}</option></select></form><div class="settings-row"><div class="settings-row-text"><small data-app-update-status role="status" aria-live="polite">${$t("正在读取更新状态…")}</small></div><div class="settings-row-controls"><button type="button" class="primary-button compact" data-app-update-download hidden>${$t("下载更新")}</button><button type="button" class="primary-button compact" data-app-update-install hidden>${$t("重启并安装")}</button></div></div><div class="app-update-progress-row" data-app-update-progress hidden><progress class="app-update-progress" max="100" value="0" aria-label="${$t("安装包下载进度")}"></progress><span data-app-update-percent aria-hidden="true">0%</span></div></div><p class="field-hint" data-app-update-note></p></section>
           </section>
+          <section class="settings-section" data-settings-panel="notifications" hidden></section>
           <section class="settings-section" data-settings-panel="usage" hidden></section>
           <section class="settings-section" data-settings-panel="logs" hidden>
             <h3>${$t("运行日志")}</h3><p class="settings-description">${$t("任务、私聊、群聊与本机服务的详细诊断写入本机文件，这里只显示路径。")}</p>
@@ -960,6 +962,7 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
         deviceRefreshTimer=setInterval(()=>{if (!document.hidden) void loadCurrentWorkspace();},15000);
       }
       refreshHostSettings();
+      if (page === "notifications") void mountNotificationSettings(root.querySelector('[data-settings-panel="notifications"]'),{api,escape,readOnly:remoteWorkspace});
       if (page === "usage") mountUsage(root.querySelector('[data-settings-panel="usage"]'),api,escape);
       if (page === "logs") loadLogs();
     }

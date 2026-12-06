@@ -133,3 +133,5 @@ runtime-paths.mjs 与 server/data-home.mjs 共用存储布局，默认根 ~/.bat
 Mac 登录页保存可选地址并检测连通状态。移除已选的外部地址后，选择器回到当前本机服务地址。常驻开关即时改变退出策略，运行中的服务保持原连接。
 
 「关于 Baton」显示应用图标、版本，以及独立排列的 Electron、Chromium 和 Node 版本；其受限弹窗加载共享排版 tokens。
+
+宿主对已过滤的六类关注事项再次验证 ID，点击通知前复核会话并打开对应 Run 或沟通。 [关注事项协议](../../docs/34-push-notifications.md)

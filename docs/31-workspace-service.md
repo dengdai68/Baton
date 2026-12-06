@@ -151,3 +151,7 @@ Mac 的登录选择器和本机设置都显示 workspace-service.json 的 origin
 配对手机与远程桌面设备可通过 GET /api/settings/storage 读取用量。POST /api/settings/storage/clean 仅本机管理员会话可用，网关拒绝设备提交。
 
 认证设备读取任务 workspace 的 taskUsage 可获得本任务跨 Run 累计的 Token、费用和覆盖率。手机任务详情显示同一份摘要；设置报表通过 GET /api/usage 读取。
+
+## 手机设备推送注册
+
+直连网关传入已认证设备的 source=direct、设备 ID 与 scope；Relay 在双向 TLS 与通道会话通过认证后传入 source=relay 与通道 ID。业务 API 只用这些身份处理当前手机的注册。PUT /api/devices/current/push 仅接受 platform 和 token；DELETE 使用空对象。桌面会话及请求体设备 ID 均被拒绝。两种设备都可读取 GET /api/settings/notifications。共享偏好更新、发送测试以及凭据读取与维护留在本机。[通知投递 ADR](34-push-notifications.md)
