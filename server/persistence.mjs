@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, lstatSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { TOOL_CACHE_DIRECTORIES } from "./tool-cache-directories.mjs";
@@ -79,10 +79,53 @@ function lazyRows(loadMetadata, read, readField, cacheLimit = 256) {
   });
 }
 
+// SQLite may open sidecars beside the main file. Never follow a substituted link.
+export function storageDatabaseExists(path) {
+  const directory = lstatSync(dirname(path),{throwIfNoEntry:false});
+  if (directory && !directory.isDirectory()) throw Error('SQLite 目录必须为真实目录');
+  for (const file of [path,path+'-wal',path+'-shm']) {
+    const stat = lstatSync(file,{throwIfNoEntry:false});
+    if (stat && (!stat.isFile() || stat.nlink !== 1)) throw Error('SQLite 路径必须是常规文件');
+  }
+  return Boolean(lstatSync(path,{throwIfNoEntry:false}));
+}
+
+// Measure the main file plus WAL around an explicit out-of-transaction compaction.
+export function compactStorageDatabase(path, connection) {
+  const bytes = () => [path,path+'-wal'].reduce((sum,file) => sum+(lstatSync(file,{throwIfNoEntry:false})?.size || 0),0);
+  if (path !== ':memory:' && !storageDatabaseExists(path)) {
+    if (connection) throw Error('业务数据库文件已移除，请检查存储目录');
+    return {beforeBytes:0,bytes:0,freedBytes:0};
+  }
+  const before = bytes(), db = connection || new DatabaseSync(path);
+  try {
+    if (db.isTransaction) throw Error('数据库事务尚未结束，请稍后清理');
+    db.exec('PRAGMA auto_vacuum=INCREMENTAL; VACUUM');
+    if (db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get().busy) throw Error('数据库正在使用，请稍后重试回收');
+    const after = bytes();
+    return {beforeBytes:before,bytes:after,freedBytes:Math.max(0,before-after)};
+  } finally { if (!connection) db.close(); }
+}
+
+// Share the exact visibility predicate with the read-only storage worker.
+export function installVisibleArtifactView(database) {
+  database.exec(`
+    CREATE TEMP VIEW visible_artifacts AS SELECT a.* FROM workspace_entities a
+      WHERE a.collection='artifacts'
+        AND '/' || json_extract(a.value_json,'$.name') NOT GLOB '*/venv/*'
+        AND '/' || json_extract(a.value_json,'$.name') NOT GLOB '*/.venv/*'
+        ${TOOL_CACHE_DIRECTORIES.map(name => `AND '/' || json_extract(a.value_json,'$.name') NOT GLOB '*/${name}/*'`).join('\n        ')}
+        AND NOT EXISTS (SELECT 1 FROM workspace_entities marker
+          WHERE marker.collection='artifacts' AND json_extract(marker.value_json,'$.name') GLOB '*/pyvenv.cfg'
+            AND json_extract(marker.value_json,'$.runId')=json_extract(a.value_json,'$.runId')
+            AND instr(json_extract(a.value_json,'$.name'),substr(json_extract(marker.value_json,'$.name'),1,length(json_extract(marker.value_json,'$.name'))-10))=1);`);
+}
+
 export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagnostic, onLoadDiagnostic, configurationDirectory, configurationPublish } = {}) {
   if (databasePath !== ":memory:") mkdirSync(dirname(databasePath), { recursive: true });
   const database = new DatabaseSync(databasePath);
   database.exec(`
+    PRAGMA auto_vacuum = INCREMENTAL;
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS workspace_snapshots (
       id INTEGER PRIMARY KEY CHECK (id = ${SNAPSHOT_ID}),
@@ -126,17 +169,8 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
     ${timelineSources.map(source => source.indexSql).join('\n')}
     CREATE INDEX IF NOT EXISTS workspace_venv_markers ON workspace_entities(json_extract(value_json,'$.runId'),json_extract(value_json,'$.name'))
       WHERE collection='artifacts' AND json_extract(value_json,'$.name') GLOB '*/pyvenv.cfg';
-    CREATE TEMP VIEW visible_artifacts AS SELECT a.* FROM workspace_entities a
-      WHERE a.collection='artifacts'
-        AND '/' || json_extract(a.value_json,'$.name') NOT GLOB '*/venv/*'
-        AND '/' || json_extract(a.value_json,'$.name') NOT GLOB '*/.venv/*'
-        ${TOOL_CACHE_DIRECTORIES.map(name => `AND '/' || json_extract(a.value_json,'$.name') NOT GLOB '*/${name}/*'`).join('\n        ')}
-        AND NOT EXISTS (SELECT 1 FROM workspace_entities marker
-          WHERE marker.collection='artifacts' AND json_extract(marker.value_json,'$.name') GLOB '*/pyvenv.cfg'
-            AND json_extract(marker.value_json,'$.runId')=json_extract(a.value_json,'$.runId')
-            AND instr(json_extract(a.value_json,'$.name'),substr(json_extract(marker.value_json,'$.name'),1,length(json_extract(marker.value_json,'$.name'))-10))=1);
-
   `);
+  installVisibleArtifactView(database);
   const loadSnapshot = database.prepare("SELECT state_json FROM workspace_snapshots WHERE id = ?");
   const saveSnapshot = database.prepare(`
     INSERT INTO workspace_snapshots (id, state_json, updated_at)
@@ -172,6 +206,8 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
   };
 
   return {
+    // Use the live service connection, outside Store transactions.
+    compactDatabase() { return compactStorageDatabase(databasePath,database); },
     clearExecutionCollections(names) {
       database.exec('BEGIN IMMEDIATE');
       try {
@@ -199,6 +235,7 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
         }
         database.exec('UPDATE workspace_revision SET revision=revision+1 WHERE id=1; COMMIT');
       } catch (error) { database.exec('ROLLBACK'); throw error; }
+      database.exec('PRAGMA incremental_vacuum');
     },
     configurationBlocked(){return configuration.blocked();},
     configurationValues(){return configuration.values();},
@@ -632,6 +669,10 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
           if (partial) {for (const [id,value] of updates) old.set(id,value);entities.set(name,old);} else entities.set(name,updates);
         }
         configuration.commit();
+        if (entityRemovals.some(([name]) => ['tasks','runs','communicationConversations'].includes(name))) {
+          try { database.exec('PRAGMA incremental_vacuum'); }
+          catch (error) { error.committed = true; throw error; }
+        }
         outcome = "success";
         finishPhase();
       } catch (error) {

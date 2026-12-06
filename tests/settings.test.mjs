@@ -7,7 +7,7 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import { ByteCache } from "../client/byte-cache.mjs";
 import { applyPreferences, NAVIGATION, normalizePreferences, PREFERENCES_KEY, readPreferences, savePreferences } from "../web/preferences.mjs";
-import { SETTINGS_PAGES, createClosePreferenceUI, createCliInstallationUI, relayConnectionStatus, invitationOutcome, invitationCountdown } from "../web/settings.mjs";
+import { mountStoragePanel, SETTINGS_PAGES, createClosePreferenceUI, createCliInstallationUI, relayConnectionStatus, invitationOutcome, invitationCountdown } from "../web/settings.mjs";
 import { createCatalogFixtureStore as createStore } from "./fixture-store.mjs";
 import { mkdtemp, mkdir, rm, writeFile, realpath, stat, access } from "node:fs/promises";
 import { constants } from "node:fs";
@@ -1331,4 +1331,50 @@ test("Workspaces settings embeds remote access instead of navigating to a standa
   assert.match(source, /remoteAccessUI\?\.hide\(\);\s*if \(page === "workspaces"\)/, "leaving Workspaces stops Relay polling");
   await assert.rejects(readFile(new URL("../web/phone/index.html", import.meta.url), "utf8"), { code: "ENOENT" });
   await assert.rejects(readFile(new URL("../web/phone/app.js", import.meta.url), "utf8"), { code: "ENOENT" });
+});
+
+test('storage panel measures on demand, confirms each cleanup and keeps errors and progress readable',async t => {
+  const list = {hidden:true}, status = {}, refresh = {dataset:{}}, button = {dataset:{}};
+  const days = {valueAsNumber:14,validity:{valid:true},reportValidity:()=>true};
+  const elements = {'[role="status"]':status,'[data-storage-items]':list,'[data-storage-refresh]':refresh,'[data-storage-days]':days};
+  const panel = {querySelector:key=>elements[key],querySelectorAll:()=>[refresh,button,days],isConnected:false,
+    addEventListener(event,fn){this.click=target=>fn({target:{closest:()=>target}});},setAttribute(){},removeAttribute(){}};
+  const calls = [], prompts = [];
+  let accepted = false, failure = false, finish;
+  const api = async (path,options) => {
+    calls.push(path);
+    if (options) {
+      assert.equal(JSON.parse(options.body).olderThanDays,14);
+      await new Promise(resolve=>{finish=resolve;});
+      if (failure) throw Error('仍有执行、统计或保存操作，请稍后清理');
+      return {freedBytes:2048};
+    }
+    return {computedAt:new Date().toISOString(),items:['database','history','extensions','hidden-artifacts','logs','browser','unknown']
+      .map(id=>({id,bytes:2048,reclaimableBytes:512,name:'<test>',path:id==='unknown'?'/fixture/<test>':undefined}))};
+  };
+  const confirmDialog = async args => { prompts.push(args); return accepted; };
+  mountStoragePanel(panel,{api,confirmDialog});
+  assert.deepEqual(calls,[]);
+  await panel.click(refresh);
+  assert.equal(list.hidden,false); assert.match(list.innerHTML,/2 KiB/); assert.match(list.innerHTML,/&lt;test&gt;/);
+  assert.doesNotMatch(list.innerHTML,/data-clean="(?:unknown|browser|history)"/);
+  for (const target of ['database','extensions','hidden-artifacts','logs']) {
+    button.dataset.clean=target;
+    await panel.click(button);
+    assert.ok(prompts.at(-1).danger && prompts.at(-1).message);
+  }
+  assert.equal(calls.length,1);
+  accepted = true;
+  for (failure of [false,true]) {
+    const pending = panel.click(button);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(refresh.disabled,true); assert.match(status.textContent,/正在清理/);
+    const count = calls.length; await panel.click(button); assert.equal(calls.length,count);
+    finish(); await pending;
+    assert.equal(refresh.disabled,false);
+    assert.match(status.textContent,failure?/稍后清理/:/已释放 2 KiB/);
+  }
+  mountStoragePanel(panel,{api,confirmDialog,readOnly:true});
+  await panel.click(refresh); assert.doesNotMatch(list.innerHTML,/data-clean=/);
+  t.diagnostic('four confirmations cancelled, duplicate submission suppressed, success/error announced, read-only controls hidden');
 });

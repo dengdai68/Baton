@@ -21,6 +21,7 @@ import { extname, join, normalize, isAbsolute, parse, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import hljs from "highlight.js";
 import { createTaskPatrol } from "./task-patrol.mjs";
+import { storageWorker, cleanRequest } from "./storage-maintenance.mjs";
 import { createStore, clearWorkspaceHistory } from "./store.mjs";
 import { executeRun, isRunExecuting, pauseRun, resumeRun, terminateRun, stopInquiries } from "./orchestrator.mjs";
 import { createRunFiles } from "./run-files.mjs";
@@ -102,7 +103,7 @@ const automationDeletionLocks = new Set();
 const eventStreams = new Set();
 let runtimeTestActive = false;
 let resettingData = false, resetCommitted = false, writeRequests = 0;
-let updateRestartLease = null;
+let updateRestartLease = null, storageScan = null;
 const runtimeConfiguration = createRuntimeConfiguration(runtimeConfigRoot);
 const marketplace = createMarketplace(runtimeConfigRoot);
 // Serialize manual imports through preparation and commit, so simultaneous
@@ -592,6 +593,35 @@ async function routeApi(request, response, pathname, searchParams = new URLSearc
     sendJson(response, 200, await queryHistory(store,historyMatch[1],historyMatch[2],await readJson(request),runFiles));
     return true;
   }
+  if (pathname === "/api/settings/storage" && request.method === "GET") {
+    if (updateRestartLease) { sendJson(response,409,{error:'存储正在维护，请稍后刷新'}); return true; }
+    storageScan ??= storageWorker(storage,diagnostics().status()).finally(() => { storageScan = null; });
+    sendJson(response,200,await storageScan);
+    return true;
+  }
+  if (pathname === "/api/settings/storage/clean" && request.method === "POST") {
+    if (context.remote) { sendJson(response,403,{error:'此操作仅可在 Mac 上进行'}); return true; }
+    const {target,olderThanDays} = cleanRequest(await readJson(request));
+    const blocked = store.storageCleanupBlock();
+    if (blocked || communications.isActive() || writeRequests !== 1 || updateRestartLease || resettingData || storageScan
+      || pluginUpdates.status().running || runtimeTestActive || store.listRecoveryRunIds().some(id => isRunExecuting(store,id) || hasActiveExecution(id))) {
+      sendJson(response,409,{error:blocked || '仍有执行、统计或保存操作，请稍后清理'}); return true;
+    }
+    updateRestartLease = {purpose:'storage-clean'};
+    try {
+      const log = diagnostics().status();
+      if (target === 'hidden-artifacts') {
+        const ids = await storageWorker(storage,log,'hidden-ids');
+        if (ids.length) store.markStorageContentPurged(ids);
+      }
+      const result = target === 'database' ? store.compactStorageDatabases() : await storageWorker(storage,log,target,olderThanDays);
+      sendJson(response,200,result);
+    } finally {
+      if (target === 'extensions') marketplace.invalidateLocations();
+      updateRestartLease = null;
+    }
+    return true;
+  }
   if (pathname === "/api/settings/workspace" && request.method === "GET") {
     sendJson(response, 200, { workspaceRoot,source:'startup',version,businessRoot:storage.dataRoot,databasePath,runFilesRoot,runtimeConfigRoot,configurationRoot:storage.controlRoot,configurationFile:join(storage.controlRoot,'configuration.json'),authenticationRoot:storage.controlRoot,logDirectory:diagnostics().status().directory }); return true;
   }
@@ -993,6 +1023,7 @@ async function routeApi(request, response, pathname, searchParams = new URLSearc
   const artifactMatch = pathname.match(/^\/api\/runs\/([^/]+)\/artifacts\/([^/]+)\/content$/);
   if (request.method === "GET" && artifactMatch) {
     const artifact = store.getRunArtifact(artifactMatch[1], artifactMatch[2]);
+    if (artifact?.contentPurgedAt) throw Error("内容已在存储清理中移除");
     if (!artifact) throw new Error("Artifact 不存在");
     if (!artifact.storagePath) throw new Error(artifact.unavailableReason || "该 Artifact 没有可读取的真实文件");
     const file = await readArtifactSafely(() => runFiles.readArtifact(artifact.storagePath, { expected: artifact }));
@@ -1004,6 +1035,7 @@ async function routeApi(request, response, pathname, searchParams = new URLSearc
   const artifactRawMatch = pathname.match(/^\/api\/runs\/([^/]+)\/artifacts\/([^/]+)\/raw$/);
   if (request.method === "GET" && artifactRawMatch) {
     const artifact = store.getRunArtifact(artifactRawMatch[1], artifactRawMatch[2]);
+    if (artifact?.contentPurgedAt) throw Error("内容已在存储清理中移除");
     if (!artifact?.storagePath) throw new Error("Artifact 不存在或不可读取");
     if (!rasterImageType(artifact.mediaType)) throw new Error("raw 预览仅支持 PNG、JPEG、GIF 和 WebP 图片");
     const content = await readArtifactSafely(() => runFiles.readArtifactBytes(artifact.storagePath, { expected: artifact }));
@@ -1157,6 +1189,7 @@ async function serveStatic(response, pathname, remote = false) {
 /** Count writes, refuse work during restart/reset and map failures to the shared HTTP error shape. */
 async function accountRequest(request, response, handle, { remote = false } = {}) {
   const write = !["GET", "HEAD"].includes(request.method);
+  if (write && updateRestartLease?.purpose === 'storage-clean') { sendJson(response,409,{error:'存储正在维护，请稍后重试'}); return; }
   if (write && updateRestartLease) { sendJson(response, 503, { error: "应用正在准备重启更新，请稍后重试" }); return; }
   if (resettingData) { sendJson(response, 503, { error: "正在清除数据，请稍后重试" }); return; }
   if (write) ++writeRequests;
@@ -1171,7 +1204,10 @@ async function accountRequest(request, response, handle, { remote = false } = {}
 /** Route an already authenticated request; business routes first wait for a ready Store. */
 async function serveApi(request, response, url, context = {}) {
   const connectionRead = request.method === 'GET' && url.pathname === '/api/bootstrap' && url.searchParams.get('view') === 'connection';
-  const configurationRead = request.method === 'GET' && ['/api/settings/workspace','/api/settings/log-files','/api/runtime/git-credentials','/api/runtime/marketplace','/api/runtime/mcp-marketplace','/api/runtime/marketplace/updates'].includes(url.pathname);
+  const configurationRead = request.method === 'GET' && [
+    '/api/settings/storage','/api/settings/workspace','/api/settings/log-files','/api/runtime/git-credentials',
+    '/api/runtime/marketplace','/api/runtime/mcp-marketplace','/api/runtime/marketplace/updates'
+  ].includes(url.pathname);
   if (url.pathname.startsWith('/api/') && url.pathname !== '/api/health' && !connectionRead && !configurationRead) {
     try { await ensureBusiness(); }
     catch (error) { sendJson(response, 503, { error: context.remote ? "业务数据未就绪" : `业务数据未就绪：${error.message}` }); return true; }

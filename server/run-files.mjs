@@ -174,6 +174,7 @@ function artifactReadOptions(options, defaultMaxBytes) {
   if (typeof options === "number") return { maxBytes: options, expected: null };
   if (options == null) return { maxBytes: defaultMaxBytes, expected: null };
   if (typeof options !== "object" || Array.isArray(options)) throw new Error("Artifact 读取选项无效");
+  if (options.expected?.contentPurgedAt) throw Error("内容已在存储清理中移除");
   const maxBytes = options.maxBytes === undefined ? defaultMaxBytes : options.maxBytes;
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new Error("Artifact 读取大小上限无效");
   return { maxBytes, expected: options.expected ?? null };

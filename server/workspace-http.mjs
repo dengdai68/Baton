@@ -74,6 +74,7 @@ const mobileReadOnly = [
 const mcpToolsRead = /^\/api\/runtime\/mcp-marketplace\/[^/]+\/tools$/;
 /** Whether a paired device of this scope may call this desktop API route. */
 export function deviceApiAllowed(method, path, scope = "mobile") {
+  if (path === "/api/settings/storage") return method === "GET";
   if (path.startsWith("/api/settings/workspace") && method !== "GET") return false;
   if (!deviceApiRoutes.some((route) => route.test(path))) return false;
   const write = !["GET", "HEAD"].includes(method);

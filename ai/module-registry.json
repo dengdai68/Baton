@@ -2555,6 +2555,42 @@
       }
     },
     {
+      "id": "server.storage-maintenance",
+      "path": "server/storage-maintenance.mjs",
+      "kind": "storage-maintenance",
+      "owner": "client-platform",
+      "purpose": "Measure instance storage on demand and reclaim eligible managed content on explicit requests.",
+      "sourceOfTruth": [
+        "docs/30-storage-layout.md"
+      ],
+      "tests": [
+        "tests/storage-maintenance.test.mjs"
+      ],
+      "allowedDependencies": [
+        "node:*",
+        "server.sqlite-persistence",
+        "server.configuration-store"
+      ],
+      "forbiddenDependencies": [
+        "Provider",
+        "renderer"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/00-ai-map.md",
+          "server/README.md",
+          "docs/30-storage-layout.md",
+          "CHANGELOG.md"
+        ],
+        "reviewIf": [
+          "filesystem",
+          "concurrency",
+          "privacy"
+        ]
+      }
+    },
+    {
       "id": "server.storage-layout",
       "path": "server/storage-layout.mjs",
       "kind": "filesystem-layout",

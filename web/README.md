@@ -322,3 +322,5 @@ Runtime 设置及员工选择覆盖九项，统一显示名来自 client/runtime
 「设置 → 工作空间」页内的「远程访问」区块管理本账号的 Relay：地址与连接状态、签发账号、可复制的 Mac 接入指纹、页内一次性配对面板（二维码、配对地址、十分钟倒计时，成功后可「不是我，移除」，过期后可重新生成），以及「经 Relay 配对的手机」与「局域网与 SSH 转发」。区块只在 Mac 本机已登录会话显示；页面可见时每 15 秒刷新，等待扫码时每 2 秒刷新，离开页面即停止。状态判断与倒计时由导出的 `relayConnectionStatus`、`invitationOutcome` 和 `invitationCountdown` 提供，`tests/settings.test.mjs` 覆盖。
 
 任务协作的正式泳道由 `task-lanes.mjs` 和 `task-lanes.css` 渲染，版式以 `.interface-design/redesign/pages/task-lanes.html` 为准。记录与泳道共用 `.collab-bar` 工具条，切换控件由 `app.js` 的 `collaborationSwitch` 输出并固定在左侧，图标来自 `task-lanes.mjs` 导出的 `laneIcon`。消息行 52px、文件行 30px，另有日期、间隔与「现在」行；执行开始与正常结束只绘制为激活条。手动启动从人类连到本轮经理。每条派工按来源消息、实际投递和首次执行 Trace 关联到收件人的激活条，交接按发送者的 Trace 与该条相接。历史较长时按视口分段绘制；回复目标、历史快照及控制台跳转保留来源 ID。草图笔触来自本地 `vendor/drawio-sketch/`，固定 draw.io v32.7.10（提交 `7afea0175e310a1d0ac2dad8ccc3b4ada0b01b38`）及其分发的 Rough.js 4.6.6。上游许可随文件分发。见 [时序协议](../docs/33-baton-trace.md) 和 [draw.io 源码](https://github.com/jgraph/drawio/blob/7afea0175e310a1d0ac2dad8ccc3b4ada0b01b38/src/main/webapp/js/diagramly/Editor.js)。
+
+设置 → 工作空间 → 存储按刷新请求分类用量，展示浏览器资料及未识别目录。本机可逐项确认清理，反馈实际释放空间与失败原因；远程设置仅展示用量。

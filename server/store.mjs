@@ -514,6 +514,32 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
     ...historyCommands(state, { databasePath, employeeConfiguration, journal, persistence }),
     configurationBlocked(){return persistence.configurationBlocked();},
     close() { this.closeHistory(); listeners.clear(); notificationListeners.clear(); pendingNotifications.length=0; persistence.close(); },
+    // Both handles belong to this instance. The idle HTTP lease spans the two VACUUMs.
+    compactStorageDatabases() {
+      if (transactionDepth) throw Error('数据库事务尚未结束，请稍后清理');
+      const databases = [{id:'database',...persistence.compactDatabase()},{id:'history',...this.compactHistoryDatabase()}];
+      const net = databases.reduce((sum,item) => sum + item.beforeBytes - item.bytes,0);
+      return {target:'database',freedBytes:Math.max(0,net),details:{databases}};
+    },
+    // Check persisted active work even if no provider process is currently registered.
+    storageCleanupBlock() {
+      if (journal.select('dispatches','status','claimed',{idsOnly:true}).length) return '任务投递正在执行，请稍后清理';
+      if (['claimed','running'].some(status => journal.select('communicationDeliveries','status',status,{idsOnly:true}).length)) return '沟通成员正在回复，请稍后清理';
+      for (const status of ['planning','running','review']) {
+        if (journal.select('runs','status',status).some(run => getTask(run.taskId)?.kind === 'automation')) return '自动化正在执行，请稍后清理';
+      }
+      return null;
+    },
+    // Commit logical removal before touching files so interrupted cleanup is retryable.
+    markStorageContentPurged(ids) {
+      const at = now();
+      return this.transaction(() => {
+        for (const id of ids) {
+          const row = journal.get('artifacts',id);
+          if (row && !row.contentPurgedAt) { row.contentPurgedAt = at; row.contentPurgeReason = 'hidden-artifacts'; }
+        }
+      });
+    },
     prepareDataReset() {
       if (state.runs.some(run => ["planning", "running", "review"].includes(run.status)) || state.traces.some(trace => trace.status === "running") || state.dispatches.some(delivery => delivery.status === "claimed") || state.communicationDeliveries.some(delivery => ["claimed", "running"].includes(delivery.status))) throw new Error("请先停止正在执行的任务和沟通，再清除数据");
       return state.runs.filter(run => getTask(run.taskId)?.workspaceManaged).map(run => ({ taskId: run.taskId, runId: run.id, path: resolve(run.workspacePath) }));

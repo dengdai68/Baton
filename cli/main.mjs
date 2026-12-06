@@ -15,6 +15,7 @@ function parse(argv) {
   const args = [], flags = {};
   const switches = new Set(['help', 'yes', 'all', 'password-stdin', 'json', 'archived', 'start', 'refresh', 'follow', 'full', 'runtime']);
   const values = new Set(['file', 'session-file', 'username', 'page', 'search', 'endpoint-file', 'status', 'run', 'workflow', 'role', 'usage', 'client-request-id', 'agent', 'event', 'before', 'at', 'limit', 'kind', 'path', 'output', 'offset', 'attachment', 'artifact']);
+  values.add('target'); values.add('older-than-days');
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (!arg.startsWith('--')) { args.push(arg); continue; }
@@ -42,7 +43,11 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
     if (operation === 'login') allowed.push('username', 'password-stdin');
   } else {
     if (!Object.hasOwn(resources, group) || !resources[group].operations.includes(operation)) throw usage('不存在此配置命令');
-    if(group==='storage'){if(operation==='update')allowed.push('yes');if(args.length!==2)throw usage('storage 不接受资源 ID');}
+    if(group==='storage') {
+      if(operation==='update') allowed.push('yes');
+      if(operation==='clean') allowed.push('target','older-than-days','yes');
+      if(args.length!==2) throw usage('storage 不接受资源 ID');
+    }
     else if (['get', 'update', 'delete', 'test', 'start', 'terminate', 'progress', 'timeline', 'collaboration', 'questions', 'message', 'reply', 'artifacts', 'trigger', 'triggers', 'members', 'tools', 'check-compatibility', 'pause', 'resume', 'retry-now', 'retry-failed-node', 'retry-orchestration', 'pin', 'unpin', 'archive', 'unarchive', 'console', 'console-content', 'files', 'file', 'download', 'changes', 'diff', 'attachment', 'artifact', 'read', 'retry'].includes(operation)) { if (args.length !== 3 || !(group === 'runtimes' && Object.values(RUNTIME_PROVIDERS).some(item=>item.label===id)) && !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw usage('需要精确资源ID，不能使用名称或路径'); }
     else if (operation === 'models') { if (args.length !== 3 || !RUNTIME_IDS.includes(id)) throw usage('models 需要已支持的 Provider ID'); }
     else if (args.length !== 2) throw usage('此命令不接受额外参数');
@@ -118,6 +123,18 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
   }
   if(group==='storage'){
     if(operation==='get')return client.request(resources.storage.path);
+    if(operation==='usage')return client.request(resources.storage.operationInputs.usage.path);
+    if(operation==='clean') {
+      if(!flags.yes)throw usage('清理存储需要 --yes 确认');
+      if(!flags.target)throw usage('请选择 --target 清理项目');
+      const body = {target:flags.target};
+      if('older-than-days' in flags) {
+        if(flags.target!=='logs' || !/^\d+$/.test(flags['older-than-days']))throw usage('--older-than-days 只接受正整数，且仅适用于 logs');
+        body.olderThanDays = Number(flags['older-than-days']);
+      }
+      validateInput(body,resources.storage.operationInputs.clean.schema);
+      return client.request(resources.storage.operationInputs.clean.path,{method:'POST',body});
+    }
     if(!flags.yes)throw usage('切换工作目录并清除任务、运行历史和沟通会话需要 --yes');
     const input=await readInput(flags.file,stdin);validateInput(input,resources.storage.schema);
     return client.request(resources.storage.path,{method:'PUT',body:{...input,clearTaskHistory:true}});

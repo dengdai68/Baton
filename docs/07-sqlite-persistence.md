@@ -43,3 +43,5 @@
 `load({lazy:true})` 只装载快照和集合名称，不查询每个集合的全部 ID。首次读取某集合的长度、元素或身份索引时才查询其 ID/position；正文仍由有界缓存按行读取。Journal 的 release 对未访问集合为空操作，未修改集合直接跳过保存；替换未访问集合时仍加载旧 ID，确保删除差集正确。`onLoadDiagnostic` 报告集合名、行数、耗时，不输出正文。认证与 JSON 配置查询不打开业务库；业务首次请求及后台恢复共享一次初始化。
 
 自动化详情分别查询最近触发和最近实际运行。后者按触发时间与 ID 倒序选择具有关联 Run 的记录，展示该 Run 的开始时间与当前状态。
+
+新业务库与历史索引库使用 INCREMENTAL auto_vacuum。对已有库确认 database 清理后，服务空闲时在事务外对两个现存库设置该模式、执行 VACUUM，再用 WAL 的 TRUNCATE checkpoint 释放日志空间。工作目录历史清除、任务与运行记录批量删除，以及派生索引记录删除提交后执行一次 incremental_vacuum。用量中的空闲页估算为 freelist_count × page_size，实际回执按主库及 WAL 字节差值计。

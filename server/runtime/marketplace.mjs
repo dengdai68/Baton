@@ -297,6 +297,8 @@ export function createMarketplace(root) {
     }
   }
   return {
+    // A mixed batch may shrink without changing its parent directory timestamp.
+    invalidateLocations() { locationStamp = null; },
     async catalog() {
       await ensure(); const plugins=[];
       for(const item of await batches()) if(item.kind==='plugin') plugins.push(summary(await catalogCompatibility(await read(item.id,'plugin',item.directory))));

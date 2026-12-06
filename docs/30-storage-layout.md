@@ -95,3 +95,11 @@ JSON 清单由 `server/configuration-store.mjs` 负责，启动读取并缓存�
 Baton 当前业务库位于 `~/.baton/sqlite/baton.sqlite`。配置和工作目录的历史背景见 [Baton 身份切换](development/baton-identity-cutover.md)。
 
 界面语言偏好与关闭行为、外观一起保存在配置根的 `desktop-preferences.json`（`language` 键），属于宿主界面偏好，不进入业务数据库；清除工作目录不影响该偏好。
+
+## 存储用量与显式清理
+
+本机管理员或配对设备可请求 `GET /api/settings/storage`。服务按需在 worker 统计常规文件的逻辑字节，跳过符号链接。首次查看用量不会创建业务数据库；尚无业务库时，扩展只统计占用。返回 `{computedAt, items}`，每项含 `id, bytes, reclaimableBytes, computedAt`；浏览器资料和配置根未识别目录仅展示，后者同时给出名称和绝对路径。业务库与历史库分别列主文件、WAL、页数、空闲页数与页大小。records 总量含 runs 和 communications，隐藏快照是其中的子集，不重复加总。
+
+仅本机可提交 `POST /api/settings/storage/clean`，正文为 `{target, olderThanDays?}`。目标为 database、extensions、hidden-artifacts 或 logs；天数仅适用于日志，默认 7，接受正整数。返回 `{target, freedBytes, details}`，数据库以主文件及 WAL 整理前后的实际差值计。执行中的投递、沟通、自动化及并发写入返回冲突。刷新和打开面板均不会触发清理。
+
+回收扩展以当前目录、员工、角色及可续接的任务和运行快照为依据，同时保留排队沟通引用的版本与 MCP 使用的插件文件。隐藏快照按 visible_artifacts 的补集选定，保留元数据、原路径、大小和摘要，写入 contentPurgedAt 和 contentPurgeReason 后移除受管快照文件。重试会继续清除已标记的残留字节。历史日志按最后修改时间清理，保留正在写入的分卷。

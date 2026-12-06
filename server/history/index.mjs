@@ -1,3 +1,4 @@
+import { compactStorageDatabase } from '../persistence.mjs';
 import { DatabaseSync } from "node:sqlite";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { chmodSync } from "node:fs";
@@ -95,6 +96,7 @@ export function historyCommands(state, { databasePath = ":memory:", journal, per
     if (!db) {
       db = new DatabaseSync(databasePath === ":memory:" ? ":memory:" : `${databasePath}.history.sqlite`);
       if (databasePath !== ":memory:") chmodSync(`${databasePath}.history.sqlite`,0o600);
+      db.exec("PRAGMA auto_vacuum=INCREMENTAL");
       db.exec("PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS records(id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT UNIQUE, kind TEXT, session TEXT, body TEXT, json TEXT); CREATE TABLE IF NOT EXISTS visibility(record INTEGER, agent TEXT, PRIMARY KEY(record,agent)); CREATE INDEX IF NOT EXISTS visible_agent ON visibility(agent,record); CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(body, tokenize='trigram');");
       db.exec("CREATE TABLE IF NOT EXISTS record_index(id INTEGER PRIMARY KEY, fingerprint TEXT NOT NULL, kind TEXT, session TEXT, task TEXT, run TEXT, occurred REAL, title TEXT); CREATE INDEX IF NOT EXISTS history_session ON record_index(session,id); CREATE INDEX IF NOT EXISTS history_run ON record_index(run,id); CREATE INDEX IF NOT EXISTS history_task ON record_index(task,id);");
       db.exec("CREATE INDEX IF NOT EXISTS history_fingerprint_cover ON record_index(id,fingerprint)");
@@ -159,6 +161,7 @@ export function historyCommands(state, { databasePath = ":memory:", journal, per
       db.exec("COMMIT");
       if(journal) dirty = new Map();
     } catch (error) { db.exec("ROLLBACK"); throw error; }
+    if (old.size) db.exec("PRAGMA incremental_vacuum");
   }
   function validate(tool,args) {
     if (!Object.hasOwn(fields,tool) || !args || typeof args !== "object" || Array.isArray(args) || Object.keys(args).some(k => !fields[tool].includes(k))) throw new Error("历史查询参数无效");
@@ -325,10 +328,16 @@ export function historyCommands(state, { databasePath = ":memory:", journal, per
     historyArtifact(agentId,artifactId) {
       this.historyQuery(agentId,"read_artifact",{artifactId});
       const artifact = journal?journal.get('artifacts',artifactId):state.artifacts.find((item) => item.id === artifactId);
+      if (artifact?.contentPurgedAt) throw new Error("内容已在存储清理中移除");
       if (!artifact?.storagePath) denied();
       return { storagePath: artifact.storagePath, sha256: artifact.sha256, bytes: artifact.bytes };
     },
     historyArtifactPath(agentId,artifactId) { return this.historyArtifact(agentId,artifactId).storagePath; },
+    // Compact an existing index even when it has not been queried since startup.
+    compactHistoryDatabase() {
+      const path = databasePath === ':memory:' ? databasePath : databasePath+'.history.sqlite';
+      return compactStorageDatabase(path,db);
+    },
     closeHistory() { unsubscribe?.(); db?.close(); db = undefined; }
   };
 }

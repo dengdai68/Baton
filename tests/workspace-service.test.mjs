@@ -308,6 +308,8 @@ test("local gateway forwards allowed desktop API routes for an explicit device t
   assert.equal((await call("/api/tasks/task_x", {}, { method: "DELETE", "content-length": "2" })).s, 200);
   assert.equal((await call("/api/tasks/task_y", undefined, { method: "DELETE" })).s, 200, "DELETE without body");
   assert.equal((await call("/api/settings/workspace")).s, 200, "storage location stays readable");
+  assert.equal((await call("/api/settings/storage")).s,200);
+  assert.equal((await call("/api/settings/storage/clean",{target:"logs"})).s,403);
   const upload = await call("/api/runs/run_abc/attachments?name=a.png", Buffer.from([1, 2, 3]), { "content-type": "application/octet-stream" });
   assert.equal(upload.s, 200, "binary attachment upload is forwarded");
   assert.equal(calls.at(-1).body.length, 3);
@@ -320,7 +322,7 @@ test("local gateway forwards allowed desktop API routes for an explicit device t
     console.log("denied", method, path, denied.s, denied.b.error);
     assert.equal(denied.s, 403, method + " " + path);
   }
-  assert.equal(calls.length, 6, "denied routes never reach the desktop API");
+  assert.equal(calls.length, 7, "denied routes never reach the desktop API");
   assert.equal((await request("/api/tasks", undefined, "", native)).s, 401, "no credentials");
   assert.equal((await request("/api/tasks", undefined, "", { ...native, authorization: "Bearer short" })).s, 401, "malformed token");
   // Browser cookies are ambient: writes need the workspace Origin.

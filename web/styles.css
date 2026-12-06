@@ -3894,6 +3894,7 @@ html:root #settings-root {
   .settings-update-module + .settings-update-module { margin-top:0; padding-top:0; border:0; }
   .app-update-progress-row { margin:0; padding:0 16px 12px; }
   input[name="intervalMinutes"] { width:72px; height:var(--control-h); min-height:var(--control-h); padding:0 8px; text-align:right; font-size:13px; }
+  [data-storage-days] { width:6ch; }
   .settings-row-wrap { flex-wrap:wrap; }
   .phone-enable-controls { flex:1 1 360px; justify-content:flex-end; flex-wrap:wrap; }
   .settings-row-text code.relay-pin { white-space:normal; overflow-wrap:anywhere; text-overflow:clip; }

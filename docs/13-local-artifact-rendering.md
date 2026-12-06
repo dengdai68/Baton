@@ -74,3 +74,5 @@ Run Files 的物理根为 `<工作目录>/records`，集中保存任务与沟通
 ## 提示词输入精简
 
 提示词资料文件不是业务 Artifact：长目标/职责/消息原文存 records/runs/<RunID>/input-materials 或 records/communications/<会话ID>/input-materials，按 SHA256 寻址，0700目录/0600文件、排他创建，重用前核对原文且拒绝链接。workflow/<SHA256>/workflow.md 为冻结工作流稳定入口，每个 Trace 的 workflow.md 证据仍保留。资料物化失败停止调用，消息/历史接口仍返回原文，不将这些私有文件公开为额外交付。
+
+显式存储清理可回收 visible_artifacts 排除的快照字节。Run Files 在读取或校验带 contentPurgedAt 的版本时返回「内容已在存储清理中移除」，产物 ID、原始字节数、摘要及 Trace 关联继续保留。

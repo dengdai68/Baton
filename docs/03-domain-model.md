@@ -222,3 +222,5 @@ Run 公开消息按每位成员的原生会话回执增量补齐，阅读背景�
 工作空间账号、任务负责人、远程授权与 iOS 入口见[工作空间服务](31-workspace-service.md)。
 
 工作空间更新通知只从成功提交的 journal 变化产生。客户端重新读取任务、沟通或控制台记录；通知本身不作为业务记录保存。
+
+存储清理保留 Artifact 的身份、名称、storagePath、摘要、原字节数与历史关联。仅隐藏快照的内容可被显式移除，contentPurgedAt 为标记时间，contentPurgeReason 为 hidden-artifacts。后续内容读取明确报告已移除。

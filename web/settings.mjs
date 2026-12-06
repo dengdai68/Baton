@@ -393,6 +393,79 @@ export function createRemoteAccessUI(container, { api, notify, confirmDialog, on
   };
 }
 
+// Render storage only on request. Each destructive action has its own confirmation.
+export function mountStoragePanel(panel, {api,confirmDialog,readOnly}) {
+  const refresh = panel.querySelector('[data-storage-refresh]'), list = panel.querySelector('[data-storage-items]');
+  const status = panel.querySelector('[role="status"]');
+  const labels = {
+    database:$t("业务数据库"), history:$t("历史索引库"), records:$t("执行记录总量"), runs:$t("任务记录"), communications:$t("沟通记录"),
+    'hidden-artifacts':$t("已隐藏的非交付产物快照"), extensions:$t("插件与 MCP 安装副本"), logs:$t("运行日志"), browser:$t("桌面浏览器数据")
+  };
+  const impacts = {
+    database:$t("整理业务数据库和历史索引库，释放空闲页。整理期间请等待完成。"),
+    extensions:$t("移除旧安装副本。当前目录、员工、角色和可续接任务引用的版本将保留。"),
+    'hidden-artifacts':$t("永久移除隐藏产物的快照内容。产物记录、可见交付和工作目录原文件将保留。")
+  };
+  let busy = false, days = 7;
+  // Use binary units consistently for both measured and reclaimed bytes.
+  function size(bytes) {
+    const units = ['B','KiB','MiB','GiB','TiB'];
+    const power = bytes > 0 ? Math.min(units.length-1, Math.floor(Math.log(bytes)/Math.log(1024))) : 0;
+    return Number((bytes/1024**power).toFixed(1)) + ' ' + units[power];
+  }
+  // Reuse the settings rows, including a selectable, wrapping path for unknown folders.
+  function render(items) {
+    list.hidden = false;
+    list.innerHTML = items.map(({id,name,path,bytes,reclaimableBytes,fileCount}) => {
+      const title = labels[id] || $t("未识别目录 · {0}",[name]);
+      const action = !readOnly && (Object.hasOwn(impacts,id) || id === 'logs');
+      const count = id === 'logs' ? ' · ' + $t("{0} 个文件，按保留 7 天估算",[fileCount]) : '';
+      const note = $t("占用 {0} · 可回收 {1}",[size(bytes),size(reclaimableBytes)]);
+      const retention = id === 'logs' && action ? `<label>${$t("保留天数")} <input data-storage-days required type="number" min="1" step="1" value="${days}"></label>` : '';
+      const button = action ? `<button type="button" class="small-button" data-clean="${id}" aria-label="${escape($t("清理{0}",[title]))}">${$t("清理")}</button>` : '';
+      return `<div class="settings-row settings-row-wrap"><div class="settings-row-text"><strong>${escape(title)}</strong>
+        ${path ? `<small>${escape(path)}</small>` : ''}<small>${escape(note+count)}</small></div>${retention}${button}</div>`;
+    }).join('');
+  }
+  // Lock controls throughout confirmation, mutation and the resulting measurement.
+  panel.addEventListener('click', async event => {
+    const button = event.target.closest('button');
+    if (!button || busy) return;
+    const target = button.dataset.clean;
+    const input = panel.querySelector('[data-storage-days]');
+    if (target === 'logs' && (!input.reportValidity() || !Number.isSafeInteger(input.valueAsNumber))) { input.focus(); return; }
+    if (input?.validity.valid && Number.isSafeInteger(input.valueAsNumber)) days = input.valueAsNumber;
+    busy = true;
+    let receipt = '';
+    try {
+      if (target) {
+        const message = target === 'logs' ? $t("删除早于 {0} 天的历史日志，保留当前分卷。",[days]) : impacts[target];
+        if (!await confirmDialog({title:$t("清理{0}",[labels[target]]),message,confirmLabel:$t("清理"),danger:true})) return;
+      }
+      panel.setAttribute('aria-busy','true');
+      panel.querySelectorAll('input,button').forEach(control => { control.disabled = true; });
+      if (target) {
+        status.textContent = $t("正在清理…");
+        const body = target === 'logs' ? {target,olderThanDays:days} : {target};
+        const {freedBytes} = await api('/api/settings/storage/clean',{method:'POST',body:JSON.stringify(body)});
+        receipt = $t("已释放 {0}",[size(freedBytes)]);
+      }
+      status.textContent = [receipt,$t("正在统计存储用量…")].filter(Boolean).join(' · ');
+      const usage = await api('/api/settings/storage');
+      render(usage.items);
+      status.textContent = receipt || $t("统计时间 {0}",[new Date(usage.computedAt).toLocaleTimeString()]);
+    } catch (error) { status.textContent = [receipt,$tm(error.message)].filter(Boolean).join(' · '); }
+    finally {
+      busy = false;
+      panel.removeAttribute('aria-busy');
+      panel.querySelectorAll('input,button').forEach(control => { control.disabled = false; });
+      if (panel.isConnected && (panel.contains(document.activeElement) || document.activeElement === document.body)) {
+        (target ? panel.querySelector(`[data-clean="${target}"]`) : refresh)?.focus();
+      }
+    }
+  });
+}
+
 export function createSettingsUI({ api, notify, navigate, getPreferences, updatePreferences, clearInvalid, setInvalid, onWorkspaceSaved = () => {}, openModal, closeModal, confirmDialog, onDataReset, onResetStarted = () => {}, onResetFailed = () => {} }) {
   let workspaceLocation = null;
   let root = null, repositoriesLoaded = false, workspaceLoaded = false, runtimeLoaded = false;
@@ -796,6 +869,11 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
             <div data-remote-access data-local-only hidden></div>
             <div class="settings-group" data-local-only><h4>${$t("本机服务")}</h4><div class="settings-box"><label class="settings-row settings-toggle"><span class="settings-row-text"><strong>${$t("常驻后台运行")}</strong><small data-resident-status role="status">${$t("正在读取本机服务…")}</small></span><input type="checkbox" role="switch" data-resident-toggle aria-label="${$t("常驻后台运行")}" disabled /></label></div></div>
             <div data-workspace-config></div>
+            <div class="settings-group" role="group" data-storage-panel aria-labelledby="storage-title">
+              <div class="settings-section-heading"><h4 id="storage-title">${$t("存储")}</h4>
+                <button type="button" class="ghost-button" data-storage-refresh>${$t("刷新用量")}</button></div>
+              <div class="settings-box" data-storage-items hidden></div><p class="field-hint" role="status">${$t("刷新以查看存储用量。")}</p>
+            </div>
             <div class="settings-group" data-local-only><h4 id="data-management-title">${$t("危险操作")}</h4><div class="settings-box settings-danger-zone"><div class="settings-row"><div class="settings-row-text"><strong>${$t("清除所有数据")}</strong><small>${$t("删除业务数据库和整个当前工作目录，保留设置与登录。")}</small></div><button type="button" class="small-button danger" data-reset-all>${$t("清除所有数据")}</button></div></div><p class="field-hint">${$t("包括当前工作目录中的所有文件和业务记录；配置目录中的账号、认证、Runtime、插件、MCP、Git 凭据、偏好和日志保留。")}</p></div>
           </section>
           <section class="settings-section" data-settings-panel="runtime" aria-labelledby="runtime-title" hidden>
@@ -825,6 +903,7 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
       closePreferenceUI = createClosePreferenceUI(root.querySelector('[data-settings-panel="general"]'), globalThis.window?.batonDesktop);
       if (remoteWorkspace) root.querySelectorAll('[data-local-only]').forEach(section => {section.hidden=true;});
       residentServiceUI = createResidentServiceUI(root.querySelector('[data-settings-panel="workspaces"]'), globalThis.window?.batonDesktop);
+      mountStoragePanel(root.querySelector('[data-storage-panel]'),{api,confirmDialog,readOnly:remoteWorkspace});
       if (!remoteWorkspace) remoteAccessUI = createRemoteAccessUI(root.querySelector('[data-remote-access]'), { api, notify, confirmDialog, onDirectAccessChanged: () => void loadCurrentWorkspace() });
       languagePreferenceUI = createLanguagePreferenceUI(root.querySelector('[data-settings-panel="general"]'), globalThis.window?.batonDesktop);
       const cliPanel = root.querySelector('[data-settings-panel="cli"]');

@@ -33,7 +33,12 @@ for (const corrupt of [false,true]) test(`login and configuration do not depend 
   assert.equal((await (await get('/api/settings/workspace')).json()).workspaceRoot,join(root,'work'));
   assert.equal((await (await get('/api/runtime/marketplace?page=1')).json()).plugins[0].id,'p');
   assert.equal((await (await get('/api/runtime/mcp-marketplace?page=1')).json()).entries[0].id,'m');
-  if(!corrupt)await assert.rejects(access(databasePath),{code:'ENOENT'});
+  if(!corrupt) {
+    const usage = await get('/api/settings/storage');
+    assert.equal(usage.status,200); assert.equal((await usage.json()).items.find(row=>row.id==='database').bytes,0);
+    await assert.rejects(access(databasePath),{code:'ENOENT'});
+    t.diagnostic('fresh storage measurement left the business database unopened');
+  }
   const business=await get('/api/tasks?page=1');assert.equal(business.status,corrupt?503:200);
   if(corrupt){assert.match((await business.json()).error,/业务数据未就绪/);assert.equal(await readFile(databasePath,'utf8'),'intentionally invalid isolated SQLite fixture');}
   else assert.equal((await (await get('/api/bootstrap?view=connection')).json()).businessReady,true);

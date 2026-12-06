@@ -107,3 +107,5 @@ model-catalog 投影新增六种原生模型目录与思考档位，忽略提供
 plugin-compatibility 不检查 Skill 可选 allowed-tools/allowedTools 来决定支持与否；保持源字节和 native 投影元信息，其他字段/Hook/子代理与摘要校验不变。已有安装 detail/resolve 直接按当前规则重新计算，显式 compatibility 命令刷新目录缓存。portable-extensions 测试覆盖九 Runtime 绑定、六 Runtime 字段保留与旧摘要刷新，真实 OpenCode 验证含会话续接。
 
 Runtime 审计事件、诊断与错误摘要保持源语言产生和保存；界面按当前语言翻译已知文字，原始 Provider 输出不翻译。
+
+存储清理按冻结引用保留安装版本，混合批次更新 batch.json 后清空市场位置索引缓存。保留规则见 [扩展兼容性](../../docs/26-runtime-plugin-compatibility.md)。
