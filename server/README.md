@@ -8,6 +8,7 @@
 | --- | --- |
 | [store/shared.mjs](store/shared.mjs) | 跨模块使用的时间、ID、复制、文本与控制台审计投影 |
 | [store/inputs.mjs](store/inputs.mjs) | 员工和 Runtime 输入、扩展引用、工作流图与验收标准的校验 |
+| [store/initial-state.mjs](store/initial-state.mjs) | 初始化默认目录，读取旧快照并补全历史 Run 参与者 |
 
 Run Files 在遍历前跳过 Python 虚拟环境。产物和泳道在分页及计数前共用 visible_artifacts。快照数与去重文件数分别由 artifactCount、artifactFileCount 表示。
 

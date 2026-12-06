@@ -1211,6 +1211,17 @@
       }
     },
     {
+      "id": "server.store.initial-state",
+      "path": "server/store/initial-state.mjs",
+      "kind": "domain",
+      "owner": "server",
+      "purpose": "初始化默认目录，读取旧快照并补全历史 Run 参与者",
+      "sourceOfTruth": ["docs/03-domain-model.md", "docs/02-system-architecture.md"],
+      "whenChanged": {
+        "mustUpdate": ["ai/module-registry.json", "docs/00-ai-map.md", "docs/03-domain-model.md", "CHANGELOG.md"]
+      }
+    },
+    {
       "id": "server.domain-store",
       "providerRetry": "Uses the shared per-delivery policy in server/provider-retry.mjs. See docs/03 and docs/17.",
       "taskAttentionCount": "Build the navigation attention count from current Task directory rows on every request, sharing attention statuses with the renderer.",

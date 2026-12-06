@@ -3,6 +3,7 @@
 领域规则由同一个 Store 和事务执行。对应实现位于 `server/store/`。
 
 - 工作流保存与任务冻结共用节点和连线校验，验收标准在 Task 写入时规范化。实现见 `shared.mjs`、`inputs.mjs`。
+- 已有安装标识的实例直接使用持久化读模型，旧快照在加载时恢复历史参与者。实现见 `initial-state.mjs`。
 
 Run 的 artifactCount 统计可见产物的版本记录，artifactFileCount 统计这些版本中的不同相对路径。文件修改或删除保留各自的版本 ID。Python 虚拟环境与工具缓存目录从产物投影排除，原始历史保留。
 
