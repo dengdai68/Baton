@@ -467,4 +467,4 @@ client/usage.mjs 和 web/usage.mjs 呈现本地化摘要与明细。tests/usage.
 
 样式引用检查入口是 `scripts/check-style-usage.mjs`，动态类、选择器列表与嵌套规则的夹具见 `tests/style-usage.test.mjs`。
 
-HTML 模板、URL 校验和 DOM 写入入口见 `web/html.mjs`，页面控制器、泳道、沟通、目录、工作流与设置都通过该入口组合可复用片段。全 renderer 扫描与转义夹具见 `tests/render-safety.test.mjs`。
+HTML 模板、URL 校验和 DOM 写入入口见 `web/html.mjs`，页面控制器、泳道、沟通、目录、工作流与设置都通过该入口组合可复用片段。桌面、登录和远程工作空间入口共享零例外的源码检查，扫描与转义夹具见 `tests/render-safety.test.mjs`。

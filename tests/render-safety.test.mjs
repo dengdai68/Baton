@@ -7,14 +7,12 @@ import { html, htmlSlots, insertHtml, safeUrl, setHtml } from "../web/html.mjs";
 
 const web = new URL("../web/", import.meta.url);
 const forbidden = new RegExp([
-  /\.\s*(?:innerHTML|outerHTML)\s*(?:\+=|=(?!=))/.source,
-  /\b(?:insertAdjacentHTML|createContextualFragment)\s*\(/.source,
-  /\bdocument\s*\.\s*write(?:ln)?\s*\(|\bDOMParser\b/.source,
-  /\b(?:function|const|let|var)\s+(?:esc|escapeHtml|escapeHTML|escape)\b/.source,
+  /(?:\.\s*(?:innerHTML|outerHTML)|\[\s*["'](?:innerHTML|outerHTML)["']\s*\])\s*(?:\+=|\|\|=|&&=|\?\?=|=(?!=))/.source,
+  /\b(?:insertAdjacentHTML|createContextualFragment)\s*(?:\?\.)?\s*\(/.source,
+  /\[\s*["'](?:insertAdjacentHTML|createContextualFragment)["']\s*\]\s*\(/.source,
+  /\bdocument\s*(?:\.\s*write(?:ln)?\b|\[\s*["']write(?:ln)?["']\s*\])|\bDOMParser\b/.source,
+  /\b(?:function|const|let|var)\s+(?:esc|escape(?:Html|HTML|Attribute|Text)?|htmlEscape)\b/.source,
 ].join("|"), "g");
-
-// Existing writers at the start of R08. Each migration removes its entries.
-const legacy = new Set(["app.js"]);
 
 /** Enumerate the entire renderer, including standalone login and workspace scripts. */
 async function scripts(directory, prefix = "") {
@@ -35,7 +33,18 @@ test("renderer writes are confined to the safe template module", async t => {
     for (const match of source.matchAll(forbidden)) hits.push({ file, line: source.slice(0, match.index).split("\n").length, token: match[0] });
   }
   t.diagnostic(`Scanned ${files.length} renderer scripts. Hits: ${hits.map(hit => hit.file + ":" + hit.line).join(", ") || "none"}`);
-  assert.deepEqual(hits.filter(hit => !legacy.has(hit.file)), []);
+  assert.deepEqual(hits, []);
+});
+
+test("the source audit distinguishes DOM reads from parser and write operations", t => {
+  const examples = [
+    "element.innerHTML = value", "element.outerHTML += value", "element['innerHTML'] = value",
+    "element.insertAdjacentHTML('beforeend', value)", "document.write(value)", "document.writeln(value)",
+    "new DOMParser()", "range.createContextualFragment(value)", "const escapeHtml = value => value",
+  ];
+  for (const source of examples) assert.equal([...source.matchAll(forbidden)].length, 1, source);
+  for (const read of ["node.innerHTML === text", "node.outerHTML !== text"]) assert.equal([...read.matchAll(forbidden)].length, 0);
+  t.diagnostic(`Recognized ${examples.length} forbidden source patterns and permitted two DOM comparisons`);
 });
 
 test("template composition escapes untrusted values and rejects counterfeit fragments", t => {
@@ -168,4 +177,15 @@ test("plugin and MCP catalog cards escape installed names and descriptions", asy
     assert.doesNotMatch(output, /<svg onload|<img src=x|&lt;svg width/);
     t.diagnostic(key + " card rendered its controls and displayed external metadata as text");
   }
+});
+
+
+test("diagram errors show the renderer exception as literal text", async t => {
+  const container = {};
+  const mount = await viewFunction("manual-graphs.mjs", "mountGraph", "export function mountManualGraph", {
+    setHtml, disposeGraph() {}, requireX6() { throw Error(badDescription); },
+  });
+  assert.equal(mount("fixture", {}, container), null);
+  assert.equal(container.innerHTML, '<div class="diagram-engine-error">' + safeDescription + "</div>");
+  t.diagnostic("The diagram failure path retained its error element and displayed the exception text");
 });

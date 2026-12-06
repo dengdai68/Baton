@@ -967,7 +967,11 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
             <h3>${$t("运行日志")}</h3><p class="settings-description">${$t("任务、私聊、群聊与本机服务的详细诊断写入本机文件，这里只显示路径。")}</p>
             <div class="settings-group"><div class="settings-box"><div class="settings-row"><div class="settings-row-text"><strong>${$t("日志目录")}</strong><code data-log-directory>${$t("正在读取…")}</code></div><div class="settings-row-controls"><button class="ghost-button" data-copy-setting="[data-log-directory]">${$t("复制")}</button><button class="small-button" data-logs-refresh>${$t("刷新路径")}</button></div></div><div class="settings-row"><div class="settings-row-text"><strong>${$t("当前服务日志")}</strong><code data-log-file>${$t("正在读取…")}</code></div><button class="ghost-button" data-copy-setting="[data-log-file]">${$t("复制")}</button></div></div><p class="settings-status" data-log-status role="status">${$t("正在读取…")}</p></div>
             <div class="settings-note"><strong>${$t("排查「找不到 CLI」")}</strong><p>${$t("在日志中搜索")} <code>provider.launch_diagnostic</code>${$t("，其中包含实际 PATH、目录检查与逐项建议；原始错误在同次调用的")} <code>provider.spawn_error / provider.stderr</code> ${$t("中。分享日志前请检查敏感内容。")}</p></div>
-            <details class="settings-explanation"><summary>${$t("保留策略")}</summary><p>${$t("JSONL 格式，保留错误原文、堆栈、进程退出信息及脱敏诊断输出。每进程独立文件，10 MiB 分卷；旧文件按 256 MiB 总量、30 天期限清理，当前分卷保留。默认位于 ~/.baton/logs/&lt;实例标识&gt;。请在运行服务的机器上打开路径。旧版本未保存的错误无法恢复。")}</p></details>
+            <details class="settings-explanation"><summary>${$t("保留策略")}</summary><p>${
+              $t("JSONL 格式，保留错误原文、堆栈、进程退出信息及脱敏诊断输出。") +
+              $t("每进程独立文件，10 MiB 分卷；旧文件按 256 MiB 总量、30 天期限清理，当前分卷保留。") +
+              $t("默认位于 ~/.baton/logs/<实例标识>。请在运行服务的机器上打开路径。") +
+              $t("旧版本未保存的错误无法恢复。")}</p></details>
           </section>
         </div></div>`);
       const layout = root.firstElementChild;

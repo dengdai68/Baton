@@ -120,3 +120,5 @@ usage.mjs 供桌面与手机共享，用当前界面语言格式化 Token、四�
 attention.mjs 定义六类通知及其本地化标题，供 Mac、CLI 和服务端共用。 [关注事项协议](../docs/34-push-notifications.md)
 
 翻译目录保存按钮提示的文字。HTML 属性及图标由 renderer 的安全模板提供。
+
+日志路径说明中的尖括号作为普通字符翻译，renderer 统一处理 HTML 转义。

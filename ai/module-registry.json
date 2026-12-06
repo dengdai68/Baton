@@ -71,7 +71,7 @@
       "path": "web/html.mjs",
       "kind": "module",
       "owner": "renderer",
-      "purpose": "Compose escaped HTML fragments and validate renderer DOM writes and URLs. Shared by the shell page controllers, lanes, communications, directories, settings and workflow editor.",
+      "purpose": "Own the renderer HTML write boundary. Compose branded fragments, validate URLs and identity colors, and enforce a renderer-wide sink audit.",
       "sourceOfTruth": [
         "web/README.md"
       ],

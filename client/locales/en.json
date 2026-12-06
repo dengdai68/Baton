@@ -3109,7 +3109,14 @@
  "，其中包含实际 PATH、目录检查与逐项建议；原始错误在同次调用的": ", which includes the actual PATH, directory checks and item-by-item suggestions; the raw error is in the same call's",
  "中。分享日志前请检查敏感内容。": ". Check logs for sensitive content before sharing.",
  "保留策略": "Retention policy",
- "JSONL 格式，保留错误原文、堆栈、进程退出信息及脱敏诊断输出。每进程独立文件，10 MiB 分卷；旧文件按 256 MiB 总量、30 天期限清理，当前分卷保留。默认位于 ~/.baton/logs/&lt;实例标识&gt;。请在运行服务的机器上打开路径。旧版本未保存的错误无法恢复。": "JSONL format, keeping raw error text, stacks, process exit information and redacted diagnostic output. Each process has its own file in 10 MiB segments; old files are cleaned up beyond 256 MiB in total or 30 days, and the current segment is kept. Located at ~/.baton/logs/&lt;instance ID&gt; by default. Open the path on the machine running the service. Errors not saved by older versions cannot be recovered.",
+ "JSONL 格式，保留错误原文、堆栈、进程退出信息及脱敏诊断输出。":
+  "JSONL format, keeping raw error text, stacks, process exit information and redacted diagnostic output. ",
+ "每进程独立文件，10 MiB 分卷；旧文件按 256 MiB 总量、30 天期限清理，当前分卷保留。":
+  "Each process has its own file in 10 MiB segments; old files are cleaned up beyond 256 MiB in total or 30 days, and the current segment is kept. ",
+ "默认位于 ~/.baton/logs/<实例标识>。请在运行服务的机器上打开路径。":
+  "Located at ~/.baton/logs/<instance ID> by default. Open the path on the machine running the service. ",
+ "旧版本未保存的错误无法恢复。":
+  "Errors not saved by older versions cannot be recovered.",
  "路径已复制。": "Path copied.",
  "复制失败：{0}": "Copy failed: {0}",
  "设置工作区 · Baton": "Set up workspace · Baton",

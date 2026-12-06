@@ -1,4 +1,4 @@
-import { html } from "./html.mjs";
+import { html, setHtml } from "./html.mjs";
 // Assemble the desktop renderer and start the initial route.
 import { $t, localizeStatic, currentLocale, intlLocale } from "../client/i18n.mjs";
 import { createTaskLanes } from "./task-lanes.mjs";
@@ -150,10 +150,9 @@ async function init() {
   $("#hero-date").textContent = currentLocale() === "zh-CN"
     ? `${now.toLocaleDateString("zh-CN", { month: "long", day: "numeric" })} · 星期${days[now.getDay()]}`
     : now.toLocaleDateString(intlLocale(), { month: "long", day: "numeric", weekday: "long" });
-  $("#stats-grid").innerHTML = Array.from({ length: 4 }, () =>
-    '<div class="stat-card"><div class="skeleton" style="width:60px;height:10px">·</div>' +
-      '<div class="skeleton" style="width:44px;height:26px;margin-top:10px">·</div><div class="skeleton" style="width:110px;height:9px;margin-top:9px">·' +
-      '</div></div>').join("");
+  const statSkeleton = html`<div class="stat-card"><div class="skeleton" style="width:60px;height:10px">·</div><div class="skeleton"
+    style="width:44px;height:26px;margin-top:10px">·</div><div class="skeleton" style="width:110px;height:9px;margin-top:9px">·</div></div>`;
+  setHtml($("#stats-grid"), html`${Array(4).fill(statSkeleton)}`);
   $$(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.view === (state.currentView === "workspace" ? "tasks" : state.currentView)));
   $$(".view").forEach((item) => item.classList.toggle("active", item.id === `${state.currentView}-view`));
   if(state.currentView==='tasks'){const key=state.taskArchiveView?'archive':'tasks';state.directoryStatus={[key]:{loading:true,error:null}};}

@@ -362,3 +362,5 @@ Runtime 设置及员工选择覆盖九项，统一显示名来自 client/runtime
 通知设置的设备名、用量排行和图表错误都作为普通数据插值。内置 SVG 使用静态模板。唯一的受信入口 `trustedHtml.fromSanitized` 接收本地 DOMPurify 的输出。动态 URL 使用 `safeUrl`，配对二维码通过图片专用选项单独允许 PNG 数据。动态样式使用经白名单校验的颜色或计算出的数值。
 
 Markdown 保留本地 marked、DOMPurify 流程。工作文件高亮仅保留 span 和 class，净化组件不可用时显示转义的源文件文本。模板中的标签名、属性名和布尔属性仅从代码定义的固定选项中选择。
+
+测试遍历 `web/` 中的所有 JavaScript 和 ES 模块（第三方 `vendor/` 除外）。只有 `web/html.mjs` 可以调用原生 HTML 写入接口；登录、手机、远程工作空间与新页面都在扫描范围内。
