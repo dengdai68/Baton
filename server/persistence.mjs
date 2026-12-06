@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { TOOL_CACHE_DIRECTORIES } from "./tool-cache-directories.mjs";
 
 import {createConfigurationStore,configurationValues,CONFIGURATION_COLLECTIONS} from './configuration-store.mjs';
 
@@ -129,6 +130,7 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
       WHERE a.collection='artifacts'
         AND '/' || json_extract(a.value_json,'$.name') NOT GLOB '*/venv/*'
         AND '/' || json_extract(a.value_json,'$.name') NOT GLOB '*/.venv/*'
+        ${TOOL_CACHE_DIRECTORIES.map(name => `AND '/' || json_extract(a.value_json,'$.name') NOT GLOB '*/${name}/*'`).join('\n        ')}
         AND NOT EXISTS (SELECT 1 FROM workspace_entities marker
           WHERE marker.collection='artifacts' AND json_extract(marker.value_json,'$.name') GLOB '*/pyvenv.cfg'
             AND json_extract(marker.value_json,'$.runId')=json_extract(a.value_json,'$.runId')
@@ -448,9 +450,9 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
       const {artifactCount:total,artifactFileCount:fileCount} = this.artifactCounts(runId);
       return {ids:ids.slice(0,limit).map(row=>row.id),total,fileCount,hasMore:ids.length>limit};
     },
+    // Resolve a preceding snapshot using the same visibility as the version list.
     artifactVersionId(runId, name, version) {
-      return database.prepare(`SELECT id FROM workspace_entities WHERE collection='artifacts'
-        AND json_extract(value_json,'$.runId')=? AND json_extract(value_json,'$.name')=?
+      return database.prepare(`SELECT id FROM visible_artifacts WHERE json_extract(value_json,'$.runId')=? AND json_extract(value_json,'$.name')=?
         AND json_extract(value_json,'$.version')=? LIMIT 1`).get(runId,name,version)?.id;
     },
     findEntities(collection, filters, {limit=100,last=false}={}) {

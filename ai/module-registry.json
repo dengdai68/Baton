@@ -1050,6 +1050,7 @@
     },
     {
       "id": "server.sqlite-persistence",
+      "artifactVisibility": "visible_artifacts filters historical environment and tool-cache directories before list, count and version queries, preserving raw entities.",
       "taskAttentionCount": "Reuse the ordinary unarchived task directory predicates for the indexed attention count.",
       "path": "server/persistence.mjs",
       "kind": "runtime",
@@ -1062,9 +1063,11 @@
       "tests": [
         "tests/smoke.test.mjs",
         "tests/extension-catalog.test.mjs",
-        "tests/state-journal.test.mjs"
+        "tests/state-journal.test.mjs",
+        "tests/run-timeline.test.mjs"
       ],
       "allowedDependencies": [
+        "server/tool-cache-directories.mjs",
         "node:sqlite",
         "node:fs",
         "node:path",
@@ -1094,8 +1097,20 @@
       "directoryOrder": "Paged directories read newest first: tasks by updatedAt (archive by archivedAt) and conversations by updatedAt; agents, roles, teams and workflow templates by reverse write position, i.e. newest created first (edits keep position; workflows have no timestamps). App directory pages and CLI lists share it; unpaged lists, HTTP parameters and fields are unchanged."
     },
     {
+      "id": "server.tool-cache-directories",
+      "path": "server/tool-cache-directories.mjs",
+      "kind": "data",
+      "owner": "artifact-runtime",
+      "purpose": "Exact directory names excluded from workspace captures, browsing and SQLite artifact projections.",
+      "sourceOfTruth": ["docs/13-local-artifact-rendering.md", "docs/07-sqlite-persistence.md"],
+      "tests": ["tests/run-files-security.test.mjs", "tests/run-timeline.test.mjs"],
+      "whenChanged": {
+        "mustUpdate": ["ai/module-registry.json", "docs/00-ai-map.md", "docs/13-local-artifact-rendering.md", "docs/07-sqlite-persistence.md", "server/README.md", "CHANGELOG.md"]
+      }
+    },
+    {
       "id": "server.run-files",
-      "displayFilter": "Current tree and changes honor dot paths, generated files and hierarchical Git ignore rules before pagination, independently of Artifact capture.",
+      "displayFilter": "Browsing and capture share hierarchical .gitignore rules and tool-cache exclusions. Only browsing applies dot-path and generated-file defaults.",
       "communicationFiles": "Original duplicate-safe attachment files live under communications/chat/attachments/id/name; no-follow component checks, SHA-256/bytes and 20 MiB bound. Redacted call content lives separately under chat/.baton/delivery/attempt and uses existing private integrity-bound reader.",
       "path": "server/run-files.mjs",
       "workingFileDownload": "Complete current-file streams share whole-workspace, sensitive-path and symlink checks with previews; no-follow regular file descriptor ownership passes to an auto-closing stream without the preview byte limit.",
@@ -1112,6 +1127,7 @@
         "tests/task-attachments.test.mjs"
       ],
       "allowedDependencies": [
+        "server/tool-cache-directories.mjs",
         "ignore",
         "node:crypto",
         "node:fs",

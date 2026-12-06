@@ -19,7 +19,7 @@ async function fixture(t) {
     managerAgentId:'system_project_manager', title:'时序图验证', objective:'核对真实协作引用',
     memberAgentIds:store.listTeams()[0].memberAgentIds, workflowTemplateId:'software_delivery',
   }).id);
-  return {store, run:create(), create};
+  return {store, run:create(), create, databasePath:join(root,'db.sqlite')};
 }
 
 test('timeline and collaboration agree on directed work, delegation, exact questions and separate attempts', async t => {
@@ -132,22 +132,37 @@ test('SQLite pages retain their boundary as another writer adds events at the sa
   assert.doesNotMatch(JSON.stringify([...details.values()]),/PRIVATE_/);
 });
 
-test('products and timeline filter historical environments before counting, paging and seeking', async t => {
-  const {store,run}=await fixture(t);
+test('products and timeline filter historical environments and caches before counting, paging and seeking', async t => {
+  const {store,run,databasePath}=await fixture(t);
   const trace=store.createTrace(run.id,{agentId:'agent_analyst',workflowNodeId:'requirements'});
-  for(const name of ['work/venv/tool.py','release/report.md','work/tools/pyvenv.cfg','work/tools/lib/lib.py','release/report.md','work/tools-extra/note.md']) {
+  const caches=['.pip-cache/x.whl','a/b/.mypy_cache/data','.pip-cache/x.whl'];
+  const visible=['release/report.md','release/report.md','work/tools-extra/note.md','a/.mypy_cache-extra/note','a/.pip-cache','old.log'];
+  const names=[...caches,'work/venv/tool.py','work/tools/pyvenv.cfg','work/tools/lib/lib.py',...visible];
+  for(const name of names) {
     store.acceptNodeResult(run.id,'requirements',trace.id,{},[{name,storagePath:'test/snapshot',sha256:'abc',bytes:5}]);
   }
   const timeline=store.getRunTimeline(run.id,{limit:100}).items.filter(row=>row.kind==='artifact');
   const first=store.getRunArtifacts(run.id,{limit:2});
-  const second=store.getRunArtifacts(run.id,{limit:2,before:first.nextBefore});
-  assert.deepEqual([first.total,first.fileCount,first.hasMore,second.hasMore],[3,2,true,false]);
+  const second=store.getRunArtifacts(run.id,{limit:10,before:first.nextBefore});
+  assert.deepEqual([first.total,first.fileCount,first.hasMore,second.hasMore],[6,5,true,false]);
   const ids=[...first.items,...second.items].map(row=>row.id).sort();
   assert.deepEqual(timeline.map(row=>row.artifactId).sort(),ids);
   const compact=store.getRunSummary(run.id).run;
-  assert.equal(compact.artifactFileCount,2);
-  assert.equal(compact.artifactCount,3);
+  assert.equal(compact.artifactFileCount,5);
+  assert.equal(compact.artifactCount,6);
   assert.deepEqual(store.getRunWorkspace(run.id).artifacts.map(row=>row.id).sort(),ids);
+  assert.deepEqual([...first.items,...second.items].map(row=>row.name).sort(),visible.sort());
+  const db=new DatabaseSync(databasePath,{readOnly:true});
+  try {
+    const raw=db.prepare(`SELECT id, json_extract(value_json,'$.name') name, json_extract(value_json,'$.version') version
+      FROM workspace_entities WHERE collection='artifacts'`).all();
+    assert.deepEqual(raw.map(({name})=>name).sort(),names.sort());
+    const cachedVersion=raw.find(row=>row.name==='.pip-cache/x.whl' && row.version===2);
+    const reportVersion=raw.find(row=>row.name==='release/report.md' && row.version===2);
+    assert.equal(store.getPreviousArtifactVersion(run.id,cachedVersion.id),null);
+    assert.equal(store.getPreviousArtifactVersion(run.id,reportVersion.id).version,1);
+    t.diagnostic(`raw records ${raw.length}, visible versions ${compact.artifactCount}, visible paths ${compact.artifactFileCount}`);
+  } finally { db.close(); }
   const hidden=store.getRunWorkspace(run.id).traces[0].outputArtifactIds.find(id=>!ids.includes(id));
   assert.ok(hidden);
   assert.throws(()=>store.getRunTimeline(run.id,{at:'artifact:'+hidden}),/游标/);

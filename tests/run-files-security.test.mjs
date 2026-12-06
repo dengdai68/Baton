@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { cp, chmod, lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createRunFiles } from "../server/run-files.mjs";
 import { createFixtureStore as createStore } from "./fixture-store.mjs";
 import { executeRun } from "../server/orchestrator.mjs";
@@ -321,4 +321,71 @@ test('version line counts require two verified consecutive text snapshots of the
   }
   const binary = await snapshot(3,Buffer.from([0,1,2,3]));
   assert.equal(await files.artifactLineChanges(second,binary),null);
+});
+
+test('artifact capture applies scoped ignore rules and prunes tool caches before file limits', async t => {
+  const root = await mkdtemp(join(tmpdir(),'baton-capture-ignore-'));
+  t.after(() => rm(root,{recursive:true,force:true}));
+  const workspace = join(root,'work');
+  const kept = ['.gitignore','sub/.gitignore','build/app.js','dist/index.html','tmp/data','out/book.pdf','report.md',
+    'sibling/scratch/note','sub/keep.log','sub/rescue/report','same-name/.npm','linked/note.txt','.scan2/findings'];
+  const caches = ['.pip-cache','.npm','.pnpm-store','.uv-cache','.mypy_cache','.pytest_cache','.ruff_cache','.tox','.nox','.gradle','.parcel-cache','.turbo'];
+  const skipped = ['secret-output/private','secret-output/.gitignore','sub/scratch/drop','run.log','sub/drop.log','sub/rescue/drop.log',
+    ...caches.map((name,i) => (i % 2 ? 'sub/' : '') + name + '/x.whl')];
+  for (const name of [...kept,...skipped]) {
+    await mkdir(dirname(join(workspace,name)),{recursive:true});
+    await writeFile(join(workspace,name),'fixture');
+  }
+  const rules = 'secret-output/\n*.log\nrescue/\n';
+  await writeFile(join(workspace,'.gitignore'),rules);
+  await writeFile(join(workspace,'sub/.gitignore'),'/scratch/\n!keep.log\n!rescue/\n');
+  await writeFile(join(workspace,'secret-output/.gitignore'),'!private\n');
+  await writeFile(join(root,'outside.ignore'),'note.txt\n');
+  await symlink(join(root,'outside.ignore'),join(workspace,'linked/.gitignore'));
+  const files = createRunFiles({root:join(root,'records'),maxFiles:kept.length});
+  const snapshot = await files.snapshotWorkspace(workspace);
+  t.diagnostic('captured ' + [...snapshot.keys()].sort().join(', '));
+  assert.deepEqual([...snapshot.keys()].sort(),kept.sort());
+  assert.deepEqual([...snapshot.restrictedEntries.keys()],['linked/.gitignore']);
+  const browser = await files.listWorkingDirectory({workspacePath:workspace});
+  for (const name of [...caches,'build','dist','tmp','out']) assert.ok(!browser.entries.some(entry => entry.name === name));
+
+  // An earlier snapshot may still contain a path ignored and removed during this Trace.
+  await writeFile(join(workspace,'.gitignore'),rules + '.scan2/\n');
+  await rm(join(workspace,'.scan2'),{recursive:true});
+  await rm(join(workspace,'report.md'));
+  const {artifacts} = await files.captureWorkspaceChanges({runId:'run',traceId:'updated',workspacePath:workspace,before:snapshot});
+  assert.deepEqual(artifacts.map(({name,deleted}) => [name,deleted]),[['.gitignore',false],['report.md',true]]);
+});
+
+test('baseline reload filters newly excluded entries without rewriting or accepting invalid records', async t => {
+  const root = await mkdtemp(join(tmpdir(),'baton-baseline-ignore-'));
+  t.after(() => rm(root,{recursive:true,force:true}));
+  const workspace = join(root,'work'), runId = 'run';
+  await mkdir(join(workspace,'sub'),{recursive:true});
+  await writeFile(join(workspace,'.gitignore'),'*.log\n');
+  await writeFile(join(workspace,'sub/.gitignore'),'scratch/\n');
+  await writeFile(join(workspace,'report.md'),'original report');
+  await mkdir(join(workspace,'.pip-cache'));
+  await writeFile(join(workspace,'.pip-cache/x.whl'),'cache');
+  await writeFile(join(workspace,'deleted.log'),'ignored');
+  const files = createRunFiles({root:join(root,'records')});
+  const path = join(await files.prepareRun(runId),'workspace-baseline.json');
+  const initial = await files.loadOrCreateWorkspaceBaseline(runId,workspace,{allowCreate:true});
+  const record = JSON.parse(await readFile(path,'utf8'));
+  assert.deepEqual(record.entries.map(([name]) => name).sort(),['.gitignore','report.md','sub/.gitignore']);
+  for (const name of ['.pip-cache/x.whl','a/b/.mypy_cache/index','deleted.log','sub/scratch/old','removed/report.md']) {
+    record.entries.push([name,initial.get('report.md')]);
+  }
+  record.restrictedEntries.push(['sub/scratch/.env','file:old'],['.npm/token','file:old'],['safe-link','symlink:old']);
+  const raw = JSON.stringify(record);
+  await writeFile(path,raw);
+  const loaded = await files.loadOrCreateWorkspaceBaseline(runId,workspace);
+  t.diagnostic('baseline entries ' + record.entries.length + ' -> ' + loaded.size);
+  assert.deepEqual([...loaded.keys()].sort(),['.gitignore','removed/report.md','report.md','sub/.gitignore']);
+  assert.deepEqual([...loaded.restrictedEntries.keys()],['safe-link']);
+  assert.equal(await readFile(path,'utf8'),raw);
+  record.entries.push(['.pip-cache/invalid',{hash:'invalid',bytes:1}]);
+  await writeFile(path,JSON.stringify(record));
+  await assert.rejects(files.loadOrCreateWorkspaceBaseline(runId,workspace),/基线记录无效/);
 });

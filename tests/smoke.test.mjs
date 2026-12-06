@@ -1008,7 +1008,7 @@ test("Store records employee decisions without business validation", () => {
   assert.deepEqual(workspace.decisions[0].affectedNodeIds, ["external"]);
 });
 
-test("repository snapshots ignore runtime logs but retain tracked files, new source and document evidence", async () => {
+test("repository snapshots apply ignore rules to tracked logs and retain new source and document evidence", async () => {
   const root = await directory("baton-git-snapshot-");
   try {
     const repo = join(root, "repos", "app"), files = createRunFiles({ root: join(root, "run-files") });
@@ -1022,7 +1022,7 @@ test("repository snapshots ignore runtime logs but retain tracked files, new sou
     await writeFile(join(repo, "new.mjs"), "export const value = 1;");
     await writeFile(join(root, "docs", "verification.log"), "test evidence");
     const before = await files.snapshotWorkspace(root, { includeRoots: ["docs", "repos"] });
-    assert.ok(before.has("repos/app/new.mjs")); assert.ok(before.has("repos/app/logs/tracked.log")); assert.ok(before.has("docs/verification.log"));
+    assert.ok(before.has("repos/app/new.mjs")); assert.equal(before.has("repos/app/logs/tracked.log"), false); assert.ok(before.has("docs/verification.log"));
     assert.equal(before.has("repos/app/logs/server.log"), false); assert.equal(before.has("repos/app/runtime.db"), false);
     await writeFile(join(repo, "logs", "server.log"), "GET /api/health again");
     assert.equal((await files.captureWorkspaceChanges({ runId: "r", traceId: "t", workspacePath: root, before, includeRoots: ["docs", "repos"] })).artifacts.length, 0);

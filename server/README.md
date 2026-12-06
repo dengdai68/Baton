@@ -6,7 +6,7 @@ Run Files 在遍历前跳过 Python 虚拟环境。产物和泳道在分页及�
 
 `auth.mjs` 为桌面首次设置签发会话 Cookie。用户可一直停留在表单上，创建管理员、重新签发授权或重启服务时旧授权失效。
 
-任务文件树和变更列表在分页前过滤点开头的路径、各级 .gitignore 命中的条目、构建目录、编译产物和临时文件。.gitignore 支持目录规则和 ! 例外。该过滤属于工作目录展示，交付快照继续使用原捕获规则。
+Run Files 按各级 `.gitignore` 过滤快照与基线，文件浏览另有构建目录、编译产物、点路径和临时文件的展示规则。`server/tool-cache-directories.mjs` 定义采集、浏览及历史产物视图共用的缓存目录名。
 
 Server 优先从实例目录 setting.json 的 env.BATON_RELAY_URL 读取 Relay 地址，未配置该键时读取同名进程环境变量。工作空间设置显示连接状态和配对二维码，统一设备列表支持撤销直连与 Relay 会话。Relay 首页和 /healthz 返回准备状态。
 

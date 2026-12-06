@@ -1,6 +1,8 @@
 # SQLite
 
-连接内的 visible_artifacts 视图按 Run 过滤 Python 环境目录及其历史 pyvenv.cfg 所标识的目录。时间线、产物分页、快照计数和去重文件数均先应用这一视图。
+连接内的 visible_artifacts 视图按 Run 过滤 Python 环境目录及其历史 pyvenv.cfg 所标识的目录。视图也按路径中的完整目录名隐藏 `TOOL_CACHE_DIRECTORIES` 所列缓存。时间线、产物分页、版本查询、快照计数和去重文件数共用这一视图。
+
+历史产物的原始实体与文件均保留。视图无法重算采集时各级 `.gitignore` 的内容，历史记录仅按可从持久化路径判断的规则过滤。
 
 任务目录在 SQLite 查询中先按 pinnedAt 降序、再按 updatedAt 降序排列，之后分页。缺少 pinnedAt 的任务按未置顶处理，归档按 archivedAt 排序。
 

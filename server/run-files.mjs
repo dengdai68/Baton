@@ -1,5 +1,6 @@
 import { initializeWorkspaceGit, workspaceGitStatus, workspaceGitDiff, sourceControlPath, discoverWorkspaceRepositories, cloneComparisonBase } from "./workspace-git.mjs";
 import ignore from "ignore";
+import { TOOL_CACHE_DIRECTORIES } from "./tool-cache-directories.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { workflowDescription } from "../client/workflow-description.mjs";
 import { fileFingerprint } from './file-fingerprints.mjs';
@@ -27,7 +28,7 @@ const privateWorkspaceEntry = (name) => [".git", ".baton", ".baton-workspace.jso
 // These are file-browser defaults. Artifact capture and frozen snapshots have their own contract.
 const generatedPatterns = [
   'node_modules/', 'venv/', '__pycache__/', '__pypackages__/', 'build/', 'dist/', 'target/', 'coverage/', 'CMakeFiles/',
-  'DerivedData/', 'obj/', 'tmp/', 'temp/', 'cmake-build-*/', '*.egg-info/',
+  'DerivedData/', 'obj/', 'out/', 'tmp/', 'temp/', 'cmake-build-*/', '*.egg-info/',
   '*.pyc', '*.pyo', '*.class', '*.o', '*.obj', '*.a', '*.lib', '*.dylib', '*.so', '*.so.*',
   '*.dll', '*.pdb', '*.dSYM/', '*.tsbuildinfo', 'CMakeCache.txt', 'cmake_install.cmake',
   '*.tmp', '*.temp', '*.swp', '*.swo', '*.part', '*.crdownload', '*~', '#*#',
@@ -40,6 +41,7 @@ async function pythonEnvironment(folder) {
   catch (error) { if (error.code === "ENOENT" || error.code === "ENOTDIR") return false; throw error; }
 }
 
+// Read a regular .gitignore without following a link or blocking on a FIFO.
 async function readIgnoreRules(folder) {
   let file;
   try {
@@ -53,31 +55,51 @@ async function readIgnoreRules(folder) {
 
 // A request shares ancestor rules across siblings. A later request rereads .gitignore,
 // even when its contents changed without a directory mtime change.
-function workspaceVisibility(root) {
+function workspaceVisibility(root, { capture = false } = {}) {
   const directories = new Map();
+  // Share pending and resolved scope reads within this operation.
   function rules(folder) {
     if (!directories.has(folder)) directories.set(folder, load(folder));
     return directories.get(folder);
   }
+  // Resolve parent visibility before opening any file inside this directory.
   async function load(folder) {
     let inherited = [];
     if (folder) {
       const parent = dirname(folder);
       inherited = await rules(parent === '.' ? '' : parent);
       if (!inherited || !matches(inherited,folder,true)) return null;
-      await sourceControlPath(root, folder);
+      if (capture) {
+        // A baseline can outlive a directory that has become a file or symlink.
+        const info = await lstat(join(root,folder)).catch(error => {
+          if (error.code !== 'ENOENT') throw error;
+        });
+        if (info && !info.isDirectory()) return null;
+      }
+      await sourceControlPath(root,folder);
       if (await pythonEnvironment(join(root,folder))) return null;
       const marker = await lstat(join(root,folder,'.git')).catch(error => {
         if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
       });
       if (marker?.isDirectory() || marker?.isFile()) inherited = [];
+      else inherited = inherited.map(scope => {
+        // A deeper rule may have reopened this directory. Let ancestor matchers
+        // evaluate its children without treating this parent as still excluded.
+        const local = folder.slice(scope.prefix) + '/';
+        if (!scope.matcher.ignores(local)) return scope;
+        const depth = local.split('/').length - 1;
+        const matcher = ignore({ignorecase:false}).add(scope.matcher).add('!/' + '*/'.repeat(depth));
+        return {...scope, matcher};
+      });
     }
     const matcher = await readIgnoreRules(join(root,folder));
     return matcher ? [...inherited,{prefix:folder ? folder.length+1 : 0, matcher}] : inherited;
   }
+  // Apply fixed directory exclusions before resolving the nearest matching rule.
   function matches(scopes,path,directory) {
     const name = basename(path);
-    if (name.startsWith('.') || privateWorkspaceEntry(name) || generated.ignores(name+(directory ? '/' : ''))) return false;
+    if (directory && TOOL_CACHE_DIRECTORIES.includes(name)) return false;
+    if (!capture && (name.startsWith('.') || privateWorkspaceEntry(name) || generated.ignores(name+(directory ? '/' : '')))) return false;
     const candidate = path+(directory ? '/' : '');
     for (let i=scopes.length-1;i>=0;i--) {
       const {prefix,matcher} = scopes[i];
@@ -86,10 +108,10 @@ function workspaceVisibility(root) {
     }
     return true;
   }
-  return async (path, directory = false) => {
+  return async (path, directory = false, descend = directory) => {
     const parent = dirname(path);
     const scopes = await rules(parent === '.' ? '' : parent);
-    return scopes !== null && matches(scopes,path,directory) && (!directory || (await rules(path)) !== null);
+    return scopes !== null && matches(scopes,path,directory) && (!descend || (await rules(path)) !== null);
   };
 }
 
@@ -290,15 +312,16 @@ async function checkedOutRevision(target, source) {
 
 function isWithin(root, candidate) { const resolvedRoot = resolve(root); const resolvedCandidate = resolve(candidate); return resolvedCandidate === resolvedRoot || resolvedCandidate.startsWith(`${resolvedRoot}${sep}`); }
 
-async function repositoryInventories(workspacePath) {
+// Inventory only repositories reachable under the current capture rules.
+async function repositoryInventories(workspacePath, visible) {
   const inventories = new Map(), repos = join(workspacePath, "repos");
   let children;
   try {
-    if (!(await lstat(repos)).isDirectory()) return inventories;
+    if (!(await lstat(repos)).isDirectory() || !await visible('repos',true)) return inventories;
     children = await readdir(repos, { withFileTypes: true });
   } catch (error) { if (error.code === "ENOENT") return inventories; throw error; }
   for (const child of children) {
-    if (!child.isDirectory()) continue;
+    if (!child.isDirectory() || hiddenWorkspaceEntry(child.name) || !await visible(`repos/${child.name}`,true)) continue;
     const repo = join(repos, child.name), marker = join(repo, ".git");
     try {
       const info = await lstat(marker);
@@ -306,7 +329,9 @@ async function repositoryInventories(workspacePath) {
       else if (!info.isFile()) continue;
     } catch (error) { if (error.code === "ENOENT") continue; throw error; }
     try {
-      const { stdout } = await execFileAsync("git", ["-C", repo, "ls-files", "--cached", "--others", "--exclude-standard", "-z"], { timeout: 10000, maxBuffer: 8 * 1024 * 1024 });
+      const excludes = TOOL_CACHE_DIRECTORIES.map(name => `--exclude=${name}/`);
+      const args = ["-C", repo, "ls-files", "--cached", "--others", "--exclude-standard", ...excludes, "-z"];
+      const { stdout } = await execFileAsync("git", args, { timeout: 10000, maxBuffer: 8 * 1024 * 1024 });
       inventories.set(`repos/${child.name}`, new Set(stdout.split("\0").filter(Boolean)));
     } catch (error) { diagnostic("git.inventory_failed", { error }); throw new Error(`无法读取仓库文件清单：repos/${child.name}`); }
   }
@@ -325,25 +350,24 @@ function belongsToIncludedRoots(path, roots) {
   return roots === null || roots.some((root) => path === root || path.startsWith(`${root}/`) || root.startsWith(`${path}/`));
 }
 
-async function walk(root, current, entries, restrictedEntries, limits, excludedRoots = [], inventories = new Map(), includeRoots = null) {
-  // A Python environment can have any directory name. Prune it before hashing or applying file limits.
-  if (current !== root && await pythonEnvironment(current)) return;
+// Prune excluded subtrees before reading file contents or charging snapshot limits.
+async function walk(root, current, entries, restrictedEntries, options) {
+  const { limits, excludedRoots, inventories, includeRoots, visible } = options;
   const directory = await readdir(current, { withFileTypes: true });
   for (const entry of directory) {
     const filePath = join(current, entry.name);
     const fileRelativePath = safeRelativePath(relative(root, filePath));
     if (!belongsToIncludedRoots(fileRelativePath, includeRoots)) continue;
-    if (entry.isSymbolicLink()) {
-      await recordRestrictedEntry(root, filePath, restrictedEntries, limits);
+    if (entry.isDirectory() && excludedRoots.some(excluded => isWithin(excluded, filePath))) continue;
+    if (entry.isSymbolicLink() || hiddenWorkspaceEntry(entry.name)) {
+      if ((entry.isSymbolicLink() || sensitiveWorkspaceEntry(entry.name)) && await visible(fileRelativePath, entry.isDirectory(), false)) {
+        await recordRestrictedEntry(root, filePath, restrictedEntries, limits);
+      }
       continue;
     }
-    if (hiddenWorkspaceEntry(entry.name)) {
-      if (sensitiveWorkspaceEntry(entry.name)) await recordRestrictedEntry(root, filePath, restrictedEntries, limits);
-      continue;
-    }
+    if (!await visible(fileRelativePath, entry.isDirectory())) continue;
     if (entry.isDirectory()) {
-      if (excludedRoots.some((excludedRoot) => isWithin(excludedRoot, filePath))) continue;
-      await walk(root, filePath, entries, restrictedEntries, limits, excludedRoots, inventories, includeRoots);
+      await walk(root, filePath, entries, restrictedEntries, options);
       continue;
     }
     if (!entry.isFile()) continue;
@@ -361,7 +385,7 @@ async function walk(root, current, entries, restrictedEntries, limits, excludedR
 
 async function directoryTree(root, current, entries, limit) {
   for (const entry of await readdir(current, { withFileTypes: true })) {
-    const hidden = hiddenWorkspaceEntry(entry.name);
+    const hidden = hiddenWorkspaceEntry(entry.name) || (entry.isDirectory() && TOOL_CACHE_DIRECTORIES.includes(entry.name));
     if (hidden || entry.isSymbolicLink()) continue;
     if (limit.count >= limit.maxEntries) { limit.truncated = true; continue; }
     const filePath = join(current, entry.name);
@@ -619,6 +643,22 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
   async function finalizeStagedRuns(operation) {
     const staged = normalizedOperation(operation);
     await removeDirectory(operationDirectory(staged.id), { recursive: true, force: true });
+  }
+
+  // Hash eligible files with a single visibility cache per snapshot.
+  async function captureSnapshot(workspacePath, visible, { excludeRunFiles = false, includeRoots = null } = {}) {
+    const rootPath = await workspaceRoot(workspacePath);
+    const entries = new Map();
+    const restrictedEntries = new Map();
+    const excludedRoots = excludeRunFiles && isWithin(rootPath, runRoot) ? [runRoot] : [];
+    const inventories = await repositoryInventories(rootPath, visible);
+    await walk(rootPath, rootPath, entries, restrictedEntries, { limits, excludedRoots, inventories, includeRoots, visible });
+    if (includeRoots) {
+      for (const name of [...entries.keys()]) if (!includeRoots.some((rootName) => name === rootName || name.startsWith(`${rootName}/`))) entries.delete(name);
+      for (const name of [...restrictedEntries.keys()]) if (!includeRoots.some((rootName) => name === rootName || name.startsWith(`${rootName}/`))) restrictedEntries.delete(name);
+    }
+    Object.defineProperty(entries, "restrictedEntries", { value: restrictedEntries });
+    return entries;
   }
 
   return {
@@ -970,21 +1010,15 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
       await appendFile(tracePath, `${JSON.stringify(record)}\n`, "utf8");
       return relative(runRoot, tracePath).replaceAll("\\", "/");
     },
-    async snapshotWorkspace(workspacePath, { excludeRunFiles = false, includeRoots = null } = {}) {
-      const rootPath = await workspaceRoot(workspacePath);
-      const entries = new Map();
-      const restrictedEntries = new Map();
-      await walk(rootPath, rootPath, entries, restrictedEntries, limits, excludeRunFiles && isWithin(rootPath, runRoot) ? [runRoot] : [], await repositoryInventories(rootPath), includeRoots);
-      if (includeRoots) {
-        for (const name of [...entries.keys()]) if (!includeRoots.some((rootName) => name === rootName || name.startsWith(`${rootName}/`))) entries.delete(name);
-        for (const name of [...restrictedEntries.keys()]) if (!includeRoots.some((rootName) => name === rootName || name.startsWith(`${rootName}/`))) restrictedEntries.delete(name);
-      }
-      Object.defineProperty(entries, "restrictedEntries", { value: restrictedEntries });
-      return entries;
+    // Start an independent snapshot with fresh ignore rules.
+    snapshotWorkspace(workspacePath, options) {
+      return captureSnapshot(workspacePath, workspaceVisibility(workspacePath, { capture: true }), options);
     },
+    // Reopen the original baseline or create one before the Run starts.
     async loadOrCreateWorkspaceBaseline(runId, workspacePath, { allowCreate = false } = {}) {
       const path = join(pathForRun(runId), "workspace-baseline.json");
-      const decode = (raw) => {
+      // Validate the frozen record before filtering it against current workspace rules.
+      const decode = async (raw) => {
         let record;
         try { record = JSON.parse(raw); } catch { throw new Error("Run 工作目录基线记录无效"); }
         if (record?.version !== 1 || record.workspacePath !== resolve(workspacePath) || !Array.isArray(record.entries) || !Array.isArray(record.restrictedEntries) || record.entries.length > limits.maxFiles || record.restrictedEntries.length > limits.maxFiles) throw new Error("Run 工作目录基线记录无效");
@@ -1000,9 +1034,15 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
           if (restrictedEntries.has(name) || typeof value !== "string") throw new Error("Run 工作目录基线记录无效");
           restrictedEntries.set(name, value);
         }
+        const visible = workspaceVisibility(await workspaceRoot(workspacePath), { capture: true });
+        for (const name of entries.keys()) if (!await visible(name)) entries.delete(name);
+        for (const [name, value] of restrictedEntries) {
+          if (!await visible(name, value.startsWith("directory:"), false)) restrictedEntries.delete(name);
+        }
         Object.defineProperty(entries, "restrictedEntries", { value: restrictedEntries });
         return entries;
       };
+      let raw;
       try {
         const info = await lstat(path);
         if (!info.isFile() || info.isSymbolicLink() || info.size > 20 * 1024 * 1024) throw new Error("Run 工作目录基线记录无效");
@@ -1010,11 +1050,12 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
         try {
           const opened = await handle.stat();
           if (!opened.isFile() || opened.dev !== info.dev || opened.ino !== info.ino || opened.size > 20 * 1024 * 1024) throw new Error("Run 工作目录基线记录无效");
-          return decode(await handle.readFile({ encoding: "utf8" }));
+          raw = await handle.readFile({ encoding: "utf8" });
         } finally { await handle.close(); }
       } catch (error) {
         if (error.code !== "ENOENT") throw error;
       }
+      if (raw !== undefined) return decode(raw);
       if (!allowCreate) {
         const error = new Error("Run 工作目录基线缺失，不能验证未接纳的文件变更");
         error.code = "RUN_WORKSPACE_BASELINE_MISSING";
@@ -1060,8 +1101,10 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
         deleted: false
       }));
     },
+    // Freeze eligible changes and use the same rules to verify deletions.
     async captureWorkspaceChanges({ runId, traceId, workspacePath, before, includeRoots = null, allowedRoots = null }) {
-      const after = await this.snapshotWorkspace(workspacePath, { excludeRunFiles: true, includeRoots });
+      const visible = workspaceVisibility(workspacePath, { capture: true });
+      const after = await captureSnapshot(workspacePath, visible, { excludeRunFiles: true, includeRoots });
       const artifacts = [];
       const changes = [];
       // Restricted entries are excluded from Artifact capture. Their presence or
@@ -1075,6 +1118,7 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
         if (!newEntry) {
           // An ignore/size rule can remove a still-existing file from the
           // inventory. Only an absent path is a deletion fact.
+          if (!await visible(workspaceRelativePath)) continue;
           try { await lstat(join(resolve(workspacePath), workspaceRelativePath)); continue; }
           catch (error) { if (error.code !== "ENOENT") throw error; }
         }

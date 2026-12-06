@@ -6,7 +6,7 @@
 
 任务和沟通把九种 CLI 的输出归一为带版本、种类和源记录引用的 Baton Trace。控制台和任务时序图可由同一平台事件 ID 定位原执行事实。字段、历史读取和正文存储见[多 Runtime 原生 CLI 接入](29-runtime-providers.md#baton-trace-v1)。
 
-任务文件树和变更列表在分页前过滤点开头的路径、各级 .gitignore 命中的条目、构建目录、编译产物和临时文件。.gitignore 支持目录规则和 ! 例外。该过滤属于工作目录展示，交付快照继续使用原捕获规则。
+产物采集和基线恢复遵循各级 `.gitignore` 并跳过工具缓存。文件树和变更列表还隐藏点路径、构建产物和临时文件。可交付的构建目录照常采集，详见[产物捕获契约](13-local-artifact-rendering.md)。
 
 运行时读取用户的普通偏好，再应用当前数字员工的模型、思考档位和所选扩展。Claude Code 的输出预算及自动压缩环境参数通过子进程传入。 入口见 server/runtime/extensions.mjs 与 portable-extensions.mjs。
 

@@ -1,6 +1,6 @@
 # 领域模型
 
-Run 的 artifactCount 统计可见产物的版本记录，artifactFileCount 统计这些版本中的不同相对路径。文件修改或删除保留各自的版本 ID。Python 虚拟环境从产物投影排除，原始历史保留。
+Run 的 artifactCount 统计可见产物的版本记录，artifactFileCount 统计这些版本中的不同相对路径。文件修改或删除保留各自的版本 ID。Python 虚拟环境与工具缓存目录从产物投影排除，原始历史保留。
 
 Baton Trace v1 由事件类型、协议版本和不可变来源引用组成。执行来自 Trace，派工、咨询、答复来自 Message 与对应 Dispatch，文件来自 Artifact。工作区的三种视图按权限共享真实来源。详见 [Baton Trace](33-baton-trace.md)。
 
