@@ -1222,6 +1222,39 @@
       }
     },
     {
+      "id": "server.store.catalog-context",
+      "path": "server/store/catalog-context.mjs",
+      "kind": "domain",
+      "owner": "server",
+      "purpose": "实例内员工、角色、团队和 Runtime 绑定的查找与校验",
+      "sourceOfTruth": ["docs/03-domain-model.md", "docs/02-system-architecture.md"],
+      "whenChanged": {
+        "mustUpdate": ["ai/module-registry.json", "docs/00-ai-map.md", "docs/03-domain-model.md", "CHANGELOG.md"]
+      }
+    },
+    {
+      "id": "server.store.catalog",
+      "path": "server/store/catalog.mjs",
+      "kind": "domain",
+      "owner": "server",
+      "purpose": "员工、角色、团队、工作流模板和 Runtime 设置命令",
+      "sourceOfTruth": ["docs/03-domain-model.md", "docs/02-system-architecture.md"],
+      "whenChanged": {
+        "mustUpdate": ["ai/module-registry.json", "docs/00-ai-map.md", "docs/03-domain-model.md", "CHANGELOG.md"]
+      }
+    },
+    {
+      "id": "server.store.extensions",
+      "path": "server/store/extensions.mjs",
+      "kind": "domain",
+      "owner": "server",
+      "purpose": "扩展目录查询、导入替换及角色与员工的引用更新",
+      "sourceOfTruth": ["docs/03-domain-model.md", "docs/02-system-architecture.md"],
+      "whenChanged": {
+        "mustUpdate": ["ai/module-registry.json", "docs/00-ai-map.md", "docs/03-domain-model.md", "CHANGELOG.md"]
+      }
+    },
+    {
       "id": "server.domain-store",
       "providerRetry": "Uses the shared per-delivery policy in server/provider-retry.mjs. See docs/03 and docs/17.",
       "taskAttentionCount": "Build the navigation attention count from current Task directory rows on every request, sharing attention statuses with the renderer.",

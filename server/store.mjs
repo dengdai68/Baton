@@ -12,28 +12,20 @@ import { nextProviderRetry,
 import { timelineQuery, timelineRows } from "./run-timeline.mjs";
 import { openingUsage } from "./runtime/usage.mjs";
 import { createStateJournal } from "./state-journal.mjs";
+import { createCatalogContext } from "./store/catalog-context.mjs";
+import { employeeCommands, roleCommands, settingsCommands, teamCommands, workflowCommands } from "./store/catalog.mjs";
+import { extensionCommands } from "./store/extensions.mjs";
 import { initialWorkspaceState, restoreLegacyRuns } from "./store/initial-state.mjs";
-import { agent,
-  assertWorkflowBranches,
-  extensionBinding,
-  roleName,
-  runtime,
-  runtimeConnection,
-  taskAcceptanceCriteria,
-  validateWorkflowInput,
-  workflow } from "./store/inputs.mjs";
+import { assertWorkflowBranches, runtime, taskAcceptanceCriteria } from "./store/inputs.mjs";
 import { canonicalJson, clone, consoleAuditProjection, humanMember, id, now, text } from "./store/shared.mjs";
 import { usageReport } from "./usage.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { statSync } from "node:fs";
-import { dirname, isAbsolute, resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 
 const taskTransitions = { backlog: ["planning", "cancelled"], planning: ["running", "paused", "blocked", "cancelled"], running: ["review", "awaiting_human", "paused", "blocked", "cancelled"], awaiting_human: ["running", "review", "paused", "blocked", "cancelled"], review: ["awaiting_acceptance", "running", "paused", "blocked", "cancelled"], paused: ["running", "awaiting_human", "review", "cancelled"], blocked: ["running", "cancelled"], awaiting_acceptance: ["done", "running", "cancelled"], done: [], cancelled: [] };
 const runTransitions = { planning: ["running", "paused", "failed", "cancelled"], running: ["review", "awaiting_human", "paused", "failed", "cancelled"], awaiting_human: ["running", "review", "paused", "failed", "cancelled"], review: ["awaiting_acceptance", "running", "paused", "failed", "cancelled"], paused: ["running", "awaiting_human", "review", "cancelled"], awaiting_acceptance: ["completed", "running", "cancelled"], completed: [], failed: ["running", "cancelled"], cancelled: [] };
 
-// Current employee configuration has no repository binding. Historical Task/Run
-// snapshots retain their own repository metadata and startup semantics.
-const baseEmployeeConfiguration = agent => {if(!agent)return agent;const {repository,...employee}=agent;return clone(employee);};
 
 
 // Clear execution history using a dedicated persistence handle.
@@ -56,53 +48,11 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
   const initialState = initialWorkspaceState(loaded, persistence);
   const journal = createStateJournal(initialState), state = journal.state;
   state.roles ||= [];
-  const employeeConfiguration = item => !item ? item : {...baseEmployeeConfiguration(item),inheritedExtensionSelection:Object.fromEntries(['pluginIds','mcpIds'].map(key=>[key,[...new Set((item.roleIds || []).flatMap(id=>state.roles.find(role=>role.id===id)?.extensionSelection?.[key] || []))]]))};
   // Current configuration uses ordered roleIds. Immutable historical snapshots
   // retain their own singular/plural shape and are never resolved against live roles.
   if(state.agents.some(employee=>employee.roleId)){
     persistence.close();throw new Error('旧员工 roleId 配置已废弃；请在旧版本解除角色绑定后升级，或显式重新初始化配置。不会自动迁移或清除数据。');
   }
-  const roleSnapshotsOf = (roleIds = []) => roleIds.map(roleId=>{
-    const role=state.roles.find(item=>item.id===roleId);
-    if(!role)throw new Error('绑定的角色不存在，请先在角色管理中创建');
-    return {id:role.id,name:role.name,prompt:role.prompt};
-  });
-  const runtimeWithManifest = (previous, manifest) => {
-    const plugins=manifest.filter(ref=>ref.kind==='plugin');
-    return {...runtime({...previous,extensionSelection:{pluginIds:plugins.map(ref=>ref.id),mcpIds:manifest.filter(ref=>ref.kind==='mcp').map(ref=>ref.id)},extensionManifest:manifest,
-      skillPaths:plugins.flatMap(ref=>ref.skills.map(path=>resolve(dirname(dirname(ref.path)),path))),pluginPaths:previous.provider==='claude-code'?plugins.map(ref=>dirname(dirname(ref.path))):[],mcpConfigPaths:manifest.filter(ref=>ref.kind==='mcp').map(ref=>ref.path),pluginSources:[]}),profileId:previous.profileId};
-  };
-  const effectiveRuntime = employee => {
-    const previous=employee.runtime, refs=new Map((previous.extensionManifest || []).map(ref=>[ref.id,ref]));
-    for(const roleId of employee.roleIds || []) {
-      const role=state.roles.find(item=>item.id===roleId);
-      if(!role)throw new Error('绑定的角色不存在');
-      if(!role.extensionSelection?.pluginIds.length && !role.extensionSelection?.mcpIds.length)continue;
-      const binding=role.extensionBindings?.[previous.provider];
-      if(!binding)throw new Error(`角色「${role.name}」的插件/MCP 不兼容 ${previous.provider}`);
-      for(const ref of binding.extensionManifest)refs.set(ref.id,ref);
-    }
-    return refs.size===(previous.extensionManifest || []).length ? clone(previous) : runtimeWithManifest(previous,[...refs.values()]);
-  };
-  const withRoleSnapshot = snapshot => !snapshot || snapshot.roleSnapshots !== undefined || snapshot.roleSnapshot !== undefined ? snapshot : {...snapshot,runtime:effectiveRuntime(snapshot),roleSnapshots:roleSnapshotsOf(snapshot.roleIds)};
-  const roleView = ({extensionBindings,...role}) => clone({...role,extensionSelection:role.extensionSelection || {pluginIds:[],mcpIds:[]}});
-  const validateRoleExtensions = input => {
-    const selection=input.extensionSelection || {pluginIds:[],mcpIds:[]};
-    if(!selection || Object.keys(selection).some(key=>!['pluginIds','mcpIds'].includes(key)) || ['pluginIds','mcpIds'].some(key=>!Array.isArray(selection[key]) || new Set(selection[key]).size!==selection[key].length))throw new Error('角色插件/MCP 选择无效');
-    for(const [kind,key] of [['plugin','pluginIds'],['mcp','mcpIds']])for(const id of selection[key])if(!state.extensionCatalog.some(item=>item.kind===kind && item.id===id && !item.deletedAt))throw new Error('角色所选扩展未安装或已删除');
-    const bindings=input.extensionBindings || {};
-    if((selection.pluginIds.length || selection.mcpIds.length) && !Object.keys(bindings).length)throw new Error('角色扩展没有兼容的 Runtime');
-    for(const [provider,binding] of Object.entries(bindings)) {
-      extensionBinding({...binding,provider});
-      if(JSON.stringify(binding.extensionSelection)!==JSON.stringify(selection))throw new Error('角色扩展引用与选择不一致');
-    }
-    return {extensionSelection:clone(selection),extensionBindings:clone(bindings)};
-  };
-  const assertRoleBindings = roleIds => {
-    if(roleIds===undefined)return [];
-    if(!Array.isArray(roleIds) || roleIds.some(value=>typeof value!=='string') || new Set(roleIds).size!==roleIds.length)throw new Error('roleIds 必须是不重复的角色 ID 数组，清空请使用 []');
-    roleSnapshotsOf(roleIds);return [...roleIds];
-  };
   state.runAttachments ||= [];
   state.dispatches ||= [];
   state.extensionRemovals ||= [];
@@ -111,38 +61,26 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
   state.settings.installationId ||= randomUUID();
   // Provider slots are permanent; IDs remain stable for employee references.
   state.settings.runtimeProfiles ||= [];
-  const profiles = () => state.settings.runtimeProfiles;
-  const ensureProfile = (connection) => {
-    let item = profiles().find(item => item.provider === connection.provider);
-    if (!item) { item = { id: `runtime_${connection.provider}`, provider: connection.provider, model: "", effort: "", enabled: true }; profiles().push(item); }
-    return item;
-  };
+  const catalog = createCatalogContext(state, journal, runtimeInstalled);
+  const {
+    getAgent,
+    employeeConfiguration,
+    effectiveRuntime,
+    withRoleSnapshot,
+    roleView,
+    profiles,
+    ensureProfile,
+    assertRuntimeEnabled,
+    resolveAgentRuntime,
+    bindRuntime,
+    currentEmployee,
+    teamMembers,
+    memberIds
+  } = catalog;
   for (const provider of RUNTIME_IDS) {
     if (profiles().filter(item => item.provider === provider).length > 1) throw new Error(`Runtime ${provider} 存在多项旧配置，请先合并为每种 Provider 一项；不会自动迁移或重置数据`);
     ensureProfile({ provider });
   }
-  const assertRuntimeEnabled = (value) => {
-    if (!runtimeInstalled(value?.provider)) throw new Error("Runtime 未安装或当前客户端找不到可执行文件，无法启用或执行");
-    const item = profiles().find(item => item.provider === value?.provider);
-    if (!item || item.enabled === false) throw new Error(`${({codex:"Codex", "claude-code":"Claude Code", dsh:"DeepSeek Harness"})[value?.provider] || value?.provider} Runtime 已停用，请在设置中启用后重试`);
-  };
-  const resolveAgentRuntime = (value = {}) => {
-    if (!value.profileId) return runtime(value);
-    const profile = profiles().find(item => item.id === value.profileId);
-    if (!profile) throw new Error("Runtime 配置不存在，请重新选择");
-    // The shared profile owns provider/model/effort; the employee keeps its own
-    // executable, which a profile reload must not drop.
-    const connection = runtimeConnection({ provider: profile.provider, model: profile.model, effort: profile.effort });
-    return { ...runtime({ ...value, ...connection, executable: value.executable ?? null }), profileId: profile.id };
-  };
-  const bindRuntime = (value = {}) => {
-    const resolved = resolveAgentRuntime(value);
-    for (const entry of state.extensionRemovals) {
-      const selected = resolved.extensionSelection?.[entry.kind === "plugin" ? "pluginIds" : "mcpIds"] || [];
-      if (selected.includes(entry.id)) throw new Error(`「${entry.name}」已删除，请重新选择已安装的插件或 MCP`);
-    }
-    return { ...resolved, profileId: resolved.profileId || ensureProfile(runtimeConnection(resolved)).id };
-  };
   for (const employee of state.agents.filter(item => item.status !== "deleted")) employee.runtime = bindRuntime(employee.runtime);
   for (const employee of state.agents) { employee.kind ||= employee.system ? "manager" : "business"; employee.systemPrompt ??= employee.description || ""; employee.roleIds ??= []; delete employee.roleId; delete employee.role; }
   restoreLegacyRuns(loaded, state, journal, withRoleSnapshot);
@@ -164,7 +102,18 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
   const notificationListeners = new Set();
   const deliverNotification = notice => { for (const listener of notificationListeners) { try { listener(clone(notice)); } catch { /* Presentation cannot roll back business state. */ } } };
   const notify = notice => { if(transactionDepth)pendingNotifications.push(notice);else deliverNotification(notice); };
-  const listeners = new Set(), save = () => { if (!transactionDepth) { persistence.save(state, journal); journal.commit(); } }, getAgent = (value) => journal.get("agents", value), getTeam = (value) => journal.get("teams", value), getTask = (value) => journal.get("tasks", value), getRun = (value) => journal.get("runs", value), getTrace = (value) => journal.get("traces", value), getRole = (value) => journal.get("roles", value);
+  const listeners = new Set(),
+    save = () => {
+      if (!transactionDepth) {
+        persistence.save(state, journal);
+        journal.commit();
+      }
+    },
+    getTeam = (value) => journal.get("teams", value),
+    getTask = (value) => journal.get("tasks", value),
+    getRun = (value) => journal.get("runs", value),
+    getTrace = (value) => journal.get("traces", value),
+    getRole = (value) => journal.get("roles", value);
   const taskRuns = taskId => journal.select('runs','taskId',taskId).sort((a,b)=>b.startedAt.localeCompare(a.startedAt)||(journal.entry('runs',b.id).position-journal.entry('runs',a.id).position));
   const runAgent = (current, agentId) => current?.participants?.find((item) => item.type === "agent" && item.id === agentId && !(current.removedParticipantIds || []).includes(item.id)) || (current?.manager?.id === agentId ? current.manager : null);
   // Identity, duties and role text stay frozen for a Run. From the next turn the
@@ -226,19 +175,6 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
     };
   }
   function assignments(currentMembers, template, input = {}) { const result = {}; for (const item of template.nodes) { const agentId = input[item.id] || (item.reuseOwnerFrom && result[item.reuseOwnerFrom]); if (!agentId || !currentMembers.memberAgentIds.includes(agentId) || getAgent(agentId)?.status !== "active") throw new Error(`节点「${item.title}」必须显式分配给一位可用任务成员`); result[item.id] = agentId; } const repositories = new Map(); for (const item of template.nodes.filter((node) => node.repositoryPath)) { const owner = result[item.id]; if (repositories.has(owner) && repositories.get(owner) !== item.repositoryPath) throw new Error("一个成员只能处理一个 Git 仓库"); repositories.set(owner, item.repositoryPath); } return result; }
-  const currentEmployee = value => { const employee = getAgent(value); return employee?.status === "deleted" ? null : employee; };
-  // The former separate team manager is a member in the current read model.
-  // Saving a team writes only the current member set; Task/Run snapshots stay intact.
-  const teamMembers = team => [...new Set([...(team.memberAgentIds || []), team.managerAgentId].filter(Boolean))].filter(currentEmployee);
-  function memberIds(input, { active = false, empty = false } = {}) {
-    if (!Array.isArray(input) || input.some(value => typeof value !== "string") || new Set(input).size !== input.length) throw new Error("memberAgentIds 必须是不重复的数字员工 ID 数组");
-    if ((!empty && !input.length) || input.some(value => !currentEmployee(value) || active && currentEmployee(value).status !== "active")) throw new Error(active ? "请选择可用的任务成员，已删除或停用员工不能加入" : "请选择存在的数字员工");
-    return [...input];
-  }
-  function validateTeam(input) {
-    if (Object.hasOwn(input, "managerAgentId")) throw new Error("团队不再指定经理，请使用 memberAgentIds；在任务中显式选择 managerAgentId");
-    return { memberAgentIds: memberIds(input.memberAgentIds, { empty: true }) };
-  }
   const taskReadModel = task => { const { teamId, team, priority, ...record } = task; return clone({ ...record, memberAgentIds: task.memberAgentIds || [...(task.memberSnapshots || []).map(member => member.id), task.managerSnapshot?.id || task.managerAgentId].filter(Boolean) }); };
   function recoverableFailedTraces(runId) {
     const current = getRun(runId);
@@ -291,6 +227,9 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
     return clone(current);
   }
   let communicationNotificationCache, catalogCache;
+  const context = { ...catalog, addEvent, getRole, getTeam, journal, persistence, runtimeInstalled, save, state, workspaceRoot, workspaceRootAuthoritative };
+  // Preserve the order of Store methods whose domains interleave at the public entry point.
+  const { deleteAgent, ...employeeWrites } = employeeCommands(context);
   return {
     ...communicationCommands(state, save, withRoleSnapshot, journal, persistence, notify),
     ...automationCommands(state, journal, persistence),
@@ -449,35 +388,7 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       pendingNotifications.splice(0).forEach(deliverNotification);
       return result;
     },
-    getWorkspaceSettings() { return workspaceRootAuthoritative?{workspaceRoot,source:'startup'}:{ workspaceRoot: state.settings?.workspaceRoot || workspaceRoot, source: state.settings?.workspaceRoot ? "saved" : "startup" }; },
-    listRuntimeProfiles() { return clone(profiles().map(item => { const installed = runtimeInstalled(item.provider); return { id: item.id, provider: item.provider, installed, enabled: installed && item.enabled !== false, model: item.model || "", effort: item.effort || "", employeeCount: state.agents.filter(agent => agent.status !== "deleted" && agent.runtime.profileId === item.id).length }; })); },
-    resolveAgentRuntime(value) { return clone(resolveAgentRuntime(value)); },
-    assertRuntimeEnabled(value) { assertRuntimeEnabled(value); },
-    saveRuntimeProfile(input, profileId) {
-      if (!input || typeof input !== "object" || Array.isArray(input) || !Object.keys(input).length || Object.keys(input).some(key => !["model", "effort", "enabled"].includes(key))) throw new Error("Runtime 仅接受 model、effort、enabled 的非空部分更新；不再支持具名连接");
-      const previous = profiles().find(item => item.id === profileId);
-      if (!previous) throw new Error("Runtime 配置不存在；仅可更新固定的 Claude Code/Codex/DeepSeek Harness");
-      if (Object.hasOwn(input, "enabled") && typeof input.enabled !== "boolean") throw new Error("Runtime enabled 必须为布尔值");
-      if (Object.hasOwn(input, "enabled") && !runtimeInstalled(previous.provider)) throw new Error("Runtime 未安装或当前客户端找不到可执行文件，不能改变可用开关");
-      for (const key of ["model", "effort"]) if (Object.hasOwn(input, key) && typeof input[key] !== "string") throw new Error(`Runtime ${key} 必须为单行文本`);
-      const connection = runtimeConnection({ provider: previous.provider, model: input.model ?? previous.model, effort: input.effort ?? previous.effort });
-      return this.transaction(() => {
-        Object.assign(previous, { model: connection.model, effort: connection.effort, enabled: input.enabled ?? (previous.enabled !== false) });
-        delete previous.name; delete previous.executable; delete previous.profile;
-        for (const employee of state.agents.filter(agent => agent.status !== "deleted" && agent.runtime.profileId === previous.id)) employee.runtime = resolveAgentRuntime(employee.runtime);
-        addEvent({ type: "settings.runtime_updated", actor: humanMember, message: "人类更新了本机 Runtime 配置", data: { profileId: previous.id, enabled: previous.enabled } });
-        return this.listRuntimeProfiles().find(item => item.id === previous.id);
-      });
-    },
-    updateWorkspaceSettings(input) {
-      const path = input?.workspaceRoot;
-      if (typeof path !== "string" || !isAbsolute(path) || resolve(path) === "/" || path.includes("\0") || path.length > 4096) throw new Error("系统工作根目录必须是非根绝对目录");
-      return this.transaction(() => {
-        state.settings = { ...state.settings, workspaceRoot: resolve(path) };
-        addEvent({ type: "settings.workspace_updated", actor: humanMember, message: "人类更新了新任务的默认工作目录", data: {} });
-        return this.getWorkspaceSettings();
-      });
-    },
+    ...settingsCommands(context),
     // The active dispatcher can wake on a deadline while other members are still working.
     nextProviderRetryAt(runId, after) { return runAutoRetry(getRun(runId), after)?.nextRetryAt || null; },
     listDispatches(runId) { return clone(journal.select("dispatches", "runId", runId).map(dispatchView)); },
@@ -1154,253 +1065,12 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
     },
     getRunTrace(runId,traceId){const trace=getTrace(traceId);if(!trace||trace.runId!==runId)throw new Error('Trace 不属于当前 Run');return clone(trace);},
     getRunWorkspace(runId, { summary = false } = {}) { const current = getRun(runId); if (!current) throw new Error("Run 不存在"); const traces = journal.select("traces", "runId", runId).map((item) => ({ ...item, agent: { id: item.agentId, name: current.participants.find(member=>member.id===item.agentId)?.name, ...(item.runtime ? { runtime: item.runtime } : {}) } })); const artifacts = persistence.visibleArtifactIds(runId).map(id=>journal.get("artifacts",id)).map((item) => (summary ? { ...item } : { ...item, trace: getTrace(item.traceId), agent: { id: item.ownerAgentId, name: current.participants.find(member=>member.id===item.ownerAgentId)?.name } })); return clone({ deletedAgentIds: state.agents.filter(item => item.status === "deleted").map(item => item.id), failureEvents: journal.select("events", "runId", runId).filter(event => event.type === "trace.failed").slice(-20).map(consoleAuditProjection), pendingQuestions: this.pendingQuestions(runId), dispatches: this.listDispatches(runId), run: { ...current, participants: current.participants.map(member => member.type === "agent" ? currentRunAgent(current, member.id) || member : member), manager: currentRunAgent(current, current.manager.id) || current.manager, task: this.getRunTask(runId), ...persistence.artifactCounts(runId) }, traces, artifacts, messages: journal.select("messages", "runId", runId), decisions: journal.select("decisions", "runId", runId), events: journal.select("events", "runId", runId).filter(item => (!summary || ["dispatch.retry_scheduled", "dispatch.retry_requested", "dispatch.retry_stopped", "dispatch.escalated", "dispatch.coordination_followups_settled", "session.reset", "session.runtime_changed", "run.completed", "run.awaiting_acceptance", "run.acceptance_reopened", "run.recovered", "run.cancelled", "run.paused", "run.resumed", "run.inquiries_cancelled", "run.failed", "run.retry_requested", "run.orchestration_retry_requested", "run.reassessment_requested"].includes(item.type))) }); },
-    createWorkflowTemplate(input = {}) { validateWorkflowInput(input); const item = workflow(input, {current: true,enforceBranches:true}); if (state.workflowTemplates.some((candidate) => candidate.name === item.name)) throw new Error("工作流名称必须唯一"); state.workflowTemplates.push(item); save(); return clone(item); },
-    updateWorkflowTemplate(templateId, input = {}) { const current = journal.get("workflowTemplates", templateId); if (!current) throw new Error("工作流不存在"); validateWorkflowInput(input); Object.assign(current, workflow(input, { templateId, system: current.system, current: true,enforceBranches:true })); save(); return clone(current); },
-    deleteWorkflowTemplate(templateId) {
-      const current = journal.get("workflowTemplates", templateId);
-      if (!current) throw new Error("工作流不存在");
-      const references = state.tasks.filter(task => task.workflowTemplateId === templateId);
-      if (references.length) throw new Error(`工作流仍被 ${references.length} 个 Task 的冻结快照引用，不能删除`);
-      return this.transaction(() => {
-        state.workflowTemplates = state.workflowTemplates.filter(item => item.id !== templateId);
-        addEvent({ type: "configuration.workflow_deleted", actor: humanMember, message: "人类删除了未使用的工作流", data: { workflowTemplateId: templateId } });
-        return clone(current);
-      });
-    },
-    createAgent(input = {}) {
-      if(Object.hasOwn(input,"roleId"))throw new Error("roleId 已废弃，请使用 roleIds 数组");
-      if(Object.hasOwn(input,"repository"))throw new Error("员工不再绑定仓库，请将仓库说明写入提示词");
-      const name = text(input.name, "数字员工名称"), kind = input.kind === undefined ? "business" : input.kind;
-      if (!["business", "manager"].includes(kind)) throw new Error("数字员工类型无效");
-      if (input.status !== undefined && !['active','inactive'].includes(input.status)) throw new Error('数字员工状态无效');
-      const item = { ...agent(id("agent"), name, input.description?.trim() || "一个等待被赋予使命的数字员工。", ["violet", "cyan", "amber", "blue", "green"][state.agents.length % 5], input.runtime?.provider || "claude-code", kind), systemPrompt: input.systemPrompt?.trim() || input.description?.trim() || "评估输入并完成可核验交付，信息不足时向合适成员咨询。", capabilities: Array.isArray(input.capabilities) ? input.capabilities : [], roleIds: assertRoleBindings(input.roleIds), runtime: bindRuntime(input.runtime) };
-      effectiveRuntime(item);item.status=input.status ?? 'active';state.agents.push(item); save(); return clone(item);
-    },
-    updateAgent(agentId, input = {}) {
-      if(Object.hasOwn(input,"roleId"))throw new Error("roleId 已废弃，请使用 roleIds 数组");
-      if(Object.hasOwn(input,"repository"))throw new Error("员工不再绑定仓库，请将仓库说明写入提示词");
-      const stored = getAgent(agentId), current = clone(stored);
-      if (!current || current.status === "deleted") throw new Error("数字员工不存在或已删除");
-      if(input.kind!==undefined && !["business","manager"].includes(input.kind))throw new Error("员工类型只支持普通员工和项目经理");
-      if (input.status !== undefined && !["active", "inactive"].includes(input.status)) throw new Error("数字员工状态无效");
-      if(!["business","manager"].includes(input.kind || current.kind))throw new Error("旧研发类型已废弃，请显式保存为普通员工");
-      delete current.repository;
-      if (input.kind) current.kind = input.kind;
-      if (input.systemPrompt !== undefined) current.systemPrompt = String(input.systemPrompt).trim();
-      if (input.name !== undefined) { current.name = text(input.name, "数字员工名称"); current.initials = Array.from(current.name).slice(0, 2).join("").toUpperCase(); }
-      if (input.description !== undefined) current.description = input.description;
-      if (input.capabilities) current.capabilities = input.capabilities;
-      if (input.roleIds !== undefined) current.roleIds = assertRoleBindings(input.roleIds);
-      if (input.runtime) current.runtime = bindRuntime(input.runtime);
-      if (input.status) current.status = input.status;
-      effectiveRuntime(current);Object.assign(stored, current); delete stored.repository; save(); return clone(current);
-    },
-    registerExtensions(entries) {
-      return this.transaction(() => {
-        for (const entry of entries) {
-          if (!['plugin','mcp'].includes(entry.kind) || !/^[0-9a-f-]{36}$/.test(entry.id || '') || !entry.name || !Array.isArray(entry.providers) || !entry.createdAt) throw new Error('扩展目录元信息无效');
-          if (this.isExtensionRemoved(entry.kind, entry.id) || state.extensionCatalog.some(item => item.id === entry.id)) throw new Error('扩展版本已登记或已删除');
-          const fields = ['id','kind','name','description','createdAt','providers','compatibility','source','version','components','warnings'];
-          state.extensionCatalog.push({...clone(Object.fromEntries(fields.filter(key=>entry[key] !== undefined).map(key=>[key,entry[key]]))),deletedAt:null});
-        }
-      });
-    },
-    hasRoleRuntimeBinding(roleId,provider) { return Boolean(state.roles.find(role=>role.id===roleId)?.extensionBindings?.[provider]); },
-    ensureRoleRuntimeBinding(roleId,provider,selection,binding) {
-      const role=state.roles.find(item=>item.id===roleId);if(!role)throw new Error('绑定的角色不存在');
-      if(JSON.stringify(role.extensionSelection)!==JSON.stringify(selection))throw new Error('角色扩展选择已变化，请重新提交');
-      if(role.extensionBindings?.[provider])return;
-      if(!RUNTIME_IDS.includes(provider))throw new Error('角色 Runtime 无效');
-      const checked=validateRoleExtensions({extensionSelection:selection,extensionBindings:{[provider]:binding}});
-      (role.extensionBindings ||= {})[provider]=checked.extensionBindings[provider];save();
-    },
-    refreshExtensionCompatibility(kind,extensionId,metadata) {
-      const entry=state.extensionCatalog.find(item=>item.kind===kind && item.id===extensionId && !item.deletedAt);
-      if(!entry)throw new Error('扩展未安装或已删除');
-      if(metadata.id!==extensionId || !Array.isArray(metadata.providers) || metadata.providers.some(provider=>!RUNTIME_IDS.includes(provider)))throw new Error('扩展兼容性摘要无效');
-      for(const key of ['providers','compatibility','components','warnings'])if(metadata[key]!==undefined)entry[key]=clone(metadata[key]);
-      save();return clone(entry);
-    },
-    getExtension(kind, extensionId) { return clone(state.extensionCatalog.find(item=>item.kind===kind && item.id===extensionId && !item.deletedAt) || null); },
-    listExtensions(kind) { return clone(state.extensionCatalog.filter(item=>(!kind || item.kind===kind) && !item.deletedAt)); },
-    queryExtensions(kind, input = {}) {
-      if (!['all','unused'].includes(input.usage ?? 'all') || !['plugin','mcp'].includes(kind) || typeof (input.search ?? '') !== 'string' || (input.search || '').length > 200 || !Number.isSafeInteger(input.page ?? 1) || (input.page ?? 1) < 1) throw new Error('目录查询参数无效');
-      const key=kind==='plugin'?'pluginIds':'mcpIds';
-      const excludeIds=input.usage==='unused' ? [...new Set([...state.agents.filter(agent=>agent.status!=='deleted').flatMap(agent=>agent.runtime?.extensionSelection?.[key] || []),...state.roles.flatMap(role=>role.extensionSelection?.[key] || [])])] : [];
-      return persistence.queryExtensions(kind, {search:input.search || '',page:input.page ?? 1,excludeIds});
-    },
-    isExtensionRemoved(kind, extensionId) {
-      return state.extensionRemovals.some(item => item.kind === kind && item.id === extensionId);
-    },
-    replaceRoleExtensions(replacements,bindings=[]) {
-      const users=state.roles.filter(role=>replacements.some(item=>role.extensionSelection?.[(item.kind || 'plugin')==='plugin'?'pluginIds':'mcpIds']?.includes(item.previousId)));
-      if(bindings.length!==users.length || users.some(role=>!bindings.some(binding=>binding.roleId===role.id && JSON.stringify(binding.previousSelection)===JSON.stringify(role.extensionSelection))))throw new Error('角色扩展配置已变化，请重试');
-      for(const binding of bindings)this.updateRole(binding.roleId,binding);
-    },
-    replacePluginExtensions(replacements,bindings,roleBindings=[]) {
-      return this.transaction(()=>{
-        this.replaceRoleExtensions(replacements,roleBindings);
-        const ids=replacements.map(item=>item.previousId);
-        if(!ids.length || new Set(ids).size!==ids.length || replacements.some(item=>this.isExtensionRemoved('plugin',item.previousId) || !item.id || item.id===item.previousId))throw new Error('插件配置已变化，请重新检查');
-        const users=state.agents.filter(item=>item.status!=="deleted" && item.runtime?.extensionSelection?.pluginIds?.some(id=>ids.includes(id)));
-        if(bindings.length!==users.length || users.some(item=>!bindings.some(binding=>binding.agentId===item.id && JSON.stringify(binding.previousRuntime)===JSON.stringify(item.runtime))))throw new Error('员工配置已变化，本次插件更新未应用');
-        for(const binding of bindings)this.updateAgent(binding.agentId,{runtime:binding.runtime});
-        const actor={type:'system',id:'plugin-updater',name:'插件更新'};
-        for(const item of replacements)this.removeExtension({kind:'plugin',id:item.previousId,name:item.name},actor);
-        const employees=users.map(({id,name})=>({id,name}));
-        addEvent({type:'configuration.plugins_updated',actor,message:'插件已更新；当前员工使用新版本，冻结历史保持不变',data:{plugins:replacements.map(({id,previousId,name})=>({id,previousId,name})),employees}});
-        return {plugins:replacements.map(({id,previousId,name})=>({id,previousId,name})),employees};
-      });
-    },
-    planExtensionImport(candidates,current) {
-      const origin=item=>item.source?.origin?.url || item.source?.url;
-      const identity=item=>JSON.stringify([item.kind,item.kind==='plugin'?origin(item):null,item.name]);
-      if(new Set(candidates.map(identity)).size!==candidates.length)throw new Error('本批次包含重复安装名称，请调整名称后重新导入');
-      const candidateIds=new Set(candidates.map(item=>item.id));
-      const active=current.filter(item=>!candidateIds.has(item.id) && !this.isExtensionRemoved(item.kind,item.id));
-      const replacements=candidates.flatMap(next=>active.filter(old=>identity(old)===identity(next)).map(old=>({kind:next.kind,id:next.id,previousId:old.id,name:next.name})));
-      const maps=Object.fromEntries(['plugin','mcp'].map(kind=>[kind,new Map(replacements.filter(item=>item.kind===kind).map(item=>[item.previousId,item.id]))]));
-      const users=this.listAgents().filter(item=>['plugin','mcp'].some(kind=>item.runtime?.extensionSelection?.[kind==='plugin'?'pluginIds':'mcpIds']?.some(id=>maps[kind].has(id))));
-      const bindings=users.map(item=>({agentId:item.id,previousRuntime:item.runtime,selection:Object.fromEntries(['plugin','mcp'].map(kind=>{
-        const key=kind==='plugin'?'pluginIds':'mcpIds';
-        return [key,[...new Set(item.runtime.extensionSelection[key].map(id=>maps[kind].get(id)||id))]];
-      }))}));
-      return {replacements,bindings};
-    },
-    replaceImportedExtensions(replacements,bindings,roleBindings=[]) {
-      return this.transaction(()=>{
-        this.replaceRoleExtensions(replacements,roleBindings);
-        const keys=replacements.map(item=>`${item.kind}:${item.previousId}`);
-        if(new Set(keys).size!==keys.length || replacements.some(item=>!['plugin','mcp'].includes(item.kind) || !item.id || !item.previousId || item.id===item.previousId || this.isExtensionRemoved(item.kind,item.previousId) || this.isExtensionRemoved(item.kind,item.id)))throw new Error('扩展配置已变化，请重新导入');
-        const users=state.agents.filter(item=>item.status!=="deleted" && replacements.some(next=>item.runtime?.extensionSelection?.[next.kind==='plugin'?'pluginIds':'mcpIds']?.includes(next.previousId)));
-        if(bindings.length!==users.length || new Set(bindings.map(item=>item.agentId)).size!==bindings.length || users.some(item=>!bindings.some(binding=>binding.agentId===item.id && JSON.stringify(binding.previousRuntime)===JSON.stringify(item.runtime))))throw new Error('员工配置已变化，本次导入未应用');
-        for(const binding of bindings)this.updateAgent(binding.agentId,{runtime:binding.runtime});
-        for(const item of replacements)this.removeExtension({kind:item.kind,id:item.previousId,name:item.name});
-        const employees=users.map(({id,name})=>({id,name}));
-        if(replacements.length)addEvent({type:'configuration.extensions_imported',actor:humanMember,message:'重复导入已覆盖当前扩展并更新员工选择，冻结历史保持不变',data:{replacements,employees}});
-        return {replacements,employees,historyRetained:true};
-      });
-    },
-    replaceMcpExtension(previousId,replacement,bindings,roleBindings=[]) {
-      return this.transaction(()=>{
-        this.replaceRoleExtensions([{kind:'mcp',previousId,id:replacement.id}],roleBindings);
-        if(this.isExtensionRemoved('mcp',previousId) || !replacement?.id || replacement.id===previousId)throw new Error('MCP 已变化，请刷新后重新编辑');
-        const users=state.agents.filter(item=>item.status!=="deleted" && item.runtime?.extensionSelection?.mcpIds?.includes(previousId));
-        if(bindings.length!==users.length || users.some(item=>!bindings.some(binding=>binding.agentId===item.id && JSON.stringify(binding.previousRuntime)===JSON.stringify(item.runtime))))throw new Error('员工配置已变化，请刷新后重新编辑 MCP');
-        for(const binding of bindings)this.updateAgent(binding.agentId,{runtime:binding.runtime});
-        this.removeExtension({kind:'mcp',id:previousId,name:replacement.name});
-        const employees=users.map(({id,name})=>({id,name}));
-        addEvent({type:'configuration.mcp_updated',actor:humanMember,message:'人类编辑了 MCP；当前员工使用新版本，冻结历史保持不变',data:{previousId,id:replacement.id,name:replacement.name,employees}});
-        return {...replacement,previousId,employees,historyRetained:true};
-      });
-    },
-    removeExtension({ kind, id: extensionId, name }, actor=humanMember) {
-      if (!["plugin", "mcp"].includes(kind) || typeof extensionId !== "string" || !extensionId) throw new Error("扩展标识无效");
-      if (this.isExtensionRemoved(kind, extensionId)) throw new Error("此插件或 MCP 已删除");
-      const key = kind === "plugin" ? "pluginIds" : "mcpIds";
-      const users = state.agents.filter(item => item.runtime?.extensionSelection?.[key]?.includes(extensionId));
-      const roles=state.roles.filter(item=>item.extensionSelection?.[key]?.includes(extensionId));
-      const affected=state.agents.filter(item=>users.includes(item) || item.roleIds.some(id=>roles.some(role=>role.id===id)));
-      const entry = { kind, id: extensionId, name: text(name, "扩展名称"), removedAt: now() };
-      return this.transaction(() => {
-        for(const role of state.roles.filter(item=>item.extensionSelection?.[key]?.includes(extensionId))) {
-          role.extensionSelection[key]=role.extensionSelection[key].filter(id=>id!==extensionId);
-          for(const [provider,binding] of Object.entries(role.extensionBindings || {}))role.extensionBindings[provider]=runtimeWithManifest({...binding,provider},binding.extensionManifest.filter(ref=>ref.id!==extensionId));
-        }
-        for (const employee of users) {
-          const previous = employee.runtime;
-          const manifest = previous.extensionManifest.filter(ref => !(ref.kind === kind && ref.id === extensionId));
-          const plugins = manifest.filter(ref => ref.kind === 'plugin');
-          employee.runtime = runtime({...previous,
-            extensionSelection:{...previous.extensionSelection,[key]:previous.extensionSelection[key].filter(id=>id!==extensionId)},
-            extensionManifest:manifest,
-            skillPaths:plugins.flatMap(ref=>ref.skills.map(path=>resolve(dirname(dirname(ref.path)),path))),
-            pluginPaths:previous.provider==='claude-code'?plugins.map(ref=>dirname(dirname(ref.path))):[],
-            mcpConfigPaths:manifest.filter(ref=>ref.kind==='mcp').map(ref=>ref.path),pluginSources:[]});
-          employee.runtime.profileId = previous.profileId;
-        }
-        state.extensionRemovals.push(entry);
-        const catalogEntry = state.extensionCatalog.find(item=>item.id===extensionId && item.kind===kind);
-        if (catalogEntry) catalogEntry.deletedAt = entry.removedAt;
-        const employees = affected.map(({id,name})=>({id,name}));
-        addEvent({ type: "configuration.extension_deleted", actor, message: actor.type==='system'?'插件更新退役了原版本':`人类删除了已安装的${kind === "plugin" ? "插件" : "MCP"}`, data: {...entry,employees} });
-        return { deleted: true, id: extensionId, kind, name: entry.name, employees, roles:roles.map(({id,name})=>({id,name})), historyRetained: true };
-      });
-    },
-    deleteAgent(agentId) {
-      const current = currentEmployee(agentId);
-      if (!current) throw new Error("数字员工不存在或已删除");
-      return this.transaction(() => {
-        this.detachCommunicationMember(agentId);
-        current.status = "deleted"; current.deletedAt = now();
-        for (const team of state.teams) { team.memberAgentIds = teamMembers(team).filter(value => value !== agentId); delete team.managerAgentId; }
-        addEvent({ type: "configuration.agent_deleted", actor: humanMember, message: "人类删除了数字员工；在途任务继续使用冻结成员，历史发言保留", data: { agentId } });
-        return { id: agentId, name: current.name, status: current.status, deletedAt: current.deletedAt, historyRetained: true };
-      });
-    },
-    listRoles: () => state.roles.map(roleView),
-    getRole(roleId) { const current = getRole(roleId); if (!current) throw new Error("角色不存在"); return roleView(current); },
-    createRole(input = {}) {
-      const item = { id: id("role"), name: roleName(input.name), prompt: text(input.prompt, "角色提示词"), ...validateRoleExtensions(input), createdAt: now() };
-      return this.transaction(() => {
-        state.roles.push(item);
-        addEvent({ type: "configuration.role_created", actor: humanMember, message: `人类创建了角色「${item.name}」`, data: { roleId: item.id } });
-        return roleView(item);
-      });
-    },
-    updateRole(roleId, input = {}) {
-      const current = getRole(roleId);
-      if (!current) throw new Error("角色不存在");
-      if (input.name === undefined && input.prompt === undefined && input.extensionSelection === undefined) throw new Error("角色更新至少提供名称、提示词或扩展选择");
-      return this.transaction(() => {
-        if (input.name !== undefined) current.name = roleName(input.name);
-        if (input.prompt !== undefined) current.prompt = text(input.prompt, "角色提示词");
-        if (input.extensionSelection !== undefined) Object.assign(current,validateRoleExtensions(input));
-        for(const employee of state.agents.filter(item=>item.status!=='deleted' && item.roleIds.includes(roleId)))effectiveRuntime(employee);
-        addEvent({ type: "configuration.role_updated", actor: humanMember, message: `人类更新了角色「${current.name}」；新任务与后续沟通投递使用新提示词，冻结历史不变`, data: { roleId } });
-        return roleView(current);
-      });
-    },
-    deleteRole(roleId) {
-      const current = getRole(roleId);
-      if (!current) throw new Error("角色不存在");
-      const users = state.agents.filter(item => item.status !== "deleted" && item.roleIds.includes(roleId));
-      if (users.length) throw new Error(`角色仍被数字员工「${users.map(item => item.name).join("、")}」绑定，请先在员工中解除绑定后再删除`);
-      return this.transaction(() => {
-        state.roles = state.roles.filter(item => item.id !== roleId);
-        addEvent({ type: "configuration.role_deleted", actor: humanMember, message: `人类删除了未被绑定的角色「${current.name}」`, data: { roleId, name: current.name } });
-        return roleView(current);
-      });
-    },
-    deleteTeam(teamId) {
-      const current = getTeam(teamId);
-      if (!current) throw new Error("团队不存在");
-      return this.transaction(() => {
-        this.detachCommunicationTeam(teamId);
-        state.teams = state.teams.filter(item => item.id !== teamId);
-        addEvent({ type: "configuration.team_deleted", actor: humanMember, message: "人类删除了团队；任务与群聊成员保持独立", data: { teamId } });
-        return { id: teamId, name: current.name, historyRetained: true };
-      });
-    },
-    createTeam(input = {}) {
-      if (input.status !== undefined && !["active", "inactive"].includes(input.status)) throw new Error("团队状态无效");
-      const members = validateTeam(input);
-      const item = { id: id("team"), name: text(input.name, "团队名称"), mission: input.mission?.trim() || "", ...members, status: input.status ?? "active", createdAt: now() };
-      state.teams.push(item); save(); return clone(item);
-    },
-    updateTeam(teamId, input = {}) {
-      const current = getTeam(teamId); if (!current) throw new Error("团队不存在");
-      if (Object.hasOwn(input, "managerAgentId")) throw new Error("团队不再指定项目经理，请使用 memberAgentIds");
-      const next = { ...current, ...input }; delete next.managerAgentId;
-      const members = validateTeam({ ...next, memberAgentIds: input.memberAgentIds === undefined ? teamMembers(current) : input.memberAgentIds });
-      if (next.status !== undefined && !["active", "inactive"].includes(next.status)) throw new Error("团队状态无效");
-      const name = text(next.name, "团队名称");
-      return this.transaction(() => {
-        this.detachCommunicationTeam(teamId);
-        Object.assign(current, members, { name, mission: next.mission, status: next.status }); delete current.managerAgentId;
-        save(); return this.listTeams().find(item => item.id === teamId);
-      });
-    },
+    ...workflowCommands(context),
+    ...employeeWrites,
+    ...extensionCommands(context),
+    deleteAgent,
+    ...roleCommands(context),
+    ...teamCommands(context),
     buildTask(input = {}, previous = null) {
       if (Object.hasOwn(input, "teamId")) throw new Error("任务不再绑定团队，请将团队员工加入 memberAgentIds");
       if (input.repositorySources !== undefined) throw new Error("不再接受仓库绑定，请将仓库说明写入提示词或任务内容");
