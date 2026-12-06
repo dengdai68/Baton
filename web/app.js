@@ -1,3 +1,5 @@
+import {taskUsageMarkup} from './usage.mjs';
+import {usageSummary} from '../client/usage.mjs';
 import { requestId as newRequestId } from './workspace/request-id.mjs';
 import { $t, $tm, localizeStatic, currentLocale, intlLocale } from "../client/i18n.mjs";
 import { captureConsoleReading, restoreConsoleReading, followConsoleLatest, onConsoleLatest, onHistoryStart, readConsoleTail, applyConsoleRead, appendConsoleLive } from './console-stream.mjs';
@@ -24,7 +26,7 @@ import { EVENT_KIND_LABEL as KIND_LABEL, STATUS_TEXT as statusText, TASK_ATTENTI
 function routeFromLocation() {
   const automation = location.pathname.match(/^\/automations(?:\/([^/]+))?$/);
   if (automation) return { view: "automations", automationId: automation[1] || null, runId: null };
-  const settings = location.pathname.match(/^\/settings(?:\/(general|appearance|workspaces|workspace|cli|repositories|runtime|devices|updates|logs))?$/);
+  const settings = location.pathname.match(/^\/settings(?:\/(general|appearance|workspaces|workspace|cli|repositories|runtime|devices|updates|logs|usage))?$/);
   if (settings) return { view: "settings", runId: null, settingsPage: settings[1] || "general" };
   const chat = location.pathname.match(/^\/communication(?:\/([^/]+))?$/);
   if (chat) return { view: "communication", runId: null, chatId: chat[1] || null };
@@ -1463,6 +1465,15 @@ async function showEmployeeDetail(member, {drawer = false} = {}) {
   const profileMarkup=employee=>employeeDetailMarkup(employee,{renderContent:markdownContent,renderAvatar:agent=>`<span class="agent-card-avatar ${esc(roleColor(agent))}">${esc(initialsOf(agent))}</span>`});
   openModal(drawer ? `<header class="directory-detail-header"><h2>${$t("员工详情")}</h2><button type="button" class="small-button" data-profile-chat>${$t("对话")}</button><button type="button" class="small-button" data-edit-agent="${esc(member.id)}">${$t("编辑")}</button><button type="button" class="ghost-button" data-close-modal aria-label="${$t("关闭员工详情")}">×</button></header><div class="directory-detail-body"><div data-employee-profile>${profileMarkup(member)}</div><section class="employee-profile-section" data-employee-runtime><h4>${$t("运行配置")}</h4><p class="field-hint" role="status">${$t("正在读取…")}</p></section><section class="employee-profile-section" data-employee-tools><h4>${$t("工具")}</h4><p class="field-hint" role="status">${$t("正在读取…")}</p></section></div>` : `${profileMarkup(member)}<div class="form-actions"><button class="ghost-button" data-close-modal>${$t("关闭")}</button></div>`, {drawer});
   $('#modal-content').closest('.modal').classList.add('employee-detail-modal');
+  const usageSection = document.createElement('section');
+  usageSection.className = 'employee-profile-section';
+  usageSection.innerHTML = `<h4>${$t("近 30 天用量")}</h4><p role="status">${$t("正在读取…")}</p>`;
+  const profileBody = $('#modal-content .directory-detail-body') || $('#modal-content');
+  profileBody.append(usageSection);
+  const usageStatus = usageSection.querySelector('p');
+  api('/api/agents/'+encodeURIComponent(member.sourceAgentId || member.id)+'/usage?period=30d')
+    .then(report => { usageStatus.textContent = usageSummary(report.totals); })
+    .catch(error => { usageStatus.textContent = $tm(error.message); });
   if(!drawer)return;
   $('#modal-content').closest('.modal').classList.add('detail-drawer');
   const host=$('[data-employee-profile]'),runtimeHost=$('[data-employee-runtime]'),toolsHost=$('[data-employee-tools]');
@@ -1528,6 +1539,7 @@ function workspaceDetailsMarkup(workspace, { agents, currentFocusNode, view, art
         <div><dt>${$t("文件")}</dt><dd><button class="text-action" data-ws-tab="directory">${$t("打开工作目录 ↗")}</button><small> · ${$t("{0} 项交付快照", [artifactCount])}</small></dd></div>
         ${run.task.kind === 'automation' ? `<div><dt>${$t("任务来源")}</dt><dd>${$t("自动化 · 配置 v{0}", [esc(run.task.automationVersion)])}</dd></div>${run.confirmedBy ? `<div><dt>${$t("完成方式")}</dt><dd>${run.confirmedBy === 'automation' ? $t("自动确认") : $t("手动确认")} · ${exactTime(run.confirmedAt)}</dd></div>` : run.status === 'awaiting_acceptance' ? `<div><dt>${$t("验收安排")}</dt><dd>${$t("下一轮开始前自动确认，也可提前确认完成。")}</dd></div>` : ''}` : ''}
       </dl>
+      ${taskUsageMarkup(workspace.taskUsage,view.disclosures?.usage,esc)}
       <details class="workspace-workflow-focus" data-workspace-disclosure="workflow-focus" ${view.disclosures?.["workflow-focus"] === false ? "" : "open"}><summary>${$t("协作焦点")}</summary><ol class="workflow-focus-list">${focusRows || `<li class="workflow-focus-empty">${$t("暂无工作流节点")}</li>`}</ol><p class="workflow-focus-note">${$t("依据交接记录与经理当前焦点呈现，不代表平台判定完成度。")}</p></details>
       <section class="task-member-section"><header><h5>${$t("成员")}<span>${agents.length}</span></h5>
         ${!run.task.archivedAt && !["completed","cancelled"].includes(run.status) ? `<button class="text-action member-console-icon" data-edit-task-members
@@ -1967,7 +1979,14 @@ function updateConsoleRows(stream, rows, identity, traceById, showEmpty) {
     }
     const trace = traceById.get(group.traceId), start = trace?.startedAt || trace?.createdAt;
     const status = trace?.status ? ({running:$t("执行中"),completed:$t("已结束"),failed:$t("失败"),cancelled:$t("已取消")}[trace.status] || trace.status) : '';
-    const header = `<span class="console-tool-chevron">▶</span><strong>${group.traceId ? $t("执行") : $t("记录")}</strong>${trace?.workflowNodeId ? `<span class="console-execution-node">${esc(workflowDisplay(state.workspace?.run?.task.workflowSnapshot)?.nodes?.find(node=>node.id===trace.workflowNodeId)?.title || trace.workflowNodeId)}</span>` : ''}${start ? `<time title="${esc(exactTime(start))}">${esc(exactTime(start))}</time>` : ''}<small>${$t("当前已加载 {0} 条", [group.rows.filter(row=>!row.prompt && row.key !== 'empty').length])}</small>${status ? `<span class="console-execution-status" data-status="${esc(trace.status)}">${esc(status)}</span>` : ''}`;
+    const nodeId = trace?.workflowNodeId;
+    const nodeTitle = nodeId && (workflowDisplay(state.workspace?.run?.task.workflowSnapshot)?.nodes?.find(node => node.id === nodeId)?.title || nodeId);
+    const header = `<span class="console-tool-chevron">▶</span><strong>${group.traceId ? $t("执行") : $t("记录")}</strong>
+      ${trace ? `<small>${esc(usageSummary(trace.usage))}</small>` : ''}
+      ${nodeTitle ? `<span class="console-execution-node">${esc(nodeTitle)}</span>` : ''}
+      ${start ? `<time title="${esc(exactTime(start))}">${esc(exactTime(start))}</time>` : ''}
+      <small>${$t("当前已加载 {0} 条", [group.rows.filter(row=>!row.prompt && row.key !== 'empty').length])}</small>
+      ${status ? `<span class="console-execution-status" data-status="${esc(trace.status)}">${esc(status)}</span>` : ''}`;
     const heading = card.querySelector(':scope > summary');
     if (heading.innerHTML !== header) heading.innerHTML = header;
     if (card !== (previousGroup ? previousGroup.nextSibling : stream.firstChild)) stream.insertBefore(card, previousGroup ? previousGroup.nextSibling : stream.firstChild);

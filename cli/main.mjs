@@ -16,6 +16,7 @@ function parse(argv) {
   const switches = new Set(['help', 'yes', 'all', 'password-stdin', 'json', 'archived', 'start', 'refresh', 'follow', 'full', 'runtime']);
   const values = new Set(['file', 'session-file', 'username', 'page', 'search', 'endpoint-file', 'status', 'run', 'workflow', 'role', 'usage', 'client-request-id', 'agent', 'event', 'before', 'at', 'limit', 'kind', 'path', 'output', 'offset', 'attachment', 'artifact']);
   values.add('target'); values.add('older-than-days');
+  for (const key of ['from','to','by']) values.add(key);
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (!arg.startsWith('--')) { args.push(arg); continue; }
@@ -38,7 +39,10 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
     catch { throw usage('不存在此帮助主题'); }
   }
   const allowed = ['session-file', 'json', 'endpoint-file'];
-  if (group === 'auth') {
+  if (group === 'usage') {
+    if (args.length !== 1) throw usage('usage 不接受资源 ID');
+    allowed.push('from','to','by');
+  } else if (group === 'auth') {
     if (args.length !== 2 || !['login', 'status', 'logout'].includes(operation)) throw usage('auth 仅支持 login/status/logout');
     if (operation === 'login') allowed.push('username', 'password-stdin');
   } else {
@@ -47,6 +51,10 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
       if(operation==='update') allowed.push('yes');
       if(operation==='clean') allowed.push('target','older-than-days','yes');
       if(args.length!==2) throw usage('storage 不接受资源 ID');
+    }
+    else if (operation === 'usage') {
+      if (args.length !== 3 || !validResourceId(id)) throw usage('需要精确资源 ID');
+      allowed.push(...Object.keys(resources[group].operationInputs.usage.query));
     }
     else if (['get', 'update', 'delete', 'test', 'start', 'terminate', 'progress', 'timeline', 'collaboration', 'questions', 'message', 'reply', 'artifacts', 'trigger', 'triggers', 'members', 'tools', 'check-compatibility', 'pause', 'resume', 'retry-now', 'retry-failed-node', 'retry-orchestration', 'pin', 'unpin', 'archive', 'unarchive', 'console', 'console-content', 'files', 'file', 'download', 'changes', 'diff', 'attachment', 'artifact', 'read', 'retry'].includes(operation)) { if (args.length !== 3 || !(group === 'runtimes' && Object.values(RUNTIME_PROVIDERS).some(item=>item.label===id)) && !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw usage('需要精确资源ID，不能使用名称或路径'); }
     else if (operation === 'models') { if (args.length !== 3 || !RUNTIME_IDS.includes(id)) throw usage('models 需要已支持的 Provider ID'); }
@@ -107,6 +115,12 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
   if(flags.offset!==undefined && (!/^\d+$/.test(flags.offset) || !Number.isSafeInteger(Number(flags.offset))))throw usage('--offset 必须是非负整数');
   if(flags.follow && flags.before)throw usage('--follow 与 --before 不能同时使用');
   const client = createClient({ endpointFile: flags['endpoint-file'], sessionFile: flags['session-file'], fetcher, home });
+  if (group === 'usage' || operation === 'usage' && group !== 'storage') {
+    const query = new URLSearchParams(keyFields(flags,['from','to','by','run']));
+    if (flags.by && !documentation('usage').query.by.enum.includes(flags.by)) throw usage('--by 分组无效');
+    const path = group === 'usage' ? '/api/usage' : resources[group].path+'/'+id+'/usage';
+    return client.request(path+(query.size ? '?'+query : ''));
+  }
   if (group === 'auth') {
     if (operation === 'status') return client.request('/api/auth/session');
     if (operation === 'logout') return client.logout();

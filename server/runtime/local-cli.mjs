@@ -1,3 +1,4 @@
+import { nativeUsageCollector } from './usage.mjs';
 import { spawn } from "node:child_process";
 import { access, mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -471,6 +472,7 @@ async function invokeClaudeCodeCli(input, settingsFile) {
     onEvent, diagnosticPrompt: [input.systemPrompt, prompt].filter(Boolean), executionKey: input.executionKey, canStart: input.canStart, session: input.session,
     isBackgroundWaiting: () => turnComplete || backgroundTasks.size > 0,
     normalizeEvent: (event) => {
+      input.observeUsage(event);
       if (event.type === "system" && event.subtype === "background_tasks_changed" && Array.isArray(event.tasks)) {
         backgroundTasks.clear();
         for (const task of event.tasks) if (task.task_id) backgroundTasks.add(task.task_id);
@@ -563,6 +565,7 @@ async function invokeCodexCli(input) {
     runId, command: runtime.executable || "codex", args, cwd: workspacePath, env: cliEnvironment(runtime.executable || "codex", { BATON_TRACE_OUTPUT_DIR: `${traceDirectory}/output` }), provider: "Codex",
     onEvent, diagnosticPrompt: [input.systemPrompt, prompt].filter(Boolean), executionKey: input.executionKey, canStart: input.canStart, session: input.session, apiRetryTimeoutMs: input.apiRetryTimeoutMs, idleTimeoutMs: input.idleTimeoutMs,
     normalizeEvent(event) {
+      input.observeUsage(event);
       if (event.type === "stderr") return {providerEventType:"stderr",message:"Provider 诊断详情",data:{auditVersion:2,presentation:"error"},content:executionContent({text:providerDiagnostic(event,"Codex")},[input.systemPrompt,prompt].filter(Boolean))};
       if (event.type === "item.updated") return null; // completed items carry the full public body
       if (event.type === "thread.started") {
@@ -612,6 +615,7 @@ async function invokeCodexCli(input) {
 
 async function loggedInvocation(input, invoke) {
   input={...input,runtime:runtimeStorageReferences(input.runtime)};
+  input.observeUsage = nativeUsageCollector(input.runtime,input.onUsage);
   const secrets = [input.prompt, input.systemPrompt, input.session?.sessionId].filter(Boolean);
   for (const path of input.runtime.mcpConfigPaths || []) {
     try {

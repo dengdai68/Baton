@@ -113,6 +113,18 @@ export const resources = {
   mcps: { listQuery: {usage:{type:'string',enum:['all','unused'],default:'all',description:'未被当前员工或角色使用；与搜索组合后分页'}}, description: 'MCP 市场：安装、查询与编辑独立服务，员工可选择多个。', path: '/api/runtime/mcp-marketplace', key: 'entries', operations: ['check-compatibility', 'list', 'get', 'create', 'update', 'delete', 'tools'], schema: object({ name: str('安装名称，最多80字符；重复 create 时同名覆盖（去首尾空格、区分大小写）。'), description: str('说明，最多500字符。'), content: str('JSON字符串：只含一个mcpServers服务。stdio、SSE、Streamable HTTP 九种 Runtime 均支持；HTTP 类型接受 http/streamableHttp/streamable-http。stdio 可选 cwd（绝对目录）、env_vars（环境变量名数组），通过统一私有启动器在九种 Runtime 中保留这些配置。') }, ['name', 'content']), operationInputs: { 'check-compatibility':{schema:object({}),example:{},inputMode:'无配置输入；指定安装 ID，重新校验并更新当前目录兼容性摘要'}, update: { schema: object({ name: str('可选新名称，最多80字符。'), description: str('可选新说明，最多500字符；空串清除。'), content: str('可选完整 MCP JSON 字符串；省略保留配置。get 中未改动的隐藏值在相同 JSON 位置保留原值；删除字段清除，修改服务名或凭据字段时填写真实新值。支持 stdio/SSE/HTTP，字段规则与 create 相同。') }), example: { description: '更新后的知识服务说明' }, inputMode: '部分更新；至少提供 name、description、content 中一项' } }, example: { name: '本机知识查询', description: '可信本机工具服务', content: '{"mcpServers":{"knowledge":{"command":"node","args":["/absolute/server.mjs"]}}}' }, notes: ['check-compatibility ID 重新核验不可变安装并更新当前目录的 Runtime 兼容性摘要；不调用模型、不改写安装、员工选择、角色或历史快照。六个新增 Runtime 现支持基础 Skill/可适配 Command、独立子代理及 stdio/HTTP/SSE MCP；Cursor 拒绝带 tools/disallowedTools 的源子代理，Pi 要求显式基础工具清单；Hook、未映射工具/模型及专用 Skill 字段整插件明确拒绝。', 'tools ID 按需连接已安装 MCP，真实查询工具名称、说明和输入/输出 schema；--search 按名称/说明筛选后分页，默认每页20条，--page N / --all 与App等价，--refresh 忽略60秒成功缓存。支持stdio/SSE/HTTP，45秒总超时，不调用工具；离线、超时、鉴权失败明确报错，失败不缓存。', 'create --file mcp.json 安装独立服务；首次安装不自动绑定员工、不安装依赖。同一安装名称（去首尾空格、区分大小写）再次导入覆盖当前版本，更新当前员工选择；冻结任务、排队调用和历史文件保留，失败保留原配置。返回 replacements（kind/id/previousId/name）、employees（ID/名称）、historyRetained。', 'update ID --file patch.json 保存为新版本，原子更新当前员工选择；返回新 id、previousId 和员工 ID/名称。之后使用新 ID 查询。已启动任务、排队调用和历史私有文件不变；不兼容或员工并发变化时拒绝，旧配置不变。', 'list 在配置清单缓存搜索并分页，--all 逐页收集摘要；get ID 按需返回 JSON 详情，鉴权值隐藏。原值仅保存在私有文件供Runtime使用。', '员工只选mcpIds，不再填写独立mcpJson。编辑不会读取或改写全局CLI配置。', 'delete ID --yes 软删除并在同一事务中解除所有数字员工（含停用）的当前绑定；返回员工 ID/名称，保留历史任务的私有文件与冻结引用。'] }
 };
 
+const timeQuery = {from:str('ISO 开始时间（含）'),to:str('ISO 结束时间（不含）')};
+const usageBy = {type:'string',enum:['agent','model','task','provider','round']};
+const usageOutput = 'totals 与 groups 包含 Token 分类、totalTokens、costUsd 和 costCoverage（reported/total）。未知数值为 null。';
+const usageInput = (path,query) => ({path,query,schema:object({}),example:{},inputMode:'只读查询，选项通过 URL 参数传入。',usageOutput});
+const globalUsage = usageInput('/api/usage',{...timeQuery,by:usageBy});
+for (const [group,query] of Object.entries({tasks:{run:str('任务内 Run ID')},agents:timeQuery,automations:{}})) {
+  const resource = resources[group];
+  resource.operations.push('usage');
+  resource.operationInputs ||= {};
+  resource.operationInputs.usage = usageInput(resource.path+'/{id}/usage',query);
+}
+
 Object.assign(resources.tasks.operationInputs, {
   'retry-failed-node':{schema:object({workflowNodeId:str('失败节点 ID，按 progress / 控制台事实指定。')},['workflowNodeId']),example:{workflowNodeId:'node_1'}},
 });
@@ -178,7 +190,8 @@ resources.tasks.notes.push('progress 和 collaboration、timeline 的投递状�
 resources.communications.notes.push('get 返回等待投递的 autoRetry（attempt、limit、nextRetryAt）。瞬时故障每 3 分钟重试，最多 3 次。');
 
 export function documentation(group, operation) {
-  if (!group) return { ...guide, resources };
+  if (!group) return { ...guide, resources,usage:globalUsage };
+  if (group === 'usage' && !operation) return {group,...globalUsage};
   if (group === 'auth' && (!operation || ['login', 'status', 'logout'].includes(operation))) return { group, operation, ...guide.auth, output: guide.output, exitCodes: guide.exitCodes, safety: guide.limits };
   const resource = resources[group];
   if (!Object.hasOwn(resources, group) || (operation && !resource.operations.includes(operation))) throw new Error('usage');
@@ -186,6 +199,7 @@ export function documentation(group, operation) {
   const input = resource.operationInputs?.[operation] || resource;
   const schema = { ...input.schema, ...(partial ? { required: [] } : {}) };
   return {group,...(operation ? {operation} : {}),...resource,...(input.path ? {path:input.path} : {}),...(input.query ? {query:input.query} : {}),
+    ...(input.usageOutput ? {usageOutput:input.usageOutput} : {}),
     schema,example:input.example,
     inputMode:partial ? `partial patch（仅提交的字段更新${group === 'agents' ? '；runtime仅顶层合并' : ''}）` : input.inputMode || '完整对象；示例中的占位ID必须替换',
     readBeforeWrite:guide.readBeforeWrite,output:guide.output,safety:guide.limits};

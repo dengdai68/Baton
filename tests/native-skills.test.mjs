@@ -45,13 +45,18 @@ for(const [label,resume,receipt,skills,sync] of [
 ])test(`Codex ${label} preserves business input and uses the expected native transport`,async t=>{
   const f=await fixture(t),input=resumeInput(f,{sessionId,resume,instructionsSha:receipt},skills),events=[];
   if(receipt==='current')input.session.instructionsSha=input.instructionsSha;
-  await runCodexCli({...input,onEvent:async event=>{
+  let usage;
+  await runCodexCli({...input,onUsage:value => { usage = value; },onEvent:async event=>{
     events.push(event);
     if(event.providerEventType==='instructions.synced'){
       assert.equal(hasActiveExecution(input.runId),false);
       assert.equal(providerSpawns(await records(f)).length,1,'本轮进程须在同步事件之后启动');
     }
   }});
+  const counts = skills ? {inputTokens:16,cachedInputTokens:5,cacheWriteInputTokens:null,outputTokens:10,reasoningOutputTokens:2}
+    : {inputTokens:13,cachedInputTokens:4,cacheWriteInputTokens:2,outputTokens:5,reasoningOutputTokens:1};
+  assert.deepEqual(usage,{provider:'codex',model:null,...counts,costUsd:null,costSource:'unavailable'});
+  t.diagnostic(`Codex ${skills ? 'app-server' : 'exec'} reported ${usage.inputTokens} input, ${usage.outputTokens} output, no cost`);
   const rows=await records(f),calls=providerSpawns(rows),turn=calls.at(-1);
   assert.deepEqual(calls.map(r=>r.args.includes('exec')?'exec':'app-server'),[...(sync?['app-server']:[]),skills?'app-server':'exec']);
   assert.deepEqual(events.filter(e=>e.providerEventType==='instructions.synced'),sync?[{providerEventType:'instructions.synced',message:'已向 Codex 原生会话写入更新后的应用指令。',data:{auditVersion:2,presentation:'system'}}]:[]);

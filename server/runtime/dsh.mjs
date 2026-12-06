@@ -92,6 +92,7 @@ async function launch(input, { content = () => null, cancelledError = message =>
   const errors = createInterface({ input: child.stderr });
   const stderrTask = (async () => { for await (const line of errors) { stderr = (stderr + '\n' + line).slice(-8000); diagnostic('provider.stderr', { text: line }); } })();
   const reader = createInterface({ input: child.stdout });
+  let reportedModel;
   const receive = (async () => {
     try {
       for await (const line of reader) {
@@ -108,6 +109,7 @@ async function launch(input, { content = () => null, cancelledError = message =>
         if (frame.method === 'baton.subagent') {await input.onEvent?.({providerEventType:'dsh.subagent',message:frame.params?.phase==='started'?'插件子代理已开始独立执行':'插件子代理已结束',data:{auditVersion:2,presentation:'system',subagentId:identifier(frame.params?.id),status:identifier(frame.params?.status)}});continue;}
         if (frame.method !== 'session.event' || frame.params?.sessionId !== sessionId) continue;
         const event = frame.params.event;
+        input.observeUsage?.(event,reportedModel);
         if (event.type === 'turn/start') { nativeWaiting = false; touch(); }
         if (event.type === 'assistant/message') finalText = text(event.data?.message?.content);
         if (event.type === 'turn/end') { reason = event.data?.reason; nativeWaiting = reason?.kind === 'completed'; touch(); }
@@ -121,6 +123,7 @@ async function launch(input, { content = () => null, cancelledError = message =>
     if (catalog) { graceful = true; await request('shutdown'); const status = await exit; if (status.code !== 0) throw new Error(`DeepSeek Harness 退出失败 (${status.code ?? status.signal})`); return info.models; }
     const model = runtime.model || info.models?.[0]?.id;
     if (!model) throw new Error('DeepSeek Harness 没有可用模型，请先在 DeepSeek Harness 中配置模型和登录授权');
+    reportedModel = model;
     const split = model.indexOf('/'), provider = split < 0 ? 'deepseek-official' : model.slice(0, split), modelId = split < 0 ? model : model.slice(split + 1);
     const initialized = await request('initialize', { cwd: input.workspacePath, provider, model: modelId, ...(runtime.effort ? { reasoningEffort: runtime.effort } : {}) });
     if (initialized?.serverInfo?.name !== 'deepseek-harness-sdk-runtime') throw new Error('DeepSeek Harness SDK 握手身份不兼容');

@@ -321,5 +321,12 @@ async function invokePortableCli(input,api,privateHome) {
     await api.execute({...input,command,args:['session','export','--standalone','--sanitize',session.sessionId],cwd:input.workspacePath,env:environment,stdin:undefined,lineReader:discard,provider:'OpenCode',session,diagnosticPrompt,failEarlyAuthentication:true,normalizeEvent:()=>null,getFinal:()=> 'session exists',idleTimeoutMs:30000});
   }
   const events=portableEvents(provider,{session,content:fields=>api.content(fields,diagnosticPrompt)});
-  return api.execute({...input,command,args,cwd:input.workspacePath,env:environment,stdin:provider==='kimi'?undefined:prompt,lineReader:readNativeJsonl,provider:RUNTIME_PROVIDERS[provider].label,session,diagnosticPrompt,failEarlyAuthentication:true,normalizeEvent:events.normalize,getFinal:events.getFinal,getTerminalFailure:events.getTerminalFailure});
+  // Account for native usage even when content normalization returns no public event.
+  const normalizeEvent = frame => {
+    input.observeUsage?.(frame);
+    return events.normalize(frame);
+  };
+  return api.execute({...input,command,args,cwd:input.workspacePath,env:environment,
+    stdin:provider==='kimi'?undefined:prompt,lineReader:readNativeJsonl,provider:RUNTIME_PROVIDERS[provider].label,session,diagnosticPrompt,failEarlyAuthentication:true,normalizeEvent,
+    getFinal:events.getFinal,getTerminalFailure:events.getTerminalFailure});
 }

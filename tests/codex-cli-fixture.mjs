@@ -17,7 +17,10 @@ if(args.includes('exec')){
   const text=JSON.stringify({summary:'fixture report',managerDecision:{nextNodeId:null,nextAgentId:null}});
   send({type:'thread.started',thread_id:id});
   if(mode!=='init')send({type:'item.completed',item:{type:'agent_message',text}});
-  if(mode==='success'){writeFileSync(args[args.indexOf('--output-last-message')+1],text);send({type:'turn.completed'});}
+  if(mode==='success'){
+    writeFileSync(args[args.indexOf('--output-last-message')+1],text);
+    send({type:'turn.completed',usage:{input_tokens:13,cached_input_tokens:4,cache_write_input_tokens:2,output_tokens:5,reasoning_output_tokens:1}});
+  }
   else {console.error('fixture stopped');process.exitCode=1;}
 } else if(args.includes('app-server')){
   let injected=false;
@@ -46,6 +49,12 @@ if(args.includes('exec')){
       if(mode==='hang')return;
       if(mode==='retry')return send({method:'error',params:{willRetry:true,error:{message:'retry'}}});
       if(mode==='request')return send({id:900,method:'item/tool/requestUserInput',params:{}});
+      const last = {inputTokens:13,cachedInputTokens:4,outputTokens:5,reasoningOutputTokens:1,totalTokens:18};
+      const usage = {method:'thread/tokenUsage/updated',params:{threadId:id,turnId:'turn-1',tokenUsage:{last,total:{...last,inputTokens:7013,totalTokens:7018}}}};
+      const second = {last:{...last,inputTokens:3,cachedInputTokens:1,totalTokens:8},total:{inputTokens:7016,cachedInputTokens:5,outputTokens:10,reasoningOutputTokens:2,totalTokens:7026}};
+      send({...usage,params:{...usage.params,turnId:'older-turn',tokenUsage:{last,total:last}}});
+      send(usage); send(usage);
+      send({...usage,params:{...usage.params,tokenUsage:second}});
       send({method:'item/completed',params:{threadId:id,turnId:'turn-1',item:{id:'message-1',type:'agentMessage',text:'{"ok":true}'}}});
       return send({method:'turn/completed',params:{threadId:id,turn:{id:'turn-1',status:mode==='failure'?'failed':'completed',error:mode==='failure'?{message:'original failure'}:null}}});
     }

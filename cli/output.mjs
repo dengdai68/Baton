@@ -22,6 +22,7 @@ function paragraph(value, columns, indent = '') {
 }
 const groups = { communications:'沟通', storage:'数据存储', automations: '自动化', tasks: '任务', agents: '数字员工', roles: '角色', teams: '团队', workflows: '工作流', runtimes: 'Runtime', plugins: '插件', mcps: 'MCP' };
 const operations = {pause:'暂停当前执行',resume:'继续原执行','retry-now':'立即重试待恢复投递','retry-failed-node':'恢复原失败节点','retry-orchestration':'恢复原协调执行',pin:'置顶任务',unpin:'取消置顶',archive:'归档已完成任务',unarchive:'恢复归档任务',console:'读取脱敏控制台事件','console-content':'读取已保存执行正文',files:'浏览工作目录',file:'读取文件内容',download:'下载文件原始字节',changes:'读取工作区变更',diff:'读取文件差异',artifact:'读取交付快照',attachment:'下载附件',message:'发送消息与附件',read:'标记会话已读',retry:'重试原失败回复',tools:'查询 MCP 工具','check-compatibility':'刷新扩展兼容性', trigger: '立即执行自动化', triggers: '分页查询触发记录', list: '列出与搜索配置', get: '读取完整详情', create: '创建配置', update: '更新配置', delete: '删除允许删除的配置', test: '真实测试模型连接', import: '安装来源中的全部插件', models: '查询 Provider 可用模型与思考档位' };
+operations.usage = '查询 Token 用量与已报告费用';
 Object.assign(operations, {updates:'查询插件更新状态','check-updates':'立即检查Git插件更新'});
 // Groups whose operations are not configuration records keep their own wording:
 // tasks have a run lifecycle, and conversations page like the desktop list
@@ -36,6 +37,7 @@ const operationLabel = (group, operation) => groupOperations[group]?.[operation]
 // Root directory in reading order. It must name every registered command group
 // plus auth; tests/configuration-cli.test.mjs fails when one is missing.
 const catalog = [
+  ['usage', 'Token 用量与已报告费用'],
   ['tasks', '任务 / 进度 / 协作 / 澄清'], ['communications', '私聊 / 群聊 / 消息与附件'], ['automations', '自动化 / 定时执行 / 触发记录'],
   ['agents', '数字员工'], ['roles', '角色（共用系统提示词）'], ['mcps', 'MCP 市场'], ['plugins', '插件市场'], ['workflows', '工作流'], ['teams', '团队'],
   ['runtimes', 'Runtime 配置与连接查询'], ['storage', '数据目录 / 存储用量与清理'], ['auth', '登录 / 会话状态 / 退出登录']
@@ -76,6 +78,11 @@ function details(value, columns, indent = '', key = '') {
   }).join('\n');
 }
 export function commandUsage(group, operation) {
+  if (group === 'usage') return 'baton usage [--from ISO --to ISO] [--by agent|model|task|provider|round] [--json]';
+  if (operation === 'usage' && group !== 'storage') {
+    const suffix = {tasks:'TASK_ID [--run RUN_ID]',agents:'AGENT_ID [--from ISO --to ISO]',automations:'AUTOMATION_ID'}[group];
+    return 'baton '+group+' usage '+suffix+' [--json]';
+  }
   if(group==='communications')return `baton communications ${operation}${['list','create'].includes(operation)?'':' CONVERSATION_ID'}${['create','update','message','read','retry'].includes(operation)?' --file FILE.json':''}${operation==='delete'?' --yes':''}${['get','list'].includes(operation)?' [--page N | --all]':''}${operation==='console'?' [--agent ID] [--before ID | --follow]':operation==='console-content'?' --event EVENT_ID':operation==='attachment'?' --attachment ID --output FILE':operation==='artifact'?' --artifact ID [--output FILE]':''}`;
   if(group==='tasks' && ['pause','resume','retry-now','retry-failed-node','retry-orchestration','pin','unpin','archive','unarchive','console','console-content','files','file','download','changes','diff','attachment','artifact'].includes(operation))return `baton tasks ${operation} TASK_ID${['pin','unpin','archive','unarchive'].includes(operation)?'':' [--run RUN_ID]'}${operation==='retry-failed-node'?' --file FILE.json':operation==='console'?' --agent ID [--before ID | --follow]':operation==='console-content'?' --event ID':operation==='files'?' [--path DIR] [--offset N]':operation==='file'?' --path FILE':operation==='download'?' --path FILE --output FILE':operation==='diff'?' [--path FILE] [--full]':operation==='attachment'?' --attachment ID --output FILE':operation==='artifact'?' --artifact ID [--output FILE]':''}`;
 
@@ -143,6 +150,10 @@ function applicableFlags(group, ops) {
   }).concat(group === 'automations' && ops.some(op => ['list', 'triggers'].includes(op)) ? [ops.includes('list') ? '--status STATUS：启用状态 all/enabled/disabled。' : '--status STATUS：触发状态 all/running/planning/review/paused/awaiting_acceptance/completed/failed/cancelled/skipped。'] : []);
 }
 function help(data, columns, { schema = false } = {}) {
+  if (data.group === 'usage' || data.usageOutput && data.operation === 'usage') {
+    return [commandUsage(data.group,data.operation), ...Object.entries(data.query).map(([key,v]) => '--'+key+'  '+(v.description || v.enum.join(' | '))),
+      data.usageOutput, '默认包含全部历史。认证与其他只读查询相同。'].join('\n');
+  }
   if (!data.group) return [
     text(data.product.summary),
     section('命令目录', catalog.map(([name, summary]) => `  ${name.padEnd(catalogWidth)} ${summary}`).join('\n')),
@@ -224,6 +235,17 @@ export function formatOutput(args, data, { columns = 100, help: isHelp = false }
   columns = Math.max(40, Math.min(160, columns || 100));
   if (!args.length || ['help', 'schema'].includes(args[0]) || isHelp) return help(data, columns, { schema: args[0] === 'schema' });
   const [group, operation] = args;
+  if (group === 'usage' || operation === 'usage' && group !== 'storage') {
+    const line = row => {
+      const tokens = row.totalTokens?.toLocaleString('zh-CN') ?? (row.calls === 0 ? '暂无调用' : row.recordedCalls ? '未提供' : '未记录');
+      const cost = row.costUsd === null ? '未提供' : 'USD '+row.costUsd.toFixed(4);
+      return tokens+' Token  费用 '+cost+'  费用覆盖 '+row.costCoverage.reported+'/'+row.calls;
+    };
+    return ['合计  '+line(data.totals),...Object.entries(data.groups).flatMap(([dimension,rows]) => [
+      {agent:'按员工',model:'按模型',provider:'按 Provider',task:'按任务',round:'按轮次'}[dimension],
+      ...rows.map(row => '  '+text([row.provider,row.label ?? '未记录',row.key !== row.label ? row.key : null].filter(Boolean).join(' / '))+'  '+line(row))
+    ])].join('\n');
+  }
   if (group === 'storage' && operation === 'usage') {
     const labels = {database:'业务数据库',history:'历史索引库',records:'执行记录总量',runs:'任务记录',communications:'沟通记录',
       'hidden-artifacts':'已隐藏的非交付产物快照',extensions:'插件与 MCP 安装副本',logs:'日志',browser:'桌面浏览器数据',

@@ -45,3 +45,5 @@
 自动化详情分别查询最近触发和最近实际运行。后者按触发时间与 ID 倒序选择具有关联 Run 的记录，展示该 Run 的开始时间与当前状态。
 
 新业务库与历史索引库使用 INCREMENTAL auto_vacuum。对已有库确认 database 清理后，服务空闲时在事务外对两个现存库设置该模式、执行 VACUUM，再用 WAL 的 TRUNCATE checkpoint 释放日志空间。工作目录历史清除、任务与运行记录批量删除，以及派生索引记录删除提交后执行一次 incremental_vacuum。用量中的空闲页估算为 freelist_count × page_size，实际回执按主库及 WAL 字节差值计。
+
+Token 与美元用量保存在现有 Trace 和 communicationDeliveries 的 invocation JSON 字段。usageCalls 查询按任务、Run、源员工及时间读取必要字段，沟通尝试以 started 事件定位。历史数据库无需回填。

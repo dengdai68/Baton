@@ -224,3 +224,11 @@ Run 公开消息按每位成员的原生会话回执增量补齐，阅读背景�
 工作空间更新通知只从成功提交的 journal 变化产生。客户端重新读取任务、沟通或控制台记录；通知本身不作为业务记录保存。
 
 存储清理保留 Artifact 的身份、名称、storagePath、摘要、原字节数与历史关联。仅隐藏快照的内容可被显式移除，contentPurgedAt 为标记时间，contentPurgeReason 为 hidden-artifacts。后续内容读取明确报告已移除。
+
+## 调用用量
+
+每个任务 Trace 和沟通 delivery 的每个 invocation 保存一份 `usage`。provider、model 表示本次调用的运行时与模型。
+inputTokens、cachedInputTokens、cacheWriteInputTokens、outputTokens、reasoningOutputTokens 使用原生计数口径，缺失值为 null。
+costUsd 只接受 Claude 报告的美元费用，costSource 为 provider 或 unavailable。modelUsage 保存按模型的原生明细，调用总数只计一次。历史记录缺少 usage 时显示「未记录」。
+
+汇总以调用开始时间归属，时间区间左闭右开。costCoverage 的 reported / total 分别为报告费用的调用数和全部调用数，零美元也算已报告。没有已知费用时费用为 null。

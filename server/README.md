@@ -241,3 +241,5 @@ Store.subscribeNotifications 发布未来已提交的任务待验收/完成及�
 
 `storage-maintenance.mjs` 在 worker 中按需统计路径与可回收空间。扫描通过 `storage-layout.mjs` 识别当前配置目录、临时目录前缀及旧版目录。
 认证后的 settings 路由在空闲期间锁住写入和调度，然后执行用户指定的清理。数据库用服务进程内的业务库和历史库连接执行 VACUUM。契约见[存储布局](../docs/30-storage-layout.md)。
+
+认证 GET /api/usage 与任务、员工、自动化的 /usage 子资源共用 Store.getUsage。报表仅包含计数、模型、员工与任务标识和名称。调用结构、金额覆盖率见[领域模型](../docs/03-domain-model.md#调用用量)。

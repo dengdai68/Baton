@@ -1,3 +1,4 @@
+import {invocationUsage} from './runtime/usage.mjs';
 import { nextProviderRetry, pendingProviderRetry, providerRetryMessage, providerRetriesExhausted } from './provider-retry.mjs';
 import {nativeSessionId,runtimeDisplayName} from "../client/runtime-providers.mjs";
 import { runtimeTraceMetadata } from '../client/baton-trace.mjs';
@@ -287,8 +288,18 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       if (!session?.sessionId) session = { sessionId: randomUUID(), provider, cwd, confirmed: false, connectionKey, ...(inputThroughMessageId ? { inputThroughMessageId } : {}), ...(handover ? { handover } : {}) };
       session.connectionKey = connectionKey; session.model = runtime.model || '';
       item.invocations ||= [];
-      if (!item.invocations.some(row => row.attempt === item.attempts)) item.invocations.push({ attempt: item.attempts, provider, sessionMode: resume ? 'resume' : 'create', providerSessionId: session.confirmed ? session.sessionId : null });
+      if (!item.invocations.some(row => row.attempt === item.attempts)) {
+        item.invocations.push({attempt:item.attempts,provider,usage:invocationUsage(provider,runtime.model),
+          sessionMode:resume ? 'resume' : 'create',providerSessionId:session.confirmed ? session.sessionId : null});
+      }
       thread.sessions[item.agentId] = session; save(); return { ...copy(session), resume };
+    },
+    // Match the exact attempt so delayed accounting cannot overwrite a retried call.
+    recordCommunicationUsage(key,deliveryId,attempt,usage) {
+      const invocation = delivery(key,deliveryId).invocations?.find(row => row.attempt === attempt);
+      if (!invocation || invocation.provider !== usage.provider) throw Error('用量与沟通调用不匹配');
+      invocation.usage = copy(usage);
+      save();
     },
     confirmCommunicationSession(key, deliveryId, sessionId) {
       const thread = conversation(key), item = delivery(key, deliveryId), session = thread.sessions[item.agentId];
@@ -389,6 +400,7 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
         const item = journal.get('communicationDeliveries',row.deliveryId), invocation = item?.invocations?.find(item => item.attempt === row.attempt);
         const active = item?.attempts === row.attempt && item.status === 'running';
         return { id: callId(row), agentId: row.agentId, type: '沟通调用', startedAt: row.createdAt, status: ending?.type === 'failed' ? 'failed' : ending ? 'completed' : active ? 'running' : 'interrupted',
+          usage: invocation?.usage ?? null,
           providerSessionId: invocation?.providerSessionId || null, sessionMode: invocation?.sessionMode || null, agent: { runtime: { provider: invocation?.provider } },
           promptRef: own.find(item => item.type === 'prompt.snapshot')?.data.contentRef || null };
       });

@@ -289,6 +289,7 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
     // The runtime returns text; coordination fields are interpreted when present.
     const contextDirectories=[...new Set([...messages.flatMap(message=>(message.attachments || []).map(file=>dirname(file.path))), ...input.materials.map(file=>dirname(file.path)), ...(workflowContext ? [dirname(workflowContext.path)] : [])])];
     const runtimeResult = await invokeRuntime(store, agent, {
+      onUsage: usage => store.recordTraceUsage(trace.id,usage),
       ...input, contextDirectories, onPrompt, traceId: trace.id, session, executionKey: `${runId}:${agent.id}`,
       canStart: () => store.canExecuteDispatch(delivery.id), runtime: agent.runtime, workspacePath: cwd, traceDirectory: directory, finalPath, runId, onEvent
     }, files, invoke);

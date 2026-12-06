@@ -1,3 +1,5 @@
+import {usageReport} from './usage.mjs';
+import {invocationUsage} from './runtime/usage.mjs';
 import { nextProviderRetry, pendingProviderRetry, providerRetriesExhausted, providerRetryMessage } from './provider-retry.mjs';
 import {RUNTIME_IDS,RUNTIME_EFFORT_LEVELS,runtimeLabel,runtimeDisplayName,nativeSessionId} from "../client/runtime-providers.mjs";
 import { workflowConnections } from "../client/workflow-description.mjs";
@@ -723,6 +725,7 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
         current.memberSessions[delivery.recipientAgentId] = session;
       }
       Object.assign(session, { provider: runtime.provider, model: runtime.model || "", connectionKey, lastTraceId: traceId });
+      trace.usage = invocationUsage(runtime.provider,runtime.model);
       trace.runtime = { provider: runtime.provider, model: runtime.model || "" };
       trace.providerSessionId = needsNativeConfirmation && !session.nativeConfirmed ? null : session.sessionId; trace.sessionMode = resume ? "resume" : "new";
       addEvent({ type: resume ? "session.resumed" : "session.created", runId: current.id, actor, message: resume ? "续接该成员的既有会话。" : "为该成员建立独立会话。", data: { traceId, dispatchId, sessionId: session.sessionId } });
@@ -1268,6 +1271,21 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
         pendingQuestions: this.pendingQuestions(runId),
         decisions: journal.select("decisions", "runId", runId).map(item => clone(item))
       };
+    },
+    // Scope checks precede aggregation so an unknown ID never returns a misleading zero.
+    getUsage(scope = {},query = {}) {
+      if (scope.taskId && !getTask(scope.taskId)) throw Error('任务不存在');
+      if (scope.runId && getRun(scope.runId)?.taskId !== scope.taskId) throw Error('Run 不属于当前任务');
+      if (scope.agentId && !getAgent(scope.agentId)) throw Error('员工不存在');
+      if (scope.automationId && !journal.get('automations',scope.automationId)) throw Error('自动化不存在');
+      return usageReport(persistence,scope,query);
+    },
+    // Replace the last observed snapshot even when cancellation has already changed status.
+    recordTraceUsage(traceId,usage) {
+      const trace = getTrace(traceId);
+      if (!trace || trace.runtime?.provider !== usage.provider) throw Error('调用用量与 Trace 不匹配');
+      trace.usage = clone(usage);
+      save();
     },
     getRunSummary(runId) {
       const current=getRun(runId);if(!current)throw new Error('Run 不存在');

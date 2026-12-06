@@ -531,6 +531,18 @@ async function routeApi(request, response, pathname, searchParams = new URLSearc
   }
   if(request.method==='GET' && pathname==='/api/catalog-references'){sendJson(response,200,store.getCatalogReferences());return true;}
   if(request.method==='GET' && pathname==='/api/overview'){sendJson(response,200,store.getOverview());return true;}
+  const usageMatch = /^\/api\/(?:(tasks|agents|automations)\/([A-Za-z0-9_-]+)\/)?usage$/.exec(pathname);
+  if (request.method === 'GET' && usageMatch) {
+    const [,kind,id] = usageMatch;
+    const allowed = ['by','from','to','period',...(kind === 'tasks' ? ['run'] : [])];
+    for (const [key,value] of searchParams) {
+      if (!allowed.includes(key) || !value || searchParams.getAll(key).length !== 1) throw Error('用量查询参数无效');
+    }
+    const {run,...query} = Object.fromEntries(searchParams);
+    const scope = kind ? {[{tasks:'taskId',agents:'agentId',automations:'automationId'}[kind]]:id,runId:run} : {};
+    sendJson(response,200,store.getUsage(scope,query));
+    return true;
+  }
   const directoryPaths={'/api/tasks':['tasks','tasks'],'/api/agents':['agents','agents'],'/api/roles':['roles','roles'],'/api/teams':['teams','teams'],'/api/workflow-templates':['workflowTemplates','workflowTemplates']};
   if(request.method==='GET' && directoryPaths[pathname] && searchParams.has('page')) {
     const [name,key]=directoryPaths[pathname],query=Object.fromEntries(searchParams);
@@ -939,7 +951,9 @@ async function routeApi(request, response, pathname, searchParams = new URLSearc
   if(request.method==='GET'&&traceDetail){sendJson(response,200,{trace:store.getRunTrace(traceDetail[1],traceDetail[2])});return true;}
   const workspaceMatch = pathname.match(/^\/api\/runs\/([^/]+)\/workspace$/);
   if (request.method === "GET" && workspaceMatch) {
-    sendJson(response, 200, searchParams.get("view")==="compact" ? store.getRunSummary(workspaceMatch[1]) : store.getRunWorkspace(workspaceMatch[1], { summary: searchParams.get("view") === "summary" }));
+    const workspace = searchParams.get('view') === 'compact' ? store.getRunSummary(workspaceMatch[1])
+      : store.getRunWorkspace(workspaceMatch[1],{summary:searchParams.get('view') === 'summary'});
+    sendJson(response,200,{...workspace,taskUsage:store.getUsage({taskId:workspace.run.taskId})});
     return true;
   }
   const consoleContentMatch = pathname.match(/^\/api\/runs\/([^/]+)\/console-content\/([^/]+)$/);

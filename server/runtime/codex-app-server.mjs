@@ -99,7 +99,15 @@ export function syncCodexDeveloperInstructions(input, options) {
 export async function runCodexAppServer(input, options) {
   const {args,normalizeEvent,authenticationFailure=()=>false}=options;
   const {runtime,workspacePath,onEvent,session}=input;
-  let finalText='',threadId=null,turnId=null,retryTimer;
+  let finalText='',threadId=null,turnId=null,retryTimer,startingTurn=false;
+  const earlyUsage = [];
+  let reportedModel;
+  // JSON-RPC permits notifications to race the turn/start reply on the same stream.
+  const observeUsage = p => {
+    if (p.threadId !== threadId || !p.tokenUsage) return;
+    if (!turnId && startingTurn) earlyUsage.push(p);
+    else if (turnId && p.turnId === turnId) input.observeUsage?.({type:'thread/tokenUsage/updated',params:p},reportedModel);
+  };
   const {promise:completion,resolve:complete}=Promise.withResolvers();
   const emit = async frame => {for(const event of [normalizeEvent(frame)].flat().filter(Boolean)) await onEvent(event);};
   const bind = async id => {
@@ -117,6 +125,7 @@ export async function runCodexAppServer(input, options) {
     if(message.method==='error' && !threadId && authenticationFailure(p.error?.message))throw new Error(p.error.message);
     if(message.method==='error' && p.willRetry && !retryTimer){retryTimer=setTimeout(()=>abort(new Error('Codex API 连续重试超过等待时间')),input.apiRetryTimeoutMs || 300000);retryTimer.unref();}
     if(message.method==='thread/started')await bind(p.thread.id);
+    if (message.method === 'thread/tokenUsage/updated') observeUsage(p);
     if(['item/started','item/completed'].includes(message.method)) {
       clearTimeout(retryTimer);retryTimer=null;
       if(p.threadId !== threadId || (turnId && p.turnId !== turnId))return;
@@ -145,9 +154,13 @@ export async function runCodexAppServer(input, options) {
     diagnostic('provider.native_skills',{selectedCount:selected.size,disabledCount:rows.filter(row=>!selected.has(resolve(row.path))).length});
     const params={cwd:workspacePath,developerInstructions:input.systemPrompt || '',approvalPolicy:'never',sandbox:'danger-full-access',config,...(runtime.model?{model:runtime.model}:{})};
     const thread=session?.resume ? await request('thread/resume',{...params,threadId:session.sessionId,excludeTurns:true}) : await request('thread/start',params);
+    reportedModel = thread.model;
     await bind(thread.thread.id);
     const outputSchema=input.outputSchema || (input.schemaPath?JSON.parse(await readFile(input.schemaPath,'utf8')):undefined);
+    startingTurn = true;
     const turn=await request('turn/start',{threadId,input:[{type:'text',text:input.prompt}],...(runtime.effort?{effort:runtime.effort}:{}),...(outputSchema?{outputSchema}:{})});turnId=turn.turn.id;
+    startingTurn = false;
+    earlyUsage.forEach(observeUsage);
     await completion;
   }).finally(()=>clearTimeout(retryTimer));
   if(input.finalPath)await writeFile(input.finalPath,finalText,{mode:0o600});

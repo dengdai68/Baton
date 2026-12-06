@@ -1414,12 +1414,16 @@ test("task properties render safe recorded facts independently of the active tab
   const start = source.indexOf("function workspaceDirectoryDetails("), end = source.indexOf("\nfunction renderWorkspace()", start);
   assert.ok(start >= 0 && end > start);
   const esc = (value = "") => String(value).replace(/[&<>'"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[char]));
-  const details = new Function("esc", "workflowDiagramCanvas", "roleColor", "initialsOf", "roleExecutionStatus", "workflowFocus", "state", "pill", "exactTime", `${source.slice(start, end)}; return workspaceDetailsMarkup;`)(esc, () => '<div class="workflow-diagram">职责图</div>', () => "blue", () => "A", roleExecutionStatus, workflowFocus, {}, status => `<span class="status-pill">${esc(status)}</span>`, String);
+  const {taskUsageMarkup} = await import('../web/usage.mjs');
+  const details = new Function("esc", "workflowDiagramCanvas", "roleColor", "initialsOf", "roleExecutionStatus", "workflowFocus", "state", "pill", "exactTime", "taskUsageMarkup",
+    `${source.slice(start, end)}; return workspaceDetailsMarkup;`)(esc, () => '<div class="workflow-diagram">职责图</div>', () => "blue", () => "A",
+    roleExecutionStatus, workflowFocus, {}, status => `<span class="status-pill">${esc(status)}</span>`, String, taskUsageMarkup);
   const workspace = { run: { id: "run_test", manager:{id:"manager_test"}, task: { objective: '<script>bad()</script>', workspacePath: '/tmp/" onclick="bad()', team: { name: "A&B" }, workflowSnapshot: { name: "审批流程" } } } };
   for (const tab of ["collaboration", "artifacts", "directory", "console"]) {
     const markup = details(workspace, { agents: [{ id: "a" }], currentFocusNode: { title: "核验交付" }, view: { tab, disclosures: { brief: true } }, artifactCount: 2 });
     assert.match(markup, /^<aside[^>]+aria-label="任务详情"/);
     assert.doesNotMatch(markup, /A&amp;B|<dt>团队<\/dt>/);
+    assert.match(markup, /任务用量 · 未记录/);
     assert.match(markup, /当前执行/);
     assert.match(markup, /暂无执行成员/);
     assert.match(markup, /2 项交付快照/);

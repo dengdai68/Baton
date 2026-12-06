@@ -259,3 +259,18 @@ automations get 的 automation.latestExecution 显示最近一次实际 Run 的�
 `legacy-config`、`legacy-run-files` 和 `unknown` 分别表示旧版配置、旧版执行记录与未识别目录，同时返回 name、path。这些分类均只读。
 `baton storage clean --target database|extensions|hidden-artifacts|logs [--older-than-days N] --yes` 显式清理一项。日志默认保留 7 天，N 为正整数。缺少 --yes 在发起请求前拒绝。
 JSON 成功回执的 data 含 target、freedBytes、details。工作目录查询与切换仍通过 storage get/update。详见[存储用量与清理](30-storage-layout.md#存储用量与显式清理)。
+
+## Token 与美元用量
+
+```sh
+baton tasks usage TASK_ID [--run RUN_ID]
+baton agents usage AGENT_ID [--from ISO --to ISO]
+baton automations usage AUTOMATION_ID
+baton usage [--from ISO --to ISO] [--by agent|model|task|provider|round]
+```
+
+以上均为认证只读命令，支持 --help、schema 和 --json。默认查询全部保留历史；任务默认包含所有 Run，自动化默认按触发轮次拆分。日期使用 UTC 的 ISO 日期，时间戳需含时区，from 含、to 不含，也可单独传入一个边界。
+
+HTTP 对应 GET /api/usage 及 /api/{tasks|agents|automations}/{id}/usage。可选 period=today、7d 或 30d，依服务本地日历计算，与 from/to 互斥。by 控制分组；tasks 可用 run 指定一次执行，外部 Run 返回错误。
+返回 range、totals 与 groups。每组保留 key、label，模型组另含 provider。calls 包含未计量历史，recordedCalls 表示具有用量结构的调用数。
+costCoverage.reported / costCoverage.total 表示报告费用的次数 / 调用数；没有报告时 costUsd 为 null，报告零美元时为 0。一份调用可进入多个模型组，总调用数从原始调用统计。

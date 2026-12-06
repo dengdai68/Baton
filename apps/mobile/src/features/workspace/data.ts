@@ -29,6 +29,7 @@ export type Run = {
   blockedReason?: string; pauseReason?: string; task: RunTask;
 };
 export type Workspace = {
+  taskUsage?: {totals:{totalTokens:number | null;costUsd:number | null;recordedCalls:number;costCoverage:{reported:number;total:number}}};
   run: Run; traces?: Trace[]; dispatches?: Dispatch[]; pendingQuestions?: Question[]; failureEvents?: unknown[];
   deletedAgentIds?: string[]; artifacts?: Array<{ id: string; name: string }>;
 };

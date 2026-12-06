@@ -175,3 +175,5 @@ automations get 包含最近实际运行 latestExecution；列表中的 latestTr
 `baton tasks timeline TASK_ID` 通过同一认证端点读取 App 时序图所用的消息、执行起止、版本化文件快照与运行里程碑。默认读取最近执行的 20 条，最新在前。用 `--run RUN_ID` 选择同任务的历史执行，`--page N` 或 `--all` 翻页，`--limit N` 设置每页 1–100 条。为取得原问题，将答复行的 `replyToMessageId` 用于 `--at message:<原问题ID> --limit 1`。当前运行时活动按需加 `--runtime`，等待资源和实际执行区间保留各自的时间语义。机器读取加 `--json`。
 
 `baton storage usage [--json]` 查看分类用量。桌面日志与崩溃转储合计只读，旧版目录和未识别目录分别附路径。`baton storage clean --target logs --older-than-days 7 --yes` 清理指定时间以前的运行日志。其余目标及确认规则见 `baton storage clean --help`。
+
+使用 `baton usage --by model` 检查全局 Token 与已报告费用。tasks usage、agents usage 和 automations usage 查询指定对象，均支持 --json。时间边界和分组详见[CLI 指南](../docs/21-configuration-cli.md#token-与美元用量)。

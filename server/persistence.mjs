@@ -371,6 +371,43 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
       const rows=database.prepare(`SELECT id FROM workspace_entities INDEXED BY workspace_entity_run WHERE ${where.join(' AND ')} ORDER BY position DESC LIMIT ?`).all(...values,limit+1);
       const selected=rows.slice(0,limit).reverse().map(row=>row.id);return {selected,total,hasMore:rows.length>limit,nextBefore:selected[0]||null};
     },
+    // Read narrow accounting facts without loading prompts, tool output or employee configurations.
+    *usageCalls({taskId,runId,agentId,automationId},{from,to}) {
+      const traces = [], args = [];
+      // The manager has a Run-specific participant ID; reporting follows the employee who held the role.
+      const participant = "json_extract(t.value_json,'$.agentId')";
+      const employee = `CASE WHEN ${participant}=json_extract(r.value_json,'$.manager.id')
+        THEN coalesce(json_extract(r.value_json,'$.manager.sourceAgentId'),${participant}) ELSE ${participant} END`;
+      const condition = (sql,value) => { if (value) { traces.push(sql); args.push(value); } };
+      // Start a task workspace query from its Runs, without visiting unrelated Traces.
+      condition(`json_extract(t.value_json,'$.runId') IN
+        (SELECT id FROM workspace_entities WHERE collection='runs' AND json_extract(value_json,'$.taskId')=?)`,taskId);
+      condition('r.id=?',runId);
+      condition("json_extract(k.value_json,'$.automationId')=?",automationId);
+      condition(employee+'=?',agentId);
+      condition("json_extract(t.value_json,'$.startedAt')>=?",from);
+      condition("json_extract(t.value_json,'$.startedAt')<?",to);
+      yield* database.prepare(`SELECT json_extract(t.value_json,'$.usage') usage, json_extract(t.value_json,'$.runtime.provider') provider,
+        nullif(json_extract(t.value_json,'$.runtime.model'),'') model,${employee} agentId,
+        json_extract(a.value_json,'$.name') agentName,k.id taskId,json_extract(k.value_json,'$.title') title,json_extract(k.value_json,'$.automationTriggerId') roundId
+        FROM workspace_entities t JOIN workspace_entities r ON r.collection='runs' AND r.id=json_extract(t.value_json,'$.runId')
+        JOIN workspace_entities k ON k.collection='tasks' AND k.id=json_extract(r.value_json,'$.taskId')
+        LEFT JOIN workspace_entities a ON a.collection='agents' AND a.id=${employee}
+        WHERE t.collection='traces' ${traces.map(sql => 'AND '+sql).join(' ')}`).iterate(...args);
+      if (taskId || runId || automationId) return;
+      // The immutable started event supplies the original timestamp even for old attempts.
+      const filters = [], values = [];
+      for (const [expr,value] of [["json_extract(e.value_json,'$.agentId')=?",agentId],["json_extract(e.value_json,'$.createdAt')>=?",from],
+        ["json_extract(e.value_json,'$.createdAt')<?",to]]) {
+        if (value) { filters.push(expr); values.push(value); }
+      }
+      yield* database.prepare(`SELECT json_extract(i.value,'$.usage') usage,json_extract(i.value,'$.provider') provider,
+        nullif(json_extract(d.value_json,'$.agentSnapshot.runtime.model'),'') model,json_extract(d.value_json,'$.agentId') agentId,
+        json_extract(d.value_json,'$.agentSnapshot.name') agentName FROM workspace_event_rows e
+        JOIN workspace_entities d ON d.collection='communicationDeliveries' AND d.id=json_extract(e.value_json,'$.deliveryId')
+        LEFT JOIN json_each(d.value_json,'$.invocations') i ON json_extract(i.value,'$.attempt')=json_extract(e.value_json,'$.attempt')
+        WHERE e.collection='communicationEvents' AND json_extract(e.value_json,'$.type')='started' ${filters.map(sql => 'AND '+sql).join(' ')}`).iterate(...values);
+    },
     // Read only recent automatic retry facts, including attempts without a source message.
     providerRetryHistory(runId) {
       const rows = database.prepare(`SELECT json_extract(value_json,'$.message') AS message, json_extract(value_json,'$.data.dispatchId') AS dispatchId,

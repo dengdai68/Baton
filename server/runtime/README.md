@@ -109,3 +109,5 @@ plugin-compatibility 不检查 Skill 可选 allowed-tools/allowedTools 来决定
 Runtime 审计事件、诊断与错误摘要保持源语言产生和保存；界面按当前语言翻译已知文字，原始 Provider 输出不翻译。
 
 存储清理按冻结引用保留安装版本，混合批次更新 batch.json 后清空市场位置索引缓存。保留规则见 [扩展兼容性](../../docs/26-runtime-plugin-compatibility.md)。
+
+usage.mjs 逐 Provider 解释原生计数，向当前调用的 onUsage 发布完整快照。App Server 按当前线程与轮次过滤通知。来源对照见[原生用量来源](../../docs/29-runtime-providers.md#原生用量来源)。

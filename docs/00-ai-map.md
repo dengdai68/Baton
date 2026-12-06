@@ -401,3 +401,6 @@ Pi 控制台降噪：`client/console-projections.mjs` 的已知类型/精确摘�
 手机 Relay 服务、出站连接器、Mac 接入证书和旧版指纹迁移见 [部署与协议](../relay/README.md)。配对回归入口为 `tests/relay.test.mjs`，覆盖 Mac 证书兼容性、撤销后的 401 移除提示和同一 Mac 重连接管路由。完整手机 App 的模拟器操作及验证边界见 [交互报告](../relay/INTERACTION-REPORT.md)。
 
 Server（9582）和 Relay（9583）的容器入口为 `server/Dockerfile`、`relay/Dockerfile`。构建上下文、初始账号和无界面 Relay 管理见[工作空间部署](31-workspace-service.md#docker-部署独立-server)。
+
+调用用量协议见 docs/03 与 docs/29。server/runtime/usage.mjs 归一原生帧，server/usage.mjs 与 persistence.usageCalls 生成任务、沟通和自动化读模型。
+client/usage.mjs 和 web/usage.mjs 呈现本地化摘要与明细。tests/usage.test.mjs、tests/native-skills.test.mjs 覆盖离线协议和查询链路。

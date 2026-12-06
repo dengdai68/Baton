@@ -67,6 +67,92 @@
   ],
   "modules": [
     {
+      "id": "server.usage",
+      "path": "server/usage.mjs",
+      "kind": "module",
+      "owner": "domain",
+      "purpose": "Aggregate invocation usage by time, employee, provider/model, task and automation round.",
+      "sourceOfTruth": [
+        "docs/03-domain-model.md"
+      ],
+      "tests": [
+        "tests/usage.test.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/00-ai-map.md",
+          "docs/03-domain-model.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
+      "id": "runtime.usage",
+      "path": "server/runtime/usage.mjs",
+      "kind": "module",
+      "owner": "runtime",
+      "purpose": "Map native accounting frames to per-invocation snapshots.",
+      "sourceOfTruth": [
+        "docs/29-runtime-providers.md",
+        "server/runtime/README.md"
+      ],
+      "tests": [
+        "tests/usage.test.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/00-ai-map.md",
+          "docs/29-runtime-providers.md",
+          "server/runtime/README.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
+      "id": "client.usage",
+      "path": "client/usage.mjs",
+      "kind": "module",
+      "owner": "client-platform",
+      "purpose": "Format observed invocation tokens and USD with the active locale.",
+      "sourceOfTruth": [
+        "client/README.md"
+      ],
+      "tests": [
+        "tests/usage.test.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/00-ai-map.md",
+          "client/README.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
+      "id": "web.usage",
+      "path": "web/usage.mjs",
+      "kind": "module",
+      "owner": "client-platform",
+      "purpose": "Render task breakdowns and the settings usage report.",
+      "sourceOfTruth": [
+        "web/README.md"
+      ],
+      "tests": [
+        "tests/usage.test.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/00-ai-map.md",
+          "web/README.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
       "id": "client.baton-trace",
       "path": "client/baton-trace.mjs",
       "kind": "contract",
