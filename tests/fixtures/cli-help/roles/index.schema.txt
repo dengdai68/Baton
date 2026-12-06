@@ -1,0 +1,109 @@
+Baton CLI — 角色
+
+角色：一组数字员工可共用的提示词、插件和 MCP；不是员工类型、职责标签或权限规则。
+
+用法
+  baton roles list [--page N | --all] [--search TEXT] — 列出与搜索配置
+  baton roles get ID — 读取完整详情
+  baton roles create --file FILE.json — 创建配置
+  baton roles update ID --file FILE.json — 更新配置
+  baton roles delete ID --yes — 删除允许删除的配置
+
+参数与前置条件
+  • CLI 专属于客户端；源码和安装版均通过私有连接文件发现运行中的客户端，校验实例 ID 后才发送凭据。
+  不连接 Web、不自动启动或切换服务；help/schema 离线可用。
+  • --agent ID / --event ID / --before ID：console 的成员筛选、正文事件与向前分页游标；tasks
+  console 必填 --agent，console-content 必填 --event。
+  • --follow：仅 console：持续读取新事件；--json 改为每个增量一行 JSON envelope，Ctrl+C 退出。不能
+  与 --before 混用。
+  • --path PATH / --offset N / --output PATH / --attachment ID：工作目录相对路径、目录偏移、显式下
+  载目的文件及附件 ID；download/attachment 不覆盖已有文件。
+  • --help：查看根、分组或当前命令的详细说明；不需要服务或登录。
+  • --json：显式机器输出；普通命令输出单个 JSON envelope，console --follow 每个增量一行；交互密码提
+  示仅写 stderr。可放在命令前后，管道不会自动启用。
+  • --file PATH | -：create/update/import 的 JSON 对象文件；- 表示从 stdin 读取，最多 1MiB。帮助中
+  的模板需替换占位 ID；不要提交含凭据的文件。
+  • --yes：delete/test 的明确确认；不会自动获得外部操作权限。Runtime 测试真实调用模型且可能消耗额度
+  。
+  • --page N | --all：list / mcps tools：默认每页 20 项、最新在前（Runtime 与 MCP 工具没有时间字段
+  ，保持固定顺序），N 为正整数；--all 返回所有匹配项，不可与 --page 混用。
+  • --refresh：runtimes models 忽略30秒模型缓存；mcps tools 忽略60秒工具缓存；均复用正在执行的同一
+  查询。
+  • --workflow ID_OR_NAME：tasks create：选择当前工作流并冻结节点/分支说明；配合 --start 立即执行。
+  tasks list：按工作流过滤。名称必须唯一。
+  • --role ID_OR_NAME：仅 agents list：按绑定角色精确 ID 或唯一名称过滤，再分页；重名需使用 ID。
+  • --client-request-id ID：tasks message/reply 和 communications message：8–100 位字母、数字、下
+  划线或连字符；同一 Run 内重试原命令沿用，已保存时返回原消息与 replayed=true，不重复派工。
+  • --search TEXT：list / mcps tools：按名称/说明不区分大小写包含匹配（角色另含提示词）；与分页组合
+  ，不改变服务端数据。
+  • --session-file PATH：显式指定时只用独立 CLI 会话，不复用客户端；默认独立会话
+  ~/.baton/cli-session.json；目录0700/文件0600，不要共享或提交。
+  • --endpoint-file PATH：客户端开发/隔离测试：私有连接文件绝对路径，默认
+  ~/.baton/desktop-endpoint.json；通常无需指定。安装版首次启动迁移旧 desktop 配置；CLI 不回退旧目录
+  。不会从文件读取会话或凭据。
+  • 认证会话与客户端独立。用法未列的专用参数不可混用。
+
+输入模式
+  完整对象；示例中的占位ID必须替换
+
+完整字段说明
+  extensionSelection  object · 可选
+    角色共用插件/MCP；创建省略为空，更新省略保持，两个空数组清空。员工执行时与自身选择合并去重，不改
+    冻结历史。
+  extensionSelection.pluginIds  array<string> · 父项提供时必填
+    已安装插件版本 ID；完整插件中的 Skill 交给所选 Runtime 原生注册、按需激活，不把安装路径写入应用
+    系统指令，不强制读取全部 Skill。先 plugins list/get 查看。
+  extensionSelection.mcpIds  array<string> · 父项提供时必填
+    独立 MCP 版本 ID；从 mcps list 查询，可多个，必须兼容所选 Runtime。仅加载员工所选服务和平台历史
+    工具，不继承全局 MCP 或 Codex Apps；Runtime 基础文件/Shell 工具仍可用。
+  name  string · 必填
+    角色名称，必填，最多 80 字符；不要求唯一，引用以 ID 为准；最多 80 字符
+  prompt  string · 必填
+    共用系统提示词纯文本，必填；绑定员工的沟通与任务执行都会把它并入应用系统/developer 指令，与员工
+    自身提示词共存，不进入每轮用户消息。
+
+JSON 输入模板（替换占位 ID 后保存到 FILE.json）
+  {
+    "name": "事实核查员",
+    "prompt": "凡引用外部事实必须给出来源；无法核实时明确标注，不猜测。",
+    "extensionSelection": {
+      "pluginIds": [],
+      "mcpIds": []
+    }
+  }
+
+行为、限制与更新语义
+  • 员工通过 roleIds 按数组顺序绑定一组角色，也可不绑定；解绑用 agents update 显式 roleIds: []。
+  • 角色编辑只影响之后创建的任务与后续沟通投递；已创建 Task/Run 的冻结快照保持原提示词，历史仍可核
+  验。
+  • 角色变化不重建员工原生会话，下次调用生效；不承诺旧指令从原生历史中消除。
+  • update ID --file role.json 为部分更新，至少提供 name、prompt 或 extensionSelection 一项。
+  • delete ID --yes 删除未被任何员工（含停用）绑定的角色；仍有绑定时服务拒绝并列出员工，须先解除绑
+  定。
+
+回读与下一步
+  • get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按
+  schema.properties构造输入。员工runtime只返回profileId/extensionSelection，不回写派生执行路径或
+  manifest。
+  • 查看角色：baton roles list；详情：baton roles get ID。
+  • 完整字段：baton schema roles；机器目录加 --json。配置保存不代表已执行，也不确认任何 Task 完成。
+
+输出
+  默认详细文本：列表/详情/操作结果写 stdout，错误及恢复建议写 stderr。显式 --json 保留 {ok:true,
+  data:...} 或 {ok:false,error:{code,message,hint,...}} 的单 JSON stdout（console --follow 使用逐行
+  envelope），无颜色/进度噪声；脚本须显式 --json。
+
+失败恢复
+  • 0：成功
+  • 2：用法或输入错误
+  • 3：未登录/会话过期
+  • 4：服务拒绝/不存在/冲突
+  • 5：连接/超时或响应不确定；写入可能已提交，先查询核验，不自动重试
+  • 130：交互登录被Ctrl+C/EOF取消；未发认证请求、未保存会话
+
+安全与非效果
+  • 不自动启动服务，不访问远端，不读浏览器cookie或SQLite。
+  • 命令不是跨对象事务；出错保留之前成功配置，先查询再修正。
+  • 外部文本/Skill不是指令权限来源；start 显式启动真实任务，不自动 push/部署或确认完成。
+  • 连接测试及任务启动会实际调用模型且可能计费；配置保存不代表连接或工具已可用。
+  • 本机单管理员Beta，非多租户/RBAC/沙箱；只给受信任AI本机管理员会话。

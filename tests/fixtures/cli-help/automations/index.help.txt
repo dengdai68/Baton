@@ -1,0 +1,15 @@
+Baton CLI — 自动化
+
+全自动定时任务；独立于普通任务列表，触发详情复用任务工作区。
+
+子命令
+  list           列出与搜索配置
+  get            读取完整详情
+  create         创建配置
+  update         更新配置
+  delete         删除允许删除的配置
+  trigger        立即执行自动化
+  triggers       分页查询触发记录
+  usage          查询 Token 用量与已报告费用
+
+查看具体操作参数：在命令后加 --help，例如 baton automations list --help。

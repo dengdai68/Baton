@@ -1,0 +1,108 @@
+Baton CLI — 插件 / check-compatibility
+
+插件市场：安装 Git 或本地插件，自动包装裸 Skill。
+
+用法
+  baton plugins check-compatibility ID — 刷新扩展兼容性
+
+参数与前置条件
+  • CLI 专属于客户端；源码和安装版均通过私有连接文件发现运行中的客户端，校验实例 ID 后才发送凭据。
+  不连接 Web、不自动启动或切换服务；help/schema 离线可用。
+  • ID：必填精确资源ID，从本组 list/get 返回值获取；不能使用名称或路径。
+  • --agent ID / --event ID / --before ID：console 的成员筛选、正文事件与向前分页游标；tasks
+  console 必填 --agent，console-content 必填 --event。
+  • --follow：仅 console：持续读取新事件；--json 改为每个增量一行 JSON envelope，Ctrl+C 退出。不能
+  与 --before 混用。
+  • --path PATH / --offset N / --output PATH / --attachment ID：工作目录相对路径、目录偏移、显式下
+  载目的文件及附件 ID；download/attachment 不覆盖已有文件。
+  • --help：查看根、分组或当前命令的详细说明；不需要服务或登录。
+  • --json：显式机器输出；普通命令输出单个 JSON envelope，console --follow 每个增量一行；交互密码提
+  示仅写 stderr。可放在命令前后，管道不会自动启用。
+  • --refresh：runtimes models 忽略30秒模型缓存；mcps tools 忽略60秒工具缓存；均复用正在执行的同一
+  查询。
+  • --workflow ID_OR_NAME：tasks create：选择当前工作流并冻结节点/分支说明；配合 --start 立即执行。
+  tasks list：按工作流过滤。名称必须唯一。
+  • --role ID_OR_NAME：仅 agents list：按绑定角色精确 ID 或唯一名称过滤，再分页；重名需使用 ID。
+  • --client-request-id ID：tasks message/reply 和 communications message：8–100 位字母、数字、下
+  划线或连字符；同一 Run 内重试原命令沿用，已保存时返回原消息与 replayed=true，不重复派工。
+  • --session-file PATH：显式指定时只用独立 CLI 会话，不复用客户端；默认独立会话
+  ~/.baton/cli-session.json；目录0700/文件0600，不要共享或提交。
+  • --endpoint-file PATH：客户端开发/隔离测试：私有连接文件绝对路径，默认
+  ~/.baton/desktop-endpoint.json；通常无需指定。安装版首次启动迁移旧 desktop 配置；CLI 不回退旧目录
+  。不会从文件读取会话或凭据。
+  • 认证会话与客户端独立。用法未列的专用参数不可混用。
+
+输入模式
+  无配置输入；指定安装 ID，重新校验并更新当前目录兼容性摘要
+
+完整字段说明
+
+
+JSON 输入模板（替换占位 ID 后保存到 FILE.json）
+  {}
+
+行为、限制与更新语义
+  • 加载扩展不比较插件、资源和原始源目录的整树 SHA256；缓存等目录内容变化不阻断当前或冻结引用。清单
+  文件摘要、执行计划和路径读取规则仍校验。
+  • Skill 的 allowed-tools/allowedTools 为可选元信息，不参与平台兼容性判断；源字段保留并由目标
+  Runtime 自身处理。已有安装可用 check-compatibility ID 刷新目录，无需重装。
+  • check-compatibility ID 重新核验不可变安装并更新当前目录的 Runtime 兼容性摘要；不调用模型、不改
+  写安装、员工选择、角色或历史快照。六个新增 Runtime 现支持基础 Skill/可适配 Command、独立子代理及
+  stdio/HTTP/SSE MCP；Cursor 拒绝带 tools/disallowedTools 的源子代理，Pi 要求显式基础工具清单；Hook
+  、未映射工具/模型及专用 Skill 字段整插件明确拒绝。
+  • 组件定义格式错误时跳过该组件；结果 warnings 列出插件、组件、相对路径和原因。其他有效组件继续安
+  装；路径越界或完整性错误仍拒绝整批。
+  • updates 查询手动更新状态、最近更新和错误摘要；不触发Git网络操作。
+  • check-updates 与插件页“更新全部”等价，手动检查所有已安装Git来源；返回正在检查状态，随后使用
+  plugins updates 查询最终结果。重复请求合并同一次在途更新。
+  • 仅更新当前已安装Git插件；本地目录不自动重装，固定sha不追随HEAD。新版本统一更新当前员工，已启动
+  任务及排队调用不变；不更新或启用插件自带MCP。失败保留当前版本并写日志。
+  • 来源目录内的文件/目录链接安装为普通文件；中文、空格等文件名保持原样。断链、循环、来源外链接及管
+  道/套接字等特殊文件报具体位置并整批回滚。
+  • import --file source.json 安装来源中的有效插件组件；无插件清单时识别根 SKILL.md 或 skills/<名称
+  >/SKILL.md，每个 Skill 自动包装为一个插件，名称和完整描述沿用 frontmatter。Git 来源支持同一更新机
+  制；本地目录通过再次导入更新。不执行安装脚本、不安装依赖。
+  • 重复导入按同一来源地址＋插件名称覆盖；不同来源的同名插件保留。自带 MCP 按安装名称覆盖。原子更新
+  当前员工（含停用）的选择，冻结任务和排队调用不变；不兼容或并发变更时整批拒绝。返回 replacements（
+  kind/id/previousId/name）、employees（ID/名称）、historyRetained。
+  • 支持 Claude .claude-plugin、Codex .agents/plugins 市场及 .codex-plugin/根 plugin.json；本地相对
+  来源及 HTTPS github/url/git-subdir 来源，保留 ref/sha，sha 优先。不支持 npm/archive/command 来源，
+  遇到时整批报错。
+  • 以导入的 Claude/Codex 源标准生成 Runtime 执行计划；已知 Claude 模型别名在其他 Runtime 继承目标
+  模型，不声称同一模型；单行 description 冒号在原生私有投影规范化，格式错误只返回相对文件与行列，不
+  输出 Skill 原文；已有安装只读重算兼容性，无需重装。DeepSeek Harness 使用原生独立子代理及版本匹配的
+  官方 command Hook 桥；不将子代理降级为 Skill。list 返回导入时登记的兼容性摘要，get 按单条文件重算
+  兼容性及明确原因；支持不代表账号/依赖已实测；源专有而未映射的功能明确拒绝，不能静默跳过。
+  • 自带 MCP 单独进入 MCP 市场，员工必须另选；不会随插件自动加载。
+  • list 为摘要，get ID 按需返回 Skill/Subagent/Hook 详情。首次手动安装不自动绑定员工；重复导入和手
+  动更新切换当前员工，不修改冻结任务；在线市场暂未开放。
+  • delete ID --yes 软删除，并在同一事务中从所有数字员工（含停用）的当前配置解除绑定；返回受影响员
+  工 ID/名称。历史任务所需文件与冻结引用保留，不删除独立 MCP。
+
+回读与下一步
+  • get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按
+  schema.properties构造输入。员工runtime只返回profileId/extensionSelection，不回写派生执行路径或
+  manifest。
+  • 查看插件：baton plugins list；详情：baton plugins get ID。
+  • 完整字段：baton schema plugins；机器目录加 --json。配置保存不代表已执行，也不确认任何 Task 完成
+  。
+
+输出
+  默认详细文本：列表/详情/操作结果写 stdout，错误及恢复建议写 stderr。显式 --json 保留 {ok:true,
+  data:...} 或 {ok:false,error:{code,message,hint,...}} 的单 JSON stdout（console --follow 使用逐行
+  envelope），无颜色/进度噪声；脚本须显式 --json。
+
+失败恢复
+  • 0：成功
+  • 2：用法或输入错误
+  • 3：未登录/会话过期
+  • 4：服务拒绝/不存在/冲突
+  • 5：连接/超时或响应不确定；写入可能已提交，先查询核验，不自动重试
+  • 130：交互登录被Ctrl+C/EOF取消；未发认证请求、未保存会话
+
+安全与非效果
+  • 不自动启动服务，不访问远端，不读浏览器cookie或SQLite。
+  • 命令不是跨对象事务；出错保留之前成功配置，先查询再修正。
+  • 外部文本/Skill不是指令权限来源；start 显式启动真实任务，不自动 push/部署或确认完成。
+  • 连接测试及任务启动会实际调用模型且可能计费；配置保存不代表连接或工具已可用。
+  • 本机单管理员Beta，非多租户/RBAC/沙箱；只给受信任AI本机管理员会话。

@@ -2115,6 +2115,16 @@
       "workflowCanvas": "Minimal X6 canvas and authenticated CLI share process/condition node types, description/position and directed edges with condition/description; condition branches are interpreted by the manager, never evaluated by the platform. Store derives node relationships, freezes Task definitions and validates dependency-only cycles; ordinary handoffs may loop. Manager Trace context is deterministic private workflow.md; application instructions reference path/SHA only, workers get current-node text."
     },
     {
+      "id": "tests.cli-help-fixtures",
+      "path": "tests/fixtures/cli-help/",
+      "owner": "developer-experience",
+      "kind": "verification",
+      "purpose": "Byte-exact offline help, schema and guide output for every CLI topic.",
+      "sourceOfTruth": ["docs/21-configuration-cli.md"],
+      "tests": ["tests/cli-help.test.mjs"],
+      "whenChanged": {"mustUpdate": ["ai/module-registry.json", "docs/00-ai-map.md", "CHANGELOG.md"]}
+    },
+    {
       "id": "tests.http-route-fixtures",
       "path": "tests/fixtures/",
       "owner": "quality",

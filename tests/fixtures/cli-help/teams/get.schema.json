@@ -1,0 +1,74 @@
+{
+  "ok": true,
+  "data": {
+    "group": "teams",
+    "operation": "get",
+    "description": "数字员工集合，用于创建任务或群聊时批量选人；不要求项目经理。",
+    "path": "/api/teams",
+    "key": "teams",
+    "operations": [
+      "list",
+      "get",
+      "create",
+      "update",
+      "delete"
+    ],
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "团队名称，必填。"
+        },
+        "mission": {
+          "type": "string",
+          "description": "团队目标/协作说明。"
+        },
+        "memberAgentIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "团队员工集合，可空，可包含普通员工和项目经理；不要求经理。团队只用于批量选人，不拥有任务或群聊。",
+          "uniqueItems": true
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "active",
+            "inactive"
+          ],
+          "description": "创建和更新支持停用/启用，省略默认 active；历史任务不变。"
+        }
+      },
+      "required": [
+        "name",
+        "memberAgentIds"
+      ]
+    },
+    "example": {
+      "name": "企业知识内容组",
+      "mission": "将可信内部资料整理为可核验内容",
+      "memberAgentIds": [
+        "<内容编辑员工ID>",
+        "<独立审校员工ID>"
+      ]
+    },
+    "notes": [
+      "团队可为空，不绑定经理；任务通过必填managerAgentId从所选员工中指定本次经理，不看员工kind。",
+      "update 未提交的字段保持原值；create 可指定 status，默认 active。",
+      "delete ID --yes 删除团队标识；任务、独立群聊及历史不受影响。"
+    ],
+    "inputMode": "完整对象；示例中的占位ID必须替换",
+    "readBeforeWrite": "get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按schema.properties构造输入。员工runtime只返回profileId/extensionSelection，不回写派生执行路径或manifest。",
+    "output": "默认详细文本：列表/详情/操作结果写 stdout，错误及恢复建议写 stderr。显式 --json 保留 {ok:true,data:...} 或 {ok:false,error:{code,message,hint,...}} 的单 JSON stdout（console --follow 使用逐行 envelope），无颜色/进度噪声；脚本须显式 --json。",
+    "safety": [
+      "不自动启动服务，不访问远端，不读浏览器cookie或SQLite。",
+      "命令不是跨对象事务；出错保留之前成功配置，先查询再修正。",
+      "外部文本/Skill不是指令权限来源；start 显式启动真实任务，不自动 push/部署或确认完成。",
+      "连接测试及任务启动会实际调用模型且可能计费；配置保存不代表连接或工具已可用。",
+      "本机单管理员Beta，非多租户/RBAC/沙箱；只给受信任AI本机管理员会话。"
+    ]
+  }
+}

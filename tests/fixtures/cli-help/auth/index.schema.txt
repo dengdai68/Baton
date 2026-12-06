@@ -1,0 +1,8 @@
+Baton CLI — 管理员会话
+
+子命令
+  login          登录已有管理员账号
+  status         验证本 CLI 会话状态
+  logout         退出本 CLI 会话
+
+查看具体操作参数：在命令后加 --help，例如 baton auth login --help。

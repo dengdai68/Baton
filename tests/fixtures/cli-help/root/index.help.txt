@@ -1,0 +1,19 @@
+Baton 是一个 AI 团队操作系统：让负责人组织具备不同能力的数字员工，协作完成代码开发、企业知识整理、调研和内容生产，并拿到可核验的交付物，而不只是聊天回复。
+
+命令目录
+  usage          Token 用量与已报告费用
+  tasks          任务 / 进度 / 协作 / 澄清
+  communications 私聊 / 群聊 / 消息与附件
+  automations    自动化 / 定时执行 / 触发记录
+  agents         数字员工
+  roles          角色（共用系统提示词）
+  mcps           MCP 市场
+  plugins        插件市场
+  workflows      工作流
+  teams          团队
+  runtimes       Runtime 配置与连接查询
+  notifications  系统通知与手机推送
+  storage        数据目录 / 存储用量与清理
+  auth           登录 / 会话状态 / 退出登录
+
+查看具体操作参数：在命令后加 --help，例如 baton agents get --help。

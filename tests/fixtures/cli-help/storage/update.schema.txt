@@ -1,0 +1,78 @@
+Baton CLI — 数据存储 / update
+
+查询存储用量，显式回收空间，或查询和切换工作目录。
+
+用法
+  baton storage update --file FILE.json --yes — 更新配置
+
+参数与前置条件
+  • CLI 专属于客户端；源码和安装版均通过私有连接文件发现运行中的客户端，校验实例 ID 后才发送凭据。
+  不连接 Web、不自动启动或切换服务；help/schema 离线可用。
+  • --help：查看根、分组或当前命令的详细说明；不需要服务或登录。
+  • --json：显式机器输出；普通命令输出单个 JSON envelope，console --follow 每个增量一行；交互密码提
+  示仅写 stderr。可放在命令前后，管道不会自动启用。
+  • --file PATH | -：create/update/import 的 JSON 对象文件；- 表示从 stdin 读取，最多 1MiB。帮助中
+  的模板需替换占位 ID；不要提交含凭据的文件。
+  • --yes：确认切换目录并清除全部任务、运行历史和沟通会话。
+  • --session-file PATH：显式指定时只用独立 CLI 会话，不复用客户端；默认独立会话
+  ~/.baton/cli-session.json；目录0700/文件0600，不要共享或提交。
+  • --endpoint-file PATH：客户端开发/隔离测试：私有连接文件绝对路径，默认
+  ~/.baton/desktop-endpoint.json；通常无需指定。安装版首次启动迁移旧 desktop 配置；CLI 不回退旧目录
+  。不会从文件读取会话或凭据。
+  • 认证会话与客户端独立。用法未列的专用参数不可混用。
+
+输入模式
+  完整对象；示例中的占位ID必须替换
+
+完整字段说明
+  workspaceRoot  string · 必填
+    工作目录绝对路径，默认 ~/.baton/workspace；任务与沟通正文和 Trace 由 records 保存。业务 SQLite
+    与历史索引固定在配置根的 sqlite/，原目录文件保留原位；最多 4096 字符
+
+JSON 输入模板（替换占位 ID 后保存到 FILE.json）
+  {
+    "workspaceRoot": "/absolute/baton"
+  }
+
+行为、限制与更新语义
+  • get 无资源 ID，返回实际工作目录、业务数据库、执行资料、JSON 配置清单、扩展及认证/日志位置；
+  businessRoot 为 workspaceRoot/records 的只读计算结果，不能写入配置。
+  • update --file location.json --yes 显式确认清除全部任务、运行历史和沟通会话，保留员工、角色、团
+  队、工作流、自动化配置及账号。无资源 ID；必须空闲，执行/排队任务、沟通或并发写入返回失败。成功回执
+  restarting=true 表示已接受切换请求，客户端随后重启，数据库路径固定；再次 storage get 核验实际位置
+  ，勿因连接切换盲目重发。
+  • 仅使用受认证 HTTP，不直接访问数据库或认证文件；认证/CLI 端点位置保持不变。
+  • 新普通任务与自动化统一使用 <工作目录>/tasks/<TaskID>/<RunID>；沟通首次执行分配 <工作目录
+  >/communications/<会话ID>，群聊成员共享工作目录但会话独立。已有分配目录保留原路径。
+  • usage 按需统计 SQLite、执行记录、安装副本和运行日志。浏览器数据、桌面日志与崩溃转储、旧版目录与
+  未识别目录仅展示。
+  • clean 需要 --target 和 --yes；仅 logs 可指定 --older-than-days，默认 7 天。执行中拒绝清理；成功
+  返回实际释放字节。
+
+回读与下一步
+  • get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按
+  schema.properties构造输入。员工runtime只返回profileId/extensionSelection，不回写派生执行路径或
+  manifest。
+  • 重启后回读：baton storage get；确认工作根及业务目录与请求一致。
+  • 完整字段：baton schema storage；机器目录加 --json。配置保存不代表已执行，也不确认任何 Task 完成
+  。
+
+输出
+  默认详细文本：列表/详情/操作结果写 stdout，错误及恢复建议写 stderr。显式 --json 保留 {ok:true,
+  data:...} 或 {ok:false,error:{code,message,hint,...}} 的单 JSON stdout（console --follow 使用逐行
+  envelope），无颜色/进度噪声；脚本须显式 --json。
+
+失败恢复
+  • 0：成功
+  • 2：用法或输入错误
+  • 3：未登录/会话过期
+  • 4：服务拒绝/不存在/冲突
+  • 5：连接/超时或响应不确定；写入可能已提交，先查询核验，不自动重试
+  • 130：交互登录被Ctrl+C/EOF取消；未发认证请求、未保存会话
+
+安全与非效果
+  • 不自动启动服务，不访问远端，不读浏览器cookie或SQLite。
+  • 命令不是跨对象事务；出错保留之前成功配置，先查询再修正。
+  • 外部文本/Skill不是指令权限来源；start 显式启动真实任务，不自动 push/部署或确认完成。
+  • 连接测试及任务启动会实际调用模型且可能计费；配置保存不代表连接或工具已可用。
+  • 本机单管理员Beta，非多租户/RBAC/沙箱；只给受信任AI本机管理员会话。

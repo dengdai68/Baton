@@ -1,0 +1,86 @@
+{
+  "ok": true,
+  "data": {
+    "group": "roles",
+    "operation": "list",
+    "description": "角色：一组数字员工可共用的提示词、插件和 MCP；不是员工类型、职责标签或权限规则。",
+    "path": "/api/roles",
+    "key": "roles",
+    "operations": [
+      "list",
+      "get",
+      "create",
+      "update",
+      "delete"
+    ],
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "extensionSelection": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pluginIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "已安装插件版本 ID；完整插件中的 Skill 交给所选 Runtime 原生注册、按需激活，不把安装路径写入应用系统指令，不强制读取全部 Skill。先 plugins list/get 查看。"
+            },
+            "mcpIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "独立 MCP 版本 ID；从 mcps list 查询，可多个，必须兼容所选 Runtime。仅加载员工所选服务和平台历史工具，不继承全局 MCP 或 Codex Apps；Runtime 基础文件/Shell 工具仍可用。"
+            }
+          },
+          "required": [
+            "pluginIds",
+            "mcpIds"
+          ],
+          "description": "角色共用插件/MCP；创建省略为空，更新省略保持，两个空数组清空。员工执行时与自身选择合并去重，不改冻结历史。"
+        },
+        "name": {
+          "type": "string",
+          "description": "角色名称，必填，最多 80 字符；不要求唯一，引用以 ID 为准。",
+          "maxLength": 80
+        },
+        "prompt": {
+          "type": "string",
+          "description": "共用系统提示词纯文本，必填；绑定员工的沟通与任务执行都会把它并入应用系统/developer 指令，与员工自身提示词共存，不进入每轮用户消息。"
+        }
+      },
+      "required": [
+        "name",
+        "prompt"
+      ]
+    },
+    "example": {
+      "name": "事实核查员",
+      "prompt": "凡引用外部事实必须给出来源；无法核实时明确标注，不猜测。",
+      "extensionSelection": {
+        "pluginIds": [],
+        "mcpIds": []
+      }
+    },
+    "notes": [
+      "员工通过 roleIds 按数组顺序绑定一组角色，也可不绑定；解绑用 agents update 显式 roleIds: []。",
+      "角色编辑只影响之后创建的任务与后续沟通投递；已创建 Task/Run 的冻结快照保持原提示词，历史仍可核验。",
+      "角色变化不重建员工原生会话，下次调用生效；不承诺旧指令从原生历史中消除。",
+      "update ID --file role.json 为部分更新，至少提供 name、prompt 或 extensionSelection 一项。",
+      "delete ID --yes 删除未被任何员工（含停用）绑定的角色；仍有绑定时服务拒绝并列出员工，须先解除绑定。"
+    ],
+    "inputMode": "完整对象；示例中的占位ID必须替换",
+    "readBeforeWrite": "get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按schema.properties构造输入。员工runtime只返回profileId/extensionSelection，不回写派生执行路径或manifest。",
+    "output": "默认详细文本：列表/详情/操作结果写 stdout，错误及恢复建议写 stderr。显式 --json 保留 {ok:true,data:...} 或 {ok:false,error:{code,message,hint,...}} 的单 JSON stdout（console --follow 使用逐行 envelope），无颜色/进度噪声；脚本须显式 --json。",
+    "safety": [
+      "不自动启动服务，不访问远端，不读浏览器cookie或SQLite。",
+      "命令不是跨对象事务；出错保留之前成功配置，先查询再修正。",
+      "外部文本/Skill不是指令权限来源；start 显式启动真实任务，不自动 push/部署或确认完成。",
+      "连接测试及任务启动会实际调用模型且可能计费；配置保存不代表连接或工具已可用。",
+      "本机单管理员Beta，非多租户/RBAC/沙箱；只给受信任AI本机管理员会话。"
+    ]
+  }
+}

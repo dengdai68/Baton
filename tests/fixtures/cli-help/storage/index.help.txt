@@ -1,0 +1,11 @@
+Baton CLI — 数据存储
+
+查询存储用量，显式回收空间，或查询和切换工作目录。
+
+子命令
+  get            读取完整详情
+  update         更新配置
+  usage          查看存储用量与可回收空间
+  clean          清理指定项目
+
+查看具体操作参数：在命令后加 --help，例如 baton storage get --help。

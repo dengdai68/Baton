@@ -1,0 +1,14 @@
+Baton CLI — 插件
+
+插件市场：安装 Git 或本地插件，自动包装裸 Skill。
+
+子命令
+  check-compatibility 刷新扩展兼容性
+  list           列出与搜索配置
+  get            读取完整详情
+  import         安装来源中的全部插件
+  delete         删除允许删除的配置
+  updates        查询插件更新状态
+  check-updates  立即检查Git插件更新
+
+查看具体操作参数：在命令后加 --help，例如 baton plugins list --help。

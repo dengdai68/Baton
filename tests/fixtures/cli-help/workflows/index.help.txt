@@ -1,0 +1,12 @@
+Baton CLI — 工作流
+
+工作流自然语言职责图；不预绑定员工，项目经理负责按能力选人。
+
+子命令
+  list           列出与搜索配置
+  get            读取完整详情
+  create         创建配置
+  update         更新配置
+  delete         删除允许删除的配置
+
+查看具体操作参数：在命令后加 --help，例如 baton workflows list --help。

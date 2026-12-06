@@ -1,5 +1,7 @@
 # 代码导航
 
+CLI 离线帮助的逐字基线在 `tests/fixtures/cli-help/`。回归入口 `tests/cli-help.test.mjs` 按命令目录检查每个分组、操作以及根帮助和 guide。
+
 原 HTTP 分发顺序和响应基线见 `tests/fixtures/http-routes.json`。隔离验收入口是 `tests/http-routes.test.mjs`。
 
 音视频预览由 server/run-files.mjs 检查容器与快照摘要，server/http/media.mjs 提供单段字节 Range。web/app/files.mjs 维护工作文件及快照播放器，手机在 features/workspace/media-preview.tsx 播放原生传输下载的本地文件。协议见

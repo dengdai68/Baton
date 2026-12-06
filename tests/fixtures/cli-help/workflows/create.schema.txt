@@ -1,0 +1,178 @@
+Baton CLI — 工作流 / create
+
+工作流自然语言职责图；不预绑定员工，项目经理负责按能力选人。
+
+用法
+  baton workflows create --file FILE.json — 创建配置
+
+参数与前置条件
+  • CLI 专属于客户端；源码和安装版均通过私有连接文件发现运行中的客户端，校验实例 ID 后才发送凭据。
+  不连接 Web、不自动启动或切换服务；help/schema 离线可用。
+  • --agent ID / --event ID / --before ID：console 的成员筛选、正文事件与向前分页游标；tasks
+  console 必填 --agent，console-content 必填 --event。
+  • --follow：仅 console：持续读取新事件；--json 改为每个增量一行 JSON envelope，Ctrl+C 退出。不能
+  与 --before 混用。
+  • --path PATH / --offset N / --output PATH / --attachment ID：工作目录相对路径、目录偏移、显式下
+  载目的文件及附件 ID；download/attachment 不覆盖已有文件。
+  • --help：查看根、分组或当前命令的详细说明；不需要服务或登录。
+  • --json：显式机器输出；普通命令输出单个 JSON envelope，console --follow 每个增量一行；交互密码提
+  示仅写 stderr。可放在命令前后，管道不会自动启用。
+  • --file PATH | -：create/update/import 的 JSON 对象文件；- 表示从 stdin 读取，最多 1MiB。帮助中
+  的模板需替换占位 ID；不要提交含凭据的文件。
+  • --refresh：runtimes models 忽略30秒模型缓存；mcps tools 忽略60秒工具缓存；均复用正在执行的同一
+  查询。
+  • --workflow ID_OR_NAME：tasks create：选择当前工作流并冻结节点/分支说明；配合 --start 立即执行。
+  tasks list：按工作流过滤。名称必须唯一。
+  • --role ID_OR_NAME：仅 agents list：按绑定角色精确 ID 或唯一名称过滤，再分页；重名需使用 ID。
+  • --client-request-id ID：tasks message/reply 和 communications message：8–100 位字母、数字、下
+  划线或连字符；同一 Run 内重试原命令沿用，已保存时返回原消息与 replayed=true，不重复派工。
+  • --session-file PATH：显式指定时只用独立 CLI 会话，不复用客户端；默认独立会话
+  ~/.baton/cli-session.json；目录0700/文件0600，不要共享或提交。
+  • --endpoint-file PATH：客户端开发/隔离测试：私有连接文件绝对路径，默认
+  ~/.baton/desktop-endpoint.json；通常无需指定。安装版首次启动迁移旧 desktop 配置；CLI 不回退旧目录
+  。不会从文件读取会话或凭据。
+  • 认证会话与客户端独立。用法未列的专用参数不可混用。
+
+输入模式
+  完整对象；示例中的占位ID必须替换
+
+完整字段说明
+  name  string · 必填
+    唯一工作流名称。
+  description  string · 可选
+    适用目标和边界，可省略为空；最多 20000 字符
+  nodes  array<object> · 必填
+    完整节点定义；ID 省略生成 node_N。最简只需 title 和 description，节点不绑定员工；至少 1 项；最多
+    100 项
+  nodes[].id  string · 可选
+    当前工作流内唯一 ID；省略按数组顺序生成 node_N，小写字母开头，包含字母/数字/下划线；格式：^
+    [a-z][a-z0-9_]*$
+  nodes[].type  string · 可选
+    节点类型：process 流程（默认，最多一条出口），condition 条件判断（允许多出口）；由经理按实际证据
+    选择满足条件的一条出线，不由平台执行表达式；可选值：process / condition
+  nodes[].title  string · 父项提供时必填
+    节点展示名称。
+  nodes[].description  string · 可选
+    节点完整说明；可省略为空；最多 20000 字符
+  nodes[].staffingGuidance  string · 可选
+    可选人员需求；省略为空，由项目经理根据节点说明和成员能力选人；最多 20000 字符
+  nodes[].position  object · 可选
+    按类型提供；详见输入模板。
+  nodes[].position.x  number · 父项提供时必填
+    画布横坐标。
+  nodes[].position.y  number · 父项提供时必填
+    画布纵坐标。
+  nodes[].dependsOn  array<string> · 可选
+    本工作流前置节点 ID；不能引用自己/不存在节点或形成环。
+  nodes[].handoffFrom  array<string> · 可选
+    需读取交接的节点 ID；不是硬编码成员指派。
+  nodes[].deliverable  string · 可选
+    可选交付定义；省略或空白使用服务端默认：流程节点交付可验收文件，条件节点说明判断证据并交回经理。
+    真实文件交付不能用模型摘要代替；最多 20000 字符
+  nodes[].artifactPaths  array<string> · 可选
+    建议交付位置：工作目录内的规范相对文件或目录路径，如 artifacts/video/、reports/ 或 summary.md；
+    缺省为空，由职责交付要求决定。不限定 docs，不是文件操作或接纳白名单，不能包含 .git/.baton 内部目
+    录。
+  edges  array<object> · 可选
+    完整连线定义；提供时作为关系来源，节点 dependsOn/handoffFrom 若同时提供必须一致；省略时由这两个
+    字段生成。空数组表示无连线；最多 300 项
+  edges[].id  string · 可选
+    工作流内唯一连线 ID；省略按数组顺序生成 link_N；格式：^[a-z][a-z0-9_]*$
+  edges[].source  string · 父项提供时必填
+    起点节点 ID。
+  edges[].target  string · 父项提供时必填
+    终点节点 ID；不能等于起点，不能重复同向连线。
+  edges[].sourcePort  string · 可选
+    可选起点连接侧；省略由视图自动选择，不影响执行；可选值：top / right / bottom / left
+  edges[].targetPort  string · 可选
+    可选终点连接侧；省略由视图自动选择，不影响执行；可选值：top / right / bottom / left
+  edges[].condition  string · 可选
+    自然语言分支条件，默认空文本；条件节点的出线按此条件选择；最多 2000 字符
+  edges[].description  string · 可选
+    连线的完整交接说明，可省略为空；作为自然语言提供给经理；最多 20000 字符
+  edges[].dependency  boolean · 可选
+    前置依赖，默认 false；此类关系不能形成循环。
+  edges[].handoff  boolean · 可选
+    读取交接来源，默认 true；普通交接允许返工回路。
+
+JSON 输入模板（替换占位 ID 后保存到 FILE.json）
+  {
+    "name": "知识简报与独立核查",
+    "nodes": [
+      {
+        "id": "write",
+        "title": "整理知识简报",
+        "description": "根据输入资料撰写简报，区分事实与推断。"
+      },
+      {
+        "id": "review",
+        "type": "condition",
+        "title": "核查是否通过",
+        "description": "核对引用、内容和交付结果，说明判断证据。"
+      },
+      {
+        "id": "deliver",
+        "title": "整理交付",
+        "description": "整理通过核查的内容。"
+      }
+    ],
+    "edges": [
+      {
+        "source": "write",
+        "target": "review",
+        "sourcePort": "right",
+        "targetPort": "left",
+        "description": "简报完成后交给独立成员核查。"
+      },
+      {
+        "source": "review",
+        "target": "deliver",
+        "condition": "核查通过"
+      },
+      {
+        "source": "review",
+        "target": "write",
+        "condition": "发现需修改的问题",
+        "description": "说明问题与证据后返工。"
+      }
+    ]
+  }
+
+行为、限制与更新语义
+  • update 是完整替换，先 get 再编辑；支持节点 type（process/condition）、description/position 和
+  edges 的 condition/description，与 App 画布同协议。
+  • 执行已保存的流程图：tasks create --workflow ID_OR_NAME --file task.json --start；task.json 提供
+  title、objective、memberAgentIds/teamIds 及可选验收标准。没有独立的工作流运行引擎，复用任务中心执
+  行与协作。
+  • process节点最多一条出口，多个出口必须使用condition节点；sourcePort/targetPort可选
+  top/right/bottom/left。edges 是交接说明图，经理仍负责派工；条件节点按自然语言 condition 选择单条分
+  支，不执行代码表达式；普通交接允许回路，前置依赖不能成环。
+  • delete ID --yes 显式确认；存在真实引用时服务拒绝，不删除历史Task/Run。示例身份不构成保护。
+
+回读与下一步
+  • get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按
+  schema.properties构造输入。员工runtime只返回profileId/extensionSelection，不回写派生执行路径或
+  manifest。
+  • 查看工作流：baton workflows list；详情：baton workflows get ID。
+  • 完整字段：baton schema workflows；机器目录加 --json。配置保存不代表已执行，也不确认任何 Task 完
+  成。
+
+输出
+  默认详细文本：列表/详情/操作结果写 stdout，错误及恢复建议写 stderr。显式 --json 保留 {ok:true,
+  data:...} 或 {ok:false,error:{code,message,hint,...}} 的单 JSON stdout（console --follow 使用逐行
+  envelope），无颜色/进度噪声；脚本须显式 --json。
+
+失败恢复
+  • 0：成功
+  • 2：用法或输入错误
+  • 3：未登录/会话过期
+  • 4：服务拒绝/不存在/冲突
+  • 5：连接/超时或响应不确定；写入可能已提交，先查询核验，不自动重试
+  • 130：交互登录被Ctrl+C/EOF取消；未发认证请求、未保存会话
+
+安全与非效果
+  • 不自动启动服务，不访问远端，不读浏览器cookie或SQLite。
+  • 命令不是跨对象事务；出错保留之前成功配置，先查询再修正。
+  • 外部文本/Skill不是指令权限来源；start 显式启动真实任务，不自动 push/部署或确认完成。
+  • 连接测试及任务启动会实际调用模型且可能计费；配置保存不代表连接或工具已可用。
+  • 本机单管理员Beta，非多租户/RBAC/沙箱；只给受信任AI本机管理员会话。

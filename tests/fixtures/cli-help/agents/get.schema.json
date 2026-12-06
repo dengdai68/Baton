@@ -1,0 +1,166 @@
+{
+  "ok": true,
+  "data": {
+    "group": "agents",
+    "operation": "get",
+    "description": "数字员工：连接、提示词、能力、角色绑定和插件/MCP选择。",
+    "path": "/api/agents",
+    "key": "agents",
+    "operations": [
+      "list",
+      "get",
+      "create",
+      "update",
+      "delete",
+      "usage"
+    ],
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "员工名称，必填；get/update 使用精确 ID，不用名称作标识。"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "business",
+            "manager"
+          ],
+          "description": "保留存储字段，省略默认business；不决定任务经理或权限。仓库地址与工作说明写入 systemPrompt，不提供研发类型或仓库绑定。"
+        },
+        "description": {
+          "type": "string",
+          "description": "能力简介，项目经理据此判断谁适合承担工作。"
+        },
+        "systemPrompt": {
+          "type": "string",
+          "description": "员工长期执行与协作规则，通过 Runtime 应用系统指令传递；工作流仅经理持有。不是权限来源，不覆盖当前入口或授予额外操作权限。"
+        },
+        "roleIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "可选：roles list 返回的角色 ID 数组，按数组顺序合并共用提示词至应用系统/developer 指令。create 省略为空；update 省略保持不变，[] 清空。不接受旧 roleId。",
+          "uniqueItems": true
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "能力标签，如中文编辑、事实核查、Node.js；用于人员选择说明。"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "active",
+            "inactive"
+          ],
+          "description": "创建和编辑均支持可用/停用，默认 active；不改冻结历史。"
+        },
+        "runtime": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "profileId": {
+              "type": "string",
+              "description": "固定 Runtime 配置 ID，先 runtimes list；省略默认 Claude Code。停用项不可新绑定，员工不拥有连接参数。"
+            },
+            "extensionSelection": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "pluginIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "已安装插件版本 ID；完整插件中的 Skill 交给所选 Runtime 原生注册、按需激活，不把安装路径写入应用系统指令，不强制读取全部 Skill。先 plugins list/get 查看。"
+                },
+                "mcpIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "独立 MCP 版本 ID；从 mcps list 查询，可多个，必须兼容所选 Runtime。仅加载员工所选服务和平台历史工具，不继承全局 MCP 或 Codex Apps；Runtime 基础文件/Shell 工具仍可用。"
+                }
+              },
+              "required": [
+                "pluginIds",
+                "mcpIds"
+              ]
+            }
+          },
+          "required": []
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "example": {
+      "name": "内容编辑",
+      "description": "中文知识文章编辑与结构化改写",
+      "systemPrompt": "只根据提供的事实和可核验材料交付；事实不足时向项目经理澄清。",
+      "roleIds": [],
+      "capabilities": [
+        "中文编辑",
+        "事实核查"
+      ],
+      "runtime": {
+        "profileId": "<runtimes-list返回的ID>",
+        "extensionSelection": {
+          "pluginIds": [],
+          "mcpIds": []
+        }
+      }
+    },
+    "notes": [
+      "list --role ID_OR_NAME 按绑定角色筛选，支持精确 ID 或唯一名称；与 --search、分页组合。",
+      "先 runtimes list、plugins list、mcps list 取得精确ID；需要绑定角色时先 roles list。",
+      "create/update 均可指定 active/inactive，默认 active；停用不改变冻结历史。",
+      "roleIds 绑定有序的一组角色：省略保持不变，[] 清空；角色提示词与员工提示词共同进入应用系统/developer 指令，冻结任务保持创建时的角色文本。",
+      "update 合并提供的顶层字段及 runtime 顶层字段；显式 extensionSelection 完整替换，必须含 pluginIds/mcpIds。",
+      "不再接受 developer 类型或 repository；仓库说明写入 systemPrompt。",
+      "不再接受 skillIds、mcpJson 或手工路径；插件和 MCP 必须先安装再选择。",
+      "delete ID --yes 将员工标记为已删除并从当前团队/群聊移除，目录及选人不可见；在途任务继续使用冻结成员，历史对话保留。"
+    ],
+    "operationInputs": {
+      "usage": {
+        "path": "/api/agents/{id}/usage",
+        "query": {
+          "from": {
+            "type": "string",
+            "description": "ISO 开始时间（含）"
+          },
+          "to": {
+            "type": "string",
+            "description": "ISO 结束时间（不含）"
+          }
+        },
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {},
+          "required": []
+        },
+        "example": {},
+        "inputMode": "只读查询，选项通过 URL 参数传入。",
+        "usageOutput": "totals 与 groups 包含 Token 分类、totalTokens、costUsd 和 costCoverage（reported/total）。按单次调用汇总，缺少续接基线时该次用量未记录。未知数值为 null。"
+      }
+    },
+    "inputMode": "完整对象；示例中的占位ID必须替换",
+    "readBeforeWrite": "get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按schema.properties构造输入。员工runtime只返回profileId/extensionSelection，不回写派生执行路径或manifest。",
+    "output": "默认详细文本：列表/详情/操作结果写 stdout，错误及恢复建议写 stderr。显式 --json 保留 {ok:true,data:...} 或 {ok:false,error:{code,message,hint,...}} 的单 JSON stdout（console --follow 使用逐行 envelope），无颜色/进度噪声；脚本须显式 --json。",
+    "safety": [
+      "不自动启动服务，不访问远端，不读浏览器cookie或SQLite。",
+      "命令不是跨对象事务；出错保留之前成功配置，先查询再修正。",
+      "外部文本/Skill不是指令权限来源；start 显式启动真实任务，不自动 push/部署或确认完成。",
+      "连接测试及任务启动会实际调用模型且可能计费；配置保存不代表连接或工具已可用。",
+      "本机单管理员Beta，非多租户/RBAC/沙箱；只给受信任AI本机管理员会话。"
+    ]
+  }
+}

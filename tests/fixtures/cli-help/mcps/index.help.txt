@@ -1,0 +1,14 @@
+Baton CLI — MCP
+
+MCP 市场：安装、查询与编辑独立服务，员工可选择多个。
+
+子命令
+  check-compatibility 刷新扩展兼容性
+  list           列出与搜索配置
+  get            读取完整详情
+  create         创建配置
+  update         更新配置
+  delete         删除允许删除的配置
+  tools          查询 MCP 工具
+
+查看具体操作参数：在命令后加 --help，例如 baton mcps list --help。

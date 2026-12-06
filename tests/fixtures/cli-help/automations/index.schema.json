@@ -1,0 +1,133 @@
+{
+  "ok": true,
+  "data": {
+    "group": "automations",
+    "description": "全自动定时任务；独立于普通任务列表，触发详情复用任务工作区。",
+    "path": "/api/automations",
+    "key": "automations",
+    "operations": [
+      "list",
+      "get",
+      "create",
+      "update",
+      "delete",
+      "trigger",
+      "triggers",
+      "usage"
+    ],
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "managerAgentId": {
+          "type": "string",
+          "description": "必填：从所选员工或团队展开的员工中指定一位可用员工为本次经理；与员工kind无关，不自动推断。"
+        },
+        "title": {
+          "type": "string",
+          "description": "任务名称。"
+        },
+        "objective": {
+          "type": "string",
+          "description": "完整用户目标、输入事实和约束。"
+        },
+        "memberAgentIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "可选的个人员工 ID；与 teamIds 中可用团队的 active 成员合并去重，不按员工类型限制成员。",
+          "uniqueItems": true
+        },
+        "teamIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "可选的团队 ID 数组，服务端展开 active 成员并与个人成员合并；只用于创建时选人，不保存团队绑定。",
+          "uniqueItems": true
+        },
+        "workflowTemplateId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "可选工作流 ID；省略、null 或空字符串使用固定的默认协作提示，不自动选择已有模板。"
+        },
+        "acceptanceCriteria": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "maxItems": 20,
+          "description": "可选验收标准，省略或 [] 表示无额外验收标准；最多20条，每条最多500字符。"
+        },
+        "cron": {
+          "type": "string",
+          "description": "五段 Cron：分 时 日 月 周，支持数字与 * , - /。"
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "默认 true；停用不终止已有执行。"
+        }
+      },
+      "required": [
+        "title",
+        "objective",
+        "managerAgentId",
+        "cron"
+      ]
+    },
+    "example": {
+      "managerAgentId": "<所选员工中担任本次经理的ID>",
+      "title": "整理内部知识简报",
+      "objective": "根据已有资料生成简报，缺失事实由经理协调，不向人类澄清。",
+      "memberAgentIds": [
+        "<项目经理员工ID>",
+        "<业务员工ID>"
+      ],
+      "workflowTemplateId": "<workflows-list返回的ID>",
+      "acceptanceCriteria": [
+        "引用输入事实，未知事项明确标注"
+      ],
+      "cron": "0 9 * * 1-5",
+      "enabled": true
+    },
+    "notes": [
+      "list --search 文本 --status enabled|disabled --page N；triggers ID --status 状态 --page N，均由服务端分页，--all 显式逐页读取。",
+      "自动化按本机当地时间执行；不接受 timeZone 输入。workflowTemplateId 可留空使用默认协作。",
+      "trigger ID 生成任务标题为 自动化名称#yyyy-MM-dd HH:mm:ss（24 小时制）；定时取计划时刻，手动取触发时刻。回执返回 taskTitle；未生成任务为 null。",
+      "get ID 的 latestExecution 返回最近实际运行的 runId、taskId、startedAt 和 status；尚未运行时为 null。",
+      "triggers ID 和 latestTrigger 返回真实 taskTitle，未生成任务为 null；已有任务标题不随自动化改名重写。",
+      "update ID 为部分更新；enabled=false 停用；delete ID --yes 永久删除已停用自动化及全部触发记录和对应任务，先终止仍在执行的任务。",
+      "trigger ID 立即执行并可能消耗模型额度，不改变计划时间；返回 failed/skipped 时没有启动新任务。下一轮实际开始前自动确认已结束执行的待验收前轮。",
+      "自动化没有人类协作/澄清；操作者在客户端暂停、重试、终止或提前确认。"
+    ],
+    "operationInputs": {
+      "usage": {
+        "path": "/api/automations/{id}/usage",
+        "query": {},
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {},
+          "required": []
+        },
+        "example": {},
+        "inputMode": "只读查询，选项通过 URL 参数传入。",
+        "usageOutput": "totals 与 groups 包含 Token 分类、totalTokens、costUsd 和 costCoverage（reported/total）。按单次调用汇总，缺少续接基线时该次用量未记录。未知数值为 null。"
+      }
+    },
+    "inputMode": "完整对象；示例中的占位ID必须替换",
+    "readBeforeWrite": "get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按schema.properties构造输入。员工runtime只返回profileId/extensionSelection，不回写派生执行路径或manifest。",
+    "output": "默认详细文本：列表/详情/操作结果写 stdout，错误及恢复建议写 stderr。显式 --json 保留 {ok:true,data:...} 或 {ok:false,error:{code,message,hint,...}} 的单 JSON stdout（console --follow 使用逐行 envelope），无颜色/进度噪声；脚本须显式 --json。",
+    "safety": [
+      "不自动启动服务，不访问远端，不读浏览器cookie或SQLite。",
+      "命令不是跨对象事务；出错保留之前成功配置，先查询再修正。",
+      "外部文本/Skill不是指令权限来源；start 显式启动真实任务，不自动 push/部署或确认完成。",
+      "连接测试及任务启动会实际调用模型且可能计费；配置保存不代表连接或工具已可用。",
+      "本机单管理员Beta，非多租户/RBAC/沙箱；只给受信任AI本机管理员会话。"
+    ]
+  }
+}

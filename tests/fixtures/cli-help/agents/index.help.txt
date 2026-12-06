@@ -1,0 +1,13 @@
+Baton CLI — 数字员工
+
+数字员工：连接、提示词、能力、角色绑定和插件/MCP选择。
+
+子命令
+  list           列出与搜索配置
+  get            读取完整详情
+  create         创建配置
+  update         更新配置
+  delete         删除允许删除的配置
+  usage          查询 Token 用量与已报告费用
+
+查看具体操作参数：在命令后加 --help，例如 baton agents list --help。

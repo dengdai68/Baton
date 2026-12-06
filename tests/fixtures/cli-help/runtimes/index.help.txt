@@ -1,0 +1,12 @@
+Baton CLI — Runtime
+
+固定九种原生 CLI Runtime，各一项；开关与模型配置共享，冻结工作不变。
+
+子命令
+  list           列出与搜索配置
+  get            读取完整详情
+  update         更新配置
+  test           真实测试模型连接
+  models         查询 Provider 可用模型与思考档位
+
+查看具体操作参数：在命令后加 --help，例如 baton runtimes list --help。

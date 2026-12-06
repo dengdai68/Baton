@@ -1,0 +1,6 @@
+baton usage [--from ISO --to ISO] [--by agent|model|task|provider|round] [--json]
+--from  ISO 开始时间（含）
+--to  ISO 结束时间（不含）
+--by  agent | model | task | provider | round
+totals 与 groups 包含 Token 分类、totalTokens、costUsd 和 costCoverage（reported/total）。按单次调用汇总，缺少续接基线时该次用量未记录。未知数值为 null。
+默认包含全部历史。认证与其他只读查询相同。

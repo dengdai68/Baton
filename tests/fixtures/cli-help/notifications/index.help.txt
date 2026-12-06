@@ -1,0 +1,10 @@
+Baton CLI — 通知
+
+查看通知偏好、修改 Mac 和手机的投递设置，或向已注册设备发送测试通知。
+
+子命令
+  get            查看通知偏好
+  update         修改通知偏好
+  test           发送测试推送
+
+查看具体操作参数：在命令后加 --help，例如 baton notifications get --help。

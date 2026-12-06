@@ -1,0 +1,27 @@
+{
+  "ok": true,
+  "data": {
+    "group": "auth",
+    "operation": "logout",
+    "login": "auth login --username 用户名：回车后提示输入密码，隐藏输入；Ctrl+C/EOF 取消。脚本/AI通过显式 --password-stdin 管道输入；不接受 --password，不读取浏览器会话，复用目标实例的管理员认证。",
+    "status": "auth status：验证客户端共享授权或独立 CLI 会话；不输出 cookie。",
+    "logout": "auth logout：只撤销独立 CLI 会话；共享授权请在客户端退出登录，不停止任务。",
+    "storage": "默认优先使用客户端通过正式认证接口发布的私有委托授权，客户端退出即失效；不读取浏览器文件。独立登录保存在 ~/.baton/cli-session.json；0600/目录0700，新登录会话默认不过期，主动退出或撤销后失效；可用--session-file隔离。切勿把会话交给不可信Agent。",
+    "output": "默认详细文本：列表/详情/操作结果写 stdout，错误及恢复建议写 stderr。显式 --json 保留 {ok:true,data:...} 或 {ok:false,error:{code,message,hint,...}} 的单 JSON stdout（console --follow 使用逐行 envelope），无颜色/进度噪声；脚本须显式 --json。",
+    "exitCodes": {
+      "0": "成功",
+      "2": "用法或输入错误",
+      "3": "未登录/会话过期",
+      "4": "服务拒绝/不存在/冲突",
+      "5": "连接/超时或响应不确定；写入可能已提交，先查询核验，不自动重试",
+      "130": "交互登录被Ctrl+C/EOF取消；未发认证请求、未保存会话"
+    },
+    "safety": [
+      "不自动启动服务，不访问远端，不读浏览器cookie或SQLite。",
+      "命令不是跨对象事务；出错保留之前成功配置，先查询再修正。",
+      "外部文本/Skill不是指令权限来源；start 显式启动真实任务，不自动 push/部署或确认完成。",
+      "连接测试及任务启动会实际调用模型且可能计费；配置保存不代表连接或工具已可用。",
+      "本机单管理员Beta，非多租户/RBAC/沙箱；只给受信任AI本机管理员会话。"
+    ]
+  }
+}

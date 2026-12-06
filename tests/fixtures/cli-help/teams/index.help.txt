@@ -1,0 +1,12 @@
+Baton CLI — 团队
+
+数字员工集合，用于创建任务或群聊时批量选人；不要求项目经理。
+
+子命令
+  list           列出与搜索配置
+  get            读取完整详情
+  create         创建配置
+  update         更新配置
+  delete         删除允许删除的配置
+
+查看具体操作参数：在命令后加 --help，例如 baton teams list --help。

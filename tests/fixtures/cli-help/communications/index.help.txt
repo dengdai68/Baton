@@ -1,0 +1,18 @@
+Baton CLI — 沟通
+
+长期私聊与独立群聊；与桌面共用会话、消息、附件、失败重试和脱敏控制台。
+
+子命令
+  list           列出私聊与群聊
+  get            读取会话消息与投递状态
+  create         打开私聊或新建群聊
+  update         修改群聊名称或成员
+  delete         删除群聊
+  message        发送消息与附件
+  read           标记会话已读
+  retry          重试原失败回复
+  console        读取脱敏控制台事件
+  console-content 读取已保存执行正文
+  attachment     下载附件
+
+查看具体操作参数：在命令后加 --help，例如 baton communications list --help。

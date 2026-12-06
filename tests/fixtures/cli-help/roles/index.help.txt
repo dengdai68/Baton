@@ -1,0 +1,12 @@
+Baton CLI — 角色
+
+角色：一组数字员工可共用的提示词、插件和 MCP；不是员工类型、职责标签或权限规则。
+
+子命令
+  list           列出与搜索配置
+  get            读取完整详情
+  create         创建配置
+  update         更新配置
+  delete         删除允许删除的配置
+
+查看具体操作参数：在命令后加 --help，例如 baton roles list --help。

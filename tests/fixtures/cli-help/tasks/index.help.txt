@@ -1,0 +1,41 @@
+Baton CLI — 任务
+
+创建、编辑草稿和启动任务，查询进度与协作；人类在界面最终确认。
+
+子命令
+  list           搜索任务列表
+  get            读取任务目标与要求
+  create         创建待启动任务
+  update         编辑尚未启动的任务草稿
+  start          启动真实任务执行
+  terminate      终止执行并保留记录
+  delete         永久删除任务及本地记录
+  progress       读取当前执行进度与下一步
+  timeline       查看任务协作时序图记录
+  collaboration  查看完整协作记录（消息、派工与状态）
+  questions      查询未答人类澄清
+  message        向一位指定成员发送指令
+  reply          按问题 ID 精确回复澄清
+  artifacts      查询已接纳交付信息
+  members        查询或修改当前执行成员
+  pause          暂停当前执行
+  resume         继续原执行
+  retry-now      立即重试待恢复投递
+  retry-failed-node 恢复原失败节点
+  retry-orchestration 恢复原协调执行
+  pin            置顶任务
+  unpin          取消置顶
+  archive        归档已完成任务
+  unarchive      恢复归档任务
+  console        读取脱敏控制台事件
+  console-content 读取已保存执行正文
+  files          浏览工作目录
+  file           读取文件内容
+  download       下载文件原始字节
+  changes        读取工作区变更
+  diff           读取文件差异
+  attachment     下载附件
+  artifact       读取交付快照
+  usage          查询 Token 用量与已报告费用
+
+查看具体操作参数：在命令后加 --help，例如 baton tasks list --help。

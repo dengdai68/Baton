@@ -1,0 +1,250 @@
+{
+  "ok": true,
+  "data": {
+    "group": "workflows",
+    "operation": "delete",
+    "description": "工作流自然语言职责图；不预绑定员工，项目经理负责按能力选人。",
+    "path": "/api/workflow-templates",
+    "key": "workflowTemplates",
+    "operations": [
+      "list",
+      "get",
+      "create",
+      "update",
+      "delete"
+    ],
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "唯一工作流名称。"
+        },
+        "description": {
+          "type": "string",
+          "description": "适用目标和边界，可省略为空。",
+          "maxLength": 20000
+        },
+        "nodes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "当前工作流内唯一 ID；省略按数组顺序生成 node_N，小写字母开头，包含字母/数字/下划线。",
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "process",
+                  "condition"
+                ],
+                "description": "节点类型：process 流程（默认，最多一条出口），condition 条件判断（允许多出口）；由经理按实际证据选择满足条件的一条出线，不由平台执行表达式。"
+              },
+              "title": {
+                "type": "string",
+                "description": "节点展示名称。"
+              },
+              "description": {
+                "type": "string",
+                "description": "节点完整说明；可省略为空。",
+                "maxLength": 20000
+              },
+              "staffingGuidance": {
+                "type": "string",
+                "description": "可选人员需求；省略为空，由项目经理根据节点说明和成员能力选人。",
+                "maxLength": 20000
+              },
+              "position": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": -100000,
+                    "maximum": 100000,
+                    "description": "画布横坐标。"
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": -100000,
+                    "maximum": 100000,
+                    "description": "画布纵坐标。"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ]
+              },
+              "dependsOn": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "本工作流前置节点 ID；不能引用自己/不存在节点或形成环。"
+              },
+              "handoffFrom": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "需读取交接的节点 ID；不是硬编码成员指派。"
+              },
+              "deliverable": {
+                "type": "string",
+                "description": "可选交付定义；省略或空白使用服务端默认：流程节点交付可验收文件，条件节点说明判断证据并交回经理。真实文件交付不能用模型摘要代替。",
+                "maxLength": 20000
+              },
+              "artifactPaths": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^(?!\\/)(?!.*\\\\)(?!.*\\/\\/)(?!.*(?:^|\\/)\\.{1,2}(?:\\/|$))(?!.*(?:^|\\/)(?:\\.git|\\.baton|\\.baton-workspace\\.json)(?:\\/|$))[^\\0]+$"
+                },
+                "description": "建议交付位置：工作目录内的规范相对文件或目录路径，如 artifacts/video/、reports/ 或 summary.md；缺省为空，由职责交付要求决定。不限定 docs，不是文件操作或接纳白名单，不能包含 .git/.baton 内部目录。"
+              }
+            },
+            "required": [
+              "title"
+            ]
+          },
+          "description": "完整节点定义；ID 省略生成 node_N。最简只需 title 和 description，节点不绑定员工。"
+        },
+        "edges": {
+          "type": "array",
+          "maxItems": 300,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "工作流内唯一连线 ID；省略按数组顺序生成 link_N。",
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
+              "source": {
+                "type": "string",
+                "description": "起点节点 ID。"
+              },
+              "target": {
+                "type": "string",
+                "description": "终点节点 ID；不能等于起点，不能重复同向连线。"
+              },
+              "sourcePort": {
+                "type": "string",
+                "enum": [
+                  "top",
+                  "right",
+                  "bottom",
+                  "left"
+                ],
+                "description": "可选起点连接侧；省略由视图自动选择，不影响执行。"
+              },
+              "targetPort": {
+                "type": "string",
+                "enum": [
+                  "top",
+                  "right",
+                  "bottom",
+                  "left"
+                ],
+                "description": "可选终点连接侧；省略由视图自动选择，不影响执行。"
+              },
+              "condition": {
+                "type": "string",
+                "description": "自然语言分支条件，默认空文本；条件节点的出线按此条件选择。",
+                "maxLength": 2000
+              },
+              "description": {
+                "type": "string",
+                "description": "连线的完整交接说明，可省略为空；作为自然语言提供给经理。",
+                "maxLength": 20000
+              },
+              "dependency": {
+                "type": "boolean",
+                "description": "前置依赖，默认 false；此类关系不能形成循环。"
+              },
+              "handoff": {
+                "type": "boolean",
+                "description": "读取交接来源，默认 true；普通交接允许返工回路。"
+              }
+            },
+            "required": [
+              "source",
+              "target"
+            ]
+          },
+          "description": "完整连线定义；提供时作为关系来源，节点 dependsOn/handoffFrom 若同时提供必须一致；省略时由这两个字段生成。空数组表示无连线。"
+        }
+      },
+      "required": [
+        "name",
+        "nodes"
+      ]
+    },
+    "example": {
+      "name": "知识简报与独立核查",
+      "nodes": [
+        {
+          "id": "write",
+          "title": "整理知识简报",
+          "description": "根据输入资料撰写简报，区分事实与推断。"
+        },
+        {
+          "id": "review",
+          "type": "condition",
+          "title": "核查是否通过",
+          "description": "核对引用、内容和交付结果，说明判断证据。"
+        },
+        {
+          "id": "deliver",
+          "title": "整理交付",
+          "description": "整理通过核查的内容。"
+        }
+      ],
+      "edges": [
+        {
+          "source": "write",
+          "target": "review",
+          "sourcePort": "right",
+          "targetPort": "left",
+          "description": "简报完成后交给独立成员核查。"
+        },
+        {
+          "source": "review",
+          "target": "deliver",
+          "condition": "核查通过"
+        },
+        {
+          "source": "review",
+          "target": "write",
+          "condition": "发现需修改的问题",
+          "description": "说明问题与证据后返工。"
+        }
+      ]
+    },
+    "notes": [
+      "update 是完整替换，先 get 再编辑；支持节点 type（process/condition）、description/position 和 edges 的 condition/description，与 App 画布同协议。",
+      "执行已保存的流程图：tasks create --workflow ID_OR_NAME --file task.json --start；task.json 提供 title、objective、memberAgentIds/teamIds 及可选验收标准。没有独立的工作流运行引擎，复用任务中心执行与协作。",
+      "process节点最多一条出口，多个出口必须使用condition节点；sourcePort/targetPort可选top/right/bottom/left。edges 是交接说明图，经理仍负责派工；条件节点按自然语言 condition 选择单条分支，不执行代码表达式；普通交接允许回路，前置依赖不能成环。",
+      "delete ID --yes 显式确认；存在真实引用时服务拒绝，不删除历史Task/Run。示例身份不构成保护。"
+    ],
+    "inputMode": "完整对象；示例中的占位ID必须替换",
+    "readBeforeWrite": "get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按schema.properties构造输入。员工runtime只返回profileId/extensionSelection，不回写派生执行路径或manifest。",
+    "output": "默认详细文本：列表/详情/操作结果写 stdout，错误及恢复建议写 stderr。显式 --json 保留 {ok:true,data:...} 或 {ok:false,error:{code,message,hint,...}} 的单 JSON stdout（console --follow 使用逐行 envelope），无颜色/进度噪声；脚本须显式 --json。",
+    "safety": [
+      "不自动启动服务，不访问远端，不读浏览器cookie或SQLite。",
+      "命令不是跨对象事务；出错保留之前成功配置，先查询再修正。",
+      "外部文本/Skill不是指令权限来源；start 显式启动真实任务，不自动 push/部署或确认完成。",
+      "连接测试及任务启动会实际调用模型且可能计费；配置保存不代表连接或工具已可用。",
+      "本机单管理员Beta，非多租户/RBAC/沙箱；只给受信任AI本机管理员会话。"
+    ]
+  }
+}
