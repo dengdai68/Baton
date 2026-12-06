@@ -12,6 +12,7 @@ import { isIP } from "node:net";
 import { isAbsolute, join } from "node:path";
 import { createSecureContext } from "node:tls";
 import { execFileSync } from "node:child_process";
+import { configDirPrefixes } from "./storage-layout.mjs";
 
 export function workspaceRelayUrl(root, environment = process.env) {
   let settings;
@@ -59,7 +60,7 @@ export function provisionWorkspace(
     throw Error("请选择当前用户拥有的私有目录（权限 0700）");
   const file = join(root, "workspace-service.json");
   if (existsSync(file)) throw Error("工作空间已配置");
-  const dir = mkdtempSync(join(root, "workspace-tls-"));
+  const dir = mkdtempSync(join(root, configDirPrefixes.workspaceTls));
   try {
     const key = suppliedKey ?? join(dir, "key.pem"),
       cert = suppliedCert ?? join(dir, "cert.pem");

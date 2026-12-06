@@ -399,7 +399,8 @@ export function mountStoragePanel(panel, {api,confirmDialog,readOnly}) {
   const status = panel.querySelector('[role="status"]');
   const labels = {
     database:$t("业务数据库"), history:$t("历史索引库"), records:$t("执行记录总量"), runs:$t("任务记录"), communications:$t("沟通记录"),
-    'hidden-artifacts':$t("已隐藏的非交付产物快照"), extensions:$t("插件与 MCP 安装副本"), logs:$t("运行日志"), browser:$t("桌面浏览器数据")
+    'hidden-artifacts':$t("已隐藏的非交付产物快照"), extensions:$t("插件与 MCP 安装副本"), logs:$t("运行日志"), browser:$t("桌面浏览器数据"),
+    'desktop-diagnostics':$t("桌面日志与崩溃转储"), 'legacy-config':$t("旧版配置目录"), 'legacy-run-files':$t("旧版执行记录目录")
   };
   const impacts = {
     database:$t("整理业务数据库和历史索引库，释放空闲页。整理期间请等待完成。"),

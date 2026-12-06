@@ -86,7 +86,8 @@ Mac 向同一个 Relay 地址建立 TLS 1.3 出站连接，以签名挑战绑定
 
 手机向配置的 HTTP 或 HTTPS Relay 发送 CONNECT，CONNECT 目标为 `<随机路由号>.baton.invalid:443`。这个名称仅用作协议内的路由选择器，Relay 不解析 DNS，也不会按请求连接到任意主机。iOS 使用系统 CONNECT 代理接口（iOS 17+），Android 在设备内为 OkHttp 适配 CONNECT。内层使用 TLS 1.3，手机固定 Mac 的 P-256 公钥，Mac 检查手机的客户端证书、通道和访问 token。邀请凭据仅出现在配对链接与内层兑换请求中。
 
-Mac 在控制目录的 `relay-identity/` 保存身份，在 `relay-access.sqlite` 保存账号配置、邀请摘要和设备授权。Relay 只读取部署配置、证书和私钥。Relay 重启后 Mac 自动重连，按当前授权重建路由。同一 Mac 身份重连时，新控制连接立即接管旧连接（休眠或切换网络后残留的半开连接）的路由；其他 Mac 身份不能接管。部署时可直接运行协议测试。
+Mac 在控制目录的 `relay-identity/` 保存身份，在 `relay-access.sqlite` 保存账号配置、邀请摘要和设备授权。首次生成身份时使用同级临时目录 `.relay-key-<随机后缀>/`，存储面板跳过这两类目录。
+Relay 只读取部署配置、证书和私钥。Relay 重启后 Mac 自动重连，按当前授权重建路由。同一 Mac 身份重连时，新控制连接立即接管旧连接（休眠或切换网络后残留的半开连接）的路由；其他 Mac 身份不能接管。部署时可直接运行协议测试。
 
 ```sh
 node --test tests/relay.test.mjs

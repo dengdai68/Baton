@@ -2,7 +2,7 @@ import { $t } from "../../client/i18n.mjs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { defaultTaskWorkspaceRoot } from "../../server/data-home.mjs";
-import {storageBusinessRoot, storageDatabasePath} from '../../server/storage-layout.mjs';
+import {configDirs, storageBusinessRoot, storageDatabasePath} from '../../server/storage-layout.mjs';
 
 // Installed configuration lives directly under ~/.baton; source development
 // stays isolated, including Chromium-managed cookies, cache and preferences.
@@ -10,12 +10,14 @@ export function desktopDataHome(home = homedir()) { return join(home, ".baton");
 
 export function resolveDesktopDataRoot({ packaged, env = {}, home = homedir() } = {}) {
   if (!packaged && typeof env.BATON_DESKTOP_DATA_ROOT === "string" && env.BATON_DESKTOP_DATA_ROOT) return env.BATON_DESKTOP_DATA_ROOT;
-  return packaged ? desktopDataHome(home) : join(desktopDataHome(home), "desktop-dev");
+  return packaged ? desktopDataHome(home) : join(desktopDataHome(home), configDirs.desktopDev);
 }
 
+// Bind Chromium's profile and diagnostic directories before it starts.
 export function desktopBrowserPaths(dataRoot) {
   if(typeof dataRoot!=='string' || !isAbsolute(dataRoot)) throw new Error($t("桌面配置目录必须是绝对路径"));
-  return {userData:join(dataRoot,'browser'),sessionData:join(dataRoot,'browser'),logs:join(dataRoot,'electron-logs'),crashDumps:join(dataRoot,'crash-dumps')};
+  const browser = join(dataRoot,configDirs.browser);
+  return {userData:browser,sessionData:browser,logs:join(dataRoot,configDirs.electronLogs),crashDumps:join(dataRoot,configDirs.crashDumps)};
 }
 
 // The previous default location whose data must be migrated explicitly; an
@@ -35,17 +37,17 @@ export function desktopStoragePaths(configurationDirectory, { home = homedir(),c
     BATON_AUTH_DB_PATH: join(controlRoot, "auth.sqlite"),
     BATON_DB_PATH: storageDatabasePath(controlRoot),
     BATON_RUN_FILES_ROOT: dataRoot,
-    BATON_RUNTIME_CONFIG_ROOT: join(controlRoot, "runtime-configs"),
+    BATON_RUNTIME_CONFIG_ROOT: join(controlRoot, configDirs.runtimeConfigs),
     BATON_WORKSPACE_ROOT: workspaceRoot,
     BATON_DESKTOP_CONTROL_ROOT: controlRoot,
     BATON_INSTANCE_KIND: instance,
-    BATON_CREDENTIALS_ROOT: join(controlRoot,'credentials'),
+    BATON_CREDENTIALS_ROOT: join(controlRoot,configDirs.credentials),
     BATON_RUNTIME_PREVIOUS_ROOTS: JSON.stringify(previousRuntimeRoots)
   };
 }
 
 export function defaultDesktopLocation({home=homedir(),packaged}){
-  const workspaceRoot=packaged?defaultTaskWorkspaceRoot(home):join(desktopDataHome(home),'workspace-dev');
+  const workspaceRoot=packaged?defaultTaskWorkspaceRoot(home):join(desktopDataHome(home),configDirs.workspaceDev);
   return {version:1,workspaceRoot,previousRuntimeRoots:[]};
 }
 

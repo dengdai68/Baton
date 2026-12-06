@@ -3,10 +3,11 @@ import {join,basename} from 'node:path';
 import {homedir} from 'node:os';
 import {randomUUID} from 'node:crypto';
 import {batonDataHome,defaultTaskWorkspaceRoot} from '../../server/data-home.mjs';
-import {readStorageLocation,writeStorageLocation,storageLocation} from '../../server/storage-layout.mjs';
+import {configDirs,legacyConfigDirs,readStorageLocation,writeStorageLocation,storageLocation} from '../../server/storage-layout.mjs';
 
 const journalName='.configuration-root-migration.json',lockName='.configuration-root-migration.lock';
-const markers=['auth.sqlite','configuration.json','configuration.pending.json','storage.json','browser','runtime-configs','credentials','desktop-preferences.json'];
+const markers=['auth.sqlite','configuration.json','configuration.pending.json','storage.json',configDirs.browser,configDirs.runtimeConfigs,configDirs.credentials,'desktop-preferences.json'];
+const reservedNames=new Set([legacyConfigDirs.desktop,journalName,lockName]);
 const inspect=path=>lstat(path,{bigint:true}).catch(error=>{if(error.code==='ENOENT')return null;throw error;});
 const owned=info=>!process.getuid||info.uid===BigInt(process.getuid());
 const privateFile=info=>info?.isFile()&&!info.isSymbolicLink()&&info.nlink===1n&&owned(info)&&(info.mode&0o077n)===0n;
@@ -37,7 +38,7 @@ async function requireStopped(legacyRoot,root,fetcher){
 // It runs before Chromium/authentication open files. The journal contains paths
 // and inode identities only; private payloads and immutable Run facts are not rewritten.
 export async function migrateDesktopConfiguration({home=homedir(),fetcher=fetch,afterMove,afterLocator}={}){
-  const root=batonDataHome(home),legacyRoot=join(root,'desktop'),journal=join(root,journalName),lock=join(root,lockName);
+  const root=batonDataHome(home),legacyRoot=join(root,legacyConfigDirs.desktop),journal=join(root,journalName),lock=join(root,lockName);
   const parent=await inspect(root);
   if(parent&&(!parent.isDirectory()||parent.isSymbolicLink()||!owned(parent)||(parent.mode&0o077n)))throw new Error('Baton 配置根目录必须是当前用户的私有真实目录');
   let legacy=await inspect(legacyRoot),pending=await inspect(journal);
@@ -57,12 +58,16 @@ export async function migrateDesktopConfiguration({home=homedir(),fetcher=fetch,
       if(plan.version!==1||plan.root!==root||plan.legacyRoot!==legacyRoot||!Array.isArray(plan.entries)||plan.entries.length>1000||Object.keys(plan).some(k=>!['version','root','legacyRoot','entries','location'].includes(k)))throw new Error('配置迁移记录归属无效');
       plan.location=storageLocation(plan.location);
       const names=new Set();
-      for(const entry of plan.entries){if(!entry||typeof entry.name!=='string'||entry.name!==basename(entry.name)||['.','..','desktop',journalName,lockName].includes(entry.name)||entry.name.includes('\\')||names.has(entry.name)||!['file','directory'].includes(entry.type)||!/^\d+$/.test(entry.dev)||!/^\d+$/.test(entry.ino))throw new Error('配置迁移条目无效');names.add(entry.name);}
+      for(const entry of plan.entries){
+        if(!entry||typeof entry.name!=='string'||entry.name!==basename(entry.name)||['.','..'].includes(entry.name)||reservedNames.has(entry.name)
+          ||entry.name.includes('\\')||names.has(entry.name)||!['file','directory'].includes(entry.type)||!/^\d+$/.test(entry.dev)||!/^\d+$/.test(entry.ino))throw new Error('配置迁移条目无效');
+        names.add(entry.name);
+      }
     }else{
       for(const name of markers)if(await inspect(join(root,name)))throw new Error('新配置目录已有配置，未合并或覆盖；请先核对 ~/.baton 与 ~/.baton/desktop');
       const entries=[];
       for(const name of (await readdir(legacyRoot)).sort()){
-        if(name.includes('\\')||['desktop',journalName,lockName].includes(name))throw new Error('旧配置目录包含无效或保留名称，未迁移');
+        if(name.includes('\\')||reservedNames.has(name))throw new Error('旧配置目录包含无效或保留名称，未迁移');
         const info=await inspect(join(legacyRoot,name));
         if(!info||info.isSymbolicLink()||(!info.isDirectory()&&!info.isFile())||!owned(info))throw new Error('旧配置包含不可迁移的链接或文件类型，未迁移');
         if(await inspect(join(root,name)))throw new Error('新旧配置存在同名条目，未合并或覆盖');
@@ -73,7 +78,8 @@ export async function migrateDesktopConfiguration({home=homedir(),fetcher=fetch,
       plan={version:1,root,legacyRoot,entries,location};
       await assertLock();await atomicJson(journal,plan);
     }
-    const nextLocation=storageLocation({...plan.location,previousRuntimeRoots:[...new Set([...plan.location.previousRuntimeRoots,join(legacyRoot,'runtime-configs'),join(await realpath(root),'desktop','runtime-configs')])]});
+    const previousRoots=[...plan.location.previousRuntimeRoots,join(legacyRoot,configDirs.runtimeConfigs),join(await realpath(root),legacyConfigDirs.desktop,configDirs.runtimeConfigs)];
+    const nextLocation=storageLocation({...plan.location,previousRuntimeRoots:[...new Set(previousRoots)]});
     for(const entry of plan.entries){
       await assertLock();
       const source=join(legacyRoot,entry.name),target=join(root,entry.name),before=await inspect(source),current=await inspect(target);

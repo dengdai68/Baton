@@ -599,6 +599,7 @@
         "tests/migrate-data-home.test.mjs"
       ],
       "allowedDependencies": [
+        "server/storage-layout.mjs",
         "node:*"
       ],
       "forbiddenDependencies": [
@@ -638,6 +639,7 @@
         "tests/diagnostics.test.mjs"
       ],
       "allowedDependencies": [
+        "server/storage-layout.mjs",
         "node:*"
       ],
       "forbiddenDependencies": [
@@ -766,6 +768,7 @@
         "scripts/test-communication-media.mjs"
       ],
       "allowedDependencies": [
+        "server/storage-layout.mjs",
         "electron",
         "node:*",
         "HTTP health",
@@ -1697,6 +1700,7 @@
         "scripts/test-directory-headers.mjs"
       ],
       "allowedDependencies": [
+        "server/storage-layout.mjs",
         "node:fs",
         "node:child_process",
         "node:path"
@@ -2561,7 +2565,7 @@
       "path": "server/storage-maintenance.mjs",
       "kind": "storage-maintenance",
       "owner": "client-platform",
-      "purpose": "Measure instance storage on demand and reclaim eligible managed content on explicit requests.",
+      "purpose": "Measure instance storage using the shared directory names. Report legacy and unknown folders read-only and reclaim eligible managed content on explicit requests.",
       "sourceOfTruth": [
         "docs/30-storage-layout.md"
       ],
@@ -2571,6 +2575,7 @@
       "allowedDependencies": [
         "node:*",
         "server.sqlite-persistence",
+        "server.storage-layout",
         "server.configuration-store"
       ],
       "forbiddenDependencies": [
@@ -2597,12 +2602,13 @@
       "path": "server/storage-layout.mjs",
       "kind": "filesystem-layout",
       "owner": "client-platform",
-      "purpose": "Derive Run Files from workspaceRoot/records and business SQLite from configurationRoot/sqlite. Keep one workspaceRoot locator and frozen extension address metadata.",
+      "purpose": "Own configuration root directory names and prefixes, Run Files and SQLite paths, the workspaceRoot locator and frozen extension address metadata.",
       "sourceOfTruth": [
         "docs/30-storage-layout.md"
       ],
       "tests": [
-        "tests/storage-layout.test.mjs"
+        "tests/storage-layout.test.mjs",
+        "tests/storage-maintenance.test.mjs"
       ],
       "allowedDependencies": [
         "node:*"
@@ -3338,6 +3344,7 @@
         "scripts/test-docker-workspace.sh"
       ],
       "allowedDependencies": [
+        "server/storage-layout.mjs",
         "node:*",
         "Baton Store",
         "cli/client.mjs"
@@ -3414,6 +3421,7 @@
         "tests/workspace-service.test.mjs"
       ],
       "allowedDependencies": [
+        "server/storage-layout.mjs",
         "node:*",
         "Baton Store"
       ],
@@ -3547,6 +3555,7 @@
       "owner": "workspace",
       "purpose": "Mac identity and legacy P-256 certificate renewal, invitation issuer, paired device inventory, certificate-bound sessions, revocation and removal notices for revoked channels",
       "sourceOfTruth": [
+        "server/storage-layout.mjs",
         "relay/README.md",
         "docs/31-workspace-service.md"
       ],

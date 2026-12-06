@@ -134,4 +134,4 @@ Skill 的 allowed-tools/allowedTools 为可选元信息，不作为平台 Runtim
 
 2026-11-14本轮真实验收使用官方Claude Code 2.1.325、Codex 0.167.2、DeepSeek Harness 0.2.2-rc.1。升级解决旧Claude缺少system-prompt-snapshot选项、旧DSH stdout混入目录日志的问题，未添加适配回退。验证包含普通App登录shell解析的实际CLI、原生会话续接、真实任务到人类验收及三Runtime私聊/群聊问答；resume系统指令另有请求形状检查，不能把模型输出服从性当请求未送达。后续仍应从官方来源更新并按实际executable验证。
 
-存储清理会保留当前及可续接的冻结扩展引用和 MCP 对插件文件的依赖。设置页可显式按天数清理已关闭的历史日志，现有日志分卷与保留策略继续生效。见[存储布局](30-storage-layout.md)。
+存储清理会保留当前及可续接的冻结扩展引用和 MCP 对插件文件的依赖。按天数清理只作用于当前实例的运行日志分卷。Electron 日志与崩溃转储的合计用量只读。见[存储布局](30-storage-layout.md)。

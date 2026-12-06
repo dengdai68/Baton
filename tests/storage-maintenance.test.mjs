@@ -9,6 +9,9 @@ import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { desktopServiceStoragePaths } from '../server/data-home.mjs';
+import { desktopBrowserPaths } from '../apps/electron/runtime-paths.mjs';
+import { provisionWorkspace } from '../server/workspace-config.mjs';
+import { serviceIdentity } from '../server/relay-account.mjs';
 import { createStore, clearWorkspaceHistory } from '../server/store.mjs';
 import { storageWorker, cleanRequest } from '../server/storage-maintenance.mjs';
 import { createRunFiles } from '../server/run-files.mjs';
@@ -26,6 +29,7 @@ function fixture(t) {
     try { for (const release of cleanup.reverse()) await release(); }
     finally { rmSync(home,{recursive:true,force:true}); }
   });
+  mkdirSync(paths.controlRoot,{mode:0o700});
   createStore(opts).close();
   return {home,paths,opts,log,cleanup};
 }
@@ -74,6 +78,52 @@ test('storage counts managed files, hidden snapshots, logs and unknown directori
   for (const path of [log.filePath,join(log.directory,logFile(0,process.pid)),join(log.directory,'unknown.log'),join(rows.unknown.path,'kept')]) assert.ok(existsSync(path));
   for (const invalid of [{target:'browser'},{target:'logs',olderThanDays:0},{target:'database',olderThanDays:7},{target:'extensions',path:home}]) assert.throws(()=>cleanRequest(invalid));
   t.diagnostic(`records=${rows.records.bytes}, hidden=7, logs=${rows.logs.fileCount}, freed=${cleaned.freedBytes}`);
+});
+
+test('only recovery-test is unknown among current, generated and legacy configuration directories', async t => {
+  const {paths,log} = fixture(t);
+  const root = paths.controlRoot;
+  const browser = desktopBrowserPaths(root);
+  put(join(browser.userData,'cache'),'browser');
+  put(join(browser.crashDumps,'dump'),'dump');
+  put(join(browser.logs,'log'),'app log');
+  for (const name of ['credentials','desktop-dev','logs','runtime-configs','sqlite','updates','workspace','workspace-dev','desktop','baton-runs','recovery-test']) {
+    put(join(root,name,'fixture'),name);
+  }
+  provisionWorkspace(root,{mode:'local',origin:'http://127.0.0.1',port:9582});
+  serviceIdentity(root);
+  mkdtempSync(join(root,'.relay-key-'));
+  symlinkSync(root,join(browser.logs,'link'));
+  const {items} = await storageWorker(paths,log);
+  assert.deepEqual(items.filter(row => row.id === 'unknown').map(row => row.name),['recovery-test']);
+  for (const [id,name] of [['legacy-config','desktop'],['legacy-run-files','baton-runs']]) {
+    const row = items.find(row => row.id === id);
+    assert.deepEqual([row.name,row.path,row.bytes,row.reclaimableBytes],[name,join(root,name),name.length,0]);
+    assert.throws(() => cleanRequest({target:id}));
+  }
+  const diagnostics = items.find(row => row.id === 'desktop-diagnostics');
+  assert.deepEqual([diagnostics.bytes,diagnostics.reclaimableBytes],[11,0]);
+  assert.throws(() => cleanRequest({target:diagnostics.id}));
+  t.diagnostic('only recovery-test unknown, desktop diagnostics 11 bytes, both legacy directories read-only');
+});
+
+test('configured paths take precedence and unrelated lookalikes remain unknown', async t => {
+  const {paths,log} = fixture(t);
+  const root = paths.controlRoot;
+  paths.credentialsRoot = join(root,'custom','credentials');
+  paths.authDatabasePath = join(root,'custom-auth','auth.sqlite');
+  paths.runFilesRoot = join(root,'baton-runs');
+  for (const path of [paths.credentialsRoot,dirname(paths.authDatabasePath),paths.runFilesRoot]) mkdirSync(path,{recursive:true});
+  const unrelated = ['.relay-key-','desktop-backup','relay-identity-old','workspace-tls','workspace-tls-'];
+  for (const name of unrelated) mkdirSync(join(root,name));
+  symlinkSync(root,join(root,'desktop'));
+  symlinkSync(root,join(root,'crash-dumps'));
+  put(join(root,'electron-logs'),'ordinary file');
+  const {items} = await storageWorker(paths,log);
+  assert.deepEqual(items.filter(row => row.id === 'unknown').map(row => row.name),unrelated);
+  assert.equal(items.find(row => row.id === 'desktop-diagnostics').bytes,0);
+  assert.ok(!items.some(row => row.id.startsWith('legacy-')));
+  t.diagnostic('active overrides and symlink excluded, five similar names remain unknown');
 });
 
 test('explicit database compaction converts legacy databases and reclaims their free pages and WAL',async t => {
@@ -183,7 +233,11 @@ test('authenticated cleanup preserves visible files and reports purged snapshot 
     const content = id === 'shared' ? 'report' : name;
     return ['artifacts',{id,runId:'r',traceId:'t',name,storagePath:base+content,bytes:content.length,sha256:createHash('sha256').update(content).digest('hex')}];
   }));
+  put(join(f.paths.controlRoot,'desktop/previous'),'legacy');
+  put(join(f.paths.controlRoot,'crash-dumps/report'),'dump');
+  put(join(f.paths.controlRoot,'recovery-test/data'),'user data');
   const {cli,api,origin} = await service(f);
+  assert.equal((await (await api('/api/health')).json()).service,'baton-control-plane');
   assert.equal((await fetch(origin+'/api/settings/storage')).status,401);
   assert.equal((await fetch(origin+'/api/settings/storage/clean',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:'{}'})).status,401);
   const schema = JSON.parse((await cli(['schema','storage','clean','--json'])).stdout).data;
@@ -191,8 +245,16 @@ test('authenticated cleanup preserves visible files and reports purged snapshot 
   assert.match((await cli(['storage','clean','--help'])).stdout,/--older-than-days/);
   const usage = await cli(['storage','usage','--json']);
   assert.equal(usage.code,0,usage.stderr+usage.stdout);
-  assert.equal(JSON.parse(usage.stdout).data.items.find(i => i.id === 'hidden-artifacts').bytes,9);
-  assert.match((await cli(['storage','usage'])).stdout,/可回收/);
+  const {items} = JSON.parse(usage.stdout).data;
+  assert.equal(items.find(i => i.id === 'hidden-artifacts').bytes,9);
+  assert.deepEqual(items.filter(i => i.id === 'unknown').map(i => i.name),['recovery-test']);
+  assert.equal(items.find(i => i.id === 'legacy-config').name,'desktop');
+  assert.equal(items.find(i => i.id === 'desktop-diagnostics').reclaimableBytes,0);
+  const readable = (await cli(['storage','usage'])).stdout;
+  assert.match(readable,/旧版配置目录 .*\/desktop  占用 6  可回收 0/);
+  assert.match(readable,/桌面日志与崩溃转储  占用 4  可回收 0/);
+  assert.match(readable,/未识别目录 .*\/recovery-test/);
+  assert.equal((await api('/api/settings/storage/clean',{target:'legacy-config'})).status,400);
   assert.match((await cli(['storage','clean','--target','hidden-artifacts'])).stderr,/--yes/);
   assert.ok(existsSync(join(f.paths.runFilesRoot,base,'venv/code')));
   const done = await cli(['storage','clean','--target','hidden-artifacts','--yes','--json']);

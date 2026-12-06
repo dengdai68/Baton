@@ -64,6 +64,7 @@ Electron 使用本仓库 renderer 界面，宿主代码位于 `apps/electron/`�
 | 任务文件 | `<配置根>/task_<uuid>/run_<id>/` |
 | 认证/启动定位/宿主 profile | 安装版直接使用 `~/.baton/`；开发实例使用 `~/.baton/desktop-dev/` |
 | 日志 | `~/.baton/logs/<实例标识>/` |
+| Electron 日志与崩溃转储 | 配置根的 `electron-logs/` 与 `crash-dumps/`，在存储面板中合计展示，只读 |
 
 启动由私有 `storage.json` 定位业务根，不依赖先读取业务数据库。数据盘不可访问时拒绝启动，不回退到系统盘创建空实例。Chromium userData/sessionData 保持在认证实例的 `browser/`，日志与崩溃目录仍属宿主日志；原生 CLI 自身全局认证与会话不由此功能搬动。
 

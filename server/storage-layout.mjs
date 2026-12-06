@@ -2,13 +2,31 @@ import {readFile,open,mkdir,rename,unlink,lstat,chmod,realpath,statfs,rmdir} fro
 import {isAbsolute,join,resolve,dirname,parse,relative,sep} from 'node:path';
 import {randomUUID} from 'node:crypto';
 
+// Top-level names shared by the writers and the storage inventory.
+export const configDirs = Object.freeze({
+  browser: 'browser',
+  crashDumps: 'crash-dumps',
+  credentials: 'credentials',
+  desktopDev: 'desktop-dev',
+  electronLogs: 'electron-logs',
+  logs: 'logs',
+  relayIdentity: 'relay-identity',
+  runtimeConfigs: 'runtime-configs',
+  sqlite: 'sqlite',
+  updates: 'updates',
+  workspace: 'workspace',
+  workspaceDev: 'workspace-dev'
+});
+export const configDirPrefixes = Object.freeze({workspaceTls: 'workspace-tls-', relayKey: '.relay-key-'});
+export const legacyConfigDirs = Object.freeze({desktop: 'desktop', runFiles: 'baton-runs'});
+
 export function storageBusinessRoot(workspaceRoot,instance='desktop') {
   assertStorageRoot(workspaceRoot);
   if(!['desktop','desktop-dev'].includes(instance))throw new Error('实例类型无效');
   return join(resolve(workspaceRoot),'records');
 }
 export function storageDatabasePath(configurationRoot) {
-  return join(assertStorageRoot(configurationRoot),'sqlite','baton.sqlite');
+  return join(assertStorageRoot(configurationRoot),configDirs.sqlite,'baton.sqlite');
 }
 export function storageDatabaseFiles(databasePath) {
   return ['', '-wal', '-shm', '-journal', '.history.sqlite', '.history.sqlite-wal', '.history.sqlite-shm', '.history.sqlite-journal']
@@ -64,7 +82,7 @@ const within=(root,path)=>{const part=relative(root,path);return !part||(!part.s
 // They may be reset/relocated without including credentials or browser state.
 export function configurationOverlapsWorkspace(configurationRoot,workspaceRoot){
   const config=resolve(configurationRoot),work=resolve(workspaceRoot);
-  return within(work,config)||(within(config,work)&&!['workspace','workspace-dev'].some(name=>within(join(config,name),work)));
+  return within(work,config)||(within(config,work)&&![configDirs.workspace,configDirs.workspaceDev].some(name=>within(join(config,name),work)));
 }
 export async function validateStorageDestination({sourceRoot,workspaceRoot,instance='desktop',configurationRoot=null}){
   workspaceRoot=assertStorageRoot(workspaceRoot);sourceRoot=assertStorageRoot(sourceRoot);

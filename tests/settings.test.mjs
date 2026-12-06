@@ -1349,7 +1349,7 @@ test('storage panel measures on demand, confirms each cleanup and keeps errors a
       if (failure) throw Error('仍有执行、统计或保存操作，请稍后清理');
       return {freedBytes:2048};
     }
-    return {computedAt:new Date().toISOString(),items:['database','history','extensions','hidden-artifacts','logs','browser','unknown']
+    return {computedAt:new Date().toISOString(),items:['database','history','extensions','hidden-artifacts','logs','browser','desktop-diagnostics','legacy-config','legacy-run-files','unknown']
       .map(id=>({id,bytes:2048,reclaimableBytes:512,name:'<test>',path:id==='unknown'?'/fixture/<test>':undefined}))};
   };
   const confirmDialog = async args => { prompts.push(args); return accepted; };
@@ -1357,7 +1357,8 @@ test('storage panel measures on demand, confirms each cleanup and keeps errors a
   assert.deepEqual(calls,[]);
   await panel.click(refresh);
   assert.equal(list.hidden,false); assert.match(list.innerHTML,/2 KiB/); assert.match(list.innerHTML,/&lt;test&gt;/);
-  assert.doesNotMatch(list.innerHTML,/data-clean="(?:unknown|browser|history)"/);
+  for (const label of ['桌面日志与崩溃转储','旧版配置目录','旧版执行记录目录']) assert.ok(list.innerHTML.includes(label));
+  assert.doesNotMatch(list.innerHTML,/data-clean="(?:unknown|browser|history|desktop-diagnostics|legacy-config|legacy-run-files)"/);
   for (const target of ['database','extensions','hidden-artifacts','logs']) {
     button.dataset.clean=target;
     await panel.click(button);

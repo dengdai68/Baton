@@ -28,10 +28,16 @@
   desktop-endpoint.json             # CLI 发现当前宿主，不包含登录凭据
   desktop-cli-session.json          # 宿主委托给 CLI 的私有授权
   browser/                         # 本机认证浏览器资料
+  crash-dumps/                     # Electron 崩溃转储
+  electron-logs/                   # Electron 宿主日志
+  relay-identity/                  # 手机 Relay 配对使用的 Mac 身份
+  .relay-key-<随机后缀>/            # 创建 Relay 身份时的临时目录
+  workspace-tls-<随机后缀>/         # 工作空间服务配置，以及本机生成的 TLS 证书和私钥
   updates/                         # 已验证更新缓存
   desktop-dev/                     # 源码开发的独立配置，不与正式实例混用
   logs/                            # 当前实例诊断日志
   workspace/                       # 未配置时的默认工作目录
+  workspace-dev/                   # 源码开发的默认工作目录
 
 <工作目录>/
   records/                         # Run Files 的根
@@ -98,7 +104,23 @@ Baton 当前业务库位于 `~/.baton/sqlite/baton.sqlite`。配置和工作目�
 
 ## 存储用量与显式清理
 
-本机管理员或配对设备可请求 `GET /api/settings/storage`。服务按需在 worker 统计常规文件的逻辑字节，跳过符号链接。首次查看用量不会创建业务数据库；尚无业务库时，扩展只统计占用。返回 `{computedAt, items}`，每项含 `id, bytes, reclaimableBytes, computedAt`；浏览器资料和配置根未识别目录仅展示，后者同时给出名称和绝对路径。业务库与历史库分别列主文件、WAL、页数、空闲页数与页大小。records 总量含 runs 和 communications，隐藏快照是其中的子集，不重复加总。
+本机管理员或配对设备可请求 `GET /api/settings/storage`。服务按需在 worker 统计常规文件的逻辑字节，跳过符号链接。首次查看用量不会创建业务数据库；尚无业务库时，扩展只统计占用。返回 `{computedAt, items}`，每项含 `id, bytes, reclaimableBytes, computedAt`。
+业务库与历史库分别列主文件、WAL、页数、空闲页数与页大小。records 总量含 runs 和 communications，隐藏快照是其中的子集，不重复加总。
+
+配置根顶层目录的名称由 `server/storage-layout.mjs` 统一定义，创建目录和扫描用量共用下表规则。
+
+| 配置根顶层目录 | 存储面板与 CLI 的处理 |
+| --- | --- |
+| `sqlite`、`runtime-configs`、`logs`、`workspace` | 分别按现有数据库、安装副本、当前实例运行日志和执行记录统计。 |
+| `browser` | 单列桌面浏览器数据，只读。 |
+| `crash-dumps`、`electron-logs` | 合计为「桌面日志与崩溃转储」(`desktop-diagnostics`)，只读。按保留天数清理运行日志只作用于实例诊断日志。 |
+| `credentials`、`relay-identity`、`updates`、`desktop-dev`、`workspace-dev` | 分别归属凭据、Relay 身份、更新缓存和开发实例，扫描顶层目录时跳过。 |
+| `workspace-tls-`、`.relay-key-` 加非空后缀 | 按前缀识别并跳过。前者保存工作空间服务配置及自签 TLS 资料，后者用于生成 Relay 身份。 |
+| `desktop`、`baton-runs` | 迁移约定的确切旧名，分别显示「旧版配置目录」(`legacy-config`) 和「旧版执行记录目录」(`legacy-run-files`)，只读。 |
+
+扫描优先识别当前配置的工作目录、Run Files、Runtime 配置、凭据、日志及业务库与认证库所在目录。位于配置根内的路径按其首级目录识别。
+其余真实顶层目录显示为「未识别目录」(`unknown`)。旧版和未识别目录返回 `name`、绝对 `path` 和只读用量，可回收字节为零。
+顶层普通文件和符号链接跳过。`desktop-backup` 等近似名称仍归为未识别。
 
 仅本机可提交 `POST /api/settings/storage/clean`，正文为 `{target, olderThanDays?}`。目标为 database、extensions、hidden-artifacts 或 logs；天数仅适用于日志，默认 7，接受正整数。返回 `{target, freedBytes, details}`，数据库以主文件及 WAL 整理前后的实际差值计。执行中的投递、沟通、自动化及并发写入返回冲突。刷新和打开面板均不会触发清理。
 

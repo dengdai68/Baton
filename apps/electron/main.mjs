@@ -15,7 +15,7 @@ import { mkdirSync, rmSync, readFileSync, existsSync } from "node:fs";
 import { randomBytes, X509Certificate } from "node:crypto";
 import { isConsoleURL, isExternalURL, isPreferencesSender, isWorkspaceSender, isCliSender, isUpdateSender, health, initialRoute } from "./policy.mjs";
 import { desktopBrowserPaths, desktopControlPlaneEnvironment, desktopStoragePaths, legacyDesktopDataRoot, resolveDesktopDataRoot,defaultDesktopLocation } from "./runtime-paths.mjs";
-import {readStorageLocation,writeStorageLocation} from '../../server/storage-layout.mjs';
+import {configDirs,readStorageLocation,writeStorageLocation} from '../../server/storage-layout.mjs';
 import { diagnostic, diagnostics, installProcessDiagnostics } from "../../server/diagnostics.mjs";
 import { legacyDataRequiresMigration, migrationGuidance } from "../../server/data-home.mjs";
 import { createInterface } from "node:readline";
@@ -522,7 +522,7 @@ async function startApplicationUpdates() {
   // An unreadable preference file keeps the default stable channel rather than blocking updates.
   const channel = await readUpdateChannel(preferencesFile).catch(error => { diagnostic('desktop.update_channel_read_failed',{error}); return 'stable'; });
   applicationUpdates = createApplicationUpdates({ currentVersion, packaged: app.isPackaged && process.platform === 'darwin',
-    nativeInstall, channel, cacheRoot: () => join(controlRoot,'updates'), prepareRestart: prepareUpdateRestart, releaseRestart: releaseUpdateRestart,
+    nativeInstall, channel, cacheRoot: () => join(controlRoot,configDirs.updates), prepareRestart: prepareUpdateRestart, releaseRestart: releaseUpdateRestart,
     readLatest: () => fetchLatestRelease((url, options) => net.fetch(url, options)),
     readAll: () => fetchReleases((url, options) => net.fetch(url, options)),
     saveChannel: value => saveUpdateChannel(preferencesFile, value),

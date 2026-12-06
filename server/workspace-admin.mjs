@@ -8,7 +8,7 @@ import { workspaceIdentity } from "./workspace-identity.mjs";
 import { createAuth } from "./auth.mjs";
 import { createClient } from "../cli/client.mjs";
 
-import { readStorageLocation } from "./storage-layout.mjs";
+import { configDirs, readStorageLocation } from "./storage-layout.mjs";
 
 process.umask(0o077);
 const [command, where, ...args] = process.argv.slice(2);
@@ -46,7 +46,7 @@ if (command === "init") {
     // A private fork keeps exactly the same Store / runtime bootstrap as Electron.
     const location = await readStorageLocation(root, {
       version: 1,
-      workspaceRoot: join(root, "workspace"),
+      workspaceRoot: join(root, configDirs.workspace),
     });
     const child = fork(
       fileURLToPath(new URL("./index.mjs", import.meta.url)),

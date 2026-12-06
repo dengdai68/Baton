@@ -226,11 +226,12 @@ export function formatOutput(args, data, { columns = 100, help: isHelp = false }
   const [group, operation] = args;
   if (group === 'storage' && operation === 'usage') {
     const labels = {database:'业务数据库',history:'历史索引库',records:'执行记录总量',runs:'任务记录',communications:'沟通记录',
-      'hidden-artifacts':'已隐藏的非交付产物快照',extensions:'插件与 MCP 安装副本',logs:'日志',browser:'桌面浏览器数据'};
+      'hidden-artifacts':'已隐藏的非交付产物快照',extensions:'插件与 MCP 安装副本',logs:'日志',browser:'桌面浏览器数据',
+      'desktop-diagnostics':'桌面日志与崩溃转储','legacy-config':'旧版配置目录','legacy-run-files':'旧版执行记录目录'};
     return [`存储用量（字节）  ${data.computedAt}`,...data.items.map(item => {
-      const name = labels[item.id] || `未识别目录 ${text(item.path)}`;
+      const name = labels[item.id] || '未识别目录';
       const facts = item.pageSize ? `  主文件 ${item.fileBytes}  WAL ${item.walBytes}  空闲页 ${item.freelistCount}/${item.pageCount} × ${item.pageSize}` : '';
-      return `${name}  占用 ${item.bytes}  可回收 ${item.reclaimableBytes}${facts}${item.id === 'logs' ? '  文件数 '+item.fileCount : ''}`;
+      return `${name}${item.path ? ' '+text(item.path) : ''}  占用 ${item.bytes}  可回收 ${item.reclaimableBytes}${facts}${item.id === 'logs' ? '  文件数 '+item.fileCount : ''}`;
     })].join('\n');
   }
   if (group === 'storage' && operation === 'clean') return [`已释放 ${data.freedBytes} 字节（${data.target}）`, details(data.details, columns)].join('\n');

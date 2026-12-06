@@ -107,6 +107,10 @@
       {
         "from": "scripts/migrate-data-home.mjs",
         "to": "scripts/migrate-data-home.mjs"
+      },
+      {
+        "from": "server/storage-layout.mjs",
+        "to": "server/storage-layout.mjs"
       }
     ],
     "mac": {

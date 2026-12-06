@@ -1,5 +1,7 @@
 # Electron
 
+宿主的浏览器资料、日志、崩溃转储、更新缓存和开发实例目录名取自 `server/storage-layout.mjs`。存储面板分别显示浏览器用量及桌面日志与崩溃转储的合计用量。
+
 `main.mjs` 装配桌面窗口、菜单和 IPC，`preload.cjs` 提供受限的宿主接口。后台服务管理见 `daemon.mjs`、`daemon-service.mjs`，启动路径和进程环境见 `runtime-paths.mjs`。应用窗口加载 [web/](../../web/README.md)，服务端业务由 [server/](../../server/README.md) 实现。
 
 安装版配置直接放在 `~/.baton`，开发实例仍隔离在 `desktop-dev`。`configuration-root-migration.mjs` 在打开认证库与持久浏览器前，将已授权的旧 `desktop` 配置逐项 rename 到父目录；私有意图记录支持中断恢复，冲突/旧实例活动明确拒绝，错误提示使用共享内存 partition，不启动空实例。Runtime 旧根仅追加到 locator 的读取映射；工作目录和业务记录原位保留。

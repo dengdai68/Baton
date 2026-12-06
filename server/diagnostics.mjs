@@ -4,11 +4,12 @@ import { Worker } from 'node:worker_threads';
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { randomUUID, createHash } from "node:crypto";
+import { configDirs } from "./storage-layout.mjs";
 
 // Diagnostic JSONL lives under the private data home, not the shared system
 // temporary directory: it is operator-reviewed instance state, and tmp cleanup
 // must not silently discard failure evidence.
-export function defaultDiagnosticRoot(home = homedir()) { return join(home, ".baton", "logs"); }
+export function defaultDiagnosticRoot(home = homedir()) { return join(home, ".baton", configDirs.logs); }
 
 const context = new AsyncLocalStorage();
 const privateKey = /password|passwd|secret|token|credential|authorization|cookie|api.?key|session.?id|signature|encrypted|prompt|spawnargs/i;

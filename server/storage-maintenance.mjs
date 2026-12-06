@@ -7,6 +7,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createConfigurationStore } from './configuration-store.mjs';
 import { installVisibleArtifactView, storageDatabaseExists } from './persistence.mjs';
+import { configDirs, configDirPrefixes, legacyConfigDirs } from './storage-layout.mjs';
 
 const uuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 const versionId = new RegExp('^' + uuid + '$');
@@ -52,6 +53,12 @@ function measure(path) {
     else if (stat?.isFile()) { bytes += stat.size; ++fileCount; }
   }
   return {bytes, fileCount};
+}
+
+// A named configuration directory contributes nothing if replaced by a file or link.
+function directoryUsage(root, name) {
+  const path = join(root,name);
+  return info(path)?.isDirectory() ? measure(path) : {bytes:0,fileCount:0};
 }
 
 // SQLite measurements include the WAL, which a successful checkpoint truncates.
@@ -272,15 +279,18 @@ function logs(log, days, clean) {
   return {...total,reclaimableBytes,count};
 }
 
-// List unknown top-level folders as display-only items, using actual configured paths.
-function unknownDirectories(paths, log) {
-  const known = new Set(['browser','credentials','desktop-dev','logs','runtime-configs','sqlite','updates','workspace','workspace-dev']);
-  for (const path of [paths.workspaceRoot,paths.runFilesRoot,paths.runtimeConfigRoot,paths.credentialsRoot,dirname(paths.databasePath),log.directory]) {
+// Report legacy and unrecognized directories without walking private service identities.
+function configurationDirectoryItems(paths, log) {
+  const known = new Set(Object.values(configDirs));
+  const prefixes = Object.values(configDirPrefixes);
+  const legacy = new Map([[legacyConfigDirs.desktop,'legacy-config'],[legacyConfigDirs.runFiles,'legacy-run-files']]);
+  for (const path of [paths.workspaceRoot,paths.runFilesRoot,paths.runtimeConfigRoot,paths.credentialsRoot,dirname(paths.databasePath),dirname(paths.authDatabasePath),log.directory]) {
     known.add(relative(paths.controlRoot,path).split(sep)[0]);
   }
-  return names(paths.controlRoot).sort().filter(name => !known.has(name)).flatMap(name => {
+  return names(paths.controlRoot).sort().flatMap(name => {
+    if (known.has(name) || prefixes.some(prefix => name.startsWith(prefix) && name.length > prefix.length)) return [];
     const path = resolve(paths.controlRoot,name);
-    return info(path)?.isDirectory() ? [{id:'unknown',name,path,bytes:measure(path).bytes}] : [];
+    return info(path)?.isDirectory() ? [{id:legacy.get(name) || 'unknown',name,path,bytes:measure(path).bytes}] : [];
   });
 }
 
@@ -314,7 +324,9 @@ function work({paths,log,operation,olderThanDays}) {
       ...['runs','communications'].map(id => ({id,bytes:0,fileCount:0,...recordParts.find(row => row.id === id),reclaimableBytes:id === 'runs' ? hidden.bytes : 0})),
       {id:'hidden-artifacts',bytes:hidden.bytes,reclaimableBytes:hidden.bytes},
       {id:'extensions',bytes:ext.bytes,reclaimableBytes:ext.reclaimableBytes},
-      {id:'logs',...logs(log,7,false)}, {id:'browser',...measure(join(paths.controlRoot,'browser'))}, ...unknownDirectories(paths,log)
+      {id:'logs',...logs(log,7,false)}, {id:'browser',...directoryUsage(paths.controlRoot,configDirs.browser)},
+      {id:'desktop-diagnostics',bytes:directoryUsage(paths.controlRoot,configDirs.crashDumps).bytes + directoryUsage(paths.controlRoot,configDirs.electronLogs).bytes},
+      ...configurationDirectoryItems(paths,log)
     ];
     return {computedAt,items:rows.map(item => ({reclaimableBytes:0,...item,computedAt}))};
   } finally { db?.close(); }

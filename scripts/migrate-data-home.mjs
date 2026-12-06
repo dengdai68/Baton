@@ -21,6 +21,7 @@ import { createReadStream } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { configDirs, legacyConfigDirs } from "../server/storage-layout.mjs";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 
@@ -33,7 +34,7 @@ export const whitelistFiles = [
   "auth.sqlite", "auth.sqlite-wal", "auth.sqlite-shm",
   "desktop-endpoint.json", "desktop-preferences.json"
 ];
-export const whitelistDirectories = ["baton-runs", "runtime-configs"];
+export const whitelistDirectories = [legacyConfigDirs.runFiles, configDirs.runtimeConfigs];
 
 export function packagedUserDataRoot({ home = homedir(), platform = process.platform, env = process.env } = {}) {
   if (platform === "darwin") return join(home, "Library", "Application Support", "Baton");
@@ -44,8 +45,8 @@ export function packagedUserDataRoot({ home = homedir(), platform = process.plat
 export function migrationInstances({ home = homedir(), userData = null } = {}) {
   const dataHome = join(home, ".baton");
   return [
-    { id: "desktop", source: userData || packagedUserDataRoot({ home }), target: join(dataHome, "desktop") },
-    { id: "desktop-dev", source: join(repoRoot, ".data", "desktop-dev"), target: join(dataHome, "desktop-dev") }
+    { id: "desktop", source: userData || packagedUserDataRoot({ home }), target: join(dataHome, legacyConfigDirs.desktop) },
+    { id: "desktop-dev", source: join(repoRoot, ".data", "desktop-dev"), target: join(dataHome, configDirs.desktopDev) }
   ];
 }
 

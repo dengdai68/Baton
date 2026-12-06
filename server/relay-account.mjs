@@ -8,6 +8,7 @@ import { sessionTokens, sessionLifetime } from './session-tokens.mjs';
 import { connectRelay } from './relay-connector.mjs';
 import { publicPin, relayOrigin } from '../relay/wire.mjs';
 import { deviceApiAllowed } from './workspace-http.mjs';
+import { configDirs, configDirPrefixes } from './storage-layout.mjs';
 
 const id = () => randomBytes(16).toString('hex');
 const digest = text => createHash('sha256').update(text).digest();
@@ -48,10 +49,10 @@ function readServiceIdentity(dir) {
 }
 
 export function serviceIdentity(root) {
-  const dir = join(root, 'relay-identity');
+  const dir = join(root, configDirs.relayIdentity);
   if (!existsSync(dir)) {
     mkdirSync(root, {recursive:true, mode:0o700});
-    const temp = mkdtempSync(join(root, '.relay-key-'));
+    const temp = mkdtempSync(join(root, configDirPrefixes.relayKey));
     try {
       execFileSync('openssl', ['req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:prime256v1','-pkeyopt','ec_param_enc:named_curve','-nodes',
         '-subj','/CN=Baton','-days','3650','-keyout',join(temp,'key.pem'),'-out',join(temp,'cert.pem')], {stdio:'ignore',timeout:15000});

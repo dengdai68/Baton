@@ -1,5 +1,7 @@
 # 代码导航
 
+`server/storage-layout.mjs` 定义配置根的精确目录名、随机目录前缀及旧版目录名。Electron、独立服务、迁移脚本和存储扫描共用该清单。只读分类和测试入口见[存储布局](30-storage-layout.md#存储用量与显式清理)。
+
 存储用量和受管文件清理位于 `server/storage-maintenance.mjs`。设置 → 工作空间 → 存储和 CLI storage usage/clean 共用认证 settings 接口。业务及历史库各用服务进程内的连接回收空间，Store 提交隐藏快照标记。契约见 [存储布局](30-storage-layout.md)，隔离回归见 `tests/storage-maintenance.test.mjs`。
 
 Provider 重试策略和到期状态在 server/provider-retry.mjs，原始错误分类在 server/runtime/local-cli.mjs。Store 保存原投递的次数和期限，任务巡检与沟通轮询领取到期工作。

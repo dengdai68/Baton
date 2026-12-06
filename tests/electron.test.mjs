@@ -658,6 +658,7 @@ test("macOS package configuration is local-only and contains the control plane",
   assert.equal(manifest.build.mac.identity, "-", "the full Beta bundle must be explicitly ad-hoc signed");
   for (const path of ["apps/electron/**/*", "server/**/*", "web/**/*", "client/**/*"]) assert.ok(manifest.build.files.includes(path));
   assert.ok(manifest.build.extraResources.some(item => item.from === "scripts/migrate-data-home.mjs"), "the one-time data migration script ships outside the asar");
+  assert.ok(manifest.build.extraResources.some(item => item.from === "server/storage-layout.mjs" && item.to === item.from), "the external migration script can import its layout");
   const source = await readFile(new URL("../apps/electron/main.mjs", import.meta.url), "utf8");
   assert.match(source, /app\.isPackaged \? app\.getAppPath\(\) : sourceRoot/);
   assert.match(source, /fork\(join\(root, "server\/index\.mjs"\)/);

@@ -2,11 +2,12 @@
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { chmod, lstat, mkdir } from "node:fs/promises";
-import {storageBusinessRoot, storageDatabasePath, storageDatabaseFiles} from './storage-layout.mjs';
+import {configDirs, storageBusinessRoot, storageDatabasePath, storageDatabaseFiles} from './storage-layout.mjs';
 
 export function batonDataHome(home = homedir()) { return join(home, ".baton"); }
 export function desktopServiceDataRoot(home = homedir()) { return batonDataHome(home); }
-export function defaultTaskWorkspaceRoot(home = homedir()) { return join(batonDataHome(home), "workspace"); }
+// Resolve the installed workspace independently of the active control root.
+export function defaultTaskWorkspaceRoot(home = homedir()) { return join(batonDataHome(home), configDirs.workspace); }
 
 export function desktopServiceStoragePaths({ home = homedir(), env = process.env } = {}) {
   const controlRoot = env.BATON_DESKTOP_CONTROL_ROOT || desktopServiceDataRoot(home);
@@ -17,8 +18,8 @@ export function desktopServiceStoragePaths({ home = homedir(), env = process.env
     databasePath: env.BATON_DB_PATH || storageDatabasePath(controlRoot),
     authDatabasePath: env.BATON_AUTH_DB_PATH || join(controlRoot, "auth.sqlite"),
     runFilesRoot: env.BATON_RUN_FILES_ROOT || dataRoot,
-    runtimeConfigRoot: env.BATON_RUNTIME_CONFIG_ROOT || join(controlRoot, "runtime-configs"),
-    workspaceRoot,controlRoot,credentialsRoot:env.BATON_CREDENTIALS_ROOT || join(controlRoot,'credentials')
+    runtimeConfigRoot: env.BATON_RUNTIME_CONFIG_ROOT || join(controlRoot, configDirs.runtimeConfigs),
+    workspaceRoot,controlRoot,credentialsRoot:env.BATON_CREDENTIALS_ROOT || join(controlRoot,configDirs.credentials)
   };
 }
 

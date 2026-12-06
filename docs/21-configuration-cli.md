@@ -255,4 +255,7 @@ automations get 的 automation.latestExecution 显示最近一次实际 Run 的�
 
 无界面 Server 在容器内使用本节的独立 CLI 登录，然后由 `workspace-admin.mjs relay DIR` 调用同一回环管理 API。端点文件、会话文件、签发邀请及移除设备的命令见[工作空间部署](31-workspace-service.md#无图形界面接入-relay)。
 
-`baton storage usage [--json]` 按需读取各项字节、可回收字节与统计时间。`baton storage clean --target database|extensions|hidden-artifacts|logs [--older-than-days N] --yes` 显式清理一项。日志默认保留 7 天，N 为正整数。缺少 --yes 在发起请求前拒绝。JSON 成功回执的 data 含 target、freedBytes、details。工作目录查询与切换仍通过 storage get/update。详见[存储用量与清理](30-storage-layout.md#存储用量与显式清理)。
+`baton storage usage [--json]` 按需读取各项字节、可回收字节与统计时间。`desktop-diagnostics` 为桌面日志与崩溃转储合计。
+`legacy-config`、`legacy-run-files` 和 `unknown` 分别表示旧版配置、旧版执行记录与未识别目录，同时返回 name、path。这些分类均只读。
+`baton storage clean --target database|extensions|hidden-artifacts|logs [--older-than-days N] --yes` 显式清理一项。日志默认保留 7 天，N 为正整数。缺少 --yes 在发起请求前拒绝。
+JSON 成功回执的 data 含 target、freedBytes、details。工作目录查询与切换仍通过 storage get/update。详见[存储用量与清理](30-storage-layout.md#存储用量与显式清理)。
