@@ -15,6 +15,8 @@
 | [store/dispatch.mjs](store/dispatch.mjs) | 投递入队、领取、巡检、重试与失败升级 |
 | [store/member-sessions.mjs](store/member-sessions.mjs) | 成员会话、原生会话绑定与输入回执 |
 | [store/collaboration.mjs](store/collaboration.mjs) | 协作消息、咨询、答复、附件和等待状态 |
+| [store/tasks.mjs](store/tasks.mjs) | 任务草稿、冻结快照、验收、归档与删除 |
+| [store/runs.mjs](store/runs.mjs) | Run 启动、状态迁移、中断恢复与取消 |
 
 Run Files 在遍历前跳过 Python 虚拟环境。产物和泳道在分页及计数前共用 visible_artifacts。快照数与去重文件数分别由 artifactCount、artifactFileCount 表示。
 
