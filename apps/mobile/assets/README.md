@@ -6,7 +6,7 @@
 |---|---|
 | `icon.png` | 图标源稿（1024×1024，白底蓝色 B 字形加播放三角），iOS 浅色与深色外观共用 |
 | `splash-icon.png` | 启动图（仅 B 字形，透明背景；浅色、深色启动页共用） |
-| `android-icon-foreground.png` | Android 自适应图标前景，B 字形收进安全区 |
+| `android-icon-foreground.png` | Android 自适应图标前景，B 字形收进安全区（整体约占画布 53%，四周留白避免被启动器裁切） |
 | `android-icon-monochrome.png` | Android 13+ 主题图标（Material You）单层剪影 |
 | `ios-icon-tinted.png` | iOS 18 着色外观剪影 |
 
