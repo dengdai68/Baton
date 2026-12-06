@@ -272,7 +272,7 @@ baton usage [--from ISO --to ISO] [--by agent|model|task|provider|round]
 以上均为认证只读命令，支持 --help、schema 和 --json。默认查询全部保留历史；任务默认包含所有 Run，自动化默认按触发轮次拆分。日期使用 UTC 的 ISO 日期，时间戳需含时区，from 含、to 不含，也可单独传入一个边界。
 
 HTTP 对应 GET /api/usage 及 /api/{tasks|agents|automations}/{id}/usage。可选 period=today、7d 或 30d，依服务本地日历计算，与 from/to 互斥。by 控制分组；tasks 可用 run 指定一次执行，外部 Run 返回错误。
-返回 range、totals 与 groups。每组保留 key、label，模型组另含 provider。calls 包含未计量历史，recordedCalls 表示具有用量结构的调用数。
+返回 range、totals 与 groups。每组保留 key、label，模型组另含 provider。calls 包含未计量历史，recordedCalls 表示具有单次用量结构的调用数。缺少基线的续接仅增加 calls 与费用覆盖分母。
 costCoverage.reported / costCoverage.total 表示报告费用的次数 / 调用数；没有报告时 costUsd 为 null，报告零美元时为 0。一份调用可进入多个模型组，总调用数从原始调用统计。
 
 ## 通知设置

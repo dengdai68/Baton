@@ -128,7 +128,7 @@ export const resources = {
 
 const timeQuery = {from:str('ISO 开始时间（含）'),to:str('ISO 结束时间（不含）')};
 const usageBy = {type:'string',enum:['agent','model','task','provider','round']};
-const usageOutput = 'totals 与 groups 包含 Token 分类、totalTokens、costUsd 和 costCoverage（reported/total）。未知数值为 null。';
+const usageOutput = 'totals 与 groups 包含 Token 分类、totalTokens、costUsd 和 costCoverage（reported/total）。按单次调用汇总，缺少续接基线时该次用量未记录。未知数值为 null。';
 const usageInput = (path,query) => ({path,query,schema:object({}),example:{},inputMode:'只读查询，选项通过 URL 参数传入。',usageOutput});
 const globalUsage = usageInput('/api/usage',{...timeQuery,by:usageBy});
 for (const [group,query] of Object.entries({tasks:{run:str('任务内 Run ID')},agents:timeQuery,automations:{}})) {

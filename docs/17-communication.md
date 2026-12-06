@@ -96,4 +96,4 @@ Runtime 可用开关为当前实例调用门禁：停用时发送新沟通会拒
 
 工作空间私聊按用户和数字员工复用。云端群聊可以显式授权给其他用户，发言记录保留实际人类身份。见[工作空间服务](31-workspace-service.md)。
 
-每个 delivery.invocations[] 的 attempt 独立保存 usage。控制台每次调用的标头读取对应 attempt 的值。员工与全局报表包含沟通尝试，时间以该次 started 事件为准，失败、取消及其后的重试分别统计。任务排行只列任务调用。
+每个 delivery.invocations[] 的 attempt 独立保存 usage。累计型回执按同一成员原生会话的 usageBaseline 求差，并与该次 attempt 一起持久化。控制台读取对应 attempt 的单次值。员工与全局报表包含沟通尝试，时间以该次 started 事件为准，失败、取消及其后的重试分别统计。任务排行只列任务调用。

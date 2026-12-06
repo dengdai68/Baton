@@ -229,7 +229,13 @@ Run 公开消息按每位成员的原生会话回执增量补齐，阅读背景�
 
 每个任务 Trace 和沟通 delivery 的每个 invocation 保存一份 `usage`。provider、model 表示本次调用的运行时与模型。
 inputTokens、cachedInputTokens、cacheWriteInputTokens、outputTokens、reasoningOutputTokens 使用原生计数口径，缺失值为 null。
-costUsd 只接受 Claude 报告的美元费用，costSource 为 provider 或 unavailable。modelUsage 保存按模型的原生明细，调用总数只计一次。历史记录缺少 usage 时显示「未记录」。
+costUsd 只接受 Claude 报告的美元费用，costSource 为 provider 或 unavailable。modelUsage 保存按模型的单次调用明细，调用总数只计一次。历史记录缺少 usage 时显示「未记录」。
+
+任务 `run.memberSessions[agentId]` 和沟通 `conversation.sessions[agentId]` 的 `usageBaseline` 只属于该记录的原生 sessionId。新建或重建会话时设为 null，表示从零开始。收到最终累计回执后，Store 在一次保存中写入本次调用差值和归一化累计基线。基线随 SQLite 持久化，跨重启保留。Runtime 交接、原生会话丢失或人工重建时重新从零开始。
+
+Claude 先按模型及字段求差，再合计 Token。总费用取 total_cost_usd 的差。Codex exec 和 Qwen 对各自最终回执逐字段求差。没有最终回执的失败调用保留原基线，其消耗随同一会话下一张有效回执计入。若 Provider 重置某字段，该字段采用当前值，其他字段仍按差值计。调用记录以 `baseline: "reset"` 和 `resetFields` 指明受影响分项。
+
+新调用的 `usage.scope` 为 `invocation`。旧会话缺少 usageBaseline 字段时，首次续接的累计回执只用于建立基线，调用记录的计数和费用均为 null，`baseline: "missing"`。控制台和报表显示「未记录」。旧版 Claude、Qwen 与未区分传输模式的 Codex 续接记录保留原始历史；报表只计这些调用的次数，排除无法核实为单次的用量。
 
 汇总以调用开始时间归属，时间区间左闭右开。costCoverage 的 reported / total 分别为报告费用的调用数和全部调用数，零美元也算已报告。没有已知费用时费用为 null。
 

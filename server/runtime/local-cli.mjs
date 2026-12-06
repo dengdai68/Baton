@@ -615,7 +615,7 @@ async function invokeCodexCli(input) {
 
 async function loggedInvocation(input, invoke) {
   input={...input,runtime:runtimeStorageReferences(input.runtime)};
-  input.observeUsage = nativeUsageCollector(input.runtime,input.onUsage);
+  input.observeUsage = nativeUsageCollector(input.runtime,input.onUsage,input.session);
   const secrets = [input.prompt, input.systemPrompt, input.session?.sessionId].filter(Boolean);
   for (const path of input.runtime.mcpConfigPaths || []) {
     try {

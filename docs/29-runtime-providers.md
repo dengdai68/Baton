@@ -118,17 +118,20 @@ Cursor、Gemini、Qwen 和 Pi 的成员配置投影包含普通用户偏好。Ki
 
 下表对应 Baton 选择的非交互输出模式。字段未出现时保存 null，只有原生 Claude 结算金额计入美元合计。插件工具结果、价格表、Pi 的 price-derived cost 和 OpenCode 的本地 cost 均不参与费用统计。
 
-| Runtime | Token 来源与计数边界 | 美元 |
-| --- | --- | --- |
-| Claude Code | stream-json 的 result.usage 和 modelUsage；同一调用以最终 result 总量为准。带 ID 的助手消息可在提前结束时保留已收到的计数。 | total_cost_usd，模型明细为 costUSD |
-| Codex exec | turn.completed.usage 的 input_tokens、cached_input_tokens、cache_write_input_tokens、output_tokens、reasoning_output_tokens。缓存与思考已分别包含在输入或输出中。 | 未提供 |
-| Codex App Server | thread/tokenUsage/updated 的 threadId、turnId 限定当前调用。tokenUsage.last 为最近一次模型响应，通过 tokenUsage.total 辨别重复通知，续接时不把整条线程的总量带入当前轮次。 | 未提供 |
-| DeepSeek Harness | assistant/message 的 data.usage，或 assistant/attempt、assistant/message 中最后一个 usage chunk。同一 turn/step 替换，llm/retry-started 后另计。 | 未提供 |
-| Cursor | result.usage 的 inputTokens、outputTokens、cacheReadTokens、cacheWriteTokens、reasoningTokens；如输出了 usage/model_call，按 model_call_id 保存中间值，result 为最终总量。 | 未提供 |
-| Gemini CLI | result.stats 的 input_tokens、output_tokens、cached、total_tokens，stats.models 提供模型拆分。 | 未提供 |
-| Qwen Code | 顶层 result.usage 的 input_tokens、output_tokens 和可选缓存计数。带 ID 的 assistant.message.usage 可提供结算前的计数。 | 未提供 |
-| Kimi Code | 当前非交互 stream-json 的 PromptJsonWriter 输出助手、工具、重试及续接提示，未输出数值型用量。 | 未提供 |
-| Pi | message_end 的助手 message.usage（input、output、cacheRead、cacheWrite）。按助手消息结算，不重复采集 agent_end 的消息列表。 | 未提供 |
-| OpenCode | step_finish 的 part.tokens（input、output、reasoning、cache.read/write），按步骤 ID 累加。 | 未提供 |
+| Runtime | Token 来源与计数边界 | 美元 | 续接语义（累计 / 单次） |
+| --- | --- | --- | --- |
+| Claude Code | 最终 `result.modelUsage` 包含 CLI 内部请求。各模型的 inputTokens、outputTokens、cacheReadInputTokens 和 cacheCreationInputTokens 分别求差，再合计。 | 总额取 total_cost_usd 差值，各模型取 costUSD 差值 | 会话累计 |
+| Codex exec | turn.completed.usage 的 input_tokens、cached_input_tokens、cache_write_input_tokens、output_tokens、reasoning_output_tokens。缓存与思考分别含在输入或输出中。 | 未提供 | 线程累计，与 rollout 的 total_token_usage 一致 |
+| Codex App Server | thread/tokenUsage/updated 按 threadId、turnId 匹配本轮。每次模型响应取 tokenUsage.last，通过 total 辨别重复通知并保留已结算响应的线程位置，供同一线程切回 exec 使用。 | 未提供 | 单次，汇总本轮的响应 |
+| DeepSeek Harness | assistant/message 的 data.usage 或流中最后一个 usage chunk。同一 turn/step 替换，llm/retry-started 后另计。 | 未提供 | 单次 |
+| Cursor | result.usage 的 inputTokens、outputTokens、cacheReadTokens、cacheWriteTokens、reasoningTokens。中间 usage/model_call 按 model_call_id 去重，result 为最终值。 | 未提供 | 续接语义未经真实验证，沿用单次处理 |
+| Gemini CLI | result.stats 的 input_tokens、output_tokens、cached、total_tokens，stats.models 提供模型拆分。 | 未提供 | 单次 |
+| Qwen Code | 顶层 result.usage 的 input_tokens、output_tokens 和可选缓存计数，包含助手消息以外的内部请求。 | 未提供 | 会话累计 |
+| Kimi Code | 非交互 stream-json 的 PromptJsonWriter 输出助手、工具、重试及续接提示。 | 未提供 | 无数值用量 |
+| Pi | message_end 的助手 message.usage（input、output、cacheRead、cacheWrite），同一消息只计一次。 | 未提供 | 单次 |
+| OpenCode | step_finish 的 part.tokens（input、output、reasoning、cache.read/write），按步骤 ID 累加。 | 未提供 | 单次 |
+
+真实续接核对中，Claude 的 cacheReadInputTokens 从 63698 增至 99438，该轮计 35740。首轮 modelUsage 还包含 result.usage 遗漏的 18575 个缓存写入 Token。写作员工六轮费用合计为最后一张回执的 0.0816 美元。
+Codex exec 的连续回执与 rollout 中的线程累计同步增加。Qwen 的缓存读取从 61403 增至 128449，第二轮计 67046。累计型 Runtime 缺少最终计数时沿用上一份基线，规则见[调用用量](03-domain-model.md#调用用量)。
 
 跨 Provider 汇总保留各原生分项。展示的 totalTokens 优先取 Provider 的明确总数，否则只合并互不重叠的分项。Claude、Cursor、Pi、DSH 和 OpenCode 的缓存需另计；OpenCode 的 reasoning 也需另计。

@@ -156,4 +156,4 @@ Store 选择 Run 全部未读公开消息并管理当前处理消息引用，Orc
 
 运行时使用 jsonc-parser 读取 OpenCode 的 JSONC 配置，使用 smol-toml 解析 Kimi 原生配置以隔离 Hooks。结构化解析保留模型名、嵌套表和配置类型，避免用文本匹配修改原生文件。
 
-Runtime 将原生用量归一成单次调用快照，通过 onUsage 回调传给任务协调器或沟通服务。两条路径分别由 Store 按 Trace ID 或 delivery ID 与 attempt 更新。服务端报表在读取时汇总持久化事实。
+Runtime 将原生用量归一成单次调用快照，通过 onUsage 回调传给任务协调器或沟通服务。两条路径分别由 Store 按 Trace ID 或 delivery ID 与 attempt 更新。两条路径将单次值与所属原生会话的累计基线一并保存。服务端报表只读取单次用量。

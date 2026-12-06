@@ -1,4 +1,4 @@
-import {invocationUsage} from './runtime/usage.mjs';
+import {openingUsage} from './runtime/usage.mjs';
 import { nextProviderRetry, pendingProviderRetry, providerRetryMessage, providerRetriesExhausted } from './provider-retry.mjs';
 import {nativeSessionId,runtimeDisplayName} from "../client/runtime-providers.mjs";
 import { runtimeTraceMetadata } from '../client/baton-trace.mjs';
@@ -285,20 +285,28 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
         session = null;
       }
       const resume = Boolean(session?.confirmed);
-      if (!session?.sessionId) session = { sessionId: randomUUID(), provider, cwd, confirmed: false, connectionKey, ...(inputThroughMessageId ? { inputThroughMessageId } : {}), ...(handover ? { handover } : {}) };
+      if (!session?.sessionId) session = {
+        sessionId:randomUUID(), usageBaseline:null, provider, cwd, confirmed:false, connectionKey,
+        ...(inputThroughMessageId ? {inputThroughMessageId} : {}), ...(handover ? {handover} : {})
+      };
       session.connectionKey = connectionKey; session.model = runtime.model || '';
       item.invocations ||= [];
       if (!item.invocations.some(row => row.attempt === item.attempts)) {
-        item.invocations.push({attempt:item.attempts,provider,usage:invocationUsage(provider,runtime.model),
+        item.invocations.push({attempt:item.attempts,provider,usage:openingUsage(runtime,session,resume),
           sessionMode:resume ? 'resume' : 'create',providerSessionId:session.confirmed ? session.sessionId : null});
       }
       thread.sessions[item.agentId] = session; save(); return { ...copy(session), resume };
     },
     // Match the exact attempt so delayed accounting cannot overwrite a retried call.
-    recordCommunicationUsage(key,deliveryId,attempt,usage) {
-      const invocation = delivery(key,deliveryId).invocations?.find(row => row.attempt === attempt);
+    recordCommunicationUsage(key,deliveryId,attempt,usage,cumulative) {
+      const item = delivery(key,deliveryId);
+      const invocation = item.invocations?.find(row => row.attempt === attempt);
       if (!invocation || invocation.provider !== usage.provider) throw Error('用量与沟通调用不匹配');
-      invocation.usage = copy(usage);
+      invocation.usage = {...copy(usage),scope:'invocation'};
+      if (cumulative && item.attempts === attempt && item.status === 'running') {
+        const session = conversation(key).sessions[item.agentId];
+        if (session && invocation.providerSessionId === session.sessionId) session.usageBaseline = copy(cumulative);
+      }
       save();
     },
     confirmCommunicationSession(key, deliveryId, sessionId) {
@@ -360,7 +368,15 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
         item.autoRetryCount = autoRetry.attempt;
         event(item, "retry_scheduled", providerRetryMessage(autoRetry), { autoRetry });
       } else if (eligible) event(item, "retry_stopped", providerRetriesExhausted, { autoRetryExhausted: true });
-      if (resetSession) { const session = conversation(key).sessions[item.agentId]; if (session) { session.handover ||= sessionHandover('session_lost', session, session.sessionId); session.sessionId = null; session.confirmed = false; delete session.inputMessageIds; delete session.instructionsSha; } event(item, "session_reset", "模型会话不存在，创建新会话但不重放已确认消息；先回顾控制台历史再回复"); }
+      if (resetSession) {
+        const session = conversation(key).sessions[item.agentId];
+        if (session) {
+          session.handover ||= sessionHandover('session_lost', session, session.sessionId);
+          session.sessionId = null; session.confirmed = false;
+          delete session.usageBaseline; delete session.inputMessageIds; delete session.instructionsSha;
+        }
+        event(item, "session_reset", "模型会话不存在，创建新会话但不重放已确认消息；先回顾控制台历史再回复");
+      }
       save();
     },
     retryCommunication(key, deliveryId) {

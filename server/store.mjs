@@ -1,5 +1,5 @@
 import {usageReport} from './usage.mjs';
-import {invocationUsage} from './runtime/usage.mjs';
+import {openingUsage} from './runtime/usage.mjs';
 import { nextProviderRetry, pendingProviderRetry, providerRetriesExhausted, providerRetryMessage } from './provider-retry.mjs';
 import {RUNTIME_IDS,RUNTIME_EFFORT_LEVELS,runtimeLabel,runtimeDisplayName,nativeSessionId} from "../client/runtime-providers.mjs";
 import { workflowConnections } from "../client/workflow-description.mjs";
@@ -763,11 +763,11 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       const needsNativeConfirmation = runtime.provider !== "claude-code";
       const resume = Boolean(session?.sessionId && (!needsNativeConfirmation || session.nativeConfirmed));
       if (!session?.sessionId) {
-        session = { ...session, sessionId: randomUUID(), cwd, createdAt: now(), lastTraceId: traceId };
+        session = { ...session, sessionId: randomUUID(), usageBaseline: null, cwd, createdAt: now(), lastTraceId: traceId };
         current.memberSessions[delivery.recipientAgentId] = session;
       }
       Object.assign(session, { provider: runtime.provider, model: runtime.model || "", connectionKey, lastTraceId: traceId });
-      trace.usage = invocationUsage(runtime.provider,runtime.model);
+      trace.usage = openingUsage(runtime,session,resume);
       trace.runtime = { provider: runtime.provider, model: runtime.model || "" };
       trace.providerSessionId = needsNativeConfirmation && !session.nativeConfirmed ? null : session.sessionId; trace.sessionMode = resume ? "resume" : "new";
       addEvent({ type: resume ? "session.resumed" : "session.created", runId: current.id, actor, message: resume ? "续接该成员的既有会话。" : "为该成员建立独立会话。", data: { traceId, dispatchId, sessionId: session.sessionId } });
@@ -808,6 +808,7 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       const previousSessionId = session.sessionId;
       session.handover ||= sessionHandover("session_lost", session, previousSessionId);
       session.sessionId = null; session.nativeConfirmed = false;
+      delete session.usageBaseline;
       delete session.inputContext;
       delete session.instructionsSha;
       addEvent({ type: "session.reset", runId: current.id, actor: { type: "agent", id: trace.agentId, name: runAgent(current, trace.agentId).name }, message: "原生会话不可用，下次创建新会话并先回顾控制台历史；已确认的平台消息不重放。", data: { traceId, sessionId: previousSessionId, reason } });
@@ -1337,10 +1338,14 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       return usageReport(persistence,scope,query);
     },
     // Replace the last observed snapshot even when cancellation has already changed status.
-    recordTraceUsage(traceId,usage) {
+    recordTraceUsage(traceId,usage,cumulative) {
       const trace = getTrace(traceId);
       if (!trace || trace.runtime?.provider !== usage.provider) throw Error('调用用量与 Trace 不匹配');
-      trace.usage = clone(usage);
+      trace.usage = {...clone(usage),scope:'invocation'};
+      if (cumulative) {
+        const session = getRun(trace.runId).memberSessions?.[trace.agentId];
+        if (session?.lastTraceId === traceId && session.sessionId === trace.providerSessionId) session.usageBaseline = clone(cumulative);
+      }
       save();
     },
     getRunSummary(runId) {

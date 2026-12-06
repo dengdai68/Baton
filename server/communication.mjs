@@ -61,7 +61,7 @@ export function createCommunicationService(store, options = {}) {
         const result = await withHistoryTools(store, agent, {
           runtime: agent.runtime, workspacePath: cwd, traceDirectory: directory, schemaPath, finalPath, outputSchema: schema,
           ...input, contextDirectories, onPrompt, runId: key, executionKey: `communication:${key}:${agent.id}`, session,
-          onUsage: usage => store.recordCommunicationUsage(key,item.id,item.attempts,usage),
+          onUsage: (usage,cumulative) => store.recordCommunicationUsage(key,item.id,item.attempts,usage,cumulative),
           onEvent: async (event) => {
             const { sessionId, auditEvent, content } = separateRuntimeSession(event, { source: 'communicationEvent' });
             if (content && files) auditEvent.data.contentRef = await files.writeCommunicationContent(key, item.id, item.attempts, content);

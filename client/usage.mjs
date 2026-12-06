@@ -11,10 +11,15 @@ export function usageTokens(u) {
   return counts.length ? counts.reduce((a,b) => a+b,0) : null;
 }
 
+// Older resumed receipts for these providers have no reliable invocation boundary.
+export function missingUsageBaseline(row, sessionMode) {
+  return row?.baseline === 'missing' || (sessionMode === 'resume' && !row?.scope && ['claude-code','codex','qwen'].includes(row?.provider));
+}
+
 // Format a single snapshot or an aggregate in the active interface language.
-export function usageSummary(row) {
+export function usageSummary(row, sessionMode) {
   if (row?.calls === 0) return $t("暂无调用");
-  if (!row || row.recordedCalls === 0) return $t("未记录");
+  if (!row || row.recordedCalls === 0 || missingUsageBaseline(row,sessionMode)) return $t("未记录");
   const locale = intlLocale();
   const tokens = 'totalTokens' in row ? row.totalTokens : usageTokens(row);
   const cost = row.costUsd == null ? $t("费用未提供")

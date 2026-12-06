@@ -45,6 +45,8 @@ for(const [label,resume,receipt,skills,sync] of [
 ])test(`Codex ${label} preserves business input and uses the expected native transport`,async t=>{
   const f=await fixture(t),input=resumeInput(f,{sessionId,resume,instructionsSha:receipt},skills),events=[];
   if(receipt==='current')input.session.instructionsSha=input.instructionsSha;
+  // Resume after a known exec receipt. App Server still counts only this turn's last samples.
+  input.session.usageBaseline = {inputTokens:3,cachedInputTokens:1,cacheWriteInputTokens:0,outputTokens:2,reasoningOutputTokens:0};
   let usage;
   await runCodexCli({...input,onUsage:value => { usage = value; },onEvent:async event=>{
     events.push(event);
@@ -54,7 +56,7 @@ for(const [label,resume,receipt,skills,sync] of [
     }
   }});
   const counts = skills ? {inputTokens:16,cachedInputTokens:5,cacheWriteInputTokens:null,outputTokens:10,reasoningOutputTokens:2}
-    : {inputTokens:13,cachedInputTokens:4,cacheWriteInputTokens:2,outputTokens:5,reasoningOutputTokens:1};
+    : {inputTokens:resume ? 10 : 13,cachedInputTokens:resume ? 3 : 4,cacheWriteInputTokens:2,outputTokens:resume ? 3 : 5,reasoningOutputTokens:1};
   assert.deepEqual(usage,{provider:'codex',model:null,...counts,costUsd:null,costSource:'unavailable'});
   t.diagnostic(`Codex ${skills ? 'app-server' : 'exec'} reported ${usage.inputTokens} input, ${usage.outputTokens} output, no cost`);
   const rows=await records(f),calls=providerSpawns(rows),turn=calls.at(-1);

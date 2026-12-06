@@ -155,7 +155,7 @@
       "path": "server/usage.mjs",
       "kind": "module",
       "owner": "domain",
-      "purpose": "Aggregate invocation usage by time, employee, provider/model, task and automation round.",
+      "purpose": "Aggregate per-call amounts by time, employee, provider/model, task and round. Count unverified resumed receipts as uncovered calls.",
       "sourceOfTruth": [
         "docs/03-domain-model.md"
       ],
@@ -176,7 +176,7 @@
       "path": "server/runtime/usage.mjs",
       "kind": "module",
       "owner": "runtime",
-      "purpose": "Map native accounting frames to per-invocation snapshots.",
+      "purpose": "Normalize native receipts into invocation deltas against the member session baseline, including per-model Claude accounting.",
       "sourceOfTruth": [
         "docs/29-runtime-providers.md",
         "server/runtime/README.md"

@@ -1989,7 +1989,7 @@ function updateConsoleRows(stream, rows, identity, traceById, showEmpty) {
     const nodeId = trace?.workflowNodeId;
     const nodeTitle = nodeId && (workflowDisplay(state.workspace?.run?.task.workflowSnapshot)?.nodes?.find(node => node.id === nodeId)?.title || nodeId);
     const header = `<span class="console-tool-chevron">▶</span><strong>${group.traceId ? $t("执行") : $t("记录")}</strong>
-      ${trace ? `<small>${esc(usageSummary(trace.usage))}</small>` : ''}
+      ${trace ? `<small>${esc(usageSummary(trace.usage,trace.sessionMode))}</small>` : ''}
       ${nodeTitle ? `<span class="console-execution-node">${esc(nodeTitle)}</span>` : ''}
       ${start ? `<time title="${esc(exactTime(start))}">${esc(exactTime(start))}</time>` : ''}
       <small>${$t("当前已加载 {0} 条", [group.rows.filter(row=>!row.prompt && row.key !== 'empty').length])}</small>

@@ -388,7 +388,7 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
       condition("json_extract(t.value_json,'$.startedAt')>=?",from);
       condition("json_extract(t.value_json,'$.startedAt')<?",to);
       yield* database.prepare(`SELECT json_extract(t.value_json,'$.usage') usage, json_extract(t.value_json,'$.runtime.provider') provider,
-        nullif(json_extract(t.value_json,'$.runtime.model'),'') model,${employee} agentId,
+        json_extract(t.value_json,'$.sessionMode') sessionMode,nullif(json_extract(t.value_json,'$.runtime.model'),'') model,${employee} agentId,
         json_extract(a.value_json,'$.name') agentName,k.id taskId,json_extract(k.value_json,'$.title') title,json_extract(k.value_json,'$.automationTriggerId') roundId
         FROM workspace_entities t JOIN workspace_entities r ON r.collection='runs' AND r.id=json_extract(t.value_json,'$.runId')
         JOIN workspace_entities k ON k.collection='tasks' AND k.id=json_extract(r.value_json,'$.taskId')
@@ -402,7 +402,7 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
         if (value) { filters.push(expr); values.push(value); }
       }
       yield* database.prepare(`SELECT json_extract(i.value,'$.usage') usage,json_extract(i.value,'$.provider') provider,
-        nullif(json_extract(d.value_json,'$.agentSnapshot.runtime.model'),'') model,json_extract(d.value_json,'$.agentId') agentId,
+        json_extract(i.value,'$.sessionMode') sessionMode,nullif(json_extract(d.value_json,'$.agentSnapshot.runtime.model'),'') model,json_extract(d.value_json,'$.agentId') agentId,
         json_extract(d.value_json,'$.agentSnapshot.name') agentName FROM workspace_event_rows e
         JOIN workspace_entities d ON d.collection='communicationDeliveries' AND d.id=json_extract(e.value_json,'$.deliveryId')
         LEFT JOIN json_each(d.value_json,'$.invocations') i ON json_extract(i.value,'$.attempt')=json_extract(e.value_json,'$.attempt')

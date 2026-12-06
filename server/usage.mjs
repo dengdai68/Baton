@@ -1,4 +1,4 @@
-import {usageTokens} from '../client/usage.mjs';
+import {missingUsageBaseline,usageTokens} from '../client/usage.mjs';
 import {tokenFields} from './runtime/usage.mjs';
 
 const dimensions = ['agent','model','task','provider','round'];
@@ -60,7 +60,8 @@ export function usageReport(persistence,scope,query) {
     add(map.get(identity),u);
   };
   for (const row of persistence.usageCalls(scope,range)) {
-    const u = row.usage && JSON.parse(row.usage), provider = u?.provider ?? row.provider;
+    const receipt = row.usage && JSON.parse(row.usage), provider = receipt?.provider ?? row.provider;
+    const u = missingUsageBaseline(receipt,row.sessionMode) ? null : receipt;
     add(totals,u);
     if (groups.agent) group('agent',row.agentId,row.agentName || row.agentId,u);
     if (groups.task && row.taskId) group('task',row.taskId,row.title,u);
@@ -69,7 +70,10 @@ export function usageReport(persistence,scope,query) {
     if (groups.model) {
       if (u?.modelUsage && Object.keys(u.modelUsage).length) {
         for (const detail of Object.values(u.modelUsage)) group('model',detail.model,detail.model,detail,provider);
-      } else group('model',u?.model ?? row.model,u?.model ?? row.model,u,provider);
+      } else {
+        const model = receipt?.model ?? row.model;
+        group('model',model,model,u,provider);
+      }
     }
   }
   const ranking = rows => [...rows.values()].sort((a,b) => (b.totalTokens ?? -1)-(a.totalTokens ?? -1) || String(a.key).localeCompare(String(b.key)));
