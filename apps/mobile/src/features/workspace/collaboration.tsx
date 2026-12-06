@@ -1,3 +1,7 @@
+import { tasks } from '@shared/contracts/tasks.mjs';
+import { validateInput } from '@shared/contracts/validate.mjs';
+import { uploadAttachmentIds } from '@/api/attachments';
+import type { TaskMessageInput, TaskReplyInput } from '@/api/contracts.generated';
 import { Divider } from '@/ui/layout';
 // Task collaboration: paged records, question cards, the acceptance and failure
 // banners above, and a composer with the Mac's send rules (web/app.js
@@ -75,6 +79,7 @@ export function Collaboration({ workspace, header, onOpenConsole, onSent }: {
     }
   }
 
+  // Submit a message or a precise reply with the original request ID on retry.
   async function send(retry?: Outgoing) {
     if (sendInProgress.current) return;
     const content = (retry?.content ?? draft).trim();
@@ -95,15 +100,17 @@ export function Collaboration({ workspace, header, onOpenConsole, onSent }: {
     following.current = true;
     setSending(true);
     try {
-      for (const item of entry.attachments) if (!item.uploaded) {
-        const result = await client.upload<{ attachment: { id: string; name: string } }>(`/api/runs/${encodeURIComponent(run.id)}/attachments`, item.uri, { name: item.name });
-        item.uploaded = result.attachment;
-      }
-      const result = await client.post<{ interactionOnly?: boolean; resumed?: boolean }>(`/api/runs/${encodeURIComponent(run.id)}/messages`, {
-        clientRequestId: entry.id, recipientAgentId: entry.recipientAgentId ?? undefined,
-        replyToMessageId: entry.replyToMessageId ?? undefined, content: entry.content,
-        attachmentIds: entry.attachments.map((item) => item.uploaded?.id),
-      });
+      const base = `/api/runs/${encodeURIComponent(run.id)}`;
+      const message = {
+        clientRequestId: entry.id, content: entry.content,
+        attachmentIds: await uploadAttachmentIds(client, base + '/attachments', entry.attachments),
+      } satisfies TaskMessageInput;
+      const input = entry.replyToMessageId
+        ? { ...message, replyToMessageId: entry.replyToMessageId } satisfies TaskReplyInput
+        : { ...message, ...(entry.recipientAgentId && { recipientAgentId: entry.recipientAgentId }) } satisfies TaskMessageInput;
+      const issue = validateInput(input, (entry.replyToMessageId ? tasks.reply : tasks.message).body);
+      if (issue) throw new Error($tm(issue.message));
+      const result = await client.post<{ interactionOnly?: boolean; resumed?: boolean }>(base + '/messages', input);
       setOutbox((current) => current.map((item) => item.id === entry.id ? { ...item, status: 'accepted' } : item));
       toast(result.interactionOnly ? $t('问题已发送，仅答疑，不恢复业务流程') : result.resumed ? $t('澄清已发送，对应协作将继续') : $t('消息已入队，不打断正在执行的成员'));
       if (reply) {

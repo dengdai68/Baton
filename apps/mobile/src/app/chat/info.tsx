@@ -1,3 +1,4 @@
+import type { ChatUpdateInput } from '@/api/contracts.generated';
 import { headerRightOptions } from '@/ui/header';
 // Conversation management (replaces the action sheet): identity, rename,
 // members each with their console, add/remove members, delete the group.
@@ -41,7 +42,8 @@ export default function ConversationInfo() {
   const group = chat?.kind === 'group';
   const openConsole = (agentId: string) => router.push({ pathname: '/chat/console', params: { chatId, agentId } });
 
-  async function update(body: Record<string, unknown>, done: string) {
+  // Apply the selected group name or member change.
+  async function update(body: ChatUpdateInput, done: string) {
     setSaving(true);
     try {
       await client.put(`/api/communications/${encodeURIComponent(chatId)}`, body);

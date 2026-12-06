@@ -2,6 +2,7 @@
 // next run, latest outcome) plus trigger records leading to their tasks.
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
+import type { AutomationListQuery, AutomationListQueryStatus, AutomationTriggersQuery } from '@/api/contracts.generated';
 import { useFocusedInterval, useWorkspaceKey } from '@/api/queries';
 import { $t, $tm } from '@/i18n';
 import { useClient } from '@/workspace/session';
@@ -20,7 +21,7 @@ export type Automation = {
 };
 type List = { items: Automation[]; page: number; totalPages: number; total: number };
 
-export type AutomationFilter = 'all' | 'enabled' | 'disabled';
+export type AutomationFilter = AutomationListQueryStatus;
 
 export function useAutomations(status: AutomationFilter, search: string) {
   const client = useClient();
@@ -28,7 +29,7 @@ export function useAutomations(status: AutomationFilter, search: string) {
   return useInfiniteQuery({
     queryKey: [...scope, 'automations', status, search],
     initialPageParam: 1,
-    queryFn: ({ pageParam }) => client.get<List>('/api/automations', { page: pageParam, status, search }),
+    queryFn: ({ pageParam }) => client.get<List>('/api/automations', { page: pageParam, status, search } satisfies AutomationListQuery),
     getNextPageParam: (page) => (page.page < page.totalPages ? page.page + 1 : undefined),
     refetchInterval: useFocusedInterval(8_000),
   });
@@ -49,7 +50,7 @@ export function useAutomationTriggers(id: string, enabled: boolean) {
   const scope = useWorkspaceKey();
   return useQuery({
     queryKey: [...scope, 'automation-triggers', id],
-    queryFn: () => client.get<{ items: Trigger[] }>(`/api/automations/${encodeURIComponent(id)}/triggers`, { pageSize: 50 }),
+    queryFn: () => client.get<{ items: Trigger[] }>(`/api/automations/${encodeURIComponent(id)}/triggers`, { pageSize: 50 } satisfies AutomationTriggersQuery),
     enabled,
     refetchInterval: useFocusedInterval(8_000),
   });

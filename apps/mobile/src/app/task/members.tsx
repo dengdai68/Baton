@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { workspaceAgents } from '@shared/console-projections.mjs';
+import type { TaskMembersInput } from '@/api/contracts.generated';
 import { useWorkspaceKey } from '@/api/queries';
 import { useCatalog } from '@/features/catalog';
 import { MemberPicker } from '@/features/chats/member-picker';
@@ -43,7 +44,7 @@ export default function TaskMembers() {
   async function save() {
     setSaving(true);
     try {
-      await client.put(`/api/runs/${encodeURIComponent(run.id)}/members`, { memberAgentIds: chosen });
+      await client.put(`/api/runs/${encodeURIComponent(run.id)}/members`, { memberAgentIds: chosen } satisfies TaskMembersInput);
       await queryClient.invalidateQueries({ queryKey: scope });
       toast($t('任务成员已更新。'));
       router.back();

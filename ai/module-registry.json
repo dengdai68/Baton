@@ -1912,6 +1912,19 @@
       "sharedCollaboration": "Unread public Run messages are caught up on each legitimate member invocation, separate from current work IDs. Only untouched manager tail report notifications coalesce, preserving all source references and idempotency; App/CLI share those references. Native prose and a distinct nonempty summary in one trailing coordination envelope are both preserved in order; identical report text appears once; no enforced discussion count or review."
     },
     {
+      "id": "scripts.generate-contract-types",
+      "path": "scripts/generate-contract-types.mjs",
+      "kind": "code-generation",
+      "owner": "client-platform",
+      "purpose": "Render the shared HTTP schemas as mobile TypeScript inputs and check the committed output for drift.",
+      "sourceOfTruth": ["client/contracts/index.mjs", "docs/02-system-architecture.md"],
+      "tests": ["tests/generate-contract-types.test.mjs"],
+      "whenChanged": {
+        "mustUpdate": ["ai/module-registry.json", "docs/00-ai-map.md", "tests/generate-contract-types.test.mjs"],
+        "reviewIf": ["generated output or mobile request types"]
+      }
+    },
+    {
       "id": "client.api-contracts",
       "path": "client/contracts/",
       "kind": "shared-input-contract",
@@ -1924,7 +1937,7 @@
       "whenChanged": {
         "mustUpdate": [
           "ai/module-registry.json", "docs/00-ai-map.md", "client/README.md", "docs/21-configuration-cli.md", "CHANGELOG.md",
-          "tests/fixtures/cli-help/catalog.json", "client/contracts/types.d.ts"
+          "tests/fixtures/cli-help/catalog.json", "client/contracts/types.d.ts", "apps/mobile/src/api/contracts.generated.ts"
         ],
         "reviewIf": ["CLI snapshots or generated TypeScript inputs", "HTTP boundary validation", "mobile input consumers"]
       }

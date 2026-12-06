@@ -2,6 +2,7 @@
 import { router } from 'expo-router';
 import { Alert } from 'react-native';
 
+import type { TaskArchiveInput, TaskStartInput, TaskUnarchiveInput } from '@/api/contracts.generated';
 import type { ApiClient } from '@/api/client';
 import { $t } from '@/i18n';
 import type { TaskSummary } from './model';
@@ -10,13 +11,13 @@ type Toast = (message: string, error?: boolean) => void;
 
 /** Start a draft's Run and open its workspace. */
 export async function startTask(client: ApiClient, taskId: string, toast: Toast) {
-  const { run } = await client.post<{ run: { id: string } }>(`/api/tasks/${taskId}/run`, {});
+  const { run } = await client.post<{ run: { id: string } }>(`/api/tasks/${taskId}/run`, {} satisfies TaskStartInput);
   toast($t('真实本机 Run 已启动'));
   router.push({ pathname: '/task/[taskId]', params: { taskId, runId: run.id } });
 }
 
 export async function archiveTask(client: ApiClient, taskId: string, toast: Toast, restore = false) {
-  await client.post(`/api/tasks/${taskId}/${restore ? 'unarchive' : 'archive'}`, {});
+  await client.post(`/api/tasks/${taskId}/${restore ? 'unarchive' : 'archive'}`, {} satisfies TaskArchiveInput & TaskUnarchiveInput);
   toast(restore ? $t('任务已恢复到任务中心') : $t('任务已归档'));
 }
 

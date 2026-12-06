@@ -1,3 +1,7 @@
+import { communications } from '@shared/contracts/communications.mjs';
+import { validateInput } from '@shared/contracts/validate.mjs';
+import { uploadAttachmentIds } from '@/api/attachments';
+import type { ChatMessageInput, ChatReadInput, ChatRetryInput } from '@/api/contracts.generated';
 import { Divider } from '@/ui/layout';
 import { headerRightOptions, useContentTopInset } from '@/ui/header';
 // One conversation: messages (agents left, you right), "正在回复…", failed replies
@@ -13,7 +17,7 @@ import { type ChatMessage, chatMessages, useConversation } from '@/features/chat
 import { LocalAttachments, MessageAttachments } from '@/features/messages/attachment';
 import { dayLabel, sameDay } from '@/features/messages/day';
 import { AgentMessage, CollapsibleBody, DayDivider, HumanMessage, OutgoingMessageFeedback, type OutgoingMessageStatus } from '@/features/messages/views';
-import { $t, useLocale } from '@/i18n';
+import { $t, $tm, useLocale } from '@/i18n';
 import { type LocalAttachment, pickFiles, pickImages } from '@/lib/attachments';
 import { useTheme } from '@/theme';
 import { Avatar } from '@/ui/avatar';
@@ -65,7 +69,7 @@ export default function Conversation() {
   useEffect(() => {
     if (!latest || !chat?.unreadCount || lastRead.current === latest.id) return;
     lastRead.current = latest.id;
-    client.post(`/api/communications/${encodeURIComponent(chatId)}/read`, { messageId: latest.id })
+    client.post(`/api/communications/${encodeURIComponent(chatId)}/read`, { messageId: latest.id } satisfies ChatReadInput)
       .then(() => queryClient.invalidateQueries({ queryKey: [...scope, 'chats'] }))
       .catch(() => { lastRead.current = null; });
   }, [latest?.id, chat?.unreadCount]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -75,12 +79,18 @@ export default function Conversation() {
     catch (error) { toast((error as Error).message, true); }
   }
 
+  // Keep the draft editable on a content error and reuse uploaded IDs on retry.
   async function send(retry?: Outgoing) {
     if (sendInProgress.current) return;
     const content = retry?.content ?? draft;
     const files = retry?.attachments ?? attachments;
     if (!content.trim() && !files.length) return;
-    if (content.length > 32000) { toast($t('消息最多 32000 字符。'), true); return; }
+    const contentSchema = communications.message.body.properties.content;
+    const issue = validateInput(content, contentSchema);
+    if (issue) {
+      toast(issue.rule === 'maxLength' ? $t('消息最多 {0} 字符。', [contentSchema.maxLength]) : $tm(issue.message), true);
+      return;
+    }
     const entry: Outgoing = retry ? { ...retry, status: 'sending', error: undefined } : {
       id: requestId(), content, createdAt: new Date().toISOString(), status: 'sending', attachments: files,
       mentionAgentIds: members.filter((member) => content.includes('@' + member.name)).map((member) => member.id),
@@ -91,13 +101,14 @@ export default function Conversation() {
     following.current = true;
     setSending(true);
     try {
-      for (const item of entry.attachments) if (!item.uploaded) {
-        const result = await client.upload<{ attachment: { id: string; name: string } }>(`/api/communications/${encodeURIComponent(chatId)}/attachments`, item.uri, { name: item.name });
-        item.uploaded = result.attachment;
-      }
-      await client.post(`/api/communications/${encodeURIComponent(chatId)}/messages`, {
-        content: entry.content, mentionAgentIds: entry.mentionAgentIds, attachmentIds: entry.attachments.map((item) => item.uploaded?.id), clientRequestId: entry.id,
-      });
+      const base = `/api/communications/${encodeURIComponent(chatId)}`;
+      const input: ChatMessageInput = {
+        content: entry.content, mentionAgentIds: entry.mentionAgentIds, clientRequestId: entry.id,
+        attachmentIds: await uploadAttachmentIds(client, base + '/attachments', entry.attachments),
+      };
+      const issue = validateInput(input, communications.message.body);
+      if (issue) throw new Error($tm(issue.message));
+      await client.post(base + '/messages', input);
       setOutbox((current) => current.map((item) => item.id === entry.id ? { ...item, status: 'accepted' } : item));
     } catch (error) {
       setOutbox((current) => current.map((item) => (item.id === entry.id ? { ...item, status: 'unconfirmed', error: (error as Error).message } : item)));
@@ -118,7 +129,7 @@ export default function Conversation() {
   }
 
   async function retryDelivery(deliveryId: string) {
-    try { await client.post(`/api/communications/${encodeURIComponent(chatId)}/deliveries/${encodeURIComponent(deliveryId)}/retry`, {}); await conversation.refetch(); }
+    try { await client.post(`/api/communications/${encodeURIComponent(chatId)}/deliveries/${encodeURIComponent(deliveryId)}/retry`, {} satisfies ChatRetryInput); await conversation.refetch(); }
     catch (error) { toast((error as Error).message, true); }
   }
 

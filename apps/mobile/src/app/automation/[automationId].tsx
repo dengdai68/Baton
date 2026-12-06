@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Alert, Pressable, View } from 'react-native';
 
 import { automationScheduleLabel, formatExactTime, formatNextTriggerTime, providerLabel } from '@shared/console-projections.mjs';
+import type { AutomationTriggerInput, AutomationUpdateInput } from '@/api/contracts.generated';
 import { useWorkspaceKey } from '@/api/queries';
 import { useAutomation, useAutomationTriggers } from '@/features/automations/model';
 import { useCatalog } from '@/features/catalog';
@@ -62,12 +63,12 @@ export default function AutomationDetail() {
     finally { setBusy(null); }
   }
   const runNow = () => void act('trigger', async () => {
-    const result = await client.post<{ trigger?: { outcome?: string; reason?: string } }>(`/api/automations/${encodeURIComponent(automationId)}/trigger`, {});
+    const result = await client.post<{ trigger?: { outcome?: string; reason?: string } }>(`/api/automations/${encodeURIComponent(automationId)}/trigger`, {} satisfies AutomationTriggerInput);
     if (result.trigger?.outcome === 'skipped') toast($t('已跳过本次触发：{0}', [result.trigger.reason || $t('未知原因')]));
     else toast($t('已触发一次执行'));
   });
   const setEnabled = (next: boolean) => void act('toggle', async () => {
-    await client.put(`/api/automations/${encodeURIComponent(automationId)}`, { enabled: next });
+    await client.put(`/api/automations/${encodeURIComponent(automationId)}`, { enabled: next } satisfies AutomationUpdateInput);
     toast(next ? $t('自动化已启用') : $t('自动化已停用'));
   });
 

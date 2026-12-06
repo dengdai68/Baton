@@ -1,5 +1,7 @@
 # 工程脚本
 
+在仓库根目录运行 `npm run generate:contracts` 可更新手机端请求类型。`npm run check:contracts` 检查生成文件，根测试也会执行此检查。
+
 ## 检查组件样式引用
 
 在仓库根目录运行 `node scripts/check-style-usage.mjs`。脚本按入口 HTML 的顺序检查 `web/styles/`，逐行输出文件、行号、选择器分支及缺少的 class、ID 或 data 属性，末行汇总数量。报告只读，候选数量可以非零。

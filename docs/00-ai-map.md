@@ -2,6 +2,8 @@
 
 通知测试的可选设备 ID 在 `client/contracts/notifications.mjs` 声明。桌面与手机的协作发送入口分别在 `web/app/task-actions.mjs`、`web/app/inbox.mjs` 和 `apps/mobile/src/features/workspace/collaboration.tsx`。
 
+手机端的 HTTP 输入类型在 `apps/mobile/src/api/contracts.generated.ts`。生成入口为 `scripts/generate-contract-types.mjs`，文本夹具与漂移回归在 `tests/generate-contract-types.test.mjs`。
+
 共享 API 输入与查询契约由 `client/contracts/index.mjs` 汇总，结构化错误在 `client/contracts/validate.mjs`。CLI 命令说明位于 `cli/commands/`，汇总入口为 `cli/commands.mjs`。
 资源覆盖、错误路径与 CLI 输入转换由 `tests/api-contracts.test.mjs` 验证。边界见 [API 契约 ADR](02-system-architecture.md#api-契约adr)。
 

@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import { autoRetryLabel, earliestAutoRetry, workflowDisplay } from '@shared/console-projections.mjs';
+import type { TaskPauseInput, TaskResumeInput, TaskRetryFailedNodeInput, TaskRetryNowInput, TaskRetryOrchestrationInput, TaskTerminateInput } from '@/api/contracts.generated';
 import { useWorkspaceKey } from '@/api/queries';
 import { archiveTask, confirmDeleteTask, deleteTask, startTask } from '@/features/tasks/actions';
 import { editable, type TaskSummary } from '@/features/tasks/model';
@@ -83,12 +84,21 @@ export default function TaskWorkspace() {
 
   function onMenu(id: string) {
     if (!current) return;
-    if (id === 'pause' && run) void act('pause', async () => { await client.post(`/api/runs/${run.id}/pause`, { reason: '用户在任务空间暂停' }); toast($t('Run 已暂停；所有本机角色执行已停止，未完成节点可继续。')); });
-    if (id === 'resume' && run) void act('resume', async () => { await client.post(`/api/runs/${run.id}/resume`); toast($t('Run 已继续；项目经理正在依据当前状态重新评估。')); });
+    if (id === 'pause' && run) void act('pause', async () => {
+      await client.post(`/api/runs/${run.id}/pause`, { reason: '用户在任务空间暂停' } satisfies TaskPauseInput);
+      toast($t('Run 已暂停；所有本机角色执行已停止，未完成节点可继续。'));
+    });
+    if (id === 'resume' && run) void act('resume', async () => {
+      await client.post(`/api/runs/${run.id}/resume`, {} satisfies TaskResumeInput);
+      toast($t('Run 已继续；项目经理正在依据当前状态重新评估。'));
+    });
     if (id === 'archive') void act('archive', () => archiveTask(client, current.id, toast));
     if (id === 'restore') void act('restore', () => archiveTask(client, current.id, toast, true));
     if (id === 'terminate' && run) confirm($t('终止执行'), $t('将立即终止正在运行的本机 Agent 进程，并把本次 Run 标记为已终止。已接收的记录与交付会保留。此操作不可恢复。'), $t('确认终止'),
-      () => void act('terminate', async () => { await client.post(`/api/runs/${run.id}/terminate`, { reason: '用户在任务空间终止' }); toast($t('Run 已终止；协作记录保留了终止事实，已接收的交付仍可查看。')); }), true);
+      () => void act('terminate', async () => {
+        await client.post(`/api/runs/${run.id}/terminate`, { reason: '用户在任务空间终止' } satisfies TaskTerminateInput);
+        toast($t('Run 已终止；协作记录保留了终止事实，已接收的交付仍可查看。'));
+      }), true);
     if (id === 'delete') confirmDeleteTask(current as TaskSummary, () => void act('delete', async () => { await deleteTask(client, current.id, toast); router.back(); }));
   }
 
@@ -148,10 +158,16 @@ export default function TaskWorkspace() {
     <Button {...statusAction} variant="primary" icon={Play} label={$t('继续')} loading={busy === 'resume'} onPress={() => onMenu('resume')} />
   ) : retries.length ? (
     <Button {...statusAction} variant="attention" icon={RotateCcw} label={$t('立即重试')} loading={busy === 'retry-now'}
-      onPress={() => void act('retry-now', async () => { const result = await client.post<{ dispatchIds: string[] }>(`/api/runs/${run.id}/retry-now`, {}); toast($t('已请求立即重试 {0} 项调用；失败 Trace 已保留。', [result.dispatchIds.length])); })} />
+      onPress={() => void act('retry-now', async () => {
+        const result = await client.post<{ dispatchIds: string[] }>(`/api/runs/${run.id}/retry-now`, {} satisfies TaskRetryNowInput);
+        toast($t('已请求立即重试 {0} 项调用；失败 Trace 已保留。', [result.dispatchIds.length]));
+      })} />
   ) : recovery?.type === 'orchestration' ? (
     <Button {...statusAction} variant="attention" icon={RotateCcw} label={$t('重新尝试')} disabled={runningTraces} loading={busy === 'retry-orchestration'}
-      onPress={() => void act('retry-orchestration', async () => { await client.post(`/api/runs/${run.id}/retry-orchestration`, {}); toast($t('已请求重新准备运行环境并继续原投递。')); })} />
+      onPress={() => void act('retry-orchestration', async () => {
+        await client.post(`/api/runs/${run.id}/retry-orchestration`, {} satisfies TaskRetryOrchestrationInput);
+        toast($t('已请求重新准备运行环境并继续原投递。'));
+      })} />
   ) : null;
 
   return (
@@ -171,7 +187,10 @@ export default function TaskWorkspace() {
             {recovery.nodeIds.map((nodeId) => (
               <Button key={nodeId} {...statusAction} variant="attention" icon={RotateCcw} disabled={runningTraces} loading={busy === 'retry-node:' + nodeId}
                 label={$t('从「{0}」恢复', [nodes.find((node) => node.id === nodeId)?.title || nodeId])}
-                onPress={() => void act('retry-node:' + nodeId, async () => { await client.post(`/api/runs/${run.id}/retry-failed-node`, { workflowNodeId: nodeId }); toast($t('已请求原员工继续失败投递；原会话与历史证据已保留。')); })} />
+                onPress={() => void act('retry-node:' + nodeId, async () => {
+                  await client.post(`/api/runs/${run.id}/retry-failed-node`, { workflowNodeId: nodeId } satisfies TaskRetryFailedNodeInput);
+                  toast($t('已请求原员工继续失败投递；原会话与历史证据已保留。'));
+                })} />
             ))}
           </View>
         ) : null}

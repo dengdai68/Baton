@@ -2,6 +2,7 @@
 // collaboration records and live refresh from the Run's event stream.
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
+import type { TaskProgressQuery, TaskCollaborationQuery } from '@/api/contracts.generated';
 import { useFocusedInterval, useWorkspaceKey } from '@/api/queries';
 import type { TaskSummary } from '@/features/tasks/model';
 import { $t } from '@/i18n';
@@ -59,7 +60,7 @@ export function useRunWorkspace(runId: string | undefined) {
   const interval = useFocusedInterval(live ? 60_000 : 10_000);
   const query = useQuery({
     queryKey: [...scope, 'run', runId],
-    queryFn: () => client.get<Workspace>(`/api/runs/${encodeURIComponent(runId as string)}/workspace`, { view: 'compact' }),
+    queryFn: () => client.get<Workspace>(`/api/runs/${encodeURIComponent(runId as string)}/workspace`, { view: 'compact' } satisfies TaskProgressQuery),
     enabled: Boolean(runId),
     refetchInterval: interval,
   });
@@ -77,7 +78,7 @@ export function useCollaboration(runId: string | undefined) {
     enabled: Boolean(runId),
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
-      client.get<CollaborationPage>(`/api/runs/${encodeURIComponent(runId as string)}/collaboration`, { limit: 30, human: 'false', before: pageParam }),
+      client.get<CollaborationPage>(`/api/runs/${encodeURIComponent(runId as string)}/collaboration`, { limit: 30, human: false, before: pageParam ?? undefined } satisfies TaskCollaborationQuery),
     getNextPageParam: (page) => (page.hasMore ? page.nextBefore : undefined),
     refetchInterval: interval,
   });

@@ -1,5 +1,13 @@
 # Baton for iPhone 与 Android
 
+## 请求类型维护
+
+修改 `client/contracts/` 中的操作后，在仓库根目录运行 `npm run generate:contracts`，将 `apps/mobile/src/api/contracts.generated.ts` 随契约提交。
+发送 JSON 请求时从 `@/api/contracts.generated` 导入操作对应的 `Input` 类型，构造查询时可使用 `Query` 类型。表单校验复用 `@shared/contracts/validate.mjs`。
+根目录的 `npm run check:contracts` 和 `npm test` 都会检查生成文件。手机端在 `apps/mobile/` 下运行 `npm run typecheck` 和 `npm test`。
+
+## 工作空间通信
+
 手机通过直连网关获得与桌面相同的公开字段错误。Git 差异预览传递工作区相对路径，嵌套仓库由服务端按路径识别。
 
 协作消息按实际选择提交 `recipientAgentId` 或 `replyToMessageId`。两项省略时由当前 Run 的经理接收。

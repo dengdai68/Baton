@@ -5,6 +5,7 @@ import {
 } from 'lucide-react-native';
 
 import { autoRetryLabel, type AutoRetry, STATUS_TEXT, taskNeedsAttention } from '@shared/console-projections.mjs';
+import type { TaskListQuery } from '@/api/contracts.generated';
 import type { ApiClient } from '@/api/client';
 import type { IconTone } from '@/ui/icon-button';
 import { $t, $tm } from '@/i18n';
@@ -90,7 +91,7 @@ export const editable = (task: TaskSummary) => task.status === 'backlog' && !run
 
 /** Read every page of the current task directory (the Mac does the same before client-side views). */
 export async function readTaskDirectory(client: ApiClient, search: string): Promise<TaskPage & { all: TaskSummary[] }> {
-  const query = { page: 1, pageSize: 100, search, status: 'all', archived: 'false' };
+  const query: TaskListQuery = { page: 1, pageSize: 100, search, status: 'all', archived: false };
   let result = await client.get<TaskPage>('/api/tasks', query);
   const all = [...result.tasks];
   while (result.page < result.totalPages) {

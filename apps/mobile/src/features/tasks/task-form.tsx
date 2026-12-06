@@ -1,16 +1,18 @@
-// Create / edit a task draft or an automation — the same fields, rules and
-// payloads as the Mac form (web/app.js newTaskModal): title and description
-// required, up to 20 acceptance criteria (≤500 chars each), teams expand into
-// members, one selected member is this task's manager, workflow optional.
+// Create or edit a task draft or automation. The form expands team selections
+// into members and validates its request against the corresponding HTTP contract.
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { Search, Star } from 'lucide-react-native';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 
+import { automations } from '@shared/contracts/automations.mjs';
+import { tasks } from '@shared/contracts/tasks.mjs';
+import { validateInput } from '@shared/contracts/validate.mjs';
+import type { AutomationCreateInput, AutomationUpdateInput, TaskCreateInput, TaskUpdateInput } from '@/api/contracts.generated';
 import { useWorkspaceKey } from '@/api/queries';
 import { type Catalog, useCatalog } from '@/features/catalog';
-import { $t } from '@/i18n';
+import { $t, $tm } from '@/i18n';
 import { monoFont, useTheme } from '@/theme';
 import { Avatar, GroupAvatar } from '@/ui/avatar';
 import { Button } from '@/ui/button';
@@ -77,26 +79,38 @@ function TaskFormBody({ catalog, automation, existing, presetTeamId, onStart }: 
     if (all && manager && ids.includes(manager)) setManager(null);
   }
 
+  // Validate the submitted HTTP body while keeping the form's selection feedback.
   async function submit(mode: 'draft' | 'start' | 'disabled') {
     const next: Errors = {};
     if (!title.trim()) next.title = $t('请填写任务标题。');
     if (!objective.trim()) next.objective = $t('请描述任务目标、范围或关键约束。');
     const acceptanceCriteria = criteria.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
-    if (acceptanceCriteria.length > 20) next.criteria = $t('验收标准最多 20 条。');
-    else if (acceptanceCriteria.some((item) => item.length > 500)) next.criteria = $t('每条验收标准不能超过 500 字符。');
     if (!members.length) next.members = $t('请至少选择一位员工。');
     else if (unavailable.length) next.members = $t('已选成员不可用，请移除后重新选择。');
     else if (!manager || !members.includes(manager)) next.members = $t('点击已选员工，指定一位本次经理。');
     if (automation && !cron.trim()) next.cron = $t('请填写 Cron 表达式。');
+    const input = {
+      title: title.trim(), objective, workflowTemplateId: workflow, acceptanceCriteria, memberAgentIds: members, managerAgentId: manager ?? '',
+    } satisfies TaskCreateInput & TaskUpdateInput;
+    const enabled = existing ? existing.enabled : mode !== 'disabled';
+    const schedule = automation ? {
+      ...input, cron: cron.trim(), ...(enabled === undefined ? {} : { enabled }),
+    } satisfies AutomationCreateInput & AutomationUpdateInput : null;
+    const schema = (automation ? automations : tasks)[existing ? 'update' : 'create'].body;
+    const issue = validateInput(schedule ?? input, schema);
+    if (issue?.path.startsWith('input.acceptanceCriteria')) {
+      const criteriaSchema = schema.properties.acceptanceCriteria;
+      next.criteria = issue.rule === 'maxItems' ? $t('验收标准最多 {0} 条。', [criteriaSchema.maxItems])
+        : issue.rule === 'maxLength' ? $t('每条验收标准不能超过 {0} 字符。', [criteriaSchema.items.maxLength]) : $tm(issue.message);
+    } else if (issue) {
+      toast($tm(issue.message), true);
+    }
     setErrors(next);
-    if (Object.keys(next).length) return;
-    const input: Record<string, unknown> = { title: title.trim(), objective, workflowTemplateId: workflow, acceptanceCriteria, memberAgentIds: members, managerAgentId: manager };
+    if (issue || Object.keys(next).length) return;
     setSaving(mode);
     try {
-      if (automation) {
-        input.cron = cron.trim();
-        input.enabled = existing ? existing.enabled : mode !== 'disabled';
-        await (existing ? client.put(`/api/automations/${existing.id}`, input) : client.post('/api/automations', input));
+      if (schedule) {
+        await (existing ? client.put(`/api/automations/${existing.id}`, schedule) : client.post('/api/automations', schedule));
         await queryClient.invalidateQueries({ queryKey: scope });
         toast(existing ? $t('自动化已保存。') : $t('自动化已创建。'));
         router.back();

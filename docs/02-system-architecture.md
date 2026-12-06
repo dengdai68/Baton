@@ -16,7 +16,13 @@ HTTP 路由通过 `contract` 声明操作。认证、设备访问范围、请求
 整数接受十进制数字，布尔值接受 `true/false` 或 `1/0`。同名查询参数重复出现按类型错误处理。缺省请求体视为 `{}`，显式 `null` 按实际类型校验。
 首个契约错误返回 HTTP 400，例如 `{"error":"input.name 必填","field":"input.name"}`。查询路径以 `query` 开头。HEAD 只传状态。错误可公开给获准设备，未知字段只报告父路径。
 CLI 使用相同中文诊断，并附上既有的退出码、错误码和操作提示。HTTP 通过校验后进入原处理器，沿用成功状态、响应及领域判断。二进制上传、SSE、设备配对等专用协议由各自的入口处理。
-手机端通过 `@shared/contracts/*` 引用共享模块，后续生成的请求类型通过 `client/contracts/types.d.ts` 提供。当前类型入口可从操作目录推导资源名和操作名。
+### 手机端类型生成与一致性检查
+
+在仓库根目录运行 `npm run generate:contracts`。生成器遍历操作目录，将 HTTP 的 `body`、解码后的 `query` 和枚举写入 `apps/mobile/src/api/contracts.generated.ts`。
+例如 `TaskCreateInput` 描述创建任务的请求体，`TaskListQuery` 描述任务目录查询，`ChatMessageInput` 接受上传后的附件 ID。响应继续由各页面建模。
+手机表单和消息发送通过 `@shared/contracts/validate.mjs` 校验长度、数量等运行时约束，TypeScript 声明位于同目录的 `validate.d.mts`。
+
+`npm run check:contracts` 在内存中重新生成并逐字比较工作树中的生成文件。缺失或内容有差异时返回失败并提示生成命令。根 `npm test` 在运行测试前执行此检查。
 
 新增或修改接口时先修改资源模块中的请求体、查询参数及字段说明，再核对各端输入转换、生成类型、HTTP 路由和 Store 规则。
 更新受影响的 CLI 命令、文档和注册项，使用正常及非法输入验证操作。公开输出变化时逐项复核并更新对应的 CLI 快照。验收入口见 [CLI 指南](21-configuration-cli.md)。

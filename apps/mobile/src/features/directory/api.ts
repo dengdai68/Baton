@@ -2,6 +2,7 @@
 // and MCP, read through the same desktop API the Mac client uses.
 import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query';
 
+import type { McpToolsInput } from '@/api/contracts.generated';
 import { useFocusedInterval, useWorkspaceKey } from '@/api/queries';
 import { useClient } from '@/workspace/session';
 
@@ -113,7 +114,7 @@ export function useMcpTools(id: string, refresh: number) {
   const scope = useWorkspaceKey();
   return useQuery({
     queryKey: [...scope, 'mcp-tools', id, refresh],
-    queryFn: () => client.post<{ tools: McpTool[]; total: number }>(`/api/runtime/mcp-marketplace/${encodeURIComponent(id)}/tools`, { refresh: refresh > 0 }),
+    queryFn: () => client.post<{ tools: McpTool[]; total: number }>(`/api/runtime/mcp-marketplace/${encodeURIComponent(id)}/tools`, { refresh: refresh > 0 } satisfies McpToolsInput),
     retry: false,
     staleTime: 5 * 60_000,
   });

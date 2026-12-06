@@ -5,6 +5,7 @@ import { Archive } from 'lucide-react-native';
 import { FlatList, RefreshControl, View } from 'react-native';
 
 import { formatExactTime, workflowDisplay } from '@shared/console-projections.mjs';
+import type { TaskListQuery } from '@/api/contracts.generated';
 import { useManualRefresh, useWorkspaceKey } from '@/api/queries';
 import { archiveTask, confirmDeleteTask, deleteTask } from '@/features/tasks/actions';
 import type { TaskPage, TaskSummary } from '@/features/tasks/model';
@@ -24,7 +25,7 @@ export default function ArchivedTasks() {
   const pages = useInfiniteQuery({
     queryKey: [...scope, 'tasks-archive'],
     initialPageParam: 1,
-    queryFn: ({ pageParam }) => client.get<TaskPage>('/api/tasks', { page: pageParam, pageSize: 20, archived: 'true', status: 'all' }),
+    queryFn: ({ pageParam }) => client.get<TaskPage>('/api/tasks', { page: pageParam, pageSize: 20, archived: true, status: 'all' } satisfies TaskListQuery),
     getNextPageParam: (page) => (page.page < page.totalPages ? page.page + 1 : undefined),
   });
   const tasks = (pages.data?.pages || []).flatMap((page) => page.tasks);
