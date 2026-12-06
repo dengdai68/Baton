@@ -1,7 +1,7 @@
 // Isolated presentation acceptance. Events/transport faults are fixtures, no Provider calls.
 import { scrollEarlier } from '../tests/scroll-history.mjs';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,writeFile,readFile} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile,readdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {randomBytes} from 'node:crypto';
@@ -37,8 +37,13 @@ const app=await electron.launch({...(bundle?{executablePath:resolve(bundle,'Cont
 const evidence={root,bundle:bundle||'source',cases:[],rendererErrors:[]};console.log('EVIDENCE '+root);let page,releaseBody,releasePage,leaveOpen=false;
 try{
  page=await app.firstWindow({timeout:120000});page.setDefaultTimeout(20000);page.on('pageerror',error=>evidence.rendererErrors.push(error.message));await page.waitForURL(/^http:\/\/127\.0\.0\.1:/,{timeout:90000});const origin=new URL(page.url()).origin;await page.locator('#username').waitFor();await page.waitForLoadState('load');await page.locator('#username').fill('console-preview');await page.locator('#password').fill(password);await page.getByRole('button',{name:'登录',exact:true}).click();await page.locator('#account-name').waitFor();
- if(process.env.BATON_CONSOLE_SOURCE==='1')await page.route('**/client/console-projections.mjs',route=>route.fulfill({contentType:'text/javascript',path:resolve('client/console-projections.mjs')}));
- if(process.env.BATON_CONSOLE_SOURCE==='1')for(const file of ['app.js','communication.js','console-stream.mjs','styles.css'])await page.route('**/'+file,async route=>route.fulfill({contentType:file.endsWith('.css')?'text/css':'text/javascript',body:await readFile(resolve('web',file),'utf8')}));
+ if (process.env.BATON_CONSOLE_SOURCE === '1') {
+  await page.route(origin+'/client/console-projections.mjs',route=>route.fulfill({contentType:'text/javascript',path:resolve('client/console-projections.mjs')}));
+  const modules = (await readdir('web/app')).filter(name => name.endsWith('.mjs')).map(name => 'app/'+name);
+  for (const file of ['app.js','communication.js','console-stream.mjs','styles.css',...modules]) {
+   await page.route(origin+'/'+file, route => route.fulfill({contentType:file.endsWith('.css')?'text/css':'text/javascript',path:resolve('web',file)}));
+  }
+ }
  await page.addInitScript(()=>{const Native=window.EventSource;window.__consoleSources=[];window.EventSource=function(...args){const source=new Native(...args);window.__consoleSources.push(source);return source;};});
  // Real SQLite, authenticated archive endpoints and renderer; no intercepted
  // requests in this phase. The stored events are deterministic UI fixtures.

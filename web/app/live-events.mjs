@@ -1,12 +1,14 @@
 // SSE subscriptions, reconnects and coalesced visible-page refreshes.
-import { $t } from "../../client/i18n.mjs";
+import { $t } from "/client/i18n.mjs";
 import { captureConsoleReading, appendConsoleLive } from "../console-stream.mjs";
 import { retainsConsoleEvent } from "/client/console-projections.mjs";
 import { state, consolePages, workspaceView, session } from "./state.mjs";
 import { $ } from "./components.mjs";
+import { renderTasks } from "./tasks.mjs";
 
 /** Wire sSE subscriptions, reconnects and coalesced visible-page refreshes. */
-export function createLiveEvents({ refreshDirectory, communicationUI, refreshNavigation, renderTasks, renderConsolePage, loadConsolePage, loadWorkspace, automationUI }) {
+export function createLiveEvents({ refreshDirectory, communicationUI, refreshNavigation, renderConsolePage, loadConsolePage, loadWorkspace, automationUI }) {
+  /** Reflect the event connection state in the sidebar. */
   function setLiveIndicator(connected) {
     const indicator = $("#live-indicator");
     indicator.classList.toggle("off", !connected);
@@ -17,6 +19,7 @@ export function createLiveEvents({ refreshDirectory, communicationUI, refreshNav
   }
   let taskListRefreshPending = false;
   let taskListRefreshDirty = false;
+  /** Coalesce task-list updates that arrive during a directory request. */
   async function refreshLiveTaskList() {
     taskListRefreshDirty = true;
     if (taskListRefreshPending) return;
@@ -30,6 +33,7 @@ export function createLiveEvents({ refreshDirectory, communicationUI, refreshNav
     } catch { /* A subsequent change or foreground refresh retries the read. */ }
     finally { taskListRefreshPending = false; }
   }
+  /** Forward changed topics to the currently visible page. */
   function refreshWorkspaceTopics(topics) {
     if (document.visibilityState === 'hidden' || session.resetRequestActive) return;
     const tasks = topics.includes('tasks');
@@ -40,6 +44,7 @@ export function createLiveEvents({ refreshDirectory, communicationUI, refreshNav
     if (state.currentView === 'automations' && (tasks || topics.includes('automations'))) void automationUI.refreshQuietly();
     if (state.currentView === 'communication' && (chats || topics.includes('chat-console'))) communicationUI.refreshLive();
   }
+  /** Subscribe to workspace and Run events for the selected route. */
   function connectEvents(runId) {
     if (state.eventSource?.runId === runId) return;
     state.eventSource?.close();
@@ -94,6 +99,7 @@ export function createLiveEvents({ refreshDirectory, communicationUI, refreshNav
     });
     state.eventSource = source;
   }
+  /** Coalesce Run changes into a single delayed workspace refresh. */
   function scheduleWorkspaceRefresh(runId) {
     if (session.workspaceRefreshTimer) return;
     session.workspaceRefreshTimer = setTimeout(() => {

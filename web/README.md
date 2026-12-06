@@ -76,7 +76,7 @@ CLI 设置分类与标题显示「CLI」，不展示安装说明/登录提示，
 
 `floating-list.mjs` 是自定义候选列表的共享 DOM 工具：原生 Popover 保留组件内 DOM，窗口坐标定位与向上/向下选择，内部列表滚动和透明鼠标间隔，不管理选择值。`closeFloatingLists(root)` 随弹框/页面销毁清理监听；原生 select 仍由浏览器负责。居中表单弹框保持显式关闭，textarea 变高时顶部锚定，避免误点背景丢失草稿。
 
-`app.js` 的任务创建和团队编辑复用 `createEmployeeMultiSelect`：任务选择保留团队名称与人数标签，保存时展开去重，任务只允许一位经理，团队本身可空且不要求经理。任务列表/详情移除团队标识，员工 Tab 通过共享投影隐藏已删除员工；历史 Trace 入口仍能打开其控制台。
+`app/task-form.mjs` 的任务创建和 `app/catalog.mjs` 的团队编辑复用 `createEmployeeMultiSelect`：任务选择保留团队名称与人数标签，保存时展开去重，任务只允许一位经理，团队本身可空且不要求经理。任务列表/详情移除团队标识，员工 Tab 通过共享投影隐藏已删除员工；历史 Trace 入口仍能打开其控制台。
 
 `communication.js` 的新建对话只选人：一人私聊，多人群聊，群名由 Store 按员工姓名生成；双击群聊标题区可改名并用 Enter 保存。单聊不显示成员栏，顶部用控制台图标；群聊成员栏显示人数、复用员工卡片头像、单行省略姓名与固定图标。成员详情使用居中只读 dialog，最右控制台只展示所选员工。详情从认证会话详情按需读取，不进入会话列表摘要；窄屏可关闭面板且保留草稿，成员移除时关闭其当前控制台。契约见 [长期沟通](../docs/17-communication.md)。
 
@@ -128,7 +128,7 @@ CLI 安装作为独立设置分类，始终由客户端展示；宿主方法缺�
 
 插件详情/员工搜索器展示各 Runtime 兼容性；详情注明静态兼容边界及具体不兼容原因，组件标记适用 Runtime。员工切换 Runtime 不静默丢弃选择，不兼容项禁选、已选项提示并阻止保存；最终校验仍在服务端。安装同时支持市场 Git 远程条目，任一失败不发布部分安装。
 
-- `app.js`：路由、任务、员工、团队、工作流、控制台、当前文件与 CHANGE。
+- [app.js](app.js) 组装页面、注册事件并启动当前路由。页面源码见[模块索引](#页面模块)。
 - `settings.mjs`：常规、外观、工作空间、Runtime、仓库、CLI 与日志设置。工作空间页内的 `createRemoteAccessUI` 管理远程访问。
 - `communication.js`：长期私聊/群聊和 Markdown。
 - `manual-graphs.mjs`：本地图形加载、布局与销毁。
@@ -244,7 +244,7 @@ automations.mjs 管理自动化目录/详情/服务端分页，app.js 复用任�
 
 插件/MCP 市场从现有分页端点收集搜索结果及 unused 集合后，在客户端按状态筛选和分页；输入200ms防抖回第一页，异步旧响应不覆盖新查询。员工扩展选择器按页收集摘要。插件没有待更新候选筛选，标题栏检查并更新作用于全部 Git 来源；MCP读取失败仅依据本会话工具发现结果。删除确认说明从当前员工/角色解绑、目录隐藏、历史保留；目录规模扩大后的分页策略仍需单独处理。
 
-任务协作通过 communication.js 导出的附件渲染、位图预览与下载方法展示附件；app.js 保存逐 Run 的草稿 File/已上传引用，发送前上传并提交 attachmentIds，失败保留草稿，可仅附件回复澄清。复用 shared CSS，支持宽窄窗口与主题；隐藏自动化发送入口，错误任务禁止继续追加。
+任务协作通过 communication.js 导出的附件渲染、位图预览与下载方法展示附件；app/state.mjs 保存逐 Run 的草稿 File/已上传引用，发送前上传并提交 attachmentIds，失败保留草稿，可仅附件回复澄清。复用 shared CSS，支持宽窄窗口与主题；隐藏自动化发送入口，错误任务禁止继续追加。
 
 协作记录与沟通共用附件输入组件：无边框附件/图片图标入口，待发图片与文件在输入框上方共用一排，图片无彩色边框，文件显示图标与名称；保留独立移除、预览、发送及失败草稿。仅呈现调整，HTTP/Store/CLI 协议不变。
 
@@ -261,7 +261,8 @@ automations.mjs 管理自动化目录/详情/服务端分页，app.js 复用任�
 应用品牌图使用用户提供的 1536×1536 蓝紫渐变 PNG 原图；侧栏加载同源 application-ui.png，保留完整构图和标准圆角。Dock/ICNS 继续共用 824/1024 图形比例与透明留白，生成过程与来源校验见 icons/README.md；无 CLI/API 或任务行为变化。
 
 
-workflow-editor.mjs 提供全视口 X6 编辑画布，web/app.js 在顶栏放返回、名称、预览、放弃与保存，下方40px总体说明可展开编辑。流程/条件节点均176×80px，显示尺寸仅用于布局与路由投影；新增使用当前视口中心附近空位，不自动重新居中。选中节点/连线提供画布删除图标及属性栏删除按钮；属性栏显示类型和出入连接数，只编辑标题和提示词。连线标题使用现有condition（分支标签），正文使用description，无协议新增。既有staffingGuidance/deliverable/artifactPaths和dependency/handoff保持原值，普通画布编辑不清除这些配置。
+workflow-editor.mjs 提供全视口 X6 编辑画布，web/app/catalog.mjs 在顶栏放返回、名称、预览、放弃与保存，下方40px总体说明可展开编辑。流程/条件节点均176×80px，显示尺寸仅用于布局与路由投影；新增使用当前视口中心附近空位，不自动重新居中。选中节点/连线提供画布删除图标及属性栏删除按钮；属性栏显示类型和出入连接数，只编辑标题和提示词。
+连线标题使用现有condition（分支标签），正文使用description，无协议新增。既有staffingGuidance/deliverable/artifactPaths和dependency/handoff保持原值，普通画布编辑不清除这些配置。
 
 节点和连线可Tab聚焦、Enter选择、Delete删除；Shift+Enter选起点后，在终点Enter连线，与鼠标拖线等价。没有类型下拉、补充设置或上下游元素表单。Graph/ResizeObserver/RAF及事件按弹窗生命周期销毁，文本预览返回保持尺寸与视口；保存失败保留草稿。
 
@@ -325,7 +326,10 @@ Runtime 设置及员工选择覆盖九项，统一显示名来自 client/runtime
 
 「设置 → 工作空间」页内的「远程访问」区块管理本账号的 Relay：地址与连接状态、签发账号、可复制的 Mac 接入指纹、页内一次性配对面板（二维码、配对地址、十分钟倒计时，成功后可「不是我，移除」，过期后可重新生成），以及「经 Relay 配对的手机」与「局域网与 SSH 转发」。区块只在 Mac 本机已登录会话显示；页面可见时每 15 秒刷新，等待扫码时每 2 秒刷新，离开页面即停止。状态判断与倒计时由导出的 `relayConnectionStatus`、`invitationOutcome` 和 `invitationCountdown` 提供，`tests/settings.test.mjs` 覆盖。
 
-任务协作的正式泳道由 `task-lanes.mjs` 和 `task-lanes.css` 渲染，版式以 `.interface-design/redesign/pages/task-lanes.html` 为准。记录与泳道共用 `.collab-bar` 工具条，切换控件由 `app.js` 的 `collaborationSwitch` 输出并固定在左侧，图标来自 `task-lanes.mjs` 导出的 `laneIcon`。消息行 52px、文件行 30px，另有日期、间隔与「现在」行；执行开始与正常结束只绘制为激活条。手动启动从人类连到本轮经理。每条派工按来源消息、实际投递和首次执行 Trace 关联到收件人的激活条，交接按发送者的 Trace 与该条相接。历史较长时按视口分段绘制；回复目标、历史快照及控制台跳转保留来源 ID。草图笔触来自本地 `vendor/drawio-sketch/`，固定 draw.io v32.7.10（提交 `7afea0175e310a1d0ac2dad8ccc3b4ada0b01b38`）及其分发的 Rough.js 4.6.6。上游许可随文件分发。见 [时序协议](../docs/33-baton-trace.md) 和 [draw.io 源码](https://github.com/jgraph/drawio/blob/7afea0175e310a1d0ac2dad8ccc3b4ada0b01b38/src/main/webapp/js/diagramly/Editor.js)。
+任务协作的正式泳道由 `task-lanes.mjs` 和 `task-lanes.css` 渲染，版式以 `.interface-design/redesign/pages/task-lanes.html` 为准。记录与泳道共用 `.collab-bar` 工具条，切换控件由 `app/collaboration.mjs` 的 `collaborationSwitch` 输出并固定在左侧，
+图标来自 `task-lanes.mjs` 导出的 `laneIcon`。消息行 52px、文件行 30px，另有日期、间隔与「现在」行；执行开始与正常结束只绘制为激活条。手动启动从人类连到本轮经理。每条派工按来源消息、实际投递和首次执行 Trace 关联到收件人的激活条，交接按发送者的 Trace 与该条相接。历史较长时按视口分段绘制；回复目标、历史快照及控制台跳转保留来源 ID。
+草图笔触来自本地 `vendor/drawio-sketch/`，固定 draw.io v32.7.10（提交 `7afea0175e310a1d0ac2dad8ccc3b4ada0b01b38`）及其分发的 Rough.js 4.6.6。上游许可随文件分发。见 [时序协议](../docs/33-baton-trace.md) 和
+[draw.io 源码](https://github.com/jgraph/drawio/blob/7afea0175e310a1d0ac2dad8ccc3b4ada0b01b38/src/main/webapp/js/diagramly/Editor.js)。
 
 设置 → 工作空间 → 存储按刷新请求分类用量。浏览器资料、桌面日志与崩溃转储、旧版目录和未识别目录只读。旧版和未识别目录同时展示路径。本机可逐项确认清理，反馈实际释放空间与失败原因；远程设置仅展示用量。
 
@@ -335,4 +339,18 @@ Runtime 设置及员工选择覆盖九项，统一显示名来自 client/runtime
 
 ## 页面模块
 
-`index.html` 加载 `app.js`，页面代码位于 `app/`。state、components 和 manual 管理共享阅读状态、界面组件与参考手册。 工作区分为详情、控制台记录与内容、文件、协作、实时事件和任务操作。
+`index.html` 加载 [app.js](app.js)。已有沟通、设置、自动化和市场页面继续从入口取得各自的依赖。下表的文件位于 [app/](app/)。
+
+| 文件 | 职责 |
+| --- | --- |
+| `state.mjs` | 解析深链，保存当前视图、请求状态及按 Run 和员工隔离的阅读位置。 |
+| `components.mjs`、`dialogs.mjs` | 选择器、状态标签、分页、动作菜单，以及弹框焦点、确认与输入校验。 |
+| `api.mjs`、`page-data.mjs` | 同源 API、认证错误、bootstrap、目录分页与关联数据读取。 |
+| `navigation.mjs`、`page-events.mjs` | 挂载视图、更新路由和侧栏、命令面板、键盘和委托事件。 |
+| `inbox.mjs`、`overview.mjs` | 待办分组、预览与精确回复，总览统计和最近活动。 |
+| `tasks.mjs`、`task-form.mjs`、`task-actions.mjs` | 任务列表和归档、任务与自动化表单、任务操作与人工确认。 |
+| `catalog.mjs`、`manual.mjs` | 员工、团队、角色、工作流目录和编辑器，以及手册章节与图表。 |
+| `workspace.mjs`、`workspace-details.mjs`、`recovery.mjs` | Run 摘要、页签、成员和任务详情、重试与验收事实。 |
+| `files.mjs` | 当前目录、Git 变更、下载与音视频预览。 |
+| `collaboration.mjs`、`live-events.mjs` | 协作记录、草稿、泳道操作，以及页面 SSE 和刷新合并。 |
+| `console-stream.mjs`、`console-content.mjs` | 控制台行、按调用归组、延迟加载正文和提示词。阅读锚点由上一级的 `web/console-stream.mjs` 管理。 |

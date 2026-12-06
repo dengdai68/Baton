@@ -1,8 +1,6 @@
 // Route selection, directory state and per-Run reading positions.
 
-
-/* Baton Console：任务空间信息架构 + 轻盈视觉系统。
-   视图：overview / tasks / teams / agents / workspace（普通任务与自动化共用任务空间）。 */
+/** Decode the initial view and its optional deep-link selection. */
 function routeFromLocation() {
   const automation = location.pathname.match(/^\/automations(?:\/([^/]+))?$/);
   if (automation) return { view: "automations", automationId: automation[1] || null, runId: null };
@@ -20,7 +18,12 @@ function routeFromLocation() {
     manualPage: "data-model" };
 }
 const initialRoute = routeFromLocation();
-const session = { workspaceRequest: 0, resetRequestActive: false, modalCancel: null };
+// Keep transient requests, timers and modal callbacks outside server bootstrap data.
+const session = {
+  workspaceRequest: 0, refreshRequest: 0, directoryRequest: 0,
+  workspaceRefreshTimer: undefined, consoleRenderTimer: undefined, directoryTimer: undefined,
+  resetRequestActive: false, modalCancel: null, presentationPreferences: undefined,
+};
 
 const state = {
   automationId: initialRoute.automationId || null,
@@ -36,11 +39,13 @@ const state = {
 const workspaceViews = new Map();
 const consolePages = new Map();
 
+/** Keep independent paging state for each Run and employee. */
 function consolePage(runId, agentId) {
   const key = `${runId}:${agentId}`;
   if (!consolePages.has(key)) consolePages.set(key, { events: [], loaded: false, loading: false, hasMore: false, nextBefore: null, request: 0, traceId: null });
   return consolePages.get(key);
 }
+/** Reuse the reader state and drafts when revisiting a Run. */
 function workspaceView(runId = state.selectedRunId) {
   if (!workspaceViews.has(runId)) workspaceViews.set(runId, { draft: "", disclosures: {}, consoleViews: new Map(), collaborationScroll: null, directory: null, directoryRequest: 0, fileRequest: 0,
     selectedPath: null, filePreview: null, directoryOpen: Object.create(null), directoryScroll: Object.create(null), changes: null, changesLoading: false, changesRequest: 0, diffRequest: 0,

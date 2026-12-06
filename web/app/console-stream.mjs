@@ -1,10 +1,10 @@
 // Console rows, trace headings, audit summaries and incremental updates.
-import { usageSummary } from "../../client/usage.mjs";
-import { $t, $tm } from "../../client/i18n.mjs";
-import { runtimeLabel, RUNTIME_IDS } from "../../client/runtime-providers.mjs";
+import { usageSummary } from "/client/usage.mjs";
+import { $t, $tm } from "/client/i18n.mjs";
+import { runtimeLabel, RUNTIME_IDS } from "/client/runtime-providers.mjs";
 import { isShellTool, EVENT_KIND_LABEL as KIND_LABEL, buildConsoleEntries, classifyEvent, displayText, formatExactTime as exactTime, isTransportFrame,
   workflowDisplay } from "/client/console-projections.mjs";
-import { state, session } from "./state.mjs";
+import { state } from "./state.mjs";
 import { $, esc } from "./components.mjs";
 import { consoleContentMarkup, observeConsoleContent } from "./console-content.mjs";
 
@@ -20,34 +20,41 @@ function tracePromptMarkup(trace, runId, agent = null) {
   const session = `<div class="console-session-id"><span>${esc(sessionLabel)}</span><code>${esc(trace.providerSessionId || $t("未记录"))}</code></div>`;
   const body = trace.promptRef
     ? `<div class="prompt-snapshot-body" data-prompt-snapshot="${esc(trace.id)}" data-content-run="${esc(runId)}"${trace.contentBase ? ` data-content-url="${esc(trace.contentBase)}/traces/${esc(
-      trace.id)}/prompt"` : ""}><span class="muted">${$t("正在读取提示词快照…")}</span></div>${session}`
+      trace.id)}/prompt"` : ""}>` +
+      `<span class="muted">${$t("正在读取提示词快照…")}</span></div>${session}`
     : `<p class="tool-audit-note">${$t("该次调用未保存提示词快照。")}</p>${session}`;
-  return `<div class="log-row log-row-trace-prompt"><div class="log-meta"><time class="log-time">${esc(exactTime(
-    trace.startedAt))}</time><span class="log-level system">TRACE</span></div><div class="log-body"><details data-console-key="prompt:${esc(trace.id)}" data-turn-message-id="${esc(trace.inputMessageId
-    || trace.id)}" class="prompt-snapshot"><summary><span class="console-tool-chevron">▶</span><strong>${esc(label)}</strong><small>${$t("本次调用提示词 · 已脱敏")}</small></summary>${
-    body}</details></div></div>`;
+  return `<div class="log-row log-row-trace-prompt"><div class="log-meta"><time class="log-time">${esc(exactTime(trace.startedAt))}</time>` +
+    `<span class="log-level system">TRACE</span></div><div class="log-body">` +
+    `<details data-console-key="prompt:${esc(trace.id)}" data-turn-message-id="${esc(trace.inputMessageId || trace.id)}" class="prompt-snapshot">` +
+    `<summary><span class="console-tool-chevron">▶</span><strong>${esc(label)}</strong><small>${$t("本次调用提示词 · 已脱敏")}</small></summary>${body}` +
+    `</details></div></div>`;
 }
 
+/** Explain when no saved prompt is available for an invocation. */
 function tracePromptFallbackMarkup(traceId) {
-  return (`<div class="log-row log-row-trace-prompt"><div class="log-meta"><span class="log-level system">TRACE</span></div><div class="log-body">` +
-    `<p class="tool-audit-note">${$t("调用的 Trace 记录不在当前读取范围内，其提示词快照不可定位。")}</p></div></div>`);
+  return `<div class="log-row log-row-trace-prompt"><div class="log-meta"><span class="log-level system">TRACE</span></div><div class="log-body">` +
+    `<p class="tool-audit-note">${$t("调用的 Trace 记录不在当前读取范围内，其提示词快照不可定位。")}</p></div></div>`;
 }
 
+/** Recognize the current public audit format. */
 function isCurrentRuntimeAudit(event) {
   return event?.type === "runtime.event" && event.data?.auditVersion === 2;
 }
 
+/** Choose the public summary for a runtime event. */
 function runtimeAuditText(event) {
   if (event?.type === "runtime.event" && !isCurrentRuntimeAudit(event)) return $t("历史运行记录已按当前审计边界隐藏原始内容。");
   if (event?.type === "trace.failed" && event.data?.auditVersion !== 2) return $t("历史调用记录 失败原因已按当前审计边界隐藏原始内容。");
   return $tm(displayText(event)) || $t("收到运行时事件");
 }
 
+/** Identify console entries that use the historical audit format. */
 function historicalAuditEntry(entry) {
   const event = entry?.type === "event" ? entry.event : null;
   return event?.type === "runtime.event" && !isCurrentRuntimeAudit(event) ? event : null;
 }
 
+/** Group adjacent historical audit entries before rendering. */
 function summarizeHistoricalAuditEntries(entries) {
   const summarized = [];
   for (const entry of entries) {
@@ -64,15 +71,17 @@ function summarizeHistoricalAuditEntries(entries) {
   return summarized;
 }
 
+/** Render a folded historical audit group. */
 function renderHistoricalAuditSummary(summary) {
   const first = exactTime(summary.firstTimestamp);
   const last = exactTime(summary.lastTimestamp);
   const time = first === last ? first : `${first} — ${last}`;
-  return `<div class="log-row log-row-historical-audit"><div class="log-meta"><time class="log-time">${esc(
-    time)}</time><span class="log-level">HISTORICAL</span></div><div class="log-body"><div class="historical-audit-summary"><strong>${$t("已隐藏 {0} 条历史运行明细", [summary.count])}</strong><span>${$t(
-    "这些记录产生于当前审计边界前；原始内容不会在控制台回显。")}</span></div></div></div>`;
+  return `<div class="log-row log-row-historical-audit"><div class="log-meta"><time class="log-time">${esc(time)}</time>` +
+    `<span class="log-level">HISTORICAL</span></div><div class="log-body"><div class="historical-audit-summary">` +
+    `<strong>${$t("已隐藏 {0} 条历史运行明细", [summary.count])}</strong><span>${$t("这些记录产生于当前审计边界前；原始内容不会在控制台回显。")}</span></div></div></div>`;
 }
 
+/** Render one tool call with its public facts and deferred content. */
 function renderToolCall(entry, { compact = false } = {}) {
   const event = entry.event;
   const result = entry.result;
@@ -98,28 +107,35 @@ function renderToolCall(entry, { compact = false } = {}) {
     : `${consoleContentMarkup(event)}${result ? consoleContentMarkup(result) : ""}`;
   const call = `<${tag} data-console-key="tool:${esc(event.id)}" data-tool-name="${esc(toolName)}"${defaultOpen ? " data-default-open open" : ""} class="console-tool-call ${direct
     ? "structured-output" : ""} ${status === "running" ? "pending" : ""} ${status === "failed" ? "failed" : ""}"><${heading}${direct ? ' class="console-tool-heading"' : ""}>${direct
-    ? "" : '<span class="console-tool-chevron">▶</span>'}<strong>${esc(toolName)}</strong>${summary}${rightStatus}</${heading}><div class="console-tool-body">${body}${!hasContent
-    ? `<p class="tool-audit-note">${$t("此记录当时仅保存工具名称、状态与关联；参数和输出未保存。")}</p>` : ""}</div></${tag}>`;
+    ? "" : '<span class="console-tool-chevron">▶</span>'}` +
+    `<strong>${esc(toolName)}</strong>${summary}${rightStatus}</${heading}>` +
+    `<div class="console-tool-body">${body}${!hasContent ? `<p class="tool-audit-note">${$t("此记录当时仅保存工具名称、状态与关联；参数和输出未保存。")}</p>` : ""}</div>` +
+    `</${tag}>`;
   if (compact) return `<div class="console-tool-group-item">${call}</div>`;
   const time = exactTime(event.timestamp);
   return `<div class="log-row log-row-tool"><div class="log-meta"><time class="log-time">${esc(time)}</time><span class="log-level tool">TOOL</span></div><div class="log-body">${call}</div></div>`;
 }
 
+/** Render a standalone tool entry and its recorded result. */
 function renderToolEntry(entry) {
   return renderToolCall(entry);
 }
 
+/** Render related tool calls as a single console group. */
 function renderToolGroup(group) {
   const toolName = isCurrentRuntimeAudit(group.tools[0].event) ? group.toolName : $t("历史工具调用");
   const time = exactTime(group.timestamp);
   const defaultOpen = isShellTool(toolName) || ["read", "write"].includes(toolName.toLowerCase());
-  return `<div class="log-row log-row-tool-group"><div class="log-meta"><time class="log-time">${esc(time)}</time><span class="log-level tool">TOOL ×${
-    group.tools.length}</span></div><div class="log-body"><details data-console-key="group:${esc(group.tools[0].event.id)}"${defaultOpen
-    ? " data-default-open open" : ""} class="console-tool-group"><summary><span class="console-tool-chevron">▶</span><span class="console-tool-symbol">›</span><strong>${esc(
-    toolName)}</strong><span class="tool-group-count">×${group.tools.length}</span><code class="console-tool-preview">${$t("状态摘要")}</code></summary><div class="console-tool-group-body">${
-    group.tools.map((entry) => renderToolCall(entry, { compact: true })).join("")}</div></details></div></div>`;
+  return `<div class="log-row log-row-tool-group"><div class="log-meta"><time class="log-time">${esc(time)}</time>` +
+    `<span class="log-level tool">TOOL ×${group.tools.length}</span></div><div class="log-body">` +
+    `<details data-console-key="group:${esc(group.tools[0].event.id)}"${defaultOpen ? " data-default-open open" : ""} class="console-tool-group">` +
+    `<summary><span class="console-tool-chevron">▶</span><span class="console-tool-symbol">›</span><strong>${esc(toolName)}</strong>` +
+    `<span class="tool-group-count">×${group.tools.length}</span><code class="console-tool-preview">${$t("状态摘要")}</code></summary>` +
+    `<div class="console-tool-group-body">${group.tools.map((entry) => renderToolCall(entry, { compact: true })).join("")}</div></details></div>` +
+    `</div>`;
 }
 
+/** Show the recorded session metadata for a console entry. */
 function consoleSessionMarkup(event, trace, agent) {
   const created = event.type === 'session.created', resumed = event.type === 'session.resumed';
   const initialized = event.type === 'runtime.event' && event.data?.auditVersion === 2 && (event.data.providerEventType === 'thread.started' || (event.data.providerEventType === 'system'
@@ -137,6 +153,7 @@ function consoleSessionMarkup(event, trace, agent) {
   return `<div class="console-session-id"><span>${$t("{0} 会话 ID", [label])}</span><code>${esc(id)}</code></div>`;
 }
 
+/** Render an event according to its public presentation type. */
 function renderChatEvent(event, trace, agent) {
   const kind = event.type === "trace.failed" ? "error" : classifyEvent(event);
   const time = exactTime(event.timestamp);
@@ -255,6 +272,7 @@ function updateConsoleRows(stream, rows, identity, traceById, showEmpty) {
   for (const node of existingGroups.values()) node.remove();
 }
 
+/** Build the chronological console from saved events and trace boundaries. */
 function renderChatStream(events, agent, { traceId = null, hasMore = false, boundary = null, historical = false, showEmpty = true, stream = $("#trace-stream"), runId = state.selectedRunId,
   traces = null } = {}) {
   if (!stream) return;

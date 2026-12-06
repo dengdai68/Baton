@@ -215,7 +215,7 @@ test("Runtime headings stay subordinate and General uses an explicit native radi
 });
 
 test("team edits preserve inactive members and allow an empty manager-free roster", async () => {
-  const controller=rendererSection("entry", "async function teamModal(", "const newTeamModal =");
+  const controller=rendererSection("catalog", "async function teamModal(", "const newTeamModal =");
   const agents=[{id:'active',status:'active',kind:'business',name:'员工'},{id:'inactive',status:'inactive',kind:'business',name:'停用员工'}];
   const handlers={},calls=[],errors=[],enabledToggle={};let selected=['active','inactive'],picker;
   const form={name:{value:'更新团队名'},mission:{value:'使命'},elements:{status:{value:'inactive'}},querySelector:selector=>selector==='[data-enabled-toggle]'?enabledToggle:null,closest:()=>({classList:{add(){}}}),addEventListener:(name,handler)=>{handlers[name]=handler;}};
@@ -229,7 +229,7 @@ test("team edits preserve inactive members and allow an empty manager-free roste
 });
 
 test("configuration deletion responses cannot close or contaminate a replacement modal", async () => {
-  const controller = rendererSection("entry", "function configurationDeletionModal(", "async function teamModal(");
+  const controller = rendererSection("catalog", "function configurationDeletionModal(", "async function teamModal(");
   const fixture = () => {
     const button = { isConnected: true, disabled: false }, originalError = {}, replacementError = {}, requests = [], notices = [];
     let callback, resolve, reject, closed = 0, refreshed = 0, currentError = originalError;
@@ -268,7 +268,7 @@ test("configuration deletion responses cannot close or contaminate a replacement
 });
 
 test("sidebar counts only human attention and unread replies rather than inventory", async () => {
-  const shell = rendererSection("entry", "function renderShell()", "let navigationRequest")
+  const shell = rendererSection("navigation", "function renderShell()", "let navigationRequest")
     + rendererSection("components", "function renderTitleCount()", "function actionMenu(");
   const nodes = new Map();
   const headers = ['tasks','inbox','agents'].map(headerView => ({dataset:{headerView},hidden:true}));
@@ -291,7 +291,7 @@ test("sidebar counts only human attention and unread replies rather than invento
 });
 
 test("overview presents execution facts without inferred completion percentages", async () => {
-  const renderSource = rendererSection("entry", "function renderOverview()", "/* ---------- 任务中心 ---------- */");
+  const renderSource = rendererSection("overview", "function renderOverview()", "\nexport {");
   const escape = value => String(value).replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   function render(runs, tasks = []) {
     const panels = new Map();
@@ -337,7 +337,9 @@ test("workspace removes delivery-version navigation without removing backend Art
   assert.match(source, /data-open-acceptance-directory/);
   assert.ok(source.includes('>变更</button>'));
   assert.match(source, /data-back-to-tasks aria-label=.*返回触发记录.*返回任务列表/);
-  assert.match(source, /data-back-to-tasks.*setView\("automations"\).*return setView\("tasks"\)/);
+  const back = rendererSection("page-events", 'if ((target = el("[data-back-to-tasks]")))', 'if ((target = el("[data-open-acceptance-directory]")))');
+  assert.match(back, /if \(state\.workspace\?\.run\.task\.kind === "automation"\) \{\s+state\.automationId = state\.workspace\.run\.task\.automationId;/);
+  assert.match(back, /return setView\("automations"\);\s+\}\s+return setView\("tasks"\);/);
   const apiSource = await readFile(new URL("../server/http/routes/files.mjs", import.meta.url), "utf8");
   assert.ok(apiSource.includes('runFiles.readArtifact'));
 });
@@ -383,8 +385,7 @@ test("acceptance and deletion counts do not claim human-approved Artifacts and r
 // Timeline unit cases exercise generated rows; persistent DOM is verified by
 // scripts/test-collaboration-flow.mjs through the real Electron renderer.
 test("console rendering keeps chronological events separate from directory sorting", async () => {
-  const slice = (rendererSection("console-stream", "function renderChatStream(", "\nexport {")
-    + rendererSection("console-content", "const consoleContentCache", "export {"));
+  const slice = rendererSection("console-stream", "function renderChatStream(", "\nexport {");
   const stream = { innerHTML: "", scrollHeight: 120, scrollTop: 0 };
   const context = { queueMicrotask: () => {}, updateConsoleRows: (stream, rows) => { stream.innerHTML = rows.map(row => row.html).join(""); stream.scrollTop = stream.scrollHeight; }, $: () => stream, isTransportFrame: () => false, summarizeHistoricalAuditEntries: entries => entries, buildConsoleEntries: events => events.map(event => ({ type: "event", event })), renderChatEvent: event => event.id, state: { selectedRunId: "run", workspace: null } };
   runWithCache(`${slice}; renderChatStream([{id:'later',timestamp:'2026-01-02',actor:{id:'a'}},{id:'earlier',timestamp:'2026-01-01',actor:{id:'a'}}],{id:'a'});`, context);
@@ -393,8 +394,7 @@ test("console rendering keeps chronological events separate from directory sorti
 });
 
 test("console does not echo collaboration messages as a second system result", async () => {
-  const slice = (rendererSection("console-stream", "function renderChatStream(", "\nexport {")
-    + rendererSection("console-content", "const consoleContentCache", "export {"));
+  const slice = rendererSection("console-stream", "function renderChatStream(", "\nexport {");
   for (const id of ['employee', 'manager']) {
     const stream = { innerHTML: '', scrollHeight: 100 };
     const events = [
@@ -496,8 +496,7 @@ test('file downloads capture the selected path, avoid duplicate clicks and surfa
 
 test("console timeline binds a prompt entry to each invocation's own Trace", async () => {
   const slice = rendererSection("console-stream", "function tracePromptMarkup(", "function isCurrentRuntimeAudit")
-    + (rendererSection("console-stream", "function renderChatStream(", "\nexport {")
-    + rendererSection("console-content", "const consoleContentCache", "export {"));
+    + rendererSection("console-stream", "function renderChatStream(", "\nexport {");
   const stream = { innerHTML: "", scrollHeight: 0, scrollTop: 0 };
   const traces = [
     { id: "trace-old", workflowNodeId: "requirements", startedAt: "t0", promptRef: null },
@@ -533,8 +532,7 @@ test("console timeline binds a prompt entry to each invocation's own Trace", asy
 
 test("prompt entries follow invocation records and tool groups respect Trace boundaries", async () => {
   const slice = rendererSection("console-stream", "function tracePromptMarkup(", "function isCurrentRuntimeAudit")
-    + (rendererSection("console-stream", "function renderChatStream(", "\nexport {")
-    + rendererSection("console-content", "const consoleContentCache", "export {"));
+    + rendererSection("console-stream", "function renderChatStream(", "\nexport {");
   const mkContext = (stream, traces) => ({
     queueMicrotask: () => {}, updateConsoleRows: (stream, rows) => { stream.innerHTML = rows.map(row => row.html).join(""); stream.scrollTop = stream.scrollHeight; }, $: () => stream, isTransportFrame: () => false,
     summarizeHistoricalAuditEntries: entries => entries,
@@ -587,8 +585,7 @@ test("prompt entries follow invocation records and tool groups respect Trace bou
 
 test("prompt is a paginated chronological entry, including interleaved invocations", async () => {
   const slice = rendererSection("console-stream", "function tracePromptMarkup(", "function isCurrentRuntimeAudit")
-    + (rendererSection("console-stream", "function renderChatStream(", "\nexport {")
-    + rendererSection("console-content", "const consoleContentCache", "export {"));
+    + rendererSection("console-stream", "function renderChatStream(", "\nexport {");
   const stream = { innerHTML: "", scrollHeight: 0, scrollTop: 0 };
   const traces = [{ id: "long", agentId: "a", startedAt: "2026-01-01T00:00:00Z", status: "running", promptRef: {} }, { id: "short", agentId: "a", startedAt: "2026-01-01T00:03:00Z", promptRef: {} }];
   const context = { queueMicrotask: () => {}, updateConsoleRows: (stream, rows) => { stream.innerHTML = rows.map(row => row.html).join(""); stream.scrollTop = stream.scrollHeight; }, $: () => stream, isTransportFrame: e => e.type === "transport",
@@ -719,12 +716,12 @@ test("task search combines name and exact status without a team relation", async
   const source = await readRendererSource();
   // Matching is server-side; the client must forward name+status+workflow exactly once
   // and never invent a team/relation parameter.
-  assert.match(source, /query\.set\('search',state\.taskSearch\.name\);query\.set\('status',state\.taskSearch\.status\);query\.set\('workflow',state\.taskSearch\.workflow\)/);
-  assert.doesNotMatch(rendererSection("entry", "if(view==='tasks')", "const request=++directoryRequest"), /teamId|memberAgentIds/);
+  assert.match(source, /query\.set\('search',state\.taskSearch\.name\);\s*query\.set\('status',state\.taskSearch\.status\);\s*query\.set\('workflow',state\.taskSearch\.workflow\)/);
+  assert.doesNotMatch(rendererSection("page-data", "if(view==='tasks')", "const request=++session.directoryRequest"), /teamId|memberAgentIds/);
   // Chip mapping stays client-side: attention/active/done semantics cannot drift.
-  const chips = runWithCache((`const taskNeedsAttention = status => ["awaiting_human","awaiting_acceptance","paused","blocked","failed"].includes(status);${rendererSection("entry",
+  const chips = runWithCache(`const taskNeedsAttention = status => ["awaiting_human","awaiting_acceptance","paused","blocked","failed"].includes(status);${rendererSection("tasks",
     "function taskMatchesChip(", "function taskGroupOrder(")}; [taskMatchesChip("awaiting_human","attention"), taskMatchesChip("review","active"), taskMatchesChip("completed","done"),` +
-    ` taskMatchesChip("paused","attention"), taskMatchesChip("backlog","active")]`));
+    ` taskMatchesChip("paused","attention"), taskMatchesChip("backlog","active")]`);
   assert.equal(chips.join(","), "true,true,true,true,false");
   assert.match(source, /name="runtimeProfileId"/);
   assert.doesNotMatch(source, /name="executable"/);
@@ -960,7 +957,9 @@ test("Runtime catalog requests are sequenced so stale responses never overwrite 
 test('Diff explorer nests changed files, preserves collapsed directories and escapes paths', async () => {
   const {workingDirectoryIcon} = await import('../client/console-projections.mjs');
   const context = vm.createContext({$t,$tm,workingDirectoryIcon, esc: value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')});
-  vm.runInContext(rendererSection("files", "function directoryNodeIcon", "function renderWorkingDirectory") + rendererSection("files", "function workingChangesTree", "function renderWorkingChanges"),context);
+  const directory = rendererSection("files", "function directoryNodeIcon", "function renderWorkingDirectory");
+  const changes = rendererSection("files", "function workingChangesTree", "function renderWorkingChanges");
+  vm.runInContext(directory + changes, context);
   const repo = {path:'repos/app',changes:[{path:'repos/app/src/a.js',status:'M'},{path:'repos/app/src/nested/<b>.js',status:'A'},{path:'repos/app/tests/a.js',status:'D'}]};
   const html = context.workingChangesTree(repo,{selectedDiffPath:'repos/app/src/a.js',diffTreeOpen:{'repos/app/src':false}},'vscode-light');
   assert.match(html,/data-diff-directory="repos\/app\/src" >/);
@@ -1089,8 +1088,7 @@ test('command and file tool groups expose their rows by default but other groups
 });
 
 test('employee search limits large directories and excludes selected or inactive employees', async () => {
-
-  const search = runWithCache(`${rendererSection("entry", "function employeeSearchResults(", "function mountEmployeePicker(")}; employeeSearchResults`);
+  const search = runWithCache(`${rendererSection("catalog", "function employeeSearchResults(", "function mountEmployeePicker(")}; employeeSearchResults`);
   const agents = Array.from({ length: 5000 }, (_, i) => ({ id: String(i), name: `员工 ${i}`, description: '媒体制作', capabilities: ['字幕'], status: i === 1 ? 'inactive' : 'active' }));
   assert.equal(search(agents, '', new Set()).length, 0);
   const results = search(agents, ' 媒体 ', new Set(['0']));
@@ -1118,11 +1116,15 @@ test("thinking hydration displays recorded public text and explains empty histor
 
 function runWithCache(source,context={},...options){context.$t=$t;context.$tm=$tm;context.partyName=partyName;context.workflowDisplay=workflowDisplay;context.ByteCache=ByteCache;context.runtimeLabel=runtimeLabel;context.RUNTIME_IDS=RUNTIME_IDS;return vm.runInNewContext(source,context,...options);}
 
-test('work-root reset preserves presentation preferences and reloads the retained login',async()=>{const callback=rendererSection("entry", "onDataReset:", "onWorkspaceSaved:");assert.doesNotMatch(callback,/removeItem|clear\(/);assert.match(callback,/location.replace/);});
+test('work-root reset preserves presentation preferences and reloads the retained login', () => {
+  const callback = rendererSection("entry", "onDataReset:", "onWorkspaceSaved:");
+  assert.doesNotMatch(callback, /removeItem|clear\(/);
+  assert.match(callback, /location.replace/);
+});
 
 async function inboxHarness(extra = {}) {
 
-  const block = rendererSection("entry", "const inboxLabels =", "/* ---------- 总览 ---------- */");
+  const block = rendererSection("inbox", "const inboxLabels =", "\nexport {");
   const state = {currentView:'inbox',inboxSelection:'a',inboxErrors:{},inboxResults:{awaiting_human:{total:2,tasks:[{id:'a',title:'登录',status:'awaiting_human',runs:[{id:'run/a'}]},{id:'b',title:'导出',status:'awaiting_human',runs:[{id:'run/b'}]}]}},inboxDetails:{}};
   const preview = {dataset:{},isConnected:true,innerHTML:'',querySelector(){return null;}};
   const list={innerHTML:''},host={innerHTML:'',querySelector:selector=>selector==='.inbox-list'?list:selector==='.inbox-layout'?{}:null};
@@ -1216,7 +1218,7 @@ test('inbox reply preserves the precise message contract and failure draft, then
     h.controller.inboxDrafts.set('run/a:question/a',input.value);
     // Only rendering is stubbed; execute real send/refresh/query logic.
 
-    const send=runWithCache(rendererSection("entry", "async function sendInboxAnswer(", "/* ---------- 总览 ---------- */")+';sendInboxAnswer',{
+    const send=runWithCache(rendererSection("inbox", "async function sendInboxAnswer(", "\nexport {")+';sendInboxAnswer',{
       ...h, inboxTasks:h.controller.inboxTasks,inboxDrafts:h.controller.inboxDrafts,inboxAnswered:h.controller.inboxAnswered,advanceInbox:h.controller.advanceInbox,
       refreshInbox:async()=>{h.state.inboxResults.awaiting_human.tasks.shift();},renderInbox:()=>renders++,toast(){},Date,encodeURIComponent,
     });
@@ -1233,7 +1235,7 @@ test('inbox rich grouped rows hide empty groups and retain the live composer on 
   const list={innerHTML:''},chips={innerHTML:''},host={innerHTML:'',querySelector:selector=>selector==='.inbox-list'?list:null};
   h.state.inboxDetails.a={run:{id:'r',participants:[{id:'kai',name:'Kai',color:'blue'}]},pendingQuestions:[{id:'q',content:'第三方登录是否在范围内？',sender:{id:'kai',name:'Kai'},recipient:{type:'human'}}]};
 
-  const render=runWithCache(rendererSection("entry", "function renderInbox()", "async function renderInboxPreview(")+';renderInbox',{
+  const render=runWithCache(rendererSection("inbox", "function renderInbox()", "async function renderInboxPreview(")+';renderInbox',{
     ...h,$:selector=>selector==='#inbox-content'?host:selector==='#inbox-header-actions'?chips:h.preview,inboxTasks:h.controller.inboxTasks,inboxVisibleGroups:()=>[['awaiting_human','等待你的澄清'],['failed','执行中断']],
     inboxFacts:h.controller.inboxFacts,inboxStatusIcon:()=>'<svg width="16"></svg>',renderInboxPreview(){},inboxPreviewRequest:0,setTitleCount(){},
   });
@@ -1333,7 +1335,7 @@ test('role rows expose the editor from the row and menu while capping bound avat
   const nodes={'#roles-search':{value:''},'#roles-grid':{},'#roles-empty':{}};
   const employees=Array.from({length:7},(_,i)=>({id:'a'+i,name:'Employee '+i,roleIds:['role']}));
   const role={id:'role',name:'规范',prompt:'One long prompt',createdAt:'2026-11-01'};
-  const render=runWithCache(rendererSection("entry", "function renderRoles()", "function roleModal(")+';renderRoles',{
+  const render=runWithCache(rendererSection("catalog", "function renderRoles()", "function roleModal(")+';renderRoles',{
     $:selector=>nodes[selector],state:{roles:[role],listPages:{},directoryPages:{roles:{items:[role],page:1}},catalogReferences:{agents:employees}},paginate:()=>({}),esc:String,roleColor:()=> 'color-blue',initialsOf:()=> 'E',exactTime:String,timeAgo:()=> '昨天',renderListPager(){},setTitleCount(){},actionMenu:content=>`<details class="action-menu">${content}</details>`
   });render();
   const html=nodes['#roles-grid'].innerHTML;

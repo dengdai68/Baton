@@ -96,11 +96,36 @@
       "path": "web/app/",
       "kind": "module",
       "owner": "web",
-      "purpose": "state、components 和 manual 管理共享阅读状态、界面组件与参考手册。 工作区分为详情、控制台记录与内容、文件、协作、实时事件和任务操作。",
+      "purpose": "Desktop renderer page controllers, shared view state, API requests, event streams and input bindings; composed by web/app.js.",
+      "files": [
+        "web/app/api.mjs",
+        "web/app/catalog.mjs",
+        "web/app/collaboration.mjs",
+        "web/app/components.mjs",
+        "web/app/console-content.mjs",
+        "web/app/console-stream.mjs",
+        "web/app/dialogs.mjs",
+        "web/app/files.mjs",
+        "web/app/inbox.mjs",
+        "web/app/live-events.mjs",
+        "web/app/manual.mjs",
+        "web/app/navigation.mjs",
+        "web/app/overview.mjs",
+        "web/app/page-data.mjs",
+        "web/app/page-events.mjs",
+        "web/app/recovery.mjs",
+        "web/app/state.mjs",
+        "web/app/task-actions.mjs",
+        "web/app/task-form.mjs",
+        "web/app/tasks.mjs",
+        "web/app/workspace-details.mjs",
+        "web/app/workspace.mjs"
+      ],
       "sourceOfTruth": [
         "web/README.md"
       ],
       "tests": [
+        "tests/renderer-startup.test.mjs",
         "tests/settings.test.mjs",
         "tests/smoke.test.mjs"
       ],

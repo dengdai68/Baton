@@ -1,3 +1,4 @@
+import { $t } from "../client/i18n.mjs";
 import { rendererSection } from "../tests/helpers/renderer-source.mjs";
 import { scrollEarlier } from '../tests/scroll-history.mjs';
 import {writeStorageLocation} from '../server/storage-layout.mjs';
@@ -577,7 +578,7 @@ async function verifyTaskSearch(page, prefix) {
   await page.locator('[data-settings-page="appearance"]').click();
   await page.locator('select[name="directoryTheme"]').selectOption('vscode-light');
 
-  const presentationContext = vm.createContext({editDiff, workingDirectoryIcon, esc: value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')});
+  const presentationContext = vm.createContext({$t, editDiff, workingDirectoryIcon, esc: value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')});
   vm.runInContext(rendererSection("console-content", "function editDiffMarkup", "async function hydrateConsoleContent") + rendererSection("files", "function directoryNodeIcon",
     "function renderWorkingDirectory") + rendererSection("files", "function workingChangesTree", "function rememberDiffReading"), presentationContext);
   const probeHtml = presentationContext.editDiffMarkup({filePath:'src/a.js',oldText:'a\n\nb',newText:'a\n\nc'}) + presentationContext.workingChangesTree({path:'repos/app',changes:[{path:'repos/app/src/a.js',status:'M'}]}, {}, 'vscode-light');

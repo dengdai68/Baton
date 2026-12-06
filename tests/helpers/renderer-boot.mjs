@@ -72,5 +72,7 @@ if (expired) {
   assert.equal(nodes.get("#account-name").textContent, "fixture-account");
   assert.match(nodes.get("#inbox-content").innerHTML, /暂时没有待处理事项/);
   assert.equal(requests.filter(path => path.startsWith("/api/tasks?")).length, 5);
+  const groups = ["awaiting_human", "awaiting_acceptance", "failed", "paused", "blocked"];
+  assert.deepEqual(requests.slice(2), groups.map(status => `/api/tasks?status=${status}&archived=false&page=1&pageSize=20`));
 }
 console.log(`${modules.size} linked modules, ${requests.length} requests, ${streams.length} streams, ${redirects.length} login redirects`);

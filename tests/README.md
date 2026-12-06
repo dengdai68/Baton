@@ -1,5 +1,8 @@
 # 测试
 
+`helpers/renderer-source.mjs` 供跨页源码检查和单个模块的控制器夹具读取源码。
+`renderer-startup.test.mjs` 通过 Node 的 ES 模块链接器加载实际 HTML 入口，用隔离 DOM 和请求夹具覆盖待办首屏与会话失效，并通过回环 HTTP 验证入口和页面模块的认证、MIME 与文件内容。
+
 `http-routes.test.mjs` 用临时管理员和已终止 Run 逐项对照 `fixtures/http-routes.json` 中的方法、路径、查询和响应。清单按原处理顺序记录，含全局 OPTIONS 与按任意方法返回 410 的旧入口。
 
 HTTP 认证与 CSP、请求体状态码、启动时回收暂存文件由 `fixtures/http-service.mjs` 启动隔离子服务验证。SSE、工作目录切换、产物读取与删除回滚用注册的处理器检查定时器、响应、文件操作与宿主通知。

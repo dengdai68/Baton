@@ -1,5 +1,5 @@
 // Run workspace layout, tabs, console paging and workspace loading.
-import { $t } from "../../client/i18n.mjs";
+import { $t } from "/client/i18n.mjs";
 import { captureConsoleReading, restoreConsoleReading, followConsoleLatest, onConsoleLatest, onHistoryStart, readConsoleTail, applyConsoleRead, appendConsoleLive } from "../console-stream.mjs";
 import { disposeWorkflowGraphs } from "../manual-graphs.mjs";
 import { autoRetryLabel, earliestAutoRetry, providerLabel, roleExecutionStatus, workflowDisplay, workspaceAgents, workflowFocus } from "/client/console-projections.mjs";
@@ -13,6 +13,7 @@ import { releaseMediaPreview, rememberDirectoryReading, renderWorkingDirectory, 
 
 /** Wire run workspace layout, tabs, console paging and workspace loading. */
 export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetailsMarkup, updateWorkspaceMarkup, detailsTab, renderCollaboration, loadCollaboration, connectEvents, render }) {
+  /** Paint the selected Run, preserve reading state and mount its active tab. */
   function renderWorkspace() {
     const box = $("#run-workspace");
     const restoreLaneFocus = lanes.captureFocus();
@@ -20,9 +21,9 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
     if (!workspace || box.dataset.runId !== workspace.run.id) releaseMediaPreview(box.querySelector("[data-media-preview]"));
     if (!workspace) {
       disposeWorkflowGraphs("task");
-      box.innerHTML = state.selectedRunId ? `<div class="empty-state" role="status"><strong>${state.workspaceError ? $t("任务加载失败") : $t("正在加载任务…")}</strong>${esc(state.workspaceError
-        || $t("正在读取协作记录与当前状态"))}${state.workspaceError ? `<button class="small-button" data-reload-workspace>${$t("重试")}</button>` : ""}</div>` : `<div class="empty-state"><strong>${$t(
-        "还没有选择任务")}</strong>${$t("请从任务中心进入一个任务。")}</div>`;
+      box.innerHTML = state.selectedRunId ? `<div class="empty-state" role="status"><strong>${state.workspaceError ? $t("任务加载失败") : $t("正在加载任务…")}` +
+        `</strong>${esc(state.workspaceError || $t("正在读取协作记录与当前状态"))}${state.workspaceError ? `<button class="small-button" data-reload-workspace>${$t(
+          "重试")}</button>` : ""}</div>` : `<div class="empty-state"><strong>${$t("还没有选择任务")}</strong>${$t("请从任务中心进入一个任务。")}</div>`;
       return;
     }
     const { run, artifacts, messages, events, traces = [] } = workspace;
@@ -64,12 +65,14 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
     const failureMessage = run.status === "failed" ? failedRunMessage(workspace) : null;
     const acceptance = acceptanceReview(workspace);
 
-    updateWorkspaceMarkup(box, (`
+    updateWorkspaceMarkup(box, `
     <div class="workspace-summary">
       <div class="workspace-title">
         <button class="workspace-back" data-back-to-tasks aria-label="${run.task.kind === 'automation' ? $t("返回触发记录") : $t("返回任务列表")}" title="${run.task.kind === 'automation'
-          ? $t("返回触发记录") : $t("返回任务列表")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"` +
-      ` aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
+          ? $t("返回触发记录") : $t("返回任务列表")}">` +
+      `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"` +
+      ` aria-hidden="true">` +
+      `<path d="m14 6-6 6 6 6"/></svg></button>
         <span class="workspace-crumb">${$t("任务")} /</span><h3 title="${esc(run.task.title)}">${esc(run.task.title)}</h3>
         ${run.task.kind === "automation" && run.status === "awaiting_acceptance" ? `<span class="status-pill awaiting_acceptance">${$t("待验收")}</span>` : pill(run.status, retryLabel)}
       </div>
@@ -84,17 +87,18 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
             return `<button class="small-button amber" data-retry-failed-node="${run.id}" ${traces.some(trace=>trace.status==="running") ? "disabled" : ""} data-workflow-node-id="${esc(
               nodeId)}" title="${$t("由原员工继续失败投递；原会话、历史调用记录 与产物会保留。")}">${$t("从「{0}」恢复", [esc(node?.title || nodeId)])}</button>`;
           }).join("") : ""}
-        ${activeStatus
-          ? (`<button class="ghost-button" data-pause-run="${
-          run.id}"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="7" y="5" width="3.2" height="14" rx="1"/>` +
-          `<rect x="13.8" y="5" width="3.2" height="14" rx="1"/></svg>${$t("暂停")}</button>`) : run.status === "paused" ? (`<button class="primary-button" data-resume-run="${
-            run.id}"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">` +
-          `<path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>${$t("继续执行")}</button>`) : ""}
-        ${actionMenu(`${!run.task.archivedAt && !["completed", "cancelled"].includes(run.status) ? `<button data-edit-task-members>${$t("编辑成员")}</button>` : ''}<button data-open-workspace-directory>${
-          $t("打开工作目录")}</button>${activeStatus || ["paused", "awaiting_acceptance", "failed"].includes(run.status) ? `<button class="danger-button" data-terminate-run="${run.id}">${$t(
-          "终止执行")}</button>` : ''}`, $t("更多任务操作"))}
+        ${activeStatus ? `<button class="ghost-button" data-pause-run="${run.id}">` +
+          `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="7" y="5" width="3.2" height="14" rx="1"/>` +
+          `<rect x="13.8" y="5" width="3.2" height="14" rx="1"/></svg>${$t("暂停")}</button>` : run.status === "paused" ? `<button class="primary-button" data-resume-run="${run.id}">` +
+          `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">` +
+          `<path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>${$t("继续执行")}</button>` : ""}
+        ${actionMenu(`${!run.task.archivedAt && !["completed", "cancelled"].includes(run.status) ? `<button data-edit-task-members>${$t("编辑成员")}</button>` : ''}` +
+          `<button data-open-workspace-directory>${$t("打开工作目录")}` +
+          `</button>${activeStatus || ["paused", "awaiting_acceptance", "failed"].includes(run.status) ? `<button class="danger-button" data-terminate-run="${run.id}">${$t("终止执行")}</button>` : ''}`,
+            $t("更多任务操作"))}
         <button class="text-action workspace-details-toggle" data-toggle-task-details aria-expanded="${Boolean(view.detailsOpen)}" aria-controls="workspace-details" aria-label="${$t(
-          "任务详情")}" title="${$t("任务详情（⌘I）")}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">` +
+          "任务详情")}" title="${$t("任务详情（⌘I）")}">` +
+      `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">` +
       `<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
       </div>
     </div>
@@ -107,41 +111,42 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
         ? "active" : ""}" data-ws-tab="directory" role="tab" aria-controls="working-directory-panel working-diff-panel" aria-selected="${["directory", "diff"].includes(tab)}">${$t("文件{0}",
         [artifactFileCount==null?'':`<span class="tab-count" title="${$t("{0} 项已记录交付快照", [artifactCount])}">${artifactFileCount}</span>`])}</button>
       <button id="console-mode" title="${$t("控制台")}" aria-label="${$t("控制台")}" class="ws-tab ${tab === "console"
-        ? "active" : ""}" data-ws-tab="console" role="tab" aria-controls="console-panel" aria-selected="${
-        tab === "console"}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">` +
+        ? "active" : ""}" data-ws-tab="console" role="tab" aria-controls="console-panel" aria-selected="${tab === "console"}">` +
+      `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">` +
       `<rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="m6 9 3 3-3 3m6 0h5"/></svg></button>
     </div>
     <div class="workspace-body ${view.detailsOpen ? "details-open" : ""}">
     <div class="workspace-main">
-    ${failureMessage && tab === "collaboration" ? `<div class="workspace-failure" role="alert"><strong>${$t("本轮未完成")}</strong><span>${esc(failureMessage)}</span><small>${
-      run.failure?.phase === "workspace_baseline_missing" ? $t("历史执行、调用记录和交付文件 保留供核对；此 Run 无法安全重试。") : failedRecovery ? $t("修复原因后可重试原员工的失败投递；原会话、历史调用记录、产物和消息都会保留。") : $t("任务已归档，不能重新启动。")}</small>${
-      run.failure?.phase === "workspace_baseline_missing" ? (run.task.kind === 'automation' ? `<button class="small-button" data-goto="automations">${$t(
-      "查看自动化配置")}</button>` : `<button class="small-button" data-action="new-task">${$t("新建任务")}</button>`) : ""}${failedRecovery ? `<div class="workspace-failure-actions">${scheduledRetries.length
-      ? `<button class="small-button amber" data-retry-scheduled="${run.id}">${$t("重试")}</button>` : ""}${failedRecovery.type === "orchestration"
-      ? `<button class="small-button amber" data-retry-orchestration="${run.id}" ${traces.some(trace=>trace.status==="running")
-      ? "disabled" : ""}>${$t("修复后重新尝试")}</button>` : ""}${failedRecovery.type === "node" ? `<button class="small-button amber" data-retry-failed-node="${run.id}" ${traces.some(trace=>
-      trace.status==="running") ? "disabled" : ""} data-workflow-node-id="${esc(failedRecovery.nodeIds[0])}">${$t("从失败节点恢复")}</button>` : ""}<button class="small-button" data-ws-tab="console">${$t(
-      "查看控制台日志")}</button></div>` : ""}</div>` : ""}
+    ${failureMessage && tab === "collaboration" ? `<div class="workspace-failure" role="alert"><strong>${$t("本轮未完成")}</strong><span>${esc(failureMessage)}</span>` +
+      `<small>${run.failure?.phase === "workspace_baseline_missing" ? $t("历史执行、调用记录和交付文件 保留供核对；此 Run 无法安全重试。") : failedRecovery ? $t("修复原因后可重试原员工的失败投递；原会话、历史调用记录、产物和消息都会保留。") : $t("任务已归档，不能重新启动。")}` +
+      `</small>${run.failure?.phase === "workspace_baseline_missing" ? (run.task.kind === 'automation' ? `<button class="small-button" data-goto="automations">${$t(
+        "查看自动化配置")}</button>` : `<button class="small-button" data-action="new-task">${$t("新建任务")}</button>`) : ""}${failedRecovery ? `<div class="workspace-failure-actions">${scheduledRetries.length
+        ? `<button class="small-button amber" data-retry-scheduled="${run.id}">${$t("重试")}</button>` : ""}${failedRecovery.type === "orchestration"
+        ? `<button class="small-button amber" data-retry-orchestration="${run.id}" ${traces.some(trace=>trace.status==="running")
+        ? "disabled" : ""}>${$t("修复后重新尝试")}</button>` : ""}${failedRecovery.type === "node" ? `<button class="small-button amber" data-retry-failed-node="${run.id}" ${traces.some(trace=>
+        trace.status==="running") ? "disabled" : ""} data-workflow-node-id="${esc(failedRecovery.nodeIds[0])}">${$t("从失败节点恢复")}</button>` : ""}` +
+      `<button class="small-button" data-ws-tab="console">${$t("查看控制台日志")}</button></div>` : ""}</div>` : ""}
     <div class="workspace-grid" id="console-panel" role="tabpanel" aria-labelledby="console-mode" ${tab !== "console" ? "hidden" : ""}>
       <nav class="role-nav" aria-label="${$t("角色与执行")}">
         <div class="console-members-heading">${$t("成员")} <span>${agents.length}</span></div><div class="role-list">
           ${agents.map((agent) => {
               const execution = roleExecutionStatus(run, traces, agent.id, workspace.dispatches);
-              return (`<button class="role-card ${agent.id === selected?.id ? "selected" : ""}" data-execution-state="${execution.state}" data-select-agent="${agent.id}" aria-pressed="${
+              return `<button class="role-card ${agent.id === selected?.id ? "selected" : ""}" data-execution-state="${execution.state}" data-select-agent="${agent.id}" aria-pressed="${
                 agent.id === selected?.id}" aria-label="${$t("查看 {0} 的控制台，{1}", [esc(agent.name), esc(execution.label)])}">
               <span class="role-avatar ${roleColor(agent)}">${esc(initialsOf(agent))}</span>
               <span><strong title="${esc(agent.name)}">${esc(agent.name)}</strong><small><span>${providerLabel(agent)} ·</span> <span>${esc(execution.label)}</span></small></span>
-              <span class="role-console-affordance">${execution.active ? `<span class="member-running-dot" aria-label="${$t(
-                "正在执行")}"></span>` : ""}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">` +
+              <span class="role-console-affordance">${execution.active ? `<span class="member-running-dot" aria-label="${$t("正在执行")}"></span>` : ""}` +
+                `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">` +
                 `<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg></span>
-            </button>`);
+            </button>`;
             }).join("")}
         </div>
       </nav>
       <div class="console-main">
-        ${selected ? `<div class="console-heading"><div><strong>${esc(selected.name)}</strong><span>${$t("{0}{1} · {2} 次执行", [providerLabel(selected), selected.runtime?.model
-          ? ` · ${esc(selected.runtime.model)}` : "", traces.filter((trace) => trace.agentId === selected.id).length])}</span></div><button class="small-button" data-console-latest>${$t(
-          "↓ 回到最新")}</button></div>
+        ${selected ? `<div class="console-heading"><div><strong>${esc(selected.name)}</strong>` +
+          `<span>${$t("{0}{1} · {2} 次执行", [providerLabel(selected), selected.runtime?.model ? ` · ${esc(selected.runtime.model)}` : "", traces.filter((trace) =>
+            trace.agentId === selected.id).length])}` +
+          `</span></div><button class="small-button" data-console-latest>${$t("↓ 回到最新")}</button></div>
         ` : `<div class="chat-empty">${$t("请选择一位员工查看控制台。")}</div>`}
         <div id="tab-console">
           <div class="chat-stream" id="trace-stream" aria-live="polite" tabindex="0" aria-label="${$t("控制台")}"></div>
@@ -154,7 +159,7 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
     </div>
     ${view.detailsOpen ? `<button class="workspace-details-backdrop" data-close-task-details aria-label="${$t("关闭任务详情")}"></button>` + workspaceDetailsMarkup(workspace, { agents, currentFocusNode,
       view, artifactCount: artifactCount ?? '—' }) : ""}
-    </div>`), tab === "console" && box.dataset.runId === run.id && box.dataset.agentId === selected?.id && !box.querySelector("#console-panel")?.hidden);
+    </div>`, tab === "console" && box.dataset.runId === run.id && box.dataset.agentId === selected?.id && !box.querySelector("#console-panel")?.hidden);
     box.dataset.runId = run.id;
     box.dataset.agentId = selected?.id || "";
 
@@ -185,6 +190,7 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
     if (tab === "console" && selected) { const page = consolePage(run.id, selected.id); if (!page.loaded && !page.loading && !page.error) loadConsolePage(run.id, selected.id); }
   }
 
+  /** Display the selected employee's loaded console window. */
   function renderConsolePage({ prepend = false } = {}) {
     if (state.currentView !== "workspace" || workspaceView().tab !== "console") return;
     const stream = $("#trace-stream"), agent = workspaceAgents(state.workspace, state.agents, { includeDeleted: true }).find((item) => item.id === state.selectedAgentId);
@@ -213,6 +219,7 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
       () => loadConsolePage(state.selectedRunId, agent.id, { older:true }));
   }
 
+  /** Open the employee console at the Trace associated with the message. */
   async function openCollaborationTurn(traceId, startMessageId) {
     const runId = state.selectedRunId;
     const trace = state.workspace.traces.find(item => item.id === traceId) || (await api(`/api/runs/${runId}/traces/${traceId}`)).trace;
@@ -239,6 +246,7 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
     prompt.querySelector("summary")?.focus({ preventScroll: true });
   }
 
+  /** Merge history or a refreshed tail into the current employee console. */
   async function loadConsolePage(runId, agentId, { older = false, reset = false, traceId } = {}) {
     if(state.currentView!=='workspace' || state.selectedRunId!==runId || workspaceView(runId).tab!=='console')return;
     const page = consolePage(runId, agentId);
@@ -282,6 +290,7 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
     }
   }
 
+  /** Load the active Run summary and refresh its selected tab. */
   async function loadWorkspace(runId = state.selectedRunId, { quiet = false } = {}) {
     if (!runId) { renderWorkspace(); return; }
     const request = ++session.workspaceRequest;

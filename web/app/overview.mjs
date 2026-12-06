@@ -1,0 +1,83 @@
+// Overview counts, recent activity and current tasks.
+import { $t } from "/client/i18n.mjs";
+import { EVENT_KIND_LABEL as KIND_LABEL, STATUS_TEXT as statusText, classifyEvent, formatRelativeTime as timeAgo, partyName, providerLabel, taskActionLabel, taskMatchesFilter,
+  taskNeedsAttention } from "/client/console-projections.mjs";
+import { state } from "./state.mjs";
+import { $, esc, pill, roleColor, initialsOf, workspaceSummary } from "./components.mjs";
+import { runtimeAuditText } from "./console-stream.mjs";
+
+/* ---------- 总览 ---------- */
+/** Paint activity, workspace counts and active Run summaries. */
+function renderOverview() {
+  const active = state.runs.filter((run) => taskMatchesFilter(run.status, "active"));
+  const attention = state.runs.filter((run) => taskNeedsAttention(run.status));
+  const counts=state.overviewCounts || {runs:{},tasks:{},artifacts:0};
+  const attentionCount=Object.entries(counts.runs).filter(([status])=>taskNeedsAttention(status)).reduce((n,[,count])=>n+count,0);
+  const awaitingAcceptance=counts.runs.awaiting_acceptance || 0;
+  const attentionSummary = awaitingAcceptance
+    ? $t("含 {0} 个待你验收", [`<b>${awaitingAcceptance}</b>`])
+    : attentionCount ? $t("有 {0} 个需要你处理", [`<b>${attentionCount}</b>`]) : $t("没有等待你的决策");
+  const stats = [
+    { label: $t("执行中 Run"), value: Object.entries(counts.runs).filter(([status])=>taskMatchesFilter(status,"active")).reduce((n,[,count])=>n+count,0), sub: attentionSummary },
+    { label: $t("已完成任务"), value: counts.tasks.done || 0, sub: $t("共 {0} 个任务", [Object.values(counts.tasks).reduce((n,count)=>n+count,0)]) },
+    { label: $t("文件产物"), value: counts.artifacts, sub: $t("已接纳的 Run 内快照") },
+    { label: $t("可用数字员工"), value: state.agents.filter((agent) => agent.status === "active").length, sub: $t("可按需要编辑、停用或删除") },
+  ];
+  $("#stats-grid").innerHTML = stats.map((stat) => `
+    <div class="stat-card"><div class="stat-top"><span>${stat.label}</span></div>
+    <div class="stat-value">${stat.value}</div><div class="stat-sub">${stat.sub}</div></div>`).join("");
+
+  const current = attention[0] || active[0];
+  const currentNeedsAttention = current && taskNeedsAttention(current.status);
+  $("#active-run-panel").innerHTML = `
+    <div class="panel-header"><div><div class="panel-kicker">${currentNeedsAttention ? "NEEDS YOUR ACTION" : "ACTIVE RUN"}</div>` +
+    `<h3 class="panel-title">${currentNeedsAttention ? $t("需要你处理") : $t("当前进行")}</h3></div>
+    ${current ? `<button class="panel-link" data-open-run="${current.id}">${currentNeedsAttention ? taskActionLabel(current.status) : $t("进入任务空间")} →</button>` : ""}</div>
+    ${current ? `<div class="run-card">
+        <div class="run-card-top"><span class="run-name">${esc(current.task?.title || $t("执行中"))}</span>${pill(current.status)}</div>
+        <p class="run-objective">${esc(current.task?.objective || "")}</p>
+        <div class="run-meta">` +
+      `<span>${$t("{0} · {1} 条 Trace · {2} 个文件", [statusText[current.status] || current.status, current.traceCount || 0, current.artifactFileCount ?? current.artifactCount ?? 0])}` +
+      `</span><span>${esc(current.id)}</span></div>
+      </div>` : `<div class="empty-state"><strong>${$t("没有进行中或待处理任务")}</strong>${$t("创建一个任务，Baton 会自动组建流程并开始交付。")}<br />` +
+        `<button class="primary-button compact" data-goto="tasks">${$t("去任务中心创建")}</button></div>`}`;
+
+  const latest = state.events.slice(-6).reverse();
+  $("#activity-panel").innerHTML = `
+    <div class="panel-header"><div><div class="panel-kicker">SIGNAL</div><h3 class="panel-title">${$t("团队信号")}</h3></div></div>
+    <div class="activity-list">${latest.length ? latest.map((event) => `
+      <div class="activity-row">
+        <div class="activity-avatar ${roleColor(event.actor)}">${esc((partyName(event.actor?.type, event.actor?.name) || "B").slice(0, 1))}</div>
+        <div class="activity-copy"><p><strong>${esc(partyName(event.actor?.type, event.actor?.name) || "Baton")}` +
+      `</strong> · ${esc(runtimeAuditText(event).slice(0, 56))}${runtimeAuditText(event).length > 56 ? "…" : ""}</p>
+        <time>${timeAgo(event.timestamp)} · ${KIND_LABEL[classifyEvent(event)] || esc(event.type)}</time></div>
+      </div>`).join("") : `<div class="empty-state" style="margin:0"><strong>${$t("暂无记录")}</strong>${$t("执行事件会出现在这里。")}</div>`}</div>`;
+
+  const team = state.teams[0];
+  $("#team-panel").innerHTML = `
+    <div class="panel-header"><div><div class="panel-kicker">TEAM</div><h3 class="panel-title">${esc(team?.name || $t("团队"))}</h3></div>
+    <button class="panel-link" data-goto="teams">${$t("全部团队")} →</button></div>
+    <div class="panel-body">
+      ${(team?.members || []).map((agent) => `
+        <div class="member-row">
+          <div class="member-avatar ${roleColor(agent)}">${esc(initialsOf(agent))}</div>
+          <div><span class="member-name">${esc(agent.name)}</span><span class="member-role">${agent.type === "human" || agent.id === "human_operator" ? $t("本机人类") : providerLabel(agent)}</span></div>
+          <span class="member-status">${agent.type === "human" || agent.id === "human_operator" ? $t("人类成员") : `● ${agent.status === "active" ? $t("可用") : $t("停用@@status")}`}</span>
+        </div>`).join("") || `<div class="directory-empty" role="status"><strong>${$t("还没有团队")}</strong>${$t("先创建业务数字员工，再组合成团队。")}</div>`}
+      ${team ? `<div class="sysrole-note">${$t("团队用于批量选人；任务与群聊独立保存员工。")}</div>` : ""}
+    </div>`;
+
+  $("#task-panel").innerHTML = `
+    <div class="panel-header"><div><div class="panel-kicker">TASKS</div><h3 class="panel-title">${$t("最近任务")}</h3></div>
+    <button class="panel-link" data-goto="tasks">${$t("任务中心")} →</button></div>
+    <div class="panel-body">
+      ${[...state.tasks].sort((left, right) => Number(taskNeedsAttention(right.status)) - Number(taskNeedsAttention(left.status))).slice(0, 3).map((task) => `
+        <button class="task-row" data-open-task="${task.id}" title="${$t("打开该任务的任务空间")}">
+          <span class="task-priority ${taskNeedsAttention(task.status) ? "high" : ""}"></span>
+          <span class="task-row-copy"><span class="task-row-title">${esc(task.title)}</span><span class="task-row-meta">${workspaceSummary(task)} · ${timeAgo(task.updatedAt)}</span></span>
+          ${pill(task.status)}
+        </button>`).join("") || `<div class="empty-state" style="margin:0"><strong>${$t("还没有任务")}</strong>${$t("从「新建任务」开始。")}</div>`}
+    </div>`;
+}
+
+export { renderOverview };

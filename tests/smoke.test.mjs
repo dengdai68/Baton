@@ -443,11 +443,12 @@ test("system workspace root assigns isolated Task/Run paths and survives configu
 
 test("bootstrap Task lists use workspace labels instead of host paths", async () => {
   const source = await readRendererSource();
-  const listViews = rendererSection("entry", "function renderOverview()", "/* ---------- 团队 ---------- */");
+  const listViews = (rendererSection("overview", "function renderOverview()", "\nexport {")
+    + readRendererModule("tasks"));
   assert.match(source, /const workspaceSummary = \(task = \{\}\)/);
   assert.match(listViews, /workspaceSummary\(task\)/);
   assert.doesNotMatch(listViews, /task\.workspacePath/);
-  assert.doesNotMatch(rendererSection("entry", "function renderTasks()", "/* ---------- 团队 ---------- */"), /col-path/);
+  assert.doesNotMatch(rendererSection("tasks", "function renderTasks()", "\nexport {"), /col-path/);
 });
 
 test("Task freezes explicit acceptance criteria, rejects malformed input, and preserves criteria across restarts", async () => {
@@ -519,7 +520,7 @@ test("task creation presents explicit acceptance criteria before execution", asy
 });
 
 test("task creation keeps optional criteria and a small workspace hint without execution boilerplate", async () => {
-  const modal = rendererSection("entry", "function newTaskModal(", "function workflowModal(");
+  const modal = rendererSection("task-form", "function newTaskModal(", "\n  return { newTaskModal");
   assert.match(modal, /系统工作根目录/);
   assert.doesNotMatch(modal, /data-task-execution-boundary|modal-intro|团队项目经理/);
   assert.match(modal, /class="task-acceptance"/);
@@ -667,7 +668,7 @@ console.log(JSON.stringify({ type: "result", result: JSON.stringify(out) }));
 
 test("task form combines employee selections and workflow without expanded staffing details or preassignments", async () => {
   const source = await readRendererSource();
-  const modal = rendererSection("entry", "function newTaskModal(", "function workflowModal(");
+  const modal = rendererSection("task-form", "function newTaskModal(", "\n  return { newTaskModal");
   assert.match(modal, /name="workflowTemplateId"/);
   assert.match(modal, /id: 'task-members'/);
   assert.doesNotMatch(modal, /name="teamId"/);
@@ -826,7 +827,7 @@ test("composer lists real members once and supports selection, newline and IME-s
   const option = { classList: { contains: () => true }, click: () => selected++ };
   let options = [option];
   const list = { classList: { contains: () => true, remove() {} }, querySelectorAll: () => options };
-  const register = rendererSection("entry", "document.addEventListener(\"keydown\",", "window.addEventListener(\"popstate\",");
+  const register = rendererSection("page-events", "document.addEventListener(\"keydown\",", "window.addEventListener(\"popstate\",");
   new Function("document", "$", "state", "Event", "closeModal", "insertComposerLineBreak", "window", register)({ addEventListener: (_, fn) => handler = fn }, () => list, { workspace: { run: { task: {} } } }, class {}, () => {}, () => newlines++, { matchMedia: () => ({ addEventListener() {} }) });
   const input = { closest: selector => selector === "#task-form" ? null : true, id: "instruction-text", selectionStart: 0, selectionEnd: 0, setRangeText: () => newlines++, dispatchEvent() {}, form: { requestSubmit: () => submits++ } };
   const press = (key, extra = {}) => handler({ key, target: input, preventDefault() {}, ...extra });
@@ -887,7 +888,7 @@ test("custom workflow deletion preserves Task template references", async () => 
 
   const host = {};
   const render = new Function("state", "disposeWorkflowGraphs", "$", "esc", "paginate", "renderListPager", "workflowConnections", "closeFloatingLists", "actionMenu", "exactTime",
-    `const setTitleCount=()=>{}; ${rendererSection("entry", "function renderWorkflows()", "function workflowDetails")}; return renderWorkflows;`)({
+    `const setTitleCount=()=>{}; ${rendererSection("catalog", "function renderWorkflows()", "function workflowDetails")}; return renderWorkflows;`)({
     tasks: [{ workflowTemplateId: "referenced" }], listPages: { workflows: 1 },
     directoryPages:{workflows:{page:1,items:[
       { id: "referenced", referenceCount:1, name: "受引用", system: true, description: "", nodes: [{ id: "node", type:'condition', title:'通过？', dependsOn: [] }] },
@@ -910,12 +911,11 @@ test("custom workflow deletion preserves Task template references", async () => 
 });
 
 test("team rows retain chat and management actions with bounded avatar stacks and explicit status", async () => {
-
   const { extensionAvatarColor } = await import('../web/marketplace.mjs');
   const host = {}, agents = Array.from({length:7}, (_, index) => ({id:'a'+index, name:'成员'+index, color:'blue'}));
   const teams = [{id:'active', name:'交付团队', mission:'完整使命', status:'active', members:agents}, {id:'disabled', name:'暂停团队', status:'disabled', members:[]}];
   const render = new Function('state', '$', 'closeFloatingLists', 'paginate', 'esc', 'roleColor', 'extensionAvatarColor', 'initialsOf', 'actionMenu', 'renderListPager',
-    `const setTitleCount=()=>{}; ${rendererSection("entry", "function renderTeams()", "/* ---------- 工作流管理")};return renderTeams;`)(
+    `const setTitleCount=()=>{}; ${rendererSection("catalog", "function renderTeams()", "/* ---------- 工作流管理")};return renderTeams;`)(
     {teams, listPages:{}, directoryPages:{teams:{page:1,items:teams}}}, () => host, () => {}, () => ({}), String,
     agent => 'color-'+agent.color, extensionAvatarColor, agent => agent.name.slice(0,1), content => `<details class="action-menu">${content}</details>`, () => {});
   render();
@@ -956,7 +956,7 @@ test("task center exposes deletion only when the Store says it is safe", async t
   const render = new Function("state", "$", "TASK_FILTERS", "taskNeedsAttention", "taskMatchesFilter", "runOfTask", "taskActionLabel", "pill", "esc", "exactTime",
     "timeAgo", "workspaceSummary", "statusText", "paginate", "paginationMarkup", "window", "$$", "actionMenu", "autoRetryLabel",
      `const closeFloatingLists=()=>{}, setTitleCount=()=>{}, statusTone=s=>s, statusShape=()=>"○", roleColor=()=>"", initialsOf=()=>"";
-     ${rendererSection("entry", "function taskMatchesChip(", "/* ---------- 团队")}; return renderTasks;`)(
+     ${rendererSection("tasks", "function taskMatchesChip(", "\nexport {")}; return renderTasks;`)(
     state,
     (selector) => hosts[selector],
     [{ id: "all", label: "全部" }],
@@ -2065,9 +2065,10 @@ test("Console exposes immediate retry only for executable scheduled Dispatches",
 
 test("human acceptance shows overall review and frozen user requirements without a criterion matrix", async () => {
   const source = await readRendererSource();
-  const start = readRendererModule("recovery").indexOf("function acceptanceReview"), end = readRendererModule("recovery").indexOf("\nexport {", start);
+  const recovery = readRendererModule("recovery");
+  const start = recovery.indexOf("function acceptanceReview"), end = recovery.indexOf("\nexport {", start);
   assert.ok(start >= 0 && end > start);
-  const { acceptanceReview } = new Function(`${readRendererModule("recovery").slice(start, end)}; return { acceptanceReview };`)();
+  const { acceptanceReview } = new Function(`${recovery.slice(start, end)}; return { acceptanceReview };`)();
   const legacy = acceptanceReview({
     run: { status: "awaiting_acceptance", task: { acceptanceCriteria: ["真实 Artifact", "经理复核"] }, deliveryReview: { verdict: "pass", findings: ["已核对交付证据"] } },
     artifacts: [{ id: "artifact_document", name: "reports/review.md" }, { id: "artifact_media", name: "artifacts/source.mp4" }, { id: "artifact_code", name: "src/index.mjs" }],
@@ -2553,8 +2554,8 @@ test("retired issue-ledger inputs reject without creating side effects; issues u
 
 test('task composite chips filter all HTTP pages before client pagination and preserve advanced queries', async () => {
   const {paginate} = await import('../web/pagination.mjs');
-  const directoryCode = rendererSection("entry", "const directoryResources=", "async function loadCatalogReferences");
-  const chipCode = rendererSection("entry", "function taskMatchesChip(", "function taskRowStatus(");
+  const directoryCode = rendererSection("page-data", "const directoryResources=", "async function loadCatalogReferences");
+  const chipCode = rendererSection("tasks", "function taskMatchesChip(", "function taskRowStatus(");
   const rows = Array.from({length:43}, (_,i)=>({id:String(i),status:i<20?'backlog':['planning','running','review'][i%3],runs:[]}));
   const requests = [];
   let failPage = 0;
@@ -2568,6 +2569,7 @@ test('task composite chips filter all HTTP pages before client pagination and pr
     return {...page,tasks:page.items};
   };
   const refresh = new Function('state','api','paginate','taskNeedsAttention', `${chipCode}
+const session = { directoryRequest: 0 };
 ${directoryCode}
 return refreshDirectory;`)(state,api,paginate,taskNeedsAttention);
   await refresh();

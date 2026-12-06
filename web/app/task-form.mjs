@@ -1,0 +1,128 @@
+// Task and automation configuration forms and submission.
+import { $t } from "/client/i18n.mjs";
+import { createEmployeeMultiSelect } from "../marketplace.mjs";
+import { state } from "./state.mjs";
+import { $, toast, esc } from "./components.mjs";
+import { api } from "./api.mjs";
+import { openModal, closeModal, clearInvalidField, setInvalid, clearInvalid } from "./dialogs.mjs";
+
+/** Wire task and automation configuration forms and submission. */
+export function createTaskForm({ loadCatalogReferences, refresh, setView, runTask, automationUI }) {
+  /* ---------- 创建弹窗 ---------- */
+  const pathList = (value) => String(value || "").split("\n").map((item) => item.trim()).filter(Boolean);
+
+  /** Load catalog choices and edit a task or automation draft. */
+  async function newTaskModal({ automation = false, existing = null, teamId = null, draft = null } = {}) {
+    openModal(`<h2>${automation?$t("读取自动化配置"):$t("读取任务配置")}</h2>` +
+      `<div data-task-catalog-loading class="directory-empty is-loading" role="status" aria-busy="true"><strong>${$t("正在读取成员与工作流")}` +
+      `</strong>${$t("读取完成后可继续编辑。")}</div><div class="form-actions"><button type="button" class="ghost-button" data-close-modal>${$t("取消")}` +
+      `</button></div>`);
+    const loading=$('[data-task-catalog-loading]');
+    let catalog;
+    try {catalog=await loadCatalogReferences();}
+    catch(error){if(loading.isConnected){loading.classList.remove('is-loading');loading.setAttribute('role','alert');loading.setAttribute('aria-busy','false');
+      loading.innerHTML=`<strong>${$t("配置读取失败")}</strong>${esc(error.message)}<button type="button" class="small-button" data-retry-task-catalog>${$t("重试")}</button>`;
+      loading.querySelector('[data-retry-task-catalog]').onclick=()=>newTaskModal({automation,existing,teamId,draft});}return;}
+    if(!loading.isConnected)return;
+    const source = existing || draft;
+    if (!catalog.agents.some(agent => agent.status === "active")) { closeModal();toast($t("请先创建或启用数字员工。"), true); return; }
+    openModal(`
+    <h2>${automation ? existing ? $t("编辑自动化") : $t("新建自动化") : existing ? $t("编辑任务草稿") : $t("新建任务")}</h2>
+    <form id="task-form" novalidate>
+      <div class="form-field task-title-field"><label for="task-title">${automation ? $t("自动化名称") : $t("任务标题")} <b>*</b></label>
+        <input id="task-title" name="title" placeholder="${$t("例如：订单结算页重构")}" /><div class="field-error"></div></div>
+      <div class="form-field task-description-field"><label for="task-objective">${$t("内容描述")} <b>*</b></label>
+        <textarea id="task-objective" name="objective" rows="6" placeholder="${$t("描述要完成的事、背景和要求…")}"></textarea><div class="field-error"></div></div>
+      <details class="task-acceptance"><summary>${$t("验收标准（选填）")}</summary>
+        <div class="form-field"><label for="task-acceptance">${$t("验收标准（每行一条）")}</label>
+          <textarea id="task-acceptance" name="acceptanceCriteria" rows="3" placeholder="${$t("每行填写一条，可留空")}"></textarea><div class="field-error"></div></div>
+      </details>
+      ${automation ? `<section class="automation-schedule-fields" aria-labelledby="automation-schedule-title"><h3 id="automation-schedule-title">${$t("执行计划")}` +
+        `</h3><div class="form-field"><label for="automation-cron">${$t("Cron · 分 时 日 月 周")} <b>*</b></label>` +
+        `<input id="automation-cron" name="cron" value="${esc(source?.cron || '0 9 * * 1-5')}" placeholder="0 9 * * 1-5"><div class="field-error">` +
+        `</div></div></section>` : ''}
+        <div class="form-grid task-selectors">
+          <div class="form-field"><div id="task-members-picker"></div><div class="field-error"></div></div>
+          <div class="form-field"><label for="task-workflow">${$t("流程模板（选填）")}</label>
+            <select id="task-workflow" name="workflowTemplateId"><option value="">${$t("默认协作")}` +
+      `</option>${source?.workflowTemplateId && !catalog.workflowTemplates.some(template=>template.id===source.workflowTemplateId) ? `<option value="${esc(source.workflowTemplateId)}">${$t(
+        "{0}（已删除，请重新选择）", [esc(source.workflowSnapshot?.name || $t("原流程模板"))])}</option>` : ''}${catalog.workflowTemplates.map((template) => `<option value="${template.id}">${esc(
+        template.name)}</option>`).join("")}` +
+      `</select></div>
+        </div>
+        ${automation ? '' : `<small class="task-workspace-hint">${$t("系统工作根目录 {0}/tasks/任务ID/RunID", [esc(state.settings?.workspaceRoot || "/tmp/Baton")])}</small>`}
+      <div class="form-actions task-form-footer">${automation ? `<span class="automation-create-note">${existing ? existing.enabled ? $t("已启用") : $t("已停用") : $t("创建后默认启用")}</span>` : ''}
+        <div class="task-submit-actions"><button type="button" class="ghost-button" data-close-modal>${$t("取消")}` +
+      `</button>${automation && !existing ? `<button type="submit" class="ghost-button" value="disabled">${$t("保存为停用")}</button>` : !automation
+        ? `<button type="submit" class="secondary-button" value="draft">${existing ? $t("保存修改") : $t("保存草稿")}</button>` : ''}` +
+      `<button type="submit" class="primary-button" value="start">${automation ? existing ? $t("保存修改") : $t("创建并启用") : $t("保存并开始")}</button></div>
+      </div>
+    </form>`);
+    $("#modal-content").closest(".modal").classList.add("task-create-modal");
+    if(automation) $("#modal-content").closest(".modal").classList.add("automation-create-modal");
+    const form = $("#task-form");
+    const candidates = catalog.agents.filter(agent => agent.status === "active");
+    const savedMembers = [...(source?.memberSnapshots || []),source?.managerSnapshot].filter(Boolean);
+    const unavailable = (source?.memberAgentIds || []).filter(id=>!candidates.some(agent=>agent.id===id)).map(id=>({...catalog.agents.find(agent=>agent.id===id) || savedMembers.find(agent=>
+      agent.id===id) || {id,name:$t("已删除员工 {0}", [id.slice(0,8)])},status:'inactive'}));
+    const teams = catalog.teams.filter(team => team.status === "active").map(team => ({ ...team, description: $t("{0} 位员工 · 团队", [team.memberAgentIds.length]), selectionKind: "team" }));
+    const expandMembers = item => item.selectionKind === 'team' ? item.memberAgentIds.filter(value => candidates.some(agent => agent.id === value)) : [item.id];
+    const presetTeam = teamId ? teams.find(team => team.id === teamId) : null;
+    let selectedMembers = source?.memberAgentIds || (presetTeam ? expandMembers(presetTeam) : []);
+    const memberSelection = createEmployeeMultiSelect($('#task-members-picker'), { selectedIds:selectedMembers, managerId:source?.managerAgentId || null, onManagerChange:()=>clearInvalidField($(
+      '#task-members')), id: 'task-members', label:$t("任务成员 *"), placeholder:$t("添加团队或数字员工"), esc, items:[...teams,...candidates,...unavailable], available:item=>item.selectionKind==='team'
+      ||item.status==='active', hideUnavailable:true, unavailableLabel:$t("不可用"), detail:item=>`<small>${esc(item.description || $t("数字员工@@item"))}</small>`, expand:expandMembers, onChange:values=>{
+      selectedMembers=values;clearInvalidField($('#task-members'));} });
+    if (source) { form.elements.title.value=source.title; form.elements.objective.value=source.objective; form.elements.acceptanceCriteria.value=source.acceptanceCriteria.join("\n");
+      form.elements.workflowTemplateId.value=source.workflowTemplateId || ""; }
+    if (source?.acceptanceCriteria?.length) form.querySelector('.task-acceptance').open = true;
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (form.dataset.saving) return;
+      clearInvalid(form);
+      let valid = true;
+      if (!form.title.value.trim()) { setInvalid(form.title, $t("请填写任务标题。")); valid = false; }
+      if (!form.objective.value.trim()) { setInvalid(form.objective, $t("请描述任务目标、范围或关键约束。")); valid = false; }
+      const acceptanceCriteria = form.elements.acceptanceCriteria.value.split(/\r?\n/).map((criterion) => criterion.trim()).filter(Boolean);
+      const criteriaError = acceptanceCriteria.length > 20 ? $t("验收标准最多 20 条。") : acceptanceCriteria.some((criterion) => criterion.length > 500) ? $t("每条验收标准不能超过 500 字符。") : "";
+      if (criteriaError) { form.querySelector(".task-acceptance").open = true; setInvalid(form.elements.acceptanceCriteria, criteriaError); valid = false; }
+
+      const memberAgentIds = memberSelection.value();
+      if (!memberAgentIds.length) { setInvalid($('#task-members'), $t("请至少选择一位员工。")); valid = false; }
+      else if (memberAgentIds.some(id=>!candidates.some(agent=>agent.id===id))) { setInvalid($('#task-members'), $t("已选成员不可用，请移除后重新选择。")); valid = false; }
+      else if (!memberSelection.managerId()) { setInvalid($('#task-members'), $t("点击已选员工，指定一位本次经理。")); valid = false; }
+      if (!valid) return;
+      form.dataset.saving="true"; form.querySelectorAll('[type="submit"]').forEach(button=>button.disabled=true);
+      try {
+        const data = new FormData(form);
+        const input = Object.fromEntries(data);
+        input.memberAgentIds = memberAgentIds;
+        input.managerAgentId = memberSelection.managerId();
+        input.acceptanceCriteria = acceptanceCriteria;
+        if (automation) {
+          input.enabled=existing ? existing.enabled : event.submitter?.value !== 'disabled';
+          await api(existing ? `/api/automations/${existing.id}` : '/api/automations',{method:existing?'PUT':'POST',body:JSON.stringify(input)});
+          closeModal(); toast(existing?$t("自动化已保存。"):$t("自动化已创建。")); await automationUI.refresh(); return;
+        }
+        const created = await api(existing ? `/api/tasks/${existing.id}` : '/api/tasks', { method: existing ? 'PUT' : 'POST', body: JSON.stringify(input) });
+        closeModal();
+        if (event.submitter?.value !== "start") {
+          // Saving a Task does not create a Run; keep the saved draft visible
+          // even when the list previously had a search or status filter.
+          state.tasks = [created.task, ...state.tasks.filter(task => task.id !== created.task.id)];
+          state.taskChip = "all";
+          state.taskSearch = { name: "", status: "all", workflow: "all" };
+          state.listPages.tasks = 1;
+          $("#task-search-form")?.remove();
+          setView("tasks", { taskArchiveView: false });
+          toast(existing ? $t("草稿修改已保存。") : $t("草稿已保存，点击启动开始执行。"));
+          await refresh({ quiet: true });
+          return;
+        }
+        await runTask(created.task.id, { taskCreated: !existing, taskUpdated: Boolean(existing) });
+      } catch (error) { toast(error.message, true); } finally { delete form.dataset.saving; form.querySelectorAll('[type="submit"]').forEach(button=>button.disabled=false); }
+    });
+  }
+
+  return { newTaskModal };
+}

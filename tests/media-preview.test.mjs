@@ -179,7 +179,6 @@ test('working and snapshot audio markup escapes filenames and keeps native contr
 });
 
 test('media controls update duration, expose decode errors and release the resource', async t => {
-
   const functions = rendererSection("files", "function bindMediaPreview", "function showSnapshotMedia");
   const { bindMediaPreview, releaseMediaPreview } = vm.runInNewContext(functions + '\n;({bindMediaPreview,releaseMediaPreview})', {
     $t: (key, params) => key.replace('{0}', params[0]),

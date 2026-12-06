@@ -9,7 +9,7 @@ const requiredFiles = [
   "docs/02-system-architecture.md", "docs/03-domain-model.md",
   "docs/06-design-system.md", "docs/README.md", "CHANGELOG.md",
   "ai/README.md", "ai/module-registry.json", "server/index.mjs", "server/store.mjs",
-  "server/orchestrator.mjs", "web/index.html", "web/app.js", "web/styles.css",
+  "server/orchestrator.mjs", "web/index.html", "web/app.js", "web/app/state.mjs", "web/styles.css",
   "server/README.md", "web/README.md", "tests/README.md", "scripts/README.md",
   "scripts/check-module-impact.mjs"
 ];
@@ -28,7 +28,7 @@ async function verifyContract() {
   const claude = await readFile(join(root, "CLAUDE.md"), "utf8");
   validateInstructions(agents, claude);
   const map = await readFile(join(root, "docs/00-ai-map.md"), "utf8");
-  for (const path of ["ai/module-registry.json", "server/store.mjs", "server/orchestrator.mjs", "server/index.mjs", "web/app.js"]) {
+  for (const path of ["ai/module-registry.json", "server/store.mjs", "server/orchestrator.mjs", "server/index.mjs", "web/app.js", "web/app/"]) {
     if (!map.includes(path)) throw new Error(`AI map is missing module path: ${path}`);
   }
   const registry = JSON.parse(await readFile(join(root, "ai/module-registry.json"), "utf8"));

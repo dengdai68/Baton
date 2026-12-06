@@ -1,5 +1,5 @@
 // Lazy console content, Markdown, tool fields and prompt snapshots.
-import { $t } from "../../client/i18n.mjs";
+import { $t } from "/client/i18n.mjs";
 import { captureConsoleReading, restoreConsoleReading } from "../console-stream.mjs";
 import { ByteCache } from "/client/byte-cache.mjs";
 import { formatCommunicationContent } from "../communication.js";
@@ -10,13 +10,17 @@ import { api } from "./api.mjs";
 
 // The workspace owns painting. Register its callback after composing the page.
 let renderWorkspace;
+
+/** Connect a successful vendor load to the workspace repaint callback. */
 export function onMarkdownReady(repaint) { renderWorkspace = repaint; }
 
 const consoleContentCache = new ByteCache({maxBytes:8*1024*1024,maxEntries:200});
+/** Create a placeholder for deferred console content. */
 function consoleContentMarkup(event) {
   if (!event?.data?.contentRef) return "";
   const body = `<div class="execution-content" data-console-content="${esc(event.id)}" data-content-run="${esc(event.runId)}"${event.contentBase
-    ? ` data-content-url="${esc(event.contentBase)}/console-content/${esc(event.id)}"` : ""}><span class="muted">${$t("正在读取执行内容…")}</span></div>`;
+    ? ` data-content-url="${esc(event.contentBase)}/console-content/${esc(event.id)}"` : ""}>` +
+    `<span class="muted">${$t("正在读取执行内容…")}</span></div>`;
   return body;
 }
 
@@ -46,11 +50,12 @@ function shellFieldMarkup(kind, field, toolName) {
     const command = shellCommandText(toolName, field.text);
     const text = command ?? String(field.text ?? "");
     const html = shellTokens(text).map((token) => token.kind === "plain" ? esc(token.text) : `<span class="shell-token-${token.kind}">${esc(token.text)}</span>`).join("");
-    return `<section data-execution-kind="${kind}"><small>${command ? $t("命令") : $t("输入 · 原始内容")} · Shell</small><pre class="shell-code shell-command" tabindex="0"><code>${html}</code></pre>${command
-      ? "" : `<small>${$t("命令参数不可解析，如实显示原始已脱敏输入。")}</small>`}${note}</section>`;
+    return `<section data-execution-kind="${kind}"><small>${command ? $t("命令") : $t("输入 · 原始内容")} · Shell</small>` +
+      `<pre class="shell-code shell-command" tabindex="0"><code>${html}</code>` +
+      `</pre>${command ? "" : `<small>${$t("命令参数不可解析，如实显示原始已脱敏输入。")}</small>`}${note}</section>`;
   }
-  return `<section data-execution-kind="${kind}"><small>${$t("输出 · Shell")}</small><pre class="shell-code shell-output" tabindex="0"><code>${esc(String(field.text
-    ?? ""))}</code></pre>${note}</section>`;
+  return `<section data-execution-kind="${kind}"><small>${$t("输出 · Shell")}</small><pre class="shell-code shell-output" tabindex="0">` +
+    `<code>${esc(String(field.text ?? ""))}</code></pre>${note}</section>`;
 }
 
 function fileToolFieldMarkup(kind, field, toolName) {
@@ -91,6 +96,7 @@ function consoleContentVisible(node) {
   return true;
 }
 let consoleContentObserver;
+/** Observe visible console bodies for incremental hydration. */
 function observeConsoleContent(stream = $("#trace-stream")) {
   consoleContentObserver?.disconnect();
   if (!stream || (state.currentView === 'workspace' && workspaceView().tab !== "console")) return;
@@ -105,6 +111,7 @@ function observeConsoleContent(stream = $("#trace-stream")) {
   }
 }
 
+/** Read missing content with bounded concurrency and update live nodes. */
 async function hydrateConsoleContent(nodes = []) {
   // Four workers bound per-page reads; promises also deduplicate live refreshes.
   async function worker() {
@@ -137,26 +144,28 @@ async function hydrateConsoleContent(nodes = []) {
         if (kind === "thinking") {
           const text = String(field.text ?? ""), available = Boolean(text.trim());
           const note = available && (field.redacted || field.truncated) ? `<small>${field.redacted ? `${$t("敏感片段已隐藏")} ` : ""}${field.truncated ? $t("内容过长，已截断") : ""}</small>` : "";
-          return `<section data-execution-kind="thinking"><small>${labels.thinking}</small>${available ? `<pre class="execution-text"><code>${esc(text)}</code></pre>` : `<p class="tool-audit-note">${
-            $t("此条记录未保存可显示的思考正文。")}</p>`}${note}</section>`;
+          return `<section data-execution-kind="thinking"><small>${labels.thinking}` +
+            `</small>${available ? `<pre class="execution-text"><code>${esc(text)}</code></pre>` : `<p class="tool-audit-note">${$t("此条记录未保存可显示的思考正文。")}</p>`}${note}` +
+            `</section>`;
         }
         const edit = kind === "input" ? toolEditInput(toolName, field.text) : null;
-        if (edit) return `<section data-execution-kind="${kind}"><small>${$t("{0} · 变更差异", [labels[kind]])}</small>${editDiffMarkup(edit)}${field.redacted || field.truncated ? `<small>${field.redacted
-          ? `${$t("已脱敏")} ` : ""}${field.truncated ? $t("内容过长，已截断") : ""}</small>` : ""}</section>`;
+        if (edit) return `<section data-execution-kind="${kind}"><small>${$t("{0} · 变更差异", [labels[kind]])}` +
+          `</small>${editDiffMarkup(edit)}${field.redacted || field.truncated ? `<small>${field.redacted ? `${$t("已脱敏")} ` : ""}${field.truncated ? $t("内容过长，已截断") : ""}</small>` : ""}` +
+          `</section>`;
         if (shell && (kind === "input" || kind === "output")) return shellFieldMarkup(kind, field, toolName);
         const file = fileToolFieldMarkup(kind, field, toolName);
         if (file !== null) return file;
         if (kind === "text") {
           const note = field.redacted || field.truncated ? `<small>${field.redacted ? `${$t("已脱敏")} ` : ""}${field.truncated ? $t("内容过长，已截断") : ""}</small>` : "";
-          if (markdownReady()) return `<section data-execution-kind="${kind}"><small>${labels[kind]} · Markdown</small><div class="console-markdown">${markdownContent(field.text)}</div>${
-            note}</section>`;
+          if (markdownReady()) return `<section data-execution-kind="${kind}"><small>${labels[kind]} · Markdown</small>` +
+            `<div class="console-markdown">${markdownContent(field.text)}</div>${note}</section>`;
           ensureMarkdownVendors();
           return `<section data-execution-kind="${kind}"><small>${labels[kind]}</small><pre class="execution-text"><code>${esc(field.text)}</code></pre>${note}</section>`;
         }
         const formatted = consoleContentTokens(field.text, { json: kind === "input" || kind === "output", truncated: field.truncated });
         const html = formatted.tokens.map(token => token.kind === "plain" ? esc(token.text) : `<span class="hljs-${token.kind}">${esc(token.text)}</span>`).join("");
-        const content = `<pre class="execution-text${formatted.json ? " execution-json" : ""}"><code>${html}</code></pre>${field.redacted || field.truncated ? `<small>${field.redacted
-          ? `${$t("已脱敏")} ` : ""}${field.truncated ? $t("内容过长，已截断") : ""}</small>` : ""}`;
+        const content = `<pre class="execution-text${formatted.json ? " execution-json" : ""}"><code>${html}</code>` +
+          `</pre>${field.redacted || field.truncated ? `<small>${field.redacted ? `${$t("已脱敏")} ` : ""}${field.truncated ? $t("内容过长，已截断") : ""}</small>` : ""}`;
         return `<section data-execution-kind="${kind}"><small>${labels[kind]}${formatted.json ? " · JSON" : ""}</small>${content}</section>`;
       }).join("");
       // Older immutable audits may contain arguments in both native phases.
@@ -178,6 +187,7 @@ async function hydrateConsoleContent(nodes = []) {
 }
 
 const promptSnapshotCache = new ByteCache({maxBytes:4*1024*1024,maxEntries:50});
+/** Hydrate saved prompts into their still-connected disclosure nodes. */
 async function hydratePromptSnapshots(nodes = []) {
   for (const node of nodes) {
     if (!consoleContentVisible(node) || node.dataset.contentLoading) continue;

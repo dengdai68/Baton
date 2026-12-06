@@ -1,6 +1,6 @@
 // Collaboration records, swimlanes, attachments, drafts and history paging.
 import { requestId as newRequestId } from "../workspace/request-id.mjs";
-import { $t, $tm } from "../../client/i18n.mjs";
+import { $t, $tm } from "/client/i18n.mjs";
 import { onHistoryStart } from "../console-stream.mjs";
 import { laneIcon } from "../task-lanes.mjs";
 import { communicationDayLabel, imageAttachment, attachmentControls, draftAttachments, messageAttachments, outgoingMessageFeedback, outgoingAttachmentMarkup, attachmentImageError, openAttachmentImage,
@@ -18,6 +18,7 @@ import { showSnapshotMedia } from "./files.mjs";
 export function createCollaboration({ lanes, renderWorkspace, openCollaborationTurn, sendInstruction, openCompletionModal, retryFailedWorkspace, retryFailedOrchestration }) {
   let collaborationBodyObserver;
 
+  /** Render message text with its recorded mentions. */
   function collaborationMessageMarkup(content, mentions = []) {
     // Same parse/sanitize/fallback path as the communication view; when the
     // vendored Markdown runtime is not loaded yet the honest escaped text shows
@@ -26,6 +27,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     return memberMentionMarkup(`<div class="communication-markdown collaboration-markdown">${markdownContent(content)}</div>`, mentions);
   }
 
+  /** Upgrade displayed collaboration bodies when Markdown becomes available. */
   function refreshCollaborationBodies(dock) {
     collaborationBodyObserver?.disconnect();
     const update = content => {
@@ -40,6 +42,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     }
   }
 
+  /** Bind attachment selection, previews and removal to the Run draft. */
   function bindTaskAttachments(dock, view, workspace, agents, messagingBlocked) {
     const filesInput = dock.querySelector('[data-task-file]'), imagesInput = dock.querySelector('[data-task-image-file]');
     if (filesInput) {
@@ -71,6 +74,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     };
   }
 
+  /** Reconcile an accepted local draft with its exact recorded message. */
   function confirmTaskOutgoing(view, entry, {message, record} = {}) {
     if(message)entry.message=message;
     if(record)entry.record=record;
@@ -84,16 +88,19 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
   }
 
 
+  /** Resolve the active details tab for a workspace view. */
   function detailsTab(view) {
     return view.tab === 'collaboration' && view.collabView === 'lanes' ? 'lanes' : view.tab;
   }
 
   /** Records / Lanes switch; both views render it at the left of the same collaboration bar. */
   function collaborationSwitch(view) {
-    return `<div class="collab-seg" role="group" aria-label="${esc($t("协作视图"))}"><button type="button" data-collab-view="records" aria-pressed="${view.collabView !== 'lanes'}">${laneIcon('list')}${$t(
-      "记录")}</button><button type="button" data-collab-view="lanes" aria-pressed="${view.collabView === 'lanes'}">${laneIcon('branch')}${$t("泳道")}</button></div>`;
+    return `<div class="collab-seg" role="group" aria-label="${esc($t("协作视图"))}">` +
+      `<button type="button" data-collab-view="records" aria-pressed="${view.collabView !== 'lanes'}">${laneIcon('list')}${$t("记录")}</button>` +
+      `<button type="button" data-collab-view="lanes" aria-pressed="${view.collabView === 'lanes'}">${laneIcon('branch')}${$t("泳道")}</button></div>`;
   }
 
+  /** Route a swimlane action to its message, file, console or recovery operation. */
   async function handleLaneAction(action, row, runId, lastFailedId) {
     if (state.currentView !== 'workspace' || state.selectedRunId !== runId) return;
     const view = workspaceView(runId);
@@ -133,8 +140,9 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     }
     if (action === 'snapshot') {
       const base=`/api/runs/${encodeURIComponent(runId)}/artifacts/${encodeURIComponent(row.artifactId)}`;
-      openModal(`<h2>${esc(row.name)}</h2><p class="modal-intro">${$t("查看已保存的交付快照")} · ${esc($t("版本 {0}",[row.version]))}</p><div data-lane-snapshot role="status">${$t(
-        "正在读取…")}</div><div class="form-actions"><button type="button" class="ghost-button" data-close-modal>${$t("关闭")}</button></div>`);
+      openModal(`<h2>${esc(row.name)}</h2><p class="modal-intro">${$t("查看已保存的交付快照")} · ${esc($t("版本 {0}",[row.version]))}</p>` +
+        `<div data-lane-snapshot role="status">${$t("正在读取…")}</div><div class="form-actions">` +
+        `<button type="button" class="ghost-button" data-close-modal>${$t("关闭")}</button></div>`);
       const host=$('[data-lane-snapshot]');
       if (row.deleted) { host.textContent=$t("文件删除快照"); return; }
       try {
@@ -160,6 +168,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     }
   }
 
+  /** Render the active collaboration lane or chronological records and composer. */
   function renderCollaboration(workspace, agents) {
     const { run } = workspace, dock = $("#collaboration-panel"), view = workspaceView(run.id);
     const restoreLaneFocus = lanes.captureFocus();
@@ -201,14 +210,15 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     const visibleRecords = records;
     const body = (content, key) => {
       const expanded = Boolean(view.disclosures["body:" + key]), id = "collaboration-body-" + encodeURIComponent(key);
-      return `<div class="collaboration-body ${expanded ? "is-expanded" : ""}" data-collaboration-body="${esc(key)}"><div class="collaboration-body-content" id="${esc(
-        id)}">${collaborationMessageMarkup(content, agents.map(agent =>
-        agent.name))}</div><button type="button" class="text-action collaboration-expand" data-expand-collaboration-body aria-expanded="${expanded}" aria-controls="${esc(id)}" hidden>${expanded
-        ? $t("收起") : $t("展开全文")}</button></div>`;
+      return `<div class="collaboration-body ${expanded ? "is-expanded" : ""}" data-collaboration-body="${esc(key)}">` +
+        `<div class="collaboration-body-content" id="${esc(id)}">${collaborationMessageMarkup(content, agents.map(agent => agent.name))}</div>` +
+        `<button type="button" class="text-action collaboration-expand" data-expand-collaboration-body aria-expanded="${expanded}" aria-controls="${esc(id)}" hidden>${expanded
+          ? $t("收起") : $t("展开全文")}` +
+        `</button></div>`;
     };
     dock.innerHTML = `
-    ${view.collabView === 'lanes' ? '<div data-task-lane-mount></div>' : `<div class="collab-bar">${collaborationSwitch(
-      view)}<span class="collab-bar__spacer"></span><button type="button" class="collab-btn" data-collaboration-latest>${laneIcon('arrow-down')}${$t("最新")}</button></div>
+    ${view.collabView === 'lanes' ? '<div data-task-lane-mount></div>' : `<div class="collab-bar">${collaborationSwitch(view)}<span class="collab-bar__spacer"></span>` +
+      `<button type="button" class="collab-btn" data-collaboration-latest>${laneIcon('arrow-down')}${$t("最新")}</button></div>
 
     <div class="human-message-list" tabindex="0" aria-label="${$t("协作记录")}" aria-busy="${Boolean(view.collaborationLoading)}">
     ${workspace.providerRetryHistory?.length ? `<details data-workspace-disclosure="provider-retries" ${view.disclosures['provider-retries'] ? 'open' : ''}>
@@ -216,8 +226,8 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
           const member = run.participants.find(agent => agent.id === row.recipientAgentId);
           return `<p>${esc(member?.name || $t("员工"))} · ${esc(retryEventText(row.data.autoRetry))}</p>`;
         }).join('')}</details>` : ''}
-      ${view.collaborationError ? `<div class="collaboration-read-error" role="alert">${esc(view.collaborationError)}<button type="button" class="text-action" data-retry-collaboration ${
-        view.collaborationLoading ? 'disabled' : ''}>${$t("重试")}</button></div>` : ''}
+      ${view.collaborationError ? `<div class="collaboration-read-error" role="alert">${esc(view.collaborationError)}` +
+        `<button type="button" class="text-action" data-retry-collaboration ${view.collaborationLoading ? 'disabled' : ''}>${$t("重试")}</button></div>` : ''}
       ${records.length ? visibleRecords.map((item, index) => {
           // Sender identity is saved with the Message. Frozen participants also
           // cover historical members missing from the compact latest Trace page.
@@ -229,11 +239,12 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
           return `${divider}<article class="collaboration-row ${item.senderType === "human" ? "from-human" : ""} ${item.canReply ? "needs-answer" : ""}" data-collaboration-record="${esc(
             item.id)}"${item.outgoing ? ` data-outgoing-state="${esc(item.outgoing.status)}"` : ''} data-tone="${esc(item.tone)}" data-sender-color="${esc(sender.color
             || 'system')}" data-record-status="${esc(item.statusCode)}">
-        ${item.senderType === "human" ? "" : `<span class="agent-card-avatar collaboration-avatar ${esc(roleColor(sender))}" aria-hidden="true">${esc(initialsOf(
-          sender))}</span>`}<div class="collaboration-message-main">
-        <header><strong>${esc(partyName(item.senderType, item.from))}</strong><span class="collaboration-kind">${esc($tm(item.title))}${item.to ? ` <span aria-label="${$t("交给")}">→</span> ${esc(
-          partyName(item.recipientType, item.to))}` : ""}</span><time datetime="${esc(item.timestamp)}" title="${esc(exactTime(item.timestamp))}">${esc(formatMessageTime(item.timestamp))}</time>${
-          item.status ? `<span class="collaboration-status">${esc($tm(item.status))}</span>` : ""}</header>
+        ${item.senderType === "human" ? "" : `<span class="agent-card-avatar collaboration-avatar ${esc(roleColor(sender))}" aria-hidden="true">${esc(initialsOf(sender))}</span>`}` +
+            `<div class="collaboration-message-main">
+        <header><strong>${esc(partyName(item.senderType, item.from))}</strong>` +
+            `<span class="collaboration-kind">${esc($tm(item.title))}${item.to ? ` <span aria-label="${$t("交给")}">→</span> ${esc(partyName(item.recipientType, item.to))}` : ""}` +
+            `</span><time datetime="${esc(item.timestamp)}" title="${esc(exactTime(item.timestamp))}">${esc(formatMessageTime(item.timestamp))}` +
+            `</time>${item.status ? `<span class="collaboration-status">${esc($tm(item.status))}</span>` : ""}</header>
         <div class="collaboration-content">
           ${item.canReply ? `<div class="collaboration-question-heading">${$t("需要你回答")}</div>` : ""}${body(item.content, item.id)}${item.outgoing
             ? outgoingAttachmentMarkup(item.outgoing) : messageAttachments(item.attachments || [], run.id, "runs")}
@@ -244,22 +255,27 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
         </div>${outgoingMessageFeedback(item.outgoing,'task')}</div></article>`; }).join("") : view.collaborationError ? '' : !view.collaborationItems || view.collaborationLoading
           ? `<div class="human-empty" role="status">${$t("正在读取协作记录…")}</div>` : `<div class="human-empty"><strong>${$t("暂无协作消息")}</strong><p>${$t("角色之间的沟通会按时间出现在这里；执行细节请查看控制台。")}</p></div>`}
     </div>` }
-    ${autonomous ? '' : (`<form class="instruction-form" id="instruction-form">
+    ${autonomous ? '' : `<form class="instruction-form" id="instruction-form">
       <input type="hidden" name="replyToMessageId" value="${esc(view.replyToMessageId || '')}">
       <label class="sr-only" for="instruction-text">${$t("消息内容")}</label><div class="message-composer-card">
-      ${view.replyToMessageId ? `<div class="reply-context"><span title="${esc(replyQuestion?.content || '')}">${$t("回复")} <strong>${esc(replyQuestion?.sender.name
-        || '')}</strong>：${esc(replyQuestion?.content || '')}</span><button type="button" class="text-action" data-clear-reply aria-label="${$t("取消当前回复")}">×</button></div>` : ''}
-      <div class="mention-wrap"><div class="message-composer-input"><div class="communication-draft-attachments" data-task-attachments>${draftAttachments(view.attachments, "task", view.sending
-        || messagingBlocked)}</div><textarea id="instruction-text" name="content" rows="2" placeholder="${$t("输入消息…")}"></textarea></div><div class="mention-list" id="mention-list"></div></div>
+      ${view.replyToMessageId ? `<div class="reply-context"><span title="${esc(replyQuestion?.content || '')}">${$t("回复")} <strong>${esc(replyQuestion?.sender.name || '')}` +
+        `</strong>：${esc(replyQuestion?.content || '')}</span>` +
+        `<button type="button" class="text-action" data-clear-reply aria-label="${$t("取消当前回复")}">×</button></div>` : ''}
+      <div class="mention-wrap"><div class="message-composer-input">` +
+      `<div class="communication-draft-attachments" data-task-attachments>${draftAttachments(view.attachments, "task", view.sending || messagingBlocked)}` +
+      `</div><textarea id="instruction-text" name="content" rows="2" placeholder="${$t("输入消息…")}"></textarea></div>` +
+      `<div class="mention-list" id="mention-list"></div></div>
       <input type="file" multiple data-task-file hidden>` +
       `<input type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp" data-task-image-file hidden>
-      <div class="communication-composer-actions">${attachmentControls("task", messagingBlocked || view.sending)}<button type="button" class="composer-icon-button" data-task-mention aria-label="${$t(
-        "提及成员")}" title="${$t("提及成员")}" ${messagingBlocked || view.sending ? "disabled" : ""}>@</button><span class="composer-hint">${$t(
-        "Enter 发送 · Shift + Enter 换行")}</span><button class="primary-button" type="submit" data-send-instruction ${messagingBlocked || view.sending
-        ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"` +
-      ` stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>${$t("发送")}</button></div></div>
+      <div class="communication-composer-actions">${attachmentControls("task", messagingBlocked || view.sending)}` +
+      `<button type="button" class="composer-icon-button" data-task-mention aria-label="${$t("提及成员")}" title="${$t("提及成员")}" ${messagingBlocked || view.sending ? "disabled" : ""}>@` +
+      `</button><span class="composer-hint">${$t("Enter 发送 · Shift + Enter 换行")}</span>` +
+      `<button class="primary-button" type="submit" data-send-instruction ${messagingBlocked || view.sending ? 'disabled' : ''}>` +
+      `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"` +
+      ` stroke-linejoin="round" aria-hidden="true">` +
+      `<path d="M12 19V5m-6 6 6-6 6 6"/></svg>${$t("发送")}</button></div></div>
 
-    </form>`)}`;
+    </form>`}`;
     const laneMount = dock.querySelector('[data-task-lane-mount]');
     if (laneMount) lanes.mount(laneMount,workspace,collaborationSwitch(view));
     restoreLaneFocus?.();
@@ -311,6 +327,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
   }
 
   /* ---------- 任务空间数据与动作 ---------- */
+  /** Load collaboration history while preserving the reader's current window. */
   async function loadCollaboration(runId=state.selectedRunId,{older=false,latest=false,render:paint=true}={}) {
     if(!runId || state.currentView!=='workspace' || state.selectedRunId!==runId)return;
     const view=workspaceView(runId);

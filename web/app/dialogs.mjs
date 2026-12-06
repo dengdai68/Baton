@@ -1,11 +1,12 @@
 // Modal focus, dismissal, confirmation and form validation.
-import { $t } from "../../client/i18n.mjs";
+import { $t } from "/client/i18n.mjs";
 import { disposeWorkflowGraphs } from "../manual-graphs.mjs";
 import { closeFloatingLists } from "../floating-list.mjs";
 import { $, esc } from "./components.mjs";
 import { session } from "./state.mjs";
 
 /* ---------- 反馈 ---------- */
+/** Show the dialog and retain the invoking control for focus restoration. */
 function openModal(content, {drawer = false} = {}) {
   const backdrop = $("#modal-backdrop");
   if (!backdrop.open || !backdrop.contains(document.activeElement)) modalReturnFocus = document.activeElement;
@@ -44,6 +45,7 @@ function openModal(content, {drawer = false} = {}) {
   $("#modal-content").closest(".modal").scrollTop = 0;
   $("#modal-content").querySelector("input, textarea, select, button:not(.modal-close)")?.focus();
 }
+/** Release dialog content, settle its cancellation callback and restore focus. */
 function closeModal() {
   if (session.resetRequestActive) return;
   disposeWorkflowGraphs("details");
@@ -72,15 +74,18 @@ function closeModal() {
 // Promise-style in-app confirmation; short content only, no scrolling body.
 // Escape, backdrop click and the close button all resolve as cancelled.
 let modalReturnFocus = null;
+/** Decide whether the active modal supports dismissal outside its contents. */
 function modalAllowsLightDismiss() {
   const backdrop = $("#modal-backdrop");
   return !backdrop.classList.contains('form-modal-open') || Boolean(backdrop.querySelector('.detail-drawer'));
 }
+/** Resolve the confirmation once when the dialog closes or a button is pressed. */
 function confirmDialog({ title, message, confirmLabel = $t("确认"), danger = false }) {
   return new Promise((resolve) => {
-    openModal(`<h2>${esc(title)}</h2><p class="modal-intro confirm-dialog-message">${esc(
-      message)}</p><div class="confirm-dialog-actions"><button class="ghost-button" type="button" data-confirm-dialog-cancel>${$t("取消")}</button><button class="${danger
-      ? "danger-button danger-solid" : "primary-button"}" type="button" data-confirm-dialog-accept>${esc(confirmLabel)}</button></div>`);
+    openModal(`<h2>${esc(title)}</h2><p class="modal-intro confirm-dialog-message">${esc(message)}</p><div class="confirm-dialog-actions">` +
+      `<button class="ghost-button" type="button" data-confirm-dialog-cancel>${$t("取消")}</button>` +
+      `<button class="${danger ? "danger-button danger-solid" : "primary-button"}" type="button" data-confirm-dialog-accept>${esc(confirmLabel)}` +
+      `</button></div>`);
     $("#modal-content").closest(".modal")?.classList.add("confirm-dialog");
     let settled = false;
     const finish = (accepted) => {
@@ -94,6 +99,7 @@ function confirmDialog({ title, message, confirmLabel = $t("确认"), danger = f
     $("#modal-content").querySelector("[data-confirm-dialog-accept]").addEventListener("click", () => { finish(true); closeModal(); });
   });
 }
+/** Remove the inline error for a single input. */
 function clearInvalidField(input) {
   const field = input.closest(".form-field");
   if (!field) return;
@@ -101,6 +107,7 @@ function clearInvalidField(input) {
   const error = field.querySelector(".field-error");
   if (error) error.textContent = "";
 }
+/** Mark the field and clear its message when the operator edits it. */
 function setInvalid(input, message) {
   const field = input.closest(".form-field");
   if (!field) return;
@@ -115,6 +122,7 @@ function setInvalid(input, message) {
   };
   for (const eventName of events) input.addEventListener(eventName, clear);
 }
+/** Reset all field errors before validating a form. */
 function clearInvalid(form) {
   form.querySelectorAll(".form-field.invalid").forEach((field) => {
     field.classList.remove("invalid");

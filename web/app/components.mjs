@@ -1,11 +1,13 @@
 // Shared DOM selectors, vendor loading, status marks and pagination.
-import { $t } from "../../client/i18n.mjs";
+import { $t } from "/client/i18n.mjs";
+import { createFloatingList, closeFloatingLists } from "../floating-list.mjs";
 import { createToast } from "../toast.mjs";
 import { paginationMarkup } from "../pagination.mjs";
 import { STATUS_TEXT as statusText } from "/client/console-projections.mjs";
 
 const vendorLoads = new Map();
 
+/** Share one pending script load per vendor and release failed loads. */
 function loadVendor(name) {
   if (!vendorLoads.has(name)) vendorLoads.set(name, new Promise((resolve, reject) => {
     const script = document.createElement("script"); script.src = `/vendor/${name}.js`; script.async = true;
@@ -35,8 +37,8 @@ const statusShape = status => {
     backlog:'<circle cx="8" cy="8" r="6" stroke-dasharray="2 2"/>',
   };
   const key = status === 'completed' ? 'done' : status === 'review' ? 'planning' : status;
-  return (`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"` +
-    ` stroke-linejoin="round" aria-hidden="true">${shapes[key] || shapes.backlog}</svg>`);
+  return `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"` +
+    ` stroke-linejoin="round" aria-hidden="true">${shapes[key] || shapes.backlog}</svg>`;
 };
 const pill = (status, label) =>
   `<span class="status-pill" data-status-tone="${statusTone(status)}"><span aria-hidden="true">${statusShape(status)}</span>${esc(label || statusText[status] || status)}</span>`;
@@ -69,6 +71,7 @@ function actionMenu(content, label) {
   return content ? `<details class="action-menu"><summary aria-label="${esc(label)}" title="${esc(label)}">⋯</summary><div class="action-menu-list" role="menu">${content}</div></details>` : '';
 }
 
+/** Place the paging controls immediately after their directory grid. */
 function renderListPager(key, page) {
   const grid = $(`#${key}-grid`);
   let pager = grid?.nextElementSibling;
@@ -76,6 +79,32 @@ function renderListPager(key, page) {
     pager = document.createElement("div"); pager.dataset.listPager = key; grid.after(pager);
   }
   pager.innerHTML = paginationMarkup(page, key);
+}
+
+/** Handle keyboard, pointer and focus changes for shared action menus. */
+export function bindActionMenus() {
+  document.addEventListener('toggle', event => {
+    const menu = event.target;
+    if (!menu.matches?.('.action-menu')) return;
+    const summary = menu.querySelector('summary'), list = menu.querySelector('.action-menu-list');
+    const popup = createFloatingList(summary, list, { minWidth:200, onClose:() => { menu.open = false; summary.setAttribute('aria-expanded', 'false'); } });
+    summary.setAttribute('aria-expanded', String(menu.open));
+    if (menu.open) { list.querySelectorAll('button').forEach(button => button.setAttribute('role','menuitem')); popup.open(); if(menu.dataset.focusIndex!==undefined){
+      list.querySelectorAll('button:not(:disabled)')[Number(menu.dataset.focusIndex)]?.focus();delete menu.dataset.focusIndex;} } else popup.close();
+  }, true);
+  document.addEventListener('keydown', event => {
+    const menu = event.target.closest('.action-menu');
+    if (!menu) return;
+    const items = [...menu.querySelectorAll('button:not(:disabled)')], index = items.indexOf(document.activeElement);
+    if (['ArrowDown','ArrowUp','Home','End'].includes(event.key)) {
+      event.preventDefault();
+      const next=event.key==='Home'?0:event.key==='End'?items.length-1:index<0?(event.key==='ArrowDown'?0:items.length-1):(index+(event.key==='ArrowDown'?1:-1)+items.length)%items.length;
+      if(menu.open)items[next]?.focus();else{menu.dataset.focusIndex=String(next);menu.open=true;}
+    }
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); menu.open = false; menu.querySelector('summary').focus(); }
+  });
+  document.addEventListener('click', event => { const menu = event.target.closest('.action-menu'); if (event.target.closest('.action-menu-list button')) { menu.open = false; closeFloatingLists(menu);
+    } }, true);
 }
 
 export { loadVendor, $, toast, $$, esc, statusTone, statusShape, pill, roleColor, initialsOf, workspaceSummary, acceptanceCriteriaMarkup, renderTitleCount, setTitleCount, actionMenu,

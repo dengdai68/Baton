@@ -1,15 +1,17 @@
 // Task start, retry, pause, completion, deletion and operator instructions.
 import { requestId as newRequestId } from "../workspace/request-id.mjs";
-import { $t } from "../../client/i18n.mjs";
+import { $t } from "/client/i18n.mjs";
 import { workspaceAgents } from "/client/console-projections.mjs";
 import { state, workspaceView, runOfTask } from "./state.mjs";
 import { acceptanceReview } from "./recovery.mjs";
 import { $, toast, esc, acceptanceCriteriaMarkup } from "./components.mjs";
 import { api } from "./api.mjs";
 import { openModal, closeModal } from "./dialogs.mjs";
+import { advanceInbox, refreshInbox, renderInbox } from "./inbox.mjs";
 
 /** Wire task start, retry, pause, completion, deletion and operator instructions. */
-export function createTaskActions({ refresh, setView, advanceInbox, refreshInbox, renderInbox, confirmTaskOutgoing, renderCollaboration, loadCollaboration, loadWorkspace, newTaskModal }) {
+export function createTaskActions({ refresh, setView, confirmTaskOutgoing, renderCollaboration, loadCollaboration, loadWorkspace, newTaskModal }) {
+  /** Start a task and preserve its identity if launch fails. */
   async function runTask(taskId, { taskCreated = false, taskUpdated = false } = {}) {
     try {
       const { run } = await api(`/api/tasks/${taskId}/run`, { method: "POST", body: "{}" });
@@ -40,6 +42,7 @@ export function createTaskActions({ refresh, setView, advanceInbox, refreshInbox
       toast($t("{0}，但启动响应未确认：{1}。已重新读取任务中心，请以当前状态继续。", [saved, error.message]), true);
     }
   }
+  /** Read the selected task before opening its populated editor. */
   async function editTaskDraft(taskId) {
     try {
       const {task} = await api(`/api/tasks/${taskId}`);
@@ -47,6 +50,7 @@ export function createTaskActions({ refresh, setView, advanceInbox, refreshInbox
       await newTaskModal({existing:task});
     } catch (error) { toast(error.message,true); }
   }
+  /** Submit a workspace message and reconcile the response with the sending draft. */
   async function sendInstruction(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -107,6 +111,7 @@ export function createTaskActions({ refresh, setView, advanceInbox, refreshInbox
     finally { view.sending = false; if (state.currentView==='workspace' && state.workspace?.run.id === runId && view.tab==='collaboration') renderCollaboration(state.workspace,
       workspaceAgents(state.workspace, state.agents)); }
   }
+  /** Show the frozen criteria and request explicit completion confirmation. */
   function openCompletionModal(runId, workspace = state.workspace?.run?.id === runId ? state.workspace : null) {
     const acceptance = acceptanceReview(workspace || {});
     if (!acceptance?.verified) return toast($t("当前任务尚未提交人类验收。"), true);
@@ -144,6 +149,7 @@ export function createTaskActions({ refresh, setView, advanceInbox, refreshInbox
       }
     });
   }
+  /** Request the next scheduled retry immediately. */
   async function retryScheduledWorkspace(runId) {
     try {
       const result = await api(`/api/runs/${runId}/retry-now`, { method: "POST", body: "{}" });
@@ -151,6 +157,7 @@ export function createTaskActions({ refresh, setView, advanceInbox, refreshInbox
       if (state.selectedRunId === runId) await loadWorkspace(runId);
     } catch (error) { toast(error.message, true); }
   }
+  /** Request recovery for the failed workflow node. */
   async function retryFailedWorkspace(runId, workflowNodeId) {
     try {
       await api(`/api/runs/${runId}/retry-failed-node`, { method: "POST", body: JSON.stringify({ workflowNodeId }) });
@@ -159,6 +166,7 @@ export function createTaskActions({ refresh, setView, advanceInbox, refreshInbox
       if (state.selectedRunId === runId) await loadWorkspace(runId);
     } catch (error) { toast(error.message, true); }
   }
+  /** Request recovery for the failed orchestration step. */
   async function retryFailedOrchestration(runId) {
     try {
       await api(`/api/runs/${runId}/retry-orchestration`, { method: "POST", body: "{}" });
@@ -167,6 +175,7 @@ export function createTaskActions({ refresh, setView, advanceInbox, refreshInbox
       if (state.selectedRunId === runId) await loadWorkspace(runId);
     } catch (error) { toast(error.message, true); }
   }
+  /** Confirm deletion using the recorded task and Run facts. */
   function openDeleteTaskModal(taskId) {
     const task = state.tasks.find((item) => item.id === taskId);
     if (!task) return;
@@ -186,8 +195,8 @@ export function createTaskActions({ refresh, setView, advanceInbox, refreshInbox
       <li>${$t("不会取消或终止正在执行的本机 Agent；活跃 Run 或答疑进行中时根本不能删除")}</li>
     </ul>
     <label class="ack-row"><input id="delete-task-acknowledged" type="checkbox" />${$t("我理解这会永久删除本地交付与审计记录")}</label>
-    <div class="form-actions"><button type="button" class="ghost-button" data-close-modal>${$t("取消")}</button><button type="button" class="danger-button" id="confirm-delete-task" disabled>${$t(
-      "永久删除任务")}</button></div>`);
+    <div class="form-actions"><button type="button" class="ghost-button" data-close-modal>${$t("取消")}</button>` +
+      `<button type="button" class="danger-button" id="confirm-delete-task" disabled>${$t("永久删除任务")}</button></div>`);
     const acknowledgement = $("#delete-task-acknowledged"), confirmButton = $("#confirm-delete-task");
     acknowledgement.addEventListener("change", () => { confirmButton.disabled = !acknowledgement.checked; });
     confirmButton.addEventListener("click", async () => {
@@ -205,6 +214,7 @@ export function createTaskActions({ refresh, setView, advanceInbox, refreshInbox
       } catch (error) { toast(error.message, true); }
     });
   }
+  /** Show the Run termination confirmation and submit the decision. */
   function openTerminateModal(runId) {
     const run = state.workspace?.run?.id === runId ? state.workspace.run : state.runs.find((item) => item.id === runId);
     const title = run?.task?.title || runId;
@@ -237,6 +247,7 @@ export function createTaskActions({ refresh, setView, advanceInbox, refreshInbox
     });
   }
 
+  /** Pause the selected Run and refresh its workspace. */
   async function pauseWorkspaceRun(runId) {
     try {
       await api(`/api/runs/${runId}/pause`, { method: "POST", body: JSON.stringify({ reason: "用户在任务空间暂停" }) });
@@ -246,6 +257,7 @@ export function createTaskActions({ refresh, setView, advanceInbox, refreshInbox
     } catch (error) { toast(error.message, true); }
   }
 
+  /** Resume the selected Run and refresh its workspace. */
   async function resumeWorkspaceRun(runId) {
     try {
       await api(`/api/runs/${runId}/resume`, { method: "POST" });

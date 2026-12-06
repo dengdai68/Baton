@@ -380,9 +380,9 @@ test("Console renders only audit summaries, including legacy runtime and Trace f
 });
 
 test("workflow list is compact; detail owns the graph and complete node information", async () => {
-  const list = rendererSection("entry", "function renderWorkflows()", "function workflowDetails(");
+  const list = rendererSection("catalog", "function renderWorkflows()", "function workflowDetails(");
   assert.ok(list.includes("data-workflow-details")); assert.ok(!list.includes("workflowDiagramCanvas("));
-  const detail = rendererSection("entry", "function workflowDetails(", "/* ---------- 数字员工");
+  const detail = rendererSection("catalog", "function workflowDetails(", "/* ---------- 数字员工");
   for (const text of ["data-detail-node", "前置交接", "职责与交付目标", 'mountWorkflowDiagram("details"']) assert.ok(detail.includes(text));
 });
 

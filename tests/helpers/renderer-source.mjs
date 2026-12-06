@@ -1,6 +1,7 @@
 // Source contracts inspect the entry first, followed by page modules in filename order.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 
 const directory = new URL("../../web/app/", import.meta.url);
 const files = ["../app.js", ...readdirSync(directory).filter(file => /\.m?js$/.test(file)).sort()];
@@ -14,7 +15,8 @@ export function readRendererModule(name) {
 
 /** Include every renderer module in source-wide assertions. */
 export async function readRendererSource() {
-  return files.map(file => readFileSync(new URL(file, directory), "utf8")).join("\n");
+  const sources = await Promise.all(files.map(file => readFile(new URL(file, directory), "utf8")));
+  return sources.join("\n");
 }
 
 /** Fail at a missing boundary instead of silently evaluating an empty or unrelated slice. */

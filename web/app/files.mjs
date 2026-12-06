@@ -1,5 +1,5 @@
 // Working directory, Git changes, downloads and native media previews.
-import { $t, $tm } from "../../client/i18n.mjs";
+import { $t, $tm } from "/client/i18n.mjs";
 import { attachmentSize } from "../communication.js";
 import { workingDirectoryIcon } from "/client/console-projections.mjs";
 import { state, workspaceView, session } from "./state.mjs";
@@ -68,12 +68,13 @@ function rememberDirectoryReading(view) {
   if (reader && view.previewPath) view.directoryScroll[view.previewPath] = reader.scrollTop;
 }
 
+/** Select the directory or file icon for the active theme. */
 function directoryNodeIcon(entry, theme) {
     if (theme === "classic") return entry.type === "directory" ? `<span class="file-icon" aria-hidden="true">▱</span>` : `<span class="file-icon" aria-hidden="true">▫</span>`;
     const icon = workingDirectoryIcon(entry.name, entry.type);
     return entry.type === "directory"
-      ? `<img class="file-icon-svg directory-icon-closed" src="/icons/vscode/${
-        icon.closed}.svg" alt="" aria-hidden="true" loading="lazy" /><img class="file-icon-svg directory-icon-open" src="/icons/vscode/${icon.open}.svg" alt="" aria-hidden="true" loading="lazy" />`
+      ? `<img class="file-icon-svg directory-icon-closed" src="/icons/vscode/${icon.closed}.svg" alt="" aria-hidden="true" loading="lazy" />` +
+        `<img class="file-icon-svg directory-icon-open" src="/icons/vscode/${icon.open}.svg" alt="" aria-hidden="true" loading="lazy" />`
       : `<img class="file-icon-svg" src="/icons/vscode/${icon.closed}.svg" alt="" aria-hidden="true" loading="lazy" />`;
 }
 
@@ -88,14 +89,17 @@ function workingFileTree(entries = [], view, theme, changes = false) {
     || $t("更改"))}">${esc(entry.change.status)}</span>` : "";
   return `<ul class="artifact-tree-list">${[...entries].sort((a, b) => Number(b.type === "directory") - Number(a.type === "directory") || a.name.localeCompare(b.name)).map(entry =>
     entry.type === "directory"
-    ? `<li><details class="explorer-folder" ${folderAttribute}="${esc(entry.path)}" ${(changes ? open[entry.path] !== false : open[entry.path] === true)
-      ? "open" : ""}><summary><span class="folder-chevron" aria-hidden="true">›</span>${directoryNodeIcon(entry, theme)}${esc(entry.name)}${entry.change
-      ? `<button class="text-action source-change-marker" data-select-diff="${esc(entry.path)}" aria-label="${$t("查看 {0} 的仓库提交变化", [esc(entry.path)])}" title="${$t("查看仓库提交变化")}">${badge(
-      entry)}</button>` : ""}</summary>${changes || entry.children ? workingFileTree(entry.children, view, theme, changes) : directoryPageMarkup(entry.path,view,theme)}</details></li>`
-    : `<li><button class="artifact-tree-file ${selected === entry.path ? "selected" : ""}" ${fileAttribute}="${esc(entry.path)}" title="${esc(entry.path)}"><strong>${directoryNodeIcon(entry,
-      theme)}${esc(entry.name)}</strong>${badge(entry)}</button></li>`).join("")}</ul>`;
+    ? `<li><details class="explorer-folder" ${folderAttribute}="${esc(entry.path)}" ${(changes ? open[entry.path] !== false : open[entry.path] === true) ? "open" : ""}>` +
+      `<summary><span class="folder-chevron" aria-hidden="true">›` +
+      `</span>${directoryNodeIcon(entry, theme)}${esc(entry.name)}${entry.change ? `<button class="text-action source-change-marker" data-select-diff="${esc(entry.path)}" aria-label="${$t(
+        "查看 {0} 的仓库提交变化", [esc(entry.path)])}" title="${$t("查看仓库提交变化")}">${badge(entry)}</button>` : ""}` +
+      `</summary>${changes || entry.children ? workingFileTree(entry.children, view, theme, changes) : directoryPageMarkup(entry.path,view,theme)}` +
+      `</details></li>`
+    : `<li><button class="artifact-tree-file ${selected === entry.path ? "selected" : ""}" ${fileAttribute}="${esc(entry.path)}" title="${esc(entry.path)}">` +
+      `<strong>${directoryNodeIcon(entry, theme)}${esc(entry.name)}</strong>${badge(entry)}</button></li>`).join("")}</ul>`;
 }
 
+/** Render a directory page and its next-page action. */
 function directoryPageMarkup(path,view,theme) {
   const page=path?view.directoryPages?.[path]:view.directory;
   const entries=page?.entries || [];
@@ -104,14 +108,16 @@ function directoryPageMarkup(path,view,theme) {
     path)}" ${page.loading?'disabled':''}>${$t("加载更多")}</button>`:''}`;
 }
 
+/** Render the refresh control for the selected file view. */
 function workingRefreshMarkup(view) {
   const changes = view.tab === 'diff', busy = changes ? view.changesLoading : view.directoryLoading;
-  return (`<button type="button" class="diff-icon-button workspace-refresh" ${changes ? 'data-refresh-changes' : 'data-refresh-directory'} aria-label="${changes
-    ? $t("刷新更改") : $t("刷新当前文件")}" title="${changes ? $t("刷新更改") : $t("刷新当前文件")}" ${busy
-    ? 'disabled aria-busy="true"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` +
-    `<path d="M20 7v5h-5M20 12a8 8 0 1 0-2.3 5.7M20 7l-2.3-2.3"/></svg></button>`);
+  return `<button type="button" class="diff-icon-button workspace-refresh" ${changes ? 'data-refresh-changes' : 'data-refresh-directory'} aria-label="${changes
+    ? $t("刷新更改") : $t("刷新当前文件")}" title="${changes ? $t("刷新更改") : $t("刷新当前文件")}" ${busy ? 'disabled aria-busy="true"' : ''}>` +
+    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` +
+    `<path d="M20 7v5h-5M20 12a8 8 0 1 0-2.3 5.7M20 7l-2.3-2.3"/></svg></button>`;
 }
 
+/** Synchronize the refresh control with in-flight reads. */
 function syncWorkingRefresh(runId) {
   if (state.selectedRunId !== runId) return;
   const view = workspaceView(runId), button = $('.file-source-switch .workspace-refresh');
@@ -121,11 +127,14 @@ function syncWorkingRefresh(runId) {
   button.setAttribute('aria-busy', String(Boolean(busy)));
 }
 
+/** Render the current-directory and change-list tab controls. */
 function workingFileSources(view) {
-  return `<nav class="file-source-switch" aria-label="${$t("文件来源")}"><button class="text-action" data-ws-tab="directory" aria-pressed="${view.tab === "directory"}">${$t(
-    "当前文件")}</button><button class="text-action" data-ws-tab="diff" aria-pressed="${view.tab === "diff"}">${$t("变更")}</button>${workingRefreshMarkup(view)}</nav>`;
+  return `<nav class="file-source-switch" aria-label="${$t("文件来源")}">` +
+    `<button class="text-action" data-ws-tab="directory" aria-pressed="${view.tab === "directory"}">${$t("当前文件")}</button>` +
+    `<button class="text-action" data-ws-tab="diff" aria-pressed="${view.tab === "diff"}">${$t("变更")}</button>${workingRefreshMarkup(view)}</nav>`;
 }
 
+/** Render the directory tree and selected file preview. */
 function renderWorkingDirectory(runId) {
   if (state.currentView !== "workspace" || state.selectedRunId !== runId) return;
   const host = $("#working-directory-panel"), view = workspaceView(runId);
@@ -157,18 +166,20 @@ function renderWorkingDirectory(runId) {
     existing.dataset.version === preview.modifiedAt && existing.querySelector('audio, video').hasAttribute('src');
   if (reuse) content = '<div data-restore-media></div>';
   else releaseMediaPreview(existing);
-  host.innerHTML = (`${view.directoryError ? `<p role="alert">${esc(view.directoryError)}</p>` : ""}${Object.entries(view.directoryPages || {}).filter(([,page])=>page.error).map(([path,
+  host.innerHTML = `${view.directoryError ? `<p role="alert">${esc(view.directoryError)}</p>` : ""}${Object.entries(view.directoryPages || {}).filter(([,page])=>page.error).map(([path,
     page])=>`<p role="alert">${esc(path)}：${esc(page.error)}</p>`).join("")}
-    <div class="artifact-layout"><div class="artifact-files">${workingFileSources(view)}<section class="artifact-root">${directoryPageMarkup('',view,
-      theme)}</section></div><div class="artifact-viewer document"><div class="artifact-viewer-head"><div class="working-file-identity"><strong>${esc(view.selectedPath
-      || $t("文件预览"))}</strong><small>${$t("当前工作文件 {0}", [preview?.modifiedAt
-      ? "· " + esc(preview.modifiedAt) : ""])}</small></div><div class="directory-actions"><button class="ghost-button icon-only" data-copy="${esc(view.selectedPath || '')}" ${!view.selectedPath
-      ? "disabled" : ""} aria-label="${$t("复制路径")}" title="${$t(
-      "复制路径")}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"` +
-    ` aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>` +
-    `</button><button class="secondary-button small" data-download-working-file ${!view.selectedPath || view.downloadingPath ? "disabled" : ""} ${view.downloadingPath
-      ? 'aria-busy="true"' : ""}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"` +
-    ` stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>${view.downloadingPath ? $t("下载中…") : $t("下载")}</button></div></div>${content}</div></div>`);
+    <div class="artifact-layout"><div class="artifact-files">${workingFileSources(view)}` +
+    `<section class="artifact-root">${directoryPageMarkup('',view,theme)}</section></div><div class="artifact-viewer document">` +
+    `<div class="artifact-viewer-head"><div class="working-file-identity"><strong>${esc(view.selectedPath || $t("文件预览"))}</strong>` +
+    `<small>${$t("当前工作文件 {0}", [preview?.modifiedAt ? "· " + esc(preview.modifiedAt) : ""])}</small></div><div class="directory-actions">` +
+    `<button class="ghost-button icon-only" data-copy="${esc(view.selectedPath || '')}" ${!view.selectedPath ? "disabled" : ""} aria-label="${$t("复制路径")}" title="${$t("复制路径")}">` +
+    `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"` +
+    ` aria-hidden="true">` +
+    `<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>` +
+    `</button><button class="secondary-button small" data-download-working-file ${!view.selectedPath || view.downloadingPath ? "disabled" : ""} ${view.downloadingPath ? 'aria-busy="true"' : ""}>` +
+    `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"` +
+    ` stroke-linejoin="round" aria-hidden="true">` +
+    `<path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>${view.downloadingPath ? $t("下载中…") : $t("下载")}</button></div></div>${content}</div></div>`;
   host.querySelector(".artifact-files").scrollTop = view.directoryScroll.tree || 0;
   const reader = host.querySelector(".markdown-preview, .artifact-preview");
   if (reuse) host.querySelector('[data-restore-media]').replaceWith(existing);
@@ -191,6 +202,7 @@ function renderWorkingDirectory(runId) {
   view.previewPath = view.selectedPath;
 }
 
+/** Load one directory page while rejecting stale responses. */
 async function loadWorkingDirectory(runId,{path='',more=false}={}) {
   const view=workspaceView(runId);
   if(!path && !more){rememberDirectoryReading(view);++view.directoryRequest;view.directoryPages=Object.create(null);view.directory=null;}
@@ -210,6 +222,7 @@ async function loadWorkingDirectory(runId,{path='',more=false}={}) {
   if(!path && view.selectedPath && request===view.directoryRequest)await loadWorkingFile(runId,view.selectedPath);
 }
 
+/** Download the selected file and expose failures in its preview. */
 async function downloadWorkingFile(runId) {
   const view = workspaceView(runId), path = view.selectedPath;
   if (!path || view.downloadingPath) return;
@@ -230,6 +243,7 @@ async function downloadWorkingFile(runId) {
   }
 }
 
+/** Load the selected file and ignore a response after selection changes. */
 async function loadWorkingFile(runId, path) {
   const view = workspaceView(runId), request = ++view.fileRequest;
   view.selectedPath = path; view.filePreview = { loading: true }; renderWorkingDirectory(runId);
@@ -239,6 +253,7 @@ async function loadWorkingFile(runId, path) {
   if (request === view.fileRequest) renderWorkingDirectory(runId);
 }
 
+/** Render the selected diff in unified or split layout. */
 function workingDiffMarkup(preview, layout = "unified") {
   if (!preview) return `<div class="artifact-placeholder">${$t("选择文件查看修改内容")}</div>`;
   if (preview.loading || preview.error) return `<div class="artifact-placeholder"${preview.error ? ' role="alert"' : ''}>${esc(preview.error || $t("正在读取 CHANGE…"))}</div>`;
@@ -270,11 +285,14 @@ function workingDiffMarkup(preview, layout = "unified") {
     } else rows.push(`<tr class="source-diff-${kind}"><td class="source-line-number">${left}</td><td class="source-line-number">${right}</td><td><code>${esc(line)}</code></td></tr>`);
   }
   flush();
-  return `<div class="source-diff-reader" tabindex="0" aria-label="${$t("文件修改差异")}"><table class="source-diff-table ${layout === 'split' ? 'source-diff-split' : ''}">${layout === 'split'
-    ? `<colgroup><col class="diff-number-col"><col><col class="diff-number-col"><col></colgroup><thead><tr><th colspan="2">${$t("修改前")}</th><th colspan="2">${$t(
-    "当前文件")}</th></tr></thead>` : ''}<tbody>${rows.join('')}</tbody></table></div>`;
+  return `<div class="source-diff-reader" tabindex="0" aria-label="${$t("文件修改差异")}">` +
+    `<table class="source-diff-table ${layout === 'split' ? 'source-diff-split' : ''}">${layout === 'split'
+      ? `<colgroup><col class="diff-number-col"><col><col class="diff-number-col"><col></colgroup><thead><tr><th colspan="2">${$t("修改前")}</th>` +
+    `<th colspan="2">${$t("当前文件")}</th></tr></thead>` : ''}` +
+    `<tbody>${rows.join('')}</tbody></table></div>`;
 }
 
+/** Build an explorer hierarchy from repository change paths. */
 function workingChangesTree(repo, view, theme) {
     const root = { path: '', children: new Map() };
     for (const change of repo.changes) {
@@ -291,6 +309,7 @@ function workingChangesTree(repo, view, theme) {
     return workingFileTree([...root.children.values()].map(entries), view, theme, true);
 }
 
+/** Capture scroll and disclosure state before repainting changes. */
 function rememberDiffReading(view) {
   const host = $("#working-diff-panel");
   if (!host || host.hidden) return;
@@ -299,6 +318,7 @@ function rememberDiffReading(view) {
   view.diffTreeScroll = host.querySelector('.artifact-files')?.scrollTop || 0;
 }
 
+/** Show repository changes and the selected diff. */
 function renderWorkingChanges(runId) {
   if (state.selectedRunId !== runId) return;
   const host = $("#working-diff-panel"), view = workspaceView(runId);
@@ -310,28 +330,37 @@ function renderWorkingChanges(runId) {
   const rawRepositories = view.changes?.repositories || [];
   const repositories = rawRepositories;
   syncWorkingRefresh(runId);
-  host.innerHTML = (`${view.changesError ? `<p role="alert">${esc(view.changesError)}</p>` : ""}${repositories.filter(repo=>repo.error).map(repo=>`<p role="alert">${esc(repo.path
-    || $t("工作目录"))}：${esc(repo.error)}</p>`).join("")}<div class="artifact-layout"><div class="artifact-files source-control-files">${workingFileSources(view)}<section class="artifact-root">${
-    workingChangesTree({changes:repositories.flatMap(repo=>repo.changes)},view,theme) || `<div class="directory-empty" role="status">${view.changesLoading?$t("正在读取文件变更…"):view.changesError
-    ?$t("读取失败，请使用上方刷新重试。"):$t("暂无文件变更")}</div>`}</section></div><div class="artifact-viewer document"><div class="artifact-viewer-head"><div class="working-file-identity"><strong>${esc(
-    view.selectedDiffPath || $t("修改内容"))}</strong><small>${view.diffPreview?.submodule ? $t("HEAD → 当前子模块提交") : $t("{0} → 当前文件", [esc(view.diffPreview?.baseLabel
-    || $t("比较版本"))])}</small></div><div class="diff-view-controls"><div role="group" aria-label="${$t("CHANGE 布局")}"><button class="diff-icon-button" data-diff-layout="unified" aria-pressed="${
-    view.diffLayout !== 'split'}" aria-label="${$t("行内")}" title="${$t(
-    "行内")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"` +
-    ` aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h8"/></svg></button>` +
-    `<button class="diff-icon-button" data-diff-layout="split" aria-pressed="${view.diffLayout === 'split'}" aria-label="${$t("左右对比")}" title="${$t(
-      "左右对比")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"` +
-    ` aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M6 9h3M15 9h3M6 14h3M15 14h3"/></svg></button></div>` +
-    `<div role="group" aria-label="${$t("CHANGE 范围")}"><button class="diff-icon-button" data-diff-scope="changes" aria-pressed="${!view.diffFull}" aria-label="${$t("仅差异")}" title="${$t(
-      "仅差异")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"` +
-    ` aria-hidden="true"><path d="M4 7h6M7 4v6M4 17h6M14 7h6M14 17h6"/><path d="M14 12h6" opacity=".4"/></svg><span>${$t(
-      "仅差异")}</span></button><button class="diff-icon-button" data-diff-scope="full" aria-pressed="${Boolean(view.diffFull)}" aria-label="${$t("完整文件")}" title="${$t(
-      "完整文件")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"` +
-    ` aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 12h8M8 16h8"/></svg><span>${$t("完整文件")}</span></button></div></div></div>${workingDiffMarkup(
-      view.diffPreview, view.diffLayout)}</div></div>`);
+  host.innerHTML = `${view.changesError ? `<p role="alert">${esc(view.changesError)}</p>` : ""}${repositories.filter(repo=>repo.error).map(repo=>`<p role="alert">${esc(repo.path
+    || $t("工作目录"))}：${esc(repo.error)}</p>`).join("")}` +
+    `<div class="artifact-layout"><div class="artifact-files source-control-files">${workingFileSources(view)}` +
+    `<section class="artifact-root">${workingChangesTree({changes:repositories.flatMap(repo=>repo.changes)},view,theme) || `<div class="directory-empty" role="status">${view.changesLoading
+      ?$t("正在读取文件变更…"):view.changesError?$t("读取失败，请使用上方刷新重试。"):$t("暂无文件变更")}</div>`}` +
+    `</section></div><div class="artifact-viewer document"><div class="artifact-viewer-head"><div class="working-file-identity">` +
+    `<strong>${esc(view.selectedDiffPath || $t("修改内容"))}</strong>` +
+    `<small>${view.diffPreview?.submodule ? $t("HEAD → 当前子模块提交") : $t("{0} → 当前文件", [esc(view.diffPreview?.baseLabel || $t("比较版本"))])}</small>` +
+    `</div><div class="diff-view-controls"><div role="group" aria-label="${$t("CHANGE 布局")}">` +
+    `<button class="diff-icon-button" data-diff-layout="unified" aria-pressed="${view.diffLayout !== 'split'}" aria-label="${$t("行内")}" title="${$t("行内")}">` +
+    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"` +
+    ` aria-hidden="true">` +
+    `<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h8"/></svg></button>` +
+    `<button class="diff-icon-button" data-diff-layout="split" aria-pressed="${view.diffLayout === 'split'}" aria-label="${$t("左右对比")}" title="${$t("左右对比")}">` +
+    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"` +
+    ` aria-hidden="true">` +
+    `<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M6 9h3M15 9h3M6 14h3M15 14h3"/></svg></button></div>` +
+    `<div role="group" aria-label="${$t("CHANGE 范围")}">` +
+    `<button class="diff-icon-button" data-diff-scope="changes" aria-pressed="${!view.diffFull}" aria-label="${$t("仅差异")}" title="${$t("仅差异")}">` +
+    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"` +
+    ` aria-hidden="true">` +
+    `<path d="M4 7h6M7 4v6M4 17h6M14 7h6M14 17h6"/><path d="M14 12h6" opacity=".4"/></svg><span>${$t("仅差异")}</span></button>` +
+    `<button class="diff-icon-button" data-diff-scope="full" aria-pressed="${Boolean(view.diffFull)}" aria-label="${$t("完整文件")}" title="${$t("完整文件")}">` +
+    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"` +
+    ` aria-hidden="true">` +
+    `<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 12h8M8 16h8"/></svg><span>${$t("完整文件")}</span></button></div>` +
+    `</div></div>${workingDiffMarkup(view.diffPreview, view.diffLayout)}</div></div>`;
   host.querySelector(".artifact-files").scrollTop = treeScroll;
 }
 
+/** Refresh the change list for the current Run. */
 async function loadWorkingChanges(runId) {
   const view = workspaceView(runId), request = ++view.changesRequest;
   view.changesLoading = true; view.changesError = null; renderWorkingChanges(runId);
@@ -346,6 +375,7 @@ async function loadWorkingChanges(runId) {
   if (view.selectedDiffPath && request === view.changesRequest) await loadWorkingDiff(runId, view.selectedDiffPath);
 }
 
+/** Read the selected change and preserve newer selections. */
 async function loadWorkingDiff(runId, path) {
   const view = workspaceView(runId), request = ++view.diffRequest;
   view.selectedDiffPath = path; view.diffPreview = { loading: true }; renderWorkingChanges(runId);
