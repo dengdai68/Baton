@@ -1,0 +1,70 @@
+/* Working-directory themes: scoped strictly to the 工作目录 panel (tree plus
+   the selected file's content area). Icons come from the vendored MIT
+   vscode-icons subset under web/icons/vscode/. */
+:is(#working-directory-panel, #working-diff-panel) .file-icon-svg { display:inline-block; width:16px; height:16px; flex:none; margin-right:5px; vertical-align:-3px; }
+:is(#working-directory-panel, #working-diff-panel) .directory-icon-open { display:none; }
+:is(#working-directory-panel, #working-diff-panel) .explorer-folder[open] > summary .directory-icon-open { display:inline-block; }
+:is(#working-directory-panel, #working-diff-panel) .explorer-folder[open] > summary .directory-icon-closed { display:none; }
+/* VS Code palettes are written once as light-dark() pairs: the default theme
+   follows the app appearance; "vscode-dark" pins only the file viewer dark. */
+#working-directory-panel[data-directory-theme="vscode-dark"] .artifact-viewer { color-scheme:dark; }
+#working-directory-panel[data-directory-theme^="vscode"] .artifact-viewer.document { background:var(--bg-canvas); }
+#working-directory-panel[data-directory-theme^="vscode"] .artifact-preview.code-preview { background:var(--bg-canvas); color:light-dark(#1f2328,#d1d7de); }
+#working-directory-panel[data-directory-theme^="vscode"] .code-preview .hljs-comment { color:light-dark(#6e7781,#8b949e); }
+#working-directory-panel[data-directory-theme^="vscode"] .code-preview :is(.hljs-keyword,.hljs-selector-tag) { color:light-dark(#cf222e,#ff7b72); }
+#working-directory-panel[data-directory-theme^="vscode"] .code-preview :is(.hljs-string,.hljs-attr) { color:light-dark(#0a3069,#a5d6ff); }
+#working-directory-panel[data-directory-theme^="vscode"] .code-preview :is(.hljs-title,.hljs-built_in) { color:light-dark(#8250df,#d2a8ff); }
+#working-directory-panel[data-directory-theme^="vscode"] .code-preview :is(.hljs-number,.hljs-literal) { color:light-dark(#0550ae,#79c0ff); }
+#working-directory-panel[data-directory-theme^="vscode"] .code-preview :is(.hljs-variable,.hljs-params) { color:light-dark(#1f2328,#d1d7de); }
+#working-directory-panel[data-directory-theme^="vscode"] .code-preview :is(.hljs-meta,.hljs-doctag,.hljs-symbol,.hljs-link) { color:light-dark(#116329,#7ee0a3); }
+#working-directory-panel[data-directory-theme^="vscode"] .markdown-preview { background:var(--bg-canvas); color:var(--text); }
+#working-directory-panel[data-directory-theme^="vscode"] .markdown-preview :is(h1,h2,h3) { color:light-dark(#1f2328,#e6edf3); }
+#working-directory-panel[data-directory-theme^="vscode"] .markdown-preview pre { background:light-dark(#f6f8fa,#161b20); color:light-dark(#1f2328,#d1d7de); }
+#working-directory-panel[data-directory-theme^="vscode"] .markdown-preview :not(pre) > code { background:light-dark(#eff1f3,#343b43); color:light-dark(#1f2328,#e6edf3); }
+#working-directory-panel[data-directory-theme^="vscode"] .markdown-preview :is(th,td) { border-color:light-dark(#d1d9e0,#3a4048); }
+#working-directory-panel[data-directory-theme^="vscode"] .markdown-preview th { background:light-dark(#f6f8fa,#262b31); }
+#working-directory-panel[data-directory-theme^="vscode"] .artifact-placeholder { color:var(--text-tertiary); }
+
+/* File explorer rows follow their content; root folders never reserve space. */
+:is(#working-directory-panel, #working-diff-panel) .artifact-files { display:block; }
+:is(#working-directory-panel, #working-diff-panel) .artifact-root { margin:0; padding:0; min-height:0; }
+:is(#working-directory-panel, #working-diff-panel) .artifact-tree-list { margin:0; padding-left:12px; }
+:is(#working-directory-panel, #working-diff-panel) .artifact-root > .artifact-tree-list { padding-left:0; }
+:is(#working-directory-panel, #working-diff-panel) .artifact-tree-list > li { margin:0; padding:0; }
+:is(#working-directory-panel, #working-diff-panel) .artifact-tree-file { grid-template-columns:minmax(0,1fr) auto; }
+#run-workspace .directory-toolbar > .directory-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; flex:0 0 auto; margin-left:auto; }
+.directory-actions button { flex:none; white-space:nowrap; }
+#workspace-details .workspace-directory-details { padding:12px 0; min-width:0; }
+#workspace-details .workspace-directory-details h5 { margin:0 0 8px; font-size:12px; }
+#workspace-details .workspace-path { display:block; margin-bottom:14px; overflow-wrap:anywhere; font:11px/1.6 ui-monospace,monospace; }
+#workspace-details .workspace-path button { margin-top:4px; }
+.working-diff-panel { display:flex; flex:1; flex-direction:column; min-height:0; overflow:hidden; padding:0 20px 16px; }
+.working-diff-panel .artifact-layout { flex:1; min-height:0; }
+.working-diff-panel .artifact-files { overflow:auto; }
+.source-control-file { display:flex; align-items:center; gap:8px; width:100%; padding:5px 8px; border:0; border-radius:3px; text-align:left; background:transparent; color:var(--text);
+  font:12px/1.5 ui-monospace,monospace; }
+.source-control-file > span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.source-control-file:hover,.source-control-file.selected { background:var(--bg-active); }
+#working-diff-panel .source-status-A { color:var(--st-done); }#working-diff-panel .source-status-M { color:var(--st-attention); }#working-diff-panel .source-status-D { color:var(--st-failed); }
+.source-diff-reader { flex:1; min-height:0; overflow:auto; background:var(--bg-raised); color:var(--text); }
+.source-diff-table { border-collapse:collapse; width:100%; font:12px/1.6 ui-monospace,SFMono-Regular,monospace; }
+.source-diff-table td { padding:0 8px; white-space:pre; vertical-align:top; }
+.source-diff-table code { font:inherit; }
+.source-diff-table .source-line-number { width:1%; min-width:40px; text-align:right; color:var(--text-secondary); user-select:none; }
+.source-diff-add { background:var(--st-done-bg); }.source-diff-del { background:var(--st-failed-bg); }
+.source-diff-hunk { background:var(--st-running-bg); color:var(--text-secondary); }.source-diff-note { color:var(--text-secondary); }
+#working-diff-panel[data-directory-theme="vscode-dark"] .source-diff-reader { background:#1f2428; color:#d1d7de; }
+#working-diff-panel[data-directory-theme="vscode-dark"] .source-diff-add { background:#173b27; }
+#working-diff-panel[data-directory-theme="vscode-dark"] .source-diff-del { background:#51232a; }
+#working-diff-panel[data-directory-theme="vscode-dark"] .source-diff-hunk { background:#203444; color:#9bb6ce; }
+#working-diff-panel[data-directory-theme="vscode-dark"] .artifact-viewer-head { background:#262b31; color:#d1d7de; }
+@media(max-width:760px) { .working-diff-panel { min-height:480px; overflow:visible; } }
+
+#run-workspace .workspace-details .task-workflow-link { display:inline; min-height:0; vertical-align:baseline; border:0; margin:0; padding:0; color:var(--text); font:inherit;
+  text-align:left; line-height:inherit; }
+#run-workspace .workspace-details .task-workflow-link:hover { color:var(--accent); text-decoration:underline; }
+#workspace-details .workspace-brief p { white-space:pre-wrap; overflow-wrap:anywhere; margin:8px 0; }
+
+#run-workspace .workspace-details .workspace-path { display:flex; align-items:baseline; gap:10px; margin:0; padding:0; background:transparent; border:0; }
+#run-workspace .workspace-details .workspace-path span { min-width:0; overflow-wrap:anywhere; }
+#run-workspace .workspace-details .workspace-path button { display:inline; flex:none; width:auto; margin:0; padding:0; white-space:nowrap; font:inherit; }

@@ -42,28 +42,28 @@ Baton 业务 SQLite 和派生历史索引固定在配置根的 `sqlite/`。工�
 
 Mac 登录和设置展示的服务端地址与公网登录限制见 docs/31 和 server/workspace-http.mjs。手机的整页和列表加载提示共用 apps/mobile/src/ui/states.tsx。
 
-英文布局与记录字号：`client/locales/en.json` 仅缩短实测超出区域的群聊副标题与任务筛选译文；`web/styles.css` 将协作记录与沟通正文降为 `--fs-body`/`--lh-body`，≤860px 设置导航换行、目录搜索保持可收缩 220px，`web/app/workspace.mjs` 让控制台成员元信息按 Runtime/状态分段换行。仅呈现，
+英文布局与记录字号：`client/locales/en.json` 仅缩短实测超出区域的群聊副标题与任务筛选译文；`web/styles/` 将协作记录与沟通正文降为 `--fs-body`/`--lh-body`，≤860px 设置导航换行、目录搜索保持可收缩 220px，`web/app/workspace.mjs` 让控制台成员元信息按 Runtime/状态分段换行。仅呈现，
 CLI/HTTP/Store 不变；隔离 Electron 英文宽窄截图验证。
 
-附件与收起侧栏：web/communication.js 共用图片按钮（持久附件和本地发送反馈均直接显示图片），web/styles.css 统一56px待发卡片、320px消息图片上限及有界预览；≤1000px自动收起与手动收起都隐藏计数。验收 scripts/test-communication-media.mjs 覆盖源/包内、横竖小图、失败回退、下载、任务/沟通、两主题宽窄及零 Provider；HTTP/CLI 附件协议无变化。
+附件与收起侧栏：web/communication.js 共用图片按钮（持久附件和本地发送反馈均直接显示图片），web/styles/ 统一56px待发卡片、320px消息图片上限及有界预览；≤1000px自动收起与手动收起都隐藏计数。验收 scripts/test-communication-media.mjs 覆盖源/包内、横竖小图、失败回退、下载、任务/沟通、两主题宽窄及零 Provider；HTTP/CLI 附件协议无变化。
 
-协作历史连续读取：web/app/collaboration.mjs 向前累加旧页、按 ID 去重并恢复可见消息锚点，web/styles.css 居中加载入口；任务与沟通消息共用 client/console-projections.mjs 的月日/跨年时间标签。collaborationContent 展示已知 summary/handoff 报告（含历史引号错误），App/CLI 共用，
+协作历史连续读取：web/app/collaboration.mjs 向前累加旧页、按 ID 去重并恢复可见消息锚点，web/styles/ 居中加载入口；任务与沟通消息共用 client/console-projections.mjs 的月日/跨年时间标签。collaborationContent 展示已知 summary/handoff 报告（含历史引号错误），App/CLI 共用，
 不改历史、路由或执行。验收：client-projections/settings/communication tests、test-collaboration-flow。
 
 配置根扁平化：apps/electron/configuration-root-migration.mjs 在认证/浏览器打开前搬迁旧 ~/.baton/desktop 到 ~/.baton，私有 journal 记录原 inode 并恢复中断，冲突与活动旧实例拒绝；main/runtime-paths、server/data-home 与 cli/client 共用新根。storage.json 保留工作根并追加旧 Runtime 根读取映射；默认 workspace 子树仍可安全整理/清除，业务数据不搬迁。契约 docs/30、18、21；回归 configuration-root-migration/data-home/storage-layout/data-reset 与打包隔离 HOME 验收。
 
-沟通留白：`web/styles.css` 的身份栏、消息记录与输入卡片统一使用 `--sp-7`（20px），≤860px 为 `--sp-5`（12px），消息头像/分隔线与头部、输入卡片外缘对齐；正文缩进和任务协作留白保留。仅样式调整，App/CLI/HTTP/Store 协议不变；设计事实见 docs/06 与 .interface-design/system.md，宽窄/主题及输入回归复用隔离 Electron 验证。
+沟通留白：`web/styles/` 的身份栏、消息记录与输入卡片统一使用 `--sp-7`（20px），≤860px 为 `--sp-5`（12px），消息头像/分隔线与头部、输入卡片外缘对齐；正文缩进和任务协作留白保留。仅样式调整，App/CLI/HTTP/Store 协议不变；设计事实见 docs/06 与 .interface-design/system.md，宽窄/主题及输入回归复用隔离 Electron 验证。
 
 App/CLI 对齐：cli/main.mjs 将任务暂停/恢复/重试/归档映射到现有 HTTP，cli/workspace.mjs 提供长期沟通、控制台游标持续读取及文件命令；client.mjs 流式下载，最终确认仍仅客户端。MCP 工具搜索分页共用 client/mcp-tool-page.mjs，workflow-editor 补齐高级业务字段。契约 docs/21、17、06；隔离验收 scripts/test-app-cli-parity.mjs、tests/cli-workspace.test.mjs。
 
-MCP 超时与详情编辑：server/runtime/mcp-tools.mjs 使用45秒发现预算；web/styles.css 的 directory-detail-header 显式 no-drag，确保抽屉覆盖宿主标题栏时的真实鼠标命中。CLI tools 帮助与 docs/15、21 同步，字段不变；tests/mcp-tools.test.mjs 覆盖超过旧15秒的初始化。
+MCP 超时与详情编辑：server/runtime/mcp-tools.mjs 使用45秒发现预算；web/styles/ 的 directory-detail-header 显式 no-drag，确保抽屉覆盖宿主标题栏时的真实鼠标命中。CLI tools 帮助与 docs/15、21 同步，字段不变；tests/mcp-tools.test.mjs 覆盖超过旧15秒的初始化。
 
 扩展目录加载：runtime/marketplace.mjs 移除插件、资源和原始源副本的整树 SHA256 比较；安装摘要仅作元数据，缓存变化不阻断当前/冻结引用。App/CLI 共用加载规则，命令字段不变；回归 tests/marketplace.test.mjs，契约 docs/08、15、26。
 
 待我处理性能与自办呈现：`web/app/inbox.mjs` 的 refreshInbox 以 runId+run.status+task.updatedAt 签名缓存 compact 详情，空闲轮询不再产生每任务一次 workspace 请求；`client/console-projections.mjs` 对发送者即接收者的消息隐藏目标。DeepSeek Harness 兼容层升级
 0.2.2-rc.1（turnBoundaryOf），官方桥重拷贝见 `server/runtime/vendor/dsh-hooks/`；真实验收 test-dsh-real 覆盖单人经理自办不显示自指目标。
 
-待办详情连续处理：`web/app/inbox.mjs` 的 `advanceInbox`、`renderInboxPreview`、`sendInboxAnswer` 保留已回答问题/上下文与任务内容，标题同行进入工作区；回答成功及确认完成后选择下一项，失败保留草稿。`web/styles.css` 维护标题同行与窄屏换行。验证 `tests/settings.test.mjs` 的
+待办详情连续处理：`web/app/inbox.mjs` 的 `advanceInbox`、`renderInboxPreview`、`sendInboxAnswer` 保留已回答问题/上下文与任务内容，标题同行进入工作区；回答成功及确认完成后选择下一项，失败保留草稿。`web/styles/` 维护标题同行与窄屏换行。验证 `tests/settings.test.mjs` 的
 inbox 场景及隔离 Electron；HTTP/CLI/Store 不变。
 
 消息输入与 MCP 编辑：`web/communication.js`、`web/app/collaboration.mjs` 在显示本地消息时清空 composer，只对未确认失败展示恢复操作；保留精确回执合并及新草稿保护。`web/marketplace.mjs` 在详情读取失败后恢复编辑按钮，点击重新读取配置，复用原编辑表单。验证：communication/smoke tests、
@@ -71,9 +71,9 @@ test-market-catalog；HTTP/CLI/Store 无协议变化。
 
 远程访问入口：`web/settings.mjs` 的 `createRemoteAccessUI` 在「设置 → 工作空间」页内只读显示 Server 配置的 Relay 地址与连接状态、Mac 接入指纹、页内一次性配对面板、统一设备列表以及局域网与 SSH 转发，只在 Mac 本机会话显示，调用 `/api/account/relay` 与 `/api/phone/*`；`web/phone/` 只保留早期云端入口。协议见 relay/README 与 docs/31，纯函数由 tests/settings.test.mjs 覆盖，隔离 Electron 与本地 Relay 的宽窄、双主题验收见 `scripts/test-remote-access.mjs`。无 HTTP/Store 契约变化；Relay 管理是 Mac 本机操作，CLI 无对应命令。
 
-CLI 设置文案与自动化行内状态：`web/settings.mjs` 的分类/标题为「CLI」，保留宿主安装/刷新和快速开始，移除安装说明与登录提示；`web/styles.css` 的 `.automation-latest .status-pill` 在清除底色/圆角时同时清除共享内阴影，保留图标语义及控件焦点。隔离验收见 `scripts/test-runtime-settings.mjs`、`scripts/test-automations.mjs`；无 CLI/HTTP/Store 契约变化。
+CLI 设置文案与自动化行内状态：`web/settings.mjs` 的分类/标题为「CLI」，保留宿主安装/刷新和快速开始，移除安装说明与登录提示；`web/styles/` 的 `.automation-latest .status-pill` 在清除底色/圆角时同时清除共享内阴影，保留图标语义及控件焦点。隔离验收见 `scripts/test-runtime-settings.mjs`、`scripts/test-automations.mjs`；无 CLI/HTTP/Store 契约变化。
 
-画布连线/任务行操作/群聊删除：`web/workflow-editor.mjs` 关闭会把拖动中临时线算入的 X6 allowMulti，重复连线由编辑器校验，连线后焦点回画布；`web/app/tasks.mjs`、`web/styles.css` 让任务行下一步与更多菜单常显左对齐；`web/communication.js` 用齿轮进入编辑群聊并在弹框底部删除群聊（注入共享
+画布连线/任务行操作/群聊删除：`web/workflow-editor.mjs` 关闭会把拖动中临时线算入的 X6 allowMulti，重复连线由编辑器校验，连线后焦点回画布；`web/app/tasks.mjs`、`web/styles/` 让任务行下一步与更多菜单常显左对齐；`web/communication.js` 用齿轮进入编辑群聊并在弹框底部删除群聊（注入共享
 confirmDialog）。`server/communication-store.mjs` 的 deleteCommunication 做群聊逻辑删除，`server/index.mjs` 提供 DELETE 路由，`server/persistence.mjs` 目录查询排除已删除；契约见 docs/17，验收见 test-workflow-editor、
 test-directory-headers、test-communication-workbench 与 communication.test。CLI 不覆盖长期沟通，无 CLI 变化。
 
@@ -82,15 +82,15 @@ Baton更名：App/CLI/更新仓库与环境变量统一；当前协议、私有�
 首屏与发送反馈（延迟/失败验收：`scripts/test-progressive-loading.mjs`）：`web/app/workspace.mjs` 与 `web/app/page-data.mjs` 拆开任务元信息/协作和目录/引用加载；`automations.mjs` 先显示当前页，再补计数与触发历史；
 `web/app/collaboration.mjs`/`communication.js` 按Run/会话保留本地发送记录与真实确认。控制台保持点击后读取；任务消息由App/CLI共享可选`clientRequestId`，Store原子保存并去重，协作投影保留请求引用。工作流指定端口对齐与空心命中在编辑器/布局模块；共享CSS统一协作边距、Markdown与设置入口。
 
-目录抽屉外部点击关闭与团队编辑入口由 `web/app/page-events.mjs` 管理；分组缩进在 `web/styles.css`；工作流菱形与箭头在编辑器/只读图。回归见 `test-redesign`、`test-directory-headers`、`test-workflow-editor`；均复用既有业务命令。
+目录抽屉外部点击关闭与团队编辑入口由 `web/app/page-events.mjs` 管理；分组缩进在 `web/styles/`；工作流菱形与箭头在编辑器/只读图。回归见 `test-redesign`、`test-directory-headers`、`test-workflow-editor`；均复用既有业务命令。
 
 石墨逐页结构（视觉规范 .interface-design/system.md）：web/index.html 与 web/app/navigation.mjs 的页面动作槽负责共用 48px 标题栏（图标 + 标题 + 计数，计数由各视图的 data-title-count 提供）；目录、待办、设置和工作区分别约束自己的内容滚动。
 marketplace/automations通过headerActions连接顶栏；workflow-editor负责全视口编辑、画布内工具和属性浮层。图形/路由/设置保存仍走已有命令，详见docs/development/paper-alignment-review.md。
 
-沟通头像/天分隔与团队行列表/工作流节点链卡片：`web/communication.js`、`web/app/catalog.mjs`、`web/styles.css`；回归见 communication/smoke/electron tests 与 `scripts/test-directory-headers.mjs`、
+沟通头像/天分隔与团队行列表/工作流节点链卡片：`web/communication.js`、`web/app/catalog.mjs`、`web/styles/`；回归见 communication/smoke/electron tests 与 `scripts/test-directory-headers.mjs`、
 `scripts/test-workflow-editor.mjs`。保留全部命令，无 HTTP/CLI/Store 契约变化。
 
-石墨设计落地（2026-11-13 替代纸张）：待我处理、下一步/更多菜单、命令面板、列表/看板、详情抽屉、精确回复上下文、即时保存与一体化标题栏。共享 tokens 位于 web/tokens.css，组件位于 web/styles.css，compact.css 只保留密度。员工和扩展使用同一目录语言，窄沟通窗口保留首屏发送。扩展新增 usage=all|unused 筛选，App/CLI/HTTP/Store 同步，当前未删除员工或角色引用均算使用；搜索筛选先于分页，不改导入、编辑、执行或冻结协议。
+石墨设计落地（2026-11-13 替代纸张）：待我处理、下一步/更多菜单、命令面板、列表/看板、详情抽屉、精确回复上下文、即时保存与一体化标题栏。共享 tokens 位于 web/tokens.css，组件位于 web/styles/，compact.css 只保留密度。员工和扩展使用同一目录语言，窄沟通窗口保留首屏发送。扩展新增 usage=all|unused 筛选，App/CLI/HTTP/Store 同步，当前未删除员工或角色引用均算使用；搜索筛选先于分页，不改导入、编辑、执行或冻结协议。
 
 仓库更名为 `dengdai68/Baton`：应用更新 API、严格附件来源、设置 GitHub 链接与打包发布配置使用新地址；应用身份、数据目录和 CLI 业务协议保持不变。README 面向超级个体介绍 AI Team OS，依次提供能力概览、任务主流程图、CLI 命令目录、macOS 安装和源码启动；首次体验见 docs/quickstart.md，详细开发入口见 CONTRIBUTING。首轮中文推广成稿见 docs/development/promotion-kit.md；不改变 App/CLI/HTTP/Store 契约。
 
@@ -119,7 +119,7 @@ Runtime 恢复结算：local-cli 仅在原生明确成功完成且进程正常�
 
 设置二级分组密度由 compact.css 统一收紧 Runtime/仓库访问；web/app/tasks.mjs 的 renderTasks 直接展示允许的操作，移除菜单与全局菜单监听。test-runtime-settings 覆盖两主题宽窄展示、删除确认及归档/恢复往返；API/CLI/Store 不变。
 
-设置层级与选择器：settings.mjs 的固定 Runtime 以原生 details 默认收起，页内展开保留表单；styles.css/compact.css 统一 h3/h4 递减字号。模型与思考等级同排，两类下拉距输入4px并可展示六行，鼠标跨边界不关闭；模型/思考只变显示标签首字母，不改 Provider ID 或 HTTP/CLI 输入值。隔离 Electron 两主题及宽窄验收见 test-runtime-settings。
+设置层级与选择器：settings.mjs 的固定 Runtime 以原生 details 默认收起，页内展开保留表单；styles//compact.css 统一 h3/h4 递减字号。模型与思考等级同排，两类下拉距输入4px并可展示六行，鼠标跨边界不关闭；模型/思考只变显示标签首字母，不改 Provider ID 或 HTTP/CLI 输入值。隔离 Electron 两主题及宽窄验收见 test-runtime-settings。
 
 公开思考展示：Runtime executionContent 保留凭据过滤，空白规范化不再误标脱敏；web/app/console-content.mjs 展示已保存 thinking 正文，空历史正文明确提示未保存，不补造 Provider 未公开内容。验证见 runtime-configuration/settings 与 test-collaboration-flow。
 
@@ -177,11 +177,11 @@ CLI 连接集中在 cli/client.mjs 的私有 endpoint 发现与实例校验，�
 
 - 失败与续接：runtime/local-cli 保留脱敏原始错误并独立判定临时故障；marketplace 仅校验清单摘要、执行计划和实际组件读取路径，不再比较插件/资源/原始源目录整树 SHA256，cli-environment 禁止默认 Python 字节码写入。orchestrator 将瞬时错误交给 Store 延迟重试，非瞬时错误或次数耗尽时停止投递并标记任务失败；prompts 按内容摘要追加变化，模型实际活动确认输入游标。10 秒巡检继续队列或唤醒空闲任务经理，CLI 进度/帮助同步失败恢复语义。
 
-- 任务目录标题由顶栏展示，index.html/styles.css 将内部任务/归档 h2 保留为无占位的可访问语义；web/app/navigation.mjs 更新归档顶栏名称。目录实机回归验证宽窄 客户端及往返搜索。Release 工作流发布成功后按构建输出的精确 artifact ID 清理 Actions 中转包，失败最多保留一天，不删除发布附件/标签。
+- 任务目录标题由顶栏展示，index.html/styles/ 将内部任务/归档 h2 保留为无占位的可访问语义；web/app/navigation.mjs 更新归档顶栏名称。目录实机回归验证宽窄 客户端及往返搜索。Release 工作流发布成功后按构建输出的精确 artifact ID 清理 Actions 中转包，失败最多保留一天，不删除发布附件/标签。
 
 - 真实模型验收的窄窗口截图等待 renderer 尺寸到位再保存，避免原生窗口异步调整让证据仍是宽屏；不改变产品代码或业务协议。
 
-- 历史与后续答疑：local-cli.mjs 为 Codex 的平台历史 MCP 完整传递 Bridge 自有环境（打包版 Electron Node 标记）并设为 required，不改变 Provider 自身环境。web/app/collaboration.mjs 协作流渲染全部消息及关联派工、协调事实，移除固定验收副本和停止答疑按钮；styles.css 缩小人类气泡。
+- 历史与后续答疑：local-cli.mjs 为 Codex 的平台历史 MCP 完整传递 Bridge 自有环境（打包版 Electron Node 标记）并设为 required，不改变 Provider 自身环境。web/app/collaboration.mjs 协作流渲染全部消息及关联派工、协调事实，移除固定验收副本和停止答疑按钮；styles/ 缩小人类气泡。
   安装包协议测试与 test-prompt-e2e 的 PACKAGED 模式覆盖真实历史调用和完成后答疑；CLI/状态机/历史可见性不变。
 
 - 应用标志：web/icons/application.png 保留用户提供的蓝紫 A 原图字节；scripts/build-app-icon.cjs 以 Swift/CoreGraphics 保留完整构图并生成圆角与透明留白，sips/iconutil 生成 ICNS 尺寸。侧栏/Dock/安装包同源，菜单栏使用原生单色模板；无浏览器、新依赖或业务权限，移除过时三柱 SVG。
@@ -193,15 +193,15 @@ CLI 连接集中在 cli/client.mjs 的私有 endpoint 发现与实例校验，�
 
 - 指令分层：server/prompts.mjs 组装系统指令/当前输入；工作流仅经理、执行环境进系统层。Store 消息游标只投递新消息，原生会话拥有历史；Bridge 准备工具指引和快照，Runtime 使用 Claude 系统追加文件/Codex developer_instructions。真实验收见 scripts/test-prompt-e2e.mjs，CLI 参数不变。
 
-- 目录顶部一致性：index.html 为团队/工作流采用同行搜索/创建工具栏，styles.css 统一紧凑高度；compact.css 移除团队/工作流列表顶边框。scripts/test-directory-headers.mjs 以隔离数据操作六页、宽窄 客户端、跨页搜索及创建弹框；CLI/HTTP/执行协议不变。
+- 目录顶部一致性：index.html 为团队/工作流采用同行搜索/创建工具栏，styles/ 统一紧凑高度；compact.css 移除团队/工作流列表顶边框。scripts/test-directory-headers.mjs 以隔离数据操作六页、宽窄 客户端、跨页搜索及创建弹框；CLI/HTTP/执行协议不变。
 
-- 沟通工作台：`communication.js` 新建只选人，一人私聊、多人独立群聊；省略群名由 `communication-store` 按员工姓名生成。单聊无成员栏且使用控制台图标，群聊使用带人数/员工头像的加宽成员栏和居中只读详情弹层；双击标题区编辑群名。控制台仅展示所选员工，无全员 Tab，更早记录仍按游标加载。`styles.css` 负责单行省略与固定图标，`test-communication-workbench` 覆盖两主题宽窄、改名失败/轮询保留、创建和定向控制台；Runtime/CLI 不变，契约见 docs/17。
+- 沟通工作台：`communication.js` 新建只选人，一人私聊、多人独立群聊；省略群名由 `communication-store` 按员工姓名生成。单聊无成员栏且使用控制台图标，群聊使用带人数/员工头像的加宽成员栏和居中只读详情弹层；双击标题区编辑群名。控制台仅展示所选员工，无全员 Tab，更早记录仍按游标加载。`styles/` 负责单行省略与固定图标，`test-communication-workbench` 覆盖两主题宽窄、改名失败/轮询保留、创建和定向控制台；Runtime/CLI 不变，契约见 docs/17。
 
 - 沟通工作台：communication-store 拥有附件引用与每次投递/尝试的会话事实；Run Files 管理原文件和私有正文，HTTP 暴露同源上传、校验下载、成员分页控制台。communication.js 管理半屏布局/草稿/未读，app.js 注入与任务空间同一个 renderer/hydrator。详情见 docs/17；CLI 未覆盖长期沟通，本轮无 CLI 命令/字段变化。市场头像复用员工 palette。
 
 - 员工扩展选择器的开/关及焦点归还集中在 `web/marketplace.mjs`；鼠标移出、表单外部点击与键盘焦点离开关闭列表，事件仅绑定当前表单，不扩展 HTTP/CLI 或 Runtime 协议。源码与安装包 UI 回归覆盖插件/MCP 各自的鼠标、键盘及保存回读。
 
-- 插件来源链接在 `marketplace.mjs` 的安装复制阶段按 `configuration.mjs` 提供的 sourceRoot 展开，执行期仍拒绝链接；CLI 操作帮助同步边界。详情统一滚动区与稳定卡片布局在 `styles.css`，滚轮/键盘、跨行对齐和真实链接 Skill 加载分别由 Electron/插件 E2E 覆盖。
+- 插件来源链接在 `marketplace.mjs` 的安装复制阶段按 `configuration.mjs` 提供的 sourceRoot 展开，执行期仍拒绝链接；CLI 操作帮助同步边界。详情统一滚动区与稳定卡片布局在 `styles/`，滚轮/键盘、跨行对齐和真实链接 Skill 加载分别由 Electron/插件 E2E 覆盖。
 
 - 协调流程：Store → Orchestrator → Runtime；平台只执行协调决定，不评价业务结果。
 - 角色：Store 拥有 roles 集合与员工有序 `roleIds` 多选绑定校验/删除拒绝；Task 创建把角色文本冻结为员工快照的 `roleSnapshots`，沟通投递快照在发送/重试时嵌入；`prompts.mjs` 把快照中的角色提示词并入应用系统指令（任务与沟通共用，Claude `--append-system-prompt-file` / Codex `developer_instructions` 通道不变），Runtime 无角色状态。界面 BUILD 组有独立角色目录；CLI 为 `roles` 组与 `agents` 的 `roleIds`。
@@ -226,7 +226,7 @@ CLI 连接集中在 cli/client.mjs 的私有 endpoint 发现与实例校验，�
 
 全部目录空态共用 directory-empty，整行对齐、14px 16px 内边距、主题浅色背景、虚线边框和6px圆角。
 
-品牌与目录视觉：web/styles.css 维护蓝/青/紫 tokens、状态标签与 directory-empty；apps/electron/compact.css 复用品牌，仅覆盖宿主密度和主题表面。用户新 PNG 生成同源 ICNS，菜单栏用彩色缩略图而非 alpha 模板。开发方法入口 `.codex/skills/baton-development/SKILL.md` 引用 AGENTS 与 docs/06；隔离验收 `scripts/test-brand-presentation.mjs`。
+品牌与目录视觉：web/styles/ 维护蓝/青/紫 tokens、状态标签与 directory-empty；apps/electron/compact.css 复用品牌，仅覆盖宿主密度和主题表面。用户新 PNG 生成同源 ICNS，菜单栏用彩色缩略图而非 alpha 模板。开发方法入口 `.codex/skills/baton-development/SKILL.md` 引用 AGENTS 与 docs/06；隔离验收 `scripts/test-brand-presentation.mjs`。
 
 Runtime 设置入口：固定两项与 Store enabled 门禁见 docs/15，宿主默认 CLI 安装及委托凭证发布见 docs/18，认证生命周期见 docs/14，CLI 部分更新协议见 docs/21；验收脚本 scripts/test-runtime-settings.mjs 支持隔离源码/安装包及显式真实 Provider 模式。
 
@@ -234,7 +234,7 @@ Runtime 设置入口：固定两项与 Store enabled 门禁见 docs/15，宿主�
 
 任务中心搜索区与任务列表左右外缘对齐，搜索区到列表保留8px间距，当前任务/空搜索/归档列表一致；桌面compact.css去除full-panel的重复内边距。仅展示调整，无HTTP/CLI协议变化；test-runtime-settings覆盖两主题宽窄窗口。
 
-目录空态统一由 `web/styles.css` 的 `.directory-empty` 维护，跨满列表/卡片行并对齐左右边缘，内边距14px 16px；沟通选择器跟随其列表宽度。实时同步移至登录信息旁，窄侧栏保留可访问的状态圆点，顶栏不重复。仅呈现变化，无 CLI/API 协议影响。
+目录空态统一由 `web/styles/` 的 `.directory-empty` 维护，跨满列表/卡片行并对齐左右边缘，内边距14px 16px；沟通选择器跟随其列表宽度。实时同步移至登录信息旁，窄侧栏保留可访问的状态圆点，顶栏不重复。仅呈现变化，无 CLI/API 协议影响。
 
 应用标志更新为用户最新提供的 1536×1536 蓝紫渐变版本，PNG 原样保留（SHA-256 `530b81a4b34e489a9886d289c27151d1359fa2d8ebc3118c8d3c89adf46f38c9`），侧栏、Dock 与安装包使用同源派生图；菜单栏保留原生单色 A 模板，macOS 包图标从同源 PNG 生成 ICNS，不改变主题配色或 CLI/API。
 
@@ -246,13 +246,13 @@ Runtime 设置入口：固定两项与 Store enabled 门禁见 docs/15，宿主�
 
 应用更新：apps/electron/updates.mjs 拥有正式版发现/下载状态，主进程封闭 IPC 与原生 MacUpdater；更新状态和按钮仅在设置/updates 区域展示，复用 renderer 样式，不创建通知卡。server/index.mjs 仅通过父子私有 IPC 原子预留空闲重启，锁期间拒绝新写入并暂停调度。发布/签名边界见 docs/24-desktop-updates.md；不改变 CLI 配置命令或任务决定。
 
-更新页的两个配置区直接使用设置 h3 标题，不重复 Tab 名称；settings.mjs 将动态版本 span 与 GitHub 文字链接并列，状态刷新不覆盖链接。styles.css 复用设置间距并支持换行，test-application-updates 覆盖标题层级与版本旁链接。无版本号、CLI/API 或更新机制变化。
+更新页的两个配置区直接使用设置 h3 标题，不重复 Tab 名称；settings.mjs 将动态版本 span 与 GitHub 文字链接并列，状态刷新不覆盖链接。styles/ 复用设置间距并支持换行，test-application-updates 覆盖标题层级与版本旁链接。无版本号、CLI/API 或更新机制变化。
 
 DeepSeek Harness：dsh.mjs 驱动独立 SDK，dsh-plugin.mjs 在原生 Runtime 注入字面系统段和模型目录；local-cli 负责统一诊断/错误类型。Store 提供固定 dsh 槽位、effort 和原生身份确认，Orchestrator/communication/probe 路由同一实现。marketplace 声明原生 Skill/MCP 的 DeepSeek Harness 兼容性并拒绝专有 Hook/Subagent，UI/CLI 同步；dsh.test 与 test-dsh-real 分别验证协议和真实任务。决策见 docs/25。
 
 Runtime 安装状态：cli-environment.runtimeInstalled 按实际执行 PATH 只读检查，index 注入 Store；Store 的 installed/有效 enabled 同步 UI 和 CLI，缺失时开关关闭锁定，拒绝 enabled 修改及新调用。完整展示名称 DeepSeek Harness 不改变 dsh 标识。
 
-协作简化：web/app/collaboration.mjs 不展示总条数、强制 @ 说明和回复问题副本；Store 的 submitHumanMessage 对未指定接收者路由给冻结 Run 经理，CLI message schema/help/example 同步可选接收方。精确澄清与归档/终态规则不变；styles.css 将提示词会话 ID 与内容框左边缘对齐。
+协作简化：web/app/collaboration.mjs 不展示总条数、强制 @ 说明和回复问题副本；Store 的 submitHumanMessage 对未指定接收者路由给冻结 Run 经理，CLI message schema/help/example 同步可选接收方。精确澄清与归档/终态规则不变；styles/ 将提示词会话 ID 与内容框左边缘对齐。
 
 跨 Runtime 插件源标准与冻结执行计划见 [docs/26](26-runtime-plugin-compatibility.md)；入口 `server/runtime/plugin-compatibility.mjs`，DeepSeek 原生组件物化 `dsh-extensions.mjs`。已有安装兼容性由当前适配器派生，不能依赖历史 providers。
 
@@ -260,13 +260,13 @@ Runtime 安装状态：cli-environment.runtimeInstalled 按实际执行 PATH 只
 
 正式安装包回归 scripts/test-packaged-electron.mjs 在隔离 HOME/PATH 验证 Codex 缺失时关闭并拒绝启用，再安装只供检查存在的可执行夹具验证开关更新；不依赖或调用操作者的 Codex。
 
-应用更新下载展示：settings.mjs 将进度条和百分比保持同一行，下载期间隐藏独立 settings-note；styles.css 使用无底板/边框的紧凑进度行。test-application-updates 覆盖手动/原生进度、结束隐藏、两主题宽窄布局；下载、校验、宿主和 CLI/API 协议不变。
+应用更新下载展示：settings.mjs 将进度条和百分比保持同一行，下载期间隐藏独立 settings-note；styles/ 使用无底板/边框的紧凑进度行。test-application-updates 覆盖手动/原生进度、结束隐藏、两主题宽窄布局；下载、校验、宿主和 CLI/API 协议不变。
 
 ai-minions 兼容：plugin-compatibility 的 v3 计划处理已知源模型别名和 Skill/提问工具；解析仅规范化因单行 description 冒号产生的 YAML 错误。extensions.nativePluginRuntime 在私有调用目录生成原生 YAML 投影，source/安装树/冻结引用不变；市场将格式错误限定到对应插件并返回可定位且不含原文的原因。真实源验收见 scripts/test-ai-minions-real.mjs，协议见 docs/26。
 
 组件错误隔离：marketplace 导入独立捕获 Markdown/Hook 定义错误，原始 source 完整保留、有效执行树排除错误文件并生成按方言的原生清单；返回 warnings，web 安装警告弹框/详情与 CLI 共用。路径/完整性错误仍阻断批次。多角色由 Store 校验 roleIds 并冻结 roleSnapshots，prompts 按顺序注入，员工表单以框内多选标签添加/移除，不展示排序；真实兼容矩阵同时验证坏组件不影响三个 Runtime 和整组角色生效。
 
-员工框内多选：web/marketplace.mjs 的 createEmployeeMultiSelect 同时服务角色、插件与 MCP；web/app/catalog.mjs 只组合角色目录和保存值，styles.css 统一输入边框内的标签/搜索/横向滚动与悬停桥。移除角色排序箭头/序号，绑定及 Runtime/CLI 协议不变；test-roles-ui 覆盖两主题宽窄、框内几何对齐、
+员工框内多选：web/marketplace.mjs 的 createEmployeeMultiSelect 同时服务角色、插件与 MCP；web/app/catalog.mjs 只组合角色目录和保存值，styles/ 统一输入边框内的标签/搜索/横向滚动与悬停桥。移除角色排序箭头/序号，绑定及 Runtime/CLI 协议不变；test-roles-ui 覆盖两主题宽窄、框内几何对齐、
 键盘及保存回读。
 
 员工配置简化：web/app/catalog.mjs/CLI 只展示并接受 business/manager，不再接收 repository。Store 新 Task 的仓库来源/绑定为空，工作根统一；旧任务冻结仓库仍由 Run Files/Orchestrator 原逻辑执行。沟通真实续接验证见 test-communication-direct-real，完整新任务验收见
@@ -284,7 +284,7 @@ Runtime 启动恢复：local-cli/codex-app-server 在原生会话建立前识别
 
 待答复的人类澄清卡片由共享样式 `.collaboration-row.needs-answer` 保留左右 12px 内边距，时间、正文及操作与左侧状态色条分开；桌面紧凑布局只覆盖垂直内边距，水平内边距遵循共享样式。仅样式调整，无 CLI/API 或消息语义变化。
 
-员工卡片布局由 web/app/catalog.mjs 与 web/styles.css 维护：头像、姓名与右上状态/经理类型顶部对齐，同排左右对齐 Runtime 与扩展数量；纯展示变化。
+员工卡片布局由 web/app/catalog.mjs 与 web/styles/ 维护：头像、姓名与右上状态/经理类型顶部对齐，同排左右对齐 Runtime 与扩展数量；纯展示变化。
 
 自动化入口：server/automations.mjs 管理配置/分页记录和事务触发，automation-schedule.mjs 使用固定 cron-parser 计算五段 Cron/IANA 时区，automation-scheduler.mjs 每10秒领取并异步执行；web/automations.mjs 目录复用 web/app/task-form.mjs 创建弹窗和
 web/app/workspace.mjs 工作区。普通列表排除自动化，人类协作按 Task.kind 隔离。契约见 docs/27；验收 tests/automations.test.mjs、scripts/test-automations.mjs、scripts/test-automations-real.mjs。
@@ -299,11 +299,11 @@ Store.updateRunMembers 管理当前成员并保留冻结历史；CLI tasks membe
 
 员工目录角色筛选入口为 web/app/page-data.mjs 与 cli/main.mjs，共用认证目录及 roleIds；任务详情 Tab 展开与自动化页头由 renderer 管理。员工澄清原投递等待/答复续接仍以 Store askQuestion/answerQuestion 为准，dispatch-routing 测试覆盖 A→B→A。
 
-自动化与员工筛选密度：web/automations.mjs 管理输入防抖、状态即查和触发分页，styles.css/compact.css 对齐任务列表控件与8px间距；配置复用 workflowDetails 查看流程，test-automations 覆盖两主题宽窄布局、即时查询与返回分页。执行协议不变。
+自动化与员工筛选密度：web/automations.mjs 管理输入防抖、状态即查和触发分页，styles//compact.css 对齐任务列表控件与8px间距；配置复用 workflowDetails 查看流程，test-automations 覆盖两主题宽窄布局、即时查询与返回分页。执行协议不变。
 
 群聊追问由 communication-store 按每条明确 @ 消息入队，复用同成员 FIFO 与完成幂等，不再按人类根消息抑制已参与员工。prompts 同步忙碌排队与结束语义。communication.test 覆盖 A→B→A、忙碌/失败队首及重复回调。员工详情共用展开 Markdown 提示词，文件工具进入预览标题，test-issue3-ui 检查两主题宽窄布局。
 
-主目录控件统一：compact.css 让任务、自动化、团队、工作流、员工、角色、插件/MCP 市场共用32px搜索/筛选高度；styles.css 将角色页纳入44px目录工具栏。test-directory-headers 对比任务控件高度及员工/角色顶部、搜索和卡片坐标。无 CLI/API 变化。
+主目录控件统一：compact.css 让任务、自动化、团队、工作流、员工、角色、插件/MCP 市场共用32px搜索/筛选高度；styles/ 将角色页纳入44px目录工具栏。test-directory-headers 对比任务控件高度及员工/角色顶部、搜索和卡片坐标。无 CLI/API 变化。
 
 界面规范对齐：工作目录页签行移除下分隔线，当前文件/CHANGE 共用右侧无边框刷新图标；CHANGE 移除更改计数工具栏，对比布局/范围移入文件预览标题右侧，与当前文件保持同一标题结构。刷新忙碌/失败恢复及原文件选择语义不变。共享弹窗改用原生 dialog 维护键盘模态与焦点返回，居中表单仍仅显式关闭，目录编辑抽屉点击外部或 Escape 关闭；统一 Runtime 同行字段、设置选中态、主题预览和语义焦点 tokens，移除弹窗硬编码阴影并支持减少动画。桌面维持紧凑尺寸，粗指针操作使用 44px 点击区。仅界面/交互变化，无 App/CLI/HTTP/Store 契约变化。 现行尺寸及已处理冲突记录在 `.interface-design/system.md`；隔离验证扩展 `scripts/test-issue3-ui.mjs`。
 
@@ -314,7 +314,7 @@ Store.updateRunMembers 管理当前成员并保留冻结历史；CLI tasks membe
 `server/store/dispatch.mjs` 按员工领取队列、批量派工原子创建定向消息，`orchestrator.mjs` 单次准备后并行调度不同员工，新增消息唤醒调度器；`runtime/registry.mjs` 按 Run/员工注册、按 Run 停止全部调用。
 `prompts.mjs` 给经理提供 assignments、wait 与全量待执行状态。App/CLI 展示全部运行 Trace。验证：`tests/task-parallel.test.mjs`、`scripts/test-task-parallel-real.mjs`。
 
-沟通图片/文件与自动化密度：`web/communication.js`、`web/automations.mjs`、`web/styles.css`；位图 preview 在 `server/index.mjs`，契约 docs/17，隔离验收 `scripts/test-communication-media.mjs`。
+沟通图片/文件与自动化密度：`web/communication.js`、`web/automations.mjs`、`web/styles/`；位图 preview 在 `server/index.mjs`，契约 docs/17，隔离验收 `scripts/test-communication-media.mjs`。
 
 任务草稿：`web/app/task-form.mjs newTaskModal` 将保存和开始分开；`client/console-projections.mjs` 的 backlog 标签为草稿；Store/HTTP 沿用 createTask 与 createRun，CLI 默认 create 与 --start 等价。隔离 UI/CLI 与真实启动验收见
 `scripts/test-task-drafts.mjs`。
@@ -323,13 +323,13 @@ Store.updateRunMembers 管理当前成员并保留冻结历史；CLI tasks membe
 
 长任务与协作附件：store.getRunExecutionContext 与单条读取供 orchestrator/工作目录使用；Run Files 保存任务附件，HTTP 复用受认证二进制路由，web/app + communication 复用图片与文件组件，CLI message/reply 接受 attachmentPaths。契约 docs/03、13、14、21、22；test-task-attachments 含真实 Claude 验收模式。
 
-附件输入呈现：`web/communication.js` 的 `attachmentControls/draftAttachments` 由沟通与 `web/app/collaboration.mjs` 协作输入区共用；`web/styles.css` 的
+附件输入呈现：`web/communication.js` 的 `attachmentControls/draftAttachments` 由沟通与 `web/app/collaboration.mjs` 协作输入区共用；`web/styles/` 的
 `.message-composer-input/.communication-draft-attachments/.composer-icon-button` 维护统一边界、缩略图与图标状态。
 
-输入卡片预览区的图片和文件统一48px高，图片保持比例；共享实现位于 `web/styles.css`，协作与沟通一致。
+输入卡片预览区的图片和文件统一48px高，图片保持比例；共享实现位于 `web/styles/`，协作与沟通一致。
 
 角色扩展：store/communication-store 冻结合并，runtime/marketplace 解析，index/App/CLI同步选择契约；tests/extension-catalog.test.mjs 覆盖合并去重、解绑与冻结历史。自动化级联删除：automations/index/run-files；tests/automations.test.mjs、
-scripts/test-automations.mjs。固定高度多选及统一表单滚动：web/marketplace.mjs、web/app/catalog.mjs、web/styles.css。
+scripts/test-automations.mjs。固定高度多选及统一表单滚动：web/marketplace.mjs、web/app/catalog.mjs、web/styles/。
 
 ## 有界数据路径
 
@@ -349,18 +349,18 @@ scripts/test-automations.mjs。固定高度多选及统一表单滚动：web/mar
 工作流编辑呈现由web/workflow-editor.mjs和web/app/catalog.mjs维护：标题输入、全宽总体说明、画布删除、140px节点及稳定中心附近插入；右栏仅标题/提示词。键盘操作直接作用画布元素，原有节点补充资料与关系标识继续保留，HTTP/CLI与执行协议不变；
 scripts/test-workflow-editor.mjs同时支持源码与BATON_WORKFLOW_EDITOR_APP指定的包。
 
-工作流名称输入框：web/app/catalog.mjs workflowModal与web/styles.css .workflow-editor-heading保留直接命名，宽度480px封顶，13px/600及32px高，完整2px焦点环；其他创建页面保持原布局。CLI tasks create --workflow
+工作流名称输入框：web/app/catalog.mjs workflowModal与web/styles/ .workflow-editor-heading保留直接命名，宽度480px封顶，13px/600及32px高，完整2px焦点环；其他创建页面保持原布局。CLI tasks create --workflow
 ID_OR_NAME经当前catalog-references解析后调用相同Task/Run接口，冲突在写入前拒绝。
 
 咨询报告保留：`orchestrator.acceptDelivery` 在咨询提前返回前保存独立 summary；问题与报告共用 Trace/startMessageId，App/CLI 读取同一 Message。缺失/空/相同正文不另造报告，路由失败仍事务回滚；见 docs/03、22 与 tests/dispatch-routing。
 
 任务经理选择：store.buildTask/createRun与automations.mjs以managerAgentId从成员中指定并冻结经理，保留Agent.kind但不参与身份判断；orchestrator roster传taskRole，prompts使用本轮身份。App员工多选标签通过marketplace.createEmployeeMultiSelect单选★，团队展开员工；CLI tasks/automations schema同一必填字段。MCP工具发现server/runtime/mcp-tools.mjs复用mcp-launcher，只initialize/tools/list；marketplace封装、HTTP认证入口、CLI mcps tools与详情共用工具发现；详情默认展开上方脱敏连接配置，一次展示全部工具名称和说明，CLI保留既有查询及schema输出。
 
-MCP连接配置在marketplace.mjs以静态section直接展示；任务创建/自动化的成员选择在styles.css #task-members-picker单独启用标签/长姓名换行与自动增高，常规多选不变。验收test-task-creation覆盖大团队、经理键盘切换及移除后保存、宽窄两主题。纯展示变化，无HTTP/CLI输入输出变化。
+MCP连接配置在marketplace.mjs以静态section直接展示；任务创建/自动化的成员选择在styles/ #task-members-picker单独启用标签/长姓名换行与自动增高，常规多选不变。验收test-task-creation覆盖大团队、经理键盘切换及移除后保存、宽窄两主题。纯展示变化，无HTTP/CLI输入输出变化。
 
 工作流呈现入口web/workflow-layout.mjs由workflow-editor和manual-graphs复用：ELK排版、优先直线/单直角、必要的正交回路、四边端口、视口5%–300%缩放与平移。Store在workflow新写入/Task冻结时限制process单出口，condition允许分支；CLI端口schema/help同轮对齐。只读格式化不落盘，历史快照不重写。
 
-工作流编辑端口显示仅由web/styles.css的悬停、键盘焦点与画布按下状态控制：默认透明，不卸载端口或改变边；scripts/test-workflow-editor.mjs核对两种节点及宽窄主题。属于视觉状态，无App/CLI协议变化。
+工作流编辑端口显示仅由web/styles/的悬停、键盘焦点与画布按下状态控制：默认透明，不卸载端口或改变边；scripts/test-workflow-editor.mjs核对两种节点及宽窄主题。属于视觉状态，无App/CLI协议变化。
 
 多 Runtime：client/runtime-providers.mjs 共享九项目录；local-cli.runRuntime 分派 portable-cli 原生流，orchestrator/communication/probe共用。Cursor/Gemini成员私有配置保留认证引用、关闭扩展并显式信任非交互目录，Cursor原生thinking delta进入公开思考内容。Store原生会话确认支持 ses_ 标识；UI/CLI同字段门禁与帮助。契约与验证见 docs/29、tests/portable-runtime.test.mjs、scripts/test-portable-runtimes.mjs。
 
@@ -413,20 +413,20 @@ scripts/test-task-drafts.mjs（可选真实模型到人类验收）。
 Skill 可选工具元信息：plugin-compatibility 不以 allowed-tools/allowedTools 拒绝目标，portable-extensions 保留字段；marketplace 的 detail/resolve 当前计算与 App/CLI 显式兼容性摘要刷新共用。tests/portable-extensions 覆盖旧安装刷新及源/投影保留；scripts/test-portable-extensions-real 使用含该字段的原生 Skill 验证会话续接。
 
 桌面通知：`server/store.mjs` 与 `server/communication-store.mjs` 发布提交后的临时元数据，`server/index.mjs` 沿自有 IPC 发给 `apps/electron/notifications.mjs`，main 完成认证/生命周期/原生显示和精确路由；无 renderer 通用桥或历史轮询。`web/toast.mjs` 管理始终在 dialog/Popover 之上的页面反馈。契约 docs/18、06、17；单测 `tests/desktop-notifications.test.mjs`，隔离界面/安装包验收 `scripts/test-desktop-notifications.mjs`。
-石墨设计系统：web/tokens.css 是唯一 Token 源（light-dark() 声明 + color-scheme 随 light/dark/system），compact.css 只定义宿主密度，styles.css 只引用 tokens；外观三档默认浅色，宿主经 setAppearance 桥同步原生窗口；侧栏填充选中、30% 圆角方形单字符头像、记录区 fluid 留白与细分隔线。同步 ai/module-registry.json（web.console/apps.electron 的 interface-graphite）、CHANGELOG.md、web/README.md、docs/06-design-system.md；隔离验证 scripts/test-redesign.mjs 与 scripts/test-brand-presentation/test-issue3-ui/test-directory-headers。
+石墨设计系统：web/tokens.css 是唯一 Token 源（light-dark() 声明 + color-scheme 随 light/dark/system），compact.css 只定义宿主密度，styles/ 只引用 tokens；外观三档默认浅色，宿主经 setAppearance 桥同步原生窗口；侧栏填充选中、30% 圆角方形单字符头像、记录区 fluid 留白与细分隔线。同步 ai/module-registry.json（web.console/apps.electron 的 interface-graphite）、CHANGELOG.md、web/README.md、docs/06-design-system.md；隔离验证 scripts/test-redesign.mjs 与 scripts/test-brand-presentation/test-issue3-ui/test-directory-headers。
 
-任务中心分组行列表：web/app/tasks.mjs 的 taskMatchesChip/renderTasks 复用既有 HTTP 单状态分页，客户端先组合筛选再分页；web/styles.css 使用共享 tokens。验证 tests/smoke.test.mjs、scripts/test-directory-headers.mjs、scripts/test-redesign.mjs；
+任务中心分组行列表：web/app/tasks.mjs 的 taskMatchesChip/renderTasks 复用既有 HTTP 单状态分页，客户端先组合筛选再分页；web/styles/ 使用共享 tokens。验证 tests/smoke.test.mjs、scripts/test-directory-headers.mjs、scripts/test-redesign.mjs；
 归档表格与 CLI 契约不变。
 
 待我处理：web/app/inbox.mjs 的 inboxFacts/refreshInbox/renderInbox/renderInboxPreview/sendInboxAnswer 复用分页任务、compact workspace、协作分页与精确消息回复；状态行/预览和最近20条完成回看为客户端呈现，tests/settings.test.mjs
 覆盖回复失败/下一项/停留与请求隔离。无 CLI/HTTP/Store 变化。
 
-任务空间协作焦点与浮层抽屉：web/app/workspace-details.mjs workspaceDetailsMarkup 读取现有冻结节点、workflowFocus 与交付 Trace，web/styles.css 管理状态与 8px 浮层/760px 全屏；tests/smoke.test.mjs 覆盖记录事实、失败重试和折叠，无协议或 CLI 变化。
+任务空间协作焦点与浮层抽屉：web/app/workspace-details.mjs workspaceDetailsMarkup 读取现有冻结节点、workflowFocus 与交付 Trace，web/styles/ 管理状态与 8px 浮层/760px 全屏；tests/smoke.test.mjs 覆盖记录事实、失败重试和折叠，无协议或 CLI 变化。
 
 目录对齐（纸张期落地，现按石墨取值）：web/automations.mjs 复用 status 查询与 PUT enabled，web/app/catalog.mjs 角色整行编辑/独立删除菜单，web/marketplace.mjs 在既有分页和 usage 查询上做客户端 chips 与卡片摘要；MCP 配置只读推导类型、显式工具发现后保留本会话计数/错误，Git
 更新仍复用全来源更新命令。登录/初始化共用 login.css 无卡片布局；验证 test-automations、test-roles-ui、test-market-catalog、test-directory-headers，协议不变。
 
-设计稿复核（纸张期，现以石墨为准）：侧栏命令/导航分组（web/index.html）、员工卡片（web/app/catalog.mjs）、协作消息与输入卡片（web/app/collaboration.mjs、styles.css）、沟通成员（styles.css）；仅展示无CLI协议变化。验收 test-redesign、test-collaboration-flow；审查范围见
+设计稿复核（纸张期，现以石墨为准）：侧栏命令/导航分组（web/index.html）、员工卡片（web/app/catalog.mjs）、协作消息与输入卡片（web/app/collaboration.mjs、styles/）、沟通成员（styles/）；仅展示无CLI协议变化。验收 test-redesign、test-collaboration-flow；审查范围见
 docs/development/paper-alignment-review.md。
 
 控制台实时阅读由 `web/console-stream.mjs` 统一：任务 SSE/可见控制台5秒补查、沟通2秒轮询持续收新记录；上滚只停止自动滚动。稳定行锚点/ResizeObserver 处理增量、延迟正文与窄屏布局，现有 before 分页补齐断线和突发窗口。首次读取与历史分页按可展示事件计数，后台补查使用原始事件的最新 ID。入口 app.js/communication.js；验收 scripts/test-console-live.mjs，HTTP/CLI/执行状态协议不变。
@@ -462,3 +462,5 @@ client/usage.mjs 和 web/usage.mjs 呈现本地化摘要与明细。tests/usage.
 
 从 `web/app.js` 查看桌面与远程工作空间共用的启动顺序和页面回调。页面实现和共享状态位于 `web/app/`，各文件职责见 [web 模块索引](../web/README.md#页面模块)。
 源码断言使用 `tests/helpers/renderer-source.mjs`。入口链接及首页成功、登录失效夹具见 `tests/renderer-startup.test.mjs`。
+
+共享组件与页面布局见 [web/styles/](../web/styles/)，加载顺序见 `web/index.html`。本地与网关样式响应回归见 `tests/renderer-startup.test.mjs`。

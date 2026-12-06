@@ -67,6 +67,34 @@
   ],
   "modules": [
     {
+      "id": "web.styles",
+      "path": "web/styles/",
+      "kind": "module",
+      "owner": "renderer",
+      "purpose": "Shared component and page styles in the cascade order declared by web/index.html.",
+      "sourceOfTruth": [
+        "docs/06-design-system.md",
+        "web/index.html"
+      ],
+      "tests": [
+        "tests/renderer-startup.test.mjs",
+        "tests/electron.test.mjs",
+        "tests/settings.test.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "web/README.md",
+          "ai/module-registry.json",
+          "docs/00-ai-map.md",
+          "CHANGELOG.md"
+        ],
+        "reviewIf": [
+          "stylesheet loading order",
+          "component or page layout"
+        ]
+      }
+    },
+    {
       "id": "tests.helpers",
       "path": "tests/helpers/",
       "kind": "module",
@@ -1048,7 +1076,7 @@
       "applicationUpdates": "Stable-only GitHub latest discovery, explicit download, SHA-256 DMG fallback for ad-hoc installs and native MacUpdater for Developer ID builds. Auto-download and install-on-quit disabled. Native restart acquires an atomic idle lease from the owned child, blocking writes/schedulers until quit or release.",
       "draftAssetsUpload": "The manual ad-hoc workflow may build an immutable existing tag and replace all six verified assets only on an existing draft. This mode never publishes; signed stable certificate gates remain separate.",
       "interfaceConsistency": "Settings model/effort controls share 13px/37.5px; selection/focus and previews use current tokens. Shared native renderer dialog preserves form drafts and returns focus; reduced-motion and coarse-pointer rules retain desktop density. Workspace refresh is an icon in the file source row; diff controls live in the viewer header. No host command or CLI contract change.",
-      "interface-graphite": "石墨设计系统（2026-11-13 替代纸张，规范 .interface-design/system.md）：待我处理、下一步/更多菜单、命令面板、列表/看板、详情抽屉、精确回复上下文、即时保存与一体化 48px 标题栏（图标+标题+计数）、44px 工具栏、34px 浅底分组头、38px 行。共享 tokens 位于 web/tokens.css（冷灰中性色、蓝色主操作），组件位于 web/styles.css 且只引用 tokens，compact.css 只保留密度（控件28/行38/导航28）。员工和扩展使用同一目录语言，窄沟通窗口保留首屏发送。扩展新增 usage=all|unused 筛选，App/CLI/HTTP/Store 同步，当前未删除员工或角色引用均算使用；搜索筛选先于分页，不改导入、编辑、执行或冻结协议。",
+      "interface-graphite": "石墨设计系统（2026-11-13 替代纸张，规范 .interface-design/system.md）：待我处理、下一步/更多菜单、命令面板、列表/看板、详情抽屉、精确回复上下文、即时保存与一体化 48px 标题栏（图标+标题+计数）、44px 工具栏、34px 浅底分组头、38px 行。共享 tokens 位于 web/tokens.css（冷灰中性色、蓝色主操作），组件位于 web/styles/ 且只引用 tokens，compact.css 只保留密度（控件28/行38/导航28）。员工和扩展使用同一目录语言，窄沟通窗口保留首屏发送。扩展新增 usage=all|unused 筛选，App/CLI/HTTP/Store 同步，当前未删除员工或角色引用均算使用；搜索筛选先于分页，不改导入、编辑、执行或冻结协议。",
       "workspaceSwitch": "An explicitly confirmed destination and pending reset are published together. Reset execution history before opening the Store and retain the original workspace files.",
       "configurationRoot": "Installed configuration is directly ~/.baton. A one-time authorized startup rename from desktop runs before auth/Chromium, journals interruptions, refuses live legacy instances and collisions, and retains Runtime address aliases. CLI uses the new endpoint without legacy fallback; business records stay in workspaceRoot/records and dedicated workspace/workspace-dev subtrees remain safe.",
       "updateChannelBridge": "preload setAppUpdateChannel invokes desktop:updates:channel, accepted only from settings/updates (isUpdateSender) with exactly one argument; preferences.mjs reads/saves updateChannel (stable when missing or unknown) and merges it with closeMode, appearance and language so no write drops another choice."
@@ -1938,7 +1966,7 @@
       "allowedDependencies": [
         "/api/*",
         "/client/console-projections.mjs",
-        "web/styles.css",
+        "web/styles/",
         "@antv/x6 via /vendor/x6.js",
         "elkjs via /vendor/elk.js",
         "marked/dompurify/highlight.js via fixed local /vendor routes",
@@ -1983,7 +2011,7 @@
       "communicationMedia": "Task collaboration and communication share attachmentControls/draftAttachments: icon-only upload controls, draft pictures and document cards share one row above the text in attachment order, with borderless picture thumbnails and a shared 48px image/file height; shared previews/removal and accessible states. Sent images and files share a wrapping horizontal row in original order; image captions are omitted and image download moves to the viewer header. Inline raster thumbnails and native full-window dialog retain Escape/focus return; original-name downloads and broken-image fallback. HTTP/CLI upload/send inputs unchanged.",
       "draftEditing": "Authenticated PUT /api/tasks/:id and CLI tasks update share creation validation for nonempty partial edits of manual backlog Tasks without Runs. Current selection snapshots refresh on save; IDs, creation time and workspace remain fixed. Member/team selectors replace the full set when supplied; manager must belong. UI reuses task form, preserves failed input and saved edits after start failure; no execution on save.",
       "bareSkillImport": "Root SKILL.md or skills/<directory>/SKILL.md without plugin manifests is wrapped per Skill with exact name/full description, original source retained and generated manifest only in private installation. Same URL/path imports, source identity, Git updates, bindings, frozen history and Runtime compatibility; no Skill CRUD resource.",
-      "interface-graphite": "石墨设计系统（2026-11-13 替代纸张，规范 .interface-design/system.md）：待我处理、下一步/更多菜单、命令面板、列表/看板、详情抽屉、精确回复上下文、即时保存与一体化 48px 标题栏（图标+标题+计数）、44px 工具栏、34px 浅底分组头、38px 行。共享 tokens 位于 web/tokens.css（冷灰中性色、蓝色主操作），组件位于 web/styles.css 且只引用 tokens，compact.css 只保留密度（控件28/行38/导航28）。员工和扩展使用同一目录语言，窄沟通窗口保留首屏发送。扩展新增 usage=all|unused 筛选，App/CLI/HTTP/Store 同步，当前未删除员工或角色引用均算使用；搜索筛选先于分页，不改导入、编辑、执行或冻结协议。",
+      "interface-graphite": "石墨设计系统（2026-11-13 替代纸张，规范 .interface-design/system.md）：待我处理、下一步/更多菜单、命令面板、列表/看板、详情抽屉、精确回复上下文、即时保存与一体化 48px 标题栏（图标+标题+计数）、44px 工具栏、34px 浅底分组头、38px 行。共享 tokens 位于 web/tokens.css（冷灰中性色、蓝色主操作），组件位于 web/styles/ 且只引用 tokens，compact.css 只保留密度（控件28/行38/导航28）。员工和扩展使用同一目录语言，窄沟通窗口保留首屏发送。扩展新增 usage=all|unused 筛选，App/CLI/HTTP/Store 同步，当前未删除员工或角色引用均算使用；搜索筛选先于分页，不改导入、编辑、执行或冻结协议。",
       "finalDirectories": "Automation status chips and native PUT-enabled row switches; full-width role edit rows with independent delete menus; extension chips, source/type metadata and component/tool/employee footer, using existing HTTP only. Pending plugin updates are unavailable (updater immediately applies), MCP tool results/errors are session-local explicit discoveries; login/setup share a centered borderless form. Covered by settings/automations tests and isolated directory/roles/market-catalog scripts.",
       "graphitePageStructure": "The graphite prototype (pages/*.html?style=graphite) is reviewed page by page against renderer DOM, CSS cascade and handlers. The shared 48px titlebar owns the page icon/title/count and actions; directory headings stay for assistive technology only; 44px filters remain fixed with independent content scrolling. Sidebar 232/60px; no document hero; search 220/150px; page gutter 24/16px. Inbox scope lives in the titlebar, cards/drawers preserve existing commands, settings has grouped navigation/row cards, and workflow editing fills the viewport. Code and structural interaction evidence are required; screenshot counts are not parity proof.",
       "progressiveLoading": "Task metadata paints before independently paged collaboration; summaries retain authoritative counts and console history/content stays click-lazy. Current directory and catalog references load concurrently without overwriting full directory objects; stale route/search responses cannot repaint the active page. Creation/edit waits for required references. Task and automation loading, errors and empty states remain distinct.",
@@ -2018,7 +2046,7 @@
       "allowedDependencies": [
         "@antv/x6 via /vendor/x6.js",
         "elkjs via /vendor/elk.js",
-        "web/styles.css",
+        "web/styles/",
         "web/workflow-layout.mjs"
       ],
       "forbiddenDependencies": [
@@ -4070,7 +4098,7 @@
     ]
   },
   "nativeModelsAndVideo": "App/CLI share native model and effort catalogs. Working and frozen media use authenticated byte ranges with container checks and snapshot SHA-256 verification.",
-  "graphiteRedesign": "石墨设计系统（2026-11-13 替代纸张，规范 .interface-design/system.md）：待我处理、下一步/更多菜单、命令面板、列表/看板、详情抽屉、精确回复上下文、即时保存与一体化 48px 标题栏（图标+标题+计数）。共享 tokens 位于 web/tokens.css，组件位于 web/styles.css 且只引用 tokens，compact.css 只保留密度。员工和扩展使用同一目录语言，窄沟通窗口保留首屏发送。扩展新增 usage=all|unused 筛选，App/CLI/HTTP/Store 同步，当前未删除员工或角色引用均算使用；搜索筛选先于分页，不改导入、编辑、执行或冻结协议。",
+  "graphiteRedesign": "石墨设计系统（2026-11-13 替代纸张，规范 .interface-design/system.md）：待我处理、下一步/更多菜单、命令面板、列表/看板、详情抽屉、精确回复上下文、即时保存与一体化 48px 标题栏（图标+标题+计数）。共享 tokens 位于 web/tokens.css，组件位于 web/styles/ 且只引用 tokens，compact.css 只保留密度。员工和扩展使用同一目录语言，窄沟通窗口保留首屏发送。扩展新增 usage=all|unused 筛选，App/CLI/HTTP/Store 同步，当前未删除员工或角色引用均算使用；搜索筛选先于分页，不改导入、编辑、执行或冻结协议。",
   "extensionUsageFilter": "App plugin/MCP directories and CLI plugins/mcps list --usage all|unused share authenticated HTTP filtering before pagination; unused excludes current non-deleted employee and role bindings. Configuration-only recovery rejects unused because business references are unavailable.",
   "appCliRuntimeParity": {
     "taskLifecycle": "pause/resume, three distinct retries and archive/unarchive use desktop HTTP",

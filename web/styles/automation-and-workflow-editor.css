@@ -1,0 +1,206 @@
+/* Graphite automation pages: one header and independently scrolling records. */
+html:root .main-content:has(#automations-view.active .automation-detail-header) > .topbar { display:none; }
+html:root #automations-view { overflow:hidden; }
+html:root #automations-root { display:flex; flex:1; flex-direction:column; height:100%; min-height:0; min-width:0; }
+html:root #automations-root > :is(.page-heading,.automation-facts,.automation-detail-tabs,#automation-search) { flex:none; }
+html:root #automations-root > :is([data-auto-results],[data-auto-detail]) { flex:1; min-height:0; overflow:auto; }
+html:root #automation-search { padding:0; margin-bottom:0; min-height:var(--toolbar-h); flex-wrap:nowrap; }
+html:root #automation-search input[type="search"] { width:220px; flex:0 1 220px; margin-left:auto; }
+html:root .automation-directory-table { min-width:0; }
+html:root .automation-directory-table :is(th,td) { padding:8px 10px; }
+html:root #automations-root .automation-table th { height:34px; padding-block:0; font-size:11px; font-weight:500; }
+html:root .automation-directory-table th:first-child { width:40px; }
+html:root .automation-directory-table th:nth-child(2) { width:auto; }
+html:root .automation-directory-table th:nth-child(3) { width:170px; }
+html:root .automation-directory-table th:nth-child(4) { width:128px; }
+html:root .automation-directory-table th:nth-child(5) { width:132px; }
+html:root .automation-directory-table th:nth-child(6) { width:84px; }
+html:root .automation-directory-table th:nth-child(7) { width:40px; }
+html:root .automation-directory-table .automation-name { font-size:13px; font-weight:500; }
+html:root .automation-directory-table .directory-avatar-stack .agent-card-avatar { width:20px; height:20px; font-size:11px; border-radius:30%; }
+.automation-member-extra { display:grid; place-items:center; min-width:20px; height:20px; margin-left:2px; font-size:11px; color:var(--text-secondary); }
+.automation-muted { color:var(--text-tertiary); }
+.automation-row-menu summary { display:grid; place-items:center; }
+html:root .automation-row-menu .automation-menu-items button { width:100%; text-align:left; }
+html:root .automation-row-menu .automation-menu-items button:disabled { opacity:.45; cursor:not-allowed; }
+html:root #automations-root .automation-detail-header { display:flex; flex-wrap:nowrap; align-items:center; flex:none; gap:12px; min-height:var(--header-h); height:var(--header-h);
+  margin:0 calc(-1 * var(--pad-page)); padding:0 16px 0 var(--pad-page); border:0; border-bottom:1px solid var(--border-subtle); -webkit-app-region:drag; }
+.automation-detail-identity { display:flex; align-items:center; flex:1; min-width:0; gap:8px; }
+html:root .automation-detail-identity h2 { flex:1; min-width:0; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; line-height:20px; font-weight:600; }
+.automation-detail-identity > span { color:var(--text-tertiary); font-size:13px; }
+.automation-detail-header [data-auto-header-actions] { display:flex; flex:none; align-items:center; gap:6px; }
+.automation-detail-header button,.automation-detail-header label { -webkit-app-region:no-drag; }
+html:root .automation-detail-identity [data-auto-back] { display:flex; align-items:center; justify-content:center; flex:none; width:24px; height:24px; padding:0; color:var(--text-secondary); }
+html:root .automation-detail-identity [data-auto-back]:hover { background:var(--bg-hover); }
+@media(max-width:860px) { .automation-detail-identity > .automation-crumb { display:none; } }
+.automation-breadcrumb { display:flex; align-items:center; gap:8px; margin-bottom:8px; color:var(--text-tertiary); font-size:12px; }
+html:root .automation-breadcrumb .text-action { min-height:0; padding:0; color:var(--text-secondary); font-size:12px; }
+.automation-facts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin:20px 0; border:1px solid var(--border); border-radius:var(--r-md); }
+.automation-facts > div { min-width:0; padding:12px 16px; }
+.automation-facts > div + div { border-left:1px solid var(--border-subtle); }
+.automation-facts > div > span { display:block; margin-bottom:6px; color:var(--text-tertiary); font-size:12px; line-height:18px; }
+.automation-facts strong { display:block; font-size:13px; line-height:20px; font-weight:500; }
+.automation-facts small,.automation-facts code { display:block; margin-top:4px; color:var(--text-secondary); font-size:12px; line-height:18px; }
+.automation-facts code { padding:0; background:none; font-family:var(--font-mono); }
+.automation-fact-members { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.automation-fact-members .directory-avatar-stack .agent-card-avatar { width:24px; height:24px; font-size:11px; border-radius:30%; }
+.automation-enabled-control { display:flex; gap:8px; min-height:0; padding:0; border:0; font-size:12px; color:var(--text-secondary); }
+.automation-enabled-control input { flex:none; }
+html:root #automations-root .automation-detail-tabs { display:flex; align-items:center; min-height:44px; height:44px; padding:0; margin-bottom:0; border-bottom:1px solid var(--border-subtle); }
+.automation-detail-tabs button span { font-size:11px; opacity:.7; }
+html:root #automations-root .automation-config-layout { max-width:760px; padding:20px 0; }
+html:root #automations-root .automation-config-section { grid-template-columns:96px minmax(0,1fr); gap:16px; margin-bottom:24px; }
+html:root #automations-root .automation-config-objective { padding:12px 16px; background:var(--bg-subtle); border-radius:var(--r-md); font-size:var(--fs-read); line-height:var(--lh-read); }
+html:root #automations-root .automation-trigger-table { min-width:0; table-layout:fixed; }
+html:root #automations-root .automation-trigger-table .trigger-title { width:auto; }
+html:root #automations-root .automation-trigger-table .trigger-source { width:80px; }
+html:root #automations-root .automation-trigger-table .trigger-completion { width:100px; }
+html:root #automations-root .automation-trigger-table .trigger-action { width:100px; }
+html:root #automations-root .automation-trigger-table :is(th,td) { padding:10px 12px; border-color:var(--border-subtle); font-size:13px; }
+html:root #automations-root .automation-trigger-table :is(th,td):last-child { position:static; border-left:0; }
+html:root #automations-root .automation-trigger-table td { white-space:normal; }
+.automation-record-time { display:block; margin-top:4px; font-size:12px; line-height:18px; color:var(--text-tertiary); }
+.automation-source-tag { display:inline-flex; align-items:center; height:20px; padding:0 6px; border-radius:var(--r-xs); background:var(--st-neutral-bg); color:var(--text-secondary);
+  font-size:var(--fs-caption); font-weight:500; }
+.automation-source-tag[data-kind=manual] { background:transparent; box-shadow:inset 0 0 0 1px var(--border); }
+.automation-duration { color:var(--text-tertiary); font-variant-numeric:tabular-nums; }
+.automation-directory-table .automation-row-menu > summary { opacity:0; transition:opacity var(--dur-fast) var(--ease); }
+.automation-directory-table tr:hover .automation-row-menu > summary,.automation-directory-table tr:focus-within .automation-row-menu > summary,.automation-directory-table .automation-row-menu[open]
+  > summary {
+  opacity:1; }
+html:root #automations-root .automation-table .automation-reason { display:block; margin:4px 0 0; }
+@media(max-width:1100px) {
+  html:root .automation-directory-table .automation-secondary { display:none; }
+  html:root .automation-directory-table th:nth-child(3) { width:160px; }
+  html:root .automation-directory-table th:nth-child(4) { width:116px; }
+}
+@media(max-width:1000px) {
+  .automation-facts { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .automation-facts > div:nth-child(3) { border-left:0; }
+  .automation-facts > div:nth-child(n+3) { border-top:1px solid var(--border-subtle); }
+}
+@media(max-width:800px) {
+  html:root #automation-search { min-height:var(--toolbar-h); height:auto; flex-wrap:wrap; padding:8px 0; }
+  html:root #automation-search .directory-chips { flex:1 1 auto; }
+  html:root #automation-search input[type="search"] { flex:0 1 180px; }
+  html:root .automation-directory-table th:nth-child(3) { width:135px; }
+  html:root .automation-directory-table th:nth-child(4) { width:104px; }
+  html:root .automation-directory-table :is(th,td) { padding:8px 6px; }
+  .automation-facts { margin:16px 0; }
+  .automation-facts > div { padding:10px 12px; }
+  html:root #automations-root .automation-trigger-table :is(th,td) { padding:8px; font-size:12px; }
+  html:root #automations-root .automation-trigger-table .trigger-source { width:60px; }
+  html:root #automations-root .automation-trigger-table .trigger-completion { width:76px; }
+  html:root #automations-root .automation-trigger-table .trigger-action { width:86px; }
+}
+
+/* The real editor uses the Paper canvas layout inside a full viewport dialog. */
+html:root #modal-backdrop:has(.workflow-editor-modal) { padding:0; align-items:stretch; overflow:hidden; }
+html:root #modal-backdrop.form-modal-open .modal.workflow-editor-modal { width:100vw; max-width:100vw; height:100dvh; max-height:100dvh; margin:0; padding:0; border:0; border-radius:0;
+  overflow:hidden; }
+html:root #modal-backdrop .workflow-editor-modal > .modal-close { display:none; }
+html:root #modal-backdrop .workflow-editor-modal #modal-content,html:root #modal-backdrop .workflow-editor-modal #workflow-form { display:flex; flex:1; flex-direction:column; min-height:0;
+  height:100%; overflow:hidden; }
+html:root #modal-backdrop .workflow-editor-modal .workflow-editor-topbar { display:flex; flex:none; align-items:center; gap:12px; min-height:var(--header-h); padding:0 16px;
+  border-bottom:1px solid var(--border-subtle); }
+html:root #modal-backdrop .workflow-editor-modal .workflow-back { width:var(--control-h); padding:0; }
+html:root #modal-backdrop .workflow-editor-modal .workflow-editor-heading { min-width:0; margin:0; padding:0; font-size:15px; }
+html:root #modal-backdrop .workflow-editor-modal .workflow-editor-heading input { field-sizing:content; width:auto; min-width:120px; max-width:min(360px,32vw); height:30px; min-height:30px;
+  padding:0 8px; border:1px solid transparent; border-radius:var(--r-sm); background:transparent; font-size:15px; line-height:20px; font-weight:600; }
+html:root #modal-backdrop .workflow-editor-modal .workflow-editor-heading input:hover { border-color:var(--border); }
+html:root #modal-backdrop .workflow-editor-modal .workflow-editor-heading input:focus { border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); background:var(--bg-input); outline:none; }
+.workflow-editor-top-actions { display:flex; align-items:center; gap:6px; margin-left:auto; }
+.workflow-editor-top-actions kbd { margin-left:4px; }
+.workflow-save-state { flex:none; display:inline-flex; align-items:center; gap:6px; color:var(--text-tertiary); font-size:12px; }
+.workflow-save-state::before { content:''; width:7px; height:7px; border-radius:50%; background:currentColor; }
+.workflow-save-state.is-dirty { color:var(--st-attention); }
+html:root #modal-backdrop .workflow-editor-modal .workflow-canvas-editor { flex:1; gap:0; min-height:0; overflow:hidden; }
+html:root #modal-backdrop .workflow-editor-modal .workflow-editor-meta { flex:none; border-bottom:1px solid var(--border-subtle); }
+.workflow-description-bar { display:flex; align-items:center; gap:8px; min-height:40px; padding:0 16px 0 44px; color:var(--text-secondary); font-size:12px; }
+.workflow-description-bar .ghost-button { min-height:var(--control-h-sm); padding:0 8px; font-size:var(--fs-small); }
+.workflow-description-bar > strong { flex:none; color:var(--text); font-weight:500; }
+.workflow-description-bar > [data-flow-description-summary] { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.workflow-description-bar .workflow-editor-count { flex:none; margin:0 8px; font-size:11px; color:var(--text-tertiary); }
+html:root #modal-backdrop .workflow-editor-modal .workflow-description-editor { padding:0 16px 12px 44px; margin:0; }
+html:root #modal-backdrop .workflow-editor-modal .workflow-editor-body { position:relative; flex:1; min-height:0; height:auto; grid-template-columns:minmax(0,1fr) 312px; border:0;
+  border-radius:0; overflow:hidden; }
+html:root #modal-backdrop .workflow-editor-modal .workflow-editor-surface { background:var(--bg-subtle); }
+html:root #modal-backdrop .workflow-editor-modal .workflow-editor-toolbar,html:root #modal-backdrop .workflow-editor-modal .workflow-zoom-controls { position:absolute; z-index:3; left:12px;
+  display:flex; flex-wrap:nowrap; align-items:center; gap:2px; padding:3px; border:1px solid var(--border); border-radius:var(--r-md); background:var(--bg-raised);
+  box-shadow:var(--shadow-pop); }
+html:root #modal-backdrop .workflow-editor-modal .workflow-editor-toolbar { top:12px; }
+html:root #modal-backdrop .workflow-editor-modal .workflow-zoom-controls { bottom:12px; }
+html:root #modal-backdrop .workflow-editor-modal :is(.workflow-editor-toolbar,.workflow-zoom-controls) button { min-height:var(--control-h-sm); height:var(--control-h-sm); padding:0 8px;
+  font-size:12px; }
+.workflow-tool-divider { width:1px; height:16px; margin:0 4px; background:var(--border); }
+html:root #modal-backdrop .workflow-editor-modal .workflow-editor-hint { left:auto; right:12px; bottom:12px; max-width:none; font-size:12px; color:var(--text-tertiary); }
+html:root #modal-backdrop .workflow-editor-modal .workflow-editor-properties { display:flex; padding:0; border-left:1px solid var(--border-subtle); background:var(--bg-canvas); overflow:hidden; }
+.workflow-properties-head { display:flex; flex:none; align-items:center; gap:8px; min-height:40px; padding:8px 16px; border-bottom:1px solid var(--border-subtle); }
+.workflow-kind-icon { flex:none; color:var(--text-tertiary); }
+.workflow-properties-head > strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; font-size:13px; font-weight:600; }
+.workflow-properties-head > span { flex:none; display:inline-flex; align-items:center; height:20px; padding:0 6px; font-size:11px; line-height:1; color:var(--text-secondary);
+  background:var(--st-neutral-bg); border-radius:var(--r-xs); }
+.workflow-properties-head > small { flex:none; margin-left:auto; font-size:11px; color:var(--text-tertiary); }
+.workflow-properties-body { flex:1; overflow:auto; min-height:0; padding:16px; }
+html:root #modal-backdrop .workflow-editor-modal .workflow-properties-body .form-field { margin:0 0 16px; }
+html:root #modal-backdrop .workflow-editor-modal .workflow-properties-body .form-field > label { display:flex; align-items:center; margin-bottom:6px; font-size:12px; }
+.workflow-properties-body [data-prompt-count] { margin-left:auto; color:var(--text-tertiary); font-size:11px; font-weight:400; }
+html:root #modal-backdrop .workflow-editor-modal .workflow-editor-properties .workflow-prompt-field { min-height:0; }
+html:root #modal-backdrop .workflow-editor-modal .workflow-editor-properties .workflow-prompt-field textarea { min-height:220px; height:220px; resize:vertical; padding:8px 10px;
+  font-size:var(--fs-body); line-height:var(--lh-body); background:var(--bg-subtle); }
+html:root #modal-backdrop .workflow-editor-modal .workflow-properties-body input { height:var(--control-h); min-height:var(--control-h); padding:0 8px; font-size:13px; }
+.workflow-properties-foot { flex:none; padding:12px 16px; border-top:1px solid var(--border-subtle); }
+.workflow-properties-body .field-hint { margin:6px 0 0; font-size:12px; line-height:18px; color:var(--text-tertiary); }
+html:root #modal-backdrop .workflow-editor-modal .workflow-editor-selection-empty { padding:24px 16px; font-size:13px; line-height:20px; }
+html:root #modal-backdrop .workflow-editor-modal .workflow-editor-preview { flex:1; min-height:0; height:auto; border:0; border-radius:0; padding:24px 44px; font-size:14px; line-height:22px; }
+html:root #modal-backdrop .workflow-editor-modal .workflow-editor-error:not([hidden]) { flex:none; margin:0; padding:10px 16px; border-top:1px solid var(--st-failed-border);
+  background:var(--danger-soft); }
+html:root #modal-backdrop .workflow-editor-modal .workflow-canvas-actions { z-index:2; }
+html:root #modal-backdrop .workflow-editor-modal .workflow-properties-toggle { display:none; }
+.workflow-editor-canvas .x6-node[aria-pressed="true"] circle[port] { opacity:1; }
+@media(max-width:1100px) {
+  html:root #modal-backdrop .workflow-editor-modal .workflow-editor-body { grid-template-columns:minmax(0,1fr) 272px; }
+  html:root #modal-backdrop .workflow-editor-modal .workflow-editor-hint { display:none; }
+}
+@media(max-width:860px) {
+  html:root #modal-backdrop .workflow-editor-modal .workflow-editor-topbar { padding:0 12px; }
+  html:root #modal-backdrop .workflow-editor-modal .workflow-editor-body { grid-template-columns:minmax(0,1fr); }
+  html:root #modal-backdrop .workflow-editor-modal .workflow-editor-properties { position:absolute; z-index:4; top:48px; right:12px; bottom:12px; width:280px; border:1px solid var(--border);
+    border-radius:var(--r-md); box-shadow:var(--shadow-pop); visibility:hidden; }
+  html:root #modal-backdrop .workflow-editor-modal .properties-open .workflow-editor-properties { visibility:visible; }
+  html:root #modal-backdrop .workflow-editor-modal .workflow-properties-toggle { display:inline-flex; position:absolute; z-index:4; top:12px; right:12px; }
+  .workflow-description-bar { padding-left:16px; }
+  .workflow-description-bar .workflow-editor-count { display:none; }
+  html:root #modal-backdrop .workflow-editor-modal .workflow-description-editor { padding-left:16px; }
+}
+
+html:root .modal.automation-create-modal { width:760px; max-width:calc(100vw - 32px); }
+html:root #modal-backdrop .automation-create-modal .automation-schedule-fields { display:grid; grid-template-columns:96px minmax(0,1fr); align-items:center; gap:16px; margin:12px 0 16px;
+  padding:12px 16px; border:1px solid var(--border); border-radius:var(--r-md); background:var(--bg-subtle); }
+.automation-schedule-fields > h3 { margin:0; font-size:13px; font-weight:600; }
+html:root #modal-backdrop .automation-create-modal .automation-schedule-fields .form-field { margin:0; }
+html:root #modal-backdrop .automation-create-modal .automation-schedule-fields input { width:100%; font:12px var(--font-mono); height:var(--control-h); min-height:var(--control-h); }
+.automation-create-note { margin-right:auto; color:var(--text-tertiary); font-size:12px; }
+@media(max-height:680px) { html:root #modal-backdrop .automation-create-modal .task-description-field #task-objective { min-height:72px; height:72px; } }
+
+html:root #automations-root .automation-directory-table { min-width:0; }
+html:root #automations-root .automation-fact-members .agent-card-avatar { width:24px; height:24px; font-size:11px; margin-right:-6px; border:1px solid var(--bg-canvas); border-radius:30%; }
+html:root :is(#automations-header-actions,#automations-root) .automation-enabled-control { display:flex; min-height:var(--control-h); padding:0; border:0; }
+html:root #modal-backdrop .automation-create-modal .task-form-footer { flex-direction:row; align-items:center; justify-content:space-between; }
+html:root #automations-view.active { display:flex; flex-direction:column; padding-bottom:0; }
+html:root #automations-root > :is([data-auto-results],[data-auto-detail]) { margin-left:calc(-1 * var(--pad-page)); margin-right:calc(-1 * var(--pad-page)); }
+html:root #automations-root .automation-table-scroll { border:0; border-radius:0; box-shadow:none; }
+html:root #automations-root .automation-table :is(th,td):first-child { padding-left:var(--pad-page); }
+html:root #automations-root .automation-table :is(th,td):last-child { padding-right:var(--pad-page); }
+html:root #automations-root .automation-directory-table th:first-child { width:calc(30px + var(--pad-page)); }
+html:root #automations-root .automation-directory-table th:last-child { width:calc(40px + var(--pad-page)); }
+html:root #automations-root .automation-trigger-table .trigger-action { width:calc(96px + var(--pad-page)); }
+html:root #automations-root :is([data-auto-results],[data-auto-detail]) > [data-pagination] { margin-left:var(--pad-page); margin-right:var(--pad-page); }
+html:root #automations-root .automation-config-layout { margin:0 var(--pad-page); }
+html:root #modal-backdrop:has(.workflow-editor-modal),html:root #modal-backdrop .workflow-editor-modal { animation:none; }
+html:root #modal-backdrop .workflow-editor-modal :is(.workflow-editor-toolbar,.workflow-zoom-controls) button { border:0; background:transparent; }
+html:root #modal-backdrop .workflow-editor-modal .workflow-editor-top-actions > .ghost-button { border:0; background:transparent; }
+html:root #modal-backdrop .workflow-editor-modal[data-native-chrome] .workflow-editor-topbar { padding-left:92px; -webkit-app-region:drag; }
+html:root #modal-backdrop .workflow-editor-modal .workflow-editor-topbar :is(button,input) { -webkit-app-region:no-drag; }
+html:root #automations-root .automation-switch { display:flex; justify-content:flex-start; align-items:center; width:28px; min-width:28px; min-height:var(--control-h-sm); padding:0; border:0; gap:0; }
+html:root #automations-root .automation-directory-table th:first-child { width:calc(40px + var(--pad-page)); }

@@ -1,4 +1,5 @@
 // Isolated presentation acceptance. Events/transport faults are fixtures, no Provider calls.
+import { rendererStylePaths } from '../tests/helpers/renderer-styles.mjs';
 import { scrollEarlier } from '../tests/scroll-history.mjs';
 import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,readdir} from 'node:fs/promises';
@@ -40,7 +41,7 @@ try{
  if (process.env.BATON_CONSOLE_SOURCE === '1') {
   await page.route(origin+'/client/console-projections.mjs',route=>route.fulfill({contentType:'text/javascript',path:resolve('client/console-projections.mjs')}));
   const modules = (await readdir('web/app')).filter(name => name.endsWith('.mjs')).map(name => 'app/'+name);
-  for (const file of ['app.js','communication.js','console-stream.mjs','styles.css',...modules]) {
+  for (const file of ['app.js','communication.js','console-stream.mjs',...await rendererStylePaths(),...modules]) {
    await page.route(origin+'/'+file, route => route.fulfill({contentType:file.endsWith('.css')?'text/css':'text/javascript',path:resolve('web',file)}));
   }
  }

@@ -44,7 +44,7 @@ export async function startHttpService(t, prepare) {
   const cookie = login.headers.getSetCookie()[0].split(';')[0];
   const request = (path, { method = 'GET', body, authenticated = true } = {}) =>
     fetch(origin + path, { method, headers: authenticated ? { ...headers, Cookie: cookie } : headers, body });
-  return { request, fixture };
+  return { request, fixture, credentials };
 }
 
 /** Capture the status and JSON body while letting the caller control when the connection closes. */

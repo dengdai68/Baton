@@ -1,0 +1,179 @@
+/* Shared modal semantics and reading controls. Native dialog owns modality. */
+body.modal-open { overflow:hidden; }
+.modal-backdrop::backdrop { background:transparent; }
+#run-workspace .artifact-viewer-head .diff-view-controls { color:var(--text-secondary); }
+#run-workspace [data-directory-theme="vscode-dark"] .artifact-viewer-head .diff-icon-button { color:#d1d7de; }
+#run-workspace [data-directory-theme="vscode-dark"] .diff-view-controls [role="group"] { border-color:#3a4048; }
+#run-workspace [data-directory-theme="vscode-dark"] .diff-icon-button:is(:hover,[aria-pressed="true"]) { background:#394b65; color:#fff; }
+@media(prefers-reduced-motion:reduce) {
+  .modal-backdrop.open,.modal { animation:none; }
+}
+@media(pointer:coarse) {
+  :is(.primary-button,.ghost-button,.small-button,.danger-button,.diff-icon-button,.modal-close,.text-action,.settings-radio-option,.settings-toggle,.runtime-availability) { min-width:44px;
+    min-height:44px; }
+}
+
+/* Communication media shares attachment ownership and the existing surface scale. */
+.communication-message-attachments { flex-direction:column; align-items:flex-start; }
+.communication-message.from-human .communication-message-attachments { align-items:flex-end; }
+.communication-attachment-list { display:flex; align-items:flex-start; flex-wrap:wrap; gap:8px; max-width:100%; }
+.communication-attachment-list > .communication-attachment { flex:0 1 auto; }
+.communication-attachment-list > .communication-attachment > svg { flex:none; width:16px; height:16px; }
+.communication-message.from-human .communication-attachment-list { justify-content:flex-end; }
+.communication-image-item { flex:0 1 auto; margin:0; width:fit-content; max-width:100%; }
+.communication-image { display:block; position:relative; width:fit-content; max-width:100%; padding:0; overflow:hidden; border:0; border-radius:6px; background:transparent;
+  color:var(--text-secondary); cursor:zoom-in; }
+.communication-image img { display:block; width:auto; height:auto; max-width:100%; max-height:320px; object-fit:contain; }
+.communication-image-error { display:none; align-items:center; justify-content:center; min-height:96px; padding:12px; font-size:12px; }
+.communication-image[data-image-error] img { display:none; }
+.communication-image[data-image-error] .communication-image-error { display:flex; }
+/* Shared draft composer: images and documents share one row above the text. */
+.message-composer-card { min-width:0; padding:12px; border:1px solid var(--border); border-radius:8px; background:var(--bg-canvas); }
+.message-composer-input { min-width:0; }
+.message-composer-card:focus-within { border-color:var(--accent); box-shadow:0 0 0 2px var(--control-focus-ring); }
+:is(#run-workspace .instruction-form,.communication-composer) .message-composer-input textarea { display:block; width:100%; min-height:64px; max-height:180px; margin:0; padding:8px 0;
+  border:0; border-radius:0; background:transparent; color:var(--text); font-size:13px; line-height:1.5; box-shadow:none; outline:none; }
+.message-composer-input > .communication-draft-attachments { --draft-attachment-size:56px; display:flex; align-items:flex-start; flex-wrap:wrap; gap:8px; max-height:176px; margin:0;
+  overflow:auto; padding:0 0 8px; }
+.message-composer-input > .communication-draft-attachments:empty { display:none; }
+.communication-draft-image { position:relative; flex:none; width:var(--draft-attachment-size); height:var(--draft-attachment-size); }
+.communication-draft-image .communication-image { width:100%; height:100%; border:0; background:transparent; }
+.communication-draft-image .communication-image img { width:100%; height:100%; object-fit:cover; }
+.message-composer-card .communication-draft-image .communication-image:focus-visible,.communication-attachment-list .communication-image-item .communication-image:focus-visible,#run-workspace
+  .communication-image:focus-visible {
+  outline:2px solid var(--text-secondary); outline-offset:-2px; }
+.communication-draft-image .communication-image-error { min-height:100%; padding:8px; }
+.composer-remove { display:inline-flex; flex:none; align-items:center; justify-content:center; width:24px; height:24px; padding:4px; border:0; border-radius:4px; background:transparent;
+  color:var(--text-secondary); cursor:pointer; }
+.composer-remove svg { width:16px; height:16px; }
+.communication-draft-image .composer-remove { position:absolute; top:4px; right:4px; background:var(--bg-canvas); }
+.composer-remove:hover { color:var(--danger-ink); background:var(--bg-hover); }
+.communication-draft-attachments { gap:8px; }
+.communication-draft-attachments .pending { height:var(--draft-attachment-size); min-height:var(--draft-attachment-size); box-sizing:border-box; max-width:min(320px,100%); gap:12px;
+  padding:8px 12px; border:1px solid var(--border); background:transparent; }
+.composer-file-info { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.composer-file-info > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.composer-file-info small { font-size:var(--fs-caption); line-height:1.4; }
+.communication-draft-attachments .pending > svg { width:16px; height:16px; flex:none; color:var(--text-secondary); }
+.communication-composer-actions .composer-icon-button { display:inline-flex; flex:none; align-items:center; justify-content:center; width:var(--control-h-sm); height:var(--control-h-sm);
+  min-height:var(--control-h-sm); padding:0; border:0; border-radius:var(--r-sm); background:transparent; color:var(--text-secondary); cursor:pointer; }
+.composer-icon-button svg { width:16px; height:16px; }
+.communication-composer-actions .composer-icon-button:hover { color:var(--text); background:var(--bg-hover); }
+.communication-composer-actions .composer-icon-button:active { background:var(--bg-active); }
+.composer-icon-button:disabled,.composer-remove:disabled { opacity:.5; cursor:not-allowed; }
+@media(pointer:coarse) { .communication-composer-actions .composer-icon-button,.composer-remove { min-width:44px; min-height:44px; } }
+.communication-image-viewer { position:fixed; inset:0; margin:auto; padding:0; width:fit-content; height:fit-content; min-width:min(280px,calc(100vw - 48px));
+  max-width:min(960px,calc(100vw - 48px)); max-height:calc(100dvh - 64px); border:1px solid var(--border); border-radius:10px; box-shadow:var(--shadow-pop); background:var(--bg-canvas);
+  color:var(--text); }
+.communication-image-viewer[open] { display:flex; flex-direction:column; }
+.communication-image-viewer::backdrop { background:var(--bg-overlay); }
+.communication-image-viewer header { display:flex; align-items:center; justify-content:space-between; gap:16px; flex:none; min-height:56px; padding:8px 16px; border-bottom:1px solid var(--border); }
+.communication-image-viewer header strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; font-weight:500; }
+.communication-image-actions { display:flex; align-items:center; gap:16px; flex:none; }
+.communication-image-actions a { font-size:13px; text-decoration:none; }
+.communication-image-viewer [data-close-image] { flex:none; width:40px; height:40px; padding:0; font-size:24px; }
+.communication-image-stage { display:flex; flex:none; min-height:0; align-items:center; justify-content:center; padding:16px; background:var(--bg-hover); }
+.communication-image-stage img { width:auto; height:auto; max-width:min(880px,calc(100vw - 96px)); max-height:min(640px,calc(100dvh - 180px)); object-fit:contain; }
+.communication-image-stage img[hidden] { display:none; }
+.automation-config-objective { padding:12px 16px; border-radius:6px; background:var(--bg-hover); }
+
+/* Task collaboration shares the communication attachment presentation. */
+#run-workspace .instruction-form > .message-composer-card,
+#run-workspace .instruction-form > .mention-wrap,
+#run-workspace .instruction-form > .communication-draft-attachments,
+#run-workspace .instruction-form > .communication-composer-actions { grid-column:1/-1; min-width:0; }
+#run-workspace .instruction-form .communication-composer-actions { display:flex; align-items:center; gap:8px; margin-top:8px; }
+#run-workspace .instruction-form > .communication-draft-attachments { margin-top:0; }
+#run-workspace .instruction-form .communication-composer-actions > [type=submit] { margin-left:auto; }
+.collaboration-content > .communication-attachment-list { margin:8px 0; }
+/* Minimal workflow canvas: shared surfaces and controls, no separate design system. */
+.workflow-canvas-editor { min-width:0; display:flex; flex-direction:column; gap:12px; }
+.workflow-editor-meta { display:block; }
+.workflow-editor-meta .form-field { margin:0; }
+.workflow-editor-meta textarea { min-height:56px; max-height:100px; resize:vertical; }
+.workflow-editor-toolbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.workflow-editor-count { color:var(--text-secondary); font-size:12px; margin-right:auto; }
+.workflow-editor-toolbar [aria-pressed="true"] { color:var(--accent); background:var(--accent-soft); }
+.workflow-editor-body { display:grid; grid-template-columns:minmax(0,1fr) 292px; min-height:360px; height: min(54dvh,540px); border:1px solid var(--border); border-radius:8px; overflow:hidden; }
+.workflow-editor-body[hidden],.workflow-editor-preview[hidden] { display:none; }
+.workflow-editor-surface { position:relative; min-width:0; min-height:0; background:var(--bg-canvas); }
+.workflow-editor-canvas { width:100%; height:100%; overflow:hidden; outline-offset:-3px; }
+:is(.workflow-editor-canvas,.workflow-diagram) svg g { fill:none; }
+.workflow-editor-empty { position:absolute; top:40%; left:12px; right:12px; text-align:center; color:var(--text-secondary); pointer-events:none; font-size:13px; }
+.workflow-editor-hint { position:absolute; bottom:8px; left:12px; right:12px; pointer-events:none; color:var(--text-secondary); font-size:11px; }
+.workflow-editor-properties { min-width:0; overflow:auto; border-left:1px solid var(--border); background:var(--bg-canvas); padding:14px; }
+.workflow-editor-properties .form-field { margin-bottom:12px; }
+.workflow-editor-properties .workflow-prompt-field { display:flex; flex-direction:column; flex:1; margin-bottom:0; min-height:140px; }
+.workflow-editor-properties { display:flex; flex-direction:column; }
+html:root .workflow-editor-modal .workflow-editor-properties .workflow-prompt-field textarea { width:100%; flex:1; min-height:140px; max-height:none; resize:none; background:var(--bg-hover); }
+.workflow-editor-selection-empty { color:var(--text-secondary); font-size:13px; padding:12px 0; }
+.workflow-canvas-actions { position:absolute; inset:0; pointer-events:none; }
+html:root .workflow-canvas-actions .workflow-canvas-delete { position:absolute; display:grid; place-items:center; pointer-events:auto; width:24px; height:24px; min-height:24px; padding:4px;
+  border:1px solid var(--border); border-radius:5px; color:var(--text-secondary); background:var(--bg-canvas); cursor:pointer; }
+html:root .workflow-canvas-actions .workflow-canvas-delete[hidden] { display:none; }
+html:root .workflow-canvas-actions .workflow-canvas-delete:hover { color:var(--danger-ink); background:var(--danger-soft); border-color:var(--danger); }
+html:root .workflow-canvas-actions .workflow-canvas-delete svg { display:block; width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round;
+  stroke-linejoin:round; }
+.workflow-editor-modal .workflow-editor-canvas [data-cell-id]:focus-visible { outline:none; }
+/* Chromium rings any focused SVG element in the system accent color; pointer
+   focus from pressing a node or port shows no ring, keyboard focus keeps the stroke. */
+.workflow-editor-canvas [data-cell-id]:focus:not(:focus-visible) { outline:none; }
+.workflow-editor-canvas [data-cell-id]:focus-visible :is(.workflow-node-body,.workflow-edge-stroke) { stroke:var(--accent); stroke-width:2.5px; }
+.workflow-editor-announcement { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.workflow-editor-preview { margin:0; min-height:360px; height:min(54dvh,540px); padding:18px; overflow:auto; border:1px solid var(--border); border-radius:8px; background:var(--bg-hover);
+  color:var(--text); font:inherit; line-height:1.7; white-space:pre-wrap; overflow-wrap:anywhere; }
+.workflow-editor-error { margin:0; color:var(--danger-ink); font-size:12px; overflow-wrap:anywhere; }
+@media (max-width:850px) {
+  .workflow-editor-meta { grid-template-columns:1fr; gap:8px; }
+  .workflow-editor-body { grid-template-columns:minmax(0,1fr) 250px; min-height:320px; height:46dvh; }
+  .workflow-editor-properties { padding:10px; }
+  .workflow-editor-hint { max-width:180px; }
+}
+
+
+.workflow-detail-handoff + .workflow-detail-handoff { margin-top:12px; }
+.workflow-detail-handoff p { margin:4px 0 0; }
+
+@media (pointer:coarse) { html:root .workflow-canvas-actions .workflow-canvas-delete { width:44px; height:44px; min-height:44px; } }
+
+.workflow-editor-heading { padding:2px 30px 2px 2px; }
+.workflow-editor-modal .workflow-editor-heading input { box-sizing:border-box; width:min(480px,100%); height:32px; min-height:32px; padding:5px 9px; font-size:13px; line-height:1.5;
+  font-weight:600; letter-spacing:-.02em; border:1px solid var(--border); border-radius:5px; background:var(--bg-canvas); color:var(--text); }
+html:root .workflow-editor-modal .workflow-editor-heading input:focus { border-color:var(--accent); box-shadow:0 0 0 2px var(--control-focus-ring); outline:none; }
+
+/* The star denotes this Task's selected coordinator, never an employee type. */
+html:root .extension-chip[data-manager="true"] { background:var(--accent-soft); border-color:var(--accent-border); color:var(--accent-text); }
+html:root .extension-chip .extension-manager-choice { display:inline-flex; align-items:center; gap:4px; min-height:0; max-width:100%; width:auto; padding:0; border:0; border-radius:0;
+  background:transparent; color:inherit; font:inherit; text-align:left; }
+html:root .extension-chip[data-manager="true"] [data-remove-extension] { color:inherit; }
+html:root .extension-manager-choice:hover { text-decoration:underline; }
+html:root .extension-manager-choice:focus-visible { outline:2px solid var(--control-focus-ring); outline-offset:2px; }
+html:root .employee-properties-row:has(> .form-field:only-child) { grid-template-columns:1fr; }
+
+.mcp-tools-panel { margin:16px 0; min-width:0; }
+.mcp-tools-panel > header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; }
+.mcp-tools-panel h4 { margin:0; font-size:13px; font-weight:600; }
+.mcp-tools-panel > header button { display:grid; place-items:center; width:28px; height:28px; padding:4px; }
+.mcp-tool p { white-space:pre-wrap; }
+.mcp-configuration { margin:0; font-size:13px; color:var(--text-secondary); }
+.mcp-configuration h4 { margin:0 0 8px; font-size:13px; font-weight:600; color:var(--text); }
+
+.task-manager-star { color:var(--accent); }
+
+/* Workflow navigation remains usable at reading scale, even for large graphs. */
+.workflow-zoom-controls { display:flex; align-items:center; flex-wrap:wrap; gap:4px; }
+.workflow-zoom-controls button { min-width:30px; }
+.workflow-editor-modal .workflow-editor-toolbar .workflow-zoom-controls button { padding:4px 7px; }
+.workflow-diagram .diagram-graph { pointer-events:auto; }
+.workflow-diagram-head { flex-wrap:wrap; }
+.workflow-diagram .diagram-viewport { cursor:grab; }
+#run-workspace .workflow-diagram-head { display:flex; }
+.workflow-editor-error .small-button { margin-left:6px; }
+.workflow-editor-canvas .x6-node circle[port] { opacity:0; }
+.workflow-editor-canvas .x6-node:is(:hover,:focus-visible) circle[port],
+.workflow-editor-canvas:active .x6-node circle[port] { opacity:1; }
+
+/* Toast belongs to the browser top layer, above native dialogs and popovers. */
+.toast[popover] { inset:auto 26px 24px auto; margin:0; box-sizing:border-box; max-width:min(340px,calc(100vw - 32px)); }
+.toast[popover]::backdrop { background:transparent; pointer-events:none; }
+@media(prefers-reduced-motion:reduce) { .toast { transition:none; transform:none; } }

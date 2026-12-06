@@ -1,3 +1,4 @@
+import { readRendererStyles } from "./helpers/renderer-styles.mjs";
 import { readRendererSource, readRendererModule, rendererSection } from "./helpers/renderer-source.mjs";
 import { requestId as newRequestId } from '../web/workspace/request-id.mjs';
 import { autoRetryLabel, formatMessageTime, retainsConsoleEvent, retryEventText, workflowFocusRows } from '../client/console-projections.mjs';
@@ -815,7 +816,7 @@ test("collaboration view projects routing and replies without runtime operation 
 });
 
 test("workspace file rows match the two-cell markup and bound wide-screen navigation", async () => {
-  const css = await readFile(new URL("../web/styles.css", import.meta.url), "utf8");
+  const css = await readRendererStyles();
   assert.match(css, /#run-workspace \.artifact-tree-file \{ display:grid; grid-template-columns:minmax\(0,1fr\) auto/);
   assert.match(css, /clamp\(280px,23vw,360px\)/);
   assert.match(css, /artifact-viewer:has\(\.artifact-placeholder\)/);
@@ -2176,7 +2177,7 @@ test("collaboration is chronological without pinned acceptance duplicates and un
   render(workspace, []);
   assert.equal(select('#instruction-text').disabled, true);
   assert.match(select('#collaboration-panel').innerHTML, /data-send-instruction disabled/);
-  const css = await readFile(new URL("../web/styles.css", import.meta.url), "utf8");
+  const css = await readRendererStyles();
   assert.match(css, /#run-workspace \.collaboration-row \{ display:block; max-width:none; margin:0; padding:14px 0;/);
   assert.match(css, /\.collaboration-row.from-human \.collaboration-content \{[^}]*padding:10px 12px/);
 });

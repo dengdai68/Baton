@@ -1,3 +1,4 @@
+import { rendererStylePaths } from '../tests/helpers/renderer-styles.mjs';
 import {RUNTIME_IDS} from '../client/runtime-providers.mjs';
 // Packaged macOS Beta smoke test. It deliberately has no dependency on a globally installed Node runtime.
 import assert from "node:assert/strict";
@@ -91,7 +92,13 @@ assert.doesNotMatch(terminalHelp.stdout, /典型交付流程|核心概念|JSON �
 console.log('PASS bundled AI CLI offline schema without a global Node/PATH installation');
 // Signing a malformed archive does not prove its entries match the frozen
 // source. Read critical resources with the bundled Node/ASAR adapter first.
-const resourcePaths = ['LICENSE', 'NOTICE', 'web/icons/application.png', 'web/icons/application-ui.png', 'web/icons/application-dock.png', 'web/icons/trayTemplate.png', 'web/icons/trayTemplate@2x.png', 'web/login.html', 'web/login.js', 'web/settings.mjs', 'web/floating-list.mjs', 'web/app.js', 'web/automations.mjs', 'server/automations.mjs', 'web/communication.js', 'web/marketplace.mjs', 'web/styles.css', 'apps/electron/main.mjs', 'apps/electron/compact.css', 'server/index.mjs', 'cli/main.mjs'];
+const resourcePaths = [
+  'LICENSE', 'NOTICE', 'web/icons/application.png', 'web/icons/application-ui.png', 'web/icons/application-dock.png',
+  'web/icons/trayTemplate.png', 'web/icons/trayTemplate@2x.png', 'web/index.html', 'web/login.html', 'web/login.js',
+  'web/settings.mjs', 'web/floating-list.mjs', 'web/app.js', 'web/automations.mjs', 'server/automations.mjs',
+  'web/communication.js', 'web/marketplace.mjs', ...(await rendererStylePaths()).map(file => 'web/' + file),
+  'apps/electron/main.mjs', 'apps/electron/compact.css', 'server/index.mjs', 'cli/main.mjs'
+];
 async function bundleSources(directory) {
   for(const entry of await readdir(directory,{withFileTypes:true})) {
     const file=join(directory,entry.name);

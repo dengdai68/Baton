@@ -1,3 +1,4 @@
+import { readRendererStyles } from "./helpers/renderer-styles.mjs";
 import { readRendererSource } from "./helpers/renderer-source.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -470,7 +471,7 @@ test('Web confirmation flows use the in-app dialog, never native dialogs', async
   assert.match(app, /confirmDialog\(\{ title: "归档任务"/);
   const settings = sourceWording(await readFile(new URL('../web/settings.mjs', import.meta.url), 'utf8'));
   assert.match(settings, /await confirmDialog\(\{ title: "移除拉取 Token"/);
-  const shared = await readFile(new URL('../web/styles.css', import.meta.url), 'utf8');
+  const shared = await readRendererStyles();
   assert.match(shared, /\.modal\.confirm-dialog \{[^}]*overflow:hidden/);
   const desktop = await readPresentation();
   assert.match(desktop, /\.modal\.confirm-dialog/);
@@ -513,7 +514,7 @@ test("Electron reduces chrome spacing without shrinking reading text or scaling 
   assert.doesNotMatch(css, /(?:zoom|font-size-adjust)\s*:|transform\s*:\s*scale|\.markdown-preview[^}]*font-size/);
   assert.match(css, /@media \(max-width:760px\) \{\s*\.communication-layout \{ grid-template-columns:minmax\(0,1fr\); height:auto; min-height:0/);
   assert.match(css, /@media \(max-width:760px\), \(max-height:620px\) \{\s*\.collaboration-row \{ grid-template-columns:minmax\(0,1fr\); gap:4px/);
-  const shared = await readFile(new URL("../web/styles.css", import.meta.url), "utf8");
+  const shared = await readRendererStyles();
   assert.match(shared, /#run-workspace \.markdown-preview \{ font-size:14px/);
   assert.match(shared, /@media \(max-width:780px\), \(max-height:620px\)[\s\S]*#run-workspace \.workspace-grid \{ display:flex; flex-direction:column/);
 });
@@ -606,7 +607,7 @@ test("Electron applies one component language to forms, reference and short wind
   assert.match(app, /body\.className = "modal-scroll"/);
   assert.doesNotMatch(app, /data-task-more/);
   assert.match(app, /本机人类/);
-  const shared = await readFile(new URL("../web/styles.css", import.meta.url), "utf8");
+  const shared = await readRendererStyles();
   assert.match(shared, /\.modal-scroll \{ display:contents/);
   assert.match(shared, /\.modal \{ position:relative; width:min\(560px,100%\); margin:auto;/);
   const baseModal = shared.match(/^\.modal \{[^}]+\}/m)[0];
@@ -829,7 +830,15 @@ test("all Chromium persistent and diagnostic paths stay in the instance data roo
   assert.ok(source.indexOf('app.setPath(name,path)')<source.indexOf('app.whenReady'));
 });
 
-async function readPresentation() { const [tokens,shared,density]=await Promise.all(["../web/tokens.css","../web/styles.css","../apps/electron/compact.css"].map(path=>readFile(new URL(path,import.meta.url),"utf8")));return tokens+shared.slice(shared.indexOf("/* The html anchor"))+density; }
+/** Include the shared workbench overrides and native density in presentation assertions. */
+async function readPresentation() {
+  const [tokens, shared, density] = await Promise.all([
+    readFile(new URL("../web/tokens.css", import.meta.url), "utf8"),
+    readRendererStyles(),
+    readFile(new URL("../apps/electron/compact.css", import.meta.url), "utf8")
+  ]);
+  return tokens + shared.slice(shared.indexOf("/* The html anchor")) + density;
+}
 
 test("locale handoff gives the catalog only to the console main frame and keeps failures silent", async () => {
   const source = await readFile(new URL("../apps/electron/main.mjs", import.meta.url), "utf8");

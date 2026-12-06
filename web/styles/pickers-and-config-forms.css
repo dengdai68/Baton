@@ -1,0 +1,154 @@
+/* Shared dropdown surfaces: use native keyboard semantics with app styling. */
+@supports (appearance: base-select) {
+  html select:not([multiple]), html select:not([multiple])::picker(select) { appearance:base-select; }
+  html select:not([multiple]) { color:var(--text); background-color:var(--bg-canvas); border:1px solid var(--border); border-radius:6px; gap:12px; }
+  html select:not([multiple])::picker(select) { color:var(--text); background:var(--bg-canvas); border:1px solid var(--border); border-radius:8px; padding:5px; margin-top:5px;
+    box-shadow:var(--shadow); max-height:280px; overflow:auto; }
+  html select:not([multiple]) option { padding:7px 10px; border-radius:4px; font:inherit; cursor:pointer; }
+  html select:not([multiple]) option:hover, html select:not([multiple]) option:focus { background:var(--bg-active); }
+  html select:not([multiple]) option:checked { background:var(--bg-active); font-weight:600; }
+  html select:not([multiple])::picker-icon { color:var(--text-secondary); transition:rotate .15s; }
+  html select:not([multiple]):open::picker-icon { rotate:180deg; }
+}
+.runtime-model-row { display:flex; align-items:center; gap:8px; max-width:560px; }
+.runtime-model-picker { position:relative; flex:1; min-width:0; }
+html .runtime-model-picker input { padding-right:30px; }
+html .runtime-model-picker .model-picker-toggle { position:absolute; right:2px; top:2px; bottom:2px; width:28px; padding:0; border:0; background:transparent; color:var(--text-secondary);
+  border-radius:4px; }
+html .runtime-model-row .model-refresh { display:grid; place-items:center; flex:none; width:32px; height:32px; padding:0; border:1px solid var(--border); border-radius:50%;
+  background:var(--bg-canvas); color:var(--text); }
+html .runtime-model-row .model-refresh:hover { background:var(--bg-active); }
+.model-refresh svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.model-options { position:absolute; z-index:30; top:calc(100% + 4px); left:0; box-sizing:border-box; width:100%; max-height:226px; overflow:auto; padding:4px; background:var(--bg-canvas);
+  color:var(--text); border:1px solid var(--border); border-radius:6px; box-shadow:var(--shadow); font-size:13px; }
+.model-options [role=option] { box-sizing:border-box; min-height:36px; padding:8px 10px; line-height:20px; border-radius:4px; cursor:pointer; white-space:nowrap; overflow:hidden;
+  text-overflow:ellipsis; }
+.model-options [role=option]:hover,.model-options [aria-selected=true] { background:var(--bg-active); }
+.model-options p { margin:6px; color:var(--text-secondary); }
+
+#run-workspace .artifact-viewer-head > .diff-view-controls { display:flex; align-items:center; justify-content:flex-end; gap:10px; flex:0 0 auto; margin-left:auto; }
+.diff-view-controls [role="group"] { display:flex; gap:2px; padding:2px; border:1px solid var(--border); border-radius:6px; }
+.diff-view-controls [aria-pressed="true"] { background:var(--bg-active); color:var(--text); }
+.source-diff-split { table-layout:fixed; width:100%; }
+.source-diff-split .diff-number-col { width:48px; }
+.source-diff-split td:not(.source-line-number) { white-space:pre-wrap; overflow-wrap:anywhere; }
+.source-diff-split th { text-align:left; padding:6px 10px; border-bottom:1px solid var(--border); }
+.source-diff-split td:nth-child(3), .source-diff-split th:last-child { border-left:1px solid var(--border); }
+.source-diff-empty { background:var(--bg-subtle); }
+
+.diff-icon-button { display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; padding:5px; border:0; border-radius:4px; background:transparent;
+  color:var(--text-secondary); cursor:pointer; }
+.diff-icon-button svg { display:block; width:18px; height:18px; flex:none; }
+.diff-icon-button:hover { background:var(--bg-active); color:var(--text); }
+.diff-icon-button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.diff-icon-button:disabled { opacity:.45; cursor:wait; }
+@media(max-width:600px) { #working-diff-panel .directory-toolbar { flex-wrap:wrap; } }
+
+.settings-signout { margin-top:28px; padding-top:20px; border-top:1px solid var(--border); }
+
+.console-session-id { display:flex; align-items:baseline; flex-wrap:wrap; gap:6px 10px; margin-top:5px; color:var(--text-secondary); font-size:11px; }
+.console-session-id code { user-select:text; overflow-wrap:anywhere; font:11px/1.6 ui-monospace,SFMono-Regular,monospace; color:var(--text); }
+.prompt-snapshot > .console-session-id { margin:5px 12px 0 26px; }
+
+/* Large configuration forms keep their actions visible at every window size. */
+.modal.workflow-detail-modal,.modal.workflow-editor-modal,.modal.team-config-modal {
+  display:flex; flex-direction:column; width:min(1100px,calc(100vw - 40px));
+  max-width:calc(100vw - 40px); max-height:calc(100dvh - 40px); overflow:hidden;
+  padding:24px; box-sizing:border-box;
+}
+.modal.team-config-modal { width:min(560px,calc(100vw - 40px)); }
+:is(.workflow-detail-modal,.workflow-editor-modal,.team-config-modal) #modal-content,
+:is(.workflow-editor-modal,.team-config-modal) #modal-content > form { display:flex; flex-direction:column; min-width:0; min-height:0; overflow:hidden; }
+:is(.workflow-detail-modal,.workflow-editor-modal,.team-config-modal) .modal-scroll { display:block; flex:1 1 auto; min-height:0; min-width:0; overflow-y:auto; overflow-x:hidden;
+  padding:4px 6px 4px 0; overscroll-behavior:contain; }
+:is(.workflow-detail-modal,.workflow-editor-modal,.team-config-modal) .form-actions { flex:none; padding-top:14px; margin-top:12px; border-top:1px solid var(--border); }
+:is(.workflow-detail-modal,.workflow-editor-modal,.team-config-modal) .modal-intro { flex:none; max-height:16vh; overflow:auto; overflow-wrap:anywhere; padding-right:22px; }
+:is(.workflow-detail-modal,.workflow-editor-modal,.team-config-modal) .form-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+:is(.workflow-detail-modal,.workflow-editor-modal,.team-config-modal) .form-field { min-width:0; }
+:is(.workflow-editor-modal,.team-config-modal) textarea { min-height:100px; max-height:300px; resize:vertical; }
+.workflow-detail-modal .workflow-template-viewport { height:clamp(180px,26vh,300px); }
+.workflow-detail-modal .workflow-detail-body { grid-template-columns:minmax(150px,210px) minmax(0,1fr); gap:20px; align-items:start; }
+.workflow-detail-modal .workflow-detail-nav { min-width:0; position:sticky; top:0; }
+.workflow-detail-modal .workflow-detail-nav button { min-width:0; width:100%; }
+.workflow-detail-modal .workflow-detail-nav button > div { min-width:0; overflow-wrap:anywhere; }
+.workflow-detail-modal #workflow-node-detail { min-width:0; overflow-wrap:anywhere; }
+.workflow-editor-modal .workflow-edit-node { border:1px solid var(--border); padding:16px; }
+.workflow-editor-modal .workflow-edit-node-head { cursor:pointer; gap:12px; margin:0; font-size:14px; }
+.workflow-editor-modal .workflow-edit-node-head strong { min-width:0; overflow-wrap:anywhere; }
+.workflow-editor-modal .workflow-edit-node[open] > summary { margin-bottom:16px; }
+.employee-picker { min-width:0; }
+.employee-search-results { max-height:260px; overflow:auto; margin-top:6px; border:1px solid var(--border); border-radius:8px; background:var(--bg-canvas); }
+.employee-search-results[hidden] { display:none; }
+.employee-search-results > button,.selected-employee { display:flex; align-items:center; gap:12px; width:100%; min-width:0; padding:12px; box-sizing:border-box; text-align:left; }
+.employee-search-results > button { border:0; border-bottom:1px solid var(--border); background:transparent; color:var(--text); cursor:pointer; font:inherit; }
+.employee-search-results > button:hover,.employee-search-results > button:focus-visible { background:var(--bg-selected); }
+.employee-picker-copy { flex:1; min-width:0; }
+.employee-picker-copy strong { display:block; overflow-wrap:anywhere; font-size:13px; }
+.employee-picker-copy small { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; color:var(--text-secondary); font-size:12px;
+  line-height:1.5; margin-top:3px; }
+.employee-selection-count { color:var(--text-secondary); font-size:12px; margin:14px 0 8px; }
+.selected-employee { border:1px solid var(--border); border-radius:8px; margin-bottom:8px; }
+.selected-employee > button,.employee-search-results > button > span:last-child { flex:none; }
+.employee-picker .check-avatar { flex:none; }
+@media(max-width:700px) {
+  .modal.workflow-detail-modal,.modal.workflow-editor-modal,.modal.team-config-modal { width:calc(100vw - 16px); max-width:calc(100vw - 16px); max-height:calc(100dvh - 16px); padding:16px; }
+  :is(.workflow-editor-modal,.team-config-modal) .form-grid { grid-template-columns:minmax(0,1fr); }
+  .workflow-detail-modal .workflow-detail-body { grid-template-columns:minmax(0,1fr); }
+  .workflow-detail-modal .workflow-detail-nav { position:static; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .workflow-detail-modal .workflow-template-viewport { height:180px; }
+}
+
+/* Fixed providers use native, initially collapsed disclosures. */
+.runtime-provider-row { position:relative; padding:18px 0; border-bottom:1px solid var(--border); }
+.runtime-config > summary { display:flex; align-items:center; gap:10px; min-height:38px; padding-right:100px; cursor:pointer; list-style:none; }
+.runtime-config > summary::-webkit-details-marker { display:none; }
+.runtime-config > summary:focus-visible { outline:2px solid var(--accent); outline-offset:4px; border-radius:4px; }
+.runtime-expand-icon { flex:none; color:var(--text-secondary); font-size:20px; transform-origin:center; }
+.runtime-config[open] > summary .runtime-expand-icon { transform:rotate(90deg); }
+.runtime-config > summary > div { min-width:0; }
+.runtime-provider-row .field-hint { margin:0; overflow-wrap:anywhere; }
+.runtime-provider-actions { position:absolute; top:24px; right:0; display:flex; align-items:center; }
+.runtime-availability { display:flex; align-items:center; gap:7px; font-size:12px; }
+.runtime-provider-row [data-row-result] { margin:8px 0 0; font-size:12px; color:var(--text-secondary); }
+.runtime-provider-row [data-row-result]:empty { display:none; }
+.runtime-inline-editor { margin:20px 0 0 24px; }
+.runtime-inline-editor .form-grid { grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:12px; }
+.runtime-inline-editor .form-actions { justify-content:flex-start; }
+.runtime-inline-editor .form-field { min-width:0; }
+.runtime-inline-editor .runtime-model-row { align-items:flex-start; }
+.runtime-config[open] [data-runtime-summary] { display:none; }
+.runtime-inline-editor select:not([multiple])::picker(select) { margin-top:4px; padding:4px; max-height:226px; border-radius:6px; box-shadow:var(--shadow); }
+.runtime-inline-editor select:not([multiple]) option { box-sizing:border-box; min-height:36px; padding:8px 10px; line-height:20px; }
+.repository-token-row { display:flex; align-items:flex-start; gap:8px; }
+.repository-token-row input { flex:1; min-width:0; }
+.repository-token-row button { flex:none; white-space:nowrap; }
+@media(max-width:560px) { .runtime-inline-editor { margin-left:0; } }
+
+.runtime-availability input[role="switch"] { appearance:none; box-sizing:border-box; position:relative; width:32px; height:19px; margin:0; padding:0; border:1px solid var(--text-secondary);
+  border-radius:12px; background:var(--bg-hover); cursor:pointer; }
+.runtime-availability input[role="switch"]::before { content:""; position:absolute; top:2px; left:2px; width:13px; height:13px; border-radius:50%; background:var(--text-secondary); }
+.runtime-availability input[role="switch"]:checked { background:var(--accent); border-color:var(--accent); }
+.runtime-availability input[role="switch"]:checked::before { left:15px; background:var(--bg-raised); }
+.runtime-availability input[role="switch"]:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.runtime-availability input[role="switch"]:disabled { opacity:.6; cursor:not-allowed; }
+
+/* Task creation reserves the main editing area for the user's description. */
+.modal.task-create-modal { display:flex; flex-direction:column; width:min(900px,calc(100vw - 40px)); max-width:calc(100vw - 40px); max-height:calc(100dvh - 40px); box-sizing:border-box;
+  overflow:hidden; }
+.task-create-modal #modal-content,.task-create-modal #task-form { display:flex; flex:1 1 auto; flex-direction:column; min-width:0; min-height:0; }
+.task-create-modal h2 { flex:none; margin:0 32px 12px 0; }
+.task-create-modal .modal-scroll { display:flex; flex:1 1 auto; flex-direction:column; gap:10px; min-height:0; padding:2px; overflow:auto; overscroll-behavior:contain; }
+.task-create-modal .form-field { min-width:0; margin:0; }
+.task-create-modal .task-title-field,.task-create-modal .task-acceptance { flex:none; }
+.task-create-modal .task-description-field { display:flex; flex:none; flex-direction:column; }
+.task-create-modal .task-description-field textarea { flex:none; height:clamp(calc(6 * 1.65em + 22px),calc(100dvh - 350px),calc(12 * 1.65em + 22px)); min-height:calc(6 * 1.65em + 22px);
+  max-height:calc(12 * 1.65em + 22px); resize:none; line-height:1.65; }
+.task-create-modal .task-acceptance { padding:0 0 10px; }
+.task-acceptance summary { width:fit-content; cursor:pointer; color:var(--text-secondary); font-size:12px; }
+.task-acceptance summary:focus-visible { outline:2px solid var(--accent); outline-offset:3px; border-radius:3px; }
+.task-acceptance[open] summary { margin-bottom:8px; }
+.task-create-modal .task-acceptance textarea { min-height:80px; resize:vertical; }
+.task-create-modal .task-form-footer { display:flex; flex:none; flex-direction:column; align-items:stretch; gap:8px; margin-top:0; padding-top:10px; border-top:1px solid var(--border); }
+.task-create-modal .task-selectors { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.task-workspace-hint { color:var(--text-secondary); font-size:11px; line-height:1.5; overflow-wrap:anywhere; }
+.task-submit-actions { display:flex; justify-content:flex-end; gap:8px; }

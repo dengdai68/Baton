@@ -1,0 +1,205 @@
+/* Task detail: one reading surface and a persistent, read-only properties rail. */
+.main-content:has(#workspace-view.active) { padding:0; }
+.main-content:has(#workspace-view.active) > .topbar { height:48px; min-height:48px; padding-inline:20px; }
+.main-content:has(#workspace-view.active) .breadcrumb > span,
+.main-content:has(#workspace-view.active) .breadcrumb > b { display:none; }
+#workspace-view { padding:0; }
+#run-workspace { border:0; border-radius:0; box-shadow:none; background:var(--bg-canvas); }
+#run-workspace .workspace-summary { padding:12px 20px; align-items:center; gap:16px; border-bottom:1px solid var(--border); }
+#run-workspace .workspace-summary h3 { margin:5px 0 0; font-size:17px; line-height:1.4; letter-spacing:-.02em; }
+#run-workspace .workspace-summary-meta { padding-top:0; max-width:40%; justify-content:flex-end; }
+#run-workspace .workspace-body { display:grid; grid-template-columns:minmax(0,1fr) 300px; flex:1; min-height:0; min-width:0; }
+#run-workspace .workspace-main { display:flex; flex-direction:column; min-width:0; min-height:0; overflow:hidden; }
+#run-workspace .workspace-details { min-width:0; min-height:0; padding:18px 16px; overflow:auto; border-left:1px solid var(--border); background:var(--bg-subtle); }
+#run-workspace .workspace-details > h4 { margin:0 0 16px; font-size:12px; font-weight:600; }
+#run-workspace .workspace-properties { margin:0 0 16px; font-size:12px; }
+#run-workspace .workspace-properties > div { display:grid; grid-template-columns:72px minmax(0,1fr); gap:10px; padding:6px 0; }
+#run-workspace .workspace-properties dt { color:var(--text-secondary); }
+#run-workspace .workspace-properties dd { margin:0; color:var(--text); overflow-wrap:anywhere; }
+#run-workspace .workspace-details .workspace-context { display:block; padding:0; max-height:none; overflow:visible; background:transparent; }
+#run-workspace .workspace-details details { min-width:0; border-top:1px solid var(--border); }
+#run-workspace .workspace-details summary { padding:12px 0; font-size:12px; }
+#run-workspace .workspace-details summary span { display:block; margin:4px 0 0 14px; font-size:11px; }
+#run-workspace .workspace-brief p { font-size:12px; line-height:1.7; }
+#run-workspace .workspace-brief > small { font-size:11px; line-height:1.6; }
+#run-workspace .workspace-details .workspace-path { display:block; padding:8px; border-radius:5px; background:var(--bg-canvas); line-height:1.7; }
+#run-workspace .workspace-details .workflow-focus-reason { font-size:12px; }
+#run-workspace .workspace-acceptance { margin:12px 20px; max-height:34vh; overflow:hidden; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto minmax(0,1fr); border-radius:6px;
+  box-shadow:none; }
+#run-workspace .workspace-acceptance-intro { grid-column:1; grid-row:1; min-width:0; }
+#run-workspace .workspace-acceptance-evidence { grid-column:1/-1; grid-row:2; grid-template-columns:minmax(0,1fr); min-height:0; overflow:auto; }
+#run-workspace .workspace-acceptance p,#run-workspace .workspace-acceptance li,#run-workspace .workspace-acceptance strong { overflow-wrap:anywhere; }
+#run-workspace .workspace-acceptance-actions { grid-column:2; grid-row:1; justify-content:flex-end; align-self:start; min-width:0; max-width:220px; }
+#run-workspace .workspace-acceptance-actions > span { width:auto; text-align:left; }
+#run-workspace .workspace-failure { margin:12px 20px; border-radius:5px; }
+#run-workspace .collaboration-panel { padding:0 20px 14px; gap:6px; }
+#run-workspace .human-guide { margin:0 0 6px; font-size:12px; }
+#run-workspace .collaboration-row { display:block; max-width:none; margin:0; padding:14px 0; border-bottom:1px solid var(--border); font-size:13px; line-height:1.7; }
+#run-workspace .collaboration-row.needs-answer { padding-inline:12px; }
+#run-workspace .role-card[data-execution-state="running"] { background:var(--record-info-soft); box-shadow:inset 3px 0 var(--record-info); }
+#run-workspace .role-card[data-execution-state="running"].selected { outline:1px solid var(--record-info); outline-offset:-1px; }
+#run-workspace .role-card[data-execution-state="running"] :is(strong,em) { color:var(--record-info); }
+#run-workspace .collaboration-row > time { display:block; margin-bottom:5px; padding:0; font:11px/1.5 ui-monospace,monospace; }
+#run-workspace .collaboration-row header { gap:5px 10px; }
+#run-workspace .collaboration-row p { margin:7px 0; overflow-wrap:anywhere; }
+#run-workspace .collaboration-row.from-human :is(.collaboration-content,.collaboration-markdown) > :first-child { margin-top:0; }
+#run-workspace .collaboration-row.from-human :is(.collaboration-content,.collaboration-markdown) > :last-child { margin-bottom:0; }
+#run-workspace .collaboration-row .small-button { min-height:26px; padding:4px 8px; font-size:11px; }
+#run-workspace .instruction-form { margin-top:4px; padding-top:10px; border-top:1px solid var(--border); }
+#run-workspace .instruction-form textarea { min-height:64px; max-height:180px; padding:10px 12px; border-radius:6px; border:1px solid var(--border); background:var(--bg-canvas); font-size:13px; }
+#run-workspace .instruction-form label { font-size:11px; color:var(--text-secondary); }
+#run-workspace .directive-note { margin:0; font-size:11px; line-height:1.5; }
+#run-workspace .artifact-layout { grid-template-columns:clamp(200px,20vw,280px) minmax(0,1fr); border-radius:5px; }
+#run-workspace .artifact-head h3 { font-size:14px; }
+#run-workspace .console-heading strong { font-size:13px; }
+@media (max-width:1100px), (max-height:620px) {
+  .main-content:has(#workspace-view.active) { height:auto; min-height:100dvh; }
+  #run-workspace { overflow:visible; }
+  #run-workspace .workspace-body { display:flex; flex-direction:column; flex:none; }
+  #run-workspace .workspace-main { flex:none; overflow:visible; }
+  #run-workspace .workspace-details { overflow:visible; border-left:0; border-top:1px solid var(--border); }
+  #run-workspace .collaboration-panel { flex:none; min-height:420px; }
+  #run-workspace .collaboration-panel .human-message-list { flex:none; height:48dvh; min-height:180px; max-height:600px; }
+  #run-workspace .workspace-grid { min-height:400px; }
+  #run-workspace .chat-stream { height:48dvh; flex:none; }
+  #run-workspace .working-directory-panel { min-height:480px; overflow:visible; }
+  #run-workspace .artifact-files,#run-workspace .artifact-preview,#run-workspace .markdown-preview { max-height:60dvh; overflow:auto; }
+  #run-workspace .workspace-acceptance { max-height:none; }
+  #run-workspace .workspace-acceptance-evidence { overflow:visible; }
+}
+@media (max-width:760px) {
+  #run-workspace .workspace-summary { align-items:flex-start; flex-direction:column; padding:12px 14px; gap:10px; }
+  #run-workspace .workspace-summary-meta { max-width:100%; justify-content:flex-start; }
+  #run-workspace .workspace-mode-tabs { padding-inline:14px; gap:12px; flex-wrap:wrap; }
+  #run-workspace .collaboration-panel { padding-inline:14px; }
+  #run-workspace .artifact-layout { grid-template-columns:minmax(0,1fr); }
+  #run-workspace .artifact-files { max-height:220px; }
+  #run-workspace .workspace-acceptance { grid-template-columns:minmax(0,1fr); }
+  #run-workspace .workspace-acceptance-actions { grid-column:1; grid-row:2; justify-content:flex-start; max-width:none; }
+  #run-workspace .workspace-acceptance-evidence { grid-row:3; }
+}
+.file-evidence { margin-top:6px; font-size:12px; color:var(--text-secondary); }
+.file-evidence summary { cursor:pointer; }
+.file-evidence small { display:block; overflow-wrap:anywhere; }
+.file-mode-label { color:var(--text-secondary); font-size:12px; white-space:nowrap; }
+#run-workspace .artifact-placeholder:has(> strong) { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; }
+.artifact-placeholder > strong,.artifact-placeholder > span { display:block; margin:0; }
+
+/* Task reading: one file entry, optional properties, quiet trace navigation. */
+#run-workspace .workspace-body { grid-template-columns:minmax(0,1fr); }
+#run-workspace .workspace-body.details-open { grid-template-columns:minmax(0,1fr) 300px; }
+#run-workspace .workspace-details[hidden] { display:none; }
+.text-action { appearance:none; border:0; background:transparent; color:var(--text-secondary); padding:4px 6px; min-height:28px; font:inherit; font-size:12px; cursor:pointer; border-radius:4px; }
+.text-action:hover { color:var(--text); background:var(--bg-hover); }
+.text-action:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+#run-workspace .trace-link { display:inline-flex; width:auto; margin:2px 0; font-size:11px; min-height:24px; }
+.file-source-switch { display:flex; align-items:center; flex:none; gap:8px; padding:6px 18px; border:0; }
+.file-source-switch .workspace-refresh { margin-left:auto; }
+.file-source-switch [aria-pressed="true"] { color:var(--text); background:var(--bg-hover); font-weight:600; }
+.tool-audit-note { margin:10px; color:var(--text-secondary); font-size:11px; }
+#run-workspace .console-tool-call { display:block; }
+#run-workspace .explorer-folder > summary { display:flex; align-items:center; gap:5px; list-style:none; white-space:nowrap; min-height:28px; }
+.explorer-folder > summary::-webkit-details-marker { display:none; }
+.explorer-folder[open] > summary .folder-chevron { transform:rotate(90deg); }
+.folder-chevron { display:inline-block; width:10px; text-align:center; }
+.file-icon { display:inline-block; width:18px; flex:none; color:var(--text-secondary); }
+#run-workspace .artifact-tree-list .artifact-tree-list { margin-left:9px; padding-left:9px; border-left:1px solid var(--border); }
+#run-workspace .artifact-tree-file { min-height:28px; padding-block:3px; border-radius:2px; }
+#run-workspace .artifact-tree-file:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+@media(max-width:1100px), (max-height:620px) {
+  #run-workspace .workspace-body.details-open { grid-template-columns:minmax(0,1fr); }
+}
+:root { --execution-content-max-height: 360px; }
+.workspace-mode-tabs .workspace-details-toggle { margin-left: auto; flex-shrink: 0; align-self: center; }
+.execution-content { min-width: 0; padding: 2px 0; }
+.execution-content section + section { margin-top: 4px; }
+.execution-content small { color: var(--text-secondary); font-size: 11px; }
+.execution-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: var(--execution-content-max-height); overflow: auto; margin: 3px 0;
+  font: 12px/1.5 ui-monospace, SFMono-Regular, monospace; color: var(--text); }
+.execution-text code { font:inherit; }
+.execution-json { padding:6px 8px; background:var(--bg-hover); border-radius:4px; tab-size:2; }
+/* Command summary next to the tool name: single line, ellipsized within the
+   available width; the full public text stays reachable via the title and the
+   expanded body. */
+.console-tool-summary { min-width:0; flex:1; overflow:hidden; color:var(--text-secondary); font:var(--fs-caption) var(--font-sans); text-overflow:ellipsis; white-space:nowrap; }
+/* Git-style diff for real Edit invocations: add/del/context lines, monospace,
+   horizontal scroll for long lines so narrow layouts are never stretched. */
+.edit-diff { max-height:var(--execution-content-max-height); margin:3px 0; overflow:auto; padding:6px 0; border:1px solid var(--border); border-radius:4px; background:var(--bg-subtle);
+  font:11px/1.6 ui-monospace, SFMono-Regular, var(--font-mono); }
+.edit-diff:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.diff-line { display:block; padding:0 10px; white-space:pre; }
+.diff-add { background:var(--bg-selected); color:var(--accent-text); }
+.diff-del { background:var(--st-failed-bg); color:var(--st-failed); }
+.diff-context { color:var(--text-secondary); }
+.diff-meta { color:var(--text-secondary); }
+/* Redacted dispatch-prompt snapshot entry in the console heading area. */
+.prompt-snapshot { margin:0 0 6px; border-left:2px solid var(--border); color:var(--text-secondary); }
+.prompt-snapshot > summary { display:flex; align-items:center; gap:8px; min-height:30px; padding:4px 9px; cursor:pointer; list-style:none; }
+.prompt-snapshot > summary::-webkit-details-marker { display:none; }
+.prompt-snapshot > summary strong { flex:none; color:var(--text); font:600 11px var(--font-sans); }
+.prompt-snapshot > summary small { min-width:0; overflow:hidden; color:var(--text-secondary); font-size:var(--fs-caption); text-overflow:ellipsis; white-space:nowrap; }
+.prompt-snapshot[open] > summary .console-tool-chevron { transform:rotate(90deg); }
+.prompt-snapshot-body { padding:2px 12px 10px 26px; }
+.prompt-snapshot-body small { color:var(--text-secondary); font-size:11px; }
+.prompt-snapshot-text { max-height:var(--execution-content-max-height); margin:0 0 3px; overflow:auto; padding:8px 10px; border:1px solid var(--border); border-radius:4px;
+  background:var(--bg-subtle); color:var(--text); font:11px/1.65 ui-monospace, SFMono-Regular, var(--font-mono); white-space:pre-wrap; overflow-wrap:anywhere; }
+.console-tool-body { padding:0 6px 4px 24px; }
+.structured-output .console-tool-body { padding-left:6px; }
+.console-tool-body .tool-audit-note { margin:4px 0; }
+[data-execution-kind="thinking"] .execution-text { max-height:none; color:var(--text-secondary); }
+/* Unified audit reading uses the current Web/desktop tokens. */
+.settings-log-row { padding: 10px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; font-size: 13px; }
+.settings-log-row p { margin: 6px 0; }
+.settings-log-row small, .settings-log-row time { color: var(--text-secondary); }
+.settings-log-row pre { white-space: pre-wrap; font-size: 12px; }
+.settings-log-row[data-level="error"] > div > strong { color: var(--danger-ink); }
+[data-log-list] { max-height: 65vh; overflow: auto; }
+[data-settings-panel="logs"] .form-actions { justify-content: flex-start; flex-wrap: wrap; }
+[data-settings-panel="logs"] select { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-canvas); color: var(--text); }
+
+/* Paged directory and task actions shared by browser and desktop. */
+.list-pagination { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 24px; color:var(--text-tertiary); font-size:var(--fs-small); }
+.list-pagination-page { align-self:center; font-variant-numeric:tabular-nums; }
+.list-pagination > div { display:flex; gap:8px; }
+.list-pagination button { min-height:34px; }
+.list-pagination button:disabled { opacity:.45; cursor:not-allowed; }
+@media(max-width:600px) { .list-pagination { flex-wrap:wrap; } .list-pagination > span { width:100%; } }
+
+/* Console assistant bodies render Markdown; parsing/sanitizing failures fall
+   back to the escaped plain-text block, so content is never lost. */
+.console-markdown { min-width:0; margin:3px 0; color:var(--text); font-size:13px; line-height:1.7; overflow-wrap:anywhere; }
+.console-markdown > :first-child { margin-top:0; }
+.console-markdown > :last-child { margin-bottom:0; }
+.console-markdown p, .console-markdown ul, .console-markdown ol, .console-markdown blockquote { margin:6px 0; }
+.console-markdown ul, .console-markdown ol { padding-left:2em; }
+.console-markdown h1, .console-markdown h2, .console-markdown h3, .console-markdown h4 { margin:12px 0 6px; color:var(--text); line-height:1.35; }
+.console-markdown h1 { font-size:17px; } .console-markdown h2 { font-size:15px; } .console-markdown h3, .console-markdown h4 { font-size:13px; }
+.console-markdown a { color:var(--accent); text-decoration:underline; }
+.console-markdown table { display:block; max-width:100%; overflow-x:auto; border-collapse:collapse; font-size:12px; }
+.console-markdown th, .console-markdown td { padding:5px 9px; border:1px solid var(--border); text-align:left; }
+.console-markdown th { background:var(--bg-hover); }
+.console-markdown pre { max-width:100%; margin:6px 0; overflow:auto; padding:10px 12px; border-radius:6px; background:var(--bg-subtle); white-space:pre; }
+.console-markdown code { font:12px/1.6 ui-monospace, SFMono-Regular, var(--font-mono); }
+.console-markdown :not(pre) > code { padding:1px 4px; border-radius:4px; background:var(--bg-hover); }
+.console-markdown blockquote { padding-left:10px; border-left:3px solid var(--border); color:var(--text-secondary); }
+.console-markdown hr { margin:10px 0; border:0; border-top:1px solid var(--border); }
+
+/* Shell tool calls: terminal-style blocks. Coloring only re-segments the
+   already-redacted command text, so copying reproduces it exactly. */
+.shell-code { max-height:var(--execution-content-max-height); margin:3px 0; overflow:auto; padding:9px 12px; border-radius:6px; background:var(--dark); color:var(--on-solid-text);
+  font:12px/1.6 ui-monospace, SFMono-Regular, var(--font-mono); white-space:pre-wrap; overflow-wrap:anywhere; tab-size:2; }
+.shell-code:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.shell-code code { font:inherit; color:inherit; }
+.shell-command { border-left:3px solid var(--st-done); }
+.shell-output { border-left:3px solid var(--border-strong); }
+.shell-token-command { color:#7ee0a3; font-weight:600; }
+.shell-token-option { color:#79c0ff; }
+.shell-token-string { color:#e3c07f; }
+.shell-token-comment { color:#7d8590; font-style:italic; }
+.shell-token-variable { color:#d2a8ff; }
+.shell-token-operator { color:#ff9d8a; }
+
+/* Per-Trace prompt entries sit inside the console timeline so each invocation
+   keeps its own bound snapshot while browsing history. */
+.log-row-trace-prompt .log-body { border-left:2px solid var(--border); }
+.log-row-trace-prompt .prompt-snapshot { margin:0; border-left:0; }

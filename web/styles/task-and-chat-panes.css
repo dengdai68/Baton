@@ -1,0 +1,249 @@
+/* Paper task/chat structure: headers precede the pane grid; each pane owns its
+   scroll region. Shared shell/tokens and execution semantics stay unchanged. */
+html:root,html:root[data-theme] {
+  .main-content:has(#workspace-view.active),.main-content:has(#communication-view.active) { height:100dvh; min-height:0; padding:0; overflow:hidden; }
+  .main-content:has(#communication-view.active) > .topbar,.main-content:has(#workspace-view.active) > .topbar { display:none; }
+  #workspace-view.active,#run-workspace { display:flex; flex:1; height:100%; min-height:0; overflow:hidden; }
+  #run-workspace { flex-direction:column; }
+  #run-workspace .workspace-summary { flex:none; flex-direction:row; align-items:center; height:var(--header-h); min-height:var(--header-h); padding:0 16px 0 calc(var(--pad-page) - 8px);
+    gap:12px; border-bottom:1px solid var(--border-subtle); }
+  #run-workspace .workspace-title { gap:8px; overflow:hidden; }
+  #run-workspace .workspace-summary h3 { margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--fs-body); line-height:20px; }
+  .workspace-crumb { flex:none; color:var(--text-tertiary); font-size:var(--fs-body); }
+  #run-workspace .workspace-summary .status-pill { flex:none; }
+  #run-workspace .workspace-summary-meta { padding:0; max-width:none; flex-wrap:nowrap; gap:8px; }
+  #run-workspace .workspace-summary-meta > button { white-space:nowrap; }
+  #run-workspace .workspace-summary :is(button,summary,.action-menu,h3) { -webkit-app-region:no-drag; }
+  #run-workspace .workspace-details-toggle { display:grid; place-items:center; flex:none; width:var(--control-h); height:var(--control-h); padding:0; border:0; border-radius:var(--r-sm);
+    color:var(--text-secondary); position:relative; z-index:calc(var(--z-drawer) + 1); }
+  #run-workspace .workspace-details-toggle:hover { background:var(--bg-hover); color:var(--text); text-decoration:none; }
+  #run-workspace .workspace-details-toggle[aria-expanded="true"] { background:var(--bg-active); color:var(--text); }
+  #run-workspace .workspace-details-toggle svg { width:16px; height:16px; }
+  #run-workspace .workspace-mode-tabs { flex:none; height:44px; padding-inline:calc(var(--pad-page) - 8px); }
+  #run-workspace .workspace-body,#run-workspace .workspace-body.details-open { display:grid; flex:1; min-height:0; min-width:0; grid-template-columns:minmax(0,1fr); }
+  #run-workspace .workspace-body.details-open { grid-template-columns:minmax(0,1fr) 320px; }
+  #run-workspace .workspace-main { flex:1; min-height:0; overflow:hidden; }
+  #run-workspace .workspace-details { padding:16px 20px; overflow:auto; border-left:1px solid var(--border-subtle); border-top:0; }
+  #run-workspace .workspace-details > h4 { margin:0 0 12px; }
+  #run-workspace .workspace-details > :is(details,section) { border-top:1px solid var(--border-subtle); padding-block:16px; margin:0; }
+  #run-workspace .workspace-details > details summary { padding:0 0 12px; }
+  #run-workspace .workspace-details > section:last-child { padding-bottom:0; }
+  #run-workspace .workspace-details .workspace-properties { padding-bottom:16px; margin:0; }
+  #run-workspace .workspace-details .workspace-properties > div { min-height:28px; }
+  #run-workspace .workspace-properties dd { overflow-wrap:anywhere; }
+  #run-workspace .workspace-properties dd small { color:var(--text-tertiary); }
+  .workspace-details-backdrop { display:none; }
+  .workflow-focus-list { gap:0; }
+  /* Graphite steps: icon, title and "who · state" on one line, joined by a hairline. */
+  .workflow-focus-row { position:relative; grid-template-columns:16px minmax(0,max-content) minmax(64px,1fr); align-items:center; min-height:30px; padding:5px 0; gap:8px; border-radius:0;
+    font-size:var(--fs-body); }
+  .workflow-focus-row[aria-current=step] { background:transparent; }
+  .workflow-focus-row > svg { z-index:1; background:var(--bg-canvas); }
+  .workflow-focus-row:not(:last-child)::after { content:''; position:absolute; top:22px; bottom:-8px; left:7.5px; border-left:1px solid var(--border); }
+  .workflow-focus-title { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .workflow-focus-row > small { min-width:0; overflow:hidden; color:var(--text-tertiary); font-size:var(--fs-small); text-align:right; text-overflow:ellipsis; white-space:nowrap; }
+  .workflow-focus-row:is([data-focus-state=pending],[data-focus-state=recorded]) .workflow-focus-title { color:var(--text-tertiary); }
+  .workflow-focus-row[data-focus-state=running] > small { color:var(--live); }
+  .workflow-focus-row[data-focus-state=waiting] > small { color:var(--st-attention); }
+  .workflow-focus-row[data-focus-state=failed] > small { color:var(--st-failed); }
+  .task-member-row { height:38px; gap:8px; }
+  .task-member-row .role-avatar,.communication-member-avatar,.member-console-avatar { position:relative; flex:none; overflow:visible; }
+  .task-member-row .member-running-dot,.communication-member-avatar .member-running-dot,.member-console-avatar .member-running-dot { position:absolute; right:-2px; bottom:-2px; width:10px;
+    height:10px; border:0; border-radius:50%; background:var(--live); box-shadow:0 0 0 2px var(--bg-canvas), 0 0 0 2px var(--live-line); animation:af-live 2s var(--ease) infinite; }
+  @keyframes af-live { 0% { box-shadow:0 0 0 2px var(--bg-canvas), 0 0 0 2px var(--live-line); } 70%, 100% { box-shadow:0 0 0 2px var(--bg-canvas), 0 0 0 7px transparent; } }
+  .task-member-error,.task-member-waiting,.task-member-retrying { flex:none; font-size:var(--fs-caption); }
+  /* Graphite inspector: quiet 12/600 section titles; disclosures keep a small chevron. */
+  #run-workspace .workspace-workflow-focus > summary { display:flex; align-items:center; gap:6px; padding:0 0 8px; list-style:none; cursor:pointer; color:var(--text-secondary);
+    font-size:var(--fs-small); font-weight:600; }
+  #run-workspace .workspace-workflow-focus > summary::-webkit-details-marker { display:none; }
+  #run-workspace .workspace-workflow-focus > summary::after { content:""; width:5px; height:5px; margin-top:-3px; border-right:1.5px solid currentColor;
+    border-bottom:1.5px solid currentColor; transform:rotate(45deg); opacity:.7; }
+  #run-workspace .workspace-workflow-focus:not([open]) > summary { padding-bottom:0; }
+  #run-workspace .workspace-workflow-focus:not([open]) > summary::after { margin-top:0; transform:rotate(-45deg); }
+  .task-member-section > header h5 span { margin-left:4px; color:var(--text-tertiary); font-weight:400; }
+  #run-workspace .workspace-details :is(.workspace-context,.workspace-directory-details) h5 { margin:0 0 8px; color:var(--text-secondary); font-size:var(--fs-small); font-weight:600;
+    line-height:20px; }
+  #run-workspace .workspace-details .workspace-brief p { margin:0; color:var(--text); font-size:var(--fs-body); line-height:var(--lh-body); }
+  #run-workspace .workspace-details :is(.workspace-context,.workspace-directory-details) { padding-block:16px; }
+  .task-member-section > header .member-console-icon { width:var(--control-h-sm); height:var(--control-h-sm); padding:4px; }
+  #run-workspace :is([data-collaboration-latest],[data-console-latest]) { gap:4px; border-color:transparent; background:transparent; box-shadow:none; color:var(--text-secondary); }
+  #run-workspace :is([data-collaboration-latest],[data-console-latest]):hover { background:var(--bg-hover); color:var(--text); }
+  .task-member-retrying, .workflow-focus-row[data-focus-state=retrying] > small,
+  .workflow-focus-row[data-focus-state=retrying] .workflow-focus-icon { color:var(--record-info); }
+  .task-member-error { color:var(--st-failed); }
+  .task-member-waiting { color:var(--st-attention); }
+  /* The collaboration bar and lanes run edge to edge; the record list and composer keep the reading inset. */
+  #run-workspace .collaboration-panel { display:flex; flex:1; min-height:0; overflow:hidden; padding:0 0 16px; gap:0; }
+  #run-workspace .workspace-failure { margin-inline:var(--sp-7); }
+  #run-workspace .collaboration-panel .human-message-list { flex:1; min-height:0; height:auto; max-height:none; padding:4px var(--sp-7) 24px; overflow:auto; }
+  #run-workspace .collaboration-row header { min-height:20px; }
+  .collaboration-question-heading { margin-bottom:8px; color:var(--st-attention); font-size:var(--fs-small); font-weight:600; }
+  #run-workspace .collaboration-row.needs-answer .collaboration-content { padding:12px 16px; }
+  #run-workspace .collaboration-panel .instruction-form { margin-inline:var(--sp-7); padding-top:8px; gap:4px; }
+  #run-workspace .directive-note { font-size:var(--fs-caption); color:var(--text-tertiary); }
+  .composer-hint { flex:1 1 auto; min-width:0; margin:0 8px 0 0; overflow:hidden; text-align:right; text-overflow:ellipsis; white-space:nowrap; font-size:var(--fs-small); color:var(--text-tertiary); }
+  .communication-composer-actions > [type=submit] { height:var(--control-h-sm); min-height:var(--control-h-sm); padding:0 10px; gap:4px; font-size:var(--fs-small); }
+  #run-workspace .workspace-grid { display:grid; grid-template-columns:248px minmax(0,1fr); flex:1; min-height:0; overflow:hidden; }
+  #run-workspace .role-nav { min-height:0; padding:0; background:var(--bg-canvas); overflow:auto; }
+  .console-members-heading { display:flex; align-items:center; gap:8px; min-height:40px; padding:0 16px; border-bottom:1px solid var(--border-subtle); font-size:var(--fs-small); color:var(--text); }
+  .console-members-heading span { color:var(--text-tertiary); }
+  #run-workspace .role-list { display:flex; flex-direction:column; padding:4px 6px; gap:2px; }
+  #run-workspace .role-card { flex:none; min-width:0; padding:8px 10px; gap:10px; }
+  #run-workspace .role-card .role-avatar { flex:none; width:28px; height:28px; font-size:12px; font-weight:600; line-height:1; }
+  #run-workspace .role-card strong { font-size:var(--fs-body); font-weight:500; line-height:20px; }
+  #run-workspace .role-card small { font-size:var(--fs-small); line-height:18px; }
+  #run-workspace .role-card > span:nth-child(2) { min-width:0; }
+  #run-workspace .role-card small { overflow:hidden; text-overflow:ellipsis; white-space:normal; }
+  #run-workspace .role-card small > span { display:inline-block; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:top; }
+  #run-workspace .console-main { min-height:0; padding:0; gap:0; overflow:hidden; }
+  #run-workspace .console-heading { flex:none; min-height:40px; padding:6px 16px; border-bottom:1px solid var(--border-subtle); }
+  #run-workspace .console-heading > div { min-width:0; display:flex; align-items:baseline; flex-wrap:wrap; gap:8px; }
+  #run-workspace #tab-console { display:flex; flex:1; min-height:0; overflow:hidden; }
+  #run-workspace #trace-stream { flex:1; min-height:0; height:auto; max-height:none; padding:16px 20px; overflow:auto; }
+  #run-workspace :is(.working-directory-panel,.working-diff-panel) { display:flex; flex:1; min-height:0; height:auto; padding:0; overflow:hidden; }
+  #run-workspace :is(.working-directory-panel,.working-diff-panel)[hidden] { display:none; }
+  #run-workspace .artifact-layout { display:grid; flex:1; min-height:0; height:auto; grid-template-columns:268px minmax(0,1fr); grid-template-rows:minmax(0,1fr); margin:0; border:0; border-radius:0; }
+  #run-workspace .artifact-files { min-height:0; max-height:none; padding:0; background:var(--bg-subtle); overflow:auto; }
+  #run-workspace .artifact-root { padding:6px 8px; }
+  #run-workspace .file-source-switch { position:sticky; top:0; z-index:2; display:flex; min-height:40px; gap:2px; padding:4px 8px; border-bottom:1px solid var(--border-subtle);
+    background:var(--bg-canvas); }
+  #run-workspace .file-source-switch > button { display:inline-flex; align-items:center; height:var(--control-h-sm); padding:0 8px; border-radius:var(--r-sm); color:var(--text-secondary);
+    font-size:var(--fs-small); font-weight:500; text-decoration:none; white-space:nowrap; }
+  #run-workspace .file-source-switch > button:hover { background:var(--bg-hover); color:var(--text); }
+  #run-workspace .file-source-switch > button[aria-pressed=true] { background:var(--bg-active); color:var(--text); }
+  #run-workspace .artifact-viewer { min-height:0; overflow:hidden; }
+  #run-workspace .artifact-viewer-head { flex-direction:row; align-items:center; min-height:40px; padding:6px 16px; gap:8px; background:var(--bg-canvas);
+    border-bottom:1px solid var(--border-subtle); color:var(--text); }
+  #run-workspace .working-file-identity { display:flex; align-items:baseline; flex:1; min-width:0; gap:8px; }
+  #run-workspace .working-file-identity strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--fs-small); }
+  #run-workspace .working-file-identity small { flex:none; max-width:42%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; margin:0; font-size:var(--fs-caption); }
+  #run-workspace .artifact-preview,#run-workspace .markdown-preview { min-height:0; max-height:none; overflow:auto; }
+  #run-workspace .directory-actions { display:flex; flex:none; align-items:center; gap:8px; }
+  #run-workspace .diff-icon-button:has(span) { width:auto; gap:4px; padding-inline:6px; }
+
+  #communication-view.active { display:flex; flex-direction:column; min-height:0; height:100%; overflow:hidden; }
+  #communication-root { display:flex; flex-direction:column; flex:1; min-height:0; }
+  .communication-page-header { display:flex; align-items:center; justify-content:space-between; flex:none; height:var(--header-h); min-height:var(--header-h);
+    padding:0 16px 0 var(--pad-page); border-bottom:1px solid var(--border-subtle); -webkit-app-region:drag; }
+  .communication-page-header h1 { display:flex; align-items:center; gap:8px; margin:0; font-size:var(--fs-title-sm); line-height:20px; font-weight:600; }
+  .communication-page-header h1 .topbar-icon { color:var(--text-tertiary); }
+  .communication-page-header button { -webkit-app-region:no-drag; }
+  :is(.communication-header,.communication-roster > header,.communication-console-actions,.communication-sidebar-heading) > button.text-action:not(.conversation-list-toggle,
+    [data-toggle-chat-members],[data-close-chat-members]) {
+    display:inline-flex; }
+  :is(.communication-header,.communication-roster > header,.communication-console-actions,.communication-sidebar-heading) > button.text-action { align-items:center; justify-content:center;
+    gap:4px; flex:none; height:var(--control-h-sm); min-height:var(--control-h-sm); padding:0 8px; border:0; border-radius:var(--r-sm); background:transparent; color:var(--text-secondary);
+    font-size:var(--fs-small); font-weight:500; text-decoration:none; }
+  :is(.communication-header,.communication-roster > header,.communication-console-actions,.communication-sidebar-heading) > button.text-action:hover { background:var(--bg-hover); color:var(--text); }
+  :is(.communication-header,.communication-roster > header,.communication-console-actions) > button.text-action[aria-expanded="true"] { background:var(--bg-active); color:var(--text); }
+  .communication-console-actions > [data-close-chat-console],.communication-roster > header > [data-close-chat-members] { width:var(--control-h-sm); padding:0; font-size:16px; }
+  /* The group settings gear is a square icon button like the console toggles. */
+  .communication-roster > header > button.text-action[data-edit-chat-group] { width:var(--control-h-sm); padding:0; }
+  .communication-roster > header > [data-edit-chat-group] svg { flex:none; }
+  .communication-console-actions { display:flex; align-items:center; gap:2px; }
+  .communication-error:empty { display:none; }
+  .communication-layout { display:grid; grid-template-columns:280px minmax(0,1fr); grid-template-rows:minmax(0,1fr); flex:1; height:auto; min-height:0; border-top:0; overflow:hidden; }
+  .communication-sidebar,.communication-layout > .communication-sidebar { display:flex; max-height:none; padding:6px; background:var(--bg-canvas); }
+  .communication-main,.communication-panes,.communication-chat { min-height:0; height:100%; overflow:hidden; }
+  .communication-panes { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr); }
+  .communication-panes.has-group { grid-template-columns:minmax(0,1fr) 248px; }
+  .communication-chat { display:flex; flex-direction:column; }
+  .communication-header { flex:none; height:52px; min-height:52px; padding:0 var(--sp-7); gap:8px; }
+  .communication-header .communication-heading-text { flex:1; min-width:0; }
+  .communication-heading-avatar,.communication-console-avatar { flex:none; }
+  .communication-heading-avatar .agent-card-avatar { width:28px; height:28px; font-size:var(--fs-small); }
+  .communication-heading,.communication-subtitle { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .communication-console-toggle { display:inline-flex; align-items:center; flex:none; gap:6px; padding:4px 8px; }
+  .communication-contact { display:grid; grid-template-columns:36px minmax(0,1fr); padding:8px 12px; margin:1px 0; gap:12px; }
+  .communication-contact-content { display:block; min-width:0; }
+  .communication-contact-top,.communication-contact-bottom { display:flex; align-items:center; gap:8px; min-width:0; }
+  .communication-contact-top strong,.communication-contact-bottom small { min-width:0; flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .communication-contact-top time { flex:none; font-size:var(--fs-caption); color:var(--text-tertiary); }
+  .communication-contact-top strong { font-weight:600; }
+  .communication-unread { position:static; flex:none; }
+  .communication-avatar { width:36px; height:36px; }
+  .communication-group-avatar { position:relative; display:block; width:36px; height:36px; }
+  .communication-group-avatar .agent-card-avatar { position:absolute; width:24px; height:24px; font-size:var(--fs-caption); border:2px solid var(--bg-canvas); box-sizing:content-box; }
+  .communication-group-avatar .agent-card-avatar:first-child { left:0; top:0; }
+  .communication-group-avatar .agent-card-avatar:nth-child(2) { right:0; bottom:0; }
+  .communication-messages { flex:1; min-height:0; padding:8px var(--sp-7) 32px; overflow:auto; }
+  .communication-message { padding-block:16px; }
+  .communication-typing { display:flex; align-items:center; gap:8px; padding:12px 0; border-top:1px solid var(--border-subtle); color:var(--text-tertiary); font-size:var(--fs-small); }
+  .communication-typing .agent-card-avatar { width:20px; height:20px; font-size:var(--fs-caption); }
+  .communication-composer { flex:none; padding:8px var(--sp-7) 16px; border:0; }
+  .communication-composer .message-composer-card { padding:8px 8px 8px 16px; border-radius:var(--r-lg); }
+  .communication-composer textarea { height:auto; min-height:44px; max-height:220px; padding:2px 0; border:0; border-radius:0; background:transparent; font-size:var(--fs-read);
+    line-height:22px; field-sizing:content; resize:none; box-shadow:none; }
+  .communication-roster { display:block; min-height:0; padding:0; }
+  .communication-roster > header { height:52px; padding:0 12px; margin:0; border-bottom:1px solid var(--border-subtle); font-size:var(--fs-small); }
+  [data-chat-roster] { padding:6px 12px; }
+  .communication-roster-member.is-selected { background:var(--bg-active); }
+  .communication-member-avatar { display:inline-flex; }
+  .member-console-avatar { display:none; }
+  .communication-console-toolbar { flex:none; min-height:52px; padding:8px 12px; gap:8px; border-bottom:1px solid var(--border-subtle); }
+  .communication-console-avatar .agent-card-avatar { width:24px; height:24px; font-size:var(--fs-caption); }
+  .communication-console-identity { flex:1; min-width:0; }
+  .communication-console-identity strong,.communication-console-identity small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .communication-console-identity small { font-size:var(--fs-caption); color:var(--text-tertiary); }
+  .communication-layout.console-expanded { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr); height:auto; }
+  .communication-layout.console-expanded .communication-panes { grid-template-columns:minmax(0,1fr) minmax(360px,50%); grid-template-rows:minmax(0,1fr); }
+  .communication-layout.console-expanded .communication-panes.has-group { grid-template-columns:minmax(0,1fr) 216px minmax(340px,40%); }
+  .communication-layout.console-expanded .communication-chat { grid-row:auto; grid-column:auto; }
+  .communication-layout.console-expanded .communication-chat > :not(.communication-header) { display:revert; }
+  .communication-layout.console-expanded .communication-chat > .communication-composer { display:block; }
+  .communication-layout.console-expanded .communication-roster { display:block; position:static; width:auto; grid-column:auto; grid-row:auto; box-shadow:none; }
+  .communication-layout.console-expanded .communication-console,.communication-layout.console-expanded .communication-panes:not(.has-group) .communication-console { grid-row:auto;
+    grid-column:auto; height:100%; }
+  .communication-layout.console-expanded .communication-sidebar { display:none; }
+  .conversation-list-toggle { display:none; }
+  .communication-layout.console-expanded .conversation-list-toggle { display:inline-flex; }
+  [data-toggle-chat-members],[data-close-chat-members] { display:none; }
+  .communication-layout.conversation-list-open > .communication-sidebar { display:flex; top:0; max-height:none; }
+  @media(max-width:1180px) {
+    #run-workspace .workspace-body.details-open { grid-template-columns:minmax(0,1fr); }
+    #run-workspace .workspace-details { position:fixed; z-index:var(--z-drawer); top:8px; right:8px; bottom:8px; width:min(340px,calc(100vw - 16px)); border:1px solid var(--border);
+      border-radius:var(--r-lg); box-shadow:var(--shadow-dialog); background:var(--bg-canvas); }
+    .workspace-details-backdrop { display:block; position:fixed; z-index:calc(var(--z-drawer) - 1); inset:46px 0 0; padding:0; border:0; background:transparent; }
+    .communication-layout { grid-template-columns:248px minmax(0,1fr); }
+    .communication-panes.has-group { grid-template-columns:minmax(0,1fr) 224px; }
+    .communication-layout.console-expanded .communication-panes.has-group { grid-template-columns:minmax(0,1fr) 56px minmax(300px,46%); }
+    .communication-layout.console-expanded .communication-roster > header { display:none; }
+    .communication-layout.console-expanded .communication-roster-member { justify-content:center; padding:0; height:44px; margin:2px 6px; }
+    .communication-layout.console-expanded [data-chat-member-console] { width:38px; height:38px; padding:7px; }
+    .communication-layout.console-expanded [data-chat-member-console] > svg { display:none; }
+    .communication-layout.console-expanded .member-console-avatar { display:inline-flex; }
+  }
+  @media(max-width:860px) {
+    #run-workspace .workspace-summary { padding-inline:12px; gap:8px; }
+    #run-workspace .workspace-title { gap:6px; }
+    .workspace-crumb { display:none; }
+    #run-workspace .workspace-mode-tabs { padding-inline:12px; }
+    #run-workspace .collaboration-panel { padding-bottom:12px; }
+    #run-workspace .collaboration-panel .human-message-list { padding-inline:var(--sp-6); }
+    #run-workspace .collaboration-panel .instruction-form { margin-inline:var(--sp-6); }
+    #run-workspace .workspace-failure { margin-inline:var(--sp-6); }
+    #run-workspace .workspace-grid { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(80px,auto) minmax(0,1fr); }
+    #run-workspace .role-nav { max-height:34vh; border-right:0; border-bottom:1px solid var(--border-subtle); }
+    #run-workspace .role-list { display:flex; flex-direction:column; }
+    #run-workspace .artifact-layout { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(100px,30%) minmax(0,1fr); min-height:0; }
+    #run-workspace .artifact-files { max-height:34vh; border-right:0; border-bottom:1px solid var(--border-subtle); }
+    #run-workspace .artifact-viewer-head { padding:6px 12px; flex-wrap:wrap; }
+    #run-workspace .working-file-identity { flex-basis:100%; }
+    .communication-layout { grid-template-columns:minmax(0,1fr); }
+    .communication-layout > .communication-sidebar { display:none; }
+    .communication-layout:not(:has(.communication-chat)) > .communication-sidebar { display:flex; }
+    .communication-panes,.communication-panes.has-group { grid-template-columns:minmax(0,1fr); }
+    .communication-roster { display:none; }
+    .conversation-list-toggle,[data-toggle-chat-members] { display:inline-flex; }
+    .communication-header,.communication-messages { padding-inline:var(--sp-5); }
+    .communication-composer { padding:6px var(--sp-5) 12px; }
+    .communication-layout.console-expanded .communication-panes,.communication-layout.console-expanded .communication-panes.has-group { grid-template-columns:minmax(0,1fr);
+      grid-template-rows:minmax(0,1fr); }
+    .communication-layout.console-expanded .communication-chat,.communication-layout.console-expanded .communication-roster { display:none; }
+    .communication-layout.console-expanded .communication-console,.communication-layout.console-expanded .communication-panes:not(.has-group) .communication-console { grid-column:1; grid-row:1; }
+    .communication-panes.members-open .communication-roster { display:block; position:fixed; z-index:45; top:54px; right:8px; bottom:8px; width:min(280px,calc(100vw - 16px));
+      border:1px solid var(--border); border-radius:var(--r-lg); box-shadow:var(--shadow-pop); }
+    .communication-panes.members-open [data-close-chat-members] { display:inline-flex; }
+    .composer-hint { font-size:var(--fs-caption); }
+  }
+}

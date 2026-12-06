@@ -1,3 +1,4 @@
+import { readRendererStyles } from "./helpers/renderer-styles.mjs";
 import { readRendererSource, rendererSection } from "./helpers/renderer-source.mjs";
 import { formatMessageTime } from '../client/console-projections.mjs';
 import { communicationDayLabel } from '../web/communication.js';
@@ -204,8 +205,11 @@ test("General settings saves immediately, restores a failed change and ignores d
 
 test("Runtime headings stay subordinate and General uses an explicit native radio group", async () => {
   const settings = sourceWording(await readFile(new URL("../web/settings.mjs", import.meta.url), "utf8"));
-  const css = await readFile(new URL("../web/styles.css", import.meta.url), "utf8");
-  const desktop = (await Promise.all(["../web/tokens.css","../web/styles.css","../apps/electron/compact.css"].map(path=>readFile(new URL(path,import.meta.url),"utf8")))).join("\n");
+  const css = await readRendererStyles();
+  const desktop = [
+    await readFile(new URL("../web/tokens.css", import.meta.url), "utf8"),
+    css, await readFile(new URL("../apps/electron/compact.css", import.meta.url), "utf8")
+  ].join("\n");
   assert.doesNotMatch(settings, /本机执行说明与版本|data-control-version|<select[^>]*name="closeMode"/);
   for (const mode of ["quit", "tray"]) assert.match(settings, new RegExp(`type="radio" name="closeMode" value="${mode}" disabled`));
   assert.match(settings, /fieldset class="settings-radio-group settings-segmented"><legend class="visually-hidden">关闭主窗口时/);
@@ -489,7 +493,7 @@ test('file downloads capture the selected path, avoid duplicate clicks and surfa
   const failed = download('run'); respond({ ok: false, json: async () => ({ error: '文件不存在' }) }); await failed;
   assert.deepEqual(errors, [['下载失败：文件不存在', true]]);
   assert.equal(links.length, 1); assert.equal(view.downloadingPath, null);
-  const css = await readFile(new URL('../web/styles.css', import.meta.url), 'utf8');
+  const css = await readRendererStyles();
   assert.ok(css.includes(':is(#working-directory-panel, #working-diff-panel) .artifact-root { margin:0; padding:0; min-height:0; }'));
   assert.match(source, /data-download-working-file \$\{!view.selectedPath \|\| view.downloadingPath \? "disabled"/);
 });
@@ -677,8 +681,11 @@ test("workspace settings persist and affect only new Tasks with atomic audit", a
 });
 
 test("overview task titles and metadata form separate lines", async () => {
-  const css = await readFile(new URL("../web/styles.css", import.meta.url), "utf8");
-  const desktop = (await Promise.all(["../web/tokens.css","../web/styles.css","../apps/electron/compact.css"].map(path=>readFile(new URL(path,import.meta.url),"utf8")))).join("\n");
+  const css = await readRendererStyles();
+  const desktop = [
+    await readFile(new URL("../web/tokens.css", import.meta.url), "utf8"),
+    css, await readFile(new URL("../apps/electron/compact.css", import.meta.url), "utf8")
+  ].join("\n");
   // Overview rows are scoped to the overview so they never leak into task center rows.
   const rules = selector => css.match(new RegExp(`^(?:#overview-view )?\\.${selector} \\{([^}]+)\\}`, "m"))[1];
   for (const selector of ["task-row-title", "task-row-meta"]) assert.match(rules(selector), /display:block/);
@@ -695,7 +702,7 @@ function memoryStorage() {
 
 test("Runtime settings keep the shared card spacing container during loading failure", async () => {
   const source = await readFile(new URL("../web/settings.mjs", import.meta.url), "utf8");
-  const css = await readFile(new URL("../web/styles.css", import.meta.url), "utf8");
+  const css = await readRendererStyles();
   assert.match(source, /<div class="repository-access-grid settings-box" data-runtime-config><\/div>/);
   assert.match(css, /\.repository-access-grid\{display:grid;gap:12px\}/);
   const container = { className: "repository-access-grid settings-box", innerHTML: "", isConnected: true };

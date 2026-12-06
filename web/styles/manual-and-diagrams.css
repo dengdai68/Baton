@@ -1,0 +1,115 @@
+/* ================= 开发手册：可缩放系统图 ================= */
+.manual-heading { align-items:flex-start; }
+.manual-source-note { padding:7px 11px; border-radius:999px; background:var(--bg-active); color:var(--accent-text); font:var(--fs-caption) var(--font-sans); white-space:nowrap; }
+.manual-tabs { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
+.manual-tab { border:0; border-radius:999px; padding:9px 14px; background:var(--bg-active); color:var(--text-secondary); font-size:11px; transition:.16s; }
+.manual-tab:hover { background:var(--bg-active); color:var(--text); }
+.manual-tab.active { background:var(--bg-selected); color:var(--accent-text); font-weight:600; }
+.manual-intro { display:flex; align-items:flex-end; justify-content:space-between; gap:24px; padding:20px 22px; margin-bottom:16px; border-radius:20px; background:var(--bg-hover); }
+.manual-intro h3 { margin:5px 0 7px; font-size:18px; letter-spacing:-.04em; }
+.manual-intro p { max-width:760px; margin:0; color:var(--text-secondary); font-size:12px; line-height:1.7; }
+.manual-intro a { flex:none; color:var(--accent-text); font-size:11px; font-weight:600; text-decoration:none; }
+.manual-intro a:hover { text-decoration:underline; }
+.diagram-panel { padding:0; overflow:hidden; }
+.diagram-panel-head { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:18px 20px 12px; }
+.diagram-panel-head h3 { margin:5px 0 0; font-size:15px; letter-spacing:-.03em; }
+.diagram-controls { display:flex; align-items:center; gap:5px; flex:none; }
+.diagram-control,.diagram-fit { border:0; background:var(--bg-hover); color:var(--text-secondary); transition:.16s; }
+.diagram-control:hover,.diagram-fit:hover { background:var(--bg-selected); color:var(--accent-text); }
+.diagram-control { width:30px; height:30px; border-radius:50%; font-size:17px; line-height:1; }
+.diagram-fit { padding:7px 10px; border-radius:999px; font-size:var(--fs-caption); }
+.diagram-scale { min-width:43px; color:var(--text-tertiary); text-align:center; font:var(--fs-caption) var(--font-sans); }
+.diagram-viewport { height:min(520px, calc(100vh - 340px)); min-height:380px; overflow:hidden; position:relative; background:var(--bg-subtle); cursor:grab; outline:none; }
+.diagram-viewport:focus-visible { box-shadow:inset 0 0 0 2px var(--accent); }
+.diagram-viewport.dragging { cursor:grabbing; user-select:none; }
+.diagram-canvas { width:100%; min-width:1120px; height:100%; transform-origin:center center; transition:transform .12s ease-out; }
+.diagram-viewport.dragging .diagram-canvas { transition:none; }
+.diagram-graph { width:100%; height:100%; }
+.diagram-minimap { position:absolute; z-index:4; right:18px; bottom:18px; width:156px; height:102px; overflow:hidden; border-radius:12px; background:var(--bg-subtle);
+  box-shadow:0 8px 22px rgba(44,50,41,.12); }
+.diagram-panel-foot{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 20px 14px;border-top:1px solid var(--border-subtle)}
+.diagram-panel-foot .diagram-gesture{padding:0}
+.diagram-panel-foot .diagram-minimap{position:static;flex:none;box-shadow:none}
+.diagram-minimap .x6-widget-minimap { border:0 !important; }
+.diagram-engine-error { display:grid; height:100%; place-items:center; padding:24px; color:var(--danger-ink); background:var(--danger-soft); font-size:12px; }
+.diagram-graph .x6-graph-svg { background:var(--bg-raised); }
+.diagram-graph .x6-node rect { filter:drop-shadow(0 7px 12px rgba(61,70,52,.07)); }
+.diagram-graph .x6-port-body { visibility:hidden; }
+.diagram-graph .x6-edge-label { font-family:'Space Grotesk',Inter,sans-serif; }
+.architecture-svg { display:block; width:100%; height:100%; overflow:visible; }
+.architecture-svg text { font-family:'Space Grotesk',Inter,sans-serif; pointer-events:none; }
+.architecture-svg .diagram-boundary { fill:var(--bg-hover); stroke:var(--border); stroke-width:2; }
+.architecture-svg .diagram-boundary.soft { fill:var(--bg-hover); }
+.architecture-svg .storage-boundary { fill:var(--bg-hover); }
+.architecture-svg .diagram-edge path { fill:none; stroke:var(--accent-border); stroke-width:2.2; marker-end:url(#diagram-arrow); }
+.architecture-svg .diagram-edge path.dashed { stroke-dasharray:7 7; }
+.architecture-svg .diagram-edge text { fill:var(--accent-text); font-size:13px; }
+.architecture-svg marker path { fill:var(--bg-selected); }
+.architecture-svg .diagram-node rect { fill:var(--bg-raised); stroke:var(--border); stroke-width:1.5; filter:drop-shadow(0 7px 12px rgba(61,70,52,.07)); }
+.architecture-svg .diagram-node.agent rect,.architecture-svg .diagram-node.manager rect { fill:var(--bg-hover); stroke:var(--accent-border); }
+.architecture-svg .diagram-node.workflow rect,.architecture-svg .diagram-node.orchestration rect { fill:var(--bg-subtle); stroke:var(--st-running-border); }
+.architecture-svg .diagram-node.task rect,.architecture-svg .diagram-node.result rect { fill:var(--bg-hover); stroke:var(--st-running-border); }
+.architecture-svg .diagram-node.run rect,.architecture-svg .diagram-node.trace rect { fill:var(--bg-hover); stroke:var(--st-attention-border); }
+.architecture-svg .diagram-node.message rect,.architecture-svg .diagram-node.consultation rect,.architecture-svg .diagram-node.human rect { fill:var(--st-attention-bg);
+  stroke:var(--st-attention-border); }
+.architecture-svg .diagram-node.retry rect { fill:var(--bg-hover); stroke:var(--st-failed-border); }
+.architecture-svg .diagram-node.artifact rect,.architecture-svg .diagram-node.files rect,.architecture-svg .diagram-node.storage rect { fill:var(--bg-hover); stroke:var(--st-done-border); }
+.architecture-svg .diagram-node.decision rect,.architecture-svg .diagram-node.reflection rect { fill:var(--bg-subtle); stroke:var(--st-planning-border); }
+.architecture-svg .diagram-node.provider rect { fill:var(--dark); stroke:var(--on-solid-line); }
+.architecture-svg .diagram-node.provider .node-title { fill:var(--on-solid-text); }
+.architecture-svg .node-title { fill:var(--text); font-size:17px; font-weight:700; letter-spacing:-.02em; }
+.architecture-svg .node-field { fill:var(--text-secondary); font-size:12.5px; }
+.architecture-svg .node-note { fill:var(--text-tertiary); font-size:11px; }
+.architecture-svg .svg-caption { fill:var(--accent-text); font-size:13px; font-weight:600; letter-spacing:.08em; }
+.architecture-svg .diagram-callout rect { fill:var(--bg-selected); stroke:var(--accent-border); stroke-width:1.5; }
+.diagram-gesture { margin:0; padding:10px 20px 14px; color:var(--text-tertiary); font-size:var(--fs-caption); }
+.manual-details { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-top:16px; }
+.manual-detail { min-height:130px; padding:17px 18px; border-radius:18px; background:var(--bg-raised); box-shadow:0 6px 24px rgba(44,50,41,.05); }
+.manual-detail h4 { margin:0 0 8px; color:var(--text); font-size:12px; }
+.manual-detail p { margin:0; color:var(--text-tertiary); font-size:11px; line-height:1.7; }
+@media (max-width:1050px) { .diagram-viewport { height:440px; }.manual-details { grid-template-columns:1fr; }.manual-detail { min-height:0; } }
+@media (max-width:780px) { .manual-source-note { white-space:normal; }
+  .manual-intro { align-items:flex-start; flex-direction:column; gap:10px; }
+  .diagram-panel-head { align-items:flex-start; flex-direction:column; }
+  .diagram-panel-foot { align-items:flex-start; flex-direction:column; }
+  .diagram-viewport { height:400px; }
+  .diagram-canvas { min-width:900px; }
+  .manual-tabs { gap:6px; }
+  .manual-tab { padding:8px 11px; font-size:var(--fs-caption); }
+  }
+
+/* 工作流图是固定只读总览；开发手册才保留导航、缩放与小地图。 */
+.workflow-grid{grid-template-columns:1fr}
+.workflow-diagram{margin:16px 0;border:1px solid var(--border-subtle);border-radius:15px;background:var(--bg-raised);overflow:hidden}
+.workflow-diagram-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px 6px}
+.workflow-diagram-head span,.workflow-diagram-head strong{display:block}
+.workflow-diagram-head span{color:var(--text-tertiary);font:var(--fs-caption) var(--font-sans);letter-spacing:.08em}
+.workflow-diagram-head strong{margin-top:3px;color:var(--text-secondary);font-size:11px}
+.workflow-template-viewport,.task-workflow-viewport{height:178px;cursor:default}
+.workflow-diagram .diagram-graph{pointer-events:none}
+.workflow-diagram-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 12px 8px;border-top:1px solid var(--border-subtle)}
+.workflow-diagram-note{margin:0;padding:0;color:var(--text-tertiary);font-size:var(--fs-caption);line-height:1.5}
+.workflow-name{display:inline-block;max-width:190px;overflow:hidden;color:var(--text-secondary);font-size:var(--fs-caption);font-weight:600;text-overflow:ellipsis;white-space:nowrap}
+.repository-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:8px 0 14px}
+.repository-head h3{margin:5px 0 4px;font:600 15px var(--font-sans);color:var(--text)}
+.repository-head p{max-width:560px;margin:0;color:var(--text-secondary);font-size:11px;line-height:1.55}
+.repository-head>span{flex:none;padding:6px 9px;border-radius:999px;background:var(--bg-active);color:var(--text-secondary);font-size:var(--fs-caption)}
+.repository-tree{overflow:auto;max-height:510px;border:1px solid var(--border);border-radius:14px;background:var(--bg-raised);padding:11px 14px}
+.repository-tree-list{margin:0;padding:0;list-style:none}
+.repository-tree-list .repository-tree-list{margin-left:18px;padding-left:12px;border-left:1px solid var(--border)}
+.repository-directory summary{display:flex;align-items:center;gap:7px;min-height:28px;cursor:pointer;color:var(--text-secondary);font-size:11px;list-style:none}
+.repository-directory summary::-webkit-details-marker{display:none}
+.repository-directory summary .repository-icon{font-size:var(--fs-caption);color:var(--accent-text);transition:transform .16s}
+.repository-directory details:not([open]) summary .repository-icon{transform:rotate(-90deg)}
+.repository-file{display:grid;grid-template-columns:14px minmax(0,1fr) auto;align-items:center;gap:7px;min-height:27px;color:var(--text-secondary);font:11px var(--font-sans)}
+.repository-file code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.repository-file small{color:var(--text-tertiary);font:var(--fs-caption) var(--font-sans)}
+.repository-icon{color:var(--accent-text)}
+.repository-empty,.repository-notice{margin:5px 0 7px 20px;color:var(--text-tertiary);font-size:var(--fs-caption)}
+.repository-notice{padding:9px 10px;border-radius:10px;background:var(--st-attention-bg);color:var(--st-attention)}
+@media (max-width:780px){ .workflow-template-viewport,.task-workflow-viewport{ height:164px }
+  .workflow-diagram-foot{ align-items:flex-start; flex-direction:column }
+  .workflow-name{ max-width:130px }
+  .repository-head{ flex-direction:column; gap:8px }
+  .repository-tree{ max-height:390px }
+  }

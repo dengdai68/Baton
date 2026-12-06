@@ -1,0 +1,95 @@
+html:root .conversation-list-close { display:none; }
+html:root .communication-layout.conversation-list-open .conversation-list-close { display:flex; flex:none; align-items:center; min-height:36px; padding:6px 12px; text-align:left;
+  border-bottom:1px solid var(--border-subtle); }
+
+/* Local sends remain readable while an acknowledgement or a history read is
+   in flight. Status is a receipt state, never an employee execution result. */
+.outgoing-message-feedback { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:baseline; gap:4px 8px; max-width:100%; margin-top:6px; color:var(--text-tertiary);
+  font-size:var(--fs-small); }
+.outgoing-message-feedback[data-outgoing-feedback=unconfirmed] { color:var(--st-failed); }
+.outgoing-message-feedback small { flex-basis:100%; color:var(--text-secondary); text-align:right; overflow-wrap:anywhere; font-size:inherit; }
+.outgoing-message-feedback .text-action { padding:2px 0; }
+.outgoing-attachments { margin-top:6px; justify-content:flex-end; }
+.collaboration-read-error { display:flex; align-items:baseline; flex-wrap:wrap; gap:8px; padding:8px 0; color:var(--st-failed); font-size:var(--fs-small); }
+html:root :is(#run-workspace,.communication-messages) .communication-markdown { color:var(--text); overflow-wrap:anywhere; }
+html:root :is(#run-workspace,.communication-messages) .communication-markdown :is(strong,h1,h2,h3,h4) { color:var(--text); font-weight:600; }
+html:root :is(#run-workspace,.communication-messages) .communication-markdown .member-mention { color:var(--accent-text); font-weight:500; }
+html:root :is(#run-workspace,.communication-messages) .communication-markdown blockquote { margin:8px 0; padding:4px 12px; border-left:2px solid var(--border-strong);
+  background:var(--bg-subtle); color:var(--text-secondary); }
+html:root :is(#run-workspace,.communication-messages) .communication-markdown :not(pre) > code { padding:1px 5px; border-radius:4px; background:var(--code-bg);
+  box-shadow:inset 0 0 0 1px var(--border-subtle); color:var(--accent-violet); font:var(--fs-small) var(--font-mono); }
+html:root :is(#run-workspace,.communication-messages) .communication-markdown pre { background:var(--code-bg); color:var(--text); }
+
+/* Message emphasis follows its saved sender's avatar hue. Dark surfaces lift
+   that hue for readable text; plain prose and syntax highlighting stay legible. */
+:is(.collaboration-row,.communication-message)[data-sender-color] { --sender-avatar:var(--av-system);
+  --sender-accent:light-dark(var(--sender-avatar),color-mix(in srgb,var(--sender-avatar),var(--text) 45%)); --sender-soft:color-mix(in srgb,var(--sender-avatar) 9%,var(--bg-canvas));
+  --record-accent:var(--sender-accent); --record-soft:var(--sender-soft); }
+:is(.collaboration-row,.communication-message)[data-sender-color=violet] { --sender-avatar:var(--av-violet); }
+:is(.collaboration-row,.communication-message)[data-sender-color=cyan] { --sender-avatar:var(--av-cyan); }
+:is(.collaboration-row,.communication-message)[data-sender-color=blue] { --sender-avatar:var(--av-blue); }
+:is(.collaboration-row,.communication-message)[data-sender-color=amber] { --sender-avatar:var(--av-orange); }
+:is(.collaboration-row,.communication-message)[data-sender-color=green] { --sender-avatar:var(--av-green); }
+html:root :is(#run-workspace,.communication-messages) :is(.collaboration-row,.communication-message)[data-sender-color] header > strong,
+html:root :is(#run-workspace,.communication-messages) :is(.collaboration-row,.communication-message)[data-sender-color] .communication-markdown :is(strong,em,h1,h2,h3,h4,a),
+html:root :is(#run-workspace,.communication-messages) :is(.collaboration-row,.communication-message)[data-sender-color] .communication-markdown :not(pre) > code { color:var(--sender-accent); }
+html:root :is(#run-workspace,.communication-messages) :is(.collaboration-row,.communication-message)[data-sender-color] .communication-markdown blockquote {
+  border-left-color:var(--sender-accent); background:var(--sender-soft); }
+html:root :is(#run-workspace,.communication-messages) :is(.collaboration-row,.communication-message)[data-sender-color] .communication-markdown .member-mention { color:var(--sender-accent);
+  background:var(--sender-soft); }
+
+/* Console pagination belongs to the timeline; browser anchoring must not fight
+   the explicit reader when delayed content grows or live rows are appended. */
+.console-history-controls:empty { display:none; }
+.console-history-controls { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px; padding:8px 0; }
+#trace-stream,.communication-trace-stream { overflow-anchor:none; }
+
+.workflow-advanced-fields { margin-top:16px; }
+.workflow-advanced-fields > summary { cursor:pointer; color:var(--text-secondary); margin-bottom:12px; }
+.workflow-advanced-fields > label { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+html:root #modal-backdrop .workflow-editor-modal .workflow-advanced-fields input[type=checkbox] { width:16px; height:16px; min-height:16px; padding:0; }
+
+[data-settings-panel="workspaces"] .settings-group { margin-block:14px; }
+html:root #settings-root {
+  .workspace-value { min-width:0; max-width:70%; overflow-wrap:anywhere; text-align:end; color:var(--text-secondary); font-size:13px; }
+  .workspace-cert { border-top:1px solid var(--border-subtle); }
+  .workspace-cert summary { cursor:pointer; }
+  .workspace-chevron { color:var(--text-secondary); }
+  .workspace-cert[open] .workspace-chevron { transform:rotate(90deg); }
+  .workspace-cert code { display:block; padding:0 16px 12px; overflow-wrap:anywhere; user-select:text; }
+  .workspace-device { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 5ch minmax(60px,max-content); color:var(--text-secondary); font-size:12px; }
+  .workspace-device :is(strong,.device-address) { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .device-address { user-select:text; font-variant-numeric:tabular-nums; }
+  .workspace-device > :nth-child(4) { justify-self:end; white-space:nowrap; }
+}
+
+/* A pending task has no inline task header yet. Keep the page title above its content. */
+html:root .main-content:has(#workspace-view.active #run-workspace > .empty-state) > .topbar { display:flex; }
+html:root #run-workspace > .empty-state { align-self:center; }
+html:root #run-workspace .human-message-list > :nth-last-child(1 of .collaboration-row),
+html:root .communication-chat .communication-messages > :nth-last-child(1 of .communication-message) { border-bottom:0; }
+html:root #run-workspace .collaboration-panel .instruction-form, html:root .communication-chat .communication-composer { border-top:0; }
+
+#run-workspace #console-mode { margin-inline-start: auto; }
+[data-relay-pill]::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-inline-end: 6px; border-radius: 50%; background: var(--danger); }
+[data-relay-pill].done::before { background: var(--success); }
+
+
+/* Align the file tree, preview and collaboration controls on one baseline. */
+#run-workspace { --workspace-toolbar-height:40px; }
+#run-workspace :is(#working-directory-panel,#working-diff-panel) .artifact-viewer {
+  border:0; border-radius:0; box-shadow:none;
+}
+#run-workspace :is(#working-directory-panel,#working-diff-panel) :is(.file-source-switch,.artifact-viewer-head),
+#run-workspace .collab-bar {
+  height:var(--workspace-toolbar-height); min-height:var(--workspace-toolbar-height);
+  flex:none; flex-wrap:nowrap; align-items:center; padding-block:0;
+  border-bottom:1px solid var(--border-subtle); background:var(--bg-canvas);
+}
+#run-workspace :is(#working-directory-panel,#working-diff-panel) .working-file-identity { flex:1 1 0; min-width:0; }
+
+.usage-controls { display:flex; flex-wrap:wrap; gap:12px; }
+.usage-controls label:not([hidden]) { display:grid; gap:4px; }
+.usage-ranking { margin:8px 0; padding-inline-start:24px; }
+.usage-ranking li { padding-block:6px; overflow-wrap:anywhere; }
+.usage-ranking span { display:block; color:var(--text-secondary); font-variant-numeric:tabular-nums; }
