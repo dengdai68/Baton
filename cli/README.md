@@ -1,5 +1,7 @@
 # CLI
 
+等待自动重试时，tasks progress 的 pendingDispatches、tasks collaboration 的投递历史和 communications get 的 deliveries 均提供 autoRetry 对象，含 attempt、limit 和 ISO 时间 nextRetryAt。文本和 JSON 共用这些字段。
+
 tasks artifacts 返回逐版本列表与去重文件数 fileCount，tasks timeline 的文件行共享同一版本 ID。tasks progress 提供两种计数。
 
 任务文件树与变更列表在分页前应用展示过滤；产物捕获遵循各级 `.gitignore` 并跳过缓存目录。`tasks artifacts` 和 `tasks timeline` 通过同一视图隐藏历史缓存。
@@ -38,7 +40,9 @@ tasks collaboration 与桌面共用报告投影：已知 summary/handoff 信封�
 
 本仓库仅提供客户端。CLI 配置/任务/auth 命令和参数不变，连接私有 endpoint，不提供服务器部署目标。
 
-Runtime 外部故障立即保留脱敏原始错误并标记任务失败，禁止新消息；修复后用客户端或 CLI 的恢复命令重试原员工投递和会话。只有确认的原生会话丢失允许重建一次；经理非终止安排仍尊重已有投递，验收后的协调跟进结算只保留审计事件。
+瞬时 Provider 故障按原投递自动重试，最多 3 次，每次等待 3 分钟。非瞬时错误或额度用尽才停止原投递，Run 进入 failed、Task 进入 blocked，等待人工恢复。
+
+失败后保留脱敏错误并禁止新消息，修复后用客户端或 CLI 的恢复命令重试原员工投递和会话。只有确认的原生会话丢失允许重建一次；经理非终止安排仍尊重已有投递，验收后的协调跟进结算只保留审计事件。
 
 工作流 artifactPaths 是规范工作目录相对文件/目录建议，可省略为空；任意业务根均可使用，不再强制docs。create/update/schema/帮助/文本标签同步；任务artifacts仍按实际不可变快照查询，当前目录浏览/下载通过同一认证 HTTP 的 files/file/download 命令完成。
 

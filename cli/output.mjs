@@ -51,6 +51,7 @@ Object.assign(labels, { addressedRecipient:'原消息指向', routingNote:'实�
 Object.assign(labels, Object.fromEntries(['cursor','gemini','qwen','kimi','pi','opencode'].map(id=>[id,runtimeLabel(id)])));
 Object.assign(labels,{workspaceRoot:'工作目录',configurationRoot:'配置目录',configurationFile:'配置清单',businessRoot:'应用资料目录',databasePath:'数据库',runFilesRoot:'执行资料目录',runtimeConfigRoot:'扩展目录',authenticationRoot:'认证目录',logDirectory:'日志目录',restarting:'正在整理并重启'});
 const label = key => labels[key] ? `${labels[key]} (${key})` : text(key);
+Object.assign(labels, { autoRetry:'自动重试', attempt:'本次序号', limit:'上限' });
 Object.assign(labels, { pinnedAt:'置顶时间', automation: '自动化', cron: 'Cron 表达式', timeZone: '时区', nextTriggerAt: '下次执行', plannedAt: '计划时间', outcome: '触发结果', completion: '完成方式', automationId: '自动化 ID', latestTrigger: '最近触发', latestExecution: '最近实际执行', trigger: '触发记录', workflow: '工作流', manager: '项目经理', workspacePath: '工作目录', title: '任务名称', objective: '用户目标', workflowTemplateId: '工作流 ID', acceptanceCriteria: '验收要求', attempts: '尝试次数', lastErrorKind: '失败类别', lastError: '上次失败', nextRetryAt: '下次重试时间', taskTitle: '任务标题', taskId: '任务 ID', runId: '执行 ID', taskStatus: '任务状态', runStatus: '执行状态', currentFocus: '当前重心', pendingQuestions: '待答人类问题', pendingDispatches: '未结束投递', activeTraces: '正在执行', members: '员工引用', memberCount: '成员数', participants: '执行成员', artifactCount: '已接纳交付数', acceptanceRequest: '经理验收交接', deliveryReview: '历史交付复核', nextAction: '下一步', content: '内容', replyToMessageId: '所回复问题 ID', recipientAgentId: '接收成员 ID', items: '记录', total: '总数', summary: '交付摘要', failure: '失败原因', timestamp: '时间', from: '发送方', to: '接收方' });
 Object.assign(labels, {type:'类型',condition:'分支条件', edges:'连线',target:'连线终点',dependency:'前置依赖',handoff:'读取交接',position:'画布坐标',x:'横坐标',y:'纵坐标'});
 function scalar(value, key) {
@@ -184,7 +185,9 @@ function list(group, data, columns) {
   const extra = {
     communications: [['类型',item=>item.kind],['未读',item=>item.unreadCount],['待回复',item=>item.pending]],
     automations: [['状态', item => item.enabled ? '已启用' : '已停用'], ['Cron', item => item.cron], ['时区', item => item.timeZone], ['下次执行', item => item.nextTriggerAt || '—']],
-    tasks: [['工作流', item => item.workflow ? `${item.workflow.name || '未命名'} (${item.workflow.id})` : '—'], ['状态', item => item.status], ['成员数', item => item.memberCount]],
+    tasks: [['工作流', item => item.workflow ? `${item.workflow.name || '未命名'} (${item.workflow.id})` : '—'],
+      ['状态', item => item.autoRetry ? `自动重试 ${item.autoRetry.attempt}/${item.autoRetry.limit} · ${item.autoRetry.nextRetryAt}` : item.status],
+      ['成员数', item => item.memberCount]],
     agents: [['类型', item => item.kind], ['状态', item => item.status], ['角色', item => item.roleIds?.length ? item.roleIds.join('、') : '不绑定']],
     roles: [['提示词', item => (item.prompt || '').length > 60 ? item.prompt.slice(0, 60) + '…' : item.prompt || '—']],
     teams: [['状态', item => item.status]],

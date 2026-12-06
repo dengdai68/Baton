@@ -4,7 +4,7 @@ import { join, resolve, dirname } from "node:path";
 import { withHistoryTools } from "./history/bridge.mjs";
 import { desktopServiceStoragePaths } from "./data-home.mjs";
 import { createRunFiles } from "./run-files.mjs";
-import { runRuntime, promptSnapshot, RuntimeCancelledError, RuntimeSessionMissingError, runtimeFailureDetail, separateRuntimeSession } from "./runtime/local-cli.mjs";
+import { runRuntime, retryableRuntimeFailure, promptSnapshot, RuntimeCancelledError, RuntimeSessionMissingError, runtimeFailureDetail, separateRuntimeSession } from "./runtime/local-cli.mjs";
 import { diagnostic, withDiagnosticContext } from "./diagnostics.mjs";
 import { terminateExecution, registerExecution } from "./runtime/registry.mjs";
 import { taskPrompt } from "./prompts.mjs";
@@ -60,13 +60,13 @@ export function parseEmployeeResponse(value) {
   return readNodeResult({ summary: raw });
 }
 function nodeInfo(task, nodeId) { return task.workflowSnapshot.nodes.find((node) => node.id === nodeId); }
-const provider = runRuntime;
 
 // Keep redacted original wording separate from automatic retry eligibility.
 class RuntimeInvocationError extends Error {
-  constructor(error, input) {
+  constructor(error, input, transient = false) {
     super(runtimeFailureDetail(error, [input.systemPrompt, input.prompt].filter(Boolean).join('\n')));
     this.name = "RuntimeInvocationError";
+    this.transient = transient;
     this.code = error?.code;
   }
 }
@@ -86,14 +86,21 @@ export function failureSignature(kind, message) {
   const line = String(message || "").split("\n")[0].slice(0, 240);
   return `${kind}:${line.replace(/(?:\/[\w.@+-]+)+\/?/g, "<path>").replace(/\b[a-z]+_[a-z0-9]+_[a-z0-9]+\b/gi, "<id>").replace(/\b[0-9a-f]{8,64}\b/gi, "<hex>").replace(/\d+/g, "<n>")}`;
 }
-async function invokeRuntime(store, agent, input, files) {
+// Only failures thrown by the provider itself can consume the automatic retry budget.
+async function invokeRuntime(store, agent, input, files, invoke) {
+  let providerError;
+  const provider = async prepared => {
+    try { return await invoke(prepared); }
+    catch (error) { providerError = error; throw error; }
+  };
   try {
     store.assertRuntimeEnabled(agent.runtime);
-    return await withDiagnosticContext({ traceId: input.traceId }, () => withWorkspaceHooks(files, {...store.getRunTask(input.runId),runId:input.runId}, input, prepared => withHistoryTools(store, agent, prepared, provider, files)));
+    const task = { ...store.getRunTask(input.runId), runId:input.runId };
+    return await withDiagnosticContext({ traceId:input.traceId }, () => withWorkspaceHooks(files, task, input, prepared => withHistoryTools(store, agent, prepared, provider, files)));
   } catch (error) {
-    if (error instanceof RuntimeCancelledError || error instanceof RuntimeSessionMissingError) throw error;
+    if (error instanceof RuntimeCancelledError || error instanceof RuntimeSessionMissingError || error.name === 'AbortError') throw error;
     diagnostic("task.runtime_error", { error });
-    throw new RuntimeInvocationError(error, input);
+    throw new RuntimeInvocationError(error, input, error === providerError && retryableRuntimeFailure(error));
   }
 }
 function traceFailureSummary(error) {
@@ -223,7 +230,7 @@ function acceptDelivery(store, delivery, trace, output, artifacts) {
   store.syncWaiting(runId);
 }
 
-async function invokeDispatch(store, files, delivery, runBaseline) {
+async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoRetryDelayMs) {
   const runId = delivery.runId, run = store.getRun(runId), task = store.getRunTask(runId);
   const agent = store.getRunAgent(runId, delivery.recipientAgentId), node = nodeInfo(task, delivery.workflowNodeId);
   const trace = store.createTrace(runId, { workflowNodeId: node.id, agentId: agent.id, type: delivery.purpose });
@@ -281,7 +288,10 @@ async function invokeDispatch(store, files, delivery, runBaseline) {
     };
     // The runtime returns text; coordination fields are interpreted when present.
     const contextDirectories=[...new Set([...messages.flatMap(message=>(message.attachments || []).map(file=>dirname(file.path))), ...input.materials.map(file=>dirname(file.path)), ...(workflowContext ? [dirname(workflowContext.path)] : [])])];
-    const runtimeResult = await invokeRuntime(store, agent, { ...input, contextDirectories, onPrompt, traceId: trace.id, session, executionKey: `${runId}:${agent.id}`, canStart: () => store.canExecuteDispatch(delivery.id), runtime: agent.runtime, workspacePath: cwd, traceDirectory: directory, finalPath, runId, onEvent }, files);
+    const runtimeResult = await invokeRuntime(store, agent, {
+      ...input, contextDirectories, onPrompt, traceId: trace.id, session, executionKey: `${runId}:${agent.id}`,
+      canStart: () => store.canExecuteDispatch(delivery.id), runtime: agent.runtime, workspacePath: cwd, traceDirectory: directory, finalPath, runId, onEvent
+    }, files, invoke);
     acknowledgeInput();
     output = parseEmployeeResponse(runtimeResult.finalText);
     artifacts = await capture(files, runId, trace.id, task.workspacePath, before, output, effectiveNode, delivery.purpose);
@@ -301,20 +311,28 @@ async function invokeDispatch(store, files, delivery, runBaseline) {
     const cancelled = error instanceof RuntimeCancelledError || error.name === 'AbortError';
     diagnostic("task.dispatch_failed", { error, traceId: trace.id, agentId: agent.id, workflowNodeId: node.id });
     const failure = traceFailureSummary(error);
-    store.completeTrace(trace.id, { status: cancelled ? "cancelled" : "failed", error: failure });
-    if (error instanceof RuntimeSessionMissingError) store.resetMemberSession(trace.id, failure);
-    const kind = cancelled ? null : failureKindOf(error);
-    const immediate = error instanceof RuntimeSessionMissingError || ["paused", "cancelled"].includes(store.getRun(runId).status);
-    const failureFact = kind ? { kind, signature: failureSignature(kind, failure) } : null;
-    if (failureFact) failureFact.streak = delivery.lastErrorSignature === failureFact.signature ? (delivery.errorStreak || 1) + 1 : 1;
-    const retrySession = error instanceof RuntimeSessionMissingError && delivery.lastErrorKind !== 'session';
+    store.transaction(() => {
+      store.completeTrace(trace.id, { status: cancelled ? "cancelled" : "failed", error: failure });
+      if (error instanceof RuntimeSessionMissingError) store.resetMemberSession(trace.id, failure);
+      const kind = cancelled ? null : failureKindOf(error);
+      const immediate = error instanceof RuntimeSessionMissingError || ["paused", "cancelled"].includes(store.getRun(runId).status);
+      const failureFact = kind ? { kind, signature: failureSignature(kind, failure) } : null;
+      if (failureFact) failureFact.streak = delivery.lastErrorSignature === failureFact.signature ? (delivery.errorStreak || 1) + 1 : 1;
+      const retrySession = error instanceof RuntimeSessionMissingError && delivery.lastErrorKind !== 'session';
 
-    if (cancelled || immediate && !(error instanceof RuntimeSessionMissingError) || retrySession) {
-      store.retryDispatch(delivery.id, failure, immediate ? 0 : 300000, failureFact);
-    } else {
-      store.stopFailedDispatch(delivery.id, failure, failureFact);
-    }
-    store.addEvent({ type: cancelled ? "trace.cancelled" : "trace.failed", runId, actor: { type: "agent", id: agent.id, name: agent.name }, message: (cancelled ? "Trace 已停止：" : "Trace 未完成：") + failure, data: { traceId: trace.id, dispatchId: delivery.id, workflowNodeId: node.id, ...(cancelled ? {} : { auditVersion: 2, failureKind: kind }) } });
+      if (cancelled || immediate && !(error instanceof RuntimeSessionMissingError) || retrySession) {
+        store.retryDispatch(delivery.id, failure, immediate ? 0 : 300000, failureFact);
+      } else if (error instanceof RuntimeInvocationError && error.transient) {
+        store.retryTransientDispatch(delivery.id, failure, failureFact, autoRetryDelayMs);
+      } else {
+        store.stopFailedDispatch(delivery.id, failure, failureFact);
+      }
+      store.addEvent({
+        type: cancelled ? "trace.cancelled" : "trace.failed", runId, actor: { type: "agent", id: agent.id, name: agent.name },
+        message: (cancelled ? "Trace 已停止：" : "Trace 未完成：") + failure,
+        data: { traceId: trace.id, dispatchId: delivery.id, workflowNodeId: node.id, ...(cancelled ? {} : { auditVersion: 2, failureKind: kind }) }
+      });
+    });
     if (store.getRun(runId).status === "cancelled" && !delivery.interactionOnly) throw error;
   } finally {unregister();release?.();}
 }
@@ -331,7 +349,8 @@ export function executeRun(store, runId, options = {}) {
   control.promise = withDiagnosticContext({ source: "task", runId }, () => drainRun(store, runId, options, control)).finally(() => active.delete(runId));
   return control.promise;
 }
-async function drainRun(store, runId, { runFilesRoot = desktopServiceStoragePaths().runFilesRoot, resolveGitCredential = null } = {}, control = {}) {
+async function drainRun(store, runId, options = {}, control = {}) {
+  const { runFilesRoot = desktopServiceStoragePaths().runFilesRoot, resolveGitCredential = null, invoke = runRuntime, autoRetryDelayMs } = options;
   const files = createRunFiles({ root: runFilesRoot, resolveGitCredential });
   try {
     let run = store.getRun(runId);
@@ -360,6 +379,7 @@ async function drainRun(store, runId, { runFilesRoot = desktopServiceStoragePath
     const workers = new Set();
     let turns = 0, cancellationError = null;
     while (true) {
+      const claimStartedAt = Date.now();
       store.syncWaiting(runId);
       if (!store.getRunTask(runId).archivedAt) {
         let delivery;
@@ -368,7 +388,7 @@ async function drainRun(store, runId, { runFilesRoot = desktopServiceStoragePath
           const claimed = delivery;
           const work = withDiagnosticContext({ source: "task", runId, taskId: run.taskId, dispatchId: claimed.id, workflowNodeId: claimed.workflowNodeId, agentId: claimed.recipientAgentId, attempt: claimed.attempts }, async () => {
             diagnostic("task.dispatch_started");
-            await invokeDispatch(store, files, claimed, runBaseline);
+            await invokeDispatch(store, files, claimed, runBaseline, invoke, autoRetryDelayMs);
             diagnostic("task.dispatch_settled");
           }).catch(error => {
             if (store.getRun(runId).status === 'cancelled') cancellationError ||= error;
@@ -378,8 +398,16 @@ async function drainRun(store, runId, { runFilesRoot = desktopServiceStoragePath
         }
       }
       if (!workers.size) break;
-      await Promise.race([...workers, new Promise(resolve => { control.wake = resolve; })]);
-      control.wake = null;
+      // Idle Runs use patrol. An occupied Run also needs to wake when a peer's retry is due.
+      const nextRetryAt = turns < 80 && store.nextProviderRetryAt(runId, claimStartedAt);
+      let timer;
+      try {
+        const wake = new Promise(resolve => {
+          control.wake = resolve;
+          if (nextRetryAt) timer = setTimeout(resolve, Math.max(0, Date.parse(nextRetryAt) - Date.now()));
+        });
+        await Promise.race([...workers, wake]);
+      } finally { clearTimeout(timer); control.wake = null; }
     }
     if (cancellationError) throw cancellationError;
     if (turns >= 80) store.addEvent({ type: "run.manager_patrol_queued", runId, message: "本轮投递达到上限，剩余队列由巡检继续。", data: {} });

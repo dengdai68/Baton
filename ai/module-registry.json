@@ -802,7 +802,32 @@
       "updateChannelBridge": "preload setAppUpdateChannel invokes desktop:updates:channel, accepted only from settings/updates (isUpdateSender) with exactly one argument; preferences.mjs reads/saves updateChannel (stable when missing or unknown) and merges it with closeMode, appearance and language so no write drops another choice."
     },
     {
+      "id": "server.provider-retry",
+      "path": "server/provider-retry.mjs",
+      "kind": "domain",
+      "owner": "server",
+      "purpose": "Shared provider retry budget, due time and public delivery status.",
+      "sourceOfTruth": [
+        "docs/03-domain-model.md",
+        "docs/17-communication.md"
+      ],
+      "tests": [
+        "tests/provider-retry.test.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/00-ai-map.md",
+          "server/README.md",
+          "docs/03-domain-model.md",
+          "docs/17-communication.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
       "id": "server.communication-store",
+      "providerRetry": "Uses the shared per-delivery policy in server/provider-retry.mjs. See docs/03 and docs/17.",
       "runtimeHandover": "Communication sessions share the task connection fingerprint definition; runtime/workspace changes and lost sessions reset the native session with a handover marker that the next turn input surfaces, cleared at the confirmed input receipt.",
       "promptContract": "Communication input receipts persist instructionsSha per employee. Native member sessions retain their ID across persona and selected-extension edits; new configuration is reapplied on invocation. Actual Runtime connection/cwd changes reset native context while retaining stored history and confirmed external-message cursor.",
       "roleContract": "Delivery agent snapshots embed the bound role's text (ordered roleSnapshots) at send and explicit retry time, exactly like the employee systemPrompt; queued deliveries keep their send-time snapshot and role edits never rewrite history or rebuild sessions.",
@@ -849,6 +874,7 @@
     },
     {
       "id": "server.communication",
+      "providerRetry": "Uses the shared per-delivery policy in server/provider-retry.mjs. See docs/03 and docs/17.",
       "replyContract": "Strict output schema has only reply in properties/required. No handoffToAgentId, peer-candidate prompt or automatic transfer. Reject unknown fields and empty replies, preserve member FIFO/parallel execution and native session continuity; Task coordination is independent.",
       "instructionDependency": "server/prompts.mjs pure communication composition.",
       "promptContract": "Pure separated system/current composition, environment and eligible peers in system instructions, exact target once, no recent transcript replay; final prepared prompt snapshot remains private.",
@@ -980,6 +1006,7 @@
     },
     {
       "id": "server.domain-store",
+      "providerRetry": "Uses the shared per-delivery policy in server/provider-retry.mjs. See docs/03 and docs/17.",
       "taskAttentionCount": "Build the navigation attention count from current Task directory rows on every request, sharing attention statuses with the renderer.",
       "collaborationReadability": "Role-to-role Messages only; no system, dispatch or lifecycle event rows. Explicit saved references associate delivery/history metadata. Trace.inputMessageId and Message.startMessageId identify each invocation prompt; one console link loads and focuses that prompt across pagination. Native member sessions remain isolated. Failed tasks reject new messages; manual retry resumes the failed member with transient continue input. CLI shares message records without visual metadata.",
       "collaborationFlow": "Role-to-role Messages only; no system, dispatch or lifecycle event rows. Explicit saved references associate delivery/history metadata. Trace.inputMessageId and Message.startMessageId identify each invocation prompt; one console link loads and focuses that prompt across pagination. Native member sessions remain isolated. Failed tasks reject new messages; manual retry resumes the failed member with transient continue input. CLI shares message records without visual metadata.",
@@ -1201,6 +1228,7 @@
     },
     {
       "id": "server.local-agent-runtime",
+      "providerRetry": "Uses the shared per-delivery policy in server/provider-retry.mjs. See docs/03 and docs/17.",
       "userPreferences": "Native user preferences precede employee model, effort and selected extensions. Claude environment budgets are passed at spawn. Kimi TOML and OpenCode JSONC are parsed structurally.",
       "sourceMarkdownCompatibility": "v3 plans map known source model aliases and native Skill/question tools while preserving v2 frozen digests. A narrow description-colon YAML repair is materialized only in private invocation copies. Format errors expose relative paths/positions without YAML buffers and isolate the affected catalog entry. External-source acceptance imports ai-minions once and checks every plugin against all three Runtimes.",
       "pluginUpdates": "Git HEAD/ref/sha probing and original-market/dependency provenance prepare only requested installed names. Automatic source clones are transient; failed candidates never replace active bindings, and bundled MCP is excluded from auto installation.",
@@ -1298,15 +1326,19 @@
     },
     {
       "id": "server.orchestrator",
+      "providerRetry": "Uses the shared per-delivery policy in server/provider-retry.mjs. See docs/03 and docs/17.",
       "consultationReports": "Persist a distinct nonempty summary as a role Message before its consultation question in the same acceptance transaction. Both retain Trace/input links; empty, missing or identical summaries add no duplicate. Invalid routing rolls back coordination and preserves the report through existing correction handling. No historical console-to-Message backfill.",
       "collaborationReadability": "Role-to-role Messages only; no system, dispatch or lifecycle event rows. Explicit saved references associate delivery/history metadata. Trace.inputMessageId and Message.startMessageId identify each invocation prompt; one console link loads and focuses that prompt across pagination. Native member sessions remain isolated. Failed tasks reject new messages; manual retry resumes the failed member with transient continue input. CLI shares message records without visual metadata.",
       "collaborationFlow": "Role-to-role Messages only; no system, dispatch or lifecycle event rows. Explicit saved references associate delivery/history metadata. Trace.inputMessageId and Message.startMessageId identify each invocation prompt; one console link loads and focuses that prompt across pagination. Native member sessions remain isolated. Failed tasks reject new messages; manual retry resumes the failed member with transient continue input. CLI shares message records without visual metadata.",
       "instructionDependency": "server/prompts.mjs pure Task composition.",
-      "promptContract": "Manager-only workflow system instructions; environment and compact consultation roster in system layer. Explicit nextAgentId controls dispatch; Store supplies unacknowledged cross-member inputs/context deltas; model content or success acknowledges input. External failures immediately fail the task and require explicit continuation of the original dispatch. Ten-second idle patrol asynchronously asks the manager to continue from current state and role messages. A non-terminal decision deferred by pending work is recorded and revisited through a queued manager redispatch that never blocks handoffs itself — deferred decisions are never silently dropped. Platform coordination follow-ups carry coordinationFollowup and are settled (cancelled with an audit record) when the run reaches acceptance or human completion, so concluded runs never retain unclaimable coordination dispatches.",
+      "promptContract": "Manager workflow and environment instructions use unacknowledged member inputs and context deltas. Model progress or success records the receipt.",
+      "dispatchContract": "Explicit nextAgentId controls routing. Transient provider failures retry the same delivery after its persisted deadline. Terminal failures require human recovery.",
+      "idlePatrol": "Ten-second patrol wakes the manager. A deferred non-terminal decision queues a manager revisit behind pending handoffs.",
+      "coordinationFollowups": "Acceptance or completion settles coordinationFollowup deliveries and preserves their audit history.",
       "path": "server/orchestrator.mjs",
       "kind": "runtime",
       "owner": "orchestration",
-      "purpose": "Coordinate persistent dispatches, member sessions, consultations and human messages; interpret optional routing fields while recording ordinary text. Execute manager routing and human-acceptance requests directly without result verification, a separate final review. Capture file snapshots best-effort and retain execution diagnostics. Role-to-role handoff and explicit failed-dispatch continuation; no automatic external-error retry.",
+      "purpose": "Execute manager routing and acceptance requests, maintain separate member sessions, capture files and traces, and schedule bounded retries on the original provider delivery.",
       "sourceOfTruth": [
         "docs/02-system-architecture.md",
         "docs/03-domain-model.md",

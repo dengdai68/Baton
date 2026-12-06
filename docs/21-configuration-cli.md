@@ -1,5 +1,7 @@
 # CLI 指南
 
+等待自动重试时，tasks progress 的 pendingDispatches、tasks collaboration 的投递历史和 communications get 的 deliveries 均提供 autoRetry 对象，含 attempt、limit 和 ISO 时间 nextRetryAt。文本和 JSON 共用这些字段。
+
 tasks artifacts 返回的 total 按版本统计，fileCount 按出现过的相对路径去重。tasks progress 对应返回 artifactCount 与 artifactFileCount。环境目录从历史产物分页和 timeline 的文件事实中一并排除。
 
 任务文件树和变更列表按展示规则过滤。产物捕获遵循各级 `.gitignore` 并跳过工具缓存目录；历史缓存目录在分页和计数前过滤。详见[产物捕获契约](13-local-artifact-rendering.md)。
@@ -74,7 +76,9 @@ CLI tasks create schema 使用 teamIds 与 memberAgentIds，由 Store 合并为�
 
 本仓库仅提供客户端；首次管理员设置在应用内。CLI 继续连接客户端私有 endpoint，配置/任务/auth 命令和字段不变。
 
-Runtime 外部故障立即保留脱敏原始错误并标记任务失败，禁止新消息；修复后由客户端或 CLI 恢复命令重试原员工投递和会话。只有确认的原生会话丢失允许重建一次；经理非终止安排仍尊重已有投递，验收后的协调跟进结算只保留审计事件。
+瞬时 Provider 故障按原投递自动重试，最多 3 次，每次等待 3 分钟。非瞬时错误或额度用尽才停止原投递，Run 进入 failed、Task 进入 blocked，等待人工恢复。
+
+失败后保留脱敏错误并禁止新消息，修复后由客户端或 CLI 恢复命令重试原员工投递和会话。只有确认的原生会话丢失允许重建一次；经理非终止安排仍尊重已有投递，验收后的协调跟进结算只保留审计事件。
 
 workflows create/update/schema/--help 的 artifactPaths 支持任意规范工作目录相对文件或目录（artifacts/media/、reports/、summary.md），缺省为空；不再限定docs或作为接纳白名单。任务artifacts可查询非docs业务快照；当前工作目录通过本文 files/file/download 命令读取。
 
@@ -169,7 +173,7 @@ Runtime 展示名称为Claude Code、Codex、DeepSeek Harness、Cursor、Gemini 
 
 插件导入部分成功时返回 warnings（plugin/component/path/message）；默认文本明确打印 ⚠️ 与每项路径/原因，JSON 保留结构化数组。相应插件 get 可再次查看，不输出原始错误组件正文。
 
-任务协作改为仅角色沟通，文本/JSON 新增 startMessageId（应用本轮输入 ID）。tasks message 的 recipient 直接路由至所选员工，failed 任务拒绝发送；tasks progress 优先提示原员工重试。CLI 不新增恢复或最终确认权限。每 10 秒巡检为空闲的进行中任务唤醒经理，错误不自动重试。
+任务协作改为仅角色沟通，文本/JSON 新增 startMessageId（应用本轮输入 ID）。tasks message 的 recipient 直接路由至所选员工，failed 任务拒绝发送；tasks progress 优先提示原员工重试。CLI 不新增恢复或最终确认权限。每 10 秒巡检为空闲的进行中任务唤醒经理，到期的瞬时故障由巡检唤醒。
 
 tasks progress 不再输出 openDefects；任务与执行摘要不再提供独立问题计数。问题、修复与核验反馈使用 tasks collaboration 查询，tasks message/reply 发送。无新增参数或权限，最终确认仍在客户端；旧清单消费者应改用角色沟通记录，无需重置实例。
 

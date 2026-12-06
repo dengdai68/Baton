@@ -319,6 +319,18 @@ export function formatRelativeTime(iso, now = Date.now()) {
   return hours < 24 ? $t("{0} 小时前", [hours]) : $t("{0} 天前", [Math.floor(hours / 24)]);
 }
 
+// Format the next eligible attempt in the viewer's local clock.
+export function autoRetryLabel(retry) {
+  if (!retry) return "";
+  const time = new Intl.DateTimeFormat(intlLocale(), { hour:"2-digit", minute:"2-digit", hourCycle:"h23" }).format(new Date(retry.nextRetryAt));
+  return $t("自动重试中 {0}/{1} · 预计 {2}", [retry.attempt, retry.limit, time]);
+}
+
+// Choose the earliest pending retry when several recipients are waiting.
+export function earliestAutoRetry(deliveries) {
+  return deliveries.map(item => item.autoRetry).filter(Boolean).sort((a,b) => a.nextRetryAt.localeCompare(b.nextRetryAt))[0];
+}
+
 export function formatExactTime(iso) {
   return new Date(iso).toLocaleString(intlLocale(), { hour12: false, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
@@ -590,6 +602,7 @@ export function collaborationRecords(workspace = {}) {
     title: eventTitles[event.type], content: event.message || "", from: event.actor?.name || "Baton",
     senderType: event.actor?.type || "system", traceId: event.data?.traceId || event.data?.acceptanceRequest?.traceId || null,
     error: event.data?.error || null, reason: event.data?.reason || null, nextRetryAt: event.data?.nextRetryAt || null,
+    ...(event.data?.autoRetry && { autoRetry:event.data.autoRetry }),
     relatedDispatchIds: event.data?.dispatchIds || event.data?.cancelledDispatchIds || event.data?.recoveredDispatchIds || [],
   });
   const records = messages.map(item => {
@@ -685,7 +698,8 @@ export function collaborationRecords(workspace = {}) {
         dispatchId: delivery.id, sourceMessageId: source?.id || null, sourceLink: source?.via || (recovery ? "recoveryEvent" : delivery.dedupeKey === "initial-manager" && start ? "runStart" : null),
         recipientAgentId: delivery.recipientAgentId, recipientName: memberName(delivery.recipientAgentId), workflowNodeId: delivery.workflowNodeId,
         scope, sourceQueuedAt, purposeCode: delivery.purpose, purpose: purposes[delivery.purpose] || delivery.purpose, createdAt: delivery.createdAt, updatedAt: delivery.updatedAt,
-        currentStatusCode: delivery.status, currentStatus, attempts: delivery.attempts || 0,
+        currentStatusCode: delivery.status, currentStatus: autoRetryLabel(delivery.autoRetry) || currentStatus, attempts: delivery.attempts || 0,
+        ...(delivery.autoRetry && { autoRetry:delivery.autoRetry }),
         nextRetryAt: delivery.nextRetryAt || null, error: delivery.status === "done" ? null : delivery.lastError || null,
         previousError: delivery.status === "done" && delivery.lastError && !history.some(item => item.error === delivery.lastError) ? delivery.lastError : null,
         executionTraceId: asArray(delivery.traceIds).at(-1) || null, history,

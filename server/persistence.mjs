@@ -334,6 +334,13 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
       const rows=database.prepare(`SELECT id FROM workspace_entities INDEXED BY workspace_entity_run WHERE ${where.join(' AND ')} ORDER BY position DESC LIMIT ?`).all(...values,limit+1);
       const selected=rows.slice(0,limit).reverse().map(row=>row.id);return {selected,total,hasMore:rows.length>limit,nextBefore:selected[0]||null};
     },
+    // Read only recent automatic retry facts, including attempts without a source message.
+    providerRetryHistory(runId) {
+      return database.prepare(`SELECT json_extract(value_json,'$.message') AS message, json_extract(value_json,'$.data.dispatchId') AS dispatchId
+        FROM workspace_event_rows WHERE collection='events' AND json_extract(value_json,'$.runId')=?
+        AND json_extract(value_json,'$.type')='dispatch.retry_scheduled' AND json_type(value_json,'$.data.autoRetry')='object'
+        ORDER BY position DESC LIMIT 20`).all(runId);
+    },
     collaborationAnswers(runId, ids) {
       const rows = database.prepare(`SELECT (SELECT id FROM workspace_entities WHERE collection='messages'
         AND ${directoryField('runId')}=? AND ${directoryField('replyToMessageId')}=question.value

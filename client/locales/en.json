@@ -1,4 +1,9 @@
 {
+ "自动重试中 {0}/{1} · 预计 {2}": "Auto-retry {0}/{1} · due {2}",
+ "{0} 等待自动重试（{1}/{2}）": "{0} waiting for auto-retry ({1}/{2})",
+ "Provider 暂时不可用，将于 {0} 自动重试（第 {1}/{2} 次）": "Provider temporarily unavailable. Automatic retry {1}/{2} is scheduled for {0}.",
+ "已用尽 {0} 次自动重试，请处理错误后手动重试。": "All {0} automatic retries were used. Resolve the error and retry manually.",
+ "自动重试记录": "Automatic retry history",
  "产物": "Artifacts",
  "暂无产物": "No artifacts yet",
  "投递用途": "Delivery purpose",
@@ -1849,7 +1854,8 @@
  "只读历史工具": "Read-only history tools",
  "Store 内 history 模块提供完整分页、中文关键词搜索、全部 Trace 与交付读取，SQLite 搜索索引可重建。每次 CLI 调用通过私有 Unix socket + MCP 标注员工，不暴露管理员 Cookie；历史查询不共享模型会话、不更改任务状态。": "The Store's history module provides full pagination, Chinese keyword search, and reading of all traces and deliveries; the SQLite search index can be rebuilt. Each CLI call identifies the employee through a private Unix socket + MCP without exposing the administrator cookie; history queries do not share model sessions or change task state.",
  "沟通执行": "Chat execution",
- "三个入口打开同一会话；communication-store 是 Store 内部命令，communication 服务驱动独立本机 CLI。群聊有 @ 定向回复，无 @ 全部活跃数字成员回复，没有默认经理。失败等待人类重试，不阻塞其他成员；可取消待回复而不删除消息。": "Three entry points open the same chat; communication-store is an internal Store command and the communication service drives separate local CLIs. In group chats, @ directs replies; without @ all active digital members reply, and there is no default manager. Failures wait for a human retry without blocking other members; pending replies can be cancelled without deleting messages.",
+ "群聊有 @ 时由指定成员回复，无 @ 时由全部活跃成员回复。瞬时 Provider 故障每 3 分钟自动重试，最多 3 次。其他成员可以继续回复。":
+  "In groups, mentioned members reply. With no mentions, all active members reply. Transient provider failures retry every 3 minutes, up to 3 times. Other members can keep replying.",
  "写入边界": "Write boundaries",
  "web 只通过 HTTP 发命令；index 只做传输；Store 是唯一能改变领域状态的模块；Orchestrator 不直改内部数组。": "web only sends commands over HTTP; index only transports; the Store is the only module that can change domain state; the Orchestrator never modifies internal arrays directly.",
  "运行边界": "Runtime boundaries",

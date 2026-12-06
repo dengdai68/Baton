@@ -1,5 +1,7 @@
 # 代码导航
 
+Provider 重试策略和到期状态在 server/provider-retry.mjs，原始错误分类在 server/runtime/local-cli.mjs。Store 保存原投递的次数和期限，任务巡检与沟通轮询领取到期工作。
+
 泳道和 CLI 的产物列表共用 SQLite 的 visible_artifacts 读模型。任务文件页展示当前文件和变更；文件、协作工具栏对齐。控制台和协作记录通过 web/console-stream.mjs 的 onHistoryStart 触顶分页。文件角标按路径计数。手机待验收行在摘要含有 `artifactFileCount` 时展示文件数，入口在 `apps/mobile/src/features/tasks/model.ts`。泳道触顶分页、版本预览和重新进入任务空间的验收见 scripts/test-trace-lanes.mjs。
 
 Baton Trace v1 的版本与来源引用在 `client/baton-trace.mjs`，Runtime 适配由 `server/runtime/trace-event.mjs` 收口。任务事实经 `server/run-timeline.mjs` 提供分页读取，正式泳道入口在 `web/task-lanes.mjs`，版式依据设计稿 `.interface-design/redesign/pages/task-lanes.html`；跨视图契约见 [docs/33](33-baton-trace.md)。
@@ -137,7 +139,7 @@ CLI 连接集中在 cli/client.mjs 的私有 endpoint 发现与实例校验，�
 
 ## 修改入口
 
-- 失败与续接：runtime/local-cli 保留脱敏原始错误并独立判定临时故障；marketplace 仅校验清单摘要、执行计划和实际组件读取路径，不再比较插件/资源/原始源目录整树 SHA256，cli-environment 禁止默认 Python 字节码写入。orchestrator 将外部错误交给 Store 停止投递并标记任务失败；prompts 按内容摘要追加变化，模型实际活动确认输入游标。10 秒巡检继续队列或唤醒空闲任务经理，CLI 进度/帮助同步失败恢复语义。
+- 失败与续接：runtime/local-cli 保留脱敏原始错误并独立判定临时故障；marketplace 仅校验清单摘要、执行计划和实际组件读取路径，不再比较插件/资源/原始源目录整树 SHA256，cli-environment 禁止默认 Python 字节码写入。orchestrator 将瞬时错误交给 Store 延迟重试，非瞬时错误或次数耗尽时停止投递并标记任务失败；prompts 按内容摘要追加变化，模型实际活动确认输入游标。10 秒巡检继续队列或唤醒空闲任务经理，CLI 进度/帮助同步失败恢复语义。
 
 - 任务目录标题由顶栏展示，index.html/styles.css 将内部任务/归档 h2 保留为无占位的可访问语义；app.js 更新归档顶栏名称。目录实机回归验证宽窄 客户端及往返搜索。Release 工作流发布成功后按构建输出的精确 artifact ID 清理 Actions 中转包，失败最多保留一天，不删除发布附件/标签。
 

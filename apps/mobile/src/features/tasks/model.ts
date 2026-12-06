@@ -4,7 +4,7 @@ import {
   Archive, CircleHelp, ClipboardCheck, type LucideIcon, Play, RotateCcw,
 } from 'lucide-react-native';
 
-import { STATUS_TEXT, taskNeedsAttention } from '@shared/console-projections.mjs';
+import { autoRetryLabel, type AutoRetry, STATUS_TEXT, taskNeedsAttention } from '@shared/console-projections.mjs';
 import type { ApiClient } from '@/api/client';
 import type { IconTone } from '@/ui/icon-button';
 import { $t, $tm } from '@/i18n';
@@ -12,6 +12,7 @@ import { $t, $tm } from '@/i18n';
 export type Member = { id: string; name: string; color?: string; initials?: string; status?: string; kind?: string; description?: string };
 export type RunSummary = { id: string; taskId: string; status: string; artifactCount?: number; artifactFileCount?: number; failure?: { message?: string } | null };
 export type TaskSummary = {
+  autoRetry?: AutoRetry | null;
   id: string; title: string; objective: string; status: string; kind?: string; workspaceKind?: string;
   memberAgentIds: string[]; memberSnapshots?: Member[]; managerAgentId?: string;
   workflowTemplateId?: string | null; workflowSnapshot?: { name?: string } | null;
@@ -65,7 +66,7 @@ export function taskRowStatus(task: TaskSummary): { label: string; detail: strin
     awaiting_human: $t('等待你的澄清'), awaiting_acceptance: $t('待你验收'), failed: $t('错误中断'), blocked: $t('错误中断'),
     backlog: $t('尚未开始'), done: $t('你已确认完成'), completed: $t('你已确认完成'),
   };
-  const label = labels[task.status] || STATUS_TEXT[task.status] || task.status;
+  const label = autoRetryLabel(task.autoRetry) || labels[task.status] || STATUS_TEXT[task.status] || task.status;
   const detail = task.status === 'awaiting_acceptance' && Number.isInteger(run?.artifactFileCount)
     ? $t('{0} 个文件', [run?.artifactFileCount])
     : ['failed', 'blocked'].includes(task.status) ? $tm(run?.failure?.message || '') : '';

@@ -7,7 +7,7 @@ import { CircleCheck, Ellipsis, FolderOpen, Info, Pencil, Play, RotateCcw } from
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
-import { workflowDisplay } from '@shared/console-projections.mjs';
+import { autoRetryLabel, earliestAutoRetry, workflowDisplay } from '@shared/console-projections.mjs';
 import { useWorkspaceKey } from '@/api/queries';
 import { archiveTask, confirmDeleteTask, deleteTask, startTask } from '@/features/tasks/actions';
 import { editable, type TaskSummary } from '@/features/tasks/model';
@@ -159,7 +159,8 @@ export default function TaskWorkspace() {
       {screen}
       <View style={{ paddingHorizontal: 16, paddingVertical: 0, gap: 4, borderBottomWidth: 1, borderBottomColor: colors.borderSubtle }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 }}>
-          <StatusPill centered status={automationAcceptance ? undefined : run.status} label={automationAcceptance ? $t('待验收') : undefined} tone={automationAcceptance ? 'attention' : undefined} />
+          <StatusPill centered status={automationAcceptance ? undefined : run.status} label={automationAcceptance ? $t('待验收') : autoRetryLabel(earliestAutoRetry(retries))}
+            tone={automationAcceptance ? 'attention' : undefined} />
           {workspace.live ? <View accessibilityLabel={$t('实时同步')} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.live }} /> : null}
           <View style={{ flex: 1 }} />
           {next}

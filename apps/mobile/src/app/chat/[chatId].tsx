@@ -41,7 +41,8 @@ export default function Conversation() {
   const first = conversation.data?.pages[0];
   const chat = first?.conversation;
   const messages = chatMessages(conversation.data?.pages);
-  const deliveries = (conversation.data?.pages || []).flatMap((page) => page.deliveries || []);
+  const pages = conversation.data?.pages || [];
+  const deliveries = [...new Map([...pages].reverse().flatMap(page => (page.deliveries || []).map(item => [item.id, item] as const))).values()];
   const [draft, setDraft] = useState('');
   const [attachments, setAttachments] = useState<LocalAttachment[]>([]);
   const [outbox, setOutbox] = useState<Outgoing[]>([]);
@@ -151,6 +152,11 @@ export default function Conversation() {
         <IconButton icon={SquareTerminal} label={$t('控制台')} tone="neutral" size={30} onPress={() => router.push({ pathname: '/chat/console', params: { chatId, agentId: delivery.agentId } })} />
       </View>
     ));
+    for (const delivery of deliveries) {
+      if (delivery.messageId !== message.id || !delivery.autoRetry) continue;
+      const member = members.find(member => member.id === delivery.agentId)?.name || $t("员工");
+      recovery.push(<Txt key={delivery.id} variant="small" tone="secondary">{$t("{0} 等待自动重试（{1}/{2}）", [member, delivery.autoRetry.attempt, delivery.autoRetry.limit])}</Txt>);
+    }
     if (message.sender.type === 'human') {
       return (
         <View>

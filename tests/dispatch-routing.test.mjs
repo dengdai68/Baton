@@ -64,7 +64,7 @@ test('dispatch provenance is same-Run metadata and does not deliver or consume t
   } finally { store.close(); }
 });
 
-test('explicit retries preserve failure history and consumed inputs are not replayed after a failed turn', async t => {
+test('automatic retries preserve failure history and consumed inputs are not replayed after a failed turn', async t => {
   const root = await mkdtemp(join(tmpdir(), 'af-retry-receipt-'));
   t.after(() => rm(root, { recursive:true, force:true }));
   const executable=join(root,'provider.mjs'), capture=join(root,'inputs.jsonl');
@@ -81,20 +81,21 @@ process.exitCode=1;
   const run=store.createRun(task.id); store.updateRun(run.id,{status:'running'});store.setTaskStatus(task.id,'running');
   const message=store.addMessage({runId:run.id,recipientAgentId:'agent_analyst',content:'ASSIGNMENT_ONCE'});
   const delivery=store.enqueueDispatch(run.id,{recipientAgentId:'agent_analyst',workflowNodeId:'requirements',purpose:'node',messageIds:[message.id]});
-  for(let attempt=1;attempt<=3;attempt++) {
-    await executeRun(store,run.id,{runFilesRoot:join(root,'audit')});
-    if(attempt<3)store.retryFailedNode(run.id,"requirements");
-  }
+  await executeRun(store,run.id,{runFilesRoot:join(root,'audit'),autoRetryDelayMs:0});
   const inputs=(await readFile(capture,'utf8')).trim().split('\n').map(JSON.parse);
-  assert.equal(inputs.length,3);
+  assert.equal(inputs.length,4);
   assert.match(inputs[0],/OBJECTIVE_ONCE|ASSIGNMENT_ONCE/);
   for(const input of inputs.slice(1))assert.doesNotMatch(input,/OBJECTIVE_ONCE|ASSIGNMENT_ONCE|职责交付定义/);
   const final=store.getDispatch(delivery.id);
-  assert.equal(final.status,'cancelled');assert.equal(final.attempts,3);assert.equal(final.nextRetryAt,null);
+  assert.equal(final.status,'cancelled');assert.equal(final.attempts,4);assert.equal(final.nextRetryAt,null);
   assert.match(final.lastError,/API Error: 503 temporarily unavailable/);
   assert.equal(store.getRun(run.id).status,'failed');
   await executeRun(store,run.id,{runFilesRoot:join(root,'audit')});
-  assert.equal(store.getDispatch(delivery.id).attempts,3);
+  assert.equal(store.getDispatch(delivery.id).attempts,4);
+  store.retryFailedNode(run.id, "requirements");
+  const recovered = store.getDispatch(delivery.id);
+  assert.equal(recovered.autoRetryCount, 0);
+  t.diagnostic(`4 invocations, ${inputs.slice(1).length} retries without replay; node recovery restored the allowance`);
 });
 
 
@@ -169,7 +170,7 @@ test('a failed native turn without a confirmed session retains the complete assi
 import{appendFileSync}from'node:fs';const args=process.argv.slice(2);appendFileSync(${JSON.stringify(capture)},JSON.stringify(args[args.indexOf('-p')+1])+'\\n');console.log(JSON.stringify({role:'assistant',content:'The model started, but no native terminal session hint arrived.'}));console.error('API Error: 503 temporarily unavailable');process.exitCode=1;
 `,{mode:0o700});
  const store=createCatalogFixtureStore({workspaceRoot:join(root,'work')});t.after(()=>store.close());const agent=store.createAgent({name:'Unconfirmed Kimi',runtime:{provider:'kimi',executable}}),task=store.createTask({title:'Native input receipt',objective:'KEEP_FULL_OBJECTIVE_UNTIL_SESSION_CONFIRMED',memberAgentIds:[agent.id],managerAgentId:agent.id}),run=store.createRun(task.id);store.updateRun(run.id,{status:'running'});store.setTaskStatus(task.id,'running');
- for(let i=0;i<2;i++){await executeRun(store,run.id,{runFilesRoot:join(root,'audit')});if(!i)store.retryFailedOrchestration(run.id);}
+ for(let i=0;i<2;i++){await executeRun(store,run.id,{runFilesRoot:join(root,'audit')});if(!i)store.retryScheduledDispatches(run.id);}
  const inputs=(await readFile(capture,'utf8')).trim().split('\n').map(JSON.parse);assert.equal(inputs.length,2);for(const input of inputs)assert.match(input,/KEEP_FULL_OBJECTIVE_UNTIL_SESSION_CONFIRMED/);
 });
 
@@ -694,7 +695,7 @@ console.log(JSON.stringify({ type: "result", result: JSON.stringify(out) }));
   const failed3 = first3.traces.find((trace) => trace.type === "node" && trace.status === "failed");
   assert.ok(failed3, "the first developer invocation actually failed after writing code");
   assert.equal(first3.artifacts.length, 0);
-  store.retryFailedNode(run3.id, failed3.workflowNodeId);
+  store.retryScheduledDispatches(run3.id);
   await executeRun(store, run3.id, { runFilesRoot: join(root, "audit") });
   const complete3 = store.getRunWorkspace(run3.id);
   assert.equal(complete3.run.status, "awaiting_acceptance");

@@ -15,6 +15,7 @@ import { createSettingsUI } from "./settings.mjs";
 import { createMarketplaceUI, createMcpMarketplaceUI, createEmployeeMultiSelect, extensionAvatarColor } from "./marketplace.mjs";
 import { paginate, paginationMarkup } from "./pagination.mjs";
 import { createFloatingList, closeFloatingList, closeFloatingLists } from './floating-list.mjs';
+import { autoRetryLabel, earliestAutoRetry } from "/client/console-projections.mjs";
 import { consoleContentTokens, retainsConsoleEvent, editDiff, isShellTool, shellCommandText, shellTokens, toolCommandSummary, toolEditInput, toolFileInput, workingDirectoryIcon } from "/client/console-projections.mjs";
 import { EVENT_KIND_LABEL as KIND_LABEL, STATUS_TEXT as statusText, TASK_ATTENTION_STATUSES, buildConsoleEntries, classifyEvent, collaborationRecords, displayText, formatExactTime as exactTime, formatMessageTime, formatRelativeTime as timeAgo, isTransportFrame, mentionables, partyName, providerLabel, roleExecutionStatus, taskActionLabel, taskMatchesFilter, taskNeedsAttention, workflowDisplay, workspaceAgents, workflowFocus } from "/client/console-projections.mjs";
 
@@ -155,7 +156,8 @@ const statusShape = status => {
   const key = status === 'completed' ? 'done' : status === 'review' ? 'planning' : status;
   return `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shapes[key] || shapes.backlog}</svg>`;
 };
-const pill = status => `<span class="status-pill" data-status-tone="${statusTone(status)}"><span aria-hidden="true">${statusShape(status)}</span>${esc(statusText[status] || status)}</span>`;
+const pill = (status, label) =>
+  `<span class="status-pill" data-status-tone="${statusTone(status)}"><span aria-hidden="true">${statusShape(status)}</span>${esc(label || statusText[status] || status)}</span>`;
 const roleColor = (agent) => `color-${agent?.color || "system"}`;
 /** Avatar glyph: one character (Han or uppercase Latin) so every avatar size stays legible. */
 const initialsOf = (agent) => (Array.from(agent?.name || agent?.initials || "?")[0] || "?").toLocaleUpperCase();
@@ -880,7 +882,7 @@ function taskGroupOrder(status) {
 
 function taskRowStatus(task, run) {
   const labels = { awaiting_human:$t("等待你的澄清"), awaiting_acceptance:$t("待你验收"), failed:$t("错误中断"), blocked:$t("错误中断"), backlog:$t("尚未开始"), done:$t("你已确认完成"), completed:$t("你已确认完成") };
-  const label = labels[task.status] || statusText[task.status] || task.status;
+  const label = autoRetryLabel(task.autoRetry) || labels[task.status] || statusText[task.status] || task.status;
   // Directory Run summaries may contain only IDs/status. Never invent details.
   const detail = task.status === 'awaiting_acceptance' && Number.isInteger(run?.artifactFileCount) ? $t("{0} 个文件", [run.artifactFileCount])
     : ['failed', 'blocked'].includes(task.status) ? $tm(run?.failure?.message) : '';
@@ -952,7 +954,14 @@ function renderTasks() {
    const groups=[[$t("草稿"),'backlog',task=>task.status==='backlog'],[$t("进行中"),'running',task=>['planning','running','review','paused'].includes(task.status)],[$t("待我处理"),'awaiting_human',task=>task.status!=='paused'&&taskNeedsAttention(task.status)],[$t("已完成"),'done',task=>['done','completed','cancelled'].includes(task.status)]];
    $('#tasks-table').innerHTML=`<div class="task-board">${groups.map(([label,status,match])=>`<section><h3>${inboxStatusIcon(status)}${label} <small>${page.items.filter(match).length}</small></h3>${page.items.filter(match).map(task=>{
      const members = (task.memberAgentIds || []).slice(0,4).map(id => task.memberSnapshots?.find(agent => agent.id === id) || (state.catalogReferences?.agents || state.agents || []).find(agent => agent.id === id)).filter(Boolean);
-     return `<article class="board-task" data-board-task="${esc(task.id)}"><span class="task-workflow">${esc(workflowDisplay(task.workflowSnapshot)?.name || $t("默认协作"))}</span><h4><button class="text-action" ${task.status==='backlog'?`data-edit-task="${esc(task.id)}"`:`data-open-task="${esc(task.id)}"`}>${esc(task.title)}</button></h4><div class="board-task-footer">${['backlog','done','completed'].includes(task.status) ? `<span class="task-row-members">${members.map(agent => `<span class="stack-avatar ${esc(roleColor(agent))}" title="${esc(agent.name)}">${esc(initialsOf(agent))}</span>`).join('')}</span>` : `<span class="board-task-status" data-status-tone="${statusTone(task.status)}">${inboxStatusIcon(task.status)}${esc(statusText[task.status] || task.status)}</span>`}<time title="${esc(exactTime(task.updatedAt))}">${timeAgo(task.updatedAt)}</time></div></article>`;
+     const boardStatus = autoRetryLabel(task.autoRetry) || statusText[task.status] || task.status;
+     const action = task.status === 'backlog' ? 'data-edit-task' : 'data-open-task';
+     const avatars = members.map(agent => `<span class="stack-avatar ${esc(roleColor(agent))}" title="${esc(agent.name)}">${esc(initialsOf(agent))}</span>`).join('');
+     const status = ['backlog','done','completed'].includes(task.status) ? `<span class="task-row-members">${avatars}</span>`
+       : `<span class="board-task-status" data-status-tone="${statusTone(task.status)}">${inboxStatusIcon(task.status)}${esc(boardStatus)}</span>`;
+     return `<article class="board-task" data-board-task="${esc(task.id)}"><span class="task-workflow">${esc(workflowDisplay(task.workflowSnapshot)?.name || $t("默认协作"))}</span>
+       <h4><button class="text-action" ${action}="${esc(task.id)}">${esc(task.title)}</button></h4>
+       <div class="board-task-footer">${status}<time title="${esc(exactTime(task.updatedAt))}">${timeAgo(task.updatedAt)}</time></div></article>`;
    }).join('') || `<p class="field-hint">${$t("本页暂无任务")}</p>`}</section>`).join('')}</div>${paginationMarkup(page,pageKey)}`;
    return;
  }
@@ -1354,7 +1363,7 @@ function manualDetails(key) {
     ],
     "system-architecture": [
       [$t("只读历史工具"), $t("Store 内 history 模块提供完整分页、中文关键词搜索、全部 Trace 与交付读取，SQLite 搜索索引可重建。每次 CLI 调用通过私有 Unix socket + MCP 标注员工，不暴露管理员 Cookie；历史查询不共享模型会话、不更改任务状态。")],
-      [$t("沟通执行"), $t("三个入口打开同一会话；communication-store 是 Store 内部命令，communication 服务驱动独立本机 CLI。群聊有 @ 定向回复，无 @ 全部活跃数字成员回复，没有默认经理。失败等待人类重试，不阻塞其他成员；可取消待回复而不删除消息。")],
+      [$t("沟通执行"), $t("群聊有 @ 时由指定成员回复，无 @ 时由全部活跃成员回复。瞬时 Provider 故障每 3 分钟自动重试，最多 3 次。其他成员可以继续回复。")],
       [$t("写入边界"), $t("web 只通过 HTTP 发命令；index 只做传输；Store 是唯一能改变领域状态的模块；Orchestrator 不直改内部数组。")],
       [$t("运行边界"), $t("Runtime 启动本机 Claude Code（默认）或 Codex，并标准化 JSONL 事件。最终 node_result 必须被 Orchestrator 验证后才能成为交付事实。Provider 登录和模型可用性由本机配置决定。")],
       [$t("登录与执行"), $t("客户端自带本机服务，仅监听随机 loopback 端口；页面、API 和 SSE 均需单管理员登录。数字员工以本机用户权限执行，平台不设置任务级操作权限。")],
@@ -1590,6 +1599,7 @@ function renderWorkspace() {
   const currentFocusNode = run.currentFocus?.nodeId ? run.task.workflowSnapshot.nodes.find((node) => node.id === run.currentFocus.nodeId) : null;
   const activeStatus = ["planning", "running", "awaiting_human", "review"].includes(run.status);
   const scheduledRetries = retryableDispatches(workspace);
+  const retryLabel = autoRetryLabel(earliestAutoRetry(scheduledRetries));
   const failedRecovery = failedRunRecovery(workspace);
   const failureMessage = run.status === "failed" ? failedRunMessage(workspace) : null;
   const acceptance = acceptanceReview(workspace);
@@ -1599,7 +1609,7 @@ function renderWorkspace() {
       <div class="workspace-title">
         <button class="workspace-back" data-back-to-tasks aria-label="${run.task.kind === 'automation' ? $t("返回触发记录") : $t("返回任务列表")}" title="${run.task.kind === 'automation' ? $t("返回触发记录") : $t("返回任务列表")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
         <span class="workspace-crumb">${$t("任务")} /</span><h3 title="${esc(run.task.title)}">${esc(run.task.title)}</h3>
-        ${run.task.kind === "automation" && run.status === "awaiting_acceptance" ? `<span class="status-pill awaiting_acceptance">${$t("待验收")}</span>` : pill(run.status)}
+        ${run.task.kind === "automation" && run.status === "awaiting_acceptance" ? `<span class="status-pill awaiting_acceptance">${$t("待验收")}</span>` : pill(run.status, retryLabel)}
       </div>
       <div class="workspace-summary-meta">
         ${acceptance?.verified ? `<button class="primary-button compact" data-open-completion-confirm="${esc(run.id)}">${$t("确认完成")}</button>` : ""}
@@ -2637,6 +2647,11 @@ function renderCollaboration(workspace, agents) {
     ${view.collabView === 'lanes' ? '<div data-task-lane-mount></div>' : `<div class="collab-bar">${collaborationSwitch(view)}<span class="collab-bar__spacer"></span><button type="button" class="collab-btn" data-collaboration-latest>${laneIcon('arrow-down')}${$t("最新")}</button></div>
 
     <div class="human-message-list" tabindex="0" aria-label="${$t("协作记录")}" aria-busy="${Boolean(view.collaborationLoading)}">
+    ${workspace.providerRetryHistory?.length ? `<details data-workspace-disclosure="provider-retries" ${view.disclosures['provider-retries'] ? 'open' : ''}>
+      <summary>${$t("自动重试记录")}</summary>${workspace.providerRetryHistory.map(row => {
+        const member = run.participants.find(agent => agent.id === row.recipientAgentId);
+        return `<p>${esc(member?.name || $t("员工"))} · ${esc($tm(row.message))}</p>`;
+      }).join('')}</details>` : ''}
       ${view.collaborationError ? `<div class="collaboration-read-error" role="alert">${esc(view.collaborationError)}<button type="button" class="text-action" data-retry-collaboration ${view.collaborationLoading ? 'disabled' : ''}>${$t("重试")}</button></div>` : ''}
       ${records.length ? visibleRecords.map((item, index) => {
         // Sender identity is saved with the Message. Frozen participants also

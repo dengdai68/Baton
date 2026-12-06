@@ -1,5 +1,5 @@
 import { requestId as newRequestId } from '../web/workspace/request-id.mjs';
-import { formatMessageTime, retainsConsoleEvent } from '../client/console-projections.mjs';
+import { autoRetryLabel, formatMessageTime, retainsConsoleEvent } from '../client/console-projections.mjs';
 import { communicationDayLabel } from '../web/communication.js';
 import { appendConsoleLive } from "../web/console-stream.mjs";
 import test from "node:test";
@@ -908,8 +908,12 @@ test("task center exposes deletion only when the Store says it is safe", async (
     ],
     workflowTemplates: []
   };
+  state.tasks.find(item => item.id === 'active').autoRetry = {attempt:2,limit:3,nextRetryAt:'2026-09-29T12:08:00Z'};
   state.directoryPages={tasks:{items:state.tasks,page:1,total:state.tasks.length,totalPages:1}};
-  const render = new Function("state", "$", "TASK_FILTERS", "taskNeedsAttention", "taskMatchesFilter", "runOfTask", "taskActionLabel", "pill", "esc", "exactTime", "timeAgo", "workspaceSummary", "statusText", "paginate", "paginationMarkup", "window", "$$", "actionMenu", `const closeFloatingLists=()=>{}, setTitleCount=()=>{}, statusTone=s=>s, statusShape=()=>"○", roleColor=()=>"", initialsOf=()=>""; ${source.slice(start, end)}; return renderTasks;`)(
+  const render = new Function("state", "$", "TASK_FILTERS", "taskNeedsAttention", "taskMatchesFilter", "runOfTask", "taskActionLabel", "pill", "esc", "exactTime",
+    "timeAgo", "workspaceSummary", "statusText", "paginate", "paginationMarkup", "window", "$$", "actionMenu", "autoRetryLabel",
+     `const closeFloatingLists=()=>{}, setTitleCount=()=>{}, statusTone=s=>s, statusShape=()=>"○", roleColor=()=>"", initialsOf=()=>"";
+     ${source.slice(start, end)}; return renderTasks;`)(
     state,
     (selector) => hosts[selector],
     [{ id: "all", label: "全部" }],
@@ -923,9 +927,10 @@ test("task center exposes deletion only when the Store says it is safe", async (
     (value) => String(value),
     (task) => task.workspaceKind === "managed" ? "系统受管目录" : "既有工作目录",
     {},
-    (items) => ({ items, page: 1 }), () => "", { addEventListener() {} }, () => [], content => `<details>${content}</details>`
+    (items) => ({ items, page: 1 }), () => "", { addEventListener() {} }, () => [], content => `<details>${content}</details>`, autoRetryLabel
   );
   render();
+  assert.match(hosts["#tasks-table"].innerHTML, /自动重试中 2\/3 · 预计 \d{2}:\d{2}/);
   assert.match(hosts["#tasks-table"].innerHTML, /class="task-list"/);
   assert.doesNotMatch(hosts["#tasks-table"].innerHTML, /<table/);
   assert.match(hosts["#tasks-table"].innerHTML, /data-edit-task="backlog"/);
@@ -1699,21 +1704,22 @@ console.log(JSON.stringify({ type: "result", result: JSON.stringify(out) }));
     const task = store.createTask({managerAgentId:'system_project_manager', title: "人工立即重试", objective: "保留失败事实并继续", workspacePath: root, memberAgentIds: team.memberAgentIds, workflowTemplateId: flow.id, nodeAssignments: { verify: tester.id }, managerRuntime: { provider: "claude-code", executable } });
     const run = store.createRun(task.id);
     await executeRun(store, run.id, { runFilesRoot: join(root, "run-files") });
-    const waiting = store.getRunWorkspace(run.id), failedTrace = waiting.traces.find((trace) => trace.status === "failed"), waitingDispatch = waiting.dispatches.find((item) => item.id === waiting.run.failure.dispatchId);
-    assert.equal(waiting.run.status, "failed");
-    assert.ok(failedTrace); assert.equal(waitingDispatch.nextRetryAt,null);
+    const waiting = store.getRunWorkspace(run.id), failedTrace = waiting.traces.find((trace) => trace.status === "failed");
+    const waitingDispatch = waiting.dispatches.find(item => item.autoRetry);
+    assert.equal(waiting.run.status, "running");
+    assert.ok(failedTrace); assert.equal(waitingDispatch.autoRetry.attempt, 1);
     assert.match(failedTrace.error, /API Error: 503 QUALITY_SENTINEL_PROVIDER_FAILURE/);
     assert.equal(waitingDispatch.lastError, failedTrace.error);
     assert.ok(waiting.events.some((event) => event.type === "trace.failed" && event.data.traceId === failedTrace.id && event.data.auditVersion === 2 && event.data.failureKind === "provider"));
     assert.doesNotMatch(JSON.stringify(waiting), /QUALITY_SENTINEL_TOKEN/);
     assert.doesNotMatch(await readFile(join(root, "run-files", "runs", run.id, "traces", failedTrace.id, "events.ndjson"), "utf8"), /QUALITY_SENTINEL_PROVIDER_FAILURE|QUALITY_SENTINEL_TOKEN/);
-    if(failedTrace.type === "manager")store.retryFailedOrchestration(run.id);else store.retryFailedNode(run.id, failedTrace.workflowNodeId);
+    store.retryScheduledDispatches(run.id);
     assert.equal(store.getDispatch(waitingDispatch.id).status,"queued");
     await executeRun(store, run.id, { runFilesRoot: join(root, "run-files") });
     const completed = store.getRunWorkspace(run.id);
     assert.equal(completed.run.status, "awaiting_acceptance", completed.run.error);
     assert.equal(completed.traces.find((trace) => trace.id === failedTrace.id).status, "failed");
-    assert.ok(completed.events.some((event) => event.type === (failedTrace.type === "manager" ? "run.orchestration_retry_requested" : "run.retry_requested")));
+    assert.ok(completed.events.some((event) => event.type === "dispatch.retry_requested"));
     store.confirmRunCompletion(run.id);
     assert.equal(store.getRun(run.id).status, "completed");
   } finally { await rm(root, { recursive: true, force: true }); }
@@ -1763,7 +1769,7 @@ console.log(JSON.stringify({ type: "result", result: JSON.stringify(out) }));
     assert.equal(await readFile(join(root, "docs/development/src/main.js"), "utf8"), "export const answer = 42;\n");
     store.close();
     store = createStore({ databasePath });
-    store.retryFailedNode(run.id, failed.workflowNodeId);
+    store.retryScheduledDispatches(run.id);
     await executeRun(store, run.id, { runFilesRoot });
     const retried = store.getRunWorkspace(run.id);
     assert.equal(retried.run.status, "awaiting_acceptance");

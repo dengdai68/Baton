@@ -258,9 +258,19 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
       const mentions=(state.conversation?.members||[]).map(member=>member.name),cacheKey=message.id+':'+message.content+':'+mentions.join('|');
       let content=markdownCache.get(cacheKey);if(content===undefined){content=renderContent(message.content,mentions);markdownCache.set(cacheKey,content);}
       const attachments = message.outgoing ? outgoingAttachmentMarkup(message.outgoing) : messageAttachments(message.attachments || [], currentId);
+      const waiting = [...state.deliveries.values()].filter(item => item.messageId === message.id && item.autoRetry).map(item => {
+        const member = state.conversation.members.find(member => member.id === item.agentId)?.name || $t("员工");
+        return `<div class="communication-recovery">${escapeHtml($t("{0} 等待自动重试（{1}/{2}）", [member, item.autoRetry.attempt, item.autoRetry.limit]))}</div>`;
+      }).join('');
       const failed = [...state.deliveries.values()].filter(item => item.messageId === message.id && item.status === 'failed');
       const recovery = failed.map(item => `<div class="communication-recovery"><span>${$t("{0} 回复失败", [escapeHtml(state.conversation.members.find(member=>member.id===item.agentId)?.name || $t("员工"))])}</span><button type="button" class="text-action" data-chat-failure-console="${escapeHtml(item.agentId)}">${$t("查看控制台")}</button><button type="button" class="text-action" data-retry-chat-delivery="${escapeHtml(item.id)}">${$t("重试")}</button></div>`).join('');
-      return `${dayDivider}<article class="communication-message ${human ? "from-human" : ""}" data-chat-message="${escapeHtml(message.id)}"${message.outgoing ? ` data-outgoing-state="${escapeHtml(message.outgoing.status)}"` : ''} data-tone="${communicationSenderTone(message.sender)}" data-sender-color="${escapeHtml(member.color || 'system')}"><header>${avatar}<strong>${escapeHtml(partyName(message.sender.type, message.sender.name))}</strong><time title="${escapeHtml(date(message.createdAt))}" datetime="${escapeHtml(message.createdAt)}">${escapeHtml(formatMessageTime(message.createdAt))}</time></header><div class="communication-body communication-markdown">${content}</div>${attachments ? `<div class="communication-message-attachments">${attachments}</div>` : ''}${outgoingMessageFeedback(message.outgoing, 'chat')}${recovery}</article>`;
+      const retryStatus = waiting + recovery;
+      return `${dayDivider}<article class="communication-message ${human ? "from-human" : ""}" data-chat-message="${escapeHtml(message.id)}"
+        ${message.outgoing ? `data-outgoing-state="${escapeHtml(message.outgoing.status)}"` : ''} data-tone="${communicationSenderTone(message.sender)}"
+        data-sender-color="${escapeHtml(member.color || 'system')}"><header>${avatar}<strong>${escapeHtml(partyName(message.sender.type, message.sender.name))}</strong>
+        <time title="${escapeHtml(date(message.createdAt))}" datetime="${escapeHtml(message.createdAt)}">${escapeHtml(formatMessageTime(message.createdAt))}</time></header>
+        <div class="communication-body communication-markdown">${content}</div>${attachments ? `<div class="communication-message-attachments">${attachments}</div>` : ''}
+        ${outgoingMessageFeedback(message.outgoing, 'chat')}${retryStatus}</article>`;
     }).join("") || `<div class="communication-empty" role="${state.latestError ? 'alert' : 'status'}">${state.latestError ? $t("聊天记录读取失败，正在重连。") : state.loaded ? $t("从一句话开始沟通。消息将持续保留。") : $t("正在读取聊天记录…")}</div>`;
     const running = (state.conversation?.members || []).filter(member => member.running);
     const rendered = html + (running.length ? `<div class="communication-typing" role="status"><span class="communication-member-avatar">${renderAvatar(running[0])}<span class="member-running-dot" aria-hidden="true"></span></span><span>${$t("{0}正在回复…", [escapeHtml(running.map(member => member.name).join('、'))])}</span></div>` : '');

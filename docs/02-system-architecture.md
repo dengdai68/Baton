@@ -22,7 +22,9 @@ Store 拥有员工逻辑删除、成员校验和公开消息的定向投递；HT
 
 server/prompts.mjs 分离应用系统指令和当前输入：经理持有 Run 级冻结工作流指针。系统层保留稳定执行环境和各 purpose 规则，Trace ID 与输出目录进入当前投递。Store 随成员输入回执保存完整应用指令的 instructionsSha，Codex 续接时若已确认摘要缺失或变化，经 app-server 的 `thread/inject_items` 写入完整 developer 消息，进程正常退出后记录 `instructions.synced` 再执行本轮。会话缺失进入重建流程，其他同步错误停止本轮。成员平台消息游标及上下文摘要在模型产生内容/成功返回后确认送达，后续只追加新消息和变化上下文，原生会话拥有对话历史，不重放 transcript。Runtime 分别适配 Claude 系统追加文件和 Codex developer_instructions，详细协议见 docs/22。
 
-Runtime 外部故障立即保留脱敏原始错误并标记任务失败，禁止新消息；修复后在客户端重试原员工投递和会话，CLI 不新增恢复权限。只有确认的原生会话丢失允许重建一次；经理非终止安排仍尊重已有投递，验收后的协调跟进结算只保留审计事件。
+瞬时 Provider 故障按原投递自动重试，最多 3 次，每次等待 3 分钟。非瞬时错误或额度用尽才停止原投递，Run 进入 failed、Task 进入 blocked，等待人工恢复。
+
+失败后保留脱敏错误并禁止新消息，修复后在客户端重试原员工投递和会话，CLI 不新增恢复权限。只有确认的原生会话丢失允许重建一次；经理非终止安排仍尊重已有投递，验收后的协调跟进结算只保留审计事件。
 
 沟通工作台复用任务控制台 renderer 和按需内容读取器，但以 Conversation/Delivery/attempt 为归属。HTTP 接受同源认证二进制附件，Run Files 保存会话原文件和私有执行内容，Store 只保存元数据、消息关联与调用事实。控制台只在展开时按成员/50 条事件分页轮询，历史按 Map 分组，不重复扫描全事件。现有 CLI 未覆盖长期沟通，本轮不扩展 CLI 权限或命令；配置与任务协议不变。
 
@@ -101,7 +103,7 @@ Runtime 展示名称为 Claude Code、Codex、DeepSeek Harness，内部 Provider
 
 Orchestrator 每轮按 removedParticipantIds 过滤当前派工名单；已有执行保留原提示，忙碌成员不可移除。
 
-同任务并行复用现有 Dispatch、成员原生会话和 Node 异步调用，不引入队列服务/依赖。每个 Store/Run 单飞覆盖准备与调度，Worker 按成员独立运行，完成或新输入唤醒领取；同员工 FIFO，经理可处理部分返回结果并继续派工。Store 原子验证批量 assignments；平台只判断投递/执行是否未结束，不判断业务依赖或验收质量。一个成员报错立即停止新领取，在途成员收尾；重试期间只允许原投递及其咨询链，其他失败逐一恢复后再放行队列。
+同任务并行复用现有 Dispatch、成员原生会话和 Node 异步调用，不引入队列服务/依赖。每个 Store/Run 单飞覆盖准备与调度，Worker 按成员独立运行，完成或新输入唤醒领取；同员工 FIFO，经理可处理部分返回结果并继续派工。Store 原子验证批量 assignments；平台只判断投递/执行是否未结束，不判断业务依赖或验收质量。一个成员发生终止性错误后停止新领取，在途成员收尾；重试期间只允许原投递及其咨询链，其他失败逐一恢复后再放行队列。
 
 沟通媒体展示由 renderer 管理；HTTP 附件 preview 分支负责认证、归属、完整性与位图类型校验，Run Files 继续保存原字节，Store 不新增媒体状态。具体端点见 docs/17-communication.md。
 

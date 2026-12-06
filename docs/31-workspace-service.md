@@ -1,5 +1,7 @@
 # 工作空间服务与手机客户端
 
+手机任务目录和执行摘要通过工作空间 API 读取自动重试次数、上限和到期时间；沟通会话按每位接收人的投递显示等待状态。
+
 手机待验收行在 Run 摘要提供 `artifactFileCount` 时显示不同产物文件数，省略时隐藏数量。交付快照页用 `artifactCount` 显示版本数。
 
 Android Relay 设备的私钥保存在 Android Keystore。密钥允许 SHA-256 和原始 ECDSA 签名，使系统 TLS 能直接签署已计算的握手摘要。

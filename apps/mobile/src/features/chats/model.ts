@@ -14,7 +14,10 @@ export type ChatMessage = {
   id: string; clientRequestId?: string; sender: { type: string; id: string; name: string }; content: string;
   attachments?: MessageAttachment[]; mentionAgentIds?: string[]; createdAt: string;
 };
-export type Delivery = { id: string; messageId: string; agentId: string; status: string; attempts?: number; error?: string | null };
+export type Delivery = {
+  autoRetry?: import('@shared/console-projections.mjs').AutoRetry;
+  id: string; messageId: string; agentId: string; status: string; attempts?: number; error?: string | null;
+};
 export type ConversationPage = { conversation: Conversation; messages: ChatMessage[]; hasMore: boolean; nextBefore: string | null; deliveries: Delivery[]; revision?: string };
 type ListPage = { conversations: Conversation[]; page: number; totalPages: number; total: number };
 

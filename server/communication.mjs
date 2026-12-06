@@ -1,3 +1,4 @@
+import { PROVIDER_RETRY } from './provider-retry.mjs';
 import { executionBudget } from "./execution-budget.mjs";
 import { registerExecution } from "./runtime/registry.mjs";
 import { writeFile } from "node:fs/promises";
@@ -6,15 +7,18 @@ import { withHistoryTools } from "./history/bridge.mjs";
 import { diagnostic, withDiagnosticContext } from "./diagnostics.mjs";
 import { createRunFiles } from "./run-files.mjs";
 import { communicationPrompt } from "./prompts.mjs";
-import { runRuntime, RuntimeSessionMissingError, redactExternalText, separateRuntimeSession, promptSnapshot } from "./runtime/local-cli.mjs";
+import { runRuntime, retryableRuntimeFailure, RuntimeSessionMissingError, redactExternalText, separateRuntimeSession, promptSnapshot } from "./runtime/local-cli.mjs";
 
 // Private replies have one body; groups may explicitly address peer members.
 const replySchema = {type:"object",additionalProperties:false,properties:{reply:{type:"string"}},required:["reply"]};
 
-export function createCommunicationService(store, { root, invoke, files = createRunFiles({root:join(dirname(root),'records'),communicationsRoot:root,resolveCommunicationWorkspace:key=>store.getCommunicationWorkspace(key)}) } = {}) {
+export function createCommunicationService(store, options = {}) {
+  const { root, invoke = runRuntime, autoRetryDelayMs = PROVIDER_RETRY.delayMs, files = createRunFiles({
+    root:join(dirname(root),'records'), communicationsRoot:root, resolveCommunicationWorkspace:key=>store.getCommunicationWorkspace(key)
+  }) } = options;
   const active = new Map();
   async function execute(key, item) {
-      const controller=new AbortController();let release;
+      const controller=new AbortController();let release, providerError;
       const unregister=registerExecution(`communication:${key}:${item.agentSnapshot?.id}:admission`,{terminate:reason=>controller.abort(new Error(reason))},key);
       try {
         release=await executionBudget(store).acquire({owner:key,provider:item.agentSnapshot?.runtime?.provider,signal:controller.signal,onWaiting:()=>store.appendCommunicationEvent(key,item.id,{providerEventType:'resource.waiting',message:'等待实例执行资源',data:{presentation:'system'}})});
@@ -49,7 +53,11 @@ export function createCommunicationService(store, { root, invoke, files = create
           } catch (error) { diagnostic('communication.prompt_snapshot_failed', { error }); }
         };
         const contextDirectories=[...new Set([...context.messages.flatMap(item=>(item.attachments || []).map(file=>dirname(resolve(cwd,file.path)))), ...input.materials.map(file=>dirname(file.path))])];
-        const provider = invoke || runRuntime;
+        // Classify at the Provider boundary so a file, parsing or Store failure stops immediately.
+        const provider = async input => {
+          try { return await invoke(input); }
+          catch (error) { providerError = error; throw error; }
+        };
         const result = await withHistoryTools(store, agent, {
           runtime: agent.runtime, workspacePath: cwd, traceDirectory: directory, schemaPath, finalPath, outputSchema: schema,
           ...input, contextDirectories, onPrompt, runId: key, executionKey: `communication:${key}:${agent.id}`, session,
@@ -75,7 +83,8 @@ export function createCommunicationService(store, { root, invoke, files = create
         // Shutdown leaves admitted work recoverable; it is not a Provider failure.
         if (error.name === 'AbortError') return;
         diagnostic("communication.failed", { error });
-        store.failCommunication(key, item.id, redactExternalText(error.message || "回复失败"), error instanceof RuntimeSessionMissingError);
+        const transient = error === providerError && retryableRuntimeFailure(error);
+        store.failCommunication(key, item.id, redactExternalText(error.message || "回复失败"), error instanceof RuntimeSessionMissingError, transient ? autoRetryDelayMs : null);
       } finally {unregister();release?.();}
   }
   function pump(key) {

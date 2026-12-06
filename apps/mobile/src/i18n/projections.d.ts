@@ -8,6 +8,9 @@ declare module '@shared/console-projections.mjs' {
   export function taskActionLabel(status: string): string;
   export function partyName(type: string | null | undefined, name: string | null | undefined): string;
   export function workflowDisplay<T>(snapshot: T): T;
+  export type AutoRetry = { attempt: number; limit: number; nextRetryAt: string };
+  export function autoRetryLabel(retry?: AutoRetry | null): string;
+  export function earliestAutoRetry(deliveries: { autoRetry?: AutoRetry | null }[]): AutoRetry | undefined;
   export function formatRelativeTime(iso: string, now?: number): string;
   export function formatExactTime(iso: string): string;
   export function formatNextTriggerTime(value: string, timeZone?: string, now?: number): string;

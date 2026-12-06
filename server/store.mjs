@@ -1,3 +1,4 @@
+import { nextProviderRetry, pendingProviderRetry, providerRetriesExhausted, providerRetryMessage } from './provider-retry.mjs';
 import {RUNTIME_IDS,RUNTIME_EFFORT_LEVELS,runtimeLabel,runtimeDisplayName,nativeSessionId} from "../client/runtime-providers.mjs";
 import { workflowConnections } from "../client/workflow-description.mjs";
 import { runtimeTraceMetadata } from '../client/baton-trace.mjs';
@@ -413,6 +414,17 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
     }
     if (transactionDepth) pendingEvents.push(item); else listeners.forEach((listener) => listener(clone(item))); return item; };
   const definition = (current, nodeId) => getTask(current.taskId)?.workflowSnapshot?.nodes.find((item) => item.id === nodeId); const assertNode = (current, nodeId) => { if (!definition(current, nodeId)) throw new Error("工作流节点不存在"); };
+  // Include public scheduling metadata only while the delivery is waiting.
+  function dispatchView(item) {
+    const autoRetry = pendingProviderRetry(item);
+    return autoRetry ? { ...item, autoRetry } : item;
+  }
+  // A task can have several recipients waiting. Surface the earliest due retry.
+  function runAutoRetry(run, after = -Infinity) {
+    if (!run || !["planning", "running", "review"].includes(run.status)) return null;
+    return journal.select("dispatches", "runId", run.id).map(pendingProviderRetry)
+      .filter(retry => retry && Date.parse(retry.nextRetryAt) > after).sort((a, b) => a.nextRetryAt.localeCompare(b.nextRetryAt))[0] || null;
+  }
   function collaborationWorkspace(current, selected) {
     const runId = current.id;
     const included = new Map(selected.map(id => [id, journal.get('messages', id)]));
@@ -426,7 +438,7 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
     for(const delivery of dispatches)for(const id of delivery.traceIds||[]){const trace=getTrace(id);if(trace)traces.set(id,trace);}
     return {
       run: { id:runId, participants:current.participants, manager:current.manager, task:{kind:getTask(current.taskId).kind,workflowSnapshot:getTask(current.taskId).workflowSnapshot} },
-      messages:[...included.values()], dispatches, traces:[...traces.values()].filter(Boolean), events,
+      messages:[...included.values()], dispatches:dispatches.map(dispatchView), traces:[...traces.values()].filter(Boolean), events,
       acceptanceFiles:Object.fromEntries(events.filter(e=>e.type==='run.awaiting_acceptance').map(e=>[e.id,persistence.acceptanceFiles(runId,e.timestamp)])), artifacts:[],
     };
   }
@@ -487,6 +499,8 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       dispatch = journal.select("dispatches", "runId", current.id).find(item => item.status === "queued" && !item.interactionOnly)
         || enqueue(current.id, { recipientAgentId: current.manager.id, workflowNodeId: nodeId, purpose: "manager", messageIds: current.pendingMessageIds || [], dedupeKey });
     }
+    dispatch.autoRetryCount = 0;
+    dispatch.nextRetryAt = null;
     dispatch.continueRequested = true;
     current.pendingRetryDispatchId = dispatch.id;
     current.retryingDispatchId = dispatch.id;
@@ -545,7 +559,12 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       page.items=page.items.map(id=>{
         if(name==='tasks') {
           const task=getTask(id), runs=taskRuns(id);
-          return {id,title:task.title,objective:task.objective.slice(0,240),status:task.status,workspaceKind:task.workspaceManaged?'managed':'legacy',memberAgentIds:task.memberAgentIds,workflowTemplateId:task.workflowTemplateId,workflowSnapshot:{name:task.workflowSnapshot.name},pinnedAt:task.pinnedAt || null,archivedAt:task.archivedAt,createdAt:task.createdAt,updatedAt:task.updatedAt,deletionBlockedBy:taskDeletionBlock(id),runs:runs.map(({id,taskId,status})=>({id,taskId,status}))};
+          return {
+            id, title:task.title, objective:task.objective.slice(0,240), status:task.status, autoRetry:runAutoRetry(runs[0]),
+            workspaceKind:task.workspaceManaged?'managed':'legacy', memberAgentIds:task.memberAgentIds, workflowTemplateId:task.workflowTemplateId, workflowSnapshot:{name:task.workflowSnapshot.name},
+            pinnedAt:task.pinnedAt || null, archivedAt:task.archivedAt, createdAt:task.createdAt, updatedAt:task.updatedAt, deletionBlockedBy:taskDeletionBlock(id),
+            runs:runs.map(({id,taskId,status})=>({id,taskId,status}))
+          };
         }
         const item=this.getDirectoryItem(name,id);
         if(name==='workflowTemplates')item.referenceCount=journal.select('tasks','workflowTemplateId',id).length;
@@ -620,7 +639,9 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
         return this.getWorkspaceSettings();
       });
     },
-    listDispatches(runId) { return clone(journal.select("dispatches", "runId", runId)); },
+    // The active dispatcher can wake on a deadline while other members are still working.
+    nextProviderRetryAt(runId, after) { return runAutoRetry(getRun(runId), after)?.nextRetryAt || null; },
+    listDispatches(runId) { return clone(journal.select("dispatches", "runId", runId).map(dispatchView)); },
     enqueueManagerAssignments(runId, delivery, assignments) {
       return this.transaction(() => {
         const current = getRun(runId);
@@ -797,7 +818,13 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
         addEvent({ type:'dispatch.reports_coalesced', runId, message:'员工报告已合并到经理待处理投递。', data:{dispatchId:tail.id,messageIds} });
         save(); return clone(tail);
       }
-      const item = { id: id("dispatch"), runId, recipientAgentId: input.recipientAgentId, workflowNodeId: input.workflowNodeId, purpose: input.purpose, interactionOnly, messageIds, sourceMessageId: input.sourceMessageId || null, parentDispatchId: input.parentDispatchId || null, waitingMessageId: null, status: "queued", attempts: 0, nextRetryAt: null, traceIds: [], dedupeKey: input.dedupeKey || null, ...(input.patrol ? { patrol: true } : {}), ...(input.coordinationFollowup ? { coordinationFollowup: true } : {}), ...(input.deferredRevisit ? { deferredRevisit: true } : {}), createdAt: now(), updatedAt: now() };
+      const item = {
+        id: id("dispatch"), runId, recipientAgentId: input.recipientAgentId, workflowNodeId: input.workflowNodeId, purpose: input.purpose, interactionOnly, messageIds,
+        sourceMessageId: input.sourceMessageId || null, parentDispatchId: input.parentDispatchId || null, waitingMessageId: null,
+        status: "queued", attempts: 0, autoRetryCount: 0, nextRetryAt: null, traceIds: [], dedupeKey: input.dedupeKey || null,
+        ...(input.patrol ? { patrol: true } : {}), ...(input.coordinationFollowup ? { coordinationFollowup: true } : {}),
+        ...(input.deferredRevisit ? { deferredRevisit: true } : {}), createdAt: now(), updatedAt: now()
+      };
       state.dispatches.push(item); save(); return clone(item);
     },
     hasPendingHumanQuestion(runId) { return this.pendingQuestions(runId).some((item) => item.recipient.type === "human"); },
@@ -837,19 +864,35 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       const item = requested && ready(requested) ? requested : journal.select("dispatches", "runId", runId).find(ready);
       if (!item) return null;
       if (current.pendingRetryDispatchId === item.id) delete current.pendingRetryDispatchId;
-      item.status = "claimed"; item.attempts += 1; item.updatedAt = now(); save(); return clone(item);
+      item.status = "claimed"; item.nextRetryAt = null; item.attempts += 1; item.updatedAt = now(); save(); return clone(item);
     },
     attachDispatchTrace(dispatchId, traceId) {
       const item = journal.get("dispatches", dispatchId), trace = getTrace(traceId);
       if (!item || item.status !== "claimed" || trace?.runId !== item.runId || trace.agentId !== item.recipientAgentId) throw new Error("投递与 Trace 不匹配");
       item.traceIds.push(traceId); trace.dispatchId = dispatchId; save();
     },
-    retryDispatch(dispatchId, error, delayMs = 300000, failure = null) {
+    // Spend the original delivery's allowance and preserve the member's received input.
+    retryTransientDispatch(dispatchId, error, failure, delayMs) {
+      const item = journal.get("dispatches", dispatchId);
+      if (item?.status !== "claimed") return;
+      const retry = nextProviderRetry(item.autoRetryCount, delayMs);
+      if (!retry) return this.stopFailedDispatch(dispatchId, error, failure, true);
+      item.autoRetryCount = retry.attempt;
+      item.continueRequested = true;
+      return this.retryDispatch(dispatchId, error, delayMs, failure, retry);
+    },
+    retryDispatch(dispatchId, error, delayMs = 300000, failure = null, autoRetry = null) {
       const item = journal.get("dispatches", dispatchId);
       if (!item || item.status !== "claimed") return;
-      item.status = "queued"; item.lastError = String(error); item.nextRetryAt = new Date(Date.now() + delayMs).toISOString(); item.updatedAt = now();
+      item.status = "queued"; item.lastError = String(error); item.nextRetryAt = autoRetry?.nextRetryAt || new Date(Date.now() + delayMs).toISOString(); item.updatedAt = now();
       if (failure) { item.lastErrorKind = failure.kind; item.lastErrorSignature = failure.signature; item.errorStreak = failure.streak || 1; }
-      addEvent({ type: "dispatch.retry_scheduled", runId: item.runId, message: "调用未完成，投递已保留并安排重试。", data: { dispatchId, nextRetryAt: item.nextRetryAt, error: item.lastError, ...(failure ? { failureKind: failure.kind, errorStreak: item.errorStreak } : {}) } }); save();
+      else if (item.lastErrorKind === "provider") delete item.lastErrorKind;
+      addEvent({
+        type: "dispatch.retry_scheduled", runId: item.runId,
+        message: autoRetry ? providerRetryMessage(autoRetry) : "调用未完成，投递已保留并安排重试。",
+        data: { dispatchId, nextRetryAt: item.nextRetryAt, error: item.lastError, ...(autoRetry && { autoRetry }), ...(failure && { failureKind: failure.kind, errorStreak: item.errorStreak }) }
+      });
+      save();
       return clone(item);
     },
     rejectDispatchRouting(dispatchId, traceId, reason) {
@@ -863,6 +906,7 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
         const correctionScheduled = (item.routingCorrectionCount || 0) < 1;
         const failure = { kind: 'routing', signature: 'routing', streak: (item.routingCorrectionCount || 0) + 1 };
         if (correctionScheduled) {
+          item.autoRetryCount = 0;
           item.routingCorrectionCount = 1;
           this.retryDispatch(dispatchId, message, 0, failure);
         } else this.stopFailedDispatch(dispatchId, message, failure);
@@ -870,13 +914,18 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
         return clone(item);
       });
     },
-    stopFailedDispatch(dispatchId, error, failure) {
+    stopFailedDispatch(dispatchId, error, failure, exhausted = false) {
       return this.transaction(() => {
         const item = journal.get("dispatches", dispatchId), current = item && getRun(item.runId);
         if (!item || item.status !== 'claimed') throw new Error('投递未领取，不能停止失败重试');
         item.status = 'cancelled'; item.nextRetryAt = null; item.updatedAt = now(); item.lastError = String(error);
+        if (!exhausted && failure?.kind !== 'session') item.autoRetryCount = 0;
         item.lastErrorKind = failure?.kind; item.lastErrorSignature = failure?.signature; item.errorStreak = failure?.streak || 1;
-        addEvent({ type: 'dispatch.retry_stopped', runId: item.runId, message: '自动重试已停止；请先排查原始错误，再由人类明确恢复。', data: { dispatchId, error: item.lastError, attempts: item.attempts, failureKind: failure?.kind } });
+        addEvent({
+          type: 'dispatch.retry_stopped', runId: item.runId,
+          message: exhausted ? providerRetriesExhausted : '自动重试已停止；请先排查原始错误，再由人类明确恢复。',
+          data: { dispatchId, error: item.lastError, attempts: item.attempts, failureKind: failure?.kind, ...(exhausted && { autoRetryExhausted: true }) }
+        });
         if (!item.interactionOnly && ['planning', 'running', 'review', 'awaiting_human', 'failed'].includes(current.status)) {
           delete current.retryingDispatchId;
           this.failRun(item.runId, item.lastError, 'runtime'); current.failure.dispatchId = item.id;
@@ -906,7 +955,7 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
         const retries = journal.select("dispatches", "runId", runId).filter(item => item.status === "queued" && item.nextRetryAt && (["planning", "running", "review"].includes(current.status) || item.interactionOnly));
         if (!retries.length) throw new Error("当前没有等待退避的可重试调用");
         const dispatchIds = retries.map((item) => item.id);
-        for (const item of retries) { item.nextRetryAt = null; item.updatedAt = now(); }
+        for (const item of retries) { item.autoRetryCount = 0; item.nextRetryAt = null; item.updatedAt = now(); }
         addEvent({ type: "dispatch.retry_requested", runId, actor: humanMember, message: `人类请求立即重试 ${retries.length} 个等待退避的调用；失败 Trace 与原投递已保留。`, data: { dispatchIds } });
         return { run: clone(current), dispatchIds };
       });
@@ -915,7 +964,8 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       return this.transaction(() => {
         const item = journal.get("dispatches", dispatchId);
         if (!item || item.status !== "claimed") throw new Error("投递未领取，不能确认");
-        item.status = "done"; item.updatedAt = now(); item.nextRetryAt = null; delete item.continueRequested; delete item.routingError; delete item.routingCorrectionCount; save();
+        item.status = "done"; item.autoRetryCount = 0; item.updatedAt = now(); item.nextRetryAt = null;
+        delete item.continueRequested; delete item.routingError; delete item.routingCorrectionCount; save();
         const current = getRun(item.runId);
         if (current.retryingDispatchId === item.id) {
           delete current.retryingDispatchId;
@@ -975,6 +1025,7 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
         if (!human && (!runAgent(current, recipientId) || recipientId === delivery.recipientAgentId)) throw new Error("消息需要一个可送达的其他成员");
         const sender = runAgent(current, delivery.recipientAgentId);
         const message = this.addMessage({ runId: current.id, workflowNodeId: delivery.workflowNodeId, traceId, conversationId: id("conversation"), sender: { type: "agent", id: sender.id, name: sender.name }, recipientHuman: human, recipientAgentId: human ? null : recipientId, kind: human ? "clarification_question" : "agent_consultation", content: consultation.question, questionType, routingReason, consideredMemberIds: considered });
+        delivery.autoRetryCount = 0; delete delivery.continueRequested;
         delivery.status = "waiting"; delivery.waitingMessageId = message.id; delivery.updatedAt = now(); delivery.messageIds.push(message.id);
         delete delivery.routingError; delete delivery.routingCorrectionCount;
         if (!human) {
@@ -1201,7 +1252,9 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       const acceptanceId=current.acceptanceRequest?.traceId;if(acceptanceId&&!Array.from(latest.values()).some(t=>t.id===acceptanceId)){const trace=getTrace(acceptanceId);if(trace)latest.set(acceptanceId,trace);}
       const dispatches=['queued','claimed','waiting','failed'].flatMap(status=>journal.select('dispatches','status',status)).filter(item=>item.runId===runId);if(current.failure?.dispatchId&&!dispatches.some(item=>item.id===current.failure.dispatchId)){const item=journal.get('dispatches',current.failure.dispatchId);if(item)dispatches.push(item);}
       return clone({run:{...current,task:this.getRunTask(runId),traceCounts,traceCount:Object.values(traceCounts).reduce((n,value)=>n+value,0),...persistence.artifactCounts(runId)},
-        traces:[...latest.values()],dispatches,pendingQuestions:this.pendingQuestions(runId),artifacts:[],messages:[],decisions:[],events:[],failureEvents:[],deletedAgentIds:state.agents.filter(item=>item.status==='deleted').map(item=>item.id)});
+        providerRetryHistory:persistence.providerRetryHistory(runId).map(row=>({...row, recipientAgentId:journal.get("dispatches",row.dispatchId)?.recipientAgentId})),
+        traces:[...latest.values()], dispatches:dispatches.map(dispatchView), pendingQuestions:this.pendingQuestions(runId),
+        artifacts:[], messages:[], decisions:[], events:[], failureEvents:[], deletedAgentIds:state.agents.filter(item=>item.status==='deleted').map(item=>item.id)});
     },
     getRunCollaboration(runId,{before=null,limit=30,human=false}={}) {
       const current=getRun(runId);if(!current)throw new Error('Run 不存在');
@@ -1657,7 +1710,21 @@ export function createStore({ databasePath = process.env.BATON_DB_PATH || ":memo
       });
     },
     pauseRun(runId, reason = "用户暂停") { const current = getRun(runId), task = getTask(current?.taskId); if (!current || !["planning", "running", "awaiting_human", "review"].includes(current.status)) throw new Error("只有活跃 Run 可以暂停"); current.pausedFromStatus = current.status; current.status = "paused"; task.status = "paused"; task.updatedAt = now(); addEvent({ type: "run.paused", runId, message: "Run 已暂停；当前本机角色执行已停止，历史 Trace 与产物保留。", data: { reason } }); save(); return clone(current); },
-    resumeRun(runId) { const current = getRun(runId), task = getTask(current?.taskId); if (!current || current.status !== "paused") throw new Error("只有已暂停 Run 可以继续"); this.assertAutomationRunAvailable(runId); const restoredStatus = this.hasPendingHumanQuestion(runId) ? "awaiting_human" : ["awaiting_human", "review"].includes(current.pausedFromStatus) ? current.pausedFromStatus : "running"; current.status = restoredStatus; task.status = restoredStatus; task.updatedAt = now(); delete current.pausedFromStatus; addEvent({ type: "run.resumed", runId, message: "Run 已继续；项目经理将依据当前状态决定后续角色协作。", data: {} }); save(); return clone(current); },
+    // Explicit resume releases delayed business deliveries with a fresh allowance.
+    resumeRun(runId) {
+      const current = getRun(runId), task = getTask(current?.taskId);
+      if (!current || current.status !== "paused") throw new Error("只有已暂停 Run 可以继续");
+      this.assertAutomationRunAvailable(runId);
+      const restoredStatus = this.hasPendingHumanQuestion(runId) ? "awaiting_human" : ["awaiting_human", "review"].includes(current.pausedFromStatus) ? current.pausedFromStatus : "running";
+      return this.transaction(() => {
+        for (const item of journal.select("dispatches", "runId", runId)) {
+          if (item.interactionOnly || !item.autoRetryCount || item.status !== "queued") continue;
+          item.autoRetryCount = 0; item.nextRetryAt = null; item.updatedAt = now();
+        }
+        current.status = restoredStatus; task.status = restoredStatus; task.updatedAt = now(); delete current.pausedFromStatus;
+        addEvent({ type: "run.resumed", runId, message: "Run 已继续；项目经理将依据当前状态决定后续角色协作。", data: {} }); save(); return clone(current);
+      });
+    },
     collaborationCandidates(runId) { const current = getRun(runId); return clone(getTask(current.taskId).workflowSnapshot.nodes); }, setCurrentFocus(runId, nodeId, reason = "项目经理已选择下一次协作") { const current = getRun(runId); assertNode(current, nodeId); current.currentFocus = { nodeId, reason: text(reason, "当前工作重心说明"), updatedAt: now() }; save(); return clone(current.currentFocus); },
     createTrace(runId, input = {}) { const current = getRun(runId); assertNode(current, input.workflowNodeId); if (!runAgent(current, input.agentId)) throw new Error("Trace Agent 不属于 Run"); const item = { id: id("trace"), inputMessageId: id("input"), runId, workflowNodeId: input.workflowNodeId, agentId: input.agentId, type: input.type || "node", status: "running", startedAt: now(), endedAt: null, tracePath: `runs/${runId}/traces/`, inputArtifactIds: [], outputArtifactIds: [], promptRef: null, error: null }; state.traces.push(item); save(); return clone(item); }, completeTrace(traceId, patch = {}) { const current = getTrace(traceId); if (!current) throw new Error("Trace 不存在"); current.status = patch.status || "completed"; current.endedAt = now(); current.tracePath = patch.tracePath || `runs/${current.runId}/traces/${current.id}/events.ndjson`; current.error = patch.error || null; save(); return clone(current); },
     attachTracePrompt(traceId, reference = {}) { const current = getTrace(traceId); if (!current) throw new Error("Trace 不存在"); if (current.promptRef || reference.storagePath !== `runs/${current.runId}/traces/${current.id}/prompt-snapshot.json` || !/^[0-9a-f]{64}$/.test(reference.sha256 || "") || !Number.isInteger(reference.bytes) || reference.bytes < 1 || reference.bytes > 300000) throw new Error("提示词快照关联无效"); current.promptRef = { storagePath: reference.storagePath, bytes: reference.bytes, sha256: reference.sha256 }; save(); return clone(current); },

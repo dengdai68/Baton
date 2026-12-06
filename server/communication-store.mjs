@@ -1,3 +1,4 @@
+import { nextProviderRetry, pendingProviderRetry, providerRetryMessage, providerRetriesExhausted } from './provider-retry.mjs';
 import {nativeSessionId,runtimeDisplayName} from "../client/runtime-providers.mjs";
 import { runtimeTraceMetadata } from '../client/baton-trace.mjs';
 import { copyState } from "./state-journal.mjs";
@@ -71,6 +72,11 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
   };
   // Failed replies remain visible and require explicit retry after the cause is fixed.
   const pending = (item) => !["done", "cancelled"].includes(item.status);
+  // Each recipient of a new message starts with its own full retry allowance.
+  const newDelivery = (key, messageId, rootMessageId, agentId) => ({
+    id:id("chat_delivery"), conversationId:key, messageId, rootMessageId, agentId, agentSnapshot:withRole(journal.get("agents", agentId)),
+    status:"queued", attempts:0, autoRetryCount:0, createdAt:now(), updatedAt:now(), nextAttemptAt:null, error:null
+  });
   const unread = thread => {
     if(!journal.changes.has('communicationMessages'))return persistence.communicationUnread(thread);
     const rows=journal.select('communicationMessages','conversationId',thread.id);
@@ -190,8 +196,13 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       const thread=conversation(key),window=journal.select('communicationMessages','conversationId',key,{before,last:limit+1}),items=window.slice(-limit);
       const result={items:copy(items),hasMore:window.length>limit,nextBefore:items[0]?.id||null};
       const messageIds = new Set(result.items.map((row) => row.id));
-      return { revision, conversation: summary(thread, true), messages: result.items, hasMore: result.hasMore, nextBefore: result.nextBefore,
-        deliveries: copy([...new Map([...messageIds].flatMap(id=>journal.select('communicationDeliveries','messageId',id)).concat(['queued','claimed','running','failed'].flatMap(status=>journal.select('communicationDeliveries','status',status)).filter(row=>row.conversationId===key)).map(row=>[row.id,row])).values()]).map(({ agentSnapshot, invocations, ...row }) => row) };
+      const active = ['queued','claimed','running','failed'].flatMap(status=>journal.select('communicationDeliveries','status',status)).filter(row=>row.conversationId===key);
+      const rows = [...messageIds].flatMap(id=>journal.select('communicationDeliveries','messageId',id)).concat(active);
+      const deliveries = [...new Map(rows.map(row=>[row.id,row])).values()].map(({ agentSnapshot, invocations, ...row }) => {
+        const autoRetry = pendingProviderRetry(row);
+        return autoRetry ? { ...row, autoRetry } : row;
+      });
+      return { revision, conversation: summary(thread, true), messages: result.items, hasMore: result.hasMore, nextBefore: result.nextBefore, deliveries:copy(deliveries) };
     },
     sendCommunication(key, { content = '', mentionAgentIds = [], attachmentIds = [], clientRequestId } = {}, actor = { type:"human", id:"human_operator", name:"你" }) {
       const thread = conversation(key);
@@ -213,7 +224,7 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       if (!recipients.length) throw new Error("没有可回复的群聊成员，请先添加可用员工");
       for (const agentId of recipients) this.assertRuntimeEnabled(journal.get("agents", agentId).runtime);
       const message = { id: id("chat_message"), conversationId: key, clientRequestId, sender: copy(actor), content, attachments, mentionAgentIds: mentioned, visibleToAgentIds: roster.map(member => member.id), createdAt: now(), replyToMessageId: null };
-      const deliveries = recipients.map((agentId) => ({ id: id("chat_delivery"), conversationId: key, messageId: message.id, rootMessageId: message.id, agentId, agentSnapshot: withRole(journal.get("agents", agentId)), status: "queued", attempts: 0, createdAt: now(), updatedAt: now(), nextAttemptAt: null, error: null }));
+      const deliveries = recipients.map(agentId => newDelivery(key, message.id, message.id, agentId));
       state.communicationMessages.push(message); state.communicationDeliveries.push(...deliveries); thread.updatedAt = now(); save();
       return copy(message);
     },
@@ -227,10 +238,10 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       const item = queue.find((candidate) => {
         if (seen.has(candidate.agentId)) return false;
         seen.add(candidate.agentId);
-        return candidate.status === "queued";
+        return candidate.status === "queued" && (!candidate.nextAttemptAt || Date.parse(candidate.nextAttemptAt) <= Date.now());
       });
       if (!item) return null;
-      item.status = "running"; item.attempts++; item.updatedAt = now(); event(item, "started", "开始回复"); save();
+      item.status = "running"; item.nextAttemptAt = null; item.attempts++; item.updatedAt = now(); event(item, "started", "开始回复"); save();
       return copy({ ...item, available: members(thread).some((member) => member.id === item.agentId && member.status === "active") });
     },
     communicationContext(key, deliveryId) {
@@ -313,23 +324,31 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
         if (mentionAgentIds.some(value => value === item.agentId || !roster.some(member => member.id === value && member.status === "active"))) throw new Error("@ 对象必须是群聊中其他可用员工");
         const message = { id: id("chat_message"), conversationId: key, sender: { type: "agent", id: item.agentId, name: item.agentSnapshot.name }, content, mentionAgentIds, visibleToAgentIds: [...new Set([...roster.map(member => member.id), item.agentId])], createdAt: now(), replyToMessageId: item.messageId, deliveryId, rootMessageId };
         if (thread.sessions[item.agentId]) this.confirmCommunicationInput(key, deliveryId, [...this.communicationContext(key, deliveryId).messages.map(message => message.id), item.messageId]);
-        state.communicationMessages.push(message); item.status = "done"; item.error = null; item.nextAttemptAt = null; item.updatedAt = now(); thread.updatedAt = now();
+        state.communicationMessages.push(message); item.status = "done"; item.autoRetryCount = 0; item.error = null; item.nextAttemptAt = null; item.updatedAt = now(); thread.updatedAt = now();
         const senderPresent = roster.some(member => member.id === item.agentId && member.status === "active");
         // Each new addressed message queues a reply, even for a busy or previously
         // participating member. Completion is idempotent; claim owns per-member FIFO.
         for (const agentId of senderPresent ? mentionAgentIds : []) {
-          state.communicationDeliveries.push({ id: id("chat_delivery"), conversationId: key, messageId: message.id, rootMessageId, agentId, agentSnapshot: withRole(journal.get("agents", agentId)), status: "queued", attempts: 0, createdAt: now(), updatedAt: now(), nextAttemptAt: null, error: null });
+          state.communicationDeliveries.push(newDelivery(key, message.id, rootMessageId, agentId));
         }
         event(item, "completed", "回复已保存"); save();
         notify({id:message.id,type:'communication.message',conversationId:key,title:thread.kind==='agent'?item.agentSnapshot.name:thread.name,senderName:item.agentSnapshot.name});
       });
     },
-    failCommunication(key, deliveryId, reason, resetSession = false) {
+    failCommunication(key, deliveryId, reason, resetSession = false, retryDelayMs = null) {
       const item = delivery(key, deliveryId);
       if (item.status !== "running") return;
-      item.status = "failed"; item.error = String(reason).slice(0, 2000); item.updatedAt = now();
-      item.nextAttemptAt = null;
+      const eligible = !resetSession && retryDelayMs !== null;
+      if (!eligible && !resetSession) item.autoRetryCount = 0;
+      const autoRetry = eligible && nextProviderRetry(item.autoRetryCount, retryDelayMs);
+      item.error = String(reason).slice(0, 2000); item.updatedAt = now();
       event(item, "failed", item.error);
+      item.status = autoRetry ? "queued" : "failed";
+      item.nextAttemptAt = autoRetry?.nextRetryAt || null;
+      if (autoRetry) {
+        item.autoRetryCount = autoRetry.attempt;
+        event(item, "retry_scheduled", providerRetryMessage(autoRetry), { autoRetry });
+      } else if (eligible) event(item, "retry_stopped", providerRetriesExhausted, { autoRetryExhausted: true });
       if (resetSession) { const session = conversation(key).sessions[item.agentId]; if (session) { session.handover ||= sessionHandover('session_lost', session, session.sessionId); session.sessionId = null; session.confirmed = false; delete session.inputMessageIds; delete session.instructionsSha; } event(item, "session_reset", "模型会话不存在，创建新会话但不重放已确认消息；先回顾控制台历史再回复"); }
       save();
     },
@@ -340,12 +359,12 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       if (!current || current.status !== "active" || !members(conversation(key)).some(member => member.id === current.id)) throw new Error("成员已离开群聊、停用或删除，不能重试");
       this.assertRuntimeEnabled(current.runtime);
       item.agentSnapshot = withRole(current);
-      item.status = "queued"; item.nextAttemptAt = null; event(item, "retry", "请求重试"); save();
+      item.status = "queued"; item.autoRetryCount = 0; item.nextAttemptAt = null; event(item, "retry", "请求重试"); save();
     },
     cancelCommunication(key, deliveryId) {
       const item = delivery(key, deliveryId);
       if (!["queued", "failed"].includes(item.status)) throw new Error("只能取消排队或失败回复");
-      item.status = "cancelled"; item.updatedAt = now(); event(item, "cancelled", "人类取消待回复，消息和操作记录保留"); save();
+      item.status = "cancelled"; item.nextAttemptAt = null; item.updatedAt = now(); event(item, "cancelled", "人类取消待回复，消息和操作记录保留"); save();
     },
     recoverCommunications() {
       for (const item of journal.select("communicationDeliveries", "status", "running")) {

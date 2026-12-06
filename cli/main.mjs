@@ -221,6 +221,7 @@ const reference = (id, name) => id ? { id, name: name || null } : null;
 const newestFirst = (a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
 function taskView(task, { summary = false } = {}) {
   const base = { id: task.id, title: task.title, status: task.status, workflow: {id: task.workflowTemplateId || null, name: task.workflowSnapshot?.name || "默认协作"}, memberCount: task.memberAgentIds?.length || (task.memberSnapshots?.length || 0) + (task.managerSnapshot ? 1 : 0), updatedAt: task.updatedAt, archivedAt: task.archivedAt, pinnedAt: task.pinnedAt || null };
+  if (task.autoRetry) base.autoRetry = task.autoRetry;
   if (summary) return base;
   return { ...base, objective: task.objective, acceptanceCriteria: task.acceptanceCriteria,
     workspacePath: task.workspacePath,
@@ -230,6 +231,26 @@ function taskView(task, { summary = false } = {}) {
 function runReceipt(run) {
   return run && keyFields(run, ['id', 'taskId', 'status']);
 }
+// Describe the next action from the same Run and delivery facts as the progress response.
+function progressAction(task, workspace, questions) {
+  if (task.archivedAt) return '任务已归档，只读查看已有记录。';
+  if (!workspace.run) return '任务尚未启动；使用 tasks start 任务ID。';
+  const {status} = workspace.run;
+  if (status === 'failed') return workspace.traces.some(trace => trace.status === 'running')
+    ? '任务因错误中断，其他员工正在收尾；收尾后在客户端重试原失败员工。'
+    : '任务因错误中断；使用 tasks retry-failed-node 或 retry-orchestration 恢复原失败投递；不能发送新消息。';
+  if (questions.length) return '请使用 tasks reply 精确回复待答问题；未答完仍阻塞。';
+  const waiting = workspace.dispatches.find(item => item.status === 'queued' && item.nextRetryAt);
+  if (waiting && ['planning','running','review'].includes(status)) {
+    const ordinal = waiting.autoRetry ? `（第 ${waiting.autoRetry.attempt}/${waiting.autoRetry.limit} 次）` : '';
+    return `投递 ${waiting.id} 将于 ${waiting.nextRetryAt} 自动重试${ordinal}；可用 tasks retry-now 请求立即重试。`;
+  }
+  return ({
+    awaiting_acceptance:'等待人类在 客户端核对产物并确认完成。', completed:'人类已确认完成。',
+    paused:'执行已暂停；使用 tasks resume 任务ID 继续。', cancelled:'执行已终止，历史记录保留。'
+  })[status] || '查询协作记录和最新进度；状态由服务推进。';
+}
+
 async function executeTaskCommand(client, operation, id, flags, page, stdin, options) {
   if (['terminate', 'delete'].includes(operation) && !flags.yes) throw usage('此命令需要显式 --yes', 'terminate 停止执行并保留记录；delete 永久删除任务及运行记录、本地交付快照。');
   if (operation === 'delete') {
@@ -384,16 +405,17 @@ async function executeTaskCommand(client, operation, id, flags, page, stdin, opt
     const items = operation === 'questions' ? [...questions].sort(newestFirst).map(question => ({ ...keyFields(question, ['id', 'content', 'questionType', 'createdAt']), sender: reference(question.sender?.id, question.sender?.name), recipient: reference(question.recipient?.id, question.recipient?.name) })) : operation === 'artifacts' ? workspace.artifacts : collaborationRecords(workspace).reverse().map(({ tone, statusCode, ...record }) => record);
     return { taskId: id, runId: run?.id || null, ...paginate(items) };
   }
-  const backoffDispatch = workspace.dispatches.find(dispatch => dispatch.status === 'queued' && dispatch.lastError && dispatch.nextRetryAt && Date.parse(dispatch.nextRetryAt) > Date.now());
   return { taskId: id, title: task.title, taskStatus: workspace.run?.task?.status || task.status, runId: run?.id || null, runStatus: workspace.run?.status || null,
     currentFocus: workspace.run?.currentFocus ? { nodeId: workspace.run.currentFocus.nodeId, name: workspace.run.task?.workflowSnapshot?.nodes?.find(node => node.id === workspace.run.currentFocus.nodeId)?.title || null } : null, failure: workspace.run?.failure || null,
     participants: (workspace.run?.participants || []).map(({ id, name }) => reference(id, name)),
     activeTraces: workspace.traces.filter(trace => trace.status === 'running').map(({ id, agentId, workflowNodeId, status }) => ({ id, agentId, workflowNodeId, status })),
-    pendingDispatches: workspace.dispatches.filter(dispatch => ['queued', 'claimed', 'waiting'].includes(dispatch.status)).map(dispatch => keyFields(dispatch, ['id', 'recipientAgentId', 'workflowNodeId', 'purpose', 'status', 'attempts', 'lastErrorKind', 'lastError', 'nextRetryAt'])),
+    pendingDispatches: workspace.dispatches.filter(dispatch => ['queued', 'claimed', 'waiting'].includes(dispatch.status))
+      .map(dispatch => keyFields(dispatch, ['id', 'recipientAgentId', 'workflowNodeId', 'purpose', 'status', 'attempts', 'lastErrorKind', 'lastError', 'nextRetryAt', 'autoRetry'])),
     pendingQuestions: questions.map(question => reference(question.id, question.questionType || '人类澄清')), artifactCount: workspace.run?.artifactCount ?? 0, artifactFileCount: workspace.run?.artifactFileCount ?? 0,
     acceptanceRequest: workspace.run?.acceptanceRequest ? { summary: workspace.run.acceptanceRequest.summary } : null,
     deliveryReview: workspace.run?.deliveryReview ? { verdict: workspace.run.deliveryReview.verdict } : null,
-    nextAction: task.archivedAt ? '任务已归档，只读查看已有记录。' : !run ? '任务尚未启动；使用 tasks start 任务ID。' : workspace.run.status === 'failed' ? (workspace.traces.some(trace => trace.status === 'running') ? '任务因错误中断，其他员工正在收尾；收尾后在客户端重试原失败员工。' : '任务因错误中断；使用 tasks retry-failed-node 或 retry-orchestration 恢复原失败投递；不能发送新消息。') : questions.length ? '请使用 tasks reply 精确回复待答问题；未答完仍阻塞。' : backoffDispatch && ['planning', 'running', 'review'].includes(workspace.run.status) ? `投递 ${backoffDispatch.id} 上次失败（类别 ${backoffDispatch.lastErrorKind || 'execution'}，已尝试 ${backoffDispatch.attempts} 次），将于 ${backoffDispatch.nextRetryAt} 自动重试；可用 tasks retry-now 请求立即重试。该队列等待既有恢复调度；新的外部错误会停止任务，修复后由人类重试原员工。` : ({ awaiting_acceptance: '等待人类在 客户端核对产物并确认完成。', completed: '人类已确认完成。', paused: '执行已暂停；使用 tasks resume 任务ID 继续。', failed: '执行失败；查看失败原因、协作记录，在 客户端选择适用恢复操作。', cancelled: '执行已终止，历史记录保留。' })[workspace.run.status] || '查询协作记录和最新进度；状态由服务推进。' };
+    nextAction: progressAction(task, workspace, questions)
+  };
 }
 
 export async function run(argv, options = {}) {

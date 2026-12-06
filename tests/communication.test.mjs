@@ -159,6 +159,19 @@ function communicationReaderFixture(t, options = {}) {
   return { ui, host, query, mount, flush, take, pending, result, tick: () => [...intervals].forEach((callback) => callback()), intervals };
 }
 
+test('chat shows the recipient waiting for automatic retry on the original message', async t => {
+  const f = communicationReaderFixture(t), result = f.result(['1']);
+  result.conversation.members = [{id:'a',name:'A'}];
+  result.deliveries = [{id:'delivery',messageId:'1',agentId:'a',status:'queued',autoRetry:{attempt:2,limit:3,nextRetryAt:'2026-01-01T00:03:00Z'}}];
+  f.mount();
+  f.take('').resolve({conversations:[]});
+  f.take('/a').resolve(result);
+  await f.flush();
+  assert.match(f.query('.communication-messages').innerHTML, /A 等待自动重试（2\/3）/);
+  assert.doesNotMatch(f.query('.communication-messages').innerHTML, /data-retry-chat-delivery/);
+  t.diagnostic('chat message 1 shows recipient A waiting on retry 2/3');
+});
+
 test('conversation Console has one chat-header toggle and closes without rebuilding chat or losing draft', async t => {
   const f = communicationReaderFixture(t); f.mount();
   f.take('').resolve({ conversations: [] }); f.take('/a').resolve(f.result([])); await f.flush();

@@ -28,6 +28,7 @@ function messageFact(record, message) {
     dispatchId:delivery.dispatchId, recipientAgentId:delivery.recipientAgentId, workflowNodeId:delivery.workflowNodeId,
     purposeCode:delivery.purposeCode, sourceMessageId:delivery.sourceMessageId, currentStatusCode:delivery.currentStatusCode,
     createdAt:delivery.createdAt, sourceQueuedAt:delivery.sourceQueuedAt, updatedAt:delivery.updatedAt, attempts:delivery.attempts, executionTraceId:delivery.executionTraceId,
+    ...(delivery.autoRetry && {autoRetry:delivery.autoRetry}),
     history:delivery.history.filter(item => item.category === 'attempt').map(item => ({
       traceId:item.traceId, startedAt:item.timestamp, endedAt:item.endedAt, status:item.status,
     })),

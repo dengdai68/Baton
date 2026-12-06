@@ -11,7 +11,10 @@ export type Party = { type: string; id: string; name: string };
 export type Agent = { id: string; name: string; color?: string; initials?: string; kind?: string; status?: string; description?: string; runtime?: { provider?: string; model?: string; effort?: string }; sourceAgentId?: string; type?: string };
 export type Question = { id: string; sender: Party; recipient: Party; content: string; createdAt: string; workflowNodeId?: string; traceId?: string; startMessageId?: string };
 export type Trace = { id: string; agentId: string; workflowNodeId?: string; type: string; status: string; startedAt?: string; endedAt?: string; error?: unknown; dispatchId?: string };
-export type Dispatch = { id: string; status: string; nextRetryAt?: string | null; interactionOnly?: boolean; traceIds: string[]; escalatedAt?: string; waitingMessageId?: string | null; sourceMessageId?: string | null; recipientAgentId?: string; workflowNodeId?: string };
+export type Dispatch = {
+  id: string; status: string; autoRetry?: import('@shared/console-projections.mjs').AutoRetry; nextRetryAt?: string | null; interactionOnly?: boolean;
+  traceIds: string[]; escalatedAt?: string; waitingMessageId?: string | null; sourceMessageId?: string | null; recipientAgentId?: string; workflowNodeId?: string;
+};
 export type WorkflowNode = { id: string; title?: string; name?: string; description?: string; type?: string; deliverable?: string };
 export type RunTask = TaskSummary & {
   workflowSnapshot?: { name?: string; nodes?: WorkflowNode[]; edges?: unknown[] } | null;

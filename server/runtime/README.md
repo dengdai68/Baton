@@ -1,5 +1,7 @@
 # 本机 Runtime
 
+retryableRuntimeFailure 在任务与沟通的 Provider 调用失败时分类原始错误。适配器报告错误，重试额度和等待期限由 Store 管理。
+
 `trace-event.mjs` 在任务和沟通的共同审计边界分离原生会话句柄、已脱敏内容及可持久化摘要，使用 `client/baton-trace.mjs` 的版本、事件类型和记录引用。协议见 [docs/29](../../docs/29-runtime-providers.md#baton-trace-v1)，回归见 `tests/runtime-trace-event.test.mjs`。
 
 运行时读取用户的普通偏好，再应用当前数字员工的模型、思考档位和所选扩展。员工 Runtime 的可执行文件在 profile 解析时保留（profile 只提供 provider/model/effort），运行中任务每轮跟随员工当前连接身份（provider/model/profile/effort 与扩展选择），详见 [领域模型](../../docs/03-domain-model.md)。Claude Code 的输出预算及自动压缩环境参数通过子进程传入。 入口见 server/runtime/extensions.mjs 与 portable-extensions.mjs。

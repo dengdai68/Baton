@@ -916,6 +916,31 @@ test('employee role filter resolves ID or unique name before search and paginati
 });
 
 
+test('CLI task and chat readers disclose the scheduled retry in both formats and help', async t => {
+  const f = await fixture(), nextRetryAt = '2099-01-01T12:00:00.000Z', autoRetry = { attempt:2, limit:3, nextRetryAt };
+  const task = { id:'task_retry', title:'fixture', status:'running' };
+  const run = { id:'run_retry', taskId:task.id, task, status:'running', participants:[] };
+  const dispatch = { id:'d', status:'queued', lastError:'503', nextRetryAt, autoRetry };
+  const workspace = { run, dispatches:[dispatch], pendingQuestions:[], traces:[], artifacts:[] };
+  const fetcher = async url => new Response(JSON.stringify(url.includes('/communications/')
+    ? { conversation:{id:'chat'}, messages:[], deliveries:[dispatch], hasMore:false }
+    : taskReadResponse(url, { tasks:[task], runs:[run], workspace })));
+  for (const [group, op, id, key] of [['tasks','progress',task.id,'pendingDispatches'], ['communications','get','chat','deliveries']]) {
+    const args = [group,op,id,'--session-file',f.sessionFile];
+    const json = await captured([...args,'--json'], {fetcher});
+    assert.equal(json.code, 0, json.stderr);
+    assert.deepEqual(JSON.parse(json.stdout).data[key][0].autoRetry, autoRetry);
+    const plain = await captured(args, {fetcher});
+    assert.match(plain.stdout, /\(attempt\).*2/);
+    assert.match(plain.stdout, /\(limit\).*3/);
+    assert.ok(plain.stdout.includes(nextRetryAt));
+    assert.match((await captured([group,op,'--help'])).stdout, /autoRetry/);
+    const schema = await captured(['schema',group,op,'--json']);
+    assert.match(schema.stdout, /attempt、limit、nextRetryAt/);
+    t.diagnostic(`${group} ${op}: attempt=2 limit=3 due=${nextRetryAt} in text/JSON`);
+  }
+});
+
 test('task progress exposes all concurrent members and failed-run settlement in text and JSON', async () => {
  const f=await fixture(),task={id:'task_parallel',title:'并行',status:'running'};
  const workspace={run:{id:'run_parallel',task,status:'running',participants:[{id:'a',name:'A'},{id:'b',name:'B'}]},traces:[{id:'ta',agentId:'a',status:'running'},{id:'tb',agentId:'b',status:'running'}],dispatches:[{id:'da',recipientAgentId:'a',status:'claimed'},{id:'db',recipientAgentId:'b',status:'claimed'},{id:'dc',recipientAgentId:'a',status:'queued'}],pendingQuestions:[],messages:[],events:[],artifacts:[]};

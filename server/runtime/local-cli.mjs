@@ -35,11 +35,24 @@ export function runtimeFailureDetail(value, prompt = '') {
 export function runtimeAuthenticationFailure(value) {
   return /\b(?:401|403)\b|unauthori[sz]ed|authentication (?:failed|failure|error|required)|(?:failed|invalid|missing).{0,20}authentication|not (?:logged|signed) in|(?:please|must|requires?).{0,25}(?:log ?in|sign ?in)|missing.{0,15}(?:api.?key|credentials)|(?:invalid|expired).{0,15}(?:api.?key|token)|codex login|未登录/i.test(String(value?.message || value || ''));
 }
+// Classify the original diagnostic and its causes before presentation redaction.
 export function retryableRuntimeFailure(error) {
-  if (typeof error?.retryable === 'boolean') return error.retryable;
-  const text = String(error?.message || error || '');
-  if (/ENOENT|EACCES|EPERM|EXTENSION_|(?:\b401\b|\b403\b)|invalid.api.key|authentication|permission denied|unknown option|unrecognized (?:option|argument)/i.test(`${error?.code || ''} ${text}`)) return false;
-  return /\b(?:429|502|503|504|ECONNRESET|ETIMEDOUT|EAI_AGAIN)\b|rate[_ -]?limit|too many requests|overloaded|temporarily unavailable/i.test(text);
+  const seen = new Set(), parts = [];
+  let explicit = false;
+  for (let cause = error; cause && !seen.has(cause); cause = cause.cause) {
+    if (cause.retryable === false || cause instanceof RuntimeCancelledError || cause instanceof RuntimeSessionMissingError) return false;
+    seen.add(cause);
+    explicit ||= cause.retryable === true;
+    parts.push([cause.code, cause.status, cause.statusCode, cause.message || String(cause)].filter(Boolean).join(' '));
+  }
+  const watchdog = /Provider API 连续重试超过 \d+ 秒|Codex API 连续重试超过等待时间/;
+  const diagnostic = parts.join('\n');
+  const detail = diagnostic.replace(watchdog, '');
+  if (/quota[_ -]exceeded|insufficient[_ -]credits|余额不足|配置错误|参数错误/i.test(detail)) return false;
+  if (runtimeAuthenticationFailure(detail) || /ENOENT|EACCES|EPERM|EXTENSION_|permission denied|access denied|forbidden|insufficient[_ -]quota|billing|credit balance|额度不足/i.test(detail)) return false;
+  if (/\b(?:400|402|404|422)\b|authentication|unknown option|unrecognized (?:option|argument)|invalid[_ -](?:request|argument|parameter|config)/i.test(detail)) return false;
+  if (watchdog.test(diagnostic)) return true;
+  return explicit || /\b(?:429|500|502|503|504|529|ECONNRESET|ETIMEDOUT|EAI_AGAIN)\b|rate[_ -]?limit|too many requests|overloaded|temporarily unavailable/i.test(detail);
 }
 
 const sensitiveAssignment = /(?:api[_-]?key|authorization|token|secret|password|cookie|session(?:[_-]?id)?|sid)\s*["']?\s*[:=]/i;
@@ -617,6 +630,7 @@ async function loggedInvocation(input, invoke) {
       return result;
     } catch (error) {
       diagnostic("provider.invocation_failed", { error });
+      error.retryable = retryableRuntimeFailure(error);
       error.message = diagnosticRedactor({ secrets, prompt: [input.systemPrompt, input.prompt].filter(Boolean).join('\n') })(error.message);
       throw error;
     }
