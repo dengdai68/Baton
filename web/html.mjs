@@ -4,6 +4,8 @@ const markup = new WeakMap();
 const safePrototype = Object.freeze(Object.assign(Object.create(null), {
   /** Serialize a fragment for comparison or fixture inspection. */
   toString() { return markup.get(this); },
+  /** Let byte-budgeted renderer caches measure the serialized content. */
+  toJSON() { return markup.get(this); },
 }));
 
 const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -62,4 +64,9 @@ export function safeUrl(value, { image = false } = {}) {
 /** Interleave a translated sentence's numbered placeholders with safe nested elements. */
 export function htmlSlots(sentence, ...values) {
   return html`${sentence.split(/(\{\d+\})/).map(part => /^\{\d+\}$/.test(part) ? values[Number(part.slice(1, -1))] : part)}`;
+}
+
+/** Keep identity colors within the renderer's palette when appending a CSS class. */
+export function identityColor(value, fallback = "system") {
+  return ["blue", "green", "violet", "cyan", "amber", "orange", "system"].includes(value) ? value : fallback;
 }

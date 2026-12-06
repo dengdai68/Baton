@@ -1,8 +1,9 @@
+import { html, setHtml } from "../html.mjs";
 // Modal focus, dismissal, confirmation and form validation.
 import { $t } from "/client/i18n.mjs";
 import { disposeWorkflowGraphs } from "../manual-graphs.mjs";
 import { closeFloatingLists } from "../floating-list.mjs";
-import { $, esc } from "./components.mjs";
+import { $ } from "./components.mjs";
 import { session } from "./state.mjs";
 
 /* ---------- 反馈 ---------- */
@@ -15,7 +16,7 @@ function openModal(content, {drawer = false} = {}) {
   closeFloatingLists($("#modal-content"));
   $("#modal-content").closest(".modal")?.classList.remove("workflow-detail-modal", "workflow-editor-modal", "team-config-modal", "role-config-modal", "employee-config-modal", "employee-detail-modal",
     "extension-detail-modal", "task-create-modal", "automation-create-modal", "confirm-dialog", "detail-drawer", "command-dialog");
-  $("#modal-content").innerHTML = content;
+  setHtml($("#modal-content"), content);
   // Shared semantic grouping; Web keeps display:contents, desktop bounds body scrolling.
   const host = $("#modal-content"), container = host.querySelector(":scope > form") || host;
   $("#modal-backdrop").classList.toggle('form-modal-open',Boolean(host.querySelector('form')));
@@ -82,10 +83,9 @@ function modalAllowsLightDismiss() {
 /** Resolve the confirmation once when the dialog closes or a button is pressed. */
 function confirmDialog({ title, message, confirmLabel = $t("确认"), danger = false }) {
   return new Promise((resolve) => {
-    openModal(`<h2>${esc(title)}</h2><p class="modal-intro confirm-dialog-message">${esc(message)}</p><div class="confirm-dialog-actions">` +
-      `<button class="ghost-button" type="button" data-confirm-dialog-cancel>${$t("取消")}</button>` +
-      `<button class="${danger ? "danger-button danger-solid" : "primary-button"}" type="button" data-confirm-dialog-accept>${esc(confirmLabel)}` +
-      `</button></div>`);
+    openModal(html`<h2>${title}</h2><p class="modal-intro confirm-dialog-message">${message}</p><div class="confirm-dialog-actions"><button class="ghost-button" type="button"
+      data-confirm-dialog-cancel>${$t("取消")}</button><button class="${danger ? "danger-button danger-solid" : "primary-button"}" type="button" data-confirm-dialog-accept>${
+      confirmLabel}</button></div>`);
     $("#modal-content").closest(".modal")?.classList.add("confirm-dialog");
     let settled = false;
     const finish = (accepted) => {

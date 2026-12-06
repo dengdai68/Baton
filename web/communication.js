@@ -1,3 +1,4 @@
+import { identityColor, trustedHtml, safeUrl, setHtml, html as viewHtml } from "./html.mjs";
 import { requestId as newRequestId } from './workspace/request-id.mjs';
 import { $t, $tm, currentLocale, intlLocale } from "../client/i18n.mjs";
 import { captureConsoleReading, restoreConsoleReading, followConsoleLatest, onConsoleLatest, onHistoryStart, readConsoleTail, applyConsoleRead } from './console-stream.mjs';
@@ -40,7 +41,9 @@ export function openAttachmentImage(trigger, onClose = () => {}) {
     const dialog = document.createElement('dialog'); dialog.className = 'communication-image-viewer';
     const name = trigger.dataset.imageName, url = trigger.dataset.imageUrl;
     dialog.setAttribute('aria-label', $t("图片预览：{0}", [name]));
-    dialog.innerHTML = `<header><strong>${escapeHtml(name)}</strong><div class="communication-image-actions"><a class="text-action" href="${escapeHtml(url.replace(/\?preview=1$/, ""))}" download="${escapeHtml(name)}" data-image-download>${$t("下载")}</a><button type="button" class="text-action" data-close-image aria-label="${$t("关闭图片预览（Esc）")}">×</button></div></header><div class="communication-image-stage"><img src="${escapeHtml(url)}" alt="${escapeHtml(name)}"><p role="status" hidden>${$t("图片无法预览，请关闭后下载原文件。")}</p></div>`;
+    setHtml(dialog, viewHtml`<header><strong>${name}</strong><div class="communication-image-actions"><a class="text-action" href="${safeUrl(url.replace(/\?preview=1$/,
+      ""))}" download="${name}" data-image-download>${$t("下载")}</a><button type="button" class="text-action" data-close-image aria-label="${$t("关闭图片预览（Esc）")}">×</button></div></header><div
+      class="communication-image-stage"><img src="${safeUrl(url)}" alt="${name}"><p role="status" hidden>${$t("图片无法预览，请关闭后下载原文件。")}</p></div>`);
     dialog.querySelector('[data-close-image]').onclick = () => dialog.close();
     dialog.querySelector('[data-image-download]').onclick = async event => {
       event.preventDefault();
@@ -61,13 +64,12 @@ export async function downloadAttachment(link) {
   const response = await fetch(link.href,{method:'HEAD'});
   // HEAD intentionally has no response body, including error responses.
   if (!response.ok) throw new Error($t("附件下载失败（HTTP {0}）", [response.status]));
-  const download=document.createElement('a');download.href=link.href;download.download=link.download;download.click();
+  const download=document.createElement('a');download.href=safeUrl(link.href);download.download=link.download;download.click();
 }
 
 import { createEmployeeMultiSelect, extensionAvatarColor } from "./marketplace.mjs";
 import { paginate, paginationMarkup } from "./pagination.mjs";
 import { createFloatingList, closeFloatingList, closeFloatingLists } from './floating-list.mjs';
-const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
 const date = (value) => new Date(value).toLocaleString(intlLocale(), { hour12: false });
 const messageDayKey = value => {
   const day = new Date(value);
@@ -83,46 +85,80 @@ export function communicationDayLabel(value, today = new Date()) {
   return day.toLocaleDateString(intlLocale(), { ...(sameYear ? {} : { year: 'numeric' }), month: 'long', day: 'numeric' });
 }
 const shortTime = value => value ? new Date(value).toLocaleTimeString(intlLocale(), {hour:'2-digit', minute:'2-digit', hour12:false}) : '';
-const consoleIcon = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m7 9 3 3-3 3m6 0h4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+const consoleIcon = viewHtml`<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor"
+  stroke-width="1.5"/><path d="m7 9 3 3-3 3m6 0h4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
 // Gear-shaped settings icon for group chat editing.
-const settingsIcon = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M10.7 2.1L13.3 2.1L13.6 4.6L16.1 5.6L18.1 4.1L19.9 5.9L18.4 7.9L19.4 10.4L21.9 10.7L21.9 13.3L19.4 13.6L18.4 16.1L19.9 18.1L18.1 19.9L16.1 18.4L13.6 19.4L13.3 21.9L10.7 21.9L10.4 19.4L7.9 18.4L5.9 19.9L4.1 18.1L5.6 16.1L4.6 13.6L2.1 13.3L2.1 10.7L4.6 10.4L5.6 7.9L4.1 5.9L5.9 4.1L7.9 5.6L10.4 4.6Z"/><circle cx="12" cy="12" r="3"/></svg>';
+const settingsIcon = viewHtml`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path
+  d="M10.7 2.1L13.3 2.1L13.6 4.6L16.1 5.6L18.1 4.1L19.9 5.9L18.4 7.9L19.4 10.4L21.9 10.7L21.9 13.3L19.4 13.6L18.4 16.1L19.9 18.1L18.1 19.9L16.1 18.4L13.6 19.4L13.3 21.9L10.7 21.9L10.4 19.4L7.9\
+ 18.4L5.9 19.9L4.1 18.1L5.6 16.1L4.6 13.6L2.1 13.3L2.1 10.7L4.6 10.4L5.6 7.9L4.1 5.9L5.9 4.1L7.9 5.6L10.4 4.6Z"/><circle cx="12" cy="12" r="3"/></svg>`;
 
 export const imageAttachment = name => /\.(png|jpe?g|gif|webp|avif|bmp)$/i.test(name || '');
 /** Format file sizes consistently in attachment and media controls. */
 export const attachmentSize = bytes => bytes == null ? '' : bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : bytes >= 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${bytes} B`;
-export const imageButton = (url, name, thumbnail=url) => `<button type="button" class="communication-image" data-chat-image data-image-url="${escapeHtml(url)}" data-image-name="${escapeHtml(name)}" aria-label="${$t("放大查看 {0}", [escapeHtml(name)])}"><img src="${escapeHtml(thumbnail)}" alt="${escapeHtml(name)}" loading="lazy"><span class="communication-image-error">${$t("图片无法预览")}</span></button>`;
-const attachmentIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 13 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9"/></svg>';
-const pictureIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg>';
+export const imageButton = (url, name, thumbnail=url) => viewHtml`<button type="button" class="communication-image" data-chat-image data-image-url="${safeUrl(url)}" data-image-name="${
+  name}" aria-label="${$t("放大查看 {0}", [name])}"><img src="${safeUrl(thumbnail)}" alt="${name}" loading="lazy"><span class="communication-image-error">${$t("图片无法预览")}</span></button>`;
+const attachmentIcon = viewHtml`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path
+  d="m8 13 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9"/></svg>`;
+const pictureIcon = viewHtml`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3"
+  width="18" height="18" rx="2"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg>`;
 export function attachmentControls(scope, disabled = false) {
-  return `<button type="button" class="composer-icon-button" data-${scope}-attach aria-label="${$t("添加附件")}" title="${$t("添加附件")}" ${disabled ? 'disabled' : ''}>${attachmentIcon}</button><button type="button" class="composer-icon-button" data-${scope}-attach-image aria-label="${$t("添加图片")}" title="${$t("添加图片")}" ${disabled ? 'disabled' : ''}>${pictureIcon}</button>`;
+  scope = scope === "task" ? "task" : "chat";
+  return viewHtml`<button type="button" class="composer-icon-button" data-${scope}-attach aria-label="${$t("添加附件")}" title="${$t("添加附件")}" ${disabled ? 'disabled' : ''}>${
+    attachmentIcon}</button><button type="button" class="composer-icon-button" data-${scope}-attach-image aria-label="${$t("添加图片")}" title="${$t("添加图片")}" ${disabled ? 'disabled' : ''}>${
+    pictureIcon}</button>`;
 }
 export function draftAttachments(items, scope, disabled = false) {
+  scope = scope === "task" ? "task" : "chat";
   return items.map(item => {
-    const name = escapeHtml(item.file.name);
-    const remove = `<button type="button" class="composer-remove" data-remove-${scope}-attachment="${escapeHtml(item.id)}" aria-label="${$t("移除附件 {0}", [name])}" title="${$t("移除 {0}", [name])}" ${disabled ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>`;
+    const name = item.file.name;
+    const remove = viewHtml`<button type="button" class="composer-remove" data-remove-${scope}-attachment="${item.id}" aria-label="${$t("移除附件 {0}", [name])}" title="${$t("移除 {0}",
+      [name])}" ${disabled ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path
+      d="m6 6 12 12M18 6 6 18"/></svg></button>`;
     return item.previewURL
-      ? `<div class="communication-draft-image">${imageButton(item.previewURL, item.file.name)}${remove}</div>`
-      : `<div class="communication-attachment pending" title="${name}">${attachmentIcon}<span class="composer-file-info"><span>${name}</span><small>${escapeHtml(item.file.name.split(".").length > 1 ? item.file.name.split(".").pop().toUpperCase().slice(0,12) : $t("文件"))}</small></span>${remove}</div>`;
-  }).join('');
+      ? viewHtml`<div class="communication-draft-image">${imageButton(item.previewURL, item.file.name)}${remove}</div>`
+      : viewHtml`<div class="communication-attachment pending" title="${name}">${attachmentIcon}<span class="composer-file-info"><span>${name}</span><small>${item.file.name.split(".").length > 1 ?
+        item.file.name.split(".").pop().toUpperCase().slice(0,12) : $t("文件")}</small></span>${remove}</div>`;
+  });
 }
 export function messageAttachments(files, conversationId, scope = "communications") {
   if (!files.length) return '';
-  return `<div class="communication-attachment-list">${files.map(file => {
+  return viewHtml`<div class="communication-attachment-list">${files.map(file => {
     const url = `/api/${scope}/${encodeURIComponent(conversationId)}/attachments/${encodeURIComponent(file.id)}`;
-    if (imageAttachment(file.name)) return `<figure class="communication-image-item">${imageButton(url + '?preview=1', file.name)}</figure>`;
-    return `<a class="communication-attachment" href="${url}" download="${escapeHtml(file.name)}" data-attachment-download>${attachmentIcon}<span>${escapeHtml(file.name)}</span><small>${attachmentSize(file.bytes)}</small></a>`;
-  }).join('')}</div>`;
+    if (imageAttachment(file.name)) return viewHtml`<figure class="communication-image-item">${imageButton(url + '?preview=1', file.name)}</figure>`;
+    return viewHtml`<a class="communication-attachment" href="${safeUrl(url)}" download="${file.name}" data-attachment-download>${attachmentIcon}<span>${file.name}</span><small>${attachmentSize(
+      file.bytes)}</small></a>`;
+  })}</div>`;
 }
 
 export function latestConversationId(conversations = []) {
   return conversations.reduce((latest,item)=>!latest || (Date.parse(item.updatedAt)||0)>(Date.parse(latest.updatedAt)||0)?item:latest,null)?.id || null;
 }
 
-export function memberMentionMarkup(html, names = [], document = globalThis.document) {
+/** Match literal mentions, preferring the longest employee name. */
+function mentionPattern(names) {
   const members = [...new Set(names.filter(name => typeof name === 'string' && name))].sort((a, b) => b.length - a.length);
-  if (!members.length || !document?.createTreeWalker) return html;
-  const container = document.createElement('div'); container.innerHTML = html;
-  const pattern = new RegExp('@(?:' + members.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'g');
+  return members.length ? new RegExp('@(?:' + members.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'g') : null;
+}
+
+/** Keep mentions visible during the plain-text Markdown fallback. */
+export function plainMentions(content, names) {
+  const text = String(content ?? ""), pattern = mentionPattern(names);
+  if (!pattern) return text;
+  const parts = [];
+  let offset = 0;
+  for (const match of text.matchAll(pattern)) {
+    parts.push(text.slice(offset, match.index), viewHtml`<strong class="member-mention">${match[0]}</strong>`);
+    offset = match.index + match[0].length;
+  }
+  return [...parts, text.slice(offset)];
+}
+
+/** Mark mentions only in ordinary text nodes of the purified Markdown. */
+export function memberMentionMarkup(html, names = [], document = globalThis.document) {
+  const pattern = mentionPattern(names);
+  if (!pattern || !document?.createTreeWalker) return html;
+  const container = document.createElement('div');
+  setHtml(container, html);
   const walker = document.createTreeWalker(container, 4), nodes = [];
   while (walker.nextNode()) if (!walker.currentNode.parentElement.closest('code,pre,a,.member-mention')) nodes.push(walker.currentNode);
   for (const node of nodes) {
@@ -136,17 +172,25 @@ export function memberMentionMarkup(html, names = [], document = globalThis.docu
     }
     fragment.append(document.createTextNode(text.slice(offset))); node.replaceWith(fragment);
   }
-  return container.innerHTML;
+  // Serialize only after rebuilding mention text with DOM text nodes and purifying the result.
+  return globalThis.window?.DOMPurify ? trustedHtml.fromSanitized(window.DOMPurify.sanitize(container.innerHTML, messagePolicy)) : html;
 }
 
+const messagePolicy = {
+  USE_PROFILES: { html: true },
+  FORBID_TAGS: ["img", "video", "audio", "picture", "source", "iframe", "style", "form", "input", "button"],
+  FORBID_ATTR: ["style"], ALLOW_DATA_ATTR: false,
+};
+
+/** Format a message with local Markdown and retain plain text while vendors load. */
 export function formatCommunicationContent(content, { parse, sanitize, mentions = [] } = {}) {
-  const fallback = `<span class="communication-plain">${escapeHtml(content)}</span>`;
-  if (typeof parse !== "function" || typeof sanitize !== "function") return memberMentionMarkup(fallback, mentions);
+  const fallback = viewHtml`<span class="communication-plain">${plainMentions(content, mentions)}</span>`;
+  if (typeof parse !== "function" || typeof sanitize !== "function") return fallback;
   try {
     const html = parse(String(content));
-    if (typeof html !== "string") return memberMentionMarkup(fallback, mentions);
-    return memberMentionMarkup(sanitize(html, { USE_PROFILES: { html: true }, FORBID_TAGS: ["img", "video", "audio", "picture", "source", "iframe", "style", "form", "input", "button"], FORBID_ATTR: ["style"], ALLOW_DATA_ATTR: false }), mentions);
-  } catch { return memberMentionMarkup(fallback, mentions); }
+    if (typeof html !== "string") return fallback;
+    return memberMentionMarkup(trustedHtml.fromSanitized(sanitize(html, messagePolicy)), mentions);
+  } catch { return fallback; }
 }
 
 export function activeMention(value, caret, selected = []) {
@@ -167,15 +211,20 @@ export function communicationSenderTone(sender = {}) {
 // Local delivery feedback is deliberately separate from persisted messages.
 // A rejected/lost response cannot prove that the server did not save a message.
 export function outgoingMessageFeedback(entry, scope) {
+  scope = scope === "task" ? "task" : "chat";
   if (!entry || entry.status !== 'unconfirmed') return '';
-  return `<div class="outgoing-message-feedback" role="alert" data-outgoing-feedback="unconfirmed"><span>${$t("发送未确认")}</span><small>${$t("{0}。请先检查记录，再恢复草稿；不会自动重发。", [escapeHtml(entry.error)])}</small><button type="button" class="text-action" data-recover-${scope}-message="${escapeHtml(entry.id)}">${$t("恢复草稿")}</button></div>`;
+  return viewHtml`<div class="outgoing-message-feedback" role="alert" data-outgoing-feedback="unconfirmed"><span>${$t("发送未确认")}</span><small>${$t("{0}。请先检查记录，再恢复草稿；不会自动重发。",
+    [entry.error])}</small><button type="button" class="text-action" data-recover-${scope}-message="${entry.id}">${$t("恢复草稿")}</button></div>`;
 }
 
 export function outgoingAttachmentMarkup(entry) {
-  return entry?.attachments?.length ? `<div class="communication-attachment-list outgoing-attachments">${entry.attachments.map(item=>item.previewURL && imageAttachment(item.file.name) ? `<figure class="communication-image-item">${imageButton(item.previewURL,item.file.name)}</figure>` : `<span class="communication-attachment">${imageAttachment(item.file.name) ? pictureIcon : attachmentIcon}<span>${escapeHtml(item.file.name)}</span><small>${attachmentSize(item.file.size)}</small></span>`).join('')}</div>` : '';
+  return entry?.attachments?.length ? viewHtml`<div class="communication-attachment-list outgoing-attachments">${entry.attachments.map(item=>item.previewURL && imageAttachment(item.file.name) ?
+    viewHtml`<figure class="communication-image-item">${imageButton(item.previewURL,item.file.name)}</figure>` : viewHtml`<span class="communication-attachment">${imageAttachment(item.file.name) ?
+    pictureIcon : attachmentIcon}<span>${item.file.name}</span><small>${attachmentSize(item.file.size)}</small></span>`)}</div>` : '';
 }
 
-export function createCommunicationUI({ api, navigate, notify, confirmDialog = async () => false, prepareContent = async () => {}, renderContent = escapeHtml, renderConsole = () => {}, renderAvatar = () => '', onRead = () => {} }) {
+export function createCommunicationUI({ api, navigate, notify, confirmDialog = async () => false, prepareContent = async () => {}, renderContent = String, renderConsole = () => {},
+  renderAvatar = () => '', onRead = () => {} }) {
   let host, currentId = null, generation = 0, timer, contacts = [], conversations = [];
   let listLoaded = false, listError = "", listRequest = null, listPage = 1, listPagination = {page:1,totalPages:1,total:0};
   const views = new Map(), markdownCache=new ByteCache({maxBytes:4*1024*1024,maxEntries:300});
@@ -207,17 +256,22 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
   }
   function renderList() {
     const page = {...listPagination,items:conversations}; listPage = page.page;
-    const html = page.items.map(item => {
+    const html = viewHtml`${page.items.length ? page.items.map(item => {
       const employee = item.members?.find(member => member.id === item.targetId) || contacts.find(member => member.id === item.targetId) || {name:item.name};
       const initials = ([...(employee.name || employee.initials || '?')][0] || '?').toLocaleUpperCase();
       const groupMembers = (item.members || []).slice(0, 2);
-      const avatar = item.kind !== 'agent' ? `<span class="communication-group-avatar" aria-hidden="true">${groupMembers.length ? groupMembers.map(member => renderAvatar(member)).join('') : `<span class="agent-card-avatar color-${extensionAvatarColor(item.id)}">${$t("群")}</span>`}</span>` : renderAvatar({...employee,initials},'communication-avatar') || `<span class="communication-avatar color-${escapeHtml(employee.color || 'system')}" aria-hidden="true">${escapeHtml(initials)}</span>`;
+      const avatar = item.kind !== 'agent' ? viewHtml`<span class="communication-group-avatar" aria-hidden="true">${groupMembers.length ? groupMembers.map(member => renderAvatar(
+        member)) : viewHtml`<span class="agent-card-avatar color-${extensionAvatarColor(item.id)}">${$t("群")}</span>`}</span>` : renderAvatar({...employee,initials},
+        'communication-avatar') || viewHtml`<span class="communication-avatar color-${identityColor(employee.color)}" aria-hidden="true">${initials}</span>`;
       const running = (item.members || []).filter(member => member.running).map(member => member.name);
       const preview = running.length ? $t("{0}正在回复", [running.join('、')]) : item.preview || (item.kind !== "agent" ? $t("群聊") : $t("数字员工私聊"));
-      return `<button class="communication-contact ${item.id === currentId ? "selected" : ""}" data-chat-id="${escapeHtml(item.id)}">${avatar}<span class="communication-contact-content"><span class="communication-contact-top"><strong>${escapeHtml(item.name)}</strong><time title="${escapeHtml(date(item.updatedAt))}">${escapeHtml(shortTime(item.updatedAt))}</time></span><span class="communication-contact-bottom"><small>${escapeHtml(preview)}</small>${item.unreadCount ? `<span class="communication-unread" aria-label="${$t("{0} 条未读", [item.unreadCount])}">${item.unreadCount}</span>` : ""}</span></span></button>`;
-    }).join('') || `<div class="directory-empty" role="${listError ? "alert" : "status"}">${listError ? $t("会话列表读取失败，正在重连。") : listLoaded ? `<strong>${$t("还没有会话")}</strong>${$t("点击“发起沟通”，选择数字员工开始沟通。")}` : $t("正在读取会话…")}</div>`;
-    if (query('.communication-list').innerHTML !== html) query('.communication-list').innerHTML = html;
-    query(".communication-pager").innerHTML = paginationMarkup(page, "communications");
+      return viewHtml`<button class="communication-contact ${item.id === currentId ? "selected" : ""}" data-chat-id="${item.id}">${avatar}<span class="communication-contact-content"><span
+        class="communication-contact-top"><strong>${item.name}</strong><time title="${date(item.updatedAt)}">${shortTime(item.updatedAt)}</time></span><span class="communication-contact-bottom">\
+<small>${preview}</small>${item.unreadCount ? viewHtml`<span class="communication-unread" aria-label="${$t("{0} 条未读", [item.unreadCount])}">${item.unreadCount}</span>` : ""}</span></span></button>`;
+    }) : viewHtml`<div class="directory-empty" role="${listError ? "alert" : "status"}">${listError ? $t("会话列表读取失败，正在重连。") : listLoaded ? viewHtml`<strong>${$t("还没有会话")}</strong>${$t(
+      "点击“发起沟通”，选择数字员工开始沟通。")}` : $t("正在读取会话…")}</div>`}`;
+    if (query('.communication-list').innerHTML !== String(html)) setHtml(query('.communication-list'), html);
+    setHtml(query(".communication-pager"), viewHtml`${paginationMarkup(page, "communications")}`);
     queryAll("[data-chat-id]").forEach((button) => button.onclick = () => navigate(button.dataset.chatId));
   }
   function queryAll(selector) { return [...(host?.querySelectorAll(selector) || [])]; }
@@ -249,9 +303,9 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
     }
     const messages = [...saved, ...[...state.outbox.values()].map(entry => entry.message || { id:entry.id, clientRequestId:entry.id, content:entry.content, sender:{type:'human',name:$t("你")}, createdAt:entry.createdAt, outgoing:entry })].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     const today = new Date();
-    const html = messages.map((message, index) => {
+    const html = messages.length ? messages.map((message, index) => {
       const dayDivider = !index || messageDayKey(messages[index - 1].createdAt) !== messageDayKey(message.createdAt)
-        ? `<div class="communication-day-divider"><time datetime="${escapeHtml(message.createdAt)}">${communicationDayLabel(message.createdAt, today)}</time></div>` : '';
+        ? viewHtml`<div class="communication-day-divider"><time datetime="${message.createdAt}">${communicationDayLabel(message.createdAt, today)}</time></div>` : '';
       const human = message.sender.type === 'human';
       const member = state.conversation?.members.find(member => member.id === message.sender.id) || message.sender;
       const avatar = human ? '' : renderAvatar(member, 'communication-message-avatar');
@@ -261,23 +315,27 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
       const attachments = message.outgoing ? outgoingAttachmentMarkup(message.outgoing) : messageAttachments(message.attachments || [], currentId);
       const waiting = [...state.deliveries.values()].filter(item => item.messageId === message.id && item.autoRetry).map(item => {
         const member = state.conversation.members.find(member => member.id === item.agentId)?.name || $t("员工");
-        return `<div class="communication-recovery">${escapeHtml($t("{0} 等待自动重试（{1}/{2}）", [member, item.autoRetry.attempt, item.autoRetry.limit]))}</div>`;
-      }).join('');
+        return viewHtml`<div class="communication-recovery">${$t("{0} 等待自动重试（{1}/{2}）", [member, item.autoRetry.attempt, item.autoRetry.limit])}</div>`;
+      });
       const failed = [...state.deliveries.values()].filter(item => item.messageId === message.id && item.status === 'failed');
-      const recovery = failed.map(item => `<div class="communication-recovery"><span>${$t("{0} 回复失败", [escapeHtml(state.conversation.members.find(member=>member.id===item.agentId)?.name || $t("员工"))])}</span><button type="button" class="text-action" data-chat-failure-console="${escapeHtml(item.agentId)}">${$t("查看控制台")}</button><button type="button" class="text-action" data-retry-chat-delivery="${escapeHtml(item.id)}">${$t("重试")}</button></div>`).join('');
-      const retryStatus = waiting + recovery;
-      return `${dayDivider}<article class="communication-message ${human ? "from-human" : ""}" data-chat-message="${escapeHtml(message.id)}"
-        ${message.outgoing ? `data-outgoing-state="${escapeHtml(message.outgoing.status)}"` : ''} data-tone="${communicationSenderTone(message.sender)}"
-        data-sender-color="${escapeHtml(member.color || 'system')}"><header>${avatar}<strong>${escapeHtml(partyName(message.sender.type, message.sender.name))}</strong>
-        <time title="${escapeHtml(date(message.createdAt))}" datetime="${escapeHtml(message.createdAt)}">${escapeHtml(formatMessageTime(message.createdAt))}</time></header>
-        <div class="communication-body communication-markdown">${content}</div>${attachments ? `<div class="communication-message-attachments">${attachments}</div>` : ''}
+      const recovery = failed.map(item => viewHtml`<div class="communication-recovery"><span>${$t("{0} 回复失败",
+        [state.conversation.members.find(member=>member.id===item.agentId)?.name || $t("员工")])}</span><button type="button" class="text-action" data-chat-failure-console="${item.agentId}">${$t(
+        "查看控制台")}</button><button type="button" class="text-action" data-retry-chat-delivery="${item.id}">${$t("重试")}</button></div>`);
+      const retryStatus = viewHtml`${waiting}${recovery}`;
+      return viewHtml`${dayDivider}<article class="communication-message ${human ? "from-human" : ""}" data-chat-message="${message.id}"
+        ${message.outgoing ? viewHtml`data-outgoing-state="${message.outgoing.status}"` : ''} data-tone="${communicationSenderTone(message.sender)}"
+        data-sender-color="${identityColor(member.color)}"><header>${avatar}<strong>${partyName(message.sender.type, message.sender.name)}</strong>
+        <time title="${date(message.createdAt)}" datetime="${message.createdAt}">${formatMessageTime(message.createdAt)}</time></header>
+        <div class="communication-body communication-markdown">${content}</div>${attachments ? viewHtml`<div class="communication-message-attachments">${attachments}</div>` : ''}
         ${outgoingMessageFeedback(message.outgoing, 'chat')}${retryStatus}</article>`;
-    }).join("") || `<div class="communication-empty" role="${state.latestError ? 'alert' : 'status'}">${state.latestError ? $t("聊天记录读取失败，正在重连。") : state.loaded ? $t("从一句话开始沟通。消息将持续保留。") : $t("正在读取聊天记录…")}</div>`;
+    }) : viewHtml`<div class="communication-empty" role="${state.latestError ? 'alert' : 'status'}">${state.latestError ? $t("聊天记录读取失败，正在重连。") : state.loaded ? $t("从一句话开始沟通。消息将持续保留。") : $t(
+      "正在读取聊天记录…")}</div>`;
     const running = (state.conversation?.members || []).filter(member => member.running);
-    const rendered = html + (running.length ? `<div class="communication-typing" role="status"><span class="communication-member-avatar">${renderAvatar(running[0])}<span class="member-running-dot" aria-hidden="true"></span></span><span>${$t("{0}正在回复…", [escapeHtml(running.map(member => member.name).join('、'))])}</span></div>` : '');
-    if (state.renderedMessages !== rendered || state.messageList !== list) {
-      state.renderedMessages = rendered; state.messageList = list;
-      list.innerHTML = rendered;
+    const rendered = viewHtml`${html}${running.length ? viewHtml`<div class="communication-typing" role="status"><span class="communication-member-avatar">${renderAvatar(running[
+      0])}<span class="member-running-dot" aria-hidden="true"></span></span><span>${$t("{0}正在回复…", [running.map(member => member.name).join('、')])}</span></div>` : ''}`;
+    if (state.renderedMessages !== String(rendered) || state.messageList !== list) {
+      state.renderedMessages = String(rendered); state.messageList = list;
+      setHtml(list, rendered);
       if (state.loadingOlder) list.scrollTop = top + list.scrollHeight - height;
       else list.scrollTop = bottom ? list.scrollHeight : top;
     }
@@ -388,7 +446,7 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
     const agent = state.consoleMembers.find(row => row.id === state.consoleAgentId);
     query("[data-chat-console-name]").textContent = agent?.name || $t("控制台");
     const identity = state.conversation?.members.find(member => member.id === state.consoleAgentId) || contacts.find(member => member.id === state.consoleAgentId) || agent;
-    query('[data-chat-console-avatar]').innerHTML = identity ? renderAvatar(identity) : '';
+    setHtml(query('[data-chat-console-avatar]'), viewHtml`${identity ? renderAvatar(identity) : ''}`);
     query('[data-chat-console-runtime]').textContent = [identity?.runtime?.provider ? runtimeLabel(identity.runtime.provider) : null, identity?.runtime?.model].filter(Boolean).join(' · ');
     if (!agent || !page.loaded) { stream.textContent = state.consoleError ? "" : page.loaded ? $t("此会话尚无执行记录。") : $t("正在读取控制台…"); return; }
     const key = JSON.stringify([agent.id, page.events.map(event => event.id), page.traces, page.hasMore, Boolean(state.consoleError), page.windowStart, Boolean(page.liveEvents), Boolean(page.forceLatest)]);
@@ -445,7 +503,7 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
   function renderAttachments() {
     const state = view(currentId);
     const container = query('[data-chat-attachments]');
-    container.innerHTML = draftAttachments(state.attachments, 'chat', state.sending);
+    setHtml(container, viewHtml`${draftAttachments(state.attachments, 'chat', state.sending)}`);
     container.onclick = event => {
       const image = event.target.closest('[data-chat-image]');
       if (image) { openImage(image); return; }
@@ -472,7 +530,8 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
     const match = activeMention(input.value, input.selectionStart, state.mentions);
     if (!match || state.conversation?.kind !== "group") { closeFloatingList(menu); return; }
     const members = state.conversation.members.filter((member) => member.status === "active" && member.name.toLowerCase().includes(match[1].toLowerCase()));
-    menu.innerHTML = members.map((member, index) => `<button type="button" role="option" aria-selected="${index === 0}" data-chat-mention="${escapeHtml(member.id)}">${escapeHtml(member.name)}</button>`).join("") || `<p>${$t("没有匹配成员")}</p>`;
+    setHtml(menu, viewHtml`${members.length ? members.map((member, index) => viewHtml`<button type="button" role="option" aria-selected="${String(index === 0)}" data-chat-mention="${member.id}">${
+      member.name}</button>`) : viewHtml`<p>${$t("没有匹配成员")}</p>`}`);
     createFloatingList(input,menu).open();
     menu.querySelectorAll("button").forEach((button) => button.onclick = () => {
       const member = members.find((item) => item.id === button.dataset.chatMention);
@@ -490,7 +549,7 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
     heading.setAttribute('title', conversation?.name || '');
     query('[data-chat-name-input]').hidden = !state.nameEditing;
     const member = conversation?.members?.find(member => member.id === conversation.targetId);
-    query('[data-chat-heading-avatar]').innerHTML = !group && member ? renderAvatar(member) : '';
+    setHtml(query('[data-chat-heading-avatar]'), viewHtml`${!group && member ? renderAvatar(member) : ''}`);
     query('[data-chat-heading-avatar]').hidden = group || !member;
     query('[data-chat-rename]').hidden = !group;
     query('[data-chat-mention]').hidden = !group;
@@ -526,21 +585,32 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
   }
   function setupConversation() {
     const area = query(".communication-main");
-    if (!currentId) { area.innerHTML = `<div class="communication-empty"><h2>${$t("沟通")}</h2><p>${$t("选择数字员工开始私聊，或新建一个群聊。")}</p><small>${$t("历史长期保存 · 不受任务归档影响")}</small></div>`; return; }
+    if (!currentId) { setHtml(area, viewHtml`<div class="communication-empty"><h2>${$t("沟通")}</h2><p>${$t("选择数字员工开始私聊，或新建一个群聊。")}</p><small>${$t("历史长期保存 · 不受任务归档影响")}</small></div>`); return; }
     const state = view(currentId);
     state.consoleRenderKey = null;
-    area.innerHTML = `<div class="communication-panes">
+    setHtml(area, viewHtml`<div class="communication-panes">
       <section class="communication-chat">
-        <header class="communication-header"><button type="button" class="text-action conversation-list-toggle" data-toggle-conversation-list aria-label="${$t("显示会话列表")}" aria-expanded="false">${$t("会话")}</button><span class="communication-heading-avatar" data-chat-heading-avatar hidden></span><div class="communication-heading-text"><h2 class="communication-heading"></h2><input class="communication-name-input" data-chat-name-input aria-label="${$t("群聊名称")}" maxlength="100" required hidden><p class="communication-subtitle"></p></div><button type="button" class="text-action" data-toggle-chat-members aria-expanded="false" hidden>${$t("成员")}</button><button type="button" class="text-action communication-console-toggle" data-toggle-communication-console aria-label="${$t("控制台")}" title="${$t("控制台")}" aria-controls="communication-console-panel" aria-expanded="${state.consoleOpen}" hidden>${consoleIcon}<span>${$t("控制台")}</span></button><button type="button" class="text-action" data-chat-rename aria-label="${$t("编辑群名")}" title="${$t("编辑群名")}" hidden>⋯</button></header>
+        <header class="communication-header"><button type="button" class="text-action conversation-list-toggle" data-toggle-conversation-list aria-label="${$t("显示会话列表")}" aria-expanded="false">${$t(
+          "会话")}</button><span class="communication-heading-avatar" data-chat-heading-avatar hidden></span><div class="communication-heading-text"><h2 class="communication-heading"></h2><input
+          class="communication-name-input" data-chat-name-input aria-label="${$t("群聊名称")}" maxlength="100" required hidden><p class="communication-subtitle"></p></div><button type="button"
+          class="text-action" data-toggle-chat-members aria-expanded="false" hidden>${$t("成员")}</button><button type="button" class="text-action communication-console-toggle"
+          data-toggle-communication-console aria-label="${$t("控制台")}" title="${$t("控制台")}" aria-controls="communication-console-panel" aria-expanded="${String(state.consoleOpen)}" hidden>${
+          consoleIcon}<span>${$t("控制台")}</span></button><button type="button" class="text-action" data-chat-rename aria-label="${$t("编辑群名")}" title="${$t("编辑群名")}" hidden>⋯</button></header>
         <div><button class="small-button communication-older" hidden>${$t("加载更早消息")}</button><button class="small-button communication-latest" hidden>${$t("回到最新")}</button></div><div class="communication-messages" aria-label="${$t("聊天记录")}"></div>
-        <form class="communication-composer"><div class="communication-mentions" role="listbox" aria-label="${$t("@ 成员")}" hidden></div><div class="message-composer-card"><div class="message-composer-input"><div class="communication-draft-attachments" data-chat-attachments></div><textarea id="communication-input" aria-label="${$t("输入消息")}" placeholder="${$t("输入消息…")}" rows="2">${escapeHtml(state.draft)}</textarea></div><p class="field-hint" data-chat-upload-status role="status"></p><input type="file" multiple data-chat-file hidden><input type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp" data-chat-image-file hidden><div class="communication-composer-actions">${attachmentControls('chat', state.sending)}<button type="button" class="composer-icon-button" data-chat-mention aria-label="${$t("提及成员")}" title="${$t("提及成员")}" hidden>@</button><span class="composer-hint">${$t("Enter 发送 · Shift + Enter 换行")}</span><button class="primary-button" type="submit"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>${$t("发送")}</button></div></div></form>
+        <form class="communication-composer"><div class="communication-mentions" role="listbox" aria-label="${$t("@ 成员")}" hidden></div><div class="message-composer-card"><div
+          class="message-composer-input"><div class="communication-draft-attachments" data-chat-attachments></div><textarea id="communication-input" aria-label="${$t("输入消息")}" placeholder="${$t(
+          "输入消息…")}" rows="2">${state.draft}</textarea></div><p class="field-hint" data-chat-upload-status role="status"></p><input type="file" multiple data-chat-file hidden><input type="file"
+          multiple accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp" data-chat-image-file hidden><div class="communication-composer-actions">${attachmentControls('chat',
+          state.sending)}<button type="button" class="composer-icon-button" data-chat-mention aria-label="${$t("提及成员")}" title="${$t("提及成员")}" hidden>@</button><span class="composer-hint">${$t(
+          "Enter 发送 · Shift + Enter 换行")}</span><button class="primary-button" type="submit"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>${$t("发送")}</button></div></div></form>
       </section>
       <aside class="communication-roster" aria-label="${$t("聊天成员")}" hidden><header><strong data-chat-member-count>${$t("成员")}</strong><button type="button" class="text-action" data-edit-chat-group aria-label="${$t("编辑群聊")}" title="${$t("编辑群聊")}">${settingsIcon}</button><button type="button" class="text-action" data-close-chat-members aria-label="${$t("关闭成员列表")}">×</button></header><div data-chat-roster></div></aside>
       <dialog class="communication-picker communication-member-detail" aria-label="${$t("员工详细信息")}"></dialog>
       <aside id="communication-console-panel" class="communication-console" data-communication-console hidden>
         <div class="communication-console-toolbar"><span class="communication-console-avatar" data-chat-console-avatar></span><div class="communication-console-identity"><strong data-chat-console-name></strong><small data-chat-console-runtime></small></div><div class="communication-console-actions"><button type="button" class="text-action" data-communication-console-latest>${$t("↓ 最新")}</button><button type="button" class="text-action" data-communication-console-refresh>${$t("刷新")}</button><button type="button" class="text-action" data-close-chat-console aria-label="${$t("关闭控制台")}">×</button></div></div><p class="communication-console-error" data-communication-console-error role="alert"></p><div class="communication-trace-stream" data-communication-stream tabindex="0" role="log" aria-label="${$t("沟通控制台")}"></div>
       </aside>
-    </div>`;
+    </div>`);
     state.nameEditing = false; renderHeading();
     query('[data-chat-rename]').onclick = beginRename;
     query('[data-chat-mention]').onclick = () => { const input = query('textarea'); input.focus(); input.setRangeText('@', input.selectionStart, input.selectionEnd, 'end'); state.draft = input.value; mentionMenu(); };
@@ -671,8 +741,14 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
     query('[data-toggle-chat-members]').textContent = $t("成员 {0}", [members.length]);
     query('[data-toggle-communication-console]').hidden = group;
     query('[data-chat-member-count]').textContent = $t("成员 {0}", [members.length]);
-    const html = members.map(member => `<div class="communication-roster-member ${state.consoleOpen && state.consoleAgentId === member.id ? 'is-selected' : ''}"><button type="button" class="text-action communication-member-identity" data-chat-member-detail="${escapeHtml(member.id)}" title="${escapeHtml(member.name)}"><span class="communication-member-avatar">${renderAvatar(member)}${member.running ? `<span class="member-running-dot" role="status" aria-label="${$t("正在运行")}" title="${$t("正在运行")}"></span>` : ''}</span><span class="communication-member-name">${escapeHtml(member.name)}</span></button><button type="button" class="text-action member-console-icon" data-chat-member-console="${escapeHtml(member.id)}" aria-pressed="${state.consoleOpen && state.consoleAgentId === member.id}" aria-label="${$t("查看 {0} 的控制台", [escapeHtml(member.name)])}" title="${$t("查看控制台")}"><span class="member-console-avatar">${renderAvatar(member)}${member.running ? `<span class="member-running-dot" aria-label="${$t("正在运行")}"></span>` : ''}</span>${consoleIcon}</button></div>`).join('') || `<p class="field-hint">${$t("暂无员工")}</p>`;
-    if (container.innerHTML !== html) container.innerHTML = html;
+    const html = viewHtml`${members.length ? members.map(member => viewHtml`<div class="communication-roster-member ${state.consoleOpen && state.consoleAgentId === member.id ?
+      'is-selected' : ''}"><button type="button" class="text-action communication-member-identity" data-chat-member-detail="${member.id}" title="${
+      member.name}"><span class="communication-member-avatar">${renderAvatar(member)}${member.running ? viewHtml`<span class="member-running-dot" role="status" aria-label="${$t("正在运行")}" title="${
+      $t("正在运行")}"></span>` : ''}</span><span class="communication-member-name">${member.name}</span></button><button type="button" class="text-action member-console-icon"
+      data-chat-member-console="${member.id}" aria-pressed="${String(state.consoleOpen && state.consoleAgentId === member.id)}" aria-label="${$t("查看 {0} 的控制台",
+      [member.name])}" title="${$t("查看控制台")}"><span class="member-console-avatar">${renderAvatar(member)}${member.running ? viewHtml`<span class="member-running-dot" aria-label="${$t(
+      "正在运行")}"></span>` : ''}</span>${consoleIcon}</button></div>`) : viewHtml`<p class="field-hint">${$t("暂无员工")}</p>`}`;
+    if (container.innerHTML !== String(html)) setHtml(container, html);
     container.onclick = event => {
       const detail = event.target.closest('[data-chat-member-detail]'), consoleButton = event.target.closest('[data-chat-member-console]');
       if (consoleButton) return openMemberConsole(consoleButton.dataset.chatMemberConsole);
@@ -685,8 +761,9 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
   function renderMemberDetail(memberId, focus = false) {
     const member = view(currentId).conversation?.members?.find(row => row.id === memberId), panel = query('.communication-member-detail');
     if (!member) { if (panel.open) panel.close(); return; }
-    const html = employeeDetailMarkup(member,{renderAvatar,renderContent,closeControl:`<button type="button" class="text-action" data-close-member-detail aria-label="${$t("关闭员工详情")}">×</button>`});
-    if (panel.innerHTML !== html) panel.innerHTML = html;
+    const html = employeeDetailMarkup(member,{renderAvatar,renderContent,closeControl:viewHtml`<button type="button" class="text-action" data-close-member-detail aria-label="${$t(
+      "关闭员工详情")}">×</button>`});
+    if (panel.innerHTML !== String(html)) setHtml(panel, html);
     panel.dataset.memberId = memberId;
     panel.querySelector('[data-close-member-detail]').onclick = () => panel.close();
     panel.onclose = () => query(`[data-chat-member-detail="${CSS.escape(memberId)}"]`)?.focus();
@@ -707,10 +784,17 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
   function showGroupEditor(existing = null) {
     const trigger = query('[data-new-chat]'), key = currentId;
     const dialog = document.createElement('dialog'); dialog.className = 'communication-picker'; dialog.setAttribute('aria-labelledby','communication-picker-title');
-    dialog.innerHTML = `<header><h2 id="communication-picker-title">${existing ? $t("编辑群聊") : $t("新建对话")}</h2></header><form>${existing ? `<div class="form-field"><label for="chat-group-name">${$t("群聊名称")}</label><input id="chat-group-name" name="name" maxlength="100" required value="${escapeHtml(existing.name)}"></div>` : ''}<div class="form-field" data-group-member-picker></div><p role="alert" data-group-error></p><div class="form-actions">${existing ? `<button type="button" class="small-button danger" data-delete-group>${$t("删除群聊")}</button>` : ''}<button type="button" class="small-button" data-close-group autofocus>${$t("关闭")}</button><button type="submit" class="primary-button">${existing ? $t("保存") : $t("开始沟通")}</button></div></form>`;
+    setHtml(dialog, viewHtml`<header><h2 id="communication-picker-title">${existing ? $t("编辑群聊") : $t("新建对话")}</h2></header><form>${existing ? viewHtml`<div class="form-field"><label
+      for="chat-group-name">${$t("群聊名称")}</label><input id="chat-group-name" name="name" maxlength="100" required value="${existing.name}"></div>` : ''}<div class="form-field"
+      data-group-member-picker></div><p role="alert" data-group-error></p><div class="form-actions">${existing ? viewHtml`<button type="button" class="small-button danger" data-delete-group>${$t(
+      "删除群聊")}</button>` : ''}<button type="button" class="small-button" data-close-group autofocus>${$t("关闭")}</button><button type="submit" class="primary-button">${existing ? $t("保存") : $t(
+      "开始沟通")}</button></div></form>`);
     host.append(dialog);
     const employees = contacts.filter(item => item.contactKind === 'agent'), teams = contacts.filter(item => item.contactKind === 'team');
-    const selection = createEmployeeMultiSelect(dialog.querySelector('[data-group-member-picker]'), { id:'chat-group-members', label:$t("成员"), placeholder:$t("添加团队或数字员工"), esc:escapeHtml, items:[...teams,...employees], selectedIds:existing?.members.map(member=>member.id) || [], detail:item=>`<small>${escapeHtml(item.contactKind === 'team' ? $t("团队 · {0} 位员工", [item.memberAgentIds.length]) : item.description || $t("数字员工@@item"))}</small>`, expand:item=>item.contactKind === 'team' ? item.memberAgentIds.filter(id=>employees.some(member=>member.id===id)) : [item.id] });
+    const selection = createEmployeeMultiSelect(dialog.querySelector('[data-group-member-picker]'), { id:'chat-group-members', label:$t("成员"), placeholder:$t("添加团队或数字员工"), items:[...teams,
+      ...employees], selectedIds:existing?.members.map(member=>member.id) || [], detail:item=>viewHtml`<small>${item.contactKind === 'team' ? $t("团队 · {0} 位员工",
+      [item.memberAgentIds.length]) : item.description || $t("数字员工@@item")}</small>`, expand:item=>item.contactKind === 'team' ? item.memberAgentIds.filter(id=>employees.some(member=>member.id===
+      id)) : [item.id] });
     dialog.querySelector('[data-close-group]').onclick = () => dialog.close();
     const remove = dialog.querySelector('[data-delete-group]');
     if (remove) remove.onclick = async () => {
@@ -759,7 +843,12 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
       const fresh = host !== element; host = element;
       contacts = [...state.agents.map((item) => ({ ...item, contactKind: "agent" })), ...state.teams.map((item) => ({ ...item, contactKind: "team" }))];
       if (fresh) {
-        host.innerHTML = `<header class="communication-page-header"><h1><span class="nav-icon topbar-icon" data-view-icon="communication" aria-hidden="true"></span>${$t("沟通")}</h1><button type="button" class="secondary-button" data-new-chat><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>${$t("发起沟通")}</button></header><div class="communication-error" role="status"></div><div class="communication-layout"><aside class="communication-sidebar" aria-label="${$t("会话列表")}"><button type="button" class="text-action conversation-list-close" data-close-conversation-list aria-label="${$t("关闭会话列表")}">${$t("‹ 返回会话")}</button><div class="communication-list"></div><div class="communication-pager"></div></aside><section class="communication-main"></section></div>`;
+        setHtml(host, viewHtml`<header class="communication-page-header"><h1><span class="nav-icon topbar-icon" data-view-icon="communication" aria-hidden="true"></span>${$t(
+          "沟通")}</h1><button type="button" class="secondary-button" data-new-chat><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+          stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>${$t("发起沟通")}</button></header><div class="communication-error" role="status"></div><div
+          class="communication-layout"><aside class="communication-sidebar" aria-label="${$t("会话列表")}"><button type="button" class="text-action conversation-list-close" data-close-conversation-list
+          aria-label="${$t("关闭会话列表")}">${$t("‹ 返回会话")}</button><div class="communication-list"></div><div class="communication-pager"></div></aside><section class="communication-main"></section>\
+</div>`);
         query("[data-new-chat]").onclick = () => showGroupEditor();
         query("[data-close-conversation-list]").onclick = () => { query(".communication-layout").classList.remove("conversation-list-open"); const trigger=query("[data-toggle-conversation-list]"); trigger?.setAttribute("aria-expanded","false"); trigger?.focus(); };
         query(".communication-pager").onclick = (event) => { const button = event.target.closest("[data-page]"); if (button) { listPage = Number(button.dataset.page); poll(); } };
@@ -773,11 +862,15 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
   };
 }
 
-export function employeeDetailMarkup(member, {renderAvatar = () => '', renderContent = escapeHtml, closeControl = ''} = {}) {
+export function employeeDetailMarkup(member, {renderAvatar = () => '', renderContent = String, closeControl = ''} = {}) {
   const roles=member.roles || member.roleSnapshots || [];
-  return `<section class="employee-profile"><header class="employee-profile-identity">${renderAvatar(member)}<div class="employee-profile-name"><h3>${escapeHtml(member.name)}</h3>${member.taskRole==='manager'?`<span class="employee-profile-kind">${$t("本次经理")}</span>`:''}${roles.length?`<p class="employee-profile-roles">${roles.map(role=>escapeHtml(role.name)).join(' · ')}</p>`:''}</div>${closeControl}</header>
-    <section class="employee-profile-section"><h4>${$t("简介")}</h4><p class="employee-profile-description">${escapeHtml(member.description || $t("暂无简介"))}</p></section>
-    ${member.capabilities?.length ? `<section class="employee-profile-section"><h4>${$t("能力标签")}</h4><div class="capabilities">${member.capabilities.map(capability => `<span class="capability">${escapeHtml(capability)}</span>`).join('')}</div></section>` : ''}
-    <section class="employee-profile-section"><h4>${$t("工作提示词")}</h4><div class="employee-profile-prompt communication-markdown">${renderContent(member.systemPrompt || $t("未填写"))}${roles.map(role=>`<section class="employee-role-prompt"><h5>${escapeHtml(role.name)}</h5>${renderContent(role.prompt || $t("未填写"))}</section>`).join('')}</div></section>
+  return viewHtml`<section class="employee-profile"><header class="employee-profile-identity">${renderAvatar(member)}<div class="employee-profile-name"><h3>${member.name}</h3>${member.taskRole===
+    'manager'?viewHtml`<span class="employee-profile-kind">${$t("本次经理")}</span>`:''}${roles.length?viewHtml`<p class="employee-profile-roles">${roles.map(role=>role.name).join(
+    ' · ')}</p>`:''}</div>${closeControl}</header>
+    <section class="employee-profile-section"><h4>${$t("简介")}</h4><p class="employee-profile-description">${member.description || $t("暂无简介")}</p></section>
+    ${member.capabilities?.length ? viewHtml`<section class="employee-profile-section"><h4>${$t("能力标签")}</h4><div class="capabilities">${member.capabilities.map(capability =>
+      viewHtml`<span class="capability">${capability}</span>`)}</div></section>` : ''}
+    <section class="employee-profile-section"><h4>${$t("工作提示词")}</h4><div class="employee-profile-prompt communication-markdown">${renderContent(member.systemPrompt || $t("未填写"))}${roles.map(role=>
+      viewHtml`<section class="employee-role-prompt"><h5>${role.name}</h5>${renderContent(role.prompt || $t("未填写"))}</section>`)}</div></section>
   </section>`;
 }

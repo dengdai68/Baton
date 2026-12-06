@@ -118,3 +118,5 @@ runtime-providers 思考集合同步新增六项；OpenCode 可用档位是模�
 usage.mjs 供桌面与手机共享，用当前界面语言格式化 Token、四位小数 USD 和费用覆盖率。缺少续接基线及历史计数口径无法核实的调用显示「未记录」，已报告的零值正常展示。
 
 attention.mjs 定义六类通知及其本地化标题，供 Mac、CLI 和服务端共用。 [关注事项协议](../docs/34-push-notifications.md)
+
+翻译目录保存按钮提示的文字。HTML 属性及图标由 renderer 的安全模板提供。

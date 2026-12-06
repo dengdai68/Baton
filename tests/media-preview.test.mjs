@@ -1,3 +1,4 @@
+import * as templates from "../web/html.mjs";
 import { readRendererSource, rendererSection } from "./helpers/renderer-source.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -163,13 +164,12 @@ test('authenticated HTTP and CLI deliver working and frozen media, ranges and in
 });
 
 test('working and snapshot audio markup escapes filenames and keeps native controls', async t => {
-  const source = await readRendererSource();
-  const escape = source.match(/^const esc = .*$/m)[0];
+
   const markup = rendererSection("files", "function mediaPreviewMarkup", "function bindMediaPreview");
-  const render = vm.runInNewContext(escape + '\n' + markup + '\nmediaPreviewMarkup', { $t: text => text, attachmentSize: n => n + ' B' });
+  const render = vm.runInNewContext(markup + '\nmediaPreviewMarkup', { ...templates, $t: text => text, attachmentSize: n => n + ' B' });
   const name = '"><img onerror=alert(1)>.mp3', file = { audio: true, bytes: 17 };
   for (const download of [false, true]) {
-    const html = render(file, name, '/media?a=1&b=2', 'v1', download);
+    const html = String(render(file, name, '/media?a=1&b=2', 'v1', download));
     assert.match(html, /<audio controls/); assert.match(html, /&lt;img onerror/); assert.match(html, /17 B/); assert.match(html, /data-duration/);
     assert.doesNotMatch(html, /<img|autoplay/i);
     assert.equal(html.includes(' download="'), download);

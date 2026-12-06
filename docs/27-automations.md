@@ -65,3 +65,5 @@ GET/POST /api/automations；GET/PUT/DELETE /api/automations/:id；GET /api/autom
 云端自动化保存创建者与负责人，各轮任务的访问权限以当前自动化授权为准。见[工作空间服务](31-workspace-service.md)。
 
 App 与 CLI 的自动化详情 latestExecution 返回最近一次实际创建的 Run 的 runId、taskId、startedAt、status，无执行时为 null。跳过的触发仍计入 latestTrigger。两端详情合并配置与触发信息，点配置直接编辑。
+
+桌面目录通过共享模板显示计划名称、成员及启停提示；名称中的引号或标签只按文本展示。

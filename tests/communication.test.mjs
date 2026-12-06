@@ -1,3 +1,4 @@
+import { html as viewHtml } from "../web/html.mjs";
 import { rendererSection } from "./helpers/renderer-source.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -22,13 +23,13 @@ test('attachment HEAD failures keep the HTTP status without parsing an empty bod
 });
 
 test('images render inline previews while documents retain download cards',()=>{
-  const image=messageAttachments([{id:'image',name:'photo.png',bytes:2048}],'chat');
+  const image=String(messageAttachments([{id:'image',name:'photo.png',bytes:2048}],'chat'));
   assert.match(image,/<figure class="communication-image-item">/);assert.match(image,/data-chat-image/);
   assert.match(image,/<img src="\/api\/communications\/chat\/attachments\/image\?preview=1"/);
   assert.doesNotMatch(image,/data-attachment-download|data-attachment-image/);
-  const bmp=messageAttachments([{id:'image',name:'photo.BMP',bytes:2048}],'chat');
+  const bmp=String(messageAttachments([{id:'image',name:'photo.BMP',bytes:2048}],'chat'));
   assert.match(bmp,/data-chat-image/);
-  assert.match(messageAttachments([{id:'file',name:'model.3mf',bytes:2048}],'run','runs'),/data-attachment-download/);
+  assert.match(String(messageAttachments([{id:'file',name:'model.3mf',bytes:2048}],'run','runs')),/data-attachment-download/);
 });
 
 test('shutdown while waiting for execution resources preserves a recoverable communication delivery',async()=>{
@@ -56,10 +57,15 @@ test("communication sender accents are stable, bounded and do not claim executio
   for (const id of ["one", "two", '<script>alert(1)</script>', "中文", ""]) assert.ok(["teal", "violet"].includes(communicationSenderTone({ type: "agent", id })));
   const f = communicationReaderFixture(t);
   f.mount(); f.take("").resolve({ conversations: [], contacts: [] });
-  const result = f.result(["01"]); result.messages[0].sender = { type: "human", name: "<b>name</b>" };
+  const result = f.result(["01"]); result.messages[0].sender = { type: "human", name: '"><svg onload=alert(1)>' };
+  result.messages[0].attachments = [{ id: "file", name: "<img src=x onerror=alert(1)>.txt", bytes: 3 }];
   f.take("/a").resolve(result); await f.flush();
   assert.match(f.query(".communication-messages").innerHTML, /data-tone="info"/);
-  assert.match(f.query(".communication-messages").innerHTML, /&lt;b&gt;name&lt;\/b&gt;/);
+  const output = f.query(".communication-messages").innerHTML;
+  assert.match(output, /&quot;&gt;&lt;svg onload=alert\(1\)&gt;/);
+  assert.match(output, /&lt;img src=x onerror=alert\(1\)&gt;\.txt/);
+  assert.doesNotMatch(output, /<svg onload|<img src=x/);
+  t.diagnostic("Sender and attachment names remained text inside the message row");
 });
 
 test('communication dates use local calendar days across month and year boundaries', () => {
@@ -74,7 +80,7 @@ test('communication groups days once and resolves member avatars without adding 
   const avatars = [];
   const f = communicationReaderFixture(t, { renderAvatar(member, className) {
     if (className === 'communication-message-avatar') avatars.push(member);
-    return `<span class="agent-card-avatar color-${member.color || 'system'} ${className}" aria-hidden="true">K</span>`;
+    return viewHtml`<span class="agent-card-avatar color-${member.color || 'system'} ${className}" aria-hidden="true">K</span>`;
   }});
   f.mount(); f.take('').resolve({ conversations: [] });
   const result = f.result(['01', '02', '03', '04']);
@@ -422,17 +428,17 @@ test("communication older response cannot roll back metadata refreshed by latest
 test("communication Markdown is sanitized and unavailable renderers preserve escaped text", () => {
   const content = "**审校**\n<script>alert(1)</script>";
   let policy;
-  assert.equal(formatCommunicationContent(content, {
+  assert.equal(String(formatCommunicationContent(content, {
     parse: () => "<p><strong>审校</strong></p>",
     sanitize: (html, options) => { policy = options; return html; }
-  }), "<p><strong>审校</strong></p>");
+  })), "<p><strong>审校</strong></p>");
   assert.deepEqual(policy.USE_PROFILES, { html: true });
   assert.ok(policy.FORBID_TAGS.includes("img"));
   assert.ok(policy.FORBID_TAGS.includes("iframe"));
   const fallback = '<span class="communication-plain">**审校**\n&lt;script&gt;alert(1)&lt;/script&gt;</span>';
-  assert.equal(formatCommunicationContent(content), fallback);
-  assert.equal(formatCommunicationContent(content, { parse: () => { throw Error("unavailable"); }, sanitize: (value) => value }), fallback);
-  assert.equal(formatCommunicationContent(content, { parse: async () => "unexpected async result", sanitize: (value) => value }), fallback);
+  assert.equal(String(formatCommunicationContent(content)), fallback);
+  assert.equal(String(formatCommunicationContent(content, { parse: () => { throw Error("unavailable"); }, sanitize: (value) => value })), fallback);
+  assert.equal(String(formatCommunicationContent(content, { parse: async () => "unexpected async result", sanitize: (value) => value })), fallback);
 });
 
 test("mention selection ends query until a new @, including names with spaces", () => {
@@ -708,13 +714,10 @@ test("communication UI keeps searchable selection, private message boundaries an
   assert.doesNotMatch(ui,/message\.handoffTo|communication-handoff/);
   assert.ok(!ui.includes('await loadMessages(); const list'));
   assert.ok(!ui.includes('renderList(); await loadMessages()'));
-  // Match the same action rows after joining their markup continuations.
-  const teams = rendererSection("catalog", "function renderTeams()", "function renderWorkflows()").replace(/` \+\s*`/g, "");
-  assert.match(teams, /team-directory-row[\s\S]*?team-row-actions[^\n]+data-chat-team=.*actionMenu\(`<button[^\n]+data-edit-team=.*data-delete-team=/);
-  const agents = rendererSection("catalog", "function renderAgents()", "function renderRoles()").replace(/` \+\s*`/g, "");
-  const footer = agents.slice(agents.indexOf('<div class="employee-card-footer">'), agents.indexOf('renderListPager("agents"'));
-  const row = footer.replace(/\n\s+(?=\[cardIcon\(|agent\.id\)\})/g, " ");
-  assert.match(row, /employee-card-footer[\s\S]*?directory-card-actions.*data-chat-agent=.*actionMenu\(`<button[^\n]+data-edit-agent=/);
+  const teams = rendererSection("catalog", "function renderTeams()", "function renderWorkflows()");
+  assert.match(teams, /team-directory-row.*?team-row-actions.*?data-chat-team=.*?actionMenu\(html`<button.*?data-edit-team=.*?data-delete-team=/s);
+  const agents = rendererSection("catalog", "function renderAgents()", "function renderRoles()");
+  assert.match(agents, /employee-card-footer.*?directory-card-actions.*?data-chat-agent=.*?actionMenu\(html`<button.*?data-edit-agent=/s);
 });
 
 test('group names default to the complete selected employee names and preserve directory avatars', () => {

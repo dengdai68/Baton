@@ -1,4 +1,4 @@
-import { html, setHtml } from "../web/html.mjs";
+import * as templates from "../web/html.mjs";
 import { readRendererStyles } from "./helpers/renderer-styles.mjs";
 import { readRendererSource, rendererSection } from "./helpers/renderer-source.mjs";
 import { formatMessageTime } from '../client/console-projections.mjs';
@@ -24,7 +24,7 @@ import { createMarketplaceUI, createMcpMarketplaceUI } from "../web/marketplace.
 import { $t, $tm } from '../client/i18n.mjs';
 // Extracted renderer source runs outside its module; expose the translators it imports
 // (identity in the source language, so rendered text is unchanged).
-Object.assign(globalThis, { $t, $tm });
+Object.assign(globalThis, { ...templates, viewHtml: templates.html, $t, $tm });
 // Source assertions predate $t(): compare the original wording, not the call form.
 const sourceWording = text => text.replace(/\$\{\$t\(("(?:[^"\\]|\\.)*")\)\}/g, (_, literal) => JSON.parse(literal)).replace(/\$t\(("(?:[^"\\]|\\.)*")\)/g, '$1');
 
@@ -358,7 +358,7 @@ test("acceptance and deletion counts do not claim human-approved Artifacts and r
   const context = {
     state: { workspace: { run }, tasks: [{ id: "task", title: "task" }], runs: [{ id: "run", taskId: "task", artifactCount: 2 }] },
     esc: String, acceptance, run, acceptanceReview: () => acceptance, acceptanceCriteriaMarkup: () => "criteria",
-    openModal: html => { context.html = html; }, toast: () => {}, api: (...args) => { requests.push(args); },
+    openModal: content => { context.dialogMarkup = String(content); }, toast: () => {}, api: (...args) => { requests.push(args); },
     $: selector => { if (!nodes.has(selector)) nodes.set(selector, { disabled: true, checked: false, handlers: {}, addEventListener(type, handler) { this.handlers[type] = handler; } }); return nodes.get(selector); },
   };
   const collaboration = rendererSection("collaboration", "function renderCollaboration(", "/* ---------- 任务空间数据与动作");
@@ -369,9 +369,9 @@ test("acceptance and deletion counts do not claim human-approved Artifacts and r
     ["function openDeleteTaskModal(", "function openTerminateModal(", "openDeleteTaskModal('task')", "#delete-task-acknowledged", "#confirm-delete-task"],
   ]) {
     runWithCache(`${slice(start, end)}; ${invocation};`, context);
-    assert.doesNotMatch(context.html, /已验收/);
-    assert.match(context.html, /2 项已接纳交付快照/);
-    assert.match(context.html, /id="confirm-[^"]+" disabled/);
+    assert.doesNotMatch(context.dialogMarkup, /已验收/);
+    assert.match(context.dialogMarkup, /2 项已接纳交付快照/);
+    assert.match(context.dialogMarkup, /id="confirm-[^"]+" disabled/);
     const checkbox = nodes.get(ack), button = nodes.get(confirm);
     assert.equal(button.disabled, true);
     checkbox.checked = true; checkbox.handlers.change({ target: checkbox });
@@ -383,8 +383,8 @@ test("acceptance and deletion counts do not claim human-approved Artifacts and r
   // The completion dialog keeps the frozen standards text for the human's
   // final check against real delivered Artifacts.
   runWithCache(`${slice("function openCompletionModal(", "async function retryScheduledWorkspace(")}; openCompletionModal('run');`, context);
-  assert.match(context.html, /任务验收标准/);
-  assert.match(context.html, /criteria/);
+  assert.match(context.dialogMarkup, /任务验收标准/);
+  assert.match(context.dialogMarkup, /criteria/);
 });
 
 // Timeline unit cases exercise generated rows; persistent DOM is verified by
@@ -416,20 +416,22 @@ test("console does not echo collaboration messages as a second system result", a
 
 test('CHANGE shares complete workspace hierarchy and retains deleted files and gitlinks', async () => {
   const { workingDirectoryIcon } = await import('../client/console-projections.mjs');
-  const context = vm.createContext({ $t, $tm, workingDirectoryIcon, esc: value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;') });
+  const context = vm.createContext({ ...templates, viewHtml: templates.html,  $t, $tm, workingDirectoryIcon, esc: value => String(value).replaceAll('&', '&amp;').replaceAll('<',
+    '&lt;').replaceAll('"', '&quot;') });
   vm.runInContext(rendererSection("files", "function directoryNodeIcon(", "function renderWorkingDirectory(") + rendererSection("files", "function workingChangesTree(",
     "function rememberDiffReading("), context);
   const view = { directoryOpen: {}, directory: { directories: [{ path: 'docs/content', type: 'files' }] } };
   const repo = { path: '', changes: [{ path: 'docs/content/nested/a.js', status: 'M' }, { path: 'docs/content/deleted.md', status: 'D' }] };
-  const current = context.workingFileTree([{type:'directory',path:'docs',name:'docs',children:[{ type: 'directory', path: 'docs/content', name: 'content', children: [{ type: 'directory', path: 'docs/content/nested', name: 'nested', children: [{ type: 'file', path: 'docs/content/nested/a.js', name: 'a.js' }] }] }]}], view, 'vscode-light');
-  const change = context.workingChangesTree(repo, view, 'vscode-light');
+  const current = String(context.workingFileTree([{type:'directory',path:'docs',name:'docs',children:[{ type: 'directory', path: 'docs/content', name: 'content', children: [{ type: 'directory',
+    path: 'docs/content/nested', name: 'nested', children: [{ type: 'file', path: 'docs/content/nested/a.js', name: 'a.js' }] }] }]}], view, 'vscode-light'));
+  const change = String(context.workingChangesTree(repo, view, 'vscode-light'));
   assert.deepEqual([...current.matchAll(/<summary>(.*?)<\/summary>/g)].map(match => match[1]), [...change.matchAll(/<summary>(.*?)<\/summary>/g)].map(match => match[1]));
   assert.match(change, /data-diff-directory="docs\/content"/);
   assert.match(change, /data-diff-directory="docs"/);
   assert.match(change, /data-select-diff="docs\/content\/deleted.md"/);
   assert.doesNotMatch(current, /deleted.md|source-status/);
   view.changes = { repositories: [{ path: '', changes: [{ path: 'repos/app', submodule: true, status: 'M' }] }] };
-  const gitlink = context.workingChangesTree({changes:[{path:'repos/app',submodule:true,status:'M'}]}, view, 'classic');
+  const gitlink = String(context.workingChangesTree({changes:[{path:'repos/app',submodule:true,status:'M'}]}, view, 'classic'));
   assert.match(gitlink, /data-select-diff="repos\/app"/);
   assert.match(gitlink, /查看仓库提交变化/);
 });
@@ -621,15 +623,16 @@ test("tool audit rows expand safe facts without rendering raw provider fields", 
   const source = await readRendererSource();
 
   const render = new Function("esc", "exactTime", "isCurrentRuntimeAudit", "consoleContentMarkup", "isShellTool", `${rendererSection("console-stream", "function renderToolCall(",
-    "function renderToolEntry")}; return renderToolCall;`)(value => String(value).replaceAll("<", "&lt;"), value => value, event => event.data?.auditVersion === 2, () => "", name => name === "Bash");
+    "function renderToolEntry")}; return (...args) => String(renderToolCall(...args));`)(value => String(value).replaceAll("<", "&lt;"), value => value, event => event.data?.auditVersion === 2,
+      () => "", name => name === "Bash");
   const event = { id: "safe-id", timestamp: "now", data: { auditVersion: 2, toolName: "Read", traceId: "trace-1", toolUseId: "call-1", input: "SECRET_SENTINEL", output: "SECRET_SENTINEL" } };
-  const html = render({ event, result: null });
+  const html = String(render({ event, result: null }));
   assert.match(html, /<details data-console-key="tool:safe-id"/);
   assert.match(html, /<summary>/);
   assert.doesNotMatch(html, /审计信息|trace-1|call-1/);
   assert.match(html, /参数和输出未保存/);
   assert.doesNotMatch(html, /SECRET_SENTINEL/);
-  const structured = render({ event: { ...event, data: { ...event.data, toolName: "StructuredOutput", contentRef: {} } } });
+  const structured = String(render({ event: { ...event, data: { ...event.data, toolName: "StructuredOutput", contentRef: {} } } }));
   assert.match(structured, /^<div class="log-row/);
   assert.match(structured, /<div data-console-key="tool:safe-id"/);
   assert.doesNotMatch(structured, /class="tool-audit"/);
@@ -638,7 +641,7 @@ test("tool audit rows expand safe facts without rendering raw provider fields", 
   assert.doesNotMatch(render({ event: { ...event, data: { toolName: "SECRET_SENTINEL" } } }), /SECRET_SENTINEL/);
   // Real Edit records open by default and carry the tool name for the hydrate
   // pass; other tools and historical records stay collapsed.
-  const edit = render({ event: { ...event, data: { ...event.data, toolName: "Edit" } } });
+  const edit = String(render({ event: { ...event, data: { ...event.data, toolName: "Edit" } } }));
   assert.match(edit, /data-tool-name="Edit"/);
   assert.match(edit, /data-default-open open/);
   assert.doesNotMatch(render({ event, result: null }), /data-default-open/);
@@ -713,7 +716,6 @@ test("Runtime settings keep the shared card spacing container during loading fai
     escape: value => value,
   };
   const start = source.indexOf("  async function loadRuntimes()"), end = source.indexOf("  async function loadWorkspace()", start);
-  Object.assign(context, { html, setHtml });
   await runWithCache(`${source.slice(start, end)}; loadRuntimes()`, context);
   assert.equal(container.className, "repository-access-grid settings-box");
   assert.match(container.innerHTML, /role="alert">unavailable/);
@@ -965,26 +967,27 @@ test("Runtime catalog requests are sequenced so stale responses never overwrite 
 
 test('Diff explorer nests changed files, preserves collapsed directories and escapes paths', async () => {
   const {workingDirectoryIcon} = await import('../client/console-projections.mjs');
-  const context = vm.createContext({$t,$tm,workingDirectoryIcon, esc: value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')});
+  const context = vm.createContext({ ...templates, viewHtml: templates.html, $t,$tm,workingDirectoryIcon, esc: value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"',
+    '&quot;')});
   const directory = rendererSection("files", "function directoryNodeIcon", "function renderWorkingDirectory");
   const changes = rendererSection("files", "function workingChangesTree", "function renderWorkingChanges");
   vm.runInContext(directory + changes, context);
   const repo = {path:'repos/app',changes:[{path:'repos/app/src/a.js',status:'M'},{path:'repos/app/src/nested/<b>.js',status:'A'},{path:'repos/app/tests/a.js',status:'D'}]};
-  const html = context.workingChangesTree(repo,{selectedDiffPath:'repos/app/src/a.js',diffTreeOpen:{'repos/app/src':false}},'vscode-light');
+  const html = String(context.workingChangesTree(repo,{selectedDiffPath:'repos/app/src/a.js',diffTreeOpen:{'repos/app/src':false}},'vscode-light'));
   assert.match(html,/data-diff-directory="repos\/app\/src" >/);
   assert.match(html,/data-diff-directory="repos\/app\/src\/nested" open/);
   assert.match(html,/class="artifact-tree-file selected" data-select-diff="repos\/app\/src\/a.js"/);
   assert.match(html,/data-select-diff="repos\/app\/tests\/a.js"/);
-  assert.match(html,/&lt;b>.js/);
+  assert.match(html,/&lt;b&gt;.js/);
   assert.match(html,/icons\/vscode/);
-  assert.doesNotMatch(context.workingChangesTree(repo,{},'classic'),/<img/);
+  assert.doesNotMatch(String(context.workingChangesTree(repo,{},'classic')), /<img/);
 });
 
 test('Edit diff separates block rows without extra newline text nodes, retaining source blank lines', async () => {
   const {editDiff} = await import('../client/console-projections.mjs');
-  const context = vm.createContext({$t,$tm,editDiff,esc:String});
+  const context = vm.createContext({ ...templates, viewHtml: templates.html, $t,$tm,editDiff,esc:String});
   vm.runInContext(rendererSection("console-content", "function editDiffMarkup", "async function hydrateConsoleContent"),context);
-  const html = context.editDiffMarkup({filePath:'src/a.js',oldText:'a\n\nb',newText:'a\n\nc'});
+  const html = String(context.editDiffMarkup({filePath:'src/a.js',oldText:'a\n\nb',newText:'a\n\nc'}));
   assert.doesNotMatch(html,/<\/span>\n/);
   assert.match(html,/<span class="diff-line diff-context">  <\/span>/);
   assert.match(html,/<span class="diff-line diff-del">-b<\/span>/);
@@ -997,46 +1000,46 @@ test('file tool bodies show Write text rather than its JSON envelope and preserv
     toolFileInput, esc: value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
   });
   const field = { text: JSON.stringify({ file_path: 'a.js', content: '<script>\nconst answer = 42;\n' }), redacted: true, truncated: true };
-  const html = render('input', field, 'Write');
-  assert.match(html, /写入内容/); assert.match(html, /&lt;script>\nconst answer = 42;\n/);
+  const html = String(render('input', field, 'Write'));
+  assert.match(html, /写入内容/); assert.match(html, /&lt;script&gt;\nconst answer = 42;\n/);
   assert.match(html, /已脱敏/); assert.match(html, /已截断/);
   assert.doesNotMatch(html, /<script>|file_path|&quot;content/);
   assert.equal(render('input', { text: '{"file_path":"a"}' }, 'Read'), '');
-  assert.equal(render('input', { text: '{"file_path":"a","content":""}' }, 'Write').includes('<code></code>'), true);
+  assert.equal(String(render('input', { text: '{"file_path":"a","content":""}' }, 'Write')).includes('<code></code>'), true);
   assert.equal(render('input', { text: '{"file_path":"a","content":42}' }, 'Write'), null);
   assert.equal(render('input', { text: '{"file_path":"a","content":"unclosed' }, 'Write'), null);
   assert.equal(render('output', { text: 'permission denied' }, 'Write'), null, 'failure output keeps generic rendering');
 });
 
 test('split Diff aligns replacements, preserves line numbers and escapes code',async()=>{
- const context=vm.createContext({$t,$tm,esc:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;')});
+ const context=vm.createContext({ ...templates, viewHtml: templates.html, $t,$tm,esc:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;')});
  vm.runInContext(rendererSection("files", "function workingDiffMarkup", "function workingChangesTree"),context);
  const preview={patch:'--- a/a\n+++ b/a\n@@ -1,3 +1,3 @@\n same\n-old\n+<new>\n end\n'};
- const split=context.workingDiffMarkup(preview,'split');
- assert.match(split,/source-diff-split/);assert.match(split,/修改前/);assert.match(split,/&lt;new>/);assert.doesNotMatch(split,/<new>/);
- assert.match(split,/<tr><td class="source-line-number source-diff-del">2<\/td>.*old.*source-diff-add">2<\/td>.*&lt;new>/);
- assert.doesNotMatch(context.workingDiffMarkup(preview),/source-diff-split/);
- assert.match(context.workingDiffMarkup({patch:'@@ -1 +1 @@\n--- content\n+++ content\n'},'split'),/-- content/);
- assert.match(context.workingDiffMarkup({patch:'@@ -1 +1 @@\n--- content\n+++ content\n'},'split'),/\+\+ content/);
+ const split=String(context.workingDiffMarkup(preview,'split'));
+ assert.match(split,/source-diff-split/);assert.match(split,/修改前/);assert.match(split,/&lt;new&gt;/);assert.doesNotMatch(split,/<new>/);
+ assert.match(split,/<tr><td class="source-line-number source-diff-del">2<\/td>.*old.*source-diff-add">2<\/td>.*&lt;new&gt;/);
+ assert.doesNotMatch(String(context.workingDiffMarkup(preview)), /source-diff-split/);
+ assert.match(String(context.workingDiffMarkup({patch:'@@ -1 +1 @@\n--- content\n+++ content\n'},'split')), /-- content/);
+ assert.match(String(context.workingDiffMarkup({patch:'@@ -1 +1 @@\n--- content\n+++ content\n'},'split')), /\+\+ content/);
 });
 
 test('console session labels use the event Trace and never expose a provisional Codex ID as native',async()=>{
- const context=vm.createContext({$t,$tm,runtimeLabel,RUNTIME_IDS,esc:value=>String(value).replaceAll('<','&lt;')});
+ const context=vm.createContext({ ...templates, viewHtml: templates.html, $t,$tm,runtimeLabel,RUNTIME_IDS,esc:value=>String(value).replaceAll('<','&lt;')});
  vm.runInContext(rendererSection("console-stream", "function consoleSessionMarkup", "function renderChatEvent"),context);
  const event={type:'session.created',actor:{id:'agent'},data:{traceId:'trace',sessionId:'allocated'}};
  const trace={id:'trace',agentId:'agent',providerSessionId:'allocated',sessionMode:'new'};
  const claude={runtime:{provider:'claude-code'}},codex={runtime:{provider:'codex'}};
- assert.match(context.consoleSessionMarkup(event,trace,claude),/Claude Code 会话 ID.*allocated/);
- assert.match(context.consoleSessionMarkup(event,trace,codex),/等待 Provider 初始化/);
- assert.doesNotMatch(context.consoleSessionMarkup(event,trace,codex),/allocated/);
+ assert.match(String(context.consoleSessionMarkup(event,trace,claude)), /Claude Code 会话 ID.*allocated/);
+ assert.match(String(context.consoleSessionMarkup(event,trace,codex)), /等待 Provider 初始化/);
+ assert.doesNotMatch(String(context.consoleSessionMarkup(event,trace,codex)), /allocated/);
  const bound={...trace,providerSessionId:'native-thread'};
- assert.match(context.consoleSessionMarkup(event,bound,codex),/Codex 会话 ID.*native-thread/);
+ assert.match(String(context.consoleSessionMarkup(event,bound,codex)), /Codex 会话 ID.*native-thread/);
  for(const [agent,data] of [[claude,{providerEventType:'system',subtype:'init'}],[codex,{providerEventType:'thread.started'}]]) {
-  assert.match(context.consoleSessionMarkup({...event,type:'runtime.event',data:{...event.data,auditVersion:2,...data}},bound,agent),/native-thread/);
+  assert.match(String(context.consoleSessionMarkup({...event,type:'runtime.event',data:{...event.data,auditVersion:2,...data}},bound,agent)), /native-thread/);
  }
  assert.equal(context.consoleSessionMarkup(event,{...bound,id:'other'},codex),'');
  assert.equal(context.consoleSessionMarkup({...event,type:'trace.completed'},bound,codex),'');
- assert.match(context.consoleSessionMarkup({...event,type:'session.resumed'},bound,codex),/native-thread/);
+ assert.match(String(context.consoleSessionMarkup({...event,type:'session.resumed'},bound,codex)), /native-thread/);
 });
 
 test('console bodies defer closed disclosures and stop queued reads after leaving the task', async () => {
@@ -1088,7 +1091,7 @@ test('tool summaries load without opening bodies, deduplicate reads and bound co
 
 test('command and file tool groups expose their rows by default but other groups stay closed', async () => {
   const { isShellTool } = await import('../client/console-projections.mjs');
-  const render = runWithCache(`${rendererSection("console-stream", "function renderToolGroup(", "function consoleSessionMarkup(")}; renderToolGroup`, {
+  const render = runWithCache(`${rendererSection("console-stream", "function renderToolGroup(", "function consoleSessionMarkup(")}; (...args) => String(renderToolGroup(...args))`, {
     isCurrentRuntimeAudit: event => event.data.auditVersion === 2, isShellTool, exactTime: String, esc: String, renderToolCall: () => '<tool-row>'
   });
   const group = name => ({ toolName: name, tools: [{ event: { id: 'one', data: { auditVersion: 2 } } }] });
@@ -1123,7 +1126,11 @@ test("thinking hydration displays recorded public text and explains empty histor
   for(const node of nodes.slice(2)){assert.match(node.innerHTML,/未保存可显示的思考正文/);assert.doesNotMatch(node.innerHTML,/已脱敏|敏感片段已隐藏/);}
 });
 
-function runWithCache(source,context={},...options){context.$t=$t;context.$tm=$tm;context.partyName=partyName;context.workflowDisplay=workflowDisplay;context.ByteCache=ByteCache;context.runtimeLabel=runtimeLabel;context.RUNTIME_IDS=RUNTIME_IDS;return vm.runInNewContext(source,context,...options);}
+/** Evaluate an isolated controller with the same helpers as its ES module. */
+function runWithCache(source, context = {}, ...options) {
+  Object.assign(context, templates, { viewHtml: templates.html });
+  context.$t=$t;context.$tm=$tm;context.partyName=partyName;context.workflowDisplay=workflowDisplay;context.ByteCache=ByteCache;context.runtimeLabel=runtimeLabel;context.RUNTIME_IDS=RUNTIME_IDS;
+    return vm.runInNewContext(source,context,...options);}
 
 test('work-root reset preserves presentation preferences and reloads the retained login', () => {
   const callback = rendererSection("entry", "onDataReset:", "onWorkspaceSaved:");
@@ -1165,13 +1172,13 @@ test('inbox state previews use exact context, inline reply, acceptance, raw erro
   const task={id:'a',title:'登录',status:'awaiting_human'};
   h.state.inboxDetails.a={run:{id:'r',task:{workflowSnapshot:{nodes:[{id:'dev',name:'功能开发'}]}},participants:[]},pendingQuestions:[{id:'q',traceId:'t',workflowNodeId:'dev',content:'问题全文',sender:{name:'Kai'},recipient:{type:'human'}}],traces:[{id:'t',inputMessageId:'input'}]};
   await h.controller.renderInboxPreview(task);
-  assert.match(h.preview.innerHTML,/Noah 的交接/);assert.match(h.preview.innerHTML,/原始交接 &lt;script>/);assert.doesNotMatch(h.preview.innerHTML,/无关消息/);
+  assert.match(h.preview.innerHTML,/Noah 的交接/);assert.match(h.preview.innerHTML,/原始交接 &lt;script&gt;/);assert.doesNotMatch(h.preview.innerHTML,/无关消息/);
   assert.match(h.preview.innerHTML,/<label[^>]*for="inbox-answer-text"/);assert.match(h.preview.innerHTML,/data-question-id="q"/);assert.match(h.preview.innerHTML,/发送回答/);assert.doesNotMatch(h.preview.innerHTML,/发送并处理下一项|value="stay"/);assert.match(h.preview.innerHTML,/inbox-task-heading/);assert.doesNotMatch(h.preview.innerHTML,/inbox-preview-footer/);
   assert.match(h.preview.innerHTML,/功能开发/);
   h.state.inboxDetails.a={run:{id:'r',artifactCount:2,task:{}},pendingQuestions:[]};
   await h.controller.renderInboxPreview({...task,status:'awaiting_acceptance'});assert.match(h.preview.innerHTML,/宽窄布局/);assert.match(h.preview.innerHTML,/2 项交付文件/);assert.match(h.preview.innerHTML,/data-inbox-confirm="r"/);assert.match(h.preview.innerHTML,/继续咨询/);
   h.state.inboxDetails.a.run.failure={message:'进程退出 code 127 <bad>'};
-  await h.controller.renderInboxPreview({...task,status:'failed'});assert.match(h.preview.innerHTML,/<pre class="inbox-error">进程退出 code 127 &lt;bad>/);assert.match(h.preview.innerHTML,/查看恢复选项/);
+  await h.controller.renderInboxPreview({...task,status:'failed'});assert.match(h.preview.innerHTML,/<pre class="inbox-error">进程退出 code 127 &lt;bad&gt;/);assert.match(h.preview.innerHTML,/查看恢复选项/);
   await h.controller.renderInboxPreview({...task,status:'paused'});assert.match(h.preview.innerHTML,/等待录音/);assert.match(h.preview.innerHTML,/查看并继续/);
 });
 test('inbox stale previews and refresh tickets cannot overwrite newer views',async()=>{
@@ -1193,10 +1200,10 @@ test('inbox recent previews retain original question, task content and completio
   const h=await inboxHarness();
   h.state.inboxDetails.a={run:{id:'run-a',task:{objective:'原任务内容 <safe>'},acceptanceRequest:{summary:'经理交付结果'}}};
   await h.controller.renderInboxPreview({id:'a',title:'任务',status:'awaiting_human',inboxAnsweredAt:'2026-11-14',inboxQuestion:{content:'原问题 <script>'},inboxContext:{content:'原始交接上下文'},inboxAnswer:'回答结果'});
-  for(const text of ['原任务内容 &lt;safe>','原问题 &lt;script>','原始交接上下文','回答结果'])assert.ok(h.preview.innerHTML.includes(text),text);
+  for(const text of ['原任务内容 &lt;safe&gt;','原问题 &lt;script&gt;','原始交接上下文','回答结果'])assert.ok(h.preview.innerHTML.includes(text),text);
   assert.doesNotMatch(h.preview.innerHTML,/<script>|inbox-preview-footer|data-inbox-answer/);
   await h.controller.renderInboxPreview({id:'a',title:'任务',status:'done'});
-  assert.match(h.preview.innerHTML,/原任务内容 &lt;safe>/);assert.match(h.preview.innerHTML,/经理交付结果/);
+  assert.match(h.preview.innerHTML,/原任务内容 &lt;safe&gt;/);assert.match(h.preview.innerHTML,/经理交付结果/);
 });
 
 test('inbox compact polling preserves the current live answer form while metadata reloads',async()=>{
@@ -1345,7 +1352,9 @@ test('role rows expose the editor from the row and menu while capping bound avat
   const employees=Array.from({length:7},(_,i)=>({id:'a'+i,name:'Employee '+i,roleIds:['role']}));
   const role={id:'role',name:'规范',prompt:'One long prompt',createdAt:'2026-11-01'};
   const render=runWithCache(rendererSection("catalog", "function renderRoles()", "function roleModal(")+';renderRoles',{
-    $:selector=>nodes[selector],state:{roles:[role],listPages:{},directoryPages:{roles:{items:[role],page:1}},catalogReferences:{agents:employees}},paginate:()=>({}),esc:String,roleColor:()=> 'color-blue',initialsOf:()=> 'E',exactTime:String,timeAgo:()=> '昨天',renderListPager(){},setTitleCount(){},actionMenu:content=>`<details class="action-menu">${content}</details>`
+    $:selector=>nodes[selector],state:{roles:[role],listPages:{},directoryPages:{roles:{items:[role],page:1}},catalogReferences:{agents:employees}},paginate:()=>({}),esc:String,
+      roleColor:()=> 'color-blue',initialsOf:()=> 'E',exactTime:String,timeAgo:()=> '昨天',renderListPager(){},setTitleCount(){},
+      actionMenu:content=>templates.html`<details class="action-menu">${content}</details>`
   });render();
   const html=nodes['#roles-grid'].innerHTML;
   assert.equal((html.match(/data-edit-role=/g)||[]).length,2);assert.equal((html.match(/title="Employee/g)||[]).length,5);assert.match(html,/directory-avatar-overflow">\+2/);

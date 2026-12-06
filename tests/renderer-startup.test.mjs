@@ -24,7 +24,7 @@ test("authenticated renderer requests receive the exact module bytes with JavaSc
   const { request } = await startHttpService(t);
   const web = new URL("../web/", import.meta.url);
   const pages = (await readdir(new URL("app/", web))).filter(name => name.endsWith(".mjs")).sort();
-  for (const file of ["app.js", ...pages.map(name => "app/" + name)]) {
+  for (const file of ["app.js", "html.mjs", ...pages.map(name => "app/" + name)]) {
     const response = await request("/" + file);
     assert.equal(response.status, 200, file);
     assert.match(response.headers.get("content-type"), /^text\/javascript\b/, file);

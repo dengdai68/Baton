@@ -213,12 +213,17 @@ test('automation directory describes the same Cron presets without guessing cust
 test('automation switch failure restores its checked state and does not navigate',async t=>{
   const previous=globalThis.document;globalThis.document={activeElement:null,visibilityState:'hidden'};
   const nodes=new Map(),target={innerHTML:'',setAttribute(){},removeAttribute(){},querySelector(selector){if(selector==='#automation-search' && !this.innerHTML)return null;if(!nodes.has(selector))nodes.set(selector,{innerHTML:''});return nodes.get(selector);}};
-  const item={id:'auto',enabled:false,title:'Auto',objective:'Description',cron:'0 9 * * 1-5',memberAgentIds:[],latestTrigger:null};
+  const item={id:'auto',enabled:false,title:'"><svg onload=alert(1)>',objective:'Description',cron:'0 9 * * 1-5',memberAgentIds:[],latestTrigger:null};
   const errors=[],navigations=[];
   const ui=createAutomationUI({api:async(path,options)=>{if(options?.method==='PUT')throw Error('保存失败');return {items:[item],page:1,total:1,totalPages:1};},esc:String,pill:String,exactTime:String,catalog:()=>({agents:[]}),navigate:id=>navigations.push(id),toast:(message)=>errors.push(message)});
   t.after(()=>{ui.unmount();if(previous===undefined)delete globalThis.document;else globalThis.document=previous;});
   ui.mount(target);await new Promise(done=>setImmediate(done));
   assert.match(nodes.get('[data-auto-results]').innerHTML,/data-auto-nav="auto"/);
+  const markup = nodes.get('[data-auto-results]').innerHTML;
+  assert.ok(markup.includes('title="&quot;&gt;&lt;svg onload=alert(1)&gt;"'));
+  assert.ok(markup.includes('>&quot;&gt;&lt;svg onload=alert(1)&gt;</button>'));
+  assert.doesNotMatch(markup, /<svg onload/);
+  t.diagnostic("Automation title stayed inside the list button and its title attribute");
   const input={checked:true,disabled:false,isConnected:true,dataset:{autoEnable:'auto'},closest(selector){if(selector==='[data-auto-nav]')return {dataset:{autoNav:'auto'}};if(selector==='button')return null;return this;}};
   target.onclick({target:input});target.onchange({target:input});await new Promise(done=>setImmediate(done));
   assert.equal(input.checked,false);assert.equal(input.disabled,false);assert.deepEqual(errors,['保存失败']);assert.deepEqual(navigations,[]);

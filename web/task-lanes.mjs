@@ -1,3 +1,4 @@
+import { htmlSlots, html, setHtml } from "./html.mjs";
 // Collaboration lanes: the sequence view of one Run, following the approved
 // design in .interface-design/redesign/pages/task-lanes.html. Every member owns
 // a lifeline; messages are arrows between lifelines, executions are activation
@@ -17,37 +18,41 @@ const FULL_DRAW = 6000; // bodies up to this height are drawn at once
 const SNAP = 480; // taller bodies redraw in steps around the viewport
 const NS = 'http://www.w3.org/2000/svg';
 const identityColors = new Set(['violet', 'blue', 'cyan', 'orange', 'green', 'system']);
+/** Accept only CSS variables produced by the identity palette. */
+function laneColor(value) {
+  return /^(?:var\(--accent\)|var\(--av-(?:violet|blue|cyan|orange|green|system)\))$/.test(value) ? value : "var(--av-system)";
+}
 const questionKinds = new Set(['question', 'consult', 'inquiry']);
 
 /** Stroke icons shared with the design prototype (assets/icons.js). */
 const ICONS = {
-  list: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" stroke-width="2.4"/>',
-  branch: '<circle cx="7" cy="6" r="2.2"/><circle cx="7" cy="18" r="2.2"/><circle cx="17" cy="8" r="2.2"/><path d="M7 8.2v7.6M17 10.2c0 3.5-4.5 3-8.3 6"/>',
-  file: '<path d="M6.5 3.5h7l4 4V19a1.5 1.5 0 0 1-1.5 1.5h-9.5A1.5 1.5 0 0 1 5 19V5a1.5 1.5 0 0 1 1.5-1.5z"/><path d="M13.5 3.5v4h4"/>',
-  play: '<path d="M8 5.5v13l10.5-6.5z"/>',
-  stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/>',
-  'arrow-down': '<path d="M12 5v14M6 13l6 6 6-6"/>',
-  'arrow-right': '<path d="M5 12h14M13 6l6 6-6 6"/>',
-  flag: '<path d="M5.5 20.5V4.5"/><path d="M5.5 5h11l-2 3.5 2 3.5h-11"/>',
-  message: '<path d="M4.5 5h15A1.5 1.5 0 0 1 21 6.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V17h-1A1.5 1.5 0 0 1 3 15.5v-9A1.5 1.5 0 0 1 4.5 5z"/>',
-  handoff: '<path d="M4 12h12M12 7l5 5-5 5"/><path d="M20 5v14"/>',
-  question: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.7M12 16.8v.2"/>',
-  reply: '<path d="M9.5 14.5L5 10l4.5-4.5"/><path d="M5 10h9a5 5 0 0 1 5 5v3"/>',
-  'user-check': '<circle cx="10" cy="8.5" r="3.5"/><path d="M3.5 19.5a6.5 6.5 0 0 1 11.6-4"/><path d="M15.5 18l2 2 3.5-4"/>',
-  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
-  check: '<path d="M5.5 12.5l4.2 4.2 8.8-9.2"/>',
-  x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
-  'x-circle': '<circle cx="12" cy="12" r="8.5"/><path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6"/>',
-  pause: '<circle cx="12" cy="12" r="8"/><path d="M10 9v6M14 9v6" stroke-width="1.9"/>',
-  terminal: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M7.5 9.5l3 2.5-3 2.5M12.5 15h4"/>',
-  'st-attention': '<circle cx="12" cy="12" r="8"/><path d="M12 7.8v5M12 16.2v.1" stroke-width="2"/>',
-  'st-review': '<circle cx="12" cy="12" r="8"/><path d="M8.6 12.2l2.3 2.3 4.4-4.6" stroke-width="1.9"/>',
-  'st-failed': '<circle cx="12" cy="12" r="9" fill="currentColor" stroke="none"/><path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6" style="stroke:var(--bg-raised)" stroke-width="2"/>',
+  list: html`<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" stroke-width="2.4"/>`,
+  branch: html`<circle cx="7" cy="6" r="2.2"/><circle cx="7" cy="18" r="2.2"/><circle cx="17" cy="8" r="2.2"/><path d="M7 8.2v7.6M17 10.2c0 3.5-4.5 3-8.3 6"/>`,
+  file: html`<path d="M6.5 3.5h7l4 4V19a1.5 1.5 0 0 1-1.5 1.5h-9.5A1.5 1.5 0 0 1 5 19V5a1.5 1.5 0 0 1 1.5-1.5z"/><path d="M13.5 3.5v4h4"/>`,
+  play: html`<path d="M8 5.5v13l10.5-6.5z"/>`,
+  stop: html`<rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/>`,
+  'arrow-down': html`<path d="M12 5v14M6 13l6 6 6-6"/>`,
+  'arrow-right': html`<path d="M5 12h14M13 6l6 6-6 6"/>`,
+  flag: html`<path d="M5.5 20.5V4.5"/><path d="M5.5 5h11l-2 3.5 2 3.5h-11"/>`,
+  message: html`<path d="M4.5 5h15A1.5 1.5 0 0 1 21 6.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V17h-1A1.5 1.5 0 0 1 3 15.5v-9A1.5 1.5 0 0 1 4.5 5z"/>`,
+  handoff: html`<path d="M4 12h12M12 7l5 5-5 5"/><path d="M20 5v14"/>`,
+  question: html`<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.7M12 16.8v.2"/>`,
+  reply: html`<path d="M9.5 14.5L5 10l4.5-4.5"/><path d="M5 10h9a5 5 0 0 1 5 5v3"/>`,
+  'user-check': html`<circle cx="10" cy="8.5" r="3.5"/><path d="M3.5 19.5a6.5 6.5 0 0 1 11.6-4"/><path d="M15.5 18l2 2 3.5-4"/>`,
+  clock: html`<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>`,
+  check: html`<path d="M5.5 12.5l4.2 4.2 8.8-9.2"/>`,
+  x: html`<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>`,
+  'x-circle': html`<circle cx="12" cy="12" r="8.5"/><path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6"/>`,
+  pause: html`<circle cx="12" cy="12" r="8"/><path d="M10 9v6M14 9v6" stroke-width="1.9"/>`,
+  terminal: html`<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M7.5 9.5l3 2.5-3 2.5M12.5 15h4"/>`,
+  'st-attention': html`<circle cx="12" cy="12" r="8"/><path d="M12 7.8v5M12 16.2v.1" stroke-width="2"/>`,
+  'st-review': html`<circle cx="12" cy="12" r="8"/><path d="M8.6 12.2l2.3 2.3 4.4-4.6" stroke-width="1.9"/>`,
+  'st-failed': html`<circle cx="12" cy="12" r="9" fill="currentColor" stroke="none"/><path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6" style="stroke:var(--bg-raised)" stroke-width="2"/>`,
 };
 
 /** Inline SVG icon (sized by CSS); used by the lanes and the shared collaboration bar. */
 export function laneIcon(name, extra = '') {
-  return `<svg class="tl-icon ${extra}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[name] || ''}</svg>`;
+  return html`<svg class="tl-icon ${extra}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[name] || ''}</svg>`;
 }
 
 /**
@@ -222,7 +227,7 @@ function intervalsFor(items, humanIds, historical) {
   return intervals;
 }
 
-export function createTaskLanes({ api, esc, loadVendor, onAction, canRecover = () => false, isCurrent }) {
+export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => false, isCurrent }) {
   let current = null;
 
   function dispose() {
@@ -437,7 +442,7 @@ export function createTaskLanes({ api, esc, loadVendor, onAction, canRecover = (
         const button = document.createElement('button');
         button.type = 'button'; button.className = 'tl-member tl-c'; button.dataset.laneMember = member.id;
         button.style.setProperty('--lane-c', member.color);
-        button.innerHTML = '<svg class="tl-member__frame" aria-hidden="true"></svg><span class="tl-member__name"></span><span class="tl-member__state"></span>';
+        setHtml(button, html`<svg class="tl-member__frame" aria-hidden="true"></svg><span class="tl-member__name"></span><span class="tl-member__state"></span>`);
         return button;
       }));
     }
@@ -457,7 +462,7 @@ export function createTaskLanes({ api, esc, loadVendor, onAction, canRecover = (
       const state = headState(s, member), caption = compact && state.compact ? state.compact : state.text;
       const stateEl = el.querySelector('.tl-member__state');
       stateEl.className = `tl-member__state ${state.cls}`;
-      stateEl.innerHTML = `${state.dot ? '<span class="tl-live-dot"></span>' : ''}<span>${esc(caption)}</span>`;
+      setHtml(stateEl, html`${state.dot ? html`<span class="tl-live-dot"></span>` : ''}<span>${caption}</span>`);
       el.title = `${member.name} · ${state.title || state.text}`;
       el.setAttribute('aria-label', `${member.name}，${state.text}`);
       el.setAttribute('aria-pressed', String(s.focus === member.id));
@@ -467,14 +472,14 @@ export function createTaskLanes({ api, esc, loadVendor, onAction, canRecover = (
 
   /** A member name in its identity colour; facts from outside the lanes (Baton) keep the neutral ink. */
   function who(member, fallback) {
-    if (member) return `<span class="tl-who tl-c" style="--lane-c:${member.color}">${esc(member.name)}</span>`;
-    return fallback ? `<span class="tl-who">${esc(fallback)}</span>` : '';
+    if (member) return html`<span class="tl-who tl-c" style="--lane-c:${laneColor(member.color)}">${member.name}</span>`;
+    return fallback ? html`<span class="tl-who">${fallback}</span>` : '';
   }
   function nodeTitle(s, nodeId) {
     return nodeId ? (s.workspace.run?.task?.workflowSnapshot?.nodes || []).find(node => node.id === nodeId)?.title || '' : '';
   }
   function timeMarkup(item) {
-    return `<time datetime="${esc(item.timestamp)}" title="${esc(formatExactTime(item.timestamp))}">${esc(clockTime(item.timestamp))}</time>`;
+    return html`<time datetime="${item.timestamp}" title="${formatExactTime(item.timestamp)}">${clockTime(item.timestamp)}</time>`;
   }
   /** Waiting/answered state of a question row, as of the shown history. */
   function questionState(s, item) {
@@ -491,26 +496,31 @@ export function createTaskLanes({ api, esc, loadVendor, onAction, canRecover = (
 
   /** The record column of one row (design: two lines for messages, one compact line for files). */
   function noteMarkup(s, row) {
-    if (row.type === 'more') return `<button type="button" class="tl-more" data-lane-action="earlier" ${s.older ? 'disabled aria-busy="true"' : ''}>${esc(s.older ? $t("正在加载…") : $t("加载更早记录"))}</button>`;
-    if (row.type === 'day') return `<span class="tl-day">${esc(communicationDayLabel(row.timestamp))}</span>`;
-    if (row.type === 'gap') return `${laneIcon('clock', 'is-sm')}<span>${esc(formatQuietPeriod(row.span))}</span>`;
+    if (row.type === 'more') return html`<button type="button" class="tl-more" data-lane-action="earlier" ${s.older ? html`disabled aria-busy="true"` : ''}>${s.older ? $t("正在加载…") : $t(
+      "加载更早记录")}</button>`;
+    if (row.type === 'day') return html`<span class="tl-day">${communicationDayLabel(row.timestamp)}</span>`;
+    if (row.type === 'gap') return html`${laneIcon('clock', 'is-sm')}<span>${formatQuietPeriod(row.span)}</span>`;
     const item = row.item, actor = s.memberById.get(item.actorId);
     if (row.type === 'file') {
       const type = fileType(item.name);
-      return `<span class="tl-ft tl-ft--${type.ft}" aria-hidden="true">${esc(type.label)}</span>${who(actor, item.actorName)}<span class="tl-op">${esc(fileOperation(item))}</span><span class="tl-path" title="${esc(item.name)}">${esc(item.name)}</span><span class="tl-tag tl-tag--mono">v${esc(item.version)}</span>${timeMarkup(item)}`;
+      return html`<span class="tl-ft tl-ft--${type.ft}" aria-hidden="true">${type.label}</span>${who(actor,
+        item.actorName)}<span class="tl-op">${fileOperation(item)}</span><span class="tl-path" title="${item.name}">${item.name}</span><span class="tl-tag tl-tag--mono">v${item.version}</span>${
+        timeMarkup(item)}`;
     }
     const node = nodeTitle(s, item.workflowNodeId);
-    const nodeMarkup = node ? `<span class="tl-node">${esc(node)}</span>` : '';
+    const nodeMarkup = node ? html`<span class="tl-node">${node}</span>` : '';
     if (row.type === 'fail') {
-      return `<span class="tl-l1">${who(actor, item.actorName)}<span class="tl-tag tl-tag--failed">${laneIcon('x-circle')}${esc($t("执行中断"))}</span>${nodeMarkup}${timeMarkup(item)}</span><span class="tl-l2 is-failed">${esc($t("本轮执行中断，可在控制台查看原因。"))}</span>`;
+      return html`<span class="tl-l1">${who(actor, item.actorName)}<span class="tl-tag tl-tag--failed">${laneIcon('x-circle')}${$t("执行中断")}</span>${nodeMarkup}${timeMarkup(
+        item)}</span><span class="tl-l2 is-failed">${$t("本轮执行中断，可在控制台查看原因。")}</span>`;
     }
     const style = kindStyle(item.kind);
     const target = item.recipientId && item.recipientId !== item.actorId ? s.memberById.get(item.recipientId) : null;
     const targetName = target ? null : item.recipientId && item.recipientId !== item.actorId ? item.recipientName : null;
-    const route = who(actor, item.actorName) + (target || targetName ? `<span class="tl-to">${laneIcon('arrow-right', 'is-sm')}</span>${who(target, targetName)}` : '');
+    const route = html`${who(actor, item.actorName)}${target || targetName ? html`<span class="tl-to">${laneIcon('arrow-right', 'is-sm')}</span>${who(target, targetName)}` : ''}`;
     const state = awaitingReview(s, item) ? { text: $t("待你验收"), cls: 'is-attention' } : questionState(s, item);
     const summary = item.summary && item.summary !== item.title ? item.summary : '';
-    return `<span class="tl-l1">${route}<span class="tl-tag${style.tone ? ' tl-tag--' + style.tone : ''}">${laneIcon(style.icon)}${esc($tm(item.title || ''))}</span>${nodeMarkup}${state ? `<span class="tl-state ${state.cls}">${esc(state.text)}</span>` : ''}${timeMarkup(item)}</span>${summary ? `<span class="tl-l2">${esc(summary)}</span>` : ''}`;
+    return html`<span class="tl-l1">${route}<span class="tl-tag${style.tone ? ' tl-tag--' + style.tone : ''}">${laneIcon(style.icon)}${$tm(item.title || '')}</span>${nodeMarkup}${state ?
+      html`<span class="tl-state ${state.cls}">${state.text}</span>` : ''}${timeMarkup(item)}</span>${summary ? html`<span class="tl-l2">${summary}</span>` : ''}`;
   }
   /** Screen-reader description: who → whom · kind · time: content. */
   function ariaLabel(s, row) {
@@ -534,7 +544,7 @@ export function createTaskLanes({ api, esc, loadVendor, onAction, canRecover = (
       if (s.focus && !involves(row.item, s.focus)) el.classList.add('is-muted');
       if (s.selection?.id === row.item.id) el.classList.add('is-selected');
     }
-    el.innerHTML = `<span class="tl-row__graph" aria-hidden="true"></span><span class="tl-note">${noteMarkup(s, row)}</span>`;
+    setHtml(el, html`<span class="tl-row__graph" aria-hidden="true"></span><span class="tl-note">${noteMarkup(s, row)}</span>`);
     return el;
   }
 
@@ -546,16 +556,17 @@ export function createTaskLanes({ api, esc, loadVendor, onAction, canRecover = (
     const historical = Boolean(s.replay || s.history), stamp = historical ? s.items.at(-1)?.timestamp : null;
     const label = s.replay ? $t("回放") : s.history ? $t("历史记录") : $t("现在");
     const time = stamp || new Date().toISOString();
-    const since = value => historical ? '' : `<span class="tl-chip__time"> · <span class="tnum" data-since="${esc(value)}">${esc(formatDuration(Date.now() - Date.parse(value)))}</span></span>`;
+    const since = value => historical ? '' : html`<span class="tl-chip__time"> · <span class="tnum" data-since="${value}">${formatDuration(Date.now() - Date.parse(value))}</span></span>`;
     const chips = [];
-    if (s.summary.acceptance) chips.push(`<span class="tl-chip is-attention">${laneIcon('st-review')}${esc($t("待你验收"))}</span>`);
+    if (s.summary.acceptance) chips.push(html`<span class="tl-chip is-attention">${laneIcon('st-review')}${$t("待你验收")}</span>`);
     for (const member of s.members) {
-      const state = s.states.get(member.id), name = `<b class="tl-c" style="--lane-c:${member.color}">${esc(member.name)}</b>`;
-      if (state.failed) chips.push(`<span class="tl-chip is-failed">${laneIcon('st-failed')}${name}${esc($t("执行中断"))}</span>`);
-      else if (state.running) chips.push(`<span class="tl-chip"><span class="tl-live-dot"></span>${name}${esc($t("执行中"))}${since(state.running)}</span>`);
-      else if (state.waiting) chips.push(`<span class="tl-chip is-attention">${laneIcon('st-attention')}${name}${esc($t("等待你回答"))}${since(state.waiting)}</span>`);
+      const state = s.states.get(member.id), name = html`<b class="tl-c" style="--lane-c:${laneColor(member.color)}">${member.name}</b>`;
+      if (state.failed) chips.push(html`<span class="tl-chip is-failed">${laneIcon('st-failed')}${name}${$t("执行中断")}</span>`);
+      else if (state.running) chips.push(html`<span class="tl-chip"><span class="tl-live-dot"></span>${name}${$t("执行中")}${since(state.running)}</span>`);
+      else if (state.waiting) chips.push(html`<span class="tl-chip is-attention">${laneIcon('st-attention')}${name}${$t("等待你回答")}${since(state.waiting)}</span>`);
     }
-    el.innerHTML = `<span class="tl-row__graph" aria-hidden="true"></span><span class="tl-note"><span class="tl-now__label">${laneIcon('clock', 'is-sm')}${esc(label)} <span class="tnum" data-now-clock="${historical ? '' : '1'}">${esc(clockTime(time))}</span></span>${chips.join('') || `<span>${esc($t("成员均已空闲"))}</span>`}</span>`;
+    setHtml(el, html`<span class="tl-row__graph" aria-hidden="true"></span><span class="tl-note"><span class="tl-now__label">${laneIcon('clock',
+      'is-sm')}${label} <span class="tnum" data-now-clock="${historical ? '' : '1'}">${clockTime(time)}</span></span>${chips.length ? chips : html`<span>${$t("成员均已空闲")}</span>`}</span>`);
     return el;
   }
 
@@ -735,9 +746,10 @@ export function createTaskLanes({ api, esc, loadVendor, onAction, canRecover = (
   function renderState(s) {
     const empty = s.loaded && !s.error && !s.replay && !s.layout.rows.some(row => row.item);
     const markup = !s.loaded
-      ? Array.from({ length: 6 }, (_, index) => `<div class="tl-skeleton"><span class="tl-skeleton__graph"></span><span class="tl-skeleton__text"><span style="width:${40 + ((index * 17) % 30)}%"></span><span style="width:${60 + ((index * 23) % 30)}%"></span></span></div>`).join('')
-      : empty ? `<div class="tl-empty">${laneIcon('branch')}<strong>${esc($t("还没有协作动态"))}</strong><p>${esc($t("经理开始派工后，成员之间的指派、交接、提问与文件更新会按时间画在这里。"))}</p></div>` : '';
-    if (markup !== s.placeholderMarkup) { s.placeholder.innerHTML = markup; s.placeholderMarkup = markup; }
+      ? Array.from({ length: 6 }, (_, index) => html`<div class="tl-skeleton"><span class="tl-skeleton__graph"></span><span class="tl-skeleton__text"><span style="width:${40 + ((
+        index * 17) % 30)}%"></span><span style="width:${60 + ((index * 23) % 30)}%"></span></span></div>`)
+      : empty ? html`<div class="tl-empty">${laneIcon('branch')}<strong>${$t("还没有协作动态")}</strong><p>${$t("经理开始派工后，成员之间的指派、交接、提问与文件更新会按时间画在这里。")}</p></div>` : '';
+    if (String(html`${markup}`) !== s.placeholderMarkup) { setHtml(s.placeholder, html`${markup}`); s.placeholderMarkup = String(html`${markup}`); }
     s.placeholder.hidden = !markup;
     s.placeholder.setAttribute('role', !s.loaded ? 'status' : 'presentation');
     s.placeholder.setAttribute('aria-label', !s.loaded ? $t("正在读取协作记录…") : '');
@@ -746,30 +758,36 @@ export function createTaskLanes({ api, esc, loadVendor, onAction, canRecover = (
   /** Re-renders only the "earlier records" row while its page loads. */
   function refreshMoreRow(s) {
     const row = s.layout?.rows.find(item => item.type === 'more'), el = s.window.querySelector('.tl-row--more .tl-note');
-    if (row && el) el.innerHTML = noteMarkup(s, row);
+    if (row && el) setHtml(el, html`${noteMarkup(s, row)}`);
   }
 
   /** Toolbar tools, focus chip, error banner, replay progress and the new-activity pill. */
   function controls(s) {
     const replaying = Boolean(s.replay);
-    const tools = [
-      `<button type="button" class="collab-btn" data-lane-action="files" aria-pressed="${s.files}" title="${esc($t("在泳道中显示文件更新"))}">${laneIcon('file')}<span class="collab-btn__label">${esc($t("文件更新"))}</span></button>`,
-      '<span class="collab-vdivider" aria-hidden="true"></span>',
-      replaying ? `<span class="tl-replay-ctl"><span class="tl-replay-count tnum" role="status">${s.replay.loading ? esc($t("正在加载…")) : `${s.replay.count} / ${s.replay.items.length}`}</span><span class="collab-seg" role="group" aria-label="${esc($t("回放速度"))}">${[1, 2, 4].map(speed => `<button type="button" data-lane-speed="${speed}" aria-pressed="${speed === s.speed}">${speed}×</button>`).join('')}</span></span>` : '',
-      `<button type="button" class="collab-btn" data-lane-action="replay" aria-pressed="${replaying}" ${!replaying && !s.live.items.length ? 'disabled' : ''} title="${esc($t("从头回放本任务的协作过程"))}">${laneIcon(replaying ? 'stop' : 'play')}<span class="collab-btn__label">${esc(replaying ? $t("停止回放") : $t("回放"))}</span></button>`,
-      `<button type="button" class="collab-btn" data-lane-action="latest" ${!s.loaded ? 'disabled' : ''}>${laneIcon('arrow-down')}${esc($t("最新"))}</button>`,
-    ].join('');
-    if (s.toolsMarkup !== tools) { const restore = captureFocus(); s.tools.innerHTML = tools; s.toolsMarkup = tools; restore?.(); }
+    const tools = html`${[
+      html`<button type="button" class="collab-btn" data-lane-action="files" aria-pressed="${String(s.files)}" title="${$t("在泳道中显示文件更新")}">${laneIcon('file')}<span class="collab-btn__label">${$t(
+        "文件更新")}</span></button>`,
+      html`<span class="collab-vdivider" aria-hidden="true"></span>`,
+      replaying ? html`<span class="tl-replay-ctl"><span class="tl-replay-count tnum" role="status">${s.replay.loading ? $t("正在加载…") : `${s.replay.count} / ${s.replay.items.length}`}</span><span
+        class="collab-seg" role="group" aria-label="${$t("回放速度")}">${[1, 2, 4].map(speed => html`<button type="button" data-lane-speed="${speed}" aria-pressed="${String(speed === s.speed)}">${
+        speed}×</button>`)}</span></span>` : '',
+      html`<button type="button" class="collab-btn" data-lane-action="replay" aria-pressed="${String(replaying)}" ${!replaying && !s.live.items.length ? 'disabled' : ''} title="${$t(
+        "从头回放本任务的协作过程")}">${laneIcon(replaying ? 'stop' : 'play')}<span class="collab-btn__label">${replaying ? $t("停止回放") : $t("回放")}</span></button>`,
+      html`<button type="button" class="collab-btn" data-lane-action="latest" ${!s.loaded ? 'disabled' : ''}>${laneIcon('arrow-down')}${$t("最新")}</button>`,
+    ]}`;
+    if (s.toolsMarkup !== String(tools)) { const restore = captureFocus(); setHtml(s.tools, html`${tools}`); s.toolsMarkup = String(tools); restore?.(); }
     const focus = s.focus && s.members.find(member => member.id === s.focus);
-    const chip = focus ? `${esc($t("只看 {0} 相关", ['\u0000'])).replace('\u0000', `<b class="tl-c" style="--lane-c:${focus.color}">${esc(focus.name)}</b>`)}<button type="button" data-lane-action="clear" aria-label="${esc($t("取消聚焦"))}">${laneIcon('x')}</button>` : '';
-    if (s.chipMarkup !== chip) { const restore = captureFocus(); s.chip.innerHTML = chip; s.chipMarkup = chip; restore?.(); }
+    const chip = focus ? html`${htmlSlots($t("只看 {0} 相关"), html`<b class="tl-c" style="--lane-c:${laneColor(focus.color)}">${focus.name}</b>`)}<button type="button" data-lane-action="clear"
+      aria-label="${$t("取消聚焦")}">${laneIcon('x')}</button>` : '';
+    if (s.chipMarkup !== String(chip)) { const restore = captureFocus(); setHtml(s.chip, html`${chip}`); s.chipMarkup = String(chip); restore?.(); }
     s.chip.hidden = !chip;
-    const banner = s.error ? `<div class="tl-callout" role="alert">${laneIcon('x-circle')}<span class="tl-callout__body"><strong>${esc($t("泳道读取失败"))}</strong><span>${esc(s.error)}</span></span><button type="button" class="small-button" data-lane-action="retry">${esc($t("重试"))}</button></div>` : '';
-    if (s.bannerMarkup !== banner) { s.banner.innerHTML = banner; s.bannerMarkup = banner; }
+    const banner = s.error ? html`<div class="tl-callout" role="alert">${laneIcon('x-circle')}<span class="tl-callout__body"><strong>${$t("泳道读取失败")}</strong><span>${s.error}</span></span><button
+      type="button" class="small-button" data-lane-action="retry">${$t("重试")}</button></div>` : '';
+    if (s.bannerMarkup !== String(banner)) { setHtml(s.banner, html`${banner}`); s.bannerMarkup = String(banner); }
     s.banner.hidden = !banner;
     s.progress.style.width = replaying && s.replay.items.length ? `${(s.replay.count / s.replay.items.length) * 100}%` : '0';
     s.pill.hidden = !s.unseen || replaying;
-    s.pill.innerHTML = `${laneIcon('arrow-down', 'is-sm')}${esc($t("{0} 条新动态", [s.unseen]))}`;
+    setHtml(s.pill, html`${laneIcon('arrow-down', 'is-sm')}${$t("{0} 条新动态", [s.unseen])}`);
   }
 
   function render(s, position) {
@@ -824,44 +842,46 @@ export function createTaskLanes({ api, esc, loadVendor, onAction, canRecover = (
     const member = s.memberById.get(source.actorId), begin = source.startedAt || started?.timestamp;
     const finish = ended ? ended.endedAt || ended.timestamp : null;
     const span = finish ? `${clockTime(begin)}–${clockTime(finish)} · ${formatDuration(Date.parse(finish) - Date.parse(begin))}`
-      : s.replay || s.history ? clockTime(begin) : `<span class="is-live">${esc($t("执行中"))} · ${esc(formatDuration(Date.now() - Date.parse(begin)))}</span>`;
-    const status = ended?.status === 'failed' ? ` · <span class="is-failed">${esc($t("失败"))}</span>` : ended?.status === 'cancelled' ? ` · ${esc($t("已停止"))}` : '';
-    return `${who(member, source.actorName)}<span>${finish ? esc(span) : span}</span>${status}`;
+      : s.replay || s.history ? clockTime(begin) : html`<span class="is-live">${$t("执行中")} · ${formatDuration(Date.now() - Date.parse(begin))}</span>`;
+    const status = ended?.status === 'failed' ? html` · <span class="is-failed">${$t("失败")}</span>` : ended?.status === 'cancelled' ? ` · ${$t("已停止")}` : '';
+    return html`${who(member, source.actorName)}<span>${finish ? span : span}</span>${status}`;
   }
   function detailMarkup(s, row) {
-    const action = (id, label, cls = 'small-button') => `<button type="button" class="${cls}" data-lane-action="${id}">${label}</button>`;
+    const action = (id, label, cls = 'small-button') => html`<button type="button" class="${cls}" data-lane-action="${id}">${label}</button>`;
     const actor = s.memberById.get(row.actorId), target = row.recipientId && row.recipientId !== row.actorId ? s.memberById.get(row.recipientId) : null;
     const historical = Boolean(s.replay || s.history), facts = [];
     let tag, route, body;
     if (row.kind === 'artifact') {
-      tag = `<span class="tl-tag tl-tag--mono">${esc(fileOperation(row))} · v${esc(row.version)}</span>`;
-      route = `${who(actor, row.actorName)}<span class="tl-faint">${esc($t("写入文件"))}</span>`;
-      body = `<span class="tl-mono">${esc(row.name)}</span>`;
+      tag = html`<span class="tl-tag tl-tag--mono">${fileOperation(row)} · v${row.version}</span>`;
+      route = html`${who(actor, row.actorName)}<span class="tl-faint">${$t("写入文件")}</span>`;
+      body = html`<span class="tl-mono">${row.name}</span>`;
       const execution = executionFact(s, row.traceId);
       if (execution) facts.push([$t("所属执行"), execution]);
-      facts.push([$t("来源"), esc($t("文件快照（绑定该次执行，不可变）"))]);
+      facts.push([$t("来源"), $t("文件快照（绑定该次执行，不可变）")]);
     } else if (row.kind === 'trace_ended') {
-      tag = `<span class="tl-tag tl-tag--failed">${laneIcon('x-circle')}${esc($t("执行中断"))}</span>`;
+      tag = html`<span class="tl-tag tl-tag--failed">${laneIcon('x-circle')}${$t("执行中断")}</span>`;
       route = who(actor, row.actorName);
-      body = `<span class="is-failed">${esc($t("本轮执行中断，可在控制台查看原因。"))}</span>`;
+      body = html`<span class="is-failed">${$t("本轮执行中断，可在控制台查看原因。")}</span>`;
       const execution = executionFact(s, row.traceId);
       if (execution) facts.push([$t("中断执行"), execution]);
     } else {
       const style = kindStyle(row.kind), node = nodeTitle(s, row.workflowNodeId);
-      tag = `<span class="tl-tag${style.tone ? ' tl-tag--' + style.tone : ''}">${laneIcon(style.icon)}${esc($tm(row.title || ''))}</span>${node ? `<span class="tl-node">${esc(node)}</span>` : ''}`;
+      tag = html`<span class="tl-tag${style.tone ? ' tl-tag--' + style.tone : ''}">${laneIcon(style.icon)}${$tm(row.title || '')}</span>${node ? html`<span class="tl-node">${node}</span>` : ''}`;
       const targetName = target ? null : row.recipientId && row.recipientId !== row.actorId ? row.recipientName : null;
-      route = who(actor, row.actorName) + (target || targetName ? `<span class="tl-to">${laneIcon('arrow-right', 'is-sm')}</span>${who(target, targetName)}` : '');
-      body = esc(row.summary !== row.title ? row.summary : '');
+      route = html`${who(actor, row.actorName)}${target || targetName ? html`<span class="tl-to">${laneIcon('arrow-right', 'is-sm')}</span>${who(target, targetName)}` : ''}`;
+      body = (row.summary !== row.title ? row.summary : '');
       const state = awaitingReview(s, row) ? { text: $t("待你验收"), cls: 'is-attention' } : questionState(s, row);
       if (state) {
         const end = s.items.find(item => item.replyToMessageId === row.messageId)?.timestamp || (state.cls ? (historical ? s.items.at(-1)?.timestamp : new Date().toISOString()) : null);
-        const waited = questionKinds.has(row.kind) && end ? ` · ${esc($t("等待时长"))} ${esc(formatDuration(Date.parse(end) - Date.parse(row.timestamp)))}` : '';
-        facts.push([$t("状态"), `<span class="tl-state ${state.cls}">${esc(state.text)}</span>${waited}`]);
+        const waited = questionKinds.has(row.kind) && end ? ` · ${$t("等待时长")} ${formatDuration(Date.parse(end) - Date.parse(row.timestamp))}` : '';
+        facts.push([$t("状态"), html`<span class="tl-state ${state.cls}">${state.text}</span>${waited}`]);
       }
       const original = row.replyToMessageId && s.items.find(item => item.messageId === row.replyToMessageId);
       const answer = row.answerMessageId && (!s.replay || s.answered.has(row.messageId)) && s.items.find(item => item.messageId === row.answerMessageId);
-      if (row.replyToMessageId) facts.push([$t("原问题"), `<button type="button" class="tl-link" data-lane-action="question">${esc(original ? `${clockTime(original.timestamp)} · ${original.summary}` : $t("定位原问题"))}</button>`]);
-      if (row.answerMessageId && (!s.replay || s.answered.has(row.messageId))) facts.push([$t("对应答复"), `<button type="button" class="tl-link" data-lane-action="answer">${esc(answer ? `${clockTime(answer.timestamp)} · ${answer.summary}` : $t("定位答复"))}</button>`]);
+      if (row.replyToMessageId) facts.push([$t("原问题"), html`<button type="button" class="tl-link" data-lane-action="question">${original ? `${clockTime(original.timestamp)} · ${
+        original.summary}` : $t("定位原问题")}</button>`]);
+      if (row.answerMessageId && (!s.replay || s.answered.has(row.messageId))) facts.push([$t("对应答复"), html`<button type="button" class="tl-link" data-lane-action="answer">${answer ? `${clockTime(
+        answer.timestamp)} · ${answer.summary}` : $t("定位答复")}</button>`]);
       const sent = row.messageId && executionFact(s, row.traceId);
       if (sent) facts.push([$t("所属执行"), sent]);
       const delivery = (row.deliveries || []).find(entry => entry.recipientAgentId === row.recipientId);
@@ -870,32 +890,33 @@ export function createTaskLanes({ api, esc, loadVendor, onAction, canRecover = (
       const evidence = [row.messageKind, ...new Set((row.deliveries || [])
         .filter(delivery => !s.replay || Date.parse(delivery.createdAt) <= Date.parse(s.items.at(-1)?.timestamp))
         .map(delivery => delivery.purposeCode))].filter(Boolean);
-      if (evidence.length) facts.push([$t("类型依据"), `${esc($t("消息类型"))} <code>${esc(evidence[0])}</code>${evidence.length > 1 ? ` · ${esc($t("投递用途"))} <code>${esc(evidence.slice(1).join(', '))}</code>` : ''}`]);
+      if (evidence.length) facts.push([$t("类型依据"), html`${$t("消息类型")} <code>${evidence[0]}</code>${evidence.length > 1 ? html` · ${$t("投递用途")} <code>${evidence.slice(1).join(', ')}</code>` : ''}`]);
     }
     const pending = (s.workspace.pendingQuestions || []).some(question => question.id === row.messageId && question.recipient?.type === 'human');
     const recovery = !s.replay && canRecover(s.workspace, row, s.live.items.findLast(item => item.kind === 'run_failed')?.id);
     const primary = 'small-button primary';
     const actions = [
-      row.messageId ? action('record', `${laneIcon('list', 'is-sm')}${esc($t("在记录中查看"))}`) : '',
-      row.traceId ? action('console', `${laneIcon('terminal', 'is-sm')}${esc($t("本轮控制台"))}`) : '',
-      row.artifactId && !row.deleted ? action('snapshot', `${laneIcon('file', 'is-sm')}${esc($t("查看历史快照"))}`) : '',
-      pending && row.canReply && !s.replay ? action('reply', `${laneIcon('reply', 'is-sm')}${esc($t("回复此问题"))}`, primary) : '',
-      recovery ? action('recover', `${laneIcon('refresh', 'is-sm')}${esc(recovery === 'orchestration' ? $t("修复后重新尝试") : $t("从失败节点恢复"))}`, primary) : '',
-      row.kind === 'run_awaiting_acceptance' && s.workspace.run?.status === 'awaiting_acceptance' && !s.replay ? action('acceptance', `${laneIcon('check', 'is-sm')}${esc($t("去验收"))}`, primary) : '',
-    ].join('');
-    return `<div class="tl-detail__head">${tag}<time title="${esc(formatExactTime(row.timestamp))}">${esc(formatExactTime(row.timestamp))}</time><button type="button" class="tl-detail__close" data-lane-action="close" aria-label="${esc($t("关闭"))}">${laneIcon('x', 'is-sm')}</button></div>
-      <div class="tl-detail__route">${route}</div>${body ? `<div class="tl-detail__body">${body}</div>` : ''}
-      ${facts.length ? `<dl class="tl-kv">${facts.map(([key, value]) => `<dt>${esc(key)}</dt><dd>${value}</dd>`).join('')}</dl>` : ''}
-      ${actions ? `<div class="tl-detail__actions">${actions}</div>` : ''}`;
+      row.messageId ? action('record', html`${laneIcon('list', 'is-sm')}${$t("在记录中查看")}`) : '',
+      row.traceId ? action('console', html`${laneIcon('terminal', 'is-sm')}${$t("本轮控制台")}`) : '',
+      row.artifactId && !row.deleted ? action('snapshot', html`${laneIcon('file', 'is-sm')}${$t("查看历史快照")}`) : '',
+      pending && row.canReply && !s.replay ? action('reply', html`${laneIcon('reply', 'is-sm')}${$t("回复此问题")}`, primary) : '',
+      recovery ? action('recover', html`${laneIcon('refresh', 'is-sm')}${recovery === 'orchestration' ? $t("修复后重新尝试") : $t("从失败节点恢复")}`, primary) : '',
+      row.kind === 'run_awaiting_acceptance' && s.workspace.run?.status === 'awaiting_acceptance' && !s.replay ? action('acceptance', html`${laneIcon('check', 'is-sm')}${$t("去验收")}`, primary) : '',
+    ];
+    return html`<div class="tl-detail__head">${tag}<time title="${formatExactTime(row.timestamp)}">${formatExactTime(row.timestamp)}</time><button type="button" class="tl-detail__close"
+      data-lane-action="close" aria-label="${$t("关闭")}">${laneIcon('x', 'is-sm')}</button></div>
+      <div class="tl-detail__route">${route}</div>${body ? html`<div class="tl-detail__body">${body}</div>` : ''}
+      ${facts.length ? html`<dl class="tl-kv">${facts.map(([key, value]) => html`<dt>${key}</dt><dd>${value}</dd>`)}</dl>` : ''}
+      ${actions.some(Boolean) ? html`<div class="tl-detail__actions">${actions}</div>` : ''}`;
   }
   function showDetail(s, row, moveFocus = true) {
     if (s.selection?.id !== row.id) s.window.querySelectorAll('.tl-row.is-selected').forEach(el => el.classList.remove('is-selected'));
     s.selection = row;
     s.window.querySelector(`[data-lane-row="${CSS.escape(row.id)}"]`)?.classList.add('is-selected');
     const markup = detailMarkup(s, row);
-    if (markup !== s.detailMarkup || s.detail.hidden) {
+    if (String(html`${markup}`) !== s.detailMarkup || s.detail.hidden) {
       const restore = captureFocus();
-      s.detail.innerHTML = markup; s.detailMarkup = markup;
+      setHtml(s.detail, html`${markup}`); s.detailMarkup = String(html`${markup}`);
       restore?.();
     }
     s.detail.hidden = false;
@@ -974,7 +995,7 @@ export function createTaskLanes({ api, esc, loadVendor, onAction, canRecover = (
     const packet = document.createElement('div');
     packet.className = 'tl-packet tl-c' + (style.attention ? ' is-attention' : '') + (actor?.human ? ' is-human' : '');
     packet.style.setProperty('--lane-c', actor?.color || 'var(--text-secondary)');
-    packet.innerHTML = laneIcon(style.packet || style.icon);
+    setHtml(packet, html`${laneIcon(style.packet || style.icon)}`);
     const place = point => { packet.style.transform = `translate(${s.pad + point.x}px, ${point.y}px)`; };
     place(path.getPointAtLength(0));
     s.fx.append(packet);
@@ -1007,7 +1028,7 @@ export function createTaskLanes({ api, esc, loadVendor, onAction, canRecover = (
     }
     const chip = document.createElement('div');
     chip.className = 'tl-fly';
-    chip.innerHTML = `<span class="tl-ft tl-ft--${type.ft}">${esc(type.label)}</span>${esc(String(row.item.name).split('/').pop())}`;
+    setHtml(chip, html`<span class="tl-ft tl-ft--${type.ft}">${type.label}</span>${String(row.item.name).split('/').pop()}`);
     Object.assign(chip.style, { left: `${left + 12}px`, top: `${y - 11}px`, animationDuration: `${1300 / s.speed}ms` });
     chip.style.setProperty('--tl-fly-x', `${Math.max(48, s.graphW - x + 8)}px`);
     chip.addEventListener('animationend', () => chip.remove());
@@ -1052,23 +1073,26 @@ export function createTaskLanes({ api, esc, loadVendor, onAction, canRecover = (
   }
 
   function attach(s) {
-    s.root.innerHTML = `<div class="collab-bar tl-bar"><span class="tl-view-switch"></span><span class="tl-focus" hidden></span><span class="collab-bar__spacer"></span><span class="tl-tools"></span><span class="tl-progress" aria-hidden="true"></span></div>
+    setHtml(s.root, html`<div class="collab-bar tl-bar"><span class="tl-view-switch"></span><span class="tl-focus" hidden></span><span class="collab-bar__spacer"></span><span
+      class="tl-tools"></span><span class="tl-progress" aria-hidden="true"></span></div>
       <div class="tl-banner" hidden></div>
-      <div class="tl-scroll" tabindex="0" role="region" aria-label="${esc($t("协作时序图"))}">
+      <div class="tl-scroll" tabindex="0" role="region" aria-label="${$t("协作时序图")}">
         <div class="tl-header">
-          <div class="tl-members" role="group" aria-label="${esc($t("成员泳道，点击聚焦成员"))}"></div>
-          <div class="tl-notes-head" role="group" aria-label="${esc($t("时序图图例"))}">
-            <span class="tl-notes-title">${esc($t("协作记录"))}</span>
-            ${['dispatch', 'instruction', 'handoff', 'consult', 'reply'].map(kind => { const style = kindStyle(kind); return `<span class="tl-lg">${laneIcon(style.icon, 'is-sm')}${esc(style.arrow)}</span>`; }).join('')}
-            <span class="tl-lg"><svg viewBox="0 0 22 12" aria-hidden="true"><rect x="7" y=".75" width="8" height="10.5" rx=".6" style="fill:var(--bg-active);stroke:currentColor;stroke-width:1.5"/></svg>${esc($t("执行"))}</span>
-            <span class="tl-lg"><svg class="tl-file-legend" viewBox="-12 -8 24 16" aria-hidden="true"></svg>${esc($t("文件"))}</span>
-            <span class="tl-lg"><svg viewBox="0 0 22 12" aria-hidden="true"><path d="M11 0V12" style="stroke:var(--st-attention);stroke-width:2;stroke-dasharray:3 2"/></svg>${esc($t("等待你"))}</span>
+          <div class="tl-members" role="group" aria-label="${$t("成员泳道，点击聚焦成员")}"></div>
+          <div class="tl-notes-head" role="group" aria-label="${$t("时序图图例")}">
+            <span class="tl-notes-title">${$t("协作记录")}</span>
+            ${['dispatch', 'instruction', 'handoff', 'consult', 'reply'].map(kind => { const style = kindStyle(kind);
+              return html`<span class="tl-lg">${laneIcon(style.icon, 'is-sm')}${style.arrow}</span>`; })}
+            <span class="tl-lg"><svg viewBox="0 0 22 12" aria-hidden="true"><rect x="7" y=".75" width="8" height="10.5" rx=".6" style="fill:var(--bg-active);stroke:currentColor;stroke-width:1.5"/>\
+</svg>${$t("执行")}</span>
+            <span class="tl-lg"><svg class="tl-file-legend" viewBox="-12 -8 24 16" aria-hidden="true"></svg>${$t("文件")}</span>
+            <span class="tl-lg"><svg viewBox="0 0 22 12" aria-hidden="true"><path d="M11 0V12" style="stroke:var(--st-attention);stroke-width:2;stroke-dasharray:3 2"/></svg>${$t("等待你")}</span>
           </div>
         </div>
         <div class="tl-body"><div class="tl-placeholder" hidden></div><div class="tl-layer-box"></div><div class="tl-window"></div><div class="tl-fx" aria-hidden="true"></div></div>
       </div>
       <button type="button" class="tl-pill" data-lane-action="latest" hidden></button>
-      <section class="tl-detail" role="dialog" aria-label="${esc($t("事件详情"))}" tabindex="-1" hidden></section>`;
+      <section class="tl-detail" role="dialog" aria-label="${$t("事件详情")}" tabindex="-1" hidden></section>`);
     const q = selector => s.root.querySelector(selector);
     Object.assign(s, { tools: q('.tl-tools'), chip: q('.tl-focus'), progress: q('.tl-progress'), banner: q('.tl-banner'), scroll: q('.tl-scroll'),
       head: q('.tl-members'), body: q('.tl-body'), placeholder: q('.tl-placeholder'), layer: q('.tl-layer-box'), window: q('.tl-window'), fx: q('.tl-fx'),
@@ -1198,7 +1222,7 @@ export function createTaskLanes({ api, esc, loadVendor, onAction, canRecover = (
       }
       const s = current; s.workspace = workspace;
       if (s.root.parentNode !== host) { host.append(s.root); s.scroll.scrollLeft = s.left; s.scroll.scrollTop = s.top; }
-      if (s.switchMarkup !== switchMarkup) { s.root.querySelector('.tl-view-switch').innerHTML = switchMarkup; s.switchMarkup = switchMarkup; }
+      if (s.switchMarkup !== String(switchMarkup)) { setHtml(s.root.querySelector('.tl-view-switch'), html`${switchMarkup}`); s.switchMarkup = String(switchMarkup); }
       const signature = JSON.stringify([workspace.run.status, workspace.run.participants, workspace.run.failure, workspace.run.traceCounts,
         (workspace.traces || []).map(trace => [trace.id, trace.status]), (workspace.pendingQuestions || []).map(item => item.id)]);
       if (signature !== s.workspaceSignature) {

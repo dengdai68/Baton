@@ -1,3 +1,4 @@
+import { html } from "./html.mjs";
 // Assemble the desktop renderer and start the initial route.
 import { $t, localizeStatic, currentLocale, intlLocale } from "../client/i18n.mjs";
 import { createTaskLanes } from "./task-lanes.mjs";
@@ -8,7 +9,7 @@ import { createSettingsUI } from "./settings.mjs";
 import { createMarketplaceUI, createMcpMarketplaceUI } from "./marketplace.mjs";
 import { formatExactTime as exactTime } from "/client/console-projections.mjs";
 import { state, consolePage, workspaceView, session } from "./app/state.mjs";
-import { loadVendor, $, toast, $$, esc, pill, roleColor, initialsOf, actionMenu, bindActionMenus } from "./app/components.mjs";
+import { loadVendor, $, toast, $$, pill, roleColor, initialsOf, actionMenu, bindActionMenus } from "./app/components.mjs";
 import { laneRecovery } from "./app/recovery.mjs";
 import { api } from "./app/api.mjs";
 import { openModal, closeModal, confirmDialog, setInvalid, clearInvalid } from "./app/dialogs.mjs";
@@ -26,12 +27,12 @@ import { createNavigation } from "./app/navigation.mjs";
 import { bindPageEvents } from "./app/page-events.mjs";
 
 const lanes = createTaskLanes({
-  api, esc: value => esc(value ?? ''), loadVendor, onAction: (...args) => collaboration.handleLaneAction(...args), canRecover: laneRecovery,
+  api, loadVendor, onAction: (...args) => collaboration.handleLaneAction(...args), canRecover: laneRecovery,
   isCurrent: id => state.currentView === 'workspace' && state.selectedRunId === id && workspaceView(id).tab === 'collaboration' && workspaceView(id).collabView === 'lanes',
 });
 
 const communicationUI = createCommunicationUI({ api, notify: toast, confirmDialog,
-  renderAvatar: (agent, className = '') => `<span class="agent-card-avatar ${esc(roleColor(agent))} ${esc(className)}" aria-hidden="true">${esc(initialsOf(agent))}</span>`,
+  renderAvatar: (agent, className = '') => html`<span class="agent-card-avatar ${roleColor(agent)} ${className}" aria-hidden="true">${initialsOf(agent)}</span>`,
   renderConsole: (stream, result, agent) => {
     if (result.refresh) for (const cache of [consoleContentCache, promptSnapshotCache]) for (const key of cache.keys()) if (key.startsWith(result.basePath + '/')) cache.delete(key);
     renderChatStream(result.events.map(event => ({ ...event, contentBase: result.basePath })), agent, { stream, runId: null, traces: result.traces.map(trace => ({
@@ -44,8 +45,8 @@ const communicationUI = createCommunicationUI({ api, notify: toast, confirmDialo
 });
 session.presentationPreferences = readPreferences();
 applyPreferences(document, session.presentationPreferences);
-const mcpMarketplaceUI = createMcpMarketplaceUI({api, esc, openModal, closeModal, confirmDialog, toast, actionMenu, headerActions:$('#mcp-marketplace-header-actions')});
-const marketplaceUI = createMarketplaceUI({api, esc, openModal, closeModal, confirmDialog, toast, actionMenu, headerActions:$('#marketplace-header-actions')});
+const mcpMarketplaceUI = createMcpMarketplaceUI({api, openModal, closeModal, confirmDialog, toast, actionMenu, headerActions:$('#mcp-marketplace-header-actions')});
+const marketplaceUI = createMarketplaceUI({api, openModal, closeModal, confirmDialog, toast, actionMenu, headerActions:$('#marketplace-header-actions')});
 const settingsUI = createSettingsUI({
   api, notify: toast, clearInvalid, setInvalid,
   openModal, closeModal, confirmDialog,
@@ -70,14 +71,14 @@ window.addEventListener("storage", (event) => {
 
 bindActionMenus();
 
-const automationUI = createAutomationUI({ api, esc, pill, exactTime, toast, catalog: () => state, showWorkflow: (...args) => catalog.workflowDetails(...args),
+const automationUI = createAutomationUI({ api, pill, exactTime, toast, catalog: () => state, showWorkflow: (...args) => catalog.workflowDetails(...args),
   headerActions:$('#automations-header-actions'),
   edit: (existing, { draft } = {}) => taskForm.newTaskModal({ automation: true, existing, draft }),
   navigate: id => { state.automationId=id; navigation.setView("automations"); },
   openRun: runId => { state.selectedRunId=runId; state.workspace=null; navigation.setView("workspace"); void workspace.loadWorkspace(runId); },
-  confirmDelete: (item, remove) => { openModal(`<h2>${$t("删除自动化")}</h2><p>${$t("永久删除「{0}」及全部触发记录和对应任务？正在执行的任务会先终止，此操作无法撤销。", [esc(item.title)])}</p><div class="form-actions">` +
-    `<button class="ghost-button" data-close-modal>${$t("取消")}</button><button class="danger-button" id="confirm-auto-delete">${$t("删除")}` +
-    `</button></div>`); $('#confirm-auto-delete').onclick=async event=>{event.currentTarget.disabled=true;try{await remove();closeModal();}catch(error){toast(error.message,true);
+  confirmDelete: (item, remove) => { openModal(html`<h2>${$t("删除自动化")}</h2><p>${$t("永久删除「{0}」及全部触发记录和对应任务？正在执行的任务会先终止，此操作无法撤销。",
+    [item.title])}</p><div class="form-actions"><button class="ghost-button" data-close-modal>${$t("取消")}</button><button class="danger-button" id="confirm-auto-delete">${$t("删除")}</button></div>`);
+    $('#confirm-auto-delete').onclick=async event=>{event.currentTarget.disabled=true;try{await remove();closeModal();}catch(error){toast(error.message,true);
       if($('#confirm-auto-delete'))$('#confirm-auto-delete').disabled=false;}}; }
 });
 

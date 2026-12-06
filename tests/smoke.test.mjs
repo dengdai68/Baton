@@ -1,3 +1,4 @@
+import * as templates from "../web/html.mjs";
 import { readRendererStyles } from "./helpers/renderer-styles.mjs";
 import { readRendererSource, readRendererModule, rendererSection } from "./helpers/renderer-source.mjs";
 import { requestId as newRequestId } from '../web/workspace/request-id.mjs';
@@ -30,7 +31,7 @@ import { taskNeedsAttention, collaborationRecords, mentionables, partyName, role
 import { $t, $tm, intlLocale, currentLocale } from '../client/i18n.mjs';
 // Extracted renderer source runs outside its module; expose the translators it imports
 // (identity in the source language, so rendered text is unchanged).
-Object.assign(globalThis, { $t, $tm, intlLocale, currentLocale, partyName, workflowDisplay, retryEventText, workflowFocusRows });
+Object.assign(globalThis, { ...templates, viewHtml: templates.html, $t, $tm, intlLocale, currentLocale, partyName, workflowDisplay, retryEventText, workflowFocusRows });
 // Source assertions predate $t(): compare the original wording, not the call form.
 const sourceWording = text => text.replace(/\$\{\$t\(("(?:[^"\\]|\\.)*")\)\}/g, (_, literal) => JSON.parse(literal)).replace(/\$t\(("(?:[^"\\]|\\.)*")\)/g, '$1');
 
@@ -812,7 +813,7 @@ test("collaboration view projects routing and replies without runtime operation 
   assert.ok(source.indexOf('id="collaboration-mode"') < source.indexOf('id="directory-mode"')); assert.ok(source.indexOf('id="directory-mode"') < source.indexOf('id="console-mode"'));
   assert.match(source, /data-ws-tab="collaboration"/); assert.doesNotMatch(source, /id="clarification-launcher"/);
   assert.doesNotMatch(source, /<summary>关联记录<\/summary>|data-collaboration-id/);
-  assert.match(source, /item\.traceId \|\| item\.executionTraceId \? `<button class="text-action trace-link" data-open-collaboration-trace/);
+  assert.match(source, /item\.traceId \|\| item\.executionTraceId \? html`<button class="text-action trace-link" data-open-collaboration-trace/);
 });
 
 test("workspace file rows match the two-cell markup and bound wide-screen navigation", async () => {
@@ -895,7 +896,8 @@ test("custom workflow deletion preserves Task template references", async () => 
       { id: "referenced", referenceCount:1, name: "受引用", system: true, description: "", nodes: [{ id: "node", type:'condition', title:'通过？', dependsOn: [] }] },
       { id: "available", name: "可删除", system: false, description: "", updatedAt:'2026-11-03T12:00:00Z', nodes: [{ id: "node", title:'需求', dependsOn: [] }, {id:'next',title:'交付',dependsOn:['node']}] }
     ]}}
-  }, () => {}, () => host, (value) => String(value), (items) => ({items, page:1}), () => {}, workflowConnections, () => {}, content => `<details class="action-menu">${content}</details>`, value => value);
+  }, () => {}, () => host, (value) => String(value), (items) => ({items, page:1}), () => {}, workflowConnections, () => {},
+    content => templates.html`<details class="action-menu">${content}</details>`, value => value);
   render();
   assert.match(host.innerHTML, /2 个节点/);
   assert.match(host.innerHTML, /被 1 个任务使用/);
@@ -911,14 +913,14 @@ test("custom workflow deletion preserves Task template references", async () => 
   assert.match(host.innerHTML, /data-delete-workflow="available"/);
 });
 
-test("team rows retain chat and management actions with bounded avatar stacks and explicit status", async () => {
+test("team rows retain chat and management actions with bounded avatar stacks and explicit status", async t => {
   const { extensionAvatarColor } = await import('../web/marketplace.mjs');
   const host = {}, agents = Array.from({length:7}, (_, index) => ({id:'a'+index, name:'成员'+index, color:'blue'}));
   const teams = [{id:'active', name:'交付团队', mission:'完整使命', status:'active', members:agents}, {id:'disabled', name:'暂停团队', status:'disabled', members:[]}];
   const render = new Function('state', '$', 'closeFloatingLists', 'paginate', 'esc', 'roleColor', 'extensionAvatarColor', 'initialsOf', 'actionMenu', 'renderListPager',
     `const setTitleCount=()=>{}; ${rendererSection("catalog", "function renderTeams()", "/* ---------- 工作流管理")};return renderTeams;`)(
     {teams, listPages:{}, directoryPages:{teams:{page:1,items:teams}}}, () => host, () => {}, () => ({}), String,
-    agent => 'color-'+agent.color, extensionAvatarColor, agent => agent.name.slice(0,1), content => `<details class="action-menu">${content}</details>`, () => {});
+    agent => 'color-'+agent.color, extensionAvatarColor, agent => agent.name.slice(0,1), content => templates.html`<details class="action-menu">${content}</details>`, () => {});
   render();
   assert.equal((host.innerHTML.match(/class="team-directory-row"/g) || []).length, 2);
   assert.equal((host.innerHTML.match(/class="stack-avatar color-blue"/g) || []).length, 5);
@@ -931,6 +933,11 @@ test("team rows retain chat and management actions with bounded avatar stacks an
   assert.equal((host.innerHTML.match(/data-chat-team="active"/g) || []).length, 1, 'only the explicit chat button opens the team conversation');
   assert.match(host.innerHTML, /class="team-row-actions"><button[^>]*data-chat-team="active"[\s\S]*class="action-menu"[\s\S]*data-edit-team="active"[\s\S]*data-delete-team="active"/);
   assert.match(host.innerHTML, /暂无成员/);
+  teams[0].name = '<img src=x onerror=alert(1)>';
+  render();
+  assert.match(host.innerHTML, /title="&lt;img src=x onerror=alert\(1\)&gt;"/);
+  assert.doesNotMatch(host.innerHTML, /<img src=x/);
+  t.diagnostic("Team name was escaped in its row title");
 });
 
 test("task center exposes deletion only when the Store says it is safe", async t => {
@@ -952,6 +959,7 @@ test("task center exposes deletion only when the Store says it is safe", async t
     ],
     workflowTemplates: []
   };
+  state.tasks[0].title = '"><svg onload=alert(1)>';
   state.tasks.find(item => item.id === 'active').autoRetry = {attempt:2,limit:3,nextRetryAt:new Date().toISOString()};
   state.directoryPages={tasks:{items:state.tasks,page:1,total:state.tasks.length,totalPages:1}};
   const render = new Function("state", "$", "TASK_FILTERS", "taskNeedsAttention", "taskMatchesFilter", "runOfTask", "taskActionLabel", "pill", "esc", "exactTime",
@@ -971,11 +979,14 @@ test("task center exposes deletion only when the Store says it is safe", async t
     (value) => String(value),
     (task) => task.workspaceKind === "managed" ? "系统受管目录" : "既有工作目录",
     {},
-    (items) => ({ items, page: 1 }), () => "", { addEventListener() {} }, () => [], content => `<details>${content}</details>`, autoRetryLabel
+    (items) => ({ items, page: 1 }), () => "", { addEventListener() {} }, () => [], content => templates.html`<details>${content}</details>`, autoRetryLabel
   );
   render();
   assert.match(hosts["#tasks-table"].innerHTML, /自动重试中 2\/3 · 预计 \d{2}:\d{2}/);
   assert.match(hosts["#tasks-table"].innerHTML, /class="task-list"/);
+  assert.match(hosts["#tasks-table"].innerHTML, /&quot;&gt;&lt;svg onload=alert\(1\)&gt;/);
+  assert.doesNotMatch(hosts["#tasks-table"].innerHTML, /<svg onload/);
+  t.diagnostic("Task list kept its actions and displayed the task title as text");
   assert.doesNotMatch(hosts["#tasks-table"].innerHTML, /<table/);
   assert.match(hosts["#tasks-table"].innerHTML, /data-edit-task="backlog"/);
   assert.match(hosts["#tasks-table"].innerHTML, /data-archive-task="finished"/);
@@ -1528,11 +1539,11 @@ test("task properties render safe recorded facts independently of the active tab
   const esc = (value = "") => String(value).replace(/[&<>'"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[char]));
   const {taskUsageMarkup} = await import('../web/usage.mjs');
   const details = new Function("esc", "workflowDiagramCanvas", "roleColor", "initialsOf", "roleExecutionStatus", "workflowFocus", "state", "pill", "exactTime", "taskUsageMarkup",
-    `${source.slice(start, end)}; return workspaceDetailsMarkup;`)(esc, () => '<div class="workflow-diagram">职责图</div>', () => "blue", () => "A",
-    roleExecutionStatus, workflowFocus, {}, status => `<span class="status-pill">${esc(status)}</span>`, String, taskUsageMarkup);
+    `${source.slice(start, end)}; return (...args) => String(workspaceDetailsMarkup(...args));`)(esc, () => templates.html`<div class="workflow-diagram">职责图</div>`, () => "blue", () => "A",
+    roleExecutionStatus, workflowFocus, {}, status => templates.html`<span class="status-pill">${status}</span>`, String, taskUsageMarkup);
   const workspace = { run: { id: "run_test", manager:{id:"manager_test"}, task: { objective: '<script>bad()</script>', workspacePath: '/tmp/" onclick="bad()', team: { name: "A&B" }, workflowSnapshot: { name: "审批流程" } } } };
   for (const tab of ["collaboration", "artifacts", "directory", "console"]) {
-    const markup = details(workspace, { agents: [{ id: "a" }], currentFocusNode: { title: "核验交付" }, view: { tab, disclosures: { brief: true } }, artifactCount: 2 });
+    const markup = String(details(workspace, { agents: [{ id: "a" }], currentFocusNode: { title: "核验交付" }, view: { tab, disclosures: { brief: true } }, artifactCount: 2 }));
     assert.match(markup, /^<aside[^>]+aria-label="任务详情"/);
     assert.doesNotMatch(markup, /A&amp;B|<dt>团队<\/dt>/);
     assert.match(markup, /任务用量 · 未记录/);
@@ -1557,7 +1568,7 @@ test("task properties render safe recorded facts independently of the active tab
     { workflowNodeId: "retry", agentId: "a", type: "node", status: "completed", startedAt: "2026-11-12T00:01:00Z" },
     { workflowNodeId: "retry", agentId: "a", type: "node", status: "failed", startedAt: "2026-11-12T00:00:00Z" },
   ] };
-  const focusMarkup = details(recorded, { agents: [{ id: "a", name: "Noah <A>" }], view: { disclosures: {} }, artifactCount: 0 });
+  const focusMarkup = String(details(recorded, { agents: [{ id: "a", name: "Noah <A>" }], view: { disclosures: {} }, artifactCount: 0 }));
   assert.match(focusMarkup, /data-workspace-disclosure="workflow-focus" open/);
   assert.ok(focusMarkup.indexOf("协作焦点") < focusMarkup.indexOf('class="task-member-section"'));
   assert.equal((focusMarkup.match(/class="workflow-focus-row"/g) || []).length, nodes.length);
@@ -2112,7 +2123,7 @@ test("collaboration is chronological without pinned acceptance duplicates and un
   workspace.run.status = "awaiting_acceptance";
   workspace.run.task.archivedAt = "2026-10-19";
   assert.equal(acceptanceReview(workspace), null);
-  assert.match(source, /acceptance\?\.verified \? `<button[^`]*data-open-completion-confirm/);
+  assert.match(source, /acceptance\?\.verified \? html`<button[^`]*data-open-completion-confirm/);
   assert.doesNotMatch(source, /acceptancePanel|collaboration-review|data-stop-inquiries|停止答疑/);
   assert.match(source, /confirm-completion.*disabled/);
   const renderSource = "const lanes={captureFocus(){}},laneIcon=()=>'',outgoingMessageFeedback=()=>'',outgoingAttachmentMarkup=()=>'';" + rendererSection("collaboration",
@@ -2123,7 +2134,10 @@ test("collaboration is chronological without pinned acceptance duplicates and un
     if (!elements.has(id)) elements.set(id, { innerHTML: "", addEventListener() {}, querySelector(){return null;}, querySelectorAll(){return [];} });
     return elements.get(id);
   };
-  const render = new Function("$", "state", "workspaceView", "collaborationRecords", "collaborationMessageMarkup", "exactTime", "esc", "sendInstruction", "refreshCollaborationBodies", "messageAttachments", "bindTaskAttachments", "draftAttachments", "attachmentControls", "requestAnimationFrame", "roleColor", "initialsOf", "communicationDayLabel", "formatMessageTime", `${renderSource}; return renderCollaboration;`)(select, { workspace }, () => view, collaborationRecords, text => `<p>${esc(text)}</p>`, String, esc, () => {}, () => {}, () => "", () => {}, () => "", () => "", callback=>callback(), agent => 'color-'+(agent.color || 'system'), agent => agent.name?.slice(0,1) || '?', communicationDayLabel, formatMessageTime);
+  const render = new Function("$", "state", "workspaceView", "collaborationRecords", "collaborationMessageMarkup", "exactTime", "esc", "sendInstruction", "refreshCollaborationBodies",
+    "messageAttachments", "bindTaskAttachments", "draftAttachments", "attachmentControls", "requestAnimationFrame", "roleColor", "initialsOf", "communicationDayLabel", "formatMessageTime",
+    `${renderSource}; return renderCollaboration;`)(select, { workspace }, () => view, collaborationRecords, text => templates.html`<p>${text}</p>`, String, esc, () => {}, () => {}, () => "",
+    () => {}, () => "", () => "", callback=>callback(), agent => 'color-'+(agent.color || 'system'), agent => agent.name?.slice(0,1) || '?', communicationDayLabel, formatMessageTime);
   workspace.run.task.archivedAt = null;
   workspace.messages = [
     { id: 'manager-final', kind: 'manager_decision', sender: { type: 'agent', name: '经理' }, recipient: { type: 'team', name: '团队' }, content: '最终交接结论', createdAt: '2026-10-19T00:00:00Z' },

@@ -1,3 +1,4 @@
+import { identityColor, html, setHtml } from "../html.mjs";
 // Delegated renderer interactions, keyboard shortcuts and history navigation.
 import { observeConsoleContent } from "./console-content.mjs";
 import { $t } from "/client/i18n.mjs";
@@ -6,7 +7,7 @@ import { insertComposerLineBreak } from "../communication.js";
 import { createFloatingList, closeFloatingList, closeFloatingLists } from "../floating-list.mjs";
 import { mentionables, workflowDisplay, workspaceAgents } from "/client/console-projections.mjs";
 import { routeFromLocation, state, consolePage, workspaceView, runOfTask } from "./state.mjs";
-import { $, toast, $$, esc, renderTitleCount } from "./components.mjs";
+import { $, toast, $$, renderTitleCount } from "./components.mjs";
 import { api } from "./api.mjs";
 import { openModal, closeModal, modalAllowsLightDismiss, confirmDialog } from "./dialogs.mjs";
 import { refreshInbox, renderInbox } from "./inbox.mjs";
@@ -106,9 +107,9 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
       target.disabled = true;
       void api(base + '/content').then(file => {
         if (!target.isConnected || state.currentView !== 'inbox' || $('#modal-backdrop').open) return;
-        const content = file.audio || file.video ? '<div data-inbox-media></div>'
-          : `<pre class="inbox-artifact-content">${esc(file.content || $t("该文件没有可显示的文本内容。"))}</pre>`;
-        openModal(`<h2>${esc(file.artifact.name)}</h2><p class="modal-intro">${$t("已保存的交付快照")}</p>${content}`);
+        const content = file.audio || file.video ? html`<div data-inbox-media></div>`
+          : html`<pre class="inbox-artifact-content">${file.content || $t("该文件没有可显示的文本内容。")}</pre>`;
+        openModal(html`<h2>${file.artifact.name}</h2><p class="modal-intro">${$t("已保存的交付快照")}</p>${content}`);
         if (file.audio || file.video) showSnapshotMedia($('[data-inbox-media]'), file, base);
       }).catch(error => toast(error.message, true)).finally(() => { if (target.isConnected) target.disabled = false; });
       return;
@@ -357,11 +358,11 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
     const match = upto.match(/@([^\s@]{0,12})$/);
     if (!match) { list.classList.remove("show"); closeFloatingList(list); return; }
     const items = mentionables(workspaceAgents(state.workspace, state.agents)).filter((item) => item.name.includes(match[1]));
-    list.innerHTML = items.length ? items.map((item, index) => `
-    <button type="button" class="mention-item ${index === 0 ? "selected" : ""}" aria-selected="${index === 0}" data-mention-insert="${esc(item.name)}">
-      <span class="check-avatar color-${esc(item.color || "system")}">${esc(item.name.slice(0, 1))}</span>
-      ${esc(item.name)}<small>${esc(item.description || "")}</small>
-    </button>`).join("") : `<div class="mention-empty">${$t("没有匹配的角色")}</div>`;
+    setHtml(list, html`${items.length ? items.map((item, index) => html`
+    <button type="button" class="mention-item ${index === 0 ? "selected" : ""}" aria-selected="${String(index === 0)}" data-mention-insert="${item.name}">
+      <span class="check-avatar color-${identityColor(item.color)}">${item.name.slice(0, 1)}</span>
+      ${item.name}<small>${item.description || ""}</small>
+    </button>`) : html`<div class="mention-empty">${$t("没有匹配的角色")}</div>`}`);
     list.classList.add("show");
     createFloatingList(event.target,list,{onClose:()=>list.classList.remove('show')}).open();
   });

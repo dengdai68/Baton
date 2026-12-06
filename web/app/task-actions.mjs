@@ -1,10 +1,11 @@
+import { html } from "../html.mjs";
 // Task start, retry, pause, completion, deletion and operator instructions.
 import { requestId as newRequestId } from "../workspace/request-id.mjs";
 import { $t } from "/client/i18n.mjs";
 import { workspaceAgents } from "/client/console-projections.mjs";
 import { state, workspaceView, runOfTask } from "./state.mjs";
 import { acceptanceReview } from "./recovery.mjs";
-import { $, toast, esc, acceptanceCriteriaMarkup } from "./components.mjs";
+import { $, toast, acceptanceCriteriaMarkup } from "./components.mjs";
 import { api } from "./api.mjs";
 import { openModal, closeModal } from "./dialogs.mjs";
 import { advanceInbox, refreshInbox, renderInbox } from "./inbox.mjs";
@@ -115,11 +116,11 @@ export function createTaskActions({ refresh, setView, confirmTaskOutgoing, rende
   function openCompletionModal(runId, workspace = state.workspace?.run?.id === runId ? state.workspace : null) {
     const acceptance = acceptanceReview(workspace || {});
     if (!acceptance?.verified) return toast($t("当前任务尚未提交人类验收。"), true);
-    const findings = acceptance.findings.map((finding) => `<li>${esc(finding)}</li>`).join("");
+    const findings = acceptance.findings.map((finding) => html`<li>${finding}</li>`);
     const criteria = acceptanceCriteriaMarkup(acceptance);
-    openModal(`
+    openModal(html`
     <h2>${$t("确认任务完成")}</h2>
-    <p class="modal-intro">${$t("你正在代表人类确认「{0}」的交付。确认后 Run 会变为已完成；Trace、Artifact、消息和审计记录会继续保留。", [esc(workspace.run.task.title)])}</p>
+    <p class="modal-intro">${$t("你正在代表人类确认「{0}」的交付。确认后 Run 会变为已完成；Trace、Artifact、消息和审计记录会继续保留。", [workspace.run.task.title])}</p>
     <section class="completion-review" aria-label="${$t("待确认的经理交接")}">
       <strong>${$t("经理交接说明")}</strong><ul>${findings}</ul>
       <strong class="completion-review-criteria-title">${$t("任务验收标准")}</strong>${criteria}
@@ -185,9 +186,9 @@ export function createTaskActions({ refresh, setView, confirmTaskOutgoing, rende
       return;
     }
     const artifactCount = runs.reduce((total, item) => total + (item.artifactCount || 0), 0);
-    openModal(`
+    openModal(html`
     <h2>${$t("删除任务")}</h2>
-    <p class="modal-intro">${$t("将永久删除「{0}」及其 {1} 个 Run{2}。这只适用于没有活跃 Run 或未结束答疑的任务。", [esc(task.title), runs.length, artifactCount ? $t("、{0} 项已接纳交付快照", [artifactCount]) : ""])}</p>
+    <p class="modal-intro">${$t("将永久删除「{0}」及其 {1} 个 Run{2}。这只适用于没有活跃 Run 或未结束答疑的任务。", [task.title, runs.length, artifactCount ? $t("、{0} 项已接纳交付快照", [artifactCount]) : ""])}</p>
     <ul class="confirm-list">
       <li>${$t("Task、Run、Trace、Artifact、消息、Decision 和 Event 都会被移除")}</li>
       <li>${$t("同一 Run 的本地文件快照会被删除，无法恢复")}</li>
@@ -195,8 +196,8 @@ export function createTaskActions({ refresh, setView, confirmTaskOutgoing, rende
       <li>${$t("不会取消或终止正在执行的本机 Agent；活跃 Run 或答疑进行中时根本不能删除")}</li>
     </ul>
     <label class="ack-row"><input id="delete-task-acknowledged" type="checkbox" />${$t("我理解这会永久删除本地交付与审计记录")}</label>
-    <div class="form-actions"><button type="button" class="ghost-button" data-close-modal>${$t("取消")}</button>` +
-      `<button type="button" class="danger-button" id="confirm-delete-task" disabled>${$t("永久删除任务")}</button></div>`);
+    <div class="form-actions"><button type="button" class="ghost-button" data-close-modal>${$t("取消")}</button><button type="button" class="danger-button" id="confirm-delete-task" disabled>${$t(
+      "永久删除任务")}</button></div>`);
     const acknowledgement = $("#delete-task-acknowledged"), confirmButton = $("#confirm-delete-task");
     acknowledgement.addEventListener("change", () => { confirmButton.disabled = !acknowledgement.checked; });
     confirmButton.addEventListener("click", async () => {
@@ -218,9 +219,9 @@ export function createTaskActions({ refresh, setView, confirmTaskOutgoing, rende
   function openTerminateModal(runId) {
     const run = state.workspace?.run?.id === runId ? state.workspace.run : state.runs.find((item) => item.id === runId);
     const title = run?.task?.title || runId;
-    openModal(`
+    openModal(html`
     <h2>${$t("终止执行")}</h2>
-    <p class="modal-intro">${$t("「{0}」正在被终止。这是一个不可恢复的破坏性操作：", [esc(title)])}</p>
+    <p class="modal-intro">${$t("「{0}」正在被终止。这是一个不可恢复的破坏性操作：", [title])}</p>
     <ul class="confirm-list">
       <li>${$t("立即终止正在运行的本机 Agent 进程")}</li>
       <li>${$t("将本次 Run 标记为已终止，并取消尚未完成的协作投递")}</li>

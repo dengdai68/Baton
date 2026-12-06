@@ -14,29 +14,7 @@ const forbidden = new RegExp([
 ].join("|"), "g");
 
 // Existing writers at the start of R08. Each migration removes its entries.
-const legacy = new Set([
-  "app.js",
-  "app/catalog.mjs",
-  "app/collaboration.mjs",
-  "app/components.mjs",
-  "app/console-content.mjs",
-  "app/console-stream.mjs",
-  "app/dialogs.mjs",
-  "app/files.mjs",
-  "app/inbox.mjs",
-  "app/manual.mjs",
-  "app/navigation.mjs",
-  "app/overview.mjs",
-  "app/page-events.mjs",
-  "app/task-form.mjs",
-  "app/tasks.mjs",
-  "app/workspace-details.mjs",
-  "app/workspace.mjs",
-  "automations.mjs",
-  "communication.js",
-  "marketplace.mjs",
-  "task-lanes.mjs",
-]);
+const legacy = new Set(["app.js"]);
 
 /** Enumerate the entire renderer, including standalone login and workspace scripts. */
 async function scripts(directory, prefix = "") {
@@ -127,4 +105,67 @@ test("workflow properties escape node titles, edge conditions and textarea conte
     else assert.match(panel.innerHTML, /maxlength="2000"/);
   }
   t.diagnostic("Node and edge titles stayed in their input attributes and visible labels");
+});
+
+const badName = '"><svg onload=alert(1)>';
+const badDescription = '<img src=x onerror=alert(1)>';
+const safeName = '&quot;&gt;&lt;svg onload=alert(1)&gt;';
+const safeDescription = '&lt;img src=x onerror=alert(1)&gt;';
+
+/** Read a production view helper into a DOM-free fixture with explicit dependencies. */
+async function viewFunction(file, name, next, context) {
+  const source = await readFile(new URL(file, web), "utf8");
+  const start = source.indexOf("function " + name + "("), end = source.indexOf(next, start);
+  assert.ok(start >= 0 && end > start);
+  return vm.runInNewContext(source.slice(start, end) + "\n" + name, { html, $t, ...context });
+}
+
+test("employee profiles and the file explorer keep role names and file paths in their original elements", async t => {
+  const { employeeDetailMarkup, imageButton } = await import("../web/communication.js");
+  const profile = String(employeeDetailMarkup({ name: badName, roles: [{ name: badDescription }] }));
+  assert.ok(profile.includes("<h3>" + safeName + "</h3>"));
+  assert.ok(profile.includes("<h5>" + safeDescription + "</h5>"));
+  const tree = await viewFunction("app/files.mjs", "workingFileTree", "function directoryPageMarkup(", { directoryNodeIcon: () => html`<i></i>` });
+  const file = String(tree([{ name: badDescription, path: "folder/" + badName, type: "file" }], {}, {}));
+  assert.ok(file.includes('data-select-working-file="folder/' + safeName + '"'));
+  assert.ok(file.includes("<i></i>" + safeDescription + "</strong>"));
+  const image = String(imageButton("javascript:alert(1)", badName));
+  assert.ok(image.includes('data-image-url=""'));
+  assert.doesNotMatch(profile + file + image, /<svg onload|<img src=x|javascript:/);
+  t.diagnostic("Profile, working-file button and attachment preview retained their safe child elements");
+});
+
+test("lane identities validate colors at the CSS sink", async t => {
+  const laneColor = await viewFunction("task-lanes.mjs", "laneColor", "const questionKinds", {});
+  const who = await viewFunction("task-lanes.mjs", "who", "function nodeTitle(", { laneColor });
+  for (const [input, expected] of [["red;background:url(javascript:alert(1))", "--av-system"], ["var(--av-blue)", "--av-blue"]]) {
+    const label = String(who({ name: badName, color: input }));
+    assert.ok(label.includes('style="--lane-c:var(' + expected + ')"'));
+    assert.ok(label.includes(">" + safeName + "</span>"));
+    assert.doesNotMatch(label, /background:|<svg onload/);
+  }
+  t.diagnostic("Checked CSS declaration injection and the existing blue palette token");
+});
+
+test("plugin and MCP catalog cards escape installed names and descriptions", async t => {
+  const { createMarketplaceUI, createMcpMarketplaceUI } = await import("../web/marketplace.mjs");
+  for (const [createUI, key] of [[createMarketplaceUI, "plugins"], [createMcpMarketplaceUI, "entries"]]) {
+    const nodes = new Map();
+    /** Return a stable child for each catalog selector. */
+    function query(selector) {
+      if (!nodes.has(selector)) nodes.set(selector, { dataset: {}, classList: { toggle() {} }, querySelector: query, setAttribute() {} });
+      return nodes.get(selector);
+    }
+    const root = { isConnected: true, querySelector: query };
+    const item = { id: "fixture", name: badName, description: badDescription, components: {}, warnings: [{}] };
+    const ui = createUI({ api: async () => ({ [key]: [item], page: 1, total: 1, totalPages: 1 }) });
+    t.after(() => ui.unmount());
+    ui.mount(root);
+    await new Promise(done => setImmediate(done));
+    const output = query("[data-market-list]").innerHTML;
+    assert.ok(output.includes('title="' + safeName + '"'));
+    assert.ok(output.includes(">" + safeDescription + "</p>"));
+    assert.doesNotMatch(output, /<svg onload|<img src=x|&lt;svg width/);
+    t.diagnostic(key + " card rendered its controls and displayed external metadata as text");
+  }
 });

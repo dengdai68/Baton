@@ -1,3 +1,4 @@
+import { identityColor, html, htmlSlots, insertHtml, setHtml } from "./html.mjs";
 import { $t } from "../client/i18n.mjs";
 import {mcpToolPage} from '../client/mcp-tool-page.mjs';
 import {runtimeLabel,RUNTIME_IDS} from "../client/runtime-providers.mjs";
@@ -48,13 +49,25 @@ export function createPluginUpdateAction(button,{api,notify,onUpdated=()=>{},isA
 }
 
 const providerLabel = runtimeLabel;
-const icon=(kind,size=16)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${({check:'<path d="m5 12 4 4L19 6"/>',minus:'<path d="M6 12h12"/>',tool:'<path d="M14 5a5 5 0 0 0-6 6l-5 5a3 3 0 0 0 5 5l5-5a5 5 0 0 0 6-6l-3 3-4-4Z"/>',people:'<circle cx="9" cy="8" r="3"/><path d="M3 21v-2a6 6 0 0 1 12 0v2m3-14a3 3 0 0 1 0 6m1 3a5 5 0 0 1 2 5"/>',file:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 14h8m-8 4h5"/>',alert:'<path d="M12 3 2 20h20zM12 9v5m0 3v.01"/>',xcircle:'<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>'})[kind] || '<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6m-6 6h6"/>'}</svg>`;
+const icon=(kind,size=16)=>html`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"
+  aria-hidden="true">${({check:html`<path d="m5 12 4 4L19 6"/>`,minus:html`<path d="M6 12h12"/>`,tool:html`<path d="M14 5a5 5 0 0 0-6 6l-5 5a3 3 0 0 0 5 5l5-5a5 5 0 0 0 6-6l-3 3-4-4Z"/>`,
+  people:html`<circle cx="9" cy="8" r="3"/><path d="M3 21v-2a6 6 0 0 1 12 0v2m3-14a3 3 0 0 1 0 6m1 3a5 5 0 0 1 2 5"/>`,
+  file:html`<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 14h8m-8 4h5"/>`,alert:html`<path d="M12 3 2 20h20zM12 9v5m0 3v.01"/>`,
+  xcircle:html`<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>`})[kind] || html`<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6m-6 6h6"/>`}</svg>`;
 const supportReason=(item,provider)=>item.compatibility?.[provider]?.reasons?.join('；') || $t("此插件的组件与当前 Runtime 不兼容");
-const runtimeBadges=(item,esc)=>`<div class="extension-runtime-badges">${RUNTIME_IDS.map(provider=>`<span class="runtime-support" data-supported="${item.providers.includes(provider)}" aria-label="${providerLabel(provider)}：${item.providers.includes(provider)?$t("支持"):$t("不兼容")}" title="${esc(item.providers.includes(provider)?$t("组件静态兼容；依赖与账号需在实际执行时验证"):supportReason(item,provider))}">${icon(item.providers.includes(provider)?'check':'minus',14)}<span>${providerLabel(provider)}</span></span>`).join('')}</div>`;
-const warningMarkup=(warnings,esc)=>warnings?.length?`<section role="alert" class="extension-warning-note"><div><strong>${$t("{0} 个组件未能加载", [warnings.length])}</strong><ul>${warnings.map(item=>`<li><strong>${esc(item.plugin)} · ${esc(({skill:'Skill',agent:'Subagent',hook:'Hook',command:'Command'})[item.component] || item.component)}</strong><br><code>${esc(item.path)}</code>：${esc(item.message)}</li>`).join('')}</ul></div></section>`:'';
-const components = (plugin,esc,key) => `<section class="plugin-detail-section">${plugin.components?.[key]?.length ? plugin.components[key].map(item=>`<div class="plugin-detail-component">${icon(key==='skills'?'file':key==='agents'?'people':'tool')}<div><strong>${esc(item.name || item.event)}</strong>${item.providers?`<small class="component-runtimes">${esc(item.providers.map(providerLabel).join(' / '))}</small>`:''}${item.description?`<p>${esc(item.description)}</p>`:''}${item.path?`<code>${esc(item.path)}</code>`:''}${item.matchers?`<pre>${esc(JSON.stringify(item.matchers,null,2))}</pre>`:''}</div></div>`).join(''):`<p class="empty-state">${$t("该插件没有{0}。", [({skills:'Skill',agents:'Subagent',hooks:'Hook'})[key]])}</p>`}</section>`;
+const runtimeBadges=(item)=>html`<div class="extension-runtime-badges">${RUNTIME_IDS.map(provider=>html`<span class="runtime-support" data-supported="${String(item.providers.includes(
+  provider))}" aria-label="${providerLabel(provider)}：${item.providers.includes(provider)?$t("支持"):$t("不兼容")}" title="${item.providers.includes(provider)?$t("组件静态兼容；依赖与账号需在实际执行时验证"):supportReason(
+  item,provider)}">${icon(item.providers.includes(provider)?'check':'minus',14)}<span>${providerLabel(provider)}</span></span>`)}</div>`;
+const warningMarkup=(warnings)=>warnings?.length?html`<section role="alert" class="extension-warning-note"><div><strong>${$t("{0} 个组件未能加载",
+  [warnings.length])}</strong><ul>${warnings.map(item=>html`<li><strong>${item.plugin} · ${({skill:'Skill',agent:'Subagent',hook:'Hook',
+  command:'Command'})[item.component] || item.component}</strong><br><code>${item.path}</code>：${item.message}</li>`)}</ul></div></section>`:'';
+const components = (plugin,key) => html`<section class="plugin-detail-section">${plugin.components?.[key]?.length ? plugin.components[key].map(item=>html`<div class="plugin-detail-component">${icon(
+  key==='skills'?'file':key==='agents'?'people':'tool')}<div><strong>${item.name || item.event}</strong>${item.providers?html`<small class="component-runtimes">${item.providers.map(
+  providerLabel).join(' / ')}</small>`:''}${item.description?html`<p>${item.description}</p>`:''}${item.path?html`<code>${item.path}</code>`:''}${item.matchers?html`<pre>${JSON.stringify(
+  item.matchers,null,2)}</pre>`:''}</div></div>`):html`<p class="empty-state">${$t("该插件没有{0}。", [({skills:'Skill',agents:'Subagent',hooks:'Hook'})[key]])}</p>`}</section>`;
 
-function marketUI({api,esc,openModal,closeModal,confirmDialog,toast,headerActions,actionMenu=(content,label)=>`<details class="action-menu"><summary aria-label="${esc(label)}" title="${esc(label)}">⋯</summary><div class="action-menu-list" role="menu">${content}</div></details>`},kind) {
+function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,actionMenu=(content,
+  label)=>html`<details class="action-menu"><summary aria-label="${label}" title="${label}">⋯</summary><div class="action-menu-list" role="menu">${content}</div></details>`},kind) {
   let updateAction=null;
   let root=null,items=[],allItems=[],employees=null,query='',usage='all',pageNumber=1,loaded=false,readError='',ticket=0,searchTimer;
   let pagination=null,totals={all:null,unused:null},countErrors={},employeesError='';
@@ -68,7 +81,10 @@ function marketUI({api,esc,openModal,closeModal,confirmDialog,toast,headerAction
     return new Set([...(agent.runtime?.extensionSelection?.[key] || []),...(agent.inheritedExtensionSelection?.[key] || [])]).has(item.id);
   });
   const employeeCount=item=>employeeUsers(item)?.length ?? null;
-  const usedBy=item=>{const users=employeeUsers(item);return `<section class="extension-detail-section"><h4>${$t("选择此{0}的员工", [label])} <span>${users?.length ?? '—'}</span></h4>${users?.length?`<div class="directory-person-chips">${users.map(agent=>{const roleName=agent.roles?.[0]?.name;return `<button type="button" data-jump-view="agents" title="${$t("查看数字员工")}"><span class="agent-card-avatar color-${esc(agent.color || 'system')}">${esc([...agent.name].slice(0,1).join(''))}</span>${esc(agent.name)}${roleName?` · ${esc(roleName)}`:''}</button>`;}).join('')}</div>`:`<p class="field-hint">${users?$t("还没有员工选择此{0}。在员工编辑页的「工具」中添加。", [label]):$t("员工使用情况读取失败。")}</p>`}</section>`;};
+  const usedBy=item=>{const users=employeeUsers(item);return html`<section class="extension-detail-section"><h4>${$t("选择此{0}的员工",
+    [label])} <span>${users?.length ?? '—'}</span></h4>${users?.length?html`<div class="directory-person-chips">${users.map(agent=>{const roleName=agent.roles?.[0]?.name;
+    return html`<button type="button" data-jump-view="agents" title="${$t("查看数字员工")}"><span class="agent-card-avatar color-${identityColor(agent.color)}">${[...agent.name].slice(0,
+    1)}</span>${agent.name}${roleName?` · ${roleName}`:''}</button>`;})}</div>`:html`<p class="field-hint">${users?$t("还没有员工选择此{0}。在员工编辑页的「工具」中添加。", [label]):$t("员工使用情况读取失败。")}</p>`}</section>`;};
   const sourceLabel=item=>{
     const url=item.source?.origin?.url || item.source?.url;
     if(!url)return $t("来源未记录");
@@ -82,26 +98,40 @@ function marketUI({api,esc,openModal,closeModal,confirmDialog,toast,headerAction
     if(!root?.isConnected) return;
     const list=root.querySelector('[data-market-list]'),empty=root.querySelector('[data-market-empty]');
     empty.classList.toggle('is-loading',!loaded && !readError);empty.setAttribute('aria-busy',String(!loaded && !readError));
-    if(!loaded){list.hidden=true;list.innerHTML='';empty.hidden=false;empty.setAttribute('role',readError?'alert':'status');empty.textContent=readError || $t("正在读取已安装项…");root.querySelector('[data-market-pager]').innerHTML='';return;}
+    if(!loaded){list.hidden=true;list.textContent = "";empty.hidden=false;empty.setAttribute('role',readError?'alert':'status');empty.textContent=readError || $t("正在读取已安装项…");
+      root.querySelector('[data-market-pager]').textContent = "";return;}
     const attention=allItems.filter(plugin?hasUpdate:toolsFailed);
     const counts={...totals,attention:usage==='attention'?attention.length:null};
     const view=root.closest?.('.view');if(view)view.dataset.titleCount=Number.isFinite(totals.all)?String(totals.all):'';
     const focusedFilter=root.querySelector('[data-market-chips]').contains?.(globalThis.document?.activeElement) ? globalThis.document.activeElement.dataset.marketFilter : null;
-    root.querySelector('[data-market-chips]').innerHTML=[['all',$t("全部")],...plugin?[]:[['attention',$t("读取失败")]],['unused',$t("未被使用")]].map(([key,text])=>`<button type="button" class="directory-chip" data-market-filter="${key}" aria-pressed="${usage===key}"${countErrors[key]?` title="${esc(countErrors[key])}"`:''}>${text} <span>${counts[key] ?? '—'}</span></button>`).join('');
+    setHtml(root.querySelector('[data-market-chips]'), html`${[['all',$t("全部")],...plugin?[]:[['attention',$t("读取失败")]],['unused',$t("未被使用")]].map(([key,
+      text])=>html`<button type="button" class="directory-chip" data-market-filter="${key}" aria-pressed="${String(usage===key)}"${countErrors[key]?html` title="${countErrors[key]}"`:''}>${
+      text} <span>${counts[key] ?? '—'}</span></button>`)}`);
     if(focusedFilter)root.querySelector(`[data-market-filter="${focusedFilter}"]`)?.focus();
     const page=usage==='attention'?paginate(attention,pageNumber):{...pagination,items:allItems};pageNumber=page.page;items=page.items;
     list.hidden=!items.length;empty.hidden=Boolean(items.length);empty.setAttribute('role','status');
-    empty.innerHTML=query || usage!=='all'?`<strong>${$t("没有匹配的{0}", [label])}</strong>${$t("请调整搜索条件。")}`:`<strong>${$t("尚未安装{0}", [label])}</strong>${$t("可手动安装后在员工中选择。")}`;
-    list.innerHTML=items.map(item=>{
+    setHtml(empty, html`${query || usage!=='all'?html`<strong>${$t("没有匹配的{0}", [label])}</strong>${$t("请调整搜索条件。")}`:html`<strong>${$t("尚未安装{0}", [label])}</strong>${$t("可手动安装后在员工中选择。")}`}`);
+    setHtml(list, html`${items.map(item=>{
       const count=employeeCount(item),tools=toolsState.get(item.id),type=mcpMetadata.get(item.id)?.type;
       const componentText=['skills','agents','hooks'].map((key,index)=>{const count=Array.isArray(item.components?.[key])?item.components[key].length:item.components?.[key];return count?`${count} ${['Skill','Subagent','Hook'][index]}`:'';}).filter(Boolean).join(' · ') || $t("未包含组件");
       const toolsText=tools?.error?$t("工具读取失败"):typeof tools?.total==='number'?$t("{0} 个工具", [tools.total]):$t("工具尚未读取");
       const useText=count ? $t("{0} 位员工", [count]) : usage==='unused' ? $t("未被使用") : count===0 ? $t("0 位员工") : employeesError ? $t("使用情况读取失败") : $t("使用情况未读取");
       const source=plugin?sourceLabel(item):installedDate(item);
-      const menu=`${plugin?'':`<button class="small-button" data-extension-edit="${esc(item.id)}">${$t("编辑")}</button><button class="small-button" data-extension-retry="${esc(item.id)}">${tools?.error?$t("重试读取工具"):$t("重新读取工具")}</button>`}<button class="small-button" data-extension-check="${esc(item.id)}">${$t("检查兼容性")}</button><button class="small-button" data-extension-copy="${esc(item.id)}">${plugin?$t("复制来源地址"):$t("复制配置（已脱敏）")}</button><button class="small-button danger" data-extension-delete="${esc(item.id)}">${$t("删除")}</button>`;
-      return `<article class="agent-card installed-extension-card" data-extension-id="${esc(item.id)}"><div class="extension-card-heading"><span class="agent-card-avatar extension-avatar color-${extensionAvatarColor(item.id)}" aria-hidden="true">${esc([...item.name].slice(0,2).join('').toUpperCase())}</span><div class="extension-card-identity"><div class="extension-title-line"><button type="button" class="text-action extension-name" title="${esc(item.name)}" data-extension-detail="${esc(item.id)}">${esc(item.name)}</button>${plugin?(item.version?`<span class="extension-tag">${esc(String(item.version).replace(/^v/,''))}</span>`:''):`<span class="extension-tag">${esc(type || $t("类型未读取"))}</span>`}</div><small class="extension-source" title="${esc(source)}">${esc(source)}</small></div>${!plugin && tools?.error?`<span class="extension-error">${$t("{0}读取失败", [icon('xcircle',14)])}</span>`:item.warnings?.length?`<span class="extension-warning">${$t("{0}警告", [icon('alert',14)])}</span>`:''}</div><p class="extension-card-description">${esc(!plugin && tools?.error?tools.error:item.description || $t("未填写说明"))}</p><div class="directory-card-actions extension-card-footer"><div class="extension-footer-meta"><span>${esc(plugin?componentText:toolsText)}</span><span class="extension-usage">${icon('people',13)}${esc(useText)}</span></div>${!plugin && tools?.error?`<button type="button" class="small-button" data-extension-retry="${esc(item.id)}">${$t("重试")}</button>`:''}${actionMenu(menu,$t("{0}更多操作", [label]))}</div></article>`;
-    }).join('');
-    root.querySelector('[data-market-pager]').innerHTML=paginationMarkup(page,plugin?'marketplace':'mcp');
+      const menu=html`${plugin?'':html`<button class="small-button" data-extension-edit="${item.id}">${$t("编辑")}</button><button class="small-button" data-extension-retry="${item.id}">${
+        tools?.error?$t("重试读取工具"):$t("重新读取工具")}</button>`}<button class="small-button" data-extension-check="${item.id}">${$t("检查兼容性")}</button><button class="small-button" data-extension-copy="${
+        item.id}">${plugin?$t("复制来源地址"):$t("复制配置（已脱敏）")}</button><button class="small-button danger" data-extension-delete="${item.id}">${$t("删除")}</button>`;
+      return html`<article class="agent-card installed-extension-card" data-extension-id="${item.id}"><div class="extension-card-heading"><span class="agent-card-avatar extension-avatar color-${
+        extensionAvatarColor(item.id)}" aria-hidden="true">${[...item.name].slice(0,
+        2).join('').toUpperCase()}</span><div class="extension-card-identity"><div class="extension-title-line"><button type="button" class="text-action extension-name" title="${
+        item.name}" data-extension-detail="${item.id}">${item.name}</button>${plugin?(item.version?html`<span class="extension-tag">${String(item.version).replace(/^v/,
+        '')}</span>`:''):html`<span class="extension-tag">${type || $t("类型未读取")}</span>`}</div><small class="extension-source" title="${source}">${source}</small></div>${!plugin && tools?.error?
+        html`<span class="extension-error">${htmlSlots($t("{0}读取失败"), icon('xcircle',14))}</span>`:item.warnings?.length?html`<span class="extension-warning">${htmlSlots($t("{0}警告"), icon('alert',
+          14))}</span>`:''}</div><p class="extension-card-description">${!plugin && tools?.error?tools.error:item.description || $t(
+        "未填写说明")}</p><div class="directory-card-actions extension-card-footer"><div class="extension-footer-meta"><span>${plugin?componentText:toolsText}</span><span class="extension-usage">${icon(
+        'people',13)}${useText}</span></div>${!plugin && tools?.error?html`<button type="button" class="small-button" data-extension-retry="${item.id}">${$t("重试")}</button>`:''}${actionMenu(menu,
+        $t("{0}更多操作", [label]))}</div></article>`;
+    })}`);
+    setHtml(root.querySelector('[data-market-pager]'), html`${paginationMarkup(page,plugin?'marketplace':'mcp')}`);
   }
   async function load() {
     if(!root?.isConnected)return;
@@ -186,7 +216,12 @@ function marketUI({api,esc,openModal,closeModal,confirmDialog,toast,headerAction
   }
   async function detail(id,errorMessage='') {
     if(!root?.isConnected)return;
-    openModal(`<header class="directory-detail-header"><h2>${$t("{0}详情", [label])}</h2>${plugin?`<button type="button" class="small-button" data-check-compatibility>${$t("检查兼容性")}</button>`:`<button type="button" class="small-button" data-edit-mcp disabled>${$t("编辑")}</button>`}${actionMenu(`${plugin?'':`<button type="button" class="small-button" data-mcp-rediscover>${$t("重新读取工具")}</button>`}<button type="button" class="small-button" data-copy-extension>${plugin?$t("复制来源地址"):$t("复制配置（已脱敏）")}</button><button type="button" class="small-button danger" data-delete-extension>${$t("删除")}</button>`,$t("{0}详情更多操作", [label]))}<button type="button" class="ghost-button" data-close-modal aria-label="${$t("关闭{0}详情", [label])}">×</button></header><div class="directory-detail-body"><p class="field-error" role="alert" data-extension-delete-error>${esc(errorMessage)}</p><div data-extension-detail-body role="status">${$t("正在读取…")}</div></div>`, {drawer:true});
+    openModal(html`<header class="directory-detail-header"><h2>${$t("{0}详情", [label])}</h2>${plugin?html`<button type="button" class="small-button" data-check-compatibility>${$t(
+      "检查兼容性")}</button>`:html`<button type="button" class="small-button" data-edit-mcp disabled>${$t("编辑")}</button>`}${actionMenu(html`${plugin?'':html`<button type="button" class="small-button"
+      data-mcp-rediscover>${$t("重新读取工具")}</button>`}<button type="button" class="small-button" data-copy-extension>${plugin?$t("复制来源地址"):$t("复制配置（已脱敏）")}</button><button type="button"
+      class="small-button danger" data-delete-extension>${$t("删除")}</button>`,$t("{0}详情更多操作", [label]))}<button type="button" class="ghost-button" data-close-modal aria-label="${$t("关闭{0}详情",
+      [label])}">×</button></header><div class="directory-detail-body"><p class="field-error" role="alert" data-extension-delete-error>${errorMessage}</p><div data-extension-detail-body
+      role="status">${$t("正在读取…")}</div></div>`, {drawer:true});
     const target=document.querySelector('[data-extension-detail-body]');
     target.closest('.modal').classList.add('extension-detail-modal','detail-drawer');
     target.closest('.modal').querySelector('[data-close-modal]').focus();
@@ -225,14 +260,33 @@ function marketUI({api,esc,openModal,closeModal,confirmDialog,toast,headerAction
       target.removeAttribute('role');
       const server=Object.values(item.configuration?.mcpServers || {})[0];
       const type=server?.command?'stdio':server?.type==='sse'?'SSE':server?.url?'HTTP':$t("类型未记录");
-      target.innerHTML=`<div class="extension-detail-overview"><span class="agent-card-avatar extension-avatar color-${extensionAvatarColor(item.id)}" aria-hidden="true">${esc([...item.name].slice(0,2).join('').toUpperCase())}</span><div><h3>${esc(item.name)}</h3><p>${esc(item.description || '')}</p><div class="extension-detail-meta">${plugin && item.version?`<span class="extension-tag">${esc(/^v/.test(item.version)?item.version:'v'+item.version)}</span>`:`<span class="extension-tag">${esc(plugin?'':type)}</span>`}<span>${esc(installedDate(item))}</span>${plugin?`<span>${esc(sourceLabel(item))}</span>`:`<span>${$t("可被 {0} 选择", [esc(item.providers.map(providerLabel).join('、'))])}</span>`}</div></div></div>${plugin?`<section class="extension-detail-section plugin-components"><h4>${$t("包含的组件")}</h4><div class="plugin-detail-tabs" role="tablist" aria-label="${$t("插件组件")}">${['skills','agents','hooks'].map((key,index)=>`<button type="button" role="tab" id="plugin-tab-${key}" aria-controls="plugin-component-panel" aria-selected="${index===0}" tabindex="${index===0?0:-1}" data-plugin-tab="${key}">${['Skill','Subagent','Hook'][index]} <span>${item.components[key].length}</span></button>`).join('')}</div><div id="plugin-component-panel" role="tabpanel" aria-labelledby="plugin-tab-skills" tabindex="0">${components(item,esc,'skills')}</div></section>`:`<section class="extension-detail-section mcp-configuration" aria-label="${$t("连接配置")}"><h4>${$t("连接配置")}</h4><pre class="mcp-json-detail">${esc(JSON.stringify(item.configuration,null,2))}</pre><p class="field-hint">${$t("{0}原始 JSON 保存在本机私有配置目录，列表不携带此配置。", [item.redacted?$t("配置中的鉴权值已隐藏。"):''])}</p></section><section class="extension-detail-section mcp-tools-panel"><header><h4>${$t("工具")} <span data-mcp-tools-count hidden></span></h4><button type="button" class="text-action" data-mcp-tools-refresh aria-label="${$t("刷新工具列表")}" title="${$t("刷新工具列表")}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 7v5h-5M19 12a7 7 0 1 0-2 5M20 7l-3-3"/></svg></button></header><div data-mcp-tools role="status">${$t("正在读取工具…")}</div></section>`}${usedBy(item)}`;
+      setHtml(target, html`<div class="extension-detail-overview"><span class="agent-card-avatar extension-avatar color-${extensionAvatarColor(item.id)}" aria-hidden="true">${[...item.name].slice(0,
+        2).join('').toUpperCase()}</span><div><h3>${item.name}</h3><p>${item.description || ''}</p><div class="extension-detail-meta">${plugin && item.version?html`<span class="extension-tag">${
+        /^v/.test(item.version)?item.version:'v'+item.version}</span>`:html`<span class="extension-tag">${plugin?'':type}</span>`}<span>${installedDate(item)}</span>${plugin?html`<span>${
+        sourceLabel(item)}</span>`:html`<span>${$t("可被 {0} 选择",
+        [item.providers.map(providerLabel).join('、')])}</span>`}</div></div></div>${plugin?html`<section class="extension-detail-section plugin-components"><h4>${$t(
+        "包含的组件")}</h4><div class="plugin-detail-tabs" role="tablist" aria-label="${$t("插件组件")}">${['skills','agents','hooks'].map((key,
+        index)=>html`<button type="button" role="tab" id="plugin-tab-${key}" aria-controls="plugin-component-panel" aria-selected="${String(index===0)}" tabindex="${index===0?
+        0:-1}" data-plugin-tab="${key}">${['Skill','Subagent','Hook'][index]} <span>${item.components[key].length}</span></button>`)}</div><div id="plugin-component-panel" role="tabpanel"
+        aria-labelledby="plugin-tab-skills" tabindex="0">${components(item,'skills')}</div></section>`:html`<section class="extension-detail-section mcp-configuration" aria-label="${$t(
+        "连接配置")}"><h4>${$t("连接配置")}</h4><pre class="mcp-json-detail">${JSON.stringify(item.configuration,null,2)}</pre><p class="field-hint">${$t("{0}原始 JSON 保存在本机私有配置目录，列表不携带此配置。",
+        [item.redacted?$t("配置中的鉴权值已隐藏。"):''])}</p></section><section class="extension-detail-section mcp-tools-panel"><header><h4>${$t("工具")} <span data-mcp-tools-count hidden></span></h4><button
+        type="button" class="text-action" data-mcp-tools-refresh aria-label="${$t("刷新工具列表")}" title="${$t("刷新工具列表")}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 7v5h-5M19 12a7 7 0 1 0-2 5M20 7l-3-3"/></svg></button></header><div data-mcp-tools role="status">${$t(
+        "正在读取工具…")}</div></section>`}${usedBy(item)}`);
       target.querySelectorAll('[data-jump-view]').forEach(button=>{button.onclick=()=>{closeModal();globalThis.document?.querySelector('.nav-item[data-view="agents"]')?.click();};});
       if(!plugin){
         const tools=target.querySelector('[data-mcp-tools]'),button=target.querySelector('[data-mcp-tools-refresh]'),heading=target.querySelector('[data-mcp-tools-count]');
         let discovered={tools:[],total:0},toolSearch='',toolPage=1;
         const renderTools=()=>{
           const result=mcpToolPage(discovered,{search:toolSearch,page:toolPage});toolPage=result.page;
-          tools.innerHTML=`<label class="form-field">${$t("搜索工具")}<input type="search" data-tool-search value="${esc(toolSearch)}" placeholder="${$t("名称或说明")}"></label><div data-tool-rows>${result.tools.length ? result.tools.map(tool=>`<article class="plugin-detail-component mcp-tool">${icon('tool')}<div><strong>${esc(tool.name)}</strong>${tool.title && tool.title!==tool.name?`<small>${esc(tool.title)}</small>`:''}${tool.description?`<p>${esc(tool.description)}</p>`:''}<details><summary>${$t("参数与返回值")}</summary><pre>${esc(JSON.stringify({inputSchema:tool.inputSchema,...(tool.outputSchema?{outputSchema:tool.outputSchema}:{})},null,2))}</pre></details></div></article>`).join('') : `<p class="field-hint">${$t("没有匹配的工具。")}</p>`}</div><div class="form-actions"><button type="button" class="small-button" data-tool-prev ${toolPage===1?'disabled':''}>${$t("上一页")}</button><span>${$t("{0} / {1} · {2} 个工具", [toolPage, result.totalPages, result.total])}</span><button type="button" class="small-button" data-tool-next ${!result.hasMore?'disabled':''}>${$t("下一页")}</button></div>`;
+          setHtml(tools, html`<label class="form-field">${$t("搜索工具")}<input type="search" data-tool-search value="${toolSearch}" placeholder="${$t("名称或说明")}"></label><div data-tool-rows>${
+            result.tools.length ? result.tools.map(tool=>html`<article class="plugin-detail-component mcp-tool">${icon('tool')}<div><strong>${tool.name}</strong>${tool.title && tool.title!==
+            tool.name?html`<small>${tool.title}</small>`:''}${tool.description?html`<p>${tool.description}</p>`:''}<details><summary>${$t("参数与返回值")}</summary><pre>${JSON.stringify(
+            {inputSchema:tool.inputSchema,...(tool.outputSchema?{outputSchema:tool.outputSchema}:{})},null,
+            2)}</pre></details></div></article>`) : html`<p class="field-hint">${$t("没有匹配的工具。")}</p>`}</div><div class="form-actions"><button type="button" class="small-button" data-tool-prev ${
+            toolPage===1?'disabled':''}>${$t("上一页")}</button><span>${$t("{0} / {1} · {2} 个工具", [toolPage, result.totalPages,
+            result.total])}</span><button type="button" class="small-button" data-tool-next ${!result.hasMore?'disabled':''}>${$t("下一页")}</button></div>`);
           const search=tools.querySelector('[data-tool-search]');search.oninput=()=>{toolSearch=search.value;const start=search.selectionStart,end=search.selectionEnd;toolPage=1;renderTools();const next=tools.querySelector('[data-tool-search]');next.focus({preventScroll:true});next.setSelectionRange(start,end);};
           tools.querySelector('[data-tool-prev]').onclick=()=>{toolPage--;renderTools();};tools.querySelector('[data-tool-next]').onclick=()=>{toolPage++;renderTools();};
         };
@@ -242,22 +296,36 @@ function marketUI({api,esc,openModal,closeModal,confirmDialog,toast,headerAction
             const result=await discoverTools(id,refresh);if(!tools.isConnected)return;
             heading.hidden=false;heading.textContent=result.total;tools.removeAttribute('role');
             discovered=result;renderTools();
-          }catch(error){if(tools.isConnected){heading.hidden=true;tools.setAttribute('role','alert');tools.innerHTML=`<div class="mcp-tools-error">${icon('xcircle',16)}<div><strong>${$t("无法读取工具列表")}</strong><p>${esc(error.message)}</p><div><button type="button" class="small-button" data-mcp-retry>${$t("重试")}</button><button type="button" class="small-button" data-mcp-edit>${$t("编辑配置")}</button></div></div></div>`;tools.querySelector('[data-mcp-retry]').onclick=()=>loadTools(true);tools.querySelector('[data-mcp-edit]').onclick=()=>installMcp(item);}}
+          }catch(error){if(tools.isConnected){heading.hidden=true;tools.setAttribute('role','alert');setHtml(tools, html`<div class="mcp-tools-error">${icon('xcircle',
+            16)}<div><strong>${$t("无法读取工具列表")}</strong><p>${error.message}</p><div><button type="button" class="small-button" data-mcp-retry>${$t("重试")}</button><button type="button"
+            class="small-button" data-mcp-edit>${$t("编辑配置")}</button></div></div></div>`);tools.querySelector('[data-mcp-retry]').onclick=()=>loadTools(true);
+            tools.querySelector('[data-mcp-edit]').onclick=()=>installMcp(item);}}
           finally{if(button.isConnected)button.disabled=false;}
         };
         button.onclick=()=>loadTools(true);void loadTools();
       }
       if(plugin){
-        target.querySelector('.extension-detail-overview').insertAdjacentHTML('afterend',`<section class="extension-detail-section plugin-runtime-compatibility"><h4>${$t("运行时兼容性")} <small>${item.providers.length} / ${RUNTIME_IDS.length}</small></h4>${runtimeBadges(item,esc)}<details class="compatibility-reasons"><summary>${$t("查看 {0} 项不兼容原因", [RUNTIME_IDS.filter(provider=>!item.providers.includes(provider)).length])}</summary>${RUNTIME_IDS.filter(provider=>!item.providers.includes(provider)).map(provider=>`<p class="field-hint">${providerLabel(provider)}：${esc(supportReason(item,provider))}</p>`).join('')}<p class="field-hint">${$t("支持表示组件静态兼容，不代表本机 CLI、依赖或账号已通过实际执行验证。")}</p></details></section>`);
-        target.querySelector('.extension-detail-overview').insertAdjacentHTML('afterend',warningMarkup(item.warnings,esc));
-        const tabs=[...target.querySelectorAll('[data-plugin-tab]')];const select=button=>{tabs.forEach(tab=>{tab.setAttribute('aria-selected',String(tab===button));tab.tabIndex=tab===button?0:-1;});const panel=target.querySelector('[role=tabpanel]');panel.setAttribute('aria-labelledby',button.id);panel.innerHTML=components(item,esc,button.dataset.pluginTab);};tabs.forEach((button,index)=>{button.onclick=()=>select(button);button.onkeydown=event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const next=event.key==='Home'?tabs[0]:event.key==='End'?tabs.at(-1):tabs[(index+(event.key==='ArrowRight'?1:tabs.length-1))%tabs.length];select(next);next.focus();};});}
+        insertHtml(target.querySelector('.extension-detail-overview'), 'afterend', html`<section class="extension-detail-section plugin-runtime-compatibility"><h4>${$t("运行时兼容性")} <small>${
+          item.providers.length} / ${RUNTIME_IDS.length}</small></h4>${runtimeBadges(item)}<details class="compatibility-reasons"><summary>${$t("查看 {0} 项不兼容原因",
+          [RUNTIME_IDS.filter(provider=>!item.providers.includes(provider)).length])}</summary>${RUNTIME_IDS.filter(provider=>!item.providers.includes(provider)).map(provider=>
+          html`<p class="field-hint">${providerLabel(provider)}：${supportReason(item,provider)}</p>`)}<p class="field-hint">${$t("支持表示组件静态兼容，不代表本机 CLI、依赖或账号已通过实际执行验证。")}</p></details></section>`);
+        insertHtml(target.querySelector('.extension-detail-overview'), 'afterend', html`${warningMarkup(item.warnings)}`);
+        const tabs=[...target.querySelectorAll('[data-plugin-tab]')];const select=button=>{tabs.forEach(tab=>{tab.setAttribute('aria-selected',String(tab===button));tab.tabIndex=tab===button?0:-1;
+          });const panel=target.querySelector('[role=tabpanel]');panel.setAttribute('aria-labelledby',button.id);setHtml(panel, html`${components(item,button.dataset.pluginTab)}`);};
+          tabs.forEach((button,index)=>{button.onclick=()=>select(button);button.onkeydown=event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();
+          const next=event.key==='Home'?tabs[0]:event.key==='End'?tabs.at(-1):tabs[(index+(event.key==='ArrowRight'?1:tabs.length-1))%tabs.length];select(next);next.focus();};});}
     } catch(error) {if(target.isConnected) {target.setAttribute('role','alert');target.textContent=error.message;}}
     finally {if(edit?.isConnected)edit.disabled=false;}
   }
   function installMcp(item) {
     if(item instanceof Event)item=null;
     const editing=Boolean(item),action=editing?$t("保存修改"):$t("安装 MCP");
-    openModal(`<h2>${editing?$t("编辑"):$t("安装")} MCP</h2><p class="modal-intro">${editing?$t("保存为新版本并更新当前员工的选择；已启动任务和排队调用保持原配置。隐藏值保持原样即可保留，删除字段可清除。"):$t("导入一个 MCP Server 的 JSON。同一安装名称再次导入会覆盖并更新当前员工选择，历史任务不变；首次安装不会自动绑定员工。")}</p><form id="mcp-market-form"><div class="form-field"><label>${$t("名称")}<input name="name" required maxlength="80"></label></div><div class="form-field"><label>${$t("说明（选填）")}<input name="description" maxlength="500"></label></div><div class="form-field"><label>MCP JSON<textarea name="content" rows="6" required spellcheck="false" autocomplete="off" placeholder='{"mcpServers":{"service":{"type":"streamableHttp","url":"https://example.com/mcp"}}}'></textarea></label></div><p class="field-hint">${$t("支持 stdio、SSE、Streamable HTTP；Claude Code 和 Codex 均可选择。不会安装依赖或修改全局 CLI。")}</p><p role="alert" data-market-error></p><div class="form-actions"><button type="button" class="ghost-button" data-close-modal>${$t("取消")}</button><button class="primary-button" type="submit">${action}</button></div></form>`);
+    openModal(html`<h2>${editing?$t("编辑"):$t("安装")} MCP</h2><p class="modal-intro">${editing?$t("保存为新版本并更新当前员工的选择；已启动任务和排队调用保持原配置。隐藏值保持原样即可保留，删除字段可清除。"):$t(
+      "导入一个 MCP Server 的 JSON。同一安装名称再次导入会覆盖并更新当前员工选择，历史任务不变；首次安装不会自动绑定员工。")}</p><form id="mcp-market-form"><div class="form-field"><label>${$t("名称")}<input name="name" required
+      maxlength="80"></label></div><div class="form-field"><label>${$t("说明（选填）")}<input name="description" maxlength="500"></label></div><div class="form-field"><label>MCP JSON<textarea
+      name="content" rows="6" required spellcheck="false" autocomplete="off" placeholder='{"mcpServers":{"service":{"type":"streamableHttp","url":"https://example.com/mcp"}}}'></textarea></label>\
+</div><p class="field-hint">${$t("支持 stdio、SSE、Streamable HTTP；Claude Code 和 Codex 均可选择。不会安装依赖或修改全局 CLI。")}</p><p role="alert" data-market-error></p><div class="form-actions"><button type="button"
+      class="ghost-button" data-close-modal>${$t("取消")}</button><button class="primary-button" type="submit">${action}</button></div></form>`);
     const form=document.querySelector('#mcp-market-form');
     const identity=document.createElement('div');identity.className='mcp-install-identity';
     const fields=[...form.querySelectorAll('.form-field')];fields[0].before(identity);identity.append(...fields.slice(0,2));
@@ -268,18 +336,38 @@ function marketUI({api,esc,openModal,closeModal,confirmDialog,toast,headerAction
     };
   }
   function installPlugin() {
-    openModal(`<h2>${$t("安装插件")}</h2><p class="modal-intro">${$t("安装来源中的全部插件。同一来源与名称再次导入会覆盖并更新当前员工选择，历史任务不变。自带 MCP 单独入市场，按安装名称覆盖，不会随插件启用。")}</p><form id="market-entry-form"><fieldset class="source-type"><legend>${$t("来源类型")}</legend><label><input type="radio" name="sourceType" value="git" checked><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="10" r="2.5"/><path d="M6 8.5v7M18 12.5c0 2-2 3-4 3H8.5"/></svg>${$t("Git 仓库")}</label><label><input type="radio" name="sourceType" value="local"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>${$t("本地目录")}</label></fieldset><div class="form-field"><label for="market-source">${$t("来源地址")}</label><input id="market-source" class="mono-input" name="source" required autocomplete="off" spellcheck="false" placeholder="https://github.com/owner/plugins.git"></div><p class="field-hint">${$t("支持插件清单和裸 Skill 仓库；Skill 自动包装为同名、同描述插件，Git 来源仍支持更新。不执行安装脚本，不安装依赖。插件自带的 MCP 会单独出现在 MCP 列表。")}</p><p role="alert" data-market-error></p><div class="form-actions"><button type="button" class="ghost-button" data-close-modal>${$t("取消")}</button><button type="submit" class="primary-button">${$t("安装全部插件")}</button></div></form>`);
+    openModal(html`<h2>${$t("安装插件")}</h2><p class="modal-intro">${$t("安装来源中的全部插件。同一来源与名称再次导入会覆盖并更新当前员工选择，历史任务不变。自带 MCP 单独入市场，按安装名称覆盖，不会随插件启用。")}</p><form id="market-entry-form"><fieldset
+      class="source-type"><legend>${$t("来源类型")}</legend><label><input type="radio" name="sourceType" value="git" checked><svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18"
+      cy="10" r="2.5"/><path d="M6 8.5v7M18 12.5c0 2-2 3-4 3H8.5"/></svg>${$t("Git 仓库")}</label><label><input type="radio" name="sourceType" value="local"><svg width="14" height="14"
+      viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>${$t(
+      "本地目录")}</label></fieldset><div class="form-field"><label for="market-source">${$t("来源地址")}</label><input id="market-source" class="mono-input" name="source" required autocomplete="off"
+      spellcheck="false" placeholder="https://github.com/owner/plugins.git"></div><p class="field-hint">${$t(
+      "支持插件清单和裸 Skill 仓库；Skill 自动包装为同名、同描述插件，Git 来源仍支持更新。不执行安装脚本，不安装依赖。插件自带的 MCP 会单独出现在 MCP 列表。")}</p><p role="alert" data-market-error></p><div class="form-actions"><button type="button"
+      class="ghost-button" data-close-modal>${$t("取消")}</button><button type="submit" class="primary-button">${$t("安装全部插件")}</button></div></form>`);
     const form=document.querySelector('#market-entry-form'),submit=form.querySelector('[type=submit]'),errorBox=form.querySelector('[data-market-error]');
     form.querySelectorAll('[name=sourceType]').forEach(input=>input.onchange=()=>{form.elements.source.placeholder=input.value==='local'?'/absolute/path/to/plugins':'https://github.com/owner/plugins.git';});
     form.onsubmit=async event=>{event.preventDefault();submit.disabled=true;submit.textContent=$t("正在安装…");errorBox.textContent='';
-      try {const result=await api(path,{method:'POST',body:JSON.stringify({[form.elements.sourceType.value==='local'?'path':'url']:form.elements.source.value.trim()})});if(form.isConnected)closeModal();toast($t("已安装 {0} 个插件{1}{2}", [result.plugins.length, result.mcps.length?$t("，另拆分 {0} 个 MCP", [result.mcps.length]):'', result.replacements?.length?$t("；覆盖 {0} 个已有版本，更新 {1} 位员工；历史配置保留。", [result.replacements.length, result.employees.length]):$t("，尚未绑定员工。")]));await load();if(root?.isConnected && result.warnings?.length)openModal(`<h2>${$t("⚠️ 插件安装存在错误")}</h2><p>${$t("已安装 {0} 个插件。以下组件已跳过，其他组件可正常使用。", [result.plugins.length])}</p>${warningMarkup(result.warnings,esc)}<div class="form-actions"><button type="button" class="primary-button" data-close-modal>${$t("知道了")}</button></div>`);}
+      try {const result=await api(path,{method:'POST',body:JSON.stringify({[form.elements.sourceType.value==='local'?'path':'url']:form.elements.source.value.trim()})});
+        if(form.isConnected)closeModal();toast($t("已安装 {0} 个插件{1}{2}", [result.plugins.length, result.mcps.length?$t("，另拆分 {0} 个 MCP", [result.mcps.length]):'',
+        result.replacements?.length?$t("；覆盖 {0} 个已有版本，更新 {1} 位员工；历史配置保留。", [result.replacements.length, result.employees.length]):$t("，尚未绑定员工。")]));await load();
+        if(root?.isConnected && result.warnings?.length)openModal(html`<h2>${$t("⚠️ 插件安装存在错误")}</h2><p>${$t("已安装 {0} 个插件。以下组件已跳过，其他组件可正常使用。",
+        [result.plugins.length])}</p>${warningMarkup(result.warnings)}<div class="form-actions"><button type="button" class="primary-button" data-close-modal>${$t("知道了")}</button></div>`);}
       catch(error){if(form.isConnected){errorBox.textContent='⚠️ '+error.message;submit.disabled=false;submit.textContent=$t("安装全部插件");}}
     };
   }
   return {
     mount(target){if(root===target)return;root=target;
-      root.innerHTML=`<div class="page-heading"><div><h2>${plugin?$t("插件"):label}</h2><p>${plugin?$t("插件为员工提供 Skill、Subagent 与 Hook。目前通过 Git 仓库或本地目录安装，在线市场即将开放。"):$t("为员工连接外部工具与数据源。支持 stdio、SSE 与 Streamable HTTP，不会安装依赖或修改全局 CLI。")}</p></div></div><div class="directory-toolbar paper-filter-toolbar"><div class="directory-chips" data-market-chips aria-label="${$t("{0}筛选", [label])}"></div><input type="search" aria-label="${$t("搜索{0}", [label])}" placeholder="${$t("搜索已安装{0}", [label])}"></div><div class="directory-content"><div data-market-list hidden aria-live="polite"></div><div class="directory-empty market-directory-empty" data-market-empty role="status">${$t("正在读取已安装项…")}</div><div data-market-pager></div></div>`;
-      if(headerActions){headerActions.innerHTML=`${plugin?`<button type="button" class="small-button" data-extension-update="all">${$t("更新全部")}</button>`:''}<button type="button" class="primary-button" ${plugin?'data-install-plugin':'data-add-mcp'}>${$t("安装{0}", [label])}</button>`;headerActions.querySelector(plugin?'[data-install-plugin]':'[data-add-mcp]').onclick=plugin?installPlugin:installMcp;if(plugin){const target=root;updateAction=createPluginUpdateAction(headerActions.querySelector('[data-extension-update]'),{api,notify:toast,onUpdated:load,isActive:()=>root===target && target.isConnected});void updateAction.refresh();}}
+      setHtml(root, html`<div class="page-heading"><div><h2>${plugin?$t("插件"):label}</h2><p>${plugin?$t("插件为员工提供 Skill、Subagent 与 Hook。目前通过 Git 仓库或本地目录安装，在线市场即将开放。"):$t(
+        "为员工连接外部工具与数据源。支持 stdio、SSE 与 Streamable HTTP，不会安装依赖或修改全局 CLI。")}</p></div></div><div class="directory-toolbar paper-filter-toolbar"><div class="directory-chips" data-market-chips
+        aria-label="${$t("{0}筛选", [label])}"></div><input type="search" aria-label="${$t("搜索{0}", [label])}" placeholder="${$t("搜索已安装{0}",
+        [label])}"></div><div class="directory-content"><div data-market-list hidden aria-live="polite"></div><div class="directory-empty market-directory-empty" data-market-empty role="status">${
+        $t("正在读取已安装项…")}</div><div data-market-pager></div></div>`);
+      if(headerActions){setHtml(headerActions, html`${plugin?html`<button type="button" class="small-button" data-extension-update="all">${$t("更新全部")}</button>`:''}<button type="button"
+        class="primary-button" ${plugin?'data-install-plugin':'data-add-mcp'}>${$t("安装{0}", [label])}</button>`);
+        headerActions.querySelector(plugin?'[data-install-plugin]':'[data-add-mcp]').onclick=plugin?installPlugin:installMcp;if(plugin){const target=root;
+        updateAction=createPluginUpdateAction(headerActions.querySelector('[data-extension-update]'),{api,notify:toast,onUpdated:load,isActive:()=>root===target && target.isConnected});
+        void updateAction.refresh();}}
       root.querySelector('[data-market-chips]').onclick=event=>{const button=event.target.closest('[data-market-filter]');if(!button)return;usage=button.dataset.marketFilter;pageNumber=1;clearTimeout(searchTimer);searchTimer=null;void load();};
       root.querySelector('input').value=query;root.querySelector('input').oninput=event=>{query=event.target.value;pageNumber=1;++ticket;clearTimeout(searchTimer);searchTimer=setTimeout(()=>{searchTimer=null;void load();},200);};
       root.querySelector('[data-market-pager]').onclick=event=>{const button=event.target.closest('[data-page]');if(button){pageNumber=Number(button.dataset.page);if(usage==='attention'){rows();if(!plugin)void loadMcpMetadata(ticket,root);}else void load();}};
@@ -291,11 +379,14 @@ function marketUI({api,esc,openModal,closeModal,confirmDialog,toast,headerAction
 export const createMcpMarketplaceUI = options => marketUI(options,'mcp');
 // Shared employee picker: chips and search live inside one field boundary.
 // IDs remain the saved values; display order is not a priority control.
-export function createEmployeeMultiSelect(target,{id,label,placeholder,esc,items=[],selectedIds=[],available=()=>true,reason=()=>'',unavailableLabel=$t("Runtime 不兼容"),detail=()=>'',emptyMessage=()=> $t("没有可添加的匹配项"),expand=item=>[item.id],preserveGroups=false,hideUnavailable=false,lockedIds=[],lockReason=()=>$t("当前成员不能移除"),onChange=()=>{},managerId=null,onManagerChange=null}) {
+export function createEmployeeMultiSelect(target,{id,label,placeholder,items=[],selectedIds=[],available=()=>true,reason=()=>'',unavailableLabel=$t("Runtime 不兼容"),detail=()=>'',
+  emptyMessage=()=> $t("没有可添加的匹配项"),expand=item=>[item.id],preserveGroups=false,hideUnavailable=false,lockedIds=[],lockReason=()=>$t("当前成员不能移除"),onChange=()=>{},managerId=null,onManagerChange=null}) {
   const selected=new Set(selectedIds);let catalog=items,selectedManager=managerId;
   const values=()=>[...new Set([...selected].flatMap(id=>{const item=catalog.find(row=>row.id===id);return item?expand(item):[id];}))];
   target.classList.add('extension-picker');
-  target.innerHTML=`<label for="${esc(id)}">${esc(label)}</label><div class="extension-picker-search"><div class="extension-picker-control"><div class="extension-picked"></div><input id="${esc(id)}" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${esc(id)}-options" autocomplete="off" placeholder="${esc(placeholder)}"></div><div class="extension-picker-options" id="${esc(id)}-options" role="listbox" hidden></div></div>`;
+  setHtml(target, html`<label for="${id}">${label}</label><div class="extension-picker-search"><div class="extension-picker-control"><div class="extension-picked"></div><input id="${
+    id}" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${id}-options" autocomplete="off" placeholder="${
+    placeholder}"></div><div class="extension-picker-options" id="${id}-options" role="listbox" hidden></div></div>`);
   const search=target.querySelector('.extension-picker-search'),control=target.querySelector('.extension-picker-control'),input=target.querySelector('input'),list=target.querySelector('[role=listbox]'),chips=target.querySelector('.extension-picked');
   const floating=createFloatingList(control,list,{onClose:()=>input.setAttribute('aria-expanded','false')});
   const close=(restoreFocus=false)=>{if(restoreFocus && list.contains(document.activeElement))input.focus({preventScroll:true});floating.close();input.setAttribute('aria-expanded','false');};
@@ -303,8 +394,17 @@ export function createEmployeeMultiSelect(target,{id,label,placeholder,esc,items
     const covered=new Set(values());
     if(selectedManager && !covered.has(selectedManager)){selectedManager=null;onManagerChange?.(null);}
     const found=catalog.filter(item=>!selected.has(item.id) && !(preserveGroups && expand(item).length===1 && expand(item)[0]===item.id && covered.has(item.id)) && (!hideUnavailable || available(item)) && `${item.name} ${item.description || ''} ${item.id}`.toLowerCase().includes(input.value.trim().toLowerCase())).slice(0,20);
-    list.innerHTML=found.map(item=>`<button type="button" role="option" aria-selected="false" data-add-extension="${esc(item.id)}" ${available(item)?'':`disabled title="${esc(reason(item))}"`}><strong>${esc(item.name)}</strong>${detail(item)}${available(item)?'':`<small>${esc(reason(item))}</small>`}</button>`).join('') || `<p class="field-hint">${esc(emptyMessage())}</p>`;
-    chips.innerHTML=[...selected].map(id=>{const item=catalog.find(item=>item.id===id),incompatible=item && !available(item),name=item ? item.name+(preserveGroups && item.selectionKind==='team'?` · ${$t("{0} 人", [expand(item).length])}`:'') : $t("未安装版本 {0}", [id.slice(0,8)]),avatar=item?.color?`<span class="agent-card-avatar color-${esc(item.color)}" aria-hidden="true">${esc([...item.name].slice(0,1).join('').toUpperCase())}</span>`:'';return `<span class="extension-chip" title="${esc(name)} · ${esc(id)}" data-incompatible="${Boolean(incompatible)}"${onManagerChange ? ` data-manager="${id===selectedManager}"` : ''}>${avatar}${onManagerChange ? `<button type="button" class="extension-chip-name extension-manager-choice" data-select-manager="${esc(id)}" aria-pressed="${id===selectedManager}" aria-label="${esc(id===selectedManager ? $t("本次经理：{0}", [name]) : $t("设为本次经理：{0}", [name]))}" title="${esc(id===selectedManager ? $t("本次任务经理") : $t("点击设为本次任务经理"))}">${id===selectedManager ? '<span aria-hidden="true">★</span>' : ''}${esc(name)}</button>` : `<span class="extension-chip-name">${esc(name)}</span>`}${incompatible?`<small>${esc(unavailableLabel)}</small>`:''}<button type="button" data-remove-extension="${esc(id)}" ${lockedIds.includes(id)?`disabled title="${esc(lockReason(id))}"`:""} aria-label="${$t("移除{0}", [esc(name)])}">×</button></span>`;}).join('');
+    setHtml(list, html`${found.length ? found.map(item=>html`<button type="button" role="option" aria-selected="false" data-add-extension="${item.id}" ${available(item)?'':html`disabled title="${
+      reason(item)}"`}><strong>${item.name}</strong>${detail(item)}${available(item)?'':html`<small>${reason(item)}</small>`}</button>`) : html`<p class="field-hint">${emptyMessage()}</p>`}`);
+    setHtml(chips, html`${[...selected].map(id=>{const item=catalog.find(item=>item.id===id),incompatible=item && !available(item),
+      name=item ? item.name+(preserveGroups && item.selectionKind==='team'?` · ${$t("{0} 人", [expand(item).length])}`:'') : $t("未安装版本 {0}", [id.slice(0,8)]),
+      avatar=item?.color?html`<span class="agent-card-avatar color-${identityColor(item.color)}" aria-hidden="true">${[...item.name].slice(0,1).toUpperCase()}</span>`:'';
+      return html`<span class="extension-chip" title="${name} · ${id}" data-incompatible="${String(Boolean(incompatible))}"${onManagerChange ? html` data-manager="${String(id===
+      selectedManager)}"` : ''}>${avatar}${onManagerChange ? html`<button type="button" class="extension-chip-name extension-manager-choice" data-select-manager="${id}" aria-pressed="${String(id===
+      selectedManager)}" aria-label="${id===selectedManager ? $t("本次经理：{0}", [name]) : $t("设为本次经理：{0}",
+      [name])}" title="${id===selectedManager ? $t("本次任务经理") : $t("点击设为本次任务经理")}">${id===selectedManager ? html`<span aria-hidden="true">★</span>` : ''}${name}</button>` : html`<span
+      class="extension-chip-name">${name}</span>`}${incompatible?html`<small>${unavailableLabel}</small>`:''}<button type="button" data-remove-extension="${id}" ${lockedIds.includes(id)?
+      html`disabled title="${lockReason(id)}"`:""} aria-label="${$t("移除{0}", [name])}">×</button></span>`;})}`);
     input.placeholder=selected.size?$t("继续添加…"):placeholder;
   };
   // Selection wrapping can move an already-focused search beneath the footer.
@@ -335,22 +435,24 @@ async function selectionCatalog(api, path, key, target) {
   return items;
 }
 export function createMarketplaceUI(options) {
-  const {api,esc}=options;
+  const {api}=options;
   return {...marketUI(options,'plugin'),select(target,runtime,provider){
     let catalogs={plugin:[],mcp:[]},loaded=false,currentProvider=provider;
-    target.innerHTML=`${['plugin','mcp'].map(kind=>`<div data-picker="${kind}"></div>`).join('')}<p class="field-hint" data-selection-state>${$t("正在读取已安装插件与 MCP…")}</p>`;
+    setHtml(target, html`${['plugin','mcp'].map(kind=>html`<div data-picker="${kind}"></div>`)}<p class="field-hint" data-selection-state>${$t("正在读取已安装插件与 MCP…")}</p>`);
     const pickers=Object.fromEntries(['plugin','mcp'].map(kind=>[kind,createEmployeeMultiSelect(target.querySelector(`[data-picker="${kind}"]`),{
-      id:`employee-${kind}-search`,label:kind==='plugin'?$t("插件"):'MCP',placeholder:$t("搜索并添加{0}", [kind==='plugin'?$t("插件"):'MCP']),esc,
-      selectedIds:runtime.extensionSelection?.[kind==='plugin'?'pluginIds':'mcpIds'] || [],
+      id:`employee-${kind}-search`,label:kind==='plugin'?$t("插件"):'MCP',placeholder:$t("搜索并添加{0}", [kind==='plugin'?$t("插件"):'MCP']),
+        selectedIds:runtime.extensionSelection?.[kind==='plugin'?'pluginIds':'mcpIds'] || [],
       available:item=>!currentProvider || item.providers.includes(currentProvider),reason:item=>supportReason(item,currentProvider),
-      detail:item=>`${item.description?`<small>${esc(item.description)}</small>`:''}${runtimeBadges(item,esc)}`,
+      detail:item=>html`${item.description?html`<small>${item.description}</small>`:''}${runtimeBadges(item)}`,
       emptyMessage:()=>loaded?$t("没有可添加的匹配项"):$t("正在读取…")
     })]));
     const save=target.closest?.('form')?.querySelector('[type=submit]'),state=target.querySelector('[data-selection-state]');
     async function loadSelection(){
       if(save)save.disabled=true;state.setAttribute('role','status');state.textContent=$t("正在读取已安装插件与 MCP…");
       try{const [plugins,mcps]=await Promise.all([selectionCatalog(api,'/api/runtime/marketplace','plugins',target),selectionCatalog(api,'/api/runtime/mcp-marketplace','entries',target)]);if(!target.isConnected)return;catalogs={plugin:plugins,mcp:mcps};loaded=true;for(const kind of ['plugin','mcp'])pickers[kind].refresh(catalogs[kind]);state.textContent=runtime.extensionSelection?.skillIds?.length?$t("单 Skill 选择已移除，请重新选择完整插件后保存。"):currentProvider?$t("此处配置员工直接选择；角色扩展自动合并，历史任务不变。"):$t("绑定此角色的员工自动继承这些扩展；须兼容员工 Runtime。");if(save)save.disabled=false;}
-      catch(error){if(!target.isConnected)return;state.setAttribute('role','alert');state.innerHTML=`${$t("扩展读取失败：{0}", [esc(error.message)])} <button type="button" class="text-action" data-selection-retry>${$t("重试")}</button>`;state.querySelector('[data-selection-retry]').onclick=()=>void loadSelection();}
+      catch(error){if(!target.isConnected)return;state.setAttribute('role','alert');
+        setHtml(state, html`${$t("扩展读取失败：{0}", [error.message])} <button type="button" class="text-action" data-selection-retry>${$t("重试")}</button>`);
+        state.querySelector('[data-selection-retry]').onclick=()=>void loadSelection();}
     }
     void loadSelection();
     return {provider(value){currentProvider=value;Object.values(pickers).forEach(picker=>picker.refresh());},value(){if(!loaded)throw new Error($t("扩展尚未读取成功，请关闭后重试"));for(const kind of ['plugin','mcp'])for(const id of pickers[kind].value()){const item=catalogs[kind].find(item=>item.id===id);if(!item)throw new Error($t("已选版本未安装，请移除后重新安装选择"));if(currentProvider && !item.providers.includes(currentProvider))throw new Error($t("「{0}」与 {1} 不兼容：{2}", [item.name, providerLabel(currentProvider), supportReason(item,currentProvider)]));}return {pluginIds:pickers.plugin.value(),mcpIds:pickers.mcp.value()};}};

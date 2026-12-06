@@ -1,10 +1,11 @@
+import { html, setHtml } from "../html.mjs";
 // Navigation, page mounting, notification counts and keyboard command palette.
 import { $t } from "/client/i18n.mjs";
 import { disposeManualGraphs, disposeWorkflowGraphs } from "../manual-graphs.mjs";
 import { NAVIGATION } from "../preferences.mjs";
 import { closeFloatingLists } from "../floating-list.mjs";
 import { state, consolePages, workspaceView, session } from "./state.mjs";
-import { $, $$, esc, renderTitleCount } from "./components.mjs";
+import { $, $$, renderTitleCount } from "./components.mjs";
 import { api } from "./api.mjs";
 import { openModal, closeModal } from "./dialogs.mjs";
 import { refreshInbox, renderInbox } from "./inbox.mjs";
@@ -116,24 +117,20 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
       ...NAVIGATION.filter(item=>!['manual'].includes(item.id)).map(item=>({label:item.label, group:$t("跳转"), view:item.id, run:()=>setView(item.id)})),
       {label:$t("设置"),group:$t("跳转"),view:'settings',run:()=>setView('settings')}];
     commands.push({label:document.documentElement.hasAttribute('data-sidebar-collapsed')?$t("展开侧栏"):$t("收起侧栏"),group:$t("显示"),run:toggleSidebar});
-    openModal(`<h2>${$t("搜索或执行命令")}</h2><div class="command-query-wrap">` +
-      `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">` +
-      `<circle cx="11" cy="11" r="7"/>` +
-      `<path d="m20 20-4-4"/></svg>` +
-      `<input id="command-query" type="search" aria-label="${$t("搜索命令")}" placeholder="${$t("输入页面或操作名称…")}" autocomplete="off"></div>` +
-      `<div id="command-results" role="listbox" aria-label="${$t("命令")}"></div><p class="field-hint"><kbd>↑</kbd><kbd>↓</kbd> ${$t("选择")} · ` +
-      `<kbd>Enter</kbd> ${$t("打开")} · <kbd>Esc</kbd> ${$t("关闭")}</p>`);
+    openModal(html`<h2>${$t("搜索或执行命令")}</h2><div class="command-query-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="11" cy="11"
+      r="7"/><path d="m20 20-4-4"/></svg><input id="command-query" type="search" aria-label="${$t("搜索命令")}" placeholder="${$t("输入页面或操作名称…")}" autocomplete="off"></div><div id="command-results"
+      role="listbox" aria-label="${$t("命令")}"></div><p class="field-hint"><kbd>↑</kbd><kbd>↓</kbd> ${$t("选择")} · <kbd>Enter</kbd> ${$t("打开")} · <kbd>Esc</kbd> ${$t("关闭")}</p>`);
     $('#modal-content').closest('.modal').classList.add('command-dialog');
     const input = $('#command-query'), results = $('#command-results');
     // Command labels are translated; key the shortcut hints by the same wording.
     const hints = { [$t("新建任务")]:'C', [$t("新建自动化")]:'⇧C', [$t("发起沟通")]:'M', [$t("待我处理")]:'G I', [$t("任务")]:'G T', [$t("数字员工")]:'G E', [$t("设置")]:'⌘,' };
-    const hintMarkup = label => { const hint = hints[label]; return hint ? hint.split(' ').map(key => `<kbd>${esc(key)}</kbd>`).join('') : ''; };
+    const hintMarkup = label => { const hint = hints[label]; return hint ? hint.split(' ').map(key => html`<kbd>${key}</kbd>`) : ''; };
     let matches = commands, index = 0;
-    function paint() { results.innerHTML=matches.length ? matches.map((item,i)=>`${i === 0 || matches[i-1].group !== item.group ? `<p class="command-group">${esc(item.group)}</p>` : ''}` +
-      `<button type="button" role="option" aria-selected="${i===index}" data-command-index="${i}">` +
-      `<span class="command-icon ${item.view ? 'nav-icon' : ''}" ${item.view ? `data-view="${item.view}"` : ''} aria-hidden="true">${item.view
-        ? '' : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 5v14M5 12h14"/></svg>'}` +
-      `</span><span>${esc(item.label)}</span><small>${hintMarkup(item.label) || esc(item.group)}</small></button>`).join('') : `<p class="field-hint">${$t("没有匹配的命令")}</p>`; }
+    function paint() { setHtml(results, html`${matches.length ? matches.map((item,
+      i)=>html`${i === 0 || matches[i-1].group !== item.group ? html`<p class="command-group">${item.group}</p>` : ''}<button type="button" role="option" aria-selected="${String(i===
+      index)}" data-command-index="${i}"><span class="command-icon ${item.view ? 'nav-icon' : ''}" ${item.view ? html`data-view="${item.view}"` : ''} aria-hidden="true">${item.view
+        ? '' : html`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 5v14M5 12h14"/></svg>`}</span><span>${
+          item.label}</span><small>${hintMarkup(item.label) || item.group}</small></button>`) : html`<p class="field-hint">${$t("没有匹配的命令")}</p>`}`); }
     const run = i => {const command=matches[i]; if(command){closeModal();command.run();}};
     input.oninput=()=>{matches=commands.filter(item=>item.label.toLowerCase().includes(input.value.trim().toLowerCase())); index=0; paint();};
     input.onkeydown=event=>{if(['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();index=(index+(event.key==='ArrowDown'?1:-1)+matches.length)%Math.max(matches.length,1);paint();

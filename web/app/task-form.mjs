@@ -1,8 +1,9 @@
+import { html, setHtml } from "../html.mjs";
 // Task and automation configuration forms and submission.
 import { $t } from "/client/i18n.mjs";
 import { createEmployeeMultiSelect } from "../marketplace.mjs";
 import { state } from "./state.mjs";
-import { $, toast, esc } from "./components.mjs";
+import { $, toast } from "./components.mjs";
 import { api } from "./api.mjs";
 import { openModal, closeModal, clearInvalidField, setInvalid, clearInvalid } from "./dialogs.mjs";
 
@@ -13,20 +14,18 @@ export function createTaskForm({ loadCatalogReferences, refresh, setView, runTas
 
   /** Load catalog choices and edit a task or automation draft. */
   async function newTaskModal({ automation = false, existing = null, teamId = null, draft = null } = {}) {
-    openModal(`<h2>${automation?$t("读取自动化配置"):$t("读取任务配置")}</h2>` +
-      `<div data-task-catalog-loading class="directory-empty is-loading" role="status" aria-busy="true"><strong>${$t("正在读取成员与工作流")}` +
-      `</strong>${$t("读取完成后可继续编辑。")}</div><div class="form-actions"><button type="button" class="ghost-button" data-close-modal>${$t("取消")}` +
-      `</button></div>`);
+    openModal(html`<h2>${automation?$t("读取自动化配置"):$t("读取任务配置")}</h2><div data-task-catalog-loading class="directory-empty is-loading" role="status" aria-busy="true"><strong>${$t(
+      "正在读取成员与工作流")}</strong>${$t("读取完成后可继续编辑。")}</div><div class="form-actions"><button type="button" class="ghost-button" data-close-modal>${$t("取消")}</button></div>`);
     const loading=$('[data-task-catalog-loading]');
     let catalog;
     try {catalog=await loadCatalogReferences();}
     catch(error){if(loading.isConnected){loading.classList.remove('is-loading');loading.setAttribute('role','alert');loading.setAttribute('aria-busy','false');
-      loading.innerHTML=`<strong>${$t("配置读取失败")}</strong>${esc(error.message)}<button type="button" class="small-button" data-retry-task-catalog>${$t("重试")}</button>`;
+      setHtml(loading, html`<strong>${$t("配置读取失败")}</strong>${error.message}<button type="button" class="small-button" data-retry-task-catalog>${$t("重试")}</button>`);
       loading.querySelector('[data-retry-task-catalog]').onclick=()=>newTaskModal({automation,existing,teamId,draft});}return;}
     if(!loading.isConnected)return;
     const source = existing || draft;
     if (!catalog.agents.some(agent => agent.status === "active")) { closeModal();toast($t("请先创建或启用数字员工。"), true); return; }
-    openModal(`
+    openModal(html`
     <h2>${automation ? existing ? $t("编辑自动化") : $t("新建自动化") : existing ? $t("编辑任务草稿") : $t("新建任务")}</h2>
     <form id="task-form" novalidate>
       <div class="form-field task-title-field"><label for="task-title">${automation ? $t("自动化名称") : $t("任务标题")} <b>*</b></label>
@@ -37,25 +36,23 @@ export function createTaskForm({ loadCatalogReferences, refresh, setView, runTas
         <div class="form-field"><label for="task-acceptance">${$t("验收标准（每行一条）")}</label>
           <textarea id="task-acceptance" name="acceptanceCriteria" rows="3" placeholder="${$t("每行填写一条，可留空")}"></textarea><div class="field-error"></div></div>
       </details>
-      ${automation ? `<section class="automation-schedule-fields" aria-labelledby="automation-schedule-title"><h3 id="automation-schedule-title">${$t("执行计划")}` +
-        `</h3><div class="form-field"><label for="automation-cron">${$t("Cron · 分 时 日 月 周")} <b>*</b></label>` +
-        `<input id="automation-cron" name="cron" value="${esc(source?.cron || '0 9 * * 1-5')}" placeholder="0 9 * * 1-5"><div class="field-error">` +
-        `</div></div></section>` : ''}
+      ${automation ? html`<section class="automation-schedule-fields" aria-labelledby="automation-schedule-title"><h3 id="automation-schedule-title">${$t("执行计划")}</h3><div class="form-field"><label
+        for="automation-cron">${$t("Cron · 分 时 日 月 周")} <b>*</b></label><input id="automation-cron" name="cron" value="${source?.cron || '0 9 * * 1-5'}" placeholder="0 9 * * 1-5"><div
+        class="field-error"></div></div></section>` : ''}
         <div class="form-grid task-selectors">
           <div class="form-field"><div id="task-members-picker"></div><div class="field-error"></div></div>
           <div class="form-field"><label for="task-workflow">${$t("流程模板（选填）")}</label>
-            <select id="task-workflow" name="workflowTemplateId"><option value="">${$t("默认协作")}` +
-      `</option>${source?.workflowTemplateId && !catalog.workflowTemplates.some(template=>template.id===source.workflowTemplateId) ? `<option value="${esc(source.workflowTemplateId)}">${$t(
-        "{0}（已删除，请重新选择）", [esc(source.workflowSnapshot?.name || $t("原流程模板"))])}</option>` : ''}${catalog.workflowTemplates.map((template) => `<option value="${template.id}">${esc(
-        template.name)}</option>`).join("")}` +
-      `</select></div>
+            <select id="task-workflow" name="workflowTemplateId"><option value="">${$t("默认协作")}</option>${source?.workflowTemplateId && !catalog.workflowTemplates.some(template=>template.id===
+              source.workflowTemplateId) ? html`<option value="${source.workflowTemplateId}">${$t(
+        "{0}（已删除，请重新选择）", [source.workflowSnapshot?.name || $t("原流程模板")])}</option>` : ''}${catalog.workflowTemplates.map((template) => html`<option value="${template.id}">${
+          template.name}</option>`)}</select></div>
         </div>
-        ${automation ? '' : `<small class="task-workspace-hint">${$t("系统工作根目录 {0}/tasks/任务ID/RunID", [esc(state.settings?.workspaceRoot || "/tmp/Baton")])}</small>`}
-      <div class="form-actions task-form-footer">${automation ? `<span class="automation-create-note">${existing ? existing.enabled ? $t("已启用") : $t("已停用") : $t("创建后默认启用")}</span>` : ''}
-        <div class="task-submit-actions"><button type="button" class="ghost-button" data-close-modal>${$t("取消")}` +
-      `</button>${automation && !existing ? `<button type="submit" class="ghost-button" value="disabled">${$t("保存为停用")}</button>` : !automation
-        ? `<button type="submit" class="secondary-button" value="draft">${existing ? $t("保存修改") : $t("保存草稿")}</button>` : ''}` +
-      `<button type="submit" class="primary-button" value="start">${automation ? existing ? $t("保存修改") : $t("创建并启用") : $t("保存并开始")}</button></div>
+        ${automation ? '' : html`<small class="task-workspace-hint">${$t("系统工作根目录 {0}/tasks/任务ID/RunID", [state.settings?.workspaceRoot || "/tmp/Baton"])}</small>`}
+      <div class="form-actions task-form-footer">${automation ? html`<span class="automation-create-note">${existing ? existing.enabled ? $t("已启用") : $t("已停用") : $t("创建后默认启用")}</span>` : ''}
+        <div class="task-submit-actions"><button type="button" class="ghost-button" data-close-modal>${$t("取消")}</button>${automation && !existing ? html`<button type="submit" class="ghost-button"
+          value="disabled">${$t("保存为停用")}</button>` : !automation
+        ? html`<button type="submit" class="secondary-button" value="draft">${existing ? $t("保存修改") : $t("保存草稿")}</button>` : ''}<button type="submit" class="primary-button" value="start">${
+          automation ? existing ? $t("保存修改") : $t("创建并启用") : $t("保存并开始")}</button></div>
       </div>
     </form>`);
     $("#modal-content").closest(".modal").classList.add("task-create-modal");
@@ -70,8 +67,8 @@ export function createTaskForm({ loadCatalogReferences, refresh, setView, runTas
     const presetTeam = teamId ? teams.find(team => team.id === teamId) : null;
     let selectedMembers = source?.memberAgentIds || (presetTeam ? expandMembers(presetTeam) : []);
     const memberSelection = createEmployeeMultiSelect($('#task-members-picker'), { selectedIds:selectedMembers, managerId:source?.managerAgentId || null, onManagerChange:()=>clearInvalidField($(
-      '#task-members')), id: 'task-members', label:$t("任务成员 *"), placeholder:$t("添加团队或数字员工"), esc, items:[...teams,...candidates,...unavailable], available:item=>item.selectionKind==='team'
-      ||item.status==='active', hideUnavailable:true, unavailableLabel:$t("不可用"), detail:item=>`<small>${esc(item.description || $t("数字员工@@item"))}</small>`, expand:expandMembers, onChange:values=>{
+      '#task-members')), id: 'task-members', label:$t("任务成员 *"), placeholder:$t("添加团队或数字员工"), items:[...teams,...candidates,...unavailable], available:item=>item.selectionKind==='team'
+      ||item.status==='active', hideUnavailable:true, unavailableLabel:$t("不可用"), detail:item=>html`<small>${item.description || $t("数字员工@@item")}</small>`, expand:expandMembers, onChange:values=>{
       selectedMembers=values;clearInvalidField($('#task-members'));} });
     if (source) { form.elements.title.value=source.title; form.elements.objective.value=source.objective; form.elements.acceptanceCriteria.value=source.acceptanceCriteria.join("\n");
       form.elements.workflowTemplateId.value=source.workflowTemplateId || ""; }

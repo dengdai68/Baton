@@ -1,3 +1,4 @@
+import { setHtml, html as viewHtml } from "../html.mjs";
 // Lazy console content, Markdown, tool fields and prompt snapshots.
 import { $t } from "/client/i18n.mjs";
 import { captureConsoleReading, restoreConsoleReading } from "../console-stream.mjs";
@@ -5,7 +6,7 @@ import { ByteCache } from "/client/byte-cache.mjs";
 import { formatCommunicationContent } from "../communication.js";
 import { consoleContentTokens, editDiff, isShellTool, shellCommandText, shellTokens, toolCommandSummary, toolEditInput, toolFileInput } from "/client/console-projections.mjs";
 import { state, workspaceView } from "./state.mjs";
-import { loadVendor, $, esc } from "./components.mjs";
+import { loadVendor, $ } from "./components.mjs";
 import { api } from "./api.mjs";
 
 // The workspace owns painting. Register its callback after composing the page.
@@ -18,9 +19,8 @@ const consoleContentCache = new ByteCache({maxBytes:8*1024*1024,maxEntries:200})
 /** Create a placeholder for deferred console content. */
 function consoleContentMarkup(event) {
   if (!event?.data?.contentRef) return "";
-  const body = `<div class="execution-content" data-console-content="${esc(event.id)}" data-content-run="${esc(event.runId)}"${event.contentBase
-    ? ` data-content-url="${esc(event.contentBase)}/console-content/${esc(event.id)}"` : ""}>` +
-    `<span class="muted">${$t("正在读取执行内容…")}</span></div>`;
+  const body = viewHtml`<div class="execution-content" data-console-content="${event.id}" data-content-run="${event.runId}"${event.contentBase
+    ? viewHtml` data-content-url="${event.contentBase}/console-content/${event.id}"` : ""}><span class="muted">${$t("正在读取执行内容…")}</span></div>`;
   return body;
 }
 
@@ -45,17 +45,16 @@ function markdownContent(text) {
 // Shell tool input/output is terminal content, never Markdown: the command
 // keeps its real line breaks and light Shell coloring; output stays verbatim.
 function shellFieldMarkup(kind, field, toolName) {
-  const note = field.redacted || field.truncated ? `<small>${field.redacted ? `${$t("已脱敏")} ` : ""}${field.truncated ? $t("内容过长，已截断") : ""}</small>` : "";
+  const note = field.redacted || field.truncated ? viewHtml`<small>${field.redacted ? `${$t("已脱敏")} ` : ""}${field.truncated ? $t("内容过长，已截断") : ""}</small>` : "";
   if (kind === "input") {
     const command = shellCommandText(toolName, field.text);
     const text = command ?? String(field.text ?? "");
-    const html = shellTokens(text).map((token) => token.kind === "plain" ? esc(token.text) : `<span class="shell-token-${token.kind}">${esc(token.text)}</span>`).join("");
-    return `<section data-execution-kind="${kind}"><small>${command ? $t("命令") : $t("输入 · 原始内容")} · Shell</small>` +
-      `<pre class="shell-code shell-command" tabindex="0"><code>${html}</code>` +
-      `</pre>${command ? "" : `<small>${$t("命令参数不可解析，如实显示原始已脱敏输入。")}</small>`}${note}</section>`;
+    const html = shellTokens(text).map((token) => token.kind === "plain" ? token.text : viewHtml`<span class="shell-token-${token.kind}">${token.text}</span>`);
+    return viewHtml`<section data-execution-kind="${kind}"><small>${command ? $t("命令") : $t("输入 · 原始内容")} · Shell</small><pre class="shell-code shell-command" tabindex="0"><code>${
+      html}</code></pre>${command ? "" : viewHtml`<small>${$t("命令参数不可解析，如实显示原始已脱敏输入。")}</small>`}${note}</section>`;
   }
-  return `<section data-execution-kind="${kind}"><small>${$t("输出 · Shell")}</small><pre class="shell-code shell-output" tabindex="0">` +
-    `<code>${esc(String(field.text ?? ""))}</code></pre>${note}</section>`;
+  return viewHtml`<section data-execution-kind="${kind}"><small>${$t("输出 · Shell")}</small><pre class="shell-code shell-output" tabindex="0"><code>${String(field.text ?? "")}</code></pre>${
+    note}</section>`;
 }
 
 function fileToolFieldMarkup(kind, field, toolName) {
@@ -64,8 +63,8 @@ function fileToolFieldMarkup(kind, field, toolName) {
   if (!input) return null;
   if (toolName.toLowerCase() === "read") return "";
   if (input.content === null) return null;
-  const note = field.redacted || field.truncated ? `<small>${field.redacted ? `${$t("已脱敏")} ` : ""}${field.truncated ? $t("内容过长，已截断") : ""}</small>` : "";
-  return `<section data-execution-kind="input"><small>${$t("写入内容")}</small><pre class="execution-text"><code>${esc(input.content)}</code></pre>${note}</section>`;
+  const note = field.redacted || field.truncated ? viewHtml`<small>${field.redacted ? `${$t("已脱敏")} ` : ""}${field.truncated ? $t("内容过长，已截断") : ""}</small>` : "";
+  return viewHtml`<section data-execution-kind="input"><small>${$t("写入内容")}</small><pre class="execution-text"><code>${input.content}</code></pre>${note}</section>`;
 }
 
 // Git-style diff for a real Edit invocation. Every line comes from the
@@ -76,11 +75,11 @@ function editDiffMarkup(edit) {
   const signs = { add: "+", del: "-", context: " " };
   const path = edit.filePath || $t("未记录路径");
   const lines = [
-    `<span class="diff-line diff-meta">--- a/${esc(path)}</span>`,
-    `<span class="diff-line diff-meta">+++ b/${esc(path)}</span>`,
-    ...diff.lines.map((line) => `<span class="diff-line diff-${line.type}">${signs[line.type]}${esc(line.text) || " "}</span>`),
+    viewHtml`<span class="diff-line diff-meta">--- a/${path}</span>`,
+    viewHtml`<span class="diff-line diff-meta">+++ b/${path}</span>`,
+    ...diff.lines.map((line) => viewHtml`<span class="diff-line diff-${line.type}">${signs[line.type]}${line.text || " "}</span>`),
   ];
-  return `<pre class="edit-diff" tabindex="0"><code>${lines.join("")}</code></pre>${diff.aligned ? "" : `<small>${$t("变更行较多，已按删除后新增顺序如实排列")}</small>`}`;
+  return viewHtml`<pre class="edit-diff" tabindex="0"><code>${lines}</code></pre>${diff.aligned ? "" : viewHtml`<small>${$t("变更行较多，已按删除后新增顺序如实排列")}</small>`}`;
 }
 
 // Read heavy bodies only when visible and all enclosing disclosures are open.
@@ -140,34 +139,33 @@ async function hydrateConsoleContent(nodes = []) {
       }
       const labels = { text: $t("正文"), thinking: $t("思考 · Provider 公开内容"), input: $t("输入"), output: $t("输出") };
       const shell = isShellTool(toolName);
-      node.innerHTML = result.error ? `<p role="alert">${esc(result.error)}</p>` : Object.entries(result.value.fields || {}).filter(([kind]) => labels[kind]).map(([kind, field]) => {
+      setHtml(node, viewHtml`${result.error ? viewHtml`<p role="alert">${result.error}</p>` : Object.entries(result.value.fields || {}).filter(([kind]) => labels[kind]).map(([kind, field]) => {
         if (kind === "thinking") {
           const text = String(field.text ?? ""), available = Boolean(text.trim());
-          const note = available && (field.redacted || field.truncated) ? `<small>${field.redacted ? `${$t("敏感片段已隐藏")} ` : ""}${field.truncated ? $t("内容过长，已截断") : ""}</small>` : "";
-          return `<section data-execution-kind="thinking"><small>${labels.thinking}` +
-            `</small>${available ? `<pre class="execution-text"><code>${esc(text)}</code></pre>` : `<p class="tool-audit-note">${$t("此条记录未保存可显示的思考正文。")}</p>`}${note}` +
-            `</section>`;
+          const note = available && (field.redacted || field.truncated) ? viewHtml`<small>${field.redacted ? `${$t("敏感片段已隐藏")} ` : ""}${field.truncated ? $t("内容过长，已截断") : ""}</small>` : "";
+          return viewHtml`<section data-execution-kind="thinking"><small>${labels.thinking}</small>${available ? viewHtml`<pre class="execution-text"><code>${text}</code></pre>` : viewHtml`<p
+            class="tool-audit-note">${$t("此条记录未保存可显示的思考正文。")}</p>`}${note}</section>`;
         }
         const edit = kind === "input" ? toolEditInput(toolName, field.text) : null;
-        if (edit) return `<section data-execution-kind="${kind}"><small>${$t("{0} · 变更差异", [labels[kind]])}` +
-          `</small>${editDiffMarkup(edit)}${field.redacted || field.truncated ? `<small>${field.redacted ? `${$t("已脱敏")} ` : ""}${field.truncated ? $t("内容过长，已截断") : ""}</small>` : ""}` +
-          `</section>`;
+        if (edit) return viewHtml`<section data-execution-kind="${kind}"><small>${$t("{0} · 变更差异",
+          [labels[kind]])}</small>${editDiffMarkup(edit)}${field.redacted || field.truncated ? viewHtml`<small>${field.redacted ? `${$t("已脱敏")} ` : ""}${field.truncated ? $t(
+          "内容过长，已截断") : ""}</small>` : ""}</section>`;
         if (shell && (kind === "input" || kind === "output")) return shellFieldMarkup(kind, field, toolName);
         const file = fileToolFieldMarkup(kind, field, toolName);
         if (file !== null) return file;
         if (kind === "text") {
-          const note = field.redacted || field.truncated ? `<small>${field.redacted ? `${$t("已脱敏")} ` : ""}${field.truncated ? $t("内容过长，已截断") : ""}</small>` : "";
-          if (markdownReady()) return `<section data-execution-kind="${kind}"><small>${labels[kind]} · Markdown</small>` +
-            `<div class="console-markdown">${markdownContent(field.text)}</div>${note}</section>`;
+          const note = field.redacted || field.truncated ? viewHtml`<small>${field.redacted ? `${$t("已脱敏")} ` : ""}${field.truncated ? $t("内容过长，已截断") : ""}</small>` : "";
+          if (markdownReady()) return viewHtml`<section data-execution-kind="${kind}"><small>${labels[kind]} · Markdown</small><div class="console-markdown">${markdownContent(field.text)}</div>${
+            note}</section>`;
           ensureMarkdownVendors();
-          return `<section data-execution-kind="${kind}"><small>${labels[kind]}</small><pre class="execution-text"><code>${esc(field.text)}</code></pre>${note}</section>`;
+          return viewHtml`<section data-execution-kind="${kind}"><small>${labels[kind]}</small><pre class="execution-text"><code>${field.text}</code></pre>${note}</section>`;
         }
         const formatted = consoleContentTokens(field.text, { json: kind === "input" || kind === "output", truncated: field.truncated });
-        const html = formatted.tokens.map(token => token.kind === "plain" ? esc(token.text) : `<span class="hljs-${token.kind}">${esc(token.text)}</span>`).join("");
-        const content = `<pre class="execution-text${formatted.json ? " execution-json" : ""}"><code>${html}</code>` +
-          `</pre>${field.redacted || field.truncated ? `<small>${field.redacted ? `${$t("已脱敏")} ` : ""}${field.truncated ? $t("内容过长，已截断") : ""}</small>` : ""}`;
-        return `<section data-execution-kind="${kind}"><small>${labels[kind]}${formatted.json ? " · JSON" : ""}</small>${content}</section>`;
-      }).join("");
+        const html = formatted.tokens.map(token => token.kind === "plain" ? token.text : viewHtml`<span class="hljs-${token.kind}">${token.text}</span>`);
+        const content = viewHtml`<pre class="execution-text${formatted.json ? " execution-json" : ""}"><code>${html}</code></pre>${field.redacted || field.truncated ? viewHtml`<small>${
+          field.redacted ? `${$t("已脱敏")} ` : ""}${field.truncated ? $t("内容过长，已截断") : ""}</small>` : ""}`;
+        return viewHtml`<section data-execution-kind="${kind}"><small>${labels[kind]}${formatted.json ? " · JSON" : ""}</small>${content}</section>`;
+      })}`);
       // Older immutable audits may contain arguments in both native phases.
       // Hide only an identical public input within this exact tool call; keep
       // distinct/changed arguments and every independently identified call.
@@ -201,9 +199,9 @@ async function hydratePromptSnapshots(nodes = []) {
     const result = await promptSnapshotCache.get(key);
     if (!node.isConnected) continue;
     const prompt = result.value?.prompt || {};
-    node.innerHTML = result.error
-      ? `<p role="alert">${esc(result.error)}</p>`
-      : `<pre class="prompt-snapshot-text">${esc(prompt.text || "")}</pre>${prompt.truncated ? `<small>${$t("快照已截断。")}</small>` : ""}`;
+    setHtml(node, viewHtml`${result.error
+      ? viewHtml`<p role="alert">${result.error}</p>`
+      : viewHtml`<pre class="prompt-snapshot-text">${prompt.text || ""}</pre>${prompt.truncated ? viewHtml`<small>${$t("快照已截断。")}</small>` : ""}`}`);
   }
 }
 
