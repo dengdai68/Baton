@@ -660,7 +660,9 @@ test("macOS package configuration is local-only and contains the control plane",
   assert.equal(manifest.build.mac.identity, "-", "the full Beta bundle must be explicitly ad-hoc signed");
   for (const path of ["apps/electron/**/*", "server/**/*", "web/**/*", "client/**/*"]) assert.ok(manifest.build.files.includes(path));
   assert.ok(manifest.build.extraResources.some(item => item.from === "scripts/migrate-data-home.mjs"), "the one-time data migration script ships outside the asar");
-  assert.ok(manifest.build.extraResources.some(item => item.from === "server/storage-layout.mjs" && item.to === item.from), "the external migration script can import its layout");
+  // electron-builder removes extraResources sources from app.asar; the daemon imports the layout from the archive,
+  // and the external migration script reads it there too (tests/migrate-data-home.test.mjs, scripts/test-packaged-electron.mjs).
+  assert.ok(!manifest.build.extraResources.some(item => item.from === "server/storage-layout.mjs"), "the storage layout stays inside app.asar for the daemon");
   const source = await readFile(new URL("../apps/electron/main.mjs", import.meta.url), "utf8");
   assert.match(source, /app\.isPackaged \? app\.getAppPath\(\) : sourceRoot/);
   assert.match(source, /fork\(join\(root, "server\/index\.mjs"\)/);

@@ -17,11 +17,24 @@
 //   --user-data DIR                  override the packaged desktop legacy root
 import { cp, lstat, mkdir, readdir, readFile, rename } from "node:fs/promises";
 import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { createReadStream, existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { configDirs, legacyConfigDirs } from "../server/storage-layout.mjs";
+
+// The packaged app ships this script outside app.asar (Resources/scripts), while
+// the shared layout stays inside the archive where the daemon imports it:
+// electron-builder drops extraResources sources from app.asar, so the layout
+// cannot ship in both places. Electron's Node mode reads modules from the archive.
+async function loadStorageLayout() {
+  const source = new URL("../server/storage-layout.mjs", import.meta.url);
+  const layout = existsSync(source) ? source : new URL("../app.asar/server/storage-layout.mjs", import.meta.url);
+  try { return await import(layout.href); }
+  catch (error) {
+    throw new Error(`无法加载存储布局 ${fileURLToPath(layout)}：在源码目录用 node 运行，安装包内用 ELECTRON_RUN_AS_NODE=1 和 Baton 可执行文件运行（${error.message}）`);
+  }
+}
+const { configDirs, legacyConfigDirs } = await loadStorageLayout();
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 
@@ -202,6 +215,14 @@ async function main() {
   if (failed) process.exit(1);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+// Node loads the entry module by its real path, so compare real paths: a run
+// through a symlinked directory (macOS /tmp, /var) must not exit silently.
+function invokedDirectly() {
+  if (!process.argv[1]) return false;
+  try { return import.meta.url === pathToFileURL(realpathSync(resolve(process.argv[1]))).href; }
+  catch { return false; }
+}
+
+if (invokedDirectly()) {
   main().catch(error => { console.error(`搬迁失败：${error.message}`); process.exit(1); });
 }

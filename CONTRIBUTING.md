@@ -69,6 +69,8 @@ History:
 
 版本与锁文件保持一致。macOS 构建使用 `npm run package:mac`，产物位于 `release/`。本机安装使用 `npm run package:mac:local`：用钥匙串中的 Apple Development / Developer ID 身份签名 `release/mac-arm64/Baton.app`，重装后 macOS 保留已授予的外接卷与完全磁盘访问权限（ad-hoc 签名每次构建都会变化，授权随之失效，常驻服务会停在等待授权）；从 ad-hoc 版本首次换成稳定签名时需要再授权一次。发布标签与源码提交绑定，上传 DMG、ZIP 和 SHA-256 清单；不得把本机数据或凭据打入安装包。
 
+electron-builder 会把 `extraResources` 的来源文件移出 `app.asar`：后台服务加载的模块不得列入 `extraResources`。asar 之外的脚本需要共享模块时，在安装包中经 Electron 的 Node 模式从 `app.asar` 读取，例如 `scripts/migrate-data-home.mjs` 读取存储布局。
+
 Release 工作流只在发布成功后删除本次构建输出 ID 对应的 Actions 中转产物；失败时保留最多一天以便重试。正式 Release 附件与 Actions 存储独立，不批量删除其他构建、日志、Git 标签或源码历史。
 
 仓库内 Codex skill 位于 `.codex/skills/baton-development/SKILL.md`，用于选择共享界面与验收路径；AGENTS.md 仍为唯一贡献规则入口，设计事实仍由 docs/06 维护。无需安装额外依赖。

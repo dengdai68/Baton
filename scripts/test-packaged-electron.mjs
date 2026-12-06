@@ -161,13 +161,22 @@ await appendFile(join(tamperedBundle, "Contents/Resources/app.asar"), "\npackage
 await assert.rejects(execute("/usr/bin/codesign", ["--verify", "--deep", "--strict", tamperedBundle]), (error) => error.code === 1,
   "a changed application resource must fail strict signature verification");
 console.log("PASS packaged signature integrity and rejection of a tampered disposable copy (not Developer ID/notarization)");
-// The operator-run one-time data migration script ships outside the asar.
-await access(join(appBundle, "Contents", "Resources", "scripts", "migrate-data-home.mjs"));
+// The operator-run one-time data migration script ships outside the asar. Run its
+// dry-run the way the app's guidance does (Electron Node mode) so the storage
+// layout must load from app.asar, against an isolated home with no legacy data.
+const migrationScript = join(appBundle, "Contents", "Resources", "scripts", "migrate-data-home.mjs");
+await access(migrationScript);
+const migrationProbe = join(evidenceRoot, "migration-probe");
+await mkdir(join(migrationProbe, "home"), { recursive: true, mode: 0o700 });
+await mkdir(join(migrationProbe, "user-data"), { recursive: true, mode: 0o700 });
+const migrationPlan = await execute(executable, [migrationScript, "--home", join(migrationProbe, "home"), "--user-data", join(migrationProbe, "user-data"), "--only", "desktop"],
+  { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, timeout: 30000 });
+assert.match(migrationPlan.stdout, /演练/, "the packaged migration script must load its layout from app.asar and print the dry-run plan");
 for (const name of ['LICENSE', 'LICENSES.chromium.html']) {
   assert.deepEqual(await readFile(join(appBundle,'Contents','Resources','licenses','electron',name)), await readFile(resolve('node_modules/electron/dist',name)), 'Electron/Chromium license text must survive packaging');
 }
 for(const [source,target] of [['node_modules/sharp/LICENSE','sharp/LICENSE'],['node_modules/@img/sharp-libvips-darwin-arm64/README.md','sharp-libvips/README.md']])assert.deepEqual(await readFile(join(appBundle,'Contents/Resources/licenses',target)),await readFile(source),'native image dependency notices must survive packaging');
-console.log("PASS packaged bundle ships the one-time data migration script");
+console.log("PASS packaged bundle ships the one-time data migration script and its dry-run loads the layout from app.asar");
 // Actual stdio MCP through the packaged Electron Node-mode private-file launcher.
 // This verifies ASAR/module resolution, not a model invocation.
 const mcpProof = randomBytes(16).toString('hex');

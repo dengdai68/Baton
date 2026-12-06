@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
@@ -168,6 +168,46 @@ test("a stale endpoint file does not block migration and is copied with the whit
   await run(["--home", home, "--user-data", legacy, "--only", "desktop", "--yes"]);
   assert.equal(JSON.parse(await readFile(join(target, "desktop-endpoint.json"), "utf8")).instanceId, "11111111-2222-4333-8444-555555555555");
   assert.ok(await backupName(legacy, "desktop-endpoint.json"));
+});
+
+// Mirrors the installed bundle: Resources/scripts holds the script and app.asar
+// holds server/ (a plain directory here; Electron's Node mode reads the real archive).
+async function packagedResources(root, { withArchive }) {
+  const resources = join(root, "Resources");
+  await mkdir(join(resources, "scripts"), { recursive: true });
+  await copyFile(script, join(resources, "scripts", "migrate-data-home.mjs"));
+  if (withArchive) {
+    await mkdir(join(resources, "app.asar", "server"), { recursive: true });
+    await copyFile(fileURLToPath(new URL("../server/storage-layout.mjs", import.meta.url)), join(resources, "app.asar", "server", "storage-layout.mjs"));
+  }
+  return join(resources, "scripts", "migrate-data-home.mjs");
+}
+
+test("the packaged script outside app.asar reads the storage layout from the archive", async (t) => {
+  const { root, home, legacy, target } = await fixture();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await seedLegacy(legacy);
+  const packaged = await packagedResources(root, { withArchive: true });
+  t.diagnostic(`packaged script: ${packaged} (real path ${await realpath(packaged)}); no Resources/server/ sibling, layout only under app.asar/server/`);
+  const { stdout } = await promisify(execFile)(process.execPath, [packaged, "--home", home, "--user-data", legacy, "--only", "desktop"]);
+  t.diagnostic(`dry-run output:\n${stdout.trim()}`);
+  assert.match(stdout, /演练/);
+  // Directory names come from the layout module, so listing them proves it loaded.
+  assert.match(stdout, /待复制 baton-runs/);
+  assert.match(stdout, /待复制 runtime-configs/);
+  await assert.rejects(lstat(target), { code: "ENOENT" });
+});
+
+test("without a reachable layout the packaged script names the archive path and the Electron command", async (t) => {
+  const { root, home, legacy } = await fixture();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const packaged = await packagedResources(root, { withArchive: false });
+  const failure = await promisify(execFile)(process.execPath, [packaged, "--home", home, "--user-data", legacy]).then(() => null, error => error);
+  t.diagnostic(`exit code ${failure?.code}; stderr: ${failure?.stderr.split("\n").find(line => line.startsWith("Error: 无法加载存储布局"))}`);
+  assert.ok(failure, "the script must fail when neither layout location exists");
+  assert.notEqual(failure.code, 0);
+  assert.match(failure.stderr, /无法加载存储布局 .*app\.asar\/server\/storage-layout\.mjs/);
+  assert.match(failure.stderr, /ELECTRON_RUN_AS_NODE=1/);
 });
 
 test("the packaged userData legacy root follows platform conventions", async () => {

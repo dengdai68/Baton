@@ -19,6 +19,8 @@ Baton Trace 的 Runtime 规范和任务时间线投影分别在 `runtime-trace-e
 
 workspace-git.test.mjs 验证文件树与变更列表一致过滤、嵌套 .gitignore、例外规则和刷新。workspace-service.test.mjs 验证 Relay 配置优先级。
 
+migrate-data-home.test.mjs 把脚本放进模拟的 `Resources/scripts/`，布局只放在 `app.asar/server/`，并经 macOS 符号链接临时目录运行，验证演练计划仍然输出；两处都没有布局时须报错并给出 Electron 运行方式。electron.test.mjs 断言存储布局不列入 `extraResources`，以免后台服务在 asar 内找不到它。
+
 `relay-client.mjs` 以手机设备身份经 Relay 隧道发送请求，可指定方法并附加请求头。relay.test.mjs 用它验证同一设备重新配对会替换旧通道、旧凭据失效，以及手机上报的地址优先于 Relay 观测的对端地址。
 
 根目录运行 `npm test` 执行本目录的 Node 测试。按需运行 `node --test tests/workspace-service.test.mjs` 验证工作空间网关，或运行 `node --test tests/client-projections.test.mjs` 验证共享投影。隔离测试数据与构造工具集中在 `fixture-*.mjs`。桌面专项验收见 [scripts/](../scripts/README.md)，手机测试见 [apps/mobile/tests/](../apps/mobile/tests/README.md)。
