@@ -9,6 +9,7 @@
 - 目录资源见 `catalog-context.mjs`、`catalog.mjs`、`extensions.mjs`。
 - 投递与协作见 `dispatch.mjs`、`member-sessions.mjs`、`collaboration.mjs`。
 - 任务与 Run 生命周期见 `tasks.mjs`、`runs.mjs`。
+- Trace 与产物见 `traces.mjs`、`run-workspace.mjs`。
 
 音视频预览由 server/run-files.mjs 检查容器与快照摘要，server/index.mjs 提供单段字节 Range。web/app.js 维护工作文件及快照播放器，手机在 features/workspace/media-preview.tsx 播放原生传输下载的本地文件。协议见 [媒体预览](13-local-artifact-rendering.md#当前文件与历史快照的音视频预览)。
 

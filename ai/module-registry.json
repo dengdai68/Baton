@@ -1310,6 +1310,28 @@
       }
     },
     {
+      "id": "server.store.traces",
+      "path": "server/store/traces.mjs",
+      "kind": "domain",
+      "owner": "server",
+      "purpose": "Trace、提示词引用、执行结果、产物与决策登记",
+      "sourceOfTruth": ["docs/03-domain-model.md", "docs/02-system-architecture.md"],
+      "whenChanged": {
+        "mustUpdate": ["ai/module-registry.json", "docs/00-ai-map.md", "docs/03-domain-model.md", "CHANGELOG.md"]
+      }
+    },
+    {
+      "id": "server.store.run-workspace",
+      "path": "server/store/run-workspace.mjs",
+      "kind": "domain",
+      "owner": "server",
+      "purpose": "Run 工作区、协作、时间线、产物版本与调用用量",
+      "sourceOfTruth": ["docs/03-domain-model.md", "docs/02-system-architecture.md"],
+      "whenChanged": {
+        "mustUpdate": ["ai/module-registry.json", "docs/00-ai-map.md", "docs/03-domain-model.md", "CHANGELOG.md"]
+      }
+    },
+    {
       "id": "server.domain-store",
       "providerRetry": "Uses the shared per-delivery policy in server/provider-retry.mjs. See docs/03 and docs/17.",
       "taskAttentionCount": "Build the navigation attention count from current Task directory rows on every request, sharing attention statuses with the renderer.",

@@ -1,0 +1,326 @@
+import { timelineQuery, timelineRows } from "../run-timeline.mjs";
+import { clone, consoleAuditProjection } from "./shared.mjs";
+import { usageReport } from "../usage.mjs";
+
+// Read Run history and artifact versions and record per-trace usage.
+export function runWorkspaceCommands(
+  {
+    currentRunAgent,
+    dispatchView,
+    getAgent,
+    getRun,
+    getTask,
+    getTrace,
+    journal,
+    persistence,
+    save,
+    state,
+    taskDeletionBlock,
+    taskReadModel,
+  },
+) {
+  // Resolve the scheduling and execution records for a page of messages.
+  function collaborationWorkspace(current, selected) {
+    const runId = current.id;
+    const included = new Map(selected.map((id) => [id, journal.get("messages", id)]));
+    for (const item of [...included.values()]) {
+      if (item.replyToMessageId) {
+        const question = journal.get("messages", item.replyToMessageId);
+        if (question?.runId === runId) included.set(question.id, question);
+      }
+    }
+    for (const id of persistence.collaborationAnswers(runId, selected)) included.set(id, journal.get("messages", id));
+    const context = persistence.collaborationContext(
+      runId,
+      [...included.keys()],
+      [...included.values()].map((item) => item.traceId).filter(Boolean),
+    );
+    const dispatches = context.dispatchIds.map((id) => journal.get("dispatches", id)),
+      events = context.eventIds.map((id) => journal.get("events", id));
+    const traces = new Map(
+      [...included.values()].filter((item) => item.traceId).map((item) => [item.traceId, getTrace(item.traceId)]),
+    );
+    for (const delivery of dispatches) {
+      for (const id of delivery.traceIds || []) {
+        const trace = getTrace(id);
+        if (trace) traces.set(id, trace);
+      }
+    }
+    return {
+      run: {
+        id: runId,
+        participants: current.participants,
+        manager: current.manager,
+        task: { kind: getTask(current.taskId).kind, workflowSnapshot: getTask(current.taskId).workflowSnapshot },
+      },
+      messages: [...included.values()],
+      dispatches: dispatches.map(dispatchView),
+      traces: [...traces.values()].filter(Boolean),
+      events,
+      acceptanceFiles: Object.fromEntries(
+        events.filter((e) => e.type === "run.awaiting_acceptance").map(
+          (e) => [e.id, persistence.acceptanceFiles(runId, e.timestamp)],
+        ),
+      ),
+      artifacts: [],
+    };
+  }
+  return {
+    listRuns: () =>
+      clone(
+        state.runs.map((item) => ({
+          ...item,
+          task: taskReadModel(getTask(item.taskId)),
+          traceCount: journal.select("traces", "runId", item.id).length,
+          ...persistence.artifactCounts(item.id),
+        })),
+      ),
+    getRun(runId) {
+      const item = getRun(runId);
+      if (!item) throw new Error("Run 不存在");
+      return clone(item);
+    },
+
+    getTask(taskId) {
+      const item = getTask(taskId);
+      if (!item) throw new Error("任务不存在");
+      return taskReadModel(item);
+    },
+
+    getRunAgent(runId, agentId) {
+      return clone(currentRunAgent(getRun(runId), agentId));
+    },
+
+    getRunTask(runId) {
+      const current = getRun(runId);
+      if (!current) throw new Error("Run 不存在");
+      const task = getTask(current.taskId);
+      return clone({
+        ...taskReadModel(task),
+        memberAgentIds: current.participants.filter((item) =>
+          item.type === "agent" && !(current.removedParticipantIds || []).includes(item.id)
+        ).map((item) => item.id),
+        taskWorkspacePath: task.workspacePath,
+        workspacePath: current.workspacePath || task.workspacePath,
+        deletionBlockedBy: taskDeletionBlock(task.id),
+      });
+    },
+    // Scheduling needs facts, not the UI's expanded history or employee configuration.
+    hasRunTraces(runId) {
+      return journal.select("traces", "runId", runId, { idsOnly: true }).length > 0;
+    },
+
+    getRunMessage(runId, messageId) {
+      const item = journal.get("messages", messageId);
+      return clone(item?.runId === runId ? item : null);
+    },
+
+    latestRunMessageId(runId) {
+      return journal.select("messages", "runId", runId, { last: 1 })[0]?.id || null;
+    },
+
+    getPreviousArtifactVersion(runId, artifactId) {
+      const current = this.getRunArtifact(runId, artifactId);
+      if (!current || current.deleted || current.version < 2) return null;
+      const previousId = persistence.artifactVersionId(runId, current.name, current.version - 1);
+      return previousId ? this.getRunArtifact(runId, previousId) : null;
+    },
+
+    getRunArtifact(runId, artifactId) {
+      const item = journal.get("artifacts", artifactId);
+      return clone(item?.runId === runId ? item : null);
+    },
+
+    getRunExecutionContext(runId) {
+      if (!getRun(runId)) throw new Error("Run 不存在");
+      return {
+        traces: journal.select("traces", "runId", runId, { last: 18 }).map((
+          { id, workflowNodeId, agentId, type, status, error },
+        ) => ({ id, workflowNodeId, agentId, type, status, error })),
+        dispatches: journal.select("dispatches", "runId", runId).filter((item) =>
+          !["done", "cancelled"].includes(item.status)
+        ).map(({ id, recipientAgentId, workflowNodeId, purpose, status }) => ({
+          id,
+          recipientAgentId,
+          workflowNodeId,
+          purpose,
+          status,
+        })),
+        artifacts: persistence.visibleArtifactIds(runId).map((id) => journal.get("artifacts", id)).map((
+          { name, deleted, sha256, bytes },
+        ) => ({ name, deleted, sha256, bytes })),
+        pendingQuestions: this.pendingQuestions(runId),
+        decisions: journal.select("decisions", "runId", runId).map((item) => clone(item)),
+      };
+    },
+    // Scope checks precede aggregation so an unknown ID never returns a misleading zero.
+    getUsage(scope = {}, query = {}) {
+      if (scope.taskId && !getTask(scope.taskId)) throw Error("任务不存在");
+      if (scope.runId && getRun(scope.runId)?.taskId !== scope.taskId) throw Error("Run 不属于当前任务");
+      if (scope.agentId && !getAgent(scope.agentId)) throw Error("员工不存在");
+      if (scope.automationId && !journal.get("automations", scope.automationId)) throw Error("自动化不存在");
+      return usageReport(persistence, scope, query);
+    },
+    // Replace the last observed snapshot even when cancellation has already changed status.
+    recordTraceUsage(traceId, usage, cumulative) {
+      const trace = getTrace(traceId);
+      if (!trace || trace.runtime?.provider !== usage.provider) throw Error("调用用量与 Trace 不匹配");
+      trace.usage = { ...clone(usage), scope: "invocation" };
+      if (cumulative) {
+        const session = getRun(trace.runId).memberSessions?.[trace.agentId];
+        if (session?.lastTraceId === traceId && session.sessionId === trace.providerSessionId) {
+          session.usageBaseline = clone(cumulative);
+        }
+      }
+      save();
+    },
+
+    getRunSummary(runId) {
+      const current = getRun(runId);
+      if (!current) throw new Error("Run 不存在");
+      const traceCounts = persistence.traceCounts(runId), latest = new Map();
+      for (const member of current.participants.filter((item) => item.type === "agent")) {
+        const id = persistence.findEntities("traces", { runId, agentId: member.id }, { last: true, limit: 1 })[0];
+        if (id) latest.set(member.id, getTrace(id));
+      }
+      const acceptanceId = current.acceptanceRequest?.traceId;
+      if (acceptanceId && !Array.from(latest.values()).some((t) => t.id === acceptanceId)) {
+        const trace = getTrace(acceptanceId);
+        if (trace) latest.set(acceptanceId, trace);
+      }
+      const dispatches = ["queued", "claimed", "waiting", "failed"].flatMap((status) =>
+        journal.select("dispatches", "status", status)
+      ).filter((item) => item.runId === runId);
+      if (current.failure?.dispatchId && !dispatches.some((item) => item.id === current.failure.dispatchId)) {
+        const item = journal.get("dispatches", current.failure.dispatchId);
+        if (item) dispatches.push(item);
+      }
+      return clone({
+        run: {
+          ...current,
+          task: this.getRunTask(runId),
+          traceCounts,
+          traceCount: Object.values(traceCounts).reduce((n, value) => n + value, 0),
+          ...persistence.artifactCounts(runId),
+        },
+        providerRetryHistory: persistence.providerRetryHistory(runId).map((row) => ({
+          ...row,
+          recipientAgentId: journal.get("dispatches", row.dispatchId)?.recipientAgentId,
+        })),
+        traces: [...latest.values()],
+        dispatches: dispatches.map(dispatchView),
+        pendingQuestions: this.pendingQuestions(runId),
+        artifacts: [],
+        messages: [],
+        decisions: [],
+        events: [],
+        failureEvents: [],
+        deletedAgentIds: state.agents.filter((item) => item.status === "deleted").map((item) => item.id),
+      });
+    },
+
+    getRunCollaboration(runId, { before = null, limit = 30, human = false } = {}) {
+      const current = getRun(runId);
+      if (!current) throw new Error("Run 不存在");
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error("协作分页大小必须在 1 至 100 之间");
+      const page = persistence.collaborationPage(runId, { before, limit, human });
+      return clone({ ...page, workspace: collaborationWorkspace(current, page.selected) });
+    },
+
+    getRunTimeline(runId, options = {}) {
+      const run = getRun(runId);
+      if (!run) throw new Error("Run 不存在");
+      const query = timelineQuery(options);
+      const { selected, ...pagination } = persistence.runTimelinePage(runId, query);
+      const messageIds = selected.filter((row) => row.collection === "messages").map((row) => row.id);
+      const workspace = messageIds.length ? collaborationWorkspace(run, messageIds) : null;
+      const events = persistence.runTimelineEvents(
+        runId,
+        selected.filter((row) => row.collection === "events").map((row) => row.id),
+      );
+      const get = (collection, id) => collection === "events" ? events.get(id) : journal.get(collection, id);
+      return { ...pagination, items: timelineRows(selected, run, workspace, get) };
+    },
+
+    getRunArtifacts(runId, { before = null, limit = 20 } = {}) {
+      if (!getRun(runId)) throw new Error("Run 不存在");
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error("分页大小无效");
+      const { ids, ...page } = persistence.artifactPage(runId, before, limit);
+      return { ...page, items: ids.map((id) => clone(journal.get("artifacts", id))), nextBefore: ids.at(-1) || null };
+    },
+
+    getRunTrace(runId, traceId) {
+      const trace = getTrace(traceId);
+      if (!trace || trace.runId !== runId) throw new Error("Trace 不属于当前 Run");
+      return clone(trace);
+    },
+
+    getRunWorkspace(runId, { summary = false } = {}) {
+      const current = getRun(runId);
+      if (!current) throw new Error("Run 不存在");
+      const traces = journal.select("traces", "runId", runId).map((item) => ({
+        ...item,
+        agent: {
+          id: item.agentId,
+          name: current.participants.find((member) => member.id === item.agentId)?.name,
+          ...(item.runtime ? { runtime: item.runtime } : {}),
+        },
+      }));
+      const artifacts = persistence.visibleArtifactIds(runId).map((id) => journal.get("artifacts", id)).map((
+        item,
+      ) => (summary ? { ...item } : {
+        ...item,
+        trace: getTrace(item.traceId),
+        agent: {
+          id: item.ownerAgentId,
+          name: current.participants.find((member) => member.id === item.ownerAgentId)?.name,
+        },
+      }));
+      return clone({
+        deletedAgentIds: state.agents.filter((item) => item.status === "deleted").map((item) => item.id),
+        failureEvents: journal.select("events", "runId", runId).filter((event) => event.type === "trace.failed").slice(
+          -20,
+        ).map(consoleAuditProjection),
+        pendingQuestions: this.pendingQuestions(runId),
+        dispatches: this.listDispatches(runId),
+        run: {
+          ...current,
+          participants: current.participants.map((member) =>
+            member.type === "agent" ? currentRunAgent(current, member.id) || member : member
+          ),
+          manager: currentRunAgent(current, current.manager.id) || current.manager,
+          task: this.getRunTask(runId),
+          ...persistence.artifactCounts(runId),
+        },
+        traces,
+        artifacts,
+        messages: journal.select("messages", "runId", runId),
+        decisions: journal.select("decisions", "runId", runId),
+        events: journal.select("events", "runId", runId).filter(
+          (item) => (!summary ||
+            [
+              "dispatch.retry_scheduled",
+              "dispatch.retry_requested",
+              "dispatch.retry_stopped",
+              "dispatch.escalated",
+              "dispatch.coordination_followups_settled",
+              "session.reset",
+              "session.runtime_changed",
+              "run.completed",
+              "run.awaiting_acceptance",
+              "run.acceptance_reopened",
+              "run.recovered",
+              "run.cancelled",
+              "run.paused",
+              "run.resumed",
+              "run.inquiries_cancelled",
+              "run.failed",
+              "run.retry_requested",
+              "run.orchestration_retry_requested",
+              "run.reassessment_requested",
+            ].includes(item.type)),
+        ),
+      });
+    },
+  };
+}

@@ -17,6 +17,8 @@
 | [store/collaboration.mjs](store/collaboration.mjs) | 协作消息、咨询、答复、附件和等待状态 |
 | [store/tasks.mjs](store/tasks.mjs) | 任务草稿、冻结快照、验收、归档与删除 |
 | [store/runs.mjs](store/runs.mjs) | Run 启动、状态迁移、中断恢复与取消 |
+| [store/traces.mjs](store/traces.mjs) | Trace、提示词引用、执行结果、产物与决策登记 |
+| [store/run-workspace.mjs](store/run-workspace.mjs) | Run 工作区、协作、时间线、产物版本与调用用量 |
 
 Run Files 在遍历前跳过 Python 虚拟环境。产物和泳道在分页及计数前共用 visible_artifacts。快照数与去重文件数分别由 artifactCount、artifactFileCount 表示。
 
