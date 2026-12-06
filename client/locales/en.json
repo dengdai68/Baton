@@ -199,13 +199,19 @@
  "新问题": "New question",
  "决策": "Decision",
  "删除@@file": "Deleted",
- "{0} 分钟后": {"one": "{0} minute later", "other": "{0} minutes later"},
+ "{0} 分钟后": {
+  "one": "{0} minute later",
+  "other": "{0} minutes later"
+ },
  "{0} 小时 {1} 分钟后": "{0} h {1} min later",
  "待处理 {0}": "{0} pending",
  "暂无待你处理的事项": "Nothing is waiting for you",
  "等待你": "Waiting for you",
  "未参与": "Not involved",
- "{0} 次执行": {"one": "{0} run", "other": "{0} runs"},
+ "{0} 次执行": {
+  "one": "{0} run",
+  "other": "{0} runs"
+ },
  "{0} 次": "{0}×",
  "本轮执行中断，可在控制台查看原因。": "This run was interrupted. See the console for the cause.",
  "等待你回答": "Waiting for your answer",
@@ -219,7 +225,10 @@
  "只看 {0} 相关": "Only {0}",
  "取消聚焦": "Clear focus",
  "泳道读取失败": "Couldn't load the lanes",
- "{0} 条新动态": {"one": "{0} new update", "other": "{0} new updates"},
+ "{0} 条新动态": {
+  "one": "{0} new update",
+  "other": "{0} new updates"
+ },
  "写入文件": "wrote a file",
  "所属执行": "Execution",
  "文件快照（绑定该次执行，不可变）": "File snapshot (bound to that run, immutable)",
@@ -1992,8 +2001,7 @@
  "只读历史工具": "Read-only history tools",
  "Store 内 history 模块提供完整分页、中文关键词搜索、全部 Trace 与交付读取，SQLite 搜索索引可重建。每次 CLI 调用通过私有 Unix socket + MCP 标注员工，不暴露管理员 Cookie；历史查询不共享模型会话、不更改任务状态。": "The Store's history module provides full pagination, Chinese keyword search, and reading of all traces and deliveries; the SQLite search index can be rebuilt. Each CLI call identifies the employee through a private Unix socket + MCP without exposing the administrator cookie; history queries do not share model sessions or change task state.",
  "沟通执行": "Chat execution",
- "群聊有 @ 时由指定成员回复，无 @ 时由全部活跃成员回复。瞬时 Provider 故障每 3 分钟自动重试，最多 3 次。其他成员可以继续回复。":
-  "In groups, mentioned members reply. With no mentions, all active members reply. Transient provider failures retry every 3 minutes, up to 3 times. Other members can keep replying.",
+ "群聊有 @ 时由指定成员回复，无 @ 时由全部活跃成员回复。瞬时 Provider 故障每 3 分钟自动重试，最多 3 次。其他成员可以继续回复。": "In groups, mentioned members reply. With no mentions, all active members reply. Transient provider failures retry every 3 minutes, up to 3 times. Other members can keep replying.",
  "写入边界": "Write boundaries",
  "web 只通过 HTTP 发命令；index 只做传输；Store 是唯一能改变领域状态的模块；Orchestrator 不直改内部数组。": "web only sends commands over HTTP; index only transports; the Store is the only module that can change domain state; the Orchestrator never modifies internal arrays directly.",
  "运行边界": "Runtime boundaries",
@@ -3112,14 +3120,10 @@
  "，其中包含实际 PATH、目录检查与逐项建议；原始错误在同次调用的": ", which includes the actual PATH, directory checks and item-by-item suggestions; the raw error is in the same call's",
  "中。分享日志前请检查敏感内容。": ". Check logs for sensitive content before sharing.",
  "保留策略": "Retention policy",
- "JSONL 格式，保留错误原文、堆栈、进程退出信息及脱敏诊断输出。":
-  "JSONL format, keeping raw error text, stacks, process exit information and redacted diagnostic output. ",
- "每进程独立文件，10 MiB 分卷；旧文件按 256 MiB 总量、30 天期限清理，当前分卷保留。":
-  "Each process has its own file in 10 MiB segments; old files are cleaned up beyond 256 MiB in total or 30 days, and the current segment is kept. ",
- "默认位于 ~/.baton/logs/<实例标识>。请在运行服务的机器上打开路径。":
-  "Located at ~/.baton/logs/<instance ID> by default. Open the path on the machine running the service. ",
- "旧版本未保存的错误无法恢复。":
-  "Errors not saved by older versions cannot be recovered.",
+ "JSONL 格式，保留错误原文、堆栈、进程退出信息及脱敏诊断输出。": "JSONL format, keeping raw error text, stacks, process exit information and redacted diagnostic output. ",
+ "每进程独立文件，10 MiB 分卷；旧文件按 256 MiB 总量、30 天期限清理，当前分卷保留。": "Each process has its own file in 10 MiB segments; old files are cleaned up beyond 256 MiB in total or 30 days, and the current segment is kept. ",
+ "默认位于 ~/.baton/logs/<实例标识>。请在运行服务的机器上打开路径。": "Located at ~/.baton/logs/<instance ID> by default. Open the path on the machine running the service. ",
+ "旧版本未保存的错误无法恢复。": "Errors not saved by older versions cannot be recovered.",
  "路径已复制。": "Path copied.",
  "复制失败：{0}": "Copy failed: {0}",
  "设置工作区 · Baton": "Set up workspace · Baton",
@@ -3532,14 +3536,14 @@
  "工作空间证书已变化，请核对服务器证书后重新登录。": "The workspace certificate changed. Verify it and sign in again.",
  "重新登录": "Sign in again",
  "请从登录页选择工作空间": "Choose a workspace from the sign-in screen",
-  "检测中": "Checking",
-  "健康": "Healthy",
-  "无法连接": "Unreachable",
-  "选择工作空间": "Select workspace",
-  "服务未就绪": "Service unavailable",
-  "外观偏好保存在这台手机，选择后立即生效。": "Appearance is saved on this phone and applies immediately.",
-  "切换后界面立即更新；跟随系统使用手机的首选语言。": "The interface updates immediately; Follow system uses the phone's preferred language.",
-  "Android 应用": "Android app",
+ "检测中": "Checking",
+ "健康": "Healthy",
+ "无法连接": "Unreachable",
+ "选择工作空间": "Select workspace",
+ "服务未就绪": "Service unavailable",
+ "外观偏好保存在这台手机，选择后立即生效。": "Appearance is saved on this phone and applies immediately.",
+ "切换后界面立即更新；跟随系统使用手机的首选语言。": "The interface updates immediately; Follow system uses the phone's preferred language.",
+ "Android 应用": "Android app",
  "远程访问 · 添加手机": "Remote access · Add phone",
  "输入配对地址": "Enter pairing link",
  "配对并登录": "Pair and sign in",
@@ -3640,5 +3644,13 @@
  "input.{0} 必填": "input.{0} is required",
  "input.{0} 必须是 {1}": "input.{0} must be one of {1}",
  "query.{0} 必填": "query.{0} is required",
- "query.{0} 必须是 {1}": "query.{0} must be one of {1}"
+ "query.{0} 必须是 {1}": "query.{0} must be one of {1}",
+ "刷新二维码": "Refresh QR code",
+ "配对二维码已过期或已使用，请在 Mac 上重新生成后再扫。": "This pairing code has expired or was already used. Generate a new one on the Mac, then scan again.",
+ "无法连接 Mac 配对服务：{0}": "Could not reach the Mac pairing service: {0}",
+ "配对失败（{0}），请在 Mac 上重新生成配对二维码。": "Pairing failed ({0}). Generate a new pairing code on the Mac.",
+ "配对响应无法识别，请重试。": "The pairing response was not recognized. Try again.",
+ "未知错误": "Unknown error",
+ "浏览器拒绝了复制": "the browser refused the copy",
+ "复制失败：{0}，请长按地址手动复制。": "Copy failed: {0}. Long-press the address to copy it manually."
 }

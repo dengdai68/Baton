@@ -82,7 +82,8 @@ html:root #settings-root {
   .phone-pairing-text strong { font-size:13px; line-height:20px; font-weight:600; color:var(--text); }
   .phone-pairing-text small { font-size:12px; line-height:18px; color:var(--text-secondary); font-variant-numeric:tabular-nums; }
   .phone-pairing-link { display:flex; gap:8px; margin-top:6px; }
-  .phone-pairing-link input { flex:1; min-width:0; height:var(--control-h); min-height:var(--control-h); padding:0 8px; font:12px var(--font-mono); color:var(--text-secondary); }
+  .phone-pairing-link input { flex:1; min-width:0; height:var(--control-h); min-height:var(--control-h); padding:0 8px; font:12px var(--font-mono); color:var(--text-secondary); user-select:text; }
+  .phone-pairing-actions { display:flex; gap:8px; margin-top:8px; }
   @media (max-width:860px) { .phone-pairing { flex-direction:column; align-items:stretch; } .phone-pairing-qr { align-self:flex-start; } }
   .settings-workspace-input { flex:1 1 300px; margin:0; }
   .settings-workspace-input input { height:var(--control-h); min-height:var(--control-h); padding:0 8px; font:12px var(--font-mono); }

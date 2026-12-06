@@ -79,22 +79,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       key = await Transport.newDeviceKey();
       const device = deviceLabel();
       // Report our own address: a Relay behind Docker NAT only sees its gateway.
-      const address = await Transport.localAddress().catch(() => null);
+      // Optional: a build without this native method (or with no network) still pairs.
+      const address = await Promise.resolve().then(() => Transport.localAddress()).catch(() => null);
       const response = await Transport.request({relay:invite.relay,deviceKey:key,pin:invite.pin,
         url:'https://'+invite.route+'.baton.invalid/relay/redeem',method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({t:invite.token,device,...(address ? {address} : {})}),timeout:20});
-      const result = JSON.parse(response.body || '{}') as SessionTokens & {channel:string;workspace:string;mode:'local';user:string};
-      if (response.status !== 200 || !/^[0-9a-f]{32}$/.test(result.channel) || !hasTokens(result))
-        throw Error($t('配对链接无效、已使用或已过期'));
+      let result: SessionTokens & {channel?:string;workspace?:string;mode?:'local';user?:string;error?:string};
+      try { result = JSON.parse(response.body || '{}'); } catch { throw Error($t('配对响应无法识别，请重试。')); }
+      // Surface the real outcome instead of one generic message: 410 is an expired/used
+      // invite (regenerate on the Mac); anything else keeps the Mac's own reason.
+      if (response.status === 410) throw Error($t('配对二维码已过期或已使用，请在 Mac 上重新生成后再扫。'));
+      if (response.status !== 200 || !/^[0-9a-f]{32}$/.test(result.channel || '') || !hasTokens(result))
+        throw Error(result.error ? $t(result.error) : $t('配对失败（{0}），请在 Mac 上重新生成配对二维码。', [String(response.status)]));
       const origin = 'https://'+result.channel+'.baton.invalid';
       const workspace: SavedWorkspace = {id:'relay.'+result.channel,origin,pin:invite.pin,relay:invite.relay,deviceKey:key,
-        name:result.workspace,mode:result.mode,user:result.user,device,addedAt:Date.now(),lastUsedAt:Date.now()};
-      await workspaceStore.save(workspace,result);
+        name:result.workspace!,mode:result.mode!,user:result.user!,device,addedAt:Date.now(),lastUsedAt:Date.now()};
+      await workspaceStore.save(workspace,result as SessionTokens);
       key=undefined;
-      setActive(workspace); currentSession.current = result.refreshToken; setTokens(result); setExpired(false);
+      setActive(workspace); currentSession.current = result.refreshToken; setTokens(result as SessionTokens); setExpired(false);
     } catch (error) {
-      if ((error as Error).message.includes('配对链接无效')) throw error;
-      throw Error($t('无法建立配对连接，请检查 Mac 是否在线，并确认邀请仍然有效。'));
+      // Keep the specific reasons above; only genuine transport failures get the
+      // connection hint, and it names the underlying error so it is diagnosable.
+      const message = (error as Error).message;
+      if (/配对|请重新配对|已过期|已使用/.test(message)) throw error;
+      throw Error($t('无法连接 Mac 配对服务：{0}', [message || $t('未知错误')]));
     } finally {
       busy.current = false;
       if (key) await Transport.removeDeviceKey(key).catch(()=>{});

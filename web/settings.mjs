@@ -312,9 +312,12 @@ export function createRemoteAccessUI(container, { api, notify, confirmDialog, on
       setHtml(pairing, html`<img class="phone-pairing-qr" alt="${$t("一次性配对二维码")}" width="180" height="180" />
         <div class="phone-pairing-text"><strong>${$t("用手机 Baton 扫码配对")}</strong><small>${$t("扫码后手机直接登录此账号。")}</small><small data-invitation-countdown></small>
           <div class="phone-pairing-link"><input readonly aria-label="${$t("一次性配对地址")}" data-invitation-link /><button class="small-button" type="button" data-copy-invitation>${$t("复制地址")}</button></div>
-          <div><button class="ghost-button" type="button" data-cancel-invitation>${$t("取消")}</button></div></div>`);
+          <div class="phone-pairing-actions"><button class="small-button" type="button" data-add-phone ${busy || !state?.registered ? "disabled" : ""}>${$t("刷新二维码")}</button><button class="ghost-button" type="button" data-cancel-invitation>${$t("取消")}</button></div></div>`);
       pairing.querySelector("img").src = safeUrl(invitation.qr, { image: true });
       pairing.querySelector("[data-invitation-link]").value = invitation.link;
+      // Tapping the address selects it, so it can be copied even if the clipboard button is blocked.
+      pairing.querySelector("[data-invitation-link]").addEventListener("focus", (event) => event.target.select());
+      pairing.querySelector("[data-invitation-link]").addEventListener("click", (event) => event.target.select());
     }
     pairing.querySelector("[data-invitation-countdown]").textContent = $t("{0} 后失效，仅可使用一次。", [invitationCountdown(outcome.remaining)]);
   }
@@ -366,7 +369,20 @@ export function createRemoteAccessUI(container, { api, notify, confirmDialog, on
     catch (error) { notify(error.message, true); }
     finally { busy = false; if (state && !disposed) renderState(); }
   }
-  const copy = (value, message) => navigator.clipboard.writeText(value).then(() => notify(message)).catch((error) => notify($t("复制失败：{0}", [error.message]), true));
+  // Clipboard API first; fall back to a selected hidden field + execCommand so copy
+  // still works when the async clipboard is blocked (no focus, permission, etc.).
+  const copy = (value, message) => {
+    const fallback = () => {
+      const field = document.createElement("textarea");
+      field.value = value; field.setAttribute("readonly", ""); field.style.cssText = "position:fixed;top:0;left:0;opacity:0;";
+      document.body.appendChild(field); field.select();
+      try { if (!document.execCommand("copy")) throw new Error($t("浏览器拒绝了复制")); notify(message); }
+      catch (error) { notify($t("复制失败：{0}，请长按地址手动复制。", [error.message]), true); }
+      finally { field.remove(); }
+    };
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(value).then(() => notify(message)).catch(fallback);
+    else fallback();
+  };
   function startTicker() { clearInterval(ticker); ticker = invitation ? setInterval(renderInvitation, 1000) : null; }
 
   container.addEventListener("click", (event) => {
