@@ -100,7 +100,7 @@ JSON 清单由 `server/configuration-store.mjs` 负责，启动读取并缓存�
 登录、health、`bootstrap?view=connection`、工作目录定位、日志列表、Git 凭据状态及插件/MCP清单读取不要求先打开业务 SQLite。清单使用 `configuration.json` 的只读视图，不扫描扩展文件；检测到 `configuration.pending.json` 时拒绝只读恢复，由业务初始化核对数据库 revision 后处理。涉及员工/角色关联的详情、配置写入与执行仍通过原 Store 事务。运行中的 Store 是配置清单的最新读源，数据库失败不影响独立配置文件读取。
 
 
-Baton 当前业务库位于 `~/.baton/sqlite/baton.sqlite`。配置和工作目录的历史背景见 [Baton 身份切换](development/baton-identity-cutover.md)。
+业务库固定在配置根的 `sqlite/baton.sqlite`。
 
 界面语言偏好与关闭行为、外观一起保存在配置根的 `desktop-preferences.json`（`language` 键），属于宿主界面偏好，不进入业务数据库；清除工作目录不影响该偏好。
 

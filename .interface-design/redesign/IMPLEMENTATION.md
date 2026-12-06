@@ -16,7 +16,7 @@
 
 # 纸张方案落地记录（历史）
 
-> 本文此前的安装与测试记录仅证明当时对应功能的实现/验证，不证明全部页面与最终稿一致。2026-11-13 按用户反馈重新逐页审查 DOM、CSS级联与事件处理；当前结论以 `docs/development/paper-alignment-review.md` 为准（含当日第二轮九维度代码级比对）。
+> 产品的页面、交互和验收入口见[设计系统](../../docs/06-design-system.md)。
 
 2026-11-13 第二轮已构建并安装；安装包 ASAR SHA-256 为 `56948cce1124466447ca018cc98112e929879a20ce5a0e10dbcabd83521b63b6`（安装内容与 `release/mac-arm64/Baton.app` 逐文件一致，各 282 个文件，ad-hoc 签名深度校验通过）。安装前经正式 API 确认实例空闲（无执行中 Run、未读 0、插件更新未运行）；安装后 macOS 可移除宗卷授权由用户完成，`/api/health` 正常、`/api/bootstrap?view=connection` 返回 `businessReady: true`，任务/运行/沟通计数与安装前一致（任务完成 9、暂停 1、待验收 1、阻塞 1）。源码巡检 138 张截图 0 错误（`.data/ui-redesign-audit/run-jFYdkg`）；未提交、未 push、未发布 Release。
 
@@ -72,7 +72,7 @@
 
 ## 2026-11-13 设计稿复核
 
-本轮对照最终Paper稿修正员工卡片177px密度、协作身份头部与输入卡片、成员24px头像、侧栏命令入口/导航分组及窄屏Token加载覆盖；没有改业务或CLI协议。详细发现与测试失败修正见 `docs/development/paper-alignment-review.md`。
+本轮对照最终Paper稿修正员工卡片177px密度、协作身份头部与输入卡片、成员24px头像、侧栏命令入口/导航分组及窄屏Token加载覆盖；没有改业务或CLI协议。
 
 最终签名包全页面巡检138张、0错误（`.data/ui-redesign-audit/run-vXyhXz`），完整协作回归通过（`.data/collaboration-flow-bGy1UO`）。104个运行文件与源码一致，ASAR SHA-256为 `6c82f8a7eac9bf30cff9818fcf79b003e9467acb56fbc8812d9f8dcfdffc9449`。全量单测856项首次852通过，失败的旧夹具/CSS断言已同步并在相应测试文件复跑通过；MCP冷读取超时在同包本机临时目录5项复跑全部通过，未修改产品超时。
 
