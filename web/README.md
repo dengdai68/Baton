@@ -359,4 +359,4 @@ Runtime 设置及员工选择覆盖九项，统一显示名来自 client/runtime
 ## HTML 渲染安全
 
 使用 `html` 标签模板编写固定结构，以双引号包围属性值。普通插值按文本转义，嵌套模板和数组保留结构。纯文本用 `textContent`，HTML 写入用 `setHtml` 或 `insertHtml`。
-内置 SVG 使用静态模板。唯一的受信入口 `trustedHtml.fromSanitized` 接收本地 DOMPurify 的输出。动态 URL 使用 `safeUrl`，配对二维码单独允许 PNG 数据。动态样式使用经白名单校验的颜色或计算出的数值。
+通知设置的设备名、用量排行和图表错误都作为普通数据插值。内置 SVG 使用静态模板。唯一的受信入口 `trustedHtml.fromSanitized` 接收本地 DOMPurify 的输出。动态 URL 使用 `safeUrl`，配对二维码单独允许 PNG 数据。动态样式使用经白名单校验的颜色或计算出的数值。

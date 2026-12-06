@@ -1,3 +1,4 @@
+import { html, setHtml } from "./html.mjs";
 import { $t } from "../client/i18n.mjs";
 import { workflowConnections } from '/client/workflow-description.mjs';
 import {routeGraphEdge,formatWorkflowLayout,attachWorkflowViewport} from './workflow-layout.mjs';
@@ -289,7 +290,7 @@ function mountGraph(key, definition, container, minimap, onViewport, { elkLayout
         .finally(() => { if (instances.get(key)?.graph === graph) fitGraph(graph, key, onViewport); });
     });
     return graph;
-  } catch (error) { container.innerHTML = `<div class="diagram-engine-error">${error.message}</div>`; return null; }
+  } catch (error) { setHtml(container, html`<div class="diagram-engine-error">${error.message}</div>`); return null; }
 }
 export function mountManualGraph(key, container, minimap, onViewport) {
   return mountGraph(`manual:${key}`, graphs[key], container, minimap, onViewport);

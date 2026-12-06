@@ -32,12 +32,9 @@ const legacy = new Set([
   "app/workspace.mjs",
   "automations.mjs",
   "communication.js",
-  "manual-graphs.mjs",
   "marketplace.mjs",
-  "notification-settings.mjs",
   "settings.mjs",
   "task-lanes.mjs",
-  "usage.mjs",
   "workflow-editor.mjs",
 ]);
 
@@ -83,4 +80,32 @@ test("URL policy checks parsed schemes and restricts image data to PNG sources",
   assert.equal(safeUrl("data:image/png;base64,YQ=="), "");
   assert.equal(safeUrl("data:image/png;base64,YQ==", { image: true }), "data:image/png;base64,YQ==");
   t.diagnostic("Navigation and QR image URLs use separate allowlists");
+});
+
+test("usage rows retain their structure when a task or model label contains markup", async t => {
+  const { usageRanking } = await import("../web/usage.mjs");
+  const output = String(usageRanking([{ provider: "fixture", label: '<img src=x onerror=alert(1)>' }]));
+  assert.match(output, /<li><strong>fixture \/ &lt;img src=x onerror=alert\(1\)&gt;<\/strong>/);
+  assert.doesNotMatch(output, /<img/i);
+  t.diagnostic("Usage row retained its list item and escaped the external label");
+});
+
+test("notification settings show a device label and keep the test action scoped to its ID", async t => {
+  const { mountNotificationSettings } = await import("../web/notification-settings.mjs");
+  const document = globalThis.document;
+  t.after(() => { if (document === undefined) delete globalThis.document; else globalThis.document = document; });
+  const child = () => ({
+    querySelector: () => ({}), querySelectorAll: () => [], append() {},
+    insertAdjacentHTML(position, value) { assert.equal(position, "beforeend"); this.devices = value; },
+  });
+  globalThis.document = { createElement: child };
+  const view = { replaceChildren(node) { this.node = node; } };
+  const events = new Proxy({}, { get: () => ({ desktop: true, push: true }) });
+  const device = { id: '"><svg onload=alert(1)>', label: '<img src=x onerror=alert(1)>', scope: "mobile" };
+  const api = async path => path.endsWith("current-workspace") ? { devices: [device] } : { events };
+  await mountNotificationSettings(view, { api });
+  assert.match(view.node.devices, /<strong>&lt;img src=x onerror=alert\(1\)&gt;<\/strong>/);
+  assert.match(view.node.devices, /data-test="&quot;&gt;&lt;svg onload=alert\(1\)&gt;"/);
+  assert.doesNotMatch(view.node.devices, /<(?:svg|img)\b/);
+  t.diagnostic("Device label stayed inside strong and its ID stayed inside data-test");
 });
