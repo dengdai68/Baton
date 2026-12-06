@@ -22,13 +22,7 @@ Codex 子代理通过原生 SubagentStart/PreToolUse Hook 将工具选择绑定�
 
 MCP 使用统一解析与完整性启动器映射 command/args/env/cwd/传输，不按导入来源限制 Runtime。插件内的 MCP 仍独立选择，防止选择插件就自动启用未选择的服务。前端不提供手工降级组件的转换选项。
 
-## 验证
-
-覆盖 Claude/Codex 两类源、纯 Skill/MCP、独立子代理、Hook 实际执行/拒绝、未知组件失败、源完整性、历史冻结及 UI/CLI 一致性。真实模型完整任务验证到可见人类确认；使用隔离 HOME 和数据，不改造真实实例。控制台普通 Markdown 仅由时间线纵向滚动，列表保留编号空间；代码与宽表格保留横向滚动。
-
-跨 Runtime 门禁由 `scripts/test-plugin-runtimes-real.mjs` 给出两种源 × 三种 Provider 的逐项证据，包含 Skill/子代理/Hook 与三种 MCP 传输真实调用。卡片不展示支持标签；详情与选择器仍保留静态能力、失败原因。兼容机制验证与业务插件完整流程验收分别记录，不能互相替代。
-
-## ai-minions 源标准补充（执行计划 v3）
+## 源清单与执行计划
 
 源 Markdown 的顶层单行 description 若只因未转义的冒号+空格导致 YAML 映射错误，按完整单行字面描述重新编码；不修复其他结构错误、标签或脚本。解析错误仅带相对组件路径和行列，不将 YAML 缓冲区、原始提示正文或片段带入诊断。原始 source 与已安装冻结目录不改写；必要时只在调用私有投影中规范化 frontmatter，正文与支持文件保持原字节。某个已安装插件的格式错误以该插件不兼容说明呈现，不使整个目录读取失败；执行仍明确拒绝不能解析的内容，导入则按组件隔离规则处理。
 
@@ -40,13 +34,11 @@ v3 将源 opus/sonnet/haiku 等 Claude 别名在其他 Runtime 中明确映射�
 
 原始 source 副本完整保存；可执行 plugin 树排除错误 Markdown，以各来源方言生成只引用有效组件的原生清单及 Hook 文件，防止 Provider 默认扫描再次加载坏组件。完成后计算目录/文件/计划摘要，执行阶段不再宽松解析或忽略完整性问题。没有任何可用组件且存在错误的插件不安装，但同批其他插件继续；全无可用组件时返回空安装清单和 warnings。
 
-HTTP/CLI 安装响应 `warnings` 为 `{plugin, component, path, message}[]`，相对路径可含声明内索引；不含源正文、Hook 命令或 YAML 原始缓冲区。客户端安装后弹出 ⚠️ 组件未安装清单，关闭后可在插件详情查看；CLI 文本明确警告，JSON 原样提供结构化 warnings。自动更新状态和详情同样保留警告。路径越界、链接逃逸、不可读取、非法插件清单、MCP 配置或完整性错误仍使批次失败，不发布半个安装目录。
+HTTP/CLI 安装响应 `warnings` 为 `{plugin, component, path, message}[]`，相对路径可含声明内索引；不含源正文、Hook 命令或 YAML 原始缓冲区。客户端安装后弹出 ⚠️ 组件未安装清单，关闭后可在插件详情查看；CLI 文本明确警告，JSON 原样提供结构化 warnings。手动更新状态和详情同样保留警告。路径越界、链接逃逸、不可读取、非法插件清单、MCP 配置或完整性错误仍使批次失败，不发布半个安装目录。
 
-## 六种新增 Runtime
+## Provider 投影
 
 Cursor、Gemini、Qwen、Kimi、Pi、OpenCode 使用 portable-extensions 的原生 Skill 和 MCP 投影，详见 docs/29。基础 Skill、无预处理的 Command 和已验证的独立子代理可映射。Gemini/Qwen/Kimi/OpenCode 使用原生 Agent，Pi 使用原生扩展启动独立进程并等待；Cursor 仅接受未声明工具约束的子代理，含 tools/disallowedTools 明确拒绝；Pi 要求显式基础工具清单。指定模型仅支持 inherit 或已映射的源别名；未映射工具拒绝。Hook 及 context/agent/model/hooks/disable-model-invocation/user-invocable 等专用 Skill 行为目前整插件明确拒绝，不对外声明完整 Claude/Codex 插件方言兼容。源组件没有被偷偷删除或改为提示词拼接。新增计划只影响这些新目标；已有三种目标的冻结计划摘要不改变。
-
-原三种完整方言桥仍由 test-plugin-runtimes-real 验证；六种新增目标由 test-portable-extensions-real 验证，另跑 test-portable-runtimes 的扩展模式到客户端验收。市场兼容性摘要可由显式 App/CLI 检查命令更新；摘要刷新不迁移或重写扩展协议。
 
 ## 裸 Skill 的插件外壳
 
@@ -55,8 +47,6 @@ Cursor、Gemini、Qwen、Kimi、Pi、OpenCode 使用 portable-extensions 的原�
 ## 可选工具预批准元信息
 
 Skill 的 `allowed-tools`（及 `allowedTools` 拼写）不参与平台 Runtime 兼容性判断，也不因字段内容增加拒绝原因。原始文件、安装副本与调用投影保留该元信息，平台不把它转换为工具限制或额外授权；实际工具调用继续由目标 Runtime 自身配置处理。其他专用字段、子代理工具选择、Hook 与完整性校验保持原规则。没有新协议版本：既有可用绑定的计划结构和摘要不变；之前因该字段被拒绝的目标没有有效冻结计划。已有插件可通过检查兼容性更新目录摘要，无需重装，不改历史文件或绑定。
-
-确认存储清理时，保留当前目录中有效的插件及 MCP，也保留未删除员工、角色绑定、未完成且未取消的 Task/Run 冻结成员与经理引用的版本。排队沟通投递的冻结员工引用和保留的 MCP 配置引用的插件副本继续可用。混合批次按版本移除并更新 batch.json；市场软删除与审计记录继续保留。
 
 ## ADR · 组件错误隔离
 

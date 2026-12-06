@@ -1,9 +1,5 @@
 # 配置目录与工作目录
 
-存储设置与清理请求的输入错误统一返回 HTTP 400 和 `{error, field}`。清理日志期限与目标的关联规则、路径权限、切换确认和维护锁在实际操作前继续校验。
-
-扩展目录增加只读使用筛选 `usage=all|unused`，默认 all。Store 汇总当前未删除员工的直接扩展选择与当前角色选择，传入配置目录查询的排除 ID 集合；搜索与排除先于排序后分页，不新增存储字段、迁移或执行状态。业务存储不可用时拒绝 unused，不将未知引用显示为空。App 与 CLI plugins/mcps list --usage 共用相同结果。
-
 ## 决策
 
 只有两个用户可理解的根：配置目录 `~/.baton`，工作目录由用户设置，默认 `~/.baton/workspace`。源码开发使用独立的 `workspace-dev` 和 `desktop-dev` 配置命名空间，不得与正式实例共用清除范围。配置目录不随工作目录更换而搬迁。
@@ -52,15 +48,13 @@
 
 账号、凭据不返回目录查询；原生 CLI 自主管理的全局登录位置由 Provider 决定，本应用不复制其凭据。员工/角色的扩展关联是业务事实，保存在业务数据库；插件/MCP 清单和设置的主数据只在 JSON，源内容在配置目录文件。冻结任务继续保留自己的运行配置、内容摘要和会话，不重写历史。
 
-## 本次配置目录调整
+## 安装版配置根的原子搬迁
 
 安装版首次启动、打开认证库和持久浏览器资料之前，将用户已授权的旧 `~/.baton/desktop` 配置搬到 `~/.baton`。先确认旧宿主与后台已退出，再逐项同盘 rename；认证库及其侧文件、登录浏览器、偏好、Runtime/插件/MCP、Git 凭据和更新缓存保留原字节。业务工作目录、数据库、任务、沟通和执行内容不搬迁、不重置。开发实例仍使用 `desktop-dev`，显式隔离配置根不参与搬迁。
 
 私有 `.configuration-root-migration.json` 记录目标和原 inode 身份，中断后继续；同名配置、活动旧实例、链接和不可信记录明确拒绝，不合并或覆盖另一份配置，也不启动空实例。完成后移除旧空目录和迁移记录，不建立自动备份。`storage.json` 保留原工作目录，并追加旧 `desktop/runtime-configs` 地址到 `previousRuntimeRoots`，让冻结扩展引用在读取边界映射到新位置；不改写配置清单、业务快照或提示词。
 
-CLI 默认连接 `~/.baton/desktop-endpoint.json` 并读取同目录宿主委托授权；不回退旧目录，不直接迁移配置或读取认证数据库。安装版完成搬迁并启动后，App 与 CLI 的 `storage get` 返回同一个 `configurationRoot`。本次仅为已授权的目录调整，不引入旧配置内容协议兼容。
-
-验收使用 `scripts/test-configuration-root.mjs`，通过 `BATON_CONFIG_OLD_APP` / `BATON_CONFIG_NEW_APP` 指定旧、新打包客户端。隔离 HOME 先在旧版登录，再验证升级保留登录、偏好、MCP、冻结 Run 和沟通记录，CLI 默认连接新根；同时覆盖活动旧实例和目标冲突拒绝，重复启动不再创建 `desktop`。
+CLI 默认连接 `~/.baton/desktop-endpoint.json` 并读取同目录宿主委托授权；不回退旧目录，不直接迁移配置或读取认证数据库。安装版完成搬迁并启动后，App 与 CLI 的 `storage get` 返回同一个 `configurationRoot`。
 
 ## JSON 与业务事务
 
@@ -93,14 +87,11 @@ JSON 清单由 `server/configuration-store.mjs` 负责，启动读取并缓存�
 
 工作根的 `records` 保存任务与沟通的正文、不可变提示词和执行输出。SQLite 存沟通消息、会话与执行元数据。内容引用使用逻辑相对路径，读取时验证字节数与 SHA-256。沟通附件保存在共享 cwd 的 `attachments` 下。切换后的工作目录从空的 records 开始。
 
-旧版本把业务库放在 `records`。升级旧实例时先退出 Baton，将已验证的业务数据库放入配置根的 `sqlite/`，使用该库对应的 WAL（如有未合并事务）。历史索引可重建。启动时发现旧库而缺少新库会报告业务数据未就绪。手动切换数据库时保留现有工作目录和全部 Run Files。
+当业务库仍在 `records` 时，显式整理前先退出 Baton，将已验证的业务数据库放入配置根的 `sqlite/`，使用该库对应的 WAL（如有未合并事务）。历史索引可重建。启动时发现旧库而缺少新库会报告业务数据未就绪。手动切换数据库时保留现有工作目录和全部 Run Files。
 
 ## 配置读取与业务打开
 
 登录、health、`bootstrap?view=connection`、工作目录定位、日志列表、Git 凭据状态及插件/MCP清单读取不要求先打开业务 SQLite。清单使用 `configuration.json` 的只读视图，不扫描扩展文件；检测到 `configuration.pending.json` 时拒绝只读恢复，由业务初始化核对数据库 revision 后处理。涉及员工/角色关联的详情、配置写入与执行仍通过原 Store 事务。运行中的 Store 是配置清单的最新读源，数据库失败不影响独立配置文件读取。
-
-
-业务库固定在配置根的 `sqlite/baton.sqlite`。
 
 界面语言偏好与关闭行为、外观一起保存在配置根的 `desktop-preferences.json`（`language` 键），属于宿主界面偏好，不进入业务数据库；清除工作目录不影响该偏好。
 

@@ -1,24 +1,8 @@
 # SQLite
 
-任务和沟通投递在各自的实体中持久化自动重试次数与到期时间。任务摘要按既有 Run/事件类型索引读取最近 20 条安排，返回原文、投递 ID 和当次的 `data.autoRetry`，供客户端按本地时区显示 ISO 到期时间。
-
-连接内的 visible_artifacts 视图按 Run 过滤 Python 环境目录及其历史 pyvenv.cfg 所标识的目录。视图也按路径中的完整目录名隐藏 `TOOL_CACHE_DIRECTORIES` 所列缓存。时间线、产物分页、版本查询、快照计数和去重文件数共用这一视图。
-
-历史产物的原始实体与文件均保留。视图无法重算采集时各级 `.gitignore` 的内容，历史记录仅按可从持久化路径判断的规则过滤。
-
-任务目录在 SQLite 查询中先按 pinnedAt 降序、再按 updatedAt 降序排列，之后分页。缺少 pinnedAt 的任务按未置顶处理，归档按 archivedAt 排序。
-
-待处理角标在每次读取导航通知时，通过任务状态索引实时汇总普通未归档任务。计数与分页目录共用任务筛选条件。
-
-扩展目录增加只读使用筛选 `usage=all|unused`，默认 all。Store 汇总当前未删除员工的直接扩展选择与当前角色选择，传入配置目录查询的排除 ID 集合；搜索与排除先于排序后分页，不新增存储字段、迁移或执行状态。业务存储不可用时拒绝 unused，不将未知引用显示为空。App 与 CLI plugins/mcps list --usage 共用相同结果。
-
 业务元数据由 `server/persistence.mjs` 保存到 SQLite，Store 是领域写入入口。文件快照、提示词和执行正文由 Run Files 保存，不把大块文件内容写入业务状态。
 
 认证使用独立数据库，保存密码摘要、会话摘要与登录限流。Runtime 私有配置独立存储，不进入公开目录读模型。
-
-业务数据库及派生历史索引位于配置根的 `sqlite/`。确认切换工作目录后，清除全部任务、运行历史、自动化触发记录和沟通会话。原目录文件保留在原处，员工、角色、团队、工作流、自动化配置及账号继续使用。 清理按集合提交 SQLite 事务，保留配置审计事件；派生索引由新服务重建。详见 [配置目录与工作目录](30-storage-layout.md)。
-
-当前面向单机单管理员。没有分布式队列、多租户数据库或多节点写入协议。
 
 插件/MCP 摘要与 Runtime 主设置保存在配置目录的 configuration.json。Store 使用同一内存状态维护领域规则，保存时剥离全局配置；configuration_revision 只记录已提交的 JSON revision，业务表只存员工/角色关联与冻结事实。阶段 JSON、SQLite 事务及启动恢复保证跨文件一致性。清单搜索分页使用已加载元数据，不扫描安装目录。
 
@@ -36,7 +20,17 @@
 
 目录、自动化及触发记录在 SQL 内过滤、计数、分页，最后展开当前页对象；沟通会话目录同时排除 `status=deleted` 的群聊与已删除员工的私聊，无新表、字段迁移或数据重写。目录默认每页 20、最新在前：任务按 `updatedAt`（归档视图按 `archivedAt`）、沟通会话按 `updatedAt` 倒序；员工、角色、团队、工作流按 `position` 倒序，即最新创建在前（编辑不改变位置，工作流没有时间字段也适用）。App 目录页与 CLI list 共用此顺序。事件时间与错误索引用于全局日志 keyset；Run/成员/Trace/状态/会话索引用于控制台、未读与巡检。历史工具索引另存可丢弃派生库，以持久水位补齐变化。显式全快照仍用于隔离测试/内部检查，不进入 App/CLI 常规刷新路径。设计取舍见 [docs/28](28-performance-architecture.md)。
 
-当前存储归属以 [配置目录与工作目录](30-storage-layout.md) 为准：配置、认证、Runtime、插件/MCP 清单及源文件保存在 `~/.baton`；员工、角色、团队、工作流、自动化、任务与沟通及执行内容保存在工作目录，默认 `~/.baton/workspace`。清除所有数据删除整个当前工作目录，保留配置和登录。插件/MCP 列表与 Runtime 设置使用私有 JSON，SQLite 只存业务关联及配置提交 revision。
+## 投影与筛选
+
+任务和沟通投递在各自的实体中持久化自动重试次数与到期时间。任务摘要按既有 Run/事件类型索引读取最近 20 条安排，返回原文、投递 ID 和当次的 `data.autoRetry`，供客户端按本地时区显示 ISO 到期时间。
+
+连接内的 visible_artifacts 视图按 Run 过滤 Python 环境目录及其历史 pyvenv.cfg 所标识的目录。视图也按路径中的完整目录名隐藏 `TOOL_CACHE_DIRECTORIES` 所列缓存。时间线、产物分页、版本查询、快照计数和去重文件数共用这一视图。
+
+历史产物的原始实体与文件均保留。视图无法重算采集时各级 `.gitignore` 的内容，历史记录仅按可从持久化路径判断的规则过滤。
+
+任务目录在 SQLite 查询中先按 pinnedAt 降序、再按 updatedAt 降序排列，之后分页。缺少 pinnedAt 的任务按未置顶处理，归档按 archivedAt 排序。
+
+待处理角标在每次读取导航通知时，通过任务状态索引实时汇总普通未归档任务。计数与分页目录共用任务筛选条件。
 
 ## 集合加载边界
 
@@ -47,3 +41,5 @@
 新业务库与历史索引库使用 INCREMENTAL auto_vacuum。对已有库确认 database 清理后，服务空闲时在事务外对两个现存库设置该模式、执行 VACUUM，再用 WAL 的 TRUNCATE checkpoint 释放日志空间。工作目录历史清除、任务与运行记录批量删除，以及派生索引记录删除提交后执行一次 incremental_vacuum。用量中的空闲页估算为 freelist_count × page_size，实际回执按主库及 WAL 字节差值计。
 
 Token 与美元用量保存在现有 Trace 和 communicationDeliveries 的 invocation JSON 字段。usageCalls 查询按任务、Run、源员工及时间读取必要字段，沟通尝试以 started 事件定位。原生累计基线保存在相应 Run 或沟通的成员会话 JSON，与本次用量一起提交。查询读取 sessionMode 识别旧版续接记录。
+
+业务库、认证库与历史索引的路径、跨文件配置事务和显式清理见[存储布局](30-storage-layout.md)。

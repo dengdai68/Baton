@@ -8,31 +8,19 @@ Gemini 的 quota exceeded 若带每分钟限额、rate limit 或明确的短时�
 
 ## Baton Trace v1
 
-Claude Code、Codex、DeepSeek Harness、Cursor、Gemini、Qwen、Kimi、Pi 和 OpenCode 的任务与沟通调用通过同一个审计入口。适配器先解释原生事件；审计入口只保存 Baton 的事件类别、已知诊断字段和受控内容引用。公开摘要取自固定类别，正文、公开思考或工具输入输出仅按已有脱敏规则另存至 Run Files。
-
-任务 Runtime 使用 `source=event`，沟通使用 `source=communicationEvent`，ID 定位已持久化的平台事件。任务 NDJSON、时序图和控制台共用这条引用。原生会话 ID 用于既有会话绑定。一次调用关联的 Trace 继续使用现有 `traceId`。公共元数据与来源定义见 [Baton Trace v1](33-baton-trace.md)。
-
-| kind | 已观察到的事实 |
-| --- | --- |
-| `runtime_session` | 原生会话连接或初始化 |
-| `runtime_status` | 运行时状态通知 |
-| `runtime_output`、`runtime_thinking` | 正文或公开思考事件 |
-| `runtime_tool_started`、`runtime_tool_completed`、`runtime_tool_failed` | 工具调用与该次工具结果 |
-| `runtime_retry`、`runtime_error` | 原生请求重试或错误诊断 |
-
-Run 的完成、失败与恢复依据 Store 的状态转换；文件变更依据 Artifact 快照。人类答复、派工、交接和成员咨询依据 Message 与关联 Dispatch。读取旧审计记录时，仅对 `auditVersion:2` 中有明确语义的展示字段投影 v1 引用，数据库与历史文件维持原始记录。
+各原生调用产生版本化事件并绑定平台记录 ID。九种 Runtime 的事件与来源映射见[Baton Trace](33-baton-trace.md)。
 
 ## 决策与边界
 
-固定 Runtime 目录扩展为 Claude Code、Codex、DeepSeek Harness、Cursor、Gemini CLI、Qwen Code、Kimi Code、Pi 和 OpenCode，每项保留独立模型、思考等级及可用开关。共享 `client/runtime-providers.mjs` 管理 ID、标签、执行文件与真实参数词汇（`runtimeDisplayName` 组合标签与模型用于交接记录），App、Store、HTTP、CLI 不各自维护不同目录。
+固定 Runtime 目录包括 Claude Code、Codex、DeepSeek Harness、Cursor、Gemini CLI、Qwen Code、Kimi Code、Pi 和 OpenCode，每项保留独立模型、思考等级及可用开关。共享 `client/runtime-providers.mjs` 管理 ID、标签、执行文件与真实参数词汇（`runtimeDisplayName` 组合标签与模型用于交接记录），App、Store、HTTP、CLI 不各自维护不同目录。
 
-新增适配器复用已有进程执行、取消、空闲检测、脱敏日志及调用注册，不建立第二个任务引擎，不直接访问领域 Store。任务、自动化和沟通走同一个 Runtime 分派器。仅凭原生事件确认会话，后续显式传精确会话 ID；不使用“最近会话”，不将平台占位 UUID 当作已创建会话。OpenCode 的 `ses_` ID 保留合法下划线。
+适配器复用已有进程执行、取消、空闲检测、脱敏日志及调用注册，不建立第二个任务引擎，不直接访问领域 Store。任务、自动化和沟通走同一个 Runtime 分派器。仅凭原生事件确认会话，后续显式传精确会话 ID；不使用“最近会话”，不将平台占位 UUID 当作已创建会话。OpenCode 的 `ses_` ID 保留合法下划线。
 
-2026-12-03 实测 codex-cli 0.171.0 与 0.173.0 的 `exec resume` 和 `thread/resume` 均忽略新传的 developer 指令，用户输入中的更新无法覆盖冲突规则。任务和沟通续接时若已确认摘要缺失或变化，Runtime 通过同配置 app-server 的 `thread/inject_items` 写入完整 developer 消息。该消息持久化后，实测普通续接保留原生记忆并遵循更新的角色工作法。同步进程正常退出后，控制台记录 `instructions.synced`，再运行本轮 exec 或 Skill 传输。同步期限默认 30 秒。会话缺失走现有重建流程，其他失败或超时停止本轮。Claude Code 2.1.332 使用 `--append-system-prompt-file` 与 `--system-prompt-snapshot off` 已实测可在续接时刷新。Qwen 的摘要与快照来自实际传给 --append-system-prompt 的文本。回执及快照契约见[提示词组装](22-prompt-assembly.md)。
+Codex 指令同步的默认期限为 30 秒。会话缺失按重建协议处理，其他同步失败或超时停止调用。Claude 和 Codex 续接的指令回执见[提示词组装](22-prompt-assembly.md)。Qwen 的摘要与快照取实际传给 --append-system-prompt 的文本。
 
 只在原生完成事件及正常进程退出后接受最终文本；非零退出、明确错误、缺少完成及会话 ID 不匹配均失败。公开正文、思考和工具调用写现有 Trace 内容，原始帧和凭据不进入持久审计字段。结构化输出要求交给原生参数或本轮指令；最终业务响应仍由现有解析和协调逻辑解释。
 
-新增 Runtime 提供任务、沟通、模型设置、会话续接、控制台、基础 Skill 插件和 MCP；Claude/Codex 插件的 Subagent/Hook 方言不直接宣称兼容，所选不支持扩展在现有市场绑定校验中明确拒绝。按组件整体兼容计划开放插件，独立 MCP 支持全部九种 Runtime，不能静默忽略选中扩展或加载全局插件替代。新增 Runtime 不改写当前员工、冻结任务或全局账号配置，产品不自动安装或升级全局 CLI；开发验收依用户明确要求安装六个新增 CLI 的官方最新版。
+新增 Runtime 提供任务、沟通、模型设置、会话续接、控制台、基础 Skill 插件和 MCP；Claude/Codex 插件的 Subagent/Hook 方言不直接宣称兼容，所选不支持扩展在现有市场绑定校验中明确拒绝。按组件整体兼容计划开放插件，独立 MCP 支持全部九种 Runtime，不能静默忽略选中扩展或加载全局插件替代。新增 Runtime 不改写当前员工、冻结任务或全局账号配置，产品不自动安装或升级全局 CLI。
 
 无法通过原生命令安全查询模型目录时返回明确错误并保留手工输入，不编造模型/档位。安装只读检查执行 PATH；未安装的槽位仍可见，但不能启用、测试或启动。账号登录继续由各 CLI 自己管理。
 
@@ -49,14 +37,14 @@ OpenCode 使用 `opencode api --standalone model.list` 查询模型及变体元�
 
 实现入口 `server/runtime/portable-cli.mjs`；验证入口 `tests/portable-runtime.test.mjs` 与隔离客户端 `scripts/test-portable-runtimes.mjs`。夹具只证明协议处理，真实模型验证单独记录，缺少安装/账号不能宣称通过真实执行。
 
-## 本轮接入基线
+## 启动与续接
 
-| Runtime | 官方最新版安装基线 | 调用约束 |
+| Runtime | 协议样例版本 | 调用约束 |
 | --- | --- | --- |
 | Cursor | 2026.11.05-86047df | 精确 `--resume`；账号由 `cursor-agent login` 管理 |
 | Gemini CLI | 0.67.0 | 原生系统文件与 `--resume`；首次在 `gemini` 登录 |
 | Qwen Code | 0.26.9 | 私有 QWEN_HOME 投影连接设置与所选 Skill/MCP；QWEN_RUNTIME_DIR 保留原生会话存储；原生 `--resume` |
-| Kimi Code | 2.5.2 | 官方新 CLI，取代已停维 Python `kimi-cli`；Markdown Agent 仅创建时传入 |
+| Kimi Code | 2.5.2 | Markdown Agent 仅创建时传入 |
 | Pi | 1.5.0 | 原生 JSON / 精确会话，显式关闭未选择扩展 |
 | OpenCode | 2.2.6 | 独立服务器；v2 Agent/system；MCP、Skill 原生策略默认拒绝并精确放行所选名称；未选择的原生插件配置拒绝加载 |
 
@@ -68,15 +56,13 @@ Cursor 原生插件、MCP 与 Skill 缺少统一的调用级关闭接口，因�
 
 Gemini 的系统设置覆盖要求 root 所有权，不能用用户私有文件冒充系统设置。因此在 `.baton/runtime-context/<成员执行键>/gemini-home` 维护稳定的原生配置与会话缓存，投影用户普通偏好和连接字段，当前员工提供扩展。OS 钥匙串仍由原生 CLI 读取；旧 OAuth 文件通过 `GOOGLE_APPLICATION_CREDENTIALS` 引用，适配器只读文件元数据，不读取 token 字节。原始文件变动仅使该成员的派生认证缓存失效，全局配置和账号不改写。
 
-真实验证中的隔离 HOME 在 macOS 下只引用现有默认加密钥匙串数据库，确保原生 CLI 的 `security` 查询仍能定位现有登录；验证程序不查询或输出凭据值，不创建或修改钥匙串。
-
 新六种适配器在合成实际应用指令（含原用户目录及输出格式）后再发布唯一一次提示词快照；历史桥不提前保存不完整的原始输入。Gemini 以最后一个工具轮次之后的助手文本作为最终结果，避免把工具前旁白拼接进交接 JSON。未确认原生会话的失败轮次不推进输入消费游标。
 
 Cursor、Gemini、Qwen 显式加入本轮 Trace 与当前消息附件的上下文目录，避免原生文件读取工具拒绝工作目录之外的工作流/上传文件。目录由已有归属校验后的文件元数据派生，App 与 CLI 的任务/消息入口共用，不开放任意原生启动参数。
 
 Cursor 的 result.result 包含整轮助手转录（含工具前旁白），不能覆盖最终助手消息。适配器以最后一个完整 assistant 信封的文本块作为最终输出；只有没有 assistant 文本时才回退 terminal result。所有旁白仍保留在控制台，避免把转录拼入业务交接 JSON。
 
-## 扩展投影决策（2026-11-08）
+## 扩展投影
 
 复用市场完整性校验、组件级兼容计划和冻结引用；`portable-extensions.mjs` 只物化调用级原生 Skill/子代理/MCP 配置，不拥有 Store 状态、不安装全局扩展。六种 Runtime 均提供原生 Skill 加载及 stdio MCP；HTTP/SSE 复用现有 mcp-launcher，凭据只由私有引用读取，不进入命令行或提示词。Skill 及相对支持文件保留在私有插件副本，注册名按插件命名空间区分；原生加载器负责发现与按需读取，不把正文拼入系统提示词。
 
@@ -86,9 +72,7 @@ Cursor 的 result.result 包含整轮助手转录（含工具前旁白），不�
 
 配置细节：Cursor 用 `--plugin-dir` 加载仅含选中 Skill 和无工具约束子代理的原生包装目录；Gemini 使用私有 `.gemini/skills` 与 `mcpServers`；Qwen 私有 HOME 隔离其他工具的全局 Skill，禁用项目/扩展/内置 Skill 层并仅提供私有用户 Skill；Kimi 用真实父目录 `--skills-dir` 和包含 `${base_prompt}` 的 Agent 模板，保留原生环境及 Skill 目录；Pi 用 `--no-skills --skill` 精确选中、显式加载内置 MCP 及所选子代理扩展，MCP 设置 `exposure:direct`；OpenCode v2 使用 `skills` 数组和 `mcp.servers`，按精确 ID 设置 `skill.use`/`mcp.use` 例外，不禁用 Provider 必备原生插件。
 
-检查兼容性：App 市场详情的“检查兼容性”与 `plugins check-compatibility ID` / `mcps check-compatibility ID` 调用同一受认证 POST `/:id/compatibility`，重新验证安装并由 Store 仅更新目录 providers/compatibility/components/warnings。列表仍为 SQLite 分页查询，不在列表请求中全量解析磁盘。角色绑定按当前兼容性计算，不依据过期安装清单 providers 拒绝新增 Runtime。
-
-验证脚本 `scripts/test-portable-extensions-real.mjs` 逐 Runtime 验证原生 Skill 的私有随机内容、相对资源文件、三种 MCP 工具真实返回，以及精确会话续接后的变化值。禁止用 Shell 客户端替代缺失原生 MCP 工具，Pi 另断言实际 mcp__ 工具事件；`BATON_PORTABLE_EXTENSIONS=1` 的 test-portable-runtimes 通过 CLI 导入扩展、绑定角色及员工，覆盖任务、原生续接、普通沟通、客户端验收。
+检查兼容性：App 市场详情的“检查兼容性”与 `plugins check-compatibility ID` / `mcps check-compatibility ID` 调用同一受认证 POST `/:id/compatibility`，重新验证安装并由 Store 仅更新目录 providers/compatibility/components/warnings。列表从配置目录分页读取，不在列表请求中全量解析磁盘。角色绑定按当前兼容性计算，不依据过期安装清单 providers 拒绝新增 Runtime。
 
 员工选择新 Runtime 并绑定既有角色时，HTTP 先验证组合扩展，再由 Store 按该角色相同不可变扩展 ID 补齐缺失目标的派生执行计划；已有目标计划、角色选择及历史快照不修改。此为配置命令的按需解析，不在启动或读列表时迁移数据。
 
@@ -98,21 +82,14 @@ Gemini/Qwen/Kimi/OpenCode 使用原生子代理定义及工具选择；Pi 使用
 
 Cursor CLI 的 Markdown 子代理接口只提供 readonly 而非等价 tools/disallowedTools 选择：含这些源约束的子代理仍明确不兼容；不删除约束或改成提示词承诺。没有工具约束的定义可以加载。需要完整工具选择时须使用其他已兼容 Runtime，不能把宽松工具集当作等价映射。
 
-2026-11-08 真实门禁：新增六种 Runtime 均通过原生 Skill、相对资源、三种 MCP 传输、两轮变化值与原生子代理独立计算；各目标另经 App/CLI 角色继承完成任务、精确续接、两轮普通沟通及客户端确认。最终签名包另通过真实 Pi 独立子代理与 MCP 的完整任务；这不代表每个业务插件的翻译、生成或发布业务已逐个执行。
-
 ## 模型与思考选择
-新增目标从原生目录/本机模型元数据投影候选，不再统一空列表：Cursor --list-models；Gemini models --output-format json；Kimi provider list --json 只投影 models 的名称/档位，忽略 providers、鉴权和地址；Pi --list-models；OpenCode 原生 API 模型元数据；Qwen 使用本机 modelProviders 与官方 OAuth 模型别名。目录输出统一 label、levels（id/default），来源和错误不展示私有配置。未知模型允许手工输入，不将未知能力误判为无思考。设置/CLI 使用同一模型校验。思考参数只写本轮原生配置/参数/环境，不写全局账号配置，冻结任务的选择不变。
+原生模型目录的候选来源：Cursor --list-models；Gemini models --output-format json；Kimi provider list --json 只投影 models 的名称/档位，忽略 providers、鉴权和地址；Pi --list-models；OpenCode 原生 API 模型元数据；Qwen 使用本机 modelProviders 与官方 OAuth 模型别名。目录输出统一 label、levels（id/default），来源和错误不展示私有配置。未知模型允许手工输入，不将未知能力误判为无思考。设置/CLI 使用同一模型校验。思考参数只写本轮原生配置/参数/环境，不写全局账号配置，冻结任务的选择不变。
 
 原生思考传递：Cursor 从已列出的同族档位变体映射原生模型 ID（保留 fast），手工参数化模型使用 effort 覆盖；Gemini 3 在私有 modelConfigs.overrides 为选中模型设置 thinkingLevel（minimal/low/medium/high），Auto 和仅 token-budget 模型保持默认；Qwen 私有 model.reasoningEffort；Kimi 每轮 KIMI_MODEL_THINKING_EFFORT 并按目录 supportEfforts 校验；Pi --thinking（包括 max）；OpenCode --model provider/model#variant。目录错误不把原生 stdout/stderr 或 cause 附到公开错误，缓存只保留投影结果。
 
 思考配置原生依据：[Gemini modelConfigs](https://geminicli.com/docs/cli/generation-settings/)、[Qwen model.reasoningEffort](https://github.com/QwenLM/qwen-code/blob/main/docs/users/configuration/settings.md)、[Kimi 环境变量](https://www.kimi.com/code/docs/en/kimi-code-cli/configuration/env-vars.html)、[OpenCode 模型变体](https://opencode.ai/docs/models/)。Cursor/Pi 参数以当次最新版原生 help 和真实目录为准。
 
 Skill 可选字段 allowed-tools/allowedTools 不再构成六种 Runtime 的不兼容原因；源和调用投影保留字段，平台不据此增加工具授权或限制。其他特殊字段/Hook/子代理工具选择及完整性校验不变。已有目录通过 App/CLI 检查兼容性刷新，不必重装。
-
-
-2026-11-14本轮真实验收使用官方Claude Code 2.1.325、Codex 0.167.2、DeepSeek Harness 0.2.2-rc.1。升级解决旧Claude缺少system-prompt-snapshot选项、旧DSH stdout混入目录日志的问题，未添加适配回退。验证包含普通App登录shell解析的实际CLI、原生会话续接、真实任务到人类验收及三Runtime私聊/群聊问答；resume系统指令另有请求形状检查，不能把模型输出服从性当请求未送达。后续仍应从官方来源更新并按实际executable验证。
-
-Runtime 显示名、思考档位标签与模型目录说明在界面按当前语言显示；Runtime ID、原生参数、调用与会话协议不变，服务端诊断文字保持源语言并在展示时翻译。
 
 Cursor、Gemini、Qwen 和 Pi 的成员配置投影包含普通用户偏好。Kimi 在专属临时目录读取配置，混合 Hook 的 TOML 按字段筛选，结束后清理。OpenCode 的用户配置、显式配置文件及内联 JSONC 偏好与当前成员的 Agent、策略、Skill 和 MCP 配置叠加。
 
@@ -133,7 +110,6 @@ Cursor、Gemini、Qwen 和 Pi 的成员配置投影包含普通用户偏好。Ki
 | Pi | message_end 的助手 message.usage（input、output、cacheRead、cacheWrite），同一消息只计一次。 | 未提供 | 单次 |
 | OpenCode | step_finish 的 part.tokens（input、output、reasoning、cache.read/write），按步骤 ID 累加。 | 未提供 | 单次 |
 
-真实续接核对中，Claude 的 cacheReadInputTokens 从 63698 增至 99438，该轮计 35740。首轮 modelUsage 还包含 result.usage 遗漏的 18575 个缓存写入 Token。写作员工六轮费用合计为最后一张回执的 0.0816 美元。
-Codex exec 的连续回执与 rollout 中的线程累计同步增加。Qwen 的缓存读取从 61403 增至 128449，第二轮计 67046。累计型 Runtime 缺少最终计数时沿用上一份基线，规则见[调用用量](03-domain-model.md#调用用量)。
+累计型 Runtime 缺少最终计数时沿用上一份基线。见[调用用量](03-domain-model.md#调用用量)。
 
 跨 Provider 汇总保留各原生分项。展示的 totalTokens 优先取 Provider 的明确总数，否则只合并互不重叠的分项。Claude、Cursor、Pi、DSH 和 OpenCode 的缓存需另计；OpenCode 的 reasoning 也需另计。
