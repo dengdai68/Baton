@@ -1,16 +1,5 @@
 # 代码导航
 
-## Store 源码导航
-
-调用方从 `server/store.mjs` 导入 `createStore` 和 `clearWorkspaceHistory`。
-
-- 输入校验见 `shared.mjs`、`inputs.mjs`。
-- 初始状态见 `initial-state.mjs`。
-- 目录资源见 `catalog-context.mjs`、`catalog.mjs`、`extensions.mjs`。
-- 投递与协作见 `dispatch.mjs`、`member-sessions.mjs`、`collaboration.mjs`。
-- 任务与 Run 生命周期见 `tasks.mjs`、`runs.mjs`。
-- Trace 与产物见 `traces.mjs`、`run-workspace.mjs`。
-
 音视频预览由 server/run-files.mjs 检查容器与快照摘要，server/index.mjs 提供单段字节 Range。web/app.js 维护工作文件及快照播放器，手机在 features/workspace/media-preview.tsx 播放原生传输下载的本地文件。协议见 [媒体预览](13-local-artifact-rendering.md#当前文件与历史快照的音视频预览)。
 
 `server/storage-layout.mjs` 定义配置根的精确目录名、随机目录前缀及旧版目录名。Electron、独立服务、迁移脚本和存储扫描共用该清单。只读分类和测试入口见[存储布局](30-storage-layout.md#存储用量与显式清理)。
@@ -104,7 +93,8 @@ GitHub 发布入口：`.codex/skills/baton-release/SKILL.md`；默认 Beta、正
 
 下拉定位：`web/floating-list.mjs` 以原生 Popover 顶层容器统一成员/扩展、Runtime 模型和 @ 列表的窗口定位与生命周期，避免弹框滚动裁剪；视觉与退出规则见 docs/06。沟通列表头像复用员工身份颜色，新建对话默认不聚焦选人；居中表单弹框仅显式退出；目录详情与角色编辑抽屉点击外部或 Escape 关闭，内部候选菜单不触发退出，textarea 拖动不改变弹框顶部。
 
-任务成员与删除：`server/store.mjs` 负责独立 `memberAgentIds`、唯一经理、员工逻辑删除及冻结任务；运行中任务每轮跟随员工当前 Runtime（身份/角色冻结），成员与沟通会话记录连接指纹，变化或会话丢失时建立带交接标记的新会话并在下一轮输入前置 `read_console` 回顾要求。契约见 [领域模型](03-domain-model.md)。`client/console-projections.mjs` 过滤当前员工 Tab，历史控制台仍可按 Trace 打开。
+`server/store/tasks.mjs` 冻结任务成员列表和唯一经理，`server/store/catalog.mjs` 负责员工逻辑删除。
+运行中任务每轮跟随员工当前 Runtime（身份/角色冻结），成员与沟通会话记录连接指纹，变化或会话丢失时建立带交接标记的新会话并在下一轮输入前置 `read_console` 回顾要求。契约见 [领域模型](03-domain-model.md)。`client/console-projections.mjs` 过滤当前员工 Tab，历史控制台仍可按 Trace 打开。
 
 群聊：`server/communication-store.mjs` 管理独立名字/成员与定向投递，`communication.mjs` 调用 Runtime，`web/communication.js` 展示成员详情及最右侧控制台。创建/编辑 API、公开交流与轮次规则见 [长期沟通](17-communication.md)。
 
@@ -139,7 +129,7 @@ CLI 连接集中在 cli/client.mjs 的私有 endpoint 发现与实例校验，�
 | 目录/入口 | 职责 | 文档 |
 | --- | --- | --- |
 | `server/index.mjs` | HTTP、认证路由、静态资源和 SSE | [架构](02-system-architecture.md) |
-| `server/store.mjs` | 领域命令、持久状态、任务读模型 | [领域](03-domain-model.md) |
+| `server/store.mjs`、`server/store/` | Store 装配、领域命令与读模型 | [领域](03-domain-model.md) |
 | `server/orchestrator.mjs` | 派工、会话续接、协作和进程执行 | [Runtime](08-real-local-agent-runtime.md) |
 | `server/runtime/` | Claude Code/Codex、模型目录、Skill/MCP | [配置](15-employee-runtime-configuration.md) |
 | `server/run-files.mjs` | 执行内容、提示词和交付快照 | [文件](13-local-artifact-rendering.md) |
@@ -154,6 +144,18 @@ CLI 连接集中在 cli/client.mjs 的私有 endpoint 发现与实例校验，�
 | `apps/electron/` | 桌面窗口、自有后台和受限宿主接口 | [桌面](18-electron-client.md) |
 | `cli/` | 认证 HTTP 命令、帮助与输出 | [CLI](21-configuration-cli.md) |
 | `tests/`、`scripts/` | 隔离测试、构建及工程检查 | [测试](../tests/README.md) |
+
+## Store 源码导航
+
+调用方从 `server/store.mjs` 导入 `createStore` 和 `clearWorkspaceHistory`。以下文件位于 `server/store/`。
+
+- 输入校验见 `shared.mjs`、`inputs.mjs`。
+- 初始状态见 `initial-state.mjs`。
+- 目录资源见 `catalog-context.mjs`、`catalog.mjs`、`extensions.mjs`。
+- 投递与协作见 `dispatch.mjs`、`member-sessions.mjs`、`collaboration.mjs`。
+- 任务与 Run 生命周期见 `tasks.mjs`、`runs.mjs`。
+- Trace 与产物见 `traces.mjs`、`run-workspace.mjs`。
+- 读模型见 `queries.mjs`、`workspace-access.mjs`。
 
 ## 修改入口
 
@@ -288,7 +290,8 @@ Store.updateRunMembers 管理当前成员并保留冻结历史；CLI tasks membe
 
 自动化触发记录仅按是否存在已创建的 Task/Run 提供「查看详情」，运行、暂停、待验收、完成、失败或取消均保留；未生成任务的跳过/创建回滚记录无入口。操作列固定在表格右侧，窄窗口无需横向滚动寻找详情。
 
-同任务并行：`store.mjs` 按员工领取队列、批量派工原子创建定向消息，`orchestrator.mjs` 单次准备后并行调度不同员工，新增消息唤醒调度器；`runtime/registry.mjs` 按 Run/员工注册、按 Run 停止全部调用。`prompts.mjs` 给经理提供 assignments、wait 与全量待执行状态。App/CLI 展示全部运行 Trace。验证：`tests/task-parallel.test.mjs`、`scripts/test-task-parallel-real.mjs`。
+`server/store/dispatch.mjs` 按员工领取队列、批量派工原子创建定向消息，`orchestrator.mjs` 单次准备后并行调度不同员工，新增消息唤醒调度器；`runtime/registry.mjs` 按 Run/员工注册、按 Run 停止全部调用。
+`prompts.mjs` 给经理提供 assignments、wait 与全量待执行状态。App/CLI 展示全部运行 Trace。验证：`tests/task-parallel.test.mjs`、`scripts/test-task-parallel-real.mjs`。
 
 沟通图片/文件与自动化密度：`web/communication.js`、`web/automations.mjs`、`web/styles.css`；位图 preview 在 `server/index.mjs`，契约 docs/17，隔离验收 `scripts/test-communication-media.mjs`。
 
@@ -372,7 +375,8 @@ Runtime 扩展：portable-extensions.mjs 在既有市场完整性校验后物化
 
 沟通执行指引：server/prompts.mjs 的共享 chatRules 允许按用户要求直接操作，复杂工作仅建议创建任务。私聊/群聊共用行为指引，输出路由、会话和 Task 协调协议保持；见 docs/17、docs/22，回归覆盖 tests/prompts.test.mjs。
 
-草稿编辑：server/store.mjs 的 updateTask 复用 buildTask 校验并保持身份/目录，经 server/index.mjs PUT /api/tasks/:id 暴露；web/app.js 复用任务表单回填与保存，cli tasks update 同步部分字段、--workflow/--start、schema/help 与启动未确认回执。仅普通 backlog 且无 Run 可编辑；验证见 configuration-catalog/configuration-cli 与 scripts/test-task-drafts.mjs（可选真实模型到人类验收）。
+`server/store/tasks.mjs` 的 updateTask 复用 buildTask 校验并保持身份/目录，经 server/index.mjs PUT /api/tasks/:id 暴露。
+web/app.js 复用任务表单回填与保存，cli tasks update 同步部分字段、--workflow/--start、schema/help 与启动未确认回执。仅普通 backlog 且无 Run 可编辑；验证见 configuration-catalog/configuration-cli 与 scripts/test-task-drafts.mjs（可选真实模型到人类验收）。
 
 裸 Skill 分发：server/runtime/configuration.mjs 无清单结构识别 → marketplace.mjs 私有插件外壳与原始副本 → 既有 plugin-updates/Store 原子换绑；App/CLI 同一 url/path 导入，测试 marketplace/plugin-updates，实际验收 scripts/test-bare-skills.mjs；契约 docs/15、26。
 

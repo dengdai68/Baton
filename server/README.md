@@ -1,25 +1,5 @@
 # 控制面
 
-## Store 命令与内部模块
-
-`store.mjs` 创建每个实例的 journal、持久化连接、事务和订阅。命令组通过同一个 Store 调用其他命令。
-
-| 文件 | 职责 |
-| --- | --- |
-| [store/shared.mjs](store/shared.mjs) | 跨模块使用的时间、ID、复制、文本与控制台审计投影 |
-| [store/inputs.mjs](store/inputs.mjs) | 员工和 Runtime 输入、扩展引用、工作流图与验收标准的校验 |
-| [store/initial-state.mjs](store/initial-state.mjs) | 初始化默认目录，读取旧快照并补全历史 Run 参与者 |
-| [store/catalog-context.mjs](store/catalog-context.mjs) | 实例内员工、角色、团队和 Runtime 绑定的查找与校验 |
-| [store/catalog.mjs](store/catalog.mjs) | 员工、角色、团队、工作流模板和 Runtime 设置命令 |
-| [store/extensions.mjs](store/extensions.mjs) | 扩展目录查询、导入替换及角色与员工的引用更新 |
-| [store/dispatch.mjs](store/dispatch.mjs) | 投递入队、领取、巡检、重试与失败升级 |
-| [store/member-sessions.mjs](store/member-sessions.mjs) | 成员会话、原生会话绑定与输入回执 |
-| [store/collaboration.mjs](store/collaboration.mjs) | 协作消息、咨询、答复、附件和等待状态 |
-| [store/tasks.mjs](store/tasks.mjs) | 任务草稿、冻结快照、验收、归档与删除 |
-| [store/runs.mjs](store/runs.mjs) | Run 启动、状态迁移、中断恢复与取消 |
-| [store/traces.mjs](store/traces.mjs) | Trace、提示词引用、执行结果、产物与决策登记 |
-| [store/run-workspace.mjs](store/run-workspace.mjs) | Run 工作区、协作、时间线、产物版本与调用用量 |
-
 Run Files 在遍历前跳过 Python 虚拟环境。产物和泳道在分页及计数前共用 visible_artifacts。快照数与去重文件数分别由 artifactCount、artifactFileCount 表示。
 
 任务时间线通过 `run-timeline.mjs` 将已保存的领域事实投影为 Baton Trace 行。查询支持历史游标与按来源定位，正式协议见 [docs/33](../docs/33-baton-trace.md)。
@@ -56,7 +36,8 @@ createTask 的 teamIds 只是创建时选人输入：Store 校验团队 active�
 
 失败 Run 的人工恢复继续原 Dispatch/成员会话，保留消息和咨询依赖、累计 attempts 与失败 Trace，不取消其他排队工作。下次领取优先处理人类恢复的投递；已完成投递的旧错误不再成为恢复入口。没有执行投递的准备失败保留原队列，空队列才启动经理。
 
-`store.mjs` 管理任务独立成员、唯一经理及员工逻辑删除，`communication-store.mjs` 管理独立群聊、编辑成员与公开定向投递；`index.mjs` 提供同一认证 HTTP 入口，包含 `PUT /api/communications/:id`。删除只改变当前目录/成员关系，运行中的冻结任务和历史证据保留。契约见 [领域模型](../docs/03-domain-model.md) 与 [长期沟通](../docs/17-communication.md)。
+`store/tasks.mjs` 管理任务独立成员和唯一经理，`store/catalog.mjs` 负责员工逻辑删除。
+`communication-store.mjs` 管理独立群聊、编辑成员与公开定向投递；`index.mjs` 提供同一认证 HTTP 入口，包含 `PUT /api/communications/:id`。删除只改变当前目录/成员关系，运行中的冻结任务和历史证据保留。契约见 [领域模型](../docs/03-domain-model.md) 与 [长期沟通](../docs/17-communication.md)。
 
 Runtime 原生恢复后按最后成功完成及零退出码结算，历史错误不覆盖恢复后的沟通/任务结果；未完成、非零退出和后续失败仍明确失败。诊断保留，配置更新不自动重建会话或改写旧调用。
 
@@ -93,7 +74,7 @@ data-home.mjs 为客户端子服务提供统一的默认数据根 ~/.baton/works
 | 模块 | 职责 |
 | --- | --- |
 | `index.mjs` | HTTP 路由、认证、静态资源、SSE |
-| `store.mjs` | 领域状态、命令和读模型 |
+| `store.mjs`、`store/` | 组装领域状态、命令、读模型与提交后通知 |
 | `orchestrator.mjs` | 派工、协作、会话续接及执行 |
 | `persistence.mjs` | SQLite 元数据 |
 | `run-files.mjs` | 工作目录、执行内容、提示词和 Artifact 快照 |
@@ -265,3 +246,25 @@ Store.subscribeNotifications 发布未来已提交的任务待验收/完成及�
 认证 GET /api/usage 与任务、员工、自动化的 /usage 子资源共用 Store.getUsage。报表按单次计量。任务与沟通在写入调用用量的同时保存成员原生会话的累计基线。调用结构、金额覆盖率见[领域模型](../docs/03-domain-model.md#调用用量)。
 
 attention.mjs 在独立投递库管理通知偏好、提醒和注册，push.mjs 只负责凭据及 APNs/FCM。 [关注事项协议](../docs/34-push-notifications.md)
+
+## Store 命令与内部模块
+
+`store.mjs` 创建每个实例的 journal、持久化连接、事务和订阅。命令组通过同一个 Store 调用其他命令。
+
+| 文件 | 职责 |
+| --- | --- |
+| [store/shared.mjs](store/shared.mjs) | 跨模块使用的时间、ID、复制、文本与控制台审计投影 |
+| [store/inputs.mjs](store/inputs.mjs) | 员工和 Runtime 输入、扩展引用、工作流图与验收标准的校验 |
+| [store/initial-state.mjs](store/initial-state.mjs) | 初始化默认目录，读取旧快照并补全历史 Run 参与者 |
+| [store/catalog-context.mjs](store/catalog-context.mjs) | 实例内员工、角色、团队和 Runtime 绑定的查找与校验 |
+| [store/catalog.mjs](store/catalog.mjs) | 员工、角色、团队、工作流模板和 Runtime 设置命令 |
+| [store/extensions.mjs](store/extensions.mjs) | 扩展目录查询、导入替换及角色与员工的引用更新 |
+| [store/dispatch.mjs](store/dispatch.mjs) | 投递入队、领取、巡检、重试与失败升级 |
+| [store/member-sessions.mjs](store/member-sessions.mjs) | 成员会话、原生会话绑定与输入回执 |
+| [store/collaboration.mjs](store/collaboration.mjs) | 协作消息、咨询、答复、附件和等待状态 |
+| [store/tasks.mjs](store/tasks.mjs) | 任务草稿、冻结快照、验收、归档与删除 |
+| [store/runs.mjs](store/runs.mjs) | Run 启动、状态迁移、中断恢复与取消 |
+| [store/traces.mjs](store/traces.mjs) | Trace、提示词引用、执行结果、产物与决策登记 |
+| [store/run-workspace.mjs](store/run-workspace.mjs) | Run 工作区、协作、时间线、产物版本与调用用量 |
+| [store/queries.mjs](store/queries.mjs) | 目录列表与分页、概览、关注计数和控制台查询 |
+| [store/workspace-access.mjs](store/workspace-access.mjs) | 工作空间请求去重、访问范围和自动化查询 |

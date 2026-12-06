@@ -8,6 +8,7 @@
 - 投递按 Run 与成员领取，咨询消息和答复引用原投递，成员会话保存输入回执。实现见 `dispatch.mjs`、`member-sessions.mjs`、`collaboration.mjs`。
 - 普通任务由人类确认完成，失败恢复沿用原投递；自动化验收按触发规则执行。实现见 `tasks.mjs`、`runs.mjs`。
 - Trace 与产物按 Run 和版本关联，工作区投影从同一份历史读取。实现见 `traces.mjs`、`run-workspace.mjs`。
+- 目录计数按当前任务状态计算，通知与目录缓存按实例持有。实现见 `queries.mjs`、`workspace-access.mjs`。
 
 Run 的 artifactCount 统计可见产物的版本记录，artifactFileCount 统计这些版本中的不同相对路径。文件修改或删除保留各自的版本 ID。Python 虚拟环境与工具缓存目录从产物投影排除，原始历史保留。
 
