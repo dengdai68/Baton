@@ -20,7 +20,7 @@ const valuesOf = value => (typeof value === "object" ? [value.one, value.other] 
 /** Every literal first argument of $t("…") in the interface and host sources. */
 async function interfaceKeys() {
   const files = [];
-  for (const directory of ["web", "client", "apps/electron"]) {
+  for (const directory of ["web", "web/app", "client", "apps/electron"]) {
     for (const name of await readdir(join(root, directory))) if (/\.(m?js)$/.test(name)) files.push(join(directory, name));
   }
   const keys = new Map();

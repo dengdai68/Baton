@@ -1,3 +1,4 @@
+import { readRendererSource } from "./helpers/renderer-source.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fork, execFile } from 'node:child_process';
@@ -162,7 +163,7 @@ test('authenticated HTTP and CLI deliver working and frozen media, ranges and in
 });
 
 test('working and snapshot audio markup escapes filenames and keeps native controls', async t => {
-  const source = await readFile(new URL('../web/app.js', import.meta.url), 'utf8');
+  const source = await readRendererSource();
   const escape = source.match(/^const esc = .*$/m)[0];
   const markup = source.slice(source.indexOf('function mediaPreviewMarkup'), source.indexOf('function bindMediaPreview'));
   const render = vm.runInNewContext(escape + '\n' + markup + '\nmediaPreviewMarkup', { $t: text => text, attachmentSize: n => n + ' B' });
@@ -178,7 +179,7 @@ test('working and snapshot audio markup escapes filenames and keeps native contr
 });
 
 test('media controls update duration, expose decode errors and release the resource', async t => {
-  const source = await readFile(new URL('../web/app.js', import.meta.url), 'utf8');
+  const source = await readRendererSource();
   const functions = source.slice(source.indexOf('function bindMediaPreview'), source.indexOf('function showSnapshotMedia'));
   const { bindMediaPreview, releaseMediaPreview } = vm.runInNewContext(functions + '\n;({bindMediaPreview,releaseMediaPreview})', {
     $t: (key, params) => key.replace('{0}', params[0]),

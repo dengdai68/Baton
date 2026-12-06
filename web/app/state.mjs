@@ -1,0 +1,51 @@
+// Route selection, directory state and per-Run reading positions.
+
+
+/* Baton Console：任务空间信息架构 + 轻盈视觉系统。
+   视图：overview / tasks / teams / agents / workspace（普通任务与自动化共用任务空间）。 */
+function routeFromLocation() {
+  const automation = location.pathname.match(/^\/automations(?:\/([^/]+))?$/);
+  if (automation) return { view: "automations", automationId: automation[1] || null, runId: null };
+  const settings = location.pathname.match(/^\/settings(?:\/(general|appearance|workspaces|workspace|cli|repositories|runtime|devices|updates|logs|usage|notifications))?$/);
+  if (settings) return { view: "settings", runId: null, settingsPage: settings[1] || "general" };
+  const chat = location.pathname.match(/^\/communication(?:\/([^/]+))?$/);
+  if (chat) return { view: "communication", runId: null, chatId: chat[1] || null };
+  const match = location.pathname.match(/^\/runs\/([^/]+)$/);
+  if (match) return { view: "workspace", runId: decodeURIComponent(match[1]) };
+  const manualMatch = location.pathname.match(/^\/manual\/(data-model|system-architecture|task-flow)$/);
+  if (manualMatch) return { view: "manual", runId: null, manualPage: manualMatch[1] };
+  if (location.pathname === "/tasks/archive") return { view: "tasks", runId: null, taskArchiveView: true };
+  const view = location.pathname.replace(/^\//, "") || location.hash.slice(1) || "inbox";
+  return { view: ["inbox", "overview", "tasks", "teams", "workflows", "agents", "roles", "manual", "marketplace", "mcp-marketplace"].includes(view) ? view : "tasks", runId: null,
+    manualPage: "data-model" };
+}
+const initialRoute = routeFromLocation();
+const state = {
+  automationId: initialRoute.automationId || null,
+  agents: [], teams: [], tasks: [], runs: [], events: [], workflowTemplates: [], roles: [],
+  workspace: null, selectedRunId: initialRoute.runId, selectedAgentId: null,
+  taskChip: "all", taskSearch: { name: "", status: "all", workflow: "all" }, taskArchiveView: Boolean(initialRoute.taskArchiveView),
+  currentView: initialRoute.view, manualPage: initialRoute.manualPage || "data-model",
+  settingsPage: initialRoute.settingsPage || "general",
+  selectedChatId: initialRoute.chatId || null,
+  eventSource: null, listPages: { tasks: 1, archive: 1, teams: 1, workflows: 1, agents: 1, roles: 1 },
+};
+// Local interaction state is scoped to a Run; it never changes domain state.
+const workspaceViews = new Map();
+const consolePages = new Map();
+
+function consolePage(runId, agentId) {
+  const key = `${runId}:${agentId}`;
+  if (!consolePages.has(key)) consolePages.set(key, { events: [], loaded: false, loading: false, hasMore: false, nextBefore: null, request: 0, traceId: null });
+  return consolePages.get(key);
+}
+function workspaceView(runId = state.selectedRunId) {
+  if (!workspaceViews.has(runId)) workspaceViews.set(runId, { draft: "", disclosures: {}, consoleViews: new Map(), collaborationScroll: null, directory: null, directoryRequest: 0, fileRequest: 0,
+    selectedPath: null, filePreview: null, directoryOpen: Object.create(null), directoryScroll: Object.create(null), changes: null, changesLoading: false, changesRequest: 0, diffRequest: 0,
+    selectedDiffPath: null, diffPreview: null, tab: "collaboration" });
+  return workspaceViews.get(runId);
+}
+
+const runOfTask = (taskId) => state.runs.find((run) => run.taskId === taskId || run.task?.id === taskId);
+
+export { routeFromLocation, state, consolePages, consolePage, workspaceView, runOfTask };

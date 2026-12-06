@@ -1,3 +1,4 @@
+import { readRendererSource } from "./helpers/renderer-source.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
@@ -459,10 +460,10 @@ test('app dialog accepts only exact local main-frame choices, sizes to content a
 
 test('Web confirmation flows use the in-app dialog, never native dialogs', async () => {
   for (const file of ['../web/app.js', '../web/settings.mjs', '../web/communication.js', '../web/marketplace.mjs', '../web/login.js', '../web/setup.js']) {
-    const source = await readFile(new URL(file, import.meta.url), 'utf8');
+    const source = file === '../web/app.js' ? await readRendererSource() : await readFile(new URL(file, import.meta.url), 'utf8');
     assert.doesNotMatch(source, /(?<![\w$.-])(?:window\.)?(?:confirm|alert|prompt)\(/, `${file} must not call native dialogs`);
   }
-  const app = sourceWording(await readFile(new URL('../web/app.js', import.meta.url), 'utf8'));
+  const app = sourceWording(await readRendererSource());
   assert.match(app, /function confirmDialog\(\{ title, message, confirmLabel = "确认", danger = false \}\)/);
   assert.match(app, /openModal, closeModal, confirmDialog,/);
   assert.match(app, /confirmDialog\(\{ title: "删除工作流"/);
@@ -601,7 +602,7 @@ test("Electron applies one component language to forms, reference and short wind
   assert.match(css, /#run-workspace \.artifact-layout \{ flex:none; height:440px; min-height:440px/);
   assert.match(css, /#run-workspace \.log-meta \{ min-width:0; white-space:normal; font:11px/);
   assert.match(css, /#run-workspace \.console-tool-call \{ display:block/);
-  const app = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const app = await readRendererSource();
   assert.match(app, /body\.className = "modal-scroll"/);
   assert.doesNotMatch(app, /data-task-more/);
   assert.match(app, /本机人类/);

@@ -1,3 +1,4 @@
+import { readRendererSource } from "./helpers/renderer-source.mjs";
 import { requestId as newRequestId } from '../web/workspace/request-id.mjs';
 import { autoRetryLabel, formatMessageTime, retainsConsoleEvent, retryEventText, workflowFocusRows } from '../client/console-projections.mjs';
 import { communicationDayLabel } from '../web/communication.js';
@@ -441,7 +442,7 @@ test("system workspace root assigns isolated Task/Run paths and survives configu
 });
 
 test("bootstrap Task lists use workspace labels instead of host paths", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   const listViews = source.slice(source.indexOf("function renderOverview()"), source.indexOf("/* ---------- 团队 ---------- */"));
   assert.match(source, /const workspaceSummary = \(task = \{\}\)/);
   assert.match(listViews, /workspaceSummary\(task\)/);
@@ -510,7 +511,7 @@ test("content delivery workflow freezes boundaries and never resurrects deleted 
 });
 
 test("task creation presents explicit acceptance criteria before execution", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   assert.match(source, /name="acceptanceCriteria"/);
   assert.match(source, /验收标准（每行一条）/);
   assert.match(source, /input\.acceptanceCriteria = acceptanceCriteria/);
@@ -518,7 +519,7 @@ test("task creation presents explicit acceptance criteria before execution", asy
 });
 
 test("task creation keeps optional criteria and a small workspace hint without execution boilerplate", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   const modal = source.slice(source.indexOf("function newTaskModal("), source.indexOf("function workflowModal("));
   assert.match(modal, /系统工作根目录/);
   assert.doesNotMatch(modal, /data-task-execution-boundary|modal-intro|团队项目经理/);
@@ -527,7 +528,7 @@ test("task creation keeps optional criteria and a small workspace hint without e
 });
 
 test("inline form validation clears stale errors only after the affected control changes", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   const start = source.indexOf("function clearInvalidField"), end = source.indexOf("\n\n/* ---------- 壳层 ---------- */", start);
   assert.ok(start >= 0 && end > start);
   const { setInvalid, clearInvalid } = new Function(`${source.slice(start, end)}; return { setInvalid, clearInvalid };`)();
@@ -666,7 +667,7 @@ console.log(JSON.stringify({ type: "result", result: JSON.stringify(out) }));
 });
 
 test("task form combines employee selections and workflow without expanded staffing details or preassignments", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   const modal = source.slice(source.indexOf("function newTaskModal("), source.indexOf("function workflowModal("));
   assert.match(modal, /name="workflowTemplateId"/);
   assert.match(modal, /id: 'task-members'/);
@@ -676,12 +677,12 @@ test("task form combines employee selections and workflow without expanded staff
 });
 
 test("task creation has no delivery permission form", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   assert.doesNotMatch(source, /taskDeliveryAuthorizationInput|task-delivery-authorization-panel|input\.deliveryAuthorization/);
 });
 
 test("console subscription invalidates stale visits and preserves history during live pagination", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   const code = source.slice(source.indexOf("function connectEvents(runId)"), source.indexOf("async function runTask(taskId"));
   const pages = new Map([["run:agent", { request: 0, loaded: true, events: [{ id: "stale" }] }]]);
   const state = { currentView: "workspace", selectedRunId: "run", selectedAgentId: "agent", eventSource: null };
@@ -799,7 +800,7 @@ test("runtime uses explicit session IDs and only classifies missing sessions for
 });
 
 test("collaboration view projects routing and replies without runtime operation details", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   const project = (workspace) => collaborationRecords(workspace, { formatTime: (value) => value });
   const data = { run: { manager: { id: "pm", name: "经理" }, participants: [{ id: "a", name: "架构师" }], task: { workflowSnapshot: { nodes: [{ id: "design", title: "设计" }] } } }, messages: [{ id: "q", createdAt: "2026-01-01", sender: { type: "agent", name: "架构师" }, recipient: { type: "human", name: "你" }, kind: "clarification_question", content: "策略？" }, { id: "a", createdAt: "2026-01-02", sender: { type: "human", name: "你" }, recipient: { type: "agent", name: "架构师" }, replyToMessageId: "q", content: "策略 A" }], dispatches: [{ id: "d", createdAt: "2026-01-01", recipientAgentId: "a", workflowNodeId: "design", purpose: "node", messageIds: [], traceIds: [], attempts: 1, status: "done" }], events: [{ id: "tool", type: "runtime.event", message: "Bash private tool input" }] };
   const records = project(data); assert.equal(records.length, 2); assert.equal(records.find(item => item.id === "q").status, "当前：已回答"); assert.match(records.find(item => item.id === "a").reply, /策略/); assert.equal(records.some(item => item.id === "tool"), false);
@@ -819,7 +820,7 @@ test("workspace file rows match the two-cell markup and bound wide-screen naviga
   assert.match(css, /artifact-viewer:has\(\.artifact-placeholder\)/);
 });
 test("composer lists real members once and supports selection, newline and IME-safe submission", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   const members = mentionables;
   assert.equal(members([{ id: "pm", name: "经理" }, { id: "pm", name: "经理" }, { id: "worker", name: "成员" }]).length, 2);
   let handler, submits = 0, newlines = 0, selected = 0;
@@ -883,7 +884,7 @@ test("custom workflow deletion preserves Task template references", async () => 
   assert.equal(store.deleteWorkflowTemplate(workflow.id).id, workflow.id);
   assert.equal(store.listWorkflowTemplates().some((item) => item.id === workflow.id), false);
 
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   const start = source.indexOf("function renderWorkflows()"), end = source.indexOf("\n\nfunction workflowDetails", start);
   const host = {};
   const render = new Function("state", "disposeWorkflowGraphs", "$", "esc", "paginate", "renderListPager", "workflowConnections", "closeFloatingLists", "actionMenu", "exactTime", `const setTitleCount=()=>{}; ${source.slice(start, end)}; return renderWorkflows;`)({
@@ -909,7 +910,7 @@ test("custom workflow deletion preserves Task template references", async () => 
 });
 
 test("team rows retain chat and management actions with bounded avatar stacks and explicit status", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   const start = source.indexOf('function renderTeams()'), end = source.indexOf('/* ---------- 工作流管理', start);
   const { extensionAvatarColor } = await import('../web/marketplace.mjs');
   const host = {}, agents = Array.from({length:7}, (_, index) => ({id:'a'+index, name:'成员'+index, color:'blue'}));
@@ -932,7 +933,7 @@ test("team rows retain chat and management actions with bounded avatar stacks an
 });
 
 test("task center exposes deletion only when the Store says it is safe", async t => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   const start = source.indexOf("function taskMatchesChip("), end = source.indexOf("\n\n/* ---------- 团队", start);
   const hosts = { "#tasks-heading": {}, "#task-filter-bar": {}, "#tasks-table": {}, "#task-header-actions": { innerHTML: "" }, "#task-search-form .task-chips": { innerHTML: "" }, "#task-search-form select[name=workflow]": { innerHTML: "", value: "all" } };
   const state = {
@@ -1520,7 +1521,7 @@ test("paused inquiry resumes its own nested consultation without claiming busine
 });
 
 test("task properties render safe recorded facts independently of the active tab", async t => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   const start = source.indexOf("function workspaceDirectoryDetails("), end = source.indexOf("\nfunction renderWorkspace()", start);
   assert.ok(start >= 0 && end > start);
   const esc = (value = "") => String(value).replace(/[&<>'"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[char]));
@@ -2003,13 +2004,18 @@ test("termination records Run and Trace cancellation facts without a false failu
   }
 });
 test("ELK yields non-overlapping dependency positions", async () => { const layout = await new ELK().layout({ id: "flow", layoutOptions: { "elk.algorithm": "layered", "elk.direction": "RIGHT", "elk.edgeRouting": "ORTHOGONAL" }, children: ["a", "b", "c"].map((id) => ({ id, width: 120, height: 64 })), edges: [{ id: "ab", sources: ["a"], targets: ["b"] }, { id: "bc", sources: ["b"], targets: ["c"] }] }); assert.equal(layout.children.length, 3); assert.ok(layout.edges.every((edge) => edge.sections?.[0]?.startPoint)); });
-test("console and diagrams render the PM-owned current focus, not node lifecycle state", async () => { const [app, graphs, projections] = await Promise.all([readFile(new URL("../web/app.js", import.meta.url), "utf8"), readFile(new URL("../web/manual-graphs.mjs", import.meta.url), "utf8"), readFile(new URL("../client/console-projections.mjs", import.meta.url), "utf8")]); assert.match(app, /workflowFocus/); assert.match(projections, /trace\.agentId !== run\.manager\?\.id/); assert.match(graphs, /项目经理当前重心/); assert.match(graphs, /workflowConnections\(workflow\)/); assert.match(graphs, /经理提交人类验收/); assert.doesNotMatch(app, /run\.nodeStates/); });
-test("termination confirmation describes Run audit facts rather than invented node lifecycle", async () => { const app = await readFile(new URL("../web/app.js", import.meta.url), "utf8"); assert.match(app, /将本次 Run 标记为已终止，并取消尚未完成的协作投递/); assert.match(app, /Trace、Artifact、消息与终止审计记录会保留/); assert.doesNotMatch(app, /所有未完成节点标记为已跳过/); });
+test("console and diagrams render the PM-owned current focus, not node lifecycle state", async () => { const [app, graphs, projections] = await Promise.all([readRendererSource(),
+  readFile(new URL("../web/manual-graphs.mjs", import.meta.url), "utf8"), readFile(new URL("../client/console-projections.mjs", import.meta.url), "utf8")]); assert.match(app, /workflowFocus/);
+  assert.match(projections, /trace\.agentId !== run\.manager\?\.id/); assert.match(graphs, /项目经理当前重心/); assert.match(graphs, /workflowConnections\(workflow\)/); assert.match(graphs, /经理提交人类验收/);
+  assert.doesNotMatch(app, /run\.nodeStates/); });
+test("termination confirmation describes Run audit facts rather than invented node lifecycle", async () => { const app = await readRendererSource(); assert.match(app, /将本次 Run 标记为已终止，并取消尚未完成的协作投递/);
+  assert.match(app, /Trace、Artifact、消息与终止审计记录会保留/); assert.doesNotMatch(app, /所有未完成节点标记为已跳过/); });
 test("collaboration responsibilities come from configured prompts, not role-name branches", async () => { const source = await readFile(new URL("../server/prompts.mjs", import.meta.url), "utf8"); assert.match(source, /agent.systemPrompt/); assert.match(source, /agent.capabilities/); assert.match(source, /按能力选择其他参与者，不按名称推断权限/); assert.match(source, /consultationMode/); assert.doesNotMatch(source, /function roleGuidance|role === "需求分析师"/); });
-test("workspace Artifact counts do not filter custom business paths by docs/repos prefixes", async () => { const app = await readFile(new URL("../web/app.js", import.meta.url), "utf8"); assert.ok(!app.includes("/^(docs|repos)\\//")); assert.doesNotMatch(app, /历史兼容/); });
+test("workspace Artifact counts do not filter custom business paths by docs/repos prefixes", async () => { const app = await readRendererSource(); assert.ok(!app.includes("/^(docs|repos)\\//"));
+  assert.doesNotMatch(app, /历史兼容/); });
 test("workspace shows current files and CHANGE while retaining documented Artifact history", async () => {
   const [app, artifactDoc] = await Promise.all([
-    readFile(new URL("../web/app.js", import.meta.url), "utf8").then(sourceWording),
+    readRendererSource().then(sourceWording),
     readFile(new URL("../docs/13-local-artifact-rendering.md", import.meta.url), "utf8")
   ]);
   assert.ok(app.indexOf('id="collaboration-mode"') < app.indexOf('id="directory-mode"'));
@@ -2026,8 +2032,8 @@ test("workspace shows current files and CHANGE while retaining documented Artifa
 });
 
 test("Console exposes immediate retry only for executable scheduled Dispatches", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
-  const start = source.indexOf("function retryableDispatches"), end = source.indexOf("\n\nconst $", start);
+  const source = await readRendererSource();
+  const start = source.indexOf("function retryableDispatches"), end = source.indexOf("/* ---------- API", start);
   const { retryableDispatches, failedRunRecovery, failedRunMessage, laneRecovery } = new Function(`${source.slice(start, end)}; return { retryableDispatches, failedRunRecovery, failedRunMessage, laneRecovery };`)();
   const scheduled = { id: "scheduled", status: "queued", nextRetryAt: "2026-09-21T00:00:00.000Z", interactionOnly: false };
   const inquiry = { id: "inquiry", status: "queued", nextRetryAt: "2026-09-21T00:00:00.000Z", interactionOnly: true };
@@ -2057,8 +2063,8 @@ test("Console exposes immediate retry only for executable scheduled Dispatches",
 });
 
 test("human acceptance shows overall review and frozen user requirements without a criterion matrix", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
-  const start = source.indexOf("function acceptanceReview"), end = source.indexOf("\n\nconst $", start);
+  const source = await readRendererSource();
+  const start = source.indexOf("function acceptanceReview"), end = source.indexOf("/* ---------- API", start);
   assert.ok(start >= 0 && end > start);
   const { acceptanceReview } = new Function(`${source.slice(start, end)}; return { acceptanceReview };`)();
   const legacy = acceptanceReview({
@@ -2089,8 +2095,8 @@ test("human acceptance shows overall review and frozen user requirements without
 });
 
 test("collaboration is chronological without pinned acceptance duplicates and unarchived tasks remain answerable", async t => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
-  const reviewSource = source.slice(source.indexOf("function acceptanceReview"), source.indexOf("\n\nconst $"));
+  const source = await readRendererSource();
+  const reviewSource = source.slice(source.indexOf("function acceptanceReview"), source.indexOf("/* ---------- API"));
   const esc = (value = "") => String(value).replaceAll("<", "&lt;");
   const acceptanceReview = new Function(`${reviewSource};return acceptanceReview;`)();
   const workspace = { run: { id: "run", status: "awaiting_acceptance", task: { acceptanceCriteria: [] }, deliveryReview: { verdict: "pass", traceId: "trace_review", findings: ["<真实复核>"] } }, traces: [{ id: "trace_review", type: "delivery_review", status: "completed" }] };
@@ -2173,7 +2179,7 @@ test("collaboration is chronological without pinned acceptance duplicates and un
 });
 
 test("clarification submission preserves another Run or a newly edited draft, including API failure", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   const submitSource = source.slice(source.indexOf('function confirmTaskOutgoing('),source.indexOf('function renderCollaboration(')) + source.slice(source.indexOf("async function sendInstruction("), source.indexOf("function openTerminateModal("));
   for (const scenario of ["switch-run", "edit-draft", "edit-same-draft", "failure", "failure-scroll", "success"]) {
     const state = { currentView:'workspace', selectedRunId: "run-a", workspace: {run:{id:'run-a',manager:{name:'经理'},task:{}},pendingQuestions:[]} };
@@ -2207,7 +2213,7 @@ test("clarification submission preserves another Run or a newly edited draft, in
 });
 
 test('late task receipt owns an explicitly restored draft, but cannot clear a later edit',async()=>{
-  const source=await readFile(new URL('../web/app.js',import.meta.url),'utf8');
+  const source=await readRendererSource();
   const confirm=new Function(source.slice(source.indexOf('function confirmTaskOutgoing('),source.indexOf('function renderCollaboration('))+';return confirmTaskOutgoing;')();
   const recovery=source.slice(source.indexOf("  dock.querySelectorAll('[data-recover-task-message]')"),source.indexOf('  refreshCollaborationBodies(dock);',source.indexOf("  dock.querySelectorAll('[data-recover-task-message]')")));
   for(const edited of [false,true]){
@@ -2222,7 +2228,7 @@ test('late task receipt owns an explicitly restored draft, but cannot clear a la
 });
 
 test("task composer sends unmentioned messages to the manager, preserves explicit recipients and exact replies", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   const submitSource = source.slice(source.indexOf('function confirmTaskOutgoing('),source.indexOf('function renderCollaboration(')) + source.slice(source.indexOf("async function sendInstruction("), source.indexOf("function openTerminateModal("));
   for (const [content, replyToMessageId, recipientAgentId, notice] of [
     ["请处理", "", null, null],
@@ -2245,7 +2251,7 @@ test("task composer sends unmentioned messages to the manager, preserves explici
 });
 
 test("a created Task remains actionable when its immediate Run launch is rejected or uncertain", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   const runTaskSource = source.slice(source.indexOf("async function runTask(taskId"), source.indexOf("async function sendInstruction(event)"));
   const state = { selectedRunId: null, selectedAgentId: null, tasks: [], runs: [] };
   const notices = [], refreshes = [];
@@ -2479,7 +2485,7 @@ test("task orchestration does not request Provider output-schema enforcement", a
 });
 
 test("Console folds consecutive legacy audit frames without retaining their content", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   const code = source.slice(source.indexOf("function isCurrentRuntimeAudit"), source.indexOf("function renderToolCall"));
   const { summarizeHistoricalAuditEntries } = new Function(`${code}; return { summarizeHistoricalAuditEntries };`)();
   const entries = summarizeHistoricalAuditEntries([
@@ -2547,7 +2553,7 @@ test("retired issue-ledger inputs reject without creating side effects; issues u
 
 
 test('task composite chips filter all HTTP pages before client pagination and preserve advanced queries', async () => {
-  const source = await readFile(new URL('../web/app.js', import.meta.url), 'utf8');
+  const source = await readRendererSource();
   const {paginate} = await import('../web/pagination.mjs');
   const directoryCode = source.slice(source.indexOf('const directoryResources='), source.indexOf('async function loadCatalogReferences'));
   const chipCode = source.slice(source.indexOf('function taskMatchesChip('), source.indexOf('function taskRowStatus('));

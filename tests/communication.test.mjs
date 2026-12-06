@@ -1,3 +1,4 @@
+import { readRendererSource } from "./helpers/renderer-source.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, readFile, writeFile, chmod, lstat, mkdir, symlink } from "node:fs/promises";
@@ -707,7 +708,7 @@ test("communication UI keeps searchable selection, private message boundaries an
   assert.doesNotMatch(ui,/message\.handoffTo|communication-handoff/);
   assert.ok(!ui.includes('await loadMessages(); const list'));
   assert.ok(!ui.includes('renderList(); await loadMessages()'));
-  const app = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const app = await readRendererSource();
   assert.match(app, /team-directory-row[\s\S]*?team-row-actions[^\n]+data-chat-team=.*actionMenu\(`<button[^\n]+data-edit-team=.*data-delete-team=/);
   assert.match(app, /employee-card-footer[\s\S]*?directory-card-actions.*data-chat-agent=.*actionMenu\(`<button[^\n]+data-edit-agent=/);
 });

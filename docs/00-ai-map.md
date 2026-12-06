@@ -426,3 +426,7 @@ Server（9582）和 Relay（9583）的容器入口为 `server/Dockerfile`、`rel
 client/usage.mjs 和 web/usage.mjs 呈现本地化摘要与明细。tests/usage.test.mjs、tests/native-skills.test.mjs 覆盖离线协议和查询链路。
 
 关注事项类型与标题位于 client/attention.mjs，Store 在提交后交出元数据。server/attention.mjs 管理投递状态，server/push.mjs 处理签名与发送，web/notification-settings.mjs 和手机 settings/notifications.tsx 提供设置入口。协议见[通知与手机推送](34-push-notifications.md)。
+
+## Renderer 模块导航
+
+桌面入口为 `web/app.js`。页面与共享组件位于 `web/app/`。state、components 和 manual 管理共享阅读状态、界面组件与参考手册。

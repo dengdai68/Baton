@@ -1,3 +1,4 @@
+import { readRendererSource } from "./helpers/renderer-source.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, rm, readFile, stat, writeFile, chmod, symlink, realpath } from "node:fs/promises";
@@ -371,7 +372,7 @@ console.log(JSON.stringify({type:"result",structured_output:{ok:true}}));`);
 });
 
 test("Console renders only audit summaries, including legacy runtime and Trace failures", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   const consoleRenderer = source.slice(source.indexOf("function isCurrentRuntimeAudit"), source.indexOf("function artifactSnapshotTree"));
   assert.match(consoleRenderer, /历史运行记录已按当前审计边界隐藏原始内容/);
   assert.match(consoleRenderer, /历史调用记录 失败原因已按当前审计边界隐藏原始内容/);
@@ -380,7 +381,7 @@ test("Console renders only audit summaries, including legacy runtime and Trace f
 });
 
 test("workflow list is compact; detail owns the graph and complete node information", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   const list = source.slice(source.indexOf("function renderWorkflows()"), source.indexOf("function workflowDetails("));
   assert.ok(list.includes("data-workflow-details")); assert.ok(!list.includes("workflowDiagramCanvas("));
   const detail = source.slice(source.indexOf("function workflowDetails("), source.indexOf("/* ---------- 数字员工"));

@@ -1,3 +1,4 @@
+import { readRendererSource, rendererSection } from "./helpers/renderer-source.mjs";
 import { formatMessageTime } from '../client/console-projections.mjs';
 import { communicationDayLabel } from '../web/communication.js';
 import {runtimeLabel,RUNTIME_IDS} from "../client/runtime-providers.mjs";
@@ -37,7 +38,7 @@ test('update settings expose application updates without plugin controls or requ
   assert.match(source,/data-app-update-check/);assert.match(source,/createAppUpdateUI/);
 });
 test('task console defaults to the latest executed known member, not the last finished long call',async()=>{
-  const source=await readFile(new URL('../web/app.js',import.meta.url),'utf8');
+  const source=await readRendererSource();
   const select=runWithCache(source.slice(source.indexOf('function latestExecutedAgentId('),source.indexOf('function workspaceDirectoryDetails('))+';latestExecutedAgentId');
   const agents=[{id:'manager'},{id:'worker'}];
   assert.equal(select(agents,[]),null);
@@ -106,14 +107,15 @@ test('storage HTTP validates before its single restart request and refuses busy 
   t.diagnostic('Invalid inputs and busy saves produced no restart. The successful switch notified the host once on close.');
 });
 test('collaboration aligns by sender, never by the human recipient or human filter',async()=>{
-  const source=await readFile(new URL('../web/app.js',import.meta.url),'utf8'),start=source.indexOf('function confirmTaskOutgoing('),end=source.indexOf('/* ---------- 任务空间数据与动作',start),dock={querySelector(){return null;},querySelectorAll(){return [];}};
+  const source=await readRendererSource(),start=source.indexOf('function confirmTaskOutgoing('),end=source.indexOf('/* ---------- 任务空间数据与动作',start),dock={querySelector(){return null;
+    },querySelectorAll(){return [];}};
   const messages=[{id:'human',createdAt:'2026-01-01T00:00:00Z',sender:{type:'human',name:'操作者'},recipient:{type:'agent',name:'员工'},content:'HUMAN-CONTENT'},{id:'employee',createdAt:'2026-01-01T00:00:01Z',sender:{type:'agent',name:'员工'},recipient:{type:'human',name:'操作者'},content:'AGENT-TO-HUMAN'}];
   const render=runWithCache(`${source.slice(start,end)};renderCollaboration`,{lanes:{captureFocus(){}},laneIcon:()=>'',$:selector=>selector==='#collaboration-panel'?dock:{addEventListener(){}},state:{workspace:{pendingQuestions:[]}},workspaceView:()=>({draft:'',collaborationItems:collaborationRecords({messages})}),collaborationRecords,communicationDayLabel,formatMessageTime,acceptanceReview:()=>null,esc:String,exactTime:String,roleColor:()=> 'color-system',initialsOf:agent=>agent.name?.slice(0,1)||'?',collaborationMessageMarkup:content=>content,sendInstruction(){},refreshCollaborationBodies(){},messageAttachments(){return "";},draftAttachments(){return "";},attachmentControls(){return "";},outgoingMessageFeedback(){return '';},outgoingAttachmentMarkup(){return '';},bindTaskAttachments(){},requestAnimationFrame:callback=>callback()});
   render({run:{id:'run',status:'paused',task:{}},messages},[]);
   const articles=dock.innerHTML.match(/<article[\s\S]*?<\/article>/g);assert.equal(articles.length,2);assert.match(articles[0],/class="collaboration-row from-human/);assert.match(articles[1],/AGENT-TO-HUMAN/);assert.doesNotMatch(articles[1],/from-human/);
 });
 test('collaboration history accumulates pages, preserves failure state and rejects stale pages after latest',async()=>{
-  const source=await readFile(new URL('../web/app.js',import.meta.url),'utf8'),start=source.indexOf('async function loadCollaboration('),end=source.indexOf('async function loadWorkspace(',start);
+  const source=await readRendererSource(),start=source.indexOf('async function loadCollaboration('),end=source.indexOf('async function loadWorkspace(',start);
   const state={currentView:'workspace',selectedRunId:'run'},view={tab:'collaboration'},requests=[];
   const load=runWithCache(source.slice(start,end)+';loadCollaboration',{URLSearchParams,state,workspaceView:()=>view,$:()=>null,renderWorkspace(){},api:path=>new Promise((resolve,reject)=>requests.push({path,resolve,reject}))});
   let pending=load('run',{render:false});requests.at(-1).resolve({items:[{id:'new'}],hasMore:true,nextBefore:'new'});await pending;
@@ -209,7 +211,7 @@ test("Runtime headings stay subordinate and General uses an explicit native radi
 });
 
 test("team edits preserve inactive members and allow an empty manager-free roster", async () => {
-  const source=await readFile(new URL('../web/app.js',import.meta.url),'utf8');
+  const source=await readRendererSource();
   const controller=source.slice(source.indexOf('async function teamModal('),source.indexOf('const newTeamModal ='));
   const agents=[{id:'active',status:'active',kind:'business',name:'员工'},{id:'inactive',status:'inactive',kind:'business',name:'停用员工'}];
   const handlers={},calls=[],errors=[],enabledToggle={};let selected=['active','inactive'],picker;
@@ -224,7 +226,7 @@ test("team edits preserve inactive members and allow an empty manager-free roste
 });
 
 test("configuration deletion responses cannot close or contaminate a replacement modal", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   const controller = source.slice(source.indexOf("function configurationDeletionModal("), source.indexOf("async function teamModal("));
   const fixture = () => {
     const button = { isConnected: true, disabled: false }, originalError = {}, replacementError = {}, requests = [], notices = [];
@@ -264,8 +266,9 @@ test("configuration deletion responses cannot close or contaminate a replacement
 });
 
 test("sidebar counts only human attention and unread replies rather than inventory", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
-  const shell = source.slice(source.indexOf("function renderShell()"), source.indexOf("let navigationRequest"));
+  const source = await readRendererSource();
+  const shell = source.slice(source.indexOf("function renderShell()"), source.indexOf("let navigationRequest"))
+    + rendererSection("components", "function renderTitleCount()", "function actionMenu(");
   const nodes = new Map();
   const headers = ['tasks','inbox','agents'].map(headerView => ({dataset:{headerView},hidden:true}));
   const context = { state: { currentView: "tasks", communicationUnreadCount: 3, runs: [{ taskId: "missing", status: "failed" }] },
@@ -287,7 +290,7 @@ test("sidebar counts only human attention and unread replies rather than invento
 });
 
 test("overview presents execution facts without inferred completion percentages", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   const renderSource = source.slice(source.indexOf("function renderOverview()"), source.indexOf("/* ---------- 任务中心 ---------- */"));
   const escape = value => String(value).replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   function render(runs, tasks = []) {
@@ -329,7 +332,7 @@ test("overview presents execution facts without inferred completion percentages"
 });
 
 test("workspace removes delivery-version navigation without removing backend Artifact history", async () => {
-  const source = sourceWording(await readFile(new URL("../web/app.js", import.meta.url), "utf8"));
+  const source = sourceWording(await readRendererSource());
   assert.doesNotMatch(source, /data-ws-tab="artifacts"|artifact-snapshots-panel|loadArtifactSnapshot|selectedArtifactId/);
   assert.match(source, /data-open-acceptance-directory/);
   assert.ok(source.includes('>变更</button>'));
@@ -340,7 +343,7 @@ test("workspace removes delivery-version navigation without removing backend Art
 });
 
 test("acceptance and deletion counts do not claim human-approved Artifacts and retain explicit acknowledgement", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   const slice = (start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
   const acceptance = { verified: true, findings: ["checked"], criteria: ["criterion"], artifactCount: 2, reviewTraceId: "trace", legacy: false };
   const run = { id: "run", status: "awaiting_acceptance", task: { title: "task" } };
@@ -380,7 +383,7 @@ test("acceptance and deletion counts do not claim human-approved Artifacts and r
 // Timeline unit cases exercise generated rows; persistent DOM is verified by
 // scripts/test-collaboration-flow.mjs through the real Electron renderer.
 test("console rendering keeps chronological events separate from directory sorting", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   const slice = source.slice(source.indexOf("function renderChatStream("), source.indexOf("function rememberDirectoryReading("));
   const stream = { innerHTML: "", scrollHeight: 120, scrollTop: 0 };
   const context = { queueMicrotask: () => {}, updateConsoleRows: (stream, rows) => { stream.innerHTML = rows.map(row => row.html).join(""); stream.scrollTop = stream.scrollHeight; }, $: () => stream, isTransportFrame: () => false, summarizeHistoricalAuditEntries: entries => entries, buildConsoleEntries: events => events.map(event => ({ type: "event", event })), renderChatEvent: event => event.id, state: { selectedRunId: "run", workspace: null } };
@@ -390,7 +393,7 @@ test("console rendering keeps chronological events separate from directory sorti
 });
 
 test("console does not echo collaboration messages as a second system result", async () => {
-  const source = await readFile(new URL('../web/app.js', import.meta.url), 'utf8');
+  const source = await readRendererSource();
   const slice = source.slice(source.indexOf('function renderChatStream('), source.indexOf('function rememberDirectoryReading('));
   for (const id of ['employee', 'manager']) {
     const stream = { innerHTML: '', scrollHeight: 100 };
@@ -407,7 +410,7 @@ test("console does not echo collaboration messages as a second system result", a
 });
 
 test('CHANGE shares complete workspace hierarchy and retains deleted files and gitlinks', async () => {
-  const source = await readFile(new URL('../web/app.js', import.meta.url), 'utf8');
+  const source = await readRendererSource();
   const { workingDirectoryIcon } = await import('../client/console-projections.mjs');
   const context = vm.createContext({ $t, $tm, workingDirectoryIcon, esc: value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;') });
   vm.runInContext(source.slice(source.indexOf('function directoryNodeIcon('), source.indexOf('function renderWorkingDirectory(')) + source.slice(source.indexOf('function workingChangesTree('), source.indexOf('function rememberDiffReading(')), context);
@@ -427,7 +430,7 @@ test('CHANGE shares complete workspace hierarchy and retains deleted files and g
 });
 
 test('CHANGE is independent of the current-file directory page and can show deleted paths', async () => {
-  const source = await readFile(new URL('../web/app.js', import.meta.url), 'utf8');
+  const source = await readRendererSource();
   const view = { changesRequest: 0, changes: null };
   const load = runWithCache(`${source.slice(source.indexOf('async function loadWorkingChanges('), source.indexOf('async function loadWorkingDiff('))}; loadWorkingChanges`, {
     workspaceView: () => view, renderWorkingChanges: () => {}, api: async () => ({ repositories: [] }), loadWorkingDirectory: async () => { view.directoryError = '工作目录不可读取'; }
@@ -437,7 +440,7 @@ test('CHANGE is independent of the current-file directory page and can show dele
 });
 
 test('CHANGE keeps its tree free of explanatory text and surfaces read errors outside it', async () => {
-  const source = await readFile(new URL('../web/app.js', import.meta.url), 'utf8');
+  const source = await readRendererSource();
   const view = { changes: { repositories: [] } }, tree = { scrollTop: 0 };
   const host = { innerHTML: '', dataset: {}, querySelector: () => tree };
   const render = runWithCache(`${source.slice(source.indexOf('function workingFileSources('), source.indexOf('function renderWorkingDirectory('))}${source.slice(source.indexOf('function renderWorkingChanges('), source.indexOf('async function loadWorkingChanges('))}; renderWorkingChanges;`, {
@@ -464,7 +467,7 @@ test('CHANGE keeps its tree free of explanatory text and surfaces read errors ou
 });
 
 test('file downloads capture the selected path, avoid duplicate clicks and surface errors in place', async () => {
-  const source = await readFile(new URL('../web/app.js', import.meta.url), 'utf8');
+  const source = await readRendererSource();
   const body = source.slice(source.indexOf('async function downloadWorkingFile('), source.indexOf('async function loadWorkingFile('));
   const view = { selectedPath: null }, links = [], errors = [], revoked = [];
   let fetches = 0, respond, cleanup;
@@ -493,7 +496,7 @@ test('file downloads capture the selected path, avoid duplicate clicks and surfa
 });
 
 test("console timeline binds a prompt entry to each invocation's own Trace", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   const slice = source.slice(source.indexOf("function tracePromptMarkup("), source.indexOf("function renderConsolePage("))
     + source.slice(source.indexOf("function renderChatStream("), source.indexOf("function rememberDirectoryReading("));
   const stream = { innerHTML: "", scrollHeight: 0, scrollTop: 0 };
@@ -530,7 +533,7 @@ test("console timeline binds a prompt entry to each invocation's own Trace", asy
 });
 
 test("prompt entries follow invocation records and tool groups respect Trace boundaries", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   const slice = source.slice(source.indexOf("function tracePromptMarkup("), source.indexOf("function renderConsolePage("))
     + source.slice(source.indexOf("function renderChatStream("), source.indexOf("function rememberDirectoryReading("));
   const mkContext = (stream, traces) => ({
@@ -584,7 +587,7 @@ test("prompt entries follow invocation records and tool groups respect Trace bou
 });
 
 test("prompt is a paginated chronological entry, including interleaved invocations", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   const slice = source.slice(source.indexOf("function tracePromptMarkup("), source.indexOf("function renderConsolePage("))
     + source.slice(source.indexOf("function renderChatStream("), source.indexOf("function rememberDirectoryReading("));
   const stream = { innerHTML: "", scrollHeight: 0, scrollTop: 0 };
@@ -614,7 +617,7 @@ test("prompt is a paginated chronological entry, including interleaved invocatio
 });
 
 test("tool audit rows expand safe facts without rendering raw provider fields", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   const start = source.indexOf("function renderToolCall("), end = source.indexOf("function renderToolEntry", start);
   const render = new Function("esc", "exactTime", "isCurrentRuntimeAudit", "consoleContentMarkup", "isShellTool", `${source.slice(start, end)}; return renderToolCall;`)(value => String(value).replaceAll("<", "&lt;"), value => value, event => event.data?.auditVersion === 2, () => "", name => name === "Bash");
   const event = { id: "safe-id", timestamp: "now", data: { auditVersion: 2, toolName: "Read", traceId: "trace-1", toolUseId: "call-1", input: "SECRET_SENTINEL", output: "SECRET_SENTINEL" } };
@@ -713,7 +716,7 @@ test("Runtime settings keep the shared card spacing container during loading fai
 });
 
 test("task search combines name and exact status without a team relation", async () => {
-  const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const source = await readRendererSource();
   // Matching is server-side; the client must forward name+status+workflow exactly once
   // and never invent a team/relation parameter.
   assert.match(source, /query\.set\('search',state\.taskSearch\.name\);query\.set\('status',state\.taskSearch\.status\);query\.set\('workflow',state\.taskSearch\.workflow\)/);
@@ -812,8 +815,8 @@ test("settings categories are refreshable routes and configuration leaves the em
   assert.doesNotMatch(settings, /data-phone-address|data-phone-enable/);
   assert.match(panel("cli"), /data-cli-install/);
   assert.doesNotMatch(panel("general"), /data-cli-install/);
-  const app = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
-  const routeSource = app.slice(app.indexOf("function routeFromLocation()"), app.indexOf("const initialRoute"));
+  const app = await readRendererSource();
+  const routeSource = rendererSection("state", "function routeFromLocation()", "const initialRoute");
   for (const page of Object.keys(SETTINGS_PAGES)) {
     const route = runWithCache(`${routeSource}\nrouteFromLocation()`, { location: { pathname: `/settings/${page}`, hash: "" } });
     assert.equal(route.view, "settings"); assert.equal(route.settingsPage, page);
@@ -828,17 +831,20 @@ test("settings categories are refreshable routes and configuration leaves the em
 });
 
 test("Console initializes Settings with ready validation helpers", async () => {
-  const app = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
-  const initialization = app.slice(0, app.indexOf("/* ---------- 壳层 ---------- */")).replace(/^import .*;\n/gm, "");
+  const initialization = rendererSection("components", "const $ =", "const statusTone")
+    + rendererSection("entry", "const communicationUI =", "window.addEventListener")
+    + rendererSection("entry", "function openModal(", "/* ---------- 壳层")
+    + rendererSection("entry", "async function api(", "const directoryResources");
   let dependencies;
   runWithCache(initialization, {
+    actionMenu() {},
     location: { pathname: "/settings/repositories", hash: "" },
     document: { querySelector(){return {};} }, window: { addEventListener() {} },
     createToast: () => () => {},
     createCommunicationUI: () => ({}), readPreferences: () => normalizePreferences(null), applyPreferences() {},
     createTaskLanes: () => ({}), handleLaneAction() {}, laneRecovery() {},
     createSettingsUI: (value) => { dependencies = value; return {}; },
-    createMarketplaceUI: () => ({}), createMcpMarketplaceUI: () => ({}), actionMenu() {}, openModal() {}, closeModal() {},
+    createMarketplaceUI: () => ({}), createMcpMarketplaceUI: () => ({}),
   });
   assert.equal(typeof dependencies.clearInvalid, "function");
   assert.equal(typeof dependencies.setInvalid, "function");
@@ -846,7 +852,7 @@ test("Console initializes Settings with ready validation helpers", async () => {
 });
 
 test("in-app confirm dialog resolves on buttons and cancels on modal close", async () => {
-  const app = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
+  const app = await readRendererSource();
   const slice = app.slice(app.indexOf("function openModal("), app.indexOf("function clearInvalidField"));
   const classList = () => { const set = new Set(); return { add: (...names) => names.forEach(name => set.add(name)), remove: (...names) => names.forEach(name => set.delete(name)), contains: name => set.has(name), toggle(name,force){const enabled=force ?? !set.has(name);if(enabled)set.add(name);else set.delete(name);return enabled;} }; };
   const button = () => ({ handlers: {}, addEventListener(type, handler) { this.handlers[type] = handler; }, click() { this.handlers.click?.(); }, focus() {} });
@@ -951,7 +957,7 @@ test("Runtime catalog requests are sequenced so stale responses never overwrite 
 });
 
 test('Diff explorer nests changed files, preserves collapsed directories and escapes paths', async () => {
-  const source = await readFile(new URL('../web/app.js', import.meta.url), 'utf8');
+  const source = await readRendererSource();
   const {workingDirectoryIcon} = await import('../client/console-projections.mjs');
   const context = vm.createContext({$t,$tm,workingDirectoryIcon, esc: value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')});
   vm.runInContext(source.slice(source.indexOf('function directoryNodeIcon'),source.indexOf('function renderWorkingDirectory')) + source.slice(source.indexOf('function workingChangesTree'),source.indexOf('function renderWorkingChanges')),context);
@@ -967,7 +973,7 @@ test('Diff explorer nests changed files, preserves collapsed directories and esc
 });
 
 test('Edit diff separates block rows without extra newline text nodes, retaining source blank lines', async () => {
-  const source = await readFile(new URL('../web/app.js', import.meta.url), 'utf8');
+  const source = await readRendererSource();
   const {editDiff} = await import('../client/console-projections.mjs');
   const context = vm.createContext({$t,$tm,editDiff,esc:String});
   vm.runInContext(source.slice(source.indexOf('function editDiffMarkup'),source.indexOf('async function hydrateConsoleContent')),context);
@@ -979,7 +985,7 @@ test('Edit diff separates block rows without extra newline text nodes, retaining
 });
 
 test('file tool bodies show Write text rather than its JSON envelope and preserve fallback', async () => {
-  const source = await readFile(new URL('../web/app.js', import.meta.url), 'utf8');
+  const source = await readRendererSource();
   const { toolFileInput } = await import('../client/console-projections.mjs');
   const render = runWithCache(`${source.slice(source.indexOf('function fileToolFieldMarkup('), source.indexOf('// Git-style diff for a real Edit'))}; fileToolFieldMarkup`, {
     toolFileInput, esc: value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
@@ -997,7 +1003,7 @@ test('file tool bodies show Write text rather than its JSON envelope and preserv
 });
 
 test('split Diff aligns replacements, preserves line numbers and escapes code',async()=>{
- const source=await readFile(new URL('../web/app.js',import.meta.url),'utf8');
+ const source=await readRendererSource();
  const context=vm.createContext({$t,$tm,esc:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;')});
  vm.runInContext(source.slice(source.indexOf('function workingDiffMarkup'),source.indexOf('function workingChangesTree')),context);
  const preview={patch:'--- a/a\n+++ b/a\n@@ -1,3 +1,3 @@\n same\n-old\n+<new>\n end\n'};
@@ -1010,7 +1016,7 @@ test('split Diff aligns replacements, preserves line numbers and escapes code',a
 });
 
 test('console session labels use the event Trace and never expose a provisional Codex ID as native',async()=>{
- const source=await readFile(new URL('../web/app.js',import.meta.url),'utf8');
+ const source=await readRendererSource();
  const context=vm.createContext({$t,$tm,runtimeLabel,RUNTIME_IDS,esc:value=>String(value).replaceAll('<','&lt;')});
  vm.runInContext(source.slice(source.indexOf('function consoleSessionMarkup'),source.indexOf('function renderChatEvent')),context);
  const event={type:'session.created',actor:{id:'agent'},data:{traceId:'trace',sessionId:'allocated'}};
@@ -1030,7 +1036,7 @@ test('console session labels use the event Trace and never expose a provisional 
 });
 
 test('console bodies defer closed disclosures and stop queued reads after leaving the task', async () => {
-  const source = await readFile(new URL('../web/app.js', import.meta.url), 'utf8');
+  const source = await readRendererSource();
   const start = source.indexOf('function consoleContentVisible('), end = source.indexOf('let consoleContentObserver', start);
   const state = { currentView: 'workspace' }, view = { tab: 'console' };
   const visible = runWithCache(`${source.slice(start, end)}; consoleContentVisible`, { state, workspaceView: () => view });
@@ -1054,7 +1060,7 @@ test('console bodies defer closed disclosures and stop queued reads after leavin
 });
 
 test('tool summaries load without opening bodies, deduplicate reads and bound concurrency', async () => {
-  const source = await readFile(new URL('../web/app.js', import.meta.url), 'utf8');
+  const source = await readRendererSource();
   const { toolCommandSummary } = await import('../client/console-projections.mjs');
   let reads = 0, active = 0, peak = 0;
   const cache = new Map();
@@ -1078,7 +1084,7 @@ test('tool summaries load without opening bodies, deduplicate reads and bound co
 });
 
 test('command and file tool groups expose their rows by default but other groups stay closed', async () => {
-  const source = await readFile(new URL('../web/app.js', import.meta.url), 'utf8');
+  const source = await readRendererSource();
   const { isShellTool } = await import('../client/console-projections.mjs');
   const render = runWithCache(`${source.slice(source.indexOf('function renderToolGroup('), source.indexOf('function consoleSessionMarkup('))}; renderToolGroup`, {
     isCurrentRuntimeAudit: event => event.data.auditVersion === 2, isShellTool, exactTime: String, esc: String, renderToolCall: () => '<tool-row>'
@@ -1089,7 +1095,7 @@ test('command and file tool groups expose their rows by default but other groups
 });
 
 test('employee search limits large directories and excludes selected or inactive employees', async () => {
-  const source = await readFile(new URL('../web/app.js', import.meta.url), 'utf8');
+  const source = await readRendererSource();
   const start = source.indexOf('function employeeSearchResults('), end = source.indexOf('function mountEmployeePicker(', start);
   const search = runWithCache(`${source.slice(start, end)}; employeeSearchResults`);
   const agents = Array.from({ length: 5000 }, (_, i) => ({ id: String(i), name: `员工 ${i}`, description: '媒体制作', capabilities: ['字幕'], status: i === 1 ? 'inactive' : 'active' }));
@@ -1104,7 +1110,7 @@ test('employee search limits large directories and excludes selected or inactive
 
 
 test("thinking hydration displays recorded public text and explains empty historical records", async () => {
-  const source = await readFile(new URL('../web/app.js',import.meta.url),'utf8');
+  const source = await readRendererSource();
   const fields = new Map([['body',{text:'公开思考 <script>unsafe()</script>',redacted:false}],['filtered',{text:'先检查输入\n[REDACTED]\n继续核对',redacted:true}],['empty',{text:'',redacted:true}],['whitespace',{text:' \n ',redacted:false}]]);
   const hydrate = runWithCache(`${source.slice(source.indexOf('async function hydrateConsoleContent('),source.indexOf('const promptSnapshotCache'))};hydrateConsoleContent`,{
     consoleContentVisible:()=>true,consoleContentCache:new Map(),isShellTool:()=>false,
@@ -1120,10 +1126,11 @@ test("thinking hydration displays recorded public text and explains empty histor
 
 function runWithCache(source,context={},...options){context.$t=$t;context.$tm=$tm;context.partyName=partyName;context.workflowDisplay=workflowDisplay;context.ByteCache=ByteCache;context.runtimeLabel=runtimeLabel;context.RUNTIME_IDS=RUNTIME_IDS;return vm.runInNewContext(source,context,...options);}
 
-test('work-root reset preserves presentation preferences and reloads the retained login',async()=>{const source=await readFile(new URL('../web/app.js',import.meta.url),'utf8');const callback=source.slice(source.indexOf('onDataReset:'),source.indexOf('onWorkspaceSaved:'));assert.doesNotMatch(callback,/removeItem|clear\(/);assert.match(callback,/location.replace/);});
+test('work-root reset preserves presentation preferences and reloads the retained login',async()=>{const source=await readRendererSource();const callback=source.slice(source.indexOf('onDataReset:'),
+  source.indexOf('onWorkspaceSaved:'));assert.doesNotMatch(callback,/removeItem|clear\(/);assert.match(callback,/location.replace/);});
 
 async function inboxHarness(extra = {}) {
-  const source = await readFile(new URL('../web/app.js', import.meta.url),'utf8');
+  const source = await readRendererSource();
   const block = source.slice(source.indexOf('const inboxLabels ='),source.indexOf('/* ---------- 总览 ---------- */'));
   const state = {currentView:'inbox',inboxSelection:'a',inboxErrors:{},inboxResults:{awaiting_human:{total:2,tasks:[{id:'a',title:'登录',status:'awaiting_human',runs:[{id:'run/a'}]},{id:'b',title:'导出',status:'awaiting_human',runs:[{id:'run/b'}]}]}},inboxDetails:{}};
   const preview = {dataset:{},isConnected:true,innerHTML:'',querySelector(){return null;}};
@@ -1217,7 +1224,7 @@ test('inbox reply preserves the precise message contract and failure draft, then
     form.inboxQuestion={id:'question/a',content:'回答前的原问题'};form.inboxContext={content:'原始上下文'};
     h.controller.inboxDrafts.set('run/a:question/a',input.value);
     // Only rendering is stubbed; execute real send/refresh/query logic.
-    const source=await readFile(new URL('../web/app.js',import.meta.url),'utf8');
+    const source=await readRendererSource();
     const send=runWithCache(source.slice(source.indexOf('async function sendInboxAnswer('),source.indexOf('/* ---------- 总览 ---------- */'))+';sendInboxAnswer',{
       ...h, inboxTasks:h.controller.inboxTasks,inboxDrafts:h.controller.inboxDrafts,inboxAnswered:h.controller.inboxAnswered,advanceInbox:h.controller.advanceInbox,
       refreshInbox:async()=>{h.state.inboxResults.awaiting_human.tasks.shift();},renderInbox:()=>renders++,toast(){},Date,encodeURIComponent,
@@ -1234,7 +1241,7 @@ test('inbox rich grouped rows hide empty groups and retain the live composer on 
   const h=await inboxHarness();
   const list={innerHTML:''},chips={innerHTML:''},host={innerHTML:'',querySelector:selector=>selector==='.inbox-list'?list:null};
   h.state.inboxDetails.a={run:{id:'r',participants:[{id:'kai',name:'Kai',color:'blue'}]},pendingQuestions:[{id:'q',content:'第三方登录是否在范围内？',sender:{id:'kai',name:'Kai'},recipient:{type:'human'}}]};
-  const source=await readFile(new URL('../web/app.js',import.meta.url),'utf8');
+  const source=await readRendererSource();
   const render=runWithCache(source.slice(source.indexOf('function renderInbox()'),source.indexOf('async function renderInboxPreview('))+';renderInbox',{
     ...h,$:selector=>selector==='#inbox-content'?host:selector==='#inbox-header-actions'?chips:h.preview,inboxTasks:h.controller.inboxTasks,inboxVisibleGroups:()=>[['awaiting_human','等待你的澄清'],['failed','执行中断']],
     inboxFacts:h.controller.inboxFacts,inboxStatusIcon:()=>'<svg width="16"></svg>',renderInboxPreview(){},inboxPreviewRequest:0,setTitleCount(){},
@@ -1332,7 +1339,7 @@ test('inbox paints confirmed rows before compact details and ignores a late deta
 });
 
 test('role rows expose the editor from the row and menu while capping bound avatars',async()=>{
-  const source=await readFile(new URL('../web/app.js',import.meta.url),'utf8');
+  const source=await readRendererSource();
   const nodes={'#roles-search':{value:''},'#roles-grid':{},'#roles-empty':{}};
   const employees=Array.from({length:7},(_,i)=>({id:'a'+i,name:'Employee '+i,roleIds:['role']}));
   const role={id:'role',name:'规范',prompt:'One long prompt',createdAt:'2026-11-01'};

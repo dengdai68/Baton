@@ -67,6 +67,60 @@
   ],
   "modules": [
     {
+      "id": "tests.helpers",
+      "path": "tests/helpers/",
+      "kind": "module",
+      "owner": "quality",
+      "purpose": "Read renderer modules in a deterministic order for source and isolated controller tests.",
+      "sourceOfTruth": [
+        "tests/README.md"
+      ],
+      "tests": [
+        "tests/settings.test.mjs",
+        "tests/smoke.test.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/00-ai-map.md",
+          "CHANGELOG.md"
+        ],
+        "reviewIf": [
+          "coverage gap",
+          "new contract"
+        ]
+      }
+    },
+    {
+      "id": "web.renderer",
+      "path": "web/app/",
+      "kind": "module",
+      "owner": "web",
+      "purpose": "state、components 和 manual 管理共享阅读状态、界面组件与参考手册。",
+      "sourceOfTruth": [
+        "web/README.md"
+      ],
+      "tests": [
+        "tests/settings.test.mjs",
+        "tests/smoke.test.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/00-ai-map.md",
+          "web/README.md",
+          "CHANGELOG.md"
+        ],
+        "reviewIf": [
+          "new view",
+          "new command",
+          "terminal Run presentation",
+          "visual token",
+          "accessibility"
+        ]
+      }
+    },
+    {
       "id": "attention.types",
       "path": "client/attention.mjs",
       "kind": "module",

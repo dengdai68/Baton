@@ -1,3 +1,4 @@
+import { readRendererSource } from "./helpers/renderer-source.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -388,7 +389,7 @@ test("collaboration excludes Run termination audit", () => {
 test("shared Console projections remain behind authenticated HTTP", async () => {
   const [server, web] = await Promise.all([
     readFile(new URL("../server/index.mjs", import.meta.url), "utf8"),
-    readFile(new URL("../web/app.js", import.meta.url), "utf8")
+    readRendererSource()
   ]);
   // Task search/filtering is built into the authenticated /api/tasks query and the
   // client only re-paginates the fetched candidates by chip.
