@@ -27,7 +27,7 @@ npm start
 
 1. 确认问题、影响范围和现有测试。
 2. 新增或修改接口时，先在 `client/contracts/` 定义请求体和查询参数，再从仓库根目录运行 `npm run generate:contracts`，随后实现受影响的 HTTP、CLI 和客户端入口。
-   将契约和生成文件一起提交，同步相关文档与 `ai/module-registry.json`。根测试会先运行 `npm run check:contracts` 检查生成文件。
+   将契约、生成文件与负责文档一起提交。入口或归属变化时更新注册表。根测试会先运行 `npm run check:contracts` 检查生成文件。
 3. 运行 `npm test`、`npm run check:ai`、`npm run check:impact` 和 `git diff --check`。
 4. UI 改动检查宽窄窗口；API/CLI 改动验证受影响的入口。涉及执行行为时，用隔离数据验证真实流程。
 5. 提交 PR，说明行为变化、验证结果及已知限制。
@@ -35,6 +35,19 @@ npm start
 客户端 renderer、Electron、CLI 共享 HTTP 和领域语义。已被 CLI 覆盖的功能变更须同时更新命令、帮助、schema、输出与测试。
 
 测试使用临时目录，不能清理操作者数据、外部项目或全局 CLI 凭据。开发阶段不承诺旧协议兼容；破坏性变更须明确说明，不能自动重置真实实例。
+
+## 文档维护
+
+产品能力按模块写入[产品规格](docs/01-product-requirements.md)。接口、数据、状态、安全边界和不变量各由[文档索引](docs/README.md)中的一份契约负责。
+跨模块引用该契约的相对链接。需要保留选型理由时，在负责文档追加三句 ADR，交代背景、决定和后果。已完成的变更按版本写入[变更记录](CHANGELOG.md)。
+
+修改实现时按[注册表](ai/module-registry.json)的 `whenChanged.mustUpdate` 更新负责文档与局部 README。前者描述适用条件和结果，后者帮助定位入口及验证。
+新增、移除或移动入口时一并维护注册路径和测试引用，常用导航入口变化时更新[代码地图](docs/00-ai-map.md)。模块登记的配套测试与实现同时变更时，沿用实现的同步清单。
+
+用户能观察到的功能、修复、CLI/API 行为和操作方式变化，在 CHANGELOG 的 `[Unreleased]` 说明影响。提交前 `npm run check:impact` 默认将产品源码改动当作可见变化。
+纯内部实现可用 `npm run check:impact -- --internal` 核查；仅文档或工具改动也有用户可见影响时使用 `--user-visible`。这两个选项只决定变更记录要求。
+CI 对 `--range BASE END` 范围使用影响产品文件的提交主题：仅含 refactor、test、docs、chore 时按内部改动处理，其他主题要求变更记录。提交类型应如实反映影响。
+`--staged` 检查暂存区；默认检查工作区、暂存区和未跟踪的非忽略文件。运行 `npm run check:ai` 核对所有仓库 Markdown 的本地文件、图片与标题锚点。
 
 ## 提交格式
 

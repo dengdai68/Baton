@@ -4,15 +4,15 @@
 
 | 模块 | 入口文件 | 负责文档 | 代表测试（tests/） |
 | --- | --- | --- | --- |
-| HTTP 与共享输入 | `server/index.mjs`、`client/contracts/index.mjs` | [分层与接口](02-system-architecture.md) | http-routes、api-contracts |
-| 任务、员工、工作流 | `server/store.mjs` | [领域模型](03-domain-model.md) | task-members、dispatch-routing |
-| 编排与自动化 | `server/orchestrator.mjs`、`server/automation-scheduler.mjs` | [协调](03-domain-model.md)、[计划触发](27-automations.md) | task-parallel、automations |
-| 持久化与文件 | `server/persistence.mjs`、`server/run-files.mjs` | [SQLite](07-sqlite-persistence.md)、[文件访问](13-local-artifact-rendering.md)、[存储布局](30-storage-layout.md) | state-journal、run-files-security |
-| 员工执行与扩展 | `server/runtime/local-cli.mjs`、`server/prompts.mjs` | [Runtime](08-real-local-agent-runtime.md)、[员工配置](15-employee-runtime-configuration.md)、[提示词](22-prompt-assembly.md) | runtime-configuration、prompts |
-| 沟通与历史 | `server/communication.mjs`、`server/history/index.mjs` | [长期沟通](17-communication.md)、[历史可见性](19-agent-history.md) | communication、history |
-| 工作空间与身份 | `server/auth.mjs`、`server/workspace-http.mjs`、`relay/server.mjs` | [控制台认证](14-console-authentication.md)、[工作空间](31-workspace-service.md) | auth、workspace-service、relay |
-| 桌面、手机与通知 | `apps/electron/main.mjs`、`apps/mobile/src/`、`server/attention.mjs` | [桌面宿主](18-electron-client.md)、[设备推送](34-push-notifications.md) | electron、attention-http |
-| 页面与执行记录 | `web/app.js`、`web/app/`、`web/styles/`、`web/task-lanes.mjs` | [设计](06-design-system.md)、[Baton Trace](33-baton-trace.md) | renderer-startup、run-timeline |
-| CLI | `cli/main.mjs`、`cli/commands.mjs` | [命令与授权](21-configuration-cli.md) | configuration-cli、cli-help |
+| HTTP 与共享输入 | [server/index.mjs](../server/index.mjs)、[client/contracts/index.mjs](../client/contracts/index.mjs) | [分层与接口](02-system-architecture.md) | [http-routes](../tests/http-routes.test.mjs)、[api-contracts](../tests/api-contracts.test.mjs) |
+| 任务、员工、工作流 | [server/store.mjs](../server/store.mjs) | [领域模型](03-domain-model.md) | [task-members](../tests/task-members.test.mjs)、[dispatch-routing](../tests/dispatch-routing.test.mjs) |
+| 编排与自动化 | [server/orchestrator.mjs](../server/orchestrator.mjs)、[server/automation-scheduler.mjs](../server/automation-scheduler.mjs) | [协调](03-domain-model.md)、[计划触发](27-automations.md) | [task-parallel](../tests/task-parallel.test.mjs)、[automations](../tests/automations.test.mjs) |
+| 持久化与文件 | [server/persistence.mjs](../server/persistence.mjs)、[server/run-files.mjs](../server/run-files.mjs) | [SQLite](07-sqlite-persistence.md)、[文件访问](13-local-artifact-rendering.md)、[存储布局](30-storage-layout.md) | [state-journal](../tests/state-journal.test.mjs)、[run-files-security](../tests/run-files-security.test.mjs) |
+| 员工执行与扩展 | [server/runtime/local-cli.mjs](../server/runtime/local-cli.mjs)、[server/prompts.mjs](../server/prompts.mjs) | [Runtime](08-real-local-agent-runtime.md)、[员工配置](15-employee-runtime-configuration.md)、[提示词](22-prompt-assembly.md) | [runtime-configuration](../tests/runtime-configuration.test.mjs)、[prompts](../tests/prompts.test.mjs) |
+| 沟通与历史 | [server/communication.mjs](../server/communication.mjs)、[server/history/index.mjs](../server/history/index.mjs) | [长期沟通](17-communication.md)、[历史可见性](19-agent-history.md) | [communication](../tests/communication.test.mjs)、[history](../tests/history.test.mjs) |
+| 工作空间与身份 | [server/auth.mjs](../server/auth.mjs)、[server/workspace-http.mjs](../server/workspace-http.mjs)、[relay/server.mjs](../relay/server.mjs) | [控制台认证](14-console-authentication.md)、[工作空间](31-workspace-service.md) | [auth](../tests/auth.test.mjs)、[workspace-service](../tests/workspace-service.test.mjs)、[relay](../tests/relay.test.mjs) |
+| 桌面、手机与通知 | [apps/electron/main.mjs](../apps/electron/main.mjs)、[apps/mobile/src/](../apps/mobile/src/)、[server/attention.mjs](../server/attention.mjs) | [桌面宿主](18-electron-client.md)、[设备推送](34-push-notifications.md) | [electron](../tests/electron.test.mjs)、[attention-http](../tests/attention-http.test.mjs) |
+| 页面与执行记录 | [web/app.js](../web/app.js)、[web/app/](../web/app/)、[web/styles/](../web/styles/)、[web/task-lanes.mjs](../web/task-lanes.mjs) | [设计](06-design-system.md)、[Baton Trace](33-baton-trace.md) | [renderer-startup](../tests/renderer-startup.test.mjs)、[run-timeline](../tests/run-timeline.test.mjs) |
+| CLI | [cli/main.mjs](../cli/main.mjs)、[cli/commands.mjs](../cli/commands.mjs) | [命令与授权](21-configuration-cli.md) | [configuration-cli](../tests/configuration-cli.test.mjs)、[cli-help](../tests/cli-help.test.mjs) |
 
-表中测试名称补上 `.test.mjs` 即为文件名。[完整文档索引](README.md)按问题列出专项契约。
+[完整文档索引](README.md)按问题列出专项契约。

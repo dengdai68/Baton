@@ -1,5 +1,8 @@
 # 测试
 
+`ai-contract.test.mjs` 验证真实注册表、责任文档、源码匹配和缺失同步项。
+`markdown-links.test.mjs` 用内存夹具核对 Markdown、HTML 图片、引用式链接、重名标题及失效目标的诊断。
+
 `http-routes.test.mjs` 逐路由比较桌面、直连设备与 CLI 的字段诊断。`http-contract-writes.test.mjs` 用临时实例执行每条写路由的成功示例，隔离运行配置、历史、私有凭据与 Provider 可执行夹具。
 
 `helpers/renderer-source.mjs` 供跨页源码检查和单个模块的控制器夹具读取源码。
