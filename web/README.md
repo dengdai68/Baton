@@ -355,3 +355,8 @@ Runtime 设置及员工选择覆盖九项，统一显示名来自 client/runtime
 | `files.mjs` | 当前目录、Git 变更、下载与音视频预览。 |
 | `collaboration.mjs`、`live-events.mjs` | 协作记录、草稿、泳道操作，以及页面 SSE 和刷新合并。 |
 | `console-stream.mjs`、`console-content.mjs` | 控制台行、按调用归组、延迟加载正文和提示词。阅读锚点由上一级的 `web/console-stream.mjs` 管理。 |
+
+## HTML 渲染安全
+
+使用 `html` 标签模板编写固定结构，以双引号包围属性值。普通插值按文本转义，嵌套模板和数组保留结构。纯文本用 `textContent`，HTML 写入用 `setHtml` 或 `insertHtml`。
+内置 SVG 使用静态模板。唯一的受信入口 `trustedHtml.fromSanitized` 接收本地 DOMPurify 的输出。动态 URL 使用 `safeUrl`，配对二维码单独允许 PNG 数据。动态样式使用经白名单校验的颜色或计算出的数值。

@@ -67,6 +67,27 @@
   ],
   "modules": [
     {
+      "id": "web.html",
+      "path": "web/html.mjs",
+      "kind": "module",
+      "owner": "renderer",
+      "purpose": "Compose escaped HTML fragments and validate renderer DOM writes and URLs.",
+      "sourceOfTruth": [
+        "web/README.md"
+      ],
+      "tests": [
+        "tests/render-safety.test.mjs"
+      ],
+      "whenChanged": {
+        "mustUpdate": [
+          "ai/module-registry.json",
+          "docs/00-ai-map.md",
+          "web/README.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
       "id": "scripts.style-usage",
       "path": "scripts/check-style-usage.mjs",
       "kind": "verification",
