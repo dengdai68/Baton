@@ -4,6 +4,11 @@ import { communicationDayLabel } from '../web/communication.js';
 import { appendConsoleLive } from "../web/console-stream.mjs";
 import test from "node:test";
 import { Readable } from "node:stream";
+import { maxJsonBodyBytes, readJson, RequestBodyTooLargeError } from "../server/http/json.mjs";
+import { artifactReadError, readArtifactSafely } from "../server/http/media.mjs";
+import { withTaskDeletionLock } from "../server/http/routes/tasks.mjs";
+import { routeApi } from "../server/http/routes.mjs";
+import { startHttpService, jsonResponse } from "./fixtures/http-service.mjs";
 import { workflowConnections } from "../client/workflow-description.mjs";
 import { mkdirSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
@@ -287,23 +292,25 @@ test("legacy trace acceptance wording remains immutable across Store restart", a
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test("HTTP JSON reader bounds oversized bodies while accepting normal input", async () => {
-  const source = await readFile(new URL("../server/index.mjs", import.meta.url), "utf8");
-  const start = source.indexOf("const maxJsonBodyBytes"), end = source.indexOf("\n\nasync function routeApi", start);
-  const { maxJsonBodyBytes, RequestBodyTooLargeError, readJson } = new Function(`${source.slice(start, end)}; return { maxJsonBodyBytes, RequestBodyTooLargeError, readJson };`)();
+test("HTTP JSON reader bounds oversized bodies while accepting normal input", async t => {
   const request = (chunks) => Readable.from(chunks.map(chunk => Buffer.from(chunk)));
   assert.deepEqual(await readJson(request(['{"title":"small request"}'])), { title: "small request" });
   await assert.rejects(readJson(request([JSON.stringify({ payload: "x".repeat(maxJsonBodyBytes) })])), (error) => error instanceof RequestBodyTooLargeError && /1 MiB/.test(error.message));
   const unicode = Buffer.from('{"title":"沟通"}');
   assert.deepEqual(await readJson(request([unicode.subarray(0, 11), unicode.subarray(11)])), { title: "沟通" });
   await assert.rejects(readJson(request(["1234", "5678"]), 6), RequestBodyTooLargeError);
-  assert.match(source, /error instanceof RequestBodyTooLargeError \? 413 : 400/);
+  const service = await startHttpService(t);
+  const post = body => service.request('/api/roles', {method:'POST',body});
+  const oversized = await post(JSON.stringify({payload:'x'.repeat(maxJsonBodyBytes)}));
+  assert.equal(oversized.status, 413);
+  assert.deepEqual(await oversized.json(), {error:'请求体超过 1 MiB 上限'});
+  const invalid = await post('{');
+  assert.equal(invalid.status, 400);
+  assert.deepEqual(await invalid.json(), {error:'请求体不是有效 JSON'});
+  t.diagnostic('The authenticated endpoint mapped oversized and malformed bodies to 413 and 400 respectively.');
 });
 
 test("Task deletion lock rejects duplicate deletion while always releasing the Task", async () => {
-  const source = await readFile(new URL("../server/index.mjs", import.meta.url), "utf8");
-  const start = source.indexOf("async function withTaskDeletionLock"), end = source.indexOf("\n\nasync function routeApi", start);
-  const { withTaskDeletionLock } = new Function(`${source.slice(start, end)}; return { withTaskDeletionLock };`)();
   const locks = new Set();
   let release;
   const first = withTaskDeletionLock(locks, "task_same", () => new Promise((resolve) => { release = resolve; }));
@@ -316,18 +323,53 @@ test("Task deletion lock rejects duplicate deletion while always releasing the T
 });
 
 test("Artifact read errors stay actionable without exposing Run file paths", async () => {
-  const source = await readFile(new URL("../server/index.mjs", import.meta.url), "utf8");
-  const start = source.indexOf("function artifactReadError"), end = source.indexOf("\n\nfunction sendJson", start);
-  const { artifactReadError, readArtifactSafely } = new Function(`${source.slice(start, end)}; return { artifactReadError, readArtifactSafely };`)();
   const missing = artifactReadError(new Error("ENOENT: no such file or directory, lstat '/tmp/baton-runs/runs/run/traces/trace/missing.md'"));
   assert.equal(missing.message, "Artifact 文件不可读取或已不存在");
   assert.doesNotMatch(missing.message, /ENOENT|\/tmp|run\//);
   assert.equal(artifactReadError(new Error("产物大于 524288 字节，请在本地文件系统中查看")).message, "产物大于 524288 字节，请在本地文件系统中查看");
   assert.equal(artifactReadError(new Error("Artifact 快照完整性校验失败")).message, "Artifact 快照完整性校验失败");
   await assert.rejects(readArtifactSafely(async () => { throw new Error("EACCES: permission denied, open '/private/run-file'"); }), /Artifact 文件不可读取或已不存在/);
-  assert.match(source, /readArtifactSafely\(\(\) => runFiles\.readArtifact\(artifact\.storagePath, \{ expected: artifact \}\)\)/);
-  assert.match(source, /readArtifactSafely\(\(\) => runFiles\.readArtifactBytes\(artifact\.storagePath, \{ expected: artifact \}\)\)/);
-  assert.match(source, /if \(!rasterImageType\(artifact\.mediaType\)\) throw new Error\("raw 预览仅支持 PNG、JPEG、GIF 和 WebP 图片"\)/);
+  const artifact = {
+    id: 'artifact',
+    runId: 'run',
+    name: 'pixel.png',
+    storagePath: 'runs/run/traces/trace/pixel.png',
+    mediaType: 'image/png'
+  };
+  const reads = [];
+  // Fail both file operations after checking the integrity record supplied by the handler.
+  function failRead(method, path, { expected }) {
+    assert.equal(path, artifact.storagePath);
+    assert.equal(expected, artifact);
+    reads.push(method);
+    throw new Error("EACCES: permission denied, open '/private/run-file'");
+  }
+  const app = {
+    store: {
+      getRunArtifact: (runId, id) => {
+        assert.equal(runId, artifact.runId);
+        assert.equal(id, artifact.id);
+        return artifact;
+      }
+    },
+    runFiles: {
+      readArtifact: (...args) => failRead('content', ...args),
+      readArtifactBytes: (...args) => failRead('raw', ...args)
+    }
+  };
+  const get = (suffix) =>
+    routeApi({
+      app,
+      request: { method: 'GET' },
+      response: jsonResponse(),
+      context: {},
+      searchParams: new URLSearchParams(),
+      pathname: '/api/runs/run/artifacts/artifact/' + suffix
+    });
+  for (const suffix of ['content', 'raw']) await assert.rejects(get(suffix), { message: 'Artifact 文件不可读取或已不存在' });
+  artifact.mediaType = 'image/svg+xml';
+  await assert.rejects(get('raw'), { message: 'raw 预览仅支持 PNG、JPEG、GIF 和 WebP 图片' });
+  assert.deepEqual(reads, ['content', 'raw'], 'unsupported content is rejected before reading bytes');
 });
 
 test("page summaries omit history and role console cursors preserve paginated audit boundaries", () => {
@@ -889,7 +931,7 @@ test("team rows retain chat and management actions with bounded avatar stacks an
   assert.match(host.innerHTML, /暂无成员/);
 });
 
-test("task center exposes deletion only when the Store says it is safe", async () => {
+test("task center exposes deletion only when the Store says it is safe", async t => {
   const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
   const start = source.indexOf("function taskMatchesChip("), end = source.indexOf("\n\n/* ---------- 团队", start);
   const hosts = { "#tasks-heading": {}, "#task-filter-bar": {}, "#tasks-table": {}, "#task-header-actions": { innerHTML: "" }, "#task-search-form .task-chips": { innerHTML: "" }, "#task-search-form select[name=workflow]": { innerHTML: "", value: "all" } };
@@ -964,12 +1006,80 @@ test("task center exposes deletion only when the Store says it is safe", async (
   assert.match(source, /task\.deletionBlockedBy = workspace\.run\.task\.deletionBlockedBy/);
   assert.match(source, /api\(`\/api\/tasks\/\$\{taskId\}`, \{ method: "DELETE" \}\)/);
   assert.match(source, /runFileCleanup === "pending"/);
-  const server = await readFile(new URL("../server/index.mjs", import.meta.url), "utf8");
-  assert.match(server, /store\.assertTaskDeletionAllowed\(taskId\)/);
-  assert.match(server, /stageRunsForDeletion\(relatedRuns\.map\(\(run\) => run\.id\)\)/);
-  assert.match(server, /restoreStagedRuns\(staged\)/);
-  assert.match(server, /runFileCleanup: "pending"/);
-  assert.match(server, /recoverStagedTaskDeletions/);
+  // Use two related Run IDs to verify the ordered handoff from Store to Run Files.
+  const taskId = 'finished',
+    runIds = ['finished-run', 'older-run'];
+  for (const failure of ['guard', 'store', 'cleanup', null]) {
+    const calls = [],
+      staged = { runIds },
+      response = jsonResponse();
+    const store = {
+      assertTaskDeletionAllowed(id) {
+        assert.equal(id, taskId);
+        calls.push('guard');
+        if (failure === 'guard') throw Error('active inquiries');
+      },
+      taskRunIds(id) {
+        assert.equal(id, taskId);
+        calls.push('lookup');
+        return runIds;
+      },
+      deleteTask(id) {
+        assert.equal(id, taskId);
+        calls.push('delete');
+        if (failure === 'store') throw Error('Store rejected deletion');
+        return { taskId };
+      }
+    };
+    const runFiles = {
+      stageRunsForDeletion(ids) {
+        assert.deepEqual(ids, runIds);
+        calls.push('stage');
+        return staged;
+      },
+      restoreStagedRuns(operation) {
+        assert.equal(operation, staged);
+        calls.push('restore');
+      },
+      finalizeStagedRuns(operation) {
+        assert.equal(operation, staged);
+        calls.push('finalize');
+        if (failure === 'cleanup') throw Error('cleanup failed');
+      }
+    };
+    const app = { store, runFiles, taskDeletionLocks: new Set(), automationDeletionLocks: new Set() };
+    const deleting = routeApi({
+      app,
+      request: { method: 'DELETE' },
+      response,
+      pathname: '/api/tasks/' + taskId,
+      searchParams: new URLSearchParams(),
+      context: {}
+    });
+    if (failure === 'guard' || failure === 'store') {
+      await assert.rejects(deleting, { message: failure === 'guard' ? 'active inquiries' : 'Store rejected deletion' });
+      assert.deepEqual(calls, failure === 'guard' ? ['guard'] : ['guard', 'lookup', 'stage', 'delete', 'restore']);
+      assert.equal(response.status, undefined);
+    } else {
+      assert.equal(await deleting, true);
+      assert.deepEqual(calls, ['guard', 'lookup', 'stage', 'delete', 'finalize']);
+      assert.equal(response.status, failure === 'cleanup' ? 202 : 200);
+      assert.deepEqual(response.value, failure === 'cleanup' ? { taskId, runFileCleanup: 'pending' } : { taskId });
+    }
+    assert.equal(app.taskDeletionLocks.size, 0);
+  }
+
+  const { request, fixture: manifest } = await startHttpService(t, async (paths) => {
+    const files = createRunFiles({ root: paths.runFilesRoot });
+    await files.prepareRun('finished-run');
+    const staged = await files.stageRunsForDeletion(['finished-run']);
+    const manifest = join(paths.runFilesRoot, '.deleting', staged.id, 'manifest.json');
+    assert.deepEqual(JSON.parse(await readFile(manifest, 'utf8')).runIds, ['finished-run']);
+    return manifest;
+  });
+  assert.equal((await request('/api/tasks')).status, 200);
+  await assert.rejects(readFile(manifest), { code: 'ENOENT' }, 'business startup finalizes a staged Run already absent from the Store');
+  t.diagnostic('Guard, rollback, pending cleanup and committed deletion checked. Service startup recovered the interrupted file cleanup.');
 });
 const result = (patch = {}) => ({ kind: "node_result", summary: "真实交付", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "已有输入足以完成当前目标", missingEvidence: [] }, deliveryReview: null, managerDecision: null, ...patch });
 

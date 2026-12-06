@@ -5,6 +5,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
+import { Readable } from 'node:stream';
+import { storageRoutes } from '../server/http/routes/settings.mjs';
+import { jsonResponse } from './fixtures/http-service.mjs';
 import { ByteCache } from "../client/byte-cache.mjs";
 import { applyPreferences, NAVIGATION, normalizePreferences, PREFERENCES_KEY, readPreferences, savePreferences } from "../web/preferences.mjs";
 import { mountStoragePanel, SETTINGS_PAGES, createClosePreferenceUI, createCliInstallationUI, relayConnectionStatus, invitationOutcome, invitationCountdown } from "../web/settings.mjs";
@@ -42,15 +45,65 @@ test('task console defaults to the latest executed known member, not the last fi
   assert.equal(select(agents,[{agentId:'manager',startedAt:'2026-10-02'},{agentId:'worker',startedAt:'2026-10-03',status:'running'}]),'worker');
   assert.match(source,/if \(!consoleAgents.some\(\(agent\) => agent.id === state.selectedAgentId\)\) state.selectedAgentId = tab === 'console' \? latestExecutedAgentId/);
 });
-test('storage HTTP validates before its single restart request and refuses busy writes',async t=>{
-  const {validateStorageDestination,commitWorkspaceSwitch}=await import('../server/storage-layout.mjs');
-  await mkdir('.data',{recursive:true});const root=await mkdtemp(resolve('.data/storage-route-'));t.after(()=>rm(root,{recursive:true,force:true}));const data=join(root,'source');await mkdir(data);
-  const source=await readFile(new URL('../server/index.mjs',import.meta.url),'utf8'),start=source.indexOf('  if (pathname === "/api/settings/workspace" && request.method === "PUT")'),end=source.indexOf('  // CLI paths',start);
-  const requests=[];let busy=false;
-  async function save(workspaceRoot,clearTaskHistory=true){let result,finish;await runWithCache(`(async()=>{${source.slice(start,end)}})()`,{pathname:'/api/settings/workspace',request:{method:'PUT'},response:{once(event,callback){assert.equal(event,'close');finish=callback;}},workspaceRoot:data,readJson:async()=>({workspaceRoot,clearTaskHistory}),version:'test',validateStorageDestination,commitWorkspaceSwitch,storage:{dataRoot:data,controlRoot:data},updateRestartLease:null,resettingData:false,writeRequests:1,runtimeTestActive:false,taskDeletionLocks:new Set(),pluginUpdates:{status:()=>({running:false})},communications:{isActive:()=>false},store:{pendingCommunications:()=>[],listPatrolRunIds:()=>busy?['active']:[],listRecoveryRunIds:()=>[]},hasActiveExecution:()=>false,randomUUID:()=> 'lease',process:{env:{},send:value=>requests.push(value)},sendJson(response,status,value){result={status,value};}});finish?.();return result;}
-  for(const invalid of ['/',root+'/../'.repeat(root.split('/').length),'relative','',null,'/bad\0path'])await assert.rejects(save(invalid));assert.equal(requests.length,0);
-  const target=join(root,'任务 根');await assert.rejects(save(target,false),/确认/);const result=await save(target);assert.equal(result.status,200);assert.equal(result.value.restarting,true);assert.equal(requests.length,1);assert.equal(requests[0].workspaceRoot,await realpath(target));
-  await writeFile(join(target,'keep.txt'),'keep');busy=true;assert.equal((await save(target)).status,409);assert.equal(requests.length,1);assert.equal(await readFile(join(target,'keep.txt'),'utf8'),'keep');
+test('storage HTTP validates before its single restart request and refuses busy writes', async t => {
+  await mkdir('.data', { recursive: true });
+  const root = await mkdtemp(resolve('.data/storage-route-')),
+    data = join(root, 'source');
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(data);
+  const { handler } = storageRoutes.routes.find((row) => row.method === 'PUT' && row.path === '/api/settings/workspace');
+  const requests = [];
+  const previousSend = Object.getOwnPropertyDescriptor(process, 'send');
+  process.send = (message) => requests.push(message);
+  t.after(() => {
+    if (previousSend) Object.defineProperty(process, 'send', previousSend);
+    else delete process.send;
+  });
+  let busy = false;
+
+  /** Send the original JSON input and close the response after checking the notification count. */
+  async function save(workspaceRoot, clearTaskHistory = true) {
+    const app = {
+      workspaceRoot: data,
+      version: 'test',
+      storage: { dataRoot: data, controlRoot: data },
+      updateRestartLease: null,
+      resettingData: false,
+      writeRequests: 1,
+      runtimeTestActive: false,
+      taskDeletionLocks: new Set(),
+      pluginUpdates: { status: () => ({ running: false }) },
+      communications: { isActive: () => false },
+      store: { pendingCommunications: () => [], listPatrolRunIds: () => (busy ? ['active'] : []), listRecoveryRunIds: () => [] }
+    };
+    const request = Readable.from([Buffer.from(JSON.stringify({ workspaceRoot, clearTaskHistory }))]),
+      response = jsonResponse();
+    request.method = 'PUT';
+    const previousCount = requests.length;
+    await handler({ app, request, response });
+    assert.equal(requests.length, previousCount);
+    assert.equal(response.listenerCount('close'), response.value.restarting ? 1 : 0);
+    response.emit('close');
+    response.emit('close');
+    return response;
+  }
+  for (const invalid of ['/', root + '/../'.repeat(root.split('/').length), 'relative', '', null, '/bad\0path'])
+    await assert.rejects(save(invalid));
+  assert.equal(requests.length, 0);
+  const target = join(root, '任务 根');
+  await assert.rejects(save(target, false), /确认/);
+  const result = await save(target);
+  assert.equal(result.status, 200);
+  assert.equal(result.value.restarting, true);
+  assert.deepEqual(requests, [{ type: 'baton-workspace-switch', workspaceRoot: await realpath(target) }]);
+  await writeFile(join(target, 'keep.txt'), 'keep');
+  busy = true;
+  const blocked = await save(target);
+  assert.equal(blocked.status, 409);
+  assert.equal(blocked.value.error, '仍有执行、排队任务或保存操作，请暂停执行并等待沟通结束后更换数据目录');
+  assert.equal(requests.length, 1);
+  assert.equal(await readFile(join(target, 'keep.txt'), 'utf8'), 'keep');
+  t.diagnostic('Invalid inputs and busy saves produced no restart. The successful switch notified the host once on close.');
 });
 test('collaboration aligns by sender, never by the human recipient or human filter',async()=>{
   const source=await readFile(new URL('../web/app.js',import.meta.url),'utf8'),start=source.indexOf('function confirmTaskOutgoing('),end=source.indexOf('/* ---------- 任务空间数据与动作',start),dock={querySelector(){return null;},querySelectorAll(){return [];}};
@@ -282,7 +335,7 @@ test("workspace removes delivery-version navigation without removing backend Art
   assert.ok(source.includes('>变更</button>'));
   assert.match(source, /data-back-to-tasks aria-label=.*返回触发记录.*返回任务列表/);
   assert.match(source, /data-back-to-tasks.*setView\("automations"\).*return setView\("tasks"\)/);
-  const apiSource = await readFile(new URL("../server/index.mjs", import.meta.url), "utf8");
+  const apiSource = await readFile(new URL("../server/http/routes/files.mjs", import.meta.url), "utf8");
   assert.ok(apiSource.includes('runFiles.readArtifact'));
 });
 

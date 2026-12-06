@@ -1142,6 +1142,7 @@
     },
     {
       "id": "server.http-control-plane",
+      "dispatch": "index.mjs assembles the authenticated server and passes live instance services to the ordered table in http/routes.mjs.",
       "repeatImports": "Manual repeat imports replace plugins by exact origin URL plus plugin name and MCPs by trimmed case-sensitive display name; different plugin origins remain distinct. Serialized HTTP imports prepare immutable candidates; Store plans identity matches and deduplicates references, HTTP resolves compatibility, then Store commits current employee references in one transaction. Failed candidates are retired; frozen work/files remain unchanged. Receipts add reference-only replacements/employees/historyRetained, with CLI help/schema/text and shared UI matching.",
       "mcpEditing": "Authenticated MCP PUT validates a new immutable candidate, resolves all current selectors then commits one Store transaction; failure hides unused candidates without rewriting history.",
       "staticIcon": "Application PNG icon is served as image/png through existing static-root containment and authentication policy; no new file bridge.",
@@ -1968,9 +1969,9 @@
       "path": "tests/fixtures/",
       "owner": "quality",
       "kind": "verification",
-      "purpose": "Ordered baseline of HTTP methods, raw path parameters, query conditions and isolated authenticated responses.",
+      "purpose": "Ordered HTTP route baseline and disposable loopback service for authentication, body limits and deletion recovery.",
       "sourceOfTruth": ["tests/README.md"],
-      "tests": ["tests/http-routes.test.mjs"],
+      "tests": ["tests/http-routes.test.mjs", "tests/auth.test.mjs", "tests/smoke.test.mjs", "tests/settings.test.mjs"],
       "whenChanged": {"mustUpdate": ["ai/module-registry.json", "docs/00-ai-map.md", "CHANGELOG.md"]}
     },
     {

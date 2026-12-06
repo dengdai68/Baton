@@ -2,25 +2,109 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { executionLogs } from "../server/execution-logs.mjs";
 import { createStore } from "../server/store.mjs";
-import { mkdtemp, mkdir, readFile } from "node:fs/promises";
+import { mkdtemp, mkdir } from "node:fs/promises";
 import { resolve, join } from "node:path";
-import { runInNewContext } from 'node:vm';
+import { EventEmitter } from 'node:events';
+import { eventRoutes } from '../server/http/routes/events.mjs';
 
-test('SSE releases slow consumers, recovers after drain and removes subscriptions on close',async()=>{
-  const source=await readFile(new URL('../server/index.mjs',import.meta.url),'utf8');
-  const body=source.slice(source.indexOf('    const runId = streamMatch?.[1]'),source.indexOf('  if (request.method === "GET" && pathname === "/api/health")'));
-  function connection(){
-    let listener,heartbeat,unsubscribed=false,cleared=false;const responseEvents={},requestEvents={},writes=[];
-    const response={writableEnded:false,destroyed:false,writableLength:0,accept:true,writeHead(){},write(chunk){writes.push(chunk);return this.accept;},on(type,fn){responseEvents[type]=fn;},destroy(){this.destroyed=true;requestEvents.close();},end(){this.writableEnded=true;requestEvents.close();}};
-    const streams=new Set(),request={on(type,fn){requestEvents[type]=fn;}};
-    const invoke=runInNewContext('(function(){'+body.slice(0,body.lastIndexOf('  }'))+'})',{
-      response,request,context:{},workspaceStream:false,clearTimeout,streamMatch:['','run'],Buffer,JSON,eventStreams:streams,auth:{session:()=>true},store:{getRun(){},subscribe(fn){listener=fn;return()=>{unsubscribed=true;};}},setInterval(fn){heartbeat=fn;return 1;},clearInterval(){cleared=true;}
-    });invoke();
-    return {response,responseEvents,writes,streams,emit(message='event'){listener({runId:'run',message});},beat(){heartbeat();},closed:()=>unsubscribed&&cleared};
+test('SSE releases slow consumers, recovers after drain and removes subscriptions on close', t => {
+  const timers = new Set();
+  t.mock.method(globalThis, 'setInterval', (beat, ms) => {
+    assert.equal(ms, 15000);
+    timers.add(beat);
+    return beat;
+  });
+  t.mock.method(globalThis, 'clearInterval', (beat) => {
+    assert.equal(timers.delete(beat), true);
+  });
+  const { handler } = eventRoutes.routes.find((row) => row.method === 'GET' && row.path === '/api/runs/:runId/events');
+
+  /** Attach one slow-reader fixture to the registered Run stream handler. */
+  function connection() {
+    const response = new EventEmitter(),
+      request = new EventEmitter(),
+      streams = new Set(),
+      writes = [];
+    let listener,
+      unsubscribed = 0,
+      session = true;
+    Object.assign(response, {
+      writableEnded: false,
+      destroyed: false,
+      writableLength: 0,
+      accept: true,
+      writeHead(status) {
+        assert.equal(status, 200);
+      },
+      write(chunk) {
+        writes.push(chunk);
+        return this.accept;
+      },
+      destroy() {
+        this.destroyed = true;
+        request.emit('close');
+      },
+      end() {
+        this.writableEnded = true;
+        request.emit('close');
+      }
+    });
+    const store = {
+      getRun(id) {
+        assert.equal(id, 'run');
+      },
+      subscribe(fn) {
+        listener = fn;
+        return () => {
+          unsubscribed++;
+        };
+      }
+    };
+    const app = { eventStreams: streams, auth: { session: () => session }, store };
+    handler({ app, request, response, context: {}, params: { runId: 'run' }, searchParams: new URLSearchParams() });
+    const [beat] = timers;
+    return {
+      response,
+      streams,
+      writes,
+      beat,
+      expire() {
+        session = false;
+      },
+      emit() {
+        listener({ runId: 'run', message: 'event' });
+      },
+      closed: () => unsubscribed === 1 && !timers.has(beat)
+    };
   }
-  const drained=connection();drained.response.accept=false;drained.emit();drained.responseEvents.drain();drained.response.accept=true;drained.emit();assert.equal(drained.response.destroyed,false);
-  const slow=connection();slow.response.accept=false;slow.emit();slow.emit();assert.equal(slow.response.destroyed,true);assert.equal(slow.streams.size,0);assert.ok(slow.closed());
-  const overflow=connection();overflow.response.writableLength=256*1024;overflow.beat();assert.equal(overflow.response.destroyed,true);assert.equal(overflow.writes.length,1,'oversized buffer receives no additional frame');assert.ok(overflow.closed());
+  const drained = connection();
+  drained.response.accept = false;
+  drained.emit();
+  drained.response.emit('drain');
+  drained.response.accept = true;
+  drained.emit();
+  assert.equal(drained.response.destroyed, false);
+  assert.equal(drained.writes.length, 3);
+  drained.expire();
+  drained.beat();
+  assert.equal(drained.writes.at(-1), 'event: auth-expired\ndata: {}\n\n');
+  assert.ok(drained.closed());
+
+  const slow = connection();
+  slow.response.accept = false;
+  slow.emit();
+  slow.emit();
+  assert.equal(slow.response.destroyed, true);
+  assert.equal(slow.streams.size, 0);
+  assert.ok(slow.closed());
+
+  const overflow = connection();
+  overflow.response.writableLength = 256 * 1024;
+  overflow.beat();
+  assert.equal(overflow.response.destroyed, true);
+  assert.equal(overflow.writes.length, 1, 'oversized buffer receives no additional frame');
+  assert.ok(overflow.closed());
+  t.diagnostic('Drain resumed delivery. Expiry, congestion and overflow each cleared the heartbeat and unsubscribed once.');
 });
 
 const fixture = () => ({ runs: [{ id: "r", taskId: "t" }], tasks: [{ id: "t", title: "代码开发" }],

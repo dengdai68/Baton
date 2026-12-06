@@ -2,6 +2,8 @@
 
 `http-routes.test.mjs` 用临时管理员和已终止 Run 逐项对照 `fixtures/http-routes.json` 中的方法、路径、查询和响应。清单按原处理顺序记录，含全局 OPTIONS 与按任意方法返回 410 的旧入口。
 
+HTTP 认证与 CSP、请求体状态码、启动时回收暂存文件由 `fixtures/http-service.mjs` 启动隔离子服务验证。SSE、工作目录切换、产物读取与删除回滚用注册的处理器检查定时器、响应、文件操作与宿主通知。
+
 run-timeline.test.mjs 校验环境过滤先于时间线和产物分页，并覆盖旧快照与去重计数。
 
 Baton Trace 的 Runtime 规范和任务时间线投影分别在 `runtime-trace-event.test.mjs` 与 `run-timeline.test.mjs`。正式客户端的端到端验收见 [scripts/](../scripts/README.md)。

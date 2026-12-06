@@ -2,7 +2,7 @@
 
 原 HTTP 分发顺序和响应基线见 `tests/fixtures/http-routes.json`。隔离验收入口是 `tests/http-routes.test.mjs`。
 
-音视频预览由 server/run-files.mjs 检查容器与快照摘要，server/index.mjs 提供单段字节 Range。web/app.js 维护工作文件及快照播放器，手机在 features/workspace/media-preview.tsx 播放原生传输下载的本地文件。协议见 [媒体预览](13-local-artifact-rendering.md#当前文件与历史快照的音视频预览)。
+音视频预览由 server/run-files.mjs 检查容器与快照摘要，server/http/media.mjs 提供单段字节 Range。web/app.js 维护工作文件及快照播放器，手机在 features/workspace/media-preview.tsx 播放原生传输下载的本地文件。协议见 [媒体预览](13-local-artifact-rendering.md#当前文件与历史快照的音视频预览)。
 
 `server/storage-layout.mjs` 定义配置根的精确目录名、随机目录前缀及旧版目录名。Electron、独立服务、迁移脚本和存储扫描共用该清单。只读分类和测试入口见[存储布局](30-storage-layout.md#存储用量与显式清理)。
 
@@ -130,8 +130,8 @@ CLI 连接集中在 cli/client.mjs 的私有 endpoint 发现与实例校验，�
 
 | 目录/入口 | 职责 | 文档 |
 | --- | --- | --- |
-| `server/index.mjs` | HTTP、认证路由、静态资源和 SSE | [架构](02-system-architecture.md) |
-| `server/http/router.mjs`、`server/http/routes/` | 有序路由表、资源处理器和 SSE | [架构](02-system-architecture.md) |
+| `server/index.mjs` | HTTP 服务启动、认证、业务就绪检查和静态资源 | [架构](02-system-architecture.md) |
+| `server/http/routes.mjs`、`server/http/router.mjs`、`server/http/routes/` | 有序路由表、资源处理器和 SSE | [架构](02-system-architecture.md) |
 | `server/store.mjs`、`server/store/` | Store 装配、领域命令与读模型 | [领域](03-domain-model.md) |
 | `server/orchestrator.mjs` | 派工、会话续接、协作和进程执行 | [Runtime](08-real-local-agent-runtime.md) |
 | `server/runtime/` | Claude Code/Codex、模型目录、Skill/MCP | [配置](15-employee-runtime-configuration.md) |

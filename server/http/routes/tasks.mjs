@@ -12,6 +12,7 @@ export function checkTaskDeletion({ app, request, pathname }) {
   }
 }
 
+// Export the lock helper so tests can hold the first deletion open while attempting a second.
 /** Exclude concurrent deletes until the staged file operation settles. */
 export async function withTaskDeletionLock(locks, taskId, work) {
   if (locks.has(taskId)) throw new Error("Task 正在删除，请稍候");

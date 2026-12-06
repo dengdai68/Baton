@@ -48,6 +48,7 @@ export function artifactPresentation(artifact, content) {
   const language = languageFor(artifact.name);
   return { language, highlightedHtml: language ? hljs.highlight(content, { language, ignoreIllegals: true }).value : null };
 }
+// Export this translator for direct regression checks on allowed error text and path redaction.
 /** Retain actionable integrity errors and hide internal file paths. */
 export function artifactReadError(error) {
   const message = error instanceof Error ? error.message : "";

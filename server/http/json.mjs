@@ -9,6 +9,7 @@ export function sendJson(response, status, payload) {
   response.end(JSON.stringify(payload));
 }
 
+// Export the production limit so the boundary test can construct its oversized body.
 export const maxJsonBodyBytes = 1024 * 1024;
 export class RequestBodyTooLargeError extends Error {
   constructor(message = "请求体超过 1 MiB 上限") {

@@ -29,7 +29,7 @@ Server 优先从实例目录 setting.json 的 env.BATON_RELAY_URL 读取 Relay �
 
 扩展目录内容变化不再触发整树 SHA256 拒绝；插件详情、员工绑定和任务启动与 App 共用该规则，既有冻结引用也生效。清单文件摘要、执行计划和路径读取规则仍校验；命令参数、输入 schema 与输出字段不变。
 
-群聊删除由 `communication-store.mjs` 的 `deleteCommunication` 拥有：仅群聊、成员回复 claimed/running 时拒绝，排队/失败回复取消并记审计，会话写入 `status=deleted`、`deletedAt` 后从列表、未读和全部会话操作中排除（「群聊已删除」），消息、附件、原生会话、事件与工作目录保留为历史；删除后的 pump 领取为空即结束。`index.mjs` 提供认证 `DELETE /api/communications/:id`，`persistence.mjs` 的会话目录查询同步排除已删除群聊。
+群聊删除由 `communication-store.mjs` 的 `deleteCommunication` 拥有：仅群聊、成员回复 claimed/running 时拒绝，排队/失败回复取消并记审计，会话写入 `status=deleted`、`deletedAt` 后从列表、未读和全部会话操作中排除（「群聊已删除」），消息、附件、原生会话、事件与工作目录保留为历史；删除后的 pump 领取为空即结束。`http/routes/communications.mjs` 处理认证后的 `DELETE /api/communications/:id`，`persistence.mjs` 的会话目录查询同步排除已删除群聊。
 
 任务 `POST /api/runs/:id/messages` 可选 `clientRequestId` 的 Run 范围幂等性由 `Store.submitHumanMessage` 拥有：原命令摘要、消息与派工回执原子保存；重放在状态/归档门禁前返回原事实。HTTP 仅对首次命令唤醒执行，冲突返回 409。协作投影透出请求 ID；详细契约见 docs/03、CLI 对齐见 docs/21。
 

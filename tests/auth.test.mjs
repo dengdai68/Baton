@@ -1,8 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer, request as httpRequest } from "node:http";
-import { mkdtemp, rm, readFile, writeFile, access } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdtemp, rm, readFile, writeFile, access, mkdir } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { createHash } from "node:crypto";
+import { createCatalogFixtureStore } from "./fixture-store.mjs";
+import { startHttpService } from "./fixtures/http-service.mjs";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { createAuth } from "../server/auth.mjs";
@@ -260,19 +263,83 @@ test("desktop bootstrap can create exactly one initial local administrator", asy
   } finally { await new Promise(resolve => server.close(resolve)); auth?.close(); await rm(root, { recursive: true, force: true }); }
 });
 
-test("HTTP authentication precedes business routes and active content is sandboxed", async () => {
-  const source = await readFile(new URL("../server/index.mjs",import.meta.url),"utf8");
-  const handler = source.slice(source.indexOf("const server = createServer"));
-  // The desktop handler authenticates before routing; business routes are reached only through serveApi
-  // (the workspace gateway calls serveApi after its own device-session check in workspace-http.mjs).
-  assert.ok(handler.indexOf("auth.guard") >= 0 && handler.indexOf("auth.guard") < handler.indexOf("serveApi("));
-  const serve = source.slice(source.indexOf("async function serveApi"), source.indexOf("const server = createServer"));
-  assert.match(serve, /return routeApi\(/);
-  assert.equal(source.split("routeApi(").length - 1, 2, "routeApi is defined once and called only from serveApi");
-  assert.ok(source.includes("auth.session(request)"));
-  assert.ok(!source.includes('"Access-Control-Allow-Origin": "*"'));
-  const raw = source.slice(source.indexOf("const artifactRawMatch"), source.indexOf("const confirmMatch"));
-  assert.match(raw, /Content-Security-Policy/);
+test("HTTP authentication precedes business routes and active content is sandboxed", async t => {
+  const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jawAAAABJRU5ErkJggg==', 'base64');
+  const { request, fixture: rawPath } = await startHttpService(t, async (paths) => {
+    const store = createCatalogFixtureStore({
+      databasePath: paths.databasePath,
+      workspaceRoot: paths.workspaceRoot,
+      configurationDirectory: paths.controlRoot
+    });
+    try {
+      const task = store.createTask({
+        title: 'Auth fixture',
+        objective: 'Inspect a frozen image',
+        managerAgentId: 'agent_analyst',
+        memberAgentIds: ['agent_analyst']
+      });
+      const run = store.createRun(task.id),
+        node = task.workflowSnapshot.nodes[0].id;
+      const trace = store.createTrace(run.id, { workflowNodeId: node, agentId: run.manager.id });
+      const storagePath = `runs/${run.id}/traces/${trace.id}/workspace/pixel.png`;
+      const file = join(paths.runFilesRoot, storagePath);
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, image);
+      const saved = store.acceptNodeResult(run.id, node, trace.id, {}, [
+        {
+          name: 'pixel.png',
+          mediaType: 'image/png',
+          storagePath,
+          bytes: image.length,
+          sha256: createHash('sha256').update(image).digest('hex')
+        }
+      ]);
+      store.completeTrace(trace.id);
+      store.cancelRun(run.id, 'Auth fixture');
+      return `/api/runs/${run.id}/artifacts/${saved.outputArtifactIds[0]}/raw`;
+    } finally {
+      store.close();
+    }
+  });
+  const body = JSON.stringify({ name: 'Guarded role', prompt: 'Auth boundary fixture' });
+  for (const [path, options] of [
+    [rawPath, {}],
+    ['/api/roles', { method: 'POST', body }]
+  ]) {
+    const denied = await request(path, { ...options, authenticated: false });
+    assert.equal(denied.status, 401);
+    assert.equal(denied.headers.get('access-control-allow-origin'), null);
+    assert.deepEqual(await denied.json(), { error: 'authentication_required' });
+  }
+  const roles = async () => (await (await request('/api/roles')).json()).roles.filter((role) => role.name === 'Guarded role');
+  assert.deepEqual(await roles(), []);
+  const created = await request('/api/roles', { method: 'POST', body });
+  assert.equal(created.status, 201);
+  const { role } = await created.json();
+  assert.deepEqual(
+    (await roles()).map((item) => item.id),
+    [role.id],
+    'exactly one authenticated command reached the Store'
+  );
+  const raw = await request(rawPath);
+  assert.equal(raw.status, 200);
+  assert.equal(raw.headers.get('content-type'), 'image/png');
+  assert.equal(raw.headers.get('content-security-policy'), "default-src 'none'; sandbox");
+  assert.equal(raw.headers.get('access-control-allow-origin'), null);
+  assert.deepEqual(Buffer.from(await raw.arrayBuffer()), image);
+  assert.equal((await request('/api/auth/logout', { method: 'POST', body: '{}' })).status, 200);
+  assert.equal((await request(rawPath)).status, 401, 'the revoked session cannot read the same artifact');
+  // An unreadable business store distinguishes the authentication gate from the shared readiness gate.
+  const offline = await startHttpService(t, (paths) => writeFile(paths.databasePath, 'invalid isolated SQLite fixture'));
+  const anonymous = await offline.request('/api/roles', { authenticated: false });
+  assert.equal(anonymous.status, 401);
+  assert.deepEqual(await anonymous.json(), { error: 'authentication_required' });
+  const unavailable = await offline.request('/api/roles');
+  assert.equal(unavailable.status, 503);
+  assert.match((await unavailable.json()).error, /^业务数据未就绪/);
+  t.diagnostic(
+    'Authentication preceded business readiness; one signed-in command reached the Store and the PNG carried the sandbox policy.'
+  );
   assert.match(await readFile(new URL("../web/login.js",import.meta.url),"utf8"), /password.value = ""/);
   const setup = await readFile(new URL("../web/setup.js", import.meta.url), "utf8");
   assert.match(setup, /password\.value = ""/);
