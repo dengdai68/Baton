@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
-import { html, insertHtml, safeUrl, setHtml } from "../web/html.mjs";
+import vm from "node:vm";
+import { $t } from "../client/i18n.mjs";
+import { html, htmlSlots, insertHtml, safeUrl, setHtml } from "../web/html.mjs";
 
 const web = new URL("../web/", import.meta.url);
 const forbidden = new RegExp([
@@ -33,9 +35,7 @@ const legacy = new Set([
   "automations.mjs",
   "communication.js",
   "marketplace.mjs",
-  "settings.mjs",
   "task-lanes.mjs",
-  "workflow-editor.mjs",
 ]);
 
 /** Enumerate the entire renderer, including standalone login and workspace scripts. */
@@ -108,4 +108,23 @@ test("notification settings show a device label and keep the test action scoped 
   assert.match(view.node.devices, /data-test="&quot;&gt;&lt;svg onload=alert\(1\)&gt;"/);
   assert.doesNotMatch(view.node.devices, /<(?:svg|img)\b/);
   t.diagnostic("Device label stayed inside strong and its ID stayed inside data-test");
+});
+
+test("workflow properties escape node titles, edge conditions and textarea contents", async t => {
+  const source = await readFile(new URL("workflow-editor.mjs", web), "utf8");
+  const start = source.indexOf("function renderPanel()"), end = source.indexOf("function select(type,id)", start);
+  assert.ok(start >= 0 && end > start);
+  const input = '"><svg onload=alert(1)>', panel = {};
+  const context = { html, htmlSlots, setHtml, $t, panel, paintSelection() {},
+    nodes: [{ id: "n", title: input, description: "</textarea><img src=x>" }], edges: [{ id: "e", condition: input }] };
+  for (const [type, id] of [["node", "n"], ["edge", "e"]]) {
+    context.selected = { type, id };
+    vm.runInNewContext(source.slice(start, end) + "\nrenderPanel()", context);
+    assert.match(panel.innerHTML, /data-selected-title>&quot;&gt;&lt;svg onload=alert\(1\)&gt;<\/strong>/);
+    assert.match(panel.innerHTML, /value="&quot;&gt;&lt;svg onload=alert\(1\)&gt;"/);
+    assert.doesNotMatch(panel.innerHTML, /<svg onload|<img src=x/);
+    if (type === "node") assert.match(panel.innerHTML, /&lt;\/textarea&gt;&lt;img src=x&gt;<\/textarea>/);
+    else assert.match(panel.innerHTML, /maxlength="2000"/);
+  }
+  t.diagnostic("Node and edge titles stayed in their input attributes and visible labels");
 });

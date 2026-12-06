@@ -1,3 +1,4 @@
+import { html, setHtml } from "../web/html.mjs";
 import { readRendererStyles } from "./helpers/renderer-styles.mjs";
 import { readRendererSource, rendererSection } from "./helpers/renderer-source.mjs";
 import { formatMessageTime } from '../client/console-projections.mjs';
@@ -712,6 +713,7 @@ test("Runtime settings keep the shared card spacing container during loading fai
     escape: value => value,
   };
   const start = source.indexOf("  async function loadRuntimes()"), end = source.indexOf("  async function loadWorkspace()", start);
+  Object.assign(context, { html, setHtml });
   await runWithCache(`${source.slice(start, end)}; loadRuntimes()`, context);
   assert.equal(container.className, "repository-access-grid settings-box");
   assert.match(container.innerHTML, /role="alert">unavailable/);

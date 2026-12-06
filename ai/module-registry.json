@@ -71,7 +71,7 @@
       "path": "web/html.mjs",
       "kind": "module",
       "owner": "renderer",
-      "purpose": "Compose escaped HTML fragments and validate renderer DOM writes and URLs. Used by graph errors, usage reports and notification settings.",
+      "purpose": "Compose escaped HTML fragments and validate renderer DOM writes and URLs. Used by graph errors, usage reports, settings and the workflow editor.",
       "sourceOfTruth": [
         "web/README.md"
       ],

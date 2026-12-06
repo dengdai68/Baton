@@ -1,3 +1,4 @@
+import { safeUrl, setHtml, html } from "./html.mjs";
 import {mountNotificationSettings} from './notification-settings.mjs';
 import {mountUsage} from './usage.mjs';
 import { $t, $tm, LANGUAGE_PREFERENCES, LOCALE_NAMES } from "../client/i18n.mjs";
@@ -8,17 +9,19 @@ import { createFloatingList, closeFloatingLists } from './floating-list.mjs';
 export const SETTINGS_PAGES = { notifications:$t("通知"), usage:$t("用量"),
   general: $t("常规"), appearance: $t("外观"), workspaces: $t("工作空间"), workspace: $t("工作目录"), cli: "CLI", repositories: $t("仓库访问"),
   runtime: $t("运行时"), devices: $t("手机连接"), updates: $t("更新"), logs: $t("运行日志") };
-const escape = (value = "") => String(value).replace(/[&<>'"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[char]));
 
 const settingsIcon = id => {
   const paths = {
-    general: '<path d="M4 5h16v14H4zM4 9h16M8 5v4"/>', appearance: '<circle cx="12" cy="12" r="8"/><path d="M12 4v16a8 8 0 0 0 0-16"/>',
-    workspace: '<path d="M3 7h7l2 2h9v11H3zM3 7V4h7l2 3"/>', runtime: '<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/>',
-    cli: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/>', repositories: '<circle cx="7" cy="6" r="2"/><circle cx="17" cy="6" r="2"/><circle cx="7" cy="18" r="2"/><path d="M7 8v8m10-8v2c0 4-10 0-10 6"/>',
-    updates: '<path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 13-3l2 2M4 17l2 2a8 8 0 0 0 13-3"/>', logs: '<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7m-7 4h7"/>',
-    devices: '<rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/>'
+    general: html`<path d="M4 5h16v14H4zM4 9h16M8 5v4"/>`, appearance: html`<circle cx="12" cy="12" r="8"/><path d="M12 4v16a8 8 0 0 0 0-16"/>`,
+    workspace: html`<path d="M3 7h7l2 2h9v11H3zM3 7V4h7l2 3"/>`,
+      runtime: html`<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/>`,
+    cli: html`<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/>`,
+      repositories: html`<circle cx="7" cy="6" r="2"/><circle cx="17" cy="6" r="2"/><circle cx="7" cy="18" r="2"/><path d="M7 8v8m10-8v2c0 4-10 0-10 6"/>`,
+    updates: html`<path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 13-3l2 2M4 17l2 2a8 8 0 0 0 13-3"/>`, logs: html`<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7m-7 4h7"/>`,
+    devices: html`<rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/>`
   };
-  return `<svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[id === 'workspaces' ? 'workspace' : id] || paths.general}</svg>`;
+  return html`<svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[id ===
+    'workspaces' ? 'workspace' : id] || paths.general}</svg>`;
 };
 
 // Mirrors the provider effort vocabularies observed from the real CLIs in
@@ -196,7 +199,8 @@ export function createCliInstallationUI(panel, desktop) {
   function accept(value) {
     available = value.canInstall === true;
     paths.textContent = [value.commandPath, ...(value.profilePaths || [])].filter(Boolean).join('\n');
-    status.innerHTML = value.cancelled ? (value.installed ? $t("已取消重新安装；现有 CLI 保持不变。") : $t("已取消，未安装。")) : value.installed ? `<span class="status-pill done">${$t("已安装")}</span> ${$t("请新开终端运行 baton help；已有终端需重新打开。")}` : escape(value.message || $t("自动安装尚未完成，可重试安装；仅写入当前用户的命令与受管 PATH 配置块。"));
+    setHtml(status, html`${value.cancelled ? (value.installed ? $t("已取消重新安装；现有 CLI 保持不变。") : $t("已取消，未安装。")) : value.installed ? html`<span class="status-pill done">${$t("已安装")}</span> ${$t(
+      "请新开终端运行 baton help；已有终端需重新打开。")}` : (value.message || $t("自动安装尚未完成，可重试安装；仅写入当前用户的命令与受管 PATH 配置块。"))}`);
     button.textContent = value.installed ? $t("重新安装 CLI") : $t("安装 CLI");
     button.hidden = !value.supported;
   }
@@ -253,7 +257,7 @@ export const invitationCountdown = (milliseconds) => {
  * paired through the Relay, and the LAN / SSH direct connection of the workspace service.
  */
 export function createRemoteAccessUI(container, { api, notify, confirmDialog, onDirectAccessChanged = () => {} }) {
-  container.innerHTML = `<div class="settings-group" aria-labelledby="remote-access-title"><h4 id="remote-access-title">${$t("远程访问")}</h4>
+  setHtml(container, html`<div class="settings-group" aria-labelledby="remote-access-title"><h4 id="remote-access-title">${$t("远程访问")}</h4>
       <p class="settings-description">${$t("手机不在同一网络时经 Relay 连接这台 Mac。Relay 只转发端到端加密的数据，不保存账号和业务内容。")}</p>
       <div class="settings-box">
         <div class="settings-row"><div class="settings-row-text"><strong>${$t("Relay 地址")}</strong><code data-relay-origin></code><small data-relay-status role="status"></small></div><span class="status-pill" data-relay-pill hidden></span></div>
@@ -262,7 +266,8 @@ export function createRemoteAccessUI(container, { api, notify, confirmDialog, on
         <div class="settings-row"><div class="settings-row-text"><strong>${$t("配对设备")}</strong><small>${$t("生成十分钟内有效的一次性二维码，在手机登录页点扫码图标。")}</small></div><button class="small-button" type="button" data-add-phone disabled>${$t("配对设备")}</button></div>
         <div class="phone-pairing" data-phone-pairing aria-live="polite" hidden></div>
       </div></div>
-    <div class="settings-group"><h4>${$t("局域网与 SSH 转发")}</h4><div class="settings-box" data-direct-access><div class="settings-row"><div class="settings-row-text"><small>${$t("正在读取…")}</small></div></div></div></div>`;
+    <div class="settings-group"><h4>${$t("局域网与 SSH 转发")}</h4><div class="settings-box" data-direct-access><div class="settings-row"><div class="settings-row-text"><small>${$t(
+      "正在读取…")}</small></div></div></div></div>`);
   const origin = container.querySelector("[data-relay-origin]");
   const status = container.querySelector("[data-relay-status]"), pill = container.querySelector("[data-relay-pill]");
   const pin = container.querySelector("[data-relay-pin]"), copyPin = container.querySelector("[data-copy-relay-pin]");
@@ -273,7 +278,8 @@ export function createRemoteAccessUI(container, { api, notify, confirmDialog, on
   let state = null, invitation = null, result = null, timer = null, ticker = null, active = false, disposed = false, busy = false, request = 0;
   const relay = (path = "", method = "GET", data) => api("/api/account/relay" + path, { method, ...(data === undefined ? {} : { body: JSON.stringify(data) }) });
   // Polling rewrites only what changed, so screen readers do not repeat the status.
-  const setHtml = (node, html) => { if (node.innerHTML !== html) node.innerHTML = html; };
+  /** Keep the pairing controls mounted while a poll returns the same content. */
+  const updateInvitation = (node, content) => { if (node.innerHTML !== String(content)) setHtml(node, content); };
   function renderState() {
     const connection = relayConnectionStatus(state);
     if (status.textContent !== connection.text) status.textContent = connection.text;
@@ -293,19 +299,21 @@ export function createRemoteAccessUI(container, { api, notify, confirmDialog, on
       pairing.hidden = false;
       // An unexpected phone can be removed right here ("not me"); an expired code can be regenerated.
       const extra = result.status === "paired"
-        ? `<button class="small-button danger" type="button" data-remove-device="${escape(result.device.id)}">${$t("不是我，移除")}</button>`
-        : `<button class="small-button" type="button" data-add-phone ${busy || !state?.registered ? "disabled" : ""}>${$t("重新生成")}</button>`;
-      setHtml(pairing, `<div class="phone-pairing-text"><strong>${result.status === "paired" ? escape($t("已添加 {0}", [result.device.label])) : $t("配对地址已过期")}</strong><small>${result.status === "paired" ? $t("可在「当前账号登录的设备」中查看。") : $t("请重新生成配对二维码。")}</small></div><div class="settings-row-controls">${extra}<button class="small-button" type="button" data-dismiss-invitation>${$t("完成")}</button></div>`);
+        ? html`<button class="small-button danger" type="button" data-remove-device="${result.device.id}">${$t("不是我，移除")}</button>`
+        : html`<button class="small-button" type="button" data-add-phone ${busy || !state?.registered ? "disabled" : ""}>${$t("重新生成")}</button>`;
+      updateInvitation(pairing, html`<div class="phone-pairing-text"><strong>${result.status === "paired" ? $t("已添加 {0}",
+        [result.device.label]) : $t("配对地址已过期")}</strong><small>${result.status === "paired" ? $t("可在「当前账号登录的设备」中查看。") : $t("请重新生成配对二维码。")}</small></div><div class="settings-row-controls">${
+        extra}<button class="small-button" type="button" data-dismiss-invitation>${$t("完成")}</button></div>`);
       return;
     }
     if (!outcome) { pairing.hidden = true; pairing.replaceChildren(); return; }
     pairing.hidden = false;
     if (!pairing.querySelector("[data-invitation-countdown]")) {
-      pairing.innerHTML = `<img class="phone-pairing-qr" alt="${$t("一次性配对二维码")}" width="180" height="180" />
+      setHtml(pairing, html`<img class="phone-pairing-qr" alt="${$t("一次性配对二维码")}" width="180" height="180" />
         <div class="phone-pairing-text"><strong>${$t("用手机 Baton 扫码配对")}</strong><small>${$t("扫码后手机直接登录此账号。")}</small><small data-invitation-countdown></small>
           <div class="phone-pairing-link"><input readonly aria-label="${$t("一次性配对地址")}" data-invitation-link /><button class="small-button" type="button" data-copy-invitation>${$t("复制地址")}</button></div>
-          <div><button class="ghost-button" type="button" data-cancel-invitation>${$t("取消")}</button></div></div>`;
-      pairing.querySelector("img").src = invitation.qr;
+          <div><button class="ghost-button" type="button" data-cancel-invitation>${$t("取消")}</button></div></div>`);
+      pairing.querySelector("img").src = safeUrl(invitation.qr, { image: true });
       pairing.querySelector("[data-invitation-link]").value = invitation.link;
     }
     pairing.querySelector("[data-invitation-countdown]").textContent = $t("{0} 后失效，仅可使用一次。", [invitationCountdown(outcome.remaining)]);
@@ -316,16 +324,20 @@ export function createRemoteAccessUI(container, { api, notify, confirmDialog, on
       const value = await api("/api/phone/status");
       if (disposed) return;
       if (value.origin) {
-        direct.innerHTML = `<div class="settings-row"><div class="settings-row-text"><strong>${$t("已启用")}</strong><small>${escape($t("同一网络或 SSH 转发可访问 {0}；手机用账号密码登录。", [value.origin]))}</small></div></div>`
-          + (value.pairingOrigin && value.pairingOrigin !== value.origin ? `<div class="settings-row"><div class="settings-row-text"><strong>${$t("公网入口")}</strong><small>${escape(value.pairingOrigin)}</small></div></div>` : "")
-          + (value.error ? `<div class="settings-row"><div class="settings-row-text"><strong>${$t("无法连接")}</strong><small>${escape($tm(value.error))}</small></div></div>` : "");
+        setHtml(direct, html`<div class="settings-row"><div class="settings-row-text"><strong>${$t("已启用")}</strong><small>${$t("同一网络或 SSH 转发可访问 {0}；手机用账号密码登录。",
+          [value.origin])}</small></div></div>${value.pairingOrigin && value.pairingOrigin !== value.origin ? html`<div class="settings-row"><div class="settings-row-text"><strong>${$t(
+          "公网入口")}</strong><small>${value.pairingOrigin}</small></div></div>` : ""}${value.error ? html`<div class="settings-row"><div class="settings-row-text"><strong>${$t(
+          "无法连接")}</strong><small>${$tm(value.error)}</small></div></div>` : ""}`);
         return;
       }
-      direct.innerHTML = `<form class="settings-row settings-row-wrap settings-row-stacked" data-direct-form novalidate><div class="settings-row-text"><strong><label for="direct-origin">${$t("工作空间地址")}</label></strong><small>${$t("手机在同一网络时直接连接这台 Mac；只开放 9582 端口。")}</small></div>
-        <div class="settings-row-controls phone-enable-controls"><input id="direct-origin" name="origin" type="url" autocomplete="off" spellcheck="false" /><label class="phone-relay-option"><input type="checkbox" name="ssh" />${$t("使用已配置的 SSH 转发")}</label><button class="small-button" type="submit">${$t("启用")}</button></div></form>`;
+      setHtml(direct, html`<form class="settings-row settings-row-wrap settings-row-stacked" data-direct-form novalidate><div class="settings-row-text"><strong><label for="direct-origin">${$t(
+        "工作空间地址")}</label></strong><small>${$t("手机在同一网络时直接连接这台 Mac；只开放 9582 端口。")}</small></div>
+        <div class="settings-row-controls phone-enable-controls"><input id="direct-origin" name="origin" type="url" autocomplete="off" spellcheck="false" /><label class="phone-relay-option"><input
+          type="checkbox" name="ssh" />${$t("使用已配置的 SSH 转发")}</label><button class="small-button" type="submit">${$t("启用")}</button></div></form>`);
       direct.querySelector("[data-direct-form]").elements.origin.value = value.suggested || "";
     } catch (error) {
-      if (!disposed) direct.innerHTML = `<div class="settings-row"><div class="settings-row-text"><strong>${$t("读取失败")}</strong><small>${escape(error.message)}</small></div><button class="small-button" type="button" data-retry-direct>${$t("重试")}</button></div>`;
+      if (!disposed) setHtml(direct, html`<div class="settings-row"><div class="settings-row-text"><strong>${$t("读取失败")}</strong><small>${error.message}</small></div><button class="small-button"
+        type="button" data-retry-direct>${$t("重试")}</button></div>`);
     }
   }
 
@@ -421,16 +433,16 @@ export function mountStoragePanel(panel, {api,confirmDialog,readOnly}) {
   // Reuse the settings rows, including a selectable, wrapping path for unknown folders.
   function render(items) {
     list.hidden = false;
-    list.innerHTML = items.map(({id,name,path,bytes,reclaimableBytes,fileCount}) => {
+    setHtml(list, html`${items.map(({id,name,path,bytes,reclaimableBytes,fileCount}) => {
       const title = labels[id] || $t("未识别目录 · {0}",[name]);
       const action = !readOnly && (Object.hasOwn(impacts,id) || id === 'logs');
       const count = id === 'logs' ? ' · ' + $t("{0} 个文件，按保留 7 天估算",[fileCount]) : '';
       const note = $t("占用 {0} · 可回收 {1}",[size(bytes),size(reclaimableBytes)]);
-      const retention = id === 'logs' && action ? `<label>${$t("保留天数")} <input data-storage-days required type="number" min="1" step="1" value="${days}"></label>` : '';
-      const button = action ? `<button type="button" class="small-button" data-clean="${id}" aria-label="${escape($t("清理{0}",[title]))}">${$t("清理")}</button>` : '';
-      return `<div class="settings-row settings-row-wrap"><div class="settings-row-text"><strong>${escape(title)}</strong>
-        ${path ? `<small>${escape(path)}</small>` : ''}<small>${escape(note+count)}</small></div>${retention}${button}</div>`;
-    }).join('');
+      const retention = id === 'logs' && action ? html`<label>${$t("保留天数")} <input data-storage-days required type="number" min="1" step="1" value="${days}"></label>` : '';
+      const button = action ? html`<button type="button" class="small-button" data-clean="${id}" aria-label="${$t("清理{0}",[title])}">${$t("清理")}</button>` : '';
+      return html`<div class="settings-row settings-row-wrap"><div class="settings-row-text"><strong>${title}</strong>
+        ${path ? html`<small>${path}</small>` : ''}<small>${note+count}</small></div>${retention}${button}</div>`;
+    })}`);
   }
   // Lock controls throughout confirmation, mutation and the resulting measurement.
   panel.addEventListener('click', async event => {
@@ -484,7 +496,12 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
     if (currentPage === "updates") void appUpdateUI?.refresh();
   };
   function confirmDataReset() {
-    openModal(`<h2>${$t("清除所有数据")}</h2><p class="modal-intro">${$t("永久删除业务数据库与整个当前工作目录")} <code>${escape(workspaceLocation || $t("请先确认工作目录"))}</code>${$t("，包括任务与沟通记录、数字员工、角色、团队、工作流、自动化、执行记录和该目录中的所有文件。")}</p><p class="settings-note">${$t("配置目录保留：登录认证、界面偏好、Runtime、插件、MCP、Git 凭据及日志不受影响。请先停止正在执行的任务和沟通。此操作无法撤销。")}</p><form id="reset-data-form"><div class="form-field"><label for="reset-current-password">${$t("当前密码")}</label><input id="reset-current-password" name="password" type="password" autocomplete="current-password" required /></div><div class="form-field"><label for="reset-confirmation">${$t("输入「清除所有数据」确认")}</label><input id="reset-confirmation" name="confirmation" autocomplete="off" required /></div><p data-reset-error role="alert"></p><div class="form-actions"><button class="ghost-button" type="button" data-cancel-reset>${$t("取消")}</button><button class="danger-button" type="submit" disabled>${$t("清除工作目录")}</button></div></form>`);
+    openModal(html`<h2>${$t("清除所有数据")}</h2><p class="modal-intro">${$t("永久删除业务数据库与整个当前工作目录")} <code>${workspaceLocation || $t("请先确认工作目录")}</code>${$t(
+      "，包括任务与沟通记录、数字员工、角色、团队、工作流、自动化、执行记录和该目录中的所有文件。")}</p><p class="settings-note">${$t("配置目录保留：登录认证、界面偏好、Runtime、插件、MCP、Git 凭据及日志不受影响。请先停止正在执行的任务和沟通。此操作无法撤销。")}</p><form id="reset-data-form"><div
+      class="form-field"><label for="reset-current-password">${$t("当前密码")}</label><input id="reset-current-password" name="password" type="password" autocomplete="current-password"
+      required /></div><div class="form-field"><label for="reset-confirmation">${$t("输入「清除所有数据」确认")}</label><input id="reset-confirmation" name="confirmation" autocomplete="off" required /></div><p
+      data-reset-error role="alert"></p><div class="form-actions"><button class="ghost-button" type="button" data-cancel-reset>${$t("取消")}</button><button class="danger-button" type="submit"
+      disabled>${$t("清除工作目录")}</button></div></form>`);
     const form = document.querySelector("#reset-data-form"), button = form.querySelector('[type="submit"]');
     form.oninput = () => { button.disabled = !form.elements.password.value || form.elements.confirmation.value !== $t("清除所有数据"); };
     form.querySelector('[data-cancel-reset]').onclick = closeModal;
@@ -527,7 +544,7 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
   async function loadRuntimes() {
     const container = root.querySelector('[data-runtime-config]');
     runtimeLoaded = true;
-    container.innerHTML = `<p role="status">${$t("正在读取 Runtime 配置…")}</p>`;
+    setHtml(container, html`<p role="status">${$t("正在读取 Runtime 配置…")}</p>`);
     try {
       const { profiles } = await api('/api/settings/runtime-profiles');
       if (!container.isConnected) return;
@@ -536,7 +553,13 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
         const label = runtimeLabel(profile.provider);
         const row = document.createElement('div'); row.className = 'runtime-provider-row'; row.dataset.runtimeProfile = profile.id;
         const availabilityLabel = () => profile.installed ? (profile.enabled ? $t("可用") : $t("已停用")) : $t("未安装");
-        row.innerHTML = `<details class="runtime-config"><summary aria-label="${$t("{0} 配置", [label])}"><span class="settings-provider-icon" aria-hidden="true">${escape(({'claude-code':'CC',codex:'CX',dsh:'DS',opencode:'OC',cursor:'CU',gemini:'GE',qwen:'QW',kimi:'KM',pi:'PI'})[profile.provider] || label.slice(0,2).toUpperCase())}</span><div><h4 aria-label="${label}">${label}<span class="settings-provider-count">${$t("{0} 位员工", [profile.employeeCount])}</span></h4><p class="field-hint" data-runtime-summary></p></div><span class="runtime-expand-icon" aria-hidden="true">⌄</span></summary></details><div class="runtime-provider-actions"><label class="runtime-availability"><input type="checkbox" role="switch" aria-label="${$t("{0} 可用", [label])}" ${profile.enabled ? 'checked' : ''} ${profile.installed ? '' : 'disabled'} /><span class="visually-hidden" data-enabled-label>${availabilityLabel()}</span></label></div><p role="status" data-row-result></p>`;
+        setHtml(row, html`<details class="runtime-config"><summary aria-label="${$t("{0} 配置", [label])}"><span class="settings-provider-icon" aria-hidden="true">${({'claude-code':'CC',
+          codex:'CX',dsh:'DS',opencode:'OC',cursor:'CU',gemini:'GE',qwen:'QW',kimi:'KM',pi:'PI'})[profile.provider] || label.slice(0,
+          2).toUpperCase()}</span><div><h4 aria-label="${label}">${label}<span class="settings-provider-count">${$t("{0} 位员工",
+          [profile.employeeCount])}</span></h4><p class="field-hint" data-runtime-summary></p></div><span class="runtime-expand-icon" aria-hidden="true">⌄</span></summary></details><div
+          class="runtime-provider-actions"><label class="runtime-availability"><input type="checkbox" role="switch" aria-label="${$t("{0} 可用",
+          [label])}" ${profile.enabled ? 'checked' : ''} ${profile.installed ? '' : 'disabled'} /><span class="visually-hidden" data-enabled-label>${availabilityLabel()}</span></label></div><p
+          role="status" data-row-result></p>`);
         container.append(row);
         const summary = row.querySelector('[data-runtime-summary]');
         const syncSummary = () => { summary.textContent = `${availabilityLabel()} · ${profile.model ? runtimeOptionLabel(profile.model) : $t("CLI 默认模型")} · ${profile.effort ? runtimeOptionLabel(profile.effort) : $t("默认思考等级")}`; };
@@ -567,11 +590,15 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
           const card = document.createElement('div'); card.className = 'runtime-inline-editor'; card.setAttribute('role', 'region'); card.setAttribute('aria-label', $t("{0} 配置", [label]));
           const value = profile;
           const modelListId = `runtime-models-${profile.id}`;
-          card.innerHTML = `<form class="runtime-profile-form"><div class="form-grid">
-            <div class="form-field runtime-model-field"><label for="${modelListId}-input">${$t("模型名字")}</label><div class="runtime-model-row"><div class="runtime-model-picker"><input id="${modelListId}-input" name="model" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${modelListId}" value="${escape(value.model)}" placeholder="${$t("选择或输入模型")}" autocomplete="off" spellcheck="false" /><button type="button" class="model-picker-toggle" aria-label="${$t("展开模型列表")}" aria-controls="${modelListId}">⌄</button><div id="${modelListId}" class="model-options" role="listbox" aria-label="${$t("模型列表")}" hidden></div></div><button type="button" class="model-refresh" data-refresh-models aria-label="${$t("刷新模型列表")}" title="${$t("刷新模型列表")}">↻</button></div><p class="field-hint" data-model-status>${$t("模型列表：尚未加载。")}</p></div>
+          setHtml(card, html`<form class="runtime-profile-form"><div class="form-grid">
+            <div class="form-field runtime-model-field"><label for="${modelListId}-input">${$t("模型名字")}</label><div class="runtime-model-row"><div class="runtime-model-picker"><input id="${
+              modelListId}-input" name="model" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${modelListId}" value="${value.model}" placeholder="${$t(
+              "选择或输入模型")}" autocomplete="off" spellcheck="false" /><button type="button" class="model-picker-toggle" aria-label="${$t("展开模型列表")}" aria-controls="${modelListId}">⌄</button><div id="${
+              modelListId}" class="model-options" role="listbox" aria-label="${$t("模型列表")}" hidden></div></div><button type="button" class="model-refresh" data-refresh-models aria-label="${$t(
+              "刷新模型列表")}" title="${$t("刷新模型列表")}">↻</button></div><p class="field-hint" data-model-status>${$t("模型列表：尚未加载。")}</p></div>
             <div class="form-field runtime-effort-field"><label for="${modelListId}-effort">${$t("思考等级")}</label><select id="${modelListId}-effort" name="effort"></select><p class="field-hint" data-effort-status hidden></p></div>
             </div><div class="form-actions"><button type="button" class="ghost-button" data-cancel-runtime>${$t("取消")}</button><button class="primary-button compact" type="submit">${$t("保存配置")}</button><button type="button" class="small-button" data-test-runtime ${profile.enabled ? '' : 'disabled'}>${$t("测试连接")}</button></div>
-            <p role="status" data-runtime-result style="overflow-wrap:anywhere;user-select:text"></p></form>`;
+            <p role="status" data-runtime-result style="overflow-wrap:anywhere;user-select:text"></p></form>`);
           disclosure.append(card);
           const form = card.querySelector('form'), status = card.querySelector('[data-runtime-result]');
           card.querySelector('[data-cancel-runtime]').onclick = () => { closeFloatingLists(card); disclosure.open = false; card.remove(); disclosure.querySelector('summary').focus(); };
@@ -682,21 +709,33 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
           });
         });
       }
-    } catch (error) { if (container.isConnected) { runtimeLoaded = false; container.innerHTML = `<p role="alert">${escape(error.message)}</p><button class="small-button" data-retry-runtime>${$t("重新读取")}</button>`; } }
+    } catch (error) { if (container.isConnected) { runtimeLoaded = false;
+      setHtml(container, html`<p role="alert">${error.message}</p><button class="small-button" data-retry-runtime>${$t("重新读取")}</button>`); } }
   }
 
   async function loadWorkspace() {
     const container = root.querySelector("[data-workspace-config]");
     workspaceLoaded = true;
-    container.innerHTML = `<p role="status">${$t("正在读取配置…")}</p>`;
+    setHtml(container, html`<p role="status">${$t("正在读取配置…")}</p>`);
     try {
       const result = await api("/api/settings/workspace");
       if (!container.isConnected) return;
       if (remoteWorkspace) {
-        container.innerHTML = `<div class="settings-group"><h4>${$t("存储位置")}</h4><div class="settings-box">${[[$t("工作目录"),result.workspaceRoot],[$t("配置目录"),result.configurationRoot]].map(([label,path])=>`<div class="settings-row"><strong>${label}</strong><code>${escape(path || '—')}</code></div>`).join('')}</div></div>`;
+        setHtml(container, html`<div class="settings-group"><h4>${$t("存储位置")}</h4><div class="settings-box">${[[$t("工作目录"),result.workspaceRoot],[$t("配置目录"),
+          result.configurationRoot]].map(([label,path])=>html`<div class="settings-row"><strong>${label}</strong><code>${path || '—'}</code></div>`)}</div></div>`);
         return;
       }
-      container.innerHTML = `<div class="settings-group"><h4>${$t("存储位置")}</h4><form id="workspace-settings-form"><div class="settings-box"><div class="settings-row settings-row-wrap"><div class="settings-row-text"><label for="default-workspace-root">${$t("工作目录")}</label><small>${$t("任务工作文件、沟通附件和执行资料保存在此目录。")}</small></div><div class="form-field settings-workspace-input"><input id="default-workspace-root" name="workspaceRoot" value="${escape((workspaceLocation=result.workspaceRoot) || "")}" spellcheck="false" required /><div class="field-error" role="alert"></div></div></div><div class="settings-row"><div class="settings-row-text"><strong>${$t("业务资料")}</strong><code data-business-root>${escape(result.businessRoot || '')}</code></div><button type="button" class="ghost-button" data-copy-setting="[data-business-root]">${$t("复制")}</button>${globalThis.window?.batonDesktop?.openWorkspaceDirectory ? `<button type="button" class="small-button" data-open-workspace>${$t("打开工作目录")}</button>` : ''}</div><div class="settings-row"><div class="settings-row-text"><strong>${$t("数据库")}</strong><code data-database-path>${escape(result.databasePath || '')}</code></div><button type="button" class="ghost-button" data-copy-setting="[data-database-path]">${$t("复制")}</button></div><div class="settings-row"><div class="settings-row-text"><strong>${$t("配置目录")}</strong><code data-configuration-root>${escape(result.configurationRoot || '')}</code></div><button type="button" class="ghost-button" data-copy-setting="[data-configuration-root]">${$t("复制")}</button></div></div><p class="field-hint">${$t("原目录的文件会保留。切换后将清除全部任务、运行历史和沟通会话，保留员工、角色、团队、工作流、自动化配置和账号。")}</p><div class="form-actions"><span data-workspace-status role="status"></span><button class="small-button" type="submit" disabled>${$t("切换工作目录")}</button></div></form></div>`;
+      setHtml(container, html`<div class="settings-group"><h4>${$t("存储位置")}</h4><form id="workspace-settings-form"><div class="settings-box"><div class="settings-row settings-row-wrap"><div
+        class="settings-row-text"><label for="default-workspace-root">${$t("工作目录")}</label><small>${$t("任务工作文件、沟通附件和执行资料保存在此目录。")}</small></div><div class="form-field settings-workspace-input">\
+<input id="default-workspace-root" name="workspaceRoot" value="${(workspaceLocation=result.workspaceRoot) || ""}" spellcheck="false" required /><div class="field-error"
+        role="alert"></div></div></div><div class="settings-row"><div class="settings-row-text"><strong>${$t("业务资料")}</strong><code data-business-root>${result.businessRoot ||
+        ''}</code></div><button type="button" class="ghost-button" data-copy-setting="[data-business-root]">${$t("复制")}</button>${globalThis.window?.batonDesktop?.openWorkspaceDirectory ?
+        html`<button type="button" class="small-button" data-open-workspace>${$t("打开工作目录")}</button>` : ''}</div><div class="settings-row"><div class="settings-row-text"><strong>${$t(
+        "数据库")}</strong><code data-database-path>${result.databasePath || ''}</code></div><button type="button" class="ghost-button" data-copy-setting="[data-database-path]">${$t(
+        "复制")}</button></div><div class="settings-row"><div class="settings-row-text"><strong>${$t("配置目录")}</strong><code data-configuration-root>${result.configurationRoot ||
+        ''}</code></div><button type="button" class="ghost-button" data-copy-setting="[data-configuration-root]">${$t("复制")}</button></div></div><p class="field-hint">${$t(
+        "原目录的文件会保留。切换后将清除全部任务、运行历史和沟通会话，保留员工、角色、团队、工作流、自动化配置和账号。")}</p><div class="form-actions"><span data-workspace-status role="status"></span><button class="small-button" type="submit"
+        disabled>${$t("切换工作目录")}</button></div></form></div>`);
       const form = container.querySelector("form");
       form.elements.workspaceRoot.addEventListener('input', () => { form.querySelector('[type="submit"]').disabled = form.elements.workspaceRoot.value.trim() === workspaceLocation; });
       form.addEventListener("submit", async (event) => {
@@ -722,7 +761,7 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
         finally { button.disabled = Boolean(status.textContent) || form.elements.workspaceRoot.value.trim() === workspaceLocation; }
       });
     } catch (error) {
-      if (container.isConnected) container.innerHTML = `<p role="alert">${escape(error.message)}</p><button class="small-button" data-retry-workspace>${$t("重新读取")}</button>`;
+      if (container.isConnected) setHtml(container, html`<p role="alert">${error.message}</p><button class="small-button" data-retry-workspace>${$t("重新读取")}</button>`);
     }
   }
 
@@ -745,9 +784,15 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
   }
 
   function renderProvider(card, provider) {
-    const label = escape(provider.label), id = escape(provider.id);
-    card.innerHTML = `<div class="repository-access-card-head"><span class="settings-provider-icon" aria-hidden="true">${id === 'github' ? 'GH' : 'GL'}</span><div class="settings-row-text"><h4>${label}<span class="settings-provider-count">${provider.configured ? $t("已配置") : $t("未配置")}</span></h4><small>HTTPS · ${escape(provider.host)}</small></div>${provider.configured ? `<div class="settings-row-controls"><button type="button" class="small-button" data-edit-git-token aria-expanded="false">${$t("替换")}</button><button type="button" class="ghost-button danger" data-remove-git-token="${id}">${$t("移除")}</button></div>` : ''}</div>
-      <form class="git-credential-form" novalidate ${provider.configured ? 'hidden' : ''}><div class="form-field"><label for="git-token-${id}">${label} Token</label><div class="repository-token-row"><input id="git-token-${id}" name="token" type="password" autocomplete="new-password" spellcheck="false" placeholder="${$t("粘贴新的 Token")}" /><button type="submit" class="primary-button compact">${$t("保存 Token")}</button></div><div class="field-error" role="alert"></div><p class="field-hint">${$t("{0} 保存后不会显示原值。", [provider.id === 'github' ? $t("使用具有 Contents: Read 权限的 fine-grained personal access token。") : $t("使用具有 read_repository 权限的 personal access token。")])}</p></div></form>`;
+    const label = provider.label, id = provider.id;
+    setHtml(card, html`<div class="repository-access-card-head"><span class="settings-provider-icon" aria-hidden="true">${id === 'github' ?
+      'GH' : 'GL'}</span><div class="settings-row-text"><h4>${label}<span class="settings-provider-count">${provider.configured ? $t("已配置") : $t("未配置")}</span></h4><small>HTTPS · ${
+      provider.host}</small></div>${provider.configured ? html`<div class="settings-row-controls"><button type="button" class="small-button" data-edit-git-token aria-expanded="false">${$t(
+      "替换")}</button><button type="button" class="ghost-button danger" data-remove-git-token="${id}">${$t("移除")}</button></div>` : ''}</div>
+      <form class="git-credential-form" novalidate ${provider.configured ? 'hidden' : ''}><div class="form-field"><label for="git-token-${id}">${
+        label} Token</label><div class="repository-token-row"><input id="git-token-${id}" name="token" type="password" autocomplete="new-password" spellcheck="false" placeholder="${$t(
+        "粘贴新的 Token")}" /><button type="submit" class="primary-button compact">${$t("保存 Token")}</button></div><div class="field-error" role="alert"></div><p class="field-hint">${$t(
+        "{0} 保存后不会显示原值。", [provider.id === 'github' ? $t("使用具有 Contents: Read 权限的 fine-grained personal access token。") : $t("使用具有 read_repository 权限的 personal access token。")])}</p></div></form>`);
     const form = card.querySelector("form");
     card.querySelector('[data-edit-git-token]')?.addEventListener('click', event => { form.hidden = !form.hidden; event.currentTarget.setAttribute('aria-expanded', String(!form.hidden)); if (!form.hidden) form.elements.token.focus(); else inputClear(form); });
     const busy = (disabled) => card.querySelectorAll("button").forEach((button) => { button.disabled = disabled; });
@@ -785,7 +830,7 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
   async function loadRepositories() {
     const content = root.querySelector("#git-credential-config");
     repositoriesLoaded = true;
-    content.innerHTML = `<div class="empty-state"><strong>${$t("正在读取本机配置")}</strong>${$t("不会回显已保存的 Token。")}</div>`;
+    setHtml(content, html`<div class="empty-state"><strong>${$t("正在读取本机配置")}</strong>${$t("不会回显已保存的 Token。")}</div>`);
     try {
       const configuration = await api("/api/runtime/git-credentials");
       if (!content.isConnected) return;
@@ -796,9 +841,11 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
         card.className = "repository-access-card"; card.dataset.gitProvider = provider.id;
         content.append(card); renderProvider(card, provider);
       }
-      if (!content.children.length) content.innerHTML = `<div class="empty-state"><strong>${$t("没有可配置的代码托管平台")}</strong><button class="small-button" data-retry-repositories>${$t("重新读取")}</button></div>`;
+      if (!content.children.length) setHtml(content, html`<div class="empty-state"><strong>${$t("没有可配置的代码托管平台")}</strong><button class="small-button" data-retry-repositories>${$t(
+        "重新读取")}</button></div>`);
     } catch (error) {
-      if (content.isConnected) content.innerHTML = `<div class="empty-state"><strong>${$t("仓库访问配置读取失败")}</strong><p>${escape(error.message)}</p><button class="small-button" data-retry-repositories>${$t("重新读取")}</button></div>`;
+      if (content.isConnected) setHtml(content, html`<div class="empty-state"><strong>${$t("仓库访问配置读取失败")}</strong><p>${error.message}</p><button class="small-button" data-retry-repositories>${
+        $t("重新读取")}</button></div>`);
     }
   }
 
@@ -810,22 +857,24 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
       const info = await api('/api/settings/current-workspace');
       if (!panel.isConnected) return;
       const devices = info.devices || [];
-      const row = (title,value) => `<div class="settings-row"><div class="settings-row-text"><strong>${escape(title)}</strong></div><span class="workspace-value">${escape(value || '—')}</span></div>`;
+      const row = (title,value) => html`<div class="settings-row"><div class="settings-row-text"><strong>${title}</strong></div><span class="workspace-value">${value || '—'}</span></div>`;
       const expanded = panel.querySelector("details")?.open;
       const device = devices.find(item => item.id === info.deviceId);
-      panel.innerHTML = `<div class="settings-group"><h4>${$t("当前工作空间")}</h4><div class="settings-box">
+      setHtml(panel, html`<div class="settings-group"><h4>${$t("当前工作空间")}</h4><div class="settings-box">
         ${row($t("名称"),info.name)}${row($t("当前机器"),device?.label)}${row($t("当前账号"),info.username)}
-        ${info.origin ? row(info.local ? $t("工作空间地址") : $t("登录地址"),info.origin) : ''}${info.connectionError ? row($t("无法连接"),info.connectionError) : ''}${info.fingerprint ? `<details class="workspace-cert" ${expanded ? 'open' : ''}><summary class="settings-row"><span class="settings-row-text"><strong>${$t("证书指纹")}</strong></span><span class="workspace-chevron" aria-hidden="true">›</span></summary><code>${escape(info.fingerprint)}</code></details>` : ''}</div></div>
+        ${info.origin ? row(info.local ? $t("工作空间地址") : $t("登录地址"),info.origin) : ''}${info.connectionError ? row($t("无法连接"),
+          info.connectionError) : ''}${info.fingerprint ? html`<details class="workspace-cert" ${expanded ? 'open' : ''}><summary class="settings-row"><span class="settings-row-text"><strong>${
+          $t("证书指纹")}</strong></span><span class="workspace-chevron" aria-hidden="true">›</span></summary><code>${info.fingerprint}</code></details>` : ''}</div></div>
         <div class="settings-group"><h4>${$t("当前账号登录的设备")}</h4><div class="settings-box">
         ${devices.map(item => {
           const address = item.lastAddress?.replace(/^::ffff:/i, '') || $t("IP 未记录");
-          return `<div class="settings-row workspace-device">
-            <div class="settings-row-text"><strong title="${escape(item.label)}">${escape(item.label)}</strong></div>
-            <span class="device-address" title="${escape(address)}">${escape(address)}</span>
+          return html`<div class="settings-row workspace-device">
+            <div class="settings-row-text"><strong title="${item.label}">${item.label}</strong></div>
+            <span class="device-address" title="${address}">${address}</span>
             <span>${item.access === 'relay' ? 'Relay' : $t("直连")}</span>
-            ${item.id === info.deviceId ? `<span>${$t("当前设备")}</span>` : info.local ? `<button class="small-button danger" data-revoke-session="${escape(item.id)}">${$t("移除")}</button>` : ''}
+            ${item.id === info.deviceId ? html`<span>${$t("当前设备")}</span>` : info.local ? html`<button class="small-button danger" data-revoke-session="${item.id}">${$t("移除")}</button>` : ''}
           </div>`;
-        }).join('')}</div></div>`;
+        })}</div></div>`);
       panel.onclick = async event => {
         const button = event.target.closest('[data-revoke-session]');
         if (!button || button.disabled) return;
@@ -850,25 +899,38 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
     const host = globalThis.window?.batonDesktop;
     if (root !== target) {
       root = target;
-      root.innerHTML = `<div class="settings-layout">
+      setHtml(root, html`<div class="settings-layout">
         <nav class="settings-nav" aria-label="${$t("设置分类")}">${[
           [$t("通用"),['general','appearance','notifications','workspaces']],[$t("集成"),['runtime','cli','repositories']],[$t("系统"),['usage','updates','logs']]
-        ].map(([group,ids]) => `<div class="settings-nav-group"><span>${group}</span>${ids.map(id =>
-          `<button type="button" data-settings-page="${id}">${settingsIcon(id)}${SETTINGS_PAGES[id]}</button>`).join('')}</div>`).join('')}</nav>
+        ].map(([group,ids]) => html`<div class="settings-nav-group"><span>${group}</span>${ids.map(id =>
+          html`<button type="button" data-settings-page="${id}">${settingsIcon(id)}${SETTINGS_PAGES[id]}</button>`)}</div>`)}</nav>
         <div class="settings-content">
           <section class="settings-section" data-settings-panel="general" hidden>
             <h3>${$t("常规")}</h3><p class="settings-description">${$t("常规设置即时生效，自动保存在当前客户端。")}</p>
-            <div class="settings-group"><h4>${$t("语言")}</h4><div class="settings-box"><form data-language-form class="settings-row"><div class="settings-row-text"><strong><label for="settings-language">${$t("界面语言")}</label></strong><small data-language-status>${$t("切换后界面立即重新加载；跟随系统使用 macOS 首选语言。")}</small></div><select id="settings-language" name="language" disabled>${LANGUAGE_PREFERENCES.map(value => `<option value="${value}">${value === "system" ? $t("跟随系统") : LOCALE_NAMES[value]}</option>`).join("")}</select></form></div></div>
+            <div class="settings-group"><h4>${$t("语言")}</h4><div class="settings-box"><form data-language-form class="settings-row"><div class="settings-row-text"><strong><label
+              for="settings-language">${$t("界面语言")}</label></strong><small data-language-status>${$t("切换后界面立即重新加载；跟随系统使用 macOS 首选语言。")}</small></div><select id="settings-language" name="language"
+              disabled>${LANGUAGE_PREFERENCES.map(value => html`<option value="${value}">${value === "system" ? $t("跟随系统") : LOCALE_NAMES[value]}</option>`)}</select></form></div></div>
             <div class="settings-group"><h4>${$t("窗口")}</h4><div class="settings-box"><form data-close-form class="settings-row"><div class="settings-row-text"><strong>${$t("关闭主窗口时")}</strong><small>${$t("Cmd+Q 始终退出程序。")}</small></div><fieldset class="settings-radio-group settings-segmented"><legend class="visually-hidden">${$t("关闭主窗口时")}</legend><label class="settings-radio-option"><input type="radio" name="closeMode" value="quit" disabled /><span>${$t("退出程序")}</span></label><label class="settings-radio-option"><input type="radio" name="closeMode" value="tray" disabled /><span>${$t("保留在菜单栏")}</span></label></fieldset><button class="primary-button compact" type="submit" disabled>${$t("保存")}</button></form></div><p data-close-status class="settings-status" role="status">${$t("正在读取客户端偏好…")}</p><button class="small-button" data-close-retry hidden>${$t("重试")}</button></div>
 
             <div class="settings-group"><h4>${$t("账号")}</h4><div class="settings-box"><div class="settings-row"><span class="settings-account-avatar" aria-hidden="true">${$t("我")}</span><div class="settings-row-text"><strong data-settings-account>${$t("本机管理员")}</strong><small>${$t("本机单管理员 · CLI 与客户端共用登录授权。")}</small></div><button type="button" class="small-button" id="logout-button">${$t("退出登录")}</button></div></div></div>
           </section>
           <section class="settings-section" data-settings-panel="appearance" aria-labelledby="appearance-title" hidden>
             <h3 id="appearance-title">${$t("外观")}</h3><p class="settings-description">${$t("外观与展示偏好保存在当前客户端，选择后立即生效。")}</p>
-            <div class="settings-group"><h4>${$t("外观模式")}</h4><fieldset class="theme-options appearance-options"><legend class="visually-hidden">${$t("外观模式")}</legend>${THEMES.map(({id,label,description}) => `<label class="theme-option" title="${escape(description)}"><span class="theme-preview ${id}" aria-hidden="true"><i></i><span><b></b><em></em><em></em></span></span><span class="theme-option-label"><strong>${label}</strong><input type="radio" name="theme" value="${id}" /></span></label>`).join('')}</fieldset></div>
-            <div class="settings-group"><h4>${$t("显示")}</h4><div class="settings-box"><label class="settings-row"><span class="settings-row-text"><strong>${$t("工作目录图标")}</strong><small>${$t("文件树图标与选中文件的内容配色；不影响协作和控制台。")}</small></span><select name="directoryTheme" aria-label="${$t("工作目录主题")}">${DIRECTORY_THEMES.map(theme => `<option value="${theme.id}">${escape(theme.label)}</option>`).join('')}</select></label></div></div>
-            <div class="settings-group"><div class="settings-section-heading"><h4 id="navigation-title">${$t("侧栏展示")}</h4><button type="button" class="ghost-button" data-reset-navigation>${$t("恢复默认")}</button></div><p class="settings-description">${$t("设置始终显示。隐藏入口不影响已有链接、任务执行或访问权限。")}</p><div class="navigation-options">${NAVIGATION.map(({id,label}) => `<label class="settings-toggle"><span>${label}</span><input type="checkbox" role="switch" data-nav-visible="${id}" aria-label="${$t("显示{0}", [label])}" /></label>`).join('')}</div><div class="settings-box settings-navigation-details">${[['showGroups',$t("分组标题"),$t("工作 / 组织 / 扩展；空分组自动隐藏。")],['showIcons',$t("导航图标"),$t("窄窗口始终保留图标，方便识别入口。")]].map(([id,label,hint]) => `<label class="settings-row settings-toggle"><span class="settings-row-text"><strong>${label}</strong><small>${hint}</small></span><input type="checkbox" role="switch" data-display-option="${id}" aria-label="${$t("显示{0}", [label])}" /></label>`).join('')}</div></div>
-            <div class="settings-group"><h4>${$t("提醒")}</h4><div class="settings-box">${[['showCounts',$t("任务待处理提醒"),$t("只显示待你回复、验收或处理的任务数；零值不显示。")],['showUnread',$t("沟通未读提醒"),$t("显示员工新回复的未读数；看到最新记录后清零。")]].map(([id,label,hint]) => `<label class="settings-row settings-toggle"><span class="settings-row-text"><strong>${label}</strong><small>${hint}</small></span><input type="checkbox" role="switch" data-display-option="${id}" aria-label="${$t("显示{0}", [label])}" /></label>`).join('')}</div></div>
+            <div class="settings-group"><h4>${$t("外观模式")}</h4><fieldset class="theme-options appearance-options"><legend class="visually-hidden">${$t("外观模式")}</legend>${THEMES.map(({id,label,
+              description}) => html`<label class="theme-option" title="${description}"><span class="theme-preview ${id}" aria-hidden="true"><i></i><span><b></b><em></em><em></em></span></span>\
+<span class="theme-option-label"><strong>${label}</strong><input type="radio" name="theme" value="${id}" /></span></label>`)}</fieldset></div>
+            <div class="settings-group"><h4>${$t("显示")}</h4><div class="settings-box"><label class="settings-row"><span class="settings-row-text"><strong>${$t("工作目录图标")}</strong><small>${$t(
+              "文件树图标与选中文件的内容配色；不影响协作和控制台。")}</small></span><select name="directoryTheme" aria-label="${$t("工作目录主题")}">${DIRECTORY_THEMES.map(theme => html`<option value="${theme.id}">${
+              theme.label}</option>`)}</select></label></div></div>
+            <div class="settings-group"><div class="settings-section-heading"><h4 id="navigation-title">${$t("侧栏展示")}</h4><button type="button" class="ghost-button" data-reset-navigation>${$t(
+              "恢复默认")}</button></div><p class="settings-description">${$t("设置始终显示。隐藏入口不影响已有链接、任务执行或访问权限。")}</p><div class="navigation-options">${NAVIGATION.map(({id,
+              label}) => html`<label class="settings-toggle"><span>${label}</span><input type="checkbox" role="switch" data-nav-visible="${id}" aria-label="${$t("显示{0}",
+              [label])}" /></label>`)}</div><div class="settings-box settings-navigation-details">${[['showGroups',$t("分组标题"),$t("工作 / 组织 / 扩展；空分组自动隐藏。")],['showIcons',$t("导航图标"),
+              $t("窄窗口始终保留图标，方便识别入口。")]].map(([id,label,hint]) => html`<label class="settings-row settings-toggle"><span class="settings-row-text"><strong>${label}</strong><small>${
+              hint}</small></span><input type="checkbox" role="switch" data-display-option="${id}" aria-label="${$t("显示{0}", [label])}" /></label>`)}</div></div>
+            <div class="settings-group"><h4>${$t("提醒")}</h4><div class="settings-box">${[['showCounts',$t("任务待处理提醒"),$t("只显示待你回复、验收或处理的任务数；零值不显示。")],['showUnread',$t("沟通未读提醒"),
+              $t("显示员工新回复的未读数；看到最新记录后清零。")]].map(([id,label,hint]) => html`<label class="settings-row settings-toggle"><span class="settings-row-text"><strong>${label}</strong><small>${
+              hint}</small></span><input type="checkbox" role="switch" data-display-option="${id}" aria-label="${$t("显示{0}", [label])}" /></label>`)}</div></div>
             <p class="settings-save-status" data-preferences-status role="status">${$t("外观和展示偏好自动保存在当前客户端。")}</p>
           </section>
           <section class="settings-section" data-settings-panel="workspaces" hidden>
@@ -907,7 +969,7 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
             <div class="settings-note"><strong>${$t("排查「找不到 CLI」")}</strong><p>${$t("在日志中搜索")} <code>provider.launch_diagnostic</code>${$t("，其中包含实际 PATH、目录检查与逐项建议；原始错误在同次调用的")} <code>provider.spawn_error / provider.stderr</code> ${$t("中。分享日志前请检查敏感内容。")}</p></div>
             <details class="settings-explanation"><summary>${$t("保留策略")}</summary><p>${$t("JSONL 格式，保留错误原文、堆栈、进程退出信息及脱敏诊断输出。每进程独立文件，10 MiB 分卷；旧文件按 256 MiB 总量、30 天期限清理，当前分卷保留。默认位于 ~/.baton/logs/&lt;实例标识&gt;。请在运行服务的机器上打开路径。旧版本未保存的错误无法恢复。")}</p></details>
           </section>
-        </div></div>`;
+        </div></div>`);
       const layout = root.firstElementChild;
       api('/api/auth/session').then(account => { if (layout.isConnected && account.username) layout.querySelector('[data-settings-account]').textContent = account.username; }).catch(() => {});
       closePreferenceUI = createClosePreferenceUI(root.querySelector('[data-settings-panel="general"]'), globalThis.window?.batonDesktop);
@@ -962,8 +1024,8 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
         deviceRefreshTimer=setInterval(()=>{if (!document.hidden) void loadCurrentWorkspace();},15000);
       }
       refreshHostSettings();
-      if (page === "notifications") void mountNotificationSettings(root.querySelector('[data-settings-panel="notifications"]'),{api,escape,readOnly:remoteWorkspace});
-      if (page === "usage") mountUsage(root.querySelector('[data-settings-panel="usage"]'),api,escape);
+      if (page === "notifications") void mountNotificationSettings(root.querySelector('[data-settings-panel="notifications"]'),{api,readOnly:remoteWorkspace});
+      if (page === "usage") mountUsage(root.querySelector('[data-settings-panel="usage"]'),api);
       if (page === "logs") loadLogs();
     }
     if (page === "repositories" && !repositoriesLoaded) loadRepositories();

@@ -58,3 +58,8 @@ export function safeUrl(value, { image = false } = {}) {
     return ["http:", "https:", "blob:"].includes(new URL(url, "https://renderer.invalid/").protocol) ? url : "";
   } catch { return ""; }
 }
+
+/** Interleave a translated sentence's numbered placeholders with safe nested elements. */
+export function htmlSlots(sentence, ...values) {
+  return html`${sentence.split(/(\{\d+\})/).map(part => /^\{\d+\}$/.test(part) ? values[Number(part.slice(1, -1))] : part)}`;
+}

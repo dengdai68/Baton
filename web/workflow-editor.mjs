@@ -1,9 +1,10 @@
+import { htmlSlots, html, setHtml } from "./html.mjs";
 import { $t } from "../client/i18n.mjs";
 import { workflowConnections, workflowDescription } from '/client/workflow-description.mjs';
 import {WORKFLOW_SIDES,routeGraphEdge,formatWorkflowLayout,attachWorkflowViewport} from './workflow-layout.mjs';
 
 // The graph edits the shared definition; it never decides how a Task executes.
-export function createWorkflowEditor(host, { workflow = {}, loadVendor, esc, nameInput, onChange = () => {} }) {
+export function createWorkflowEditor(host, { workflow = {}, loadVendor, nameInput, onChange = () => {} }) {
   const nodes = structuredClone(workflow.nodes || []);
   const edges = workflowConnections(workflow).map(edge => ({ ...edge, dependency:edge.dependency ?? false, handoff:edge.handoff ?? true }));
   // Condition diamonds share the 176×80 box, so the four ports sit on their vertices.
@@ -14,8 +15,11 @@ export function createWorkflowEditor(host, { workflow = {}, loadVendor, esc, nam
   const unique = (prefix,entries) => {let n=1;while(entries.some(item=>item.id===prefix+n))n++;return prefix+n;};
   const fitText = (value,limit) => {let result='',units=0;for(const point of String(value || '').replace(/\s+/g,' ')){units+=point.codePointAt(0)>255?2:1;if(units>limit)return result+'…';result+=point;}return result;};
   host.className = 'workflow-canvas-editor';
-  host.innerHTML = `
-    <div class="workflow-editor-meta"><div class="workflow-description-bar"><strong>${$t("总体说明")}</strong><span data-flow-description-summary title="${esc(workflow.description || '')}">${esc(workflow.description || $t("添加这个工作流的用途与背景"))}</span><span class="workflow-editor-count" aria-live="polite"></span><button type="button" class="ghost-button" data-flow-action="edit-description" aria-expanded="false">${$t("编辑")}</button></div><div class="form-field workflow-description-editor" hidden><label class="visually-hidden" for="workflow-description">${$t("总体说明")}</label><textarea id="workflow-description" name="workflowDescription" rows="2" maxlength="20000" placeholder="${$t("这个流程用来完成什么")}">${esc(workflow.description || '')}</textarea></div></div>
+  setHtml(host, html`
+    <div class="workflow-editor-meta"><div class="workflow-description-bar"><strong>${$t("总体说明")}</strong><span data-flow-description-summary title="${workflow.description || ''}">${
+      workflow.description || $t("添加这个工作流的用途与背景")}</span><span class="workflow-editor-count" aria-live="polite"></span><button type="button" class="ghost-button" data-flow-action="edit-description"
+      aria-expanded="false">${$t("编辑")}</button></div><div class="form-field workflow-description-editor" hidden><label class="visually-hidden" for="workflow-description">${$t(
+      "总体说明")}</label><textarea id="workflow-description" name="workflowDescription" rows="2" maxlength="20000" placeholder="${$t("这个流程用来完成什么")}">${workflow.description || ''}</textarea></div></div>
     <div class="workflow-editor-body">
       <div class="workflow-editor-surface">
         <div class="workflow-editor-toolbar" role="toolbar" aria-label="${$t("画布工具")}">
@@ -32,10 +36,12 @@ export function createWorkflowEditor(host, { workflow = {}, loadVendor, esc, nam
     </div>
     <pre class="workflow-editor-preview" tabindex="0" aria-label="${$t("完整工作流文本预览")}" hidden></pre>
     <span class="workflow-editor-announcement" aria-live="polite"></span>
-    <p class="workflow-editor-error" role="alert" hidden></p>`;
+    <p class="workflow-editor-error" role="alert" hidden></p>`);
   const canvas=host.querySelector('.workflow-editor-canvas'),panel=host.querySelector('.workflow-editor-properties');
   const descriptionInput=host.querySelector('[name=workflowDescription]'),deleteButton=host.querySelector('.workflow-canvas-delete');
-  const error = (message,convertId=null) => {const box=host.querySelector('.workflow-editor-error');box.innerHTML=esc(message || '')+(convertId?` <button type="button" class="small-button" data-flow-action="convert-condition" data-node-id="${esc(convertId)}">${$t("改为条件节点")}</button>`:'');box.hidden=!message;};
+  const error = (message,convertId=null) => {const box=host.querySelector('.workflow-editor-error');
+    setHtml(box, html`${(message || '')}${convertId?html` <button type="button" class="small-button" data-flow-action="convert-condition" data-node-id="${convertId}">${$t("改为条件节点")}</button>`:''}`);
+    box.hidden=!message;};
   const invalidBranch=()=>nodes.find(node=>node.type!=='condition'&&edges.filter(edge=>edge.source===node.id).length>1);
   const branchProblem=node=>$t("流程节点「{0}」最多一条出口连线；多个出口请改为条件节点。", [node.title]);
   const announce = message => {host.querySelector('.workflow-editor-announcement').textContent=message;};
@@ -95,7 +101,27 @@ export function createWorkflowEditor(host, { workflow = {}, loadVendor, esc, nam
   function paintSelection() {if(!graph)return;for(const node of nodes)graph.getCellById(node.id)?.attr(nodeAttrs(node,selected?.type==='node'&&selected.id===node.id));for(const edge of edges)graph.getCellById('edge:'+edge.id)?.attr(edgeAttrs(selected?.type==='edge'&&selected.id===edge.id));accessibleCells();queueTool();}
   function renderPanel() {
     const isNode=selected?.type==='node',item=isNode?nodes.find(node=>node.id===selected.id):edges.find(edge=>edge.id===selected?.id);
-    panel.innerHTML=item?`<header class="workflow-properties-head">${isNode?`<svg class="workflow-kind-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">${item.type==='condition'?'<path d="M12 4l8 8-8 8-8-8z"/>':'<rect x="6" y="6" width="12" height="12" rx="2"/>'}</svg>`:''}<strong data-selected-title>${esc((isNode?item.title:item.condition) || (isNode?$t("未命名节点"):$t("连线")))}</strong><span class="settings-provider-count">${isNode?item.type==='condition'?$t("条件节点"):$t("流程节点"):$t("连线")}</span><small>${isNode?$t("{0} 进 · {1} 出", [edges.filter(edge=>edge.target===item.id).length, edges.filter(edge=>edge.source===item.id).length]):''}</small></header><div class="workflow-properties-body"><div class="form-field"><label for="${isNode?'workflow-node-title':'workflow-edge-title'}">${$t("标题{0}", [isNode?' <b>*</b>':''])}</label><input id="${isNode?'workflow-node-title':'workflow-edge-title'}" data-flow-field="${isNode?'title':'condition'}" ${isNode?'':'maxlength="2000"'} value="${esc((isNode?item.title:item.condition)||'')}" placeholder="${isNode?$t("节点标题"):$t("例如：通过、需要修改")}" /></div><div class="form-field workflow-prompt-field"><label for="workflow-item-description">${$t("提示词")} <span data-prompt-count>${$t("{0} 字", [Array.from(item.description || '').length])}</span></label><textarea id="workflow-item-description" aria-label="${$t("提示词")}" data-flow-field="description" maxlength="20000" placeholder="${isNode?$t("描述这个节点需要完成的工作"):$t("描述这条连线的交接要求或分支规则")}">${esc(item.description || '')}</textarea><p class="field-hint">${isNode?$t("员工执行该节点时会收到这段说明。"):$t("员工交接时会收到这段说明。")}</p></div><details class="workflow-advanced-fields"><summary>${$t("协作与交付设置")}</summary>${isNode?`<div class="form-field"><label for="workflow-node-type">${$t("节点类型")}</label><select id="workflow-node-type" data-flow-field="type"><option value="process" ${item.type!=='condition'?'selected':''}>${$t("流程节点")}</option><option value="condition" ${item.type==='condition'?'selected':''}>${$t("条件节点")}</option></select></div><div class="form-field"><label for="workflow-staffing">${$t("人员需求")}</label><textarea id="workflow-staffing" data-flow-field="staffingGuidance" maxlength="20000">${esc(item.staffingGuidance || '')}</textarea></div><div class="form-field"><label for="workflow-deliverable">${$t("交付要求")}</label><textarea id="workflow-deliverable" data-flow-field="deliverable" maxlength="20000">${esc(item.deliverable || '')}</textarea></div><div class="form-field"><label for="workflow-artifact-paths">${$t("建议交付路径（每行一条）")}</label><textarea id="workflow-artifact-paths" data-flow-field="artifactPaths">${esc((item.artifactPaths || []).join('\n'))}</textarea></div>`:`<label><input type="checkbox" data-flow-field="dependency" ${item.dependency?'checked':''}>${$t("前置依赖")}</label><label><input type="checkbox" data-flow-field="handoff" ${item.handoff?'checked':''}>${$t("读取交接上下文")}</label>`}</details></div><footer class="workflow-properties-foot"><button type="button" class="ghost-button danger" data-flow-action="delete"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>${isNode?$t("删除节点"):$t("删除连线")}</button></footer>`:`<header class="workflow-properties-head"><strong>${$t("属性")}</strong></header><div class="workflow-editor-selection-empty">${$t("点击节点或连线，编辑标题与提示词。")}</div>`;
+    setHtml(panel, html`${item?html`<header class="workflow-properties-head">${isNode?html`<svg class="workflow-kind-icon" width="14" height="14" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" stroke-width="1.7" aria-hidden="true">${item.type==='condition'?html`<path d="M12 4l8 8-8 8-8-8z"/>`:html`<rect x="6" y="6" width="12" height="12" rx="2"/>`}</svg>`
+      :''}<strong data-selected-title>${(isNode?item.title:item.condition) || (isNode?$t("未命名节点"):$t("连线"))}</strong><span class="settings-provider-count">${isNode?item.type==='condition'?$t(
+      "条件节点"):$t("流程节点"):$t("连线")}</span><small>${isNode?$t("{0} 进 · {1} 出", [edges.filter(edge=>edge.target===item.id).length,
+      edges.filter(edge=>edge.source===item.id).length]):''}</small></header><div class="workflow-properties-body"><div class="form-field"><label for="${isNode?
+      'workflow-node-title':'workflow-edge-title'}">${htmlSlots($t("标题{0}"), isNode ? html` <b>*</b>` : "")}</label><input
+      id="${isNode?'workflow-node-title':'workflow-edge-title'}" data-flow-field="${
+      isNode ? 'title' : 'condition'}" ${isNode ? '' : html`maxlength="2000"`} value="${(isNode?item.title:item.condition)||''}" placeholder="${isNode?$t("节点标题"):$t("例如：通过、需要修改")}" /></div><div
+      class="form-field workflow-prompt-field"><label for="workflow-item-description">${$t("提示词")} <span data-prompt-count>${$t("{0} 字",
+      [Array.from(item.description || '').length])}</span></label><textarea id="workflow-item-description" aria-label="${$t("提示词")}" data-flow-field="description" maxlength="20000" placeholder="${
+      isNode?$t("描述这个节点需要完成的工作"):$t("描述这条连线的交接要求或分支规则")}">${item.description || ''}</textarea><p class="field-hint">${isNode?$t("员工执行该节点时会收到这段说明。"):$t("员工交接时会收到这段说明。")}</p></div><details
+      class="workflow-advanced-fields"><summary>${$t("协作与交付设置")}</summary>${isNode?html`<div class="form-field"><label for="workflow-node-type">${$t("节点类型")}</label><select id="workflow-node-type"
+      data-flow-field="type"><option value="process" ${item.type!=='condition'?'selected':''}>${$t("流程节点")}</option><option value="condition" ${item.type==='condition'?'selected':''}>${$t(
+      "条件节点")}</option></select></div><div class="form-field"><label for="workflow-staffing">${$t("人员需求")}</label><textarea id="workflow-staffing" data-flow-field="staffingGuidance"
+      maxlength="20000">${item.staffingGuidance || ''}</textarea></div><div class="form-field"><label for="workflow-deliverable">${$t("交付要求")}</label><textarea id="workflow-deliverable"
+      data-flow-field="deliverable" maxlength="20000">${item.deliverable || ''}</textarea></div><div class="form-field"><label for="workflow-artifact-paths">${$t("建议交付路径（每行一条）")}</label><textarea
+      id="workflow-artifact-paths" data-flow-field="artifactPaths">${(item.artifactPaths || []).join('\n')}</textarea></div>`:html`<label><input type="checkbox" data-flow-field="dependency" ${
+      item.dependency?'checked':''}>${$t("前置依赖")}</label><label><input type="checkbox" data-flow-field="handoff" ${item.handoff?'checked':''}>${$t("读取交接上下文")}</label>`}</details></div><footer
+      class="workflow-properties-foot"><button type="button" class="ghost-button danger" data-flow-action="delete"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>${isNode?$t("删除节点"):$t(
+      "删除连线")}</button></footer>`:html`<header class="workflow-properties-head"><strong>${$t("属性")}</strong></header><div class="workflow-editor-selection-empty">${$t("点击节点或连线，编辑标题与提示词。")}</div>`}`);
 
     paintSelection();
   }
