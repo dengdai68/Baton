@@ -1,4 +1,7 @@
 // Stream attachments, working files and integrity-checked Run artifact snapshots.
+import { communications } from "../../../client/contracts/communications.mjs";
+import { object } from "../../../client/contracts/schema.mjs";
+import { tasks } from "../../../client/contracts/tasks.mjs";
 import { attachmentThumbnail } from "../../attachment-thumbnails.mjs";
 import { pipeline } from "node:stream/promises";
 import { diagnostic } from "../../diagnostics.mjs";
@@ -40,13 +43,13 @@ async function uploadAttachment({ app, request, response, params, searchParams }
 }
 
 /** Download attachment. */
-async function downloadAttachment({ app, request, response, params, searchParams }) {
+async function downloadAttachment({ app, request, response, params, query }) {
   const taskAttachment = params.runId !== undefined;
   const key = params.runId ?? params.chatId,
     scope = taskAttachment ? "runs" : "communications",
     record = app.store[taskAttachment ? "getRunAttachment" : "getCommunicationAttachment"](key, params.attachmentId);
-  const preview = searchParams.get("preview") === "1",
-    thumbnail = preview && searchParams.get("thumbnail") === "1";
+  const preview = query.preview === true,
+    thumbnail = preview && query.thumbnail === true;
   const etag = '"' + record.sha256 + (thumbnail ? "-thumbnail-v1" : "") + '"';
   try {
     await app.runFiles.validateAttachment(scope, key, record);
@@ -112,40 +115,40 @@ async function downloadAttachment({ app, request, response, params, searchParams
 }
 
 /** Get working changes. */
-async function getWorkingChanges({ app, response, params, searchParams }) {
+async function getWorkingChanges({ app, response, params, query }) {
   const task = { ...app.store.getRunTask(params.runId), runId: params.runId };
   sendJson(
     response,
     200,
     params.view === "changes"
       ? await app.runFiles.listWorkingChanges(task)
-      : await app.runFiles.readWorkingDiff(task, searchParams.get("path") || "", { full: searchParams.get("full") === "1" })
+      : await app.runFiles.readWorkingDiff(task, query.path || "", { full: query.full === true })
   );
   return true;
 }
 
 /** List working directory. */
-async function listWorkingDirectory({ app, response, params, searchParams }) {
+async function listWorkingDirectory({ app, response, params, query }) {
   const task = app.store.getRunTask(params.runId);
   sendJson(
     response,
     200,
-    await app.runFiles.listWorkingDirectory(task, { path: searchParams.get("path") || "", offset: Number(searchParams.get("offset") || 0) })
+    await app.runFiles.listWorkingDirectory(task, { path: query.path || "", offset: query.offset ?? 0 })
   );
 }
 
 /** Get working file. */
-async function getWorkingFile({ app, request, response, params, searchParams }) {
+async function getWorkingFile({ app, request, response, params, query }) {
   const task = app.store.getRunTask(params.runId);
-  if (searchParams.get("media") === "1") {
-    if (searchParams.get("raw") === "1" || searchParams.get("download") === "1") throw new Error("媒体播放不能与其他读取模式同时使用");
-    const media = await app.runFiles.openWorkingMedia(task, searchParams.get("path") || "");
-    await sendMedia(request, response, media, searchParams.get("maxBytes"));
+  if (query.media === true) {
+    if (query.raw === true || query.download === true) throw new Error("媒体播放不能与其他读取模式同时使用");
+    const media = await app.runFiles.openWorkingMedia(task, query.path || "");
+    await sendMedia(request, response, media, query.maxBytes);
     return true;
   }
-  const raw = searchParams.get("raw") === "1";
-  const download = searchParams.get("download") === "1";
-  const file = await app.runFiles.readWorkingFile(task, searchParams.get("path") || "", { raw, download });
+  const raw = query.raw === true;
+  const download = query.download === true;
+  const file = await app.runFiles.readWorkingFile(task, query.path || "", { raw, download });
   if (download) {
     const filename = encodeURIComponent(file.fileName).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
     response.writeHead(200, {
@@ -227,24 +230,27 @@ export const attachmentRoutes = {
   routes: [
     { method: "POST", path: "/api/communications/:chatId/attachments", handler: uploadAttachment },
     { method: "POST", path: "/api/runs/:runId/attachments", handler: uploadAttachment },
-    { method: "GET", path: "/api/communications/:chatId/attachments/:attachmentId", handler: downloadAttachment },
-    { method: "HEAD", path: "/api/communications/:chatId/attachments/:attachmentId", handler: downloadAttachment },
-    { method: "GET", path: "/api/runs/:runId/attachments/:attachmentId", handler: downloadAttachment },
-    { method: "HEAD", path: "/api/runs/:runId/attachments/:attachmentId", handler: downloadAttachment }
+    { method: "GET", path: "/api/communications/:chatId/attachments/:attachmentId", contract: communications.attachment, handler: downloadAttachment },
+    { method: "HEAD", path: "/api/communications/:chatId/attachments/:attachmentId", contract: communications.attachment, handler: downloadAttachment },
+    { method: "GET", path: "/api/runs/:runId/attachments/:attachmentId", contract: tasks.attachment, handler: downloadAttachment },
+    { method: "HEAD", path: "/api/runs/:runId/attachments/:attachmentId", contract: tasks.attachment, handler: downloadAttachment }
   ]
 };
 
+// The legacy HEAD directory probe carries the media selector alongside directory pagination.
+const directoryHead = { ...tasks.files, query: object({ ...tasks.files.query.properties, media: tasks.file.query.properties.media }) };
+
 export const runFilesRoutes = {
   routes: [
-    { method: "GET", path: "/api/runs/:runId/working-directory/changes", defaults: { view: "changes" }, handler: getWorkingChanges },
-    { method: "GET", path: "/api/runs/:runId/working-directory/diff", defaults: { view: "diff" }, handler: getWorkingChanges },
-    { method: "GET", path: "/api/runs/:runId/working-directory", handler: listWorkingDirectory },
-    { method: "HEAD", path: "/api/runs/:runId/working-directory", query: "media=1", handler: listWorkingDirectory },
-    { method: "GET", path: "/api/runs/:runId/working-directory/content", handler: getWorkingFile },
-    { method: "HEAD", path: "/api/runs/:runId/working-directory/content", query: "media=1", handler: getWorkingFile },
+    { method: "GET", path: "/api/runs/:runId/working-directory/changes", defaults: { view: "changes" }, contract: tasks.changes, handler: getWorkingChanges },
+    { method: "GET", path: "/api/runs/:runId/working-directory/diff", defaults: { view: "diff" }, contract: tasks.diff, handler: getWorkingChanges },
+    { method: "GET", path: "/api/runs/:runId/working-directory", contract: tasks.files, handler: listWorkingDirectory },
+    { method: "HEAD", path: "/api/runs/:runId/working-directory", query: "media=1", contract: directoryHead, handler: listWorkingDirectory },
+    { method: "GET", path: "/api/runs/:runId/working-directory/content", contract: tasks.file, handler: getWorkingFile },
+    { method: "HEAD", path: "/api/runs/:runId/working-directory/content", query: "media=1", contract: tasks.file, handler: getWorkingFile },
     { method: "GET", path: "/api/runs/:runId/repository-tree", handler: getRepositoryTree },
-    { method: "GET", path: "/api/runs/:runId/artifacts/:artifactId/content", handler: getArtifactContent },
-    { method: "GET", path: "/api/runs/:runId/artifacts/:artifactId/raw", handler: getRawArtifact },
-    { method: "HEAD", path: "/api/runs/:runId/artifacts/:artifactId/raw", handler: getRawArtifact }
+    { method: "GET", path: "/api/runs/:runId/artifacts/:artifactId/content", contract: tasks.artifact, handler: getArtifactContent },
+    { method: "GET", path: "/api/runs/:runId/artifacts/:artifactId/raw", contract: tasks.artifact, handler: getRawArtifact },
+    { method: "HEAD", path: "/api/runs/:runId/artifacts/:artifactId/raw", contract: tasks.artifact, handler: getRawArtifact }
   ]
 };

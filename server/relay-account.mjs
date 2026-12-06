@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { sessionTokens, sessionLifetime } from './session-tokens.mjs';
 import { connectRelay } from './relay-connector.mjs';
 import { publicPin, relayOrigin } from '../relay/wire.mjs';
+import { auth as authContracts } from '../client/contracts/auth.mjs';
+import { checkedInput } from './http/router.mjs';
 import { deviceApiAllowed } from './workspace-http.mjs';
 import { configDirs, configDirPrefixes } from './storage-layout.mjs';
 
@@ -185,6 +187,7 @@ export function relayAccount({root, account, api, readJson, sendJson, name, tlsO
           if (address) db.prepare('INSERT OR REPLACE INTO channel_addresses VALUES (?,?)').run(route,address);
         }
         if (url.pathname === '/logout' && req.method === 'POST') {
+          if (!checkedInput(res, await readJson(req, 4096), url.searchParams, authContracts.logout)) return;
           revoke(route,stream);
           res.setHeader('Connection','close');
           return sendJson(res,200,{ok:true});

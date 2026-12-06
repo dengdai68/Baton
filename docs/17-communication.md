@@ -1,5 +1,7 @@
 # 长期沟通
 
+会话创建和编辑、发消息、已读、重试及分页查询的字段错误返回 HTTP 400 和 `{error, field}`。桌面和已获准的直连手机可取得同一字段诊断。附件路径先上传，消息只提交附件 ID。
+
 沟通控制台的原生调用事件携带 Baton Trace v1 元数据。其 `ref.source` 为 `communicationEvent`，`ref.id` 是该条沟通事件 ID；投递 ID 与尝试次数继续标识本轮调用。工具输入输出、公开思考和正文使用原有归属校验读取内容文件。协议见[多 Runtime 原生 CLI 接入](29-runtime-providers.md#baton-trace-v1)。
 
 CLI 长期沟通现提供 communications list/get/create/update/delete/message/read/retry/console/console-content/attachment；调用桌面同一认证 HTTP，不改 Store 或原生会话协议。get 不隐式标记已读，read 明确指定 messageId；消息使用必填 clientRequestId 保留原请求重放语义，群聊删除、成员与失败恢复规则同桌面。完整参数见 docs/21。

@@ -1,4 +1,5 @@
-import { assertWorkflowBranches, runtime, taskAcceptanceCriteria } from "./inputs.mjs";
+import { tasks } from "../../client/contracts/tasks.mjs";
+import { assertContract, assertWorkflowBranches, runtime, taskAcceptanceCriteria } from "./inputs.mjs";
 import { clone, humanMember, now, text } from "./shared.mjs";
 import { randomUUID } from "node:crypto";
 import { statSync } from "node:fs";
@@ -333,19 +334,8 @@ export function taskCommands(
       if (current.kind !== "manual" || current.status !== "backlog" || current.archivedAt || taskRuns(taskId).length) {
         throw new Error("只有尚未启动的普通任务草稿可以编辑");
       }
-      const fields = [
-        "title",
-        "objective",
-        "acceptanceCriteria",
-        "memberAgentIds",
-        "teamIds",
-        "managerAgentId",
-        "workflowTemplateId",
-      ];
-      if (
-        !input || typeof input !== "object" || Array.isArray(input) || !Object.keys(input).length ||
-        Object.keys(input).some((key) => !fields.includes(key))
-      ) throw new Error("草稿编辑仅接受标题、目标、验收标准、成员、团队、经理和工作流字段，且至少提交一项");
+      assertContract(input, tasks.update.body);
+      const fields = Object.keys(tasks.update.body.properties);
       const next = Object.fromEntries(fields.filter((key) => key !== "teamIds").map((key) => [key, current[key]]));
       // Providing either selector replaces the selection; teams remain only an
       // input convenience and are never retained as a live Task binding.

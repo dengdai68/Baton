@@ -1,5 +1,7 @@
 # 本机 Runtime
 
+插件导入、MCP 编辑和扩展选择对直接调用方复用公开字段契约。适配器继续验证已安装版本、不可变清单、所选来源和凭据遮罩。
+
 Provider 瞬时错误由 Store 按原投递延迟重试。每次调用独立保留执行记录，并按成员会话回执续接。分钟限流可进入重试，每日配额或计费错误停止执行。分类见 [Runtime 错误分类](29-runtime-providers.md#瞬时失败)。
 
 员工同步等待原生子 Agent 时，父调用继续持有执行 Trace 和已认领投递。Claude Code 适配器跟踪 task_started、background_tasks_changed 和 task_notification，存在已报告的后台任务时会跳过静默超时。十秒巡检只在没有进行中的调用且队列空闲时请求经理推进。Runtime 自行脱离父调用的后台工作没有独立的 Baton 成员投递。

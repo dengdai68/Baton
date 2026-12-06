@@ -1,4 +1,6 @@
-import { agent, roleName, runtimeConnection, validateWorkflowInput, workflow } from "./inputs.mjs";
+import { runtimeProfiles } from "../../client/contracts/runtime-profiles.mjs";
+import { workflows } from "../../client/contracts/workflows.mjs";
+import { agent, roleName, runtimeConnection, assertContract, workflow } from "./inputs.mjs";
 import { clone, humanMember, id, now, text } from "./shared.mjs";
 import { isAbsolute, resolve } from "node:path";
 
@@ -51,22 +53,11 @@ export function settingsCommands(
     },
 
     saveRuntimeProfile(input, profileId) {
-      if (
-        !input || typeof input !== "object" || Array.isArray(input) || !Object.keys(input).length ||
-        Object.keys(input).some((key) => !["model", "effort", "enabled"].includes(key))
-      ) throw new Error("Runtime 仅接受 model、effort、enabled 的非空部分更新；不再支持具名连接");
+      assertContract(input, runtimeProfiles.update.body);
       const previous = profiles().find((item) => item.id === profileId);
       if (!previous) throw new Error("Runtime 配置不存在；仅可更新固定的 Claude Code/Codex/DeepSeek Harness");
-      if (Object.hasOwn(input, "enabled") && typeof input.enabled !== "boolean") {
-        throw new Error("Runtime enabled 必须为布尔值");
-      }
       if (Object.hasOwn(input, "enabled") && !runtimeInstalled(previous.provider)) {
         throw new Error("Runtime 未安装或当前客户端找不到可执行文件，不能改变可用开关");
-      }
-      for (const key of ["model", "effort"]) {
-        if (Object.hasOwn(input, key) && typeof input[key] !== "string") {
-          throw new Error(`Runtime ${key} 必须为单行文本`);
-        }
       }
       const connection = runtimeConnection({
         provider: previous.provider,
@@ -121,7 +112,7 @@ export function settingsCommands(
 export function workflowCommands({ addEvent, journal, save, state }) {
   return {
     createWorkflowTemplate(input = {}) {
-      validateWorkflowInput(input);
+      assertContract(input, workflows.create.body);
       const item = workflow(input, { current: true, enforceBranches: true });
       if (state.workflowTemplates.some((candidate) => candidate.name === item.name)) {
         throw new Error("工作流名称必须唯一");
@@ -134,7 +125,7 @@ export function workflowCommands({ addEvent, journal, save, state }) {
     updateWorkflowTemplate(templateId, input = {}) {
       const current = journal.get("workflowTemplates", templateId);
       if (!current) throw new Error("工作流不存在");
-      validateWorkflowInput(input);
+      assertContract(input, workflows.update.body);
       Object.assign(
         current,
         workflow(input, { templateId, system: current.system, current: true, enforceBranches: true }),

@@ -38,11 +38,11 @@ export async function readInput(path, stdin) {
     if (error instanceof CliError) throw error;
     throw usage('无法读取配置文件', '检查 --file 路径、读取权限和文件类型；不跟随文件符号链接。');
   }
-  try {
-    const value = JSON.parse(body);
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error();
-    return value;
-  } catch { throw usage('配置必须是有效JSON对象', '使用 schema 的 example；不要传 Markdown 围栏、数组、截断JSON或注释。输入原文不会回显。'); }
+  let value;
+  try { value = JSON.parse(body); }
+  catch { throw usage('配置必须是有效JSON对象', '使用 schema 的 example；不要传 Markdown 围栏、截断JSON或注释。输入原文不会回显。'); }
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) validateInput(value, { type: 'object' });
+  return value;
 }
 
 // Translate the shared first violation into the established CLI exit code and recovery hint.

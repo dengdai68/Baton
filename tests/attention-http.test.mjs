@@ -90,6 +90,8 @@ test('Mac, direct and Relay delivery contracts, expiry, logout, revocation, rese
   }
   const first=await paired();
   assert.equal((await info()).find(d=>d.id===first.id).push.registered,true);
+  assert.deepEqual(await first.send('/logout', 'POST', {unknown: 1}), {status: 400, error: 'input 包含未知字段', field: 'input'});
+  assert.deepEqual(await first.send('/api/tasks', 'POST', {title: 'fixture'}), {status: 400, error: 'input.objective 必填', field: 'input.objective'});
   await first.send('/logout','POST',{});assert.equal(count(),0);
   const second=await paired();await mac('/api/account/devices/'+second.id,'DELETE');assert.equal(count(),0);
   await paired();const third=await directPhone();await third(push,'PUT',tokenBody);

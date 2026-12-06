@@ -1,22 +1,17 @@
 // Serve directory pages, configuration CRUD, history and usage queries.
+import { agents } from "../../../client/contracts/agents.mjs";
+import { automations } from "../../../client/contracts/automations.mjs";
+import { roles } from "../../../client/contracts/roles.mjs";
+import { tasks } from "../../../client/contracts/tasks.mjs";
+import { teams } from "../../../client/contracts/teams.mjs";
+import { usage } from "../../../client/contracts/usage.mjs";
+import { workflows } from "../../../client/contracts/workflows.mjs";
 import { queryHistory } from "../../history/bridge.mjs";
 import { readJson, sendJson } from "../json.mjs";
 
-/** Validate the employee configuration and resolve installed extension selections. */
-async function employeeInput(app, request, agentId = null) {
+/** Resolve the employee configuration and installed extension selections. */
+async function employeeInput(app, input, agentId = null) {
   const { marketplace } = app;
-  const input = await readJson(request);
-  const allowed = ["name", "kind", "description", "systemPrompt", "capabilities", "status", "runtime", "roleIds"];
-  if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).some((key) => !allowed.includes(key)))
-    throw new Error("员工配置字段无效，请按当前配置协议提交");
-  if (
-    input.runtime !== undefined &&
-    (!input.runtime ||
-      typeof input.runtime !== "object" ||
-      Array.isArray(input.runtime) ||
-      Object.keys(input.runtime).some((key) => !["profileId", "extensionSelection"].includes(key)))
-  )
-    throw new Error("员工Runtime仅接受profileId和extensionSelection；扩展只选择已安装插件和MCP");
   const previous = agentId ? app.store.listAgents().find((agent) => agent.id === agentId)?.runtime : undefined;
   if (agentId && !previous) throw new Error("数字员工不存在");
   if (agentId && input.runtime === undefined && input.roleIds === undefined) return input;
@@ -33,7 +28,6 @@ async function employeeInput(app, request, agentId = null) {
     ["plugin", selection.pluginIds],
     ["mcp", selection.mcpIds]
   ]) {
-    if (!Array.isArray(ids)) throw new Error("插件/MCP 选择无效");
     if (ids.some((id) => !app.store.getExtension(kind, id))) throw new Error("所选插件或 MCP 未安装或已删除，请刷新选择");
   }
   const resolved = await marketplace.resolve(selection, profile.provider);
@@ -51,7 +45,6 @@ async function validateInheritedExtensions(app, employee, roles = null) {
   const { marketplace } = app;
   const currentRoles = roles === null;
   roles ||= app.store.listRoles();
-  if (!Array.isArray(employee.roleIds)) throw new Error("roleIds 必须是角色 ID 数组");
   const selections = [employee.runtime.extensionSelection];
   for (const id of employee.roleIds) {
     const role = roles.find((item) => item.id === id);
@@ -74,20 +67,11 @@ async function validateInheritedExtensions(app, employee, roles = null) {
   }
 }
 
-/** Validate role fields and the resulting employee bindings. */
-async function roleInput(app, request, roleId = null) {
+/** Resolve role extensions and check the resulting employee bindings. */
+async function roleInput(app, input, roleId = null) {
   const { marketplace } = app;
-  const input = await readJson(request);
-  if (
-    !input ||
-    typeof input !== "object" ||
-    Array.isArray(input) ||
-    Object.keys(input).some((key) => !["name", "prompt", "extensionSelection"].includes(key))
-  )
-    throw new Error("角色配置字段无效，请按当前配置协议提交");
   if (input.extensionSelection !== undefined) {
     const selection = input.extensionSelection;
-    if (!selection || ["pluginIds", "mcpIds"].some((key) => !Array.isArray(selection[key]))) throw new Error("角色扩展选择无效");
     for (const [kind, key] of [
       ["plugin", "pluginIds"],
       ["mcp", "mcpIds"]
@@ -121,26 +105,17 @@ function getOverview({ app, response }) {
 }
 
 /** Get usage. */
-function getUsage({ app, response, params, searchParams }) {
+function getUsage({ app, response, params, query: { run, ...query } }) {
   const { kind, id } = params;
-  const allowed = ["by", "from", "to", "period", ...(kind === "tasks" ? ["run"] : [])];
-  for (const [key, value] of searchParams) {
-    if (!allowed.includes(key) || !value || searchParams.getAll(key).length !== 1) throw Error("用量查询参数无效");
-  }
-  const { run, ...query } = Object.fromEntries(searchParams);
   const scope = kind ? { [{ tasks: "taskId", agents: "agentId", automations: "automationId" }[kind]]: id, runId: run } : {};
   sendJson(response, 200, app.store.getUsage(scope, query));
   return true;
 }
 
 /** Get directory page. */
-function getDirectoryPage({ app, response, params, searchParams }) {
+function getDirectoryPage({ app, response, params, query }) {
   const { collection } = params;
-  const query = Object.fromEntries(searchParams);
-  const allowed = ["page", "pageSize", "search", "status", "role", "workflow", "archived"];
-  if (Object.keys(query).some((key) => !allowed.includes(key))) throw new Error("目录查询参数无效");
-  if (query.archived !== undefined && !["true", "false"].includes(query.archived)) throw new Error("archived 必须为 true 或 false");
-  const { items, ...pagination } = app.store.queryDirectory(collection, { ...query, archived: query.archived === "true" });
+  const { items, ...pagination } = app.store.queryDirectory(collection, query);
   sendJson(response, 200, { [collection]: items, ...pagination });
   return true;
 }
@@ -164,14 +139,14 @@ function listWorkflows({ app, response }) {
 }
 
 /** Create workflow. */
-async function createWorkflow({ app, request, response }) {
-  sendJson(response, 201, { workflowTemplate: app.store.createWorkflowTemplate(await readJson(request)) });
+function createWorkflow({ app, body, response }) {
+  sendJson(response, 201, { workflowTemplate: app.store.createWorkflowTemplate(body) });
   return true;
 }
 
 /** Update workflow. */
-async function updateWorkflow({ app, request, response, params }) {
-  sendJson(response, 200, { workflowTemplate: app.store.updateWorkflowTemplate(params.id, await readJson(request)) });
+function updateWorkflow({ app, body, response, params }) {
+  sendJson(response, 200, { workflowTemplate: app.store.updateWorkflowTemplate(params.id, body) });
   return true;
 }
 
@@ -194,20 +169,19 @@ function listRoles({ app, response }) {
 }
 
 /** Create role. */
-async function createRole({ app, request, response }) {
-  sendJson(response, 201, { role: app.store.createRole(await roleInput(app, request)) });
+async function createRole({ app, body, response }) {
+  sendJson(response, 201, { role: app.store.createRole(await roleInput(app, body)) });
   return true;
 }
 
 /** Update role. */
-async function updateRole({ app, request, response, params }) {
-  sendJson(response, 200, { role: app.store.updateRole(params.id, await roleInput(app, request, params.id)) });
+async function updateRole({ app, body, response, params }) {
+  sendJson(response, 200, { role: app.store.updateRole(params.id, await roleInput(app, body, params.id)) });
   return true;
 }
 
 /** Delete role. */
-async function deleteRole({ app, request, response, params }) {
-  await readJson(request);
+function deleteRole({ app, response, params }) {
   sendJson(response, 200, { role: app.store.deleteRole(params.id) });
   return true;
 }
@@ -219,14 +193,14 @@ async function queryAgentHistory({ app, request, response, params }) {
 }
 
 /** Create agent. */
-async function createAgent({ app, request, response }) {
-  sendJson(response, 201, { agent: app.store.createAgent(await employeeInput(app, request)) });
+async function createAgent({ app, body, response }) {
+  sendJson(response, 201, { agent: app.store.createAgent(await employeeInput(app, body)) });
   return true;
 }
 
 /** Update agent. */
-async function updateAgent({ app, request, response, params }) {
-  sendJson(response, 200, { agent: app.store.updateAgent(params.id, await employeeInput(app, request, params.id)) });
+async function updateAgent({ app, body, response, params }) {
+  sendJson(response, 200, { agent: app.store.updateAgent(params.id, await employeeInput(app, body, params.id)) });
   return true;
 }
 
@@ -243,14 +217,14 @@ function listTeams({ app, response }) {
 }
 
 /** Create team. */
-async function createTeam({ app, request, response }) {
-  sendJson(response, 201, { team: app.store.createTeam(await readJson(request)) });
+function createTeam({ app, body, response }) {
+  sendJson(response, 201, { team: app.store.createTeam(body) });
   return true;
 }
 
 /** Update team. */
-async function updateTeam({ app, request, response, params }) {
-  sendJson(response, 200, { team: app.store.updateTeam(params.id, await readJson(request)) });
+function updateTeam({ app, body, response, params }) {
+  sendJson(response, 200, { team: app.store.updateTeam(params.id, body) });
   return true;
 }
 
@@ -265,24 +239,24 @@ export const summaryRoutes = {
     { method: "OPTIONS", path: "*", handler: allowOptions },
     { method: "GET", path: "/api/catalog-references", handler: getCatalogReferences },
     { method: "GET", path: "/api/overview", handler: getOverview },
-    { method: "GET", path: "/api/usage", handler: getUsage },
-    { method: "GET", path: "/api/tasks/:id([A-Za-z0-9_-]+)/usage", defaults: { kind: "tasks" }, handler: getUsage },
-    { method: "GET", path: "/api/agents/:id([A-Za-z0-9_-]+)/usage", defaults: { kind: "agents" }, handler: getUsage },
-    { method: "GET", path: "/api/automations/:id([A-Za-z0-9_-]+)/usage", defaults: { kind: "automations" }, handler: getUsage },
-    { method: "GET", path: "/api/tasks", query: "page", defaults: { collection: "tasks" }, handler: getDirectoryPage },
-    { method: "GET", path: "/api/agents", query: "page", defaults: { collection: "agents" }, handler: getDirectoryPage },
-    { method: "GET", path: "/api/roles", query: "page", defaults: { collection: "roles" }, handler: getDirectoryPage },
-    { method: "GET", path: "/api/teams", query: "page", defaults: { collection: "teams" }, handler: getDirectoryPage },
-    { method: "GET", path: "/api/workflow-templates", query: "page", defaults: { collection: "workflowTemplates" }, handler: getDirectoryPage },
-    { method: "GET", path: "/api/tasks/:id", defaults: { collection: "tasks", key: "task" }, handler: getDirectoryDetail },
-    { method: "GET", path: "/api/agents/:id", defaults: { collection: "agents", key: "agent" }, handler: getDirectoryDetail },
-    { method: "GET", path: "/api/roles/:id", defaults: { collection: "roles", key: "role" }, handler: getDirectoryDetail },
-    { method: "GET", path: "/api/teams/:id", defaults: { collection: "teams", key: "team" }, handler: getDirectoryDetail },
+    { method: "GET", path: "/api/usage", contract: usage, handler: getUsage },
+    { method: "GET", path: "/api/tasks/:id([A-Za-z0-9_-]+)/usage", defaults: { kind: "tasks" }, contract: tasks.usage, handler: getUsage },
+    { method: "GET", path: "/api/agents/:id([A-Za-z0-9_-]+)/usage", defaults: { kind: "agents" }, contract: agents.usage, handler: getUsage },
+    { method: "GET", path: "/api/automations/:id([A-Za-z0-9_-]+)/usage", defaults: { kind: "automations" }, contract: automations.usage, handler: getUsage },
+    { method: "GET", path: "/api/tasks", query: "page", defaults: { collection: "tasks" }, contract: tasks.list, handler: getDirectoryPage },
+    { method: "GET", path: "/api/agents", query: "page", defaults: { collection: "agents" }, contract: agents.list, handler: getDirectoryPage },
+    { method: "GET", path: "/api/roles", query: "page", defaults: { collection: "roles" }, contract: roles.list, handler: getDirectoryPage },
+    { method: "GET", path: "/api/teams", query: "page", defaults: { collection: "teams" }, contract: teams.list, handler: getDirectoryPage },
+    { method: "GET", path: "/api/workflow-templates", query: "page", defaults: { collection: "workflowTemplates" }, contract: workflows.list, handler: getDirectoryPage },
+    { method: "GET", path: "/api/tasks/:id", defaults: { collection: "tasks", key: "task" }, contract: tasks.get, handler: getDirectoryDetail },
+    { method: "GET", path: "/api/agents/:id", defaults: { collection: "agents", key: "agent" }, contract: agents.get, handler: getDirectoryDetail },
+    { method: "GET", path: "/api/roles/:id", defaults: { collection: "roles", key: "role" }, contract: roles.get, handler: getDirectoryDetail },
+    { method: "GET", path: "/api/teams/:id", defaults: { collection: "teams", key: "team" }, contract: teams.get, handler: getDirectoryDetail },
     {
       method: "GET",
       path: "/api/workflow-templates/:id",
       defaults: { collection: "workflowTemplates", key: "workflowTemplate" },
-      handler: getDirectoryDetail
+      contract: workflows.get, handler: getDirectoryDetail
     },
     { method: "GET", path: "/api/bootstrap", handler: getBootstrap }
   ]
@@ -290,27 +264,27 @@ export const summaryRoutes = {
 
 export const workflowAndRoleRoutes = {
   routes: [
-    { method: "GET", path: "/api/workflow-templates", handler: listWorkflows },
-    { method: "POST", path: "/api/workflow-templates", handler: createWorkflow },
-    { method: "PUT", path: "/api/workflow-templates/:id", handler: updateWorkflow },
-    { method: "DELETE", path: "/api/workflow-templates/:id", handler: deleteWorkflow },
-    { method: "GET", path: "/api/agents", handler: listAgents },
-    { method: "GET", path: "/api/roles", handler: listRoles },
-    { method: "POST", path: "/api/roles", handler: createRole },
-    { method: "PUT", path: "/api/roles/:id", handler: updateRole },
-    { method: "DELETE", path: "/api/roles/:id", handler: deleteRole },
+    { method: "GET", path: "/api/workflow-templates", contract: workflows.list, handler: listWorkflows },
+    { method: "POST", path: "/api/workflow-templates", contract: workflows.create, handler: createWorkflow },
+    { method: "PUT", path: "/api/workflow-templates/:id", contract: workflows.update, handler: updateWorkflow },
+    { method: "DELETE", path: "/api/workflow-templates/:id", contract: workflows.delete, handler: deleteWorkflow },
+    { method: "GET", path: "/api/agents", contract: agents.list, handler: listAgents },
+    { method: "GET", path: "/api/roles", contract: roles.list, handler: listRoles },
+    { method: "POST", path: "/api/roles", contract: roles.create, handler: createRole },
+    { method: "PUT", path: "/api/roles/:id", contract: roles.update, handler: updateRole },
+    { method: "DELETE", path: "/api/roles/:id", contract: roles.delete, handler: deleteRole },
     { method: "POST", path: "/api/agents/:id/history/:operation([a-z_]+)", handler: queryAgentHistory }
   ]
 };
 
 export const agentAndTeamRoutes = {
   routes: [
-    { method: "POST", path: "/api/agents", handler: createAgent },
-    { method: "PUT", path: "/api/agents/:id", handler: updateAgent },
-    { method: "DELETE", path: "/api/agents/:id", handler: deleteAgent },
-    { method: "GET", path: "/api/teams", handler: listTeams },
-    { method: "POST", path: "/api/teams", handler: createTeam },
-    { method: "PUT", path: "/api/teams/:id", handler: updateTeam },
-    { method: "DELETE", path: "/api/teams/:id", handler: deleteTeam }
+    { method: "POST", path: "/api/agents", contract: agents.create, handler: createAgent },
+    { method: "PUT", path: "/api/agents/:id", contract: agents.update, handler: updateAgent },
+    { method: "DELETE", path: "/api/agents/:id", contract: agents.delete, handler: deleteAgent },
+    { method: "GET", path: "/api/teams", contract: teams.list, handler: listTeams },
+    { method: "POST", path: "/api/teams", contract: teams.create, handler: createTeam },
+    { method: "PUT", path: "/api/teams/:id", contract: teams.update, handler: updateTeam },
+    { method: "DELETE", path: "/api/teams/:id", contract: teams.delete, handler: deleteTeam }
   ]
 };

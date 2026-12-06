@@ -3618,5 +3618,17 @@
  "置顶": "Pin",
  "已置顶": "Pinned",
  "取消置顶": "Unpin",
- "可在「当前账号登录的设备」中查看。": "View it under devices signed in to this account."
+ "可在「当前账号登录的设备」中查看。": "View it under devices signed in to this account.",
+ "{0} 类型应为 {1}": "{0} must have type {1}",
+ "{0} 必须介于 {1}–{2}": "{0} must be between {1} and {2}",
+ "{0} 不符合长度或格式约束": "{0} has an invalid length or format",
+ "{0} 不能包含重复项": "{0} must contain unique items",
+ "{0} 最多允许 {1} 项": "{0} allows at most {1} items",
+ "{0} 至少需要 {1} 项": "{0} requires at least {1} items",
+ "{0} 至少提供 {1} 个字段": "{0} requires at least {1} fields",
+ "{0} 包含未知字段": "{0} contains an unknown field",
+ "input.{0} 必填": "input.{0} is required",
+ "input.{0} 必须是 {1}": "input.{0} must be one of {1}",
+ "query.{0} 必填": "query.{0} is required",
+ "query.{0} 必须是 {1}": "query.{0} must be one of {1}"
 }

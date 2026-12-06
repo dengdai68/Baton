@@ -17,3 +17,9 @@ export interface ValidationIssue {
   rule: ValidationRule;
   message: string;
 }
+
+// Public JSON response for an HTTP request rejected by a resource contract.
+export interface HttpInputError {
+  error: ValidationIssue['message'];
+  field?: ValidationIssue['path'];
+}

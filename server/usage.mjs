@@ -1,21 +1,24 @@
+import { usage } from '../client/contracts/usage.mjs';
 import {missingUsageBaseline,usageTokens} from '../client/usage.mjs';
 import {tokenFields} from './runtime/usage.mjs';
 
-const dimensions = ['agent','model','task','provider','round'];
+const { by: {enum: dimensions}, period: {enum: periods}, from } = usage.query.properties;
+const isoPattern = new RegExp(from.pattern);
 
 // Normalize ISO bounds before comparing the canonical UTC timestamps stored by Baton.
 function iso(value) {
   if (value === undefined) return null;
-  const match = /^(\d{4}-\d{2}-\d{2})(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2}))?$/.exec(value);
-  const ms = Date.parse(value);
-  if (!match || !Number.isFinite(ms) || new Date(match[1]+'T00:00:00Z').toISOString().slice(0,10) !== match[1]) throw Error('时间范围需要有效的 ISO 日期或带时区的时间');
+  const ms = Date.parse(value), date = String(value).slice(0, 10);
+  if (!isoPattern.test(value) || !Number.isFinite(ms) || new Date(date+'T00:00:00Z').toISOString().slice(0,10) !== date) {
+    throw Error('时间范围需要有效的 ISO 日期或带时区的时间');
+  }
   return new Date(ms).toISOString();
 }
 
 // Resolve calendar presets using the service's local midnight, including DST changes.
 export function usageRange({from,to,period},now = new Date()) {
   if (period !== undefined) {
-    if (!['today','7d','30d'].includes(period) || from !== undefined || to !== undefined) throw Error('时间预设与自定义范围不能混用');
+    if (!periods.includes(period) || from !== undefined || to !== undefined) throw Error('时间预设与自定义范围不能混用');
     const start = new Date(now), end = new Date(now);
     end.setHours(24,0,0,0);
     start.setHours(0,0,0,0);

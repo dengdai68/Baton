@@ -3,18 +3,26 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fork } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { createServer } from 'node:http';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createAuth } from '../server/auth.mjs';
 import { desktopServiceStoragePaths } from '../server/data-home.mjs';
 import { createCatalogFixtureStore } from './fixture-store.mjs';
 
+import { provisionWorkspace } from '../server/workspace-config.mjs';
+import { deviceApiAllowed } from '../server/workspace-http.mjs';
+import { routeManifest } from '../server/http/routes.mjs';
+import { validateInput as cliValidate } from '../cli/client.mjs';
+import { auth as authContracts } from '../client/contracts/auth.mjs';
+import { validateInput } from '../client/contracts/validate.mjs';
+
 const manifest = JSON.parse(await readFile(new URL('./fixtures/http-routes.json', import.meta.url)));
 
 /** Use a terminal Run so the write-accounting lookup succeeds without scheduling a Provider. */
-async function startFixture(t) {
+async function startFixture(t, withPhone = false) {
   const home = await mkdtemp(join(tmpdir(), 'baton-http-routes-'));
   let child;
   t.after(async () => {
@@ -39,6 +47,16 @@ async function startFixture(t) {
   const credentials = { username: 'fixture', password: randomBytes(24).toString('hex') };
   const auth = createAuth({ databasePath: paths.authDatabasePath });
   try { await auth.setAdministrator(credentials.username, credentials.password); } finally { auth.close(); }
+  let direct;
+  if (withPhone) {
+    const portProbe = createServer().listen(0, '127.0.0.1');
+    await once(portProbe, 'listening');
+    const port = portProbe.address().port;
+    await new Promise(done => portProbe.close(done));
+    direct = 'http://127.0.0.1:' + port;
+    await chmod(paths.controlRoot, 0o700);
+    provisionWorkspace(paths.controlRoot, {mode: 'local', origin: direct, port});
+  }
   child = fork(new URL('../server/index.mjs', import.meta.url), [], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], env: {
     HOME: home, PATH: process.env.PATH, TMPDIR: tmpdir(), BATON_DESKTOP_PORT: '0', BATON_BOOTSTRAP_TOKEN: randomBytes(32).toString('hex'),
     BATON_DESKTOP_CONTROL_ROOT: paths.controlRoot, BATON_WORKSPACE_ROOT: paths.workspaceRoot, BATON_LOG_DIR: join(home, 'logs'),
@@ -49,7 +67,15 @@ async function startFixture(t) {
   const login = await fetch(origin + '/api/auth/login', { method: 'POST', headers, body: JSON.stringify(credentials) });
   assert.equal(login.status, 200);
   const cookie = login.headers.getSetCookie()[0].split(';')[0];
-  return { origin, headers, cookie, runId };
+  let phone;
+  if (direct) {
+    const session = await fetch(direct + '/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({name: credentials.username, password: credentials.password, bearer: true}) });
+    assert.equal(session.status, 200);
+    const { token } = await session.json();
+    phone = { origin: direct, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token } };
+  }
+  return { origin, headers, cookie, runId, phone };
 }
 
 /** Substitute raw path segments and give conditional routes their matching query. */
@@ -104,9 +130,8 @@ test('authenticated HTTP probes preserve every route response and special fallba
 });
 
 test('route table matches the ordered legacy inventory', async t => {
-  const { routeManifest } = await import('../server/http/routes.mjs');
   const expected = manifest.map(({ status, error, ...declaration }) => declaration);
-  assert.deepEqual(routeManifest, expected);
+  assert.deepEqual(routeManifest.map(({ contract, ...route }) => route), expected);
   t.diagnostic(`Matched all ${expected.length} method, path and query declarations in order`);
 });
 
@@ -129,4 +154,117 @@ test('parameter matching preserves raw segments, method order and character cons
   }
   assert.deepEqual(seen, ['status', 'a%2Fb', 'a_b']);
   t.diagnostic('Exact precedence, encoded slash, constrained segment and unmatched requests checked');
+});
+
+/** Construct the smallest structurally valid object so each mutation reaches its intended rule. */
+function contractExample(schema) {
+  if (schema.enum) return schema.enum[0];
+  if (schema.type === 'object') {
+    const keys = schema.required?.length ? schema.required : Object.keys(schema.properties).slice(0, schema.minProperties || 0);
+    return Object.fromEntries(keys.map(key => [key, contractExample(schema.properties[key])]));
+  }
+  if (schema.type === 'array') return Array.from({length: schema.minItems || 0}, () => contractExample(schema.items));
+  if (schema.type === 'boolean') return false;
+  if (['number', 'integer'].includes(schema.type)) return schema.minimum ?? 1;
+  return 'fixturevalue'.repeat(1 + Math.ceil((schema.minLength || 0) / 12));
+}
+
+/** Exercise applicable field rules, including constraints inside arrays of objects. */
+function invalidBodies(schema) {
+  const example = contractExample(schema);
+  const cases = [null, { ...example, unexpectedPrivateKey: true }];
+  for (const key of schema.required || []) {
+    const missing = { ...example };
+    delete missing[key];
+    cases.push(missing);
+  }
+  if (schema.minProperties) cases.push({});
+  for (const [key, field] of Object.entries(schema.properties)) {
+    cases.push({ ...example, [key]: field.type === 'boolean' ? 123 : false });
+    if (field.maxLength) cases.push({ ...example, [key]: 'x'.repeat(field.maxLength + 1) });
+    if (field.enum) cases.push({ ...example, [key]: typeof field.enum[0] === 'number' ? -1 : 'invalid' });
+    if (field.type === 'array') {
+      if (field.items.type === 'object') {
+        for (const value of invalidBodies(field.items)) cases.push({ ...example, [key]: [value] });
+      } else if (field.items.maxLength) cases.push({ ...example, [key]: ['x'.repeat(field.items.maxLength + 1)] });
+      if (field.maxItems) cases.push({ ...example, [key]: Array.from({length: field.maxItems + 1}, (_, i) => String(i)) });
+    }
+  }
+  return cases;
+}
+
+/** Compare each public response with the actual CLI validator and check that private input never appears. */
+async function expectRejection(target, method, path, body, issue) {
+  const response = await fetch(target.origin + path, { method, headers: target.headers, body: JSON.stringify(body) });
+  assert.equal(response.status, 400, method + ' ' + path + ' ' + issue.path);
+  if (method !== 'HEAD') assert.deepEqual(await response.json(), { error: issue.message, field: issue.path }, method + ' ' + path);
+}
+
+test('all contracted routes reject invalid input before dispatch on desktop and authorized direct devices', { timeout: 90000 }, async t => {
+  const {origin, headers, cookie, runId, phone} = await startFixture(t, true);
+  const desktop = {origin, headers: {...headers, Cookie: cookie}};
+  const counts = {writes: 0, reads: 0, desktop: 0, phone: 0};
+  const routes = [...routeManifest, ...['login', 'logout'].map(op => ({method: 'POST', path: '/api/auth/' + op, contract: authContracts[op]}))];
+  for (const row of routes.filter(route => route.contract)) {
+    const path = probePath(row, runId);
+    const url = new URL(path, origin);
+    const read = ['GET', 'HEAD'].includes(row.method);
+    const targets = [desktop];
+    if (row.path === '/api/auth/logout' || deviceApiAllowed(row.method, url.pathname)) targets.push(phone);
+    const verify = async (input, schema, name, location, body) => {
+      const issue = validateInput(input, schema, name);
+      assert.ok(issue, row.method + ' ' + row.path + ' invalid ' + name);
+      assert.throws(() => cliValidate(input, schema, name), {message: issue.message});
+      for (const target of targets) {
+        await expectRejection(target, row.method, location, body, issue);
+        counts[target === phone ? 'phone' : 'desktop']++;
+      }
+    };
+    if (!read) {
+      counts.writes++;
+      for (const value of invalidBodies(row.contract.body)) await verify(value, row.contract.body, 'input', path, value);
+      await verify({unexpectedPrivateKey: 'x'}, row.contract.query, 'query', path + '?unexpectedPrivateKey=x', contractExample(row.contract.body));
+    } else {
+      counts.reads++;
+      const schema = row.contract.query;
+      const valid = { ...contractExample(schema), ...Object.fromEntries(url.searchParams) };
+      const invalid = [{...valid, unexpectedPrivateKey: 'x'}];
+      for (const [key, field] of Object.entries(schema.properties)) {
+        if (field.type !== 'string' || field.enum || field.pattern) invalid.push({...valid, [key]: 'invalid!'});
+        if (field.maxLength) invalid.push({...valid, [key]: 'x'.repeat(field.maxLength + 1)});
+      }
+      const repeated = Object.keys(schema.properties).find(key => !row.query?.startsWith(key + '='));
+      if (repeated) {
+        const params = new URLSearchParams(valid);
+        params.set(repeated, '1');
+        params.append(repeated, '1');
+        const typed = {...valid, [repeated]: []};
+        if (typed.page === '1') typed.page = 1;
+        if (typed.media === '1') typed.media = true;
+        await verify(typed, schema, 'query', url.pathname + '?' + params);
+      }
+      for (const values of invalid) {
+        // A present selector chooses the route even when the selector itself has the wrong type.
+        const typed = { ...values };
+        if (typed.page === '1') typed.page = 1;
+        if (typed.media === '1') typed.media = true;
+        const location = url.pathname + '?' + new URLSearchParams(values);
+        if (row.query === 'media=1' && values.media !== '1') continue;
+        await verify(typed, schema, 'query', location);
+      }
+    }
+  }
+  assert.ok(counts.writes > 50 && counts.reads > 45);
+  const denied = await fetch(phone.origin + '/api/agents', {method: 'POST', headers: phone.headers, body: '{"unknown":1}'});
+  assert.equal(denied.status, 403);
+  t.diagnostic(JSON.stringify(counts));
+});
+
+test('an unrelated task deletion permits validation on a missing Run while locking its own Run', async t => {
+  const { checkTaskDeletion } = await import('../server/http/routes/tasks.mjs');
+  const app = { taskDeletionLocks: new Set(['deleting']), store: { hasRun: id => id === 'locked', getRun: () => ({taskId: 'deleting'}) } };
+  const invoke = id => checkTaskDeletion({app, request: {method: 'POST'}, pathname: '/api/runs/' + id + '/messages'});
+  assert.doesNotThrow(() => invoke('unknown'));
+  assert.throws(() => invoke('locked'), /任务正在删除/);
+  t.diagnostic('Unrelated Run reached its normal input boundary; the deleting task kept its lock');
 });

@@ -1112,7 +1112,9 @@ test('keyed exact answers retain attachment scope, pending questions and first-s
     const attachment=store.registerRunAttachment(run.id,{...foreign,id:'attachment_aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',path:'attachments/attachment_aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee/a.txt'});
     const answer={content:'',attachmentIds:[attachment.id],replyToMessageId:question.id,clientRequestId:'request-exact-answer'};
     const receipt=store.submitHumanMessage(run.id,answer,{initialize:true});
-    for (const patch of [{content:null},{content:{}},{recipientAgentId:42},{replyToMessageId:[]},{attachmentIds:'invalid'}]) assert.throws(()=>store.submitHumanMessage(run.id,{...answer,...patch}),/文本|附件/);
+    for (const patch of [{content:null},{content:{}},{recipientAgentId:42},{replyToMessageId:[]},{attachmentIds:'invalid'}]) {
+      assert.throws(() => store.submitHumanMessage(run.id, {...answer, ...patch}), /类型应为/);
+    }
     assert.equal(receipt.message.replyToMessageId,question.id);assert.equal(receipt.message.recipient.id,question.sender.id);
     const after=store.snapshot();assert.deepEqual(store.submitHumanMessage(run.id,answer,{initialize:true}),{...receipt,replayed:true});assert.deepEqual(store.snapshot(),after);
     assert.throws(()=>store.submitHumanMessage(run.id,{...answer,clientRequestId:'request-new-answer'}),/待回答问题/);

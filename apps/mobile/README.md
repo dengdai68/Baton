@@ -1,5 +1,7 @@
 # Baton for iPhone 与 Android
 
+手机通过直连网关获得与桌面相同的公开字段错误。Git 差异预览传递工作区相对路径，嵌套仓库由服务端按路径识别。
+
 协作消息按实际选择提交 `recipientAgentId` 或 `replyToMessageId`。两项省略时由当前 Run 的经理接收。
 
 工作目录和交付快照支持音视频预览。直连与 Relay 都通过 BatonTransport 显示下载进度，写入缓存后由 `expo-video` 或 `expo-audio` 播放本地 URI。视频支持全屏，音频支持播放、定位和时长。超过 500 MiB 可手动分享。离开页面会释放播放器；插件只用于前台播放，无需麦克风权限。

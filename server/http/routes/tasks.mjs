@@ -1,14 +1,17 @@
 // Task creation, editing, archiving, deletion and Run startup.
+import { tasks } from "../../../client/contracts/tasks.mjs";
 import { executeRun } from "../../orchestrator.mjs";
-import { readJson, sendJson } from "../json.mjs";
+import { sendJson } from "../json.mjs";
 
 /** Run the deletion interlock for every subsequent write, including unknown paths. */
 export function checkTaskDeletion({ app, request, pathname }) {
   const { taskDeletionLocks } = app;
-  if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) {
+  if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && taskDeletionLocks.size) {
     const runId = pathname.match(/^\/api\/runs\/([^/]+)/)?.[1],
       taskId = pathname.match(/^\/api\/tasks\/([^/]+)/)?.[1];
-    if (taskDeletionLocks.has(taskId) || (runId && taskDeletionLocks.has(app.store.getRun(runId)?.taskId))) throw new Error("任务正在删除，请稍候");
+    if (taskDeletionLocks.has(taskId) || (runId && app.store.hasRun(runId) && taskDeletionLocks.has(app.store.getRun(runId).taskId))) {
+      throw new Error("任务正在删除，请稍候");
+    }
   }
 }
 
@@ -31,8 +34,8 @@ function listTasks({ app, response }) {
 }
 
 /** Create task. */
-async function createTask({ app, request, response }) {
-  const task = app.store.createTask(await readJson(request));
+function createTask({ app, body, response }) {
+  const task = app.store.createTask(body);
   // Directory preparation is retriable during Run startup; task creation is metadata-only.
   sendJson(response, 201, { task });
   return true;
@@ -57,8 +60,8 @@ function unarchiveTask({ app, response, params }) {
 }
 
 /** Update task. */
-async function updateTask({ app, request, response, params }) {
-  sendJson(response, 200, { task: app.store.updateTask(params.taskId, await readJson(request)) });
+function updateTask({ app, body, response, params }) {
+  sendJson(response, 200, { task: app.store.updateTask(params.taskId, body) });
   return true;
 }
 
@@ -106,17 +109,17 @@ function startTaskRun({ app, response, params }) {
 
 export const taskRoutes = {
   routes: [
-    { method: "GET", path: "/api/tasks", handler: listTasks },
-    { method: "POST", path: "/api/tasks", handler: createTask },
-    { method: "POST", path: "/api/tasks/:taskId/pin", defaults: { pinned: true }, handler: setTaskPin },
-    { method: "POST", path: "/api/tasks/:taskId/unpin", defaults: { pinned: false }, handler: setTaskPin },
-    { method: "POST", path: "/api/tasks/:taskId/archive", handler: archiveTask },
-    { method: "POST", path: "/api/tasks/:taskId/unarchive", handler: unarchiveTask },
-    { method: "PUT", path: "/api/tasks/:taskId", handler: updateTask },
-    { method: "DELETE", path: "/api/tasks/:taskId", handler: deleteTask }
+    { method: "GET", path: "/api/tasks", contract: tasks.list, handler: listTasks },
+    { method: "POST", path: "/api/tasks", contract: tasks.create, handler: createTask },
+    { method: "POST", path: "/api/tasks/:taskId/pin", defaults: { pinned: true }, contract: tasks.pin, handler: setTaskPin },
+    { method: "POST", path: "/api/tasks/:taskId/unpin", defaults: { pinned: false }, contract: tasks.unpin, handler: setTaskPin },
+    { method: "POST", path: "/api/tasks/:taskId/archive", contract: tasks.archive, handler: archiveTask },
+    { method: "POST", path: "/api/tasks/:taskId/unarchive", contract: tasks.unarchive, handler: unarchiveTask },
+    { method: "PUT", path: "/api/tasks/:taskId", contract: tasks.update, handler: updateTask },
+    { method: "DELETE", path: "/api/tasks/:taskId", contract: tasks.delete, handler: deleteTask }
   ]
 };
 
 export const taskStarts = {
-  routes: [{ method: "POST", path: "/api/tasks/:taskId/run", handler: startTaskRun }]
+  routes: [{ method: "POST", path: "/api/tasks/:taskId/run", contract: tasks.start, handler: startTaskRun }]
 };

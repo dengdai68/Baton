@@ -1,3 +1,5 @@
+import { tasks } from '../client/contracts/tasks.mjs';
+import { validateInput } from '../client/contracts/validate.mjs';
 import { BATON_TRACE_VERSION, RUNTIME_TRACE_KINDS, RUNTIME_TRACE_PRESENTATIONS, runtimeTraceKind, traceMetadata } from '../client/baton-trace.mjs';
 import { collaborationRecords } from '../client/console-projections.mjs';
 
@@ -12,11 +14,12 @@ const runtimeTitles = {
   runtime_tool_started:'工具开始', runtime_tool_completed:'工具结束', runtime_tool_failed:'工具失败',
   runtime_error:'运行错误', runtime_retry:'运行重试',
 };
-const rowId = /^(?:message|artifact|trace_started|trace_ended|event|run_started):[a-zA-Z0-9_-]{1,128}$/;
-
+/** Normalize optional Store cursors, then resolve milestone codes using the current timeline projection. */
 export function timelineQuery({ before = null, at = null, limit = 30, kind = null, runtime = false } = {}) {
-  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error('时序图每页数量必须为 1 至 100 的整数');
-  if ((before !== null && !rowId.test(before)) || (at !== null && !rowId.test(at)) || (before && at)) throw new Error('时序图游标无效');
+  const query = { limit, runtime, ...(before !== null && { before }), ...(at !== null && { at }), ...(kind !== null && { kind }) };
+  const issue = validateInput(query, tasks.timeline.query, 'query');
+  if (issue) throw Error(issue.message);
+  if (before && at) throw Error('时序图游标无效');
   const filterTypes = kind === null ? null : kind.split(',').map(value => value.replace(/^run_/, 'run.'));
   if (filterTypes?.some(type => !Object.hasOwn(milestones, type))) throw new Error('时序图运行里程碑筛选无效');
   return { before, at, limit, filterTypes, milestoneTypes:Object.keys(milestones), runtime,

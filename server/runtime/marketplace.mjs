@@ -1,3 +1,7 @@
+import { selection } from '../../client/contracts/extensions.mjs';
+import { mcps } from '../../client/contracts/mcps.mjs';
+import { plugins } from '../../client/contracts/plugins.mjs';
+import { validateInput } from '../../client/contracts/validate.mjs';
 import {RUNTIME_IDS} from '../../client/runtime-providers.mjs';
 import {runtimeLabel} from "../../client/runtime-providers.mjs";
 import { mkdir, lstat, readFile, writeFile, readdir, realpath, rename, rm } from 'node:fs/promises';
@@ -178,10 +182,12 @@ async function pluginInfo(plugin,provider,{tolerant=false}={}) {
   const normalized=Object.fromEntries(Object.entries(manifest).filter(([key])=>['name','description','version','author','homepage','repository','license','keywords','skills','agents','commands','hooks','outputStyles','lspServers','settings'].includes(key)));
   return {manifest:normalized,mcpServers,sourceDialect,warnings,rejectedPaths:[...rejectedPaths],components:{skills,agents,hooks,commands},supported:reasons.length===0,reasons};
 }
+/** Validate direct marketplace callers before resolving immutable extension IDs. */
 export function selectionIds(value) {
-  if(!value || typeof value!=='object' || Array.isArray(value) || Object.keys(value).some(key=>!['pluginIds','mcpIds'].includes(key))) throw new Error('扩展选择仅接受 pluginIds 和 mcpIds；不再接受 Skill 选择');
+  const issue = validateInput(value, selection);
+  if (issue) throw Error(issue.message);
   return Object.fromEntries(['pluginIds','mcpIds'].map(key=>{
-    if(!Array.isArray(value[key]) || value[key].some(id=>!uuid(id)) || new Set(value[key]).size!==value[key].length) throw new Error('扩展选择需要完整且不重复的插件/MCP 版本 ID');
+    if(value[key].some(id=>!uuid(id)) || new Set(value[key]).size!==value[key].length) throw new Error('扩展选择需要完整且不重复的插件/MCP 版本 ID');
     return [key,[...value[key]]];
   }));
 }
@@ -338,14 +344,17 @@ export function createMarketplace(root) {
       return {...summary(entry),configuration:redact(configuration),redacted:secrets.length>0};
     },
     async import(input,options={}) {
-      if(!input || typeof input!=='object' || Object.keys(input).some(key=>!['url','path'].includes(key)) || Boolean(input.url)===Boolean(input.path)) throw new Error('安装参数只接受一个 url 或 path；安装来源中的全部插件');
+      const issue = validateInput(input, plugins.import.body);
+      if (issue) throw Error(issue.message);
+      if (Boolean(input.url) === Boolean(input.path)) throw Error('安装参数只接受一个 url 或 path；安装来源中的全部插件');
       await ensure();
       const catalog=await createRuntimeConfiguration(managedRoot).importPlugins(input,options);
       try{return await this.importCatalog(catalog,options);}
       finally{try{await catalog.dispose?.()}catch(error){diagnostic('plugins.source_cleanup_failed',{error})}}
     },
     async mcpEditInput(id,input) {
-      if(!input || typeof input!=='object' || Array.isArray(input) || !Object.keys(input).length || Object.keys(input).some(key=>!['name','description','content'].includes(key))) throw new Error('MCP 编辑仅接受 name、description、content，至少提供一项');
+      const issue = validateInput(input, mcps.update.body);
+      if (issue) throw Error(issue.message);
       const entry=await read(id,'mcp'), raw=await readExtensionFile(reference(entry));
       let content=raw;
       if(input.content!==undefined) {

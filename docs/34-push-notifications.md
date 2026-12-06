@@ -1,5 +1,7 @@
 # 关注事项与手机推送
 
+通知偏好和测试操作的字段错误统一返回 HTTP 400 和 `{error, field}`。定向测试的 `deviceId` 可省略。设备权限检查先于字段校验。
+
 `baton notifications test [--file FILE.json] [--json]` 与 Mac 通知设置共用测试入口。文件可含已注册手机的 `deviceId`，省略时测试全部已注册设备。响应中的 `queued` 为排队设备数。
 
 ## 决策

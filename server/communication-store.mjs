@@ -1,3 +1,5 @@
+import { communications } from "../client/contracts/communications.mjs";
+import { assertContract } from "./store/inputs.mjs";
 import {openingUsage} from './runtime/usage.mjs';
 import { nextProviderRetry, pendingProviderRetry, providerRetryMessage, providerRetriesExhausted } from './provider-retry.mjs';
 import {nativeSessionId,runtimeDisplayName} from "../client/runtime-providers.mjs";
@@ -91,13 +93,6 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
     const unreadCount=unread(thread),pendingRows=['queued','claimed','running','failed'].flatMap(status=>journal.select('communicationDeliveries','status',status)).filter(row=>row.conversationId===thread.id);
     return { ...(thread.access ? {access:copy(thread.access)} : {}), id: thread.id, kind: thread.kind === "agent" ? "agent" : "group", ...(thread.kind === "agent" ? { targetId: thread.targetId } : {}), name: target?.name || thread.name, ...(details?{workspacePath:thread.workspacePath || null}:{}), unreadCount, createdAt: thread.createdAt, updatedAt: thread.updatedAt, members: members(thread).map(({systemPrompt,roles,...member}) => ({ ...(details ? { ...member, systemPrompt, roles } : member), running: pendingRows.some(row => row.agentId === member.id && row.status === "running") })), preview: last?.content.slice(0, 100) || last?.attachments?.map(row => row.name).join('、').slice(0, 100) || "", pending: pendingRows.length };
   };
-  const page = (rows, before, limit) => {
-    if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new Error("分页大小必须为 1–200");
-    const end = before ? rows.findIndex((row) => row.id === before) : rows.length;
-    if (end < 0) throw new Error("沟通游标不存在");
-    const start = Math.max(0, end - limit), items = rows.slice(start, end);
-    return { items: copy(items), hasMore: start > 0, nextBefore: items[0]?.id || null };
-  };
   const event = (item, type, content, data = {}, recordId = id("chat_event")) => {
     state.communicationEvents.push({ id: recordId, conversationId: item.conversationId, deliveryId: item.id, agentId: item.agentId, attempt: item.attempts, type, content, data: copy(data), createdAt: now() });
   };
@@ -146,7 +141,7 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
     updateCommunication(key, input = {}) {
       const thread = conversation(key);
       if (thread.kind === "agent") throw new Error("私聊不能编辑群名称或成员");
-      if (!input || !Object.keys(input).length || Object.keys(input).some(value => !["name", "memberAgentIds"].includes(value))) throw new Error("仅可更新群聊名称与 memberAgentIds");
+      assertContract(input, communications.update.body);
       const name = input.name === undefined ? thread.name : groupName(input.name), ids = input.memberAgentIds === undefined ? rosterIds(thread) : validateMembers(input.memberAgentIds);
       return this.transaction(() => {
         thread.kind = "group"; delete thread.targetId; thread.name = name; thread.memberAgentIds = ids; thread.updatedAt = now();
@@ -193,7 +188,7 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
     getCommunication(key, { before = null, limit = 100, since = null } = {}) {
       const revision=['communicationConversations','communicationMessages','communicationDeliveries','agents','roles'].map(name=>journal.version(name)).join(':');
       if(since===revision&&!before){conversation(key);return {unchanged:true,revision};}
-      if(!Number.isInteger(limit)||limit<1||limit>200)throw new Error('分页大小必须为 1–200');
+      assertContract(limit, communications.get.query.properties.limit, 'query.limit');
       const thread=conversation(key),window=journal.select('communicationMessages','conversationId',key,{before,last:limit+1}),items=window.slice(-limit);
       const result={items:copy(items),hasMore:window.length>limit,nextBefore:items[0]?.id||null};
       const messageIds = new Set(result.items.map((row) => row.id));
@@ -205,20 +200,20 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       });
       return { revision, conversation: summary(thread, true), messages: result.items, hasMore: result.hasMore, nextBefore: result.nextBefore, deliveries:copy(deliveries) };
     },
-    sendCommunication(key, { content = '', mentionAgentIds = [], attachmentIds = [], clientRequestId } = {}, actor = { type:"human", id:"human_operator", name:"你" }) {
+    sendCommunication(key, input = {}, actor = { type:"human", id:"human_operator", name:"你" }) {
+      assertContract(input, communications.message.body);
+      const { content = '', mentionAgentIds = [], attachmentIds = [], clientRequestId } = input;
       const thread = conversation(key);
-      if (!Array.isArray(attachmentIds) || attachmentIds.some(value => typeof value !== 'string') || new Set(attachmentIds).size !== attachmentIds.length) throw new Error('附件列表无效');
       const attachments = attachmentIds.map(value => copy(attachment(key, value)));
-      if (typeof content !== "string" || (!content.trim() && !attachments.length) || content.length > 32000) throw new Error("消息需为 1–32000 字符，或包含附件");
-      if (typeof clientRequestId !== "string" || !/^[a-zA-Z0-9_-]{8,100}$/.test(clientRequestId)) throw new Error("发送请求标识无效");
-      if (!Array.isArray(mentionAgentIds) || mentionAgentIds.some((item) => typeof item !== "string")) throw new Error("@ 成员列表无效");
+      if (!content.trim() && !attachments.length) throw new Error("消息需为 1–32000 字符，或包含附件");
       const previous = journal.select("communicationMessages", "clientRequestId", clientRequestId).find(row => row.conversationId === key && row.sender.id === actor.id);
       if (previous) {
-        if (previous.content !== content || JSON.stringify(previous.mentionAgentIds) !== JSON.stringify([...new Set(mentionAgentIds)]) || JSON.stringify((previous.attachments || []).map(row => row.id)) !== JSON.stringify(attachmentIds)) throw new Error("发送标识已用于另一条消息");
+        const previousAttachments = (previous.attachments || []).map(row => row.id);
+        if (previous.content !== content || JSON.stringify(previous.mentionAgentIds) !== JSON.stringify(mentionAgentIds) ||
+            JSON.stringify(previousAttachments) !== JSON.stringify(attachmentIds)) throw new Error("发送标识已用于另一条消息");
         return copy(previous);
       }
-      if (!Array.isArray(mentionAgentIds) || mentionAgentIds.some((item) => typeof item !== "string")) throw new Error("@ 成员列表无效");
-      const mentioned = [...new Set(mentionAgentIds)], roster = members(thread);
+      const mentioned = [...mentionAgentIds], roster = members(thread);
       if (mentioned.some((key) => !roster.some((member) => member.id === key && member.status === "active"))) throw new Error("@ 成员不在当前群聊或已停用");
       const recipients = thread.kind === "agent" ? [thread.targetId] : mentioned.length ? mentioned : roster.filter((member) => member.status === "active").map((member) => member.id);
       if (recipients.some((key) => !roster.some((member) => member.id === key && member.status === "active"))) throw new Error("数字员工已停用");

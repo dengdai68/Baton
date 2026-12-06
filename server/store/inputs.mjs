@@ -1,3 +1,6 @@
+import { tasks } from "../../client/contracts/tasks.mjs";
+import { roles } from "../../client/contracts/roles.mjs";
+import { validateInput } from "../../client/contracts/validate.mjs";
 import { RUNTIME_EFFORT_LEVELS, RUNTIME_IDS } from "../../client/runtime-providers.mjs";
 import { workflowConnections } from "../../client/workflow-description.mjs";
 import { clone, id, now, text } from "./shared.mjs";
@@ -6,22 +9,18 @@ import { dirname, isAbsolute, resolve } from "node:path";
 // Validate a role display name.
 export const roleName = (value) => {
   const name = text(value, "角色名称");
-  if (name.length > 80) throw new Error("角色名称最多 80 字符");
+  assertContract(name, roles.create.body.properties.name, "input.name");
   return name;
 };
 const defaultAcceptanceCriteria = [];
 
 // Validate criteria for a current Task write.
 export function taskAcceptanceCriteria(value) {
-  if (value === undefined || (Array.isArray(value) && !value.length)) return [...defaultAcceptanceCriteria];
-  if (!Array.isArray(value) || value.some((criterion) => typeof criterion !== "string")) {
-    throw new Error("任务验收标准必须是字符串数组");
-  }
-  if (value.length > 20) throw new Error("任务验收标准最多 20 条");
+  if (value === undefined) return [...defaultAcceptanceCriteria];
+  assertContract(value, tasks.create.body.properties.acceptanceCriteria, "input.acceptanceCriteria");
   return value.map((criterion, index) => {
     const normalized = criterion.trim();
     if (!normalized) throw new Error(`第 ${index + 1} 条任务验收标准不能为空`);
-    if (normalized.length > 500) throw new Error(`第 ${index + 1} 条任务验收标准不能超过 500 字符`);
     return normalized;
   });
 }
@@ -201,36 +200,10 @@ function documentPaths(value = []) {
   ];
 }
 
-// Check the writable workflow fields.
-export function validateWorkflowInput(input) {
-  if (
-    Array.isArray(input.nodes) &&
-    input.nodes.some((node) =>
-      ["ownerRole", "repositoryPath", "reuseOwnerFrom"].some((key) => Object.hasOwn(node || {}, key))
-    )
-  ) throw new Error("工作流节点仅使用staffingGuidance描述人员需求；不接受ownerRole、repositoryPath或reuseOwnerFrom");
-  if (Object.keys(input).some((key) => !["name", "description", "nodes", "edges"].includes(key))) {
-    throw new Error("工作流包含未知字段");
-  }
-  if (
-    Array.isArray(input.nodes) && input.nodes.some((node) =>
-      node &&
-      Object.keys(node).some((key) =>
-        ![
-          "id",
-          "type",
-          "title",
-          "description",
-          "staffingGuidance",
-          "dependsOn",
-          "handoffFrom",
-          "deliverable",
-          "artifactPaths",
-          "position",
-        ].includes(key)
-      )
-    )
-  ) throw new Error("工作流节点包含未知字段");
+// Protect direct Store commands with the same field rules as HTTP and CLI.
+export function assertContract(value, schema, path = "input") {
+  const issue = validateInput(value, schema, path);
+  if (issue) throw new Error(issue.message);
 }
 
 // Validate workflow nodes and edges and derive their relationships.

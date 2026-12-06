@@ -1,5 +1,7 @@
 # 本机 Runtime
 
+市场直接调用与 HTTP 共用插件来源、MCP 编辑及扩展选择的字段契约；Runtime 在读取已安装文件前检查版本 ID、重复项和兼容性。
+
 retryableRuntimeFailure 在任务与沟通的 Provider 调用失败时分类原始错误。分钟配额、短时 retryDelay 与每日配额分别按 docs/29 的错误分类解释。适配器报告错误，重试额度和等待期限由 Store 管理。
 
 `trace-event.mjs` 在任务和沟通的共同审计边界分离原生会话句柄、已脱敏内容及可持久化摘要，使用 `client/baton-trace.mjs` 的版本、事件类型和记录引用。协议见 [docs/29](../../docs/29-runtime-providers.md#baton-trace-v1)，回归见 `tests/runtime-trace-event.test.mjs`。

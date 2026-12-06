@@ -62,7 +62,7 @@ test('DeepSeek Harness has a fixed slot, its own effort vocabulary and frozen ro
     assert.equal(store.getTask(task.id).memberSnapshots[0].roleSnapshots[0].prompt, 'shared role instructions');
     assert.throws(() => store.createRun(task.id), /DeepSeek Harness Runtime 已停用/);
     assert.throws(() => store.saveRuntimeProfile({ effort: 'medium' }, slot.id), /思考等级/);
-    assert.throws(() => store.saveRuntimeProfile({ executable: 'another' }, slot.id), /仅接受/);
+    assert.throws(() => store.saveRuntimeProfile({ executable: 'another' }, slot.id), /包含未知字段/);
   } finally { store.close(); }
 });
 

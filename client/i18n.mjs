@@ -94,7 +94,8 @@ function compilePatterns() {
   for (const [key, value] of Object.entries(catalog)) {
     if (typeof value !== 'string' || !/\{\w+\}/.test(key)) continue;
     // Generic shapes such as "{0}：{1}" would rewrite business text; require real wording.
-    if ((key.replace(/\{\w+\}/g, '').match(/[\u4e00-\u9fff]/g) || []).length < 4) continue;
+    const fieldDiagnostic = /^(input|query)\.\{0\} (必填|必须是 \{1\})$/.test(key);
+    if (!fieldDiagnostic && (key.replace(/\{\w+\}/g, '').match(/[\u4e00-\u9fff]/g) || []).length < 4) continue;
     const names = [];
     const source = key.split(/(\{\w+\})/).map(part => {
       const placeholder = /^\{(\w+)\}$/.exec(part);

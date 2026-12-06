@@ -1,4 +1,7 @@
 // Fixed Runtime profiles, Git credentials, installed plugins and MCP catalogs.
+import { mcps } from "../../../client/contracts/mcps.mjs";
+import { plugins } from "../../../client/contracts/plugins.mjs";
+import { runtimeProfiles as runtimes } from "../../../client/contracts/runtime-profiles.mjs";
 import { RUNTIME_IDS } from "../../../client/runtime-providers.mjs";
 import { diagnostic } from "../../diagnostics.mjs";
 import { probeRuntime } from "../../runtime/probe.mjs";
@@ -49,17 +52,8 @@ function importExtensions(app, prepare) {
 }
 
 /** Read the catalog from the business store or the startup configuration preview. */
-function extensionPage(app, kind, searchParams) {
+function extensionPage(app, kind, input) {
   const { storage, databasePath } = app;
-  if (
-    [...searchParams.keys()].some((key) => !["page", "search", "usage"].includes(key)) ||
-    ["page", "search", "usage"].some((key) => searchParams.getAll(key).length > 1)
-  )
-    throw new Error("目录查询只接受 page、search 与 usage");
-  const rawPage = searchParams.get("page") ?? "1";
-  if (!/^[1-9][0-9]*$/.test(rawPage)) throw new Error("page 必须为正整数");
-  const input = { page: Number(rawPage), search: searchParams.get("search") || "", usage: searchParams.get("usage") || "all" };
-  if (!["all", "unused"].includes(input.usage) || !Number.isSafeInteger(input.page) || input.search.length > 200) throw new Error("目录查询参数无效");
   const businessAvailable = app.store && !app.businessFailure;
   if (!businessAvailable && input.usage === "unused") throw new Error("业务资料不可用，无法确认扩展使用情况");
   if (!businessAvailable) app.configurationPreview ||= createConfigurationStore({ directory: storage.controlRoot, databasePath, readOnly: true });
@@ -83,13 +77,9 @@ async function assertRuntimeEffortSupport(input) {
 }
 
 /** Get runtime models. */
-async function getRuntimeModels({ response, searchParams }) {
-  const provider = searchParams.get("provider") || "";
-  if (!RUNTIME_IDS.includes(provider)) throw new Error("provider 必须是已支持的 Runtime ID");
-  if (searchParams.has("executable")) throw new Error("固定 Runtime 不接受自定义 executable");
+async function getRuntimeModels({ response, query: { provider, refresh = false } }) {
   if (!runtimeInstalled(provider)) throw new Error("Runtime 未安装或当前客户端找不到可执行文件；安装并配置 PATH 后重新打开客户端");
-  if (searchParams.has("refresh") && searchParams.get("refresh") !== "true") throw new Error("refresh 必须为 true");
-  sendJson(response, 200, await runtimeModelCatalog({ provider }, { refresh: searchParams.get("refresh") === "true" }));
+  sendJson(response, 200, await runtimeModelCatalog({ provider }, { refresh }));
   return true;
 }
 
@@ -106,14 +96,9 @@ async function rejectRuntimeCreation({ request }) {
 }
 
 /** Save runtime profile. */
-async function saveRuntimeProfile({ app, request, response, params }) {
-  const input = await readJson(request);
+async function saveRuntimeProfile({ app, body: input, response, params }) {
   const previous = app.store.listRuntimeProfiles().find((item) => item.id === params.id);
-  if (
-    previous &&
-    (Object.hasOwn(input, "model") || Object.hasOwn(input, "effort")) &&
-    Object.keys(input).every((key) => ["model", "effort", "enabled"].includes(key))
-  )
+  if (previous && ("model" in input || "effort" in input))
     await assertRuntimeEffortSupport({ ...previous, ...input, provider: previous.provider });
   sendJson(response, 200, app.store.saveRuntimeProfile(input, params.id));
   return true;
@@ -175,8 +160,6 @@ async function removedUpdateSettings({ request, response }) {
 async function pluginUpdateStatus({ app, request, response }) {
   const { pluginUpdates } = app;
   if (request.method === "POST") {
-    const input = await readJson(request);
-    if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).length) throw new Error("更新全部不接受配置字段");
     void pluginUpdates.check();
   }
   sendJson(response, request.method === "POST" ? 202 : 200, pluginUpdates.status());
@@ -184,13 +167,12 @@ async function pluginUpdateStatus({ app, request, response }) {
 }
 
 /** Mcp catalog. */
-async function mcpCatalog({ app, request, response, searchParams }) {
+async function mcpCatalog({ app, request, body: input, response, query }) {
   const { marketplace } = app;
   response.setHeader("Cache-Control", "no-store");
-  const input = request.method === "POST" ? await readJson(request) : null;
   const result =
     request.method === "GET"
-      ? extensionPage(app, "mcp", searchParams)
+      ? extensionPage(app, "mcp", query)
       : await importExtensions(app, () => marketplace.add({ ...input, kind: "mcp", visibility: "market" }));
 
   sendJson(response, request.method === "GET" ? 200 : 201, result);
@@ -198,18 +180,17 @@ async function mcpCatalog({ app, request, response, searchParams }) {
 }
 
 /** Plugin catalog. */
-async function pluginCatalog({ app, request, response, searchParams }) {
+async function pluginCatalog({ app, request, body: input, response, query }) {
   const { marketplace } = app;
   response.setHeader("Cache-Control", "no-store");
-  const input = request.method === "POST" ? await readJson(request) : null;
-  const result = request.method === "GET" ? extensionPage(app, "plugin", searchParams) : await importExtensions(app, () => marketplace.import(input));
+  const result = request.method === "GET" ? extensionPage(app, "plugin", query) : await importExtensions(app, () => marketplace.import(input));
 
   sendJson(response, request.method === "GET" ? 200 : 201, result);
   return true;
 }
 
 /** Check compatibility. */
-async function checkCompatibility({ app, request, response, params }) {
+async function checkCompatibility({ app, response, params }) {
   const { marketplace } = app;
   const { kind } = params;
   const id = params.id;
@@ -217,43 +198,32 @@ async function checkCompatibility({ app, request, response, params }) {
     sendJson(response, 404, { error: "扩展未安装或已删除" });
     return true;
   }
-  const input = await readJson(request);
-  if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).length) throw new Error("兼容性检查不接受配置字段");
   const detail = await marketplace.detail(id, kind);
   sendJson(response, 200, app.store.refreshExtensionCompatibility(kind, id, detail));
   return true;
 }
 
 /** Get mcp tools. */
-async function getMcpTools({ app, request, response, params }) {
+async function getMcpTools({ app, body, response, params }) {
   const { marketplace } = app;
   response.setHeader("Cache-Control", "no-store");
   if (!app.store.getExtension("mcp", params.id)) {
     sendJson(response, 404, { error: "此 MCP 未安装或已删除" });
     return true;
   }
-  const input = await readJson(request);
-  if (
-    !input ||
-    typeof input !== "object" ||
-    Array.isArray(input) ||
-    Object.keys(input).some((key) => key !== "refresh") ||
-    (input.refresh !== undefined && typeof input.refresh !== "boolean")
-  )
-    throw new Error("工具读取仅接受可选 refresh 布尔值");
-  sendJson(response, 200, await marketplace.tools(params.id, input));
+  sendJson(response, 200, await marketplace.tools(params.id, body));
   return true;
 }
 
 /** Update mcp. */
-async function updateMcp({ app, request, response, params }) {
+async function updateMcp({ app, body, response, params }) {
   const { marketplace } = app;
   const previousId = params.id;
   if (!app.store.getExtension("mcp", previousId)) {
     sendJson(response, 404, { error: "此 MCP 未安装或已被更新，请刷新列表" });
     return true;
   }
-  const input = await marketplace.mcpEditInput(previousId, await readJson(request));
+  const input = await marketplace.mcpEditInput(previousId, body);
   const replacement = await marketplace.add(input);
   try {
     const users = app.store.listAgents().filter((item) => item.runtime?.extensionSelection?.mcpIds?.includes(previousId));
@@ -307,7 +277,6 @@ async function extensionDetail({ app, request, response, params }) {
     return true;
   }
   if (request.method === "DELETE") {
-    await readJson(request);
     const key = kind === "plugin" ? "pluginIds" : "mcpIds";
     const roles = await Promise.all(
       app.store
@@ -333,29 +302,29 @@ async function extensionDetail({ app, request, response, params }) {
 
 export const runtimeRoutes = {
   routes: [
-    { method: "GET", path: "/api/settings/runtime-profiles/models", handler: getRuntimeModels },
-    { method: "GET", path: "/api/settings/runtime-profiles", handler: listRuntimeProfiles },
+    { method: "GET", path: "/api/settings/runtime-profiles/models", contract: runtimes.models, handler: getRuntimeModels },
+    { method: "GET", path: "/api/settings/runtime-profiles", contract: runtimes.list, handler: listRuntimeProfiles },
     { method: "POST", path: "/api/settings/runtime-profiles", handler: rejectRuntimeCreation },
-    { method: "PUT", path: "/api/settings/runtime-profiles/:id", handler: saveRuntimeProfile },
+    { method: "PUT", path: "/api/settings/runtime-profiles/:id", contract: runtimes.update, handler: saveRuntimeProfile },
     { method: "DELETE", path: "/api/settings/runtime-profiles/:id", handler: rejectRuntimeDeletion },
-    { method: "POST", path: "/api/settings/runtime-profiles/:id/test", handler: testRuntime },
+    { method: "POST", path: "/api/settings/runtime-profiles/:id/test", contract: runtimes.test, handler: testRuntime },
     { method: "GET", path: "/api/runtime/git-credentials", handler: listGitCredentials },
     { method: "PUT", path: "/api/runtime/git-credentials/:provider(github|gitlab)", handler: saveGitCredential },
     { method: "DELETE", path: "/api/runtime/git-credentials/:provider(github|gitlab)", handler: removeGitCredential },
-    { method: "GET", path: "/api/runtime/marketplace/updates", handler: pluginUpdateStatus },
-    { method: "POST", path: "/api/runtime/marketplace/updates", handler: pluginUpdateStatus },
+    { method: "GET", path: "/api/runtime/marketplace/updates", contract: plugins.updates, handler: pluginUpdateStatus },
+    { method: "POST", path: "/api/runtime/marketplace/updates", contract: plugins["check-updates"], handler: pluginUpdateStatus },
     { method: "*", path: "/api/runtime/marketplace/updates/settings", handler: removedUpdateSettings },
-    { method: "GET", path: "/api/runtime/mcp-marketplace", handler: mcpCatalog },
-    { method: "POST", path: "/api/runtime/mcp-marketplace", handler: mcpCatalog },
-    { method: "GET", path: "/api/runtime/marketplace", handler: pluginCatalog },
-    { method: "POST", path: "/api/runtime/marketplace", handler: pluginCatalog },
-    { method: "POST", path: "/api/runtime/marketplace/:id/compatibility", defaults: { kind: "plugin" }, handler: checkCompatibility },
-    { method: "POST", path: "/api/runtime/mcp-marketplace/:id/compatibility", defaults: { kind: "mcp" }, handler: checkCompatibility },
-    { method: "POST", path: "/api/runtime/mcp-marketplace/:id/tools", handler: getMcpTools },
-    { method: "PUT", path: "/api/runtime/mcp-marketplace/:id", handler: updateMcp },
-    { method: "GET", path: "/api/runtime/marketplace/:id", defaults: { kind: "plugin" }, handler: extensionDetail },
-    { method: "DELETE", path: "/api/runtime/marketplace/:id", defaults: { kind: "plugin" }, handler: extensionDetail },
-    { method: "GET", path: "/api/runtime/mcp-marketplace/:id", defaults: { kind: "mcp" }, handler: extensionDetail },
-    { method: "DELETE", path: "/api/runtime/mcp-marketplace/:id", defaults: { kind: "mcp" }, handler: extensionDetail }
+    { method: "GET", path: "/api/runtime/mcp-marketplace", contract: mcps.list, handler: mcpCatalog },
+    { method: "POST", path: "/api/runtime/mcp-marketplace", contract: mcps.create, handler: mcpCatalog },
+    { method: "GET", path: "/api/runtime/marketplace", contract: plugins.list, handler: pluginCatalog },
+    { method: "POST", path: "/api/runtime/marketplace", contract: plugins.import, handler: pluginCatalog },
+    { method: "POST", path: "/api/runtime/marketplace/:id/compatibility", defaults: { kind: "plugin" }, contract: plugins["check-compatibility"], handler: checkCompatibility },
+    { method: "POST", path: "/api/runtime/mcp-marketplace/:id/compatibility", defaults: { kind: "mcp" }, contract: mcps["check-compatibility"], handler: checkCompatibility },
+    { method: "POST", path: "/api/runtime/mcp-marketplace/:id/tools", contract: mcps.tools, handler: getMcpTools },
+    { method: "PUT", path: "/api/runtime/mcp-marketplace/:id", contract: mcps.update, handler: updateMcp },
+    { method: "GET", path: "/api/runtime/marketplace/:id", defaults: { kind: "plugin" }, contract: plugins.get, handler: extensionDetail },
+    { method: "DELETE", path: "/api/runtime/marketplace/:id", defaults: { kind: "plugin" }, contract: plugins.delete, handler: extensionDetail },
+    { method: "GET", path: "/api/runtime/mcp-marketplace/:id", defaults: { kind: "mcp" }, contract: mcps.get, handler: extensionDetail },
+    { method: "DELETE", path: "/api/runtime/mcp-marketplace/:id", defaults: { kind: "mcp" }, contract: mcps.delete, handler: extensionDetail }
   ]
 };

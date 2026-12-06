@@ -1,5 +1,7 @@
 # CLI
 
+输入不符合资源契约时，CLI 与 HTTP 400 的 `error` 使用同一中文路径诊断。例如非法嵌套字段只显示其父对象。CLI 使用自身的错误码、退出码和恢复提示。
+
 `baton notifications test [--file FILE.json] [--json]` 与 Mac 通知设置共用测试入口。文件可含已注册手机的 `deviceId`，省略时测试全部已注册设备。响应中的 `queued` 为排队设备数。
 
 `commands/` 中每个资源文件维护命令说明、操作列表、示例及专用选项。字段及写入校验引用 `client/contracts/`。

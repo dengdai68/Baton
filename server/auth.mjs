@@ -4,6 +4,8 @@ import { dirname } from "node:path";
 import { randomBytes, createHash, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 
+import { auth as authContracts } from "../client/contracts/auth.mjs";
+import { createRouter } from "./http/router.mjs";
 import { sessionTokens, sessionLifetime } from "./session-tokens.mjs";
 
 const derive = promisify(scrypt);
@@ -112,6 +114,24 @@ export function createAuth({ databasePath, origins = [], bootstrapToken = "", no
     response.setHeader("Set-Cookie", [cookie(sessionCookieName,pair.token,age,origin),cookie(refreshCookieName,pair.refreshToken,age,origin),...extraCookies]);
     return { username:account().username, expiresAt:pair.expiresAt };
   }
+  /** Verify a well-formed login against the configured administrator. */
+  async function login({ request, response, body }) {
+    if (!await verifyAdministrator(body.username, body.password)) {
+      json(response, 401, { error: "用户名或密码错误" });
+      return;
+    }
+    json(response, 200, issueSession(request, response, request.headers.origin));
+  }
+  /** Revoke only after a valid logout request. */
+  function logout({ request, response }) {
+    revoke(request);
+    response.setHeader("Set-Cookie", [sessionCookieName, refreshCookieName].map(name => cookie(name, "", 0, request.headers.origin)));
+    json(response, 200, { ok: true });
+  }
+  const authWrites = createRouter([{ routes: [
+    { method: "POST", path: "/api/auth/login", contract: authContracts.login, bodyLimit: 4096, handler: login },
+    { method: "POST", path: "/api/auth/logout", contract: authContracts.logout, bodyLimit: 4096, handler: logout }
+  ] }]);
   return {
     close: () => db.close(),
     session,
@@ -189,17 +209,8 @@ export function createAuth({ databasePath, origins = [], bootstrapToken = "", no
         if (!consumeAttempt(request.socket.remoteAddress || "unknown")) { response.setHeader("Retry-After", "900"); json(response, 429, { error: "尝试过于频繁，请 15 分钟后重试" }); return true; }
         const admin = account();
         if (!admin) { json(response, 503, { error: "管理员尚未设置。请在客户端选择「导航 → 首页 / 重新连接」，继续应用内首次设置。" }); return true; }
-        let input;
-        try { input = await credentials(request); } catch { json(response, 400, { error: "无效登录请求" }); return true; }
-        if (!input || typeof input.username !== "string" || typeof input.password !== "string" || input.password.length > 128) { json(response, 401, { error: "用户名或密码错误" }); return true; }
-        if (!await verifyAdministrator(input.username, input.password)) {
-          json(response, 401, { error: "用户名或密码错误" }); return true;
-        }
-        json(response, 200, issueSession(request, response, request.headers.origin)); return true;
       }
-      if (request.method === "POST" && path === "/api/auth/logout") {
-        revoke(request); response.setHeader("Set-Cookie", [cookie(sessionCookieName, "", 0, request.headers.origin), cookie(refreshCookieName, "", 0, request.headers.origin)]); json(response, 200, { ok: true }); return true;
-      }
+      if (await authWrites.dispatch({ request, response, pathname: path, searchParams: url.searchParams })) return true;
       // Pre-auth pages render brand assets too; icons/vendor are inert presentation files.
       // The interface translator module is equally inert; its catalog comes from the desktop
       // preload, so login and setup appear in the operator's language.

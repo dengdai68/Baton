@@ -10,7 +10,7 @@ import { createAuth } from '../../server/auth.mjs';
 import { desktopServiceStoragePaths } from '../../server/data-home.mjs';
 
 /** Start the real entry point with disposable credentials and optional state staged before startup. */
-export async function startHttpService(t, prepare) {
+export async function startHttpService(t, prepare, { fixtureBin } = {}) {
   const home = await mkdtemp(join(tmpdir(), 'baton-http-service-'));
   let child;
   t.after(async () => {
@@ -31,7 +31,8 @@ export async function startHttpService(t, prepare) {
   child = fork(new URL('../../server/index.mjs', import.meta.url), [], {
     stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     env: {
-      HOME: home, PATH: process.env.PATH, TMPDIR: tmpdir(), BATON_DESKTOP_PORT: '0', BATON_BOOTSTRAP_TOKEN: randomBytes(32).toString('hex'),
+      HOME: home, PATH: fixtureBin ? join(paths.controlRoot, fixtureBin) + ":" + process.env.PATH : process.env.PATH,
+      TMPDIR: tmpdir(), BATON_DESKTOP_PORT: '0', BATON_BOOTSTRAP_TOKEN: randomBytes(32).toString('hex'),
       BATON_DESKTOP_CONTROL_ROOT: paths.controlRoot, BATON_WORKSPACE_ROOT: paths.workspaceRoot, BATON_LOG_DIR: join(home, 'logs'),
     },
   });

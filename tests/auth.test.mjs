@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { Readable } from "node:stream";
 import { createServer, request as httpRequest } from "node:http";
 import { mkdtemp, rm, readFile, writeFile, access, mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -113,7 +114,7 @@ test("authentication gates real HTTP, persists revocable sessions and never stor
     await auth.setAdministrator("admin", password);
     assert.deepEqual(await (await get("/api/auth/bootstrap-status")).json(), { available: false, configured: true });
     assert.equal((await post("/api/auth/login", {username:"other",password})).status, 401);
-    assert.equal((await post("/api/auth/login", {username:"admin",password:"incorrect"})).status, 401);
+    assert.equal((await post("/api/auth/login", {username:"admin",password:"incorrect-password"})).status, 401);
     assert.equal((await post("/api/auth/login", {username:"admin",password}, null, "https://evil.example")).status, 403);
     const login = await post("/api/auth/login", {username:"admin",password});
     assert.equal(login.status, 200);
@@ -161,7 +162,7 @@ test("authentication gates real HTTP, persists revocable sessions and never stor
     const cookie3 = login3.headers.get("set-cookie").split(";")[0];
     await auth.setAdministrator("admin",password + "reset");
     assert.equal((await get("/api/bootstrap",cookie3)).status, 401);
-    for(let i=0;i<10;i++) assert.equal((await post("/api/auth/login",{username:"admin",password:"bad"})).status,401);
+    for(let i=0;i<10;i++) assert.equal((await post("/api/auth/login",{username:"admin",password:"wrong-password"})).status,401);
     auth.close(); auth = createAuth({databasePath,origins:[origin],now:() => clock});
     assert.equal((await post("/api/auth/login",{username:"admin",password:password+"reset"})).status,429);
     clock += 15*60*1000;
@@ -355,18 +356,21 @@ test("remote configuration requires exact HTTPS origins and sets Secure cookies"
     const password = "Secure-test-only-1937";
     await auth.setAdministrator("admin",password);
     const headers = {};
-    const request = {method:"POST",headers:{host:"example.com",origin:"https://example.com","content-type":"application/json"},socket:{remoteAddress:"127.0.0.1"},async *[Symbol.asyncIterator]() {yield JSON.stringify({username:"admin",password});}};
+    const request = { method: "POST", headers: { host: "example.com", origin: "https://example.com", "content-type": "application/json" },
+      socket: { remoteAddress: "127.0.0.1" } };
+    // Give each request its own one-shot HTTP body stream.
+    const incoming = body => Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), request);
     const response = {setHeader:(k,v)=>headers[k]=v,writeHead:status=>assert.equal(status,200),end:()=>{}};
-    await auth.guard(request,response,new URL("https://example.com/api/auth/login"));
+    await auth.guard(incoming({ username: "admin", password }),response,new URL("https://example.com/api/auth/login"));
     assert.ok(headers["Set-Cookie"].every(value => value.endsWith("; Secure")));
     for (const host of ["127.0.0.1:4310", "localhost:4310"]) {
       request.headers.host = host; request.headers.origin = `http://${host}`;
-      await auth.guard(request,response,new URL(`http://${host}/api/auth/login`));
+      await auth.guard(incoming({ username: "admin", password }),response,new URL(`http://${host}/api/auth/login`));
       assert.ok(headers["Set-Cookie"].every(value => !value.includes("; Secure")));
       assert.ok(headers["Set-Cookie"].every(value => value.includes("HttpOnly; SameSite=Strict")));
       request.headers.cookie = headers["Set-Cookie"][0].split(";")[0];
       assert.ok(auth.session(request));
-      await auth.guard(request,response,new URL(`http://${host}/api/auth/logout`));
+      await auth.guard(incoming({}),response,new URL(`http://${host}/api/auth/logout`));
       assert.equal(auth.session(request), null);
       assert.ok(headers["Set-Cookie"].every(value => value.includes("Max-Age=0")));
     }

@@ -1,3 +1,5 @@
+import { tasks } from "../../client/contracts/tasks.mjs";
+import { assertContract } from "./inputs.mjs";
 import { clone, humanMember, id, now, text } from "./shared.mjs";
 import { createHash } from "node:crypto";
 
@@ -193,11 +195,7 @@ export function collaborationCommands(
         if (!current || task.archivedAt || ["completed", "cancelled"].includes(current.status)) {
           throw new Error("当前任务状态不允许修改成员");
         }
-        if (
-          !input || Object.keys(input).some((key) => key !== "memberAgentIds") ||
-          !Array.isArray(input.memberAgentIds) || new Set(input.memberAgentIds).size !== input.memberAgentIds.length ||
-          input.memberAgentIds.some((id) => typeof id !== "string")
-        ) throw new Error("请提供不重复的 memberAgentIds 数组");
+        assertContract(input, tasks.members.body);
         const selected = input.memberAgentIds.map((agentId) =>
           agentId === current.manager.sourceAgentId ? current.manager.id : agentId
         );
@@ -279,28 +277,18 @@ export function collaborationCommands(
     submitHumanMessage(runId, input, { initialize = false, actor = humanMember } = {}) {
       return this.transaction(() => {
         const current = getRun(runId), task = getTask(current?.taskId);
-        if (input.content !== undefined && typeof input.content !== "string") throw new Error("消息内容必须为文本");
-        for (const key of ["recipientAgentId", "replyToMessageId"]) {
-          if (input[key] != null && typeof input[key] !== "string") throw new Error(`${key} 必须为文本 ID`);
-        }
-        const attachmentIds = input.attachmentIds ?? [];
-        if (
-          !Array.isArray(attachmentIds) || attachmentIds.length > 10 ||
-          new Set(attachmentIds).size !== attachmentIds.length || attachmentIds.some((value) =>
-            typeof value !== "string"
-          )
-        ) throw new Error("每条消息最多 10 个不重复的附件");
-        const clientRequestId = input.clientRequestId;
-        if (
-          clientRequestId !== undefined &&
-          (typeof clientRequestId !== "string" || !/^[A-Za-z0-9_-]{8,100}$/.test(clientRequestId))
-        ) throw new Error("clientRequestId 必须为 8–100 位字母、数字、下划线或连字符");
+        // Internal commands use null for an absent address. Normalize before validating or hashing the logical message.
+        const {recipientAgentId, replyToMessageId, content = "", ...commandFields} = input;
+        const attachmentIds = input.attachmentIds ?? [], clientRequestId = input.clientRequestId;
+        assertContract({
+          ...commandFields, content, attachmentIds, ...(recipientAgentId != null && {recipientAgentId}), ...(replyToMessageId != null && {replyToMessageId})
+        }, tasks.message.body);
         const fingerprint = clientRequestId === undefined ? null : createHash("sha256").update(
           JSON.stringify({
-            content: input.content ?? "",
-            recipientAgentId: input.recipientAgentId ?? null,
-            replyToMessageId: input.replyToMessageId ?? null,
-            attachmentIds: input.attachmentIds ?? [],
+            content,
+            recipientAgentId: recipientAgentId ?? null,
+            replyToMessageId: replyToMessageId ?? null,
+            attachmentIds,
           }),
         ).digest("hex");
         const previous = clientRequestId === undefined

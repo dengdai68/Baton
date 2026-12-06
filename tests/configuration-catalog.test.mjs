@@ -133,8 +133,8 @@ test('current workflow writes reject obsolete staffing/repository parameters wit
   const before = store.snapshot();
   for (const key of ['ownerRole','repositoryPath','reuseOwnerFrom']) {
     const invalid = {...definition,nodes:[{...definition.nodes[0],[key]:'unsupported'}]};
-    assert.throws(() => store.createWorkflowTemplate(invalid), /不接受/);
-    assert.throws(() => store.updateWorkflowTemplate(created.id,invalid), /不接受/);
+    assert.throws(() => store.createWorkflowTemplate(invalid), /包含未知字段/);
+    assert.throws(() => store.updateWorkflowTemplate(created.id,invalid), /包含未知字段/);
   }
   assert.deepEqual(store.snapshot(),before);
   store.updateWorkflowTemplate(created.id,{...definition,description:'Updated current definition'});

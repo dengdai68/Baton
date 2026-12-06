@@ -1086,3 +1086,21 @@ test('notification test sends the selected device or all devices and rejects mal
   assert.equal(f.calls.length, count);
   t.diagnostic('Default and targeted notification requests sent, invalid device rejected before HTTP');
 });
+
+test('CLI commands report the first HTTP contract violation before any resource request', async t => {
+  const noFetch = () => assert.fail('invalid input reached the service');
+  for (const [argv, body, message] of [
+    [['roles', 'update', 'fixture', '--file', '-'], {}, 'input 至少提供 1 个字段'],
+    [['mcps', 'create', '--file', '-'], {name: 'x'.repeat(81), content: '{}'}, 'input.name 不符合长度或格式约束'],
+    [['notifications', 'test', '--file', '-'], null, 'input 类型应为 object'],
+    [['teams', 'create', '--file', '-'], {name: 'test', memberAgentIds: [], privateName: 42}, 'input 包含未知字段'],
+    [['teams', 'list', '--page', '1.5'], {}, 'query.page 类型应为 integer'],
+    [['tasks', 'files', 'fixture', '--offset', '-1'], {}, 'query.offset 必须介于 0–9007199254740991'],
+    [['usage', '--from', 'yesterday'], {}, 'query.from 不符合长度或格式约束'],
+    [['automations', 'list', '--status', 'broken'], {}, 'query.status 必须是 all / enabled / disabled'],
+    [['storage', 'clean', '--target', 'logs', '--older-than-days', 'one', '--yes'], {}, 'input.olderThanDays 类型应为 integer']
+  ]) {
+    await assert.rejects(executeCommand(argv, {stdin: input(body), fetcher: noFetch}), {message});
+    t.diagnostic(argv.slice(0, 2).join(' ') + ' → ' + message);
+  }
+});

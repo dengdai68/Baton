@@ -74,7 +74,7 @@ test('pagination filters before slicing; no nested full list in bootstrap',()=>{
   const {store,input,automation}=setup();try{
     for(let i=0;i<24;i++)store.saveAutomation({...input,title:`分页 ${i}`,enabled:i%2===0});
     assert.equal(store.listAutomations().total,25);assert.equal(store.listAutomations({page:2}).items.length,5);assert.equal(store.listAutomations({status:'disabled'}).total,12);
-    assert.throws(()=>store.listAutomations({page:0}),/分页/);assert.throws(()=>store.listAutomationTriggers(automation.id,{status:'bogus'}),/状态/);
+    assert.throws(()=>store.listAutomations({page:0}),/query\.page/);assert.throws(()=>store.listAutomationTriggers(automation.id,{status:'bogus'}),/query\.status/);
     for(let i=0;i<23;i++)store.triggerAutomation(automation.id);
     assert.equal(store.listAutomationTriggers(automation.id,{page:2}).items.length,3);assert.equal(store.listAutomationTriggers(automation.id,{status:'skipped'}).total,22);
     assert.throws(()=>store.deleteAutomation(automation.id),/停用/);
@@ -197,7 +197,7 @@ test('automation stores an explicit selected business employee manager and freez
   const first=store.triggerAutomation(automation.id);assert.equal(first.outcome,'started');assert.equal(store.getRun(first.runId).manager.sourceAgentId,architect.id);
   store.saveAutomation({managerAgentId:tester.id},automation.id);assert.equal(store.getAutomation(automation.id).managerAgentId,tester.id);assert.equal(store.getRun(first.runId).manager.sourceAgentId,architect.id);
   assert.throws(()=>store.saveAutomation({memberAgentIds:[architect.id]},automation.id),/请选择/);
-  assert.throws(()=>store.saveAutomation({...input,managerAgentId:null}),/请选择/);
+  assert.throws(()=>store.saveAutomation({...input,managerAgentId:null}),/input\.managerAgentId/);
  }finally{store.close();}
 });
 

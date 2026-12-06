@@ -1,4 +1,5 @@
 // Automation schedules, triggers and staged deletion of triggered tasks.
+import { automations } from "../../../client/contracts/automations.mjs";
 import { previewSchedule } from "../../automation-schedule.mjs";
 import { diagnostic } from "../../diagnostics.mjs";
 import { executeRun, isRunExecuting, terminateRun } from "../../orchestrator.mjs";
@@ -14,14 +15,14 @@ async function previewAutomation({ request, response }) {
 }
 
 /** List automations. */
-function listAutomations({ app, response, searchParams }) {
-  sendJson(response, 200, app.store.listAutomations(Object.fromEntries(searchParams)));
+function listAutomations({ app, response, query }) {
+  sendJson(response, 200, app.store.listAutomations(query));
   return true;
 }
 
 /** Create automation. */
-async function createAutomation({ app, request, response }) {
-  sendJson(response, 201, { automation: app.store.saveAutomation(await readJson(request)) });
+function createAutomation({ app, body, response }) {
+  sendJson(response, 201, { automation: app.store.saveAutomation(body) });
   return true;
 }
 
@@ -36,9 +37,9 @@ function checkAutomationDeletion({ app, request, pathname }) {
 }
 
 /** Get automation triggers. */
-function getAutomationTriggers({ app, response, params, searchParams }) {
+function getAutomationTriggers({ app, response, params, query }) {
   const { automationId } = params;
-  sendJson(response, 200, app.store.listAutomationTriggers(automationId, Object.fromEntries(searchParams)));
+  sendJson(response, 200, app.store.listAutomationTriggers(automationId, query));
   return true;
 }
 
@@ -63,9 +64,9 @@ function getAutomation({ app, response, params }) {
 }
 
 /** Update automation. */
-async function updateAutomation({ app, request, response, params }) {
+function updateAutomation({ app, body, response, params }) {
   const { automationId } = params;
-  sendJson(response, 200, { automation: app.store.saveAutomation(await readJson(request), automationId) });
+  sendJson(response, 200, { automation: app.store.saveAutomation(body, automationId) });
   return true;
 }
 
@@ -109,18 +110,18 @@ async function deleteAutomation({ app, response, params }) {
 export const automationCollection = {
   routes: [
     { method: "POST", path: "/api/automations/preview", handler: previewAutomation },
-    { method: "GET", path: "/api/automations", handler: listAutomations },
-    { method: "POST", path: "/api/automations", handler: createAutomation }
+    { method: "GET", path: "/api/automations", contract: automations.list, handler: listAutomations },
+    { method: "POST", path: "/api/automations", contract: automations.create, handler: createAutomation }
   ]
 };
 
 export const automationItems = {
   before: checkAutomationDeletion,
   routes: [
-    { method: "GET", path: "/api/automations/:automationId/triggers", handler: getAutomationTriggers },
-    { method: "POST", path: "/api/automations/:automationId/trigger", handler: triggerAutomation },
-    { method: "GET", path: "/api/automations/:automationId", handler: getAutomation },
-    { method: "PUT", path: "/api/automations/:automationId", handler: updateAutomation },
-    { method: "DELETE", path: "/api/automations/:automationId", handler: deleteAutomation }
+    { method: "GET", path: "/api/automations/:automationId/triggers", contract: automations.triggers, handler: getAutomationTriggers },
+    { method: "POST", path: "/api/automations/:automationId/trigger", contract: automations.trigger, handler: triggerAutomation },
+    { method: "GET", path: "/api/automations/:automationId", contract: automations.get, handler: getAutomation },
+    { method: "PUT", path: "/api/automations/:automationId", contract: automations.update, handler: updateAutomation },
+    { method: "DELETE", path: "/api/automations/:automationId", contract: automations.delete, handler: deleteAutomation }
   ]
 };

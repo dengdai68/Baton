@@ -768,7 +768,7 @@ test("communication private/group uniqueness, explicit mentions and restart rete
     assert.equal(send(store, group.id, broadcast.content, [], broadcast.clientRequestId).id, broadcast.id);
     assert.equal(store.getCommunication(group.id).deliveries.length, expectedMembers.length);
     assert.throws(() => send(store, group.id, "bad", ["foreign"]), /成员/);
-    assert.throws(() => store.sendCommunication(group.id, { content: "bad", clientRequestId, mentionAgentIds: null }), /列表/);
+    assert.throws(() => store.sendCommunication(group.id, { content: "bad", clientRequestId, mentionAgentIds: null }), /input\.mentionAgentIds 类型应为 array/);
     send(store, group.id, "两人", ["agent_analyst", "agent_engineer"]);
     const targeted = store.getCommunication(group.id).deliveries.filter((item) => item.messageId !== broadcast.id);
     assert.equal(targeted.length, 2);

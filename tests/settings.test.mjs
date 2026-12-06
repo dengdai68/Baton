@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import { Readable } from 'node:stream';
+import { createRouter } from '../server/http/router.mjs';
 import { storageRoutes } from '../server/http/routes/settings.mjs';
 import { jsonResponse } from './fixtures/http-service.mjs';
 import { ByteCache } from "../client/byte-cache.mjs";
@@ -54,7 +55,7 @@ test('storage HTTP validates before its single restart request and refuses busy 
     data = join(root, 'source');
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(data);
-  const { handler } = storageRoutes.routes.find((row) => row.method === 'PUT' && row.path === '/api/settings/workspace');
+  const { dispatch } = createRouter([storageRoutes]);
   const requests = [];
   const previousSend = Object.getOwnPropertyDescriptor(process, 'send');
   process.send = (message) => requests.push(message);
@@ -83,15 +84,16 @@ test('storage HTTP validates before its single restart request and refuses busy 
       response = jsonResponse();
     request.method = 'PUT';
     const previousCount = requests.length;
-    await handler({ app, request, response });
+    await dispatch({ app, request, response, pathname: '/api/settings/workspace', searchParams: new URLSearchParams() });
     assert.equal(requests.length, previousCount);
     assert.equal(response.listenerCount('close'), response.value.restarting ? 1 : 0);
     response.emit('close');
     response.emit('close');
     return response;
   }
-  for (const invalid of ['/', root + '/../'.repeat(root.split('/').length), 'relative', '', null, '/bad\0path'])
+  for (const invalid of ['/', root + '/../'.repeat(root.split('/').length), 'relative', '', '/bad\0path'])
     await assert.rejects(save(invalid));
+  assert.deepEqual((await save(null)).value, { error: 'input.workspaceRoot 类型应为 string', field: 'input.workspaceRoot' });
   assert.equal(requests.length, 0);
   const target = join(root, '任务 根');
   await assert.rejects(save(target, false), /确认/);

@@ -19,3 +19,10 @@ export const attachmentQuery = object({
 
 export const extensionUsage = { type: 'string', enum: ['all', 'unused'], default: 'all', description: '未被当前员工或角色使用；与搜索组合后分页' };
 export const extensionDirectory = object({ page, search: { ...search, maxLength: 200 }, usage: extensionUsage });
+
+// Decode scalar transport text before applying an operation's numeric or boolean rules.
+export function queryScalar(raw, type) {
+  if (type === 'integer' && /^-?\d+$/.test(raw)) return Number(raw);
+  if (type === 'boolean' && ['true', 'false', '1', '0'].includes(raw)) return raw === 'true' || raw === '1';
+  return raw;
+}

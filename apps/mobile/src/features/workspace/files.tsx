@@ -148,7 +148,7 @@ function Changes({ taskId, runId }: { taskId: string; runId: string }) {
     <FileTree items={rows} pathOf={(row) => row.change.path} keyOf={(row) => row.repo.path + ':' + row.change.path}
       fileIcon={(row) => <ChangeBadge status={statusOf(row)} />}
       meta={changes.data.repositories.length > 1 ? (row) => row.repo.label : undefined}
-      onOpen={(row) => router.push({ pathname: '/task/file', params: { taskId, runId, path: row.change.path, repo: row.repo.path, source: 'diff' } })}
+      onOpen={(row) => router.push({ pathname: '/task/file', params: { taskId, runId, path: row.change.path, source: 'diff' } })}
       empty={<EmptyState icon={GitCompareArrows} title={uninitialized ? $t('工作目录尚未初始化 Git') : $t('没有未提交的变更')} description={uninitialized ? $t('员工在工作目录初始化 Git 后，可在这里查看累计变更与差异。') : undefined} />} />
   );
 }
@@ -238,7 +238,7 @@ type Preview = {
 type DiffLine = { type?: string; kind?: string; content?: string; text?: string; line?: string };
 
 /** Preview of a working file, a saved snapshot, or a Git diff. */
-export function FilePreview({ runId, path, source, artifactId, repo }: { runId: string; path: string; source: 'working' | 'artifact' | 'diff'; artifactId?: string; repo?: string }) {
+export function FilePreview({ runId, path, source, artifactId }: { runId: string; path: string; source: 'working' | 'artifact' | 'diff'; artifactId?: string }) {
   const client = useClient();
   const scope = useWorkspaceKey();
   const toast = useToast();
@@ -248,7 +248,7 @@ export function FilePreview({ runId, path, source, artifactId, repo }: { runId: 
   const [sharing, setSharing] = useState(false);
   const base = `/api/runs/${encodeURIComponent(runId)}`;
   const previewPath = source === 'artifact' ? `${base}/artifacts/${encodeURIComponent(artifactId || '')}/content`
-    : source === 'diff' ? `${base}/working-directory/diff?path=${encodePath(path)}${repo ? '&repo=' + encodePath(repo) : ''}`
+    : source === 'diff' ? `${base}/working-directory/diff?path=${encodePath(path)}`
       : `${base}/working-directory/content?path=${encodePath(path)}`;
   const rawPath = source === 'artifact' ? `${base}/artifacts/${encodeURIComponent(artifactId || '')}/raw` : `${base}/working-directory/content?path=${encodePath(path)}&raw=1`;
   const preview = useQuery({ queryKey: [...scope, 'preview', previewPath], queryFn: () => client.get<any>(previewPath) });

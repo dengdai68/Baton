@@ -1,5 +1,43 @@
 # 控制面
 
+## HTTP 输入边界
+
+资源路由的 `contract.body` 与 `contract.query` 来自 `client/contracts/`。认证通过后，字段错误在执行命令前返回 HTTP 400 和 `{error, field}`。沿用 `{error}` 的调用方可继续读取中文错误。
+直连设备与桌面使用同一分发器。受限设备操作先返回 403。认证登录与退出在 `auth.mjs` 声明操作；设备退出还在专用网关验证空输入，再撤销会话。
+
+| 位置 | 共享契约负责 | 继续由处理器、Store 或适配器负责 |
+| --- | --- | --- |
+| `routes/directory.mjs`、`store/catalog.mjs` | 员工、角色及 Runtime 的公开字段，团队和工作流结构，目录分页、筛选、用量查询 | 角色/扩展/Runtime 存在与可用性，员工继承的绑定，团队成员，工作流名称唯一性及图关系 |
+| `store/inputs.mjs` | 工作流写入的根、节点及连线字段 | 初始目录和冻结快照的规范化，图引用、分支与依赖环，以及只在内部流转的运行配置 |
+| `routes/tasks.mjs`、`routes/runs.mjs`、`store/tasks.mjs`、`store/collaboration.mjs` | 草稿字段、成员数组、指令、回复、重试和空命令 | 成员展开、经理别名、冻结、忙碌检查、归档、删锁、幂等、提问归属及状态迁移 |
+| `routes/automations.mjs`、`automations.mjs` | 创建、部分更新和列表查询 | Cron 计算、并发触发、停用删除和清理顺序。独立的 Cron 预览保留原协议 |
+| `routes/communications.mjs`、`communication-store.mjs` | 会话、群编辑、消息、已读、重试和历史查询 | 私聊/群聊约束、成员及附件归属、投递重试资格和幂等 |
+| `routes/runtime.mjs`、`store/extensions.mjs`、`runtime/marketplace.mjs` | 配置编辑、插件导入字段、MCP 创建/编辑、工具刷新、扩展筛选 | 已安装版本、来源二选一、MCP 内容与隐藏值、兼容性及 Provider 档位 |
+| `routes/account.mjs`、`attention.mjs` | 通知事件、渠道、提醒间隔、测试设备 ID | 局部补丁合并、设备注册与投递。凭据和设备令牌使用专用边界 |
+| `routes/settings.mjs`、`storage-maintenance.mjs` | 目录切换参数与清理目标 | 日志天数仅用于日志、目标路径、写入确认、维护锁及真实文件可达性 |
+| `routes/files.mjs`、`http/media.mjs` | 路径查询类型、预览模式和大小上限的形状 | 文件归属、规范路径、完整性、互斥读取模式、媒体长度与字节范围 |
+| `auth.mjs`、`workspace-http.mjs`、`relay-account.mjs` | 桌面登录字段、桌面、直连和 Relay 退出输入 | Host/Origin、凭据验证、登录限流和设备访问范围。原生设备登录使用网关账号协议的字段 |
+
+表中的 `routes/` 指 `server/http/routes/`。直接供编排器、配置服务或测试夹具调用的领域方法，在入参遵循公开形状时复用同一校验器。含已解析绑定、快照或内部元数据的方法保留自身的不变量检查。
+
+### 客户端请求核对
+
+桌面路径相对 `web/`，手机路径相对 `apps/mobile/src/`。各组覆盖其现有入口与同一路由的 CLI 调用。
+
+| 资源与操作 | 桌面请求点 | 手机请求点 | 核对结果 |
+| --- | --- | --- | --- |
+| 员工、角色、团队、工作流的列表、详情、增删改 | `app/catalog.mjs`、`app/page-data.mjs`、`workflow-editor.mjs` | `features/directory/api.ts`、`features/catalog.ts` | 目录编辑只发公开字段；手机分页和详情只读。角色、扩展、节点及连线使用各自定义的字段 |
+| 插件、MCP 列表/详情、导入、编辑、删除、更新、兼容性、工具 | `marketplace.mjs` | `features/directory/api.ts` | 本机使用来源或 MCP 配置，空命令发空对象；手机工具发现只提交布尔 `refresh` |
+| 任务创建、编辑、启动、归档、置顶和删除 | `app/{task-form,page-events}.mjs` | `features/tasks/{task-form.tsx,actions.ts,model.ts}` | 成员、经理、工作流及验收标准进入任务配置，启动和归档使用空命令 |
+| Run 成员、暂停、继续、终止和重试 | `app/{catalog,task-actions}.mjs` | `app/task/{[taskId],members}.tsx` | 按操作传成员列表、原因、节点 ID 或空对象 |
+| Run 指令和回复 | `app/{inbox,task-actions,collaboration}.mjs` | `features/workspace/collaboration.tsx` | 可选收件人与回复 ID 省略；上传后只传附件 ID |
+| Run 查询 | `app/{workspace,console-content}.mjs`、`task-lanes.mjs` | `features/workspace/{data.ts,console.tsx}` | 时间线、协作和控制台各带本资源的游标 |
+| 会话建立、群编辑/删除、消息、已读和重试 | `communication.js` | `features/chats/model.ts`、`app/chat/{new,info,[chatId],console}.tsx` | 私聊传目标，群聊传成员；消息传幂等 ID、提及与附件，已读传消息 ID，重试使用路径中的投递 ID |
+| 自动化配置、启停、删除、触发和历史 | `app/task-form.mjs`、`automations.mjs` | `features/tasks/task-form.tsx`、`features/automations/model.ts`、`app/automation/` | 配置增加 Cron 和布尔开关；分页与状态属于查询，手动触发发空对象 |
+| 文件、差异、产物和附件 | `app/files.mjs`、`communication.js` | `features/workspace/{files,media-preview}.tsx`、`features/messages/attachment.tsx`、`app/task/file.tsx` | 差异只需含仓库前缀的相对路径，已移除多余的 `repo`。媒体和缩略图使用各自查询 |
+| 用量、Runtime、工作目录和清理 | `usage.mjs`、`settings.mjs`、`app/workspace-details.mjs` | `features/settings.tsx` 及详情页 | 用量使用分组和日期；配置与清理的本机写入字段符合契约，手机读取受准许的设置 |
+| 通知和登录/退出 | `notification-settings.mjs`、`login.js`、`workspace-choice.js`、`app/page-events.mjs` | `api/client.ts`、`workspace/session.tsx` | 定向测试保留可选 `deviceId`，CLI 可用文件指定；设备登录与令牌续期沿用独立协议 |
+
 Run Files 在遍历前跳过 Python 虚拟环境。产物和泳道在分页及计数前共用 visible_artifacts。快照数与去重文件数分别由 artifactCount、artifactFileCount 表示。
 
 任务时间线通过 `run-timeline.mjs` 将已保存的领域事实投影为 Baton Trace 行。查询支持历史游标与按来源定位，正式协议见 [docs/33](../docs/33-baton-trace.md)。

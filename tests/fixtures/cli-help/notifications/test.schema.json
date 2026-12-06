@@ -23,7 +23,7 @@
       "required": []
     },
     "example": {},
-    "inputMode": "完整对象；示例中的占位ID必须替换",
+    "inputMode": "可省略请求体。指定设备时传入 deviceId；格式错误由 CLI 和 HTTP 400 以相同字段路径说明。",
     "operationInputs": {
       "get": {
         "schema": {
@@ -48,7 +48,8 @@
           },
           "required": []
         },
-        "example": {}
+        "example": {},
+        "inputMode": "可省略请求体。指定设备时传入 deviceId；格式错误由 CLI 和 HTTP 400 以相同字段路径说明。"
       }
     },
     "notes": [

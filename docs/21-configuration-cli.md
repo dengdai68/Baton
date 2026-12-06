@@ -1,5 +1,7 @@
 # CLI 指南
 
+CLI 命令和 HTTP 路由按同一资源契约定位非法输入。HTTP 400 的 `error` 等于 CLI 中文错误消息，`field` 是 `input` 或 `query` 开头的路径。CLI 的退出码、恢复提示和 JSON 错误封装仍可用于脚本。
+
 `baton notifications test [--file FILE.json] [--json]` 与 Mac 通知设置共用测试入口。文件可含已注册手机的 `deviceId`，省略时测试全部已注册设备。响应中的 `queued` 为排队设备数。
 
 字段说明、请求体与查询参数的来源是 `client/contracts/`。使用 `baton schema <资源> [操作]` 查看字段和模板，加 `--json` 可读取机器目录。

@@ -71,6 +71,8 @@ test("$t and $tm keep the source language in Node and translate after setLocale"
     assert.equal($t("{0} 分钟前", [5]), "5 minutes ago", "plural other");
     assert.equal($t("没有这个键 {0}", ["x"]), "没有这个键 x", "unknown text falls back to the source");
     assert.equal($tm("用户名或密码错误"), "Incorrect username or password", "server errors translate exactly");
+    assert.equal($tm("input.nodes[0].title 必填"), "input.nodes[0].title is required");
+    assert.equal($tm("query.view 必须是 compact / summary"), "query.view must be one of compact / summary");
     const composed = $tm("插件「demo」无法安装：插件清单无效；本批次未安装");
     console.log(`pattern translation -> ${composed}`);
     assert.equal(composed, "Plugin “demo” cannot be installed: Invalid plugin manifest; nothing in this batch was installed", "patterns translate their captured system text too");

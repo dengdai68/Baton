@@ -1,9 +1,11 @@
+import { notifications } from "../client/contracts/notifications.mjs";
+import { validateInput } from "../client/contracts/validate.mjs";
 import {randomUUID} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {chmodSync, closeSync, openSync} from 'node:fs';
 import {join} from 'node:path';
 import {setImmediate as yieldLoop, setTimeout as sleep} from 'node:timers/promises';
-import {attentionTitle, attentionTypes, noticeLabel, reminderIntervals, validNoticeId} from '../client/attention.mjs';
+import {attentionTitle, attentionTypes, noticeLabel, validNoticeId} from '../client/attention.mjs';
 import {resolveLocale, interpolate} from '../client/i18n.mjs';
 import {readFile} from 'node:fs/promises';
 import {diagnosticRedactor} from './diagnostics.mjs';
@@ -16,23 +18,11 @@ const defaults = () => ({events:Object.fromEntries(attentionTypes.map(type => [t
 
 /** Merge a strict partial update so independent controls do not overwrite each other. */
 export function mergePreferences(previous,patch) {
-  const next = structuredClone(previous);
-  if (!only(patch,['events','reminderHours','showNames']) || !Object.keys(patch).length) throw Error('通知设置无效');
-  if ('reminderHours' in patch) {
-    if (!reminderIntervals.includes(patch.reminderHours)) throw Error('提醒间隔无效');
-    next.reminderHours = patch.reminderHours;
-  }
-  if ('showNames' in patch) {
-    if (typeof patch.showNames !== 'boolean') throw Error('显示名称设置无效');
-    next.showNames = patch.showNames;
-  }
-  if ('events' in patch) {
-    if (!only(patch.events,attentionTypes) || !Object.keys(patch.events).length) throw Error('通知类型无效');
-    for (const [type,channels] of Object.entries(patch.events)) {
-      if (!only(channels,['desktop','push']) || !Object.values(channels).length || Object.values(channels).some(value => typeof value !== 'boolean')) throw Error('通知渠道无效');
-      Object.assign(next.events[type],channels);
-    }
-  }
+  const issue = validateInput(patch, notifications.update.body);
+  if (issue) throw Error(issue.message);
+  const { events, ...settings } = patch;
+  const next = Object.assign(structuredClone(previous), settings);
+  for (const [type, channels] of Object.entries(events ?? {})) Object.assign(next.events[type], channels);
   return next;
 }
 

@@ -463,10 +463,10 @@ test("Task freezes explicit acceptance criteria, rejects malformed input, and pr
     criteria[0] = "调用方后续修改不应影响 Task";
     assert.deepEqual(task.acceptanceCriteria, ["登录页可由键盘完成操作", "新增路径具备可重复测试证据"]);
     assert.deepEqual(store.createTask({ ...base, title: "基础验收标准", acceptanceCriteria: [] }).acceptanceCriteria, []);
-    assert.throws(() => store.createTask({ ...base, title: "错误验收标准类型", acceptanceCriteria: "只有一条字符串" }), /字符串数组/);
+    assert.throws(() => store.createTask({ ...base, title: "错误验收标准类型", acceptanceCriteria: "只有一条字符串" }), /input\.acceptanceCriteria 类型应为 array/);
     assert.throws(() => store.createTask({ ...base, title: "空验收标准", acceptanceCriteria: [""] }), /第 1 条任务验收标准不能为空/);
-    assert.throws(() => store.createTask({ ...base, title: "过多验收标准", acceptanceCriteria: Array.from({ length: 21 }, () => "可验证" ) }), /最多 20 条/);
-    assert.throws(() => store.createTask({ ...base, title: "过长验收标准", acceptanceCriteria: ["x".repeat(501)] }), /不能超过 500 字符/);
+    assert.throws(() => store.createTask({ ...base, title: "过多验收标准", acceptanceCriteria: Array.from({ length: 21 }, () => "可验证" ) }), /最多允许 20 项/);
+    assert.throws(() => store.createTask({ ...base, title: "过长验收标准", acceptanceCriteria: ["x".repeat(501)] }), /input\.acceptanceCriteria\[0\] 不符合长度或格式约束/);
 
     database = new DatabaseSync(db);
     database.prepare("UPDATE workspace_entities SET value_json=json_set(value_json,'$.acceptanceCriteria',json(?)) WHERE collection='tasks' AND id=?").run(JSON.stringify(['历史任务的单条验收标准']),base.id);
@@ -1063,7 +1063,7 @@ test("task center exposes deletion only when the Store says it is safe", async t
     const app = { store, runFiles, taskDeletionLocks: new Set(), automationDeletionLocks: new Set() };
     const deleting = routeApi({
       app,
-      request: { method: 'DELETE' },
+      request: Object.assign(Readable.from([]), { method: 'DELETE' }),
       response,
       pathname: '/api/tasks/' + taskId,
       searchParams: new URLSearchParams(),

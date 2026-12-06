@@ -1,3 +1,5 @@
+import { auth as authContracts } from "../client/contracts/auth.mjs";
+import { checkedInput } from "./http/router.mjs";
 import { createServer as httpsServer } from "node:https";
 import { createServer as httpServer } from "node:http";
 import { isIP } from "node:net";
@@ -329,7 +331,7 @@ export async function startWorkspace({
           if (error.name === "RequestBodyTooLargeError" || error.status === 413) throw fail(413, "请求体过大");
           throw fail(400, "请求体不是有效 JSON");
         }
-        if (!data || typeof data !== "object" || Array.isArray(data))
+        if (path !== "/logout" && (!data || typeof data !== "object" || Array.isArray(data)))
           throw fail(400, "需要 JSON 对象");
         // A native client asks for its token in the body and receives no cookie,
         // so a cross-site page can neither read the token nor plant a session.
@@ -391,6 +393,7 @@ export async function startWorkspace({
               devices:[...(config.mode === 'local' ? hostDevice?.() || [] : []), ...identity.accountDevices(user.id)]})});
         }
         if (write && path === "/logout") {
+          if (!checkedInput(res, data, url.searchParams, authContracts.logout)) return;
           identity.revoke(user.deviceId);
           if (!credentials.bearer) issueCookies(res,null,https);
           return sendJson(res, 200, { ok: true });

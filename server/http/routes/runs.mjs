@@ -1,48 +1,47 @@
 // Run membership, workspace queries, collaboration and execution commands.
+import { tasks } from "../../../client/contracts/tasks.mjs";
 import { collaborationRecords } from "../../../client/console-projections.mjs";
 import { executeRun, pauseRun, resumeRun, terminateRun, stopInquiries } from "../../orchestrator.mjs";
-import { readJson, sendJson } from "../json.mjs";
+import { sendJson } from "../json.mjs";
 
 /** Update run members. */
-async function updateRunMembers({ app, request, response, params }) {
-  sendJson(response, 200, app.store.updateRunMembers(params.runId, await readJson(request)));
+function updateRunMembers({ app, body, response, params }) {
+  sendJson(response, 200, app.store.updateRunMembers(params.runId, body));
   return true;
 }
 
 /** Get timeline. */
-function getTimeline({ app, response, params, searchParams }) {
-  const runtime = searchParams.get("runtime");
-  if (runtime !== null && !["0", "1"].includes(runtime)) throw new Error("runtime 必须为 0 或 1");
+function getTimeline({ app, response, params, query }) {
   sendJson(
     response,
     200,
     app.store.getRunTimeline(params.runId, {
-      before: searchParams.get("before"),
-      at: searchParams.get("at"),
-      kind: searchParams.get("kind"),
-      limit: Number(searchParams.get("limit") ?? 30),
-      runtime: runtime === "1"
+      before: query.before,
+      at: query.at,
+      kind: query.kind,
+      limit: query.limit ?? 30,
+      runtime: query.runtime ?? false
     })
   );
   return true;
 }
 
 /** Get artifacts. */
-function getArtifacts({ app, response, params, searchParams }) {
+function getArtifacts({ app, response, params, query }) {
   sendJson(
     response,
     200,
-    app.store.getRunArtifacts(params.runId, { before: searchParams.get("before"), limit: Number(searchParams.get("limit") || 20) })
+    app.store.getRunArtifacts(params.runId, { before: query.before, limit: query.limit ?? 20 })
   );
   return true;
 }
 
 /** Get collaboration. */
-function getCollaboration({ app, response, params, searchParams }) {
+function getCollaboration({ app, response, params, query }) {
   const { workspace, selected, ...pagination } = app.store.getRunCollaboration(params.runId, {
-    before: searchParams.get("before"),
-    limit: Number(searchParams.get("limit") || 30),
-    human: searchParams.get("human") === "true"
+    before: query.before,
+    limit: query.limit ?? 30,
+    human: query.human ?? false
   });
   const ids = new Set(selected);
   sendJson(response, 200, { ...pagination, items: collaborationRecords(workspace).filter((item) => ids.has(item.id)) });
@@ -56,11 +55,11 @@ function getTrace({ app, response, params }) {
 }
 
 /** Get run workspace. */
-function getRunWorkspace({ app, response, params, searchParams }) {
+function getRunWorkspace({ app, response, params, query }) {
   const workspace =
-    searchParams.get("view") === "compact"
+    query.view === "compact"
       ? app.store.getRunSummary(params.runId)
-      : app.store.getRunWorkspace(params.runId, { summary: searchParams.get("view") === "summary" });
+      : app.store.getRunWorkspace(params.runId, { summary: query.view === "summary" });
   sendJson(response, 200, { ...workspace, taskUsage: app.store.getUsage({ taskId: workspace.run.taskId }) });
   return true;
 }
@@ -88,15 +87,15 @@ async function getTracePrompt({ app, response, params }) {
 }
 
 /** Get run console. */
-function getRunConsole({ app, response, params, searchParams }) {
+function getRunConsole({ app, response, params, query }) {
   sendJson(
     response,
     200,
     app.store.getConsoleEvents(params.runId, {
-      agentId: searchParams.get("agentId"),
-      traceId: searchParams.get("traceId"),
-      before: searchParams.get("before"),
-      limit: Number(searchParams.get("limit") || 200)
+      agentId: query.agentId,
+      traceId: query.traceId,
+      before: query.before,
+      limit: query.limit ?? 200
     })
   );
   return true;
@@ -115,18 +114,10 @@ function stopRunInquiries({ app, response, params }) {
 }
 
 /** Submit run message. */
-async function submitRunMessage({ app, request, response, params }) {
+function submitRunMessage({ app, body, response, params }) {
   const { runExecutionOptions } = app;
   const runId = params.runId;
-  const input = await readJson(request);
-  if (
-    !input ||
-    typeof input !== "object" ||
-    Array.isArray(input) ||
-    Object.keys(input).some((key) => !["content", "recipientAgentId", "replyToMessageId", "attachmentIds", "clientRequestId"].includes(key))
-  )
-    throw new Error("协作消息字段无效");
-  const result = app.store.submitHumanMessage(runId, input, { initialize: true });
+  const result = app.store.submitHumanMessage(runId, body, { initialize: true });
   if (!result.replayed)
     executeRun(app.store, runId, runExecutionOptions).catch((error) => console.error(`Run ${runId} dispatch failed: ${error.message}`));
   sendJson(response, 201, { ...result, replanRequested: false });
@@ -134,9 +125,8 @@ async function submitRunMessage({ app, request, response, params }) {
 }
 
 /** Retry now. */
-async function retryNow({ app, request, response, params }) {
+function retryNow({ app, response, params }) {
   const { runExecutionOptions } = app;
-  await readJson(request);
   const result = app.store.retryScheduledDispatches(params.runId);
   executeRun(app.store, result.run.id, runExecutionOptions).catch((error) => console.error(`Run ${result.run.id} dispatch failed: ${error.message}`));
   sendJson(response, 202, result);
@@ -153,18 +143,17 @@ function retryOrchestration({ app, response, params }) {
 }
 
 /** Retry failed node. */
-async function retryFailedNode({ app, request, response, params }) {
+function retryFailedNode({ app, body, response, params }) {
   const { runExecutionOptions } = app;
-  const run = app.store.retryFailedNode(params.runId, (await readJson(request)).workflowNodeId);
+  const run = app.store.retryFailedNode(params.runId, body.workflowNodeId);
   executeRun(app.store, run.id, runExecutionOptions).catch((error) => console.error(`Run ${run.id} dispatch failed: ${error.message}`));
   sendJson(response, 202, { run });
   return true;
 }
 
 /** Pause. */
-async function pause({ app, request, response, params }) {
-  const input = await readJson(request);
-  sendJson(response, 200, { run: pauseRun(app.store, params.runId, input.reason || "用户暂停") });
+function pause({ app, body, response, params }) {
+  sendJson(response, 200, { run: pauseRun(app.store, params.runId, body.reason || "用户暂停") });
   return true;
 }
 
@@ -184,26 +173,25 @@ function resume({ app, response, params }) {
 }
 
 /** Terminate. */
-async function terminate({ app, request, response, params }) {
-  const input = await readJson(request);
-  sendJson(response, 200, { run: terminateRun(app.store, params.runId, input.reason || "用户终止") });
+function terminate({ app, body, response, params }) {
+  sendJson(response, 200, { run: terminateRun(app.store, params.runId, body.reason || "用户终止") });
   return true;
 }
 
 export const runMembership = {
-  routes: [{ method: "PUT", path: "/api/runs/:runId/members", handler: updateRunMembers }]
+  routes: [{ method: "PUT", path: "/api/runs/:runId/members", contract: tasks.members, handler: updateRunMembers }]
 };
 
 export const runReads = {
   routes: [
-    { method: "GET", path: "/api/runs/:runId/timeline", handler: getTimeline },
-    { method: "GET", path: "/api/runs/:runId/artifacts", handler: getArtifacts },
-    { method: "GET", path: "/api/runs/:runId/collaboration", handler: getCollaboration },
+    { method: "GET", path: "/api/runs/:runId/timeline", contract: tasks.timeline, handler: getTimeline },
+    { method: "GET", path: "/api/runs/:runId/artifacts", contract: tasks.artifacts, handler: getArtifacts },
+    { method: "GET", path: "/api/runs/:runId/collaboration", contract: tasks.collaboration, handler: getCollaboration },
     { method: "GET", path: "/api/runs/:runId/traces/:traceId", handler: getTrace },
-    { method: "GET", path: "/api/runs/:runId/workspace", handler: getRunWorkspace },
-    { method: "GET", path: "/api/runs/:runId/console-content/:contentId", handler: getConsoleContent },
+    { method: "GET", path: "/api/runs/:runId/workspace", contract: tasks.progress, handler: getRunWorkspace },
+    { method: "GET", path: "/api/runs/:runId/console-content/:contentId", contract: tasks["console-content"], handler: getConsoleContent },
     { method: "GET", path: "/api/runs/:runId/traces/:traceId/prompt", handler: getTracePrompt },
-    { method: "GET", path: "/api/runs/:runId/console", handler: getRunConsole }
+    { method: "GET", path: "/api/runs/:runId/console", contract: tasks.console, handler: getRunConsole }
   ]
 };
 
@@ -211,12 +199,12 @@ export const runCommands = {
   routes: [
     { method: "POST", path: "/api/runs/:runId/confirm-completion", handler: confirmCompletion },
     { method: "POST", path: "/api/runs/:runId/stop-inquiries", handler: stopRunInquiries },
-    { method: "POST", path: "/api/runs/:runId/messages", handler: submitRunMessage },
-    { method: "POST", path: "/api/runs/:runId/retry-now", handler: retryNow },
-    { method: "POST", path: "/api/runs/:runId/retry-orchestration", handler: retryOrchestration },
-    { method: "POST", path: "/api/runs/:runId/retry-failed-node", handler: retryFailedNode },
-    { method: "POST", path: "/api/runs/:runId/pause", handler: pause },
-    { method: "POST", path: "/api/runs/:runId/resume", handler: resume },
-    { method: "POST", path: "/api/runs/:runId/terminate", handler: terminate }
+    { method: "POST", path: "/api/runs/:runId/messages", contract: tasks.message, handler: submitRunMessage },
+    { method: "POST", path: "/api/runs/:runId/retry-now", contract: tasks["retry-now"], handler: retryNow },
+    { method: "POST", path: "/api/runs/:runId/retry-orchestration", contract: tasks["retry-orchestration"], handler: retryOrchestration },
+    { method: "POST", path: "/api/runs/:runId/retry-failed-node", contract: tasks["retry-failed-node"], handler: retryFailedNode },
+    { method: "POST", path: "/api/runs/:runId/pause", contract: tasks.pause, handler: pause },
+    { method: "POST", path: "/api/runs/:runId/resume", contract: tasks.resume, handler: resume },
+    { method: "POST", path: "/api/runs/:runId/terminate", contract: tasks.terminate, handler: terminate }
   ]
 };

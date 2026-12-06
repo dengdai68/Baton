@@ -1,16 +1,17 @@
 // Conversation membership, messages, deliveries, console and history endpoints.
+import { communications } from "../../../client/contracts/communications.mjs";
 import { diagnostic } from "../../diagnostics.mjs";
-import { readJson, sendJson } from "../json.mjs";
+import { sendJson } from "../json.mjs";
 
 /** Get communication console. */
-function getCommunicationConsole({ app, response, params, searchParams }) {
+function getCommunicationConsole({ app, response, params, query }) {
   sendJson(
     response,
     200,
     app.store.getCommunicationConsole(params.chatId, {
-      agentId: searchParams.get("agentId"),
-      before: searchParams.get("before"),
-      limit: Number(searchParams.get("limit") || 50)
+      agentId: query.agentId,
+      before: query.before,
+      limit: query.limit ?? 50
     })
   );
   return true;
@@ -31,37 +32,32 @@ async function getCommunicationContent({ app, response, params }) {
 }
 
 /** Mark communication read. */
-async function markCommunicationRead({ app, request, response, params }) {
-  sendJson(response, 200, { conversation: app.store.markCommunicationRead(params.chatId, (await readJson(request)).messageId) });
+function markCommunicationRead({ app, body, response, params }) {
+  sendJson(response, 200, { conversation: app.store.markCommunicationRead(params.chatId, body.messageId) });
   return true;
 }
 
 /** List communications. */
-function listCommunications({ app, response, searchParams }) {
-  const { items, ...page } = app.store.listCommunications({ page: Number(searchParams.get("page") || 1) });
+function listCommunications({ app, response, query }) {
+  const { items, ...page } = app.store.listCommunications({ page: query.page ?? 1 });
   sendJson(response, 200, { conversations: items, ...page });
 }
 
 /** Open communication. */
-async function openCommunication({ app, request, response }) {
-  sendJson(response, 200, { conversation: app.store.openCommunication(await readJson(request)) });
+function openCommunication({ app, body, response }) {
+  sendJson(response, 200, { conversation: app.store.openCommunication(body) });
   return true;
 }
 
-// Both the conversation and delivery event pages share the original cursor defaults.
-function pagination(searchParams) {
-  return { before: searchParams.get("before"), limit: Number(searchParams.get("limit") || 100), since: searchParams.get("since") };
-}
-
 /** Get communication. */
-function getCommunication({ app, response, params, searchParams }) {
-  sendJson(response, 200, app.store.getCommunication(params.chatId, pagination(searchParams)));
+function getCommunication({ app, response, params, query }) {
+  sendJson(response, 200, app.store.getCommunication(params.chatId, { limit: 100, ...query }));
   return true;
 }
 
 /** Update communication. */
-async function updateCommunication({ app, request, response, params }) {
-  sendJson(response, 200, { conversation: app.store.updateCommunication(params.chatId, await readJson(request)) });
+function updateCommunication({ app, body, response, params }) {
+  sendJson(response, 200, { conversation: app.store.updateCommunication(params.chatId, body) });
   return true;
 }
 
@@ -90,15 +86,15 @@ function cancelDelivery({ app, response, params }) {
 }
 
 /** Get delivery events. */
-function getDeliveryEvents({ app, response, params, searchParams }) {
-  sendJson(response, 200, app.store.getCommunicationEvents(params.chatId, params.deliveryId, pagination(searchParams)));
+function getDeliveryEvents({ app, response, params, query }) {
+  sendJson(response, 200, app.store.getCommunicationEvents(params.chatId, params.deliveryId, { limit: 100, ...query }));
   return true;
 }
 
 /** Send communication. */
-async function sendCommunication({ app, request, response, params }) {
+function sendCommunication({ app, body, response, params }) {
   const { wakeCommunication } = app;
-  const message = app.store.sendCommunication(params.chatId, await readJson(request));
+  const message = app.store.sendCommunication(params.chatId, body);
   sendJson(response, 202, { message });
   wakeCommunication(params.chatId);
   return true;
@@ -106,24 +102,24 @@ async function sendCommunication({ app, request, response, params }) {
 
 export const communicationConsole = {
   routes: [
-    { method: "GET", path: "/api/communications/:chatId/console", handler: getCommunicationConsole },
-    { method: "GET", path: "/api/communications/:chatId/console-content/:contentId", handler: getCommunicationContent },
-    { method: "GET", path: "/api/communications/:chatId/traces/:traceId/prompt", handler: getCommunicationContent },
-    { method: "POST", path: "/api/communications/:chatId/read", handler: markCommunicationRead }
+    { method: "GET", path: "/api/communications/:chatId/console", contract: communications.console, handler: getCommunicationConsole },
+    { method: "GET", path: "/api/communications/:chatId/console-content/:contentId", contract: communications["console-content"], handler: getCommunicationContent },
+    { method: "GET", path: "/api/communications/:chatId/traces/:traceId/prompt", contract: communications["console-content"], handler: getCommunicationContent },
+    { method: "POST", path: "/api/communications/:chatId/read", contract: communications.read, handler: markCommunicationRead }
   ]
 };
 
 export const communicationRoutes = {
   routes: [
-    { method: "GET", path: "/api/communications", handler: listCommunications },
-    { method: "POST", path: "/api/communications", handler: openCommunication },
-    { method: "GET", path: "/api/communications/:chatId", handler: getCommunication },
-    { method: "PUT", path: "/api/communications/:chatId", handler: updateCommunication },
-    { method: "DELETE", path: "/api/communications/:chatId", handler: deleteCommunication },
-    { method: "POST", path: "/api/communications/:chatId/messages", handler: sendCommunication },
-    { method: "POST", path: "/api/communications/:chatId/messages/:deliveryId/:operation(retry|cancel|events)", handler: sendCommunication },
-    { method: "POST", path: "/api/communications/:chatId/deliveries/:deliveryId/retry", handler: retryDelivery },
+    { method: "GET", path: "/api/communications", contract: communications.list, handler: listCommunications },
+    { method: "POST", path: "/api/communications", contract: communications.create, handler: openCommunication },
+    { method: "GET", path: "/api/communications/:chatId", contract: communications.get, handler: getCommunication },
+    { method: "PUT", path: "/api/communications/:chatId", contract: communications.update, handler: updateCommunication },
+    { method: "DELETE", path: "/api/communications/:chatId", contract: communications.delete, handler: deleteCommunication },
+    { method: "POST", path: "/api/communications/:chatId/messages", contract: communications.message, handler: sendCommunication },
+    { method: "POST", path: "/api/communications/:chatId/messages/:deliveryId/:operation(retry|cancel|events)", contract: communications.message, handler: sendCommunication },
+    { method: "POST", path: "/api/communications/:chatId/deliveries/:deliveryId/retry", contract: communications.retry, handler: retryDelivery },
     { method: "POST", path: "/api/communications/:chatId/deliveries/:deliveryId/cancel", handler: cancelDelivery },
-    { method: "GET", path: "/api/communications/:chatId/:channel(messages|deliveries)/:deliveryId/events", handler: getDeliveryEvents }
+    { method: "GET", path: "/api/communications/:chatId/:channel(messages|deliveries)/:deliveryId/events", contract: communications.get, handler: getDeliveryEvents }
   ]
 };

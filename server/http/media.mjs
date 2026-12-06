@@ -83,11 +83,7 @@ export async function sendMedia(request, response, file, maxBytes = null) {
   };
   try {
     // A working file can grow between mobile metadata lookup and automatic download.
-    if (maxBytes !== null) {
-      const limit = Number(maxBytes);
-      if (!/^\d+$/.test(maxBytes) || !Number.isSafeInteger(limit) || limit < 1) return sendJson(response, 400, { error: "媒体下载大小上限无效" });
-      if (file.bytes > limit) return sendJson(response, 413, { error: "文件超过媒体下载上限" });
-    }
+    if (maxBytes !== null && file.bytes > maxBytes) return sendJson(response, 413, { error: "文件超过媒体下载上限" });
     let start = 0,
       end = file.bytes - 1,
       status = 200;

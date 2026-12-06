@@ -1,0 +1,198 @@
+// Verify successful HTTP writes through the production handlers, with disposable files, state and executables.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdir, writeFile, symlink } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { routeManifest } from '../server/http/routes.mjs';
+import { RUNTIME_PROVIDERS } from '../client/runtime-providers.mjs';
+import { auth } from '../client/contracts/auth.mjs';
+import { validateInput } from '../cli/client.mjs';
+import { createCatalogFixtureStore } from './fixture-store.mjs';
+import { startHttpService } from './fixtures/http-service.mjs';
+
+const member = 'agent_analyst';
+const manager = 'system_project_manager';
+const taskInput = { title: 'Contract task', objective: 'Exercise HTTP commands', managerAgentId: manager, memberAgentIds: [manager, member] };
+const fixtureBin = 'contract-fixture-bin';
+
+/** Seed completed, paused and failed histories through Store commands independently of the writes under test. */
+function seedHistories(paths) {
+  const store = createCatalogFixtureStore({databasePath: paths.databasePath, workspaceRoot: paths.workspaceRoot, configurationDirectory: paths.controlRoot});
+  try {
+    const createRun = () => {
+      const run = store.createRun(store.createTask({...taskInput, workflowTemplateId: 'software_delivery'}).id);
+      store.updateRun(run.id, {status: 'running'});
+      store.setTaskStatus(run.taskId, 'running');
+      return run.id;
+    };
+    const completed = createRun();
+    store.requestHumanAcceptance(completed);
+    store.confirmRunCompletion(completed);
+    const done = store.getRun(completed).taskId;
+    const paused = createRun();
+    store.pauseRun(paused);
+    const orchestration = createRun();
+    store.failRun(orchestration, 'Fixture workspace unavailable');
+    const backoff = createRun();
+    store.initializeDispatches(backoff);
+    const pending = store.claimDispatch(backoff);
+    const node = createRun();
+    store.enqueueDispatch(node, {recipientAgentId: member, workflowNodeId: 'requirements', purpose: 'node', dedupeKey: 'contract-node'});
+    const failed = store.claimDispatch(node);
+    for (const [id, delivery, delay] of [[backoff, pending, 300000], [node, failed, undefined]]) {
+      const trace = store.createTrace(id, {workflowNodeId: delivery.workflowNodeId, agentId: delivery.recipientAgentId, type: delivery.purpose});
+      store.attachDispatchTrace(delivery.id, trace.id);
+      store.completeTrace(trace.id, {status: 'failed', error: 'fixture'});
+      store.retryDispatch(delivery.id, 'fixture', delay);
+    }
+    store.failRun(node, 'Fixture failed node', 'runtime');
+    const chat = store.openCommunication({kind: 'agent', targetId: member}).id;
+    store.sendCommunication(chat, {content: 'Fixture', clientRequestId: 'fixture-retry-message'});
+    const delivery = store.claimCommunication(chat).id;
+    store.failCommunication(chat, delivery, 'Fixture delivery failed');
+    return {done, paused, orchestration, backoff, node, chat, delivery};
+  } finally { store.close(); }
+}
+
+/** Install a private executable double and a local bare Skill in the fixture. */
+async function prepare(paths) {
+  const bin = join(paths.controlRoot, fixtureBin);
+  await mkdir(bin, {recursive: true});
+  const executable = join(bin, 'claude');
+  const reply = JSON.stringify({type: 'result', subtype: 'success', structured_output: {status: 'ok'}});
+  await writeFile(executable, "#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' '" + reply + "'\n", {mode: 0o700});
+  for (const {command} of Object.values(RUNTIME_PROVIDERS)) {
+    if (command !== 'claude') await symlink('/usr/bin/false', join(bin, command));
+  }
+  const plugin = join(paths.controlRoot, 'contract-skill');
+  await mkdir(plugin);
+  await writeFile(join(plugin, 'SKILL.md'), '---\nname: contract-skill\ndescription: Local HTTP fixture\n---\nFixture skill.\n');
+  return {...seedHistories(paths), plugin, log: join(paths.controlRoot, 'fixture-mcp.log')};
+}
+
+/** Validate the example and run the real HTTP operation, checking the original success status and envelope. */
+function writer(service, seen) {
+  return async (method, pattern, body = {}, ids = {}, status = 200) => {
+    const contract = routeManifest.find(row => row.method === method && row.path === pattern)?.contract || auth[pattern.split('/').pop()];
+    assert.ok(contract, method + ' ' + pattern);
+    validateInput(body, contract.body);
+    const path = pattern.replace(/:(\w+)(?:\([^)]+\))?/g, (_, key) => {
+      assert.ok(ids[key], pattern + ' needs ' + key);
+      return encodeURIComponent(ids[key]);
+    });
+    const response = await service.request(path, {method, body: JSON.stringify(body)});
+    const payload = await response.json();
+    assert.equal(response.status, status, method + ' ' + pattern + ' ' + (payload.error || ''));
+    assert.ok(payload && typeof payload === 'object');
+    seen.add(method + ' ' + pattern);
+    return payload;
+  };
+}
+
+/** Check directory creation, updates with previous bindings, and deletion with no surviving references. */
+async function directoryWrites(write) {
+  const workflow = {name: 'Contract workflow', nodes: [{title: 'Review'}]};
+  for (const [collection, field, create, update] of [
+    ['roles', 'role', {name: 'Contract role', prompt: 'Review input'}, {prompt: 'Updated prompt'}],
+    ['workflow-templates', 'workflowTemplate', workflow, {...workflow, name: 'Edited workflow'}],
+    ['agents', 'agent', {name: 'Contract employee'}, {description: 'Edited employee'}],
+    ['teams', 'team', {name: 'Contract team', memberAgentIds: [member]}, {mission: 'Edited mission'}]
+  ]) {
+    const base = '/api/' + collection;
+    const item = (await write('POST', base, create, {}, 201))[field];
+    assert.equal((await write('PUT', base + '/:id', update, item))[field].id, item.id);
+    await write('DELETE', base + '/:id', {}, item);
+  }
+}
+
+/** Import a local Skill and a stdio MCP, exercising compatibility, discovery, edits and removal. */
+async function extensionWrites(write, fixture) {
+  const plugins = '/api/runtime/marketplace', mcps = '/api/runtime/mcp-marketplace';
+  await write('POST', plugins + '/updates', {}, {}, 202);
+  const source = await write('POST', plugins, {path: fixture.plugin}, {}, 201);
+  const plugin = source.plugins[0];
+  await write('POST', plugins + '/:id/compatibility', {}, plugin);
+  await write('DELETE', plugins + '/:id', {}, plugin);
+  const args = [resolve('scripts/marketplace-probe-mcp.mjs'), fixture.log, 'contract'];
+  const content = JSON.stringify({mcpServers: {fixture: {command: process.execPath, args}}});
+  const mcp = await write('POST', mcps, {name: 'Contract MCP', description: '', content}, {}, 201);
+  await write('POST', mcps + '/:id/compatibility', {}, mcp);
+  const discovery = await write('POST', mcps + '/:id/tools', {refresh: true}, mcp);
+  assert.ok(discovery.tools.some(tool => tool.name === 'read_validation_code'));
+  const edited = await write('PUT', mcps + '/:id', {description: 'Edited MCP'}, mcp);
+  await write('DELETE', mcps + '/:id', {}, edited);
+}
+
+/** Drive draft, lifecycle and recovery commands against isolated tasks in their required states. */
+async function taskWrites(write, f) {
+  const tasks = '/api/tasks', runs = '/api/runs/:runId/';
+  const {task} = await write('POST', tasks, taskInput, {}, 201);
+  const draft = {taskId: task.id};
+  await write('PUT', tasks + '/:taskId', {acceptanceCriteria: ['Tested']}, draft);
+  for (const op of ['pin', 'unpin']) await write('POST', tasks + '/:taskId/' + op, {}, draft);
+  for (const op of ['archive', 'unarchive']) await write('POST', tasks + '/:taskId/' + op, {}, {taskId: f.done});
+  await write('DELETE', tasks + '/:taskId', {}, draft);
+  const fresh = (await write('POST', tasks, taskInput, {}, 201)).task;
+  const {run} = await write('POST', tasks + '/:taskId/run', {}, {taskId: fresh.id}, 202);
+  await write('POST', runs + 'pause', {reason: 'Fixture pause'}, {runId: run.id});
+  const held = {runId: f.paused};
+  await write('PUT', runs + 'members', {memberAgentIds: [manager, member, 'agent_designer']}, held);
+  await write('POST', runs + 'messages', {content: 'Queued fixture instruction'}, held, 201);
+  await write('POST', runs + 'resume', {}, held, 202);
+  await write('POST', runs + 'terminate', {reason: 'Fixture termination'}, {runId: run.id});
+  await write('POST', runs + 'retry-now', {}, {runId: f.backoff}, 202);
+  await write('POST', runs + 'retry-failed-node', {workflowNodeId: 'requirements'}, {runId: f.node}, 202);
+  await write('POST', runs + 'retry-orchestration', {}, {runId: f.orchestration}, 202);
+}
+
+/** Exercise chats, queued messages, read receipts and retry of a pre-existing failed delivery. */
+async function communicationWrites(write, f) {
+  const chats = '/api/communications';
+  const group = {kind: 'group', name: 'Contract group', memberAgentIds: [member]};
+  const chatId = (await write('POST', chats, group)).conversation.id;
+  const chat = {chatId};
+  await write('PUT', chats + '/:chatId', {name: 'Renamed group'}, chat);
+  const body = {content: 'Contract message', clientRequestId: 'contract-message'};
+  const {message} = await write('POST', chats + '/:chatId/messages', body, chat, 202);
+  await write('POST', chats + '/:chatId/read', {messageId: message.id}, chat);
+  const alias = chats + '/:chatId/messages/:deliveryId/:operation(retry|cancel|events)';
+  await write('POST', alias, {...body, clientRequestId: 'contract-alias'}, {...chat, deliveryId: 'fixture', operation: 'retry'}, 202);
+  await write('POST', chats + '/:chatId/deliveries/:deliveryId/retry', {}, {chatId: f.chat, deliveryId: f.delivery}, 202);
+  const removable = (await write('POST', chats, {...group, name: 'Removable group'})).conversation.id;
+  await write('DELETE', chats + '/:chatId', {}, {chatId: removable});
+}
+
+test('every contracted write accepts a valid example through the production HTTP handler', {timeout: 90000}, async t => {
+  const seen = new Set();
+  const idle = await startHttpService(t);
+  const maintenance = writer(idle, seen);
+  const {workspaceRoot} = await (await idle.request('/api/settings/workspace')).json();
+  await maintenance('PUT', '/api/settings/workspace', {workspaceRoot});
+  await maintenance('POST', '/api/settings/storage/clean', {target: 'logs', olderThanDays: 30});
+  const service = await startHttpService(t, prepare, {fixtureBin});
+  const write = writer(service, seen);
+  assert.equal((await (await service.request('/api/health')).json()).ok, true);
+  await directoryWrites(write);
+  await extensionWrites(write, service.fixture);
+  const profiles = '/api/settings/runtime-profiles';
+  const {profiles: slots} = await (await service.request(profiles)).json();
+  const claude = slots.find(slot => slot.provider === 'claude-code');
+  await write('PUT', profiles + '/:id', {enabled: true}, claude);
+  assert.equal((await write('POST', profiles + '/:id/test', {}, claude)).ok, true);
+  await write('PUT', '/api/settings/notifications', {showNames: false});
+  await write('POST', '/api/settings/notifications/test', {}, {}, 202);
+  t.diagnostic('Directory, extension, Runtime, notification and storage writes passed');
+  await taskWrites(write, service.fixture);
+  await communicationWrites(write, service.fixture);
+  const base = '/api/automations';
+  const {automation} = await write('POST', base, {...taskInput, cron: '0 0 1 * *'}, {}, 201);
+  const ids = {automationId: automation.id};
+  await write('PUT', base + '/:automationId', {enabled: false}, ids);
+  assert.equal((await write('POST', base + '/:automationId/trigger', {}, ids, 201)).trigger.outcome, 'started');
+  await write('DELETE', base + '/:automationId', {}, ids);
+  await write('POST', '/api/auth/login', service.credentials);
+  await write('POST', '/api/auth/logout');
+  const expected = routeManifest.filter(route => route.contract && !['GET', 'HEAD'].includes(route.method)).map(row => row.method + ' ' + row.path);
+  assert.deepEqual([...seen].sort(), [...expected, 'POST /api/auth/login', 'POST /api/auth/logout'].sort());
+  t.diagnostic('Successful writes matched ' + seen.size + ' routes including authentication and recovery');
+});

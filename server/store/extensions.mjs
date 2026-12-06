@@ -1,5 +1,6 @@
+import { extensionDirectory } from "../../client/contracts/queries.mjs";
 import { RUNTIME_IDS } from "../../client/runtime-providers.mjs";
-import { runtime } from "./inputs.mjs";
+import { assertContract, runtime } from "./inputs.mjs";
 import { clone, humanMember, now, text } from "./shared.mjs";
 import { dirname, resolve } from "node:path";
 
@@ -86,11 +87,8 @@ export function extensionCommands({ addEvent, persistence, runtimeWithManifest, 
     },
 
     queryExtensions(kind, input = {}) {
-      if (
-        !["all", "unused"].includes(input.usage ?? "all") || !["plugin", "mcp"].includes(kind) ||
-        typeof (input.search ?? "") !== "string" || (input.search || "").length > 200 ||
-        !Number.isSafeInteger(input.page ?? 1) || (input.page ?? 1) < 1
-      ) throw new Error("目录查询参数无效");
+      assertContract(input, extensionDirectory, "query");
+      if (!["plugin", "mcp"].includes(kind)) throw new Error("目录查询参数无效");
       const key = kind === "plugin" ? "pluginIds" : "mcpIds";
       const excludeIds = input.usage === "unused"
         ? [

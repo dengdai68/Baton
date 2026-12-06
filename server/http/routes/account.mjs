@@ -1,4 +1,5 @@
 // Local account, device, notification, Relay and phone management.
+import { notifications } from "../../../client/contracts/notifications.mjs";
 import { networkInterfaces, hostname } from "node:os";
 import { workspaceIdentity } from "../../workspace-identity.mjs";
 import { provisionWorkspace, workspaceOrigin } from "../../workspace-config.mjs";
@@ -58,8 +59,8 @@ function withLocalNotifications(call, handler) {
 }
 
 /** Save notification preferences. */
-async function saveNotificationPreferences({ request, response, service }) {
-  sendJson(response, 200, service.update(await readJson(request, 8192)));
+function saveNotificationPreferences({ body, response, service }) {
+  sendJson(response, 200, service.update(body));
 }
 
 /** Get push credential. */
@@ -78,9 +79,7 @@ function removePushCredential({ response, params, service }) {
 }
 
 /** Test notifications. */
-async function testNotifications({ request, response, service }) {
-  const { deviceId } = await readJson(request, 1024);
-  if (deviceId !== undefined && (typeof deviceId !== "string" || !/^[a-f0-9-]{32,36}$/.test(deviceId))) throw Error("设备 ID 无效");
+function testNotifications({ body: { deviceId }, response, service }) {
   sendJson(response, 202, service.test(deviceId));
 }
 
@@ -235,7 +234,7 @@ async function savePhoneAddress({ app, request, response }) {
 }
 
 export const notificationPreferences = {
-  routes: [{ method: "GET", path: "/api/settings/notifications", handler: getNotificationPreferences }]
+  routes: [{ method: "GET", path: "/api/settings/notifications", contract: notifications.get, handler: getNotificationPreferences }]
 };
 
 export const pushDevices = {
@@ -251,11 +250,11 @@ export const notificationSettings = {
   accepts: (path) => path === "/api/settings/notifications" || path.startsWith("/api/settings/notifications/"),
   dispatch: withLocalNotifications,
   routes: [
-    { method: "PUT", path: "/api/settings/notifications", handler: saveNotificationPreferences },
+    { method: "PUT", path: "/api/settings/notifications", contract: notifications.update, bodyLimit: 8192, handler: saveNotificationPreferences },
     { method: "GET", path: "/api/settings/notifications/credentials/:kind(apns|fcm)", handler: getPushCredential },
     { method: "PUT", path: "/api/settings/notifications/credentials/:kind(apns|fcm)", handler: savePushCredential },
     { method: "DELETE", path: "/api/settings/notifications/credentials/:kind(apns|fcm)", handler: removePushCredential },
-    { method: "POST", path: "/api/settings/notifications/test", handler: testNotifications }
+    { method: "POST", path: "/api/settings/notifications/test", contract: notifications.test, bodyLimit: 1024, handler: testNotifications }
   ]
 };
 

@@ -87,9 +87,9 @@ test('central runtime edits update bound employees but preserve queued work and 
   assert.equal(store.listAgents().find(item => item.id === a.id).runtime.model, 'next-model');
   assert.deepEqual(store.listAgents().find(item => item.id === b.id).runtime.skillPaths, [join(root, 'skill.md')]);
   assert.equal(store.getTask(task.id).memberSnapshots[0].runtime.model, 'test-model');
-  assert.throws(() => store.saveRuntimeProfile({ name: 'Bad', provider: 'codex' }, profile.id), /仅接受/);
-  assert.throws(() => store.saveRuntimeProfile({ name: 'Bad', token: 'secret' }), /仅接受/);
-  assert.throws(() => store.saveRuntimeProfile({ name: 'Changed', provider: 'claude-code' }), /仅接受/);
+  assert.throws(() => store.saveRuntimeProfile({ name: 'Bad', provider: 'codex' }, profile.id), /包含未知字段/);
+  assert.throws(() => store.saveRuntimeProfile({ name: 'Bad', token: 'secret' }), /包含未知字段/);
+  assert.throws(() => store.saveRuntimeProfile({ name: 'Changed', provider: 'claude-code' }), /包含未知字段/);
   assert.throws(() => store.createAgent({ name: 'Bad', role: 'writer', runtime: { profileId: 'missing' } }), /不存在/);
   const expected = store.listRuntimeProfiles(); store = createStore(options);
   assert.deepEqual(store.listRuntimeProfiles(), expected);
@@ -168,8 +168,8 @@ test('runtime effort is validated per provider, reprojected to employees and fro
   for (const [input, pattern] of [
     [{ effort: 'ultra' }, /思考等级/],
     [{ effort: 'nonsense' }, /思考等级/],
-    [{ effort: 'high\nrm' }, /单行/],
-    [{ effort: 'high', token: 'x' }, /仅接受/]
+    [{ effort: 'high\nrm' }, /input\.effort 不符合长度或格式约束/],
+    [{ effort: 'high', token: 'x' }, /包含未知字段/]
   ]) assert.throws(() => store.saveRuntimeProfile(input, claude.id), pattern);
   const worker = store.createAgent({ name: 'W', runtime: { profileId: claude.id } });
   assert.equal(store.listAgents().find(item => item.id === worker.id).runtime.effort, 'high');

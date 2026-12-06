@@ -1,16 +1,11 @@
+import { automations } from "../client/contracts/automations.mjs";
+import { assertContract } from "./store/inputs.mjs";
 import { copyState } from "./state-journal.mjs";
 import { randomUUID } from 'node:crypto';
 import { previewSchedule, localTimeZone } from './automation-schedule.mjs';
 
 const clone = copyState;
 const active = new Set(['planning', 'running', 'review', 'awaiting_human', 'paused']);
-const fields = new Set(['title', 'objective', 'memberAgentIds', 'managerAgentId', 'teamIds', 'workflowTemplateId', 'acceptanceCriteria', 'cron', 'enabled']);
-function pageOf(items, query = {}, project = value => value) {
-  const pageSize = Number(query.pageSize ?? 20), requested = Number(query.page ?? 1);
-  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100 || !Number.isInteger(requested) || requested < 1) throw new Error('分页参数无效');
-  const total = items.length, totalPages = Math.max(1, Math.ceil(total / pageSize)), page = Math.min(requested, totalPages);
-  return { items: items.slice((page - 1) * pageSize, page * pageSize).map(project).map(clone), page, pageSize, total, totalPages };
-}
 function automationTaskTitle(name, timestamp, timeZone) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
     timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
@@ -43,21 +38,19 @@ export function automationCommands(state, journal, persistence) {
       return {...result, latestExecution: run ? {runId:run.id, taskId:run.taskId, startedAt:run.startedAt, status:run.status} : null};
     },
     listAutomations(query = {}) {
-      if (query.status && !['all','enabled','disabled'].includes(query.status)) throw new Error('自动化状态无效');
+      assertContract(query, automations.list.query, "query");
       const page=persistence.automationPage(null,query);return {...page,items:page.items.map(id=>view(get(id)))};
     },
     listAutomationTriggers(id, query = {}) {
       get(id);
-      const statuses = ['all','running','planning','review','paused','awaiting_acceptance','completed','failed','cancelled','skipped'];
-      if (query.status && !statuses.includes(query.status)) throw new Error('触发记录状态无效');
+      assertContract(query, automations.triggers.query, "query");
       const page=persistence.automationPage(id,query);return {...page,items:page.items.map(id=>recordView(journal.get('automationTriggers',id)))};
     },
     saveAutomation(input, automationId = null, at = new Date(), access = null) {
-      if (!input || typeof input !== 'object' || Array.isArray(input) || !Object.keys(input).length || Object.keys(input).some(key => !fields.has(key))) throw new Error('自动化字段无效，不接受优先级或执行状态');
+      assertContract(input, automationId ? automations.update.body : automations.create.body);
       const previous = automationId ? get(automationId) : null;
       if (previous && Object.keys(input).length === 1 && input.enabled === false) return this.transaction(() => { previous.enabled=false; previous.nextTriggerAt=null; previous.updatedAt=at.toISOString(); previous.version++; this.addEvent({type:'automation.saved',message:'自动化已停用',data:{automationId}}); return view(previous); });
       const next = { ...(previous || {}), ...input };
-      if (next.enabled !== undefined && typeof next.enabled !== 'boolean') throw new Error('enabled 必须是布尔值');
       next.timeZone = localTimeZone();
       const times = previewSchedule(next.cron, next.timeZone, at);
       const task = this.buildTask({ title: next.title, objective: next.objective, memberAgentIds: next.memberAgentIds, managerAgentId: next.managerAgentId, teamIds: input.teamIds, workflowTemplateId: next.workflowTemplateId, acceptanceCriteria: next.acceptanceCriteria });

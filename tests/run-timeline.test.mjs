@@ -75,8 +75,8 @@ test('cursor pagination preserves equal timestamps, scope, immutable artifact ve
   store.pauseRun(run.id,'等待确认');
   const other=create();
   assert.throws(()=>store.getRunTimeline(run.id,{before:'run_started:'+other.id}),/游标/);
-  for(const limit of [0,1.1,101,NaN]) assert.throws(()=>store.getRunTimeline(run.id,{limit}),/数量/);
-  assert.throws(()=>store.getRunTimeline(run.id,{before:'bad'}),/游标/);
+  for(const limit of [0,1.1,101,NaN]) assert.throws(()=>store.getRunTimeline(run.id,{limit}),/query\.limit/);
+  assert.throws(()=>store.getRunTimeline(run.id,{before:'bad'}),/query\.before/);
   const all=store.getRunTimeline(run.id,{limit:100});
   assert.equal(all.items[0].kind,'run_started');assert.ok(all.items.every(row=>!row.kind.startsWith('runtime_')));
   const versions=all.items.filter(row=>row.kind==='artifact');

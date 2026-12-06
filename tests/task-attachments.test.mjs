@@ -24,7 +24,9 @@ test('task attachment messages keep original bytes, ownership, frozen references
  const other=store.createRun(store.createTask({managerAgentId:'system_project_manager',title:'其他',objective:'不读取前一任务',memberAgentIds:['system_project_manager']}).id);
  assert.throws(()=>store.submitHumanMessage(other.id,{content:'',attachmentIds:[record.id]}),/不属于/);
  assert.equal(store.getRunWorkspace(other.id).messages.length,0);
- assert.throws(()=>store.submitHumanMessage(run.id,{content:'',attachmentIds:Array(11).fill(record.id)}),/10/);
+ const oversized = Array.from({length: 11}, (_, index) => 'fixture-' + index);
+ assert.throws(() => store.submitHumanMessage(run.id, {content: '', attachmentIds: oversized}), /最多允许 10 项/);
+ assert.throws(() => store.submitHumanMessage(run.id, {content: '', attachmentIds: [record.id, record.id]}), /不能包含重复项/);
  const sent=store.submitHumanMessage(run.id,{content:'',attachmentIds:[record.id]});
  assert.equal(sent.message.content,'');assert.equal(sent.message.attachments[0].sha256,record.sha256);
  assert.equal(collaborationRecords(store.getRunWorkspace(run.id)).find(m=>m.id===sent.message.id).attachments[0].id,record.id);

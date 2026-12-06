@@ -225,7 +225,10 @@ test('source-wide installation publishes all plugins atomically and rejects reti
   await writeFile(join(source,'.claude-plugin/marketplace.json'),JSON.stringify({plugins:[{name:'first',source:'./first'},{name:'second',source:'./second'}]}));
   const installed=await market.import({path:source});
   assert.deepEqual(installed.plugins.map(item=>item.name),['first','second']);assert.equal((await market.catalog()).plugins.length,2);
-  for(const input of [{sourceId:randomUUID()},{path:source,pluginName:'first'},{path:source,url:'https://example.com/repo.git'}]) await assert.rejects(market.import(input),/只接受/);
+  for (const input of [{sourceId: randomUUID()}, {path: source, pluginName: 'first'}]) {
+    await assert.rejects(market.import(input), {message: 'input 包含未知字段'});
+  }
+  await assert.rejects(market.import({path: source, url: 'https://example.test/repo.git'}), /只接受一个 url 或 path/);
   await writeFile(join(source,'second/.claude-plugin/plugin.json'),'{bad');
   await assert.rejects(market.import({path:source}),/JSON/);
   assert.equal((await market.catalog()).plugins.length,2,'failed batch leaves installed entries unchanged');
@@ -370,8 +373,8 @@ test('bundled MCP splits into independent selection; invalid paths and symlinks 
 });
 test('selection is plugin/MCP only, complete and duplicate-free',async t=>{
   const {market}=await fixture(t),entry=await market.add(mcp);
-  assert.throws(()=>selectionIds({skillIds:[],mcpIds:[]}),/仅接受/);
-  assert.throws(()=>selectionIds({pluginIds:[]}),/完整/);
+  assert.throws(()=>selectionIds({...empty,skillIds:[]}),/包含未知字段/);
+  assert.throws(()=>selectionIds({pluginIds:[]}),/input\.mcpIds 必填/);
   await assert.rejects(market.resolve({...empty,mcpIds:[entry.id,entry.id]},'claude-code'),/不重复/);
   await assert.rejects(market.resolve({...empty,pluginIds:[entry.id]},'claude-code'),/不可读取/);
 });

@@ -1,4 +1,5 @@
 // Connection status, logging, storage maintenance, workspace switching and data reset.
+import { storage } from "../../../client/contracts/storage.mjs";
 import { closeExecutionBudget } from "../../execution-budget.mjs";
 import { randomUUID } from "node:crypto";
 import { diagnostic, diagnostics } from "../../diagnostics.mjs";
@@ -118,13 +119,13 @@ async function getStorageUsage({ app, response }) {
 }
 
 /** Clean storage. */
-async function cleanStorage({ app, request, response, context }) {
+async function cleanStorage({ app, body, response, context }) {
   const { storage, pluginUpdates, marketplace } = app;
   if (context.remote) {
     sendJson(response, 403, { error: "此操作仅可在 Mac 上进行" });
     return true;
   }
-  const { target, olderThanDays } = cleanRequest(await readJson(request));
+  const { target, olderThanDays } = cleanRequest(body);
   const blocked = app.store.storageCleanupBlock();
   if (
     blocked ||
@@ -176,11 +177,9 @@ function getWorkspaceSettings({ app, response }) {
 }
 
 /** Save workspace settings. */
-async function saveWorkspaceSettings({ app, request, response }) {
+async function saveWorkspaceSettings({ app, body: input, response }) {
   const { workspaceRoot, storage, version, taskDeletionLocks, pluginUpdates } = app;
   if (process.env.BATON_WORKSPACE_DAEMON === "1") throw Error("独立部署请在停机后更换实例目录");
-  const input = await readJson(request);
-  if (!input || Object.keys(input).some((key) => !["workspaceRoot", "clearTaskHistory"].includes(key))) throw new Error("工作目录切换参数无效");
   if (
     app.updateRestartLease ||
     app.resettingData ||
@@ -251,10 +250,10 @@ export const logRoutes = {
 
 export const storageRoutes = {
   routes: [
-    { method: "GET", path: "/api/settings/storage", handler: getStorageUsage },
-    { method: "POST", path: "/api/settings/storage/clean", handler: cleanStorage },
-    { method: "GET", path: "/api/settings/workspace", handler: getWorkspaceSettings },
-    { method: "PUT", path: "/api/settings/workspace", handler: saveWorkspaceSettings }
+    { method: "GET", path: "/api/settings/storage", contract: storage.usage, handler: getStorageUsage },
+    { method: "POST", path: "/api/settings/storage/clean", contract: storage.clean, handler: cleanStorage },
+    { method: "GET", path: "/api/settings/workspace", contract: storage.get, handler: getWorkspaceSettings },
+    { method: "PUT", path: "/api/settings/workspace", contract: storage.update, handler: saveWorkspaceSettings }
   ]
 };
 

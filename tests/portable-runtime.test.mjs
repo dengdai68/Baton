@@ -72,7 +72,7 @@ test('all nine fixed slots and effort validation agree with CLI; profile edits p
    validateInput({effort:RUNTIME_EFFORT_LEVELS[provider][0] || ''},resources.runtimes.schema);
    const agent=store.createAgent({name:runtimeLabel(provider),runtime:{profileId:profile.id}}),task=store.createTask({managerAgentId:agent.id,title:'Frozen '+provider,objective:'Verify',memberAgentIds:[agent.id]});
    store.saveRuntimeProfile({model:'changed'},profile.id);assert.equal(store.getTask(task.id).managerSnapshot.runtime.model,'manual-model');
-   assert.throws(()=>store.saveRuntimeProfile({effort:'unknown invalid'},profile.id),/思考等级/);
+   assert.throws(()=>store.saveRuntimeProfile({effort:'unknown invalid'},profile.id),/input\.effort 不符合长度或格式约束/);
   }
  }finally{store.close();}
 });

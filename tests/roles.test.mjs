@@ -18,7 +18,7 @@ test('role CRUD validates input, updates partially and records audit events', ()
   try {
     assert.throws(() => store.createRole({ name: '', prompt: 'x' }), /角色名称不能为空/);
     assert.throws(() => store.createRole({ name: 'x', prompt: '  ' }), /角色提示词不能为空/);
-    assert.throws(() => store.createRole({ name: '长'.repeat(81), prompt: 'x' }), /最多 80 字符/);
+    assert.throws(() => store.createRole({ name: '长'.repeat(81), prompt: 'x' }), {message: 'input.name 不符合长度或格式约束'});
     const role = store.createRole({ name: ' 事实核查员 ', prompt: '凡引用外部事实必须给出来源。' });
     assert.equal(role.name, '事实核查员');
     assert.match(role.id, /^role_/);

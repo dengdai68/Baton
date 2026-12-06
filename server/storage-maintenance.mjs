@@ -1,3 +1,5 @@
+import { storage } from "../client/contracts/storage.mjs";
+import { validateInput } from "../client/contracts/validate.mjs";
 // The service owns the maintenance lease. Its worker walks only managed roots,
 // leaving the HTTP event loop available even with large SQLite or file inventories.
 import { Worker, parentPort, workerData, isMainThread } from 'node:worker_threads';
@@ -13,14 +15,13 @@ const uuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 const versionId = new RegExp('^' + uuid + '$');
 const retiredId = new RegExp('^\\.purge-(' + uuid + ')$');
 const logName = /^(\d{4}-\d\d-\d\dT[\dTZ-]+-(\d+)-[a-f0-9]{8})-(\d+)\.jsonl$/;
-const targets = ['database','extensions','hidden-artifacts','logs'];
+
 
 // Reject ambiguous requests before obtaining a maintenance lease.
 export function cleanRequest(input) {
-  if (!input || !targets.includes(input.target) || Object.keys(input).some(key => !['target','olderThanDays'].includes(key))) {
-    throw Error('请选择有效的存储清理项目');
-  }
-  if ('olderThanDays' in input && (input.target !== 'logs' || !Number.isSafeInteger(input.olderThanDays) || input.olderThanDays < 1)) {
+  const issue = validateInput(input, storage.clean.body);
+  if (issue) throw Error(issue.message);
+  if ('olderThanDays' in input && input.target !== 'logs') {
     throw Error('日志保留天数必须为正整数，且仅适用于日志清理');
   }
   return input;

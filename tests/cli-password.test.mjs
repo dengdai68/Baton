@@ -119,6 +119,6 @@ test('noninteractive input requires explicit pipe mode; explicit pipe flag does 
   await assert.rejects(execute(['auth', 'login', '--username', 'operator'], { stdin: new PassThrough(), fetcher }), /非交互登录需要/);
   const tty = terminal();
   await assert.rejects(execute(['auth', 'login', '--username', 'operator', '--password-stdin'], { stdin: tty.input, stderr: tty.output, fetcher }), /需要管道输入/);
-  await assert.rejects(execute(['auth', 'login'], { stdin: tty.input, stderr: tty.output, fetcher }), /--username/);
+  await assert.rejects(execute(['auth', 'login'], { stdin: tty.input, stderr: tty.output, fetcher }), /input\.username 必填/);
   assert.equal(tty.display(), ''); assert.equal(tty.input.isRaw, false); assert.equal(calls, 0);
 });

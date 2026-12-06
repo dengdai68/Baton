@@ -79,7 +79,7 @@ const fileQuery = object({
   raw: { type: 'boolean', description: '读取原始文件。' },
   download: { type: 'boolean', description: '下载文件。' },
   media: { type: 'boolean', description: '按媒体读取。' },
-  maxBytes: { type: 'integer', minimum: 1, description: '媒体传输长度上限。' }
+  maxBytes: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER, description: '媒体传输长度上限。' }
 }, ['path']);
 
 const timelineCursor = /^(?:message|artifact|trace_started|trace_ended|event|run_started):[a-zA-Z0-9_-]{1,128}$/.source;

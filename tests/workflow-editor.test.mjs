@@ -28,7 +28,7 @@ test('process nodes reject extra exits atomically; condition nodes and four-side
  assert.deepEqual(store.listWorkflowTemplates().find(w=>w.id===saved.id),saved);
  for(const key of ['sourcePort','targetPort'])for(const value of ['in','out','unknown',null]){
   const input={name:'坏端口',nodes,edges:[{source:'a',target:'b',[key]:value}]};
-  assert.throws(()=>validateInput(input,resources.workflows.schema));assert.throws(()=>store.createWorkflowTemplate(input),/连接点/);
+  assert.throws(()=>validateInput(input,resources.workflows.schema));assert.throws(()=>store.createWorkflowTemplate(input),/input\.edges\[0\]\.(sourcePort|targetPort)/);
  }
  assert.deepEqual(reopen().listWorkflowTemplates().find(w=>w.id===saved.id),saved);
 });
@@ -64,9 +64,17 @@ test('process and condition nodes round-trip branch labels without evaluating ex
 });
 test('invalid node types and branch text reject equally through CLI and Store',async t=>{
   const {store}=await fixture(t);
-  for(const staffingGuidance of [0,false,null]){const input=definition();input.nodes[0].staffingGuidance=staffingGuidance;assert.throws(()=>validateInput(input,resources.workflows.schema));assert.throws(()=>store.createWorkflowTemplate(input),/人员需求/);}
-  for(const type of ['',null,'decision',true]){const input=definition();input.nodes[0].type=type;assert.throws(()=>validateInput(input,resources.workflows.schema));assert.throws(()=>store.createWorkflowTemplate(input),/节点类型/);}
-  for(const condition of [null,true,'a'.repeat(2001)]){const input=definition();input.edges[0].condition=condition;assert.throws(()=>validateInput(input,resources.workflows.schema));assert.throws(()=>store.createWorkflowTemplate(input),/分支条件/);}
+  for (const [object, field, values] of [
+    ['nodes', 'staffingGuidance', [0, false, null]], ['nodes', 'type', ['', null, 'decision', true]],
+    ['edges', 'condition', [null, true, 'a'.repeat(2001)]]
+  ]) for (const value of values) {
+    const input = definition();
+    input[object][0][field] = value;
+    assert.throws(() => validateInput(input, resources.workflows.schema), error => {
+      assert.throws(() => store.createWorkflowTemplate(input), { message: error.message });
+      return true;
+    });
+  }
 });
 test('node relationships normalize to one directed connection and conflicting explicit relationships reject atomically',async t=>{
   const {store}=await fixture(t);
