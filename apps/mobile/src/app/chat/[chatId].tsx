@@ -21,7 +21,6 @@ import { $t, $tm, useLocale } from '@/i18n';
 import { type LocalAttachment, pickFiles, pickImages } from '@/lib/attachments';
 import { useTheme } from '@/theme';
 import { Avatar } from '@/ui/avatar';
-import { Button } from '@/ui/button';
 import { Composer, ComposerLayout, listKeyboardDismissMode } from '@/ui/composer';
 import { IconButton } from '@/ui/icon-button';
 import { EmptyState, ErrorState, LoadingState } from '@/ui/states';
@@ -212,10 +211,11 @@ export default function Conversation() {
         onLayout={() => { if (following.current) list.current?.scrollToEnd({ animated: false }); }}
         onScroll={({ nativeEvent }) => { following.current = nativeEvent.contentSize.height - nativeEvent.contentOffset.y - nativeEvent.layoutMeasurement.height < 64; }}
         scrollEventThrottle={64}
-        ListHeaderComponent={conversation.hasNextPage ? (
-          <View style={{ alignItems: 'center', paddingVertical: 10 }}>
-            <Button size="sm" label={conversation.isFetchingNextPage ? $t('正在加载…') : $t('加载更早消息')} disabled={conversation.isFetchingNextPage}
-              onPress={() => { following.current = false; void conversation.fetchNextPage(); }} />
+        onStartReachedThreshold={0.3}
+        onStartReached={() => { if (conversation.hasNextPage && !conversation.isFetchingNextPage) { following.current = false; void conversation.fetchNextPage(); } }}
+        ListHeaderComponent={conversation.hasNextPage || conversation.isFetchingNextPage ? (
+          <View accessibilityRole="text" style={{ alignItems: 'center', paddingVertical: 10 }}>
+            <Txt variant="small" tone="tertiary">{conversation.isFetchingNextPage ? $t('正在加载更早消息…') : $t('上滑加载更早消息')}</Txt>
           </View>
         ) : undefined}
         ListFooterComponent={running.length ? (

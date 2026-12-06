@@ -1,6 +1,6 @@
 // Task workspace: collaboration is the page. Header icons open the files page,
 // the details page (members and their consoles) and a native menu with the Mac
-// task actions (pause, resume, terminate, archive, restore, delete).
+// task actions (pin, pause, resume, terminate, archive, restore, delete).
 import { useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { CircleCheck, Ellipsis, FolderOpen, Info, Pencil, Play, RotateCcw } from 'lucide-react-native';
@@ -10,7 +10,7 @@ import { ScrollView, View } from 'react-native';
 import { autoRetryLabel, earliestAutoRetry, workflowDisplay } from '@shared/console-projections.mjs';
 import type { TaskPauseInput, TaskResumeInput, TaskRetryFailedNodeInput, TaskRetryNowInput, TaskRetryOrchestrationInput, TaskTerminateInput } from '@/api/contracts.generated';
 import { useWorkspaceKey } from '@/api/queries';
-import { archiveTask, confirmDeleteTask, deleteTask, startTask } from '@/features/tasks/actions';
+import { archiveTask, confirmDeleteTask, deleteTask, setTaskPinned, startTask } from '@/features/tasks/actions';
 import { editable, type TaskSummary } from '@/features/tasks/model';
 import { Collaboration, confirm, openConsole } from '@/features/workspace/collaboration';
 import { acceptanceReview, failedRunRecovery, retryableDispatches, useRunWorkspace, useTaskDetail, type Workspace } from '@/features/workspace/data';
@@ -75,6 +75,8 @@ export default function TaskWorkspace() {
 
   const current = task.data;
   const menuItems: MenuItem[] = [];
+  // Pin like the Mac task center; the server rejects automation and archived tasks.
+  if (current && current.kind !== 'automation' && !current.archivedAt) menuItems.push(current.pinnedAt ? { id: 'unpin', title: $t('取消置顶'), icon: 'pin.slash' } : { id: 'pin', title: $t('置顶'), icon: 'pin' });
   if (run && ACTIVE.includes(run.status)) menuItems.push({ id: 'pause', title: $t('暂停'), icon: 'pause.circle' });
   if (run?.status === 'paused') menuItems.push({ id: 'resume', title: $t('继续'), icon: 'play.circle' });
   if (current?.status === 'done' && !current.archivedAt) menuItems.push({ id: 'archive', title: $t('归档'), icon: 'archivebox' });
@@ -92,6 +94,8 @@ export default function TaskWorkspace() {
       await client.post(`/api/runs/${run.id}/resume`, {} satisfies TaskResumeInput);
       toast($t('Run 已继续；项目经理正在依据当前状态重新评估。'));
     });
+    if (id === 'pin') void act('pin', () => setTaskPinned(client, current.id, true, toast));
+    if (id === 'unpin') void act('unpin', () => setTaskPinned(client, current.id, false, toast));
     if (id === 'archive') void act('archive', () => archiveTask(client, current.id, toast));
     if (id === 'restore') void act('restore', () => archiveTask(client, current.id, toast, true));
     if (id === 'terminate' && run) confirm($t('终止执行'), $t('将立即终止正在运行的本机 Agent 进程，并把本次 Run 标记为已终止。已接收的记录与交付会保留。此操作不可恢复。'), $t('确认终止'),

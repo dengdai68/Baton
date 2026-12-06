@@ -43,7 +43,7 @@ HTTP 模式省去 Relay 的外层证书。局域网上能观察到 CONNECT 路�
 1. 在 Server 实例目录（Mac 默认 ~/.baton）的 setting.json 中写入 {"env":{"BATON_RELAY_URL":"https://relay.example.com"}} 并重启服务。未配置该键时读取 BATON_RELAY_URL 进程环境变量，Docker 可用 --env-file 传入。
 2. 浏览器打开 Relay 首页或 /healthz，应收到 HTTP 200 和 status=ready。Server 与手机通过 GET /tunnel/… 升级为 baton-tunnel。代理需支持双向流、保留 Upgrade 并使用 HTTP/1.1。
 3. 在 Mac 工作空间设置查看连接状态。Server 每 25 秒发送心跳，超时后自动重连。点击「配对设备」，用手机扫描一次性二维码或打开配对地址。
-4. 在「当前账号登录的设备」查看设备名称、接入 IP 和方式。移除设备会撤销访问凭据和刷新凭据。Relay 记录对端 IP，经反向代理时可能显示代理地址。
+4. 在「当前账号登录的设备」查看设备名称、接入 IP 和方式。手机在配对和后续请求中经加密通道上报自己的局域网 IP（`/relay/redeem` 的 `address` 字段与 `X-Baton-Address` 请求头），列表优先显示该值；手机未上报时回落到 Relay 记录的对端 IP（Docker 桥接部署下是网关地址，经反向代理时是代理地址）。同一台手机（同一设备证书密钥）重新配对会替换旧通道，旧凭据立即失效，列表不重复。移除设备会撤销访问凭据和刷新凭据。
 
 首次配对前，持有完整有效邀请的设备能够兑换它。请通过受信方式传递二维码或地址。配对服务使用单管理员工作空间账号，支持 Mac 桌面及无图形界面的独立 Server。浏览器直接登录时使用工作空间地址。
 

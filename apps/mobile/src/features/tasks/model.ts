@@ -18,22 +18,25 @@ export type TaskSummary = {
   memberAgentIds: string[]; memberSnapshots?: Member[]; managerAgentId?: string;
   workflowTemplateId?: string | null; workflowSnapshot?: { name?: string } | null;
   archivedAt: string | null; createdAt: string; updatedAt: string; deletionBlockedBy: string | null;
+  pinnedAt?: string | null;
   runs?: RunSummary[];
 };
 export type TaskPage = { tasks: TaskSummary[]; total: number; page: number; pageSize: number; totalPages: number; hasMore: boolean };
-export type Chip = 'all' | 'attention' | 'active' | 'done';
+export type Chip = 'all' | 'pinned' | 'attention' | 'active' | 'done';
 
 export const ACTIVE = ['planning', 'running', 'review'];
 
-export function taskMatchesChip(status: string, chip: Chip): boolean {
-  if (chip === 'attention') return taskNeedsAttention(status);
-  if (chip === 'active') return ACTIVE.includes(status);
-  if (chip === 'done') return ['done', 'completed'].includes(status);
+export function taskMatchesChip(task: TaskSummary, chip: Chip): boolean {
+  if (chip === 'pinned') return Boolean(task.pinnedAt);
+  if (chip === 'attention') return taskNeedsAttention(task.status);
+  if (chip === 'active') return ACTIVE.includes(task.status);
+  if (chip === 'done') return ['done', 'completed'].includes(task.status);
   return true;
 }
 
 export const chipOptions = (): Array<{ value: Chip; label: string }> => [
   { value: 'all', label: $t('全部') },
+  { value: 'pinned', label: $t('已置顶') },
   { value: 'attention', label: $t('待我处理') },
   { value: 'active', label: $t('进行中') },
   { value: 'done', label: $t('已完成') },
@@ -56,7 +59,8 @@ export function groupOrder(status: string): number {
   if (ACTIVE.includes(status)) return 1;
   return status === 'backlog' ? 3 : 4;
 }
-export const byNeed = (a: TaskSummary, b: TaskSummary) => groupOrder(a.status) - groupOrder(b.status) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+/** Mac order: pinned tasks first (server directory order), then needs you, running, paused, the rest; newest inside. */
+export const byNeed = (a: TaskSummary, b: TaskSummary) => Number(Boolean(b.pinnedAt)) - Number(Boolean(a.pinnedAt)) || groupOrder(a.status) - groupOrder(b.status) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
 
 export const runOfTask = (task: TaskSummary): RunSummary | undefined => task.runs?.[0];
 
@@ -68,6 +72,7 @@ export function taskRowStatus(task: TaskSummary): { label: string; detail: strin
     backlog: $t('尚未开始'), done: $t('你已确认完成'), completed: $t('你已确认完成'),
   };
   const label = autoRetryLabel(task.autoRetry) || labels[task.status] || STATUS_TEXT[task.status] || task.status;
+  // Distinct delivered file paths (artifactFileCount), like the Mac task center; artifactCount counts snapshot versions.
   const detail = task.status === 'awaiting_acceptance' && Number.isInteger(run?.artifactFileCount)
     ? $t('{0} 个文件', [run?.artifactFileCount])
     : ['failed', 'blocked'].includes(task.status) ? $tm(run?.failure?.message || '') : '';

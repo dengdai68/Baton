@@ -25,6 +25,11 @@
           "NSAllowsArbitraryLoads": true
         },
         "ITSAppUsesNonExemptEncryption": false
+      },
+      "icon": {
+        "light": "./assets/icon.png",
+        "dark": "./assets/icon.png",
+        "tinted": "./assets/ios-icon-tinted.png"
       }
     },
     "android": {
@@ -36,7 +41,12 @@
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE"
-      ]
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundColor": "#FCFDFE",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      }
     },
     "plugins": [
       "expo-router",
@@ -54,7 +64,8 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 96,
           "dark": {
-            "backgroundColor": "#111215"
+            "backgroundColor": "#111215",
+            "image": "./assets/splash-icon.png"
           }
         }
       ],

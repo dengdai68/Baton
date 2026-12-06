@@ -51,6 +51,8 @@ declare class BatonTransportModule extends NativeModule<TransportEvents> {
   closeStream(id: string): void;
   newDeviceKey(): Promise<string>;
   removeDeviceKey(key: string): Promise<void>;
+  /** The phone's own Wi-Fi/cellular IPv4, or null when unavailable. */
+  localAddress(): Promise<string | null>;
   clearCache(): Promise<void>;
 }
 

@@ -284,6 +284,28 @@ public class BatonTransportModule: Module {
     AsyncFunction("newDeviceKey") { UUID().uuidString.lowercased().replacingOccurrences(of:"-",with:"") }
     AsyncFunction("removeDeviceKey") { (key: String) in RelayDeviceKey.remove(key) }
 
+    // The phone's own Wi-Fi/cellular IPv4 (en0 preferred). A Relay behind Docker
+    // NAT only sees its gateway, so the Mac displays this device-reported value.
+    AsyncFunction("localAddress") { () -> String? in
+      var interfaces: UnsafeMutablePointer<ifaddrs>?
+      guard getifaddrs(&interfaces) == 0 else { return nil }
+      defer { freeifaddrs(interfaces) }
+      var fallback: String?
+      var item = interfaces
+      while let current = item {
+        let entry = current.pointee
+        item = entry.ifa_next
+        guard let addr = entry.ifa_addr, addr.pointee.sa_family == UInt8(AF_INET),
+              entry.ifa_flags & UInt32(IFF_UP) != 0, entry.ifa_flags & UInt32(IFF_LOOPBACK) == 0 else { continue }
+        var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+        guard getnameinfo(addr, socklen_t(addr.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
+        let ip = String(cString: host)
+        if String(cString: entry.ifa_name) == "en0" { return ip }
+        if fallback == nil { fallback = ip }
+      }
+      return fallback
+    }
+
     AsyncFunction("request") { (options: TransportRequest) async throws -> [String: Any?] in
       try await self.perform(options)
     }

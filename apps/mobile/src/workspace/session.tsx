@@ -78,9 +78,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       key = await Transport.newDeviceKey();
       const device = deviceLabel();
+      // Report our own address: a Relay behind Docker NAT only sees its gateway.
+      const address = await Transport.localAddress().catch(() => null);
       const response = await Transport.request({relay:invite.relay,deviceKey:key,pin:invite.pin,
         url:'https://'+invite.route+'.baton.invalid/relay/redeem',method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({t:invite.token,device}),timeout:20});
+        body:JSON.stringify({t:invite.token,device,...(address ? {address} : {})}),timeout:20});
       const result = JSON.parse(response.body || '{}') as SessionTokens & {channel:string;workspace:string;mode:'local';user:string};
       if (response.status !== 200 || !/^[0-9a-f]{32}$/.test(result.channel) || !hasTokens(result))
         throw Error($t('配对链接无效、已使用或已过期'));

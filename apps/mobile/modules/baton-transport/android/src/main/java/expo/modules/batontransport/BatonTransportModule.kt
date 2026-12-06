@@ -24,7 +24,9 @@ import okhttp3.Response
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.net.Inet4Address
 import java.net.InetSocketAddress
+import java.net.NetworkInterface
 import java.net.Socket
 import java.security.KeyStore
 import java.security.cert.CertificateException
@@ -182,6 +184,18 @@ class BatonTransportModule : Module() {
         routes.keys.filter { it.first == key }.forEach { routes.remove(it)?.close() }
         RelayTls.remove(key)
       }
+    }
+    // The phone's own Wi-Fi/cellular IPv4 (wlan preferred). A Relay behind Docker
+    // NAT only sees its gateway, so the Mac displays this device-reported value.
+    AsyncFunction("localAddress") {
+      try {
+        NetworkInterface.getNetworkInterfaces()?.toList()
+          ?.filter { it.isUp && !it.isLoopback }
+          ?.sortedBy { if (it.name.startsWith("wlan")) 0 else 1 }
+          ?.flatMap { it.inetAddresses.toList() }
+          ?.firstOrNull { it is Inet4Address && !it.isLoopbackAddress }
+          ?.hostAddress
+      } catch (_: Exception) { null }
     }
     AsyncFunction("inspectCertificate") { origin: String, promise: Promise ->
       val url = origin.toHttpUrlOrNull()

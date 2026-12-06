@@ -1,6 +1,7 @@
 import { createServer } from 'node:https';
 import { createHash, createPrivateKey, createPublicKey, randomBytes, timingSafeEqual, X509Certificate } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { isIP } from 'node:net';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
@@ -71,10 +72,11 @@ export function relayAccount({root, account, api, readJson, sendJson, name, tlsO
   const db = new DatabaseSync(path);
   chmodSync(path, 0o600);
   db.exec(`PRAGMA busy_timeout=3000;
-    CREATE TABLE IF NOT EXISTS channel_addresses(id TEXT PRIMARY KEY, address TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS channel_addresses(id TEXT PRIMARY KEY, address TEXT NOT NULL, source TEXT);
     CREATE TABLE IF NOT EXISTS invitations(id TEXT PRIMARY KEY, owner TEXT NOT NULL, hash BLOB NOT NULL, expires INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS channels(id TEXT PRIMARY KEY, owner TEXT NOT NULL, device TEXT NOT NULL, label TEXT NOT NULL, created INTEGER NOT NULL, invitation TEXT NOT NULL, lastSeen INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS revoked(id TEXT PRIMARY KEY, owner TEXT NOT NULL, expires INTEGER NOT NULL);`);
+  try { db.exec('ALTER TABLE channel_addresses ADD COLUMN source TEXT'); } catch { /* column already present */ }
   const identity = serviceIdentity(root), pin = publicPin(identity.cert);
   let connector, connectedOrigin;
   const sessions = sessionTokens(db), streams = new Map();
@@ -154,6 +156,10 @@ export function relayAccount({root, account, api, readJson, sendJson, name, tlsO
         if (url.pathname === '/relay/redeem' && req.method === 'POST') {
           const data = await readJson(req,4096);
           const channel = id();
+          // The phone reports its own address; the Relay-observed peer address is
+          // only a fallback (a Dockerised Relay behind NAT sees its gateway).
+          const reported = typeof data.address === 'string' && isIP(data.address) ? data.address : null;
+          const replaced = [];
           const paired = transaction(() => {
             const invite = db.prepare('SELECT * FROM invitations WHERE id=? AND owner=? AND expires>?').get(route,owner(),Date.now());
             if (!invite) return false;
@@ -164,11 +170,26 @@ export function relayAccount({root, account, api, readJson, sendJson, name, tlsO
             }
             db.prepare('DELETE FROM invitations WHERE id=?').run(route);
             const label = String(data.device || 'Baton Mobile').replace(/[\x00-\x1f\x7f]/g,'').slice(0,60);
+            // Re-pairing the same device (same certificate key) replaces its earlier
+            // channel instead of listing the phone twice; old tokens stop working.
+            for (const old of db.prepare('SELECT id FROM channels WHERE owner=? AND device=?').all(owner() || '',device)) {
+              db.prepare('DELETE FROM channels WHERE id=?').run(old.id);
+              db.prepare('INSERT OR REPLACE INTO revoked VALUES (?,?,?)').run(old.id,owner(),Date.now()+revokedLifetime);
+              sessions.revoke(old.id);
+              db.prepare('DELETE FROM channel_addresses WHERE id=?').run(old.id);
+              replaced.push(old.id);
+            }
             db.prepare('INSERT INTO channels VALUES (?,?,?,?,?,?,?)').run(channel,owner(),device,label,Date.now(),route,Date.now());
-            if (address) db.prepare('INSERT OR REPLACE INTO channel_addresses VALUES (?,?)').run(channel,address);
+            const shown = reported || address;
+            if (shown) db.prepare('INSERT OR REPLACE INTO channel_addresses VALUES (?,?,?)').run(channel,shown,reported ? 'device' : 'relay');
             return sessions.issue(channel);
           });
           if (!paired) return reject(410,'配对链接无效、已使用或已过期');
+          // Replaced channels are revoked like a removed device: drop their push registration and live streams.
+          for (const old of replaced) {
+            onDeviceRevoked(old);
+            for (const stream of streams.get(old) || []) stream.destroy();
+          }
           connector.sync();
           return sendJson(res,200,{...paired,channel,workspace:name(),mode:'local',user:account().name});
         }
@@ -184,7 +205,12 @@ export function relayAccount({root, account, api, readJson, sendJson, name, tlsO
         if (!valid()) return reject(401,'请重新登录');
         if (Date.now()-row.lastSeen > 60000) {
           db.prepare('UPDATE channels SET lastSeen=? WHERE id=?').run(Date.now(),route);
-          if (address) db.prepare('INSERT OR REPLACE INTO channel_addresses VALUES (?,?)').run(route,address);
+          // A device-reported address (X-Baton-Address) stays authoritative; the
+          // Relay-observed peer address only fills in when the phone never sent one.
+          const header = req.headers['x-baton-address'];
+          const fresh = typeof header === 'string' && isIP(header) ? header : null;
+          if (fresh) db.prepare("INSERT OR REPLACE INTO channel_addresses VALUES (?,?,'device')").run(route,fresh);
+          else if (address) db.prepare("INSERT INTO channel_addresses VALUES (?,?,'relay') ON CONFLICT(id) DO UPDATE SET address=excluded.address WHERE channel_addresses.source IS NULL OR channel_addresses.source!='device'").run(route,address);
         }
         if (url.pathname === '/logout' && req.method === 'POST') {
           if (!checkedInput(res, await readJson(req, 4096), url.searchParams, authContracts.logout)) return;

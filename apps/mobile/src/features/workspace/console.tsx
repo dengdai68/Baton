@@ -17,7 +17,6 @@ import { runtimeLabel } from '@shared/runtime-providers.mjs';
 import { useWorkspaceKey } from '@/api/queries';
 import { $t, $tm, useLocale } from '@/i18n';
 import { type Colors, monoFont, useTheme } from '@/theme';
-import { Button } from '@/ui/button';
 import { Markdown } from '@/ui/markdown';
 import { EmptyState, ErrorState, LoadingState } from '@/ui/states';
 import { Txt } from '@/ui/text';
@@ -451,10 +450,11 @@ export function ConsoleStream({ agentId, traceId, base, provider, nodes = [] }: 
       onContentSizeChange={() => { if (following.current) requestAnimationFrame(() => list.current?.scrollToEnd({ animated: false })); }}
       onScroll={({ nativeEvent }) => { following.current = nativeEvent.contentSize.height - nativeEvent.contentOffset.y - nativeEvent.layoutMeasurement.height < 64; }}
       scrollEventThrottle={64}
-      ListHeaderComponent={pages.hasNextPage ? (
-        <View style={{ alignItems: 'center', paddingBottom: 12 }}>
-          <Button size="sm" label={pages.isFetchingNextPage ? $t('正在加载…') : $t('加载更早记录')} disabled={pages.isFetchingNextPage}
-            onPress={() => { following.current = false; void pages.fetchNextPage(); }} />
+      onStartReachedThreshold={0.3}
+      onStartReached={() => { if (pages.hasNextPage && !pages.isFetchingNextPage) { following.current = false; void pages.fetchNextPage(); } }}
+      ListHeaderComponent={pages.hasNextPage || pages.isFetchingNextPage ? (
+        <View accessibilityRole="text" style={{ alignItems: 'center', paddingBottom: 12 }}>
+          <Txt variant="small" tone="tertiary">{pages.isFetchingNextPage ? $t('正在加载更早记录…') : $t('上滑加载更早记录')}</Txt>
         </View>
       ) : undefined}
       ListEmptyComponent={<EmptyState icon={SquareTerminal} title={$t('尚无执行内容')} description={$t('正文、思考、工具调用和异常将在这里显示。')} />}

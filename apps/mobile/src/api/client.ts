@@ -73,10 +73,14 @@ function subscribeStreams() {
 export type ApiClient = ReturnType<typeof createApiClient>;
 
 export function createApiClient({ origin, pin, token, refreshToken, refreshAt, expiresAt, relay, deviceKey, onRefresh, onUnauthorized }: ClientOptions) {
+  // Sent as X-Baton-Address so the Mac's device list shows this phone's own IP;
+  // a Relay behind Docker NAT would otherwise report its gateway address.
+  let address: string | null = null;
+  void Transport.localAddress().then((value) => { address = value; }).catch(() => {});
   const base = (path: string, extra: Partial<TransportRequest> = {}): TransportRequest => ({
     url: origin + path,
     pin: pin ?? undefined, relay, deviceKey,
-    headers: { Authorization: 'Bearer ' + token, Accept: 'application/json', 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer ' + token, Accept: 'application/json', 'Content-Type': 'application/json', ...(address ? { 'X-Baton-Address': address } : {}) },
     ...extra,
   });
 

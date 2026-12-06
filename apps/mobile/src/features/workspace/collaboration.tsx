@@ -20,7 +20,6 @@ import { AgentMessage, CollapsibleBody, DayDivider, HumanMessage, OutgoingMessag
 import { $t, $tm } from '@/i18n';
 import { type LocalAttachment, pickFiles, pickImages } from '@/lib/attachments';
 import { useTheme } from '@/theme';
-import { Button } from '@/ui/button';
 import { Composer, listKeyboardDismissMode } from '@/ui/composer';
 import { IconButton } from '@/ui/icon-button';
 import { Markdown } from '@/ui/markdown';
@@ -214,13 +213,14 @@ export function Collaboration({ workspace, header, onOpenConsole, onSent }: {
           following.current = nativeEvent.contentSize.height - nativeEvent.contentOffset.y - nativeEvent.layoutMeasurement.height < 64;
         }}
         scrollEventThrottle={64}
+        onStartReachedThreshold={0.3}
+        onStartReached={() => { if (collaboration.hasNextPage && !collaboration.isFetchingNextPage) { following.current = false; void collaboration.fetchNextPage(); } }}
         ListHeaderComponent={
           <View>
             {header}
-            {collaboration.hasNextPage ? (
-              <View style={{ alignItems: 'center', paddingVertical: 10 }}>
-                <Button size="sm" label={collaboration.isFetchingNextPage ? $t('正在加载…') : $t('加载更早协作记录')} disabled={collaboration.isFetchingNextPage}
-                  onPress={() => { following.current = false; void collaboration.fetchNextPage(); }} />
+            {collaboration.hasNextPage || collaboration.isFetchingNextPage ? (
+              <View accessibilityRole="text" style={{ alignItems: 'center', paddingVertical: 10 }}>
+                <Txt variant="small" tone="tertiary">{collaboration.isFetchingNextPage ? $t('正在加载更早记录…') : $t('上滑加载更早协作记录')}</Txt>
               </View>
             ) : null}
           </View>

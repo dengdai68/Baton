@@ -41,7 +41,7 @@ export default function Tasks() {
   const pull = useManualRefresh(directory.refetch);
   const statusMatch = statusFilters().find((item) => item.id === status)?.match || (() => true);
   const tasks = useMemo(
-    () => (directory.data?.all || []).filter((task) => task.status !== 'backlog' && taskMatchesChip(task.status, chip) && statusMatch(task.status)).sort(byNeed),
+    () => (directory.data?.all || []).filter((task) => task.status !== 'backlog' && taskMatchesChip(task, chip) && statusMatch(task.status)).sort(byNeed),
     [directory.data, chip, status], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const filtered = status !== 'all';

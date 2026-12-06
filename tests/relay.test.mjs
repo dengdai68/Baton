@@ -44,9 +44,9 @@ function relayFixture(root) {
     '-addext','subjectAltName=DNS:localhost,IP:127.0.0.1','-keyout',keyFile,'-out',certFile],{stdio:'ignore'});
   return {key:readFileSync(keyFile),cert:readFileSync(certFile)};
 }
-function accountFixture(root, ca, username, relayUrl) {
+function accountFixture(root, ca, username, relayUrl, onDeviceRevoked) {
   mkdirSync(root,{recursive:true});
-  return relayAccount({root, relayUrl, tlsOptions:{ca},name:()=>username+' workspace',account:()=>({version:'v1',name:username}),
+  return relayAccount({root, relayUrl, tlsOptions:{ca}, onDeviceRevoked, name:()=>username+' workspace',account:()=>({version:'v1',name:username}),
     async readJson(req) {let value='';for await(const chunk of req) value+=chunk;return JSON.parse(value);},
     sendJson(res,status,payload) {res.writeHead(status,{'content-type':'application/json','connection':'close'});res.end(JSON.stringify(payload));},
     async api(req,res) {
@@ -129,6 +129,45 @@ for (const protocol of ['https','http']) test(protocol + ': two Baton hosts shar
   assert.equal((await send(key,separate,'/refresh',{refreshToken:bob.refreshToken})).token,bob.token);
   b.revoke(bob.channel);
   assert.equal((await send(key,separate,'/api/tasks',null,bob.token)).status,401);
+});
+
+test('a re-paired phone replaces its earlier channel, and its reported address wins over the Relay peer address', {timeout:20000}, async t => {
+  const root=mkdtempSync(join(tmpdir(),'baton-relay-repair-'));
+  const outer=relayFixture(root);
+  const relay=createRelay(outer);
+  relay.listen(0,'127.0.0.1');await once(relay,'listening');
+  const url='https://127.0.0.1:'+relay.address().port;
+  const revoked=[];
+  const a=accountFixture(join(root,'A'),outer.cert,'Alice',url,id=>revoked.push(id));
+  t.after(async()=>{a.close();await relay.shutdown();rmSync(root,{recursive:true,force:true});});
+  await online(a);
+  const phone=serviceIdentity(join(root,'phone'));
+  const invite=async()=>Object.fromEntries(new URL((await a.invite()).link).searchParams);
+  const age=()=>{const db=new DatabaseSync(join(root,'A','relay-access.sqlite'));try{db.prepare('UPDATE channels SET lastSeen=0').run();}finally{db.close();}};
+  const first=await invite();
+  const paired=await call(url,outer.cert,phone,first,'/relay/redeem',{t:first.t,device:'iPhone',address:'192.168.31.50'});
+  assert.equal(paired.status,200);
+  // The device-reported address is listed, not the Relay peer address (127.0.0.1 here; a Docker gateway in production).
+  assert.deepEqual(a.settings().devices.map(d=>[d.label,d.lastAddress,d.access]),[['iPhone','192.168.31.50','relay']]);
+  const channel={r:paired.channel,fp:first.fp};
+  age();
+  await call(url,outer.cert,phone,channel,'/api/tasks',null,paired.token,undefined,['X-Baton-Address: 10.0.0.8']);
+  assert.equal(a.settings().devices[0].lastAddress,'10.0.0.8');
+  age();
+  await call(url,outer.cert,phone,channel,'/api/tasks',null,paired.token);
+  assert.equal(a.settings().devices[0].lastAddress,'10.0.0.8');
+  // Re-pairing the same device key replaces the earlier channel instead of listing the phone twice.
+  await online(a);
+  const again=await invite();
+  const repaired=await call(url,outer.cert,phone,again,'/relay/redeem',{t:again.t,device:'iPhone'});
+  assert.equal(repaired.status,200);
+  const devices=a.settings().devices;
+  assert.equal(devices.length,1);
+  assert.notEqual(devices[0].id,paired.channel);
+  assert.equal(devices[0].lastAddress,'127.0.0.1');
+  // The replaced channel goes through the same revocation hook as a removed device (push registration dropped).
+  assert.deepEqual(revoked,[paired.channel]);
+  assert.equal((await call(url,outer.cert,phone,channel,'/api/tasks',null,paired.token)).status,401);
 });
 
 for (const protocol of ['https','http']) test(protocol + ': a reconnecting Baton replaces its stale control link; another Baton cannot take its routes', {timeout:20000}, async t => {

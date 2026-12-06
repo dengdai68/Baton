@@ -2,7 +2,7 @@
 import { router } from 'expo-router';
 import { Alert } from 'react-native';
 
-import type { TaskArchiveInput, TaskStartInput, TaskUnarchiveInput } from '@/api/contracts.generated';
+import type { TaskArchiveInput, TaskPinInput, TaskStartInput, TaskUnarchiveInput, TaskUnpinInput } from '@/api/contracts.generated';
 import type { ApiClient } from '@/api/client';
 import { $t } from '@/i18n';
 import type { TaskSummary } from './model';
@@ -19,6 +19,12 @@ export async function startTask(client: ApiClient, taskId: string, toast: Toast)
 export async function archiveTask(client: ApiClient, taskId: string, toast: Toast, restore = false) {
   await client.post(`/api/tasks/${taskId}/${restore ? 'unarchive' : 'archive'}`, {} satisfies TaskArchiveInput & TaskUnarchiveInput);
   toast(restore ? $t('任务已恢复到任务中心') : $t('任务已归档'));
+}
+
+/** Pin or unpin a task-center task (Mac: web/app/tasks.mjs data-task-pin; server: POST /api/tasks/:id/pin|unpin). */
+export async function setTaskPinned(client: ApiClient, taskId: string, pinned: boolean, toast: Toast) {
+  await client.post(`/api/tasks/${taskId}/${pinned ? 'pin' : 'unpin'}`, {} satisfies TaskPinInput & TaskUnpinInput);
+  toast(pinned ? $t('任务已置顶') : $t('已取消置顶'));
 }
 
 /** Explicit destructive confirmation mirroring the Mac dialog's consequences. */
