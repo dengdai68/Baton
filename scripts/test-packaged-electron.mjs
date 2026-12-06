@@ -20,8 +20,11 @@ import { runCodexCli } from '../server/runtime/local-cli.mjs';
 const appBundle = resolve(process.env.BATON_PACKAGED_APP || "release/mac-arm64/Baton.app");
 const executable = join(appBundle, "Contents", "MacOS", "Baton");
 await access(executable);
-await mkdir(".data", { recursive: true });
-const evidenceRoot = await mkdtemp(resolve(".data/packaged-"));
+// launchd refuses LaunchAgent definitions stored on some data volumes (bootstrap
+// error 5), so BATON_PACKAGED_EVIDENCE_PARENT can move the isolated instance.
+const evidenceParent = resolve(process.env.BATON_PACKAGED_EVIDENCE_PARENT || ".data");
+await mkdir(evidenceParent, { recursive: true });
+const evidenceRoot = await mkdtemp(join(evidenceParent, "packaged-"));
 const profile = join(evidenceRoot, "profile");
 // The packaged instance state lives under an isolated HOME fixture, never the
 // operator's real ~/.baton; Chromium-managed files stay in --user-data-dir.
@@ -99,11 +102,13 @@ const resourcePaths = [
   'web/communication.js', 'web/marketplace.mjs', ...(await rendererStylePaths()).map(file => 'web/' + file),
   'apps/electron/main.mjs', 'apps/electron/compact.css', 'server/index.mjs', 'cli/main.mjs'
 ];
+// electron-builder drops type declarations by extension (excludedExts: d.ts), so
+// client/contracts/types.d.ts is source-only and never a packaged resource.
 async function bundleSources(directory) {
   for(const entry of await readdir(directory,{withFileTypes:true})) {
     const file=join(directory,entry.name);
     if(entry.isDirectory())await bundleSources(file);
-    else if(entry.isFile()&&!entry.name.startsWith('.')&&(directory!=='cli'||entry.name.endsWith('.mjs'))&&!resourcePaths.includes(file))resourcePaths.push(file);
+    else if(entry.isFile()&&!entry.name.startsWith('.')&&!entry.name.endsWith('.d.ts')&&(directory!=='cli'||entry.name.endsWith('.mjs'))&&!resourcePaths.includes(file))resourcePaths.push(file);
   }
 }
 for(const directory of ['apps/electron','server','web','client','cli'])await bundleSources(directory);
@@ -211,7 +216,7 @@ assert.equal(config.required,true); assert.equal(config.env.ELECTRON_RUN_AS_NODE
 const client=new Client({name:'packaged-history-check',version:'1.0.0'});
 try {
   await client.connect(new StdioClientTransport({command:config.command,args:config.args,env:config.env,stderr:'pipe'}));
-  const tools=await client.listTools(); assert.equal(tools.tools.length,10);
+  const tools=await client.listTools(); assert.equal(tools.tools.length,11);
   const sessions=await client.callTool({name:'list_sessions',arguments:{}});
   assert.ok(!sessions.isError); assert.equal(JSON.parse(sessions.content[0].text).items.length,1);
   const result=await client.callTool({name:'search_private_chat',arguments:{query:${JSON.stringify(mcpProof)}}});
@@ -232,7 +237,7 @@ try {
   if(previousElectronNode===undefined) delete process.env.BATON_ELECTRON_NODE; else process.env.BATON_ELECTRON_NODE=previousElectronNode;
   historyStore.close();
 }
-console.log('PASS Codex adapter registers packaged history MCP: ten real tools and a stored random record, Node mode only in the MCP child');
+console.log('PASS Codex adapter registers packaged history MCP: eleven real tools and a stored random record, Node mode only in the MCP child');
 // Native Skill transport must also run from ASAR under bundled Electron Node.
 // This is an explicit protocol fixture, not a real-model activation claim.
 const nativeProvider=join(evidenceRoot,'native-provider.mjs'),nativeSkill=join(evidenceRoot,'SKILL.md');

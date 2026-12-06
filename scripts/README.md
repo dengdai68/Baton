@@ -15,7 +15,7 @@
 
 复核时对照对应页面的 DOM 生成逻辑、第三方组件和测试。选择器列表逐分支报告，混合了活跃分支的整条规则保留。X6 的 `.x6-node` 等类由库生成；控制台的 `hljs-` 和文件树的 `source-status-` 来自动态命名。
 
-`migrate-data-home.mjs` 从 `server/storage-layout.mjs` 读取旧配置与开发实例的目标目录名。安装包只把脚本放在 asar 之外（`Resources/scripts/`），布局文件留在 `app.asar` 内供后台服务加载；脚本在安装包中经 Electron 的 Node 模式（`ELECTRON_RUN_AS_NODE=1`）从 `app.asar/server/` 读取布局，供停机迁移时独立运行。入口按真实路径判断，经符号链接目录运行也会执行。`test-packaged-electron.mjs` 在隔离目录实际运行包内脚本的演练模式。
+`migrate-data-home.mjs` 从 `server/storage-layout.mjs` 读取旧配置与开发实例的目标目录名。安装包只把脚本放在 asar 之外（`Resources/scripts/`），布局文件留在 `app.asar` 内供后台服务加载；脚本在安装包中经 Electron 的 Node 模式（`ELECTRON_RUN_AS_NODE=1`）从 `app.asar/server/` 读取布局，供停机迁移时独立运行。入口按真实路径判断，经符号链接目录运行也会执行。`test-packaged-electron.mjs` 在隔离目录实际运行包内脚本的演练模式。它逐个比对 `apps/electron`、`server`、`web`、`client`、`cli` 的源码与 `app.asar` 内容，跳过 electron-builder 按扩展名排除的 `.d.ts` 类型声明。隔离实例默认放在仓库的 `.data/packaged-*`；仓库位于 launchd 无法读取的数据卷时（服务注册报 `Bootstrap failed: 5`），用 `BATON_PACKAGED_EVIDENCE_PARENT=/private/tmp/<目录>` 改放位置，结束后删除该目录。
 
 `test-trace-lanes.mjs` 核对泳道和产物快照 ID、Python 虚拟环境过滤、触顶加载和重进任务的默认视图，并在宽窄窗口测量文件与泳道工具栏。
 

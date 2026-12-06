@@ -398,7 +398,7 @@ export function createEmployeeMultiSelect(target,{id,label,placeholder,items=[],
       reason(item)}"`}><strong>${item.name}</strong>${detail(item)}${available(item)?'':html`<small>${reason(item)}</small>`}</button>`) : html`<p class="field-hint">${emptyMessage()}</p>`}`);
     setHtml(chips, html`${[...selected].map(id=>{const item=catalog.find(item=>item.id===id),incompatible=item && !available(item),
       name=item ? item.name+(preserveGroups && item.selectionKind==='team'?` · ${$t("{0} 人", [expand(item).length])}`:'') : $t("未安装版本 {0}", [id.slice(0,8)]),
-      avatar=item?.color?html`<span class="agent-card-avatar color-${identityColor(item.color)}" aria-hidden="true">${[...item.name].slice(0,1).toUpperCase()}</span>`:'';
+      avatar=item?.color?html`<span class="agent-card-avatar color-${identityColor(item.color)}" aria-hidden="true">${[...item.name].slice(0,1).join('').toUpperCase()}</span>`:'';
       return html`<span class="extension-chip" title="${name} · ${id}" data-incompatible="${String(Boolean(incompatible))}"${onManagerChange ? html` data-manager="${String(id===
       selectedManager)}"` : ''}>${avatar}${onManagerChange ? html`<button type="button" class="extension-chip-name extension-manager-choice" data-select-manager="${id}" aria-pressed="${String(id===
       selectedManager)}" aria-label="${id===selectedManager ? $t("本次经理：{0}", [name]) : $t("设为本次经理：{0}",
