@@ -159,12 +159,11 @@
     ],
     "resources": {
       "notifications": {
-        "description": "查看通知偏好、修改 Mac 和手机的投递设置，或向已注册设备发送测试通知。",
+        "description": "查看通知偏好、修改 Mac 和手机的投递设置。",
         "path": "/api/settings/notifications",
         "operations": [
           "get",
-          "update",
-          "test"
+          "update"
         ],
         "schema": {
           "type": "object",
@@ -217,6 +216,20 @@
                   "minProperties": 1
                 },
                 "run.completed": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "desktop": {
+                      "type": "boolean"
+                    },
+                    "push": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [],
+                  "minProperties": 1
+                },
+                "communication.failed": {
                   "type": "object",
                   "additionalProperties": false,
                   "properties": {
@@ -300,28 +313,10 @@
               "required": []
             },
             "example": {}
-          },
-          "test": {
-            "path": "/api/settings/notifications/test",
-            "schema": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "deviceId": {
-                  "type": "string",
-                  "pattern": "^[a-f0-9-]{32,36}$",
-                  "description": "可选的已注册手机设备 ID。省略时测试全部已注册设备。"
-                }
-              },
-              "required": []
-            },
-            "example": {},
-            "inputMode": "可省略请求体。指定设备时传入 deviceId；格式错误由 CLI 和 HTTP 400 以相同字段路径说明。"
           }
         },
         "notes": [
-          "get 和 update 返回完整偏好。",
-          "test 可选 --file 提供 deviceId，省略时测试全部已注册设备。返回 queued 设备数；最近发送结果在 Mac 通知设置中查看。"
+          "get 和 update 返回完整偏好。"
         ]
       },
       "storage": {

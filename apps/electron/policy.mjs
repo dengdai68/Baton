@@ -11,7 +11,7 @@ export function isCliSender(event, contents, origin) {
 export function isUpdateSender(event, contents, origin) {
   return isSettingsSender(event, contents, origin, "/settings/updates");
 }
-function isSettingsSender(event, contents, origin, path) {
+export function isSettingsSender(event, contents, origin, path) {
   return Boolean(contents && event.sender === contents && event.senderFrame && event.senderFrame === contents.mainFrame
     && isConsoleURL(event.senderFrame.url, origin) && new URL(event.senderFrame.url).pathname === path);
 }

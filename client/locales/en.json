@@ -1,4 +1,12 @@
 {
+ "允许通知": "Allow notifications",
+ "接收员工消息和任务提醒。": "Receive employee messages and task reminders.",
+ "授权系统通知": "Authorize system notifications",
+ "查看": "View",
+ "沟通回复失败，需要处理": "Conversation reply failed and needs attention",
+ "连接工作空间时，沟通消息和任务待办会在应用内提醒。后台系统通知需要开启手机推送。": "While connected to your workspace, messages and tasks that need attention appear in the app. Enable push for background notifications.",
+ "应用内通知": "In-app notifications",
+ "手机通知": "Phone notifications",
  "无法取得设备推送令牌，请检查网络后重试": "Could not get the device push token. Check your connection and try again.",
  "APNs 私钥": "APNs private key",
  "Firebase 服务账号": "Firebase service account",

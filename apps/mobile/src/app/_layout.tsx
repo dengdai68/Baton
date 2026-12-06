@@ -11,7 +11,8 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { queryClient } from '@/lib/query';
 import { ThemeProvider, useTheme } from '@/theme';
 import { ToastProvider } from '@/ui/toast';
-import {usePushLifecycle} from '@/workspace/push-lifecycle';
+import {ForegroundNotifications,usePushLifecycle} from '@/workspace/push-lifecycle';
+import {useNotificationsAllowed} from '@/workspace/push';
 import { SessionProvider, useSession } from '@/workspace/session';
 
 void SplashScreen.preventAutoHideAsync();
@@ -19,9 +20,10 @@ void SplashScreen.preventAutoHideAsync();
 LogBox.ignoreLogs(['Sending `onAnimatedValueUpdate` with no listeners registered.', 'Sending `websocketMessage` with no listeners registered.']);
 
 function Shell() {
+  const notificationsOn = useNotificationsAllowed();
   usePushLifecycle();
   const { scheme, colors } = useTheme();
-  const { ready } = useSession();
+  const { ready, active, expired } = useSession();
   useEffect(() => {
     if (ready) void SplashScreen.hideAsync();
   }, [ready]);
@@ -53,6 +55,7 @@ function Shell() {
         <Stack.Screen name="task/confirm" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.8, 1], sheetGrabberVisible: true }} />
         <Stack.Screen name="chat/new" options={{ presentation: 'modal' }} />
       </Stack>
+      {notificationsOn && active && !expired && <ForegroundNotifications key={active.id + active.addedAt} />}
     </NavigationThemeProvider>
   );
 }

@@ -299,3 +299,5 @@ MCP 详情编辑验收：test-market-catalog.mjs 同时核对共享抽屉标题�
 `npm run package:mac:local`（`package-mac-local.mjs`）构建本机安装用的 `release/mac-arm64/Baton.app`：与 `package:mac` 相同的应用，但用钥匙串中的稳定签名身份（Apple Development 或 Developer ID Application）代替 ad-hoc，使 macOS 在重装后保留授予 Baton 的文件访问权限（外接数据卷、完全磁盘访问），常驻服务不会卡在等待授权。钥匙串有多个身份时用 `BATON_SIGN_IDENTITY`（SHA-1 或全名）指定；没有可用身份时明确失败，不回退 ad-hoc。构建后核对签名身份并执行 `codesign --verify --deep --strict`。发布流程不变。
 
 在有 Docker、Bash、curl、jq 和 OpenSSL 的 Linux 主机执行 `bash scripts/test-docker-workspace.sh`，可独立构建两个镜像，并用临时卷验证 HTTP/HTTPS、重建后授权、Relay 注册、配对与撤销。
+
+桌面通知验收使用隔离配置根的业务库。BATON_NOTIFICATIONS_NATIVE=1 尝试系统投递，并在系统拒绝时验证应用内提醒能打开正确任务。

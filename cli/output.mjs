@@ -29,7 +29,7 @@ Object.assign(operations, {updates:'查询插件更新状态','check-updates':'�
 // tasks have a run lifecycle, and conversations page like the desktop list
 // without search.
 const groupOperations = {
-  notifications:{get:"查看通知偏好",update:"修改通知偏好",test:"发送测试推送"},
+  notifications:{get:"查看通知偏好",update:"修改通知偏好"},
   storage: {usage:'查看存储用量与可回收空间', clean:'清理指定项目'},
   tasks: { list: '搜索任务列表', get: '读取任务目标与要求', create: '创建待启动任务', update: '编辑尚未启动的任务草稿', start: '启动真实任务执行', terminate: '终止执行并保留记录', delete: '永久删除任务及本地记录', progress: '读取当前执行进度与下一步', timeline:'查看任务协作时序图记录', collaboration: '查看完整协作记录（消息、派工与状态）', questions: '查询未答人类澄清', message: '向一位指定成员发送指令', reply: '按问题 ID 精确回复澄清', artifacts: '查询已接纳交付信息', members: '查询或修改当前执行成员' },
   communications: { list: '列出私聊与群聊', get: '读取会话消息与投递状态', create: '打开私聊或新建群聊', update: '修改群聊名称或成员', delete: '删除群聊' }
@@ -80,7 +80,7 @@ function details(value, columns, indent = '', key = '') {
   }).join('\n');
 }
 export function commandUsage(group, operation) {
-  if (group === 'notifications') return 'baton notifications '+operation+(operation === 'update' ? ' --file FILE.json' : operation === 'test' ? ' [--file FILE.json]' : '')+' [--json]';
+  if (group === 'notifications') return 'baton notifications '+operation+(operation === 'update' ? ' --file FILE.json' : '')+' [--json]';
   if (group === 'usage') return 'baton usage [--from ISO --to ISO] [--by agent|model|task|provider|round] [--json]';
   if (operation === 'usage' && group !== 'storage') {
     const suffix = {tasks:'TASK_ID [--run RUN_ID]',agents:'AGENT_ID [--from ISO --to ISO]',automations:'AUTOMATION_ID'}[group];
@@ -253,7 +253,6 @@ export function formatOutput(args, data, { columns = 100, help: isHelp = false }
   if (!args.length || ['help', 'schema'].includes(args[0]) || isHelp) return help(data, columns, { schema: args[0] === 'schema' });
   const [group, operation] = args;
   if (group === 'notifications') {
-    if (operation === 'test') return '测试通知已排队：'+data.queued+' 台设备';
     return ['提醒间隔：'+(data.reminderHours ? data.reminderHours+' 小时' : '关闭'),'推送显示名称：'+(data.showNames ? '开启' : '关闭'),
       ...Object.entries(data.events).map(([type,value]) => type+'  Mac '+(value.desktop ? '开启' : '关闭')+'  手机 '+(value.push ? '开启' : '关闭'))].join('\n');
   }

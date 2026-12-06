@@ -134,3 +134,7 @@ attention.mjs 定义六类通知及其本地化标题，供 Mac、CLI 和服务�
 翻译目录保存按钮提示的文字。HTML 属性及图标由 renderer 的安全模板提供。
 
 日志路径说明中的尖括号作为普通字符翻译，renderer 统一处理 HTML 转义。
+
+手机前台事件和原生推送共享 attention.mjs 的通知类型、标题和任务或会话目标；communication.failed 表示需手动处理的沟通失败。
+
+通知偏好命令提供查询和局部更新；发送验证使用隔离测试。

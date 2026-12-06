@@ -173,4 +173,6 @@ costCoverage.reported / costCoverage.total 表示报告费用的次数 / 调用�
 
 `baton notifications get` 读取完整偏好。`baton notifications update --file FILE.json` 支持部分更新和 `--file -`。例如 `{"events":{"run.failed":{"desktop":true,"push":false}},"reminderHours":12,"showNames":false}`。提醒间隔取 0、4、12、24，0 表示关闭。配置由本机认证 HTTP 保存。
 
-`baton notifications test` 向已注册设备排队测试通知，返回 queued 数量；设备最近发送结果可在 Mac 设置查看。三条命令均支持 --json、--help。完整字段和六类事件见 `baton schema notifications`。
+通知命令支持 --json 和 --help。完整字段与事件类型见 `baton schema notifications`。系统权限由各端设置页面管理。
+
+沟通回复需要人工重试时使用 `communication.failed`。通知偏好的 `push` 字段同时控制手机前台提醒和已配置的后台推送。

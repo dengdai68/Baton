@@ -810,6 +810,10 @@ export type NotificationUpdateInput = {
       desktop?: boolean;
       push?: boolean;
     };
+    "communication.failed"?: {
+      desktop?: boolean;
+      push?: boolean;
+    };
     "communication.message"?: {
       desktop?: boolean;
       push?: boolean;
@@ -824,12 +828,6 @@ export type NotificationUpdateInput = {
 };
 
 export type NotificationUpdateQuery = Record<string, never>;
-
-export type NotificationTestInput = {
-  deviceId?: string;
-};
-
-export type NotificationTestQuery = Record<string, never>;
 
 export type AuthLoginInput = {
   username: string;

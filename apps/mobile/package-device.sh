@@ -19,6 +19,18 @@ case "$OUT" in
     [ -x "$JAVA_HOME/bin/java" ] || { echo "JDK 17 not found at $JAVA_HOME (brew install openjdk@17)"; exit 1; }
     [ -d "$ANDROID_HOME/platforms" ] || { echo "Android SDK not found at $ANDROID_HOME"; exit 1; }
     [ -d android ] || npx expo prebuild --platform android --no-install
+    # A cached native project can have different push settings than the new JS bundle.
+    firebase=$(node -p "require('./app.config.js')().android.googleServicesFile || ''")
+    native_firebase=android/app/google-services.json
+    if [ -n "$firebase" ]; then
+      if ! cmp -s "$firebase" "$native_firebase" || ! grep -q 'com.google.gms.google-services' android/app/build.gradle; then
+        echo "Firebase 配置已变更，请用相同环境运行 npm run prebuild:android 后打包。" >&2
+        exit 1
+      fi
+    elif [ -f "$native_firebase" ]; then
+      echo "Android 原生工程仍含旧 Firebase 配置，请用相同环境运行 npm run prebuild:android 后打包。" >&2
+      exit 1
+    fi
     (unset BATON_ANDROID_KEYSTORE_PASSWORD; cd android && ./gradlew --console=plain -PreactNativeArchitectures="${ANDROID_ARCHS:-arm64-v8a}" assembleRelease)
     apk=android/app/build/outputs/apk/release/app-release.apk
     if [ "$distribution" = github ]; then
@@ -40,6 +52,15 @@ case "$OUT" in
     ;;
 esac
 
+[ -d ios ] || npx expo prebuild --platform ios
+native_push=0
+if /usr/libexec/PlistBuddy -c 'Print :aps-environment' ios/Baton/Baton.entitlements >/dev/null 2>&1; then native_push=1; fi
+requested_push=0
+if [ "${BATON_MOBILE_PUSH:-0}" = 1 ]; then requested_push=1; fi
+if [ "$native_push" != "$requested_push" ]; then
+  echo "iOS 原生工程与推送开关不一致，请用相同环境运行 npm run prebuild 后打包。" >&2
+  exit 1
+fi
 case "$distribution" in
   github) set -- CODE_SIGNING_ALLOWED=NO ;;
   local) set -- -allowProvisioningUpdates ;;

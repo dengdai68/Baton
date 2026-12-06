@@ -1,11 +1,10 @@
 Baton CLI — 通知
 
-查看通知偏好、修改 Mac 和手机的投递设置，或向已注册设备发送测试通知。
+查看通知偏好、修改 Mac 和手机的投递设置。
 
 用法
   baton notifications get [--json] — 查看通知偏好
   baton notifications update --file FILE.json [--json] — 修改通知偏好
-  baton notifications test [--file FILE.json] [--json] — 发送测试推送
 
 参数与前置条件
   • CLI 专属于客户端；源码和安装版均通过私有连接文件发现运行中的客户端，校验实例 ID 后才发送凭据。
@@ -52,6 +51,12 @@ Baton CLI — 通知
     按类型提供；详见输入模板。
   events.run.completed.push  boolean · 可选
     按类型提供；详见输入模板。
+  events.communication.failed  object · 可选
+    按类型提供；详见输入模板。
+  events.communication.failed.desktop  boolean · 可选
+    按类型提供；详见输入模板。
+  events.communication.failed.push  boolean · 可选
+    按类型提供；详见输入模板。
   events.communication.message  object · 可选
     按类型提供；详见输入模板。
   events.communication.message.desktop  boolean · 可选
@@ -83,8 +88,6 @@ JSON 输入模板（替换占位 ID 后保存到 FILE.json）
 
 行为、限制与更新语义
   • get 和 update 返回完整偏好。
-  • test 可选 --file 提供 deviceId，省略时测试全部已注册设备。返回 queued 设备数；最近发送结果在
-  Mac 通知设置中查看。
 
 回读与下一步
   • get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按

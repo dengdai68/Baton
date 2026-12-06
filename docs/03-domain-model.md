@@ -141,3 +141,5 @@ Claude 先按模型及字段求差，再合计 Token。总费用取 total_cost_u
 新调用的 `usage.scope` 为 `invocation`。旧会话缺少 usageBaseline 字段时，首次续接的累计回执只用于建立基线，调用记录的计数和费用均为 null，`baseline: "missing"`。控制台和报表显示「未记录」。旧版 Claude、Qwen 与未区分传输模式的 Codex 续接记录保留原始历史；报表只计这些调用的次数，排除无法核实为单次的用量。
 
 汇总以调用开始时间归属，时间区间左闭右开。costCoverage 的 reported / total 分别为报告费用的调用数和全部调用数，零美元也算已报告。没有已知费用时费用为 null。
+
+通知偏好属于设备呈现设置。平台凭据由部署文件提供，设备列表仅描述连接。通知设置与人类验收各自独立。

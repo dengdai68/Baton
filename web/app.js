@@ -26,6 +26,26 @@ import { createPageData } from "./app/page-data.mjs";
 import { createNavigation } from "./app/navigation.mjs";
 import { bindPageEvents } from "./app/page-events.mjs";
 
+// macOS can deny native banners. Keep background notices until this window regains focus.
+if (window.batonDesktop?.onNoticeFallback) {
+  const pending = [];
+  let timer;
+  const present = () => {
+    if (timer || !pending.length || !document.hasFocus() || document.hidden) return;
+    const notice = pending.shift();
+    toast(notice.title + ' · ' + notice.body, false, {
+      label:$t("查看"), open:()=>window.batonDesktop.openNotice(notice.id)
+    });
+    timer = setTimeout(() => {timer = null;present();},3700);
+  };
+  window.batonDesktop.onNoticeFallback(notice=>{
+    if (pending.length >= 32) pending.shift();
+    pending.push(notice);present();
+  });
+  window.addEventListener('focus',present);
+  document.addEventListener('visibilitychange',present);
+}
+
 const lanes = createTaskLanes({
   api, loadVendor, onAction: (...args) => collaboration.handleLaneAction(...args), canRecover: laneRecovery,
   isCurrent: id => state.currentView === 'workspace' && state.selectedRunId === id && workspaceView(id).tab === 'collaboration' && workspaceView(id).collabView === 'lanes',

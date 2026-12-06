@@ -48,6 +48,10 @@ function streamEvents({ app, request, response, params, searchParams, context })
         pending.clear();
       }, 350);
     });
+  const unsubscribeAttention = workspaceStream && context.device?.scope === "mobile" &&
+    app.notifications().subscribeMobile(notice => {
+      if (authorized()) write(`event: attention\ndata: ${JSON.stringify(notice)}\n\n`);
+    });
   const unsubscribe =
     runId &&
     app.store.subscribe((event) => {
@@ -60,6 +64,7 @@ function streamEvents({ app, request, response, params, searchParams, context })
     eventStreams.delete(response);
     clearInterval(heartbeat);
     clearTimeout(flush);
+    if (unsubscribeAttention) unsubscribeAttention();
     if (unsubscribeChanges) unsubscribeChanges();
     if (unsubscribe) unsubscribe();
   });

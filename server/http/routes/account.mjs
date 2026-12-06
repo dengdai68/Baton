@@ -63,29 +63,9 @@ function saveNotificationPreferences({ body, response, service }) {
   sendJson(response, 200, service.update(body));
 }
 
-/** Get push credential. */
-function getPushCredential({ response, params, service }) {
-  sendJson(response, 200, service.credentials.metadata(params.kind));
-}
-
-/** Save push credential. */
-async function savePushCredential({ request, response, params, service }) {
-  sendJson(response, 200, service.credentials.save(params.kind, await readJson(request, 32768)));
-}
-
-/** Remove push credential. */
-function removePushCredential({ response, params, service }) {
-  sendJson(response, 200, service.credentials.remove(params.kind));
-}
-
-/** Test notifications. */
-function testNotifications({ body: { deviceId }, response, service }) {
-  sendJson(response, 202, service.test(deviceId));
-}
-
 /** Get current workspace. */
 function getCurrentWorkspace({ app, request, response }) {
-  const { storage, notifications, localAccountDevice, accountRelay } = app;
+  const { storage, localAccountDevice, accountRelay } = app;
   const identity = app.workspaceConfig?.mode === "local" ? workspaceIdentity(storage.controlRoot, "local", app.auth) : null;
   try {
     const local = localAccountDevice();
@@ -99,12 +79,10 @@ function getCurrentWorkspace({ app, request, response }) {
       fingerprint: app.workspaceConfig?.cert && new X509Certificate(readFileSync(app.workspaceConfig.cert)).fingerprint256,
       devices: [
         local,
-        ...(identity?.accountDevices("human_operator") || []).map((d) => ({ ...d, push: notifications().publicDevice("direct", d.id) })),
+        ...(identity?.accountDevices("human_operator") || []),
         ...(app.workspaceConfig?.mode === "cloud"
           ? []
-          : accountRelay()
-              .settings()
-              .devices.map((d) => ({ ...d, push: notifications().publicDevice("relay", d.id) })))
+          : accountRelay().settings().devices)
       ]
     });
   } finally {
@@ -250,11 +228,7 @@ export const notificationSettings = {
   accepts: (path) => path === "/api/settings/notifications" || path.startsWith("/api/settings/notifications/"),
   dispatch: withLocalNotifications,
   routes: [
-    { method: "PUT", path: "/api/settings/notifications", contract: notifications.update, bodyLimit: 8192, handler: saveNotificationPreferences },
-    { method: "GET", path: "/api/settings/notifications/credentials/:kind(apns|fcm)", handler: getPushCredential },
-    { method: "PUT", path: "/api/settings/notifications/credentials/:kind(apns|fcm)", handler: savePushCredential },
-    { method: "DELETE", path: "/api/settings/notifications/credentials/:kind(apns|fcm)", handler: removePushCredential },
-    { method: "POST", path: "/api/settings/notifications/test", contract: notifications.test, bodyLimit: 1024, handler: testNotifications }
+    { method: "PUT", path: "/api/settings/notifications", contract: notifications.update, bodyLimit: 8192, handler: saveNotificationPreferences }
   ]
 };
 

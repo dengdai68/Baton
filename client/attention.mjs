@@ -6,6 +6,7 @@ const titles = {
   'run.awaiting_acceptance': $t => $t("任务待验收"),
   'run.failed': $t => $t("任务失败，需要处理"),
   'run.completed': $t => $t("任务已完成"),
+  'communication.failed': $t => $t("沟通回复失败，需要处理"),
   'communication.message': ($t,sender) => sender ? $t("{0} 发来新消息", [sender]) : $t("员工发来新消息"),
   'attention.reminder': ($t,_,hours) => hours ? $t("任务已等待 {0} 小时", [hours]) : $t("等待超时提醒")
 };

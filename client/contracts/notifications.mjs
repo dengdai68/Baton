@@ -19,14 +19,11 @@ const deliveryChannels = {
   ...channelPatch,
   properties: {
     desktop: { ...channelPatch.properties.desktop, description: '在 Mac 上显示此类通知。' },
-    push: { ...channelPatch.properties.push, description: '向手机推送此类通知。' }
+    push: { ...channelPatch.properties.push, description: '手机前台提醒及可选的后台推送。' }
   }
 };
 
 export const notifications = {
   get: operation(),
-  update: operation(preferences(deliveryChannels), undefined, preferences(channelPatch)),
-  test: operation(object({
-    deviceId: { type: 'string', pattern: '^[a-f0-9-]{32,36}$', description: '可选的已注册手机设备 ID。省略时测试全部已注册设备。' }
-  }))
+  update: operation(preferences(deliveryChannels), undefined, preferences(channelPatch))
 };

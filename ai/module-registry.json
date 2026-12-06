@@ -161,7 +161,7 @@
       "paths": ["client/attention.mjs"],
       "localReadme": "client/README.md",
       "ownerDoc": "docs/34-push-notifications.md",
-      "tests": ["tests/attention.test.mjs", "tests/attention-http.test.mjs"],
+      "tests": ["tests/attention.test.mjs", "tests/attention-http.test.mjs", "apps/mobile/tests/notification-route.test.ts"],
       "whenChanged": {
         "mustUpdate": ["docs/34-push-notifications.md", "client/README.md"]
       }

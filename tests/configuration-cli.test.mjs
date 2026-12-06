@@ -1073,26 +1073,12 @@ test('keyed CLI file retries read bounded collaboration pages and reuse exact at
   await writeFile(file,'changed-file');await assert.rejects(invoke(),error=>error.code==='CLIENT_REQUEST_CONFLICT');assert.equal(writes.length,1);
 });
 
-test('notification test sends the selected device or all devices and rejects malformed IDs', async t => {
-  const f = await fixture();
-  t.after(() => rm(f.root, { recursive: true, force: true }));
-  const command = ['notifications', 'test'];
-  const selected = { deviceId: 'a'.repeat(32) };
-  await f.invoke(command);
-  await f.invoke([...command, '--file', '-'], selected);
-  const count = f.calls.length;
-  assert.deepEqual(f.calls.slice(-2).map(call => call.body), [{}, selected]);
-  await assert.rejects(f.invoke([...command, '--file', '-'], { deviceId: 'invalid' }), { message: 'input.deviceId 不符合长度或格式约束' });
-  assert.equal(f.calls.length, count);
-  t.diagnostic('Default and targeted notification requests sent, invalid device rejected before HTTP');
-});
-
 test('CLI commands report the first HTTP contract violation before any resource request', async t => {
   const noFetch = () => assert.fail('invalid input reached the service');
   for (const [argv, body, message] of [
     [['roles', 'update', 'fixture', '--file', '-'], {}, 'input 至少提供 1 个字段'],
     [['mcps', 'create', '--file', '-'], {name: 'x'.repeat(81), content: '{}'}, 'input.name 不符合长度或格式约束'],
-    [['notifications', 'test', '--file', '-'], null, 'input 类型应为 object'],
+    [['notifications', 'update', '--file', '-'], null, 'input 类型应为 object'],
     [['teams', 'create', '--file', '-'], {name: 'test', memberAgentIds: [], privateName: 42}, 'input 包含未知字段'],
     [['teams', 'list', '--page', '1.5'], {}, 'query.page 类型应为 integer'],
     [['tasks', 'files', 'fixture', '--offset', '-1'], {}, 'query.offset 必须介于 0–9007199254740991'],

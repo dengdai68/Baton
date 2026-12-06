@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {notificationRoute} from '../src/workspace/notification-route.ts';
+import {foregroundNotice,notificationDedupe,notificationRoute} from '../src/workspace/notification-route.ts';
 
 test('notification taps select only a local task or conversation from the active installation', t => {
   const item = {installationId:'mac_1',type:'run.failed',taskId:'task_1'};
@@ -18,8 +18,10 @@ test('Android Firebase configuration is optional and uses the explicit file when
   const {tmpdir}=await import('node:os'),{join}=await import('node:path');
   const {default:config}=await import('../app.config.js');
   const root=await mkdtemp(join(tmpdir(),'baton-firebase-config-'));
-  const previous=process.env.BATON_GOOGLE_SERVICES_FILE;
+  const previous=process.env.BATON_GOOGLE_SERVICES_FILE, previousPush=process.env.BATON_MOBILE_PUSH;
   try {
+    process.env.BATON_MOBILE_PUSH='1';
+    assert.equal(config().extra.iosPush,true);
     const file=join(root,'fixture.json');process.env.BATON_GOOGLE_SERVICES_FILE=file;
     assert.equal(config().android.googleServicesFile,undefined);assert.equal(config().extra.androidPush,false);
     await writeFile(file,'{}');
@@ -27,10 +29,30 @@ test('Android Firebase configuration is optional and uses the explicit file when
     const plugin=config().plugins.find((entry:unknown[])=>entry[0]==='expo-notifications');
     assert.equal(plugin[1].enableBackgroundRemoteNotifications,false);
     assert.equal(plugin[1].defaultChannel,'attention');
+    assert.equal(plugin[1].enableRemoteNotifications,true);
+    delete process.env.BATON_MOBILE_PUSH;
+    assert.deepEqual(config().extra,{iosPush:false,androidPush:false});
+    assert.equal(config().android.googleServicesFile,undefined);
     t.diagnostic('same app config with and without a Firebase file; alert channel present, background mode disabled');
   } finally {
+    if (previousPush===undefined) delete process.env.BATON_MOBILE_PUSH; else process.env.BATON_MOBILE_PUSH=previousPush;
     if (previous===undefined) delete process.env.BATON_GOOGLE_SERVICES_FILE;
     else process.env.BATON_GOOGLE_SERVICES_FILE=previous;
     await rm(root,{recursive:true,force:true});
   }
+});
+
+
+test('foreground notices route without platform credentials and deduplicate native/stream arrivals in either order',()=>{
+  const first = notificationDedupe();
+  for (const [id,type] of ['communication.message','communication.failed','run.awaiting_human','run.awaiting_acceptance','run.failed'].entries()) {
+    const data = {id:'notice_'+id,installationId:'workspace',type,taskId:'task',conversationId:'chat'};
+    const notice = foregroundNotice(JSON.stringify(data),s=>s)!;
+    assert.ok(notice.label.length > 0);
+    assert.equal(notice.destination.pathname, type.startsWith('communication.') ? '/chat/[chatId]' : '/task/[taskId]');
+    assert.equal(first('workspace',data.id),true);
+    assert.equal(first('workspace',data.id),false);
+    assert.equal(first('other',data.id),true);
+  }
+  assert.equal(foregroundNotice('bad',s=>s),null);
 });

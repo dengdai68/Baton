@@ -33,7 +33,7 @@ const label = value => noticeLabel(value,redact);
 function metadata(input) {
   if (!input || !attentionTypes.includes(input.type) || !validNoticeId(input.id)) return null;
   const notice = {id:input.id,type:input.type,title:label(input.title) || 'Baton'};
-  if (input.type === 'communication.message') {
+  if (input.type.startsWith('communication.')) {
     if (!validNoticeId(input.conversationId)) return null;
     return {...notice,conversationId:input.conversationId,senderName:label(input.senderName) || 'Baton'};
   }
@@ -67,8 +67,10 @@ export function createAttention({root,credentialsRoot,installationId,deviceValid
     CREATE TABLE IF NOT EXISTS devices(source TEXT, id TEXT, platform TEXT, token TEXT, environment TEXT, result TEXT, at INTEGER,
       generation TEXT NOT NULL, PRIMARY KEY(source,id));`);
   const credentials = pushCredentials(credentialsRoot);
-  let prefs = JSON.parse(db.prepare('SELECT settings FROM preferences WHERE id=1').get()?.settings || 'null') || defaults();
+  const saved = db.prepare('SELECT settings FROM preferences WHERE id=1').get();
+  let prefs = saved ? mergePreferences(defaults(),JSON.parse(saved.settings)) : defaults();
   const seen = new Set();
+  const mobileListeners = new Set();
   let closed = false;
   const readDevice = db.prepare('SELECT * FROM devices WHERE source=? AND id=?');
   // Erase both the token and status when a device session ends.
@@ -94,16 +96,12 @@ export function createAttention({root,credentialsRoot,installationId,deviceValid
     diagnostic('push.registered',{deviceId:id,fingerprint:fingerprint(token)});
     return {registered:true};
   }
-  // Settings receives only registration status and the last platform acknowledgement.
-  function publicDevice(source,id) {
-    const row = readDevice.get(source,id);
-    return {registered:Boolean(row?.token),lastResult:row?.result ?? null,lastSentAt:row?.at ? new Date(row.at).toISOString() : null};
-  }
   // Construct a new platform payload from allowed identifiers and the current privacy preference.
   function payload(notice,$t) {
     const data = {installationId:notice.installationId,type:notice.type};
+    if (notice.id) data.noticeId = notice.id;
     for (const k of ['taskId','runId','conversationId']) if (notice[k]) data[k] = notice[k];
-    const title = notice.type === 'test' ? $t("测试通知") : attentionTitle(notice.type,prefs.showNames && notice.senderName,notice.hours,$t);
+    const title = attentionTitle(notice.type,prefs.showNames && notice.senderName,notice.hours,$t);
     return {data,alert:{title,...(prefs.showNames && notice.title ? {body:notice.title} : {})}};
   }
   // Re-check identity and opt-in after each asynchronous boundary, especially across a retry.
@@ -113,7 +111,7 @@ export function createAttention({root,credentialsRoot,installationId,deviceValid
       const record = readDevice.get(row.source,row.id);
       if (!record || record.token !== row.token || record.generation !== row.generation) return false;
       if (!deviceValid(row.source,row.id)) { unregister(row.source,row.id); return false; }
-      return notice.type === 'test' || prefs.events[notice.type].push;
+      return prefs.events[notice.type].push;
     };
     for (const timeout of [0,30000,120000]) {
       if (timeout) await delay(timeout);
@@ -137,11 +135,10 @@ export function createAttention({root,credentialsRoot,installationId,deviceValid
     }
   }
   // Independent deliveries do not wait for other devices or delay the HTTP receipt.
-  function queue(notice,target) {
-    const rows = devices().filter(row => row.token && (!target || row.id === target));
+  function queue(notice) {
+    const rows = devices().filter(row => row.token);
     const scoped = {...notice,installationId:installationId()};
     for (const row of rows) void Promise.resolve().then(() => deliver(row,scoped)).catch(() => diagnostic('push.delivery_error',{deviceId:row.id}));
-    return {queued:rows.length};
   }
   // Only committed, unique notices can enter either delivery channel.
   function publish(input) {
@@ -152,7 +149,16 @@ export function createAttention({root,credentialsRoot,installationId,deviceValid
     if (prefs.events[notice.type].desktop) {
       try { desktop(notice); } catch { diagnostic('desktop.notification_send_failed',{}); }
     }
-    if (prefs.events[notice.type].push) queue(notice);
+    if (prefs.events[notice.type].push) {
+      if (mobileListeners.size) {
+        const {title, senderName, ...event} = notice;
+        const live = {...event, installationId:installationId(), ...(prefs.showNames ? {title,senderName} : {})};
+        for (const listener of mobileListeners) {
+          try { listener(live); } catch { diagnostic('attention.stream_failed',{}); }
+        }
+      }
+      queue(notice);
+    }
   }
   // Reserve each delivery persistently before dispatch. Missed intervals produce one delivery at most.
   async function check(waits,businessReady=true,current=()=>true) {
@@ -180,12 +186,12 @@ export function createAttention({root,credentialsRoot,installationId,deviceValid
   function beginWait({runId,status,since}) {
     db.prepare('INSERT OR REPLACE INTO waits VALUES(?,?,?,0,?)').run(runId,status,since,since);
   }
-  return {beginWait,register,unregister,publicDevice,credentials,publish,check,preferences:()=>structuredClone(prefs),
+  return {subscribeMobile(listener) { mobileListeners.add(listener); return () => mobileListeners.delete(listener); },
+    beginWait,register,unregister,publish,check,preferences:()=>structuredClone(prefs),
     update(patch) {
       const next = mergePreferences(prefs,patch);
       db.prepare('INSERT OR REPLACE INTO preferences VALUES(1,?)').run(JSON.stringify(next));
       prefs = next; return structuredClone(next);
     },
-    test(id) { return queue({type:'test'},id); },
-    close() { closed = true; db.close(); }};
+    close() { closed = true; mobileListeners.clear(); db.close(); }};
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mkdtempSync,rmSync,statSync,writeFileSync} from 'node:fs';
+import {mkdirSync,mkdtempSync,rmSync,statSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createServer} from 'node:http';
@@ -8,7 +8,8 @@ import {createServer as http2} from 'node:http2';
 import {generateKeyPairSync,verify} from 'node:crypto';
 import {setImmediate as tick,setTimeout as sleep} from 'node:timers/promises';
 import {createAttention} from '../server/attention.mjs';
-import {createPushTransport} from '../server/push.mjs';
+import {DatabaseSync} from 'node:sqlite';
+import {createPushTransport,pushCredentials} from '../server/push.mjs';
 import {createStore} from '../server/store.mjs';
 import {desktopNotice} from '../apps/electron/notifications.mjs';
 import {deviceApiAllowed} from '../server/workspace-http.mjs';
@@ -29,7 +30,17 @@ function fixture(t,options={}) {
   }
   open();
   t.after(()=>{service.close();rmSync(root,{recursive:true,force:true});});
-  return {root,notices,logs,get service(){return service;},restart(){service.close();open();}};
+  const keyDir = join(root,'keys','push');
+  mkdirSync(keyDir,{recursive:true,mode:0o700});
+  function saveKey(kind,input) { writeFileSync(join(keyDir,kind+'.json'),JSON.stringify(input),{mode:0o600}); }
+  function device(source,id) {
+    const db = new DatabaseSync(join(root,'notifications.sqlite'),{readOnly:true});
+    try {
+      const row = db.prepare('SELECT token IS NOT NULL AS registered,result AS lastResult FROM devices WHERE source=? AND id=?').get(source,id);
+      return {...row,registered:Boolean(row?.registered)};
+    } finally { db.close(); }
+  }
+  return {root,notices,logs,device,saveKey,get service(){return service;},restart(){service.close();open();}};
 }
 
 /** Bind push endpoints only on ephemeral loopback ports. */
@@ -128,27 +139,23 @@ test('delivery filters preferences and metadata before either channel and binds 
   f.service.publish(live);f.service.publish(live);await until(()=>sent.length===1);
   assert.equal(sent[0].alert.title,'Task failed and needs attention');
   assert.equal(f.notices.length,1);assert.equal(sent.length,1);assert.equal(sent[0].alert.body,undefined);
-  assert.deepEqual(sent[0].data,{installationId:'workspace',type:item.type,runId:item.runId,taskId:item.taskId});
+  assert.deepEqual(sent[0].data,{installationId:'workspace',type:item.type,noticeId:live.id,runId:item.runId,taskId:item.taskId});
   assert.ok(!JSON.stringify([f.notices,sent,f.logs]).includes('PRIVATE'));assert.ok(!JSON.stringify(f.logs).includes(token));
-  active.clear();f.service.test();assert.ok(!f.service.publicDevice('direct','ios1').registered);
+  active.clear();f.service.publish({...item,id:'delivery_0'});assert.ok(!f.device('direct','ios1').registered);
   t.diagnostic('both disabled → 0 deliveries; both enabled → 1 per channel; expired registration pruned');
 });
 
-test('native credentials are atomic private files; public metadata and validation errors exclude private keys',t=>{
-  const f=fixture(t),keys=f.service.credentials,apple=keyPair('ios'),android=keyPair('android');
-  const cases=[['apns',{...native,private_key:apple.private_key}],['fcm',{...google,private_key:android.private_key}]];
-  for (const [kind,input] of cases) {
-    const meta=keys.save(kind,input);
-    assert.match(meta.fingerprint,/^[0-9a-f]{12}$/);assert.ok(meta.updatedAt);
-    assert.equal(statSync(join(f.root,'keys/push',kind+'.json')).mode & 0o777,0o600);
-    assert.equal(statSync(join(f.root,'keys/push')).mode & 0o777,0o700);
-    assert.ok(!JSON.stringify([meta,keys.metadata(kind),f.logs]).includes('PRIVATE KEY'));
-    assert.throws(()=>keys.save(kind,{...input,private_key:'sentinel'}),{message:'推送凭据格式无效'});
-    assert.deepEqual(keys.metadata(kind),meta);assert.deepEqual(keys.remove(kind),{configured:false});
+test('push credentials are validated on each file read, including after key rotation',t=>{
+  const f=fixture(t),keys=pushCredentials(join(f.root,'keys'));
+  for(const [kind,fields,algorithm] of [['apns',native,'ios'],['fcm',google,'android']]) {
+    assert.equal(keys.read(kind),null);
+    f.saveKey(kind,{...fields,private_key:keyPair(algorithm).private_key});
+    const first=keys.read(kind).fingerprint;
+    f.saveKey(kind,{...fields,private_key:keyPair(algorithm).private_key});
+    assert.notEqual(keys.read(kind).fingerprint,first);
+    f.saveKey(kind,{...fields,private_key:'sentinel'});
+    assert.throws(()=>keys.read(kind));
   }
-  assert.throws(()=>keys.save('apns',{...native,private_key:android.private_key}));
-  assert.throws(()=>keys.save('fcm',{...google,private_key:apple.private_key}));
-  t.diagnostic('P-256 / RSA checked, credential directory 0700 and both files 0600');
 });
 
 test('HTTP/2 Apple delivery verifies ES256, caches authorization and environment, invalidates and bounds retries',async t=>{
@@ -170,9 +177,9 @@ test('HTTP/2 Apple delivery verifies ES256, caches authorization and environment
   const productionUrl=await apple('production'),sandboxUrl=await apple('sandbox');
   const now=Date.now(),transport=createPushTransport({productionUrl,sandboxUrl,now:()=>now});
   const f=fixture(t,{transport,delay:async ms=>{delays.push(ms);}});
-  f.service.credentials.save('apns',{...native,private_key:pair.private_key});
+  f.saveKey('apns',{...native,private_key:pair.private_key});
   const register=()=>f.service.register('direct','ios1',{platform:'ios',token});
-  register();f.service.publish(item);await until(()=>f.service.publicDevice('direct','ios1').lastResult==='sent');
+  register();f.service.publish(item);await until(()=>f.device('direct','ios1').lastResult==='sent');
   const {headers,body}=records[1],jwt=headers.authorization.split(' ')[1];
   const [header,claims]=decode(jwt,pair.publicKey);
   assert.deepEqual(header,{alg:'ES256',kid:native.keyId});assert.deepEqual(claims,{iss:native.teamId,iat:Math.floor(now/1000)});
@@ -181,12 +188,12 @@ test('HTTP/2 Apple delivery verifies ES256, caches authorization and environment
   assert.equal(Number(headers['apns-expiration']),Math.floor(now/1000)+86400);assert.equal(headers['apns-collapse-id'].length,64);
   assert.equal(body.aps['thread-id'],item.taskId);assert.equal(body.aps.sound,'default');assert.equal(body.aps.alert.body,item.title);
   assert.deepEqual(Object.keys(body).sort(),['aps','body']);
-  assert.deepEqual(body.body,{installationId:'workspace',type:item.type,runId:item.runId,taskId:item.taskId});
-  status=503;f.service.publish({...item,id:'retry'});await until(()=>f.service.publicDevice('direct','ios1').lastResult==='failed');
+  assert.deepEqual(body.body,{installationId:'workspace',type:item.type,noticeId:item.id,runId:item.runId,taskId:item.taskId});
+  status=503;f.service.publish({...item,id:'retry'});await until(()=>f.device('direct','ios1').lastResult==='failed');
   assert.deepEqual(delays,[30000,120000]);assert.deepEqual(records.map(r=>r.environment),['production',...Array(4).fill('sandbox')]);
   assert.ok(records.every(r=>r.headers.authorization === 'bearer '+jwt));assert.ok(records.every(r=>r.headers['apns-collapse-id'] === headers['apns-collapse-id']));
-  status=410;reason='Unregistered';f.service.test();await until(()=>!f.service.publicDevice('direct','ios1').registered);
-  register();status=400;reason='BadDeviceToken';f.service.test();await until(()=>!f.service.publicDevice('direct','ios1').registered);
+  status=410;reason='Unregistered';f.service.publish({...item,id:'delivery_1'});await until(()=>!f.device('direct','ios1').registered);
+  register();status=400;reason='BadDeviceToken';f.service.publish({...item,id:'delivery_2'});await until(()=>!f.device('direct','ios1').registered);
   assert.ok(!JSON.stringify(f.logs).includes(token));assert.ok(!JSON.stringify(f.logs).includes(jwt));
   t.diagnostic('production → sandbox verified; three attempts on 503, 410 and dual BadDeviceToken removed registrations');
 });
@@ -206,19 +213,19 @@ test('FCM v1 exchanges and caches signed OAuth grants and distinguishes invalid 
   });
   const fcmUrl=await listen(t,server),oauthUrl=fcmUrl+'/oauth',now=Date.now();
   const f=fixture(t,{transport:createPushTransport({fcmUrl,oauthUrl,now:()=>now})});
-  f.service.credentials.save('fcm',{...google,private_key:pair.private_key});
+  f.saveKey('fcm',{...google,private_key:pair.private_key});
   const register=()=>f.service.register('relay','android1',{platform:'android',token:'token-fixture-android'});
-  register();f.service.publish(item);await until(()=>f.service.publicDevice('relay','android1').lastResult==='sent');
+  register();f.service.publish(item);await until(()=>f.device('relay','android1').lastResult==='sent');
   const [header,claims]=decode(grants[0],pair.publicKey);
   assert.equal(header.alg,'RS256');assert.equal(claims.aud,oauthUrl);assert.equal(claims.iss,google.client_email);
   assert.equal(claims.scope,'https://www.googleapis.com/auth/firebase.messaging');assert.equal(claims.exp-claims.iat,3600);
   assert.equal(calls[0].path,'/v1/projects/fixture-project/messages:send');assert.equal(calls[0].auth,'Bearer fixture-grant');
   const sent=calls[0].body.message;
   assert.equal(sent.android.priority,'HIGH');assert.equal(sent.android.notification.channel_id,'attention');assert.equal(sent.data.installationId,'workspace');
-  code='INVALID_ARGUMENT';message='Bad priority';f.service.test();await until(()=>f.service.publicDevice('relay','android1').lastResult==='rejected');
-  assert.ok(f.service.publicDevice('relay','android1').registered);
-  message='The registration token is not a valid FCM registration token';f.service.test();await until(()=>!f.service.publicDevice('relay','android1').registered);
-  register();code='UNREGISTERED';f.service.test();await until(()=>!f.service.publicDevice('relay','android1').registered);
+  code='INVALID_ARGUMENT';message='Bad priority';f.service.publish({...item,id:'delivery_3'});await until(()=>f.device('relay','android1').lastResult==='rejected');
+  assert.ok(f.device('relay','android1').registered);
+  message='The registration token is not a valid FCM registration token';f.service.publish({...item,id:'delivery_4'});await until(()=>!f.device('relay','android1').registered);
+  register();code='UNREGISTERED';f.service.publish({...item,id:'delivery_5'});await until(()=>!f.device('relay','android1').registered);
   assert.equal(grants.length,1);
   t.diagnostic('one OAuth exchange for four sends; invalid message retained the token, invalid registration removed it');
 });
@@ -236,4 +243,17 @@ test('editing or answering one of several questions preserves the current wait; 
   now+=hour;await f.service.check([wait]);assert.equal(f.notices.length,2);
   assert.equal(f.notices[1].hours,4);
   t.diagnostic('a changed candidate timestamp kept the watermarked wait; a new entry restarted its four-hour clock');
+});
+
+
+test('foreground phone subscribers receive committed metadata without push registration or credentials',t=>{
+  const f=fixture(t), events=[];
+  const unsubscribe=f.service.subscribeMobile(notice=>events.push(notice));
+  f.service.update({showNames:false,events:{'run.failed':{push:false}}});
+  f.service.publish(item);
+  const chat={id:'m_1',type:'communication.failed',conversationId:'chat',title:'PRIVATE',senderName:'PRIVATE'};
+  f.service.publish(chat); f.service.publish(chat);
+  assert.deepEqual(events,[{id:'m_1',type:chat.type,conversationId:'chat',installationId:'workspace'}]);
+  assert.equal(desktopNotice(chat).route,'/communication/chat');
+  unsubscribe();f.service.publish({...chat,id:'m_2'});assert.equal(events.length,1);
 });

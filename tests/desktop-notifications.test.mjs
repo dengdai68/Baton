@@ -40,3 +40,21 @@ test('Store publishes future task and communication metadata only after commit, 
  store.sendCommunication(conversation.id,{content:'rollback',clientRequestId:'notice-rollback-send'});const pending=store.claimCommunication(conversation.id);assert.throws(()=>store.transaction(()=>{store.completeCommunication(conversation.id,pending.id,'not committed');throw Error('rollback');}),/rollback/);assert.equal(notices.length,before+1);
  store.subscribeNotifications(()=>{throw Error('presentation failure');});store.completeCommunication(conversation.id,pending.id,'committed despite listener error');assert.equal(notices.length,before+2);unsubscribe();store.close();store=createStore(options);const replay=[];store.subscribeNotifications(notice=>replay.push(notice));store.getTask(task.id);store.getCommunication(conversation.id);assert.deepEqual(replay,[]);
 });
+
+
+test('only a communication failure requiring manual retry is announced, without error text',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'notice-failed-')),store=createStore({workspaceRoot:root});
+  t.after(()=>{store.close();return rm(root,{recursive:true,force:true});});
+  const member=store.createAgent({name:'Employee'}), chat=store.openCommunication({kind:'agent',targetId:member.id});
+  const notices=[];store.subscribeNotifications(notice=>notices.push(notice));
+  store.sendCommunication(chat.id,{content:'Question',clientRequestId:'failure-case'});
+  const delivery=store.claimCommunication(chat.id);
+  store.failCommunication(chat.id,delivery.id,'PRIVATE',false,1);
+  assert.deepEqual(notices,[]);
+  await new Promise(resolve=>setTimeout(resolve,5));
+  store.claimCommunication(chat.id);
+  store.failCommunication(chat.id,delivery.id,'PRIVATE');
+  store.failCommunication(chat.id,delivery.id,'PRIVATE');
+  assert.deepEqual(notices.map(n=>n.type),['communication.failed']);
+  assert.ok(!JSON.stringify(notices).includes('PRIVATE'));
+});

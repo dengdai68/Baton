@@ -16,6 +16,7 @@ import { type SavedWorkspace, workspaceId, workspaceStore } from './store';
 
 type Session = {
   live: boolean;
+  subscribeAttention(listener:(data:string)=>void): () => void;
   ready: boolean;
   active: SavedWorkspace | null;
   client: ApiClient | null;
@@ -150,6 +151,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => { stopped=true; clearTimeout(timer); subscription.remove(); };
   },[client,expired]);
 
+  const attentionListeners = useMemo(() => new Set<(data:string)=>void>(), [client]);
+  const subscribeAttention = useCallback((listener:(data:string)=>void) => {
+    attentionListeners.add(listener);
+    return () => { attentionListeners.delete(listener); };
+  }, [attentionListeners]);
   const [live, setLive] = useState(false);
   useEffect(() => {
     if (!active || !client || expired) return;
@@ -162,6 +168,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (disposed || stop || AppState.currentState === 'background') return;
       stop = client.stream('/api/workspace/events', {
         onEvent(type, data) {
+          if (disposed) return;
+          if (type === 'attention' && AppState.currentState === 'active') {
+            attentionListeners.forEach(listener => listener(data));
+            return;
+          }
           if (type === 'auth-expired') { setExpired(true); return; }
           if (type === 'ready') {
             setLive(true);
@@ -196,11 +207,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
     connect();
     return () => { disposed = true; subscription.remove(); disconnect(); };
-  }, [active?.id, client, expired, cache]);
+  }, [active?.id, client, expired, cache, attentionListeners]);
 
   const value = useMemo<Session>(
-    () => ({ live, ready, active, client, expired, login, pair, leave }),
-    [live, ready, active, client, expired, login, pair, leave],
+    () => ({ live, ready, active, client, expired, login, pair, leave, subscribeAttention }),
+    [live, ready, active, client, expired, login, pair, leave, subscribeAttention],
   );
   return <SessionContext value={value}>{children}</SessionContext>;
 }

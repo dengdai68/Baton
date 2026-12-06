@@ -13,7 +13,7 @@
 | `routes/automations.mjs`、`automations.mjs` | 创建、部分更新和列表查询 | Cron 计算、并发触发、停用删除和清理顺序。独立的 Cron 预览保留原协议 |
 | `routes/communications.mjs`、`communication-store.mjs` | 会话、群编辑、消息、已读、重试和历史查询 | 私聊/群聊约束、成员及附件归属、投递重试资格和幂等 |
 | `routes/runtime.mjs`、`store/extensions.mjs`、`runtime/marketplace.mjs` | 配置编辑、插件导入字段、MCP 创建/编辑、工具刷新、扩展筛选 | 已安装版本、来源二选一、MCP 内容与隐藏值、兼容性及 Provider 档位 |
-| `routes/account.mjs`、`attention.mjs` | 通知事件、渠道、提醒间隔、测试设备 ID | 局部补丁合并、设备注册与投递。凭据和设备令牌使用专用边界 |
+| `routes/account.mjs`、`attention.mjs` | 通知事件、渠道和提醒间隔 | 局部补丁合并、设备注册与投递。凭据和设备令牌使用专用边界 |
 | `routes/settings.mjs`、`storage-maintenance.mjs` | 目录切换参数与清理目标 | 日志天数仅用于日志、目标路径、写入确认、维护锁及真实文件可达性 |
 | `routes/files.mjs`、`http/media.mjs` | 路径查询类型、预览模式和大小上限的形状 | 文件归属、规范路径、完整性、互斥读取模式、媒体长度与字节范围 |
 | `auth.mjs`、`workspace-http.mjs`、`relay-account.mjs` | 桌面登录字段、桌面、直连和 Relay 退出输入 | Host/Origin、凭据验证、登录限流和设备访问范围。原生设备登录使用网关账号协议的字段 |
@@ -36,7 +36,7 @@
 | 自动化配置、启停、删除、触发和历史 | `app/task-form.mjs`、`automations.mjs` | `features/tasks/task-form.tsx`、`features/automations/model.ts`、`app/automation/` | 配置增加 Cron 和布尔开关；分页与状态属于查询，手动触发发空对象 |
 | 文件、差异、产物和附件 | `app/files.mjs`、`communication.js` | `features/workspace/{files,media-preview}.tsx`、`features/messages/attachment.tsx`、`app/task/file.tsx` | 差异只需含仓库前缀的相对路径，已移除多余的 `repo`。媒体和缩略图使用各自查询 |
 | 用量、Runtime、工作目录和清理 | `usage.mjs`、`settings.mjs`、`app/workspace-details.mjs` | `features/settings.tsx` 及详情页 | 用量使用分组和日期；配置与清理的本机写入字段符合契约，手机读取受准许的设置 |
-| 通知和登录/退出 | `notification-settings.mjs`、`login.js`、`workspace-choice.js`、`app/page-events.mjs` | `api/client.ts`、`workspace/session.tsx` | 定向测试保留可选 `deviceId`，CLI 可用文件指定；设备登录与令牌续期沿用独立协议 |
+| 通知和登录/退出 | `notification-settings.mjs`、`login.js`、`workspace-choice.js`、`app/page-events.mjs` | `api/client.ts`、`workspace/session.tsx` | 签名凭据只从配置文件读取；设备登录与令牌续期沿用独立协议 |
 
 Run Files 在遍历前跳过 Python 虚拟环境。产物和泳道在分页及计数前共用 visible_artifacts。快照数与去重文件数分别由 artifactCount、artifactFileCount 表示。
 
@@ -309,3 +309,5 @@ attention.mjs 在独立投递库管理通知偏好、提醒和注册，push.mjs 
 | [store/run-workspace.mjs](store/run-workspace.mjs) | Run 工作区、协作、时间线、产物版本与调用用量 |
 | [store/queries.mjs](store/queries.mjs) | 目录列表与分页、概览、关注计数和控制台查询 |
 | [store/workspace-access.mjs](store/workspace-access.mjs) | 工作空间请求去重、访问范围和自动化查询 |
+
+关注事项服务将提交后的脱敏通知发送给已认证手机的工作空间事件流，遵循手机通知及名称偏好。沟通回复进入手动重试时发布 communication.failed。

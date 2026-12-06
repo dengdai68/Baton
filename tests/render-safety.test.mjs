@@ -77,24 +77,19 @@ test("usage rows retain their structure when a task or model label contains mark
   t.diagnostic("Usage row retained its list item and escaped the external label");
 });
 
-test("notification settings show a device label and keep the test action scoped to its ID", async t => {
+test("notification settings request only preferences and show one device switch", async t => {
   const { mountNotificationSettings } = await import("../web/notification-settings.mjs");
   const document = globalThis.document;
   t.after(() => { if (document === undefined) delete globalThis.document; else globalThis.document = document; });
-  const child = () => ({
-    querySelector: () => ({}), querySelectorAll: () => [], append() {},
-    insertAdjacentHTML(position, value) { assert.equal(position, "beforeend"); this.devices = value; },
-  });
-  globalThis.document = { createElement: child };
-  const view = { replaceChildren(node) { this.node = node; } };
-  const events = new Proxy({}, { get: () => ({ desktop: true, push: true }) });
-  const device = { id: '"><svg onload=alert(1)>', label: '<img src=x onerror=alert(1)>', scope: "mobile" };
-  const api = async path => path.endsWith("current-workspace") ? { devices: [device] } : { events };
-  await mountNotificationSettings(view, { api });
-  assert.match(view.node.devices, /<strong>&lt;img src=x onerror=alert\(1\)&gt;<\/strong>/);
-  assert.match(view.node.devices, /data-test="&quot;&gt;&lt;svg onload=alert\(1\)&gt;"/);
-  assert.doesNotMatch(view.node.devices, /<(?:svg|img)\b/);
-  t.diagnostic("Device label stayed inside strong and its ID stayed inside data-test");
+  globalThis.document = { createElement: () => ({querySelector: () => ({})}) };
+  const panel = {replaceChildren(node) { this.view = node; }};
+  const events = new Proxy({}, {get: () => ({desktop:true,push:true})});
+  await mountNotificationSettings(panel,{api:async path => {
+    assert.equal(path,"/api/settings/notifications");
+    return {events};
+  }});
+  assert.match(panel.view.innerHTML,/role="switch"/);
+  assert.doesNotMatch(panel.view.innerHTML,/设备推送状态|发送测试通知|type="file"/);
 });
 
 test("workflow properties escape node titles, edge conditions and textarea contents", async t => {

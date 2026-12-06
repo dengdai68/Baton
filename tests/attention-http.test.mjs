@@ -12,6 +12,8 @@ import {tmpdir} from 'node:os';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {DatabaseSync} from 'node:sqlite';
 import {provisionWorkspace} from '../server/workspace-config.mjs';
+import {createStore} from '../server/store.mjs';
+import {storageDatabasePath} from '../server/storage-layout.mjs';
 import {createAuth} from '../server/auth.mjs';
 import {serviceIdentity} from '../server/relay-account.mjs';
 import {createRelay} from '../relay/server.mjs';
@@ -41,6 +43,14 @@ test('Mac, direct and Relay delivery contracts, expiry, logout, revocation, rese
   await auth.setAdministrator(admin.username,admin.password);auth.close();
   const env={...process.env,HOME:root,BATON_RELAY_URL:relayUrl,BATON_DESKTOP_PORT:'0',BATON_BOOTSTRAP_TOKEN:randomBytes(32).toString('hex'),
     BATON_AUTH_DB_PATH:authPath,BATON_WORKSPACE_ROOT:join(root,'work'),BATON_DESKTOP_CONTROL_ROOT:root,BATON_LOG_DIR:logs};
+  const seed=createStore({databasePath:storageDatabasePath(root),configurationDirectory:root,workspaceRoot:env.BATON_WORKSPACE_ROOT});
+  const agent=seed.createAgent({name:'Employee'}), task=seed.createTask({title:'Attention',objective:'Fixture',memberAgentIds:[agent.id],managerAgentId:agent.id});
+  const run=seed.createRun(task.id);seed.requestHumanAcceptance(run.id);
+  const sweepRuns = Array.from({length:2},()=>{
+    const task = seed.createTask({title:'Expiry',objective:'Fixture',memberAgentIds:[agent.id],managerAgentId:agent.id});
+    const run = seed.createRun(task.id);seed.requestHumanAcceptance(run.id);return run.id;
+  });
+  seed.close();
   child=fork(new URL('../server/index.mjs',import.meta.url),[],{stdio:['ignore','ignore','ignore','ipc'],env});
   const [ready]=await once(child,'message'),origin='http://127.0.0.1:'+ready.port;
   const endpointFile=join(root,'endpoint.json'),sessionFile=join(root,'cli-session.json');
@@ -52,10 +62,8 @@ test('Mac, direct and Relay delivery contracts, expiry, logout, revocation, rese
   const mac=(path,method='GET',input)=>fetch(origin+path,{method,headers,body:JSON.stringify(input)});
   assert.equal((await mac(push,'PUT',tokenBody)).status,403);
   const key=generateKeyPairSync('ec',{namedCurve:'prime256v1'}).privateKey.export({type:'pkcs8',format:'pem'});
-  const upload=await mac(base+'/credentials/apns','PUT',{keyId:'APPLE12345',teamId:'TEAMA12345',private_key:key});
-  assert.equal(upload.status,200);assert.ok(!(await upload.text()).includes('PRIVATE KEY'));
-  assert.ok(!(await (await mac(base+'/credentials/apns')).text()).includes('PRIVATE KEY'));
-  assert.deepEqual(await (await mac(base+'/credentials/apns','DELETE')).json(),{configured:false});
+  for (const method of ['PUT','GET','DELETE']) assert.equal((await mac(base+'/credentials/apns',method,method==='PUT'?{private_key:key}:undefined)).status,404);
+  assert.equal((await mac(base+'/test','POST',{})).status,404);
   const info=async()=>(await (await mac('/api/settings/current-workspace')).json()).devices;
   const count=()=>{const db=new DatabaseSync(join(root,'notifications.sqlite'));try{return db.prepare('SELECT count(*) AS n FROM devices WHERE token IS NOT NULL').get().n;}finally{db.close();}};
   async function directPhone() {
@@ -65,6 +73,18 @@ test('Mac, direct and Relay delivery contracts, expiry, logout, revocation, rese
     return (path,method='GET',data)=>fetch(direct+path,{method,headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify(data)});
   }
   const phone=await directPhone();
+  const stream=await phone('/api/workspace/events');
+  assert.equal(stream.status,200);
+  const reader=stream.body.pipeThrough(new TextDecoderStream()).getReader();
+  try {
+    assert.match((await reader.read()).value,/event: ready/);
+    assert.equal((await mac('/api/runs/'+run.id+'/confirm-completion','POST',{})).status,200);
+    let frames='';
+    while (!frames.includes('event: attention')) frames+=(await reader.read()).value;
+    const notice=JSON.parse(frames.match(/event: attention\ndata: ([^\n]+)/)[1]);
+    assert.equal(notice.type,'run.completed');assert.equal(notice.taskId,task.id);
+    assert.equal(count(),0,'foreground delivery requires no registered push device');
+  } finally { await reader.cancel(); }
   assert.equal((await phone(base)).status,200);assert.equal((await phone(base,'PUT',{showNames:false})).status,403);
   assert.equal((await phone(base+'/credentials/apns')).status,403);
   assert.equal((await phone(push,'PUT',{...tokenBody,id:'another'})).status,400);
@@ -74,7 +94,7 @@ test('Mac, direct and Relay delivery contracts, expiry, logout, revocation, rese
   await phone(push,'PUT',tokenBody);assert.equal(count(),1);
   await phone('/logout','POST',{});assert.equal(count(),0);
   const next=await directPhone();await next(push,'PUT',tokenBody);
-  const directId=(await info()).find(d=>d.push?.registered).id;
+  const directId=(await (await next('/api/settings/current-workspace')).json()).deviceId;
   await mac('/api/account/devices/'+directId,'DELETE');assert.equal(count(),0);
   const relayPhone=serviceIdentity(join(root,'phone'));
   async function paired() {
@@ -89,7 +109,7 @@ test('Mac, direct and Relay delivery contracts, expiry, logout, revocation, rese
     return {send,id:result.channel};
   }
   const first=await paired();
-  assert.equal((await info()).find(d=>d.id===first.id).push.registered,true);
+  assert.ok((await info()).every(d=>!Object.hasOwn(d,'push')));
   assert.deepEqual(await first.send('/logout', 'POST', {unknown: 1}), {status: 400, error: 'input 包含未知字段', field: 'input'});
   assert.deepEqual(await first.send('/api/tasks', 'POST', {title: 'fixture'}), {status: 400, error: 'input.objective 必填', field: 'input.objective'});
   await first.send('/logout','POST',{});assert.equal(count(),0);
@@ -99,7 +119,7 @@ test('Mac, direct and Relay delivery contracts, expiry, logout, revocation, rese
   for (const name of ['workspace-access.sqlite','relay-access.sqlite']) {
     const db=new DatabaseSync(join(root,name));db.exec('UPDATE token_sessions SET expires=0');db.close();
   }
-  const {queued}=await (await mac(base+'/test','POST',{})).json();assert.equal(queued,0);assert.equal(count(),0);
+  assert.equal((await mac('/api/runs/'+sweepRuns[0]+'/confirm-completion','POST',{})).status,200);assert.equal(count(),0);
   t.diagnostic('current identity enforced on both gateways; logout, operator revoke and expiry removed registrations');
   await writeFile(sessionFile,JSON.stringify({origin,cookie:headers.Cookie,expiresAt:null}),{mode:0o600});
   const cli=async(...args)=>(await exec(process.execPath,['cli/main.mjs','notifications',...args,'--endpoint-file',endpointFile,'--session-file',sessionFile],{env})).stdout;
@@ -108,17 +128,17 @@ test('Mac, direct and Relay delivery contracts, expiry, logout, revocation, rese
   assert.match(await cli('get'),/run.failed/);assert.equal(JSON.parse(await cli('get','--json')).data.reminderHours,24);
   assert.match(await cli('update','--file',patch),/4 小时/);
   assert.equal(JSON.parse(await cli('update','--file',patch,'--json')).data.events['run.failed'].push,false);
-  assert.match(await cli('test'),/0 台设备/);assert.equal(JSON.parse(await cli('test','--json')).data.queued,0);
+  await assert.rejects(cli('test'));
   assert.match(await cli('update','--help'),/--file/);
   const fourth=await directPhone();await fourth(push,'PUT',tokenBody);await paired();
   const reset=createAuth({databasePath:authPath});await reset.setAdministrator(admin.username,admin.password);reset.close();
   const renewed=await fetch(origin+'/api/auth/login',{method:'POST',headers,body:JSON.stringify(admin)});
   headers.Cookie=renewed.headers.get('set-cookie').split(';')[0];
-  assert.equal((await (await mac(base+'/test','POST',{})).json()).queued,0);assert.equal(count(),0);
+  assert.equal((await mac('/api/runs/'+sweepRuns[1]+'/confirm-completion','POST',{})).status,200);assert.equal(count(),0);
   const files=await readdir(logs,{recursive:true,withFileTypes:true});
   for (const entry of files.filter(e=>e.isFile())) {
     const data=await readFile(join(entry.parentPath,entry.name),'utf8');
     assert.ok(!data.includes(key.split('\n')[1]));assert.ok(!data.includes(tokenBody.token));
   }
-  t.diagnostic('CLI get/update/test in text and JSON exercised real HTTP; private key and token absent from diagnostics');
+  t.diagnostic('CLI get/update in text and JSON exercised real HTTP; private key and token absent from diagnostics');
 });

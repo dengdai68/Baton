@@ -1,6 +1,6 @@
 Baton CLI — 通知 / get
 
-查看通知偏好、修改 Mac 和手机的投递设置，或向已注册设备发送测试通知。
+查看通知偏好、修改 Mac 和手机的投递设置。
 
 用法
   baton notifications get [--json] — 查看通知偏好

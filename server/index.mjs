@@ -287,8 +287,7 @@ async function serveApi(request, response, url, context = {}) {
     '/api/settings/storage','/api/settings/workspace','/api/settings/log-files','/api/runtime/git-credentials',
     '/api/runtime/marketplace','/api/runtime/mcp-marketplace','/api/runtime/marketplace/updates'
   ].includes(url.pathname);
-  const notificationConfig = url.pathname === '/api/devices/current/push' || url.pathname === '/api/settings/notifications'
-    || url.pathname.startsWith('/api/settings/notifications/credentials/');
+  const notificationConfig = url.pathname === '/api/devices/current/push' || url.pathname === '/api/settings/notifications';
   if (url.pathname.startsWith('/api/') && url.pathname !== '/api/health' && !connectionRead && !configurationRead && !notificationConfig) {
     try { await ensureBusiness(); }
     catch (error) { sendJson(response, 503, { error: context.remote ? "业务数据未就绪" : `业务数据未就绪：${error.message}` }); return true; }

@@ -4,6 +4,8 @@
 
 Mac 服务持有设备授权、通知偏好和工作空间身份，直接向 Apple APNs 或 Google FCM HTTP v1 投递。直连和 Relay 只负责手机连接工作空间，推送无需手机保持这条连接。服务账号、签名私钥及原生 token 留在 Mac。手机使用 Expo 的原生设备 token API。
 
+macOS 拒绝或不支持系统通知时，已登录的桌面窗口显示可点击的应用内提醒。窗口在后台时，Dock 提示有新事项，返回窗口后可查看。
+
 Mac 退出界面后，启用的常驻服务可继续发送。Mac 睡眠、服务停止或离线时无法投递。系统授权、专注模式和平台投递策略会影响展示。发送成功表示平台已接受请求。
 
 ## 事件、偏好与隐私
@@ -14,10 +16,11 @@ Mac 退出界面后，启用的常驻服务可继续发送。Mac 睡眠、服务
 | run.awaiting_acceptance | 经理请求验收 | 任务 |
 | run.failed | 执行失败，需人工处理，包括自动重试用尽 | 任务 |
 | run.completed | 人类已确认完成 | 任务 |
+| communication.failed | 沟通回复失败，等待手动重试 | 会话 |
 | communication.message | 员工发来新消息 | 会话 |
 | attention.reminder | 等待的整小时数 | 任务 |
 
-业务提交成功后，服务按通知 ID 去重，并按类型分别检查 desktop、push 两个开关。任务或会话名称、发送员工名称经凭据形态脱敏、控制字符清理及 160 字符截断。发送推送时读取 Mac 语言偏好并使用共享翻译目录。手机关闭 showNames 时仅显示事项标题。额外数据仅有 installationId、type 及相应的 runId、taskId 或 conversationId。业务正文、提示词、Trace、附件和文件位置不进入通知。
+业务提交成功后，服务按通知 ID 去重，并按类型分别检查 desktop、push 两个开关。任务或会话名称、发送员工名称经凭据形态脱敏、控制字符清理及 160 字符截断。发送推送时读取 Mac 语言偏好并使用共享翻译目录。手机关闭 showNames 时仅显示事项标题。额外数据包含用于去重的 noticeId、installationId、type 及相应的 runId、taskId 或 conversationId。业务正文、提示词、Trace、附件和文件位置不进入通知。
 
 GET /api/settings/notifications 返回 events、reminderHours 和 showNames。PUT 同一路径提交部分字段，嵌套到每一类的渠道，响应为完整偏好。默认两个渠道及推送显示名称全部开启，间隔为 24 小时。手机可以读取共享偏好；修改在 Mac 登录会话及本机 CLI 中进行，沿用远程设备的只读配置边界。
 
@@ -29,17 +32,22 @@ GET /api/settings/notifications 返回 events、reminderHours 和 showNames。PU
 
 ## 配置、注册与退出
 
-通知操作使用[共享 HTTP 字段校验](02-system-architecture.md#api-契约adr)。测试通知可指定设备 ID，管理 CLI 的输入见[通知设置](21-configuration-cli.md#通知设置)。
+Mac、Android 和 iOS 的通知页各提供一个「允许通知」开关。Mac 批量保存该机各事件的 desktop 开关。手机将选择保存在本机安全存储，关闭时停止前台横幅并注销该手机的后台推送。开启后可请求系统权限，系统已经拒绝再次询问时可直接进入系统设置。各端复用其他设置页的开关和分组行。
 
-Mac 设置 → 通知中选择 APNs 的 .p8 私钥、Key ID、Team ID 和 Bundle ID，或 Firebase 服务账号 JSON。Mac 使用浏览器文件输入读取，向 /api/settings/notifications/credentials/apns 或 /fcm 提交。GET、PUT、DELETE 只对本机开放。APNs 密钥必须为 P-256 EC，FCM 需要 project_id、client_email 和 RSA private_key。凭据按服务原子替换于 credentialsRoot/push，目录 0700、文件 0600。响应仅含配置状态、公开标识、SHA-256 公钥指纹的前 12 个十六进制字符和更新时间。
+部署者在 Mac 配置根的 `credentials/push/` 中放置可选的 UTF-8 JSON 文件。请将目录权限设为 0700、文件权限设为 0600。服务发送时直接读取并验证当前文件，轮换密钥后使用新密钥签发令牌。
 
-手机在系统授权后以 PUT /api/devices/current/push 提交 platform 和原生 token，DELETE 注销。直连设备 ID 或 Relay 通道 ID 取自认证上下文。桌面会话不能注册。退出、撤销后清除注册；定时检查与每次发送均复核设备所属账号、会话及到期时间。平台确认 token 无效后清除 token，设备仍登录时保留最近结果供设置页查看。诊断只保留设备 ID、token 指纹与结果。
+| 文件 | JSON 字段 |
+| --- | --- |
+| `apns.json` | `keyId`、`teamId`、`bundleId`（默认 `com.dengdai68.baton.mobile`）和 `private_key`（.p8 文件的 PEM 文本，P-256 EC） |
+| `fcm.json` | 同一 Firebase 项目的服务账号 JSON，使用 `project_id`、`client_email` 和 RSA `private_key` |
 
-POST /api/settings/notifications/test 接受空对象，也可用 deviceId 指定一台设备。响应 queued 是已排队的注册设备数。人工测试可独立验证设备通道。设置页的刷新按钮显示最近一次结果和时间。
+手机在系统授权后以 PUT /api/devices/current/push 提交 platform 和原生 token，DELETE 注销。设备身份由已认证的直连或 Relay 会话确定。服务在退出、撤销和到期时清理注册，投递结果仅供内部诊断。配置文件及设备 token 保留在 Mac。管理 CLI 的偏好字段见[通知设置](21-configuration-cli.md#通知设置)。
 
 ## 构建期可选
 
-手机推送按构建开关：`apps/mobile/app.config.ts` 读取 `BATON_MOBILE_PUSH`，未设置为 1 时把 expo-notifications 的 `enableRemoteNotifications` 与 `extra.androidPush` 都置为 false。此时 iOS 原生工程不含 `aps-environment`（个人 Apple 团队无法签名 Push Notifications 能力），Android 不启用推送，两端 `pushAvailable` 为 false：手机端不调用 `getDevicePushTokenAsync`、设置 → 通知显示「此安装包未配置推送」，注册接口不被调用。服务端投递逻辑不变，只是没有注册设备时 `test` 的 queued 为 0。
+手机在前台通过已认证的工作空间 SSE 接收 `attention` 事件。应用按手机语言显示可点击的通知，遵循对应事件的 push 开关和 showNames。直连和 Relay 共用现有连接。重新连接只接收后续事件，待处理事项仍可从任务和沟通页面查看。手机无须平台账号、通知权限或设备 token 即可使用前台提醒。
+
+后台系统推送可单独部署。生成原生工程和打包时都设置 `BATON_MOBILE_PUSH=1`。唯一的 Expo 配置 `apps/mobile/app.config.js` 在 iOS 启用 APNs entitlement，在 Android 有匹配的 google-services.json 时启用 Firebase。默认构建可用普通签名；切换构建选项后重新生成对应平台的原生工程。
 
 ## 平台投递
 
@@ -48,6 +56,4 @@ Expo 在 iOS 上从 APNs 自定义 `body` 字典读取点击数据，在 Android
 - APNs 通过 HTTP/2 发送 alert，优先级 10，保留期限 24 小时。有默认声音，按任务或会话分组，合并标识取分组与类型的摘要。ES256 JWT 包含 kid、iss 和 iat，同一签名身份缓存约 50 分钟。未知环境先发 production，遇到 BadDeviceToken 再试 sandbox。成功后记住环境。410 Unregistered 或两个环境均返回 BadDeviceToken 时移除注册。
 - FCM 用 RS256 服务账号断言和 firebase.messaging scope 换取 OAuth access token，到期前五分钟刷新。v1 messages:send 发送高优先级消息，使用 attention 渠道。UNREGISTERED 或明确指向 registration token 的 INVALID_ARGUMENT 清除注册，其余参数错误保留注册。
 - 网络异常、429 和 5xx 各次投递最多再试两次，间隔 30 秒、120 秒。每台设备独立异步投递，业务请求不等待平台响应。传输测试向构造函数注入 HTTP/2、OAuth 和 FCM 的回环地址。
-- 冷启动或运行中点击时，手机通过认证连接核对 installationId，再打开对应任务或会话。其他工作空间的通知只显示提示。前台横幅由手机原生通知处理器呈现。
-
-桌面通知设置通过共享 HTML 模板显示设备名称及公开凭据元数据。
+- 冷启动或运行中点击时，手机通过认证连接核对 installationId，再打开对应任务或会话。其他工作空间的通知只显示提示。同一事件同时通过实时连接和系统推送抵达前台时，按工作空间和通知 ID 去重。

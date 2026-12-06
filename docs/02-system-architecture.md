@@ -80,3 +80,7 @@ Orchestrator 在私有执行目录准备输入、交给 Runtime、经 Store 提�
 `state.mjs` 导出共享视图和临时请求状态。每个 Run 保有独立的文件与协作阅读状态，每个 Run 与员工组合保有独立的控制台分页。API 和 SSE 分别由 `api.mjs` 和 `live-events.mjs` 管理。各页职责见 [renderer 模块索引](../web/README.md#页面模块)。
 
 Renderer 将来自任务、模型、文件与配置的内容视为不可信数据，使用默认转义的模板组装界面，并在 DOM 写入边界检查片段身份。
+
+Store 提交后的任务与沟通事件由关注事项服务按通知偏好分发到桌面宿主、手机工作空间 SSE 和可选 APNs/FCM 通道。
+
+APNs 和 FCM 凭据从配置根的私有 JSON 文件读取。

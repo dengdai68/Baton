@@ -160,3 +160,5 @@ model-catalog/portable-runtime 覆盖原生模型/variant 投影、凭据不泄�
 storage-layout.test.mjs 在隔离 SQLite 核对任务、运行历史、沟通及自动化触发记录清理，验证中断后重复清理和配置保留。
 
 attention.test.mjs 使用本机 HTTP/2、FCM、OAuth 夹具与可控时钟验证投递。attention-http.test.mjs 验证 Mac、直连、Relay 和 CLI 的认证与注册生命周期。 [关注事项协议](../docs/34-push-notifications.md)
+
+attention-http.test.mjs 验证设备未注册推送时通过认证 SSE 收到提交后的任务通知；attention.test.mjs 和 desktop-notifications.test.mjs 验证隐私、失败重试边界及导航。

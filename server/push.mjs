@@ -1,9 +1,9 @@
 // Only this module reads signing keys or contacts native push services.
-import {createHash, createPrivateKey, createPublicKey, randomUUID, sign} from 'node:crypto';
+import {createHash, createPrivateKey, createPublicKey, sign} from 'node:crypto';
 import {connect as connectH2} from 'node:http2';
 import {request as httpsRequest} from 'node:https';
 import {request as httpRequest} from 'node:http';
-import {chmodSync,mkdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 const production = 'https://api.push.apple.com', sandbox = 'https://api.sandbox.push.apple.com';
@@ -13,7 +13,7 @@ const defaultBundle = 'com.dengdai68.baton.mobile';
 export const fingerprint = value => createHash('sha256').update(value).digest('hex').slice(0,12);
 const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 
-/** Validate key material before storing only the fields needed to sign requests. */
+/** Validate key material and retain only the fields needed to sign requests. */
 function validated(kind, input) {
   try {
     const apns = kind === 'apns';
@@ -30,11 +30,11 @@ function validated(kind, input) {
       if (key.asymmetricKeyType !== 'rsa') throw Error();
     }
     return {...(apns ? {keyId,teamId,bundleId} : {project_id,client_email}), private_key,
-      fingerprint:fingerprint(createPublicKey(key).export({format:'der',type:'spki'})), updatedAt:new Date().toISOString()};
+      fingerprint:fingerprint(createPublicKey(key).export({format:'der',type:'spki'}))};
   } catch { throw Error('推送凭据格式无效'); }
 }
 
-/** Keep per-provider private files atomic and expose only explicit public metadata. */
+/** Read credentials directly from operator-managed files on each delivery. */
 export function pushCredentials(root) {
   const dir = join(root,'push');
   // Provider names never become arbitrary file paths.
@@ -44,25 +44,10 @@ export function pushCredentials(root) {
   }
   // Missing files mean the platform has not been configured.
   function read(kind) {
-    try { return JSON.parse(readFileSync(path(kind),'utf8')); }
+    try { return validated(kind, JSON.parse(readFileSync(path(kind),'utf8'))); }
     catch (error) { if (error.code === 'ENOENT') return null; throw Error('无法读取推送凭据'); }
   }
-  // Public responses are built from an allowlist.
-  function metadata(kind) {
-    const value = read(kind);
-    if (!value) return {configured:false};
-    const names = kind === 'apns' ? ['keyId','teamId','bundleId'] : ['project_id','client_email'];
-    return {configured:true,...Object.fromEntries([...names,'fingerprint','updatedAt'].map(k => [k,value[k]]))};
-  }
-  return {read,metadata,remove(kind) { rmSync(path(kind),{force:true}); return metadata(kind); },
-    save(kind,input) {
-      const dest = path(kind), value = validated(kind,input);
-      mkdirSync(dir,{recursive:true,mode:0o700}); chmodSync(dir,0o700);
-      const tmp = join(dir,randomUUID());
-      try { writeFileSync(tmp,JSON.stringify(value),{mode:0o600,flag:'wx'}); renameSync(tmp,dest); }
-      finally { rmSync(tmp,{force:true}); }
-      return metadata(kind);
-    }};
+  return {read};
 }
 
 /** Build compact JWTs, using JOSE's fixed-width signature encoding for ES256. */

@@ -13,7 +13,7 @@ import { userInfo, homedir, hostname } from "node:os";
 import { lstat, mkdir, rename, unlink, writeFile, readFile, realpath, mkdtemp } from "node:fs/promises";
 import { mkdirSync, rmSync, readFileSync, existsSync } from "node:fs";
 import { randomBytes, X509Certificate } from "node:crypto";
-import { isConsoleURL, isExternalURL, isPreferencesSender, isWorkspaceSender, isCliSender, isUpdateSender, health, initialRoute } from "./policy.mjs";
+import { isConsoleURL, isExternalURL, isSettingsSender, isPreferencesSender, isWorkspaceSender, isCliSender, isUpdateSender, health, initialRoute } from "./policy.mjs";
 import { desktopBrowserPaths, desktopControlPlaneEnvironment, desktopStoragePaths, legacyDesktopDataRoot, resolveDesktopDataRoot,defaultDesktopLocation } from "./runtime-paths.mjs";
 import {configDirs,readStorageLocation,writeStorageLocation} from '../../server/storage-layout.mjs';
 import { diagnostic, diagnostics, installProcessDiagnostics } from "../../server/diagnostics.mjs";
@@ -92,6 +92,11 @@ const desktopNotifications=createDesktopNotifications({
     }
     if(origin!==controlOrigin||instance!==childInstanceId||quitting)return;
     showWindow();await window.loadURL(origin+route);
+  },
+  onFallback:notice=>{
+    if (!window || window.isDestroyed() || !isConsoleURL(window.webContents.getURL(),controlOrigin)) return;
+    if (!window.isFocused()) app.dock?.bounce('informational');
+    window.webContents.send('desktop:notice:fallback',notice);
   },
   onDiagnostic:(event,fields)=>diagnostic('desktop.notification_'+event,fields)
 });
@@ -709,6 +714,15 @@ async function start() {
     webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, webviewTag: false, preload: fileURLToPath(new URL("./preload.cjs", import.meta.url)) }
   });
   const contents = window.webContents;
+  ipcMain.handle('desktop:notice:settings', async (event,...args) => {
+    if (args.length || process.platform !== 'darwin' || !isSettingsSender(event,contents,controlOrigin,'/settings/notifications')) throw Error($t("请在本机管理通知"));
+    await shell.openExternal('x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=com.baton.desktop');
+  });
+  ipcMain.handle('desktop:notice:open', (event,id) => {
+    if (event.sender !== window?.webContents || event.senderFrame !== window.webContents.mainFrame ||
+        !isConsoleURL(event.senderFrame.url,controlOrigin) || typeof id !== 'string') return;
+    return desktopNotifications.openFallback(id);
+  });
   ipcMain.handle('desktop:updates:status', (event, ...args) => {
     if (args.length || event.sender !== contents || event.senderFrame !== contents.mainFrame || !isConsoleURL(event.senderFrame?.url,controlOrigin)) throw new Error($t("仅允许应用主窗口读取更新状态"));
     return applicationUpdates?.snapshot() || {phase:'idle',currentVersion:app.getVersion(),message:$t("更新器正在启动…")};

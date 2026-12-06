@@ -95,6 +95,7 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
   };
   const event = (item, type, content, data = {}, recordId = id("chat_event")) => {
     state.communicationEvents.push({ id: recordId, conversationId: item.conversationId, deliveryId: item.id, agentId: item.agentId, attempt: item.attempts, type, content, data: copy(data), createdAt: now() });
+    return recordId;
   };
   const attachment = (key, attachmentId) => {
     conversation(key);
@@ -356,7 +357,7 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       if (!eligible && !resetSession) item.autoRetryCount = 0;
       const autoRetry = eligible && nextProviderRetry(item.autoRetryCount, retryDelayMs);
       item.error = String(reason).slice(0, 2000); item.updatedAt = now();
-      event(item, "failed", item.error);
+      const failureId = event(item, "failed", item.error);
       item.status = autoRetry ? "queued" : "failed";
       item.nextAttemptAt = autoRetry?.nextRetryAt || null;
       if (autoRetry) {
@@ -373,6 +374,11 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
         event(item, "session_reset", "模型会话不存在，创建新会话但不重放已确认消息；先回顾控制台历史再回复");
       }
       save();
+      if (!autoRetry) {
+        const thread = conversation(key);
+        notify({id:failureId,type:'communication.failed',conversationId:key,
+          title:thread.kind === 'agent' ? item.agentSnapshot.name : thread.name,senderName:item.agentSnapshot.name});
+      }
     },
     retryCommunication(key, deliveryId) {
       const item = delivery(key, deliveryId);

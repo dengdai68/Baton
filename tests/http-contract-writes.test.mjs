@@ -180,7 +180,6 @@ test('every contracted write accepts a valid example through the production HTTP
   await write('PUT', profiles + '/:id', {enabled: true}, claude);
   assert.equal((await write('POST', profiles + '/:id/test', {}, claude)).ok, true);
   await write('PUT', '/api/settings/notifications', {showNames: false});
-  await write('POST', '/api/settings/notifications/test', {}, {}, 202);
   t.diagnostic('Directory, extension, Runtime, notification and storage writes passed');
   await taskWrites(write, service.fixture);
   await communicationWrites(write, service.fixture);

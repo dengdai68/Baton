@@ -2,7 +2,7 @@
 
 输入不符合资源契约时，CLI 与 HTTP 400 的 `error` 使用同一中文路径诊断。例如非法嵌套字段只显示其父对象。CLI 使用自身的错误码、退出码和恢复提示。
 
-`baton notifications test [--file FILE.json] [--json]` 与 Mac 通知设置共用测试入口。文件可含已注册手机的 `deviceId`，省略时测试全部已注册设备。响应中的 `queued` 为排队设备数。
+`baton notifications get` 和 `baton notifications update --file FILE.json` 管理通知偏好。
 
 `commands/` 中每个资源文件维护命令说明、操作列表、示例及专用选项。字段及写入校验引用 `client/contracts/`。
 `commands.mjs` 继续导出 `resources`、`guide`、`documentation`。完整机器目录的基线见 [catalog.json](../tests/fixtures/cli-help/catalog.json)。
@@ -187,4 +187,4 @@ automations get 包含最近实际运行 latestExecution；列表中的 latestTr
 
 使用 `baton usage --by model` 检查全局 Token 与已报告费用。tasks usage、agents usage 和 automations usage 查询指定对象，均支持 --json。总数和模型排行按单次用量计算，缺少基线的续接只计调用次数。时间边界和分组详见[CLI 指南](../docs/21-configuration-cli.md#token-与美元用量)。
 
-notifications get、update --file 和 test 使用本机认证通知接口，支持文本与 JSON。 [关注事项协议](../docs/34-push-notifications.md)
+notifications get 与 update --file 使用本机认证通知接口，支持文本与 JSON。 [关注事项协议](../docs/34-push-notifications.md)

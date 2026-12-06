@@ -1,6 +1,6 @@
 Baton CLI — 通知 / update
 
-查看通知偏好、修改 Mac 和手机的投递设置，或向已注册设备发送测试通知。
+查看通知偏好、修改 Mac 和手机的投递设置。
 
 用法
   baton notifications update --file FILE.json [--json] — 修改通知偏好
@@ -49,6 +49,12 @@ Baton CLI — 通知 / update
   events.run.completed.desktop  boolean · 可选
     按类型提供；详见输入模板。
   events.run.completed.push  boolean · 可选
+    按类型提供；详见输入模板。
+  events.communication.failed  object · 可选
+    按类型提供；详见输入模板。
+  events.communication.failed.desktop  boolean · 可选
+    按类型提供；详见输入模板。
+  events.communication.failed.push  boolean · 可选
     按类型提供；详见输入模板。
   events.communication.message  object · 可选
     按类型提供；详见输入模板。

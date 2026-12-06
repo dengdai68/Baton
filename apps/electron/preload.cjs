@@ -50,6 +50,13 @@ if (process.isMainFrame && /^http:\/\/127\.0\.0\.1:\d+$/.test(location.origin)) 
     downloadAppUpdate: () => ipcRenderer.invoke("desktop:updates:download"),
     installAppUpdate: () => ipcRenderer.invoke("desktop:updates:install"),
     setAppUpdateChannel: (channel) => ipcRenderer.invoke("desktop:updates:channel", channel),
+    onNoticeFallback: listener => {
+      const handler = (_event,notice) => listener(notice);
+      ipcRenderer.on('desktop:notice:fallback',handler);
+      return () => ipcRenderer.removeListener('desktop:notice:fallback',handler);
+    },
+    openNotificationSettings: () => ipcRenderer.invoke("desktop:notice:settings"),
+    openNotice: id => ipcRenderer.invoke('desktop:notice:open',id),
     onAppUpdate: (listener) => {
       if (typeof listener !== 'function') return () => {};
       const handler = (_event, value) => listener(value);

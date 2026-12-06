@@ -12,8 +12,14 @@ export function createToast(box, {duration=3600}={}) {
   document.addEventListener('toggle',event=>{
     if(event.target!==box && event.newState==='open')raise();
   },true);
-  return (message,isError=false)=>{
+  return (message,isError=false,action)=>{
     box.textContent=String(message);
+    if (action) {
+      const button = document.createElement('button');
+      button.type = 'button';button.className = 'small-button';button.textContent = action.label;
+      button.style.pointerEvents = 'auto';button.onclick = action.open;
+      box.append(' ',button);
+    }
     box.className=`toast show${isError?' error':''}`;
     box.setAttribute('role',isError?'alert':'status');
     raise();window.clearTimeout(timer);

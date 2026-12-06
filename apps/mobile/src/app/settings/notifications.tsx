@@ -1,44 +1,65 @@
 import * as Notifications from 'expo-notifications';
 import {Stack} from 'expo-router';
-import {useCallback,useEffect,useState} from 'react';
-import {AppState,Linking} from 'react-native';
+import {Bell, Settings} from 'lucide-react-native';
+import {useCallback,useEffect,useRef,useState} from 'react';
+import {AppState,Linking,Switch} from 'react-native';
+
 import {$t,useLocale} from '@/i18n';
+import {useTheme} from '@/theme';
 import {GroupedPage,GroupedRow,GroupedSection} from '@/ui/grouped';
 import {useToast} from '@/ui/toast';
+import {channel,notificationsAllowed,refreshPush,setNotificationsAllowed,useNotificationsAllowed} from '@/workspace/push';
 import {useSession} from '@/workspace/session';
-import {disablePush,enablePush,enrolled,pushAvailable} from '@/workspace/push';
 
-/** Display native permission and this session's enrollment separately. */
 export default function NotificationSettings() {
   useLocale();
-  const {client,active} = useSession(), toast = useToast();
-  const [permission,setPermission] = useState(''), [on,setOn] = useState(false), [busy,setBusy] = useState(false);
-  const [missing,setMissing] = useState(!pushAvailable);
-  const session = active?.id+'.'+active?.addedAt;
+  const {client,active} = useSession();
+  const allowed = useNotificationsAllowed();
+  const {colors} = useTheme();
+  const toast = useToast();
+  const [permission,setPermission] = useState<Notifications.NotificationPermissionsStatus | null>(null);
+  const [busy,setBusy] = useState(false);
+  const editing = useRef(false);
   const load = useCallback(async () => {
-    try { setPermission((await Notifications.getPermissionsAsync()).status); setOn(await enrolled(session)); }
-    catch { setMissing(true); }
-  },[session]);
+    try {
+      await notificationsAllowed();
+      setPermission(await Notifications.getPermissionsAsync());
+    } catch (error) { toast((error as Error).message,true); }
+  },[toast]);
   useEffect(() => {
     void load();
-    const sub = AppState.addEventListener('change',state=>{if (state === 'active') void load();});
-    return () => sub.remove();
+    const subscription = AppState.addEventListener('change',state=>{if (state === 'active') void load();});
+    return () => subscription.remove();
   },[load]);
-  // Change only this phone’s enrollment, then refresh native permission state.
-  async function toggle() {
-    if (!client || busy) return;
+
+  async function change(value:boolean) {
+    if (!client || !active || editing.current) return;
+    editing.current = true;
     setBusy(true);
-    try { if (on) await disablePush(client); else await enablePush(client,session); }
-    catch (error) {
-      if ((error as Error).message === $t('此安装包未配置推送')) setMissing(true);
-      else toast((error as Error).message,true);
-    } finally { await load();setBusy(false); }
+    try {
+      await setNotificationsAllowed(client,value);
+      if (value) {
+        await channel();
+        let result = await Notifications.getPermissionsAsync();
+        if (!result.granted && !result.canAskAgain) {
+          await Linking.openSettings();
+        } else {
+          if (!result.granted) result = await Notifications.requestPermissionsAsync({ios:{allowAlert:true,allowSound:true,allowBadge:false}});
+          setPermission(result);
+          if (result.granted) await refreshPush(client,active.id+'.'+active.addedAt);
+        }
+      }
+    } catch (error) { toast((error as Error).message,true); }
+    finally { editing.current = false; setBusy(false); }
   }
   return <GroupedPage><Stack.Screen options={{title:$t('通知')}}/>
-    <GroupedSection title={$t('手机推送')} footer={missing ? $t('此安装包未配置推送') : undefined}>
-      <GroupedRow title={$t('系统通知权限')} value={permission === 'granted' ? $t('已允许') : permission === 'denied' ? $t('已拒绝') : $t('未授权')}/>
-      {permission === 'denied' && <GroupedRow title={$t('前往系统设置')} onPress={()=>void Linking.openSettings()}/>}
-      <GroupedRow title={on ? $t('关闭推送') : $t('开启推送')} value={on ? $t('已注册') : $t('未注册')}
-        onPress={!client || busy || (missing && !on) ? undefined : ()=>void toggle()}/>
-    </GroupedSection></GroupedPage>;
+    <GroupedSection>
+      <GroupedRow icon={Bell} title={$t('允许通知')} subtitle={$t('接收员工消息和任务提醒。')} titleLines={2} numberOfLines={2}
+        trailing={<Switch accessibilityLabel={$t('允许通知')} value={allowed === true} disabled={busy || allowed === null || !client}
+          trackColor={{true:colors.accent}} onValueChange={value=>void change(value)}/>}/>
+      {allowed && permission && !permission.granted &&
+        <GroupedRow icon={Settings} title={permission.canAskAgain ? $t('授权系统通知') : $t('前往系统设置')}
+          onPress={busy ? undefined : ()=>void change(true)}/>}
+    </GroupedSection>
+  </GroupedPage>;
 }
