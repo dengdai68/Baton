@@ -52,6 +52,31 @@ test('only transient provider diagnostics qualify, including both API watchdogs'
   t.diagnostic(`${retry.length} transient and ${permanent.length} permanent diagnostics, default deadline +180000 ms`);
 });
 
+test('Gemini minute limits retry the same dispatch while daily and billing failures stop',async t => {
+  const gemini = 'You exceeded your current quota. Quota exceeded for metric: generate_content_free_tier_requests, limit: 5 per minute. '
+    + 'Please retry in 43.6s. Suggested retry after 43s.';
+  const retry = [gemini,gemini.replace('current quota.', 'current quota, please check your plan and billing details.'),
+    'RESOURCE_EXHAUSTED {"retryDelay":"43s"}','Quota exceeded: Suggested retry after 2 minutes',
+    'Quota exceeded for GenerateRequestsPerMinutePerProject','Quota exceeded: rate limit','RESOURCE_EXHAUSTED, reset in 43.6s',
+    'Quota exceeded, limit: 400 per minute, retry in 403 seconds'];
+  const permanent = ['429 daily quota exhausted; please retry in 43s','Quota exceeded: GenerateRequestsPerDayPerProject. Suggested retry after 43s.',
+    '429 insufficient_quota: rate limit','Quota exceeded: billing disabled. Retry in 20s.',
+    'credit balance too low, retry in 10 seconds','429 余额不足，每分钟限流','RESOURCE_EXHAUSTED',
+    'Quota exceeded, retry in 86400s','429 Quota exceeded','403 permission denied, retry in 30s',
+    '429 daily request quota exhausted, retry in 2 minutes','RESOURCE_EXHAUSTED after a 12s request'];
+  for (const message of retry) assert.equal(retryableRuntimeFailure(Error(message)),true,message);
+  for (const message of permanent) assert.equal(retryableRuntimeFailure(Error(message)),false,message);
+  const f = setup(t), run = start(f.store);
+  await f.execute(run.id,async () => {throw Error(gemini);});
+  const [waiting] = f.store.listDispatches(run.id);
+  assert.equal(waiting.autoRetry.attempt,1);assert.equal(f.store.getRun(run.id).status,'running');
+  f.advance();
+  await f.execute(run.id,async () => success);
+  assert.equal(f.store.listDispatches(run.id)[0].id,waiting.id);
+  assert.equal(f.store.getRun(run.id).status,'awaiting_acceptance');
+  t.diagnostic(retry.length+' short-window messages retried, '+permanent.length+' permanent messages stopped; Gemini dispatch resumed and reached acceptance');
+});
+
 for (const automatic of [false,true]) {
   test(`${automatic ? 'first automation' : 'manual task'} survives two 503s and restart, then reaches acceptance once`, async t => {
     const f = setup(t), run = start(f.store, automatic);

@@ -36,6 +36,22 @@ export function runtimeFailureDetail(value, prompt = '') {
 export function runtimeAuthenticationFailure(value) {
   return /\b(?:401|403)\b|unauthori[sz]ed|authentication (?:failed|failure|error|required)|(?:failed|invalid|missing).{0,20}authentication|not (?:logged|signed) in|(?:please|must|requires?).{0,25}(?:log ?in|sign ?in)|missing.{0,15}(?:api.?key|credentials)|(?:invalid|expired).{0,15}(?:api.?key|token)|codex login|未登录/i.test(String(value?.message || value || ''));
 }
+const durationPattern = /\b(\d+(?:\.\d+)?)\s*(ms|milliseconds?|s|secs?|seconds?|m|mins?|minutes?)\b/gi;
+
+// Match retry delays in prose or RetryInfo while ignoring unrelated durations such as request latency.
+function shortRetryHint(detail) {
+  const retry = /\bretry(?:[ _-]?after|(?: again)? in|[ _-]?delay)["'\s:=]*$/i;
+  const exhausted = /RESOURCE[_ -]EXHAUSTED/i.test(detail);
+  for (const match of detail.matchAll(durationPattern)) {
+    const prefix = detail.slice(0,match.index);
+    if (!retry.test(prefix) && !(exhausted && /(?:RESOURCE[_ -]EXHAUSTED|resets? in)["'\s,:=]*$/i.test(prefix))) continue;
+    const unit = match[2].toLowerCase();
+    const scale = /^(ms|milli)/.test(unit) ? 0.001 : unit.startsWith('m') ? 60 : 1;
+    if (Number(match[1]) * scale < 3600) return true;
+  }
+  return false;
+}
+
 // Classify the original diagnostic and its causes before presentation redaction.
 export function retryableRuntimeFailure(error) {
   const seen = new Set(), parts = [];
@@ -49,11 +65,18 @@ export function retryableRuntimeFailure(error) {
   const watchdog = /Provider API 连续重试超过 \d+ 秒|Codex API 连续重试超过等待时间/;
   const diagnostic = parts.join('\n');
   const detail = diagnostic.replace(watchdog, '');
-  if (/quota[_ -]exceeded|insufficient[_ -]credits|余额不足|配置错误|参数错误/i.test(detail)) return false;
-  if (runtimeAuthenticationFailure(detail) || /ENOENT|EACCES|EPERM|EXTENSION_|permission denied|access denied|forbidden|insufficient[_ -]quota|billing|credit balance|额度不足/i.test(detail)) return false;
-  if (/\b(?:400|402|404|422)\b|authentication|unknown option|unrecognized (?:option|argument)|invalid[_ -](?:request|argument|parameter|config)/i.test(detail)) return false;
+  // Gemini includes this help text even on free-tier minute limits. Keep actual billing errors decisive.
+  const errorDetail = detail.replace(/(?:please )?check your plan and billing details/gi, '')
+    .replace(durationPattern, '').replace(/\blimit:\s*\d+/gi, '');
+  const daily = /daily|per[ _-]?day|\/\s*day\b|tomorrow|每日|每天|按天/i.test(detail) && /quota|limit|requests?|配额|额度|限额|限流/i.test(detail);
+  if (daily || /insufficient[_ -]credits?|余额不足|配置错误|参数错误/i.test(detail)) return false;
+  const permanent = /ENOENT|EACCES|EPERM|EXTENSION_|permission denied|access denied|forbidden|insufficient[_ -]quota|billing|credit balance|额度不足/i;
+  if (runtimeAuthenticationFailure(errorDetail) || permanent.test(errorDetail)) return false;
+  if (/\b(?:400|402|404|422)\b|authentication|unknown option|unrecognized (?:option|argument)|invalid[_ -](?:request|argument|parameter|config)/i.test(errorDetail)) return false;
+  if (/per[ _-]?minute|rate[_ -]?limit/i.test(detail) || shortRetryHint(detail)) return true;
+  if (/quota[_ -]?exceeded|exceeded (?:your |the )?(?:current )?quota/i.test(detail)) return false;
   if (watchdog.test(diagnostic)) return true;
-  return explicit || /\b(?:429|500|502|503|504|529|ECONNRESET|ETIMEDOUT|EAI_AGAIN)\b|rate[_ -]?limit|too many requests|overloaded|temporarily unavailable/i.test(detail);
+  return explicit || /\b(?:429|500|502|503|504|529|ECONNRESET|ETIMEDOUT|EAI_AGAIN)\b|too many requests|overloaded|temporarily unavailable/i.test(errorDetail);
 }
 
 const sensitiveAssignment = /(?:api[_-]?key|authorization|token|secret|password|cookie|session(?:[_-]?id)?|sid)\s*["']?\s*[:=]/i;

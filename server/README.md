@@ -129,7 +129,7 @@ ai-minions/常见源 frontmatter 兼容按 docs/26 v3 处理：源文本和历�
 
 紧凑任务摘要的 `providerRetryHistory[].data.autoRetry` 来自当次事件，包含 attempt、limit 和 ISO nextRetryAt。
 
-瞬时 Provider 故障最多自动重试 3 次，每次等待 3 分钟。次数用尽或非瞬时故障时，Run 标为 failed、Task 标为 blocked。
+每分钟限流和其他瞬时 Provider 故障最多自动重试 3 次，每次等待 3 分钟。次数用尽或非瞬时故障时，Run 标为 failed、Task 标为 blocked。
 
 暂停与原生会话确实丢失时的一次重建按各自协议处理。错误期间禁止发送消息或 @ 其他成员，只能由人类重试原失败投递。重试保持员工、原生会话、消息引用、咨询链、累计 attempts 和失败 Trace，并在本轮输入动态加入“继续”，不创建协作消息。原投递优先领取，其他待执行投递保留。没有实际失败投递的工作区准备错误保留原队列，空队列才由经理启动。
 
