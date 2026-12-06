@@ -63,6 +63,10 @@ for (const automatic of [false,true]) {
       assert.equal(waiting.run.status, 'running');
       assert.deepEqual(delivery.autoRetry, { attempt, limit:3, nextRetryAt:due });
       assert.equal(waiting.providerRetryHistory.length, attempt);
+      const history = waiting.providerRetryHistory[0];
+      assert.deepEqual(history.data.autoRetry, delivery.autoRetry);
+      assert.ok(history.message.includes(due));
+      assert.equal(history.recipientAgentId, delivery.recipientAgentId);
       if (!automatic) assert.deepEqual(f.store.queryDirectory('tasks').items[0].autoRetry, delivery.autoRetry);
       f.reopen();
       f.store.recoverInterruptedRun(run.id);

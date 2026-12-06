@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { consoleContentTokens, consoleEventWindow, editDiff, isShellTool, shellCommandText, shellTokens, toolCommandSummary, toolEditInput, toolFileInput, workingDirectoryIcon } from "../client/console-projections.mjs";
-import { formatMessageTime } from '../client/console-projections.mjs';
+import { autoRetryLabel, formatMessageTime } from '../client/console-projections.mjs';
 import { setLocale } from '../client/i18n.mjs';
 
 test('message times always identify the local date and identify other years', () => {
@@ -11,6 +11,32 @@ test('message times always identify the local date and identify other years', ()
   assert.equal(formatMessageTime(new Date(2025,11,31,23,59),now),'2025年12月31日 23:59');
   assert.equal(formatMessageTime(new Date(2027,0,1,12,30),now),'2027年1月1日 12:30');
   assert.equal(formatMessageTime('bad',now),'');assert.equal(formatMessageTime(null,now),'');
+});
+
+test('task and chat retry events use the viewer clock and calendar from structured event data', async t => {
+  t.mock.timers.enable({ apis:['Date'], now:new Date(2026, 11, 6, 23, 57) });
+  const original = '原文 1999-12-31T01:34:31.704Z';
+  try {
+    for (const locale of ['zh-CN', 'zh-TW', 'en']) {
+      const catalog = locale === 'zh-CN' ? {} : JSON.parse(await readFile(new URL(`../client/locales/${locale}.json`, import.meta.url), 'utf8'));
+      setLocale(locale, catalog);
+      for (const [day, expected] of [[6, '23:59'], [7, null]]) {
+        const due = new Date(2026, 11, day, day === 6 ? 23 : 0, day === 6 ? 59 : 1);
+        const local = expected || new Intl.DateTimeFormat(locale, { month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23' }).format(due);
+        const autoRetry = { attempt:2, limit:3, nextRetryAt:due.toISOString() };
+        assert.ok(autoRetryLabel(autoRetry).endsWith(local));
+        for (const type of ['dispatch.retry_scheduled', 'communication.retry_scheduled']) {
+          const event = { type, message:original, data:{autoRetry} };
+          const label = displayText(event);
+          assert.ok(label.includes(local) && label.includes('2/3'), label);
+          assert.doesNotMatch(label, /原文|T\d\d:|Z/);
+          assert.equal(event.message, original);
+          assert.equal(displayText({ ...event, type:'message.sent' }), original);
+        }
+        t.diagnostic(`${locale} deadline ${autoRetry.nextRetryAt} → ${local}`);
+      }
+    }
+  } finally { setLocale('zh-CN'); }
 });
 
 test("console history keeps adjacent content, bounds both directions and never bridges a missed page", () => {
@@ -370,7 +396,7 @@ test("shared Console projections remain behind authenticated HTTP", async () => 
   assert.match(web, /state\.taskCandidates = candidates/);
   assert.match(web, /taskMatchesChip\(task\.status, state\.taskChip/);
   assert.match(web, /taskActionLabel\(current\.status\)/);
-  assert.match(web, /roleExecutionStatus\(run, traces, agent\.id\)/);
+  assert.match(web, /roleExecutionStatus\(run, traces, agent\.id, workspace\.dispatches\)/);
   assert.match(server, /const clientRoot = join\(root, "client"\)/);
   assert.match(server, /const clientModule = pathname\.startsWith\("\/client\/"\)/);
   assert.match(server, /if \(clientModule\) \{\n\s+sendJson\(response, 404, \{ error: "not_found" \}\)/);

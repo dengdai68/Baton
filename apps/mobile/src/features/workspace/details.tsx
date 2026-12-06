@@ -6,7 +6,7 @@ import { router } from 'expo-router';
 import { Circle, CircleCheck, CircleDot, CircleX, Copy, SquareTerminal, UserPlus } from 'lucide-react-native';
 import { ScrollView, View } from 'react-native';
 
-import { formatExactTime, providerLabel, roleExecutionStatus, workflowDisplay, workflowFocus, workspaceAgents } from '@shared/console-projections.mjs';
+import { formatExactTime, providerLabel, roleExecutionStatus, workflowFocusRows, workspaceAgents } from '@shared/console-projections.mjs';
 import { useCatalog } from '@/features/catalog';
 import { $t } from '@/i18n';
 import { useTheme } from '@/theme';
@@ -27,14 +27,7 @@ export function Details({ workspace, taskId }: { workspace: Workspace; taskId: s
   const { run } = workspace;
   const traces = workspace.traces || [];
   const agents = workspaceAgents(workspace, catalog.data?.agents || [], { includeDeleted: true }) as Array<{ id: string; name: string; color?: string; runtime?: any }>;
-  const focus = workflowFocus(run, traces);
-  const nodeTraces = new Map<string, (typeof traces)[number]>();
-  for (const trace of traces) {
-    if (!trace.workflowNodeId || trace.agentId === run.manager?.id || (trace.type && trace.type !== 'node')) continue;
-    const previous = nodeTraces.get(trace.workflowNodeId);
-    if (!previous || (Date.parse(trace.startedAt || '') || 0) >= (Date.parse(previous.startedAt || '') || 0)) nodeTraces.set(trace.workflowNodeId, trace);
-  }
-  const nodes = (workflowDisplay(run.task.workflowSnapshot)?.nodes || []) as Array<{ id: string; title?: string }>;
+  const nodes = workflowFocusRows(workspace);
   const running = traces.filter((trace) => trace.status === 'running').map((trace) => agents.find((agent) => agent.id === trace.agentId)?.name || trace.agentId);
   const path = run.task.workspacePath || run.workspacePath || '';
   // Same rule as the Mac: members change only while the task is open.
@@ -52,13 +45,8 @@ export function Details({ workspace, taskId }: { workspace: Workspace; taskId: s
 
       {nodes.length ? (
         <GroupedSection title={$t('协作焦点')} footer={$t('依据交接记录与经理当前焦点呈现，不代表平台判定完成度。')}>
-          {nodes.map((node) => {
-            const trace = nodeTraces.get(node.id);
-            const current = run.currentFocus?.nodeId === node.id;
-            const waiting = ['waiting_human', 'waiting_agent'].includes(focus[node.id]);
-            const status = trace?.status === 'failed' ? 'failed' : trace?.status === 'running' ? 'running' : waiting ? 'waiting' : current ? 'current' : trace?.status === 'completed' ? 'done' : trace ? 'recorded' : 'pending';
-            const label = ({ failed: $t('交付失败'), running: $t('执行中'), waiting: focus[node.id] === 'waiting_human' ? $t('等待澄清') : $t('等待答复'), current: $t('当前焦点'), done: $t('已交接'), recorded: trace?.status === 'cancelled' ? $t('已取消') : $t('已记录'), pending: $t('未派工') } as Record<string, string>)[status];
-            const executor = trace && (agents.find((agent) => agent.id === trace.agentId)?.name || trace.agentId);
+          {nodes.map(({ node, status, label, agentId, agentName }) => {
+            const executor = agentId && (agents.find((agent) => agent.id === agentId)?.name || agentName || agentId);
             const Icon = status === 'done' ? CircleCheck : status === 'failed' ? CircleX : ['running', 'current', 'waiting'].includes(status) ? CircleDot : Circle;
             const tone = status === 'done' ? colors.stDone : status === 'failed' ? colors.stFailed : status === 'waiting' ? colors.stAttention : ['running', 'current'].includes(status) ? colors.stRunning : colors.textTertiary;
             return (
@@ -73,7 +61,7 @@ export function Details({ workspace, taskId }: { workspace: Workspace; taskId: s
         <IconButton icon={UserPlus} label={$t('添加或移除成员')} size={30} onPress={() => router.push({ pathname: '/task/members', params: { taskId, runId: run.id } })} />
       ) : undefined}>
         {agents.map((agent) => {
-          const execution = roleExecutionStatus(run, traces, agent.id);
+          const execution = roleExecutionStatus(run, traces, agent.id, workspace.dispatches);
           return (
             <GroupedRow key={agent.id}
               leading={<Avatar member={agent} size={32} live={execution.active} manager={agent.id === run.manager?.id} />}

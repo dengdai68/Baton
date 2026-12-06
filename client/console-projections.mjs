@@ -319,16 +319,37 @@ export function formatRelativeTime(iso, now = Date.now()) {
   return hours < 24 ? $t("{0} 小时前", [hours]) : $t("{0} 天前", [Math.floor(hours / 24)]);
 }
 
-// Format the next eligible attempt in the viewer's local clock.
-export function autoRetryLabel(retry) {
-  if (!retry) return "";
-  const time = new Intl.DateTimeFormat(intlLocale(), { hour:"2-digit", minute:"2-digit", hourCycle:"h23" }).format(new Date(retry.nextRetryAt));
-  return $t("自动重试中 {0}/{1} · 预计 {2}", [retry.attempt, retry.limit, time]);
+// Compare local calendar days so a retry across midnight includes its date.
+function retryTime(iso, clockOnly = false) {
+  const due = new Date(iso), today = new Date();
+  if (!iso || !Number.isFinite(due.getTime())) return "—";
+  if (!clockOnly && due.toDateString() !== today.toDateString()) return formatNextTriggerTime(iso, undefined, today);
+  return new Intl.DateTimeFormat(intlLocale(), { hour:"2-digit", minute:"2-digit", hourCycle:"h23" }).format(due);
 }
 
-// Choose the earliest pending retry when several recipients are waiting.
+// Task badges and immutable retry events share the same local deadline.
+export function autoRetryLabel(retry, { clockOnly = false } = {}) {
+  if (!retry) return "";
+  return $t("自动重试中 {0}/{1} · 预计 {2}", [retry.attempt, retry.limit, retryTime(retry.nextRetryAt, clockOnly)]);
+}
+
+// Render the schedule recorded for this attempt, even after the delivery settles.
+export function retryEventText(retry) {
+  return $t("Provider 暂时不可用，将于 {0} 自动重试（第 {1}/{2} 次）", [retryTime(retry.nextRetryAt), retry.attempt, retry.limit]);
+}
+
+// Retain the delivery identity when multiple recipients or nodes are waiting.
+function earliestRetryDelivery(deliveries) {
+  let first;
+  for (const item of deliveries) {
+    if (item.autoRetry && (!first || item.autoRetry.nextRetryAt < first.autoRetry.nextRetryAt)) first = item;
+  }
+  return first;
+}
+
+// Show the next retry across all recipients in the task header.
 export function earliestAutoRetry(deliveries) {
-  return deliveries.map(item => item.autoRetry).filter(Boolean).sort((a,b) => a.nextRetryAt.localeCompare(b.nextRetryAt))[0];
+  return earliestRetryDelivery(deliveries)?.autoRetry;
 }
 
 export function formatExactTime(iso) {
@@ -379,6 +400,9 @@ export function classifyEvent(event = {}) {
 }
 
 export function displayText(event = {}) {
+  if (["dispatch.retry_scheduled", "communication.retry_scheduled"].includes(event.type) && event.data?.autoRetry) {
+    return retryEventText(event.data.autoRetry);
+  }
   const message = String(event.message || "");
   const type = event.data?.providerEventType;
   if (event.type === "runtime.event" && type) {
@@ -445,7 +469,7 @@ export function workspaceAgents(workspace = {}, agents = [], { includeDeleted = 
 // A running Trace is an invocation fact, but a terminal Run is the lifecycle
 // authority for the whole workspace. A late read model must not make a
 // cancelled or completed Run look active. Failed Runs can have peers finishing.
-export function roleExecutionStatus(run = {}, traces = [], agentId) {
+export function roleExecutionStatus(run = {}, traces = [], agentId, dispatches = []) {
   const agentTraces = asArray(traces).filter(trace => trace.agentId === agentId)
     .map((trace, index) => ({ trace, index }))
     .sort((a, b) => (Date.parse(a.trace.startedAt || a.trace.createdAt) || 0) - (Date.parse(b.trace.startedAt || b.trace.createdAt) || 0) || a.index - b.index)
@@ -453,6 +477,8 @@ export function roleExecutionStatus(run = {}, traces = [], agentId) {
   const traceCount=run.traceCounts?.[agentId]??agentTraces.length;
   const latest = agentTraces.at(-1), terminal = terminalRunStatuses.has(run.status);
   const activeTrace = (!terminal || run.status === "failed") && latest?.status === "running" ? latest : null;
+  const retry = pendingRetryDelivery(run, dispatches, item => item.recipientAgentId === agentId);
+  if (retry && !activeTrace) return { active:false, activeTrace:null, failed:false, state:"retrying", traceCount, label:waitingRetryLabel(retry) };
   const failed = !activeTrace && latest?.status === "failed";
   const terminalLabel = terminal ? run.status === "failed" ? $t("已停止") : STATUS_TEXT[run.status] || run.status : null;
   return {
@@ -464,12 +490,46 @@ export function roleExecutionStatus(run = {}, traces = [], agentId) {
   };
 }
 
+// Only live deliveries can supersede a historical failed attempt.
+function pendingRetryDelivery(run, dispatches, matches) {
+  if (terminalRunStatuses.has(run.status)) return null;
+  return earliestRetryDelivery(dispatches.filter(matches));
+}
+
+// Use the allocated retry number rather than the total invocation count.
+function waitingRetryLabel({ autoRetry }) {
+  return $t("等待自动重试 {0}/{1}", [autoRetry.attempt, autoRetry.limit]);
+}
+
 export function workflowFocus(run = {}, traces = []) {
   const focus = {};
   for (const trace of asArray(traces)) if (trace.workflowNodeId && trace.agentId !== run.manager?.id) focus[trace.workflowNodeId] = trace.status === "running" ? "active" : "recent";
   if (run.waitingNodeId) focus[run.waitingNodeId] = run.status === "awaiting_human" ? "waiting_human" : "waiting_agent";
   if (run.currentFocus?.nodeId && !run.waitingNodeId && !asArray(traces).some((trace) => trace.workflowNodeId === run.currentFocus.nodeId && trace.status === "running")) focus[run.currentFocus.nodeId] = "current";
   return focus;
+}
+
+// Project each node's actual delivery, excluding manager and consultation turns.
+export function workflowFocusRows({ run, traces = [], dispatches = [] }) {
+  const focus = workflowFocus(run, traces), nodeTraces = new Map();
+  for (const trace of traces) {
+    if (!trace.workflowNodeId || trace.agentId === run.manager?.id || (trace.type && trace.type !== "node")) continue;
+    const previous = nodeTraces.get(trace.workflowNodeId);
+    if (!previous || (Date.parse(trace.startedAt) || 0) >= (Date.parse(previous.startedAt) || 0)) nodeTraces.set(trace.workflowNodeId, trace);
+  }
+  return (workflowDisplay(run.task.workflowSnapshot)?.nodes || []).map(node => {
+    const trace = nodeTraces.get(node.id), current = run.currentFocus?.nodeId === node.id;
+    const retry = pendingRetryDelivery(run, dispatches, item => item.workflowNodeId === node.id && item.purpose === "node");
+    if (retry) return { node, current, agentId:retry.recipientAgentId, status:"retrying", label:waitingRetryLabel(retry) };
+    const waiting = ["waiting_human", "waiting_agent"].includes(focus[node.id]);
+    const status = trace?.status === "failed" ? "failed" : trace?.status === "running" ? "running" : waiting ? "waiting"
+      : current ? "current" : trace?.status === "completed" ? "done" : trace ? "recorded" : "pending";
+    const label = {
+      failed:$t("交付失败"), running:$t("执行中"), waiting:focus[node.id] === "waiting_human" ? $t("等待澄清") : $t("等待答复"),
+      current:$t("当前焦点"), done:$t("已交接"), recorded:trace?.status === "cancelled" ? $t("已取消") : $t("已记录"), pending:$t("未派工"),
+    }[status];
+    return { node, current, agentId:trace?.agentId, agentName:trace?.agent?.name, status, label };
+  });
 }
 
 export function buildConsoleEntries(events = []) {
@@ -698,7 +758,8 @@ export function collaborationRecords(workspace = {}) {
         dispatchId: delivery.id, sourceMessageId: source?.id || null, sourceLink: source?.via || (recovery ? "recoveryEvent" : delivery.dedupeKey === "initial-manager" && start ? "runStart" : null),
         recipientAgentId: delivery.recipientAgentId, recipientName: memberName(delivery.recipientAgentId), workflowNodeId: delivery.workflowNodeId,
         scope, sourceQueuedAt, purposeCode: delivery.purpose, purpose: purposes[delivery.purpose] || delivery.purpose, createdAt: delivery.createdAt, updatedAt: delivery.updatedAt,
-        currentStatusCode: delivery.status, currentStatus: autoRetryLabel(delivery.autoRetry) || currentStatus, attempts: delivery.attempts || 0,
+        // Preserve the CLI's existing summary and its ISO nextRetryAt fields.
+        currentStatusCode: delivery.status, currentStatus: autoRetryLabel(delivery.autoRetry, { clockOnly:true }) || currentStatus, attempts: delivery.attempts || 0,
         ...(delivery.autoRetry && { autoRetry:delivery.autoRetry }),
         nextRetryAt: delivery.nextRetryAt || null, error: delivery.status === "done" ? null : delivery.lastError || null,
         previousError: delivery.status === "done" && delivery.lastError && !history.some(item => item.error === delivery.lastError) ? delivery.lastError : null,

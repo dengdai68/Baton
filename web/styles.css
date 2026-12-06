@@ -3649,7 +3649,7 @@ html:root,html:root[data-theme] {
   .task-member-row .role-avatar,.communication-member-avatar,.member-console-avatar { position:relative; flex:none; overflow:visible; }
   .task-member-row .member-running-dot,.communication-member-avatar .member-running-dot,.member-console-avatar .member-running-dot { position:absolute; right:-2px; bottom:-2px; width:10px; height:10px; border:0; border-radius:50%; background:var(--live); box-shadow:0 0 0 2px var(--bg-canvas), 0 0 0 2px var(--live-line); animation:af-live 2s var(--ease) infinite; }
   @keyframes af-live { 0% { box-shadow:0 0 0 2px var(--bg-canvas), 0 0 0 2px var(--live-line); } 70%, 100% { box-shadow:0 0 0 2px var(--bg-canvas), 0 0 0 7px transparent; } }
-  .task-member-error,.task-member-waiting { flex:none; font-size:var(--fs-caption); }
+  .task-member-error,.task-member-waiting,.task-member-retrying { flex:none; font-size:var(--fs-caption); }
   /* Graphite inspector: quiet 12/600 section titles; disclosures keep a small chevron. */
   #run-workspace .workspace-workflow-focus > summary { display:flex; align-items:center; gap:6px; padding:0 0 8px; list-style:none; cursor:pointer; color:var(--text-secondary); font-size:var(--fs-small); font-weight:600; }
   #run-workspace .workspace-workflow-focus > summary::-webkit-details-marker { display:none; }
@@ -3663,6 +3663,8 @@ html:root,html:root[data-theme] {
   .task-member-section > header .member-console-icon { width:var(--control-h-sm); height:var(--control-h-sm); padding:4px; }
   #run-workspace :is([data-collaboration-latest],[data-console-latest]) { gap:4px; border-color:transparent; background:transparent; box-shadow:none; color:var(--text-secondary); }
   #run-workspace :is([data-collaboration-latest],[data-console-latest]):hover { background:var(--bg-hover); color:var(--text); }
+  .task-member-retrying, .workflow-focus-row[data-focus-state=retrying] > small,
+  .workflow-focus-row[data-focus-state=retrying] .workflow-focus-icon { color:var(--record-info); }
   .task-member-error { color:var(--st-failed); }
   .task-member-waiting { color:var(--st-attention); }
   /* The collaboration bar and lanes run edge to edge; the record list and composer keep the reading inset. */

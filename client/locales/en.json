@@ -43,6 +43,7 @@
  "存储正在维护，请稍后刷新": "Storage maintenance is in progress. Refresh later.",
  "存储正在维护，请稍后重试": "Storage maintenance is in progress. Try again later.",
  "自动重试中 {0}/{1} · 预计 {2}": "Auto-retry {0}/{1} · due {2}",
+ "等待自动重试 {0}/{1}": "Waiting for automatic retry {0}/{1}",
  "{0} 等待自动重试（{1}/{2}）": "{0} waiting for auto-retry ({1}/{2})",
  "Provider 暂时不可用，将于 {0} 自动重试（第 {1}/{2} 次）": "Provider temporarily unavailable. Automatic retry {1}/{2} is scheduled for {0}.",
  "已用尽 {0} 次自动重试，请处理错误后手动重试。": "All {0} automatic retries were used. Resolve the error and retry manually.",

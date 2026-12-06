@@ -3,6 +3,7 @@
 存储用量和受管文件清理位于 `server/storage-maintenance.mjs`。设置 → 工作空间 → 存储和 CLI storage usage/clean 共用认证 settings 接口。业务及历史库各用服务进程内的连接回收空间，Store 提交隐藏快照标记。契约见 [存储布局](30-storage-layout.md)，隔离回归见 `tests/storage-maintenance.test.mjs`。
 
 Provider 重试策略和到期状态在 server/provider-retry.mjs，原始错误分类在 server/runtime/local-cli.mjs。Store 保存原投递的次数和期限，任务巡检与沟通轮询领取到期工作。
+任务摘要在 server/persistence.mjs 提取历史事件的 data.autoRetry。桌面和手机的本地到期时间、成员和焦点等待状态在 client/console-projections.mjs 投影。
 
 泳道和 CLI 的产物列表共用 SQLite 的 visible_artifacts 读模型。任务文件页展示当前文件和变更；文件、协作工具栏对齐。控制台和协作记录通过 web/console-stream.mjs 的 onHistoryStart 触顶分页。文件角标按路径计数。手机待验收行在摘要含有 `artifactFileCount` 时展示文件数，入口在 `apps/mobile/src/features/tasks/model.ts`。泳道触顶分页、版本预览和重新进入任务空间的验收见 scripts/test-trace-lanes.mjs。
 

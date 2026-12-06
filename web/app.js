@@ -15,7 +15,7 @@ import { createSettingsUI } from "./settings.mjs";
 import { createMarketplaceUI, createMcpMarketplaceUI, createEmployeeMultiSelect, extensionAvatarColor } from "./marketplace.mjs";
 import { paginate, paginationMarkup } from "./pagination.mjs";
 import { createFloatingList, closeFloatingList, closeFloatingLists } from './floating-list.mjs';
-import { autoRetryLabel, earliestAutoRetry } from "/client/console-projections.mjs";
+import { autoRetryLabel, earliestAutoRetry, retryEventText, workflowFocusRows } from "/client/console-projections.mjs";
 import { consoleContentTokens, retainsConsoleEvent, editDiff, isShellTool, shellCommandText, shellTokens, toolCommandSummary, toolEditInput, toolFileInput, workingDirectoryIcon } from "/client/console-projections.mjs";
 import { EVENT_KIND_LABEL as KIND_LABEL, STATUS_TEXT as statusText, TASK_ATTENTION_STATUSES, buildConsoleEntries, classifyEvent, collaborationRecords, displayText, formatExactTime as exactTime, formatMessageTime, formatRelativeTime as timeAgo, isTransportFrame, mentionables, partyName, providerLabel, roleExecutionStatus, taskActionLabel, taskMatchesFilter, taskNeedsAttention, workflowDisplay, workspaceAgents, workflowFocus } from "/client/console-projections.mjs";
 
@@ -1490,25 +1490,31 @@ function taskDescriptionMarkup(task, view) {
 
 function workspaceDetailsMarkup(workspace, { agents, currentFocusNode, view, artifactCount }) {
   const { run, traces = [] } = workspace;
-  const focus = workflowFocus(run, traces);
-  // Read the latest delivery attempt per node; manager/consultation turns do
-  // not establish a node handoff. A completed Trace is a recorded handoff,
-  // never a platform judgment of workflow completion.
-  const nodeTraces = new Map();
-  for (const trace of traces) {
-    if (!trace.workflowNodeId || trace.agentId === run.manager?.id || (trace.type && trace.type !== "node")) continue;
-    const previous = nodeTraces.get(trace.workflowNodeId);
-    if (!previous || (Date.parse(trace.startedAt) || 0) >= (Date.parse(previous.startedAt) || 0)) nodeTraces.set(trace.workflowNodeId, trace);
-  }
-  const focusRows = (workflowDisplay(run.task.workflowSnapshot).nodes || []).map(node => {
-    const trace = nodeTraces.get(node.id);
-    const current = run.currentFocus?.nodeId === node.id;
-    const waiting = ["waiting_human", "waiting_agent"].includes(focus[node.id]);
-    const status = trace?.status === "failed" ? "failed" : trace?.status === "running" ? "running" : waiting ? "waiting" : current ? "current" : trace?.status === "completed" ? "done" : trace ? "recorded" : "pending";
-    const label = { failed: $t("交付失败"), running: $t("执行中"), waiting: focus[node.id] === "waiting_human" ? $t("等待澄清") : $t("等待答复"), current: $t("当前焦点"), done: $t("已交接"), recorded: trace?.status === "cancelled" ? $t("已取消") : $t("已记录"), pending: $t("未派工") }[status];
-    const executor = trace && (agents.find(agent => agent.id === trace.agentId)?.name || trace.agent?.name || trace.agentId);
-    const icon = status === "done" ? '<circle cx="8" cy="8" r="6"/><path d="m5 8 2 2 4-4"/>' : status === "failed" ? '<circle cx="8" cy="8" r="6"/><path d="M8 4.5v4M8 11h.01"/>' : ["running", "current", "waiting"].includes(status) ? '<circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2" fill="currentColor"/>' : '<circle cx="8" cy="8" r="6"/>';
-    return `<li class="workflow-focus-row" data-focus-state="${status}"${current ? ' aria-current="step"' : ""}><svg class="workflow-focus-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">${icon}</svg><span class="workflow-focus-title">${esc(node.title)}</span><small${executor ? ` title="${esc(`${executor} · ${label}`)}"` : ""}>${esc(executor ? `${executor} · ${label}` : status === "pending" ? "—" : label)}</small></li>`;
+  const focusRows = workflowFocusRows(workspace).map(({ node, status, label, current, agentId, agentName }) => {
+    const executor = agentId && (agents.find(agent => agent.id === agentId)?.name || agentName || agentId);
+    const caption = executor ? `${executor} · ${label}` : status === "pending" ? "—" : label;
+    const circle = '<circle cx="8" cy="8" r="6"/>';
+    const icon = status === "done" ? '<path d="m5 8 2 2 4-4"/>' : status === "failed" ? '<path d="M8 4.5v4M8 11h.01"/>'
+      : ["running", "current", "waiting"].includes(status) ? '<circle cx="8" cy="8" r="2" fill="currentColor"/>' : '';
+    return `<li class="workflow-focus-row" data-focus-state="${status}"${current ? ' aria-current="step"' : ""}>
+      <svg class="workflow-focus-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">${circle}${icon}</svg>
+      <span class="workflow-focus-title">${esc(node.title)}</span><small${executor ? ` title="${esc(caption)}"` : ""}>${esc(caption)}</small></li>`;
+  }).join("");
+  const memberRows = agents.map(agent => {
+    const execution = roleExecutionStatus(run, traces, agent.id, workspace.dispatches);
+    const question = (workspace.pendingQuestions || []).some(item => item.sender?.id === agent.id && item.recipient?.type === "human");
+    const badge = execution.state === "retrying" ? `<small class="task-member-retrying">${esc(execution.label)}</small>`
+      : execution.failed ? `<small class="task-member-error">${$t("执行失败")}</small>`
+      : question ? `<small class="task-member-waiting">${$t("待回答")}</small>` : "";
+    return `<div class="task-member-row"><button class="text-action task-member-identity" data-task-member-detail="${esc(agent.id)}" title="${esc(agent.name)}">
+      <span class="role-avatar ${roleColor(agent)}">${esc(initialsOf(agent))}
+        ${agent.id === run.manager.id ? `<span class="task-manager-star avatar-manager-mark" aria-label="${$t("本次经理")}">★</span>` : ""}
+        ${execution.active ? `<span class="member-running-dot" role="status" aria-label="${$t("正在运行")}" title="${$t("正在运行")}"></span>` : ""}
+      </span><span>${esc(agent.name)}</span></button>${badge}
+      <button class="text-action member-console-icon" data-task-member-console="${esc(agent.id)}"
+        aria-label="${$t("查看 {0} 的控制台", [esc(agent.name)])}" aria-pressed="${view.tab === 'console' && state.selectedAgentId === agent.id}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg></button></div>`;
   }).join("");
   return `<aside id="workspace-details" class="workspace-details" aria-label="${$t("任务详情")}" ${view.detailsOpen ? "" : "hidden"}>
       <h4>${$t("概要")}</h4>
@@ -1523,7 +1529,10 @@ function workspaceDetailsMarkup(workspace, { agents, currentFocusNode, view, art
         ${run.task.kind === 'automation' ? `<div><dt>${$t("任务来源")}</dt><dd>${$t("自动化 · 配置 v{0}", [esc(run.task.automationVersion)])}</dd></div>${run.confirmedBy ? `<div><dt>${$t("完成方式")}</dt><dd>${run.confirmedBy === 'automation' ? $t("自动确认") : $t("手动确认")} · ${exactTime(run.confirmedAt)}</dd></div>` : run.status === 'awaiting_acceptance' ? `<div><dt>${$t("验收安排")}</dt><dd>${$t("下一轮开始前自动确认，也可提前确认完成。")}</dd></div>` : ''}` : ''}
       </dl>
       <details class="workspace-workflow-focus" data-workspace-disclosure="workflow-focus" ${view.disclosures?.["workflow-focus"] === false ? "" : "open"}><summary>${$t("协作焦点")}</summary><ol class="workflow-focus-list">${focusRows || `<li class="workflow-focus-empty">${$t("暂无工作流节点")}</li>`}</ol><p class="workflow-focus-note">${$t("依据交接记录与经理当前焦点呈现，不代表平台判定完成度。")}</p></details>
-      <section class="task-member-section"><header><h5>${$t("成员")}<span>${agents.length}</span></h5>${!run.task.archivedAt && !["completed","cancelled"].includes(run.status) ? `<button class="text-action member-console-icon" data-edit-task-members aria-label="${$t("编辑任务成员")}" title="${$t("添加或移除成员")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>` : ''}</header><div class="task-member-list">${agents.map(agent=>`<div class="task-member-row"><button class="text-action task-member-identity" data-task-member-detail="${esc(agent.id)}" title="${esc(agent.name)}"><span class="role-avatar ${roleColor(agent)}">${esc(initialsOf(agent))}${agent.id===run.manager.id ? `<span class="task-manager-star avatar-manager-mark" aria-label="${$t("本次经理")}">★</span>` : ''}${roleExecutionStatus(run,workspace.traces,agent.id).active?`<span class="member-running-dot" role="status" aria-label="${$t("正在运行")}" title="${$t("正在运行")}"></span>`:''}</span><span>${esc(agent.name)}</span></button>${roleExecutionStatus(run,workspace.traces,agent.id).state === "error" ? `<small class="task-member-error">${$t("执行失败")}</small>` : (workspace.pendingQuestions || []).some(question => question.sender?.id === agent.id && question.recipient?.type === "human") ? `<small class="task-member-waiting">${$t("待回答")}</small>` : ''}<button class="text-action member-console-icon" data-task-member-console="${esc(agent.id)}" aria-label="${$t("查看 {0} 的控制台", [esc(agent.name)])}" aria-pressed="${view.tab==='console'&&state.selectedAgentId===agent.id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg></button></div>`).join('')}</div></section>
+      <section class="task-member-section"><header><h5>${$t("成员")}<span>${agents.length}</span></h5>
+        ${!run.task.archivedAt && !["completed","cancelled"].includes(run.status) ? `<button class="text-action member-console-icon" data-edit-task-members
+          aria-label="${$t("编辑任务成员")}" title="${$t("添加或移除成员")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+          <path d="M12 5v14M5 12h14"/></svg></button>` : ''}</header><div class="task-member-list">${memberRows}</div></section>
       <section class="workspace-context">${taskDescriptionMarkup(run.task, view)}</section>
       <section class="workspace-directory-details" id="workspace-directory-details">${workspaceDirectoryDetails(run.task)}</section>
     </aside>`;
@@ -1636,7 +1645,7 @@ function renderWorkspace() {
       <nav class="role-nav" aria-label="${$t("角色与执行")}">
         <div class="console-members-heading">${$t("成员")} <span>${agents.length}</span></div><div class="role-list">
           ${agents.map((agent) => {
-            const execution = roleExecutionStatus(run, traces, agent.id);
+            const execution = roleExecutionStatus(run, traces, agent.id, workspace.dispatches);
             return `<button class="role-card ${agent.id === selected?.id ? "selected" : ""}" data-execution-state="${execution.state}" data-select-agent="${agent.id}" aria-pressed="${agent.id === selected?.id}" aria-label="${$t("查看 {0} 的控制台，{1}", [esc(agent.name), esc(execution.label)])}">
               <span class="role-avatar ${roleColor(agent)}">${esc(initialsOf(agent))}</span>
               <span><strong title="${esc(agent.name)}">${esc(agent.name)}</strong><small><span>${providerLabel(agent)} ·</span> <span>${esc(execution.label)}</span></small></span>
@@ -2650,7 +2659,7 @@ function renderCollaboration(workspace, agents) {
     ${workspace.providerRetryHistory?.length ? `<details data-workspace-disclosure="provider-retries" ${view.disclosures['provider-retries'] ? 'open' : ''}>
       <summary>${$t("自动重试记录")}</summary>${workspace.providerRetryHistory.map(row => {
         const member = run.participants.find(agent => agent.id === row.recipientAgentId);
-        return `<p>${esc(member?.name || $t("员工"))} · ${esc($tm(row.message))}</p>`;
+        return `<p>${esc(member?.name || $t("员工"))} · ${esc(retryEventText(row.data.autoRetry))}</p>`;
       }).join('')}</details>` : ''}
       ${view.collaborationError ? `<div class="collaboration-read-error" role="alert">${esc(view.collaborationError)}<button type="button" class="text-action" data-retry-collaboration ${view.collaborationLoading ? 'disabled' : ''}>${$t("重试")}</button></div>` : ''}
       ${records.length ? visibleRecords.map((item, index) => {

@@ -1,5 +1,5 @@
 import { requestId as newRequestId } from '../web/workspace/request-id.mjs';
-import { autoRetryLabel, formatMessageTime, retainsConsoleEvent } from '../client/console-projections.mjs';
+import { autoRetryLabel, formatMessageTime, retainsConsoleEvent, retryEventText, workflowFocusRows } from '../client/console-projections.mjs';
 import { communicationDayLabel } from '../web/communication.js';
 import { appendConsoleLive } from "../web/console-stream.mjs";
 import test from "node:test";
@@ -23,7 +23,7 @@ import { taskNeedsAttention, collaborationRecords, mentionables, partyName, role
 import { $t, $tm, intlLocale, currentLocale } from '../client/i18n.mjs';
 // Extracted renderer source runs outside its module; expose the translators it imports
 // (identity in the source language, so rendered text is unchanged).
-Object.assign(globalThis, { $t, $tm, intlLocale, currentLocale, partyName, workflowDisplay });
+Object.assign(globalThis, { $t, $tm, intlLocale, currentLocale, partyName, workflowDisplay, retryEventText, workflowFocusRows });
 // Source assertions predate $t(): compare the original wording, not the call form.
 const sourceWording = text => text.replace(/\$\{\$t\(("(?:[^"\\]|\\.)*")\)\}/g, (_, literal) => JSON.parse(literal)).replace(/\$t\(("(?:[^"\\]|\\.)*")\)/g, '$1');
 
@@ -908,7 +908,7 @@ test("task center exposes deletion only when the Store says it is safe", async (
     ],
     workflowTemplates: []
   };
-  state.tasks.find(item => item.id === 'active').autoRetry = {attempt:2,limit:3,nextRetryAt:'2026-09-29T12:08:00Z'};
+  state.tasks.find(item => item.id === 'active').autoRetry = {attempt:2,limit:3,nextRetryAt:new Date().toISOString()};
   state.directoryPages={tasks:{items:state.tasks,page:1,total:state.tasks.length,totalPages:1}};
   const render = new Function("state", "$", "TASK_FILTERS", "taskNeedsAttention", "taskMatchesFilter", "runOfTask", "taskActionLabel", "pill", "esc", "exactTime",
     "timeAgo", "workspaceSummary", "statusText", "paginate", "paginationMarkup", "window", "$$", "actionMenu", "autoRetryLabel",
@@ -1409,7 +1409,7 @@ test("paused inquiry resumes its own nested consultation without claiming busine
   assert.equal(store.getDispatch(stopped.id).status, "cancelled"); assert.equal(store.claimDispatch(run.id), null);
 });
 
-test("task properties render safe recorded facts independently of the active tab", async () => {
+test("task properties render safe recorded facts independently of the active tab", async t => {
   const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
   const start = source.indexOf("function workspaceDirectoryDetails("), end = source.indexOf("\nfunction renderWorkspace()", start);
   assert.ok(start >= 0 && end > start);
@@ -1458,6 +1458,26 @@ test("task properties render safe recorded facts independently of the active tab
   }
   assert.match(focusMarkup, /依据交接记录与经理当前焦点呈现，不代表平台判定完成度。/);
   assert.doesNotMatch(details(recorded, { agents: [], view: { disclosures: { "workflow-focus": false } }, artifactCount: 0 }), /data-workspace-disclosure="workflow-focus" open/);
+  const agent = { id:"retry-owner", name:"A" }, peer = { id:"peer", name:"B" };
+  const review = { ...recorded, run:{ ...recorded.run, status:"running" }, traces:[
+    { id:"attempt", type:"node", status:"failed", workflowNodeId:"retry", agentId:agent.id },
+    { id:"other", type:"node", status:"failed", workflowNodeId:"failed", agentId:peer.id },
+  ] };
+  review.dispatches = [{ id:"delivery", recipientAgentId:agent.id, purpose:"node", workflowNodeId:"retry", traceIds:["attempt"],
+    status:"queued", autoRetry:{ attempt:2, limit:3, nextRetryAt:"2026-12-06T01:34:31.704Z" } }];
+  const options = { agents:[agent, peer], view:{ detailsOpen:true }, artifactCount:0 };
+  const waiting = details(review, options);
+  assert.match(waiting, /data-focus-state="retrying"[^]*?A · 等待自动重试 2\/3/);
+  assert.match(waiting, /class="task-member-retrying">等待自动重试 2\/3</);
+  assert.match(waiting, /B · 交付失败/);
+  assert.equal((waiting.match(/class="task-member-error"/g) || []).length, 1);
+  review.run.status = "failed";
+  review.dispatches = [{ ...review.dispatches[0], status:"cancelled", autoRetry:null }];
+  const exhausted = details(review, options);
+  assert.match(exhausted, /A · 交付失败/);
+  assert.equal((exhausted.match(/class="task-member-error">执行失败</g) || []).length, 2);
+  assert.doesNotMatch(exhausted, /等待自动重试/);
+  t.diagnostic("retry 2/3 uses the retrying member and node styles, peer stays failed; after exhaustion both members show failure");
   const longTask = { ...workspace.run.task, objective: "字".repeat(100) + "尾部😀", taskWorkspacePath: "/tmp/task_one", workspacePath: "/tmp/task_one/run_one" };
   const longWorkspace = { run: { id: "run_one", task: longTask } };
   const collapsed = details(longWorkspace, { agents: [], view: {}, artifactCount: 0 });
@@ -1954,7 +1974,7 @@ test("human acceptance shows overall review and frozen user requirements without
   assert.doesNotMatch(source, /data-confirm-completion=/);
 });
 
-test("collaboration is chronological without pinned acceptance duplicates and unarchived tasks remain answerable", async () => {
+test("collaboration is chronological without pinned acceptance duplicates and unarchived tasks remain answerable", async t => {
   const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
   const reviewSource = source.slice(source.indexOf("function acceptanceReview"), source.indexOf("\n\nconst $"));
   const esc = (value = "") => String(value).replaceAll("<", "&lt;");
@@ -2005,6 +2025,16 @@ test("collaboration is chronological without pinned acceptance duplicates and un
   assert.match(select("#collaboration-panel").innerHTML, /新的提问/);
   assert.match(select("#collaboration-panel").innerHTML, /最终交接结论/);
   assert.doesNotMatch(select("#collaboration-panel").innerHTML, /data-collaboration-filter|collaboration-filters/);
+  const due = new Date();
+  due.setHours(9, 34, 31, 704);
+  workspace.run.participants = [{ id:'owner', name:'重试成员' }];
+  workspace.providerRetryHistory = [{ recipientAgentId:'owner', message:'原文 1999-01-01T01:34:31.704Z',
+    data:{autoRetry:{attempt:1, limit:3, nextRetryAt:due.toISOString()}} }];
+  render(workspace, []);
+  const history = select('#collaboration-panel').innerHTML.match(/<summary>自动重试记录<\/summary>([^]*?)<\/details>/)[1];
+  assert.match(history, /重试成员 · Provider 暂时不可用，将于 09:34 自动重试（第 1\/3 次）/);
+  assert.doesNotMatch(history, /原文|T\d\d:|Z/);
+  t.diagnostic(history);
   workspace.run.participants=[{id:'sender-a',name:'同名员工',color:'blue'},{id:'sender-b',name:'同名员工',color:'green'}];
   view.collaborationItems=collaborationRecords({messages:[
     {id:'from-a',kind:'handoff',sender:{type:'agent',id:'sender-a',name:'同名员工'},content:'报告A',createdAt:'2026-11-14T00:00:00Z'},

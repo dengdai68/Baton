@@ -373,10 +373,12 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
     },
     // Read only recent automatic retry facts, including attempts without a source message.
     providerRetryHistory(runId) {
-      return database.prepare(`SELECT json_extract(value_json,'$.message') AS message, json_extract(value_json,'$.data.dispatchId') AS dispatchId
+      const rows = database.prepare(`SELECT json_extract(value_json,'$.message') AS message, json_extract(value_json,'$.data.dispatchId') AS dispatchId,
+        json_extract(value_json,'$.data.autoRetry') AS retry
         FROM workspace_event_rows WHERE collection='events' AND json_extract(value_json,'$.runId')=?
         AND json_extract(value_json,'$.type')='dispatch.retry_scheduled' AND json_type(value_json,'$.data.autoRetry')='object'
         ORDER BY position DESC LIMIT 20`).all(runId);
+      return rows.map(({ message, dispatchId, retry }) => ({ message, dispatchId, data:{ autoRetry:JSON.parse(retry) } }));
     },
     collaborationAnswers(runId, ids) {
       const rows = database.prepare(`SELECT (SELECT id FROM workspace_entities WHERE collection='messages'
