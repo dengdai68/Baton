@@ -1178,6 +1178,39 @@
       "humanMessageIdempotency": "Run message POST validates optional clientRequestId, delegates first-send initialization and command persistence to one Store transaction, and only schedules execution for newly accepted commands; identical replay returns the existing receipt."
     },
     {
+      "id": "server.store.domains",
+      "path": "server/store/",
+      "kind": "domain",
+      "owner": "server",
+      "purpose": "Store 内部模块，由 server/store.mjs 组合领域命令并持有事务与通知边界。",
+      "sourceOfTruth": ["docs/03-domain-model.md", "docs/02-system-architecture.md"],
+      "whenChanged": {
+        "mustUpdate": ["ai/module-registry.json", "docs/00-ai-map.md", "docs/03-domain-model.md", "CHANGELOG.md"]
+      }
+    },
+    {
+      "id": "server.store.shared",
+      "path": "server/store/shared.mjs",
+      "kind": "domain",
+      "owner": "server",
+      "purpose": "跨模块使用的时间、ID、复制、文本与控制台审计投影",
+      "sourceOfTruth": ["docs/03-domain-model.md", "docs/02-system-architecture.md"],
+      "whenChanged": {
+        "mustUpdate": ["ai/module-registry.json", "docs/00-ai-map.md", "docs/03-domain-model.md", "CHANGELOG.md"]
+      }
+    },
+    {
+      "id": "server.store.inputs",
+      "path": "server/store/inputs.mjs",
+      "kind": "domain",
+      "owner": "server",
+      "purpose": "员工和 Runtime 输入、扩展引用、工作流图与验收标准的校验",
+      "sourceOfTruth": ["docs/03-domain-model.md", "docs/02-system-architecture.md"],
+      "whenChanged": {
+        "mustUpdate": ["ai/module-registry.json", "docs/00-ai-map.md", "docs/03-domain-model.md", "CHANGELOG.md"]
+      }
+    },
+    {
       "id": "server.domain-store",
       "providerRetry": "Uses the shared per-delivery policy in server/provider-retry.mjs. See docs/03 and docs/17.",
       "taskAttentionCount": "Build the navigation attention count from current Task directory rows on every request, sharing attention statuses with the renderer.",

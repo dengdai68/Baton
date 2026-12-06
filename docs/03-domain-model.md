@@ -1,5 +1,9 @@
 # 领域模型
 
+领域规则由同一个 Store 和事务执行。对应实现位于 `server/store/`。
+
+- 工作流保存与任务冻结共用节点和连线校验，验收标准在 Task 写入时规范化。实现见 `shared.mjs`、`inputs.mjs`。
+
 Run 的 artifactCount 统计可见产物的版本记录，artifactFileCount 统计这些版本中的不同相对路径。文件修改或删除保留各自的版本 ID。Python 虚拟环境与工具缓存目录从产物投影排除，原始历史保留。
 
 Baton Trace v1 由事件类型、协议版本和不可变来源引用组成。执行来自 Trace，派工、咨询、答复来自 Message 与对应 Dispatch，文件来自 Artifact。工作区的三种视图按权限共享真实来源。详见 [Baton Trace](33-baton-trace.md)。

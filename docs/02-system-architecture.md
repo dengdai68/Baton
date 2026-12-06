@@ -44,6 +44,12 @@ server/index.mjs ─ auth.mjs
 
 ## 分层
 
+### Store 的模块边界
+
+`server/store.mjs` 负责装配。每次 `createStore` 建立独立状态、journal 和持久化连接，并在最外层事务提交后交付事件与通知。
+
+`server/store/` 内的领域代码复用共享函数。命令组从入口取得实例上下文，使用调用者的 `this` 调用同一 Store 上的其他方法。文件分工见[控制面模块索引](../server/README.md#store-命令与内部模块)。
+
 - 客户端界面/CLI 发命令和展示结果；Electron 另外拥有窗口与自有子服务。
 - HTTP 负责认证、路由、输入边界和资源读取。
 - Store 拥有 Task、Run、Trace、Message、Dispatch 等持久状态与命令。

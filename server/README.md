@@ -1,5 +1,14 @@
 # 控制面
 
+## Store 命令与内部模块
+
+`store.mjs` 创建每个实例的 journal、持久化连接、事务和订阅。命令组通过同一个 Store 调用其他命令。
+
+| 文件 | 职责 |
+| --- | --- |
+| [store/shared.mjs](store/shared.mjs) | 跨模块使用的时间、ID、复制、文本与控制台审计投影 |
+| [store/inputs.mjs](store/inputs.mjs) | 员工和 Runtime 输入、扩展引用、工作流图与验收标准的校验 |
+
 Run Files 在遍历前跳过 Python 虚拟环境。产物和泳道在分页及计数前共用 visible_artifacts。快照数与去重文件数分别由 artifactCount、artifactFileCount 表示。
 
 任务时间线通过 `run-timeline.mjs` 将已保存的领域事实投影为 Baton Trace 行。查询支持历史游标与按来源定位，正式协议见 [docs/33](../docs/33-baton-trace.md)。
