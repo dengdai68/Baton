@@ -1126,6 +1126,21 @@
       "cliDelegation": "Authenticated parent-session-linked ephemeral CLI tokens, independently revoked and invalid after parent logout/reset/restart. Host publishes a private instance-bound credential; CLI never reads Chromium or SQLite."
     },
     {
+      "id": "server.http-routes",
+      "path": "server/http/",
+      "kind": "runtime",
+      "owner": "server",
+      "purpose": "Dispatch authenticated requests in declared priority order. Resource handlers own HTTP input, response and streaming semantics.",
+      "sourceOfTruth": ["docs/02-system-architecture.md", "docs/00-ai-map.md", "server/README.md"],
+      "tests": ["tests/http-routes.test.mjs", "tests/auth.test.mjs", "tests/media-preview.test.mjs"],
+      "allowedDependencies": ["server/*", "client/*", "node:*"],
+      "forbiddenDependencies": ["model-provider-sdk", "browser-owned-domain-state"],
+      "whenChanged": {
+        "mustUpdate": ["ai/module-registry.json", "docs/00-ai-map.md", "CHANGELOG.md"],
+        "reviewIf": ["public API", "auth", "tenant", "security"]
+      }
+    },
+    {
       "id": "server.http-control-plane",
       "repeatImports": "Manual repeat imports replace plugins by exact origin URL plus plugin name and MCPs by trimmed case-sensitive display name; different plugin origins remain distinct. Serialized HTTP imports prepare immutable candidates; Store plans identity matches and deduplicates references, HTTP resolves compatibility, then Store commits current employee references in one transaction. Failed candidates are retired; frozen work/files remain unchanged. Receipts add reference-only replacements/employees/historyRetained, with CLI help/schema/text and shared UI matching.",
       "mcpEditing": "Authenticated MCP PUT validates a new immutable candidate, resolves all current selectors then commits one Store transaction; failure hides unused candidates without rewriting history.",

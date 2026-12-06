@@ -20,6 +20,9 @@ Server 优先从实例目录 setting.json 的 env.BATON_RELAY_URL 读取 Relay �
 
 `index.mjs` 装配桌面接口、工作空间网关和后台恢复。`workspace-admin.mjs` 是独立部署入口，`workspace-http.mjs` 与 `workspace-identity.mjs` 负责远端访问和设备会话。`store.mjs`、`persistence.mjs` 与 `orchestrator.mjs` 分别处理领域状态、SQLite 持久化和执行调度。`run-files.mjs` 管理运行文件。[runtime/](runtime/README.md) 连接各 Provider，[history/](history/README.md) 提供受控历史查询。
 
+`http/router.mjs` 按声明顺序匹配方法、原始路径段和可选查询条件。资源处理器在 `http/routes/`，JSON 读写和媒体 Range 在 `http/json.mjs` 和 `http/media.mjs`。
+桌面、直连和 Relay 在各自认证后进入同一分发器。设备访问范围仍由 `workspace-http.mjs` 的 `deviceApiAllowed()` 判断。
+
 本机工作空间信息及登录页的地址取自工作空间服务配置的 origin。公网网关独立限制登录请求大小、校验并发和来源失败次数，详见 docs/31-workspace-service.md。
 
 安装版认证、配置与 Runtime 默认根为 `~/.baton`，CLI/宿主共用新定位。配置目录搬迁由 Electron 的 configuration-root-migration 在业务初始化前完成，不由 Store 改写历史。storage-layout 与 data-reset 仅允许配置根内专用 workspace/workspace-dev 业务子树；其他私有资源仍受保护。

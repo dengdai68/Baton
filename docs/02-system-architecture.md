@@ -1,5 +1,9 @@
 # 系统架构
 
+本机控制面从 `server/index.mjs` 启动。桌面入口在写请求计数和重置、重启检查内完成认证，工作空间网关先验证设备和访问范围，再进入相同的请求计数和业务入口。
+`serveApi()` 在业务请求分发前等待 Store 就绪并检查配置发布状态。`server/http/routes.mjs` 组装表项，`server/http/router.mjs` 按方法、原始路径和查询条件顺序选择资源处理器，专属命名空间保留自己的授权与未匹配响应。
+处理器通过实例上下文取得当前 Store、Run Files、执行服务和共享锁。SSE 在连接期间继续使用调用方的会话校验函数。
+
 Runtime 适配器把 Provider 事件映射为 Baton Trace，Store 持有协调事实，服务端按来源构建时间线。控制台、泳道和协作记录复用版本与引用。离线 draw.io 草图渲染只负责 SVG 笔触；渲染资产随桌面包分发。详见 [Baton Trace](33-baton-trace.md)。
 
 工作目录展示在 Run Files 层使用 npm 包 ignore 解析逐目录 .gitignore。相同匹配器支持未初始化 Git 的目录、嵌套规则、转义和否定规则，App 和 CLI 共用 HTTP 返回结果。目录规则在每次请求重新读取。

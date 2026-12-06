@@ -102,3 +102,31 @@ test('authenticated HTTP probes preserve every route response and special fallba
   }
   t.diagnostic('Authenticated fallbacks and unauthenticated directory, communication and account requests checked');
 });
+
+test('route table matches the ordered legacy inventory', async t => {
+  const { routeManifest } = await import('../server/http/routes.mjs');
+  const expected = manifest.map(({ status, error, ...declaration }) => declaration);
+  assert.deepEqual(routeManifest, expected);
+  t.diagnostic(`Matched all ${expected.length} method, path and query declarations in order`);
+});
+
+test('parameter matching preserves raw segments, method order and character constraints', async t => {
+  const { createRouter } = await import('../server/http/router.mjs');
+  const seen = [];
+  const { dispatch } = createRouter([{
+    routes: [
+      { method: 'GET', path: '/api/items/status', handler: () => seen.push('status') },
+      { method: 'GET', path: '/api/items/:id', handler: ({ params }) => seen.push(params.id) },
+      { method: 'PUT', path: '/api/items/:id([a-z_]+)', handler: ({ params }) => seen.push(params.id) },
+    ],
+  }]);
+  const invoke = (method, pathname) => dispatch({ request: { method }, pathname, searchParams: new URLSearchParams(), context: {} });
+  assert.equal(await invoke('GET', '/api/items/status'), true);
+  assert.equal(await invoke('GET', '/api/items/a%2Fb'), true);
+  assert.equal(await invoke('PUT', '/api/items/a_b'), true);
+  for (const [method, path] of [['POST', '/api/items/status'], ['PUT', '/api/items/A'], ['GET', '/api/items/'], ['GET', '/api/items/a/b']]) {
+    assert.equal(await invoke(method, path), false);
+  }
+  assert.deepEqual(seen, ['status', 'a%2Fb', 'a_b']);
+  t.diagnostic('Exact precedence, encoded slash, constrained segment and unmatched requests checked');
+});

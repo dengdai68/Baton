@@ -131,6 +131,7 @@ CLI 连接集中在 cli/client.mjs 的私有 endpoint 发现与实例校验，�
 | 目录/入口 | 职责 | 文档 |
 | --- | --- | --- |
 | `server/index.mjs` | HTTP、认证路由、静态资源和 SSE | [架构](02-system-architecture.md) |
+| `server/http/router.mjs`、`server/http/routes/` | 有序路由表、资源处理器和 SSE | [架构](02-system-architecture.md) |
 | `server/store.mjs`、`server/store/` | Store 装配、领域命令与读模型 | [领域](03-domain-model.md) |
 | `server/orchestrator.mjs` | 派工、会话续接、协作和进程执行 | [Runtime](08-real-local-agent-runtime.md) |
 | `server/runtime/` | Claude Code/Codex、模型目录、Skill/MCP | [配置](15-employee-runtime-configuration.md) |
