@@ -132,6 +132,8 @@ adb install -r build/BatonMobile.apk        # 安装到 adb 连接的手机，�
 
 Android release 包使用 Expo 模板自带的调试签名，适合本机或测试设备直接安装；上架或分发需要换成自己的签名密钥，换签名后需先卸载旧包。
 
+推送是构建期可选项，由环境变量 `BATON_MOBILE_PUSH` 控制（`app.config.ts` 读取）。默认不设置时关闭：iOS 原生工程不注入 `aps-environment`（个人 Apple 团队无法添加 Push Notifications 能力，否则签名失败），Android 不置 `extra.androidPush`，两端设置 → 通知显示「此安装包未配置推送」。需要推送时，按下一节配好 APNs/Firebase 后，用 `BATON_MOBILE_PUSH=1 ./package-device.sh …` 重新生成原生工程并打包，该变量同时决定 iOS 的推送 entitlement 和 Android 的推送开关。
+
 用 Xcode 组织 `Baton.xcworkspace`（scheme Baton）或直接_archive_ 出 IPA；开发签名 IPA 仅可装到描述文件授权的设备。首次安装如提示未受信任开发者，在 iPhone「设置 → 通用 → VPN 与设备管理」中信任。
 
 ## 结构
@@ -155,6 +157,8 @@ Android release 包使用 Expo 模板自带的调试签名，适合本机或测�
 
 ## 原生推送
 
-1. iOS 为 com.dengdai68.baton.mobile 的 App ID 开启 Push Notifications，用包含 aps-environment 的 provisioning profile 重新生成并签名原生工程。Mac 设置 → 通知上传 APNs .p8 并填写对应 Key ID、Team ID 和 Bundle ID。开发签名使用 sandbox，分发签名使用 production。后台远程通知保持关闭。
+推送默认关闭；两端都用 `BATON_MOBILE_PUSH=1` 重新生成原生工程并打包后才启用（见上一节）。关闭的构建里 `app.config.ts` 把 expo-notifications 的 `enableRemoteNotifications` 置为 false（iOS 不注入 `aps-environment`），`extra.androidPush` 置为 false，手机端 `pushAvailable` 为 false，设置页显示「此安装包未配置推送」，不会调用原生推送 API。
+
+1. iOS 用 `BATON_MOBILE_PUSH=1` 打包：为 com.dengdai68.baton.mobile 的 App ID 开启 Push Notifications，用包含 aps-environment 的 provisioning profile 签名原生工程（个人 Apple 团队不支持该能力，需付费团队）。Mac 设置 → 通知上传 APNs .p8 并填写对应 Key ID、Team ID 和 Bundle ID。开发签名使用 sandbox，分发签名使用 production。后台远程通知保持关闭。
 2. Android 在 Firebase 为同一 Android 包名注册应用，把 google-services.json 放在 apps/mobile/（已忽略），或设置 BATON_GOOGLE_SERVICES_FILE 指向个人配置文件后重新生成原生工程。在 Mac 上传同项目有发送权限的服务账号 JSON。缺少 google-services.json 时仍可构建并使用应用，推送设置显示未配置。
 3. 登录手机，打开设置 → 通知 → 开启推送并允许系统通知；Android 使用高优先级 attention 渠道。Mac 设备行可发送测试并刷新查看最近结果。关闭推送只注销本机，退出登录同时撤销连接。

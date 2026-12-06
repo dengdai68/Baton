@@ -37,6 +37,10 @@ Mac 设置 → 通知中选择 APNs 的 .p8 私钥、Key ID、Team ID 和 Bundle
 
 POST /api/settings/notifications/test 接受空对象，也可用 deviceId 指定一台设备。响应 queued 是已排队的注册设备数。人工测试可独立验证设备通道。设置页的刷新按钮显示最近一次结果和时间。
 
+## 构建期可选
+
+手机推送按构建开关：`apps/mobile/app.config.ts` 读取 `BATON_MOBILE_PUSH`，未设置为 1 时把 expo-notifications 的 `enableRemoteNotifications` 与 `extra.androidPush` 都置为 false。此时 iOS 原生工程不含 `aps-environment`（个人 Apple 团队无法签名 Push Notifications 能力），Android 不启用推送，两端 `pushAvailable` 为 false：手机端不调用 `getDevicePushTokenAsync`、设置 → 通知显示「此安装包未配置推送」，注册接口不被调用。服务端投递逻辑不变，只是没有注册设备时 `test` 的 queued 为 0。
+
 ## 平台投递
 
 Expo 在 iOS 上从 APNs 自定义 `body` 字典读取点击数据，在 Android 上读取 FCM 的 `message.data`。两处都只传同一组标识和通知类型，展示文字分别放在 `aps.alert` 和 `message.notification`。

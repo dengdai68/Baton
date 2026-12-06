@@ -5,7 +5,11 @@ import {Platform} from 'react-native';
 import type {ApiClient} from '@/api/client';
 import {$t} from '@/i18n';
 
-export const pushAvailable = Platform.OS === 'ios' || (Platform.OS === 'android' && Constants.expoConfig?.extra?.androidPush === true);
+// Push is a build-time opt-in on both platforms (app.config.ts sets extra.androidPush
+// from BATON_MOBILE_PUSH). A build without it has no APNs entitlement or FCM config,
+// so push stays off and the UI shows "push not configured in this build".
+const pushConfigured = Constants.expoConfig?.extra?.androidPush === true;
+export const pushAvailable = (Platform.OS === 'ios' || Platform.OS === 'android') && pushConfigured;
 const endpoint = '/api/devices/current/push';
 const preference = 'baton.push.session';
 // Serialize token rotation against disable/logout, including native callbacks delivered during enrollment.
@@ -39,6 +43,9 @@ async function nativeToken() {
 /** Request native alert permission and persist opt-in after the workspace accepts the token. */
 export function enablePush(client:ApiClient,session:string) {
   return serial(async () => {
+    // Never call the native push APIs in a build without push: there is no APNs
+    // entitlement or FCM config, so registration would fail at signing/runtime.
+    if (!pushAvailable) return false;
     await channel();
     const permission = await Notifications.requestPermissionsAsync({ios:{allowAlert:true,allowSound:true,allowBadge:false}});
     if (!permission.granted) return false;

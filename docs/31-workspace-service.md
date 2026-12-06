@@ -155,7 +155,7 @@ Mac 的登录选择器和本机设置都显示 workspace-service.json 的 origin
 
 ## 手机设备推送注册
 
-直连网关传入已认证设备的 source=direct、设备 ID 与 scope；Relay 在双向 TLS 与通道会话通过认证后传入 source=relay 与通道 ID。业务 API 只用这些身份处理当前手机的注册。PUT /api/devices/current/push 仅接受 platform 和 token；DELETE 使用空对象。桌面会话及请求体设备 ID 均被拒绝。两种设备都可读取 GET /api/settings/notifications。共享偏好更新、发送测试以及凭据读取与维护留在本机。[通知投递 ADR](34-push-notifications.md)
+直连网关传入已认证设备的 source=direct、设备 ID 与 scope；Relay 在双向 TLS 与通道会话通过认证后传入 source=relay 与通道 ID。业务 API 只用这些身份处理当前手机的注册。PUT /api/devices/current/push 仅接受 platform 和 token；DELETE 使用空对象。桌面会话及请求体设备 ID 均被拒绝。两种设备都可读取 GET /api/settings/notifications。共享偏好更新、发送测试以及凭据读取与维护留在本机。手机推送是构建期可选项（`app.config.ts` 的 `BATON_MOBILE_PUSH`，默认关），未启用的构建不注册、设置页显示未配置，个人 Apple 团队因此无需 Push Notifications 能力即可签名。[通知投递 ADR](34-push-notifications.md)
 
 初始化工作空间会在实例根的 `workspace-tls-<随机后缀>/` 保存服务配置，使用生成的证书时也在此保存证书与私钥。存储扫描按目录前缀识别并跳过其中的内容。
 
