@@ -78,7 +78,7 @@ UI 使用隔离 Electron 实例检查宽窄布局、搜索、展开和滚动。�
 
 重复导入验证：marketplace.test.mjs 覆盖插件＋MCP同事务替换、停用员工、过期绑定回滚及历史文件可读；configuration-cli.test.mjs 覆盖渐进帮助/schema与覆盖回执。test-marketplace-edit.mjs 使用隔离 Electron/CLI/API 验证并发导入、不同来源、整批失败与角色宽窄空态。
 
-完整协作记录：client-projections 覆盖全部消息/实际投递/协调事件、同文不同消息、无来源历史投递、发言与执行 Trace 分离和原始 Provider 数据排除；dispatch-routing 验证同 Run 来源校验及消息输入/排队语义不变；configuration-cli 验证文本/JSON 投影。真实桌面与 HTTP/CLI 验收见 scripts/test-collaboration-flow.mjs。
+完整协作记录：client-projections 覆盖全部消息/实际投递/协调事件、同文不同消息、无来源历史投递、发言与执行 Trace 分离和原始 Provider 数据排除；dispatch-routing 验证同 Run 来源校验及消息输入/排队语义不变；configuration-cli 验证文本/JSON 投影。真实桌面与 HTTP/CLI 验收见 scripts/test-collaboration-flow.mjs。慢请求诊断由 http-routes 以真实服务子进程验证：阈值 0 时记录路由、查询参数名、状态、耗时与字节数且日志不含查询取值，非法阈值记录后按 500 ms 默认执行。
 
 协作可读性回归：历史时间与当前状态隔离、失败/恢复的逐次执行明细、已存投递/Trace 唯一关联及歧义回退、不同轮人类确认对应不同验收、验收时文件有界引用与删除/未来记录排除；不根据自然语言判断质量。
 

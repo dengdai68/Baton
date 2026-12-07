@@ -5,7 +5,7 @@ import { fork } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
-import { chmod, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createAuth } from '../server/auth.mjs';
@@ -22,7 +22,7 @@ import { validateInput } from '../client/contracts/validate.mjs';
 const manifest = JSON.parse(await readFile(new URL('./fixtures/http-routes.json', import.meta.url)));
 
 /** Use a terminal Run so the write-accounting lookup succeeds without scheduling a Provider. */
-async function startFixture(t, withPhone = false) {
+async function startFixture(t, withPhone = false, environment = {}) {
   const home = await mkdtemp(join(tmpdir(), 'baton-http-routes-'));
   let child;
   t.after(async () => {
@@ -59,7 +59,7 @@ async function startFixture(t, withPhone = false) {
   }
   child = fork(new URL('../server/index.mjs', import.meta.url), [], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], env: {
     HOME: home, PATH: process.env.PATH, TMPDIR: tmpdir(), BATON_DESKTOP_PORT: '0', BATON_BOOTSTRAP_TOKEN: randomBytes(32).toString('hex'),
-    BATON_DESKTOP_CONTROL_ROOT: paths.controlRoot, BATON_WORKSPACE_ROOT: paths.workspaceRoot, BATON_LOG_DIR: join(home, 'logs'),
+    BATON_DESKTOP_CONTROL_ROOT: paths.controlRoot, BATON_WORKSPACE_ROOT: paths.workspaceRoot, BATON_LOG_DIR: join(home, 'logs'), ...environment,
   } });
   const [ready] = await once(child, 'message', { signal: AbortSignal.timeout(30000) });
   const origin = 'http://127.0.0.1:' + ready.port;
@@ -75,7 +75,7 @@ async function startFixture(t, withPhone = false) {
     const { token } = await session.json();
     phone = { origin: direct, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token } };
   }
-  return { origin, headers, cookie, runId, phone };
+  return { origin, headers, cookie, runId, phone, logs: join(home, 'logs') };
 }
 
 /** Substitute raw path segments and give conditional routes their matching query. */
@@ -267,4 +267,54 @@ test('an unrelated task deletion permits validation on a missing Run while locki
   assert.doesNotThrow(() => invoke('unknown'));
   assert.throws(() => invoke('locked'), /任务正在删除/);
   t.diagnostic('Unrelated Run reached its normal input boundary; the deleting task kept its lock');
+});
+
+/** Read every diagnostic record the forked service has written so far. */
+async function diagnosticRecords(directory) {
+  const names = (await readdir(directory).catch(() => [])).filter(name => name.endsWith('.jsonl'));
+  const text = (await Promise.all(names.map(name => readFile(join(directory, name), 'utf8')))).join('');
+  return { text, records: text.split('\n').filter(Boolean).map(line => JSON.parse(line)) };
+}
+
+/** The service writes diagnostics through a worker: poll until the expected record arrives. */
+async function waitForDiagnostic(directory, match) {
+  const deadline = Date.now() + 10000;
+  while (true) {
+    const log = await diagnosticRecords(directory);
+    const record = log.records.find(match);
+    if (record) return { record, ...log };
+    if (Date.now() > deadline) throw new Error('diagnostic record not written: ' + log.records.map(item => item.event).join(', '));
+    await new Promise(done => setTimeout(done, 50));
+  }
+}
+
+test('slow requests log route, query names, status, time and bytes but never query values', { timeout: 60000 }, async t => {
+  const { origin, headers, cookie, logs } = await startFixture(t, false, { BATON_SLOW_REQUEST_MS: '0' });
+  const response = await fetch(origin + '/api/tasks?page=1&search=PRIVATE_SEARCH_TERM', { headers: { ...headers, Cookie: cookie } });
+  const body = await response.text();
+  assert.equal(response.status, 200);
+  const { record, text } = await waitForDiagnostic(logs, item => item.event === 'http.request_slow' && item.pathname === '/api/tasks');
+  t.diagnostic(`threshold 0 logged ${JSON.stringify({ method: record.method, pathname: record.pathname, queryKeys: record.queryKeys, status: record.status, elapsedMs: record.elapsedMs, responseBytes: record.responseBytes })}`);
+  assert.equal(record.method, 'GET');
+  assert.deepEqual(record.queryKeys, ['page', 'search']);
+  assert.equal(record.status, 200);
+  assert.equal(record.remote, false);
+  assert.equal(record.thresholdMs, 0);
+  assert.ok(Number.isInteger(record.elapsedMs) && record.elapsedMs >= 0);
+  assert.ok(record.responseBytes >= Buffer.byteLength(body), 'response size includes the body sent');
+  assert.doesNotMatch(text, /PRIVATE_SEARCH_TERM/, 'query values never reach the diagnostic log');
+});
+
+test('an invalid slow-request threshold is reported and the 500 ms default applies', { timeout: 60000 }, async t => {
+  const { origin, headers, cookie, logs } = await startFixture(t, false, { BATON_SLOW_REQUEST_MS: 'fast' });
+  assert.equal((await fetch(origin + '/api/tasks?page=1', { headers: { ...headers, Cookie: cookie } })).status, 200);
+  const { record, records } = await waitForDiagnostic(logs, item => item.event === 'http.slow_request_threshold_invalid');
+  t.diagnostic(`invalid threshold reported as ${JSON.stringify({ configured: record.configured, thresholdMs: record.thresholdMs })}`);
+  assert.equal(record.configured, 'fast');
+  assert.equal(record.thresholdMs, 500);
+  // A loaded machine may still log a genuinely slow request, but only at the default threshold.
+  for (const slow of records.filter(item => item.event === 'http.request_slow')) {
+    assert.equal(slow.thresholdMs, 500);
+    assert.ok(slow.elapsedMs >= 500);
+  }
 });

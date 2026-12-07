@@ -36,7 +36,7 @@ npm start
 
 测试使用临时目录，不能清理操作者数据、外部项目或全局 CLI 凭据。开发阶段不承诺旧协议兼容；破坏性变更须明确说明，不能自动重置真实实例。
 
-真实流程脚本以隔离 HOME 启动桌面应用时，Baton 服务由 launchd 启动且不继承脚本环境：需要本机 Claude Code/Codex 登录时，用启动壳只为该 CLI 恢复真实 HOME，不复制或修改凭据；隔离实例放在系统卷的任务临时目录（外接卷上 launchd 无法加载服务），结束后卸载本实例的 LaunchAgent 并删除目录。具体参数见 [scripts/README](scripts/README.md)。
+真实流程脚本以隔离 HOME 启动桌面应用时，Baton 服务由 launchd 启动且不继承脚本环境：需要本机 Claude Code/Codex 登录时，用启动壳只为该 CLI 恢复真实 HOME，不复制或修改凭据；隔离实例放在系统卷的任务临时目录（外接卷上 launchd 无法加载服务），结束后卸载本实例的 LaunchAgent 并删除目录。具体参数见 [scripts/README](scripts/README.md)。排查界面或接口卡顿时，慢于 500 ms 的请求会以 `http.request_slow` 写入实例诊断日志（可用 `BATON_SLOW_REQUEST_MS` 调整阈值），含路由、状态、耗时与响应大小，不含查询取值。
 
 ## 文档维护
 

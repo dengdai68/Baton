@@ -264,6 +264,29 @@ async function serveStatic(response, pathname, remote = false) {
   }
 }
 
+// Requests at or above this duration are logged so UI lag can be traced to a
+// route and its response size (docs/28). BATON_SLOW_REQUEST_MS may set 0–60000.
+const DEFAULT_SLOW_REQUEST_MS = 500, MAX_SLOW_REQUEST_MS = 60000;
+const slowRequestMs = (() => {
+  const configured = process.env.BATON_SLOW_REQUEST_MS;
+  if (configured === undefined || configured === "") return DEFAULT_SLOW_REQUEST_MS;
+  const value = Number(configured);
+  if (Number.isInteger(value) && value >= 0 && value <= MAX_SLOW_REQUEST_MS) return value;
+  diagnostic("http.slow_request_threshold_invalid", { configured, thresholdMs: DEFAULT_SLOW_REQUEST_MS });
+  return DEFAULT_SLOW_REQUEST_MS;
+})();
+
+/** Log one slow request: route, query parameter names (never values), status, time and bytes sent. */
+function reportSlowRequest(request, response, elapsedMs, sentBefore, remote) {
+  if (elapsedMs < slowRequestMs) return;
+  const [pathname, query = ""] = (request.url || "").split("?");
+  const sent = request.socket?.bytesWritten;
+  diagnostic("http.request_slow", {
+    method: request.method, pathname, queryKeys: [...new Set(new URLSearchParams(query).keys())], status: response.statusCode,
+    elapsedMs, ...(Number.isFinite(sent) && Number.isFinite(sentBefore) ? { responseBytes: sent - sentBefore } : {}), remote, thresholdMs: slowRequestMs,
+  });
+}
+
 /** Count writes, refuse work during restart/reset and map failures to the shared HTTP error shape. */
 async function accountRequest(request, response, handle, { remote = false } = {}) {
   const write = !["GET", "HEAD"].includes(request.method);
@@ -271,13 +294,18 @@ async function accountRequest(request, response, handle, { remote = false } = {}
   if (write && app.updateRestartLease) { sendJson(response, 503, { error: "应用正在准备重启更新，请稍后重试" }); return; }
   if (app.resettingData) { sendJson(response, 503, { error: "正在清除数据，请稍后重试" }); return; }
   if (write) ++app.writeRequests;
+  // Event streams return once subscribed, so only the request's own work is timed.
+  const started = performance.now(), sentBefore = request.socket?.bytesWritten;
   try { await handle(); }
   catch (error) {
     diagnostic("http.request_failed", { method: request.method, pathname: (request.url || "").split("?")[0], error });
     // Requests from paired devices get only user-facing messages; details stay in the local log.
     const status = error.committed ? 503 : error.code === "CLIENT_REQUEST_CONFLICT" ? 409 : error instanceof RequestBodyTooLargeError ? 413 : 400;
     sendJson(response, status, { error: (remote ? publicErrorMessage(error) : error.message) || "请求处理失败" });
-  } finally { if (write) --app.writeRequests; }
+  } finally {
+    if (write) --app.writeRequests;
+    reportSlowRequest(request, response, Math.round(performance.now() - started), sentBefore, remote);
+  }
 }
 
 /** Route an already authenticated request; business routes first wait for a ready Store. */
