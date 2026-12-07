@@ -9,6 +9,66 @@ import { diagnostic, withDiagnosticContext } from "./diagnostics.mjs";
 import { terminateExecution, registerExecution } from "./runtime/registry.mjs";
 import { taskPrompt } from "./prompts.mjs";
 
+// Runtimes whose CLI natively enforces a JSON Schema on the final answer.
+// Codex (--output-schema / app-server outputSchema) is strict: every property is
+// required and optional values are nullable. Claude Code (--json-schema) accepts
+// the same schema. Other runtimes would only receive it as an instruction (DSH
+// even as a system-prompt section), so they keep the prompt-level protocol.
+const SCHEMA_ENFORCED_PROVIDERS = new Set(["claude-code", "codex"]);
+const nullableString = { type: ["string", "null"] };
+const closed = (properties, description) => ({ type: "object", ...(description ? { description } : {}), additionalProperties: false, properties, required: Object.keys(properties) });
+
+/**
+ * Strict schema for a manager coordination turn (docs/22). `coordination` holds
+ * exactly one closed branch, and managerDecision is one of four closed forms, so
+ * a strict reply can neither omit its choice nor mix forms (such as a batch plus
+ * wait, or a consultation plus a decision).
+ */
+export function managerOutputSchema({ automation = false } = {}) {
+  const managerDecision = { anyOf: [
+    closed({ nextNodeId: { type: "string" }, nextAgentId: { type: "string" }, instruction: nullableString, rationale: nullableString }, "单人派工；instruction 为 null 时使用 summary"),
+    // Store.enqueueManagerAssignments requires an instruction for every batch item.
+    closed({ assignments: { type: "array", items: closed({ nextNodeId: { type: "string" }, nextAgentId: { type: "string" }, instruction: { type: "string" } }) }, rationale: nullableString }, "批量派工：同时安排多名成员"),
+    closed({ wait: { type: "boolean", enum: [true] }, rationale: nullableString }, "等待仍在执行或排队的工作"),
+    closed({ nextNodeId: { type: "null" }, nextAgentId: { type: "null" }, rationale: nullableString }, automation ? "所有工作结束后提交交付" : "所有工作结束后提交人类验收"),
+  ] };
+  const consultation = closed({
+    // Automations accept only member consultations (docs/22).
+    audience: { type: "string", enum: automation ? ["agent"] : ["agent", "human"] },
+    recipientAgentId: nullableString, question: { type: "string" }, questionType: nullableString, routingReason: nullableString,
+  });
+  return closed({
+    summary: { type: "string" },
+    coordination: { anyOf: [
+      closed({ managerDecision }),
+      closed({ handoff: closed({ recipientAgentId: { type: "string" } }) }),
+      closed({ consultation }),
+      ...(automation ? [closed({ automationFailure: { type: "string" } })] : []),
+    ] },
+  });
+}
+
+// Decision text the schema must fill; null means the protocol default applies.
+const OPTIONAL_DECISION_TEXT = new Set(["instruction", "rationale"]);
+
+/**
+ * Map a strict reply back to the documented protocol: the coordination branch
+ * becomes its top-level field and null optional decision text is omitted. Output
+ * without `coordination` (the provider did not enforce the schema) keeps the
+ * prompt protocol unchanged, so a missing decision is still corrected once.
+ */
+export function normalizeManagerOutput(output) {
+  const coordination = output?.coordination;
+  if (!coordination || typeof coordination !== "object" || Array.isArray(coordination)) return output;
+  const protocol = { ...output, ...coordination };
+  delete protocol.coordination;
+  const decision = protocol.managerDecision;
+  if (decision && typeof decision === "object" && !Array.isArray(decision)) {
+    protocol.managerDecision = Object.fromEntries(Object.entries(decision).filter(([key, value]) => value !== null || !OPTIONAL_DECISION_TEXT.has(key)));
+  }
+  return protocol;
+}
+
 // Interpret coordination fields without accepting/rejecting the employee's work.
 // Plain text and extra report fields are kept as ordinary handoff content.
 export function readNodeResult(value) {
@@ -288,13 +348,21 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
     };
     // The runtime returns text; coordination fields are interpreted when present.
     const contextDirectories=[...new Set([...messages.flatMap(message=>(message.attachments || []).map(file=>dirname(file.path))), ...input.materials.map(file=>dirname(file.path)), ...(workflowContext ? [dirname(workflowContext.path)] : [])])];
+    // Manager turns on schema-enforcing runtimes return exactly one strict JSON
+    // decision, so no prose before/after can hide it from the coordination parser.
+    const managerSchema = delivery.purpose === "manager" && SCHEMA_ENFORCED_PROVIDERS.has(agent.runtime.provider)
+      ? managerOutputSchema({ automation: task.kind === "automation" }) : null;
+    const schemaPath = managerSchema ? await files.writeInternalTraceFile(runId, trace.id, "provider-schema.json", JSON.stringify(managerSchema)) : undefined;
     const runtimeResult = await invokeRuntime(store, agent, {
       onUsage: (usage,cumulative) => store.recordTraceUsage(trace.id,usage,cumulative),
       ...input, contextDirectories, onPrompt, traceId: trace.id, session, executionKey: `${runId}:${agent.id}`,
-      canStart: () => store.canExecuteDispatch(delivery.id), runtime: agent.runtime, workspacePath: cwd, traceDirectory: directory, finalPath, runId, onEvent
+      canStart: () => store.canExecuteDispatch(delivery.id), runtime: agent.runtime, workspacePath: cwd, traceDirectory: directory, finalPath, runId, onEvent,
+      ...(managerSchema ? { outputSchema: managerSchema, schemaPath } : {})
     }, files, invoke);
     acknowledgeInput();
     output = parseEmployeeResponse(runtimeResult.finalText);
+    // rawResponse keeps the provider's structured text; only coordination is mapped.
+    if (managerSchema) output = normalizeManagerOutput(output);
     artifacts = await capture(files, runId, trace.id, task.workspacePath, before, output, effectiveNode, delivery.purpose);
     store.transaction(() => acceptDelivery(store, delivery, trace, output, artifacts));
   } catch (error) {

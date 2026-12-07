@@ -36,6 +36,8 @@ npm start
 
 测试使用临时目录，不能清理操作者数据、外部项目或全局 CLI 凭据。开发阶段不承诺旧协议兼容；破坏性变更须明确说明，不能自动重置真实实例。
 
+真实流程脚本以隔离 HOME 启动桌面应用时，Baton 服务由 launchd 启动且不继承脚本环境：需要本机 Claude Code/Codex 登录时，用启动壳只为该 CLI 恢复真实 HOME，不复制或修改凭据；隔离实例放在系统卷的任务临时目录（外接卷上 launchd 无法加载服务），结束后卸载本实例的 LaunchAgent 并删除目录。具体参数见 [scripts/README](scripts/README.md)。
+
 ## 文档维护
 
 产品能力按模块写入[产品规格](docs/01-product-requirements.md)。接口、数据、状态、安全边界和不变量各由[文档索引](docs/README.md)中的一份契约负责。

@@ -63,7 +63,7 @@ Dispatch 持久化投递与尝试状态；Trace 记录一次实际调用。失�
 
 投递和验收由 [Store 协调协议](03-domain-model.md)定义。调用准备与领取受单飞保护，巡检只检查运行元数据并异步唤醒可推进的 Run。
 
-Orchestrator 在私有执行目录准备输入、交给 Runtime、经 Store 提交员工的结果。[提示词与回执](22-prompt-assembly.md) · [执行资源预算](28-performance-architecture.md)
+Orchestrator 在私有执行目录准备输入、交给 Runtime、经 Store 提交员工的结果。经理协调轮次在 Claude Code/Codex 上附带严格输出 Schema，由 Provider 保证只返回一个协调 JSON；其他 Runtime 沿用提示词协议。[提示词与回执](22-prompt-assembly.md) · [执行资源预算](28-performance-architecture.md)
 
 ## 服务实例与启动
 

@@ -2316,10 +2316,11 @@ const userPrompt = process.argv.at(-1) || "";
 const instructionFlag = process.argv.indexOf("--append-system-prompt-file");
 const systemPrompt = instructionFlag < 0 ? "" : (await import("node:fs")).readFileSync(process.argv[instructionFlag+1],"utf8");
 const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt + String.fromCharCode(10,10) + "[本轮输入]" + String.fromCharCode(10) + userPrompt;
-if (process.argv.includes("--json-schema")) throw new Error("task must not force an output schema");
+const manager = prompt.includes("任务级项目经理"), schema = process.argv.includes("--json-schema");
+if (schema !== manager) throw new Error(manager ? "manager coordination must request the output schema" : "employee turns must not force an output schema");
 const done = prompt.includes("EMPLOYEE_TEXT_HANDOFF");
-const result = prompt.includes("任务级项目经理") ? JSON.stringify({summary:"经理安排",managerDecision:{nextNodeId:done?null:"requirements",nextAgentId:done?null:"agent_analyst",rationale:"按员工交接决定下一步"}}) : "EMPLOYEE_TEXT_HANDOFF";
-console.log(JSON.stringify({type:"result",result}));
+const managerDecision = done ? {nextNodeId:null,nextAgentId:null,rationale:"按员工交接决定下一步"} : {nextNodeId:"requirements",nextAgentId:"agent_analyst",instruction:null,rationale:"按员工交接决定下一步"};
+console.log(JSON.stringify(manager ? {type:"result",result:"",structured_output:{summary:"经理安排",coordination:{managerDecision}}} : {type:"result",result:"EMPLOYEE_TEXT_HANDOFF"}));
 `);
     await chmod(executable, 0o755);
     const store = createStore(), base = fixtureTaskInput(store);
@@ -2372,7 +2373,6 @@ test("prompt snapshot write failure does not block runtime or manager handoff", 
   try {
     const executable = join(root, "provider.mjs");
     await writeFile(executable, `#!/usr/bin/env node
-if (process.argv.includes("--json-schema")) throw new Error("unexpected output gate");
 console.log(JSON.stringify({type:"result",result:JSON.stringify({summary:"PROVIDER_EXECUTED",managerDecision:{nextNodeId:null,rationale:"交接人类"}})}));
 `);
     await chmod(executable, 0o755);
@@ -2499,10 +2499,6 @@ console.log(JSON.stringify({ type: "result", result: JSON.stringify(out) }));
     assert.ok(workspace.artifacts.some((item) => item.name === "docs/requirements/delivery.md"));
     assert.doesNotMatch(JSON.stringify(workspace), /fixture-secret|\.env/);
   } finally { await rm(root, { recursive: true, force: true }); }
-});
-test("task orchestration does not request Provider output-schema enforcement", async () => {
-  const source = await readFile(new URL("../server/orchestrator.mjs", import.meta.url), "utf8");
-  assert.doesNotMatch(source, /outputSchema:|schemaPath,/);
 });
 
 test("Console folds consecutive legacy audit frames without retaining their content", async () => {

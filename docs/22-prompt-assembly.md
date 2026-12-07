@@ -36,6 +36,8 @@ Task 冻结配置。Run 每员工独立绑定原生会话；节点变化、咨�
 
 协调对象支持整段 JSON、代码围栏 JSON，或说明后唯一且完整的末尾 JSON 对象；解析遵循字符串/转义边界，不用贪婪括号正则。未围栏形式遇到多对象、尾随说明或不含协调字段时保留普通文字，不猜测路由。原始回复仍保存。
 
+经理协调轮次（purpose 为 manager）在原生支持输出 Schema 的 Runtime 上由 Provider 约束为唯一 JSON 对象，前后不能再有说明文字：Claude Code 使用 `--json-schema`，Codex 使用 `--output-schema` 或 app-server `outputSchema`。Schema 写入当前 Trace 的 `internal/provider-schema.json`，按轮次作为调用参数传入，不进入系统指令。回复为 `{summary, coordination}`：coordination 恰好是 managerDecision、handoff、consultation 之一（自动化另有 automationFailure）；managerDecision 再分为单人派工、批量派工、`wait:true`、null/null 提交验收四个互斥形式，批量派工项必须带 instruction。Codex 严格模式要求字段都出现，可选值用 null。这样模型既不能漏交协调决定，也不能把批量派工与等待、咨询与派工混在一起。Orchestrator 把 coordination 展开为上述协议字段，null 的 instruction、rationale 视为省略（单人派工改用 summary）；rawResponse 保存 Provider 原文。不含 coordination 的回复说明 Provider 未执行 Schema，按原协议处理，缺少决定仍走一次纠正。员工 node/instruction、咨询与人类咨询轮次不加 Schema，普通文字仍可交接。其他 Runtime 只能把 Schema 当作提示（DeepSeek Harness 会把它放进系统提示），因此继续使用提示词协议与一次纠正。
+
 ## 新消息不是历史重放
 
 任务协作消息统一公开可查；指定接收人表示当前交给谁处理，不代表消息私密。记录时间线的 sourceMessageId 是投递来源关联，不加入模型提示词或改变输入游标；公开记录统一按成员会话增量补齐；接收人只决定本轮待办和唤醒，不限制公开背景可读性。

@@ -128,7 +128,7 @@ task-attachments.test.mjs 覆盖附件原字节、归属、澄清续接、重启
 
 性能回归覆盖：实体增量写入/嵌套回滚/懒加载身份、历史水位重启、SQL 日志与共享投影一致、协作跨页问题/答复/投递/验收、流附件篡改/超限、缩略图并发、执行额度公平/取消、文件指纹失效、模型缓存刷新、诊断队列超载/保留及客户端字节 LRU。性能预算与冷热读取边界见[性能架构](../docs/28-performance-architecture.md)；合成数据不替代真实 Provider 任务至人类验收。
 
-派工拒收回归：dispatch-routing 使用明确标注的受控 CLI 检查单人四字段、错误反馈、一次纠正、重复失败/重启/人工续接、混合指令原子拒收、错误咨询及原文件保留；task-parallel 检查单双形式一致、空值拒绝与幂等。真实模型验证见 test-task-collaboration-real，故障注入与模型实际执行分别记录。
+派工拒收回归：dispatch-routing 使用明确标注的受控 CLI 检查单人四字段、错误反馈、一次纠正、重复失败/重启/人工续接、混合指令原子拒收、错误咨询及原文件保留；经理输出 Schema 检查每个对象严格闭合、coordination 与四种决定形式互斥、自动化变体、展开为协议字段、不含 coordination 时原样保留；smoke 的 Claude Code 夹具要求经理轮次带 --json-schema、员工轮次不带；注入的 Runtime 确认只有 Claude Code/Codex 的经理轮次收到 Schema、员工轮次与 Kimi 不收到，三者落库决定一致、流程到达待验收且 rawResponse 保留原文；task-parallel 检查单双形式一致、空值拒绝与幂等。真实模型验证见 test-task-collaboration-real，故障注入与模型实际执行分别记录。
 
 `state-journal.test.mjs` 同时覆盖当前领域数据以快照形式保存时的首次物化：空/部分脏日志、首次事务失败保留原快照，以及已有安装 ID 的 Store 冷启动、列表/详情一致与冻结 Run 历史两次重启不变。
 

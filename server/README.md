@@ -259,6 +259,8 @@ Store.subscribeNotifications 发布未来已提交的任务待验收/完成及�
 
 任务交接正文：orchestrator.parseEmployeeResponse 合并原生正文与尾部 JSON 内不同的完整 summary，避免“提交验收：”等短前言覆盖真实报告；相同正文去重。原始 rawResponse 保留，既有消息不回填或改写，App/CLI 共用保存后的正文。
 
+经理输出 Schema：`orchestrator.managerOutputSchema` 生成严格闭合的协调 Schema：`{summary, coordination}`，coordination 恰好是 managerDecision（单人、批量、wait:true、null/null 验收四个互斥分支）、handoff、consultation 之一，自动化另有 automationFailure 且 consultation 只允许 agent；每个对象 additionalProperties=false、字段全部必填，可选值为 null。仅 purpose=manager 且 Runtime 为 claude-code/codex 时写入 Trace `internal/provider-schema.json`，以 outputSchema/schemaPath 交给适配器。`normalizeManagerOutput` 把 coordination 展开为协议字段并省略 null 的 instruction/rationale；不含 coordination 时原样返回，沿用原协议与一次纠正；rawResponse 保留 Provider 原文。员工轮次与其他 Runtime 不变，契约见 docs/22。
+
 目录顺序：`persistence.queryEntities` 让员工、角色、团队、工作流按写入位置倒序（最新创建在前），任务与沟通会话按最近活动倒序；`/api/{agents,roles,teams,workflow-templates}?page=` 的 App 目录页与 CLI list 因此同序。不带 `page` 的完整列表保持原有顺序，HTTP 参数与字段不变。
 
 ## 多语言边界

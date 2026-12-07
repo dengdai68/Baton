@@ -47,7 +47,7 @@ App/CLI 核心对齐验收：node scripts/test-app-cli-parity.mjs 使用临时 H
 
 test-workflow-editor.mjs 同时核对两种节点在两主题、宽窄窗口的端口默认隐藏、悬停显示、键盘焦点和拖动期间显示、松开恢复；保留原有鼠标/键盘四边连线验收，不调用真实模型即可核对视觉变化。
 
-性能改造验收：`test-task-creation.mjs` 验证服务端分页后的 App/CLI 管理功能；`test-communication-workbench.mjs` 检查有界历史、附件和窄屏控制台（保留标题，隐藏消息正文）。`test-packaged-electron.mjs` 在隔离 HOME 中额外验证真实 ASAR 的 sharp 原生缩略图解码与诊断 Worker 写入；`BATON_PACKAGED_APP` 可指向临时构建包，不安装到操作者实例。`BATON_TASK_PARALLEL_REAL=1 node scripts/test-task-parallel-real.mjs` 验证真实并行、续接与人类验收。合成基准结果和逐项闭环见性能审查报告及 docs/28。
+性能改造验收：`test-task-creation.mjs` 验证服务端分页后的 App/CLI 管理功能；`test-communication-workbench.mjs` 检查有界历史、附件和窄屏控制台（保留标题，隐藏消息正文）。`test-packaged-electron.mjs` 在隔离 HOME 中额外验证真实 ASAR 的 sharp 原生缩略图解码与诊断 Worker 写入；`BATON_PACKAGED_APP` 可指向临时构建包，不安装到操作者实例。`BATON_TASK_PARALLEL_REAL=1 node scripts/test-task-parallel-real.mjs`：真实模型、隔离 Electron/HOME/数据库/工作区，经理同时派 A/B，A 返回后派 C 且 B 尚未结束；核对每员工会话串行、CLI 全量进度、宽窄窗口以及最终人类确认。员工固定使用 Claude Code；`BATON_TASK_PARALLEL_MANAGER=codex` 让经理改用 Codex（默认 claude-code），两种经理都须为每个协调轮次留下 `internal/provider-schema.json`、只返回一个严格 JSON，且全程没有协调纠正。Baton 服务由 launchd 以隔离 HOME 启动、不继承脚本环境：脚本在隔离 HOME 的 Shell 配置中用启动壳只为本机 `claude`、`codex` 恢复真实 HOME，以使用操作者已有登录，不复制或修改凭据；`CLAUDE_CONFIG_DIR` 仅在操作者设置时透传（显式设置会改用另一条钥匙串登录）。结束时卸载本实例的 LaunchAgent。测试屏障只写隔离文件，证据默认保存在忽略的 `.data/task-parallel-real-*`；仓库位于外接卷时 launchd 无法加载服务（bootstrap error 5），用 `BATON_TASK_PARALLEL_PARENT=/private/tmp/<任务目录>` 改到系统卷，结束后删除该目录。若验收工具中断，可用 `BATON_TASK_PARALLEL_RESUME=<父目录>/task-parallel-real-...` 恢复该隔离实例，结果明确标识重启续接，不覆盖首次证据。
 
 仓库更名为 `dengdai68/Baton`：应用更新 API、严格附件来源、设置 GitHub 链接与打包发布配置使用新地址；应用身份、数据目录和 CLI 业务协议保持不变。README 仅介绍能力，安装/开发入口见 CONTRIBUTING。
 

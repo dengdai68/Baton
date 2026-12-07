@@ -10,7 +10,7 @@ import { createCatalogFixtureStore, createFixtureStore, freezeHistoricalReposito
 import { createSqlitePersistence } from "../server/persistence.mjs";
 import { collaborationRecords } from "../client/console-projections.mjs";
 import { createRunFiles } from "../server/run-files.mjs";
-import { executeRun, requestHumanIntervention, scheduleManagerFollowup } from "../server/orchestrator.mjs";
+import { executeRun, managerOutputSchema, normalizeManagerOutput, requestHumanIntervention, scheduleManagerFollowup } from "../server/orchestrator.mjs";
 
 test('unaddressed task messages route to the frozen manager while terminal runs remain inquiry-only', () => {
   for (const status of ['running', 'paused', 'completed', 'cancelled', 'awaiting_acceptance']) {
@@ -1120,4 +1120,128 @@ test('keyed exact answers retain attachment scope, pending questions and first-s
     assert.throws(()=>store.submitHumanMessage(run.id,{...answer,clientRequestId:'request-new-answer'}),/待回答问题/);
     assert.throws(()=>store.submitHumanMessage(run.id,{...answer,attachmentIds:[]}),error=>error.code==='CLIENT_REQUEST_CONFLICT');
   } finally { store.close(); }
+});
+
+// Codex rejects an output schema unless every object is closed and requires every
+// property; Claude Code accepts the same shape. Returns the visited object paths.
+function assertStrictSchema(schema, path = '$', visited = []) {
+  for (const [index, item] of (schema.anyOf || []).entries()) assertStrictSchema(item, `${path}|${index}`, visited);
+  const types = [].concat(schema.type ?? []);
+  if (types.includes('object')) {
+    assert.equal(schema.additionalProperties, false, `${path} must be closed`);
+    assert.deepEqual([...schema.required].sort(), Object.keys(schema.properties).sort(), `${path} must require every property`);
+    visited.push(path);
+    for (const [key, item] of Object.entries(schema.properties)) assertStrictSchema(item, `${path}.${key}`, visited);
+  }
+  if (types.includes('array')) assertStrictSchema(schema.items, `${path}[]`, visited);
+  return visited;
+}
+const branchKeys = schema => schema.anyOf.map(item => Object.keys(item.properties).join(','));
+
+test('manager coordination schema is strict, exclusive and follows the task kind', t => {
+  for (const automation of [false, true]) {
+    const schema = managerOutputSchema({ automation });
+    const visited = assertStrictSchema(schema);
+    t.diagnostic(`${automation ? 'automation' : 'task'} schema: ${visited.length} closed objects`);
+    assert.deepEqual(Object.keys(schema.properties), ['summary', 'coordination']);
+    // Exactly one coordination choice: each branch is a closed object with a single key.
+    assert.deepEqual(branchKeys(schema.properties.coordination), ['managerDecision', 'handoff', 'consultation', ...(automation ? ['automationFailure'] : [])]);
+    const [decision, , consultation] = schema.properties.coordination.anyOf.map(item => Object.values(item.properties)[0]);
+    // Decision forms cannot be mixed: single, batch, wait and acceptance are separate branches.
+    assert.deepEqual(branchKeys(decision), ['nextNodeId,nextAgentId,instruction,rationale', 'assignments,rationale', 'wait,rationale', 'nextNodeId,nextAgentId,rationale']);
+    const [single, batch, wait, acceptance] = decision.anyOf;
+    assert.deepEqual(single.properties.nextNodeId, { type: 'string' });
+    assert.deepEqual(batch.properties.assignments.items.properties.instruction, { type: 'string' }, 'every batch item carries the instruction the Store requires');
+    assert.deepEqual(wait.properties.wait, { type: 'boolean', enum: [true] });
+    assert.deepEqual([acceptance.properties.nextNodeId, acceptance.properties.nextAgentId], [{ type: 'null' }, { type: 'null' }]);
+    assert.deepEqual(consultation.properties.audience.enum, automation ? ['agent'] : ['agent', 'human']);
+    t.diagnostic(`coordination=${JSON.stringify(branchKeys(schema.properties.coordination))} decision=${JSON.stringify(branchKeys(decision))}`);
+  }
+});
+
+test('strict coordination maps to the protocol; output without coordination is unchanged', t => {
+  const batch = [{ nextNodeId: 'requirements', nextAgentId: 'agent_analyst', instruction: '整理需求' }, { nextNodeId: 'design', nextAgentId: 'agent_designer', instruction: '准备设计' }];
+  const strict = coordination => ({ kind: 'node_result', summary: '经理说明', managerDecision: null, consultation: null, rawResponse: '{}', coordination });
+  const cases = [
+    ['single', { managerDecision: { nextNodeId: 'requirements', nextAgentId: 'agent_analyst', instruction: null, rationale: '交给产品' } }, { managerDecision: { nextNodeId: 'requirements', nextAgentId: 'agent_analyst', rationale: '交给产品' } }],
+    ['batch', { managerDecision: { assignments: batch, rationale: null } }, { managerDecision: { assignments: batch } }],
+    ['wait', { managerDecision: { wait: true, rationale: '等待需求分析' } }, { managerDecision: { wait: true, rationale: '等待需求分析' } }],
+    ['acceptance', { managerDecision: { nextNodeId: null, nextAgentId: null, rationale: null } }, { managerDecision: { nextNodeId: null, nextAgentId: null } }],
+    ['handoff', { handoff: { recipientAgentId: 'agent_tester' } }, { handoff: { recipientAgentId: 'agent_tester' } }],
+    ['consultation', { consultation: { audience: 'human', recipientAgentId: null, question: '范围？', questionType: null, routingReason: null } }, { consultation: { audience: 'human', recipientAgentId: null, question: '范围？', questionType: null, routingReason: null } }],
+    ['automationFailure', { automationFailure: '缺少数据源' }, { automationFailure: '缺少数据源' }],
+  ];
+  for (const [name, coordination, expected] of cases) {
+    const mapped = normalizeManagerOutput(strict(coordination));
+    t.diagnostic(`${name}: ${JSON.stringify(coordination)} -> ${JSON.stringify(Object.fromEntries(Object.keys(expected).map(key => [key, mapped[key]])))}`);
+    assert.ok(!Object.hasOwn(mapped, 'coordination'));
+    for (const [key, value] of Object.entries(expected)) assert.deepEqual(mapped[key], value, `${name} ${key}`);
+    assert.equal(mapped.summary, '经理说明'); assert.equal(mapped.rawResponse, '{}', 'rawResponse keeps the provider text');
+  }
+  // Without coordination the provider did not enforce the schema: the prompt protocol applies as is.
+  for (const output of [{ summary: '只有正文', managerDecision: null }, { summary: '缺目标', managerDecision: { rationale: '缺少必填字段' } }, { summary: '文本', coordination: '不是对象' }]) {
+    assert.equal(normalizeManagerOutput(output), output, JSON.stringify(output));
+  }
+  // A non-enforcing provider that fills two branches keeps both, so acceptDelivery still rejects the mix.
+  const mixed = normalizeManagerOutput(strict({ managerDecision: { wait: true }, consultation: { audience: 'agent', recipientAgentId: 'agent_tester', question: '?' } }));
+  assert.ok(mixed.managerDecision && mixed.consultation);
+  t.diagnostic('unenforced output is returned unchanged; a mixed coordination object keeps both choices for rejection');
+  const store = createFixtureStore();
+  try {
+    const run = store.createRun(store.listTasks()[0].id);
+    store.updateRun(run.id, { status: 'running' }); store.setTaskStatus(run.taskId, 'running');
+    const delivery = { id: 'strict-manager', recipientAgentId: run.manager.id };
+    assert.equal(scheduleManagerFollowup(store, run.id, delivery, normalizeManagerOutput(strict(cases[1][1])).managerDecision).scheduled, 'assignments');
+    const single = normalizeManagerOutput(strict({ managerDecision: { nextNodeId: 'testing', nextAgentId: 'agent_tester', instruction: null, rationale: null } })).managerDecision;
+    assert.equal(scheduleManagerFollowup(store, run.id, { id: 'strict-single', recipientAgentId: run.manager.id }, { ...single, instruction: '经理说明' }).scheduled, 'handoff');
+    t.diagnostic(`mapped decisions scheduled ${store.listDispatches(run.id).map(item => `${item.purpose}->${item.recipientAgentId}`).join(', ')}`);
+  } finally { store.close(); }
+});
+
+test('manager turns on Claude Code and Codex get the strict schema; node turns and prompt-protocol runtimes do not', async t => {
+  for (const provider of ['claude-code', 'codex', 'kimi']) {
+    const root = await mkdtemp(join(tmpdir(), 'af-manager-schema-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const executable = join(root, 'provider');
+    await writeFile(executable, '#!/bin/sh\nexit 1\n', { mode: 0o700 }); // never spawned: invoke is injected
+    const store = createCatalogFixtureStore({ workspaceRoot: join(root, 'work') }); t.after(() => store.close());
+    const manager = store.createAgent({ name: `Schema ${provider}`, runtime: { provider, executable } });
+    const task = store.createTask({ title: '严格协调', objective: '派工后提交验收', managerAgentId: manager.id, memberAgentIds: [manager.id, 'agent_analyst'], workflowTemplateId: 'software_delivery' });
+    const run = store.createRun(task.id), turns = [];
+    const invoke = async request => {
+      const trace = store.getRunWorkspace(run.id).traces.find(item => item.id === request.traceId);
+      const turn = { type: trace.type, agentId: trace.agentId, directory: request.traceDirectory, schema: request.outputSchema || null,
+        schemaFile: request.schemaPath ? JSON.parse(await readFile(request.schemaPath, 'utf8')) : null, schemaPath: request.schemaPath || null };
+      turns.push(turn);
+      if (trace.type !== 'manager') return { finalText: '需求已整理：登录页支持邮箱验证码。' };
+      const first = turns.filter(item => item.type === 'manager').length === 1;
+      const summary = first ? '安排需求分析' : '提交验收';
+      // Schema-enforcing runtimes reply with one coordination branch; others follow the prompt protocol.
+      turn.finalText = JSON.stringify(turn.schema
+        ? { summary, coordination: { managerDecision: first ? { nextNodeId: 'requirements', nextAgentId: 'agent_analyst', instruction: '整理登录需求', rationale: null } : { nextNodeId: null, nextAgentId: null, rationale: '需求已交付' } } }
+        : { summary, managerDecision: first ? { nextNodeId: 'requirements', nextAgentId: 'agent_analyst', instruction: '整理登录需求' } : { nextNodeId: null, nextAgentId: null, rationale: '需求已交付' } });
+      return { finalText: turn.finalText };
+    };
+    await executeRun(store, run.id, { runFilesRoot: join(root, 'audit'), invoke });
+    const enforced = provider !== 'kimi';
+    t.diagnostic(`${provider}: ${turns.map(item => `${item.type}(${item.schema ? 'schema' : 'prompt'})`).join(' -> ')}; run=${store.getRun(run.id).status}`);
+    assert.deepEqual(turns.map(item => `${item.type}:${item.agentId}`), [`manager:${run.manager.id}`, 'node:agent_analyst', `manager:${run.manager.id}`]);
+    for (const turn of turns) {
+      const expected = enforced && turn.type === 'manager' ? managerOutputSchema() : null;
+      assert.deepEqual(turn.schema, expected, `${provider} ${turn.type} schema`);
+      assert.deepEqual(turn.schemaFile, expected, `${provider} ${turn.type} schema file`);
+      if (expected) assert.equal(turn.schemaPath, join(turn.directory, 'internal', 'provider-schema.json'));
+    }
+    // Every runtime ends with the same protocol decisions; strict nulls are gone.
+    const protocol = [{ nextNodeId: 'requirements', nextAgentId: 'agent_analyst', instruction: '整理登录需求' }, { nextNodeId: null, nextAgentId: null, rationale: '需求已交付' }];
+    for (const [index, turn] of turns.filter(item => item.type === 'manager').entries()) {
+      const accepted = JSON.parse(await readFile(join(turn.directory, 'internal', 'accepted-node-result.json'), 'utf8'));
+      assert.equal(accepted.rawResponse, turn.finalText, 'rawResponse keeps the provider text');
+      assert.ok(!Object.hasOwn(accepted, 'coordination'), 'the stored result uses the protocol fields');
+      assert.deepEqual(accepted.managerDecision, protocol[index]);
+      t.diagnostic(`${provider} accepted managerDecision ${JSON.stringify(accepted.managerDecision)}`);
+    }
+    assert.equal(store.getRun(run.id).status, 'awaiting_acceptance');
+    assert.ok(!store.getRunWorkspace(run.id).events.some(item => item.type === 'run.routing_incomplete'), 'no coordination correction was needed');
+  }
 });
