@@ -15,8 +15,7 @@ import {executeRun} from '../server/orchestrator.mjs';
 import {createCommunicationService} from '../server/communication.mjs';
 import {nativeUsageCollector,invocationUsage} from '../server/runtime/usage.mjs';
 import {usageRange} from '../server/usage.mjs';
-import {usageSummary} from '../client/usage.mjs';
-import {mountUsage} from '../web/usage.mjs';
+import {compactTaskUsage,usageSummary} from '../client/usage.mjs';
 import {runClaudeCodeCli,RuntimeCancelledError} from '../server/runtime/local-cli.mjs';
 
 const totals = {input_tokens:40,output_tokens:7,cache_creation_input_tokens:3,cache_read_input_tokens:9,output_tokens_details:{thinking_tokens:2},server_tool_use:{web_search_requests:1}};
@@ -320,25 +319,37 @@ test('HTTP and CLI report scoped usage in readable text and JSON, with historica
   assert.equal((await api('/api/agents/missing/usage',cookie)).status,400);
 });
 
-// Drive real report handlers with delayed reads, custom calendar boundaries and a failed refresh.
-test('usage controls discard stale rankings and distinguish empty, historical and failed reads',async t => {
-  const output = {isConnected:true}, input = value => ({value,parentElement:{}});
-  const elements = {period:input('30d'),by:input('agent'),from:input(''),to:input('')};
-  const form = {elements,nextElementSibling:output};
-  const pending = [];
-  const api = path => new Promise((resolve,reject) => pending.push({path,resolve,reject}));
-  const panel = {querySelector:() => form};
-  mountUsage(panel,api,String);
-  assert.equal(pending[0].path,'/api/usage?by=agent&period=30d');
-  elements.period.value = 'custom';await form.onchange();assert.match(output.textContent,/有效的起止日期/);
-  elements.by.value = 'model';elements.from.value = elements.to.value = '2026-01-03';
-  const refresh = form.onchange(), query = new URL('http://localhost'+pending[1].path).searchParams;
-  assert.equal(query.get('from'),new Date(2026,0,3).toISOString());assert.equal(query.get('to'),new Date(2026,0,4).toISOString());
-  pending[1].resolve({totals:{calls:0,recordedCalls:0},groups:{model:[]}});await refresh;
-  assert.match(output.innerHTML,/暂无调用/);
-  pending[0].reject(Error('stale response'));await Promise.resolve();assert.doesNotMatch(output.textContent,/stale/);
-  assert.equal(usageSummary({calls:2,recordedCalls:0}),'未记录');
-  const failed = form.onchange();pending[2].reject(Error('fixture read failed'));await failed;
-  assert.equal(output.textContent,'fixture read failed');
-  t.diagnostic('switched grouping during an outstanding request; verified inclusive local end date and visible failure state');
+test('task overview keeps exact accounting and compacts only its visible units', () => {
+  const row = {calls:1,recordedCalls:1,totalTokens:12764505,costUsd:17.9127,costCoverage:{reported:1,total:1}};
+  assert.equal(compactTaskUsage(row),'12.8m · 17.9 $');
+  assert.match(usageSummary(row),/12,764,505 Token/);
+  assert.equal(compactTaskUsage({...row,totalTokens:0,costUsd:0}),'0 · 0 $');
+  assert.equal(compactTaskUsage({...row,costUsd:0.01,costCoverage:{reported:1,total:2}}),'12.8m · <0.1 $*');
+  assert.equal(compactTaskUsage({...row,costUsd:null}),'12.8m · 费用未提供');
+  assert.equal(compactTaskUsage({calls:0}),'暂无调用');
+});
+
+test('persisted task reports survive reopen, rebuild historical rows, and replace repeated receipts', t => {
+  const f = fixture(t);
+  const meter = taskMeter(f,'claude-code'), other = f.store.createTask(input);
+  const trace = meter.call([writerReceipt(0,0.25)]);
+  const taskId = meter.run.taskId;
+  const report = meter.report();
+  const raw = () => f.store.getUsage({taskId,runId:meter.run.id});
+  assert.deepEqual(report,raw());
+  f.reopen(db => {
+    const rows = db.prepare('SELECT task_id,report_json FROM task_usage_stats').all();
+    assert.deepEqual(JSON.parse(rows.find(r=>r.task_id===taskId).report_json),report);
+    assert.equal(JSON.parse(rows.find(r=>r.task_id===other.id).report_json).totals.calls,0);
+    db.prepare('DELETE FROM task_usage_stats WHERE task_id=?').run(taskId);
+  });
+  assert.deepEqual(meter.report(),report);
+  const replacement = {...trace.usage,costUsd:1.5};
+  f.store.recordTraceUsage(trace.id,replacement);
+  f.store.recordTraceUsage(trace.id,replacement);
+  assert.deepEqual(meter.report(),raw());
+  assert.equal(meter.report().totals.costUsd,1.5);
+  assert.equal(meter.report().totals.calls,1);
+  f.reopen();
+  assert.deepEqual(meter.report(),raw());
 });

@@ -85,7 +85,7 @@ mcps tools支持--search名称/说明筛选后分页，默认每页20条，--pag
 ## 任务的创建与管理
 
 - `tasks create/start`：创建与启动分开。
-- `tasks list/get/progress`：摘要、任务事实和当前进展。
+- `tasks list/get/progress`：摘要、任务事实和当前进展。list/get 的 members 和 memberCount 来自最新一次执行的有效成员，经理使用员工目录 ID。草稿返回创建或编辑时的选择。
 - `tasks collaboration/questions/artifacts`：协作、未答问题与交付元数据。
 - `tasks message/reply`：发消息（recipientAgentId 可选，省略默认给当前 Run 项目经理；显式指定则发给该成员），或精确回复待答人类问题。
 - `tasks terminate/delete`：终止后保留历史，删除须显式 `--yes` 且任务已停止。
@@ -115,7 +115,7 @@ tasks progress 的 activeTraces 列出所有在途调用，pendingDispatches 列
 
 等待自动重试时，tasks progress 的 pendingDispatches、tasks collaboration 的投递历史和 communications get 的 deliveries 均提供 autoRetry 对象，含 attempt、limit 和 ISO 时间 nextRetryAt。文本和 JSON 共用这些字段。
 
-tasks artifacts 返回的 total 按版本统计，fileCount 按出现过的相对路径去重。tasks progress 对应返回 artifactCount 与 artifactFileCount。环境目录从历史产物分页和 timeline 的文件事实中一并排除。
+`tasks artifacts` 与 `tasks timeline` 以 `hasMore` 和 `nextBefore` 表示下一页。`tasks progress` 的 `acceptanceReport` 是经理在提交验收的 Trace 中发出的报告原文。环境目录从历史产物分页和 timeline 的文件事实中一并排除。
 
 任务协作报告使用与 App 相同的 collaborationContent 投影：summary/handoff 信封提取正文，历史中边界完整但正文引号错误的两字段信封可仅作展示提取；不执行或修正交接，未知或不完整内容保留原文。CLI 保留原时间戳、分页与 --all；App 的累加历史及本地时间标签不新增命令或权限。
 
@@ -127,7 +127,7 @@ tasks artifacts 返回的 total 按版本统计，fileCount 按出现过的相�
 
 协作记录与时序图共用互动分类。JSON 中用 `kind` 区分派工、指令、交接、咨询和答复，用 `actorId`、`recipientId` 定位双方。答复的 `replyToMessageId` 指向原问题，可用 `--at message:<原问题ID> --limit 1` 精确读取。投递的排队时间、各次执行起止、发信执行的 `traceId` 与轮次入口 `startMessageId` 分别给出。文件行的 `artifactId` 标识该版本快照；`tasks artifact TASK_ID --artifact ID` 可读取可用快照内容及与上一版本的 `diff`，无可用对比时该字段为空。[Baton Trace 协议](33-baton-trace.md)
 
-认证端点 `GET /api/runs/:id/timeline` 返回 `{items,total,hasMore,nextBefore}`。HTTP 默认从最新一页选 30 条，单页按时间正序返回。将返回的 `nextBefore` 用作 `before` 可取更早一页，`at` 返回截至指定行且含该行的一页。两个游标互斥，须属于同一 Run 和当前筛选范围。HTTP 的 `runtime=1`、`kind` 和 `limit` 与上述 CLI 参数对应。`total` 始终是当前筛选的总数。
+认证端点 `GET /api/runs/:id/timeline` 返回 `{items,hasMore,nextBefore}`。HTTP 默认从最新一页选 30 条，单页按时间正序返回。将返回的 `nextBefore` 用作 `before` 可取更早一页，`at` 返回截至指定行且含该行的一页。两个游标互斥，须属于同一 Run 和当前筛选范围。HTTP 的 `runtime=1`、`kind` 和 `limit` 与上述 CLI 参数对应。翻页以 `hasMore` 为准。
 
 tasks message/reply 的 JSON 支持 attachmentPaths（本机文件路径数组）与 attachmentIds（同一 Run 已上传引用）；两者合计最多10个，单文件最多20 MiB。CLI 以二进制经认证 HTTP 上传后提交附件 ID，不读取数据库。content 必填，有附件时可为空字符串；reply 仍要求精确 replyToMessageId。回执 message.attachments 与 collaboration 列表包含附件元数据；错误/归档/自动化边界同 App。示例：{"content":"参考附件","attachmentPaths":["/absolute/参考图片.png","/absolute/说明.txt"]}。
 
@@ -176,3 +176,5 @@ costCoverage.reported / costCoverage.total 表示报告费用的次数 / 调用�
 通知命令支持 --json 和 --help。完整字段与事件类型见 `baton schema notifications`。系统权限由各端设置页面管理。
 
 沟通回复需要人工重试时使用 `communication.failed`。通知偏好的 `push` 字段同时控制手机前台提醒和已配置的后台推送。
+
+CLI 连接后台与桌面窗口是否可见无关，保留在 macOS 菜单栏时仍可查询。CLI 在发送认证信息前对私有端点执行最长 10 秒的健康检查；文件权限、端口不可达、超时和实例不匹配分别提示，连接失败的退出码为 5。

@@ -965,7 +965,7 @@ test("task center exposes deletion only when the Store says it is safe", async t
   const render = new Function("state", "$", "TASK_FILTERS", "taskNeedsAttention", "taskMatchesFilter", "runOfTask", "taskActionLabel", "pill", "esc", "exactTime",
     "timeAgo", "workspaceSummary", "statusText", "paginate", "paginationMarkup", "window", "$$", "actionMenu", "autoRetryLabel",
      `const closeFloatingLists=()=>{}, setTitleCount=()=>{}, statusTone=s=>s, statusShape=()=>"○", roleColor=()=>"", initialsOf=()=>"";
-     ${rendererSection("tasks", "function taskMatchesChip(", "\nexport {")}; return renderTasks;`)(
+     ${rendererSection("tasks", "function taskMemberAvatars(", "\nexport {")}; return renderTasks;`)(
     state,
     (selector) => hosts[selector],
     [{ id: "all", label: "全部" }],
@@ -997,6 +997,9 @@ test("task center exposes deletion only when the Store says it is safe", async t
   assert.doesNotMatch(hosts["#tasks-table"].innerHTML, /data-delete-task="active"/);
   assert.doesNotMatch(hosts["#tasks-table"].innerHTML, /data-delete-task="inquiry"/);
   assert.match(hosts["#tasks-table"].innerHTML, /答疑进行中/);
+  state.tasks[0].members = Array.from({ length: 7 }, (_, i) => ({ name: `测试成员${i + 1}` }));
+  render();
+  assert.match(hosts["#tasks-table"].innerHTML, /title="测试成员6、测试成员7"[^>]*>\+2<\/span>/);
   const extra = ['awaiting_human','awaiting_acceptance','failed','blocked','paused','completed','review'].map(status => ({id:status, title:status, status, updatedAt:'2026-09-29', deletionBlockedBy:null}));
   state.tasks.push(...extra);
   render();
@@ -1546,10 +1549,11 @@ test("task properties render safe recorded facts independently of the active tab
     const markup = String(details(workspace, { agents: [{ id: "a" }], currentFocusNode: { title: "核验交付" }, view: { tab, disclosures: { brief: true } }, artifactCount: 2 }));
     assert.match(markup, /^<aside[^>]+aria-label="任务详情"/);
     assert.doesNotMatch(markup, /A&amp;B|<dt>团队<\/dt>/);
-    assert.match(markup, /任务用量 · 未记录/);
+    assert.match(markup, /<dt>Token 用量<\/dt><dd[^>]*>未记录<\/dd>/);
+    assert.doesNotMatch(markup, /按员工|按模型|data-workspace-disclosure="usage"/);
     assert.match(markup, /当前执行/);
     assert.match(markup, /暂无执行成员/);
-    assert.match(markup, /2 项交付快照/);
+    assert.doesNotMatch(markup, /项交付快照/);
     assert.match(markup, /data-ws-tab="directory"/);
     assert.match(markup, /<dt>经理<\/dt>/);
     assert.doesNotMatch(markup, /quality-risk|Defect/);
@@ -1619,7 +1623,7 @@ test("task properties render safe recorded facts independently of the active tab
   const legacy = details({ run: { id: "legacy", task: { objective: "旧任务", workspacePath: "/tmp/legacy", workflowSnapshot: {} } } }, { agents: [], view: { disclosures: {} }, artifactCount: 0 });
   assert.doesNotMatch(legacy, /当前团队|<dt>团队<\/dt>/);
   assert.match(legacy, /暂无执行成员/);
-  assert.match(legacy, /0 项交付快照/);
+  assert.doesNotMatch(legacy, /项交付快照/);
   assert.doesNotMatch(legacy, /data-workspace-disclosure="brief" open|undefined/);
 });
 test("a business Provider handoff without a captured Artifact is recorded", async () => {
@@ -2075,25 +2079,16 @@ test("Console exposes immediate retry only for executable scheduled Dispatches",
   assert.match(source, /\/api\/runs\/\$\{runId\}\/retry-orchestration/);
 });
 
-test("human acceptance shows overall review and frozen user requirements without a criterion matrix", async () => {
+test("human acceptance displays the final manager report and preserves explicit confirmation", async () => {
   const source = await readRendererSource();
   const recovery = readRendererModule("recovery");
   const start = recovery.indexOf("function acceptanceReview"), end = recovery.indexOf("\nexport {", start);
   assert.ok(start >= 0 && end > start);
   const { acceptanceReview } = new Function(`${recovery.slice(start, end)}; return { acceptanceReview };`)();
-  const legacy = acceptanceReview({
-    run: { status: "awaiting_acceptance", task: { acceptanceCriteria: ["真实 Artifact", "经理复核"] }, deliveryReview: { verdict: "pass", findings: ["已核对交付证据"] } },
-    artifacts: [{ id: "artifact_document", name: "reports/review.md" }, { id: "artifact_media", name: "artifacts/source.mp4" }, { id: "artifact_code", name: "src/index.mjs" }],
-    traces: [{ id: "trace_review", type: "delivery_review", status: "completed" }],
-  });
-  assert.equal(legacy.verified, true); assert.equal(legacy.artifactCount, 3); assert.equal(legacy.reviewTraceId, "trace_review");
-  const structured = acceptanceReview({
-    run: { status: "awaiting_acceptance", task: { acceptanceCriteria: ["真实 Artifact", "经理复核"] }, deliveryReview: { verdict: "pass", traceId: "trace_current_review", findings: ["已逐条核对交付证据"], criteriaAssessments: [{ criterionIndex: 0, verdict: "met", rationale: "文档快照已验收", evidenceArtifactIds: ["artifact_document"] }, { criterionIndex: 1, verdict: "met", rationale: "代码快照已验收", evidenceArtifactIds: ["artifact_code"] }] } },
-    artifacts: [{ id: "artifact_document", name: "docs/review.md" }, { id: "artifact_internal", name: "traces/internal.json" }, { id: "artifact_code", name: "repos/app/index.mjs" }],
-    traces: [{ id: "trace_review", type: "delivery_review", status: "completed" }, { id: "trace_current_review", type: "delivery_review", status: "completed" }],
-  });
-  assert.equal(structured.verified, true); assert.equal(structured.reviewTraceId, "trace_current_review");
-  assert.equal(Object.hasOwn(structured, "criteriaAssessments"), false);
+  const empty = acceptanceReview({run:{status:"awaiting_acceptance",task:{},acceptanceRequest:{summary:"提交理由"}}});
+  assert.deepEqual(empty,{verified:true,report:null});
+  const current = acceptanceReview({run:{status:"awaiting_acceptance",task:{},acceptanceReport:"最后的经理报告"}});
+  assert.deepEqual(current,{verified:true,report:"最后的经理报告"});
   assert.equal(acceptanceReview({ run: { status: "running", task: {} } }), null);
   assert.equal(acceptanceReview({ run: { status: "awaiting_acceptance", task: {}, deliveryReview: { verdict: "pass", findings: [] } } }).verified, true);
   assert.equal(acceptanceReview({ run: { status: "awaiting_acceptance", task: { acceptanceCriteria: ["真实 Artifact"] }, deliveryReview: { verdict: "pass", findings: ["摘要"], criteriaAssessments: [{ criterionIndex: 0, verdict: "met", rationale: "没有可读取的证据", evidenceArtifactIds: ["missing_artifact"] }] } }, artifacts: [], traces: [] }).verified, true);
@@ -2102,7 +2097,6 @@ test("human acceptance shows overall review and frozen user requirements without
   // Historical matrix facts may remain in saved runs, but current UI ignores them.
   assert.doesNotMatch(source, /data-open-acceptance-evidence|acceptance-criteria-list|逐条验收标准复核/);
   assert.doesNotMatch(rendererSection("recovery", "function acceptanceReview", "\nexport {"), /criteriaAssessments/);
-  assert.match(source, /run\.acceptanceRequest\?\.traceId/);
   assert.match(source, /data-open-completion-confirm/);
   assert.match(source, /id="ack-completion"/);
   assert.doesNotMatch(source, /data-confirm-completion=/);

@@ -13,7 +13,7 @@ import { renderOverview } from "./overview.mjs";
 import { renderTasks } from "./tasks.mjs";
 import { renderManual } from "./manual.mjs";
 import { consoleContentCache, promptSnapshotCache } from "./console-content.mjs";
-import { releaseMediaPreview, rememberDirectoryReading } from "./files.mjs";
+import { releaseMediaPreview, rememberDirectoryReading, rememberDiffReading } from "./files.mjs";
 
 /** Wire navigation, page mounting, notification counts and keyboard command palette. */
 export function createNavigation({ lanes, refresh, communicationUI, mcpMarketplaceUI, marketplaceUI, settingsUI, renderTeams, renderWorkflows, renderAgents, renderRoles, renderWorkspace, newTaskModal,
@@ -65,6 +65,7 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
       const media = $('#working-directory-panel [data-media-preview]');
       media?.querySelector('audio, video').pause();
       rememberDirectoryReading(reading);
+      rememberDiffReading(reading);
       delete reading.pendingMediaPreview;
       releaseMediaPreview(media);
     }

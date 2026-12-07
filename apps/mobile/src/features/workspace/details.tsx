@@ -1,4 +1,4 @@
-import { usageSummary } from '@shared/usage.mjs';
+import { compactTaskUsage } from '@shared/usage.mjs';
 // Task details (the Mac inspector): overview, workflow focus from recorded
 // handoffs, members each with their console, description, criteria and the
 // working directory.
@@ -28,6 +28,7 @@ export function Details({ workspace, taskId }: { workspace: Workspace; taskId: s
   const { run } = workspace;
   const traces = workspace.traces || [];
   const agents = workspaceAgents(workspace, catalog.data?.agents || [], { includeDeleted: true }) as Array<{ id: string; name: string; color?: string; runtime?: any }>;
+  const members = workspaceAgents(workspace, catalog.data?.agents || []) as typeof agents;
   const nodes = workflowFocusRows(workspace);
   const running = traces.filter((trace) => trace.status === 'running').map((trace) => agents.find((agent) => agent.id === trace.agentId)?.name || trace.agentId);
   const path = run.task.workspacePath || run.workspacePath || '';
@@ -40,9 +41,8 @@ export function Details({ workspace, taskId }: { workspace: Workspace; taskId: s
         <GroupedRow title={$t('状态')} trailing={<StatusPill status={run.status} />} />
         <GroupedRow title={$t('经理')} value={run.manager?.name || '—'} />
         <GroupedRow title={$t('开始')} value={run.startedAt ? formatExactTime(run.startedAt) : '—'} />
-        <GroupedRow title={$t('任务用量')} numberOfLines={3} subtitle={usageSummary(workspace.taskUsage?.totals)} />
+        <GroupedRow title={$t('Token 用量')} value={compactTaskUsage(workspace.taskUsage?.totals)} />
         <GroupedRow title={$t('当前执行')} value={running.join('、') || $t('暂无执行成员')} />
-        <GroupedRow title={$t('交付快照')} value={String(run.artifactCount ?? 0)} onPress={() => router.push({ pathname: '/task/files', params: { taskId, runId: run.id } })} />
       </GroupedSection>
 
       {nodes.length ? (
@@ -62,7 +62,7 @@ export function Details({ workspace, taskId }: { workspace: Workspace; taskId: s
       <GroupedSection title={$t('成员')} action={editableMembers ? (
         <IconButton icon={UserPlus} label={$t('添加或移除成员')} size={30} onPress={() => router.push({ pathname: '/task/members', params: { taskId, runId: run.id } })} />
       ) : undefined}>
-        {agents.map((agent) => {
+        {members.map((agent) => {
           const execution = roleExecutionStatus(run, traces, agent.id, workspace.dispatches);
           return (
             <GroupedRow key={agent.id}

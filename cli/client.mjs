@@ -60,23 +60,40 @@ function privateStat(info) {
 export function defaultEndpointFile(home = homedir()) { return join(home, '.baton', 'desktop-endpoint.json'); }
 export async function resolveEndpoint(endpointFile = defaultEndpointFile(), fetcher = fetch, onInstance) {
   if (!isAbsolute(endpointFile)) throw usage('--endpoint-file 必须是绝对路径');
-  let file;
+  const unavailable = (message, hint) => new CliError('CLIENT_UNAVAILABLE', message, hint, 5);
+  let file, endpoint;
   try {
     const parent = await lstat(dirname(endpointFile));
-    if (!parent.isDirectory() || parent.isSymbolicLink() || !privateStat(parent)) throw new Error('unsafe directory');
+    if (!parent.isDirectory() || !privateStat(parent)) throw unavailable('本机服务连接目录不安全', '请使用本用户拥有的 0700 目录，不能使用符号链接。');
     file = await open(endpointFile, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     const info = await file.stat();
-    if (!info.isFile() || !privateStat(info) || info.size > 1024) throw new Error('unsafe file');
-    const { origin, instanceId } = JSON.parse(await readBounded(file.createReadStream({ autoClose: false }), 1024));
-    if (!/^http:\/\/127\.0\.0\.1:(?:[1-9]\d{0,4})$/.test(origin) || new URL(origin).port > 65535 || !/^[a-f0-9-]{36}$/.test(instanceId)) throw new Error('invalid endpoint');
-    const response = await fetcher(`${origin}/api/health`, { redirect: 'error', signal: AbortSignal.timeout(1500) });
-    const health = await response.json();
-    if (!response.ok || health.service !== 'baton-control-plane' || health.instanceId !== instanceId) throw new Error('stale endpoint');
-    onInstance?.(instanceId);
-    return origin;
-  } catch {
-    throw new CliError('CLIENT_UNAVAILABLE', '客户端未运行，或连接文件已过期/不安全', '先打开 Baton 客户端；CLI 只连接客户端，不会改连其他服务。', 5);
+    if (!info.isFile() || !privateStat(info)) throw unavailable('本机服务连接文件不安全', '请使用本用户拥有的 0600 常规文件。');
+    if (info.size > 1024) throw unavailable('本机服务连接文件格式无效', '请在 Baton 中检查本机服务，重新生成连接信息。');
+    endpoint = JSON.parse(await readBounded(file.createReadStream({ autoClose: false }), 1024));
+  } catch (error) {
+    if (error instanceof CliError && error.code === 'CLIENT_UNAVAILABLE') throw error;
+    if (error.code === 'ENOENT') throw unavailable('未找到本机服务连接文件', '请启动 Baton 并等待本机服务就绪；保留在菜单栏即可。');
+    if (error instanceof SyntaxError) throw unavailable('本机服务连接文件格式无效', '请在 Baton 中检查本机服务，重新生成连接信息。');
+    throw unavailable('本机服务连接文件无法安全读取', '检查文件权限、所有者和路径，连接文件不能是符号链接。');
   } finally { await file?.close(); }
+  const { origin, instanceId } = endpoint || {};
+  if (!/^http:\/\/127\.0\.0\.1:(?:[1-9]\d{0,4})$/.test(origin) || Number(origin.split(':').at(-1)) > 65535 || !/^[a-f0-9-]{36}$/.test(instanceId)) {
+    throw unavailable('本机服务连接地址或实例标识无效', '请在 Baton 中检查本机服务，重新生成连接信息。');
+  }
+  let health;
+  try {
+    const response = await fetcher(origin + '/api/health', { redirect: 'error', signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw unavailable('本机服务健康检查返回 HTTP ' + response.status, '请在 Baton 设置中检查本机服务状态。');
+    health = await response.json();
+  } catch (error) {
+    if (error instanceof CliError) throw error;
+    if (error.name === 'TimeoutError') throw unavailable('本机服务健康检查超时（10 秒）', '窗口可保留在菜单栏；请稍后重试，并检查本机服务是否繁忙。');
+    if (error instanceof SyntaxError) throw unavailable('本机端口返回了无效的健康检查结果', '请在 Baton 中检查本机服务和连接信息。');
+    throw unavailable('无法连接到 Baton 的本机服务', '窗口可保留在菜单栏；请在 Baton 设置中检查本机服务是否已启动。');
+  }
+  if (health?.service !== 'baton-control-plane' || health.instanceId !== instanceId) throw unavailable('本机服务身份与连接文件不一致', '请等待 Baton 完成服务切换后重试。');
+  onInstance?.(instanceId);
+  return origin;
 }
 export function createClient({ endpointFile, sessionFile, fetcher = fetch, home = homedir() } = {}) {
   endpointFile ||= defaultEndpointFile(home);

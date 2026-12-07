@@ -19,7 +19,7 @@
   border:1px solid var(--border); box-shadow:0 4px 15px rgba(31,39,32,.08); font-size:13px; }
 .orbit-node small { position:absolute; top:33px; color:var(--text-tertiary); font:var(--fs-caption) var(--font-sans); }
 .node-one{top:32px;left:14px} .node-two{top:36px;right:18px} .node-three{bottom:16px;left:108px;color:var(--accent-text)}
-.stats-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin:10px 0 16px; }
+.stats-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:10px 0 16px; }
 .stat-card { min-height:96px; padding:16px 17px; border:1px solid var(--border); border-radius:12px; background:var(--bg-raised); transition:box-shadow .2s ease,transform .2s ease; }
 .stat-card:hover { box-shadow:var(--shadow); transform:translateY(-1px); }
 .stat-top { display:flex; justify-content:space-between; color:var(--text-tertiary); font-size:var(--fs-caption); }

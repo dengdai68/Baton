@@ -82,7 +82,7 @@ test('cursor pagination preserves equal timestamps, scope, immutable artifact ve
   const versions=all.items.filter(row=>row.kind==='artifact');
   assert.deepEqual(versions.map(row=>[row.version,row.deleted]),[[1,false],[2,true]]);
   assert.ok(versions.every(row=>row.traceId===trace.id && row.actorId==='agent_analyst'));
-  const paused=store.getRunTimeline(run.id,{kind:'run_paused,run_blocked'});assert.equal(paused.total,1);assert.equal(paused.items[0].summary,'等待确认');
+  const paused=store.getRunTimeline(run.id,{kind:'run_paused,run_blocked'});assert.equal(paused.items.length,1);assert.equal(paused.items[0].summary,'等待确认');
   const withRuntime=store.getRunTimeline(run.id,{runtime:true,limit:100});
   assert.deepEqual(withRuntime.items.filter(row=>row.kind.startsWith('runtime_')).map(row=>row.kind),['runtime_tool_failed']);
   assert.doesNotMatch(JSON.stringify(withRuntime),/PRIVATE|private\/snapshot/);
@@ -91,7 +91,7 @@ test('cursor pagination preserves equal timestamps, scope, immutable artifact ve
     page=store.getRunTimeline(run.id,{before,limit:2,runtime:true});collected.unshift(...page.items);before=page.nextBefore;
   }while(page.hasMore);
   assert.deepEqual(collected,withRuntime.items);
-  assert.equal(new Set(collected.map(row=>row.id)).size,withRuntime.total);
+  assert.equal(new Set(collected.map(row=>row.id)).size,withRuntime.items.length);
 });
 
 test('SQLite pages retain their boundary as another writer adds events at the same timestamp', async t => {
@@ -115,9 +115,9 @@ test('SQLite pages retain their boundary as another writer adds events at the sa
   writer.exec('COMMIT');
   const page = options => persistence.runTimelinePage('chosen',timelineQuery({runtime:true,limit:9,...options}));
   const first = page({});
-  assert.equal(first.total,120);
+  assert.equal(Object.hasOwn(first,"total"),false);
   append('chosen',121,current);
-  assert.equal(page({}).total,121);
+  assert.equal(page({}).selected.at(-1).key,"event:chosen121");
   const keys = first.selected.map(row=>row.key);
   let next = first;
   while (next.hasMore) {
@@ -132,7 +132,7 @@ test('SQLite pages retain their boundary as another writer adds events at the sa
   assert.doesNotMatch(JSON.stringify([...details.values()]),/PRIVATE_/);
 });
 
-test('products and timeline filter historical environments and caches before counting, paging and seeking', async t => {
+test('products and timeline filter historical environments and caches before paging and seeking without totals', async t => {
   const {store,run,databasePath}=await fixture(t);
   const trace=store.createTrace(run.id,{agentId:'agent_analyst',workflowNodeId:'requirements'});
   const caches=['.pip-cache/x.whl','a/b/.mypy_cache/data','.pip-cache/x.whl'];
@@ -144,12 +144,12 @@ test('products and timeline filter historical environments and caches before cou
   const timeline=store.getRunTimeline(run.id,{limit:100}).items.filter(row=>row.kind==='artifact');
   const first=store.getRunArtifacts(run.id,{limit:2});
   const second=store.getRunArtifacts(run.id,{limit:10,before:first.nextBefore});
-  assert.deepEqual([first.total,first.fileCount,first.hasMore,second.hasMore],[6,5,true,false]);
+  assert.deepEqual([Object.hasOwn(first,"total"),Object.hasOwn(first,"fileCount"),first.hasMore,second.hasMore],[false,false,true,false]);
   const ids=[...first.items,...second.items].map(row=>row.id).sort();
   assert.deepEqual(timeline.map(row=>row.artifactId).sort(),ids);
   const compact=store.getRunSummary(run.id).run;
-  assert.equal(compact.artifactFileCount,5);
-  assert.equal(compact.artifactCount,6);
+  assert.equal(Object.hasOwn(compact,"artifactFileCount"),false);
+  assert.equal(Object.hasOwn(compact,"artifactCount"),false);
   assert.deepEqual(store.getRunWorkspace(run.id).artifacts.map(row=>row.id).sort(),ids);
   assert.deepEqual([...first.items,...second.items].map(row=>row.name).sort(),visible.sort());
   const db=new DatabaseSync(databasePath,{readOnly:true});
@@ -161,10 +161,28 @@ test('products and timeline filter historical environments and caches before cou
     const reportVersion=raw.find(row=>row.name==='release/report.md' && row.version===2);
     assert.equal(store.getPreviousArtifactVersion(run.id,cachedVersion.id),null);
     assert.equal(store.getPreviousArtifactVersion(run.id,reportVersion.id).version,1);
-    t.diagnostic(`raw records ${raw.length}, visible versions ${compact.artifactCount}, visible paths ${compact.artifactFileCount}`);
+    t.diagnostic(`raw records ${raw.length}, visible snapshots ${ids.length}`);
   } finally { db.close(); }
   const hidden=store.getRunWorkspace(run.id).traces[0].outputArtifactIds.find(id=>!ids.includes(id));
   assert.ok(hidden);
   assert.throws(()=>store.getRunTimeline(run.id,{at:'artifact:'+hidden}),/游标/);
   assert.throws(()=>store.getRunArtifacts(run.id,{before:hidden}),/游标/);
+});
+
+test('acceptance report reads only the submitting manager message from the matching run and trace', t => {
+  const persistence = createSqlitePersistence(':memory:');
+  t.after(() => persistence.close());
+  const state = {messages:[
+    {id:'earlier',runId:'r',traceId:'old',kind:'manager_decision',sender:{type:'agent',id:'mgr'},content:'old report'},
+    {id:'report',runId:'r',traceId:'final',kind:'manager_decision',sender:{type:'agent',id:'mgr'},content:'final report\nwith details'},
+    {id:'peer',runId:'r',traceId:'final',kind:'handoff',sender:{type:'agent',id:'peer'},content:'peer report'},
+    {id:'other',runId:'other',traceId:'final',kind:'manager_decision',sender:{type:'agent',id:'mgr'},content:'another run'},
+    {id:'later',runId:'r',traceId:'inquiry',kind:'inquiry_answer',sender:{type:'agent',id:'mgr'},content:'later inquiry'},
+  ]};
+  persistence.save(state);
+  const run = {id:'r',manager:{id:'mgr'},acceptanceRequest:{traceId:'final',summary:'short rationale'}};
+  assert.equal(persistence.acceptanceReport(run),'final report\nwith details');
+  assert.equal(persistence.acceptanceReport({...run,manager:{id:'peer'}}),null);
+  assert.equal(persistence.acceptanceReport({...run,manager:{id:'peer'},acceptanceRequest:{traceId:'final',managerAgentId:'mgr'}}),'final report\nwith details');
+  assert.equal(persistence.acceptanceReport({...run,acceptanceRequest:{traceId:'absent'}}),null);
 });

@@ -4,8 +4,8 @@
 function routeFromLocation() {
   const automation = location.pathname.match(/^\/automations(?:\/([^/]+))?$/);
   if (automation) return { view: "automations", automationId: automation[1] || null, runId: null };
-  const settings = location.pathname.match(/^\/settings(?:\/(general|appearance|workspaces|workspace|cli|repositories|runtime|devices|updates|logs|usage|notifications))?$/);
-  if (settings) return { view: "settings", runId: null, settingsPage: settings[1] || "general" };
+  const settings = location.pathname.match(/^\/settings(?:\/(general|appearance|workspaces|workspace|cli|repositories|runtime|devices|updates|logs|notifications))?$/);
+  if (settings || location.pathname.startsWith("/settings/")) return { view: "settings", runId: null, settingsPage: settings?.[1] || "general" };
   const chat = location.pathname.match(/^\/communication(?:\/([^/]+))?$/);
   if (chat) return { view: "communication", runId: null, chatId: chat[1] || null };
   const match = location.pathname.match(/^\/runs\/([^/]+)$/);
@@ -49,7 +49,7 @@ function consolePage(runId, agentId) {
 function workspaceView(runId = state.selectedRunId) {
   if (!workspaceViews.has(runId)) workspaceViews.set(runId, { draft: "", disclosures: {}, consoleViews: new Map(), collaborationScroll: null, directory: null, directoryRequest: 0, fileRequest: 0,
     selectedPath: null, filePreview: null, directoryOpen: Object.create(null), directoryScroll: Object.create(null), changes: null, changesLoading: false, changesRequest: 0, diffRequest: 0,
-    selectedDiffPath: null, diffPreview: null, tab: "collaboration" });
+    selectedDiffPath: null, diffPreview: null, diffScroll: Object.create(null), tab: "collaboration" });
   return workspaceViews.get(runId);
 }
 

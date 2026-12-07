@@ -1,5 +1,7 @@
 # 测试
 
+`usage.test.mjs` 核对任务统计的精确值、落库重开、历史回填、重复回执和概要缩写。`communication.test.mjs` 覆盖加载历史后接收实时回复、历史滚动位置和已读边界。打包测试通过隐藏窗口后的 CLI 查询与单次发送后的界面刷新验证这两条桌面路径。
+
 `ai-contract.test.mjs` 验证真实注册表、责任文档、源码匹配和缺失同步项。
 `markdown-links.test.mjs` 用内存夹具核对 Markdown、HTML 图片、引用式链接、重名标题及失效目标的诊断。
 

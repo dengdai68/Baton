@@ -95,7 +95,7 @@ export function createWorkspaceDetails({ communicationUI }) {
   }
 
   /** Render frozen task facts, workflow focus, members and usage. */
-  function workspaceDetailsMarkup(workspace, { agents, currentFocusNode, view, artifactCount }) {
+  function workspaceDetailsMarkup(workspace, { agents, currentFocusNode, view }) {
     const { run, traces = [] } = workspace;
     const focusRows = workflowFocusRows(workspace).map(({ node, status, label, current, agentId, agentName }) => {
       const executor = agentId && (agents.find(agent => agent.id === agentId)?.name || agentName || agentId);
@@ -132,15 +132,15 @@ export function createWorkspaceDetails({ communicationUI }) {
         || run.createdAt) : "—"}</time></dd></div>
         <div><dt>${$t("工作流@@field")}</dt><dd><button class="text-action task-workflow-link" data-task-workflow-details>${workflowDisplay(run.task.workflowSnapshot).name || $t(
           "当前工作流")} ↗</button></dd></div>
+        ${taskUsageMarkup(workspace.taskUsage)}
         <div><dt>${$t("当前执行")}</dt><dd>${(workspace.traces || []).filter(trace=>trace.status==="running").map(trace=>agents.find(agent=>agent.id===trace.agentId)?.name || trace.agentId).join("、") ||
           $t("暂无执行成员")}</dd></div>
         <div><dt>${$t("数字员工")}</dt><dd>${$t("{0} 位", [agents.length])}</dd></div>
-        <div><dt>${$t("文件")}</dt><dd><button class="text-action" data-ws-tab="directory">${$t("打开工作目录 ↗")}</button><small> · ${$t("{0} 项交付快照", [artifactCount])}</small></dd></div>
+        <div><dt>${$t("文件")}</dt><dd><button class="text-action" data-ws-tab="directory">${$t("打开工作目录 ↗")}</button></dd></div>
         ${run.task.kind === 'automation' ? html`<div><dt>${$t("任务来源")}</dt><dd>${$t("自动化 · 配置 v{0}",
           [run.task.automationVersion])}</dd></div>${run.confirmedBy ? html`<div><dt>${$t("完成方式")}</dt><dd>${run.confirmedBy === 'automation' ? $t("自动确认") : $t("手动确认")} · ${exactTime(
             run.confirmedAt)}</dd></div>` : run.status === 'awaiting_acceptance' ? html`<div><dt>${$t("验收安排")}</dt><dd>${$t("下一轮开始前自动确认，也可提前确认完成。")}</dd></div>` : ''}` : ''}
       </dl>
-      ${taskUsageMarkup(workspace.taskUsage,view.disclosures?.usage)}
       <details class="workspace-workflow-focus" data-workspace-disclosure="workflow-focus" ${view.disclosures?.["workflow-focus"] === false ? "" : "open"}><summary>${$t(
         "协作焦点")}</summary><ol class="workflow-focus-list">${focusRows.length ? focusRows : html`<li class="workflow-focus-empty">${$t("暂无工作流节点")}</li>`}</ol><p class="workflow-focus-note">${$t(
         "依据交接记录与经理当前焦点呈现，不代表平台判定完成度。")}</p></details>

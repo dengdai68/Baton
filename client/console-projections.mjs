@@ -803,14 +803,6 @@ export function collaborationRecords(workspace = {}) {
       if (anchor !== record) {
         anchor.relatedEvents.push({ ...publicEvent(event), content: event.message === anchor.content ? (run.task?.kind === "automation" ? $t("经理已完成本轮交付。") : $t("经理已提交人类验收。")) : event.message || "" });
       } else records.push(record);
-      const latestFiles = new Map();
-      for (const file of asArray(workspace.artifacts).filter(item => !item.createdAt || time(item.createdAt) <= time(event.timestamp))) {
-        const previous = latestFiles.get(file.name);
-        if (!previous || time(file.createdAt) >= time(previous.createdAt)) latestFiles.set(file.name, file);
-      }
-      const files = [...latestFiles.values()].filter(item => !item.deleted && item.storagePath);
-      anchor.fileCount = workspace.acceptanceFiles?.[event.id]?.count ?? files.length;
-      anchor.files = workspace.acceptanceFiles?.[event.id]?.files ?? files.slice(-8).map(({ id, name }) => ({ id, name }));
       acceptances.push({ timestamp: event.timestamp, recordId: anchor.id });
     } else {
       if (event.type === "run.completed") {

@@ -67,7 +67,7 @@ runtime-paths.mjs 与 server/data-home.mjs 共用存储布局，默认根 ~/.bat
 
 新建任务为内容优先的 task-create-modal：正文随窗口在六至十二行之间调整，最高十二行，超出文字在输入框内滚动；验收标准默认折叠可空，团队/流程底部同排，目录仅小字。不再展示执行说明或经理/节点详情；底部操作固定、短窗口正文滚动，现有创建/启动与 CLI 字段不变。
 
-工作目录打开由零参数 IPC 承担：主 frame 当前 Run 页经同 Session 认证 HTTP 获取 Run 的真实目录，核对页面与 Run ID 后调用 shell.openPath，不暴露通用路径参数。tests/electron 覆盖边界拒绝，test-runtime-settings 在隔离安装包实际打开一个夹具目录。
+工作目录打开由零参数 IPC 承担：主 frame 按当前页面经同 Session 认证 HTTP 解析目录，任务页使用该 Run 的工作目录，工作空间设置使用已保存的业务资料目录。核对页面后调用 shell.openPath，不暴露通用路径参数。tests/electron 覆盖边界拒绝，test-runtime-settings 在隔离安装包实际打开一个夹具目录。
 
 任务中心搜索区与任务列表左右外缘对齐，搜索区到列表保留8px间距，当前任务/空搜索/归档列表一致；桌面compact.css去除full-panel的重复内边距。仅展示调整，无HTTP/CLI协议变化；test-runtime-settings覆盖两主题宽窄窗口。
 

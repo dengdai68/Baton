@@ -7,7 +7,7 @@ import { readFile, mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { join } from "node:path";
-import { isConsoleURL, isExternalURL, isPreferencesSender, isCliSender, health, initialRoute } from "../apps/electron/policy.mjs";
+import { isConsoleURL, isExternalURL, isPreferencesSender, isWorkspaceSettingsPath, isCliSender, health, initialRoute } from "../apps/electron/policy.mjs";
 import { desktopBrowserPaths, desktopControlPlaneEnvironment, desktopStoragePaths, legacyDesktopDataRoot, resolveDesktopDataRoot } from "../apps/electron/runtime-paths.mjs";
 import { readWorkspaceChoices, selectWorkspace, normalizeAppearance, normalizeCloseMode, readAppearance, readCloseMode, saveAppearance, saveCloseMode, readLanguage, saveLanguage, readUpdateChannel, saveUpdateChannel } from "../apps/electron/preferences.mjs";
 import { confirmCliInstallation } from "../apps/electron/cli-confirmation.mjs";
@@ -781,13 +781,17 @@ test("workspace copy writes the exact path and rejects unrelated frames", async 
   let handler, copied;
   const controlOrigin = "http://127.0.0.1:51983";
   const mainFrame = { url: `${controlOrigin}/runs/run_one` }, contents = { mainFrame };
-  vm.runInNewContext(code, { ipcMain: { handle: (_name, fn) => { handler = fn; } }, contents, controlOrigin, isConsoleURL, URL, clipboard: { writeText: text => { copied = text; } } });
+  vm.runInNewContext(code, { $t, ipcMain: { handle: (_name, fn) => { handler = fn; } }, contents, controlOrigin, isConsoleURL, isWorkspaceSettingsPath, URL, clipboard: { writeText: text => { copied = text; } } });
   const event = { sender: contents, senderFrame: mainFrame };
   const path = "/Users/test/workspaces/任务/run_one";
   assert.equal(handler(event, path), true);
   assert.equal(copied, path);
   assert.throws(() => handler({ ...event, senderFrame: { ...mainFrame } }, path));
   assert.throws(() => handler({ ...event, sender: {} }, path));
+  for (const route of ["/settings/workspaces", "/settings/workspace", "/settings/devices", "/settings/logs"]) {
+    mainFrame.url = controlOrigin + route;
+    assert.equal(handler(event, path), true);
+  }
   for (const url of [`${controlOrigin}/settings/general`, "https://example.com/runs/one"]) {
     mainFrame.url = url;
     assert.throws(() => handler(event, path));
@@ -795,18 +799,18 @@ test("workspace copy writes the exact path and rejects unrelated frames", async 
   assert.equal(copied, path);
 });
 
-test("workspace opening resolves only the authenticated current Run directory", async () => {
+test("workspace opening resolves the authenticated current Run or displayed storage directory", async () => {
   const source = await readFile(new URL("../apps/electron/main.mjs", import.meta.url), "utf8");
   const code = source.slice(source.indexOf('  ipcMain.handle("desktop:workspace:open-directory"'), source.indexOf('  ipcMain.handle("desktop:workspace:copy-path"'));
   const controlOrigin = "http://127.0.0.1:51983", mainFrame = { url: `${controlOrigin}/runs/run_one` };
   const path = "/fixture/workspaces/任务/run_one";
   let handler, opened, ok = true, directory = true, failure = "", workspace = { run: { id: "run_one", task: { workspacePath: path } } };
   const contents = { mainFrame, session: { fetch: async (url, options) => {
-    assert.equal(url, `${controlOrigin}/api/runs/run_one/workspace?view=summary`);
+    assert.equal(url, mainFrame.url.includes("/settings/") ? `${controlOrigin}/api/settings/workspace` : `${controlOrigin}/api/runs/run_one/workspace?view=summary`);
     assert.equal(options.credentials, "include"); assert.equal(options.redirect, "error");
     return { ok, json: async () => workspace };
   } } };
-  vm.runInNewContext(code, { $t, ipcMain: { handle: (_name, fn) => { handler = fn; } }, contents, controlOrigin, isConsoleURL, URL, AbortSignal,
+  vm.runInNewContext(code, { $t, ipcMain: { handle: (_name, fn) => { handler = fn; } }, contents, controlOrigin, isConsoleURL, isWorkspaceSettingsPath, URL, AbortSignal,
     isAbsolute: value => value.startsWith("/"), lstat: async () => ({ isDirectory: () => directory }), shell: { openPath: async value => { opened = value; return failure; } } });
   const event = { sender: contents, senderFrame: mainFrame };
   assert.equal(await handler(event), true); assert.equal(opened, path); opened = null;
@@ -821,6 +825,14 @@ test("workspace opening resolves only the authenticated current Run directory", 
   directory = false; await assert.rejects(handler(event), /不可用/); directory = true;
   workspace = { run: { id: "run_other", task: { workspacePath: path } } }; await assert.rejects(handler(event), /不可用/);
   assert.equal(opened, null);
+  workspace = { businessRoot: "/fixture/business", workspaceRoot: "/fixture/draft" };
+  for (const route of ["/settings/workspaces", "/settings/workspace", "/settings/devices"]) {
+    mainFrame.url = controlOrigin + route;
+    assert.equal(await handler(event), true); assert.equal(opened, workspace.businessRoot);
+    await assert.rejects(handler(event, "/arbitrary/path"));
+  }
+  mainFrame.url = controlOrigin + "/settings/logs"; await assert.rejects(handler(event));
+  mainFrame.url = controlOrigin + "/runs/run_one";
   workspace = { run: { id: "run_one", task: { workspacePath: path } } }; failure = "系统拒绝";
   await assert.rejects(handler(event), /系统拒绝/);
 });

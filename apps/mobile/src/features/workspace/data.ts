@@ -26,11 +26,11 @@ export type Run = {
   currentFocus?: { nodeId?: string } | null; waitingNodeId?: string | null; startedAt?: string; completedAt?: string | null;
   failure?: { message?: string; phase?: string; dispatchId?: string } | null; summary?: string | null;
   acceptanceRequest?: { summary?: string; traceId?: string } | null; deliveryReview?: { findings?: string[]; traceId?: string } | null;
-  artifactCount?: number; traceCount?: number; traceCounts?: Record<string, number>; removedParticipantIds?: string[];
+  acceptanceReport?: string | null; traceCount?: number; traceCounts?: Record<string, number>; removedParticipantIds?: string[];
   blockedReason?: string; pauseReason?: string; task: RunTask;
 };
 export type Workspace = {
-  taskUsage?: {totals:{totalTokens:number | null;costUsd:number | null;recordedCalls:number;costCoverage:{reported:number;total:number}}};
+  taskUsage?: {totals:{calls:number;totalTokens:number | null;costUsd:number | null;recordedCalls:number;costCoverage:{reported:number;total:number}}};
   run: Run; traces?: Trace[]; dispatches?: Dispatch[]; pendingQuestions?: Question[]; failureEvents?: unknown[];
   deletedAgentIds?: string[]; artifacts?: Array<{ id: string; name: string }>;
 };
@@ -39,7 +39,7 @@ export type CollaborationRecord = {
   id: string; clientRequestId?: string; timestamp: string; category: string; senderType: string; senderId: string | null;
   from: string; to: string | null; recipientType?: string | null; title: string; content: string; attachments?: Attachment[];
   status: string; statusCode: string; tone: string; canReply: boolean; replyId: string; traceId?: string | null;
-  executionTraceId?: string | null; startMessageId?: string | null; reason?: string | null; files?: Array<{ id: string; name: string }>; fileCount?: number;
+  executionTraceId?: string | null; startMessageId?: string | null; reason?: string | null;
 };
 type CollaborationPage = { items: CollaborationRecord[]; hasMore: boolean; nextBefore: string | null; total: number };
 
@@ -114,11 +114,7 @@ export function failedRunRecovery(workspace: Workspace): { type: 'node' | 'orche
 export function acceptanceReview(workspace: Workspace | undefined, history = false) {
   const run = workspace?.run;
   if (!run || !(history ? ['awaiting_acceptance', 'completed'].includes(run.status) : run.status === 'awaiting_acceptance' && !run.task?.archivedAt)) return null;
-  const review = run.deliveryReview && typeof run.deliveryReview === 'object' && !Array.isArray(run.deliveryReview) ? run.deliveryReview : {};
-  const findings = run.acceptanceRequest?.summary ? [run.acceptanceRequest.summary]
-    : Array.isArray(review.findings) ? review.findings.filter((finding) => typeof finding === 'string' && finding.trim()).map((finding) => finding.trim()) : [];
-  const criteria = Array.isArray(run.task?.acceptanceCriteria) ? run.task.acceptanceCriteria.filter((item) => typeof item === 'string' && item.trim()).map((item) => item.trim()) : [];
-  return { findings, criteria, artifactCount: run.artifactCount ?? (workspace?.artifacts || []).length };
+  return { report: run.acceptanceReport || null };
 }
 
 /** Members that cannot be removed now, with the reason shown in the picker (same rules as the Mac and the Store). */

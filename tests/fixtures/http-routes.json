@@ -48,7 +48,7 @@
   {"method": "GET", "path": "/api/roles", "query": "page", "status": 200},
   {"method": "GET", "path": "/api/teams", "query": "page", "status": 200},
   {"method": "GET", "path": "/api/workflow-templates", "query": "page", "status": 200},
-  {"method": "GET", "path": "/api/tasks/:id", "status": 400, "error": "目录记录不存在"},
+  {"method": "GET", "path": "/api/tasks/:id", "status": 400, "error": "当前工作区找不到此任务，请核对任务 ID 和工作区"},
   {"method": "GET", "path": "/api/agents/:id", "status": 400, "error": "目录记录不存在"},
   {"method": "GET", "path": "/api/roles/:id", "status": 400, "error": "目录记录不存在"},
   {"method": "GET", "path": "/api/teams/:id", "status": 400, "error": "目录记录不存在"},

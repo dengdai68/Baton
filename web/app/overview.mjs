@@ -12,7 +12,7 @@ import { runtimeAuditText } from "./console-stream.mjs";
 function renderOverview() {
   const active = state.runs.filter((run) => taskMatchesFilter(run.status, "active"));
   const attention = state.runs.filter((run) => taskNeedsAttention(run.status));
-  const counts=state.overviewCounts || {runs:{},tasks:{},artifacts:0};
+  const counts=state.overviewCounts || {runs:{},tasks:{}};
   const attentionCount=Object.entries(counts.runs).filter(([status])=>taskNeedsAttention(status)).reduce((n,[,count])=>n+count,0);
   const awaitingAcceptance=counts.runs.awaiting_acceptance || 0;
   const attentionSummary = awaitingAcceptance
@@ -21,7 +21,6 @@ function renderOverview() {
   const stats = [
     { label: $t("执行中 Run"), value: Object.entries(counts.runs).filter(([status])=>taskMatchesFilter(status,"active")).reduce((n,[,count])=>n+count,0), sub: attentionSummary },
     { label: $t("已完成任务"), value: counts.tasks.done || 0, sub: $t("共 {0} 个任务", [Object.values(counts.tasks).reduce((n,count)=>n+count,0)]) },
-    { label: $t("文件产物"), value: counts.artifacts, sub: $t("已接纳的 Run 内快照") },
     { label: $t("可用数字员工"), value: state.agents.filter((agent) => agent.status === "active").length, sub: $t("可按需要编辑、停用或删除") },
   ];
   setHtml($("#stats-grid"), html`${stats.map((stat) => html`
@@ -37,8 +36,7 @@ function renderOverview() {
     ${current ? html`<div class="run-card">
         <div class="run-card-top"><span class="run-name">${current.task?.title || $t("执行中")}</span>${pill(current.status)}</div>
         <p class="run-objective">${current.task?.objective || ""}</p>
-        <div class="run-meta"><span>${$t("{0} · {1} 条 Trace · {2} 个文件", [statusText[current.status] || current.status, current.traceCount || 0,
-          current.artifactFileCount ?? current.artifactCount ?? 0])}</span><span>${current.id}</span></div>
+        <div class="run-meta"><span>${$t("{0} · {1} 条 Trace", [statusText[current.status] || current.status, current.traceCount || 0])}</span><span>${current.id}</span></div>
       </div>` : html`<div class="empty-state"><strong>${$t("没有进行中或待处理任务")}</strong>${$t("创建一个任务，Baton 会自动组建流程并开始交付。")}<br /><button class="primary-button compact" data-goto="tasks">${$t(
         "去任务中心创建")}</button></div>`}`);
 

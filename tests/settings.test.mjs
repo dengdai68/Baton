@@ -311,7 +311,7 @@ test("overview presents execution facts without inferred completion percentages"
     };
     runWithCache(`${renderSource}; renderOverview();`, context);
     assert.doesNotMatch(panels.get("#stats-grid").innerHTML, /已验收/);
-    assert.match(panels.get("#stats-grid").innerHTML, /已接纳的 Run 内快照/);
+    assert.doesNotMatch(panels.get("#stats-grid").innerHTML, /文件产物|已接纳的 Run 内快照/);
     return { active: panels.get("#active-run-panel").innerHTML, stats: panels.get("#stats-grid").innerHTML };
   }
   const run = status => ({ id: `run-${status}`, status, task: { title: "<unsafe>", objective: "真实目标" }, traceCount: 3, artifactCount: 2 });
@@ -319,13 +319,14 @@ test("overview presents execution facts without inferred completion percentages"
     const { active } = render([run(status)]);
     assert.match(active, new RegExp(`data-open-run="run-${status}"`));
     assert.ok(active.includes(STATUS_TEXT[status]));
-    assert.match(active, /3 条 Trace · 2 个文件/);
+    assert.match(active, /3 条 Trace/);
     assert.match(active, /&lt;unsafe&gt;/);
     assert.doesNotMatch(active, /<unsafe>|run-progress|width:|%|已完成/);
     assert.ok(active.includes(taskNeedsAttention(status) ? taskActionLabel(status) : "进入任务空间"));
   }
   const zero = render([{ ...run("running"), traceCount: 0, artifactCount: 0 }]);
-  assert.match(zero.active, /0 条 Trace · 0 个文件/);
+  assert.match(zero.active, /0 条 Trace/);
+  assert.doesNotMatch(zero.active, /个文件/);
   const priority = render([run("running"), run("awaiting_acceptance")]);
   assert.match(priority.active, /data-open-run="run-awaiting_acceptance"/);
   assert.doesNotMatch(priority.active, /data-open-run="run-running"|已完成/);
@@ -351,10 +352,10 @@ test("workspace removes delivery-version navigation without removing backend Art
   assert.ok(apiSource.includes('runFiles.readArtifact'));
 });
 
-test("acceptance and deletion counts do not claim human-approved Artifacts and retain explicit acknowledgement", async () => {
+test("acceptance and deletion retain acknowledgement without file counts", async () => {
   const source = await readRendererSource();
   const slice = (start, end) => rendererSection("task-actions", start, end);
-  const acceptance = { verified: true, findings: ["checked"], criteria: ["criterion"], artifactCount: 2, reviewTraceId: "trace", legacy: false };
+  const acceptance = { verified: true, report: "checked" };
   const run = { id: "run", status: "awaiting_acceptance", task: { title: "task" } };
   const nodes = new Map(), requests = [];
   const context = {
@@ -372,7 +373,7 @@ test("acceptance and deletion counts do not claim human-approved Artifacts and r
   ]) {
     runWithCache(`${slice(start, end)}; ${invocation};`, context);
     assert.doesNotMatch(context.dialogMarkup, /已验收/);
-    assert.match(context.dialogMarkup, /2 项已接纳交付快照/);
+    assert.doesNotMatch(context.dialogMarkup, /项已接纳交付快照/);
     assert.match(context.dialogMarkup, /id="confirm-[^"]+" disabled/);
     const checkbox = nodes.get(ack), button = nodes.get(confirm);
     assert.equal(button.disabled, true);
@@ -382,11 +383,9 @@ test("acceptance and deletion counts do not claim human-approved Artifacts and r
     assert.equal(button.disabled, true);
     assert.deepEqual(requests, []);
   }
-  // The completion dialog keeps the frozen standards text for the human's
-  // final check against real delivered Artifacts.
   runWithCache(`${slice("function openCompletionModal(", "async function retryScheduledWorkspace(")}; openCompletionModal('run');`, context);
-  assert.match(context.dialogMarkup, /任务验收标准/);
-  assert.match(context.dialogMarkup, /criteria/);
+  assert.match(context.dialogMarkup, /checked/);
+  assert.doesNotMatch(context.dialogMarkup, /任务验收标准|criteria/);
 });
 
 // Timeline unit cases exercise generated rows; persistent DOM is verified by
@@ -448,12 +447,12 @@ test('CHANGE is independent of the current-file directory page and can show dele
 });
 
 test('CHANGE keeps its tree free of explanatory text and surfaces read errors outside it', async () => {
-  const view = { changes: { repositories: [] } }, tree = { scrollTop: 0 };
-  const host = { innerHTML: '', dataset: {}, querySelector: () => tree };
+  const view = { tab: 'diff', changes: { repositories: [] } }, tree = { scrollTop: 0 };
+  const host = { innerHTML: '', dataset: {}, querySelector: selector => selector === '.artifact-files' ? tree : null };
   const render = runWithCache(`${rendererSection("files", "function workingFileSources(", "function renderWorkingDirectory(")}${rendererSection("files", "function renderWorkingChanges(",
     "async function loadWorkingChanges(")}; renderWorkingChanges;`, {
-    state: { selectedRunId: 'run' }, $: () => host, workspaceView: () => view,
-    syncWorkingRefresh: () => {}, workingRefreshMarkup: () => '<button class="workspace-refresh">刷新</button>', rememberDiffReading: () => {}, session: { presentationPreferences: {} }, esc: String,
+    state: { currentView: 'workspace', selectedRunId: 'run' }, $: () => host, workspaceView: () => view,
+    workingRefreshMarkup: () => '<button class="workspace-refresh">刷新</button>', rememberDiffReading: () => {}, session: { presentationPreferences: {} }, esc: String,
     workingChangesTree: repo => `<ul>${repo.path || 'docs'}</ul>`, workingDiffMarkup: () => ''
   });
   const repo = (path, changes = [], rest = {}) => ({ path, initialized: true, changes, ...rest });
@@ -816,8 +815,21 @@ test("appearance choice is mirrored to the desktop host and colors native chrome
   assert.equal(document.documentElement.dataset.theme, "light");
 });
 
+test("settings path copy falls back to a selection when browser clipboard permission is denied", async () => {
+  const source = await readFile(new URL("../web/settings.mjs", import.meta.url), "utf8");
+  const field = { style: {}, select() { this.selected = true; }, remove() { this.removed = true; } };
+  let allowCopy = true, copied, focused = false;
+  const document = { body: { appendChild() {} }, activeElement: { focus() { focused = true; } }, createElement: () => field,
+    execCommand(command) { assert.equal(command, 'copy'); assert.equal(field.selected, true); copied = field.value; return allowCopy; } };
+  const copy = runWithCache(source.slice(source.indexOf('async function copyBrowserText'),source.indexOf('const hostErrorText'))+'; copyBrowserText',
+    { document, navigator: { clipboard: { writeText: async () => { throw Error('denied'); } } } });
+  await copy('/fixture/业务资料');
+  assert.equal(copied,'/fixture/业务资料'); assert.ok(field.removed && focused);
+  allowCopy = false; await assert.rejects(copy('/fixture'), /浏览器拒绝了复制/);
+});
+
 test("settings categories are refreshable routes and configuration leaves the employee shell", async () => {
-  assert.deepEqual(Object.keys(SETTINGS_PAGES), ["notifications", "usage", "general", "appearance", "workspaces", "workspace", "cli", "repositories", "runtime", "devices", "updates", "logs"]);
+  assert.deepEqual(Object.keys(SETTINGS_PAGES), ["notifications", "general", "appearance", "workspaces", "workspace", "cli", "repositories", "runtime", "devices", "updates", "logs"]);
   const settings = await readFile(new URL("../web/settings.mjs", import.meta.url), "utf8");
   const panel = name => settings.split(`data-settings-panel="${name}"`)[1].split("</section>")[0];
   assert.match(panel("appearance"), /navigation-options/);
@@ -829,6 +841,8 @@ test("settings categories are refreshable routes and configuration leaves the em
   assert.doesNotMatch(panel("general"), /data-cli-install/);
   const app = await readRendererSource();
   const routeSource = rendererSection("state", "function routeFromLocation()", "const initialRoute");
+  assert.equal(Object.hasOwn(SETTINGS_PAGES, "usage"), false);
+  assert.equal(runWithCache(`${routeSource}\nrouteFromLocation()`, { location: { pathname: "/settings/usage", hash: "" } }).settingsPage, "general");
   for (const page of Object.keys(SETTINGS_PAGES)) {
     const route = runWithCache(`${routeSource}\nrouteFromLocation()`, { location: { pathname: `/settings/${page}`, hash: "" } });
     assert.equal(route.view, "settings"); assert.equal(route.settingsPage, page);
@@ -1146,7 +1160,7 @@ async function inboxHarness(extra = {}) {
   const state = {currentView:'inbox',inboxSelection:'a',inboxErrors:{},inboxResults:{awaiting_human:{total:2,tasks:[{id:'a',title:'登录',status:'awaiting_human',runs:[{id:'run/a'}]},{id:'b',title:'导出',status:'awaiting_human',runs:[{id:'run/b'}]}]}},inboxDetails:{}};
   const preview = {dataset:{},isConnected:true,innerHTML:'',querySelector(){return null;}};
   const list={innerHTML:''},host={innerHTML:'',querySelector:selector=>selector==='.inbox-list'?list:selector==='.inbox-layout'?{}:null};
-  const context = {state,TASK_ATTENTION_STATUSES,URLSearchParams,console,Date,CSS:{escape:String},document:{activeElement:null},$:selector=>selector==='#inbox-content'?host:preview,setTitleCount(){},renderTitleCount(){},requestAnimationFrame:callback=>callback(),esc:value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),pill:String,statusText:{},statusTone:()=> 'attention',statusShape:()=> '?',exactTime:String,timeAgo:String,roleColor:()=> 'color-blue',initialsOf:()=> 'K',acceptanceReview:()=>({verified:true,criteria:['宽窄布局'],artifactCount:2}),acceptanceCriteriaMarkup:value=>value.criteria.join('；'),toast(){},api:async()=>({}),...extra};
+  const context = {state,TASK_ATTENTION_STATUSES,URLSearchParams,console,Date,CSS:{escape:String},document:{activeElement:null},$:selector=>selector==='#inbox-content'?host:preview,setTitleCount(){},renderTitleCount(){},requestAnimationFrame:callback=>callback(),esc:value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),pill:String,statusText:{},statusTone:()=> 'attention',statusShape:()=> '?',exactTime:String,timeAgo:String,roleColor:()=> 'color-blue',initialsOf:()=> 'K',acceptanceReview:w=>({verified:true,report:w.run.acceptanceReport}),toast(){},api:async()=>({}),...extra};
   const controller = runWithCache(block+';({refreshInbox,renderInbox,renderInboxPreview,sendInboxAnswer,inboxFacts,inboxDrafts,inboxAnswered,inboxTasks,advanceInbox})',context);
   return {controller,state:context.state,preview,...context};
 }
@@ -1177,8 +1191,8 @@ test('inbox state previews use exact context, inline reply, acceptance, raw erro
   assert.match(h.preview.innerHTML,/Noah 的交接/);assert.match(h.preview.innerHTML,/原始交接 &lt;script&gt;/);assert.doesNotMatch(h.preview.innerHTML,/无关消息/);
   assert.match(h.preview.innerHTML,/<label[^>]*for="inbox-answer-text"/);assert.match(h.preview.innerHTML,/data-question-id="q"/);assert.match(h.preview.innerHTML,/发送回答/);assert.doesNotMatch(h.preview.innerHTML,/发送并处理下一项|value="stay"/);assert.match(h.preview.innerHTML,/inbox-task-heading/);assert.doesNotMatch(h.preview.innerHTML,/inbox-preview-footer/);
   assert.match(h.preview.innerHTML,/功能开发/);
-  h.state.inboxDetails.a={run:{id:'r',artifactCount:2,task:{}},pendingQuestions:[]};
-  await h.controller.renderInboxPreview({...task,status:'awaiting_acceptance'});assert.match(h.preview.innerHTML,/宽窄布局/);assert.match(h.preview.innerHTML,/2 项交付文件/);assert.match(h.preview.innerHTML,/data-inbox-confirm="r"/);assert.match(h.preview.innerHTML,/继续咨询/);
+  h.state.inboxDetails.a={run:{id:'r',acceptanceReport:'经理最后的报告 <safe>',task:{}},pendingQuestions:[]};
+  await h.controller.renderInboxPreview({...task,status:'awaiting_acceptance'});assert.match(h.preview.innerHTML,/经理最后的报告 &lt;safe&gt;/);assert.doesNotMatch(h.preview.innerHTML,/交付文件|验收标准/);assert.ok(!calls.some(path=>path.includes('/artifacts')));assert.match(h.preview.innerHTML,/data-inbox-confirm="r"/);assert.match(h.preview.innerHTML,/继续咨询/);
   h.state.inboxDetails.a.run.failure={message:'进程退出 code 127 <bad>'};
   await h.controller.renderInboxPreview({...task,status:'failed'});assert.match(h.preview.innerHTML,/<pre class="inbox-error">进程退出 code 127 &lt;bad&gt;/);assert.match(h.preview.innerHTML,/查看恢复选项/);
   await h.controller.renderInboxPreview({...task,status:'paused'});assert.match(h.preview.innerHTML,/等待录音/);assert.match(h.preview.innerHTML,/查看并继续/);
@@ -1200,7 +1214,7 @@ test('inbox stale previews and refresh tickets cannot overwrite newer views',asy
 });
 test('inbox recent previews retain original question, task content and completion result',async()=>{
   const h=await inboxHarness();
-  h.state.inboxDetails.a={run:{id:'run-a',task:{objective:'原任务内容 <safe>'},acceptanceRequest:{summary:'经理交付结果'}}};
+  h.state.inboxDetails.a={run:{id:'run-a',task:{objective:'原任务内容 <safe>'},acceptanceReport:'经理交付结果',acceptanceRequest:{summary:'提交理由'}}};
   await h.controller.renderInboxPreview({id:'a',title:'任务',status:'awaiting_human',inboxAnsweredAt:'2026-11-14',inboxQuestion:{content:'原问题 <script>'},inboxContext:{content:'原始交接上下文'},inboxAnswer:'回答结果'});
   for(const text of ['原任务内容 &lt;safe&gt;','原问题 &lt;script&gt;','原始交接上下文','回答结果'])assert.ok(h.preview.innerHTML.includes(text),text);
   assert.doesNotMatch(h.preview.innerHTML,/<script>|inbox-preview-footer|data-inbox-answer/);

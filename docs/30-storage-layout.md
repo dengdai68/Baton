@@ -120,3 +120,5 @@ JSON 清单由 `server/configuration-store.mjs` 负责，启动读取并缓存�
 仅本机可提交 `POST /api/settings/storage/clean`，正文为 `{target, olderThanDays?}`。目标为 database、extensions、hidden-artifacts 或 logs；天数仅适用于日志，默认 7，接受正整数。返回 `{target, freedBytes, details}`，数据库以主文件及 WAL 整理前后的实际差值计。执行中的投递、沟通、自动化及并发写入返回冲突。刷新和打开面板均不会触发清理。
 
 回收扩展以当前目录、员工、角色及可续接的任务和运行快照为依据，同时保留排队沟通引用的版本与 MCP 使用的插件文件。隐藏快照按 visible_artifacts 的补集选定。重试会继续清除已标记的残留字节。历史日志按最后修改时间清理，保留正在写入的分卷。
+
+存储用量按字节展示，日志清理显示可回收空间和保留时长。

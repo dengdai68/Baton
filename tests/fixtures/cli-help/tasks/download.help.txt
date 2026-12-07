@@ -2,10 +2,11 @@ Baton CLI — 任务 / download
 
 创建、编辑草稿和启动任务，查询进度与协作；人类在界面最终确认。
 
-get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相应配置用对应 get 命令查询。list 为摘要，含工
-作流 ID/冻结名称；--workflow 接受精确 ID 或唯一名称，先组合筛选再分页。
-create/update/start/message/reply 为回执，progress 只引用成员和待答问题；正文按需查
-questions/collaboration/artifacts。文本与 JSON 使用同一投影，不返回内部冻结快照。
+get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相应配置用对应 get 命令查询。list/get 展示最新
+一次执行的当前成员（员工 ID、名称），草稿展示所选成员。list 含工作流 ID/冻结名称；--workflow 接受精
+确 ID 或唯一名称，先组合筛选再分页。create/update/start/message/reply 为回执，progress 只引用成员和
+待答问题；正文按需查 questions/collaboration/artifacts。文本与 JSON 使用同一投影，不返回内部冻结快照
+。
 
 用法
   baton tasks download TASK_ID [--run RUN_ID] --path FILE --output FILE
@@ -26,8 +27,8 @@ questions/collaboration/artifacts。文本与 JSON 使用同一投影，不返�
   • 认证会话与客户端独立。用法未列的专用参数不可混用。
 
 行为、限制与更新语义
-  • artifacts ID 的 total 是可见产物版本数，fileCount 按相对路径去重。泳道使用相同快照 ID；Python
-  虚拟环境从采集和历史列表排除。progress 分别返回 artifactCount 和 artifactFileCount。
+  • artifacts 和 timeline 通过 hasMore、nextBefore 分页，泳道使用相同快照 ID。progress 的
+  acceptanceReport 返回本次提交验收的经理报告。
   • timeline ID 按冻结 Run 读取协作、执行与文件快照，默认每页 20 条、最新在前。支持 --limit 1–100
   、--page N 或 --all；--at 精确定位含该 ID 的记录，--before 排除该 ID。--runtime 加入有公开类别的运
   行时活动。行包含 timestamp、kind、actorId、recipientId、messageId、replyToMessageId、traceId、
@@ -62,9 +63,8 @@ questions/collaboration/artifacts。文本与 JSON 使用同一投影，不返�
   started/ended 时间、失败与重试事件。经理 scope 为全流程协调，workflowNodeId 仅保留内部入口引用。已
   知员工交接 JSON 信封从 rawResponse 或 summary 提取已记录的报告正文；边界完整但正文引号错误的
   summary/handoff 两字段信封只作展示提取，不执行或修正交接，原始消息和控制台事实不变。验收说明关联经
-  理原文，人类完成记录用 acceptanceRecordId 引用该次验收；files 最多8个ID/名称引用，fileCount 为验收
-  时已记录文件总数，完整文件列表用 artifacts 命令查询。不自动判定未验证事项或交付质量；questions ID
-  仅未答人类问题；artifacts ID 只列已接纳交付信息。
+  理原文，人类完成记录用 acceptanceRecordId 引用该次验收。交付文件用 artifacts 命令查询。不自动判定
+  未验证事项或交付质量；questions ID 仅未答人类问题；artifacts ID 只列已接纳交付信息。
   • members ID 查询当前 Run 成员；--file 提交完整 memberAgentIds 替换当前集合，--run 选择执行。经理
   及有未结束执行/投递的成员不可移除，历史快照保留；归档、完成和取消不可编辑；失败与待验收仍可编辑。
   • message ID 直接向指定成员发送指令（省略接收者为经理），无需已分配职责；任务错误中断时拒绝发送。

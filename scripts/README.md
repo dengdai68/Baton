@@ -301,3 +301,5 @@ MCP 详情编辑验收：test-market-catalog.mjs 同时核对共享抽屉标题�
 在有 Docker、Bash、curl、jq 和 OpenSSL 的 Linux 主机执行 `bash scripts/test-docker-workspace.sh`，可独立构建两个镜像，并用临时卷验证 HTTP/HTTPS、重建后授权、Relay 注册、配对与撤销。
 
 桌面通知验收使用隔离配置根的业务库。BATON_NOTIFICATIONS_NATIVE=1 尝试系统投递，并在系统拒绝时验证应用内提醒能打开正确任务。
+
+安装包验收覆盖默认 CLI 连接在菜单栏模式下读取协作、概要 Token 字段，以及单次发送后翻阅历史仍收到员工回复。

@@ -102,3 +102,5 @@ Release 工作流只在发布成功后删除本次构建输出 ID 对应的 Acti
 查看具体匹配使用 `git check-ignore -v -- <路径>`。检查已跟踪文件是否又命中了忽略规则，使用 `git ls-files -ci --exclude-standard`。手机端的签名材料和 `.xcode.env.local` 保存在本机。
 
 通知验证使用隔离工作空间。安装包中三端各提供本机开关与授权入口；可选后台推送配置文件和权限见[通知配置](docs/34-push-notifications.md)。
+
+本机安装包的 `npm run package:mac:check` 会在窗口保留于菜单栏时用内置 CLI 读取任务协作，也会验证查看更早消息后收到员工回复。

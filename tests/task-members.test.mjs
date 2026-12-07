@@ -16,6 +16,15 @@ test('membership edits retain frozen records, reject busy removal and keep the m
   store.completeDispatch(d.id);
   const t=store.createTrace(run.id,{agentId:'agent_analyst',workflowNodeId:'requirements'});store.completeTrace(t.id);
   store.updateRunMembers(run.id,{memberAgentIds:result.memberAgentIds.filter(id=>id!=='agent_analyst')});
+  const expected = result.memberAgentIds.filter(id=>id!=='agent_analyst').map(id=>id===run.manager.id?run.manager.sourceAgentId:id).sort();
+  const taskRows = [store.queryDirectory('tasks').items, store.listTasks(), store.getBootstrap().tasks, [store.getDirectoryItem('tasks',run.taskId)]];
+  for (const rows of taskRows) {
+    const row = rows.find(task=>task.id===run.taskId);
+    assert.deepEqual([...row.memberAgentIds].sort(), expected);
+    assert.deepEqual(row.members.map(member=>member.id).sort(), expected);
+    assert.equal(row.members.find(member=>member.id===newMember.id).name,newMember.name);
+    assert.ok(row.members.every(member=>Object.keys(member).every(key=>['id','name','color'].includes(key))));
+  }
   assert.deepEqual(store.getRun(run.id).participants.slice(0,initial.length),initial);
   const workspace=store.getRunWorkspace(run.id);assert.equal(workspace.traces.find(trace=>trace.id===t.id).agent.name,initial.find(a=>a.id==='agent_analyst').name);
   assert.ok(!workspaceAgents(workspace).some(m=>m.id==='agent_analyst'));

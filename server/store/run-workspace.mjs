@@ -57,11 +57,6 @@ export function runWorkspaceCommands(
       dispatches: dispatches.map(dispatchView),
       traces: [...traces.values()].filter(Boolean),
       events,
-      acceptanceFiles: Object.fromEntries(
-        events.filter((e) => e.type === "run.awaiting_acceptance").map(
-          (e) => [e.id, persistence.acceptanceFiles(runId, e.timestamp)],
-        ),
-      ),
       artifacts: [],
     };
   }
@@ -72,7 +67,6 @@ export function runWorkspaceCommands(
           ...item,
           task: taskReadModel(getTask(item.taskId)),
           traceCount: journal.select("traces", "runId", item.id).length,
-          ...persistence.artifactCounts(item.id),
         })),
       ),
     getRun(runId) {
@@ -159,6 +153,7 @@ export function runWorkspaceCommands(
       if (scope.runId && getRun(scope.runId)?.taskId !== scope.taskId) throw Error("Run 不属于当前任务");
       if (scope.agentId && !getAgent(scope.agentId)) throw Error("员工不存在");
       if (scope.automationId && !journal.get("automations", scope.automationId)) throw Error("自动化不存在");
+      if (scope.taskId && !scope.runId && !scope.automationId && !scope.agentId && !Object.keys(query).length) return persistence.taskUsageReport(scope.taskId);
       return usageReport(persistence, scope, query);
     },
     // Replace the last observed snapshot even when cancellation has already changed status.
@@ -201,7 +196,7 @@ export function runWorkspaceCommands(
           task: this.getRunTask(runId),
           traceCounts,
           traceCount: Object.values(traceCounts).reduce((n, value) => n + value, 0),
-          ...persistence.artifactCounts(runId),
+          acceptanceReport: persistence.acceptanceReport(current),
         },
         providerRetryHistory: persistence.providerRetryHistory(runId).map((row) => ({
           ...row,
@@ -290,7 +285,7 @@ export function runWorkspaceCommands(
           ),
           manager: currentRunAgent(current, current.manager.id) || current.manager,
           task: this.getRunTask(runId),
-          ...persistence.artifactCounts(runId),
+          acceptanceReport: persistence.acceptanceReport(current),
         },
         traces,
         artifacts,

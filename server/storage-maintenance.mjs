@@ -46,20 +46,20 @@ function fileBytes(path) { const stat = info(path); return stat?.isFile() ? stat
 
 // Count regular files without entering links, including links at a scan root.
 function measure(path) {
-  let bytes = 0, fileCount = 0;
+  let bytes = 0;
   const pending = [path];
   while (pending.length) {
     const next = pending.pop(), stat = info(next);
     if (stat?.isDirectory()) for (const child of names(next)) pending.push(join(next,child));
-    else if (stat?.isFile()) { bytes += stat.size; ++fileCount; }
+    else if (stat?.isFile()) bytes += stat.size;
   }
-  return {bytes, fileCount};
+  return {bytes};
 }
 
 // A named configuration directory contributes nothing if replaced by a file or link.
 function directoryUsage(root, name) {
   const path = join(root,name);
-  return info(path)?.isDirectory() ? measure(path) : {bytes:0,fileCount:0};
+  return info(path)?.isDirectory() ? measure(path) : {bytes:0};
 }
 
 // SQLite measurements include the WAL, which a successful checkpoint truncates.
@@ -252,7 +252,7 @@ function hiddenSnapshots(paths, db, operation) {
   }
   const bytes = [...files.values()].reduce((a,b) => a+b,0);
   if (operation === 'hidden-artifacts') for (const path of files.keys()) unlinkSync(path);
-  return {bytes,reclaimableBytes:bytes, count:files.size, ids};
+  return {bytes,reclaimableBytes:bytes, ids};
 }
 
 // Preserve each live diagnostic writer's latest part, including idle sibling processes.
@@ -268,16 +268,16 @@ function logs(log, days, clean) {
     latest.set(prefix,Math.max(latest.get(prefix) ?? -1,Number(part)));
   }
   const total = measure(log.directory);
-  let reclaimableBytes = 0, count = 0;
+  let reclaimableBytes = 0;
   for (const {path,stat,prefix,pid,part} of entries) {
     if (stat.mtimeMs >= Date.now() - days * 86400000 || path === log.filePath) continue;
     if (part === latest.get(prefix) && pid > 0 && pid <= 2147483647) {
       try { process.kill(pid,0); continue; } catch (error) { if (error.code !== 'ESRCH') continue; }
     }
     if (clean) unlinkSync(path);
-    reclaimableBytes += stat.size; ++count;
+    reclaimableBytes += stat.size;
   }
-  return {...total,reclaimableBytes,count};
+  return {...total,reclaimableBytes};
 }
 
 // Report legacy and unrecognized directories without walking private service identities.
@@ -301,7 +301,7 @@ function work({paths,log,operation,olderThanDays}) {
   const receipt = (freedBytes,details) => ({target:operation,freedBytes,details});
   if (operation === 'logs') {
     const result = logs(log,olderThanDays,true);
-    return receipt(result.reclaimableBytes,{count:result.count,olderThanDays});
+    return receipt(result.reclaimableBytes,{olderThanDays});
   }
   const databases = ['database','history'].map((id,i) => ({id,path:paths.databasePath + (i ? '.history.sqlite' : '')}));
   const db = storageDatabaseExists(paths.databasePath) ? new DatabaseSync(paths.databasePath,{readOnly:true}) : null;
@@ -313,16 +313,16 @@ function work({paths,log,operation,olderThanDays}) {
     }
     if (operation === 'hidden-artifacts' || operation === 'hidden-ids') {
       const result = hiddenSnapshots(paths,db,operation);
-      return operation === 'hidden-ids' ? result.ids : receipt(result.bytes,{count:result.count});
+      return operation === 'hidden-ids' ? result.ids : receipt(result.bytes,{});
     }
     const hidden = db ? hiddenSnapshots(paths,db,operation) : {bytes:0};
     const ext = extensions(paths,db,false);
     const recordParts = names(paths.runFilesRoot).map(id => ({id,...measure(join(paths.runFilesRoot,id))}));
-    const records = recordParts.reduce((total,item) => ({bytes:total.bytes+item.bytes,fileCount:total.fileCount+item.fileCount}),{bytes:0,fileCount:0});
+    const records = recordParts.reduce((total,item) => ({bytes:total.bytes+item.bytes}),{bytes:0});
     const rows = [
       ...databases.map(({id,path}) => ({id,...databaseItem(path)})),
       {id:'records',...records,reclaimableBytes:hidden.bytes},
-      ...['runs','communications'].map(id => ({id,bytes:0,fileCount:0,...recordParts.find(row => row.id === id),reclaimableBytes:id === 'runs' ? hidden.bytes : 0})),
+      ...['runs','communications'].map(id => ({id,bytes:0,...recordParts.find(row => row.id === id),reclaimableBytes:id === 'runs' ? hidden.bytes : 0})),
       {id:'hidden-artifacts',bytes:hidden.bytes,reclaimableBytes:hidden.bytes},
       {id:'extensions',bytes:ext.bytes,reclaimableBytes:ext.reclaimableBytes},
       {id:'logs',...logs(log,7,false)}, {id:'browser',...directoryUsage(paths.controlRoot,configDirs.browser)},

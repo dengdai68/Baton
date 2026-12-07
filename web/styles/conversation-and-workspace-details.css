@@ -87,9 +87,3 @@ html:root #run-workspace .collaboration-panel .instruction-form, html:root .comm
   border-bottom:1px solid var(--border-subtle); background:var(--bg-canvas);
 }
 #run-workspace :is(#working-directory-panel,#working-diff-panel) .working-file-identity { flex:1 1 0; min-width:0; }
-
-.usage-controls { display:flex; flex-wrap:wrap; gap:12px; }
-.usage-controls label:not([hidden]) { display:grid; gap:4px; }
-.usage-ranking { margin:8px 0; padding-inline-start:24px; }
-.usage-ranking li { padding-block:6px; overflow-wrap:anywhere; }
-.usage-ranking span { display:block; color:var(--text-secondary); font-variant-numeric:tabular-nums; }

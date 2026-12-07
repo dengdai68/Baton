@@ -64,9 +64,10 @@ function rememberDirectoryReading(view) {
     if (!staying) releaseMediaPreview(media);
   }
   host.querySelectorAll("details[data-directory-path]").forEach((item) => { view.directoryOpen[item.dataset.directoryPath] = item.open; });
-  view.directoryScroll.tree = host.querySelector(".artifact-files")?.scrollTop || 0;
+  const tree = host.querySelector(".artifact-files");
+  if (tree) view.directoryTreeScroll = tree.scrollTop;
   const reader = host.querySelector(".markdown-preview, .artifact-preview");
-  if (reader && view.previewPath) view.directoryScroll[view.previewPath] = reader.scrollTop;
+  if (reader && view.previewPath) view.directoryScroll[view.previewPath] = { top: reader.scrollTop, left: reader.scrollLeft };
 }
 
 /** Select the directory or file icon for the active theme. */
@@ -91,7 +92,7 @@ function workingFileTree(entries = [], view, theme, changes = false) {
   return html`<ul class="artifact-tree-list">${[...entries].sort((a, b) => Number(b.type === "directory") - Number(a.type === "directory") || a.name.localeCompare(b.name)).map(entry =>
     entry.type === "directory"
     ? html`<li><details class="explorer-folder" ${folderAttribute}="${entry.path}" ${(changes ? open[entry.path] !== false : open[entry.path] === true) ? "open" : ""}><summary><span
-      class="folder-chevron" aria-hidden="true">›</span>${directoryNodeIcon(entry, theme)}${entry.name}${entry.change ? html`<button class="text-action source-change-marker" data-select-diff="${
+      class="folder-chevron" aria-hidden="true">›</span>${directoryNodeIcon(entry, theme)}${entry.name}${changes && entry.change ? html`<button class="text-action source-change-marker" data-select-diff="${
       entry.path}" aria-label="${$t(
         "查看 {0} 的仓库提交变化", [entry.path])}" title="${$t("查看仓库提交变化")}">${badge(entry)}</button>` : ""}</summary>${changes || entry.children ? workingFileTree(entry.children, view, theme,
           changes) : directoryPageMarkup(entry.path,view,theme)}</details></li>`
@@ -116,16 +117,6 @@ function workingRefreshMarkup(view) {
       stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M20 12a8 8 0 1 0-2.3 5.7M20 7l-2.3-2.3"/></svg></button>`;
 }
 
-/** Synchronize the refresh control with in-flight reads. */
-function syncWorkingRefresh(runId) {
-  if (state.selectedRunId !== runId) return;
-  const view = workspaceView(runId), button = $('.file-source-switch .workspace-refresh');
-  if (!button) return;
-  const busy = view.tab === 'diff' ? view.changesLoading : view.directoryLoading;
-  button.disabled = Boolean(busy);
-  button.setAttribute('aria-busy', String(Boolean(busy)));
-}
-
 /** Render the current-directory and change-list tab controls. */
 function workingFileSources(view) {
   return html`<nav class="file-source-switch" aria-label="${$t("文件来源")}"><button class="text-action" data-ws-tab="directory" aria-pressed="${String(view.tab === "directory")}">${$t(
@@ -138,7 +129,6 @@ function renderWorkingDirectory(runId) {
   const host = $("#working-directory-panel"), view = workspaceView(runId);
   if (!host || view.tab !== "directory") return;
   rememberDirectoryReading(view);
-  syncWorkingRefresh(runId);
   const preview = view.filePreview;
   // The directory theme is a local display preference scoped strictly to this
   // panel: icons plus the selected file's content colors, nothing else.
@@ -176,12 +166,12 @@ function renderWorkingDirectory(runId) {
 </button><button class="secondary-button small" data-download-working-file ${!view.selectedPath || view.downloadingPath ? "disabled" : ""} ${view.downloadingPath ? html`aria-busy="true"` : ""}><svg
       width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path
       d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>${view.downloadingPath ? $t("下载中…") : $t("下载")}</button></div></div>${content}</div></div>`);
-  host.querySelector(".artifact-files").scrollTop = view.directoryScroll.tree || 0;
+  host.querySelector(".artifact-files").scrollTop = view.directoryTreeScroll || 0;
   const reader = host.querySelector(".markdown-preview, .artifact-preview");
   if (reuse) host.querySelector('[data-restore-media]').replaceWith(existing);
   const media = host.querySelector('[data-media-preview]');
   if (media && !reuse) bindMediaPreview(media);
-  if (reader) reader.scrollTop = view.directoryScroll[view.selectedPath] || 0;
+  if (reader) reader.scrollTo(view.directoryScroll[view.selectedPath] || { top: 0, left: 0 });
   delete view.pendingMediaPreview;
   const player = media?.querySelector('audio, video'), saved = view.videoReading;
   if (player && saved?.path === view.selectedPath && saved.version === preview.modifiedAt) {
@@ -313,21 +303,23 @@ function rememberDiffReading(view) {
   if (!host || host.hidden) return;
   view.diffTreeOpen ||= Object.create(null);
   host.querySelectorAll('[data-diff-directory]').forEach(item => { view.diffTreeOpen[item.dataset.diffDirectory] = item.open; });
-  view.diffTreeScroll = host.querySelector('.artifact-files')?.scrollTop || 0;
+  const tree = host.querySelector('.artifact-files');
+  if (tree) view.diffTreeScroll = tree.scrollTop;
+  const reader = host.querySelector('.source-diff-reader');
+  if (reader && view.diffPreviewPath) view.diffScroll[view.diffPreviewPath] = { top: reader.scrollTop, left: reader.scrollLeft };
 }
 
 /** Show repository changes and the selected diff. */
 function renderWorkingChanges(runId) {
-  if (state.selectedRunId !== runId) return;
+  if (state.currentView !== "workspace" || state.selectedRunId !== runId) return;
   const host = $("#working-diff-panel"), view = workspaceView(runId);
-  if (!host) return;
+  if (!host || view.tab !== 'diff') return;
   if (host.querySelector('.artifact-files')) rememberDiffReading(view);
   const treeScroll = view.diffTreeScroll || 0;
   const theme = session.presentationPreferences.directoryTheme || "vscode-light";
   host.dataset.directoryTheme = theme;
   const rawRepositories = view.changes?.repositories || [];
   const repositories = rawRepositories;
-  syncWorkingRefresh(runId);
   setHtml(host, html`${view.changesError ? html`<p role="alert">${view.changesError}</p>` : ""}${repositories.filter(repo=>repo.error).map(repo=>html`<p role="alert">${repo.path
     || $t("工作目录")}：${repo.error}</p>`)}<div class="artifact-layout"><div class="artifact-files source-control-files">${workingFileSources(view)}<section class="artifact-root">${workingChangesTree(
       {changes:repositories.flatMap(repo=>repo.changes)},view,theme) || html`<div class="directory-empty" role="status">${view.changesLoading
@@ -346,6 +338,8 @@ function renderWorkingChanges(runId) {
         d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 12h8M8 16h8"/></svg><span>${$t("完整文件")}</span></button></div></div></div>${workingDiffMarkup(view.diffPreview,
         view.diffLayout)}</div></div>`);
   host.querySelector(".artifact-files").scrollTop = treeScroll;
+  host.querySelector('.source-diff-reader')?.scrollTo(view.diffScroll[view.selectedDiffPath] || { top: 0, left: 0 });
+  view.diffPreviewPath = view.selectedDiffPath;
 }
 
 /** Refresh the change list for the current Run. */

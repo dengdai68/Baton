@@ -23,7 +23,7 @@
 .workspace-acceptance-evidence strong,.completion-review strong { display:block; margin-bottom:5px; color:var(--text-secondary); font-size:var(--fs-caption); }
 .workspace-acceptance-evidence ul,.completion-review ul { margin:0; padding-left:17px; color:var(--text-secondary); font-size:var(--fs-caption); line-height:1.55; }
 .workspace-acceptance-evidence li + li,.completion-review li + li { margin-top:3px; }
-.completion-review-criteria-title { margin-top:12px; }
+.completion-review p, .inbox-summary p { white-space:pre-wrap; overflow-wrap:anywhere; }
 .completion-review { margin:0 0 16px; padding:13px 14px; border-radius:12px; background:var(--bg-hover); }
 .completion-review small { display:block; margin-top:10px; color:var(--text-secondary); font-size:var(--fs-caption); }
 .workspace-context { flex:none; max-height:38vh; overflow:auto; padding:0 22px; background:var(--bg-subtle); }

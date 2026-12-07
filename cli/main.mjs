@@ -264,12 +264,12 @@ const reference = (id, name) => id ? { id, name: name || null } : null;
 /** Comparator for record pages: later createdAt first; untimed records keep their order after timed ones. */
 const newestFirst = (a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
 function taskView(task, { summary = false } = {}) {
-  const base = { id: task.id, title: task.title, status: task.status, workflow: {id: task.workflowTemplateId || null, name: task.workflowSnapshot?.name || "默认协作"}, memberCount: task.memberAgentIds?.length || (task.memberSnapshots?.length || 0) + (task.managerSnapshot ? 1 : 0), updatedAt: task.updatedAt, archivedAt: task.archivedAt, pinnedAt: task.pinnedAt || null };
+  const members = (task.members || [...(task.memberSnapshots || []), task.managerSnapshot].filter(Boolean)).map(({id,name}) => reference(id,name));
+  const base = { id: task.id, title: task.title, status: task.status, workflow: {id: task.workflowTemplateId || null, name: task.workflowSnapshot?.name || "默认协作"}, members, memberCount: task.memberAgentIds?.length ?? members.length, updatedAt: task.updatedAt, archivedAt: task.archivedAt, pinnedAt: task.pinnedAt || null };
   if (task.autoRetry) base.autoRetry = task.autoRetry;
   if (summary) return base;
   return { ...base, objective: task.objective, acceptanceCriteria: task.acceptanceCriteria,
     workspacePath: task.workspacePath,
-    members: [...(task.memberSnapshots || []), task.managerSnapshot].filter(Boolean).map(({id,name}) => reference(id,name)),
     manager: reference(task.managerAgentId, task.managerSnapshot?.name), createdAt: task.createdAt };
 }
 function runReceipt(run) {
@@ -389,7 +389,7 @@ async function executeTaskCommand(client, operation, id, flags, page, stdin, opt
     const query = new URLSearchParams({limit:String(pageSize)});
     for (const key of ['before','at','kind']) if (flags[key]) query.set(key,flags[key]);
     if (flags.runtime) query.set('runtime','1');
-    let result = {total:0,fileCount:0,hasMore:false,nextBefore:null}, current = 1;
+    let result = {total:0,hasMore:false,nextBefore:null}, current = 1;
     const items = [];
     while (run) {
       result = await client.request(`/api/runs/${run.id}/${operation}?${query}`);
@@ -400,8 +400,8 @@ async function executeTaskCommand(client, operation, id, flags, page, stdin, opt
       if (!result.hasMore || (!flags.all && current >= page)) break;
       query.delete('at'); query.set('before',result.nextBefore); current++;
     }
-    return {taskId:id, runId:run?.id || null, items, total:result.total, page:flags.all ? null : page, pageSize:flags.all ? null : pageSize,
-      hasMore:!flags.all && result.hasMore, ...(operation === 'artifacts' ? {fileCount:result.fileCount} : {}), ...(operation === 'timeline' ? {nextBefore:result.nextBefore} : {})};
+    return {taskId:id, runId:run?.id || null, items, ...(operation === 'collaboration' ? {total:result.total} : {}), page:flags.all ? null : page, pageSize:flags.all ? null : pageSize,
+      hasMore:!flags.all && result.hasMore, ...(operation !== 'collaboration' ? {nextBefore:result.nextBefore} : {})};
   }
   const workspace = run ? await client.request(`/api/runs/${run.id}/workspace?view=compact`) : { run: null, pendingQuestions: [], traces: [], dispatches: [], artifacts: [], messages: [] };
   if(operation==='members') {
@@ -464,7 +464,8 @@ async function executeTaskCommand(client, operation, id, flags, page, stdin, opt
     activeTraces: workspace.traces.filter(trace => trace.status === 'running').map(({ id, agentId, workflowNodeId, status }) => ({ id, agentId, workflowNodeId, status })),
     pendingDispatches: workspace.dispatches.filter(dispatch => ['queued', 'claimed', 'waiting'].includes(dispatch.status))
       .map(dispatch => keyFields(dispatch, ['id', 'recipientAgentId', 'workflowNodeId', 'purpose', 'status', 'attempts', 'lastErrorKind', 'lastError', 'nextRetryAt', 'autoRetry'])),
-    pendingQuestions: questions.map(question => reference(question.id, question.questionType || '人类澄清')), artifactCount: workspace.run?.artifactCount ?? 0, artifactFileCount: workspace.run?.artifactFileCount ?? 0,
+    pendingQuestions: questions.map(question => reference(question.id, question.questionType || '人类澄清')),
+    acceptanceReport: workspace.run?.acceptanceReport ?? null,
     acceptanceRequest: workspace.run?.acceptanceRequest ? { summary: workspace.run.acceptanceRequest.summary } : null,
     deliveryReview: workspace.run?.deliveryReview ? { verdict: workspace.run.deliveryReview.verdict } : null,
     nextAction: progressAction(task, workspace, questions)

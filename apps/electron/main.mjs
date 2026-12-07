@@ -13,7 +13,7 @@ import { userInfo, homedir, hostname } from "node:os";
 import { lstat, mkdir, rename, unlink, writeFile, readFile, realpath, mkdtemp } from "node:fs/promises";
 import { mkdirSync, rmSync, readFileSync, existsSync } from "node:fs";
 import { randomBytes, X509Certificate } from "node:crypto";
-import { isConsoleURL, isExternalURL, isSettingsSender, isPreferencesSender, isWorkspaceSender, isCliSender, isUpdateSender, health, initialRoute } from "./policy.mjs";
+import { isConsoleURL, isExternalURL, isSettingsSender, isPreferencesSender, isWorkspaceSender, isWorkspaceSettingsPath, isCliSender, isUpdateSender, health, initialRoute } from "./policy.mjs";
 import { desktopBrowserPaths, desktopControlPlaneEnvironment, desktopStoragePaths, legacyDesktopDataRoot, resolveDesktopDataRoot,defaultDesktopLocation } from "./runtime-paths.mjs";
 import {configDirs,readStorageLocation,writeStorageLocation} from '../../server/storage-layout.mjs';
 import { diagnostic, diagnostics, installProcessDiagnostics } from "../../server/diagnostics.mjs";
@@ -802,15 +802,18 @@ async function start() {
     const pageURL = event.senderFrame?.url;
     if (args.length || event.sender !== contents || event.senderFrame !== contents.mainFrame
       || !isConsoleURL(pageURL, controlOrigin)) throw new Error($t("无法打开工作目录"));
-    const match = new URL(pageURL).pathname.match(/^\/runs\/([^/]+)$/);
-    if (!match) throw new Error($t("仅允许打开当前任务工作目录"));
-    const response = await contents.session.fetch(`${controlOrigin}/api/runs/${encodeURIComponent(match[1])}/workspace?view=summary`, {
+    const pathname = new URL(pageURL).pathname;
+    const runId = pathname.match(/^\/runs\/([^/]+)$/)?.[1];
+    if (!runId && !isWorkspaceSettingsPath(pathname)) throw new Error($t("无法打开工作目录"));
+    const endpoint = runId ? `/api/runs/${encodeURIComponent(runId)}/workspace?view=summary` : "/api/settings/workspace";
+    const response = await contents.session.fetch(controlOrigin + endpoint, {
       credentials: "include", redirect: "error", signal: AbortSignal.timeout(5000)
     });
-    if (!response.ok) throw new Error($t("无法读取当前任务工作目录，请确认已登录"));
-    const workspace = await response.json(), directory = workspace.run?.task?.workspacePath;
-    if (workspace.run?.id !== match[1] || typeof directory !== "string" || !isAbsolute(directory)
-      || contents.mainFrame.url !== pageURL || !(await lstat(directory)).isDirectory()) throw new Error($t("当前任务工作目录不可用"));
+    if (!response.ok) throw new Error($t("无法读取工作目录，请确认已登录"));
+    const data = await response.json();
+    const directory = runId ? data.run?.task?.workspacePath : data.businessRoot;
+    if ((runId && data.run?.id !== runId) || typeof directory !== "string" || !isAbsolute(directory)
+      || !(await lstat(directory).catch(() => null))?.isDirectory() || contents.mainFrame.url !== pageURL) throw new Error($t("工作目录不可用"));
     const error = await shell.openPath(directory);
     if (error) throw new Error($t("打开工作目录失败：{0}", [error]));
     return true;
@@ -818,8 +821,9 @@ async function start() {
   ipcMain.handle("desktop:workspace:copy-path", (event, text) => {
     if (event.sender !== contents || event.senderFrame !== contents.mainFrame
       || !isConsoleURL(event.senderFrame?.url, controlOrigin)
-      || !new URL(event.senderFrame.url).pathname.startsWith("/runs/")
       || typeof text !== "string" || !text || text.length > 32768) throw new Error($t("无法复制工作目录"));
+    const pathname = new URL(event.senderFrame.url).pathname;
+    if (!/^\/runs\/[^/]+$/.test(pathname) && !isWorkspaceSettingsPath(pathname) && pathname !== "/settings/logs") throw new Error($t("无法复制工作目录"));
     clipboard.writeText(text);
     return true;
   });

@@ -52,7 +52,7 @@ export const tasks = {
   ],
   schema: inputs.create.body,
   example: taskExample,
-  disclosure: "get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相应配置用对应 get 命令查询。list 为摘要，含工作流 ID/冻结名称；--workflow 接受精确 ID 或唯一名称，先组合筛选再分页。" +
+  disclosure: "get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相应配置用对应 get 命令查询。list/get 展示最新一次执行的当前成员（员工 ID、名称），草稿展示所选成员。list 含工作流 ID/冻结名称；--workflow 接受精确 ID 或唯一名称，先组合筛选再分页。" +
     "create/update/start/message/reply 为回执，progress 只引用成员和待答问题；正文按需查 questions/collaboration/artifacts。文本与 JSON 使用同一投影，不返回内部冻结快照。",
   operationInputs: {
     timeline: {
@@ -99,7 +99,7 @@ export const tasks = {
     "retry-failed-node": { schema: inputs['retry-failed-node'].body, example: { workflowNodeId: "node_1" } }
   },
   notes: [
-    "artifacts ID 的 total 是可见产物版本数，fileCount 按相对路径去重。泳道使用相同快照 ID；Python 虚拟环境从采集和历史列表排除。progress 分别返回 artifactCount 和 artifactFileCount。",
+    "artifacts 和 timeline 通过 hasMore、nextBefore 分页，泳道使用相同快照 ID。progress 的 acceptanceReport 返回本次提交验收的经理报告。",
     "timeline ID 按冻结 Run 读取协作、执行与文件快照，默认每页 20 条、最新在前。支持 --limit 1–100、--page N 或 --all；--at 精确定位含该 ID 的记录，--before 排除该 ID。" +
       "--runtime 加入有公开类别的运行时活动。行包含 timestamp、kind、actorId、recipientId、messageId、replyToMessageId、traceId、startMessageId 和 " +
       "artifactId。文件事件以快照 ID 定位版本，投递时间和执行起止分别记录。",
@@ -118,7 +118,7 @@ export const tasks = {
       "不划分公开/私密。消息与实际投递按 sourceMessageId、唯一的定向指令或已存投递/Trace 引用关联，正文只显示一次；未关联投递独立注明，不按正文或时间推测。记录 timestamp 是消息/事件发生时间；" +
       "deliveries 是关联投递的当前状态（currentStatus、updatedAt、attempts），history 保留各次 Trace 的 started/ended 时间、失败与重试事件。经理 scope 为全流程协调，" +
       "workflowNodeId 仅保留内部入口引用。已知员工交接 JSON 信封从 rawResponse 或 summary 提取已记录的报告正文；边界完整但正文引号错误的 summary/handoff 两字段信封只作展示提取，" +
-      "不执行或修正交接，原始消息和控制台事实不变。验收说明关联经理原文，人类完成记录用 acceptanceRecordId 引用该次验收；files 最多8个ID/名称引用，fileCount 为验收时已记录文件总数，完整文件列表用 " +
+      "不执行或修正交接，原始消息和控制台事实不变。验收说明关联经理原文，人类完成记录用 acceptanceRecordId 引用该次验收。交付文件用 " +
       "artifacts 命令查询。不自动判定未验证事项或交付质量；questions ID 仅未答人类问题；artifacts ID 只列已接纳交付信息。",
     "members ID 查询当前 Run 成员；--file 提交完整 memberAgentIds 替换当前集合，--run 选择执行。经理及有未结束执行/投递的成员不可移除，历史快照保留；归档、完成和取消不可编辑；失败与待验收仍可编辑。",
     "message ID 直接向指定成员发送指令（省略接收者为经理），无需已分配职责；任务错误中断时拒绝发送。人类澄清未答时拒绝追加指令，必须使用 reply 精确回答。",

@@ -52,12 +52,12 @@ Object.assign(labels, { installed: '本机已安装' });
 Object.assign(labels, { previousId: '更新前 ID', employees: '已更新的员工引用' });
 Object.assign(labels, {running:'正在检查',lastCheckedAt:'最近检查',lastResult:'最近结果',checkedSources:'已检查来源',updatedPlugins:'已更新插件数',updates:'更新记录',errors:'未应用的来源',message:'说明'});
 Object.assign(labels, { compatibility:'Runtime 兼容性', supported:'支持', reasons:'不兼容原因', 'claude-code':'Claude Code', codex:'Codex', dsh:'DeepSeek Harness', providers:'支持的 Runtime' });
-Object.assign(labels, { addressedRecipient:'原消息指向', routingNote:'实际路由说明', deliveries:'关联投递（当前状态）', history:'执行明细（实际发生时间）', scope:'处理范围', currentStatus:'当前投递状态', currentStatusCode:'当前投递状态码', sourceLink:'来源关联依据', sourceNotice:'来源说明', recipientName:'接手成员', previousError:'此前错误（原记录）', endedAt:'结束时间', statusLabel:'本次执行结果', relatedEvents:'关联状态记录', acceptanceRecordId:'对应验收记录 ID', confirmationNote:'确认说明', fileCount:'验收时已记录文件数', files:'文件引用（最多8项）', purposeCode:'投递用途代码' });
+Object.assign(labels, { addressedRecipient:'原消息指向', routingNote:'实际路由说明', deliveries:'关联投递（当前状态）', history:'执行明细（实际发生时间）', scope:'处理范围', currentStatus:'当前投递状态', currentStatusCode:'当前投递状态码', sourceLink:'来源关联依据', sourceNotice:'来源说明', recipientName:'接手成员', previousError:'此前错误（原记录）', endedAt:'结束时间', statusLabel:'本次执行结果', relatedEvents:'关联状态记录', acceptanceRecordId:'对应验收记录 ID', confirmationNote:'确认说明', files:'文件引用（最多8项）', purposeCode:'投递用途代码' });
 Object.assign(labels, Object.fromEntries(['cursor','gemini','qwen','kimi','pi','opencode'].map(id=>[id,runtimeLabel(id)])));
 Object.assign(labels,{workspaceRoot:'工作目录',configurationRoot:'配置目录',configurationFile:'配置清单',businessRoot:'应用资料目录',databasePath:'数据库',runFilesRoot:'执行资料目录',runtimeConfigRoot:'扩展目录',authenticationRoot:'认证目录',logDirectory:'日志目录',restarting:'正在整理并重启'});
 const label = key => labels[key] ? `${labels[key]} (${key})` : text(key);
 Object.assign(labels, { autoRetry:'自动重试', attempt:'本次序号', limit:'上限' });
-Object.assign(labels, { pinnedAt:'置顶时间', automation: '自动化', cron: 'Cron 表达式', timeZone: '时区', nextTriggerAt: '下次执行', plannedAt: '计划时间', outcome: '触发结果', completion: '完成方式', automationId: '自动化 ID', latestTrigger: '最近触发', latestExecution: '最近实际执行', trigger: '触发记录', workflow: '工作流', manager: '项目经理', workspacePath: '工作目录', title: '任务名称', objective: '用户目标', workflowTemplateId: '工作流 ID', acceptanceCriteria: '验收要求', attempts: '尝试次数', lastErrorKind: '失败类别', lastError: '上次失败', nextRetryAt: '下次重试时间', taskTitle: '任务标题', taskId: '任务 ID', runId: '执行 ID', taskStatus: '任务状态', runStatus: '执行状态', currentFocus: '当前重心', pendingQuestions: '待答人类问题', pendingDispatches: '未结束投递', activeTraces: '正在执行', members: '员工引用', memberCount: '成员数', participants: '执行成员', artifactCount: '已接纳交付数', acceptanceRequest: '经理验收交接', deliveryReview: '历史交付复核', nextAction: '下一步', content: '内容', replyToMessageId: '所回复问题 ID', recipientAgentId: '接收成员 ID', items: '记录', total: '总数', summary: '交付摘要', failure: '失败原因', timestamp: '时间', from: '发送方', to: '接收方' });
+Object.assign(labels, { pinnedAt:'置顶时间', automation: '自动化', cron: 'Cron 表达式', timeZone: '时区', nextTriggerAt: '下次执行', plannedAt: '计划时间', outcome: '触发结果', completion: '完成方式', automationId: '自动化 ID', latestTrigger: '最近触发', latestExecution: '最近实际执行', trigger: '触发记录', workflow: '工作流', manager: '项目经理', workspacePath: '工作目录', title: '任务名称', objective: '用户目标', workflowTemplateId: '工作流 ID', acceptanceCriteria: '验收要求', attempts: '尝试次数', lastErrorKind: '失败类别', lastError: '上次失败', nextRetryAt: '下次重试时间', taskTitle: '任务标题', taskId: '任务 ID', runId: '执行 ID', taskStatus: '任务状态', runStatus: '执行状态', currentFocus: '当前重心', pendingQuestions: '待答人类问题', pendingDispatches: '未结束投递', activeTraces: '正在执行', members: '员工引用', memberCount: '成员数', participants: '执行成员', acceptanceRequest: '经理验收交接', deliveryReview: '历史交付复核', nextAction: '下一步', content: '内容', replyToMessageId: '所回复问题 ID', recipientAgentId: '接收成员 ID', items: '记录', total: '总数', summary: '交付摘要', failure: '失败原因', timestamp: '时间', from: '发送方', to: '接收方' });
 Object.assign(labels, {type:'类型',condition:'分支条件', edges:'连线',target:'连线终点',dependency:'前置依赖',handoff:'读取交接',position:'画布坐标',x:'横坐标',y:'纵坐标'});
 function scalar(value, key) {
   if (key === 'expiresAt' && value === null) return '不过期（主动退出或撤销后失效）';
@@ -224,7 +224,7 @@ function list(group, data, columns) {
     automations: [['状态', item => item.enabled ? '已启用' : '已停用'], ['Cron', item => item.cron], ['时区', item => item.timeZone], ['下次执行', item => item.nextTriggerAt || '—']],
     tasks: [['工作流', item => item.workflow ? `${item.workflow.name || '未命名'} (${item.workflow.id})` : '—'],
       ['状态', item => item.autoRetry ? `自动重试 ${item.autoRetry.attempt}/${item.autoRetry.limit} · ${item.autoRetry.nextRetryAt}` : item.status],
-      ['成员数', item => item.memberCount]],
+      ['成员数', item => item.memberCount], ['成员', item => item.members?.map(member => member.name || member.id).join('、') || '—']],
     agents: [['类型', item => item.kind], ['状态', item => item.status], ['角色', item => item.roleIds?.length ? item.roleIds.join('、') : '不绑定']],
     roles: [['提示词', item => (item.prompt || '').length > 60 ? item.prompt.slice(0, 60) + '…' : item.prompt || '—']],
     teams: [['状态', item => item.status]],
@@ -274,23 +274,20 @@ export function formatOutput(args, data, { columns = 100, help: isHelp = false }
     return [`存储用量（字节）  ${data.computedAt}`,...data.items.map(item => {
       const name = labels[item.id] || '未识别目录';
       const facts = item.pageSize ? `  主文件 ${item.fileBytes}  WAL ${item.walBytes}  空闲页 ${item.freelistCount}/${item.pageCount} × ${item.pageSize}` : '';
-      return `${name}${item.path ? ' '+text(item.path) : ''}  占用 ${item.bytes}  可回收 ${item.reclaimableBytes}${facts}${item.id === 'logs' ? '  文件数 '+item.fileCount : ''}`;
+      return `${name}${item.path ? ' '+text(item.path) : ''}  占用 ${item.bytes}  可回收 ${item.reclaimableBytes}${facts}`;
     })].join('\n');
   }
   if (group === 'storage' && operation === 'clean') return [`已释放 ${data.freedBytes} 字节（${data.target}）`, details(data.details, columns)].join('\n');
   if (operation === 'list') return list(group, data, columns);
   if (group === 'tasks') {
-    if (operation === 'artifacts') {
-      const {fileCount,total,...page} = data;
-      return [`交付文件（${fileCount} 个文件，${total} 条版本记录）`,details(page,columns)].join('\n\n');
-    }
+    if (operation === 'artifacts') return details(data,columns);
     if (operation === 'timeline') {
       const lines = data.items.map(item => {
         const parties = [item.actorName, item.recipientName].filter(Boolean).join(' → ');
         const summary = item.summary !== item.title ? String(item.summary || '').split('\n')[0] : '';
         return text([item.timestamp, item.title, parties, summary, item.id].filter(Boolean).join('  '));
       });
-      return [`任务时序图（${data.items.length} / ${data.total} 条，最新在前）`, ...lines].join('\n');
+      return [`任务时序图（本页 ${data.items.length} 条，最新在前）`, ...lines].join('\n');
     }
     const title = { pin:'任务已置顶', unpin:'已取消置顶', get: '任务详情', create: data.run ? '任务已创建并启动' : '任务草稿已保存（尚未启动）', update: data.run ? '任务修改已保存并启动' : '任务草稿修改已保存（尚未启动）', start: '任务执行已启动', terminate: '任务执行已终止（记录保留）', delete: '任务已删除', progress: '任务进度', collaboration: '协作记录（最新在前）', questions: '待答人类澄清', message: '协作指令已提交', reply: '澄清回答已提交', artifacts: '已接纳交付信息', pause:'任务已暂停',resume:'任务已继续', 'retry-now':'已请求立即重试','retry-failed-node':'已请求恢复失败节点','retry-orchestration':'已请求恢复协调执行',archive:'任务已归档',unarchive:'任务已恢复归档',console:'控制台事件','console-content':'执行正文',files:'工作目录',file:'文件内容',download:'文件已下载',changes:'工作区变更',diff:'文件差异',attachment:'附件已下载',artifact:'交付快照' }[operation];
     const task = operation === 'get' ? data : data.task;
@@ -318,4 +315,4 @@ export function formatError(error, exitCode, { columns = 100 } = {}) {
   return [`错误 [${text(error.code)}]：${text(error.message)}`, ...(error.status ? [`HTTP 状态：${error.status}`] : []), `处理建议：${text(error.hint)}`, `退出码：${exitCode}`, '查看参数：在命令后加 --help，例如 baton agents get --help；脚本需显式 --json。'].map(value => paragraph(value, columns)).join('\n');
 }
 
-Object.assign(labels,{artifactFileCount:'产物文件数',managerAgentId:"本次经理员工ID",tools:"工具",inputSchema:"输入参数",outputSchema:"返回值定义",annotations:"工具属性",checkedAt:"读取时间",availableTotal:"服务工具总数"});
+Object.assign(labels,{acceptanceReport:'经理总结报告',managerAgentId:"本次经理员工ID",tools:"工具",inputSchema:"输入参数",outputSchema:"返回值定义",annotations:"工具属性",checkedAt:"读取时间",availableTotal:"服务工具总数"});

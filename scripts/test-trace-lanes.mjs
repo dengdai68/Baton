@@ -297,7 +297,7 @@ async function checkDesktop(root) {
     const products=await api(endpoint+'/artifacts?limit=100');
     assert.deepEqual(products.items.map(row=>row.id).sort(),rows.filter(row=>row.kind==='artifact').map(row=>row.artifactId).sort());
     await page.locator('#directory-mode').click();
-    assert.equal(await page.locator('#directory-mode .tab-count').innerText(), String(products.fileCount));
+    assert.equal(await page.locator('#directory-mode .tab-count').count(), 0);
     assert.deepEqual(await page.locator('.file-source-switch [data-ws-tab]').evaluateAll(nodes=>nodes.map(n=>n.dataset.wsTab)),['directory','diff']);
     await page.locator('[data-select-working-file="trace-check.txt"]').click();
     async function checkBars() {
@@ -426,9 +426,9 @@ async function checkDesktop(root) {
     const artifactArgs=['tasks','artifacts',team.task.id,'--all','--endpoint-file',join(control,'desktop-endpoint.json')];
     const invoke=extra=>execute(executable,[...(bundle?[]:[resolve('cli/main.mjs')]),...artifactArgs,...extra],{env});
     const cliProducts=JSON.parse((await invoke(['--json'])).stdout).data;
-    assert.equal(cliProducts.fileCount,products.fileCount);
+    assert.ok(!Object.hasOwn(products,"fileCount") && !Object.hasOwn(cliProducts,"total"));
     assert.deepEqual(cliProducts.items.map(row=>row.id).sort(),products.items.map(row=>row.id).sort());
-    assert((await invoke([])).stdout.includes(products.fileCount+' 个文件'));
+    assert.doesNotMatch((await invoke([])).stdout,/\d+ 个文件|条版本记录/);
     console.log('PASS '+(real?provider:'persisted fixture')+' → HTTP, CLI, lanes, console, snapshot, replay and human confirmation');
   } finally {
     if(app)await app.close();

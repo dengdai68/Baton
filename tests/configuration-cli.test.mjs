@@ -247,6 +247,15 @@ test('desktop CLI verifies its private live endpoint and never falls back to Web
   await writeFile(endpointFile, JSON.stringify({ origin: desktopOrigin, instanceId }), { mode: 0o600 });
   const fetcher = async url => { assert.equal(url, `${desktopOrigin}/api/health`); return new Response(JSON.stringify({ service: 'baton-control-plane', instanceId }), { status: 200 }); };
   assert.equal(await resolveEndpoint(endpointFile, fetcher), desktopOrigin);
+  const slowHealth = async (...args) => {
+    await new Promise(resolve => setTimeout(resolve, 1650));
+    args[1].signal.throwIfAborted();
+    return fetcher(...args);
+  };
+  assert.equal(await resolveEndpoint(endpointFile, slowHealth), desktopOrigin);
+  await assert.rejects(resolveEndpoint(endpointFile, async () => { throw new DOMException('timeout','TimeoutError'); }),
+    error => error.exitCode === 5 && /超时/.test(error.message) && /菜单栏/.test(error.hint));
+
   await assert.rejects(resolveEndpoint(endpointFile, async () => new Response(JSON.stringify({ service: 'baton-control-plane', instanceId: 'other' }))), error => error.code === 'CLIENT_UNAVAILABLE');
   await chmod(endpointFile, 0o644);
   await assert.rejects(resolveEndpoint(endpointFile, fetcher), error => error.code === 'CLIENT_UNAVAILABLE');

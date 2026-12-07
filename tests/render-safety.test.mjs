@@ -69,14 +69,6 @@ test("URL policy checks parsed schemes and restricts image data to PNG sources",
   t.diagnostic("Navigation and QR image URLs use separate allowlists");
 });
 
-test("usage rows retain their structure when a task or model label contains markup", async t => {
-  const { usageRanking } = await import("../web/usage.mjs");
-  const output = String(usageRanking([{ provider: "fixture", label: '<img src=x onerror=alert(1)>' }]));
-  assert.match(output, /<li><strong>fixture \/ &lt;img src=x onerror=alert\(1\)&gt;<\/strong>/);
-  assert.doesNotMatch(output, /<img/i);
-  t.diagnostic("Usage row retained its list item and escaped the external label");
-});
-
 test("notification settings request only preferences and show one device switch", async t => {
   const { mountNotificationSettings } = await import("../web/notification-settings.mjs");
   const document = globalThis.document;

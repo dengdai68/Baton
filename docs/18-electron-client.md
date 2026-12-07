@@ -62,7 +62,7 @@ CLI 使用[父会话委托](14-console-authentication.md#客户端授权供-cli-
 设置页可调用 getServiceStatus（desktop:service:status）查询状态，macOS 另提供 setResidentService（desktop:service:resident）写入 residentService 偏好。
 启动策略、服务构建标识和空闲重启条件见[常驻服务](32-resident-service.md)。
 
-工作空间登录位于登录页及首次设置页。本机项显示当前桌面服务 URL 与「(本机)」，移除外部地址只更新登录偏好。外部地址打开单一沙箱窗口；本机设置 /settings/workspaces 管理目录、设备与后台运行。
+工作空间登录位于登录页及首次设置页。本机项显示当前桌面服务 URL 与「(本机)」，移除外部地址只更新登录偏好。外部地址打开单一沙箱窗口；本机设置 /settings/workspaces 管理目录、设备与后台运行。工作空间设置和日志页通过宿主复制显示的路径。设置里的「打开业务资料目录」由宿主从已认证的工作空间配置读取 businessRoot，任务页则从当前 Run 读取工作目录。
 
 系统通知失败后，宿主向已认证窗口发送脱敏标题、名称和通知 ID。前端只能请求打开宿主保留的通知 ID，点击时重新校验登录与实例。
 

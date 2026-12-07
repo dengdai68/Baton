@@ -1,7 +1,7 @@
 // Folder tree rows from flat file paths (task changes and delivery snapshots),
 // pure so it can be unit-tested without React Native.
 
-export type TreeRow<T> = { kind: 'directory'; path: string; name: string; depth: number; files: number } | { kind: 'file'; key: string; path: string; name: string; depth: number; item: T };
+export type TreeRow<T> = { kind: 'directory'; path: string; name: string; depth: number } | { kind: 'file'; key: string; path: string; name: string; depth: number; item: T };
 
 /** Nest flat paths into folders (folders first, then names), skipping closed folders. */
 export function fileTreeRows<T>(items: T[], pathOf: (item: T) => string, keyOf: (item: T) => string, closed: Set<string>): TreeRow<T>[] {
@@ -17,11 +17,10 @@ export function fileTreeRows<T>(items: T[], pathOf: (item: T) => string, keyOf: 
     }
     node.files.push({ name: parts.at(-1) || pathOf(item), item });
   }
-  const count = (node: Node): number => node.files.length + [...node.directories.values()].reduce((sum, child) => sum + count(child), 0);
   const rows: TreeRow<T>[] = [];
   const visit = (node: Node, depth: number) => {
     for (const child of [...node.directories.values()].sort((a, b) => a.name.localeCompare(b.name))) {
-      rows.push({ kind: 'directory', path: child.path, name: child.name, depth, files: count(child) });
+      rows.push({ kind: 'directory', path: child.path, name: child.name, depth });
       if (!closed.has(child.path)) visit(child, depth + 1);
     }
     for (const file of [...node.files].sort((a, b) => a.name.localeCompare(b.name))) rows.push({ kind: 'file', key: keyOf(file.item), path: pathOf(file.item), name: file.name, depth, item: file.item });

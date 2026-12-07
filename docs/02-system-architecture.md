@@ -21,6 +21,7 @@ server/index.mjs ─ auth.mjs
 - Orchestrator 执行经理的协调决定、调用员工、投递消息和记录事实。
 - Runtime 只适配本机 Provider，不能直接更改领域状态。
 - Run Files 保存文件快照，SQLite 保存元数据；Workspace Git 提供源代码差异。
+- SQLite 按任务保存从 Trace 回执汇总的 Token、费用及员工和模型分组，同一事务内刷新。任务概要和 CLI 读取同一份统计。
 
 平台不按业务质量、节点覆盖率或文件证据改判员工结果，不增加自动收尾复核。
 

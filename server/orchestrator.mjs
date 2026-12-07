@@ -281,7 +281,7 @@ function acceptDelivery(store, delivery, trace, output, artifacts) {
       }
     }
   } else if (!["consultation", "inquiry"].includes(delivery.purpose) || output.consultation) {
-    store.addEvent({ type: "trace.accepted", runId, actor: sender, message: "已记录员工交接。", data: { traceId: trace.id, workflowNodeId: delivery.workflowNodeId, artifactCount: artifacts.length } });
+    store.addEvent({ type: "trace.accepted", runId, actor: sender, message: "已记录员工交接。", data: { traceId: trace.id, workflowNodeId: delivery.workflowNodeId } });
     const source = store.getRunMessage(runId, delivery.sourceMessageId);
     if (source?.sender?.type === "agent" && source.sender.id !== agent.id) {
       store.enqueueDispatch(runId, { recipientAgentId: source.sender.id, workflowNodeId: delivery.workflowNodeId, purpose: source.sender.id === run.manager.id ? "manager" : "instruction", messageIds: resultMessage ? [resultMessage.id] : [], sourceMessageId: resultMessage?.id, dedupeKey: "delivery:" + delivery.id, coordinationFollowup: source.sender.id === run.manager.id });

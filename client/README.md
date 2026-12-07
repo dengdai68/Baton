@@ -16,7 +16,7 @@ Mac 与手机的媒体格式错误、时长、下载进度和大文件提示共�
 
 任务标题与系统重试事件共用本地时间格式，当天显示 HH:mm，跨天显示日期。重试记录从事件的 `data.autoRetry` 读取当次安排。成员按接收人、焦点按节点投递显示「等待自动重试 n/3」。
 
-文件标签按 Run 的 `artifactFileCount` 显示去重文件数。手机待验收行以同一字段填入「{0} 个文件」的译文，版本详情使用原始 Artifact ID。
+任务验收关联同一 Trace 的经理报告；文件入口和目录树只展示可用操作和内容。
 
 `baton-trace.mjs` 定义 Baton Trace v1 的事件元数据与类型化来源引用。控制台、任务泳道和协作记录通过同一来源 ID 定位，分类规则见 [docs/33](../docs/33-baton-trace.md)。
 
@@ -138,3 +138,5 @@ attention.mjs 定义六类通知及其本地化标题，供 Mac、CLI 和服务�
 手机前台事件和原生推送共享 attention.mjs 的通知类型、标题和任务或会话目标；communication.failed 表示需手动处理的沟通失败。
 
 通知偏好命令提供查询和局部更新；发送验证使用隔离测试。
+
+任务概要通过 compactTaskUsage 展示 k/m/b Token 数及一位小数的美元费用；详细报表使用 usageSummary 展示精确数值和费用覆盖率。

@@ -1,13 +1,13 @@
 // Files of a task Run: working directory (drill-down like the Files app),
-// Git changes and saved delivery snapshots as collapsible folder trees (as on the Mac); previews render Markdown, images
+// Git changes as a collapsible folder tree (as on the Mac); previews render Markdown, images
 // and highlighted code (server highlight.js classes → Graphite syntax tokens).
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router, useIsFocused } from 'expo-router';
 import * as Sharing from 'expo-sharing';
-import { ChevronDown, ChevronRight, Code, Eye, FileText, Folder, FolderOpen, GitCompareArrows, Package, Share } from 'lucide-react-native';
+import { ChevronDown, ChevronRight, Code, Eye, FileText, Folder, FolderOpen, GitCompareArrows, Share } from 'lucide-react-native';
 import { useState } from 'react';
-import { FlatList, Pressable, ScrollView, Text, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { formatExactTime, formatRelativeTime } from '@shared/console-projections.mjs';
 import { useWorkspaceKey } from '@/api/queries';
@@ -27,7 +27,6 @@ import { useClient } from '@/workspace/session';
 
 type Entry = { name: string; path: string; type: 'file' | 'directory'; bytes?: number; modifiedAt?: string; mediaType?: string };
 type Listing = { path: string; entries: Entry[]; nextOffset: number | null; workspacePath?: string };
-type Artifact = { id: string; name: string; bytes?: number; createdAt?: string; ownerAgentId?: string; deleted?: boolean; mediaType?: string; version?: number };
 type Repository = { path: string; label: string; initialized: boolean; changes: Array<{ path: string; status?: string; index?: string; workingTree?: string }> };
 
 const encodePath = (path: string) => encodeURIComponent(path);
@@ -78,10 +77,11 @@ export function DirectoryList({ taskId, runId, path, inset }: { taskId: string; 
   );
 }
 
-/** Collapsible folder tree of files (Mac: changes and snapshots by directory); folders start open. */
-function FileTree<T>({ items, pathOf, keyOf, fileIcon, meta, onOpen, empty }: {
+/** Collapsible Git change tree. Folders start open. */
+function FileTree<T>({ items, pathOf, keyOf, fileIcon, meta, onOpen, empty, onRefresh, refreshing }: {
   items: T[]; pathOf: (item: T) => string; keyOf: (item: T) => string; fileIcon: (item: T) => React.ReactNode;
   meta?: (item: T) => string; onOpen: (item: T) => void; empty: React.ReactElement;
+  onRefresh: () => void; refreshing: boolean;
 }) {
   const { colors } = useTheme();
   const [closed, setClosed] = useState<Set<string>>(() => new Set());
@@ -90,6 +90,8 @@ function FileTree<T>({ items, pathOf, keyOf, fileIcon, meta, onOpen, empty }: {
   return (
     <FlatList
       data={rows}
+      onRefresh={onRefresh}
+      refreshing={refreshing}
       keyExtractor={(row) => (row.kind === 'directory' ? 'd:' + row.path : 'f:' + row.key)}
       renderItem={({ item: row }) => {
         const indent = 12 + row.depth * 18;
@@ -102,7 +104,6 @@ function FileTree<T>({ items, pathOf, keyOf, fileIcon, meta, onOpen, empty }: {
               <Chevron size={15} color={colors.textTertiary} />
               {open ? <FolderOpen size={18} color={colors.accentText} strokeWidth={1.6} /> : <Folder size={18} color={colors.accentText} strokeWidth={1.6} />}
               <Txt numberOfLines={1} style={{ flex: 1 }}>{row.name}</Txt>
-              <Txt variant="caption" tone="tertiary" numeric>{row.files}</Txt>
             </Pressable>
           );
         }
@@ -146,6 +147,7 @@ function Changes({ taskId, runId }: { taskId: string; runId: string }) {
   const statusOf = (row: (typeof rows)[number]) => row.change.status || row.change.workingTree || row.change.index || 'M';
   return (
     <FileTree items={rows} pathOf={(row) => row.change.path} keyOf={(row) => row.repo.path + ':' + row.change.path}
+      onRefresh={() => void changes.refetch()} refreshing={changes.isRefetching}
       fileIcon={(row) => <ChangeBadge status={statusOf(row)} />}
       meta={changes.data.repositories.length > 1 ? (row) => row.repo.label : undefined}
       onOpen={(row) => router.push({ pathname: '/task/file', params: { taskId, runId, path: row.change.path, source: 'diff' } })}
@@ -153,37 +155,32 @@ function Changes({ taskId, runId }: { taskId: string; runId: string }) {
   );
 }
 
-function Snapshots({ taskId, runId }: { taskId: string; runId: string }) {
-  const client = useClient();
-  const scope = useWorkspaceKey();
-  const { colors } = useTheme();
-  const artifacts = useQuery({
-    queryKey: [...scope, 'artifacts', runId],
-    queryFn: () => client.get<{ items: Artifact[] }>(`/api/runs/${encodeURIComponent(runId)}/artifacts`, { limit: 100 }),
-  });
-  if (artifacts.isPending) return <LoadingState />;
-  if (artifacts.error) return <ErrorState message={artifacts.error.message} onRetry={() => void artifacts.refetch()} />;
-  return (
-    <FileTree items={artifacts.data.items.filter((item) => item.name)} pathOf={(item) => item.name} keyOf={(item) => item.id}
-      fileIcon={(item) => <Package size={18} color={item.deleted ? colors.textTertiary : colors.stDone} strokeWidth={1.6} />}
-      meta={(item) => [item.version ? 'v' + item.version : '', formatBytes(item.bytes), item.createdAt ? formatExactTime(item.createdAt) : '', item.deleted ? $t('已删除') : ''].filter(Boolean).join(' · ')}
-      onOpen={(item) => router.push({ pathname: '/task/file', params: { taskId, runId, path: item.name, artifactId: item.id, source: 'artifact' } })}
-      empty={<EmptyState icon={Package} title={$t('暂无交付快照')} description={$t('员工交接时保存的文件快照会出现在这里。')} />} />
-  );
-}
-
-export function FilesPanel({ taskId, runId, artifactCount }: { taskId: string; runId: string; artifactCount?: number }) {
-  const [view, setView] = useState<'directory' | 'changes' | 'snapshots'>('directory');
+export function FilesPanel({ taskId, runId }: { taskId: string; runId: string }) {
+  type Source = 'directory' | 'changes';
+  const [view, setView] = useState<Source>('directory');
+  const [visited, setVisited] = useState<Source[]>(['directory']);
+  const select = (source: Source) => {
+    setVisited(previous => previous.includes(source) ? previous : [...previous, source]);
+    setView(source);
+  };
   return (
     <View style={{ flex: 1 }}>
       <View style={{ padding: 12, paddingBottom: 8 }}>
-        <Segmented value={view} onChange={setView} options={[
+        <Segmented value={view} onChange={select} options={[
           { value: 'directory', label: $t('工作目录') },
           { value: 'changes', label: $t('变更') },
-          { value: 'snapshots', label: $t('交付快照'), count: artifactCount },
         ]} />
       </View>
-      {view === 'directory' ? <DirectoryList taskId={taskId} runId={runId} path="" /> : view === 'changes' ? <Changes taskId={taskId} runId={runId} /> : <Snapshots taskId={taskId} runId={runId} />}
+      <View style={{ flex: 1 }}>
+        {visited.map(source => (
+          <View key={source} style={[StyleSheet.absoluteFill, { opacity: source === view ? 1 : 0 }]}
+            pointerEvents={source === view ? 'auto' : 'none'} accessibilityElementsHidden={source !== view}
+            importantForAccessibility={source === view ? 'auto' : 'no-hide-descendants'}>
+            {source === 'directory' ? <DirectoryList taskId={taskId} runId={runId} path="" />
+              : <Changes taskId={taskId} runId={runId} />}
+          </View>
+        ))}
+      </View>
     </View>
   );
 }

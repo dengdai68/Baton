@@ -1,12 +1,11 @@
 import { safeUrl, setHtml, html } from "./html.mjs";
 import {mountNotificationSettings} from './notification-settings.mjs';
-import {mountUsage} from './usage.mjs';
 import { $t, $tm, LANGUAGE_PREFERENCES, LOCALE_NAMES } from "../client/i18n.mjs";
 import {runtimeLabel,RUNTIME_EFFORT_LEVELS} from "../client/runtime-providers.mjs";
 import { DIRECTORY_THEMES, NAVIGATION, normalizePreferences, THEMES } from "./preferences.mjs";
 import { createFloatingList, closeFloatingLists } from './floating-list.mjs';
 
-export const SETTINGS_PAGES = { notifications:$t("通知"), usage:$t("用量"),
+export const SETTINGS_PAGES = { notifications:$t("通知"),
   general: $t("常规"), appearance: $t("外观"), workspaces: $t("工作空间"), workspace: $t("工作目录"), cli: "CLI", repositories: $t("仓库访问"),
   runtime: $t("运行时"), devices: $t("手机连接"), updates: $t("更新"), logs: $t("运行日志") };
 
@@ -54,6 +53,24 @@ export function runtimeEffortOptions(provider, modelId, catalog) {
 }
 
 // Host IPC rejections carry Electron's invoke prefix; show only the translated reason.
+async function copyBrowserText(value) {
+  if (navigator.clipboard?.writeText) {
+    try { await navigator.clipboard.writeText(value); return; } catch { /* Some browsers only permit a user-initiated selection copy. */ }
+  }
+  const previous = document.activeElement;
+  const field = document.createElement("textarea");
+  field.value = value;
+  field.readOnly = true;
+  field.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+  document.body.appendChild(field);
+  try {
+    field.select();
+    if (!document.execCommand("copy")) throw new Error($t("浏览器拒绝了复制"));
+  } finally {
+    field.remove();
+    previous?.focus?.({ preventScroll: true });
+  }
+}
 const hostErrorText = error => $tm(String(error?.message || '').replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, ''));
 
 export function createAppUpdateUI(panel, desktop) {
@@ -369,20 +386,8 @@ export function createRemoteAccessUI(container, { api, notify, confirmDialog, on
     catch (error) { notify(error.message, true); }
     finally { busy = false; if (state && !disposed) renderState(); }
   }
-  // Clipboard API first; fall back to a selected hidden field + execCommand so copy
-  // still works when the async clipboard is blocked (no focus, permission, etc.).
-  const copy = (value, message) => {
-    const fallback = () => {
-      const field = document.createElement("textarea");
-      field.value = value; field.setAttribute("readonly", ""); field.style.cssText = "position:fixed;top:0;left:0;opacity:0;";
-      document.body.appendChild(field); field.select();
-      try { if (!document.execCommand("copy")) throw new Error($t("浏览器拒绝了复制")); notify(message); }
-      catch (error) { notify($t("复制失败：{0}，请长按地址手动复制。", [error.message]), true); }
-      finally { field.remove(); }
-    };
-    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(value).then(() => notify(message)).catch(fallback);
-    else fallback();
-  };
+  const copy = (value, message) => copyBrowserText(value).then(() => notify(message))
+    .catch(error => notify($t("复制失败：{0}，请长按地址手动复制。", [error.message]), true));
   function startTicker() { clearInterval(ticker); ticker = invitation ? setInterval(renderInvitation, 1000) : null; }
 
   container.addEventListener("click", (event) => {
@@ -449,15 +454,14 @@ export function mountStoragePanel(panel, {api,confirmDialog,readOnly}) {
   // Reuse the settings rows, including a selectable, wrapping path for unknown folders.
   function render(items) {
     list.hidden = false;
-    setHtml(list, html`${items.map(({id,name,path,bytes,reclaimableBytes,fileCount}) => {
+    setHtml(list, html`${items.map(({id,name,path,bytes,reclaimableBytes}) => {
       const title = labels[id] || $t("未识别目录 · {0}",[name]);
       const action = !readOnly && (Object.hasOwn(impacts,id) || id === 'logs');
-      const count = id === 'logs' ? ' · ' + $t("{0} 个文件，按保留 7 天估算",[fileCount]) : '';
       const note = $t("占用 {0} · 可回收 {1}",[size(bytes),size(reclaimableBytes)]);
       const retention = id === 'logs' && action ? html`<label>${$t("保留天数")} <input data-storage-days required type="number" min="1" step="1" value="${days}"></label>` : '';
       const button = action ? html`<button type="button" class="small-button" data-clean="${id}" aria-label="${$t("清理{0}",[title])}">${$t("清理")}</button>` : '';
       return html`<div class="settings-row settings-row-wrap"><div class="settings-row-text"><strong>${title}</strong>
-        ${path ? html`<small>${path}</small>` : ''}<small>${note+count}</small></div>${retention}${button}</div>`;
+        ${path ? html`<small>${path}</small>` : ''}<small>${note}</small></div>${retention}${button}</div>`;
     })}`);
   }
   // Lock controls throughout confirmation, mutation and the resulting measurement.
@@ -746,7 +750,7 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
 <input id="default-workspace-root" name="workspaceRoot" value="${(workspaceLocation=result.workspaceRoot) || ""}" spellcheck="false" required /><div class="field-error"
         role="alert"></div></div></div><div class="settings-row"><div class="settings-row-text"><strong>${$t("业务资料")}</strong><code data-business-root>${result.businessRoot ||
         ''}</code></div><button type="button" class="ghost-button" data-copy-setting="[data-business-root]">${$t("复制")}</button>${globalThis.window?.batonDesktop?.openWorkspaceDirectory ?
-        html`<button type="button" class="small-button" data-open-workspace>${$t("打开工作目录")}</button>` : ''}</div><div class="settings-row"><div class="settings-row-text"><strong>${$t(
+        html`<button type="button" class="small-button" data-open-workspace>${$t("打开业务资料目录")}</button>` : ''}</div><div class="settings-row"><div class="settings-row-text"><strong>${$t(
         "数据库")}</strong><code data-database-path>${result.databasePath || ''}</code></div><button type="button" class="ghost-button" data-copy-setting="[data-database-path]">${$t(
         "复制")}</button></div><div class="settings-row"><div class="settings-row-text"><strong>${$t("配置目录")}</strong><code data-configuration-root>${result.configurationRoot ||
         ''}</code></div><button type="button" class="ghost-button" data-copy-setting="[data-configuration-root]">${$t("复制")}</button></div></div><p class="field-hint">${$t(
@@ -917,7 +921,7 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
       root = target;
       setHtml(root, html`<div class="settings-layout">
         <nav class="settings-nav" aria-label="${$t("设置分类")}">${[
-          [$t("通用"),['general','appearance','notifications','workspaces']],[$t("集成"),['runtime','cli','repositories']],[$t("系统"),['usage','updates','logs']]
+          [$t("通用"),['general','appearance','notifications','workspaces']],[$t("集成"),['runtime','cli','repositories']],[$t("系统"),['updates','logs']]
         ].map(([group,ids]) => html`<div class="settings-nav-group"><span>${group}</span>${ids.map(id =>
           html`<button type="button" data-settings-page="${id}">${settingsIcon(id)}${SETTINGS_PAGES[id]}</button>`)}</div>`)}</nav>
         <div class="settings-content">
@@ -978,7 +982,6 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
             <section class="settings-group settings-update-module" aria-labelledby="app-update-title"><h4 id="app-update-title">${$t("应用")}</h4><div class="settings-box"><div class="settings-row"><img src="/icons/application-ui.png" alt="" width="28" height="28"><div class="settings-row-text"><strong>Baton</strong><small><span data-app-version>${$t("正在读取当前版本…")}</span> · <a data-app-github href="https://github.com/dengdai68/Baton" target="_blank" rel="noopener noreferrer">GitHub</a></small></div><button type="button" class="small-button" data-app-update-check>${$t("检查更新")}</button></div><form class="settings-row" data-app-update-channel-form><div class="settings-row-text"><strong><label for="settings-update-channel">${$t("更新渠道")}</label></strong><small>${$t("稳定版只接收正式版；Beta 版同时接收测试版。切换后立即检查，不会降级。")}</small></div><select id="settings-update-channel" name="updateChannel" data-app-update-channel disabled><option value="stable">${$t("稳定版（正式版）")}</option><option value="beta">${$t("Beta 版（测试版）")}</option></select></form><div class="settings-row"><div class="settings-row-text"><small data-app-update-status role="status" aria-live="polite">${$t("正在读取更新状态…")}</small></div><div class="settings-row-controls"><button type="button" class="primary-button compact" data-app-update-download hidden>${$t("下载更新")}</button><button type="button" class="primary-button compact" data-app-update-install hidden>${$t("重启并安装")}</button></div></div><div class="app-update-progress-row" data-app-update-progress hidden><progress class="app-update-progress" max="100" value="0" aria-label="${$t("安装包下载进度")}"></progress><span data-app-update-percent aria-hidden="true">0%</span></div></div><p class="field-hint" data-app-update-note></p></section>
           </section>
           <section class="settings-section" data-settings-panel="notifications" hidden></section>
-          <section class="settings-section" data-settings-panel="usage" hidden></section>
           <section class="settings-section" data-settings-panel="logs" hidden>
             <h3>${$t("运行日志")}</h3><p class="settings-description">${$t("任务、私聊、群聊与本机服务的详细诊断写入本机文件，这里只显示路径。")}</p>
             <div class="settings-group"><div class="settings-box"><div class="settings-row"><div class="settings-row-text"><strong>${$t("日志目录")}</strong><code data-log-directory>${$t("正在读取…")}</code></div><div class="settings-row-controls"><button class="ghost-button" data-copy-setting="[data-log-directory]">${$t("复制")}</button><button class="small-button" data-logs-refresh>${$t("刷新路径")}</button></div></div><div class="settings-row"><div class="settings-row-text"><strong>${$t("当前服务日志")}</strong><code data-log-file>${$t("正在读取…")}</code></div><button class="ghost-button" data-copy-setting="[data-log-file]">${$t("复制")}</button></div></div><p class="settings-status" data-log-status role="status">${$t("正在读取…")}</p></div>
@@ -1006,9 +1009,12 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
         const button = event.target.closest("button");
         if (button?.dataset.copySetting) {
           const value = layout.querySelector(button.dataset.copySetting)?.textContent?.trim();
-          if (value && value !== $t("正在读取…")) void navigator.clipboard.writeText(value).then(() => notify($t("路径已复制。"))).catch(error => notify($t("复制失败：{0}", [error.message]), true));
+          if (value && value !== $t("正在读取…")) {
+            const write = host?.copyWorkspacePath || copyBrowserText;
+            void write(value).then(() => notify($t("路径已复制。"))).catch(error => notify($t("复制失败：{0}", [hostErrorText(error)]), true));
+          }
         }
-        if (button?.hasAttribute('data-open-workspace')) void host?.openWorkspaceDirectory?.().catch(error => notify(error.message, true));
+        if (button?.hasAttribute('data-open-workspace')) void host?.openWorkspaceDirectory?.().catch(error => notify(hostErrorText(error), true));
         if (button?.hasAttribute("data-reset-all")) confirmDataReset();
         if (button?.dataset.settingsPage) navigate(button.dataset.settingsPage);
         if (button?.hasAttribute("data-logs-refresh")) loadLogs();
@@ -1045,7 +1051,6 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
       }
       refreshHostSettings();
       if (page === "notifications") void mountNotificationSettings(root.querySelector('[data-settings-panel="notifications"]'),{api,readOnly:remoteWorkspace});
-      if (page === "usage") mountUsage(root.querySelector('[data-settings-panel="usage"]'),api);
       if (page === "logs") loadLogs();
     }
     if (page === "repositories" && !repositoriesLoaded) loadRepositories();

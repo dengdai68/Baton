@@ -39,27 +39,11 @@ function failedRunMessage(workspace = {}) {
     ? $t("已有失败的业务调用；请选择需要由原员工继续的职责。")
     : $t("本轮没有完成；请查看保留的调用记录 与协作记录。");
 }
-/** Project the recorded review and frozen criteria for human confirmation. */
+/** Project the final manager report for human confirmation. */
 function acceptanceReview(workspace = {}, { history = false } = {}) {
   const run = workspace.run;
   if (!run || !(history ? ["awaiting_acceptance", "completed"].includes(run.status) : run.status === "awaiting_acceptance" && !run.task?.archivedAt)) return null;
-  const review = run.deliveryReview && typeof run.deliveryReview === "object" && !Array.isArray(run.deliveryReview) ? run.deliveryReview : {};
-  const findings = run.acceptanceRequest?.summary ? [run.acceptanceRequest.summary] : Array.isArray(review.findings)
-    ? review.findings.filter((finding) => typeof finding === "string" && finding.trim()).map((finding) => finding.trim())
-    : [];
-  const criteria = Array.isArray(run.task?.acceptanceCriteria)
-    ? run.task.acceptanceCriteria.filter((criterion) => typeof criterion === "string" && criterion.trim()).map((criterion) => criterion.trim())
-    : [];
-  const artifacts = workspace.artifacts || [];
-  const reviewTrace = (workspace.traces || []).find((trace) => trace.id === (run.acceptanceRequest?.traceId || review.traceId)) || (workspace.traces || []).find((trace) =>
-    trace.type === "delivery_review" && trace.status === "completed");
-  return {
-    verified: true,
-    findings,
-    criteria,
-    artifactCount: run.artifactCount ?? artifacts.length,
-    reviewTraceId: reviewTrace?.id || null,
-  };
+  return { verified: true, report: run.acceptanceReport || null };
 }
 
 export { retryableDispatches, failedRunRecovery, laneRecovery, failedRunMessage, acceptanceReview };

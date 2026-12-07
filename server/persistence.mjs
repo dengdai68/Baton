@@ -1,6 +1,7 @@
 import { mkdirSync, lstatSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { usageReport } from "./usage.mjs";
 import { TOOL_CACHE_DIRECTORIES } from "./tool-cache-directories.mjs";
 
 import {createConfigurationStore,configurationValues,CONFIGURATION_COLLECTIONS} from './configuration-store.mjs';
@@ -170,6 +171,36 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
     CREATE INDEX IF NOT EXISTS workspace_venv_markers ON workspace_entities(json_extract(value_json,'$.runId'),json_extract(value_json,'$.name'))
       WHERE collection='artifacts' AND json_extract(value_json,'$.name') GLOB '*/pyvenv.cfg';
   `);
+  // Invalidate within the same SQLite transaction as the underlying invocation.
+  // Status, transcript and progress-only writes leave the saved report intact.
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS task_usage_stats(task_id TEXT PRIMARY KEY, report_json TEXT) STRICT;
+    CREATE INDEX IF NOT EXISTS task_usage_pending ON task_usage_stats(task_id) WHERE report_json IS NULL;
+    CREATE TRIGGER IF NOT EXISTS task_usage_create AFTER INSERT ON workspace_entities WHEN NEW.collection='tasks'
+    BEGIN INSERT OR IGNORE INTO task_usage_stats(task_id) VALUES(NEW.id); END;
+    CREATE TRIGGER IF NOT EXISTS task_usage_delete AFTER DELETE ON workspace_entities WHEN OLD.collection='tasks'
+    BEGIN DELETE FROM task_usage_stats WHERE task_id=OLD.id; END;
+  `);
+  for (const [collection, fields] of [
+    ['traces',['runId','agentId','runtime.provider','runtime.model','sessionMode','usage']],
+    ['runs',['taskId','manager.id','manager.sourceAgentId']],
+    ['agents',['name']],
+  ]) {
+    for (const [operation, references] of [['INSERT',['NEW']],['DELETE',['OLD']],['UPDATE',['OLD','NEW']]]) {
+      const field = (row, key) => `json_extract(${row}.value_json,'$.${key}')`;
+      const ids = references.map(row => field(row, collection === 'runs' ? 'taskId' : 'runId')).join(',');
+      const scope = collection === 'runs' ? `WHERE task_id IN (${ids})` : collection === 'traces'
+        ? `WHERE task_id IN (SELECT json_extract(value_json,'$.taskId') FROM workspace_entities WHERE collection='runs' AND id IN (${ids}))` : '';
+      const changed = operation === 'UPDATE' ? ' AND (' + fields.map(key => field('OLD',key)+' IS NOT '+field('NEW',key)).join(' OR ') + ')' : '';
+      database.exec(`CREATE TRIGGER IF NOT EXISTS task_usage_${collection}_${operation} AFTER ${operation} ON workspace_entities
+        WHEN ${references[0]}.collection='${collection}'${changed}
+        BEGIN UPDATE task_usage_stats SET report_json=NULL ${scope}; END;`);
+    }
+  }
+  database.exec(`CREATE INDEX IF NOT EXISTS workspace_file_version ON workspace_entities(json_extract(value_json,'$.runId'),json_extract(value_json,'$.name'),json_extract(value_json,'$.version'))
+    WHERE collection='artifacts';
+    CREATE INDEX IF NOT EXISTS workspace_manager_reports ON workspace_entities(json_extract(value_json,'$.runId'),json_extract(value_json,'$.traceId'),position)
+    WHERE collection='messages' AND json_extract(value_json,'$.kind')='manager_decision'`);
   installVisibleArtifactView(database);
   const loadSnapshot = database.prepare("SELECT state_json FROM workspace_snapshots WHERE id = ?");
   const saveSnapshot = database.prepare(`
@@ -193,6 +224,73 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
   if(database.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='extension_catalog'").get()){database.close();throw new Error('旧 SQLite 扩展清单已废弃；请停机显式整理为配置 JSON，不会自动迁移或清除业务数据');}
   let configuration;
   try{configuration=createConfigurationStore({directory:configurationDirectory??(databasePath===':memory:'?null:dirname(databasePath)),databasePath,committedRevision:database.prepare('SELECT revision FROM configuration_revision WHERE id=1').get()?.revision,publish:configurationPublish});}catch(error){database.close();throw error;}
+
+  // Read narrow accounting facts without loading prompts, tool output or employee configurations.
+  function* usageCalls({taskId,runId,agentId,automationId},{from,to}) {
+    const traces = [], args = [];
+    // The manager has a Run-specific participant ID; reporting follows the employee who held the role.
+    const participant = "json_extract(t.value_json,'$.agentId')";
+    const employee = `CASE WHEN ${participant}=json_extract(r.value_json,'$.manager.id')
+      THEN coalesce(json_extract(r.value_json,'$.manager.sourceAgentId'),${participant}) ELSE ${participant} END`;
+    const condition = (sql,value) => { if (value) { traces.push(sql); args.push(value); } };
+    // Start a task workspace query from its Runs, without visiting unrelated Traces.
+    condition(`json_extract(t.value_json,'$.runId') IN
+      (SELECT id FROM workspace_entities WHERE collection='runs' AND json_extract(value_json,'$.taskId')=?)`,taskId);
+    condition('r.id=?',runId);
+    condition("json_extract(k.value_json,'$.automationId')=?",automationId);
+    condition(employee+'=?',agentId);
+    condition("json_extract(t.value_json,'$.startedAt')>=?",from);
+    condition("json_extract(t.value_json,'$.startedAt')<?",to);
+    yield* database.prepare(`SELECT json_extract(t.value_json,'$.usage') usage, json_extract(t.value_json,'$.runtime.provider') provider,
+      json_extract(t.value_json,'$.sessionMode') sessionMode,nullif(json_extract(t.value_json,'$.runtime.model'),'') model,${employee} agentId,
+      json_extract(a.value_json,'$.name') agentName,k.id taskId,json_extract(k.value_json,'$.title') title,json_extract(k.value_json,'$.automationTriggerId') roundId
+      FROM workspace_entities t JOIN workspace_entities r ON r.collection='runs' AND r.id=json_extract(t.value_json,'$.runId')
+      JOIN workspace_entities k ON k.collection='tasks' AND k.id=json_extract(r.value_json,'$.taskId')
+      LEFT JOIN workspace_entities a ON a.collection='agents' AND a.id=${employee}
+      WHERE t.collection='traces' ${traces.map(sql => 'AND '+sql).join(' ')}`).iterate(...args);
+    if (taskId || runId || automationId) return;
+    // The immutable started event supplies the original timestamp even for old attempts.
+    const filters = [], values = [];
+    for (const [expr,value] of [["json_extract(e.value_json,'$.agentId')=?",agentId],["json_extract(e.value_json,'$.createdAt')>=?",from],
+      ["json_extract(e.value_json,'$.createdAt')<?",to]]) {
+      if (value) { filters.push(expr); values.push(value); }
+    }
+    yield* database.prepare(`SELECT json_extract(i.value,'$.usage') usage,json_extract(i.value,'$.provider') provider,
+      json_extract(i.value,'$.sessionMode') sessionMode,nullif(json_extract(d.value_json,'$.agentSnapshot.runtime.model'),'') model,json_extract(d.value_json,'$.agentId') agentId,
+      json_extract(d.value_json,'$.agentSnapshot.name') agentName FROM workspace_event_rows e
+      JOIN workspace_entities d ON d.collection='communicationDeliveries' AND d.id=json_extract(e.value_json,'$.deliveryId')
+      LEFT JOIN json_each(d.value_json,'$.invocations') i ON json_extract(i.value,'$.attempt')=json_extract(e.value_json,'$.attempt')
+      WHERE e.collection='communicationEvents' AND json_extract(e.value_json,'$.type')='started' ${filters.map(sql => 'AND '+sql).join(' ')}`).iterate(...values);
+  }
+
+  const readTaskUsage = database.prepare('SELECT report_json FROM task_usage_stats WHERE task_id=?');
+  const writeTaskUsage = database.prepare(`INSERT INTO task_usage_stats(report_json,task_id) SELECT ?,id FROM workspace_entities WHERE collection='tasks' AND id=?
+    ON CONFLICT(task_id) DO UPDATE SET report_json=excluded.report_json`);
+  function refreshTaskUsage(taskId) {
+    const report = usageReport({usageCalls}, {taskId}, {});
+    writeTaskUsage.run(JSON.stringify(report), taskId);
+    return report;
+  }
+  function taskUsageReport(taskId) {
+    const cached = readTaskUsage.get(taskId)?.report_json;
+    if (cached) return JSON.parse(cached);
+    // A read following an external transactional change may encounter an invalidated row.
+    database.exec('BEGIN IMMEDIATE');
+    try {
+      const report = refreshTaskUsage(taskId);
+      database.exec('COMMIT');
+      return report;
+    } catch (error) { database.exec('ROLLBACK'); throw error; }
+  }
+  const missingTaskUsage = database.prepare(`SELECT id FROM workspace_entities AS task WHERE collection='tasks'
+    AND NOT EXISTS (SELECT 1 FROM task_usage_stats WHERE task_id=task.id)`);
+  if (missingTaskUsage.get()) {
+    database.exec('BEGIN IMMEDIATE');
+    try {
+      for (const {id} of missingTaskUsage.all()) refreshTaskUsage(id);
+      database.exec('COMMIT');
+    } catch (error) { database.exec('ROLLBACK'); database.close(); throw error; }
+  }
 
   let cached = new Map();
   let metadataLoaders = new Map();
@@ -324,8 +422,6 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
         }
         if (!anchor) throw new Error('时序图游标不属于当前执行或筛选结果');
       }
-      const counts = branches.map(({from,where}) => `(SELECT count(*) FROM ${from} WHERE ${where})`);
-      const total = database.prepare(`SELECT ${counts.join(' + ')} AS total`).get(params).total;
       const pages = branches.map(({key,collection,rank,timeField,from,where}) => {
         let boundary = '';
         if (anchor && rank === anchor.rank) {
@@ -342,7 +438,7 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
       const rows = database.prepare(`SELECT key,collection,id,timestamp FROM (${pages.join(' UNION ALL ')})
         ORDER BY timestamp DESC,rank DESC,position DESC,id DESC LIMIT :size`).all({...params,size:limit+1});
       const selected = rows.slice(0,limit).reverse();
-      return { selected, total, hasMore:rows.length > limit, nextBefore:selected[0]?.key || null };
+      return { selected, hasMore:rows.length > limit, nextBefore:selected[0]?.key || null };
     },
     // Read only the public fields consumed by the timeline, including when a
     // cold legacy audit record still contains a large private message or tool body.
@@ -371,43 +467,8 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
       const rows=database.prepare(`SELECT id FROM workspace_entities INDEXED BY workspace_entity_run WHERE ${where.join(' AND ')} ORDER BY position DESC LIMIT ?`).all(...values,limit+1);
       const selected=rows.slice(0,limit).reverse().map(row=>row.id);return {selected,total,hasMore:rows.length>limit,nextBefore:selected[0]||null};
     },
-    // Read narrow accounting facts without loading prompts, tool output or employee configurations.
-    *usageCalls({taskId,runId,agentId,automationId},{from,to}) {
-      const traces = [], args = [];
-      // The manager has a Run-specific participant ID; reporting follows the employee who held the role.
-      const participant = "json_extract(t.value_json,'$.agentId')";
-      const employee = `CASE WHEN ${participant}=json_extract(r.value_json,'$.manager.id')
-        THEN coalesce(json_extract(r.value_json,'$.manager.sourceAgentId'),${participant}) ELSE ${participant} END`;
-      const condition = (sql,value) => { if (value) { traces.push(sql); args.push(value); } };
-      // Start a task workspace query from its Runs, without visiting unrelated Traces.
-      condition(`json_extract(t.value_json,'$.runId') IN
-        (SELECT id FROM workspace_entities WHERE collection='runs' AND json_extract(value_json,'$.taskId')=?)`,taskId);
-      condition('r.id=?',runId);
-      condition("json_extract(k.value_json,'$.automationId')=?",automationId);
-      condition(employee+'=?',agentId);
-      condition("json_extract(t.value_json,'$.startedAt')>=?",from);
-      condition("json_extract(t.value_json,'$.startedAt')<?",to);
-      yield* database.prepare(`SELECT json_extract(t.value_json,'$.usage') usage, json_extract(t.value_json,'$.runtime.provider') provider,
-        json_extract(t.value_json,'$.sessionMode') sessionMode,nullif(json_extract(t.value_json,'$.runtime.model'),'') model,${employee} agentId,
-        json_extract(a.value_json,'$.name') agentName,k.id taskId,json_extract(k.value_json,'$.title') title,json_extract(k.value_json,'$.automationTriggerId') roundId
-        FROM workspace_entities t JOIN workspace_entities r ON r.collection='runs' AND r.id=json_extract(t.value_json,'$.runId')
-        JOIN workspace_entities k ON k.collection='tasks' AND k.id=json_extract(r.value_json,'$.taskId')
-        LEFT JOIN workspace_entities a ON a.collection='agents' AND a.id=${employee}
-        WHERE t.collection='traces' ${traces.map(sql => 'AND '+sql).join(' ')}`).iterate(...args);
-      if (taskId || runId || automationId) return;
-      // The immutable started event supplies the original timestamp even for old attempts.
-      const filters = [], values = [];
-      for (const [expr,value] of [["json_extract(e.value_json,'$.agentId')=?",agentId],["json_extract(e.value_json,'$.createdAt')>=?",from],
-        ["json_extract(e.value_json,'$.createdAt')<?",to]]) {
-        if (value) { filters.push(expr); values.push(value); }
-      }
-      yield* database.prepare(`SELECT json_extract(i.value,'$.usage') usage,json_extract(i.value,'$.provider') provider,
-        json_extract(i.value,'$.sessionMode') sessionMode,nullif(json_extract(d.value_json,'$.agentSnapshot.runtime.model'),'') model,json_extract(d.value_json,'$.agentId') agentId,
-        json_extract(d.value_json,'$.agentSnapshot.name') agentName FROM workspace_event_rows e
-        JOIN workspace_entities d ON d.collection='communicationDeliveries' AND d.id=json_extract(e.value_json,'$.deliveryId')
-        LEFT JOIN json_each(d.value_json,'$.invocations') i ON json_extract(i.value,'$.attempt')=json_extract(e.value_json,'$.attempt')
-        WHERE e.collection='communicationEvents' AND json_extract(e.value_json,'$.type')='started' ${filters.map(sql => 'AND '+sql).join(' ')}`).iterate(...values);
-    },
+    usageCalls,
+    taskUsageReport,
     // Read only recent automatic retry facts, including attempts without a source message.
     providerRetryHistory(runId) {
       const rows = database.prepare(`SELECT json_extract(value_json,'$.message') AS message, json_extract(value_json,'$.data.dispatchId') AS dispatchId,
@@ -429,12 +490,15 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
       const eventIds=database.prepare(`SELECT id FROM workspace_event_rows WHERE collection='events' AND json_extract(value_json,'$.runId')=? AND json_extract(value_json,'$.type') IN ('run.awaiting_acceptance','dispatch.reports_coalesced','dispatch.retry_scheduled','dispatch.retry_stopped','dispatch.escalated','session.reset','session.runtime_changed','run.retry_requested','run.orchestration_retry_requested') AND ((json_extract(value_json,'$.data.acceptanceRequest.traceId') IN (SELECT value FROM json_each(?))) OR json_extract(value_json,'$.data.traceId') IN (SELECT value FROM json_each(?)) OR json_extract(value_json,'$.data.dispatchId') IN (SELECT value FROM json_each(?))) ORDER BY position`).all(runId,JSON.stringify(traceIds),JSON.stringify(traceIds),JSON.stringify(dispatchIds)).map(row=>row.id);
       return {dispatchIds,eventIds};
     },
-    acceptanceFiles(runId,timestamp) {
-      const latest="WITH ranked AS (SELECT id,value_json,row_number() OVER (PARTITION BY json_extract(value_json,'$.name') ORDER BY COALESCE(json_extract(value_json,'$.createdAt'),'') DESC,position DESC) rank FROM visible_artifacts WHERE collection='artifacts' AND json_extract(value_json,'$.runId')=? AND (json_extract(value_json,'$.createdAt') IS NULL OR json_extract(value_json,'$.createdAt')<=?))";
-      const where="rank=1 AND NOT COALESCE(json_extract(value_json,'$.deleted'),0) AND json_extract(value_json,'$.storagePath') IS NOT NULL";
-      const count=database.prepare(`${latest} SELECT count(*) count FROM ranked WHERE ${where}`).get(runId,timestamp).count;
-      const files=database.prepare(`${latest} SELECT id,json_extract(value_json,'$.name') name FROM ranked WHERE ${where} ORDER BY id DESC LIMIT 8`).all(runId,timestamp);
-      return {count,files};
+    acceptanceReport(run) {
+      const traceId = run.acceptanceRequest?.traceId;
+      const managerId = run.acceptanceRequest?.managerAgentId ?? run.manager?.id;
+      if (!traceId || !managerId) return null;
+      const row = database.prepare(`SELECT json_extract(value_json,'$.content') AS report FROM workspace_entities
+        WHERE collection='messages' AND json_extract(value_json,'$.runId')=? AND json_extract(value_json,'$.traceId')=?
+          AND json_extract(value_json,'$.kind')='manager_decision' AND json_extract(value_json,'$.sender.type')='agent'
+          AND json_extract(value_json,'$.sender.id')=? ORDER BY position DESC LIMIT 1`).get(run.id,traceId,managerId);
+      return row?.report || null;
     },
     historyTracePage(trace,{after=0,high,limit=30}={}) {
       const where="collection='events' AND json_extract(value_json,'$.runId')=? AND json_extract(value_json,'$.actor.id')=? AND json_extract(value_json,'$.data.traceId')=?",values=[trace.runId,trace.agentId,trace.id];
@@ -447,8 +511,7 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
     overviewCounts() {
       const tasks=database.prepare("SELECT json_extract(value_json,'$.status') status,count(*) total FROM workspace_entities WHERE collection='tasks' AND COALESCE(json_extract(value_json,'$.kind'),'ordinary')!='automation' GROUP BY status").all();
       const runs=database.prepare("SELECT json_extract(r.value_json,'$.status') status,count(*) total FROM workspace_entities r JOIN workspace_entities t ON t.collection='tasks' AND t.id=json_extract(r.value_json,'$.taskId') WHERE r.collection='runs' AND COALESCE(json_extract(t.value_json,'$.kind'),'ordinary')!='automation' GROUP BY status").all();
-      const artifacts=database.prepare("SELECT count(*) total FROM visible_artifacts a JOIN workspace_entities r ON r.collection='runs' AND r.id=json_extract(a.value_json,'$.runId') JOIN workspace_entities t ON t.collection='tasks' AND t.id=json_extract(r.value_json,'$.taskId') WHERE a.collection='artifacts' AND COALESCE(json_extract(t.value_json,'$.kind'),'ordinary')!='automation'").get().total;
-      return {tasks:Object.fromEntries(tasks.map(row=>[row.status,row.total])),runs:Object.fromEntries(runs.map(row=>[row.status,row.total])),artifacts};
+      return {tasks:Object.fromEntries(tasks.map(row=>[row.status,row.total])),runs:Object.fromEntries(runs.map(row=>[row.status,row.total]))};
     },
     dueAutomations(at) { return database.prepare("SELECT id,json_extract(value_json,'$.nextTriggerAt') plannedAt FROM workspace_entities WHERE collection='automations' AND json_extract(value_json,'$.enabled')=1 AND json_extract(value_json,'$.nextTriggerAt')<=? ORDER BY json_extract(value_json,'$.nextTriggerAt'),id").all(at.toISOString()); },
     automationPage(automationId,{page=1,pageSize=20,search='',status='all'}={}) {
@@ -517,10 +580,6 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
     communicationConsoleMembers(conversationId) {
       return database.prepare("SELECT id,json_extract(value_json,'$.agentId') agentId,MAX(position) FROM workspace_entities INDEXED BY workspace_entity_conversation_agent WHERE collection='communicationDeliveries' AND json_extract(value_json,'$.conversationId')=? GROUP BY json_extract(value_json,'$.agentId')").all(conversationId);
     },
-    artifactCounts(runId) {
-      return database.prepare(`SELECT count(*) artifactCount,count(DISTINCT ${directoryField('name')}) artifactFileCount
-        FROM visible_artifacts WHERE ${directoryField('runId')}=?`).get(runId);
-    },
     visibleArtifactIds(runId) {
       return database.prepare(`SELECT id FROM visible_artifacts WHERE ${directoryField('runId')}=? ORDER BY position`).all(runId).map(row=>row.id);
     },
@@ -530,10 +589,14 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
       if (before && !anchor) throw new Error('产物游标无效');
       const ids = database.prepare(`SELECT id FROM visible_artifacts WHERE ${run}=? ${anchor ? 'AND position<?' : ''}
         ORDER BY position DESC LIMIT ?`).all(runId,...(anchor ? [anchor.position] : []),limit+1);
-      const {artifactCount:total,artifactFileCount:fileCount} = this.artifactCounts(runId);
-      return {ids:ids.slice(0,limit).map(row=>row.id),total,fileCount,hasMore:ids.length>limit};
+      return {ids:ids.slice(0,limit).map(row=>row.id),hasMore:ids.length>limit};
     },
     // Resolve a preceding snapshot using the same visibility as the version list.
+    latestArtifactVersion(runId, name) {
+      return database.prepare(`SELECT json_extract(value_json,'$.version') AS version FROM workspace_entities
+        WHERE collection='artifacts' AND json_extract(value_json,'$.runId')=? AND json_extract(value_json,'$.name')=?
+        ORDER BY json_extract(value_json,'$.version') DESC LIMIT 1`).get(runId,name)?.version || 0;
+    },
     artifactVersionId(runId, name, version) {
       return database.prepare(`SELECT id FROM visible_artifacts WHERE json_extract(value_json,'$.runId')=? AND json_extract(value_json,'$.name')=?
         AND json_extract(value_json,'$.version')=? LIMIT 1`).get(runId,name,version)?.id;
@@ -685,6 +748,8 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
         }
         for (const name of entityUpdates.keys()) entityCollectionWrite.run(name);
         for (const args of entityWrites) entityWrite.run(...args);
+        // Only tasks whose accounting facts changed are aggregated, after all Runs and Traces were written.
+        for (const {task_id} of database.prepare('SELECT task_id FROM task_usage_stats WHERE report_json IS NULL').all()) refreshTaskUsage(task_id);
         startPhase("upsert_events");
         for (const args of writes) { writeEvent.run(...args); if (observed) ++count; }
         if(configurationRevision)database.prepare('INSERT INTO configuration_revision VALUES(1,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision').run(configurationRevision);

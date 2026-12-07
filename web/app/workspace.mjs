@@ -29,6 +29,7 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
     }
     const { run, artifacts, messages, events, traces = [] } = workspace;
     const view = workspaceView(run.id);
+    if (view.tab === "directory" || view.tab === "diff") view.fileTab = view.tab;
     view.detailsByTab ||= {};
     view.detailsOpen = view.detailsByTab[detailsTab(view)] ?? (view.tab === "collaboration" && view.collabView !== "lanes" && !window.matchMedia("(max-width: 1180px)").matches);
     const oldStream = box.querySelector("#trace-stream");
@@ -56,8 +57,6 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
     const consoleAgents = tab === 'console' ? workspaceAgents(workspace, state.agents, { includeDeleted: true }) : agents;
     if (!consoleAgents.some((agent) => agent.id === state.selectedAgentId)) state.selectedAgentId = tab === 'console' ? latestExecutedAgentId(agents,traces) : null;
     const selected = consoleAgents.find((agent) => agent.id === state.selectedAgentId);
-    const artifactCount = Number.isInteger(run.artifactCount) ? run.artifactCount : null;
-    const artifactFileCount = run.artifactFileCount;
     const currentFocusNode = run.currentFocus?.nodeId ? run.task.workflowSnapshot.nodes.find((node) => node.id === run.currentFocus.nodeId) : null;
     const activeStatus = ["planning", "running", "awaiting_human", "review"].includes(run.status);
     const scheduledRetries = retryableDispatches(workspace);
@@ -107,8 +106,7 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
           : "")}</button>
       <button id="directory-mode" class="ws-tab ${["directory", "diff"].includes(tab)
         ? "active" : ""}" data-ws-tab="directory" role="tab" aria-controls="working-directory-panel working-diff-panel" aria-selected="${String(["directory",
-          "diff"].includes(tab))}">${htmlSlots($t("文件{0}"), artifactFileCount==null?'':html`<span class="tab-count" title="${$t("{0} 项已记录交付快照",
-          [artifactCount])}">${artifactFileCount}</span>`)}</button>
+          "diff"].includes(tab))}">${$t("文件")}</button>
       <button id="console-mode" title="${$t("控制台")}" aria-label="${$t("控制台")}" class="ws-tab ${tab === "console"
         ? "active" : ""}" data-ws-tab="console" role="tab" aria-controls="console-panel" aria-selected="${String(tab === "console")}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"
           stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="m6 9 3 3-3 3m6 0h5"/></svg></button>
@@ -155,14 +153,14 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
     <section class="collaboration-panel" id="collaboration-panel" role="tabpanel" aria-labelledby="collaboration-mode" ${tab !== "collaboration" ? "hidden" : ""}></section>
     </div>
     ${view.detailsOpen ? html`<button class="workspace-details-backdrop" data-close-task-details aria-label="${$t("关闭任务详情")}"></button>${workspaceDetailsMarkup(workspace, { agents, currentFocusNode,
-      view, artifactCount: artifactCount ?? '—' })}` : ""}
+      view })}` : ""}
     </div>`, tab === "console" && box.dataset.runId === run.id && box.dataset.agentId === selected?.id && !box.querySelector("#console-panel")?.hidden);
     box.dataset.runId = run.id;
     box.dataset.agentId = selected?.id || "";
 
     if (tab === "console") renderConsolePage();
     if (tab === "directory") renderWorkingDirectory(run.id);
-    if (tab === "diff") { renderWorkingChanges(run.id); if (!view.changes && !view.changesLoading) void loadWorkingChanges(run.id); }
+    if (tab === "diff") { renderWorkingChanges(run.id); if (!view.changes && !view.changesLoading && !view.changesError) void loadWorkingChanges(run.id); }
     if (tab === "collaboration") renderCollaboration(workspace, agents);
     restoreLaneFocus?.();
     const stream = $("#trace-stream");
@@ -305,7 +303,7 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
       if (task) { task.status = workspace.run.task.status; task.archivedAt = workspace.run.task.archivedAt; task.deletionBlockedBy = workspace.run.task.deletionBlockedBy;
         task.updatedAt = workspace.run.task.updatedAt; }
       const run = state.runs.find((item) => item.id === runId);
-      if (run) { run.status = workspace.run.status; run.traceCount = workspace.run.traceCount; run.artifactCount = workspace.run.artifactCount; run.artifactFileCount = workspace.run.artifactFileCount;
+      if (run) { run.status = workspace.run.status; run.traceCount = workspace.run.traceCount;
         }
       if (state.currentView === "workspace" && location.pathname !== `/runs/${encodeURIComponent(runId)}`) history.replaceState({}, "", `/runs/${encodeURIComponent(runId)}`);
       render();

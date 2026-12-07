@@ -47,12 +47,6 @@ const roleColor = (agent) => `color-${identityColor(agent?.color)}`;
 const initialsOf = (agent) => (Array.from(agent?.name || agent?.initials || "?")[0] || "?").toLocaleUpperCase();
 const workspaceSummary = (task = {}) => task.workspaceKind === "managed" ? $t("系统受管目录") : $t("既有工作目录");
 
-// Frozen user requirements remain visible at human confirmation.
-function acceptanceCriteriaMarkup(acceptance) {
-  const standards = acceptance.criteria.length ? html`<ul>${acceptance.criteria.map((criterion) => html`<li>${criterion}</li>`)}</ul>` : html`<p>${$t("此任务没有单独记录验收标准。")}</p>`;
-  return standards;
-}
-
 /** Show the active view's item count beside the titlebar title (Graphite frame). */
 function renderTitleCount() {
   const count = $(".view.active")?.dataset?.titleCount, node = $("#topbar-count");
@@ -107,5 +101,5 @@ export function bindActionMenus() {
     } }, true);
 }
 
-export { loadVendor, $, toast, $$, statusTone, statusShape, pill, roleColor, initialsOf, workspaceSummary, acceptanceCriteriaMarkup, renderTitleCount, setTitleCount, actionMenu,
+export { loadVendor, $, toast, $$, statusTone, statusShape, pill, roleColor, initialsOf, workspaceSummary, renderTitleCount, setTitleCount, actionMenu,
   renderListPager };

@@ -333,8 +333,8 @@ else {
   mkdirSync(join(workspace, "docs/packaged"), { recursive: true });
   mkdirSync(join(workspace, "docs/empty"), { recursive: true });
   mkdirSync(join(workspace, "docs/other"), { recursive: true });
-  writeFileSync(join(workspace, "docs/packaged/report.md"), "# Packaged Beta evidence\\n\\nBaton captured this local fixture artifact.\\n");
-  writeFileSync(join(workspace, "docs/other/context.md"), "# Another changed folder\\n");
+  writeFileSync(join(workspace, "docs/packaged/report.md"), "# Packaged Beta evidence\\n\\nBaton captured this local fixture artifact.\\n" + "Report line.\\n".repeat(120));
+  writeFileSync(join(workspace, "docs/other/context.md"), "# Another changed folder\\n" + "Reading position fixture.\\n\\n".repeat(120));
 }
 for (let index = 0; index < 75; index++) console.log(JSON.stringify({type:"system", subtype:"init"}));
 console.log(JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "Packaged execution content fixture" }, { type: "thinking", thinking: "Public fixture reasoning block" }, { type: "tool_use", id: "packaged-call", name: "Bash", input: { command: "fixture-only command" } }, { type: "tool_use", id: "packaged-read", name: "Read", input: { file_path: "docs/packaged/report.md" } }, { type: "tool_use", id: "packaged-read-failed", name: "Read", input: { file_path: "missing.md" } }, { type: "tool_use", id: "packaged-write", name: "Write", input: { file_path: "docs/packaged/report.md", content: "# Packaged Beta evidence" + String.fromCharCode(10) + "<tag> remains literal fixture text" } }] } }));
@@ -353,8 +353,35 @@ console.log(JSON.stringify({ type: "result", result: JSON.stringify(result) }));
 async function runPackagedTask(page) {
   const workspaceRoot = join(evidenceRoot, "configured-workspaces");
   await mkdir(workspaceRoot, { recursive: true });
+  const usageReads = [];
+  const observeUsage = req => { if (new URL(req.url()).pathname === '/api/usage') usageReads.push(req.url()); };
+  page.on('request',observeUsage);
+  await page.goto(new URL('/settings/usage', page.url()).href);
+  await page.locator('[data-settings-panel="general"]:visible').waitFor();
+  assert.deepEqual(usageReads,[]);
+  page.off('request',observeUsage);
   await page.goto(new URL('/settings/workspace', page.url()).href);
-  const {databasePath,workspaceRoot:originalRoot} = await api(page,'/api/settings/workspace');
+  const {databasePath,businessRoot,workspaceRoot:originalRoot} = await api(page,'/api/settings/workspace');
+  await desktop.evaluate(({clipboard,shell}) => {
+    const write = clipboard.writeText, open = shell.openPath;
+    globalThis.settingsPaths = { copied: [], opened: [], restore: () => {
+      clipboard.writeText = write; shell.openPath = open;
+    } };
+    clipboard.writeText = value => globalThis.settingsPaths.copied.push(value);
+    shell.openPath = async value => { globalThis.settingsPaths.opened.push(value); return ''; };
+  });
+  try {
+    await page.locator('[data-copy-setting="[data-business-root]"]').click();
+    await page.locator('#toast').filter({hasText:/复制/}).waitFor();
+    const copyNotice = await page.locator('#toast').innerText();
+    await page.locator('[data-open-workspace]').click();
+    await waitFor('settings directory open result',async () =>
+      (await desktop.evaluate(() => globalThis.settingsPaths.opened.length)) || await page.locator('#toast.error').filter({hasText:'目录'}).isVisible());
+    assert.deepEqual(await desktop.evaluate(() => ({copied:globalThis.settingsPaths.copied,opened:globalThis.settingsPaths.opened})),
+      {copied:[businessRoot],opened:[businessRoot]}, copyNotice + ' / ' + await page.locator('#toast').textContent());
+  } finally { await desktop.evaluate(() => { globalThis.settingsPaths.restore(); delete globalThis.settingsPaths; }); }
+  assert.equal(await page.locator('[data-settings-page="usage"],[data-settings-panel="usage"]').count(),0);
+  console.log('PASS workspace settings copy and open the displayed business directory, with no Usage page');
   const proof = join(originalRoot,'records','keep-original.txt');
   await writeFile(proof,'original');
 
@@ -438,6 +465,38 @@ async function runPackagedTask(page) {
   assert.match(content.content, /Packaged Beta evidence/);
   assert.ok(workspace.run.acceptanceRequest?.traceId);
   assert.equal(workspace.traces.some((trace) => trace.type === "delivery_review"), false);
+  const report = workspace.messages.find(message => message.traceId === workspace.run.acceptanceRequest.traceId && message.kind === 'manager_decision').content;
+  assert.equal(workspace.run.acceptanceReport, report);
+  assert.notEqual(report, workspace.run.acceptanceRequest.summary);
+  const rosterBefore = (await packagedCli(['tasks','members',started.task.id])).members;
+  const extra = await api(page, '/api/agents', {method:'POST',body:{name:'临时协作成员',kind:'business',runtime:{profileId:connection.id}}});
+  const rosterFile = join(evidenceRoot,'roster.json');
+  const setRoster = async ids => {
+    await writeFile(rosterFile,JSON.stringify({memberAgentIds:ids}));
+    await packagedCli(['tasks','members',started.task.id,'--file',rosterFile]);
+  };
+  const originalIds = rosterBefore.map(member=>member.id);
+  await setRoster([...originalIds,extra.agent.id]);
+  const cliRow = (await packagedCli(['tasks','list','--search',title])).items.find(task=>task.id===started.task.id);
+  const cliDetail = await packagedCli(['tasks','get',started.task.id]);
+  assert.deepEqual(cliRow.members,cliDetail.members);
+  assert.ok(cliRow.members.some(member=>member.id===extra.agent.id && member.name===extra.agent.name));
+  assert.equal(cliRow.memberCount,originalIds.length+1);
+  await setRoster(originalIds);
+  assert.ok(!(await packagedCli(['tasks','get',started.task.id])).members.some(member=>member.id===extra.agent.id));
+  console.log('PASS CLI membership writes are visible in task list and detail');
+  const artifactRequests = [];
+  const watchArtifacts = request => { if (new URL(request.url()).pathname.endsWith('/artifacts')) artifactRequests.push(request.url()); };
+  page.on('request',watchArtifacts);
+  try {
+    await page.goto(urlFor(page,'/inbox'));
+    await page.locator('[data-inbox-select="' + started.task.id + '"]').click();
+    const preview = page.locator('#inbox-preview-content');
+    await preview.getByText('经理总结',{exact:true}).waitFor();
+    assert.equal(await preview.locator('.inbox-summary p').textContent(),report);
+    assert.equal(await preview.locator('.inbox-file-chip, .inbox-files, .inbox-criteria').count(),0);
+    assert.deepEqual(artifactRequests,[]);
+  } finally { page.off('request',watchArtifacts); }
   assert.deepEqual(workspace.run.task.nodeAssignments, {});
   assert.ok(workspace.traces.some(trace => trace.type === "node" && trace.agentId === worker.agent.id && trace.status === "completed"), "manager must select the actual frozen business member");
 
@@ -451,6 +510,8 @@ async function runPackagedTask(page) {
   await openCompletion.click();
   const completion = page.locator("#confirm-completion");
   await completion.waitFor();
+  assert.equal(await page.locator(".completion-review p").textContent(),report);
+  assert.equal(await page.locator("#directory-mode .tab-count").count(),0);
   assert.equal(await completion.isDisabled(), true, "a model/manager pass must not complete the Task before human acknowledgement");
   await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(800, 560));
   const confirmBounds = await completion.boundingBox();
@@ -474,6 +535,10 @@ async function runPackagedTask(page) {
         const folder=page.locator(`[data-directory-path="${path}"]`);await folder.waitFor();if(!await folder.evaluate(el=>el.open))await folder.locator(':scope > summary').click();
       }
       await page.locator('[data-select-working-file="docs/packaged/report.md"]').waitFor();
+      await page.locator('[data-select-working-file="docs/other/context.md"]').click();
+      const reader = page.locator('#working-directory-panel .markdown-preview');
+      await reader.waitFor();
+      await reader.evaluate(el => { el.scrollTop = 152; });
       currentFolders = (await page.locator('#working-directory-panel .explorer-folder > summary').allTextContents()).map(text=>text.replaceAll('›','').trim()).filter(text=>text!=='empty');
       assert.deepEqual(await page.locator('.file-source-switch [data-ws-tab]').allTextContents(), ['当前文件', '变更']);
       assert.equal(await page.locator('#working-directory-panel .artifact-files .file-source-switch').count(), 1, 'file sources stay in the tree header');
@@ -487,6 +552,7 @@ async function runPackagedTask(page) {
     }
     if (tab === "diff") {
       await page.locator('[data-select-diff="docs/packaged/report.md"]').waitFor();
+      assert.equal(await page.locator('#working-diff-panel details[data-diff-directory]:not([open])').count(), 0, 'all changed folders start expanded');
       assert.deepEqual((await page.locator('#working-diff-panel .explorer-folder > summary').allTextContents()).map(text=>text.replaceAll('›','').trim()), currentFolders);
       assert.equal(await page.locator('.source-control-group h4').count(), 0);
       assert.equal(await page.locator('#working-diff-panel .artifact-root').filter({ hasText: '没有更改' }).count(), 0, 'directory roots never repeat no-change messages');
@@ -496,11 +562,24 @@ async function runPackagedTask(page) {
       for (const spacing of diffRootSpacing) assert.deepEqual(spacing, currentRootSpacing, 'file changes and current files share compact root spacing');
       await page.locator('[data-select-diff="docs/packaged/report.md"]').click();
       await page.locator('#working-diff-panel .source-diff-add').first().waitFor();
+      await page.locator('.source-diff-reader').evaluate(el => { el.scrollTop = 257; });
       await page.locator('#working-diff-panel [data-diff-directory="docs/packaged"] > summary').click();
+      const reads = [];
+      const observe = request => {
+        const path = new URL(request.url()).pathname;
+        if (path.includes('/working-directory')) reads.push(path);
+      };
+      page.on('request', observe);
       await page.locator('.file-source-switch [data-ws-tab="directory"]').click();
       await page.locator('[data-select-working-file="docs/packaged/report.md"]').waitFor();
+      assert.equal(await page.locator('#working-directory-panel .working-file-identity strong').innerText(), 'docs/other/context.md');
+      assert.equal(await page.locator('#working-directory-panel .markdown-preview').evaluate(el => el.scrollTop), 152);
       assert.equal(await page.locator('[data-select-working-file="docs/packaged/report.md"]').isVisible(), true, 'CHANGE collapse does not collapse current files');
       await page.locator('[data-ws-tab="diff"]').click();
+      assert.equal(await page.locator('#working-diff-panel .working-file-identity strong').innerText(), 'docs/packaged/report.md');
+      assert.equal(await page.locator('.source-diff-reader').evaluate(el => el.scrollTop), 257);
+      assert.deepEqual(reads, [], 'switching between loaded file tabs makes no working-directory requests');
+      page.off('request', observe);
       assert.equal(await page.locator('[data-select-diff="docs/packaged/report.md"]').isVisible(), false, 'CHANGE collapse survives switching views');
       const folders=page.locator('#working-diff-panel [data-diff-directory="docs"] > .artifact-tree-list > li > details');
       for(const folder of await folders.all())if(await folder.evaluate(el=>el.open))await folder.locator(':scope > summary').click();
@@ -569,6 +648,18 @@ async function runPackagedTask(page) {
       await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1320, 860));
       console.log('PASS collapsed Bash/Read/Write summaries, grouped Read Done/error, literal Write content and narrow Console');
       assert.equal(await page.locator('.workspace-summary [data-toggle-task-details]').count(), 1);
+      const overview = page.locator('#workspace-details');
+      const toggle = page.locator('.workspace-summary [data-toggle-task-details]');
+      if (!await overview.isVisible()) await toggle.click();
+      const usageRow = overview.locator('.workspace-properties > div').filter({has:page.getByText('Token 用量',{exact:true})});
+      await usageRow.locator('dd').waitFor();
+      assert.ok((await usageRow.locator('dd').getAttribute('title')).length);
+      assert.equal(await overview.locator('[data-workspace-disclosure="usage"]').count(),0);
+      await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(800, 600));
+      await usageRow.scrollIntoViewIfNeeded();
+      assert.ok(await usageRow.locator('dd').evaluate(node => node.getBoundingClientRect().right <= innerWidth && node.scrollWidth <= node.clientWidth + 1));
+      await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1320, 860));
+      await toggle.click();
       assert.equal(await page.locator(".log-row:has(.log-time)").first().evaluate((row) => row.querySelector(".log-body").getBoundingClientRect().right <= row.querySelector(".log-time").getBoundingClientRect().left), true, "console timestamp remains right-aligned without overlapping the message");
       await page.locator('[data-console-latest]').click();
       await page.waitForFunction(() => !document.querySelector('.console-history-controls [role="status"]'));
@@ -579,6 +670,8 @@ async function runPackagedTask(page) {
     await page.screenshot({ path: join(evidenceRoot, `packaged-workspace-${tab}.png`), animations: "disabled" });
   }
   await page.locator('#directory-mode').click();
+  await page.locator('#working-diff-panel [data-select-diff="docs/packaged/report.md"]').waitFor();
+  await page.locator('.file-source-switch [data-ws-tab="directory"]').click();
   await page.locator('[data-select-working-file="docs/packaged/report.md"]').click();
   await page.locator("#working-directory-panel .markdown-preview").waitFor();
   const reportPath = join(completed.run.task.workspacePath, 'docs/packaged/report.md');
@@ -640,6 +733,38 @@ async function runPackagedTask(page) {
     return Math.abs(bar.getBoundingClientRect().right-button.getBoundingClientRect().right)<=20 && getComputedStyle(bar).borderBottomWidth==='1px';
   });
   await page.screenshot({ path: join(evidenceRoot, "packaged-file-short.png"), animations: "disabled" });
+  // Complete an explicit Git refresh after the reader has switched back to current files.
+  const changesRoute = '**/working-directory/changes';
+  const gate = Promise.withResolvers();
+  const reads = [];
+  const observe = request => {
+    const path = new URL(request.url()).pathname;
+    if (path.includes('/working-directory')) reads.push(path.split('/working-directory')[1]);
+  };
+  page.on('request', observe);
+  await page.route(changesRoute, async route => { await gate.promise; await route.continue(); });
+  try {
+    await page.locator('.file-source-switch [data-ws-tab="diff"]').click();
+    await Promise.all([page.waitForRequest(changesRoute), page.locator('[data-refresh-changes]').click()]);
+    await page.locator('.file-source-switch [data-ws-tab="directory"]').click();
+    const response = page.waitForResponse('**/working-directory/diff?*');
+    gate.resolve();
+    await (await response).finished();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.deepEqual(reads, ['/changes', '/diff']);
+    assert.equal(await page.locator('#working-diff-panel .file-source-switch').count(), 0);
+    assert.equal(await page.locator('[data-refresh-directory]').isEnabled(), true);
+    reads.length = 0;
+    await Promise.all([page.waitForResponse('**/working-directory/content?*'), page.locator('[data-refresh-directory]').click()]);
+    await page.locator('#working-directory-panel .markdown-preview').waitFor();
+    assert.ok(reads.includes('') && reads.includes('/content'));
+    assert.ok(reads.every(path => path === '' || path === '/content'));
+  } finally {
+    gate.resolve();
+    await page.unroute(changesRoute);
+    page.off('request', observe);
+  }
+  console.log('PASS independent file selections, reading positions, lazy loads and scoped refresh in wide and narrow windows');
   await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1320, 860));
   await page.getByRole('button', { name: '返回任务列表', exact: true }).click();
   const search = page.locator('#task-search-form');
@@ -692,6 +817,13 @@ async function runPackagedTask(page) {
   assert.ok(cliProgress.participants.every(item => Object.keys(item).sort().join(',') === 'id,name'));
   assert.ok((await packagedCli(['tasks', 'artifacts', started.task.id, '--all'])).items.length > 0);
   assert.ok((await packagedCli(['tasks', 'collaboration', started.task.id, '--all'])).items.length > 0);
+  await desktop.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].close());
+  try {
+    assert.equal(await desktop.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].isVisible()),false);
+    const hidden = await execute(cliLauncher,['tasks','collaboration',started.task.id,'--json'],{env:{...process.env,HOME:home}});
+    assert.ok(JSON.parse(hidden.stdout).data.items.length > 0);
+  } finally { await desktop.evaluate(({app})=>app.emit('activate')); }
+  console.log('PASS task collaboration via the default installed CLI connection while the window is in the menu bar');
   assert.equal((await packagedCli(['tasks', 'questions', started.task.id])).total, 0);
   console.log('PASS bundled task CLI progressive text/JSON, write receipt, explicit related lookups, progress, collaboration, questions and Artifacts');
   return { worker: worker.agent, team: team.team, workspaceRoot, runWorkspace: workspace.run.task.workspacePath };
@@ -714,6 +846,36 @@ async function runResetAndUnread(page, proof) {
   assert.ok(humanAlignment.bodyLeft>employeeAlignment.bodyLeft+15,'packaged human bubbles align right, employee bodies left');
   await page.screenshot({path:join(evidenceRoot,'packaged-communication-colors.png')});
   await waitFor("visible conversation read acknowledgement", async () => (await api(page, "/api/notifications")).communicationUnreadCount === 0);
+  // Start with one row to exercise actual history paging in this small fixture.
+  // Hold only the newest GET until the single send is confirmed and history is on screen.
+  const chatPath = '/api/communications/' + conversation.id;
+  const historyRoute = url => url.pathname === chatPath;
+  let firstPage = true, holdLatest = false, resumeLatest;
+  const gate = new Promise(resolve => { resumeLatest = resolve; });
+  await page.route(historyRoute, async route => {
+    const url = new URL(route.request().url());
+    if (firstPage) { firstPage = false; url.searchParams.set('limit','1'); }
+    else if (holdLatest && !url.searchParams.has('before')) await gate;
+    await route.continue({url:url.href});
+  });
+  try {
+    await page.reload();
+    const earlier = page.locator('.communication-older');
+    await earlier.waitFor();
+    holdLatest = true;
+    const posted = page.waitForResponse(res => new URL(res.url()).pathname === chatPath+'/messages' && res.request().method() === 'POST');
+    await page.locator('#communication-input').fill('Single reply after paging');
+    await page.locator('#communication-input').press('Enter');
+    const sent = (await (await posted).json()).message;
+    await page.locator(`[data-chat-message="${sent.id}"]`).waitFor();
+    await earlier.click();
+    await page.locator('.communication-latest').waitFor();
+    holdLatest = false;
+    resumeLatest();
+    await page.waitForFunction(() => Array.from(document.querySelectorAll('.communication-message:not(.from-human)')).length === 2, null, {timeout:35000});
+    assert.equal(await page.getByText('Single reply after paging',{exact:true}).count(),1);
+    console.log('PASS single sent message receives its reply while reading earlier messages');
+  } finally { resumeLatest(); await page.unroute(historyRoute); }
   const group = (await api(page, '/api/communications', {method:'POST', body:{kind:'group', name:'Packaged group colors', memberAgentIds:proof.team.memberAgentIds}})).conversation;
   await api(page, `/api/communications/${group.id}/messages`, {method:'POST',body:{content:'Group color fixture',mentionAgentIds:[proof.worker.id],clientRequestId:randomBytes(12).toString('hex')}});
   await waitFor('group fixture reply', async () => (await api(page, `/api/communications/${group.id}`)).messages.some(message=>message.sender.type==='agent'));
@@ -796,6 +958,8 @@ async function verifyTrayFocus(page) {
   assert.equal(await navigation.evaluate(node => document.activeElement === node && getComputedStyle(node).outlineWidth === "2px" && !node.hasAttribute("data-desktop-restored-focus")), true, "Tab must restore the accessible focus ring");
   await page.screenshot({ path: join(evidenceRoot, "tray-keyboard-ring-restored.png"), animations: "disabled" });
   await reopenFromTray();
+  // The focused window receives its restore IPC after the native focus event.
+  await page.waitForFunction(() => document.activeElement?.hasAttribute('data-desktop-restored-focus'));
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.nav-item[data-view="tasks"]')).outlineWidth === "2px");
   const input = page.locator('#task-search-form [name="name"]');

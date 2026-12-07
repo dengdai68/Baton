@@ -240,7 +240,7 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
     if(entry.settled)return;
     entry.settled=true;
     // Sending expresses a newer intent than an in-flight older-page read.
-    state.browsingHistory=false;state.historyEpoch++;state.olderRequest=null;state.olderError='';state.revision=null;
+    state.browsingHistory=false;state.pendingLatest=null;state.historyEpoch++;state.olderRequest=null;state.olderError='';state.revision=null;
     state.attachments=state.attachments.filter(item=>!entry.attachments.includes(item));
     entry.attachments.forEach(item=>{if(item.previewURL){URL.revokeObjectURL(item.previewURL);item.previewURL=null;}});
     state.latestRequest?.sentMessages.push(message);
@@ -279,7 +279,7 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
     const key = currentId, token = generation;
     if (!key || host?.ownerDocument?.visibilityState === "hidden") return;
     const state = view(key), list = query(".communication-messages");
-    if (!list || !state.conversation?.unreadCount || !state.latestVisibleMessageId || state.reading || list.scrollHeight - list.scrollTop - list.clientHeight > 80) return;
+    if (!list || !state.conversation?.unreadCount || !state.messages.has(state.latestVisibleMessageId) || state.pendingLatest || state.reading || list.scrollHeight - list.scrollTop - list.clientHeight > 80) return;
     state.reading = true;
     try {
       const result = await api(`/api/communications/${key}/read`, { method: "POST", body: JSON.stringify({ messageId: state.latestVisibleMessageId }) });
@@ -353,6 +353,42 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
       const input=query('textarea');if(input){input.value=state.draft;input.focus();}renderAttachments();
     });
   }
+  function applyMessagePage(state, result, older, sentMessages) {
+    if(older)state.browsingHistory=true;
+    if (!older && state.loaded && result.messages.length && !result.messages.some((message) => state.readMessageIds.has(message.id))) {
+      // A missed window is re-anchored, never joined across a hidden history gap.
+      // POST confirms one message, not coverage of intervening history.
+      state.messages.clear(); state.readMessageIds.clear(); state.deliveries.clear(); state.loaded = false; state.browsingHistory = false;
+      // POST acknowledgements received after this GET began are newer facts.
+      sentMessages.forEach((message) => state.messages.set(message.id, message));
+      state.historyEpoch++;
+      state.olderRequest = null;
+      state.olderError = "";
+    }
+    if (!older) {
+      if (state.consoleAgentId && state.conversation?.members.some(member => member.id === state.consoleAgentId) && !result.conversation.members.some(member => member.id === state.consoleAgentId)) {
+        state.consoleOpen = false; state.consoleAgentId = null; state.consoleMembers = []; state.consoleRequest = null; state.consoleRenderKey = null; state.consoleError = '';
+        renderConsolePanel();
+      }
+      const stale = state.conversation?.updatedAt && result.conversation.updatedAt && result.conversation.updatedAt < state.conversation.updatedAt;
+      if (!stale) state.conversation = result.conversation;
+      state.latestVisibleMessageId = result.messages.at(-1)?.id;
+    }
+    result.messages.forEach((message) => { state.messages.set(message.id, message); state.readMessageIds.add(message.id); });
+    const ordered=[...state.messages.values()].sort((a,b)=>a.createdAt.localeCompare(b.createdAt));
+    const removed=older?ordered.slice(200):ordered.slice(0,Math.max(0,ordered.length-200));
+    for(const {id}of removed){state.messages.delete(id);state.readMessageIds.delete(id);}
+    for(const [id,delivery]of state.deliveries)if(!state.messages.has(delivery.messageId)&&['done','cancelled'].includes(delivery.status))state.deliveries.delete(id);
+    result.deliveries.forEach((delivery) => state.deliveries.set(delivery.id, delivery));
+    if (!state.loaded || older) { state.before = result.nextBefore; state.hasMore = result.hasMore; }
+    else if (removed.length) { state.before = ordered[removed.length].id; state.hasMore = true; }
+    state.loaded = true; state.loadingOlder = older;
+    state[older ? "olderError" : "latestError"] = "";
+    renderHeading();
+    renderRoster(); renderMessages(); state.loadingOlder = false;
+    if (!older) void markVisibleRead();
+    renderReadErrors();
+  }
   async function loadMessages(older = false) {
     const key = currentId, token = generation;
     if (!key) return;
@@ -368,45 +404,28 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
         api(`/api/communications/${key}${older ? "?before=" + encodeURIComponent(request.before) : state.revision ? "?since="+encodeURIComponent(state.revision) : ""}`),
         prepareContent().catch(() => {}) // A missing display dependency must not hide messages.
       ]);
-      if (!isCurrent(key, token) || (older && request.epoch !== state.historyEpoch)) return;
+      if (!isCurrent(key, token) || state[slot] !== request || (older && request.epoch !== state.historyEpoch)) return;
       if(result.unchanged)return;
-      if(!older)state.revision=result.revision;
-      if(!older&&state.browsingHistory){state.conversation=result.conversation;renderHeading();renderRoster();return;}
-      if(older)state.browsingHistory=true;
-      if (!older && state.loaded && result.messages.length && !result.messages.some((message) => state.readMessageIds.has(message.id))) {
-        // A missed window is re-anchored, never joined across a hidden history gap.
-        // POST confirms one message, not coverage of intervening history.
-        state.messages.clear(); state.readMessageIds.clear(); state.deliveries.clear(); state.loaded = false;
-        // POST acknowledgements received after this GET began are newer facts.
-        request.sentMessages.forEach((message) => state.messages.set(message.id, message));
-        state.historyEpoch++;
-        state.olderRequest = null;
-        state.olderError = "";
-      }
       if (!older) {
-        if (state.consoleAgentId && state.conversation?.members.some(member => member.id === state.consoleAgentId) && !result.conversation.members.some(member => member.id === state.consoleAgentId)) {
-          state.consoleOpen = false; state.consoleAgentId = null; state.consoleMembers = []; state.consoleRequest = null; state.consoleRenderKey = null; state.consoleError = '';
-          renderConsolePanel();
+        state.revision = result.revision;
+        const list = query(".communication-messages");
+        const endInView = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+        const newCount = result.messages.filter(message => !state.messages.has(message.id)).length;
+        const gap = result.messages.length && !result.messages.some(message => state.readMessageIds.has(message.id));
+        // Keep the reader's page if a burst or a gap would evict it. The tail
+        // is already fetched and can be displayed immediately on reaching the end.
+        if (state.browsingHistory && !endInView && (gap || state.messages.size + newCount > 200)) {
+          state.pendingLatest = result;
+          state.conversation = result.conversation;
+          state.latestError = "";
+          renderHeading(); renderRoster(); renderMessages(); renderReadErrors();
+          return;
         }
-        const stale = state.conversation?.updatedAt && result.conversation.updatedAt && result.conversation.updatedAt < state.conversation.updatedAt;
-        if (!stale) state.conversation = result.conversation;
-        state.latestVisibleMessageId = result.messages.at(-1)?.id;
+        state.pendingLatest = null;
       }
-      result.messages.forEach((message) => { state.messages.set(message.id, message); state.readMessageIds.add(message.id); });
-      const ordered=[...state.messages.values()].sort((a,b)=>a.createdAt.localeCompare(b.createdAt));
-      const removed=older?ordered.slice(200):ordered.slice(0,Math.max(0,ordered.length-200));
-      for(const {id}of removed){state.messages.delete(id);state.readMessageIds.delete(id);}
-      for(const [id,delivery]of state.deliveries)if(!state.messages.has(delivery.messageId)&&['done','cancelled'].includes(delivery.status))state.deliveries.delete(id);
-      result.deliveries.forEach((delivery) => state.deliveries.set(delivery.id, delivery));
-      if (!state.loaded || older) { state.before = result.nextBefore; state.hasMore = result.hasMore; }
-      state.loaded = true; state.loadingOlder = older;
-      state[errorSlot] = "";
-      renderHeading();
-      renderRoster(); renderMessages(); state.loadingOlder = false;
-      if (!older) void markVisibleRead();
-      renderReadErrors();
+      applyMessagePage(state, result, older, request.sentMessages);
     } catch (error) {
-      if (!isCurrent(key, token) || (older && request.epoch !== state.historyEpoch)) return;
+      if (!isCurrent(key, token) || state[slot] !== request || (older && request.epoch !== state.historyEpoch)) return;
       state[errorSlot] = older ? $t("更早消息读取失败：{0}（历史和草稿保留，可再次加载更早消息）", [error.message]) : $t("聊天记录读取失败：{0}（历史和草稿保留，正在重连）", [error.message]);
       renderReadErrors(); renderMessages();
     } finally {
@@ -662,8 +681,30 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
         await downloadAttachment(link);
       } catch (error) { notify(error.message, true); }
     };
-    query(".communication-messages").onscroll = () => { void markVisibleRead(); };
-    query('.communication-latest').onclick=()=>{state.browsingHistory=false;state.revision=null;state.messages.clear();state.deliveries.clear();state.readMessageIds.clear();state.loaded=false;loadMessages();};
+    const showLatest = () => {
+      const list = query(".communication-messages");
+      const latest = state.pendingLatest;
+      state.browsingHistory = false;
+      state.pendingLatest = null;
+      state.historyEpoch++;
+      state.olderRequest = null;
+      state.olderError = "";
+      if (latest) applyMessagePage(state, latest, false, []);
+      list.scrollTop = list.scrollHeight;
+      renderMessages();
+      void loadMessages();
+      void markVisibleRead();
+    };
+    query(".communication-messages").onscroll = () => {
+      const list = query(".communication-messages");
+      if (state.pendingLatest && list.scrollHeight - list.scrollTop - list.clientHeight < 80) showLatest();
+      else void markVisibleRead();
+    };
+    query('.communication-latest').onclick = () => {
+      // An older page may have evicted the tail before the next poll.
+      if (!state.pendingLatest) state.revision = null;
+      showLatest();
+    };
     query(".communication-older").onclick = () => loadMessages(true).catch((error) => notify(error.message, true));
     const form = query("form"), input = query("textarea"), submit = form.querySelector('[type="submit"]');
     submit.disabled = state.sending;
@@ -854,7 +895,7 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
         query(".communication-pager").onclick = (event) => { const button = event.target.closest("[data-page]"); if (button) { listPage = Number(button.dataset.page); poll(); } };
       }
       const changed = fresh || currentId !== selectedId;
-      if (changed) { query('.communication-layout').classList.remove('conversation-list-open'); imageViewer?.close(); if(currentId){const old=view(currentId);old.consoleOpen=false;old.consoleRequest=null;old.consolePages.clear();old.messages.clear();old.deliveries.clear();old.readMessageIds.clear();old.loaded=false;old.revision=null;old.browsingHistory=false;} generation++; currentId = selectedId; if(currentId){view(currentId).consoleOpen=false;view(currentId).consoleRequest=null;} setupConversation(); }
+      if (changed) { query('.communication-layout').classList.remove('conversation-list-open'); imageViewer?.close(); if(currentId){const old=view(currentId);old.consoleOpen=false;old.consoleRequest=null;old.consolePages.clear();old.messages.clear();old.deliveries.clear();old.readMessageIds.clear();old.loaded=false;old.revision=null;old.browsingHistory=false;old.pendingLatest=null;} generation++; currentId = selectedId; if(currentId){view(currentId).consoleOpen=false;view(currentId).consoleRequest=null;} setupConversation(); }
       renderList(); renderReadErrors();
       if (changed || !timer) { clearInterval(timer); timer = setInterval(update, 15000); update(); }
     },

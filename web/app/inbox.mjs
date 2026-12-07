@@ -4,7 +4,7 @@ import { $t, $tm } from "/client/i18n.mjs";
 import { STATUS_TEXT as statusText, TASK_ATTENTION_STATUSES, formatExactTime as exactTime, formatRelativeTime as timeAgo, workflowDisplay } from "/client/console-projections.mjs";
 import { state } from "./state.mjs";
 import { acceptanceReview } from "./recovery.mjs";
-import { $, toast, statusTone, statusShape, pill, roleColor, initialsOf, acceptanceCriteriaMarkup, renderTitleCount, setTitleCount } from "./components.mjs";
+import { $, toast, statusTone, statusShape, pill, roleColor, initialsOf, renderTitleCount, setTitleCount } from "./components.mjs";
 import { api } from "./api.mjs";
 
 const inboxLabels = {
@@ -42,7 +42,7 @@ function inboxFacts(task, workspace = state.inboxDetails?.[task.id]) {
     failed: failedAgent ? $t("{0} 执行失败", [failedAgent.name]) : $t("执行失败"),
     paused: reason || $t("任务已暂停"), blocked: reason || $t("等待恢复"), done: $t("你确认了完成"),
   })[task.status] || statusText[task.status];
-  const summary = task.inboxAnsweredAt ? task.inboxAnswer : question?.content || error || run?.acceptanceRequest?.summary || reason || task.objective || '';
+  const summary = task.inboxAnsweredAt ? task.inboxAnswer : question?.content || error || run?.acceptanceReport || reason || task.objective || '';
   return {run, question, agent, error, reason, description, summary};
 }
 /** Page the inbox groups and progressively refresh changed task previews. */
@@ -215,17 +215,7 @@ async function renderInboxPreview(task) {
         type="submit" class="primary-button">${$t("发送回答")}</button></div><p role="alert" data-inbox-answer-error hidden></p></form>`;
     } else if (task.status === 'awaiting_acceptance') {
       const acceptance = acceptanceReview(workspace);
-      let files = '', fileError = '';
-      if (run?.artifactCount) {
-        try { const artifacts = await api(`/api/runs/${encodeURIComponent(run.id)}/artifacts?limit=20`); files = (artifacts.items || []).filter(item=>item.name).map(item=>
-          html`<button class="inbox-file-chip" data-inbox-artifact="${item.id}" data-run-id="${run.id}" title="${$t("查看已保存的交付快照")}"><span class="file-kind">${(item.name.split('.').at(-1) ||
-            'FILE').slice(0,4).toUpperCase()}</span>${item.name}</button>`);
-            if(artifacts.hasMore)files += html`<button class="text-action" data-open-run="${run.id}">${$t("在任务工作区查看其余记录")}</button>`; }
-        catch(error) { fileError = html`<p role="alert">${$t("交付文件读取失败：{0}", [error.message])}</p>`; }
-      }
-      body = html`<div class="inbox-summary"><strong>${$t("经理总结")}</strong><p>${run?.acceptanceRequest?.summary || $t("请核对交付文件与原任务要求。")}</p></div><h3>${$t("{0} 项交付文件",
-        [run?.artifactFileCount ?? run?.artifactCount ?? 0])}</h3><div class="inbox-files">${files}${fileError}</div><details class="inbox-criteria"><summary>${$t("验收标准")}</summary>${
-        acceptanceCriteriaMarkup(acceptance || {criteria:[]})}</details>${run ? html`<div class="inbox-review-actions">${acceptance?.verified ? html`<button class="primary-button"
+      body = html`<div class="inbox-summary"><strong>${$t("经理总结")}</strong><p>${acceptance?.report || $t("未记录经理总结报告。")}</p></div>${run ? html`<div class="inbox-review-actions">${acceptance?.verified ? html`<button class="primary-button"
         data-inbox-confirm="${run.id}">${$t("确认完成")}</button>` : ''}<button class="ghost-button" data-open-run="${run.id}">${$t("继续咨询")}</button></div>` : ''}`;
     } else if (task.status === 'failed') {
       body = html`<h3>${$t("执行中断")}</h3><pre class="inbox-error">${error || $t("没有记录错误原文，请查看任务控制台。")}</pre>${run ? html`<button class="primary-button" data-open-run="${run.id}">${$t(
@@ -236,7 +226,7 @@ async function renderInboxPreview(task) {
       body = html`<h3>${task.status === 'paused' ? $t("暂停原因") : $t("等待恢复")}</h3><p>${$tm(reason) || inboxFacts(task,
         workspace).reason || $t("请查看任务中的暂停或阻塞记录。")}</p>${run ? html`<button class="primary-button" data-open-run="${run.id}">${$t("查看并继续")}</button>` : ''}`;
     } else body = html`<div class="inbox-summary"><strong>${$t("任务内容")}</strong><p>${run?.task?.objective || task.objective || $t("未记录任务内容。")}</p></div><h3>${$t("处理结果")}</h3><p>${
-      run?.acceptanceRequest?.summary || run?.summary || $t("你已确认任务完成。")}</p>`;
+      run?.acceptanceReport || run?.summary || $t("你已确认任务完成。")}</p>`;
     if (!valid()) return;
     const activeDraft = target.querySelector('#inbox-answer-text');
     if (task.status === 'awaiting_human' && !answered && activeDraft && target.querySelector('[data-question-id]')?.dataset.questionId === question?.id) return;

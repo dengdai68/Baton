@@ -116,7 +116,7 @@ Task、Run、Trace、Artifact 和历史消息保留关联。删除配置时保�
 
 Orchestrator 使用 getRunExecutionContext 并定向读取投递所需消息；工作区读取通过 getRunTask/getRunArtifact 验证归属。Trace/Artifact 只投影员工 ID 和名称，执行日志另行分页。
 
-Run 的 artifactCount 统计可见产物的版本记录，artifactFileCount 统计这些版本中的不同相对路径。文件修改或删除保留各自的版本 ID。Python 虚拟环境与工具缓存目录从产物投影排除，原始历史保留。
+验收报告由当前 acceptanceRequest 的 Trace 和经理身份关联到已保存的经理消息。若无原文则留空。文件版本按路径递增。文件修改或删除保留各自的版本 ID。Python 虚拟环境与工具缓存目录从产物投影排除，原始历史保留。
 
 协作记录只展示员工、经理、人类之间的沟通 Message；系统提示、启动、投递、重试和结算事件不作为记录行。底层不可变事件、Dispatch 和 Trace 继续保留，关联执行元数据供查询。消息保存本轮 `startMessageId`，对应 Trace 的 `inputMessageId`；“本轮控制台”按该 ID 打开、定位本次提示词，不受日志分页影响。成员原生会话贯穿任务且彼此隔离，每次执行拥有独立输入轮次 ID。 接收人表示实际处理对象，不代表私密范围；未指定对象的发言只显示发送者。
 
@@ -143,3 +143,7 @@ Claude 先按模型及字段求差，再合计 Token。总费用取 total_cost_u
 汇总以调用开始时间归属，时间区间左闭右开。costCoverage 的 reported / total 分别为报告费用的调用数和全部调用数，零美元也算已报告。没有已知费用时费用为 null。
 
 通知偏好属于设备呈现设置。平台凭据由部署文件提供，设备列表仅描述连接。通知设置与人类验收各自独立。
+
+任务统计以 Task 为键汇总全部 Run，重放或替换同一 Trace 回执不会增加调用次数。概要只显示 Token 与已报告美元费用，员工与模型维度可通过用量 API 和 CLI 查询。
+
+任务目录按最新 Run 的有效数字员工展示成员（排除人类和已移除成员），经理引用其来源员工 ID。草稿使用当前选择的成员。创建快照与已发生的 Trace、交接仍保留当时的身份。

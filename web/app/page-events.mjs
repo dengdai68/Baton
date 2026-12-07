@@ -9,10 +9,10 @@ import { mentionables, workflowDisplay, workspaceAgents } from "/client/console-
 import { routeFromLocation, state, consolePage, workspaceView, runOfTask } from "./state.mjs";
 import { $, toast, $$, renderTitleCount } from "./components.mjs";
 import { api } from "./api.mjs";
-import { openModal, closeModal, modalAllowsLightDismiss, confirmDialog } from "./dialogs.mjs";
+import { closeModal, modalAllowsLightDismiss, confirmDialog } from "./dialogs.mjs";
 import { refreshInbox, renderInbox } from "./inbox.mjs";
 import { renderTasks } from "./tasks.mjs";
-import { showSnapshotMedia, loadWorkingDirectory, downloadWorkingFile, loadWorkingFile, renderWorkingChanges, loadWorkingChanges, loadWorkingDiff } from "./files.mjs";
+import { loadWorkingDirectory, downloadWorkingFile, loadWorkingFile, renderWorkingChanges, loadWorkingChanges, loadWorkingDiff } from "./files.mjs";
 
 /** Wire delegated renderer interactions, keyboard shortcuts and history navigation. */
 export function bindPageEvents({ directoryResources, refreshDirectory, queryDirectorySoon, refresh, communicationUI, setView, openCommandPalette, toggleSidebar, renderTeams, renderWorkflows,
@@ -101,19 +101,6 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
     if ((target = el('[data-inbox-confirm]'))) { const runId=target.dataset.inboxConfirm; target.disabled=true; void api(`/api/runs/${encodeURIComponent(runId)}/workspace?view=compact`).then(
       workspace=>{if(target.isConnected && state.currentView==='inbox' && !$('#modal-backdrop').open)openCompletionModal(runId,workspace);}).catch(error=>toast(error.message,true)).finally(()=>{
       if(target.isConnected)target.disabled=false;}); return; }
-    if ((target = el('[data-inbox-artifact]'))) {
-      const { runId, inboxArtifact } = target.dataset;
-      const base = `/api/runs/${encodeURIComponent(runId)}/artifacts/${encodeURIComponent(inboxArtifact)}`;
-      target.disabled = true;
-      void api(base + '/content').then(file => {
-        if (!target.isConnected || state.currentView !== 'inbox' || $('#modal-backdrop').open) return;
-        const content = file.audio || file.video ? html`<div data-inbox-media></div>`
-          : html`<pre class="inbox-artifact-content">${file.content || $t("该文件没有可显示的文本内容。")}</pre>`;
-        openModal(html`<h2>${file.artifact.name}</h2><p class="modal-intro">${$t("已保存的交付快照")}</p>${content}`);
-        if (file.audio || file.video) showSnapshotMedia($('[data-inbox-media]'), file, base);
-      }).catch(error => toast(error.message, true)).finally(() => { if (target.isConnected) target.disabled = false; });
-      return;
-    }
     if ((target = el('[data-agent-detail]'))) { const agent = state.agents.find(item => item.id === target.dataset.agentDetail); if(agent)void showEmployeeDetail(agent,{drawer:true}); return; }
     if ((target = el('[data-employee-layout]'))) { state.employeeLayout=target.dataset.employeeLayout;renderAgents();return; }
     if ((target = el('[data-agent-status]'))) { const button=target;button.disabled=true;void api(`/api/agents/${encodeURIComponent(button.dataset.agentStatus)}`,{method:'PUT',body:JSON.stringify({
@@ -258,10 +245,17 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
       document.querySelector(`[data-collab-view="${view.collabView}"]`)?.focus({preventScroll:true});
       return;
     }
-    if ((target = el("[data-ws-tab]"))) { workspaceView().jumpLatest = true; workspaceView().tab = target.dataset.wsTab; renderWorkspace(); if(target.dataset.wsTab==='collaboration'
-      && workspaceView().collabView!=='lanes')return loadCollaboration().catch(error=>toast(error.message,true)); if (target.dataset.wsTab === "diff" && workspaceView().changes
-      && !workspaceView().changesLoading) return loadWorkingChanges(state.selectedRunId); if (workspaceView().tab === "directory" && workspaceView().directory
-      && !workspaceView().directoryLoading) return loadWorkingDirectory(state.selectedRunId); return; }
+    if ((target = el("[data-ws-tab]"))) {
+      const view = workspaceView();
+      const tab = target.id === "directory-mode" ? view.fileTab ?? "directory" : target.dataset.wsTab;
+      const files = tab === "directory" || tab === "diff";
+      if (files && view.tab === tab) return;
+      view.jumpLatest = !files;
+      view.tab = tab;
+      renderWorkspace();
+      if (tab === "collaboration" && view.collabView !== "lanes") return loadCollaboration().catch(error => toast(error.message, true));
+      return;
+    }
     if ((target = el("[data-reload-workspace]"))) return loadWorkspace();
     if ((target = el('[data-retry-collaboration]'))) return loadCollaboration(undefined,{older:Boolean(workspaceView().collaborationRetryOlder)});
     if ((target = el("[data-load-directory]"))) return loadWorkingDirectory(state.selectedRunId,{path:target.dataset.loadDirectory});

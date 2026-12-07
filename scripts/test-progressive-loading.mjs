@@ -9,8 +9,9 @@ import { createCatalogFixtureStore } from '../tests/fixture-store.mjs';
 import { storageDatabasePath, writeStorageLocation } from '../server/storage-layout.mjs';
 import { testEnvironment } from './run-tests.mjs';
 
-await mkdir('.data', { recursive: true });
-const root = await mkdtemp(resolve('.data/progressive-loading-')), home = join(root, 'home');
+const evidenceParent = resolve(process.env.BATON_PACKAGED_EVIDENCE_PARENT || '.data');
+await mkdir(evidenceParent, { recursive: true });
+const root = await mkdtemp(join(evidenceParent,'progressive-loading-')), home = join(root, 'home');
 await mkdir(home);
 const bundle = process.env.BATON_PACKAGED_APP;
 const data = bundle ? join(home, '.baton') : join(root, 'client'), work = join(root, 'work');
@@ -39,11 +40,11 @@ let lastAgent;
 for (let index = 0; index < 22; index++) lastAgent = store.createAgent({ name: '延迟引用员工 ' + index });
 const automation = store.saveAutomation({ ...input, title: '渐进加载自动化', cron: '0 9 * * 1-5', enabled: false });
 const summary = store.getRunSummary(run.id);
-const evidence = { root, packaged: Boolean(bundle), fixture: { tasks: 44, run: run.id, runB: runB.id, automation: automation.id, compactBytes: Buffer.byteLength(JSON.stringify(summary)), artifactCount: summary.run.artifactCount, compactArtifacts: summary.artifacts.length }, cases: [], requests: [], errors: [] };
+const evidence = { root, packaged: Boolean(bundle), fixture: { tasks: 44, run: run.id, runB: runB.id, automation: automation.id, compactBytes: Buffer.byteLength(JSON.stringify(summary)), compactArtifacts: summary.artifacts.length }, cases: [], requests: [], errors: [] };
 store.close();
 await mkdir(join(work, 'records'), {recursive:true});
 await writeStorageLocation(data, { version: 1, workspaceRoot: work, previousRuntimeRoots: [] });
-const app = await electron.launch({ ...(bundle ? { executablePath: resolve(bundle, 'Contents/MacOS/Baton') } : {}), args: bundle ? ['--user-data-dir=' + join(root, 'browser')] : ['apps/electron/main.mjs'], env: { ...testEnvironment(), HOME: home, BATON_DESKTOP_DATA_ROOT: data, BATON_LOG_DIR: join(root, 'logs') }, timeout: 90000 });
+const app = await electron.launch({ ...(bundle ? { executablePath: resolve(bundle, 'Contents/MacOS/Baton') } : {}), args: [...(bundle ? [] : ['apps/electron/main.mjs']), '--user-data-dir=' + join(root, 'browser')], env: { ...testEnvironment(), HOME: home, BATON_DESKTOP_DATA_ROOT: data, BATON_LOG_DIR: join(root, 'logs') }, timeout: 90000 });
 let gate = null;
 try {
   const page = await app.firstWindow({ timeout: 90000 }); page.setDefaultTimeout(20000);
@@ -139,13 +140,13 @@ try {
   delayed = hold(url => url.pathname === `/api/runs/${run.id}/collaboration`);
   await page.goto(origin + '/runs/' + run.id); await waitHit(delayed); await page.locator('#collaboration-mode').waitFor();
   assert.equal(await page.locator('.workspace-title h3').innerText(), task.title);
-  assert.equal(await page.locator('#directory-mode .tab-count').innerText(), '3196'); assert.equal(consoleReads().length, 0);
+  assert.equal(await page.locator('#directory-mode .tab-count').count(), 0); assert.equal(consoleReads().length, 0);
   assert.ok(await page.locator('.task-member-row').count() >= 2);
   await spa('/runs/' + runB.id); await page.waitForFunction(title => document.querySelector('.workspace-title h3')?.textContent === title, second.title);
   release(delayed); await page.waitForTimeout(100); assert.equal(await page.locator('.workspace-title h3').innerText(), second.title);
   await spa('/runs/' + run.id); await page.waitForFunction(title => document.querySelector('.workspace-title h3')?.textContent === title, task.title);
   await page.locator('[data-collaboration-record]').first().waitFor();
-  check('compact Meta and true snapshot count precede collaboration; stale run cannot replace current run', { artifactCount: 3196, consoleReadsBeforeClick: consoleReads().length });
+  check('compact metadata precedes collaboration without a file count; stale run cannot replace current run', { consoleReadsBeforeClick: consoleReads().length });
 
   await page.locator('#directory-mode').click();
   await page.locator('[data-select-working-file="source.js"]').waitFor();
@@ -221,6 +222,29 @@ try {
   assert.equal(await page.locator('[data-auto-detail]').getByText('默认协作', { exact: true }).count(), 0, 'unresolved reference is not an empty workflow selection');
   release(delayed); await page.locator(`[data-auto-workflow="${input.workflowTemplateId}"]`).waitFor();
   check('delayed automation references are visibly pending, then resolve the saved workflow');
+
+  await page.goto(origin + '/runs/' + runB.id);
+  await page.locator('#collaboration-mode').waitFor();
+  if (!await page.getByRole('button', { name: '编辑任务成员' }).isVisible()) await page.locator('[data-toggle-task-details]').click();
+  await page.getByRole('button', { name: '编辑任务成员' }).click();
+  await page.locator('#run-members').fill('Lena');
+  await page.locator('[data-add-extension="agent_designer"]').click();
+  await page.locator('[data-remove-extension="agent_analyst"]').click();
+  await page.locator('#task-members-form [type="submit"]').click();
+  await page.locator('#task-members-form').waitFor({ state: 'detached' });
+  await page.locator('[data-back-to-tasks]').click();
+  await page.locator('#task-search-form [name=name]').fill(second.title);
+  const memberTitles = page.locator(`[data-task-id="${second.id}"] .task-row-members [title]`);
+  await memberTitles.first().waitFor();
+  assert.deepEqual((await memberTitles.evaluateAll(nodes => nodes.map(node => node.title))).sort(), ['Lena · 产品设计师', runB.manager.name].sort());
+  check('task directory immediately reflects added and removed members after saving in the workspace');
+  const externalEdit = await page.request.put(origin + '/api/runs/' + runB.id + '/members', {
+    headers: { Origin: origin }, data: { memberAgentIds: [runB.manager.sourceAgentId, 'agent_engineer'] },
+  });
+  assert.equal(externalEdit.status(), 200);
+  await page.locator(`[data-task-id="${second.id}"] .task-row-members [title="Kai · 研发工程师"]`).waitFor();
+  assert.equal(await page.locator(`[data-task-id="${second.id}"] [title="Lena · 产品设计师"]`).count(), 0);
+  check('an open directory follows external membership updates through the workspace event stream');
 
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(760, 760));
   await page.goto(origin + '/tasks'); await rowCount(20); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

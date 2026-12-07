@@ -11,7 +11,7 @@
 
 等待自动重试时，tasks progress 的 pendingDispatches、tasks collaboration 的投递历史和 communications get 的 deliveries 均提供 autoRetry 对象，含 attempt、limit 和 ISO 时间 nextRetryAt。文本和 JSON 共用这些字段。
 
-tasks artifacts 返回逐版本列表与去重文件数 fileCount，tasks timeline 的文件行共享同一版本 ID。tasks progress 提供两种计数。
+`tasks artifacts` 和 `tasks timeline` 使用 `hasMore` 和 `nextBefore` 翻页。`tasks progress` 用 `acceptanceReport` 返回本次提交验收的经理原文。
 
 任务文件树与变更列表在分页前应用展示过滤；产物捕获遵循各级 `.gitignore` 并跳过缓存目录。`tasks artifacts` 和 `tasks timeline` 通过同一视图隐藏历史缓存。
 
@@ -34,6 +34,8 @@ tasks collaboration 与桌面共用报告投影：已知 summary/handoff 信封�
 任务 `message/reply` 支持 JSON `clientRequestId` 或 `--client-request-id`；同 Run 原命令重试返回原消息和 `replayed=true`，变更输入明确冲突。精确回复重试交 Store 判定已保存事实。带本机附件的重试按协作分页核对同请求原附件的名称/大小/摘要并复用 IDs，不下载完整工作区或重新上传已绑定文件。帮助/schema/文本和 JSON 保留该引用，详见 docs/21。
 
 纸张设计继续落地：待我处理、下一步/更多菜单、命令面板、列表/看板、详情抽屉、精确回复上下文、即时保存与一体化标题栏。共享 tokens 位于 web/tokens.css，组件位于 web/styles.css，compact.css 只保留密度。员工和扩展使用同一目录语言，窄沟通窗口保留首屏发送。扩展新增 usage=all|unused 筛选，App/CLI/HTTP/Store 同步，当前未删除员工或角色引用均算使用；搜索筛选先于分页，不改导入、编辑、执行或冻结协议。
+
+`tasks list/get` 通过 `members` 和 `memberCount` 返回最新 Run 的当前成员，草稿使用所选成员。经理引用来源员工 ID。
 
 核心管理能力与 App 对齐：员工搜索包含能力标签；团队支持启停；工作流依赖 dependsOn 与交接 handoffFrom 独立保存，交付定义为空时由 Store 补默认值。tasks create 接受 teamIds 与 memberAgentIds 并集，由 Store 展开可用团队中的 active 成员、去重并校验managerAgentId指向所选可用成员；不保存团队绑定。验收标准省略或 [] 均为空，最多20条/每条500字符；不再使用任务优先级。create --start 显式创建并启动，失败输出 TASK_CREATED_START_FAILED 与 taskId，先查询状态勿重复创建。任务列表按更新/归档时间降序，未知状态拒绝。
 
@@ -188,3 +190,5 @@ automations get 包含最近实际运行 latestExecution；列表中的 latestTr
 使用 `baton usage --by model` 检查全局 Token 与已报告费用。tasks usage、agents usage 和 automations usage 查询指定对象，均支持 --json。总数和模型排行按单次用量计算，缺少基线的续接只计调用次数。时间边界和分组详见[CLI 指南](../docs/21-configuration-cli.md#token-与美元用量)。
 
 notifications get 与 update --file 使用本机认证通知接口，支持文本与 JSON。 [关注事项协议](../docs/34-push-notifications.md)
+
+Baton 保留在菜单栏时可正常运行 tasks collaboration。CLIENT_UNAVAILABLE 分别报告连接文件、健康检查超时、端口与实例身份问题，连接目标仍由本用户的私有端点指定。

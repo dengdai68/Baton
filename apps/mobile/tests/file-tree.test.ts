@@ -12,18 +12,18 @@ const changes: Change[] = [
   { path: 'README.md', status: 'M' },
 ];
 const describe = (rows: ReturnType<typeof fileTreeRows<Change>>) =>
-  rows.map((row) => '  '.repeat(row.depth) + (row.kind === 'directory' ? row.name + '/ (' + row.files + ')' : row.name));
+  rows.map((row) => '  '.repeat(row.depth) + (row.kind === 'directory' ? row.name + '/' : row.name));
 
-test('flat change paths nest into folders, folders first, with file counts', () => {
+test('flat change paths nest into folders, folders first', () => {
   const rows = fileTreeRows(changes, (item) => item.path, (item) => item.path, new Set());
   console.log(describe(rows).join('\n'));
-  assert.deepEqual(describe(rows), ['tests/ (1)', '  login.test.ts', 'web/ (2)', '  icons/ (1)', '    new.svg', '  login.css', 'README.md']);
+  assert.deepEqual(describe(rows), ['tests/', '  login.test.ts', 'web/', '  icons/', '    new.svg', '  login.css', 'README.md']);
 });
 
-test('a closed folder hides everything below it but keeps its count', () => {
+test('a closed folder hides everything below it', () => {
   const rows = fileTreeRows(changes, (item) => item.path, (item) => item.path, new Set(['web']));
   console.log(describe(rows).join('\n'));
-  assert.deepEqual(describe(rows), ['tests/ (1)', '  login.test.ts', 'web/ (2)', 'README.md']);
+  assert.deepEqual(describe(rows), ['tests/', '  login.test.ts', 'web/', 'README.md']);
 });
 
 test('edge cases: no files, root-level files only, and two versions of one path stay distinct', () => {

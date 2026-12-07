@@ -1,5 +1,7 @@
 # 控制面
 
+任务目录由 `store/queries.mjs` 从最新 Run 的有效成员生成。分页、详情和启动数据共用这份名单，经理 ID 对应来源员工。编辑运行成员只变更本次运行，历史任务快照继续用于审计。
+
 ## HTTP 输入边界
 
 资源路由的 `contract.body` 与 `contract.query` 来自 `client/contracts/`。认证通过后，字段错误在执行命令前返回 HTTP 400 和 `{error, field}`。沿用 `{error}` 的调用方可继续读取中文错误。
@@ -38,7 +40,7 @@
 | 用量、Runtime、工作目录和清理 | `usage.mjs`、`settings.mjs`、`app/workspace-details.mjs` | `features/settings.tsx` 及详情页 | 用量使用分组和日期；配置与清理的本机写入字段符合契约，手机读取受准许的设置 |
 | 通知和登录/退出 | `notification-settings.mjs`、`login.js`、`workspace-choice.js`、`app/page-events.mjs` | `api/client.ts`、`workspace/session.tsx` | 签名凭据只从配置文件读取；设备登录与令牌续期沿用独立协议 |
 
-Run Files 在遍历前跳过 Python 虚拟环境。产物和泳道在分页及计数前共用 visible_artifacts。快照数与去重文件数分别由 artifactCount、artifactFileCount 表示。
+Run Files 在遍历前跳过 Python 虚拟环境。产物和泳道分页共用 visible_artifacts，多取一条确定是否有下一页；验收详情独立按 Trace 和经理身份读取报告。
 
 任务时间线通过 `run-timeline.mjs` 将已保存的领域事实投影为 Baton Trace 行。查询支持历史游标与按来源定位，正式协议见 [docs/33](../docs/33-baton-trace.md)。
 
@@ -315,3 +317,5 @@ attention.mjs 在独立投递库管理通知偏好、提醒和注册，push.mjs 
 | [store/workspace-access.mjs](store/workspace-access.mjs) | 工作空间请求去重、访问范围和自动化查询 |
 
 关注事项服务将提交后的脱敏通知发送给已认证手机的工作空间事件流，遵循手机通知及名称偏好。沟通回复进入手动重试时发布 communication.failed。
+
+`task_usage_stats` 按任务保存跨 Run 的精确总计、费用覆盖率和员工/模型分组。工作区与默认 tasks usage 复用持久化报表；带筛选的用量查询仍按 Trace/沟通尝试的实际口径聚合。

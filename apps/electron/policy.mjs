@@ -5,6 +5,9 @@ export function isPreferencesSender(event, contents, origin) {
 export function isWorkspaceSender(event, contents, origin) {
   return isSettingsSender(event, contents, origin, "/settings/workspaces");
 }
+export function isWorkspaceSettingsPath(path) {
+  return ["/settings/workspaces", "/settings/workspace", "/settings/devices"].includes(path);
+}
 export function isCliSender(event, contents, origin) {
   return isSettingsSender(event, contents, origin, "/settings/cli");
 }

@@ -2,6 +2,23 @@ import { TASK_ATTENTION_STATUSES } from "../../client/console-projections.mjs";
 import { executionLogs } from "../execution-logs.mjs";
 import { clone, consoleAuditProjection } from "./shared.mjs";
 
+// Directory entries reference employees by catalog ID, including the run's manager.
+function taskRoster(task, run) {
+  let members;
+  if (run) {
+    const removed = new Set(run.removedParticipantIds);
+    members = run.participants.filter(member => member.type === "agent" && !removed.has(member.id))
+      .map(({ id, name, color }) => ({ id: id === run.manager.id ? run.manager.sourceAgentId : id, name, color }));
+  } else {
+    const selected = new Map([...(task.memberSnapshots || []), task.managerSnapshot].filter(Boolean).map(member => [member.id, member]));
+    members = Array.from(task.memberAgentIds || selected.keys(), id => {
+      const member = selected.get(id);
+      return { id, name: member?.name || id, color: member?.color };
+    });
+  }
+  return { members, memberAgentIds: members.map(member => member.id) };
+}
+
 // Project attention counts, catalog references and workspace bootstrap data.
 export function directoryQueries(
   {
@@ -142,11 +159,12 @@ export function directoryQueries(
 
     getDirectoryItem(name, id) {
       const item = journal.get(name, id);
-      if (!item || name === "agents" && item.status === "deleted") throw new Error("目录记录不存在");
+      if (!item || name === "agents" && item.status === "deleted") throw new Error(name === "tasks" ? "当前工作区找不到此任务，请核对任务 ID 和工作区" : "目录记录不存在");
       if (name === "agents") return employeeConfiguration(item);
       if (name === "roles") return roleView(item);
       if (name === "tasks") {
-        return { ...taskReadModel(item), runs: taskRuns(id).map(({ id, taskId, status }) => ({ id, taskId, status })) };
+        const runs = taskRuns(id);
+        return { ...taskReadModel(item), ...taskRoster(item, runs[0]), runs: runs.map(({ id, taskId, status }) => ({ id, taskId, status })) };
       }
       if (name === "teams") {
         return clone({
@@ -170,7 +188,7 @@ export function directoryQueries(
             status: task.status,
             autoRetry: runAutoRetry(runs[0]),
             workspaceKind: task.workspaceManaged ? "managed" : "legacy",
-            memberAgentIds: task.memberAgentIds,
+            ...taskRoster(task, runs[0]),
             workflowTemplateId: task.workflowTemplateId,
             workflowSnapshot: { name: task.workflowSnapshot.name },
             pinnedAt: task.pinnedAt || null,
@@ -198,9 +216,7 @@ export function directoryQueries(
         objective: task.objective.slice(0, 240),
         status: task.status,
         workspaceKind: task.workspaceManaged ? "managed" : "legacy",
-        memberAgentIds: task.memberAgentIds ||
-          [...(task.memberSnapshots || []).map((member) => member.id), task.managerSnapshot?.id || task.managerAgentId]
-            .filter(Boolean),
+        ...taskRoster(task, taskRuns(task.id)[0]),
         workflowTemplateId: task.workflowTemplateId,
         workflowSnapshot: { name: task.workflowSnapshot.name },
         archivedAt: task.archivedAt,
@@ -210,7 +226,7 @@ export function directoryQueries(
       }));
       const taskById = new Map(tasks.map((task) => [task.id, task]));
       const counts = new Map(
-        state.runs.map((run) => [run.id, { traceCount: 0, ...persistence.artifactCounts(run.id) }]),
+        state.runs.map((run) => [run.id, { traceCount: 0 }]),
       );
       for (const trace of state.traces) if (counts.has(trace.runId)) counts.get(trace.runId).traceCount++;
       return {
@@ -327,7 +343,7 @@ export function consoleQueries({ getRun, getTrace, journal, persistence }) {
 }
 
 // List current employees, teams, tasks, workflows and timeline events.
-export function directoryLists({ employeeConfiguration, getAgent, journal, state, taskReadModel, teamMembers }) {
+export function directoryLists({ employeeConfiguration, getAgent, journal, state, taskReadModel, taskRuns, teamMembers }) {
   return {
     listAgents: () => state.agents.filter((item) => item.status !== "deleted").map(employeeConfiguration),
     listTeams: () =>
@@ -339,7 +355,8 @@ export function directoryLists({ employeeConfiguration, getAgent, journal, state
           members: memberAgentIds.map((value) => ({ ...employeeConfiguration(getAgent(value)), type: "agent" })),
         };
       })),
-    listTasks: () => state.tasks.filter((task) => task.kind !== "automation").map(taskReadModel),
+    listTasks: () => state.tasks.filter((task) => task.kind !== "automation")
+      .map(task => ({ ...taskReadModel(task), ...taskRoster(task, taskRuns(task.id)[0]) })),
     listWorkflowTemplates: () => clone(state.workflowTemplates),
     timeline: (runId = null) => clone(runId ? journal.select("events", "runId", runId) : state.events),
   };

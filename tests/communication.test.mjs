@@ -339,8 +339,29 @@ test("communication latest polling preserves loaded older cursor, unique message
   f.take("").resolve({ conversations: [] }); f.take("/a").resolve(f.result(["21", "22"], { before: "21", more: true })); await f.flush();
   assert.equal((f.query(".communication-messages").innerHTML.match(/message-21/g) || []).length, 1);
   assert.match(f.query(".communication-messages").innerHTML, /message-18/);
+  assert.match(f.query(".communication-messages").innerHTML, /message-22/, "a single live reply arrives while browsing older messages");
+  assert.equal(f.query(".communication-messages").scrollTop, 215);
   f.query(".communication-older").onclick(); f.take("/a?before=18").resolve(f.result(["17"])); await f.flush();
   assert.equal(f.query(".communication-older").hidden, true);
+});
+
+test("disjoint live page survives unchanged polling and appears on scroll without a second send", async t => {
+  const f = communicationReaderFixture(t);
+  f.mount(); f.take("").resolve({conversations:[]}); f.take("/a").resolve(f.result(["20","21"], {before:"20",more:true})); await f.flush();
+  const list = f.query(".communication-messages");
+  list.scrollTop = 0;
+  f.query(".communication-older").onclick(); f.take("/a?before=20").resolve(f.result(["18","19"],{before:"18",more:true})); await f.flush();
+  list.scrollTop = 0;
+  f.tick(); f.take("").resolve({conversations:[]});
+  f.take("/a").resolve({...f.result(["50","51"],{before:"50",more:true}),revision:'r2'}); await f.flush();
+  assert.match(list.innerHTML,/message-18/);
+  assert.doesNotMatch(list.innerHTML,/message-51/);
+  f.tick(); f.take("").resolve({conversations:[]}); f.take("/a?since=r2").resolve({unchanged:true,revision:'r2'}); await f.flush();
+  list.scrollTop = list.scrollHeight;
+  list.onscroll(); await f.flush();
+  assert.match(list.innerHTML,/message-51/);
+  assert.doesNotMatch(list.innerHTML,/message-18/);
+  assert.equal(f.query(".communication-latest").hidden,true);
 });
 
 test("communication reanchor retains a persisted send acknowledged after the history request began", async (t) => {

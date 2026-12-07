@@ -11,7 +11,7 @@ import type { IconTone } from '@/ui/icon-button';
 import { $t, $tm } from '@/i18n';
 
 export type Member = { id: string; name: string; color?: string; initials?: string; status?: string; kind?: string; description?: string };
-export type RunSummary = { id: string; taskId: string; status: string; artifactCount?: number; artifactFileCount?: number; failure?: { message?: string } | null };
+export type RunSummary = { id: string; taskId: string; status: string; failure?: { message?: string } | null };
 export type TaskSummary = {
   autoRetry?: AutoRetry | null;
   id: string; title: string; objective: string; status: string; kind?: string; workspaceKind?: string;
@@ -72,10 +72,7 @@ export function taskRowStatus(task: TaskSummary): { label: string; detail: strin
     backlog: $t('尚未开始'), done: $t('你已确认完成'), completed: $t('你已确认完成'),
   };
   const label = autoRetryLabel(task.autoRetry) || labels[task.status] || STATUS_TEXT[task.status] || task.status;
-  // Distinct delivered file paths (artifactFileCount), like the Mac task center; artifactCount counts snapshot versions.
-  const detail = task.status === 'awaiting_acceptance' && Number.isInteger(run?.artifactFileCount)
-    ? $t('{0} 个文件', [run?.artifactFileCount])
-    : ['failed', 'blocked'].includes(task.status) ? $tm(run?.failure?.message || '') : '';
+  const detail = ['failed', 'blocked'].includes(task.status) ? $tm(run?.failure?.message || '') : '';
   return { label, detail };
 }
 

@@ -24,7 +24,7 @@
 
 任务和沟通投递在各自的实体中持久化自动重试次数与到期时间。任务摘要按既有 Run/事件类型索引读取最近 20 条安排，返回原文、投递 ID 和当次的 `data.autoRetry`，供客户端按本地时区显示 ISO 到期时间。
 
-连接内的 visible_artifacts 视图按 Run 过滤 Python 环境目录及其历史 pyvenv.cfg 所标识的目录。视图也按路径中的完整目录名隐藏 `TOOL_CACHE_DIRECTORIES` 所列缓存。时间线、产物分页、版本查询、快照计数和去重文件数共用这一视图。
+连接内的 visible_artifacts 视图按 Run 过滤 Python 环境目录及其历史 pyvenv.cfg 所标识的目录。视图也按路径中的完整目录名隐藏 `TOOL_CACHE_DIRECTORIES` 所列缓存。时间线、产物分页和历史版本查询共用这一视图。两种分页多取一条判断是否还有记录。写入快照时按 Run 与相对路径索引读取最新版本。
 
 历史产物的原始实体与文件均保留。视图无法重算采集时各级 `.gitignore` 的内容，历史记录仅按可从持久化路径判断的规则过滤。
 
@@ -43,3 +43,5 @@
 Token 与美元用量保存在现有 Trace 和 communicationDeliveries 的 invocation JSON 字段。usageCalls 查询按任务、Run、源员工及时间读取必要字段，沟通尝试以 started 事件定位。原生累计基线保存在相应 Run 或沟通的成员会话 JSON，与本次用量一起提交。查询读取 sessionMode 识别旧版续接记录。
 
 业务库、认证库与历史索引的路径、跨文件配置事务和显式清理见[存储布局](30-storage-layout.md)。
+
+任务总用量及员工、模型分组持久化在 `task_usage_stats`，每个 task_id 一行，包含所有 Run。首次打开有历史任务的库时从既有调用事实补齐；Trace 的归属或使用回执变化时，在同一次保存事务内重算受影响任务。删除任务也删除对应统计。按日期或 Run 的报表继续读取原始调用事实。

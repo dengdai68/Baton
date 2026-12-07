@@ -10,6 +10,14 @@ import { $, $$, statusTone, statusShape, pill, roleColor, initialsOf, setTitleCo
 import { inboxStatusIcon } from "./inbox.mjs";
 
 /* ---------- 任务中心 ---------- */
+/** Show the current roster without depending on a separate catalog request. */
+function taskMemberAvatars(members = [], limit) {
+  const hidden = members.slice(limit);
+  const names = hidden.map(agent => agent.name).join('、');
+  return html`${members.slice(0, limit).map(agent => html`<span class="stack-avatar ${roleColor(agent)}" title="${agent.name}">${initialsOf(agent)}</span>`)}${hidden.length
+    ? html`<span class="stack-avatar color-system" tabindex="0" title="${names}" aria-label="${names}">+${hidden.length}</span>` : ''}`;
+}
+
 /** Match a task status against the selected composite filter. */
 function taskMatchesChip(status, chip) {
   if (chip === 'attention') return taskNeedsAttention(status);
@@ -31,8 +39,7 @@ function taskRowStatus(task, run) {
   const labels = { awaiting_human:$t("等待你的澄清"), awaiting_acceptance:$t("待你验收"), failed:$t("错误中断"), blocked:$t("错误中断"), backlog:$t("尚未开始"), done:$t("你已确认完成"), completed:$t("你已确认完成") };
   const label = autoRetryLabel(task.autoRetry) || labels[task.status] || statusText[task.status] || task.status;
   // Directory Run summaries may contain only IDs/status. Never invent details.
-  const detail = task.status === 'awaiting_acceptance' && Number.isInteger(run?.artifactFileCount) ? $t("{0} 个文件", [run.artifactFileCount])
-    : ['failed', 'blocked'].includes(task.status) ? $tm(run?.failure?.message) : '';
+  const detail = ['failed', 'blocked'].includes(task.status) ? $tm(run?.failure?.message) : '';
   return html`<span>${label}</span>${detail ? html`<span class="task-step-detail"> · ${detail}</span>` : ''}`;
 }
 
@@ -117,11 +124,9 @@ function renderTasks() {
      task=>task.status!=='paused'&&taskNeedsAttention(task.status)],[$t("已完成"),'done',task=>['done','completed','cancelled'].includes(task.status)]];
    setHtml($('#tasks-table'), html`<div class="task-board">${groups.map(([label,status,
      match])=>html`<section><h3>${inboxStatusIcon(status)}${label} <small>${page.items.filter(match).length}</small></h3>${page.items.filter(match).length ? page.items.filter(match).map(task=>{
-     const members = (task.memberAgentIds || []).slice(0,4).map(id => task.memberSnapshots?.find(agent => agent.id === id) || (state.catalogReferences?.agents || state.agents || []).find(agent =>
-       agent.id === id)).filter(Boolean);
      const boardStatus = autoRetryLabel(task.autoRetry) || statusText[task.status] || task.status;
      const action = task.status === 'backlog' ? 'data-edit-task' : 'data-open-task';
-     const avatars = members.map(agent => html`<span class="stack-avatar ${roleColor(agent)}" title="${agent.name}">${initialsOf(agent)}</span>`);
+     const avatars = taskMemberAvatars(task.members, 4);
      const status = ['backlog','done','completed'].includes(task.status) ? html`<span class="task-row-members">${avatars}</span>`
        : html`<span class="board-task-status" data-status-tone="${statusTone(task.status)}">${inboxStatusIcon(task.status)}${boardStatus}</span>`;
      return html`<article class="board-task" data-board-task="${task.id}"><span class="task-workflow">${workflowDisplay(task.workflowSnapshot)?.name || $t("默认协作")}</span>
@@ -154,12 +159,10 @@ function renderTasks() {
        const next = task.status === 'backlog' ? html`<button class="small-button" data-run-task="${task.id}">${$t("启动")}</button>` : task.status === 'done'
          ? html`<button class="small-button" data-archive-task="${task.id}">${$t("归档")}</button>` : run ? html`<button class="small-button" data-open-task="${task.id}">${taskActionLabel(
          task.status)}</button>` : '';
-       const members = (task.memberAgentIds || []).slice(0,5).map(id => task.memberSnapshots?.find(agent => agent.id === id) || (state.catalogReferences?.agents || state.agents || []).find(agent =>
-         agent.id === id)).filter(Boolean);
        return html`<article class="task-row" data-task-id="${task.id}"><span class="task-state-icon" data-status-tone="${statusTone(task.status)}" title="${statusText[task.status] ||
          task.status}" aria-hidden="true">${statusShape(task.status)}</span><div class="task-row-title">${title}<span class="task-workflow">${workflowDisplay(task.workflowSnapshot)?.name ||
          task.workflowTemplateId || '—'}</span></div><div class="task-row-step" data-status-tone="${statusTone(task.status)}">${taskRowStatus(task,
-         run)}</div><div class="task-row-members">${members.map(agent => html`<span class="stack-avatar ${roleColor(agent)}" title="${agent.name}">${initialsOf(agent)}</span>`)}</div><time
+         run)}</div><div class="task-row-members">${taskMemberAvatars(task.members, 5)}</div><time
          class="task-row-time" title="${exactTime(task.updatedAt)}">${timeAgo(task.updatedAt)}</time><div class="task-row-actions" data-status-tone="${statusTone(task.status)}">${next}${
          task.deletionBlockedBy === 'active_inquiries' ? html`<span class="task-deletion-notice" title="${$t(
            "请等待当前答疑完成后重试删除。")}">${$t("答疑进行中")}</span>` : ''}${actionMenu(menu,$t("任务更多操作"))}</div></article>`;

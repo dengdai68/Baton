@@ -1,7 +1,7 @@
 import { clone, id, now, text } from "./shared.mjs";
 
 // Record the focus, inputs, outputs and results of each execution trace.
-export function traceCommands({ assertNode, getRun, getTask, getTrace, journal, runAgent, save, state }) {
+export function traceCommands({ assertNode, getRun, getTask, getTrace, journal, persistence, runAgent, save, state }) {
   return {
     collaborationCandidates(runId) {
       const current = getRun(runId);
@@ -92,7 +92,15 @@ export function traceCommands({ assertNode, getRun, getTask, getTrace, journal, 
         !currentTrace || currentTrace.runId !== runId || currentTrace.workflowNodeId !== nodeId ||
         currentTrace.status !== "running"
       ) throw new Error("Trace 不属于当前节点或不可验收");
+      const versions = new Map();
+      // Include receipts staged by earlier calls in this transaction.
+      if (inputs.length) for (const key of journal.changes.get("artifacts") || []) {
+        const pending = journal.get("artifacts", key);
+        if (pending?.runId === runId) versions.set(pending.name, Math.max(versions.get(pending.name) || 0, pending.version));
+      }
       for (const input of inputs) {
+        const version = 1 + (versions.get(input.name) ?? persistence.latestArtifactVersion(runId, input.name));
+        versions.set(input.name, version);
         const item = {
           id: id("artifact"),
           runId,
@@ -107,9 +115,7 @@ export function traceCommands({ assertNode, getRun, getTask, getTrace, journal, 
           sha256: input.sha256,
           bytes: input.bytes,
           deleted: Boolean(input.deleted),
-          version: journal.select("artifacts", "runId", runId).filter((artifact) =>
-            artifact.name === input.name
-          ).length + 1,
+          version,
           createdAt: now(),
         };
         state.artifacts.push(item);

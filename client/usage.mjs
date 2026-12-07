@@ -31,3 +31,14 @@ export function usageSummary(row, sessionMode) {
     [coverage.reported.toLocaleString(locale),coverage.total.toLocaleString(locale)]));
   return parts.join(' · ');
 }
+
+// The task overview uses consistent k/m/b units across languages. Exact values
+// and cost coverage remain available in the detailed report.
+export function compactTaskUsage(row) {
+  if (!row || row.calls === 0 || row.recordedCalls === 0) return usageSummary(row);
+  const quantity = row.totalTokens == null ? $t("Token 未提供")
+    : new Intl.NumberFormat('en', {notation:'compact', maximumFractionDigits:1}).format(row.totalTokens).toLowerCase();
+  if (row.costUsd == null) return quantity + ' · ' + $t("费用未提供");
+  const cost = row.costUsd > 0 && row.costUsd < 0.1 ? '<0.1' : new Intl.NumberFormat(intlLocale(), {maximumFractionDigits:1}).format(row.costUsd);
+  return quantity + ' · ' + cost + ' $' + (row.costCoverage?.reported < row.costCoverage?.total ? '*' : '');
+}

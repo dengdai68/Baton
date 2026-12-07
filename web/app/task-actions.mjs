@@ -5,7 +5,7 @@ import { $t } from "/client/i18n.mjs";
 import { workspaceAgents } from "/client/console-projections.mjs";
 import { state, workspaceView, runOfTask } from "./state.mjs";
 import { acceptanceReview } from "./recovery.mjs";
-import { $, toast, acceptanceCriteriaMarkup } from "./components.mjs";
+import { $, toast } from "./components.mjs";
 import { api } from "./api.mjs";
 import { openModal, closeModal } from "./dialogs.mjs";
 import { advanceInbox, refreshInbox, renderInbox } from "./inbox.mjs";
@@ -114,21 +114,17 @@ export function createTaskActions({ refresh, setView, confirmTaskOutgoing, rende
     finally { view.sending = false; if (state.currentView==='workspace' && state.workspace?.run.id === runId && view.tab==='collaboration') renderCollaboration(state.workspace,
       workspaceAgents(state.workspace, state.agents)); }
   }
-  /** Show the frozen criteria and request explicit completion confirmation. */
+  /** Show the final manager report and request explicit completion confirmation. */
   function openCompletionModal(runId, workspace = state.workspace?.run?.id === runId ? state.workspace : null) {
     const acceptance = acceptanceReview(workspace || {});
     if (!acceptance?.verified) return toast($t("当前任务尚未提交人类验收。"), true);
-    const findings = acceptance.findings.map((finding) => html`<li>${finding}</li>`);
-    const criteria = acceptanceCriteriaMarkup(acceptance);
     openModal(html`
     <h2>${$t("确认任务完成")}</h2>
     <p class="modal-intro">${$t("你正在代表人类确认「{0}」的交付。确认后 Run 会变为已完成；Trace、Artifact、消息和审计记录会继续保留。", [workspace.run.task.title])}</p>
     <section class="completion-review" aria-label="${$t("待确认的经理交接")}">
-      <strong>${$t("经理交接说明")}</strong><ul>${findings}</ul>
-      <strong class="completion-review-criteria-title">${$t("任务验收标准")}</strong>${criteria}
-      <small>${$t("{0} 项已接纳交付快照 · {1} 条原任务要求", [acceptance.artifactCount, acceptance.criteria.length])}</small>
+      <strong>${$t("经理总结")}</strong><p>${acceptance.report || $t("未记录经理总结报告。")}</p>
     </section>
-    <label class="ack-row"><input type="checkbox" id="ack-completion" /> ${$t("我已阅读复核结论，并已核对需要的交付快照。")}</label>
+    <label class="ack-row"><input type="checkbox" id="ack-completion" /> ${acceptance.report ? $t("我已阅读经理总结报告。") : $t("我确认此任务可以完成。")}</label>
     <div class="form-actions">
       <button type="button" class="ghost-button" data-close-modal>${$t("返回核验")}</button>
       <button type="button" class="primary-button" id="confirm-completion" disabled>${$t("确认完成")}</button>
@@ -187,10 +183,9 @@ export function createTaskActions({ refresh, setView, confirmTaskOutgoing, rende
       toast(task.deletionBlockedBy === "active_inquiries" ? $t("答疑进行中，请等待答复完成后重试删除。") : $t("存在活跃 Run，不能删除 Task。"), true);
       return;
     }
-    const artifactCount = runs.reduce((total, item) => total + (item.artifactCount || 0), 0);
     openModal(html`
     <h2>${$t("删除任务")}</h2>
-    <p class="modal-intro">${$t("将永久删除「{0}」及其 {1} 个 Run{2}。这只适用于没有活跃 Run 或未结束答疑的任务。", [task.title, runs.length, artifactCount ? $t("、{0} 项已接纳交付快照", [artifactCount]) : ""])}</p>
+    <p class="modal-intro">${$t("将永久删除「{0}」及其 {1} 个 Run。这只适用于没有活跃 Run 或未结束答疑的任务。", [task.title, runs.length])}</p>
     <ul class="confirm-list">
       <li>${$t("Task、Run、Trace、Artifact、消息、Decision 和 Event 都会被移除")}</li>
       <li>${$t("同一 Run 的本地文件快照会被删除，无法恢复")}</li>

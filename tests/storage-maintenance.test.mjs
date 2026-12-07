@@ -55,7 +55,7 @@ function seed(path, entries) {
 // Match the diagnostic writer's filename convention.
 function logFile(part, pid = 9999999) { return `2025-01-01T00-00-00-000Z-${pid}-12345678-${part}.jsonl`; }
 
-test('storage counts managed files, hidden snapshots, logs and unknown directories without following links',async t => {
+test('storage measures bytes of managed files, hidden snapshots, logs and unknown directories without following links',async t => {
   const {paths,home,log} = fixture(t);
   const dir = join(paths.runFilesRoot,'runs/r/traces/t/workspace');
   put(join(dir,'report'),'report'); put(join(dir,'venv/lib'),'hidden!');
@@ -70,14 +70,14 @@ test('storage counts managed files, hidden snapshots, logs and unknown directori
   const result = await storageWorker(paths,log), rows = Object.fromEntries(result.items.map(i => [i.id,i]));
   assert.ok(result.items.every(row => row.computedAt === result.computedAt && Number.isSafeInteger(row.bytes) && Number.isSafeInteger(row.reclaimableBytes)));
   assert.deepEqual([rows.records.bytes,rows.runs.bytes,rows.communications.bytes,rows['hidden-artifacts'].reclaimableBytes],[17,13,4,7]);
-  assert.deepEqual([rows.logs.bytes,rows.logs.fileCount,rows.logs.reclaimableBytes],[25,5,3]);
+  assert.deepEqual([rows.logs.bytes,Object.hasOwn(rows.logs,"fileCount"),rows.logs.reclaimableBytes],[25,false,3]);
   assert.deepEqual([rows.unknown.name,rows.unknown.path,rows.unknown.bytes,rows.browser.bytes],['recovery-test',join(paths.controlRoot,'recovery-test'),7,8]);
   assert.equal(rows.history.bytes,0);
   const cleaned = await storageWorker(paths,log,'logs');
-  assert.deepEqual(cleaned,{target:'logs',freedBytes:3,details:{count:1,olderThanDays:7}});
+  assert.deepEqual(cleaned,{target:'logs',freedBytes:3,details:{olderThanDays:7}});
   for (const path of [log.filePath,join(log.directory,logFile(0,process.pid)),join(log.directory,'unknown.log'),join(rows.unknown.path,'kept')]) assert.ok(existsSync(path));
   for (const invalid of [{target:'browser'},{target:'logs',olderThanDays:0},{target:'database',olderThanDays:7},{target:'extensions',path:home}]) assert.throws(()=>cleanRequest(invalid));
-  t.diagnostic(`records=${rows.records.bytes}, hidden=7, logs=${rows.logs.fileCount}, freed=${cleaned.freedBytes}`);
+  t.diagnostic(`records=${rows.records.bytes}, hidden=7, freed=${cleaned.freedBytes}`);
 });
 
 test('only recovery-test is unknown among current, generated and legacy configuration directories', async t => {
