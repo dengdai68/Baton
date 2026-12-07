@@ -35,6 +35,8 @@ plugin-updates.test.mjs 使用本机 HTTPS Git smart-HTTP 真仓库验证提交�
 
 MCP 编辑覆盖脱敏保留/凭据清除/服务重命名拒绝、不可变文件、当前员工原子绑定、并发冲突回滚及 CLI 部分 PUT。隔离实际 UI 验收涵盖空团队、编辑取消/错误/成功、宽窄布局与 API/CLI 回读，不修改操作者实例。
 
+portable-runtime.test.mjs 的 Kimi 夹具在模型输出之后往 stderr 写入含 401/Unauthorized/-403 的代码行，断言调用正常完成；在任何模型输出之前出现真实认证错误时仍立即终止。
+
 native-skills.test.mjs 使用明确的 stdio 协议夹具检查额外根、线程启用列表、输入/输出 schema、精确续接、缺失技能/会话、错误、交互请求、取消及超时；夹具通过不替代真实模型验收。
 
 打包历史回归覆盖 Codex 真实启动参数完整转发 Bridge 环境、required 和 Provider 不继承 Node 模式；package:mac:check 用内置 Electron 实际 MCP 握手、列出全部十一个历史工具并检索随机已存记录，不以提示词声明代替可用性。真实模型脚本另有 PACKAGED 模式：Claude/Codex 历史检索、代码任务完整验收、完成后答疑和归档拒绝。协作投影 UI 覆盖所有未归档状态可输入、真实消息时序、无固定验收副本/停止答疑及紧凑气泡，最终确认门禁保留。

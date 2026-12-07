@@ -178,3 +178,39 @@ test('OpenCode merges ordinary JSONC preferences with employee resources without
   assert.equal(await readFile(source,'utf8'),original);
   await assert.rejects(readFile(join(projected,'opencode','opencode.jsonc')),{code:'ENOENT'});
 });
+
+// Kimi reports its session ID only in the terminal resume hint, so the early
+// authentication check used to scan every stderr line for the whole turn. Tool
+// output that merely mentions 401/403/Unauthorized (code, docs) must not kill a
+// provider that is already producing model output; a real pre-output auth error must.
+async function kimiFixture(t,script){
+ const root=await mkdtemp(join(tmpdir(),'af-kimi-auth-'));t.after(()=>rm(root,{recursive:true,force:true}));await mkdir(join(root,'trace/output'),{recursive:true});
+ const command=join(root,'cli');await writeFile(command,'#!/usr/bin/env node\nconst wait=ms=>new Promise(r=>setTimeout(r,ms));\n'+script,{mode:0o700});
+ const events=[];
+ return {events,input:{runtime:{provider:'kimi',executable:command,extensionSelection:{pluginIds:[],mcpIds:[]},extensionManifest:[]},workspacePath:root,traceDirectory:join(root,'trace'),runId:randomUUID(),session:{sessionId:uuid,resume:false},prompt:'Review the auth middleware',environment:{...process.env,HOME:root},onEvent:async e=>events.push(e)}};
+}
+test('Kimi: tool output mentioning 401/Unauthorized after model activity does not trip the authentication watchdog',async t=>{
+ const {input,events}=await kimiFixture(t,`
+console.log(JSON.stringify({role:'assistant',content:'Reading the handler'}));
+await wait(300);
+console.error('401:func (s *Service) overlayOpsWorkspaceChanges(ctx context.Context, ns *textnamespace.TextNamespace,');
+console.error('\\t\\treturn nil, ecode.Unauthorized');
+console.error('   - 不设专属权限点（配了会全拦在 -403）');
+await wait(300);
+console.log(JSON.stringify({role:'assistant',content:'done'}));
+console.log(JSON.stringify({role:'meta',type:'session.resume_hint',session_id:${JSON.stringify(uuid)}}));`);
+ const result=await runRuntime(input);
+ console.log('[kimi-auth] completed with finalText=%j after code lines mentioning 401/Unauthorized/-403 on stderr',result.finalText);
+ assert.equal(result.finalText,'done');
+ assert.ok(events.some(e=>e.data?.presentation==='output'),'model output was recorded before the stderr code lines');
+});
+test('Kimi: a real authentication error before any model output still stops the provider immediately',async t=>{
+ const {input}=await kimiFixture(t,`
+console.error('401 Unauthorized: please log in to Kimi Code');
+await wait(15000);`);
+ const started=Date.now();
+ await assert.rejects(runRuntime(input),/401 Unauthorized/);
+ const elapsed=Date.now()-started;
+ console.log('[kimi-auth] pre-output auth failure stopped in %dms (the fixture would otherwise sleep 15s)',elapsed);
+ assert.ok(elapsed<10000,'stops on the pre-output authentication error instead of waiting for the child');
+});

@@ -304,6 +304,11 @@ async function executeJsonl({ runId, executionKey = runId, command, args, cwd, e
   let cancellationReason = null;
   let stderr = "";
   let sessionObserved = false;
+  // Real model output, thinking or tool activity proves the provider is authenticated.
+  // Some CLIs (Kimi) only report their session ID at the end of the turn, so until
+  // then the early authentication check would otherwise scan every stderr line,
+  // including tool output such as code that mentions 401/403/Unauthorized.
+  let providerActive = false;
   let stderrReported = false;
   let stdoutReported = false;
   let spawnFailure = null;
@@ -354,7 +359,7 @@ async function executeJsonl({ runId, executionKey = runId, command, args, cwd, e
       for await (const line of stderrLines) {
         diagnostic("provider.stderr", { text: line });
         stderr = `${stderr}${line}\n`.slice(-8000);
-        if ((provider === "Codex"||failEarlyAuthentication) && !sessionObserved && runtimeAuthenticationFailure(line)) stopForWatchdog(runtimeFailureDetail(line));
+        if ((provider === "Codex"||failEarlyAuthentication) && !sessionObserved && !providerActive && runtimeAuthenticationFailure(line)) stopForWatchdog(runtimeFailureDetail(line));
         if (/error|fail|retry|timeout|timed out|429|401|403|502|503|504|ECONN|ENOTFOUND/i.test(line)) {
           await onEvent({providerEventType:"stderr",message:"Provider 诊断详情",data:{auditVersion:2,presentation:"error"},content:executionContent({text:{provider,channel:"stderr",message:line}}, diagnosticPrompt)});
         } else if (!stderrReported) {
@@ -383,6 +388,7 @@ async function executeJsonl({ runId, executionKey = runId, command, args, cwd, e
         if(failEarlyAuthentication&&!sessionObserved&&runtimeAuthenticationFailure(getTerminalFailure()))stopForWatchdog(runtimeFailureDetail(getTerminalFailure()));
         for (const normalized of (Array.isArray(normalizedEvents) ? normalizedEvents : [normalizedEvents]).filter(Boolean)) {
           if(failEarlyAuthentication&&normalized.providerEventType==='thread.started'&&normalized.data?.sessionId)sessionObserved=true;
+          if(['output','thinking','tool','tool_result'].includes(normalized.data?.presentation))providerActive=true;
           if (providerEvent.type === "thread.started") {
             sessionObserved = true;
             if (session?.resume && providerEvent.thread_id !== session.sessionId) throw new Error("Provider 返回的会话 ID 与当前成员绑定不一致");

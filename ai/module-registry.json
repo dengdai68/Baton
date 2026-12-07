@@ -749,6 +749,7 @@
       "ownerDoc": "docs/08-real-local-agent-runtime.md",
       "tests": [
         "tests/native-skills.test.mjs",
+        "tests/portable-runtime.test.mjs",
         "tests/cli-environment.test.mjs",
         "tests/diagnostics.test.mjs",
         "tests/runtime-configuration.test.mjs",
