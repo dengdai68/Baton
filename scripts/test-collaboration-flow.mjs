@@ -101,9 +101,9 @@ for (const theme of ['light','dark']) for (const width of [1320, 760]) {
   for (let index=0;index<65;index++) s.addMessage({runId:current.id,sender:actor(analyst),recipientAgentId:current.manager.id,kind:'handoff',content:`SCROLL_HISTORY_${width}_${index}\n\n${'历史记录内容。'.repeat(20)}`});
   const report=s.addMessage({runId:current.id,sender:actor(analyst),recipientAgentId:current.manager.id,kind:'handoff',content:'```json\n'+JSON.stringify({summary:malformedReport,handoff:{recipientAgentId:current.manager.id}}).replace('\\"0.3s 到 60°\\"','"0.3s 到 60°"')+'\n```'});
   const question = s.askQuestion(dispatch.id,{audience:'human',question:`SCROLL_QUESTION_${width}：请确认回复内容。`},null);
-  s.askQuestion(peer.id,{audience:'human',question:`SCROLL_SECOND_QUESTION_${width}：请再确认一次。`},null);
+  const secondQuestion = s.askQuestion(peer.id,{audience:'human',question:`SCROLL_SECOND_QUESTION_${width}：请再确认一次。`},null);
   s.pauseRun(current.id,'隔离界面回归；回复不能启动 Provider');
-  scrollRuns.push({runId:current.id,taskId:task.id,width,questionId:question.id,theme,reportId:report.id});
+  scrollRuns.push({runId:current.id,taskId:task.id,width,questionId:question.id,secondQuestionId:secondQuestion.id,theme,reportId:report.id});
 }
 const timeChat=s.openCommunication({kind:'agent',targetId:analyst.id});s.sendCommunication(timeChat.id,{content:'沟通日期显示回归',clientRequestId:'message-time-fixture'});s.completeCommunication(timeChat.id,s.claimCommunication(timeChat.id).id,'消息保留月日和时分。');
 s.close();
@@ -343,7 +343,7 @@ try {
     await page.screenshot({ path: join(root, `prompt-session-${theme}-${width}.png`), fullPage: true });
   }
   }
-  for (const {runId,taskId,width,questionId,theme,reportId} of scrollRuns) {
+  for (const {runId,taskId,width,questionId,secondQuestionId,theme,reportId} of scrollRuns) {
     console.log(`CHECK ${theme} ${width}: collaboration history and message dates`);
     await page.goto(origin+'/settings/appearance');await page.locator(`[name=theme][value=${theme}]`).check();
     await app.evaluate(({BrowserWindow},{origin,width})=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith(origin)).setContentSize(width,800),{origin,width});
@@ -390,6 +390,7 @@ try {
     const unconfirmed=page.locator('[data-outgoing-feedback=unconfirmed]').filter({hasText:'发送未确认'});
     await unconfirmed.waitFor();
     await unconfirmed.getByText('SCROLL_EXPECTED_FAILURE').waitFor();
+    assert.equal(await page.locator('[name="replyToMessageId"]').inputValue(),questionId,'a rejected reply leaves the question open');
     await page.screenshot({path:join(root,`reply-failure-${theme}-${width}.png`)});
     assert.equal(await page.locator('.collaboration-row').first().getAttribute('data-collaboration-record'),firstRecord,'failed reply keeps the historical page');
     const failureTop = await page.locator('.human-message-list').evaluate(el=>el.scrollTop);
@@ -397,15 +398,45 @@ try {
     await unconfirmed.getByRole('button',{name:'恢复草稿',exact:true}).click();
     assert.equal(await page.locator('#instruction-text').inputValue(),reply,'recovery restores the exact draft');
     await page.unroute('**/api/runs/'+runId+'/messages',rejectMessage);
-    await page.locator('[data-send-instruction]').click();
+    // Keep the original workspace summary and collaboration page stale until
+    // the composer has processed the real, persisted POST receipt.
+    const workspaceUrl = '**/api/runs/'+runId+'/workspace?*';
+    const collaborationUrl = '**/api/runs/'+runId+'/collaboration?*';
+    const staleWorkspace = await page.request.get(origin+'/api/runs/'+runId+'/workspace?view=compact');
+    const staleRecords = await page.request.get(origin+'/api/runs/'+runId+'/collaboration?limit=30&human=false');
+    const oldWorkspace = route => route.fulfill({response:staleWorkspace});
+    const oldRecords = route => route.fulfill({response:staleRecords});
+    await page.route(workspaceUrl,oldWorkspace);
+    await page.route(collaborationUrl,oldRecords);
+    const sendReply = async (content, nextQuestionId) => {
+      const response = page.waitForResponse(res=>res.request().method()==='POST' && res.url().endsWith('/api/runs/'+runId+'/messages'));
+      await page.locator('[data-send-instruction]').click();
+      assert.ok((await response).ok());
+      await page.locator('.collaboration-row.from-human:not([data-outgoing-state])').filter({hasText:content}).waitFor();
+      assert.equal(await page.locator('[name="replyToMessageId"]').inputValue(),nextQuestionId,'a saved reply advances or clears the composer while the reads are stale');
+    };
+    try {
+      await sendReply(reply,secondQuestionId);
+      assert.equal(await page.locator('[data-answer-message="'+questionId+'"]').count(),0,'the answered row no longer offers a reply');
+      assert.equal(await page.locator('[data-answer-message="'+secondQuestionId+'"]').count(),1,'the other question remains open');
+      assert.equal(await page.locator('.collaboration-unread').textContent(),'1');
+    } finally {
+      await page.unroute(workspaceUrl,oldWorkspace);
+      await page.unroute(collaborationUrl,oldRecords);
+    }
     await page.locator('.collaboration-row.from-human').filter({hasText:reply}).waitFor();
     await page.waitForFunction(()=>{const el=document.querySelector('.human-message-list');return el&&el.scrollHeight-el.scrollTop-el.clientHeight<2;});
     assert.equal(await page.locator('#instruction-text').inputValue(),'','successful reply clears the draft');
     const workspace = await (await page.request.get(origin+'/api/runs/'+runId+'/workspace?view=compact')).json();
     assert.equal(workspace.run.status,'paused','scroll verification does not start execution');
     assert.equal(workspace.run.traceCount,0,'no Provider is invoked');
-    await page.locator('.human-message-list[data-history-before]').waitFor();
-    const beforeOlder=await page.locator('[data-collaboration-record]').count();await scrollEarlier(page,'.human-message-list');
+    await page.locator('[data-collaboration-latest]').click();
+    await page.locator('.human-message-list[data-history-before][aria-busy="false"]').waitFor();
+    const beforeOlder=await page.locator('[data-collaboration-record]').count();
+    await page.locator('.human-message-list').evaluate(list => {
+      list.scrollTop = 0;
+      list.dispatchEvent(new KeyboardEvent('keydown', { key:'Home', bubbles:true }));
+    });
     await page.waitForFunction(count=>document.querySelectorAll('[data-collaboration-record]').length>count,beforeOlder);
     assert.equal(await page.locator('.collaboration-row.from-human').filter({hasText:reply}).count(),1,'new reply remains when older history is added');
     await page.locator('[data-collaboration-latest]').click();
@@ -413,7 +444,16 @@ try {
     await page.waitForFunction(()=>{const el=document.querySelector('.human-message-list');return el&&el.scrollHeight-el.scrollTop-el.clientHeight<2;});
     const bottomReply = `SCROLL_BOTTOM_REPLY_${width}`;
     await page.locator('#instruction-text').fill(bottomReply);
-    await page.locator('[data-send-instruction]').click();
+    await page.route(workspaceUrl,oldWorkspace);
+    await page.route(collaborationUrl,oldRecords);
+    try {
+      await sendReply(bottomReply,'');
+      assert.equal(await replyContext.count(),0,'the last saved reply removes the composer context');
+      assert.equal(await page.locator('.collaboration-unread').count(),0);
+    } finally {
+      await page.unroute(workspaceUrl,oldWorkspace);
+      await page.unroute(collaborationUrl,oldRecords);
+    }
     await page.locator('.collaboration-row.from-human').filter({hasText:bottomReply}).waitFor();
     await page.waitForFunction(()=>{const el=document.querySelector('.human-message-list');return el&&el.scrollHeight-el.scrollTop-el.clientHeight<2;});
     const after = await (await page.request.get(origin+'/api/runs/'+runId+'/workspace?view=compact')).json();

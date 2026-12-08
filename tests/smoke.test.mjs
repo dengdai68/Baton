@@ -31,7 +31,8 @@ import { taskNeedsAttention, collaborationRecords, mentionables, partyName, role
 import { $t, $tm, intlLocale, currentLocale } from '../client/i18n.mjs';
 // Extracted renderer source runs outside its module; expose the translators it imports
 // (identity in the source language, so rendered text is unchanged).
-Object.assign(globalThis, { ...templates, viewHtml: templates.html, $t, $tm, intlLocale, currentLocale, partyName, workflowDisplay, retryEventText, workflowFocusRows });
+const pendingHumanQuestions = new Function(rendererSection("state", "function pendingHumanQuestions(", "const runOfTask") + ";return pendingHumanQuestions;")();
+Object.assign(globalThis, { ...templates, viewHtml: templates.html, $t, $tm, intlLocale, currentLocale, partyName, workflowDisplay, retryEventText, workflowFocusRows, pendingHumanQuestions });
 // Source assertions predate $t(): compare the original wording, not the call form.
 const sourceWording = text => text.replace(/\$\{\$t\(("(?:[^"\\]|\\.)*")\)\}/g, (_, literal) => JSON.parse(literal)).replace(/\$t\(("(?:[^"\\]|\\.)*")\)/g, '$1');
 

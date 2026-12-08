@@ -7,7 +7,7 @@ import { laneIcon } from "../task-lanes.mjs";
 import { communicationDayLabel, imageAttachment, attachmentControls, draftAttachments, messageAttachments, outgoingMessageFeedback, outgoingAttachmentMarkup, attachmentImageError, openAttachmentImage,
   downloadAttachment, plainMentions, memberMentionMarkup } from "../communication.js";
 import { retryEventText, collaborationRecords, formatExactTime as exactTime, formatMessageTime, partyName } from "/client/console-projections.mjs";
-import { state, workspaceView } from "./state.mjs";
+import { state, workspaceView, pendingHumanQuestions } from "./state.mjs";
 import { failedRunRecovery, laneRecovery } from "./recovery.mjs";
 import { $, toast, roleColor, initialsOf } from "./components.mjs";
 import { api } from "./api.mjs";
@@ -79,6 +79,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
   function confirmTaskOutgoing(view, entry, {message, record} = {}) {
     if(message)entry.message=message;
     if(record)entry.record=record;
+    if (entry.replyToMessageId) (view.answeredQuestions ||= new Set()).add(entry.replyToMessageId);
     entry.status='confirmed';
     if(entry.settled)return;
     entry.settled=true;
@@ -114,7 +115,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
       return;
     }
     if (action === 'reply') {
-      if (!(state.workspace.pendingQuestions || []).some(q=>q.id === row.messageId && q.recipient?.type === 'human')) return toast($t("此问题已不再等待答复。"), true);
+      if (!pendingHumanQuestions(state.workspace, view).some(question => question.id === row.messageId)) return toast($t("此问题已不再等待答复。"), true);
       view.replyToMessageId = row.messageId; view.sendRequest = null;
       renderWorkspace(); $('#instruction-text')?.focus({preventScroll:true});
       return;
@@ -199,14 +200,17 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
       else records.push({id:entry.id,timestamp:entry.createdAt,senderType:'human',from:$t("你"),to:entry.recipientName,title:entry.replyToMessageId?$t("回复"):$t("消息"),content:entry.content,tone:'info',
         statusCode:'local',outgoing:entry});
     }
-    const questions = (workspace.pendingQuestions || []).filter(message => message.recipient.type === "human");
-    const awaitingReply=[...view.outbox.values()].find(entry=>entry.status!=='confirmed' && entry.replyToMessageId===view.replyToMessageId);
+    const questions = pendingHumanQuestions(workspace, view);
+    const awaitingReply = !view.answeredQuestions?.has(view.replyToMessageId) && [...view.outbox.values()].find(
+      entry => entry.status !== "confirmed" && entry.replyToMessageId === view.replyToMessageId);
     if (view.replyToMessageId === undefined || (view.replyToMessageId && !questions.some(item => item.id === view.replyToMessageId) && !awaitingReply)) view.replyToMessageId = questions[0]?.id || "";
     const replyQuestion=questions.find(item=>item.id===view.replyToMessageId) || awaitingReply?.replyQuestion;
     records.sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp));
     const autonomous = run.task.kind === "automation";
     const messagingBlocked = Boolean(autonomous || run.task.archivedAt || run.status === "failed");
-    const visibleRecords = records;
+    const visibleRecords = records.map(item => item.canReply && view.answeredQuestions?.has(item.id)
+      ? { ...item, canReply: false, status: $t("当前：已回答"), statusCode: "answered", tone: "teal" }
+      : item);
     const body = (content, key) => {
       const expanded = Boolean(view.disclosures["body:" + key]), id = "collaboration-body-" + encodeURIComponent(key);
       return html`<div class="collaboration-body ${expanded ? "is-expanded" : ""}" data-collaboration-body="${key}"><div class="collaboration-body-content" id="${id}">${collaborationMessageMarkup(
@@ -268,7 +272,10 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
 
     </form>`}`);
     const laneMount = dock.querySelector('[data-task-lane-mount]');
-    if (laneMount) lanes.mount(laneMount,workspace,collaborationSwitch(view));
+    if (laneMount) lanes.mount(laneMount, {
+      ...workspace,
+      pendingQuestions: (workspace.pendingQuestions || []).filter(question => !view.answeredQuestions?.has(question.id)),
+    }, collaborationSwitch(view));
     restoreLaneFocus?.();
     $("#instruction-form")?.addEventListener("submit", sendInstruction);
     $("#reply-question")?.addEventListener("change", event => { view.replyToMessageId = event.target.value; });
@@ -336,6 +343,11 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
       try {
         const result=await api(`/api/runs/${runId}/collaboration?${query}`);
         if(!current())return;
+        for (const item of result.items) {
+          if (item.senderType === "human" && item.interactionKind === "answer" && item.replyToMessageId) {
+            (view.answeredQuestions ||= new Set()).add(item.replyToMessageId);
+          }
+        }
         // Keep loaded history together. Live refresh cannot replace a reader's range.
         if(!older && view.collaborationBrowsing && view.collaborationItems?.length)return;
         if(older){

@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- 修复 Mac 任务协作里已保存的澄清回复仍占用输入框的问题。保存成功后立即切换到下一条待答问题，全部答完便恢复普通输入。
+
 ## [0.1.15-beta.2]
 
 - macOS 测试包改用 HAN JIAN KAI 团队的 Developer ID Application 证书签名。

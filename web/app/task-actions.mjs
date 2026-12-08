@@ -3,7 +3,7 @@ import { html } from "../html.mjs";
 import { requestId as newRequestId } from "../workspace/request-id.mjs";
 import { $t } from "/client/i18n.mjs";
 import { workspaceAgents } from "/client/console-projections.mjs";
-import { state, workspaceView, runOfTask } from "./state.mjs";
+import { state, workspaceView, pendingHumanQuestions, runOfTask } from "./state.mjs";
 import { acceptanceReview } from "./recovery.mjs";
 import { $, toast } from "./components.mjs";
 import { api } from "./api.mjs";
@@ -60,12 +60,12 @@ export function createTaskActions({ refresh, setView, confirmTaskOutgoing, rende
     /* 未 @ 成员交由 Store 路由给经理；精确回复由问题 ID 决定接收人。 */
     const agents = state.workspace ? workspaceAgents(state.workspace, state.agents) : [];
     const replyToMessageId = form.get("replyToMessageId") || null;
-    if (!replyToMessageId && state.workspace.pendingQuestions?.some(item=>item.recipient.type==='human')) { toast($t("请在待答问题上点击「回复此问题」，再发送回答。"), true); return; }
+    const runId = state.selectedRunId;
+    const view = workspaceView(runId);
+    if (!replyToMessageId && pendingHumanQuestions(state.workspace, view).length) { toast($t("请在待答问题上点击「回复此问题」，再发送回答。"), true); return; }
     const targets = agents.filter((agent) => new RegExp(`@${agent.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|\\s|[，,。.!！?？:：;；])`).test(content));
     if (!replyToMessageId && targets.length > 1) { toast($t("一条消息只能 @ 一位当前任务成员"), true); return; }
     const target = targets[0];
-    const runId = state.selectedRunId;
-    const view = workspaceView(runId);
     if (view.sending || state.workspace?.run.task.archivedAt) return;
     const draft = view.draft, draftRevision=view.draftRevision || 0;
     const readingList=globalThis.document?.querySelector('#collaboration-panel .human-message-list');

@@ -4,7 +4,7 @@ import { $t } from "/client/i18n.mjs";
 import { captureConsoleReading, restoreConsoleReading, followConsoleLatest, onConsoleLatest, onHistoryStart, readConsoleTail, applyConsoleRead, appendConsoleLive } from "../console-stream.mjs";
 import { disposeWorkflowGraphs } from "../manual-graphs.mjs";
 import { autoRetryLabel, earliestAutoRetry, providerLabel, roleExecutionStatus, workflowDisplay, workspaceAgents, workflowFocus } from "/client/console-projections.mjs";
-import { state, consolePage, workspaceView, session } from "./state.mjs";
+import { state, consolePage, workspaceView, pendingHumanQuestions, session } from "./state.mjs";
 import { retryableDispatches, failedRunRecovery, failedRunMessage, acceptanceReview } from "./recovery.mjs";
 import { $, toast, $$, pill, roleColor, initialsOf, actionMenu } from "./components.mjs";
 import { api } from "./api.mjs";
@@ -29,6 +29,7 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
     }
     const { run, artifacts, messages, events, traces = [] } = workspace;
     const view = workspaceView(run.id);
+    const pendingReplyCount = pendingHumanQuestions(workspace, view).length;
     if (view.tab === "directory" || view.tab === "diff") view.fileTab = view.tab;
     view.detailsByTab ||= {};
     view.detailsOpen = view.detailsByTab[detailsTab(view)] ?? (view.tab === "collaboration" && view.collabView !== "lanes" && !window.matchMedia("(max-width: 1180px)").matches);
@@ -100,9 +101,9 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
     </div>
     <div class="ws-tabs workspace-mode-tabs" role="tablist" aria-label="${$t("任务工作区")}">
       <button id="collaboration-mode" class="ws-tab ${tab === "collaboration" ? "active" : ""}" data-ws-tab="collaboration" role="tab" aria-controls="collaboration-panel" aria-selected="${String(
-        tab === "collaboration")}">${htmlSlots($t("协作{0}"), workspace.pendingQuestions?.some((item) => item.recipient.type === "human") ? html`<span class="collaboration-unread" aria-label="${$t(
+        tab === "collaboration")}">${htmlSlots($t("协作{0}"), pendingReplyCount ? html`<span class="collaboration-unread" aria-label="${$t(
         "{0} 条待你回复",
-        [workspace.pendingQuestions.filter((item) => item.recipient.type === "human").length])}">${workspace.pendingQuestions.filter((item) => item.recipient.type === "human").length}</span>`
+        [pendingReplyCount])}">${pendingReplyCount}</span>`
           : "")}</button>
       <button id="directory-mode" class="ws-tab ${["directory", "diff"].includes(tab)
         ? "active" : ""}" data-ws-tab="directory" role="tab" aria-controls="working-directory-panel working-diff-panel" aria-selected="${String(["directory",

@@ -221,7 +221,7 @@ test-roles-ui 验证角色扩展选择及多选控件固定高度；test-automat
 
 `BATON_ATTACHMENTS_REAL=1 BATON_ROLE_EXTENSIONS_REAL=1 node scripts/test-task-attachments.mjs`：隔离真实 Claude 任务通过角色继承 Skill 读取随机验证串、处理人类附件并在客户端最终验收，验证执行配置实际生效。
 
-`BATON_COLLABORATION_SCROLL_ONLY=1 node scripts/test-collaboration-flow.mjs` 定向验证协作发送的阅读状态：1320/760px、历史页回复成功切回最新并滚到底部、失败保留历史/草稿/位置，以及“最新”按钮定位。使用暂停 Run 的真实澄清 HTTP 回复，核对仍暂停且 Trace 为零，不调用 Provider；失败为明确的 HTTP 拒绝夹具。
+`BATON_COLLABORATION_SCROLL_ONLY=1 node scripts/test-collaboration-flow.mjs` 定向验证 1320/760px 下的回复和阅读状态。使用暂停 Run 的真实 HTTP 回复，在摘要和协作页仍返回旧数据时检查已答问题立即关闭、下一题仍可回复、全部答完后恢复普通输入。明确拒绝回复时保留现有问题、阅读位置和可恢复的草稿。核对仍暂停且 Trace 为零，不调用 Provider。
 
 `BATON_BRAND_ICONS_ONLY=1 node scripts/test-brand-presentation.mjs` 专项验证应用图标：极简/暖白主题、1320/760px 侧栏、透明圆角、无 CSS 边框与白色底板、原生 18/36px 模板及 Dock 留白。复用综合品牌脚本的图标断言，跳过员工/市场/目录/弹窗等非图标场景；`BATON_BRAND_APP` 可指定构建包，数据、登录与截图仍全部隔离。
 

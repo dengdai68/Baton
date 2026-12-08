@@ -26,6 +26,7 @@ import { $t, $tm } from '../client/i18n.mjs';
 // Extracted renderer source runs outside its module; expose the translators it imports
 // (identity in the source language, so rendered text is unchanged).
 Object.assign(globalThis, { ...templates, viewHtml: templates.html, $t, $tm });
+const pendingHumanQuestions = new Function(rendererSection("state", "function pendingHumanQuestions(", "const runOfTask") + ";return pendingHumanQuestions;")();
 // Source assertions predate $t(): compare the original wording, not the call form.
 const sourceWording = text => text.replace(/\$\{\$t\(("(?:[^"\\]|\\.)*")\)\}/g, (_, literal) => JSON.parse(literal)).replace(/\$t\(("(?:[^"\\]|\\.)*")\)/g, '$1');
 
@@ -118,7 +119,7 @@ test('collaboration aligns by sender, never by the human recipient or human filt
     $:selector=>selector==='#collaboration-panel'?dock:{addEventListener(){}},state:{workspace:{pendingQuestions:[]}},workspaceView:()=>({draft:'',collaborationItems:collaborationRecords({
     messages})}),collaborationRecords,communicationDayLabel,formatMessageTime,acceptanceReview:()=>null,esc:String,exactTime:String,roleColor:()=> 'color-system',initialsOf:agent=>agent.name?.slice(0,
     1)||'?',collaborationMessageMarkup:content=>content,sendInstruction(){},refreshCollaborationBodies(){},messageAttachments(){return "";},draftAttachments(){return "";},attachmentControls(){
-    return "";},outgoingMessageFeedback(){return '';},outgoingAttachmentMarkup(){return '';},bindTaskAttachments(){},requestAnimationFrame:callback=>callback()});
+    return "";},outgoingMessageFeedback(){return '';},outgoingAttachmentMarkup(){return '';},bindTaskAttachments(){},pendingHumanQuestions,requestAnimationFrame:callback=>callback()});
   render({run:{id:'run',status:'paused',task:{}},messages},[]);
   const articles=dock.innerHTML.match(/<article[\s\S]*?<\/article>/g);assert.equal(articles.length,2);assert.match(articles[0],/class="collaboration-row from-human/);assert.match(articles[1],/AGENT-TO-HUMAN/);assert.doesNotMatch(articles[1],/from-human/);
 });
@@ -134,9 +135,11 @@ test('collaboration history accumulates pages, preserves failure state and rejec
   pending=load('run',{render:false});requests.at(-1).resolve({items:[{id:'latest'}],hasMore:true,nextBefore:'latest'});await pending;
   assert.equal(JSON.stringify(view.collaborationItems.map(x=>x.id)),JSON.stringify(['old','new']),'background refresh preserves the accumulated range');
   const stale=load('run',{older:true,render:false}),staleRequest=requests.at(-1);
-  pending=load('run',{latest:true,render:false});requests.at(-1).resolve({items:[{id:'latest'}],hasMore:true,nextBefore:'latest'});await pending;
+  pending=load('run',{latest:true,render:false});
+  requests.at(-1).resolve({items:[{id:'latest',senderType:'human',interactionKind:'answer',replyToMessageId:'question'}],hasMore:true,nextBefore:'latest'});await pending;
   staleRequest.resolve({items:[{id:'ancient'}],hasMore:false,nextBefore:null});await stale;
   assert.equal(JSON.stringify(view.collaborationItems.map(x=>x.id)),JSON.stringify(['latest']));assert.equal(view.collaborationBrowsing,false);
+  assert.equal(view.answeredQuestions.has('question'),true,'persisted answers also close questions sent from another client');
 });
 test('plugin and MCP empty/error states are outside their card grid, and search transitions remain truthful',async t=>{
   for(const createUI of [createMarketplaceUI,createMcpMarketplaceUI]) {

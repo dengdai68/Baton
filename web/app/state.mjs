@@ -53,6 +53,11 @@ function workspaceView(runId = state.selectedRunId) {
   return workspaceViews.get(runId);
 }
 
+/** A saved human reply can arrive before the corresponding workspace snapshot. */
+function pendingHumanQuestions(workspace, view) {
+  return (workspace.pendingQuestions || []).filter(question => question.recipient.type === "human" && !view.answeredQuestions?.has(question.id));
+}
+
 const runOfTask = (taskId) => state.runs.find((run) => run.taskId === taskId || run.task?.id === taskId);
 
-export { routeFromLocation, state, consolePages, consolePage, workspaceView, runOfTask, session };
+export { routeFromLocation, state, consolePages, consolePage, workspaceView, pendingHumanQuestions, runOfTask, session };
