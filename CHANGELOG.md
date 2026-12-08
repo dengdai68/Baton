@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+## [0.1.15-beta.2]
+
+- macOS 测试包改用 HAN JIAN KAI 团队的 Developer ID Application 证书签名。
+
 ## [0.1.15-beta.1]
 
 - 移除设置中的用量页。修复 Mac 工作空间设置中无法复制路径、无法打开业务资料目录的问题。
