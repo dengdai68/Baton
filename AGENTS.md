@@ -9,6 +9,7 @@
 - 读取 `ai/module-registry.json`、`docs/00-ai-map.md`，再读目标模块的局部 README、源码、测试与相关契约；优先用 `rg` 定位。
 - 本仓库新功能与界面开发可使用 [baton-development](.codex/skills/baton-development/SKILL.md)；它提供共享样式与产品落地方法，贡献规则仍以本文件为准。
 - GitHub 打包发布使用 [baton-release](.codex/skills/baton-release/SKILL.md)，版本、渠道、标签及 Release 文案按该流程执行；仅本机安装不等于发布。
+- 每次打 macOS 包（含本机安装、Beta 和正式版）都须使用 `Developer ID Application: HAN JIAN KAI (62UU2N6M4X)` 签名，按证书 SHA-1 指纹 `B568F592EB4B8F42041EFA74EF044B986E1F71DD` 选取并核验签名身份，随后提交 Apple 公证。收到 `Accepted` 后装订公证票据，验证票据及 Gatekeeper 放行后再公开发布。公证上传失败或仍在处理时，GitHub Release 保持草稿。
 - 按需查阅：产品 `docs/01`，架构 `docs/02`，领域 `docs/03`，设计 `docs/06`；完整文件名见 [文档索引](docs/README.md)。
 - 产品能力看 [README](README.md)，运行与安装看 [CONTRIBUTING](CONTRIBUTING.md)，工程流程与提交格式看 [CONTRIBUTING](CONTRIBUTING.md)；不要把功能说明、版本历史或验收台账堆入本文件。
 

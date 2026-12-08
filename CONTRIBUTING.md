@@ -69,7 +69,15 @@ History:
 
 发布操作使用 [baton-release](.codex/skills/baton-release/SKILL.md)。默认 Beta，正式版仅在明确要求时发布；版本递增、标签操作和 Release 标题/说明遵循该 skill。下述旧 CI 入口不能直接用于新的 Beta 发布，格式差异与替代路径见 skill；签名与附件校验要求继续保留。签名状态在交付报告中说明，Release 正文保持 skill 要求的变更列表与底部注。
 
-版本与锁文件保持一致。macOS 构建使用 `npm run package:mac`，产物位于 `release/`。本机安装使用 `npm run package:mac:local`：用钥匙串中的 Apple Development / Developer ID 身份签名 `release/mac-arm64/Baton.app`，重装后 macOS 保留已授予的外接卷与完全磁盘访问权限（ad-hoc 签名每次构建都会变化，授权随之失效，常驻服务会停在等待授权）；从 ad-hoc 版本首次换成稳定签名时需要再授权一次。发布标签与源码提交绑定，上传 DMG、ZIP 和 SHA-256 清单；不得把本机数据或凭据打入安装包。
+版本与锁文件保持一致。macOS 打包前，将 `BATON_SIGN_IDENTITY` 设为 [AGENTS.md](AGENTS.md) 中指定的证书指纹。在本机用钥匙串中的公证凭据构建：
+
+```bash
+APPLE_KEYCHAIN_PROFILE=baton-notary npm run package:mac -- \
+  -c.mac.identity="${BATON_SIGN_IDENTITY:?请先设置证书指纹}" \
+  -c.forceCodeSigning=true -c.mac.notarize=true -c.dmg.sign=true
+```
+
+本机安装使用同次构建的 `release/mac-arm64/Baton.app`。从旧 ad-hoc 版本首次切换时，macOS 可能要求重新授予文件访问权限。分发 DMG 时，将最终签名的 DMG 也提交公证，装订票据后重新生成对应的 blockmap、更新清单和校验值。公开前核验最终交付包的签名、公证票据和 Gatekeeper 结果。
 
 electron-builder 会把 `extraResources` 的来源文件移出 `app.asar`：后台服务加载的模块不得列入 `extraResources`。asar 之外的脚本需要共享模块时，在安装包中经 Electron 的 Node 模式从 `app.asar` 读取，例如 `scripts/migrate-data-home.mjs` 读取存储布局。electron-builder 还会按扩展名排除 `.d.ts` 等文件，运行时代码不得依赖这类文件。
 
@@ -77,11 +85,9 @@ Release 工作流只在发布成功后删除本次构建输出 ID 对应的 Acti
 
 仓库内 Codex skill 位于 `.codex/skills/baton-development/SKILL.md`，用于选择共享界面与验收路径；AGENTS.md 仍为唯一贡献规则入口，设计事实仍由 docs/06 维护。无需安装额外依赖。
 
-正式版发布使用 .github/workflows/release-macos-stable.yml（已批准的 v主.次.补丁 标签，与 package.json 一致）。配置仓库 secrets：MAC_CSC_LINK（Developer ID Application 的p12证书或其base64）、MAC_CSC_KEY_PASSWORD、MAC_CSC_NAME（完整Developer ID Application证书名称）、APPLE_ID、APPLE_APP_SPECIFIC_PASSWORD、APPLE_TEAM_ID；同一应用后续签名保持Apple Team一致。工作流验证签名/公证后上传DMG、ZIP、latest-mac.yml、blockmap与SHA256SUMS.txt，正式Release设为latest。手动发布也必须上传同次构建的这些文件。默认本机/Beta构建保持ad-hoc；ad-hoc客户端首次升级到Developer ID版本需手动安装，后续才可原生自动更新。不得将证书/私钥/密码或CI临时文件提交入库。
+[正式版工作流](.github/workflows/release-macos-stable.yml)使用与 `package.json` 一致的已批准标签。配置仓库 secrets：MAC_CSC_LINK（指定证书的 p12 文件或其 base64）、MAC_CSC_KEY_PASSWORD、MAC_CSC_NAME、APPLE_ID、APPLE_APP_SPECIFIC_PASSWORD、APPLE_TEAM_ID。正式版和手动发布都上传 DMG、ZIP、latest-mac.yml、blockmap 与 SHA256SUMS.txt，正式 Release 设为 latest。旧 ad-hoc 客户端首次升级到 Developer ID 版本需手动安装。私钥、密码和 CI 临时文件只保存在相应的凭据存储或临时目录。
 
-经操作者明确授权，也可在本机验证后手动发布 ad-hoc 正式 Release（例如 v0.1.1）。必须在交付报告中明确声明未做 Developer ID 签名/公证、仅支持已校验安装包手动安装；不得声称原生自动替换通过。保持非预发布稳定标签、源码提交、同次构建附件及更新元数据一致。签名 CI 工作流的证书门禁保持不变。
-
-本机网络无法上传大文件时，可调用现有 Beta 构建工作流的 `draft_assets_only=true`：按指定已存在标签构建并验收，将同次构建的六个附件上传到已存在草稿，拒绝替换公开 Release；不自动公开。仍需上述 ad-hoc 授权及工作流确认词。操作者核对摘要、安装方式和说明后再将草稿发布为所需正式版或预发布；正式签名工作流保持独立。
+向 GitHub 草稿上传大文件中断时，可使用[分片上传恢复工作流](.github/workflows/recover-release-upload.yml)重组已验证的原始附件，并核对 SHA-256。
 
 当前存储归属以 [配置目录与工作目录](docs/30-storage-layout.md) 为准：配置、认证、Runtime 与扩展位于 `~/.baton`。业务 SQLite 位于 `~/.baton/sqlite/`，执行文件位于工作目录。清除所有数据会清除当前工作目录和业务 SQLite，保留配置和登录。插件/MCP 列表与 Runtime 设置使用私有 JSON，SQLite 只存业务关联及配置提交 revision。
 
