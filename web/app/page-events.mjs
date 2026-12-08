@@ -3,7 +3,7 @@ import { identityColor, html, setHtml } from "../html.mjs";
 import { observeConsoleContent } from "./console-content.mjs";
 import { $t } from "/client/i18n.mjs";
 import { fitManualGraph, fitWorkflowGraph, formatWorkflowGraph, resetWorkflowGraph, zoomWorkflowGraph, zoomManualGraph } from "../manual-graphs.mjs";
-import { insertComposerLineBreak } from "../communication.js";
+import { MENTION_LIST_WIDTH, insertComposerLineBreak, keepCaretOutsideMention, selectMentionForDeletion, skipMentionWithArrow } from "../communication.js";
 import { createFloatingList, closeFloatingList, closeFloatingLists } from "../floating-list.mjs";
 import { mentionables, workflowDisplay, workspaceAgents } from "/client/console-projections.mjs";
 import { routeFromLocation, state, consolePage, workspaceView, runOfTask } from "./state.mjs";
@@ -342,6 +342,14 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
     if ((target = el("[data-terminate-run]"))) return openTerminateModal(target.dataset.terminateRun);
   });
 
+  /** Names that the task composer treats as `@成员` mentions. */
+  function taskMentionNames() {
+    return state.workspace ? mentionables(workspaceAgents(state.workspace, state.agents)).map((item) => item.name) : [];
+  }
+  document.addEventListener("click", (event) => {
+    if (event.target.id === "instruction-text") keepCaretOutsideMention(event.target, taskMentionNames());
+  });
+
   document.addEventListener("input", (event) => {
     if (event.target.id !== "instruction-text") return;
     workspaceView().draft = event.target.value;
@@ -353,12 +361,13 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
     if (!match) { list.classList.remove("show"); closeFloatingList(list); return; }
     const items = mentionables(workspaceAgents(state.workspace, state.agents)).filter((item) => item.name.includes(match[1]));
     setHtml(list, html`${items.length ? items.map((item, index) => html`
-    <button type="button" class="mention-item ${index === 0 ? "selected" : ""}" aria-selected="${String(index === 0)}" data-mention-insert="${item.name}">
+    <button type="button" class="mention-item ${index === 0 ? "selected" : ""}" aria-selected="${String(index === 0)}" data-mention-insert="${item.name}" title="${
+      item.description ? `${item.name} · ${item.description}` : item.name}">
       <span class="check-avatar color-${identityColor(item.color)}">${item.name.slice(0, 1)}</span>
-      ${item.name}<small>${item.description || ""}</small>
+      <span class="mention-name">${item.name}</span>${item.description ? html`<small>${item.description}</small>` : ""}
     </button>`) : html`<div class="mention-empty">${$t("没有匹配的角色")}</div>`}`);
     list.classList.add("show");
-    createFloatingList(event.target,list,{onClose:()=>list.classList.remove('show')}).open();
+    createFloatingList(event.target,list,{width:MENTION_LIST_WIDTH,onClose:()=>list.classList.remove('show')}).open();
   });
 
   $("#modal-backdrop").addEventListener('cancel', event => {
@@ -386,6 +395,9 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
         const index=rows.indexOf(document.activeElement);if(rows.length){event.preventDefault();rows[(index+(event.key==='j'?1:-1)+rows.length)%rows.length].focus();}return;}
     }
     if (event.target.id === "instruction-text" && !event.isComposing && event.keyCode !== 229) {
+      // A typed or picked `@成员` is the recipient (task-actions); it edits as one unit.
+      const mentionNames = taskMentionNames();
+      if (selectMentionForDeletion(event, mentionNames) || skipMentionWithArrow(event, mentionNames)) return;
       const list = $("#mention-list");
       const items = list?.classList.contains("show") ? [...list.querySelectorAll("[data-mention-insert]")] : [];
       const modified = event.shiftKey || event.metaKey || event.altKey || event.ctrlKey;

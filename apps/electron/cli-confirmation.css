@@ -1,18 +1,29 @@
-/* Layout only; colors, typeface, buttons and focus reuse the desktop workbench. */
+/* Layout only; colors, typeface, buttons and focus reuse the desktop workbench
+   tokens (web/tokens.css must stay in the window's file allowlist). */
 * { box-sizing:border-box; }
-body.cli-confirmation { margin:0; padding:0; color:var(--text); background:var(--bg-canvas); }
-.cli-confirmation main { display:flex; flex-direction:column; height:100vh; min-height:0; }
-.cli-confirmation header { padding:22px 24px 16px; border-bottom:1px solid var(--border); }
-.cli-confirmation h1 { margin:0 0 8px; font-size:15px; font-weight:600; letter-spacing:0; }
-.cli-confirmation header p { margin:0; color:var(--text-secondary); font-size:12px; }
-.confirmation-content { flex:1; min-height:0; overflow:auto; padding:18px 24px; }
-.confirmation-content section + section { margin-top:18px; }
-.confirmation-content h2 { margin:0 0 8px; font-size:12px; font-weight:500; }
-.confirmation-path { margin:6px 0; padding:8px 10px; border:1px solid var(--border); border-radius:var(--desktop-radius); background:var(--bg-hover); font:11px/1.6 var(--font-mono); overflow-wrap:anywhere; user-select:text; }
-.confirmation-description,.confirmation-note { color:var(--text-secondary); font-size:12px; line-height:1.6; }
-.confirmation-description { margin:0 0 8px; }
-.confirmation-note { margin:18px 0 0; }
-.cli-confirmation footer { display:flex; flex:none; justify-content:flex-end; gap:8px; padding:12px 24px; border-top:1px solid var(--border); }
-.cli-confirmation footer button { min-height:32px; padding:6px 12px; border:1px solid var(--border); border-radius:var(--desktop-radius); font-size:12px; cursor:pointer; }
+/* Never scrollable: main measures the natural content height and sizes the
+   window to it, so hidden overflow only guards against mid-resize races. */
+html, body { overflow:hidden; }
+body.cli-confirmation { margin:0; padding:0; color:var(--text); background:var(--bg-canvas); font-family:var(--font-sans); }
+.cli-confirmation main { display:flex; flex-direction:column; min-height:100vh; padding:var(--sp-7) var(--sp-8) 0; }
+.cli-confirmation header { display:flex; align-items:center; gap:var(--sp-5); }
+.confirmation-icon { flex:none; width:44px; height:44px; }
+.cli-confirmation h1 { margin:0; font-size:var(--fs-title-sm); line-height:var(--lh-title-sm); font-weight:600; letter-spacing:0; }
+.cli-confirmation header p { margin:var(--sp-1) 0 0; color:var(--text-secondary); font-size:var(--fs-small); line-height:var(--lh-small); }
+.cli-confirmation header code { padding:0 var(--sp-2); border-radius:var(--desktop-radius); background:var(--bg-hover); color:var(--text); font:var(--fs-small)/var(--lh-small) var(--font-mono); }
+.confirmation-facts { margin:var(--sp-6) 0 0; border:1px solid var(--border); border-radius:var(--desktop-radius); }
+.confirmation-facts > div { display:grid; grid-template-columns:96px minmax(0,1fr); gap:var(--sp-5); padding:var(--sp-5) var(--sp-5); }
+.confirmation-facts > div + div { border-top:1px solid var(--border-subtle, var(--border)); }
+.confirmation-facts dt { color:var(--text-secondary); font-size:var(--fs-small); line-height:var(--lh-small); }
+.confirmation-facts dd { min-width:0; margin:0; }
+.confirmation-path { margin:0; font:var(--fs-small)/var(--lh-small) var(--font-mono); overflow-wrap:anywhere; user-select:text; }
+.confirmation-path + .confirmation-path { margin-top:var(--sp-1); }
+.confirmation-description { margin:0 0 var(--sp-2); color:var(--text-secondary); font-size:var(--fs-small); line-height:var(--lh-small); }
+.confirmation-note { margin:var(--sp-5) 0 0; color:var(--text-tertiary, var(--text-secondary)); font-size:var(--fs-caption); line-height:var(--lh-caption); }
+.cli-confirmation footer { display:flex; flex:none; justify-content:flex-end; gap:var(--sp-4); margin-top:auto; padding:var(--sp-6) 0 var(--sp-6); }
+.cli-confirmation footer button { min-height:30px; padding:5px 14px; border:1px solid var(--border); border-radius:var(--desktop-radius); font-size:var(--fs-small); cursor:pointer; }
 .cli-confirmation .ghost-button { color:var(--text); background:var(--bg-canvas); }
+.cli-confirmation .ghost-button:hover { background:var(--desktop-hover); }
 .cli-confirmation .primary-button { color:var(--text-on-accent); background:var(--desktop-action); border-color:var(--desktop-action); }
+.cli-confirmation .primary-button:hover { background:var(--desktop-action-hover, var(--desktop-action)); }
+.cli-confirmation footer button:focus-visible { outline:2px solid var(--desktop-focus); outline-offset:2px; }

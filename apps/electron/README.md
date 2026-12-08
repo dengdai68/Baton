@@ -39,7 +39,7 @@ runtime-paths.mjs 与 server/data-home.mjs 共用存储布局，默认根 ~/.bat
 | `runtime-paths.mjs` | 独立实例路径和后台环境 |
 | `login-shell-env.mjs` | 一次性登录 shell 环境捕获 |
 | `preferences.mjs` | 关闭行为、外观、语言、更新渠道与常驻服务偏好 |
-| `app-dialog.*`、`cli-confirmation.*` | 宿主确认窗口 |
+| `app-dialog.*`、`cli-confirmation.*` | 宿主确认窗口；共用 `showSizedToContent` 按内容定高后显示，文件白名单都含 `web/tokens.css` |
 | `cli-installation.mjs` | 用户级命令安装 |
 | `compact.css` | 纸张设计 Token 与桌面组件层（服务端注入每个 HTML；唯一颜色来源） |
 

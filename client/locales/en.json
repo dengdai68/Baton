@@ -2,6 +2,8 @@
   "打开业务资料目录": "Open business data folder",
   "工作目录不可用": "Working directory unavailable",
   "无法读取工作目录，请确认已登录": "Unable to read the working directory. Check that you are signed in.",
+  "本机服务尚未就绪，可能正在等待磁盘访问授权，请稍后重试": "The local service is not ready yet; it may be waiting for disk access permission. Try again shortly.",
+  "无法连接本机服务，请确认 Baton 正在运行": "Cannot reach the local service. Check that Baton is running.",
   "我确认此任务可以完成。": "I confirm that this task can be completed.",
   "未记录经理总结报告。": "No final manager report was recorded.",
   "我已阅读经理总结报告。": "I have read the manager’s final report.",

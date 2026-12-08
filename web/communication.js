@@ -140,6 +140,73 @@ function mentionPattern(names) {
   return members.length ? new RegExp('@(?:' + members.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'g') : null;
 }
 
+// Task and chat mention pickers keep one width; long names/descriptions are truncated.
+export const MENTION_LIST_WIDTH = 280;
+// A mention ends where the task composer's recipient rule ends it.
+const MENTION_BOUNDARY = /[\s，,。.!！?？:：;；]/;
+
+/** Composer mention tokens: `@Name` core [start, end) and tail including one trailing space. */
+export function mentionTokens(value, names = []) {
+  const pattern = mentionPattern(names), text = String(value ?? '');
+  if (!pattern) return [];
+  return [...text.matchAll(pattern)].flatMap(match => {
+    const end = match.index + match[0].length;
+    if (text[end] && !MENTION_BOUNDARY.test(text[end])) return [];
+    return [{ start: match.index, end, tail: text[end] === ' ' ? end + 1 : end }];
+  });
+}
+
+/**
+ * Range a Backspace (backward) or Delete removes so no mention is left half
+ * deleted: a caret touching a mention takes the whole token and its trailing
+ * space; a selection cutting into a mention widens to cover it. Null when the
+ * native deletion is unaffected.
+ */
+export function mentionDeletionRange(value, selectionStart, selectionEnd, backward, names) {
+  const tokens = mentionTokens(value, names);
+  if (selectionStart === selectionEnd) {
+    const caret = selectionStart;
+    const token = tokens.find(item => backward ? item.start < caret && caret <= item.tail : item.start <= caret && caret < item.end);
+    return token ? { start: token.start, end: token.tail } : null;
+  }
+  let start = selectionStart, end = selectionEnd;
+  for (const token of tokens) if (token.start < end && token.end > start) { start = Math.min(start, token.start); end = Math.max(end, token.end); }
+  return start === selectionStart && end === selectionEnd ? null : { start, end };
+}
+
+/** Keydown: select whole mentions before a native Backspace/Delete, so they go together and undo stays native. */
+export function selectMentionForDeletion(event, names) {
+  if (event.isComposing || event.keyCode === 229 || event.ctrlKey || !['Backspace', 'Delete'].includes(event.key)) return false;
+  const input = event.target;
+  const range = mentionDeletionRange(input.value, input.selectionStart, input.selectionEnd, event.key === 'Backspace', names);
+  if (!range) return false;
+  input.setSelectionRange(range.start, range.end);
+  return true;
+}
+
+/** Keydown: plain Left/Right arrows step over a mention instead of entering it. */
+export function skipMentionWithArrow(event, names) {
+  if (event.isComposing || event.shiftKey || event.metaKey || event.altKey || event.ctrlKey || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return false;
+  const input = event.target, caret = input.selectionStart, left = event.key === 'ArrowLeft';
+  if (caret !== input.selectionEnd) return false;
+  const token = mentionTokens(input.value, names).find(item => left ? item.start < caret && caret <= item.end : item.start <= caret && caret < item.end);
+  if (!token) return false;
+  event.preventDefault();
+  const target = left ? token.start : token.end;
+  input.setSelectionRange(target, target);
+  return true;
+}
+
+/** Click: a caret placed inside a mention moves to its nearer edge, so typing never splits it. */
+export function keepCaretOutsideMention(input, names) {
+  const caret = input.selectionStart;
+  if (caret !== input.selectionEnd) return;
+  const token = mentionTokens(input.value, names).find(item => item.start < caret && caret < item.end);
+  if (!token) return;
+  const target = caret - token.start <= token.end - caret ? token.start : token.end;
+  input.setSelectionRange(target, target);
+}
+
 /** Keep mentions visible during the plain-text Markdown fallback. */
 export function plainMentions(content, names) {
   const text = String(content ?? ""), pattern = mentionPattern(names);
@@ -549,9 +616,9 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
     const match = activeMention(input.value, input.selectionStart, state.mentions);
     if (!match || state.conversation?.kind !== "group") { closeFloatingList(menu); return; }
     const members = state.conversation.members.filter((member) => member.status === "active" && member.name.toLowerCase().includes(match[1].toLowerCase()));
-    setHtml(menu, viewHtml`${members.length ? members.map((member, index) => viewHtml`<button type="button" role="option" aria-selected="${String(index === 0)}" data-chat-mention="${member.id}">${
-      member.name}</button>`) : viewHtml`<p>${$t("没有匹配成员")}</p>`}`);
-    createFloatingList(input,menu).open();
+    setHtml(menu, viewHtml`${members.length ? members.map((member, index) => viewHtml`<button type="button" role="option" aria-selected="${String(index === 0)}" data-chat-mention="${member.id}" title="${
+      member.name}"><span class="check-avatar color-${identityColor(member.color)}">${(Array.from(member.name)[0] || "?").toLocaleUpperCase()}</span><span class="mention-name">${member.name}</span></button>`) : viewHtml`<p>${$t("没有匹配成员")}</p>`}`);
+    createFloatingList(input,menu,{width:MENTION_LIST_WIDTH}).open();
     menu.querySelectorAll("button").forEach((button) => button.onclick = () => {
       const member = members.find((item) => item.id === button.dataset.chatMention);
       input.setRangeText("@" + member.name + " ", input.selectionStart - match[0].length, input.selectionStart, "end");
@@ -709,8 +776,12 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
     const form = query("form"), input = query("textarea"), submit = form.querySelector('[type="submit"]');
     submit.disabled = state.sending;
     input.oninput = () => { state.draft = input.value; state.draftRevision=(state.draftRevision || 0)+1; state.requestId = null; mentionMenu(); };
+    // Only members picked from the menu are mentions (mentionAgentIds); they edit as one unit.
+    const mentionNames = () => view(currentId).mentions.map(member => member.name);
+    input.onclick = () => keepCaretOutsideMention(input, mentionNames());
     input.onkeydown = (event) => {
       if (event.isComposing || event.keyCode === 229) return;
+      if (selectMentionForDeletion(event, mentionNames()) || skipMentionWithArrow(event, mentionNames())) return;
       const modified = event.shiftKey || event.metaKey || event.altKey || event.ctrlKey;
       const menu = query(".communication-mentions"), buttons = [...menu.querySelectorAll("button")];
       if (!menu.hidden && buttons.length && !modified && ["Tab", "Enter", "ArrowDown", "ArrowUp"].includes(event.key)) {

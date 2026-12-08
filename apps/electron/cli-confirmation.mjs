@@ -1,5 +1,8 @@
 import { $t, currentLocale } from "../../client/i18n.mjs";
 import { fileURLToPath } from "node:url";
+import { showSizedToContent } from "./app-dialog.mjs";
+
+const WIDTH = 520;
 
 // This window belongs to main, not to the authenticated Console renderer. The
 // only result is one fixed choice from its exact trusted local main frame.
@@ -21,10 +24,13 @@ export function confirmCliInstallation({ BrowserWindow, parent, status, signal, 
     new URL("./cli-confirmation.js", import.meta.url).href,
     new URL("./cli-confirmation.css", import.meta.url).href,
     new URL("./compact.css", import.meta.url).href,
+    // Colors, type and buttons come from the shared tokens; the icon matches the app dialog.
+    new URL("../../web/tokens.css", import.meta.url).href,
+    new URL("../../web/icons/application-ui.png", import.meta.url).href,
   ]);
   const dialog = new BrowserWindow({
-    parent, modal: true, show: false, width: 560, height: 470,
-    minWidth: 420, minHeight: 360, resizable: true, minimizable: false,
+    parent, modal: true, show: false, width: WIDTH, height: 360,
+    resizable: false, minimizable: false,
     maximizable: false, fullscreenable: false, title: $t("安装 Baton CLI"),
     backgroundColor, autoHideMenuBar: true,
     webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true,
@@ -67,7 +73,8 @@ export function confirmCliInstallation({ BrowserWindow, parent, status, signal, 
         finish(choice === "#install");
       } catch { /* no result from an invalid URL */ }
     });
-    dialog.once("ready-to-show", () => { if (!settled) { dialog.show(); dialog.focus(); } });
+    // Sized to the measured content like the app dialog, so it never scrolls.
+    dialog.once("ready-to-show", () => { if (!settled) showSizedToContent({ dialog, parent, isSettled: () => settled, width: WIDTH }); });
     if (signal?.aborted || parent.isDestroyed()) cancel();
     else void dialog.loadFile(fileURLToPath(new URL("./cli-confirmation.html", import.meta.url)), {
       search: page.search,

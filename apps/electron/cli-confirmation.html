@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; img-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; img-src 'self'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'" />
   <title>安装 Baton CLI</title>
   <link rel="stylesheet" href="../../web/tokens.css" />
   <link rel="stylesheet" href="compact.css" />
@@ -12,12 +12,15 @@
 </head>
 <body class="cli-confirmation">
   <main aria-labelledby="confirmation-title">
-    <header><h1 id="confirmation-title" data-text="title">安装 Baton CLI</h1><p data-allow>允许在当前用户的 Shell 中使用 <code>baton</code>？</p></header>
-    <div class="confirmation-content">
-      <section><h2 data-text="launcher">受管启动器</h2><p class="confirmation-path" data-command-path></p></section>
-      <section><h2 data-text="path">PATH 配置</h2><p class="confirmation-description" data-text="pathDescription">仅添加 Baton 标记块，保留原有配置。</p><div data-profile-paths></div></section>
-      <p class="confirmation-note" data-text="note">不使用 sudo，不覆盖其他同名命令，不改变 CLI 登录。安装后请新开终端；移动客户端后需重新安装。</p>
-    </div>
+    <header>
+      <img class="confirmation-icon" src="../../web/icons/application-ui.png" width="44" height="44" alt="" />
+      <div><h1 id="confirmation-title" data-text="title">安装 Baton CLI</h1><p data-allow>允许在当前用户的 Shell 中使用 <code>baton</code>？</p></div>
+    </header>
+    <dl class="confirmation-facts">
+      <div><dt data-text="launcher">受管启动器</dt><dd><p class="confirmation-path" data-command-path></p></dd></div>
+      <div><dt data-text="path">PATH 配置</dt><dd><p class="confirmation-description" data-text="pathDescription">仅添加 Baton 标记块，保留原有配置。</p><div data-profile-paths></div></dd></div>
+    </dl>
+    <p class="confirmation-note" data-text="note">不使用 sudo，不覆盖其他同名命令，不改变 CLI 登录。安装后请新开终端；移动客户端后需重新安装。</p>
     <footer><button class="ghost-button" type="button" data-choice="cancel" autofocus data-text="cancel">取消</button><button class="primary-button" type="button" data-choice="install" data-text="install">安装 CLI</button></footer>
   </main>
 </body>

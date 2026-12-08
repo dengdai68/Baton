@@ -372,3 +372,5 @@ Markdown 保留本地 marked、DOMPurify 流程。工作文件高亮仅保留 sp
 任务详情在概要属性中显示 Token 用量，工作空间设置中「业务资料」的复制与打开操作指向同一个已保存目录。沟通最新页与历史页有重叠且能放入当前窗口时直接合并；否则保存收到的最新页，滚到底或点击「最新」即可显示。
 
 任务协作按 Run 保存已确认答复对应的问题 ID。提交回执或已保存的澄清记录到达后，输入框和协作待答数立即更新，旧摘要或分页记录不会重新打开已答问题。
+
+@ 提及与协作记录标题：`communication.js` 导出 `MENTION_LIST_WIDTH`、`mentionTokens`、`mentionDeletionRange`、`selectMentionForDeletion`、`skipMentionWithArrow`、`keepCaretOutsideMention`，任务协作（`app/page-events.mjs`）与沟通输入共用；候选列表经 `floating-list.mjs` 的 `width` 选项固定 280px。`app/collaboration.mjs` 把动作渲染为独立标签，接收者按保存的 ID/姓名解析冻结成员后以头像+同色加粗名字显示。样式与边界见 docs/06。

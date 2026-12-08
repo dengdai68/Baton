@@ -14,6 +14,44 @@ import { fileURLToPath } from "node:url";
 const WIDTH = 480, MAX_WIDTH = 720, MIN_HEIGHT = 148, WORK_AREA_MARGIN = 64;
 const MEASURE = "Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)";
 
+/**
+ * Size a main-owned dialog window to its measured content, then show it, so it
+ * never scrolls or clips. Shared by the app dialog and the CLI confirmation.
+ * isSettled reports that the dialog already resolved; nothing is shown then.
+ */
+export function showSizedToContent({ dialog, parent, workAreaHeight, isSettled, width = WIDTH }) {
+  const contents = dialog.webContents;
+  const closed = () => isSettled() || dialog.isDestroyed();
+  const ceiling = () => {
+    const workArea = Number(workAreaHeight?.());
+    return Number.isFinite(workArea) && workArea > 0 ? Math.max(MIN_HEIGHT, Math.floor(workArea) - WORK_AREA_MARGIN) : Number.POSITIVE_INFINITY;
+  };
+  const show = () => { dialog.show(); dialog.focus(); };
+  const sizeTo = (contentWidth, measured) => {
+    const height = Math.max(MIN_HEIGHT, Math.min(Math.ceil(Number(measured) || MIN_HEIGHT), ceiling()));
+    dialog.setContentSize(contentWidth, height);
+    return height;
+  };
+  void contents.executeJavaScript(MEASURE).then(measured => {
+    if (closed()) return;
+    const parentWidth = parent && !parent.isDestroyed() ? Number(parent.getContentSize()[0]) : 0;
+    const wideWidth = Math.min(parentWidth > 48 ? parentWidth - 48 : MAX_WIDTH, MAX_WIDTH);
+    if (Math.ceil(Number(measured) || MIN_HEIGHT) > ceiling() && wideWidth > width) {
+      // Too tall at the default width: widen first (wrapping shrinks the
+      // content), then measure again before fixing the final height.
+      sizeTo(wideWidth, measured);
+      void contents.executeJavaScript(MEASURE).then(remeasured => {
+        if (closed()) return;
+        sizeTo(wideWidth, remeasured);
+        show();
+      }, () => { if (!closed()) show(); });
+      return;
+    }
+    sizeTo(width, measured);
+    show();
+  }, () => { if (!closed()) show(); });
+}
+
 export function showAppDialog({ BrowserWindow, parent = null, kind = "question", title, message, detail = "", versions, buttons, defaultIndex = 0, cancelIndex = buttons.length - 1, signal, workAreaHeight, backgroundColor = "#ffffff" }) {
   if (!Array.isArray(buttons) || buttons.length === 0 || buttons.some(label => typeof label !== "string" || !label)) throw new Error($t("对话框按钮无效"));
   for (const index of [defaultIndex, cancelIndex]) if (!Number.isInteger(index) || index < 0 || index >= buttons.length) throw new Error($t("对话框按钮索引无效"));
@@ -87,36 +125,7 @@ export function showAppDialog({ BrowserWindow, parent = null, kind = "question",
       } catch { /* no result from an invalid URL */ }
     });
     dialog.once("ready-to-show", () => {
-      if (settled) return;
-      // Size the window to the measured content so nothing scrolls or clips.
-      const ceiling = () => {
-        const workArea = Number(workAreaHeight?.());
-        return Number.isFinite(workArea) && workArea > 0 ? Math.max(MIN_HEIGHT, Math.floor(workArea) - WORK_AREA_MARGIN) : Number.POSITIVE_INFINITY;
-      };
-      const show = () => { dialog.show(); dialog.focus(); };
-      const sizeTo = (width, measured) => {
-        const height = Math.max(MIN_HEIGHT, Math.min(Math.ceil(Number(measured) || MIN_HEIGHT), ceiling()));
-        dialog.setContentSize(width, height);
-        return height;
-      };
-      void contents.executeJavaScript(MEASURE).then(measured => {
-        if (settled || dialog.isDestroyed()) return;
-        const parentWidth = parent && !parent.isDestroyed() ? Number(parent.getContentSize()[0]) : 0;
-        const wideWidth = Math.min(parentWidth > 48 ? parentWidth - 48 : MAX_WIDTH, MAX_WIDTH);
-        if (Math.ceil(Number(measured) || MIN_HEIGHT) > ceiling() && wideWidth > WIDTH) {
-          // Too tall at the default width: widen first (wrapping shrinks the
-          // content), then measure again before fixing the final height.
-          sizeTo(wideWidth, measured);
-          void contents.executeJavaScript(MEASURE).then(remeasured => {
-            if (settled || dialog.isDestroyed()) return;
-            sizeTo(wideWidth, remeasured);
-            show();
-          }, () => { if (!settled && !dialog.isDestroyed()) show(); });
-          return;
-        }
-        sizeTo(WIDTH, measured);
-        show();
-      }, () => { if (!settled && !dialog.isDestroyed()) show(); });
+      if (!settled) showSizedToContent({ dialog, parent, workAreaHeight, isSettled: () => settled });
     });
     if (signal?.aborted || parent?.isDestroyed()) cancel();
     else void dialog.loadFile(fileURLToPath(new URL("./app-dialog.html", import.meta.url)), {

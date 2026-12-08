@@ -13,7 +13,7 @@ import { userInfo, homedir, hostname } from "node:os";
 import { lstat, mkdir, rename, unlink, writeFile, readFile, realpath, mkdtemp } from "node:fs/promises";
 import { mkdirSync, rmSync, readFileSync, existsSync } from "node:fs";
 import { randomBytes, X509Certificate } from "node:crypto";
-import { isConsoleURL, isExternalURL, isSettingsSender, isPreferencesSender, isWorkspaceSender, isWorkspaceSettingsPath, isCliSender, isUpdateSender, health, initialRoute } from "./policy.mjs";
+import { allowsConsolePermission, isConsoleURL, isExternalURL, isSettingsSender, isPreferencesSender, isWorkspaceSender, isWorkspaceSettingsPath, isCliSender, isUpdateSender, health, initialRoute } from "./policy.mjs";
 import { desktopBrowserPaths, desktopControlPlaneEnvironment, desktopStoragePaths, legacyDesktopDataRoot, resolveDesktopDataRoot,defaultDesktopLocation } from "./runtime-paths.mjs";
 import {configDirs,readStorageLocation,writeStorageLocation} from '../../server/storage-layout.mjs';
 import { diagnostic, diagnostics, installProcessDiagnostics } from "../../server/diagnostics.mjs";
@@ -707,8 +707,9 @@ async function start() {
     if (cookie.name === 'baton_session' && cookie.domain === '127.0.0.1') void syncCliSession();
   });
   void installDefaultCli();
-  session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-  session.defaultSession.setPermissionCheckHandler(() => false);
+  // Copy buttons use navigator.clipboard.writeText; only that write is granted, and only to the console origin.
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) => callback(allowsConsolePermission(permission, details?.requestingUrl, controlOrigin)));
+  session.defaultSession.setPermissionCheckHandler((_contents, permission, requestingOrigin) => allowsConsolePermission(permission, requestingOrigin, controlOrigin));
   app.dock?.setIcon(join(sourceRoot, 'web/icons/application-dock.png'));
   window = new BrowserWindow({ ...(process.platform === "darwin" ? { titleBarStyle:"hiddenInset", trafficLightPosition:{x:16,y:15} } : {}), width: 1320, height: 860, minWidth: 760, minHeight: 560, title: "Baton", icon: join(sourceRoot, 'web/icons/application-dock.png'), backgroundColor: appearanceBackground(),
     webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, webviewTag: false, preload: fileURLToPath(new URL("./preload.cjs", import.meta.url)) }
@@ -805,10 +806,21 @@ async function start() {
     const pathname = new URL(pageURL).pathname;
     const runId = pathname.match(/^\/runs\/([^/]+)$/)?.[1];
     if (!runId && !isWorkspaceSettingsPath(pathname)) throw new Error($t("无法打开工作目录"));
-    const endpoint = runId ? `/api/runs/${encodeURIComponent(runId)}/workspace?view=summary` : "/api/settings/workspace";
-    const response = await contents.session.fetch(controlOrigin + endpoint, {
-      credentials: "include", redirect: "error", signal: AbortSignal.timeout(5000)
-    });
+    // The compact view is bounded (docs/28); the summary view grows with Run history
+    // and could exceed the timeout on large tasks although only the path is needed.
+    const endpoint = runId ? `/api/runs/${encodeURIComponent(runId)}/workspace?view=compact` : "/api/settings/workspace";
+    let response;
+    try {
+      response = await contents.session.fetch(controlOrigin + endpoint, {
+        credentials: "include", redirect: "error", signal: AbortSignal.timeout(5000)
+      });
+    } catch (error) {
+      // Business routes wait for Store initialization. Its workspace phase mkdir/chmod/locks the
+      // data root, which on an external volume waits for macOS file access (business.slow phase
+      // "workspace": 11-33 s observed). Report that instead of a raw TimeoutError.
+      if (error?.name === "TimeoutError" || error?.name === "AbortError") throw new Error($t("本机服务尚未就绪，可能正在等待磁盘访问授权，请稍后重试"));
+      throw new Error($t("无法连接本机服务，请确认 Baton 正在运行"));
+    }
     if (!response.ok) throw new Error($t("无法读取工作目录，请确认已登录"));
     const data = await response.json();
     const directory = runId ? data.run?.task?.workspacePath : data.businessRoot;

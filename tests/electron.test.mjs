@@ -7,7 +7,7 @@ import { readFile, mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { join } from "node:path";
-import { isConsoleURL, isExternalURL, isPreferencesSender, isWorkspaceSettingsPath, isCliSender, health, initialRoute } from "../apps/electron/policy.mjs";
+import { allowsConsolePermission, isConsoleURL, isExternalURL, isPreferencesSender, isWorkspaceSettingsPath, isCliSender, health, initialRoute } from "../apps/electron/policy.mjs";
 import { desktopBrowserPaths, desktopControlPlaneEnvironment, desktopStoragePaths, legacyDesktopDataRoot, resolveDesktopDataRoot } from "../apps/electron/runtime-paths.mjs";
 import { readWorkspaceChoices, selectWorkspace, normalizeAppearance, normalizeCloseMode, readAppearance, readCloseMode, saveAppearance, saveCloseMode, readLanguage, saveLanguage, readUpdateChannel, saveUpdateChannel } from "../apps/electron/preferences.mjs";
 import { confirmCliInstallation } from "../apps/electron/cli-confirmation.mjs";
@@ -230,6 +230,20 @@ test("Electron accepts only its owned credential-free Console origin", () => {
   for (const url of ["http://127.0.0.1:4310", "http://localhost:51983", "http://127.0.0.1.evil:51983", "file:///etc/passwd", "javascript:alert(1)", "http://user:pass@127.0.0.1:51983"]) assert.equal(isConsoleURL(url, owned), false);
   assert.equal(isExternalURL("https://example.com", owned), true);
   assert.equal(isExternalURL("file:///tmp/a", owned), false);
+});
+test("the Console may write but never read the clipboard; every other permission stays denied", async t => {
+  const owned = "http://127.0.0.1:51983";
+  // Copy buttons call navigator.clipboard.writeText; denying it surfaced "Write permission denied".
+  assert.equal(allowsConsolePermission("clipboard-sanitized-write", owned, owned), true);
+  assert.equal(allowsConsolePermission("clipboard-sanitized-write", `${owned}/runs/run_one`, owned), true);
+  for (const [permission, origin] of [["clipboard-read", owned], ["notifications", owned], ["media", owned], ["clipboard-sanitized-write", "https://example.com"], ["clipboard-sanitized-write", "http://127.0.0.1:4310"], ["clipboard-sanitized-write", undefined], ["clipboard-sanitized-write", owned + "@evil"]]) {
+    assert.equal(allowsConsolePermission(permission, origin, owned), false, `${permission} from ${origin}`);
+  }
+  assert.equal(allowsConsolePermission("clipboard-sanitized-write", owned, null), false, "nothing is granted before the service origin is known");
+  const main = await readFile(new URL("../apps/electron/main.mjs", import.meta.url), "utf8");
+  assert.match(main, /setPermissionRequestHandler\(\(_contents, permission, callback, details\) => callback\(allowsConsolePermission\(permission, details\?\.requestingUrl, controlOrigin\)\)\)/);
+  assert.match(main, /setPermissionCheckHandler\(\(_contents, permission, requestingOrigin\) => allowsConsolePermission\(permission, requestingOrigin, controlOrigin\)\)/);
+  t.diagnostic("only clipboard-sanitized-write from the owned console origin is granted");
 });
 test("Electron health rejects wrong services and network errors", async () => {
   const owned = "http://127.0.0.1:51983", id = "owned-instance";
@@ -804,9 +818,10 @@ test("workspace opening resolves the authenticated current Run or displayed stor
   const code = source.slice(source.indexOf('  ipcMain.handle("desktop:workspace:open-directory"'), source.indexOf('  ipcMain.handle("desktop:workspace:copy-path"'));
   const controlOrigin = "http://127.0.0.1:51983", mainFrame = { url: `${controlOrigin}/runs/run_one` };
   const path = "/fixture/workspaces/任务/run_one";
-  let handler, opened, ok = true, directory = true, failure = "", workspace = { run: { id: "run_one", task: { workspacePath: path } } };
+  let handler, opened, ok = true, directory = true, failure = "", fetchError = null, workspace = { run: { id: "run_one", task: { workspacePath: path } } };
   const contents = { mainFrame, session: { fetch: async (url, options) => {
-    assert.equal(url, mainFrame.url.includes("/settings/") ? `${controlOrigin}/api/settings/workspace` : `${controlOrigin}/api/runs/run_one/workspace?view=summary`);
+    if (fetchError) throw fetchError;
+    assert.equal(url, mainFrame.url.includes("/settings/") ? `${controlOrigin}/api/settings/workspace` : `${controlOrigin}/api/runs/run_one/workspace?view=compact`);
     assert.equal(options.credentials, "include"); assert.equal(options.redirect, "error");
     return { ok, json: async () => workspace };
   } } };
@@ -821,6 +836,16 @@ test("workspace opening resolves the authenticated current Run or displayed stor
     mainFrame.url = url; await assert.rejects(handler(event));
   }
   mainFrame.url = `${controlOrigin}/runs/run_one`;
+  // Business routes wait for Store initialization; its workspace phase can hold on an external
+  // volume's macOS file-access grant. A raw TimeoutError must not reach the user.
+  fetchError = Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+  await assert.rejects(handler(event), /尚未就绪/);
+  fetchError = Object.assign(new Error("aborted"), { name: "AbortError" });
+  await assert.rejects(handler(event), /尚未就绪/);
+  fetchError = new Error("ECONNREFUSED");
+  await assert.rejects(handler(event), /无法连接本机服务/);
+  fetchError = null;
+  assert.equal(opened, null, "no directory is opened when the lookup fails");
   ok = false; await assert.rejects(handler(event), /已登录/); ok = true;
   directory = false; await assert.rejects(handler(event), /不可用/); directory = true;
   workspace = { run: { id: "run_other", task: { workspacePath: path } } }; await assert.rejects(handler(event), /不可用/);

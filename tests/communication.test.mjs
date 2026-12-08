@@ -12,7 +12,7 @@ import { createRunFiles } from "../server/run-files.mjs";
 import { createCommunicationService } from "../server/communication.mjs";
 import { RuntimeSessionMissingError, runClaudeCodeCli, promptSnapshot } from "../server/runtime/local-cli.mjs";
 import { registerExecution } from "../server/runtime/registry.mjs";
-import { activeMention, communicationDayLabel, communicationSenderTone, createCommunicationUI, downloadAttachment, formatCommunicationContent, latestConversationId, messageAttachments } from "../web/communication.js";
+import { MENTION_LIST_WIDTH, activeMention, keepCaretOutsideMention, mentionDeletionRange, mentionTokens, selectMentionForDeletion, skipMentionWithArrow, communicationDayLabel, communicationSenderTone, createCommunicationUI, downloadAttachment, formatCommunicationContent, latestConversationId, messageAttachments } from "../web/communication.js";
 import { createMarketplace } from "../server/runtime/marketplace.mjs";
 import { retainsConsoleEvent } from '../client/console-projections.mjs';
 import { executionBudget, closeExecutionBudget } from '../server/execution-budget.mjs';
@@ -471,6 +471,54 @@ test("mention selection ends query until a new @, including names with spaces", 
   assert.equal(query("@")[1], "");
   assert.equal(query("普通消息"), null);
   assert.equal(activeMention("@Nexora · 需求分析师 你好", 4, selected)[1], "Nex");
+});
+
+/** A textarea stand-in: value, selection and the setSelectionRange used by the helpers. */
+function composer(value, start, end = start) {
+  return { value, selectionStart: start, selectionEnd: end, setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; } };
+}
+
+test("composer mentions delete as one unit and the caret steps over them", t => {
+  const names = ["牛马", "牛马助手"], text = "请 @牛马 看下，再问 @牛马助手 进度";
+  // Longest name wins; a token ends at whitespace/punctuation and owns one trailing space.
+  assert.deepEqual(mentionTokens(text, names), [{ start: 2, end: 5, tail: 6 }, { start: 12, end: 17, tail: 18 }]);
+  assert.deepEqual(mentionTokens("@牛马x @牛马", names), [{ start: 5, end: 8, tail: 8 }], "@牛马x is not a mention");
+  assert.deepEqual(mentionTokens("@牛马", []), []);
+  t.diagnostic(`tokens ${JSON.stringify(mentionTokens(text, names))}`);
+  // Backspace right after the mention, after its trailing space, or inside it removes "@牛马 " together.
+  for (const caret of [3, 4, 5, 6]) assert.deepEqual(mentionDeletionRange(text, caret, caret, true, names), { start: 2, end: 6 }, `backspace at ${caret}`);
+  // Delete from before or inside the mention removes it; before the trailing space only the space goes.
+  for (const caret of [2, 3, 4]) assert.deepEqual(mentionDeletionRange(text, caret, caret, false, names), { start: 2, end: 6 }, `delete at ${caret}`);
+  assert.equal(mentionDeletionRange(text, 5, 5, false, names), null);
+  // Ordinary text and the first character after the space delete natively.
+  assert.equal(mentionDeletionRange(text, 2, 2, true, names), null);
+  assert.equal(mentionDeletionRange(text, 7, 7, true, names), null);
+  // A selection that cuts into a mention widens to the whole mention; covering it already is unchanged.
+  assert.deepEqual(mentionDeletionRange(text, 0, 4, true, names), { start: 0, end: 5 });
+  assert.deepEqual(mentionDeletionRange(text, 4, 14, true, names), { start: 2, end: 17 });
+  assert.equal(mentionDeletionRange(text, 2, 5, true, names), null);
+  t.diagnostic('backspace/delete/selection ranges widen only when a mention would be split');
+
+  // Keydown hooks change only the selection, so the native deletion and undo still run.
+  const input = composer(text, 6), event = (key, extra = {}) => ({ key, target: input, isComposing: false, keyCode: 0, preventDefault() { this.prevented = true; }, ...extra });
+  assert.equal(selectMentionForDeletion(event("Backspace"), names), true);
+  assert.deepEqual([input.selectionStart, input.selectionEnd], [2, 6]);
+  input.setSelectionRange(9, 9);
+  assert.equal(selectMentionForDeletion(event("Backspace"), names), false, "plain text keeps native deletion");
+  assert.equal(selectMentionForDeletion(event("Backspace", { isComposing: true }), names), false, "IME composition is untouched");
+  assert.equal(selectMentionForDeletion(event("a"), names), false);
+  input.setSelectionRange(5, 5);
+  const left = event("ArrowLeft");
+  assert.equal(skipMentionWithArrow(left, names), true); assert.equal(left.prevented, true);
+  assert.deepEqual([input.selectionStart, input.selectionEnd], [2, 2], "left arrow jumps to the mention start");
+  assert.equal(skipMentionWithArrow(event("ArrowRight"), names), true);
+  assert.deepEqual([input.selectionStart, input.selectionEnd], [5, 5], "right arrow jumps to the mention end");
+  assert.equal(skipMentionWithArrow(event("ArrowRight", { shiftKey: true }), names), false, "shift extends selections natively");
+  input.setSelectionRange(3, 3); keepCaretOutsideMention(input, names);
+  assert.deepEqual([input.selectionStart, input.selectionEnd], [2, 2], "a click inside moves to the nearer edge");
+  input.setSelectionRange(16, 16); keepCaretOutsideMention(input, names);
+  assert.deepEqual([input.selectionStart, input.selectionEnd], [17, 17]);
+  assert.equal(MENTION_LIST_WIDTH, 280);
 });
 
 const send = (store, key, content, mentionAgentIds = [], clientRequestId = randomUUID()) => store.sendCommunication(key, { content, mentionAgentIds, clientRequestId });

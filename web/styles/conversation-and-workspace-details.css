@@ -22,14 +22,15 @@ html:root :is(#run-workspace,.communication-messages) .communication-markdown pr
 
 /* Message emphasis follows its saved sender's avatar hue. Dark surfaces lift
    that hue for readable text; plain prose and syntax highlighting stay legible. */
-:is(.collaboration-row,.communication-message)[data-sender-color] { --sender-avatar:var(--av-system);
+/* A record's recipient (.collaboration-recipient) is its own color scope, so its name follows its own avatar. */
+:is(.collaboration-row,.communication-message)[data-sender-color],.collaboration-recipient[data-party-color] { --sender-avatar:var(--av-system);
   --sender-accent:light-dark(var(--sender-avatar),color-mix(in srgb,var(--sender-avatar),var(--text) 45%)); --sender-soft:color-mix(in srgb,var(--sender-avatar) 9%,var(--bg-canvas));
   --record-accent:var(--sender-accent); --record-soft:var(--sender-soft); }
-:is(.collaboration-row,.communication-message)[data-sender-color=violet] { --sender-avatar:var(--av-violet); }
-:is(.collaboration-row,.communication-message)[data-sender-color=cyan] { --sender-avatar:var(--av-cyan); }
-:is(.collaboration-row,.communication-message)[data-sender-color=blue] { --sender-avatar:var(--av-blue); }
-:is(.collaboration-row,.communication-message)[data-sender-color=amber] { --sender-avatar:var(--av-orange); }
-:is(.collaboration-row,.communication-message)[data-sender-color=green] { --sender-avatar:var(--av-green); }
+:is(.collaboration-row,.communication-message)[data-sender-color=violet],.collaboration-recipient[data-party-color=violet] { --sender-avatar:var(--av-violet); }
+:is(.collaboration-row,.communication-message)[data-sender-color=cyan],.collaboration-recipient[data-party-color=cyan] { --sender-avatar:var(--av-cyan); }
+:is(.collaboration-row,.communication-message)[data-sender-color=blue],.collaboration-recipient[data-party-color=blue] { --sender-avatar:var(--av-blue); }
+:is(.collaboration-row,.communication-message)[data-sender-color=amber],.collaboration-recipient[data-party-color=amber] { --sender-avatar:var(--av-orange); }
+:is(.collaboration-row,.communication-message)[data-sender-color=green],.collaboration-recipient[data-party-color=green] { --sender-avatar:var(--av-green); }
 html:root :is(#run-workspace,.communication-messages) :is(.collaboration-row,.communication-message)[data-sender-color] header > strong,
 html:root :is(#run-workspace,.communication-messages) :is(.collaboration-row,.communication-message)[data-sender-color] .communication-markdown :is(strong,em,h1,h2,h3,h4,a),
 html:root :is(#run-workspace,.communication-messages) :is(.collaboration-row,.communication-message)[data-sender-color] .communication-markdown :not(pre) > code { color:var(--sender-accent); }

@@ -5,6 +5,10 @@ export function isPreferencesSender(event, contents, origin) {
 export function isWorkspaceSender(event, contents, origin) {
   return isSettingsSender(event, contents, origin, "/settings/workspaces");
 }
+/** The console may write, never read, the clipboard (navigator.clipboard.writeText); every other permission stays denied. */
+export function allowsConsolePermission(permission, requestingOrigin, origin) {
+  return permission === "clipboard-sanitized-write" && isConsoleURL(requestingOrigin, origin);
+}
 export function isWorkspaceSettingsPath(path) {
   return ["/settings/workspaces", "/settings/workspace", "/settings/devices"].includes(path);
 }

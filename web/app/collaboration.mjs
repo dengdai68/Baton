@@ -1,4 +1,4 @@
-import { safeUrl, html, setHtml } from "../html.mjs";
+import { identityColor, safeUrl, html, setHtml } from "../html.mjs";
 // Collaboration records, swimlanes, attachments, drafts and history paging.
 import { requestId as newRequestId } from "../workspace/request-id.mjs";
 import { $t, $tm } from "/client/i18n.mjs";
@@ -211,6 +211,21 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     const visibleRecords = records.map(item => item.canReply && view.answeredQuestions?.has(item.id)
       ? { ...item, canReply: false, status: $t("当前：已回答"), statusCode: "answered", tone: "teal" }
       : item);
+    /** Frozen participant (or current employee) a record addresses, by saved ID, else by its saved name. */
+    const recipientOf = item => {
+      if (!item.to || item.recipientType === "human" || item.recipientType === "team") return null;
+      const id = item.addressedRecipientId;
+      return (id && (run.participants?.find(agent => agent.id === id || agent.sourceAgentId === id) || agents.find(agent => agent.id === id)))
+        || run.participants?.find(agent => agent.type !== "human" && agent.name === item.to) || (run.manager?.name === item.to ? run.manager : null);
+    };
+    /** The recipient reads like a sender: an employee gets its avatar and bold name in its own color. */
+    const recipientMarkup = item => {
+      const member = recipientOf(item);
+      // A human (or unknown) recipient keeps the human sender style: bold, system color, no avatar.
+      if (!member) return html`<span class="collaboration-recipient" data-party-color="system"><strong>${partyName(item.recipientType, item.to)}</strong></span>`;
+      return html`<span class="collaboration-recipient" data-party-color="${identityColor(member.color)}"><span class="agent-card-avatar collaboration-recipient-avatar ${
+        roleColor(member)}" aria-hidden="true">${initialsOf(member)}</span><strong>${partyName("agent", item.to)}</strong></span>`;
+    };
     const body = (content, key) => {
       const expanded = Boolean(view.disclosures["body:" + key]), id = "collaboration-body-" + encodeURIComponent(key);
       return html`<div class="collaboration-body ${expanded ? "is-expanded" : ""}" data-collaboration-body="${key}"><div class="collaboration-body-content" id="${id}">${collaborationMessageMarkup(
@@ -243,8 +258,8 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
             || 'system'}" data-record-status="${item.statusCode}">
         ${item.senderType === "human" ? "" : html`<span class="agent-card-avatar collaboration-avatar ${roleColor(sender)}" aria-hidden="true">${initialsOf(
           sender)}</span>`}<div class="collaboration-message-main">
-        <header><strong>${partyName(item.senderType, item.from)}</strong><span class="collaboration-kind">${$tm(item.title)}${item.to ? html` <span aria-label="${$t("交给")}">→</span> ${partyName(
-          item.recipientType, item.to)}` : ""}</span><time datetime="${item.timestamp}" title="${exactTime(item.timestamp)}">${formatMessageTime(item.timestamp)}</time>${item.status ?
+        <header><strong>${partyName(item.senderType, item.from)}</strong><span class="collaboration-kind">${$tm(item.title)}</span>${item.to ? html`<span class="collaboration-arrow" aria-label="${
+          $t("交给")}">→</span>${recipientMarkup(item)}` : ""}<time datetime="${item.timestamp}" title="${exactTime(item.timestamp)}">${formatMessageTime(item.timestamp)}</time>${item.status ?
           html`<span class="collaboration-status">${$tm(item.status)}</span>` : ""}</header>
         <div class="collaboration-content">
           ${item.canReply ? html`<div class="collaboration-question-heading">${$t("需要你回答")}</div>` : ""}${body(item.content, item.id)}${item.outgoing

@@ -3,7 +3,7 @@ import { readRendererStyles } from "./helpers/renderer-styles.mjs";
 import { readRendererSource, readRendererModule, rendererSection } from "./helpers/renderer-source.mjs";
 import { requestId as newRequestId } from '../web/workspace/request-id.mjs';
 import { autoRetryLabel, formatMessageTime, retainsConsoleEvent, retryEventText, workflowFocusRows } from '../client/console-projections.mjs';
-import { communicationDayLabel } from '../web/communication.js';
+import { communicationDayLabel, selectMentionForDeletion, skipMentionWithArrow } from '../web/communication.js';
 import { appendConsoleLive } from "../web/console-stream.mjs";
 import test from "node:test";
 import { Readable } from "node:stream";
@@ -831,14 +831,24 @@ test("composer lists real members once and supports selection, newline and IME-s
   let options = [option];
   const list = { classList: { contains: () => true, remove() {} }, querySelectorAll: () => options };
   const register = rendererSection("page-events", "document.addEventListener(\"keydown\",", "window.addEventListener(\"popstate\",");
-  new Function("document", "$", "state", "Event", "closeModal", "insertComposerLineBreak", "window", register)({ addEventListener: (_, fn) => handler = fn }, () => list, { workspace: { run: { task: {} } } }, class {}, () => {}, () => newlines++, { matchMedia: () => ({ addEventListener() {} }) });
-  const input = { closest: selector => selector === "#task-form" ? null : true, id: "instruction-text", selectionStart: 0, selectionEnd: 0, setRangeText: () => newlines++, dispatchEvent() {}, form: { requestSubmit: () => submits++ } };
+  // The composer resolves mentions through the shared helpers; inject the real ones.
+  const mentionNames = () => ["经理", "成员"];
+  new Function("document", "$", "state", "Event", "closeModal", "insertComposerLineBreak", "window", "taskMentionNames", "selectMentionForDeletion", "skipMentionWithArrow", register)(
+    { addEventListener: (_, fn) => handler = fn }, () => list, { workspace: { run: { task: {} } } }, class {}, () => {}, () => newlines++, { matchMedia: () => ({ addEventListener() {} }) },
+    mentionNames, selectMentionForDeletion, skipMentionWithArrow);
+  const input = { closest: selector => selector === "#task-form" ? null : true, id: "instruction-text", value: "", selectionStart: 0, selectionEnd: 0, setRangeText: () => newlines++,
+    setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; }, dispatchEvent() {}, form: { requestSubmit: () => submits++ } };
   const press = (key, extra = {}) => handler({ key, target: input, preventDefault() {}, ...extra });
   press("Tab"); press("Enter"); assert.equal(selected, 2); assert.equal(submits, 0);
   options = [];
   press("Enter", { isComposing: true }); press("Enter", { keyCode: 229 }); assert.equal(submits, 0);
   for (const modifier of ["shiftKey", "metaKey", "altKey", "ctrlKey"]) press("Enter", { [modifier]: true });
   assert.equal(newlines, 4); assert.equal(submits, 0); press("Enter"); assert.equal(submits, 1);
+  // A mention edits as one unit: Backspace after it selects the whole token, arrows step over it.
+  input.value = "请 @经理 看下"; input.setSelectionRange(6, 6);
+  press("Backspace"); assert.deepEqual([input.selectionStart, input.selectionEnd], [2, 6], "backspace selects the whole mention");
+  input.setSelectionRange(4, 4); press("ArrowLeft"); assert.deepEqual([input.selectionStart, input.selectionEnd], [2, 2]);
+  input.setSelectionRange(7, 7); press("Backspace"); assert.deepEqual([input.selectionStart, input.selectionEnd], [7, 7], "ordinary text keeps native deletion");
 });
 test("Runtime cancellation fence rejects before spawn and paused Task cannot be deleted", async () => {
   const store = createStore(), run = store.createRun(fixtureTaskInput(store).id); store.pauseRun(run.id);

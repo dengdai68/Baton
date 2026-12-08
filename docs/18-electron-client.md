@@ -26,7 +26,9 @@ Chromium userData 和 sessionData 位于该认证实例的 browser/。数据盘�
 
 当前文件支持下载完整字节：共享界面通过认证 HTTP 取得文件后交由浏览器下载；桌面工具栏保持下载/刷新靠右，不新增通用宿主文件桥或放宽权限。安装包测试监听 Electron 原生 DownloadItem 完成事件，并只把保存位置重定向到隔离测试目录核对文件。
 
-工作目录的「打开」调用零参数 `openWorkspaceDirectory`。宿主仅接受本窗口主 frame 的当前 `/runs/:id` 页面，通过同一登录 Session 的认证 workspace summary 读取该 Run 的绝对目录，核对 Run ID、页面未切换和真实目录后调用 shell.openPath；不接受 renderer 提供的路径。未登录、目录不可用或系统打开失败明确报错。此能力不扩展 CLI/HTTP 协议。
+工作目录的「打开」调用零参数 `openWorkspaceDirectory`。宿主仅接受本窗口主 frame 的当前 `/runs/:id` 页面，通过同一登录 Session 的认证 workspace **compact** 视图读取该 Run 的绝对目录，核对 Run ID、页面未切换和真实目录后调用 shell.openPath；不接受 renderer 提供的路径。compact 是有界投影（docs/28）：summary 随 Run 历史增长（实测 1500 消息 + 4000 事件为 853 KiB，compact 为 5 KiB），取一个路径不必拉取全部历史。业务接口在 Store 初始化完成前一律等待，其 `workspace` 阶段对数据根目录 mkdir/chmod/加锁，外接卷上要等 macOS 授予文件访问权限（实测 `business.slow` phase=workspace 为 11–33 秒，跨休眠累计更长），因此 5 秒超时的真实原因通常是服务尚未就绪，而不是查询本身慢。超时与连接失败因此分别报「本机服务尚未就绪，可能正在等待磁盘访问授权，请稍后重试」和「无法连接本机服务」，不再把原始 TimeoutError 抛给用户。未登录、目录不可用或系统打开失败明确报错。此能力不扩展 CLI/HTTP 协议。
+
+默认会话的权限仍然全部拒绝，只放开一项：当前实例 Console origin 的 `clipboard-sanitized-write`（`policy.allowsConsolePermission`），因为复制按钮使用 `navigator.clipboard.writeText`，全部拒绝时会报「Write permission denied」。剪贴板**读取**、通知、媒体等其他权限一律拒绝；来源不是本实例 Console（含服务 origin 尚未确定时）同样拒绝。宿主自有的 `copyWorkspacePath` IPC 不变，两条路径都不接受任意来源写入。
 
 ## 外观与语言
 
