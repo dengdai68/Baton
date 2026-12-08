@@ -161,6 +161,8 @@ Android release 包使用 Expo 模板自带的调试签名，适合本机或测�
 
 1. iOS 使用 `BATON_MOBILE_PUSH=1` 和具有 Push Notifications 能力的签名。Mac 读取配置根下的 `credentials/push/apns.json`。
 2. Android 使用相同构建开关，提供匹配包名的 google-services.json 或设置 BATON_GOOGLE_SERVICES_FILE。Mac 读取 `credentials/push/fcm.json`。字段见[投递配置](../../docs/34-push-notifications.md)。
+
+Android 和 iOS 系统推送的正文包含事件说明。手机前台横幅按本机语言显示同类说明，并可打开对应的任务或会话。
 3. 设置 → 通知提供本机开关，可请求系统权限或打开系统设置。默认构建支持前台提醒。
 
 任务详情的「Token 用量」与桌面共用紧凑格式，保留零值、缺失费用和部分费用标记。

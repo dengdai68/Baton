@@ -292,7 +292,7 @@ Store.subscribeNotifications 发布未来已提交的任务待验收/完成及�
 
 认证 GET /api/usage 与任务、员工、自动化的 /usage 子资源共用 Store.getUsage。报表按单次计量。任务与沟通在写入调用用量的同时保存成员原生会话的累计基线。调用结构、金额覆盖率见[领域模型](../docs/03-domain-model.md#调用用量)。
 
-attention.mjs 在独立投递库管理通知偏好、提醒和注册，push.mjs 只负责凭据及 APNs/FCM。 [关注事项协议](../docs/34-push-notifications.md)
+attention.mjs 在独立投递库管理通知偏好、提醒和注册，并按事件和隐私偏好生成推送标题与正文。push.mjs 负责凭据及 APNs/FCM 投递。 [关注事项协议](../docs/34-push-notifications.md)
 
 ## Store 命令与内部模块
 

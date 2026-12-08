@@ -48,11 +48,13 @@ test('foreground notices route without platform credentials and deduplicate nati
   for (const [id,type] of ['communication.message','communication.failed','run.awaiting_human','run.awaiting_acceptance','run.failed'].entries()) {
     const data = {id:'notice_'+id,installationId:'workspace',type,taskId:'task',conversationId:'chat'};
     const notice = foregroundNotice(JSON.stringify(data),s=>s)!;
-    assert.ok(notice.label.length > 0);
+    assert.equal(notice.label.split('\n').filter(Boolean).length,2);
     assert.equal(notice.destination.pathname, type.startsWith('communication.') ? '/chat/[chatId]' : '/task/[taskId]');
     assert.equal(first('workspace',data.id),true);
     assert.equal(first('workspace',data.id),false);
     assert.equal(first('other',data.id),true);
   }
   assert.equal(foregroundNotice('bad',s=>s),null);
+  const message = {id:'message',installationId:'workspace',type:'communication.message',conversationId:'chat',title:'沟通会话',content:'PRIVATE'};
+  assert.equal(foregroundNotice(JSON.stringify(message),s=>s)?.label,'员工发来新消息\n打开会话查看新消息。 · 沟通会话');
 });

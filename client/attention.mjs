@@ -10,13 +10,27 @@ const titles = {
   'communication.message': ($t,sender) => sender ? $t("{0} 发来新消息", [sender]) : $t("员工发来新消息"),
   'attention.reminder': ($t,_,hours) => hours ? $t("任务已等待 {0} 小时", [hours]) : $t("等待超时提醒")
 };
+const descriptions = {
+  'run.awaiting_human': $t => $t("打开任务查看问题并回复。"),
+  'run.awaiting_acceptance': $t => $t("查看经理总结并确认交付。"),
+  'run.failed': $t => $t("打开任务查看中断原因和重试选项。"),
+  'run.completed': $t => $t("已确认交付，可回看经理总结。"),
+  'communication.failed': $t => $t("打开会话查看原因并重试。"),
+  'communication.message': $t => $t("打开会话查看新消息。"),
+  'attention.reminder': $t => $t("打开任务查看待处理事项。"),
+};
 export const attentionTypes = Object.freeze(Object.keys(titles));
 export const reminderIntervals = Object.freeze([0, 4, 12, 24]);
 export const validNoticeId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 
-/** Translate only fixed text. Names passed here have already been sanitized. */
-export function attentionTitle(type, sender, hours, translate = translateInterface) {
-  return Object.hasOwn(titles, type) ? titles[type](translate,sender,hours) : '';
+/** Format trusted event copy with optional, sanitized task or conversation names. */
+export function attentionPresentation(type, {name, sender, hours} = {}, translate = translateInterface) {
+  if (!Object.hasOwn(titles, type)) return { title: '', body: '' };
+  const title = titles[type](translate, sender, hours);
+  const description = descriptions[type](translate);
+  const characters = typeof name === 'string' ? Array.from(name) : [];
+  const context = characters.length > 48 ? characters.slice(0, 47).join('') + '…' : characters.join('');
+  return { title, body: context ? description + ' · ' + context : description };
 }
 
 /** Remove paths, control characters and credential-shaped text before displaying a name. */

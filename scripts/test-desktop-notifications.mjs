@@ -21,13 +21,16 @@ const bin=join(home,'.local/bin');await mkdir(bin,{recursive:true});const execut
 if(!real)await writeFile(join(home,'.zshrc'),"export PATH='"+bin+"':$PATH\n");
 if(!real)await writeFile(executable,`#!${process.execPath}
 if(process.argv.includes('--version')){console.log('2.1.296');process.exit();}
-const text=process.argv.join(' '),chat=process.argv.includes('--json-schema');
-const result=chat?{reply:'PRIVATE_REPLY_NOT_FOR_NOTIFICATION',...(text.includes('mentionAgentIds')?{mentionAgentIds:[]}:{} )}:{summary:'隔离通知验收已完成',managerDecision:{nextNodeId:null,nextAgentId:null}};
-if (!chat && require('node:fs').existsSync(process.argv[1]+'.ask')) {
-  Object.assign(result,{needsHuman:true,managerDecision:null,consultation:{audience:'human',question:'请确认验收范围',questionType:'scope',routingReason:'需要人类决定',consideredMemberIds:[]}});
-}
+const schemaArg=process.argv.indexOf('--json-schema');
+const fields=schemaArg<0?{}:JSON.parse(process.argv[schemaArg+1]).properties;
+const consultation={audience:'human',recipientAgentId:null,question:'请确认验收范围',questionType:'scope',routingReason:'需要人类决定'};
+const result=fields.reply
+  ? {reply:'PRIVATE_REPLY_NOT_FOR_NOTIFICATION',...(fields.mentionAgentIds?{mentionAgentIds:[]}:{})}
+  : {summary:'隔离通知验收已完成',coordination:require('node:fs').existsSync(process.argv[1]+'.ask')
+    ? {consultation}
+    : {managerDecision:{nextNodeId:null,nextAgentId:null,rationale:null}}};
 console.log(JSON.stringify({type:'system',subtype:'init',session_id:process.argv[process.argv.indexOf(process.argv.includes('--session-id')?'--session-id':'--resume')+1]}));
-console.log(JSON.stringify({type:'result',subtype:'success',result:JSON.stringify(result)}));
+console.log(JSON.stringify({type:'result',subtype:'success',structured_output:result}));
 `,{mode:0o755});
 const store=createStore({databasePath:storageDatabasePath(data),workspaceRoot:workspace,configurationDirectory:data});
 const agent=store.createAgent({name:'通知验收员工',systemPrompt:'通知测试。任务由你自行完成，完成后按协议提交人类验收；沟通简短答复即可，不联系其他人。',runtime:real?{provider:'claude-code'}:{provider:'claude-code',executable}});
@@ -86,6 +89,7 @@ try{
  await wait(async()=>{const state=await api('/api/runs/'+run.id+'/workspace?view=compact');if(['failed','awaiting_human'].includes(state.run.status))throw Error('Task '+state.run.status);return state.run.status==='awaiting_acceptance';},real?240000:60000);
  if(real)assert.match((await api('/api/runs/'+run.id+'/workspace?view=compact')).run.summary,/42/);
  await wait(async()=>(await notices()).some(row=>row.title==='任务待验收'));
+ assert.equal((await notices()).find(row=>row.title==='任务待验收').body,'查看经理总结并确认交付。 · 隔离通知任务');
  if (native) await wait(async()=>(await notices()).some(row=>row.shown || row.error),20000);
  if ((await notices()).some(row=>row.error)) {
    await app.evaluate(({BrowserWindow},origin)=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith(origin)).focus(),origin);
@@ -100,7 +104,7 @@ try{
  for(const [chat,background] of [[privateChat,false],[group,true]]){
   await page.goto(origin+'/communication/'+chat.id);if(background)await app.evaluate(({BrowserWindow},origin)=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith(origin)).hide(),origin);const count=(await notices()).length;
   await api('/api/communications/'+chat.id+'/messages',{content:'PRIVATE_HUMAN_MESSAGE：简短回复一句即可。',clientRequestId:randomBytes(16).toString('hex')});
-  await wait(async()=>(await notices()).length>count,real?180000:60000);const item=(await notices()).at(-1);assert.match(item.title,/发来新消息/);assert.equal(item.body,background?'通知验收群':'通知验收员工');assert.ok(!JSON.stringify(item).includes('PRIVATE_'));
+  await wait(async()=>(await notices()).length>count,real?180000:60000);const item=(await notices()).at(-1);assert.match(item.title,/发来新消息/);assert.equal(item.body,'打开会话查看新消息。 · '+(background?'通知验收群':'通知验收员工'));assert.ok(!JSON.stringify(item).includes('PRIVATE_'));
   await page.goto(origin+'/tasks');await app.evaluate(()=>globalThis.__noticeQA.at(-1).ref.emit('click'));await page.waitForURL(origin+'/communication/'+chat.id);await wait(()=>app.evaluate(({BrowserWindow},origin)=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith(origin))?.isVisible(),origin));evidence.cases.push((background?'background group':'foreground private')+' committed reply → native metadata → click restores exact chat');
  }
  await page.reload();await page.locator('#communication-input').waitFor();assert.equal((await notices()).length,4,'no replay from page reload/history reads');
@@ -109,6 +113,7 @@ try{
    const {task}=await api('/api/tasks',{title:'隔离澄清任务',objective:'请向人类确认范围',memberAgentIds:[agent.id],managerAgentId:agent.id});
    const {run}=await api('/api/tasks/'+task.id+'/run',{});
    await wait(async()=>(await notices()).some(row=>row.title==='员工等待你答复'));
+   assert.equal((await notices()).find(row=>row.title==='员工等待你答复').body,'打开任务查看问题并回复。 · 隔离澄清任务');
    assert.equal((await api('/api/runs/'+run.id+'/workspace?view=compact')).run.status,'awaiting_human');
    evidence.cases.push('human clarification from a running employee reaches the desktop notifier');
  }

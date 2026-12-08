@@ -1,5 +1,5 @@
 // Accept only resource IDs from this installation. Navigation never consumes a push-supplied URL.
-import {attentionTitle, attentionTypes} from '../../../../client/attention.mjs';
+import {attentionPresentation, attentionTypes} from '../../../../client/attention.mjs';
 
 type Destination = {pathname:'/task/[taskId]';params:{taskId:string}} | {pathname:'/chat/[chatId]';params:{chatId:string}};
 const id = (value:unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
@@ -37,7 +37,7 @@ export function foregroundNotice(raw:string, translate:(key:string, params?:unkn
   if (!data || !id(data.id) || !id(data.installationId)) return null;
   const destination = notificationRoute(data, data.installationId);
   if (!destination || destination === 'other') return null;
-  const heading = attentionTitle(data.type, data.senderName, data.hours, translate);
+  const {title,body} = attentionPresentation(data.type,{name:data.title,sender:data.senderName,hours:data.hours},translate);
   return {id:data.id as string, installationId:data.installationId as string, destination,
-    label:data.title ? heading + ' · ' + data.title : heading};
+    label:title + '\n' + body};
 }

@@ -5,7 +5,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {chmodSync, closeSync, openSync} from 'node:fs';
 import {join} from 'node:path';
 import {setImmediate as yieldLoop, setTimeout as sleep} from 'node:timers/promises';
-import {attentionTitle, attentionTypes, noticeLabel, validNoticeId} from '../client/attention.mjs';
+import {attentionPresentation, attentionTypes, noticeLabel, validNoticeId} from '../client/attention.mjs';
 import {resolveLocale, interpolate} from '../client/i18n.mjs';
 import {readFile} from 'node:fs/promises';
 import {diagnosticRedactor} from './diagnostics.mjs';
@@ -101,8 +101,12 @@ export function createAttention({root,credentialsRoot,installationId,deviceValid
     const data = {installationId:notice.installationId,type:notice.type};
     if (notice.id) data.noticeId = notice.id;
     for (const k of ['taskId','runId','conversationId']) if (notice[k]) data[k] = notice[k];
-    const title = attentionTitle(notice.type,prefs.showNames && notice.senderName,notice.hours,$t);
-    return {data,alert:{title,...(prefs.showNames && notice.title ? {body:notice.title} : {})}};
+    const alert = attentionPresentation(notice.type, {
+      name: prefs.showNames ? notice.title : undefined,
+      sender: prefs.showNames ? notice.senderName : undefined,
+      hours: notice.hours,
+    }, $t);
+    return {data,alert};
   }
   // Re-check identity and opt-in after each asynchronous boundary, especially across a retry.
   async function deliver(row,notice) {

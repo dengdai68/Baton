@@ -17,6 +17,9 @@ function fixture(){const created=[],opened=[],diagnostics=[];let loggedIn=true,c
 
 test('native notices contain bounded metadata and only exact local task/chat routes',()=>{
  assert.equal(desktopNotice(task).route,'/runs/run_live');assert.equal(desktopNotice(chat).route,'/communication/chat_live');
+ assert.equal(desktopNotice(task).options.body,'查看经理总结并确认交付。 · 通知验收任务');
+ assert.equal(desktopNotice({...task,type:'run.awaiting_human'}).options.body,'打开任务查看问题并回复。 · 通知验收任务');
+ assert.equal(desktopNotice(chat).options.body,'打开会话查看新消息。 · 通知验收群');
  for(const bad of [null,{},[],{...task,runId:'../escape'},{...chat,conversationId:'https://evil.invalid'},{...task,type:'provider.stdout'},{...chat,senderName:''}])assert.equal(desktopNotice(bad),null);
  const notice=desktopNotice({...chat,content:'PRIVATE_MESSAGE',prompt:'PRIVATE_PROMPT',title:'api_key: PRIVATE_SENTINEL\n'+ 'x'.repeat(500)});assert.ok(notice.options.body.length<=160);assert.ok(!JSON.stringify(notice).includes('PRIVATE_'));assert.ok(!notice.options.body.includes('\n'));assert.equal(notice.options.groupId,'chat-chat_live');
 });

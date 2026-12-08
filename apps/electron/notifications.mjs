@@ -1,4 +1,4 @@
-import {attentionTypes, attentionTitle, noticeLabel, validNoticeId as identifier} from '../../client/attention.mjs';
+import {attentionTypes, attentionPresentation, noticeLabel, validNoticeId as identifier} from '../../client/attention.mjs';
 import {diagnosticRedactor} from '../../server/diagnostics.mjs';
 const redact=diagnosticRedactor();
 
@@ -12,11 +12,11 @@ export function desktopNotice(input) {
   if (input.type === 'attention.reminder' && !(Number.isSafeInteger(input.hours) && input.hours > 0)) return null;
   if(!input.type.startsWith('communication.') && identifier(input.runId) && identifier(input.taskId))return {
     id:input.id,type:input.type,targetId:input.runId,route:'/runs/'+input.runId,
-    options:{id:input.id,groupId:'task-'+input.taskId,title:attentionTitle(input.type, null, input.hours),body:title}
+    options:{id:input.id,groupId:'task-'+input.taskId,...attentionPresentation(input.type,{name:title,hours:input.hours})}
   };
   if(input.type.startsWith('communication.') && identifier(input.conversationId) && label(input.senderName))return {
     id:input.id,type:input.type,targetId:input.conversationId,route:'/communication/'+input.conversationId,
-    options:{id:input.id,groupId:'chat-'+input.conversationId,title:attentionTitle(input.type,label(input.senderName)),body:title}
+    options:{id:input.id,groupId:'chat-'+input.conversationId,...attentionPresentation(input.type,{name:title,sender:label(input.senderName)})}
   };
   return null;
 }

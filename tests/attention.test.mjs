@@ -138,7 +138,8 @@ test('delivery filters preferences and metadata before either channel and binds 
   writeFileSync(join(f.root,'desktop-preferences.json'),JSON.stringify({language:'en'}));
   f.service.publish(live);f.service.publish(live);await until(()=>sent.length===1);
   assert.equal(sent[0].alert.title,'Task failed and needs attention');
-  assert.equal(f.notices.length,1);assert.equal(sent.length,1);assert.equal(sent[0].alert.body,undefined);
+  assert.equal(f.notices.length,1);assert.equal(sent.length,1);
+  assert.equal(sent[0].alert.body,'Open the task to see what stopped it and how to retry.');
   assert.deepEqual(sent[0].data,{installationId:'workspace',type:item.type,noticeId:live.id,runId:item.runId,taskId:item.taskId});
   assert.ok(!JSON.stringify([f.notices,sent,f.logs]).includes('PRIVATE'));assert.ok(!JSON.stringify(f.logs).includes(token));
   active.clear();f.service.publish({...item,id:'delivery_0'});assert.ok(!f.device('direct','ios1').registered);
@@ -186,7 +187,8 @@ test('HTTP/2 Apple delivery verifies ES256, caches authorization and environment
   assert.equal(headers[':path'],'/3/device/'+token);assert.equal(headers['apns-topic'],'com.dengdai68.baton.mobile');
   assert.equal(headers['apns-push-type'],'alert');assert.equal(headers['apns-priority'],'10');
   assert.equal(Number(headers['apns-expiration']),Math.floor(now/1000)+86400);assert.equal(headers['apns-collapse-id'].length,64);
-  assert.equal(body.aps['thread-id'],item.taskId);assert.equal(body.aps.sound,'default');assert.equal(body.aps.alert.body,item.title);
+  assert.equal(body.aps['thread-id'],item.taskId);assert.equal(body.aps.sound,'default');
+  assert.ok(body.aps.alert.body.endsWith(' · '+item.title));
   assert.deepEqual(Object.keys(body).sort(),['aps','body']);
   assert.deepEqual(body.body,{installationId:'workspace',type:item.type,noticeId:item.id,runId:item.runId,taskId:item.taskId});
   status=503;f.service.publish({...item,id:'retry'});await until(()=>f.device('direct','ios1').lastResult==='failed');
@@ -222,6 +224,8 @@ test('FCM v1 exchanges and caches signed OAuth grants and distinguishes invalid 
   assert.equal(calls[0].path,'/v1/projects/fixture-project/messages:send');assert.equal(calls[0].auth,'Bearer fixture-grant');
   const sent=calls[0].body.message;
   assert.equal(sent.android.priority,'HIGH');assert.equal(sent.android.notification.channel_id,'attention');assert.equal(sent.data.installationId,'workspace');
+  assert.ok(sent.notification.body.endsWith(' · '+item.title));
+  assert.equal(sent.data.body,undefined);
   code='INVALID_ARGUMENT';message='Bad priority';f.service.publish({...item,id:'delivery_3'});await until(()=>f.device('relay','android1').lastResult==='rejected');
   assert.ok(f.device('relay','android1').registered);
   message='The registration token is not a valid FCM registration token';f.service.publish({...item,id:'delivery_4'});await until(()=>!f.device('relay','android1').registered);

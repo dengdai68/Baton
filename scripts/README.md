@@ -284,7 +284,7 @@ test-portable-runtimes 支持 BATON_PORTABLE_EFFORT，真实模式先经 CLI 查
 
 裸 Skill 与 portable-extensions-real 验收源均包含可选 allowed-tools，验证不会因该字段阻止加载。`BATON_PORTABLE_EXTENSIONS_REAL=1 BATON_PORTABLE_PROVIDERS=opencode node scripts/test-portable-extensions-real.mjs` 核验 OpenCode 原生 Skill、支持文件、MCP 实际调用与原生会话续接，不执行企业微信业务。
 
-`node scripts/test-desktop-notifications.mjs`：隔离 HOME/配置/工作目录验证两主题宽窄窗口 toast 覆盖原生 dialog、晚开模态/Popover、保留编辑与焦点；真实 HTTP/受控 Provider 产生任务待验收/完成和私聊/后台群聊通知，验证精确跳转和不回放历史。设 `BATON_NOTIFICATIONS_APP` 指定安装包，`BATON_NOTIFICATIONS_NATIVE=1` 验证真实 OS show 事件，`BATON_NOTIFICATIONS_REAL=1` 使用当前已授权 Claude 认证完成真实任务及沟通；受控协议输出不是真实模型证据。截图/诊断只保存到系统临时目录。
+`node scripts/test-desktop-notifications.mjs`：隔离 HOME/配置/工作目录验证两主题宽窄窗口 toast 覆盖原生 dialog、晚开模态/Popover、保留编辑与焦点；真实 HTTP/受控 Provider 产生任务待验收/完成和私聊/后台群聊通知，验证一句正文说明、精确跳转和不回放历史。设 `BATON_NOTIFICATIONS_APP` 指定安装包，`BATON_NOTIFICATIONS_NATIVE=1` 验证真实 OS show 事件，`BATON_NOTIFICATIONS_REAL=1` 使用当前已授权 Claude 认证完成真实任务及沟通；受控协议输出不是真实模型证据。截图/诊断只保存到系统临时目录。
 
 纸张最终目录回归：test-automations 核对状态 chips、原生启停/行导航；test-roles-ui 与 test-directory-headers 核对全宽角色行和独立删除菜单；test-market-catalog 覆盖1440/760浅深主题登录无卡片、插件/MCP来源与页脚、跨页使用筛选及真实工具命令的失败/重试呈现（工具响应夹具不代表 Provider 验证）。
 
