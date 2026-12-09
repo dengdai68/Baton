@@ -8,7 +8,7 @@
 
 ## 安装与本机运行
 
-从 [GitHub Releases](https://github.com/dengdai68/Baton/releases) 下载 DMG，将 Baton 拖入 Applications。当前安装包面向 macOS 13+ / Apple Silicon，采用 ad-hoc 签名，尚未经过 Apple 公证。应用内首次创建管理员，并在设置中配置 Runtime 和工作目录。Claude Code、Codex 或 DeepSeek Harness 需在本机安装并完成各自授权；应用自带本机服务，无需部署服务器。
+从 [GitHub Releases](https://github.com/dengdai68/Baton/releases) 下载 DMG，将 Baton 拖入 Applications。当前安装包面向 macOS 13+ / Apple Silicon，正式发布使用 Developer ID Application 签名并通过 Apple 公证。应用内首次创建管理员，并在设置中配置 Runtime 和工作目录。Claude Code、Codex 或 DeepSeek Harness 需在本机安装并完成各自授权；应用自带本机服务，无需部署服务器。
 
 源码开发需要 Node.js 22.12+（推荐 Node 24）、npm 和 Git：
 
@@ -112,3 +112,5 @@ Release 工作流只在发布成功后删除本次构建输出 ID 对应的 Acti
 本机安装包的 `npm run package:mac:check` 会在窗口保留于菜单栏时用内置 CLI 读取任务协作，也会验证查看更早消息后收到员工回复。
 
 任务澄清的输入框回归用 `BATON_COLLABORATION_SCROLL_ONLY=1 node scripts/test-collaboration-flow.mjs` 验证，覆盖已保存回复先于摘要刷新和回复被拒绝两种情况。
+
+安装包的文件阅读器验收应实际打开 HTML 和带 Mermaid flowchart 的 Markdown，切换原文后再打开另一文件，验证默认阅读模式。

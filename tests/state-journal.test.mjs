@@ -142,6 +142,9 @@ test('compact collaboration pages preserve answered questions, delivery links an
   let store=createStore({databasePath:path,workspaceRoot:join(root,'work')});
   try {
     const task=store.createTask({managerAgentId:'system_project_manager',title:'分页',objective:'目标',memberAgentIds:['system_project_manager']}),run=store.createRun(task.id);
+    const first=store.getRunCollaboration(run.id,{limit:1}), creation=collaborationRecords(first.workspace)[0];
+    assert.deepEqual([first.total,first.hasMore,creation.from,creation.to,creation.title,creation.content],[1,false,'你',run.manager.name,'创建任务',task.objective]);
+    assert.equal(store.getRunCollaboration(run.id,{before:first.nextBefore}).selected.length,0);
     const state=store.snapshot(),manager=run.manager;
     state.messages=Array.from({length:95},(_,i)=>({id:`message-${String(i).padStart(3,'0')}`,runId:run.id,createdAt:new Date(1700000000000+i*1000).toISOString(),kind:'handoff',sender:{id:manager.id,name:manager.name,type:'agent'},recipient:{id:'other',name:'other',type:'agent'},content:'body '+i}));
     Object.assign(state.messages[0],{kind:'clarification_question',recipient:{id:'human_operator',name:'你',type:'human'}});
@@ -160,7 +163,12 @@ test('compact collaboration pages preserve answered questions, delivery links an
       assert.deepEqual(records,full.filter(r=>selected.has(r.id)));
       seen.push(...page.selected);before=page.hasMore?page.nextBefore:null;
     }while(before);
-    assert.equal(new Set(seen).size,95);assert.equal(seen.length,95);
+    const exactPage=store.getRunCollaboration(run.id,{limit:95});
+    assert.equal(exactPage.selected.length,95);assert.equal(exactPage.hasMore,true);
+    const oldest=store.getRunCollaboration(run.id,{before:exactPage.nextBefore,limit:1});
+    assert.deepEqual(oldest.selected,[creation.id]);assert.equal(oldest.hasMore,false);
+    assert.equal(new Set(seen).size,96);assert.equal(seen.length,96);
+    assert.equal(full[0].interactionKind,"task_created");assert.equal(full[0].content,task.objective);
     const human=store.getRunCollaboration(run.id,{human:true});assert.deepEqual(human.selected,full.filter(r=>r.human).map(r=>r.id));
     assert.equal(store.getRunSummary(run.id).messages.length,0);assert.equal(store.getRunSummary(run.id).run.traceCount,1);
     assert.throws(()=>store.getRunCollaboration(run.id,{before:'foreign'}),/游标/);

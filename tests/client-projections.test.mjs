@@ -180,6 +180,8 @@ test("console hides empty lifecycle/provider notifications, not content or abnor
     ...["session.created", "session.resumed", "communication.started", "communication.completed", "trace.started", "trace.completed", "trace.accepted"].map(type => ({ type })),
     runtime("system", "Provider 会话已初始化", { presentation: "system", subtype: "init" }),
     runtime("thread.started", "成员会话已连接", { presentation: "system" }),
+    ...["provider.event", "item.completed", "turn.started"].flatMap(type =>
+      ["output", "system"].map(presentation => runtime(type, "Provider 执行状态", { presentation, batonTrace: { version: 1, kind: "runtime_status" } }))),
     runtime("stderr", "Provider 诊断输出已隐藏", { presentation: "system" }),
     runtime("item.completed", "Provider 已返回结构化结果"),
     runtime("result", "Provider 已返回结构化结果"),
@@ -626,4 +628,35 @@ test("next trigger uses the schedule timezone to decide when to show the year", 
   assert.match(formatNextTriggerTime(next, 'Asia/Shanghai', now), /2027/);
   assert.doesNotMatch(formatNextTriggerTime(next, 'UTC', now), /2026|2027/);
   assert.equal(formatNextTriggerTime(null), '—');
+});
+
+test('Codex reasoning rows require a saved public summary', () => {
+  const event = {type:'runtime.event',message:'公开思考',data:{auditVersion:2,presentation:'thinking',providerEventType:'item.completed'}};
+  assert.equal(buildConsoleEntries([event]).length, 0);
+  assert.equal(buildConsoleEntries([{...event,data:{...event.data,contentRef:{id:'summary'}}}]).length, 1);
+});
+
+test("collaboration shows the local user as 你 in both directions and quoted replies", () => {
+  const human = { id: "human_operator", type: "human", name: "本机用户" };
+  const member = { id: "member", type: "agent", name: "本机用户" };
+  const records = collaborationRecords({ messages: [
+    { id: "question", kind: "inquiry", sender: human, recipient: member, content: "本机用户在哪里？" },
+    { id: "answer", kind: "inquiry_answer", sender: member, recipient: human, replyToMessageId: "question", content: "这里" },
+  ] });
+  assert.deepEqual(records.map(({ from, to }) => [from, to]), [["你", "本机用户"], ["本机用户", "你"]]);
+  assert.equal(records[1].reply, "你：本机用户在哪里？");
+});
+
+test("collaboration badges name the action and preserve the sender's text", () => {
+  const human = { id: "human_operator", type: "human", name: "你" };
+  const agent = { id: "manager", type: "agent", name: "经理" };
+  const content = "请核对文档里的「提交人类验收」。";
+  const messages = [
+    { kind: "inquiry", sender: human, recipient: agent },
+    { kind: "clarification_question", sender: agent, recipient: human },
+    { kind: "clarification_answer", sender: human, recipient: agent },
+  ].map((message, i) => ({ ...message, id: String(i), content }));
+  const rows = collaborationRecords({ messages });
+  assert.deepEqual(rows.map(row => row.title), ["咨询", "请求澄清", "答复"]);
+  assert.ok(rows.every(row => row.content === content));
 });

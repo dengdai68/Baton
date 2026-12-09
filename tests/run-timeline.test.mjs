@@ -56,7 +56,8 @@ test('timeline and collaboration agree on directed work, delegation, exact quest
   const fetchAt=id=>store.getRunTimeline(run.id,{at:id,limit:1}).items[0];
   assert.equal(fetchAt('message:'+question.id).messageId,question.id);
   const records=collaborationRecords(store.getRunWorkspace(run.id));
-  for(const record of records) assert.deepEqual(record.batonTrace,getMessage(record.id).batonTrace);
+  assert.equal(records[0].batonTrace.ref.source,"task");
+  for(const record of records.slice(1)) assert.deepEqual(record.batonTrace,getMessage(record.id).batonTrace);
   assert.equal(fetchAt('trace_ended:'+first.trace.id).startMessageId,first.trace.inputMessageId);
   assert.equal(fetchAt('trace_started:'+first.trace.id).status,'running');
 });

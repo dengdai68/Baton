@@ -59,6 +59,7 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
   };
   const members = thread => rosterIds(thread).map(value => journal.get("agents", value)).filter(row => row && row.status !== "deleted").map(row => ({
     id: row.id, name: row.name, kind: row.kind, status: row.status, description: row.description, color: row.color, initials: row.initials,
+    runtime: { provider: row.runtime.provider, model: row.runtime.model, effort: row.runtime.effort },
     systemPrompt: row.systemPrompt, capabilities: copy(row.capabilities || []),
     roles: (row.roleIds || []).map(value => journal.get("roles", value)).filter(Boolean).map(role => ({ id: role.id, name: role.name, prompt: role.prompt }))
   }));

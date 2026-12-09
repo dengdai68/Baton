@@ -41,7 +41,7 @@ export function createWorkspaceDetails({ communicationUI }) {
   /** Show an employee profile and progressively fill runtime and usage details. */
   async function showEmployeeDetail(member, {drawer = false} = {}) {
     await Promise.all([loadVendor("marked"),loadVendor("dompurify")]).catch(() => {});
-    const profileMarkup=employee=>employeeDetailMarkup(employee,{renderContent:markdownContent,renderAvatar:agent=>html`<span class="agent-card-avatar ${roleColor(agent)}">${initialsOf(
+    const profileMarkup=employee=>employeeDetailMarkup(employee,{showRuntime:!drawer,renderContent:markdownContent,renderAvatar:agent=>html`<span class="agent-card-avatar ${roleColor(agent)}">${initialsOf(
       agent)}</span>`});
     openModal(drawer ? html`<header class="directory-detail-header"><h2>${$t("员工详情")}</h2><button type="button" class="small-button" data-profile-chat>${$t("对话")}</button><button type="button"
       class="small-button" data-edit-agent="${member.id}">${$t("编辑")}</button><button type="button" class="ghost-button" data-close-modal aria-label="${$t("关闭员工详情")}">×</button></header><div
@@ -50,6 +50,7 @@ export function createWorkspaceDetails({ communicationUI }) {
       role="status">${$t("正在读取…")}</p></section></div>` : html`${profileMarkup(member)}<div class="form-actions"><button class="ghost-button" data-close-modal>${$t(
         "关闭")}</button></div>`, {drawer});
     $('#modal-content').closest('.modal').classList.add('employee-detail-modal');
+    if(!drawer)return;
     const usageSection = document.createElement('section');
     usageSection.className = 'employee-profile-section';
     setHtml(usageSection, html`<h4>${$t("近 30 天用量")}</h4><p role="status">${$t("正在读取…")}</p>`);
@@ -59,7 +60,6 @@ export function createWorkspaceDetails({ communicationUI }) {
     api('/api/agents/'+encodeURIComponent(member.sourceAgentId || member.id)+'/usage?period=30d')
       .then(report => { usageStatus.textContent = usageSummary(report.totals); })
       .catch(error => { usageStatus.textContent = $tm(error.message); });
-    if(!drawer)return;
     $('#modal-content').closest('.modal').classList.add('detail-drawer');
     const host=$('[data-employee-profile]'),runtimeHost=$('[data-employee-runtime]'),toolsHost=$('[data-employee-tools]');
     $('[data-profile-chat]').onclick=()=>{closeModal();communicationUI.open('agent',member.id);};

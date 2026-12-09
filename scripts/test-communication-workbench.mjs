@@ -85,7 +85,7 @@ try {
   assert.ok((await privateAvatar.getAttribute('class')).includes('color-'+employee.color));
   assert.equal(await page.locator('.communication-roster').isVisible(),false,'private chat has no member sidebar');
   assert.equal(await page.locator('[data-toggle-chat-members]').isVisible(),false);
-  assert.equal(await page.locator('[data-toggle-communication-console]').innerText(),'控制台','private Console keeps the Graphite label and icon');
+  assert.equal(await page.locator('[data-toggle-communication-console]').innerText(),'','private console is icon-only');
   assert.equal(await page.locator('[data-toggle-communication-console] svg').count(),1);
   assert.equal(await page.locator('label[for=communication-input]').count(), 0);
   assert.equal(await page.locator('.communication-contact i').count(), 0);

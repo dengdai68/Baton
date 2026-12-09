@@ -166,10 +166,10 @@ try {
   console.log('PASS role edit applies to subsequent deliveries (resumed reply probe: ' + evidence.roleEdit.resumedReplyFollowed + ')');
 
   // A real task freezes the role text; the unbound manager stays unpolluted.
-  const { task } = await api('/api/tasks', {managerAgentId:'system_project_manager', title: '角色任务验证', objective: `经理直接安排 probe_cc 给「角色绑定Claude」、probe_cx 给「角色绑定Codex」；成员在交接中写出自己角色要求的探针前缀。不要向人类提问，不要求文件。`, memberAgentIds: team.memberAgentIds, workflowTemplateId: flow.id });
+  const { task } = await api('/api/tasks', {managerAgentId:manager.id, title: '角色任务验证', objective: `经理直接安排 probe_cc 给「角色绑定Claude」、probe_cx 给「角色绑定Codex」；成员在交接中写出自己角色要求的探针前缀。不要向人类提问，不要求文件。`, memberAgentIds: team.memberAgentIds, workflowTemplateId: flow.id });
   const frozen = (await api('/api/tasks', null, 'GET')).tasks.find(item => item.id === task.id);
   assert.equal(frozen.memberSnapshots.find(item => item.id === ccBound.id).roleSnapshots[0].prompt, rolePromptV2, 'task froze the current role text');
-  // The live role changes after freezing; the frozen task must keep V2.
+  // The task retains its creation snapshot; new traces use this edit.
   await api('/api/roles/' + role.id, { prompt: rolePromptV1 + '（已再改）' }, 'PUT');
   const { run } = await api('/api/tasks/' + task.id + '/run', {});
   const workspace = await wait('task node traces', async () => {
@@ -183,22 +183,22 @@ try {
   const ccTrace = workspace.traces.find(item => item.type === 'node' && item.agentId === ccBound.id && item.status === 'completed');
   assert.ok(ccTrace, 'completed node trace for probe_cc');
   const ccSnapshot = await api(`/api/runs/${run.id}/traces/${ccTrace.id}/prompt`, null, 'GET');
-  assert.ok(systemOf(ccSnapshot.prompt.text).includes(rolePromptV2), 'task execution used the frozen role text, not the live edit');
-  assert.ok(!inputOf(ccSnapshot.prompt.text).includes(rolePromptV2), 'role text stays out of the current input');
+  assert.ok(systemOf(ccSnapshot.prompt.text).includes(rolePromptV1), 'task execution used the updated role');
+  assert.ok(!inputOf(ccSnapshot.prompt.text).includes(rolePromptV1), 'role text stays out of the current input');
   const cxTrace = workspace.traces.find(item => item.type === 'node' && item.agentId === cxBound.id && ['completed', 'failed'].includes(item.status));
   evidence.codexTask = null;
   if (cxTrace?.promptRef) {
     const cxSnapshot = await api(`/api/runs/${run.id}/traces/${cxTrace.id}/prompt`, null, 'GET');
-    assert.ok(systemOf(cxSnapshot.prompt.text).includes(rolePromptV2), 'the Codex task call also carried the frozen role text');
+    assert.ok(systemOf(cxSnapshot.prompt.text).includes(rolePromptV1), 'the Codex task call used the updated role');
     evidence.codexTask = { status: cxTrace.status, roleDeliveredToRuntime: true };
   } else evidence.codexTask = { status: cxTrace?.status || 'missing', roleDeliveredToRuntime: false };
   const managerTrace = workspace.traces.find(item => item.type === 'manager' && item.promptRef);
   assert.ok(managerTrace, 'manager trace has a prompt snapshot');
   const managerSnapshot = await api(`/api/runs/${run.id}/traces/${managerTrace.id}/prompt`, null, 'GET');
   assert.ok(!systemOf(managerSnapshot.prompt.text).includes(probeV2), 'unbound manager is not polluted by member roles');
-  evidence.task = { taskId: task.id, runId: run.id, frozenRoleText: true, memberPollution: false, codexTask: evidence.codexTask };
+  evidence.task = { taskId: task.id, runId: run.id, updatedRoleText: true, memberPollution: false, codexTask: evidence.codexTask };
   delete evidence.codexTask;
-  console.log('PASS task execution froze the role text for the Claude member; Codex member: ' + (evidence.task.codexTask?.status || 'unknown'));
+  console.log('PASS task execution refreshed the role text for the Claude member; Codex member: ' + (evidence.task.codexTask?.status || 'unknown'));
   await writeFile(join(root, 'evidence.json'), JSON.stringify({ ...evidence, result: 'PASS' }, null, 2));
   console.log('PASS real role acceptance; evidence: ' + root);
 } catch (error) {

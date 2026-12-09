@@ -163,7 +163,7 @@ test('native items preserve public command/file/MCP bodies and distinct call IDs
   assert.equal(a.type,'command_execution');assert.equal(a.aggregated_output,'done');assert.equal(a.exit_code,0);
   const b=nativeItem({id:'b',type:'mcpToolCall',server:'history',tool:'list_sessions',arguments:{},result:{items:[]}});
   assert.equal(b.tool,'mcp__history__list_sessions');assert.equal(b.id,'b');
-  assert.equal(nativeItem({type:'reasoning',summary:['public'],content:['summary']}).text,'public\nsummary');
+  assert.equal(nativeItem({type:'reasoning',summary:['public'],content:['summary']}).text,'public');
   assert.equal(nativeItem({type:'unknown'}),null);
 });
 

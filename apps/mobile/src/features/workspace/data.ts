@@ -36,7 +36,7 @@ export type Workspace = {
 };
 export type Attachment = { id: string; name: string; bytes?: number; mediaType?: string; sha256?: string };
 export type CollaborationRecord = {
-  id: string; clientRequestId?: string; timestamp: string; category: string; senderType: string; senderId: string | null;
+  id: string; clientRequestId?: string; timestamp: string; category: string; interactionKind?: string; senderType: string; senderId: string | null;
   from: string; to: string | null; recipientType?: string | null; title: string; content: string; attachments?: Attachment[];
   status: string; statusCode: string; tone: string; canReply: boolean; replyId: string; traceId?: string | null;
   executionTraceId?: string | null; startMessageId?: string | null; reason?: string | null;
@@ -88,7 +88,7 @@ export function useCollaboration(runId: string | undefined) {
 export function collaborationItems(pages: CollaborationPage[] | undefined): CollaborationRecord[] {
   const byId = new Map<string, CollaborationRecord>();
   for (const page of [...(pages || [])].reverse()) for (const item of page.items) byId.set(item.id, item);
-  return [...byId.values()].sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+  return [...byId.values()].sort((a, b) => Number(b.interactionKind === "task_created") - Number(a.interactionKind === "task_created") || Date.parse(a.timestamp) - Date.parse(b.timestamp));
 }
 
 // Same recovery semantics as the Mac task workspace (web/app.js).

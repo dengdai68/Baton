@@ -294,7 +294,7 @@ export function providerLabel(agent) {
 
 /** Display name of a message party: the operator, the whole team and the system are platform parties; members keep their names. */
 export function partyName(type, name) {
-  return type && type !== "agent" ? $tm(name) : name;
+  return type && type !== "agent" ? $tm(type === "human" && name === "本机用户" ? "你" : name) : name;
 }
 
 /**
@@ -432,16 +432,21 @@ export function isRoutineConsoleEvent(event = {}) {
   const data = event.data || {};
   if (data.contentRef || ["tool", "tool_result", "error"].includes(data.presentation)) return false;
   if (event.type === 'runtime.event' && data.batonTrace?.kind === 'runtime_session') return true;
+  // Codex can finish a reasoning item without publishing a summary. Keep its audit
+  // record, but only create a reading row when the saved public body exists.
+  if (event.type === 'runtime.event' && data.auditVersion === 2 && data.presentation === 'thinking' &&
+      ['item.started', 'item.completed'].includes(data.providerEventType)) return true;
   if (/error|fail|cancel|reset|recover|retry|timeout|interrupt|escalat|blocked/i.test([event.type, data.providerEventType, data.subtype, data.status].join(" "))) return false;
   if (["session.created", "session.resumed", "communication.started", "communication.completed", "trace.started", "trace.completed", "trace.accepted"].includes(event.type)) return true;
   if (event.type !== "runtime.event" || data.auditVersion !== 2) return false;
   const type = data.providerEventType;
   if (type === "stderr" && data.presentation === "system") return true; // diagnostic text remains in the private log
-  if (!["system", "thread.started", "turn.started", "turn.completed", "result", "item.started", "item.completed", "assistant", "tool_progress", "agent_start", "agent_end", "agent_settled", "turn_start", "turn_end", "message_start", "message_update", "message_end", "tool_execution_update"].includes(type)) return false;
   const text = displayText(event).trim();
   // Task audits prefix their message with the exact Provider event type;
   // communication audits do not. Normalize that envelope, not business text.
   const summary = text.startsWith(`${type}: `) ? text.slice(type.length + 2) : text;
+  if (data.batonTrace?.kind === 'runtime_status' && ['output','system'].includes(data.presentation) && summary === 'Provider 执行状态') return true;
+  if (!["system", "thread.started", "turn.started", "turn.completed", "result", "item.started", "item.completed", "assistant", "tool_progress", "agent_start", "agent_end", "agent_settled", "turn_start", "turn_end", "message_start", "message_update", "message_end", "tool_execution_update"].includes(type)) return false;
   // Portable runtimes, including Pi's per-delta frames, use this empty
   // status summary. Content and abnormal events were excluded above.
   if (data.presentation === "system" && summary === "Provider 执行状态") return true;
@@ -644,7 +649,22 @@ const interactionKinds = { inquiry: 'inquiry', inquiry_answer: 'inquiry_answer',
       clarification_question: 'question', clarification_answer: 'answer', instruction: 'instruction', human_instruction: 'instruction',
       handoff: 'handoff', manager_decision: 'decision' };
 
-export function collaborationRecords(workspace = {}) {
+// Render the task's original assignment without enqueueing another model message.
+export function taskCreationRecord(run) {
+  const task = run?.task;
+  if (!task?.id || !task.createdAt || task.kind === 'automation' || !run.manager) return null;
+  return {
+    id: `task_created:${task.id}`, timestamp: task.createdAt, category: 'event', interactionKind: 'task_created',
+    title: $t("创建任务"), content: task.objective, senderType: 'human', senderId: 'human_operator', from: '你',
+    recipientType: 'agent', addressedRecipientId: run.manager.id, to: task.managerSnapshot?.name || run.manager.name,
+    status: '', statusCode: 'recorded', tone: 'info', human: true, deliveries: [], relatedEvents: [],
+    batonTrace: traceMetadata('task_created', 'task', task.id),
+  };
+}
+
+const collaborationPartyName = party => party?.type === 'human' && party.name === '本机用户' ? '你' : party?.name;
+
+export function collaborationRecords(workspace = {}, { includeCreation = true } = {}) {
   const messages = asArray(workspace.messages), dispatches = asArray(workspace.dispatches);
   const traces = asArray(workspace.traces), events = asArray(workspace.events), run = workspace.run || {};
   const byMessage = new Map(messages.map(item => [item.id, item]));
@@ -654,12 +674,12 @@ export function collaborationRecords(workspace = {}) {
   const memberName = id => participants.find(item => item.id === id)?.name || (run.manager?.id === id ? run.manager.name : id);
   const time = value => Date.parse(value) || 0;
   const chronological = (a, b) => time(a.timestamp) - time(b.timestamp);
-  const kinds = { inquiry: $t("人类咨询"), inquiry_answer: $t("答疑回复"), agent_consultation: $t("成员咨询"), clarification_question: $t("询问人类"), consultation_answer: $t("咨询答复"), clarification_answer: $t("人类答复"), human_instruction: $t("追加指令"), instruction: $t("追加指令"), handoff: $t("交接"), manager_decision: $t("经理决策"), escalation: $t("升级协调"), coordination_notice: $t("协调说明"), automatic_retry: $t("重试说明") };
+  const kinds = { inquiry: $t("咨询"), inquiry_answer: $t("答疑回复"), agent_consultation: $t("成员咨询"), clarification_question: $t("请求澄清"), consultation_answer: $t("咨询答复"), clarification_answer: $t("答复"), human_instruction: $t("追加指令"), instruction: $t("追加指令"), handoff: $t("交接"), manager_decision: $t("经理决策"), escalation: $t("升级协调"), coordination_notice: $t("协调说明"), automatic_retry: $t("重试说明") };
   const purposes = { manager: $t("经理协调"), node: $t("节点派工"), consultation: $t("咨询投递"), instruction: $t("指令投递"), inquiry: $t("答疑投递"), delivery_review: $t("交付复核") };
-  const eventTitles = { "dispatch.retry_scheduled": $t("安排重试"), "dispatch.retry_requested": $t("人类重试"), "dispatch.retry_stopped": $t("因失败停止"), "dispatch.escalated": $t("升级协调"), "dispatch.coordination_followups_settled": $t("协调投递结算"), "session.reset": $t("会话重建"), "session.runtime_changed": $t("Runtime 交接"), "run.completed": $t("人类确认完成"), "run.awaiting_acceptance": $t("提交人类验收"), "run.acceptance_reopened": $t("重新协作"), "run.recovered": $t("中断恢复"), "run.cancelled": $t("人类终止"), "run.paused": $t("任务暂停"), "run.resumed": $t("任务继续"), "run.inquiries_cancelled": $t("停止答疑"), "run.failed": $t("执行失败"), "run.retry_requested": $t("人类恢复"), "run.orchestration_retry_requested": $t("重新协调"), "run.reassessment_requested": $t("重新评估") };
+  const eventTitles = { "dispatch.retry_scheduled": $t("安排重试"), "dispatch.retry_requested": $t("重试"), "dispatch.retry_stopped": $t("因失败停止"), "dispatch.escalated": $t("升级协调"), "dispatch.coordination_followups_settled": $t("协调投递结算"), "session.reset": $t("会话重建"), "session.runtime_changed": $t("Runtime 交接"), "run.completed": $t("确认完成"), "run.awaiting_acceptance": $t("提交验收"), "run.acceptance_reopened": $t("重新协作"), "run.recovered": $t("中断恢复"), "run.cancelled": $t("终止任务"), "run.paused": $t("任务暂停"), "run.resumed": $t("任务继续"), "run.inquiries_cancelled": $t("停止答疑"), "run.failed": $t("执行失败"), "run.retry_requested": $t("恢复执行"), "run.orchestration_retry_requested": $t("重新协调"), "run.reassessment_requested": $t("重新评估") };
   const publicEvent = event => ({
     id: event.id, timestamp: event.timestamp, category: "event", eventType: event.type,
-    title: eventTitles[event.type], content: event.message || "", from: event.actor?.name || "Baton",
+    title: eventTitles[event.type], content: event.message || "", from: collaborationPartyName(event.actor) || "Baton",
     senderType: event.actor?.type || "system", traceId: event.data?.traceId || event.data?.acceptanceRequest?.traceId || null,
     error: event.data?.error || null, reason: event.data?.reason || null, nextRetryAt: event.data?.nextRetryAt || null,
     ...(event.data?.autoRetry && { autoRetry:event.data.autoRetry }),
@@ -677,13 +697,13 @@ export function collaborationRecords(workspace = {}) {
       id: item.id, ...(item.clientRequestId ? { clientRequestId: item.clientRequestId } : {}), timestamp: item.createdAt, category: "message", senderType: item.sender?.type, senderId: item.sender?.id || null,
       interactionKind: Object.hasOwn(interactionKinds, item.kind) ? interactionKinds[item.kind] : 'message',
       addressedRecipientId: item.recipient?.id || null, replyToMessageId: item.replyToMessageId || null, answerMessageId: answer?.id || null,
-      from: item.sender?.name || "Baton", to: selfAddressed ? null : item.recipient?.type === "team" ? null : item.recipient?.name || (item.recipient?.type === "human" ? $t("你") : item.recipient?.id || null), recipientType: item.recipient?.type || null,
+      from: collaborationPartyName(item.sender) || "Baton", to: selfAddressed ? null : item.recipient?.type === "team" ? null : collaborationPartyName(item.recipient) || (item.recipient?.type === "human" ? $t("你") : item.recipient?.id || null), recipientType: item.recipient?.type || null,
       title: kinds[item.kind] || (item.replyToMessageId ? $t("答复") : $t("协作消息")), content: collaborationContent(item), attachments: asArray(item.attachments),
       status: answer ? $t("当前：已回答") : waiting ? $t("当前：等待答复") : "", statusCode,
       tone: waiting || item.kind === "escalation" ? "warning" : item.sender?.type === "human" ? "info" : ["manager_decision", "agent_consultation"].includes(item.kind) ? "violet" : "teal",
       human: item.sender?.type === "human" || item.recipient?.type === "human",
       questionType: item.questionType, routingReason: item.routingReason,
-      reply: question ? `${question.sender?.name || $t("团队")}：${question.content || ""}` : null,
+      reply: question ? `${collaborationPartyName(question.sender) || $t("团队")}：${question.content || ""}` : null,
       replyId: item.id, canReply: Boolean(!answer && waiting && item.recipient?.type === "human"), traceId: item.traceId,
       deliveries: [], relatedEvents: [],
     };
@@ -799,7 +819,7 @@ export function collaborationRecords(workspace = {}) {
     if (event.type === "run.awaiting_acceptance") {
       const matches = messages.filter(item => item.kind === "manager_decision" && item.traceId && item.traceId === event.data?.acceptanceRequest?.traceId);
       const anchor = matches.length === 1 ? recordById.get(matches[0].id) : record;
-      anchor.title = run.task?.kind === "automation" ? $t("本轮交付完成") : $t("提交人类验收"); anchor.human = run.task?.kind !== "automation";
+      anchor.title = run.task?.kind === "automation" ? $t("本轮交付完成") : $t("提交验收"); anchor.human = run.task?.kind !== "automation";
       if (anchor !== record) {
         anchor.relatedEvents.push({ ...publicEvent(event), content: event.message === anchor.content ? (run.task?.kind === "automation" ? $t("经理已完成本轮交付。") : $t("经理已提交人类验收。")) : event.message || "" });
       } else records.push(record);
@@ -813,9 +833,10 @@ export function collaborationRecords(workspace = {}) {
       records.push(record);
     }
   }
-  return records.filter(record => record.category === "message" && ["agent", "human"].includes(record.senderType)).map(record => ({
+  const creation = includeCreation && taskCreationRecord(run);
+  return (creation ? [creation] : []).concat(records.filter(record => record.category === "message" && ["agent", "human"].includes(record.senderType)).map(record => ({
     ...record,
     batonTrace: traceMetadata(record.interactionKind, 'message', record.id),
     startMessageId: byMessage.get(record.id)?.startMessageId || byTrace.get(record.traceId || record.executionTraceId)?.inputMessageId || record.traceId || record.executionTraceId || null,
-  })).sort(chronological);
+  })).sort(chronological));
 }

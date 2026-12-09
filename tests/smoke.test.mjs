@@ -761,7 +761,7 @@ test("a running task follows the employee runtime; the next turn gets a new sess
     const first = store.prepareMemberSession(delivery.id, trace.id, root, store.getRunAgent(run.id, delivery.recipientAgentId).runtime);
     assert.equal(first.resume, false); assert.equal(first.handover, undefined);
     store.completeTrace(trace.id); store.completeDispatch(delivery.id);
-    // The employee switches to Codex; identity and role stay frozen, the next turn follows the new runtime.
+    // The employee switches only the runtime; the next turn follows Codex.
     const employeeId = worker.sourceAgentId || worker.id;
     store.updateAgent(employeeId, { runtime: { provider: "codex", model: "gpt-5.5" } });
     const followed = store.getRunAgent(run.id, delivery.recipientAgentId);
@@ -1220,7 +1220,7 @@ test("new tasks do not need delivery authorization", () => {
   assert.equal(store.createRun(task.id).participants.some((member) => member.type === "human"), true);
 });
 
-test("tasks select their manager, include humans, and freeze independent member responsibilities", () => {
+test("tasks select their manager, include humans, and refresh the next invocation from current member responsibilities", () => {
   const store = createStore(), worker = store.createAgent({ name: "通用成员", role: "任意职责", systemPrompt: "整理事实", capabilities: ["检索"] });
   const pm = store.createAgent({ name: "自定义经理", role: "协调者", kind: "manager", systemPrompt: "协调通用任务" });
   const team = store.createTeam({ name: "团队", memberAgentIds: [...new Set([worker.id, pm.id])] });
@@ -1237,7 +1237,8 @@ test("tasks select their manager, include humans, and freeze independent member 
   assert.equal(run.participants.filter((member) => member.kind === "manager").length, 1);
   assert.equal(run.participants.find((member) => member.type === "human").runtime, undefined);
   store.updateAgent(worker.id, { systemPrompt: "全新职责" });
-  assert.equal(store.getRunAgent(run.id, worker.id).systemPrompt, "整理事实");
+  assert.equal(store.getRunAgent(run.id, worker.id).systemPrompt, "全新职责");
+  assert.equal(store.getTask(task.id).memberSnapshots.find(item => item.id === worker.id).systemPrompt, "整理事实");
   const outsider = store.createAgent({ name: "外部", role: "任意" });
   assert.equal(store.getRunAgent(run.id, outsider.id), null);
   assert.throws(() => store.createTrace(run.id, { agentId: "human_operator", workflowNodeId: "work" }), /不属于/);
@@ -2033,7 +2034,7 @@ test("termination records Run and Trace cancellation facts without a false failu
 test("ELK yields non-overlapping dependency positions", async () => { const layout = await new ELK().layout({ id: "flow", layoutOptions: { "elk.algorithm": "layered", "elk.direction": "RIGHT", "elk.edgeRouting": "ORTHOGONAL" }, children: ["a", "b", "c"].map((id) => ({ id, width: 120, height: 64 })), edges: [{ id: "ab", sources: ["a"], targets: ["b"] }, { id: "bc", sources: ["b"], targets: ["c"] }] }); assert.equal(layout.children.length, 3); assert.ok(layout.edges.every((edge) => edge.sections?.[0]?.startPoint)); });
 test("console and diagrams render the PM-owned current focus, not node lifecycle state", async () => { const [app, graphs, projections] = await Promise.all([readRendererSource(),
   readFile(new URL("../web/manual-graphs.mjs", import.meta.url), "utf8"), readFile(new URL("../client/console-projections.mjs", import.meta.url), "utf8")]); assert.match(app, /workflowFocus/);
-  assert.match(projections, /trace\.agentId !== run\.manager\?\.id/); assert.match(graphs, /项目经理当前重心/); assert.match(graphs, /workflowConnections\(workflow\)/); assert.match(graphs, /经理提交人类验收/);
+  assert.match(projections, /trace\.agentId !== run\.manager\?\.id/); assert.match(graphs, /项目经理当前重心/); assert.match(graphs, /workflowConnections\(workflow\)/); assert.match(graphs, /经理提交验收/);
   assert.doesNotMatch(app, /run\.nodeStates/); });
 test("termination confirmation describes Run audit facts rather than invented node lifecycle", async () => { const app = await readRendererSource(); assert.match(app, /将本次 Run 标记为已终止，并取消尚未完成的协作投递/);
   assert.match(app, /Trace、Artifact、消息与终止审计记录会保留/); assert.doesNotMatch(app, /所有未完成节点标记为已跳过/); });

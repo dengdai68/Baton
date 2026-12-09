@@ -117,3 +117,5 @@ Runtime 审计事件、诊断与错误摘要保持源语言产生和保存；界
 usage.mjs 逐 Provider 解释原生计数，onUsage 的第一项为单次用量，第二项可携带供 Store 保存的原生累计基线。累计型协议只在最终回执上计量。App Server 按当前线程与轮次过滤通知。来源对照见[原生用量来源](../../docs/29-runtime-providers.md#原生用量来源)。
 
 公共市场的预览只检出固定目录仓库。单项导入按登记名称筛选后获取固定 SHA 的上游来源；临时检出随本次操作回收，安装记录保留上游和目录两个版本。
+
+Codex app-server 从已完成 reasoning 条目的 summary 提取公开摘要。

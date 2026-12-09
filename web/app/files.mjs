@@ -135,6 +135,9 @@ function renderWorkingDirectory(runId) {
   const theme = session.presentationPreferences.directoryTheme || "vscode-light";
   host.dataset.directoryTheme = theme;
   let content = html`<div class="artifact-placeholder">${$t("选择文件查看内容")}</div>`;
+  const markdown = /\.(md|markdown)$/i.test(view.selectedPath);
+  const switchable = typeof preview?.content === 'string' && (markdown || typeof preview.htmlPreview === 'string');
+  const source = switchable && view.sourcePath === view.selectedPath;
   if (preview) {
     if (preview.error || preview.loading) content = preview.error ? html`<div class="artifact-placeholder" role="alert">${preview.error}</div>` : html`<div class="artifact-placeholder"><span
       class="directory-loading" role="status" aria-label="${$t("正在读取文件")}"></span></div>`;
@@ -145,7 +148,8 @@ function renderWorkingDirectory(runId) {
       content = mediaPreviewMarkup(preview, view.selectedPath, src, preview.modifiedAt);
     }
     else if (preview.content == null) content = html`<div class="artifact-placeholder">${$t("二进制文件不支持文本预览")}</div>`;
-    else if (/\.md$/i.test(view.selectedPath) && window.marked && window.DOMPurify) content = html`<article class="markdown-preview">${trustedHtml.fromSanitized(window.DOMPurify.sanitize(
+    else if (!source && preview.htmlPreview) content = html`<iframe class="working-html-preview" sandbox="" title="${view.selectedPath}" srcdoc="${preview.htmlPreview}"></iframe>`;
+    else if (!source && markdown && window.marked && window.DOMPurify) content = html`<article class="markdown-preview">${trustedHtml.fromSanitized(window.DOMPurify.sanitize(
       window.marked.parse(preview.content)))}</article>`;
     else content = html`<pre class="artifact-preview code-preview hljs"><code>${preview.highlightedHtml && window.DOMPurify
       ? trustedHtml.fromSanitized(window.DOMPurify.sanitize(preview.highlightedHtml, { ALLOWED_TAGS: ["span"], ALLOWED_ATTR: ["class"], ALLOW_DATA_ATTR: false }))
@@ -160,7 +164,9 @@ function renderWorkingDirectory(runId) {
     page])=>html`<p role="alert">${path}：${page.error}</p>`)}
     <div class="artifact-layout"><div class="artifact-files">${workingFileSources(view)}<section class="artifact-root">${directoryPageMarkup('',view,
       theme)}</section></div><div class="artifact-viewer document"><div class="artifact-viewer-head"><div class="working-file-identity"><strong>${view.selectedPath || $t("文件预览")}</strong><small>${
-      $t("当前工作文件 {0}", [preview?.modifiedAt ? "· " + preview.modifiedAt : ""])}</small></div><div class="directory-actions"><button class="ghost-button icon-only" data-copy="${view.selectedPath ||
+      $t("当前工作文件 {0}", [preview?.modifiedAt ? "· " + preview.modifiedAt : ""])}</small></div><div class="directory-actions">${switchable ? html`<div class="working-preview-switch">
+        <button class="text-action" data-working-mode="preview" aria-pressed="${String(!source)}">${$t("预览")}</button>
+        <button class="text-action" data-working-mode="source" aria-pressed="${String(source)}">${$t("原文")}</button></div>` : ''}<button class="ghost-button icon-only" data-copy="${view.selectedPath ||
       ''}" ${!view.selectedPath ? "disabled" : ""} aria-label="${$t("复制路径")}" title="${$t("复制路径")}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
       stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>\
 </button><button class="secondary-button small" data-download-working-file ${!view.selectedPath || view.downloadingPath ? "disabled" : ""} ${view.downloadingPath ? html`aria-busy="true"` : ""}><svg
@@ -168,6 +174,17 @@ function renderWorkingDirectory(runId) {
       d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>${view.downloadingPath ? $t("下载中…") : $t("下载")}</button></div></div>${content}</div></div>`);
   host.querySelector(".artifact-files").scrollTop = view.directoryTreeScroll || 0;
   const reader = host.querySelector(".markdown-preview, .artifact-preview");
+  if (preview?.flowcharts?.length && !source) {
+    for (const block of host.querySelectorAll(".markdown-preview pre > code.language-mermaid, .markdown-preview pre > code.language-flowchart")) {
+      const diagram = preview.flowcharts.find(item => item.code === block.textContent.replace(/\n$/, ""));
+      if (!diagram) continue;
+      const image = document.createElement("img");
+      image.src = diagram.uri;
+      image.alt = $t("流程图");
+      image.className = "working-flowchart";
+      block.parentElement.replaceWith(image);
+    }
+  }
   if (reuse) host.querySelector('[data-restore-media]').replaceWith(existing);
   const media = host.querySelector('[data-media-preview]');
   if (media && !reuse) bindMediaPreview(media);
@@ -232,10 +249,11 @@ async function downloadWorkingFile(runId) {
 /** Load the selected file and ignore a response after selection changes. */
 async function loadWorkingFile(runId, path) {
   const view = workspaceView(runId), request = ++view.fileRequest;
+  if (view.selectedPath !== path) view.sourcePath = null;
   view.selectedPath = path; view.filePreview = { loading: true }; renderWorkingDirectory(runId);
   try {
     const data = await api(`/api/runs/${encodeURIComponent(runId)}/working-directory/content?path=${encodeURIComponent(path)}`);
-    if (/\.md$/i.test(path)) await Promise.all([loadVendor("marked"), loadVendor("dompurify")]);
+    if (/\.(md|markdown)$/i.test(path)) await Promise.all([loadVendor("marked"), loadVendor("dompurify")]);
     else if (data.highlightedHtml) await loadVendor("dompurify").catch(() => {});
     if (request === view.fileRequest) view.filePreview = data;
   }

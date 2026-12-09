@@ -84,7 +84,7 @@ createTask 的 teamIds 只是创建时选人输入：Store 校验团队 active�
 
 Runtime 原生恢复后按最后成功完成及零退出码结算，历史错误不覆盖恢复后的沟通/任务结果；未完成、非零退出和后续失败仍明确失败。诊断保留，配置更新不自动重建会话或改写旧调用。
 
-协作记录仅展示角色之间的 Message，保留真实发送者、接收者和正文；系统事件不生成记录行。sourceMessageId 关联实际派工，startMessageId 关联本轮提示词，Web/Electron/CLI 共用投影。底层事件与执行历史保留，无法关联的投递由执行查询查看，不伪造沟通。长消息安全渲染 Markdown 后折叠，展开保留阅读位置；错误详情在控制台，成员状态随最新执行更新。
+普通任务的协作记录以任务创建事实开头，随后展示角色之间的 Message，保留真实发送者、接收者和正文；系统事件不生成记录行。sourceMessageId 关联实际派工，startMessageId 关联本轮提示词，Web/Electron/CLI 共用投影。底层事件与执行历史保留，无法关联的投递由执行查询查看，不伪造沟通。长消息安全渲染 Markdown 后折叠，展开保留阅读位置；错误详情在控制台，成员状态随最新执行更新。
 
 私聊输出 schema 只有必填 reply；群聊还要求 mentionAgentIds，普通回复用 []，明确咨询同事时由 Store 定向投递并按新消息入队，完成回调幂等，同一成员 FIFO 串行处理，没有 handoffToAgentId 或转交。群聊创建省略 name 时按所选员工姓名以中文逗号生成完整默认群名；成员读模型包含与员工卡片相同的 color/initials。人类 @/广播、FIFO/并行、会话与历史隔离不变，任务派工/咨询独立不变。
 
@@ -321,3 +321,7 @@ attention.mjs 在独立投递库管理通知偏好、提醒和注册，并按事
 `task_usage_stats` 按任务保存跨 Run 的精确总计、费用覆盖率和员工/模型分组。工作区与默认 tasks usage 复用持久化报表；带筛选的用量查询仍按 Trace/沟通尝试的实际口径聚合。
 
 插件市场 GET 支持 online=true 和 search/page。POST 接受单个 catalogId，成功结果、员工替换和权限沿用现有导入事务。
+
+HTTP 工作文件路由在读取 HTML、Markdown 后生成静态 HTML 或流程图图片，原始下载沿用 Run Files。
+
+任务投递在创建 Trace 时固定执行员工与协作成员目录。保存员工配置后，所有已有任务的下一次调用使用当前资料。

@@ -333,7 +333,8 @@ else {
   mkdirSync(join(workspace, "docs/packaged"), { recursive: true });
   mkdirSync(join(workspace, "docs/empty"), { recursive: true });
   mkdirSync(join(workspace, "docs/other"), { recursive: true });
-  writeFileSync(join(workspace, "docs/packaged/report.md"), "# Packaged Beta evidence\\n\\nBaton captured this local fixture artifact.\\n" + "Report line.\\n".repeat(120));
+  writeFileSync(join(workspace, "docs/packaged/preview.html"), "<h1>Preview fixture</h1>");
+  writeFileSync(join(workspace, "docs/packaged/report.md"), "# Packaged Beta evidence\\n\\n~~~mermaid\\nflowchart LR\\n A[起点] --> B[终点]\\n~~~\\nBaton captured this local fixture artifact.\\n" + "Report line.\\n".repeat(120));
   writeFileSync(join(workspace, "docs/other/context.md"), "# Another changed folder\\n" + "Reading position fixture.\\n\\n".repeat(120));
 }
 for (let index = 0; index < 75; index++) console.log(JSON.stringify({type:"system", subtype:"init"}));
@@ -656,6 +657,10 @@ async function runPackagedTask(page) {
       const overview = page.locator('#workspace-details');
       const toggle = page.locator('.workspace-summary [data-toggle-task-details]');
       if (!await overview.isVisible()) await toggle.click();
+      await overview.locator(`[data-task-member-detail="${worker.agent.id}"]`).click();
+      await page.locator('#modal-content [data-member-runtime]').getByText('Claude Code',{exact:true}).waitFor();
+      assert.equal(await page.locator('#modal-content').getByText('近 30 天用量',{exact:true}).count(),0);
+      await page.locator('#modal-content [data-close-modal]').click();
       const usageRow = overview.locator('.workspace-properties > div').filter({has:page.getByText('Token 用量',{exact:true})});
       await usageRow.locator('dd').waitFor();
       assert.ok((await usageRow.locator('dd').getAttribute('title')).length);
@@ -698,6 +703,15 @@ async function runPackagedTask(page) {
   await page.locator('.file-source-switch [data-ws-tab="directory"]').click();
   await page.locator('[data-select-working-file="docs/packaged/report.md"]').click();
   await page.locator("#working-directory-panel .markdown-preview").waitFor();
+  await page.waitForFunction(() => document.querySelector('.working-flowchart')?.naturalWidth > 0);
+  await page.locator('[data-working-mode="source"]').click();
+  assert.match(await page.locator('.code-preview').innerText(), /flowchart LR/);
+  await page.locator('[data-select-working-file="docs/packaged/preview.html"]').click();
+  await page.frameLocator('.working-html-preview').getByRole('heading', {name:'Preview fixture'}).waitFor();
+  await page.locator('[data-working-mode="source"]').click();
+  assert.match(await page.locator('.code-preview').innerText(), /<h1>Preview fixture<\/h1>/);
+  await page.locator('[data-select-working-file="docs/packaged/report.md"]').click();
+  await page.waitForFunction(() => document.querySelector('.working-flowchart')?.naturalWidth > 0);
   const reportPath = join(completed.run.task.workspacePath, 'docs/packaged/report.md');
   const original = await readFile(reportPath);
   // Electron owns DownloadItem events; a browser Page 'download' event is not
@@ -860,6 +874,12 @@ async function runResetAndUnread(page, proof) {
   await waitFor("unread employee reply", async () => (await api(page, "/api/notifications")).communicationUnreadCount === 1);
   await page.goto(urlFor(page, `/communication/${conversation.id}`));
   await page.getByLabel("聊天记录", { exact: true }).getByText("Packaged unread fixture reply", { exact: true }).waitFor();
+  const consoleButton = page.getByRole('button',{name:'控制台',exact:true});
+  assert.equal(await consoleButton.innerText(),'');
+  assert.equal(await consoleButton.locator('svg').count(),1);
+  await page.locator('[data-chat-heading-avatar]').click();
+  await page.locator('dialog[open] [data-member-runtime]').getByText('Claude Code',{exact:true}).waitFor();
+  await page.locator('[data-close-member-detail]').click();
   const speakerColors = await page.locator('.communication-message header strong').evaluateAll(nodes => nodes.map(node=>getComputedStyle(node).color));
   assert.ok(new Set(speakerColors).size >= 2, 'human and employee names use distinguishable accents');
   const alignment=await page.locator('.communication-message').evaluateAll(rows=>rows.map(node=>{ const row=node.getBoundingClientRect(),body=node.querySelector('.communication-body').getBoundingClientRect();return {human:node.classList.contains('from-human'),left:row.left,right:row.right,width:row.width,bodyLeft:body.left,bodyRight:body.right,bodyWidth:body.width}; }));
@@ -904,6 +924,9 @@ async function runResetAndUnread(page, proof) {
   await waitFor('group fixture reply', async () => (await api(page, `/api/communications/${group.id}`)).messages.some(message=>message.sender.type==='agent'));
   await page.goto(urlFor(page, `/communication/${group.id}`));
   await page.locator('.communication-message:not(.from-human)').waitFor();
+  await page.locator(`[data-chat-member-detail="${proof.worker.id}"]`).click();
+  await page.locator('dialog[open] [data-member-runtime]').getByText('Claude Code',{exact:true}).waitFor();
+  await page.locator('[data-close-member-detail]').click();
   assert.ok((await page.locator('.communication-message header strong').evaluateAll(nodes=>new Set(nodes.map(node=>getComputedStyle(node).color)).size)) >= 2);
   await desktop.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(800,650));
   await page.screenshot({path:join(evidenceRoot,'packaged-group-colors-narrow.png')});

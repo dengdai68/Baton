@@ -152,7 +152,7 @@ html:root,html:root[data-theme] {
   .communication-heading-avatar,.communication-console-avatar { flex:none; }
   .communication-heading-avatar .agent-card-avatar { width:28px; height:28px; font-size:var(--fs-small); }
   .communication-heading,.communication-subtitle { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-  .communication-console-toggle { display:inline-flex; align-items:center; flex:none; gap:6px; padding:4px 8px; }
+  .communication-console-toggle { display:inline-flex; align-items:center; justify-content:center; flex:none; width:32px; height:32px; padding:4px; }
   .communication-contact { display:grid; grid-template-columns:36px minmax(0,1fr); padding:8px 12px; margin:1px 0; gap:12px; }
   .communication-contact-content { display:block; min-width:0; }
   .communication-contact-top,.communication-contact-bottom { display:flex; align-items:center; gap:8px; min-width:0; }

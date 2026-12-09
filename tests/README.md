@@ -168,3 +168,5 @@ attention.test.mjs 使用本机 HTTP/2、FCM、OAuth 夹具与可控时钟验证
 attention-http.test.mjs 验证设备未注册推送时通过认证 SSE 收到提交后的任务通知；attention.test.mjs 和 desktop-notifications.test.mjs 验证隐私、失败重试边界及导航。
 
 marketplace.test.mjs 的公共目录回归覆盖只读预览、单项选择、目录版本变化、重复命名与失败后的安装集。
+
+roles.test.mjs 核验两个既有任务的经理与成员采用更新后的资料，以及历史执行的署名。

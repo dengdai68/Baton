@@ -221,14 +221,13 @@ export function scheduleManagerFollowup(store, runId, delivery, decision, source
   return { scheduled: "acceptance" };
 }
 
-function acceptDelivery(store, delivery, trace, output, artifacts) {
+function acceptDelivery(store, delivery, trace, agent, output, artifacts) {
   const runId = delivery.runId, run = store.getRun(runId);
   if (!store.canExecuteDispatch(delivery.id)) throw new RuntimeCancelledError("当前投递已停止");
   if (store.getRunTask(runId).kind === "automation") {
     if (output.automationFailure) throw new Error(String(output.automationFailure));
     if (output.consultation?.audience === "human" || output.handoff?.recipientAgentId === "human_operator") throw new Error("自动化不能向人类交接或澄清；请调整配置后重试原员工");
   }
-  const agent = store.getRunAgent(runId, delivery.recipientAgentId);
   const sender = { type: "agent", id: agent.id, name: agent.name };
   if ([output.handoff, output.consultation, output.managerDecision].filter(Boolean).length > 1) throw new RoutingError(new Error('handoff、consultation、managerDecision 不能同时使用；每轮只提交一种协调决定'));
   store.acceptNodeResult(runId, delivery.workflowNodeId, trace.id, output, artifacts);
@@ -293,6 +292,10 @@ function acceptDelivery(store, delivery, trace, output, artifacts) {
 async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoRetryDelayMs) {
   const runId = delivery.runId, run = store.getRun(runId), task = store.getRunTask(runId);
   const agent = store.getRunAgent(runId, delivery.recipientAgentId), node = nodeInfo(task, delivery.workflowNodeId);
+  const roster = run.participants.filter(member => !(run.removedParticipantIds || []).includes(member.id)).map(member => {
+    const {id, type, name, description, capabilities} = member.type === "agent" ? store.getRunAgent(runId, member.id) : member;
+    return {id, type, name, description, capabilities, taskRole: id === run.manager.id ? "manager" : type === "agent" ? "member" : "human"};
+  });
   const trace = store.createTrace(runId, { workflowNodeId: node.id, agentId: agent.id, type: delivery.purpose });
   store.attachDispatchTrace(delivery.id, trace.id);
   const controller=new AbortController();let release, output, artifacts;
@@ -308,7 +311,6 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
       ? acceptedWorkspaceBaseline(runBaseline, workspace.artifacts)
       : await files.snapshotWorkspace(task.workspacePath, { excludeRunFiles: true }).catch(() => new Map());
     // Public collaboration is shared; private native conversations stay isolated.
-    const roster = run.participants.filter(member=>!(run.removedParticipantIds || []).includes(member.id)).map(({ id, type, name, description, capabilities }) => ({ id, type, name, taskRole:id===run.manager.id ? "manager" : type==="agent" ? "member" : "human", description, capabilities }));
     // A member keeps one cwd/session even when answering another node's question.
     const cwd = task.repositoryMode === "agent" ? (task.repositoryBindings[agent.id] ? resolve(task.workspacePath, task.repositoryBindings[agent.id].path) : task.workspacePath) : task.workspacePath;
     const session = store.prepareMemberSession(delivery.id, trace.id, cwd, agent.runtime);
@@ -364,7 +366,7 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
     // rawResponse keeps the provider's structured text; only coordination is mapped.
     if (managerSchema) output = normalizeManagerOutput(output);
     artifacts = await capture(files, runId, trace.id, task.workspacePath, before, output, effectiveNode, delivery.purpose);
-    store.transaction(() => acceptDelivery(store, delivery, trace, output, artifacts));
+    store.transaction(() => acceptDelivery(store, delivery, trace, agent, output, artifacts));
   } catch (error) {
     if (error instanceof RoutingError) {
       // The rejected routing transaction has rolled back, including all partial

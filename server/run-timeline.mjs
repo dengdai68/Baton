@@ -5,7 +5,7 @@ import { collaborationRecords } from '../client/console-projections.mjs';
 
 const milestones = {
   'run.paused': '任务暂停', 'run.blocked': '任务阻塞', 'run.resumed': '任务继续', 'run.failed': '执行失败',
-  'run.cancelled': '任务终止', 'run.awaiting_acceptance': '提交人类验收', 'run.completed': '任务完成',
+  'run.cancelled': '任务终止', 'run.awaiting_acceptance': '提交验收', 'run.completed': '任务完成',
   'run.recovered': '中断恢复', 'run.retry_requested': '恢复失败投递', 'run.orchestration_retry_requested': '恢复协调执行',
   'run.acceptance_reopened': '重新协作',
 };

@@ -179,6 +179,7 @@ export function createCatalogContext(state, journal, runtimeInstalled) {
     employeeConfiguration,
     effectiveRuntime,
     withRoleSnapshot,
+    roleSnapshotsOf,
     roleView,
     validateRoleExtensions,
     assertRoleBindings,

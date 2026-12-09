@@ -12,7 +12,7 @@ import { api } from "./api.mjs";
 import { closeModal, modalAllowsLightDismiss, confirmDialog } from "./dialogs.mjs";
 import { refreshInbox, renderInbox } from "./inbox.mjs";
 import { renderTasks } from "./tasks.mjs";
-import { loadWorkingDirectory, downloadWorkingFile, loadWorkingFile, renderWorkingChanges, loadWorkingChanges, loadWorkingDiff } from "./files.mjs";
+import { renderWorkingDirectory, loadWorkingDirectory, downloadWorkingFile, loadWorkingFile, renderWorkingChanges, loadWorkingChanges, loadWorkingDiff } from "./files.mjs";
 
 /** Wire delegated renderer interactions, keyboard shortcuts and history navigation. */
 export function bindPageEvents({ directoryResources, refreshDirectory, queryDirectorySoon, refresh, communicationUI, setView, openCommandPalette, toggleSidebar, renderTeams, renderWorkflows,
@@ -270,6 +270,13 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
       return setView("tasks");
     }
     if ((target = el("[data-open-acceptance-directory]"))) { workspaceView().tab = "directory"; return renderWorkspace(); }
+    if ((target = el("[data-working-mode]"))) {
+      const view = workspaceView();
+      view.sourcePath = target.dataset.workingMode === "source" ? view.selectedPath : null;
+      renderWorkingDirectory(state.selectedRunId);
+      document.querySelector('[data-working-mode][aria-pressed="true"]')?.focus();
+      return;
+    }
     if ((target = el("[data-select-working-file]"))) return loadWorkingFile(state.selectedRunId, target.dataset.selectWorkingFile);
     if ((target = el("[data-download-working-file]"))) return downloadWorkingFile(state.selectedRunId);
     if ((target = el("[data-select-diff]"))) return loadWorkingDiff(state.selectedRunId, target.dataset.selectDiff);

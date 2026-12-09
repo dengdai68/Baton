@@ -164,7 +164,7 @@ export function createStore(
     current?.participants?.find((item) =>
       item.type === "agent" && item.id === agentId && !(current.removedParticipantIds || []).includes(item.id)
     ) || (current?.manager?.id === agentId ? current.manager : null);
-  // Identity, duties and role text stay frozen for a Run. From the next turn the
+  // Task membership stays frozen. From the next turn the
   // Runtime follows the employee once its selected connection differs from the one
   // frozen into the task; an unchanged employee keeps the frozen (or task-level)
   // Runtime. The comparison uses the user-selected connection identity
@@ -198,7 +198,11 @@ export function createStore(
       ? getTask(current.taskId)?.managerSnapshot?.runtime
       : member.runtime;
     const runtime = followedRuntime(member.sourceAgentId || member.id, frozen || member.runtime, member.runtime);
-    return runtime === member.runtime ? member : { ...member, runtime };
+    const employee = getAgent(member.sourceAgentId || member.id);
+    if (!employee || employee.status === "deleted") return member;
+    const { name, description, systemPrompt, capabilities, roleIds = [], color, initials } = employee;
+    return { ...member, name, description, systemPrompt, capabilities, roleIds, color, initials,
+      roleSnapshots: catalog.roleSnapshotsOf(roleIds), runtime };
   };
 
   // Append the audit record and deliver the event at its transaction boundary.

@@ -199,7 +199,7 @@ function taskFlowSvg() {
     <g class="diagram-node result"><rect x="1060" y="355" width="250" height="132" rx="18" /><text class="node-title" x="1082" y="391">${$t("Orchestrator 验收")}</text><text class="node-field"
       x="1082" y="420">${$t("校验结构化 node_result")}</text><text class="node-field" x="1082" y="443">${$t("捕获真实文件与仓库变更")}</text><text class="node-note" x="1082" y="466">${$t(
       "接受后节点 completed")}</text></g>
-    <g class="diagram-node human"><rect x="1060" y="570" width="250" height="90" rx="18" /><text class="node-title" x="1082" y="606">${$t("等待人类澄清")}</text><text class="node-field" x="1082"
+    <g class="diagram-node human"><rect x="1060" y="570" width="250" height="90" rx="18" /><text class="node-title" x="1082" y="606">${$t("等待澄清")}</text><text class="node-field" x="1082"
       y="634">${$t("Human Channel 只显示需人处理的消息")}</text></g>
     <g class="diagram-node retry"><rect x="1355" y="530" width="195" height="100" rx="18" /><text class="node-title" x="1377" y="566">${$t("项目经理巡检")}</text><text class="node-field" x="1377"
       y="595">${$t("五分钟检查无活跃角色")}</text><text class="node-note" x="1377" y="615">${$t("事件审计，不混入澄清")}</text></g>

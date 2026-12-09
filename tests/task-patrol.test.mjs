@@ -33,7 +33,7 @@ test('all digital roles can hand off to any other member, human instructions dir
     assert.throws(()=>store.handoffDispatch(delivery.id,'agent_engineer','self',trace.id),/自己/);
     const msg=store.handoffDispatch(delivery.id,'agent_tester','Please check',trace.id);store.completeTrace(trace.id);
     assert.equal(msg.startMessageId,trace.inputMessageId);assert.equal(store.claimDispatch(run.id).recipientAgentId,'agent_tester');
-    const records=collaborationRecords(store.getRunWorkspace(run.id));assert.ok(records.every(r=>r.category==='message'&&r.senderType!=='system'));assert.equal(records.find(r=>r.id===msg.id).startMessageId,trace.inputMessageId);assert.equal(records[0].id,human.message.id);
+    const [created,...records]=collaborationRecords(store.getRunWorkspace(run.id));assert.equal(created.interactionKind,"task_created");assert.ok(records.every(r=>r.category==='message'&&r.senderType!=='system'));assert.equal(records.find(r=>r.id===msg.id).startMessageId,trace.inputMessageId);assert.equal(records[0].id,human.message.id);
   }finally{store.close();}
 });
 test('failed task rejects all human messaging; retry adds a transient continue input without collaboration noise',()=>{
@@ -44,7 +44,7 @@ test('failed task rejects all human messaging; retry adds a transient continue i
     const before=store.getRunWorkspace(run.id).messages.length;store.retryFailedNode(run.id,'requirements');const resumed=store.claimDispatch(run.id);
     const task=store.getRunTask(run.id),workspace=store.getRunWorkspace(run.id),agent=store.getRunAgent(run.id,resumed.recipientAgentId);
     const input=taskPrompt({task,run:store.getRun(run.id),node:task.workflowSnapshot.nodes[0],trace,agent,directory:'/tmp/test',cwd:task.workspacePath,workspace,messages:[],roster:[],mode:resumed.purpose,delivery:resumed,session:{}});
-    assert.match(input.prompt,/继续。/);assert.equal(store.getRunWorkspace(run.id).messages.length,before);assert.deepEqual(collaborationRecords(store.getRunWorkspace(run.id)),[]);
+    assert.match(input.prompt,/继续。/);assert.equal(store.getRunWorkspace(run.id).messages.length,before);assert.deepEqual(collaborationRecords(store.getRunWorkspace(run.id)).map(item=>item.interactionKind),["task_created"]);
   }finally{store.close();}
 });
 

@@ -194,3 +194,29 @@ test('media controls update duration, expose decode errors and release the resou
   releaseMediaPreview(host); assert.deepEqual(events, ['pause', 'remove src', 'load']);
   t.diagnostic('124.4 seconds displayed as 2:04; decoder error visible; pause, remove src and load observed');
 });
+
+test('Markdown flowcharts render locally and other fences keep their source', async () => {
+  const { markdownFlowcharts } = await import('../server/http/markdown-flowcharts.mjs');
+  const source = 'flowchart TD\n A[开始] -->|通过| B[完成]';
+  const [diagram, ...rest] = markdownFlowcharts('~~~mermaid\n' + source + '\n~~~\n\n~~~mermaid\nsequenceDiagram\n~~~');
+  assert.equal(diagram.code, source);
+  assert.ok(diagram.ratio > 0);
+  const svg = Buffer.from(diagram.uri.split(',')[1], 'base64').toString();
+  assert.match(svg, /开始/);
+  assert.match(svg, /完成/);
+  assert.doesNotMatch(svg, /@import/);
+  assert.equal(rest.length, 0);
+});
+
+test('HTML preview resolves only local passive resources', async () => {
+  const { workingHtmlPreview } = await import('../server/http/html-preview.mjs');
+  const paths = [];
+  const html = await workingHtmlPreview({path:'docs/page.htm', content:'<link rel="stylesheet" href="page.css"><h1 onclick="missing()">Hello</h1><img src="https://example.org/p.png"><script>hidden()</script>'}, async path => {
+    paths.push(path);
+    return {content:'h1 { color: red }'};
+  });
+  assert.deepEqual(paths, ['docs/page.css']);
+  assert.match(html, /h1 \{ color: red \}/);
+  assert.match(html, /<h1>Hello<\/h1>/);
+  assert.doesNotMatch(html, /onclick|hidden\(\)|example.org/);
+});

@@ -1,4 +1,6 @@
 // Stream attachments, working files and integrity-checked Run artifact snapshots.
+import { markdownFlowcharts } from "../markdown-flowcharts.mjs";
+import { workingHtmlPreview } from "../html-preview.mjs";
 import { communications } from "../../../client/contracts/communications.mjs";
 import { object } from "../../../client/contracts/schema.mjs";
 import { tasks } from "../../../client/contracts/tasks.mjs";
@@ -172,7 +174,12 @@ async function getWorkingFile({ app, request, response, params, query }) {
       "Content-Security-Policy": "default-src 'none'; sandbox"
     });
     response.end(file.content);
-  } else sendJson(response, 200, { ...file, ...(file.content == null ? {} : artifactPresentation({ name: file.path }, file.content)) });
+  } else {
+    const htmlPreview = file.mediaType === "text/html" && typeof file.content === "string"
+      ? await workingHtmlPreview(file, (path, options) => app.runFiles.readWorkingFile(task, path, options)) : undefined;
+    const flowcharts = /\.(md|markdown)$/i.test(file.path) && typeof file.content === "string" ? markdownFlowcharts(file.content) : undefined;
+    sendJson(response, 200, { ...file, htmlPreview, flowcharts, ...(file.content == null ? {} : artifactPresentation({ name: file.path }, file.content)) });
+  }
 }
 
 /** Get repository tree. */

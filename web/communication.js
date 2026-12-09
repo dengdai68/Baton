@@ -637,6 +637,8 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
     const member = conversation?.members?.find(member => member.id === conversation.targetId);
     setHtml(query('[data-chat-heading-avatar]'), viewHtml`${!group && member ? renderAvatar(member) : ''}`);
     query('[data-chat-heading-avatar]').hidden = group || !member;
+    query('[data-chat-heading-avatar]').setAttribute('aria-label', $t("员工详情") + ' · ' + (member?.name || ''));
+    query('[data-chat-heading-avatar]').onclick = () => { if (member) renderMemberDetail(member.id, true); };
     query('[data-chat-rename]').hidden = !group;
     query('[data-chat-mention]').hidden = !group;
     query('.communication-subtitle').textContent = conversation ? (group ? $t("群聊 · {0} 位成员 · @ 指定成员回复，不 @ 时全员回复", [conversation.members.length]) : [member?.runtime?.provider ? runtimeLabel(member.runtime.provider) : null, member?.runtime?.model].filter(Boolean).join(' · ') || $t("长期私聊")) : '';
@@ -677,11 +679,11 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
     setHtml(area, viewHtml`<div class="communication-panes">
       <section class="communication-chat">
         <header class="communication-header"><button type="button" class="text-action conversation-list-toggle" data-toggle-conversation-list aria-label="${$t("显示会话列表")}" aria-expanded="false">${$t(
-          "会话")}</button><span class="communication-heading-avatar" data-chat-heading-avatar hidden></span><div class="communication-heading-text"><h2 class="communication-heading"></h2><input
+          "会话")}</button><button type="button" class="text-action communication-heading-avatar" data-chat-heading-avatar hidden></button><div class="communication-heading-text"><h2 class="communication-heading"></h2><input
           class="communication-name-input" data-chat-name-input aria-label="${$t("群聊名称")}" maxlength="100" required hidden><p class="communication-subtitle"></p></div><button type="button"
           class="text-action" data-toggle-chat-members aria-expanded="false" hidden>${$t("成员")}</button><button type="button" class="text-action communication-console-toggle"
           data-toggle-communication-console aria-label="${$t("控制台")}" title="${$t("控制台")}" aria-controls="communication-console-panel" aria-expanded="${String(state.consoleOpen)}" hidden>${
-          consoleIcon}<span>${$t("控制台")}</span></button><button type="button" class="text-action" data-chat-rename aria-label="${$t("编辑群名")}" title="${$t("编辑群名")}" hidden>⋯</button></header>
+          consoleIcon}</button><button type="button" class="text-action" data-chat-rename aria-label="${$t("编辑群名")}" title="${$t("编辑群名")}" hidden>⋯</button></header>
         <div><button class="small-button communication-older" hidden>${$t("加载更早消息")}</button><button class="small-button communication-latest" hidden>${$t("回到最新")}</button></div><div class="communication-messages" aria-label="${$t("聊天记录")}"></div>
         <form class="communication-composer"><div class="communication-mentions" role="listbox" aria-label="${$t("@ 成员")}" hidden></div><div class="message-composer-card"><div
           class="message-composer-input"><div class="communication-draft-attachments" data-chat-attachments></div><textarea id="communication-input" aria-label="${$t("输入消息")}" placeholder="${$t(
@@ -878,7 +880,7 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
     if (panel.innerHTML !== String(html)) setHtml(panel, html);
     panel.dataset.memberId = memberId;
     panel.querySelector('[data-close-member-detail]').onclick = () => panel.close();
-    panel.onclose = () => query(`[data-chat-member-detail="${CSS.escape(memberId)}"]`)?.focus();
+    panel.onclose = () => (view(currentId).conversation?.kind === 'agent' ? query('[data-chat-heading-avatar]') : query(`[data-chat-member-detail="${CSS.escape(memberId)}"]`))?.focus();
     if (focus && !panel.open) panel.showModal();
   }
 
@@ -974,11 +976,12 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
   };
 }
 
-export function employeeDetailMarkup(member, {renderAvatar = () => '', renderContent = String, closeControl = ''} = {}) {
+export function employeeDetailMarkup(member, {renderAvatar = () => '', renderContent = String, closeControl = '', showRuntime = true} = {}) {
   const roles=member.roles || member.roleSnapshots || [];
   return viewHtml`<section class="employee-profile"><header class="employee-profile-identity">${renderAvatar(member)}<div class="employee-profile-name"><h3>${member.name}</h3>${member.taskRole===
     'manager'?viewHtml`<span class="employee-profile-kind">${$t("本次经理")}</span>`:''}${roles.length?viewHtml`<p class="employee-profile-roles">${roles.map(role=>role.name).join(
     ' · ')}</p>`:''}</div>${closeControl}</header>
+    ${showRuntime ? viewHtml`<section class="employee-profile-section" data-member-runtime><h4>${$t("运行配置")}</h4>${member.runtime?.provider ? viewHtml`<dl class="employee-runtime-details"><dt>${$t("运行时")}</dt><dd>${runtimeLabel(member.runtime.provider)}</dd><dt>${$t("模型")}</dt><dd>${member.runtime.model || $t("CLI 默认模型")}</dd><dt>${$t("思考等级")}</dt><dd>${member.runtime.effort || $t("默认")}</dd></dl>` : viewHtml`<p class="field-hint">${$t("当前 Runtime 配置不可用")}</p>`}</section>` : ''}
     <section class="employee-profile-section"><h4>${$t("简介")}</h4><p class="employee-profile-description">${member.description || $t("暂无简介")}</p></section>
     ${member.capabilities?.length ? viewHtml`<section class="employee-profile-section"><h4>${$t("能力标签")}</h4><div class="capabilities">${member.capabilities.map(capability =>
       viewHtml`<span class="capability">${capability}</span>`)}</div></section>` : ''}

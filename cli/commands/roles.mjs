@@ -13,7 +13,7 @@ export const roles = {
   },
   notes: [
     "员工通过 roleIds 按数组顺序绑定一组角色，也可不绑定；解绑用 agents update 显式 roleIds: []。",
-    "角色编辑只影响之后创建的任务与后续沟通投递；已创建 Task/Run 的冻结快照保持原提示词，历史仍可核验。",
+    "角色编辑对所有任务的下一条 Trace 和后续沟通投递生效，历史快照可核验。",
     "角色变化不重建员工原生会话，下次调用生效；不承诺旧指令从原生历史中消除。",
     "update ID --file role.json 为部分更新，至少提供 name、prompt 或 extensionSelection 一项。",
     "delete ID --yes 删除未被任何员工（含停用）绑定的角色；仍有绑定时服务拒绝并列出员工，须先解除绑定。"

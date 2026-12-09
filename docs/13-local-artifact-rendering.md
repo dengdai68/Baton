@@ -81,3 +81,5 @@ Run Files 检查路径、敏感文件、符号链接及常规文件，在 no-fol
 显式存储清理可回收 visible_artifacts 排除的快照字节。Run Files 在读取或校验带 contentPurgedAt 的版本时返回「内容已在存储清理中移除」，产物 ID、原始字节数、摘要及 Trace 关联继续保留。
 
 工作目录及执行资料的分配见[存储布局](30-storage-layout.md)。提示词引用的只读资料见[提示词组装](22-prompt-assembly.md)。
+
+当前文件的 HTML 与 Markdown 默认打开预览，右上角可切换「预览 / 原文」。HTML 可读取任务内相对路径的样式表与光栅图片。Markdown 支持 Mermaid 代码块中的 flowchart 和 graph 流程图，超出渲染限制或无法解析的图保留代码块。

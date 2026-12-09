@@ -1,5 +1,6 @@
 import { timelineQuery, timelineRows } from "../run-timeline.mjs";
 import { clone, consoleAuditProjection } from "./shared.mjs";
+import { taskCreationRecord } from "../../client/console-projections.mjs";
 import { usageReport } from "../usage.mjs";
 
 // Read Run history and artifact versions and record per-trace usage.
@@ -193,6 +194,10 @@ export function runWorkspaceCommands(
       return clone({
         run: {
           ...current,
+          participants: current.participants.map((member) =>
+            member.type === "agent" ? currentRunAgent(current, member.id) || member : member
+          ),
+          manager: currentRunAgent(current, current.manager.id) || current.manager,
           task: this.getRunTask(runId),
           traceCounts,
           traceCount: Object.values(traceCounts).reduce((n, value) => n + value, 0),
@@ -218,8 +223,18 @@ export function runWorkspaceCommands(
       const current = getRun(runId);
       if (!current) throw new Error("Run 不存在");
       if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error("协作分页大小必须在 1 至 100 之间");
-      const page = persistence.collaborationPage(runId, { before, limit, human });
-      return clone({ ...page, workspace: collaborationWorkspace(current, page.selected) });
+      const task = getTask(current.taskId);
+      const facts = { id:task.id, createdAt:task.createdAt, objective:task.objective, kind:task.kind, managerSnapshot:{name:task.managerSnapshot?.name} };
+      const creation = taskCreationRecord({manager:current.manager, task:facts});
+      const beforeCreation = Boolean(creation && before === creation.id);
+      const page = persistence.collaborationPage(runId, { before:beforeCreation ? null : before, limit, human });
+      const workspace = collaborationWorkspace(current, beforeCreation ? [] : page.selected);
+      if (!creation) return clone({...page, workspace});
+      const total = page.total + 1;
+      if (beforeCreation) return {workspace, selected:[], total, hasMore:false, nextBefore:null};
+      if (page.hasMore || page.selected.length === limit) return clone({...page, total, hasMore:true, workspace});
+      Object.assign(workspace.run.task, facts);
+      return clone({...page, total, selected:[creation.id,...page.selected], nextBefore:creation.id, workspace});
     },
 
     getRunTimeline(runId, options = {}) {
@@ -257,7 +272,7 @@ export function runWorkspaceCommands(
         ...item,
         agent: {
           id: item.agentId,
-          name: current.participants.find((member) => member.id === item.agentId)?.name,
+          name: item.agentName ?? current.participants.find((member) => member.id === item.agentId)?.name,
           ...(item.runtime ? { runtime: item.runtime } : {}),
         },
       }));

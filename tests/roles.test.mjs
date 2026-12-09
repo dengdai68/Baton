@@ -90,8 +90,22 @@ test('Task creation freezes the role prompt with the member and manager snapshot
     assert.deepEqual(task.managerSnapshot.roleSnapshots, [{ id: role.id, name: '核查员', prompt: 'FROZEN_ROLE_TEXT' }]);
     const run = store.createRun(task.id);
     assert.equal(store.getRunAgent(run.id, 'agent_analyst').roleSnapshots[0].prompt, 'FROZEN_ROLE_TEXT');
+    const otherRun = store.createRun(before.id);
+    const originalName = store.getRunAgent(run.id, 'agent_analyst').name;
+    const trace = store.createTrace(run.id, {agentId:'agent_analyst', workflowNodeId:'requirements'});
     store.updateRole(role.id, { prompt: 'EDITED_ROLE_TEXT' });
-    assert.equal(store.getRunAgent(run.id, 'agent_analyst').roleSnapshots[0].prompt, 'FROZEN_ROLE_TEXT', 'frozen participants keep the original text');
+    store.updateAgent('agent_analyst', { name: '新员工名', systemPrompt:'NEW_PERSONA', capabilities:['新能力'] });
+    for (const active of [run, otherRun]) {
+      const worker = store.getRunAgent(active.id, 'agent_analyst');
+      assert.equal(worker.roleSnapshots[0].prompt, 'EDITED_ROLE_TEXT');
+      assert.equal(worker.name, '新员工名');
+      assert.equal(worker.systemPrompt, 'NEW_PERSONA');
+      assert.deepEqual(worker.capabilities, ['新能力']);
+      assert.equal(store.getRunAgent(active.id, active.manager.id).roleSnapshots[0].prompt, 'EDITED_ROLE_TEXT');
+      assert.equal(store.createTrace(active.id, {agentId:worker.id,workflowNodeId:'requirements'}).agentName, worker.name);
+    }
+    assert.equal(store.getRunWorkspace(run.id).traces.find(item=>item.id===trace.id).agent.name,originalName);
+
     assert.equal(store.getTask(task.id).memberSnapshots.find(item => item.id === 'agent_analyst').roleSnapshots[0].prompt, 'FROZEN_ROLE_TEXT');
     const next = store.createTask({ ...fixtureTaskInput(store), title: '第二个任务' });
     assert.equal(next.memberSnapshots.find(item => item.id === 'agent_analyst').roleSnapshots[0].prompt, 'EDITED_ROLE_TEXT', 'new tasks use the edited text');

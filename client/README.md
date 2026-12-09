@@ -40,7 +40,7 @@ mcp-tool-page.mjs 是桌面与 CLI 共用的纯 MCP 工具搜索/20条分页投�
 
 workspaceAgents 使用服务端 deletedAgentIds 过滤已删除员工（经理以 sourceAgentId 识别）；仅过滤成员列表，不改写 Run、Trace、协作正文与历史事实。
 
-协作记录只展示员工、经理、人类之间的沟通 Message；系统提示、启动、投递、重试和结算事件不作为记录行。底层不可变事件、Dispatch 和 Trace 继续保留，关联执行元数据供查询。消息保存本轮 `startMessageId`，对应 Trace 的 `inputMessageId`；“本轮控制台”按该 ID 打开、定位本次提示词，不受日志分页影响。成员原生会话贯穿任务且彼此隔离，每次执行拥有独立输入轮次 ID。Codex 续接同步指令后，任务和沟通控制台均显示本轮的 `instructions.synced` 系统事件，完整指令可在快照的「应用系统指令」中查看。
+普通任务的协作首行展示「你 → 经理 · 创建任务」和任务描述，其余记录展示员工、经理、人类之间的沟通 Message；系统提示、启动、投递、重试和结算事件不作为记录行。底层不可变事件、Dispatch 和 Trace 继续保留，关联执行元数据供查询。消息保存本轮 `startMessageId`，对应 Trace 的 `inputMessageId`；“本轮控制台”按该 ID 打开、定位本次提示词，不受日志分页影响。成员原生会话贯穿任务且彼此隔离，每次执行拥有独立输入轮次 ID。Codex 续接同步指令后，任务和沟通控制台均显示本轮的 `instructions.synced` 系统事件，完整指令可在快照的「应用系统指令」中查看。
 
 角色可交接给除自己之外的任意参与者；人类显式指定员工直接送达，未指定则交给经理。错误任务拒绝新指令，等待原员工重试。
 
@@ -142,3 +142,7 @@ attention.mjs 定义六类通知及其本地化标题，供 Mac、CLI 和服务�
 任务概要通过 compactTaskUsage 展示 k/m/b Token 数及一位小数的美元费用；详细报表使用 usageSummary 展示精确数值和费用覆盖率。
 
 plugins.list 查询的 online 字段选择公共目录。plugins.import 输入支持 catalogId 与可选的 catalogRevision，HTTP 与 CLI 共用来源互斥校验。
+
+控制台仅在有正文引用时展示 Codex reasoning 条目，历史 Trace 同样按此规则呈现。
+
+控制台按 Baton Trace 语义过滤无正文的通用 runtime_status 占位，包括 Codex 标为 output 的回合与条目通知。有内容引用、工具、异常及具体状态说明仍然展示。

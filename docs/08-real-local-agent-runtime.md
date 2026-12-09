@@ -57,3 +57,5 @@ Provider 最终错误保留原始措辞、退出码、路径和可用 stderr，�
 Provider 重试和错误的详细正文通过 execution content 保存：错误类别/信息、HTTP 状态、请求 ID、重试次数/上限/延迟与可用 stderr 错误行。只提取允许的诊断字段，不序列化请求或整个 Provider frame；系统与用户提示分别脱敏，凭据过滤继续生效。持久事件仅保留摘要，控制台按 contentRef 展开。Provider 未提供的信息及旧记录不能补造。
 
 失败尝试由 Store 按[投递与恢复协议](03-domain-model.md)记录。私有诊断和并发预算见[性能架构](28-performance-architecture.md)。打包后的历史桥使用独立环境，授权与正文读取范围见[员工历史](19-agent-history.md)。
+
+Codex 原生 app-server 的 reasoning 条目仅取公开 summary，用于任务和沟通控制台。

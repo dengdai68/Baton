@@ -8,7 +8,7 @@ export default function File() {
   return (
     <>
       <Stack.Screen options={{ title: path.split('/').pop() || path }} />
-      <FilePreview runId={runId} path={path} source={source || 'working'} artifactId={artifactId} />
+      <FilePreview key={JSON.stringify([runId, source, path, artifactId])} runId={runId} path={path} source={source || 'working'} artifactId={artifactId} />
     </>
   );
 }

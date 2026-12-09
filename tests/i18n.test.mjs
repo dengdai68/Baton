@@ -105,7 +105,7 @@ test("platform wording saved in records is translated for display; members and c
     setLocale("en", catalogs.en);
     assert.equal(partyName("human", "你"), "You");
     assert.equal(partyName("team", "全体团队"), "Whole team");
-    assert.equal(partyName("human", "本机用户"), "Local user", "event actors use the same rule");
+    assert.equal(partyName("human", "本机用户"), "You", "event actors use the same rule");
     assert.equal(partyName("system", "Baton"), "Baton");
     assert.equal(partyName("agent", "项目经理"), "项目经理", "member names stay as written even when they match interface wording");
     assert.equal(partyName(undefined, "你"), "你", "an untyped party is treated as a member");

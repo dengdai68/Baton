@@ -106,7 +106,7 @@ tasks message 的 recipientAgentId 可省略，默认发给当前 Run 的项目�
 
 员工 kind 只接受 business/manager，schema/help 移除 repository 与 developer；仓库说明放 systemPrompt。当前员工 get 不展示废弃仓库字段。普通沟通使用独立 communications 命令组，与 Task 消息分开。
 
-tasks collaboration 文本/JSON 仅返回角色沟通，包含 startMessageId；tasks message 指定员工直接送达，错误任务拒绝新消息。tasks progress 对 failed 提示恢复原员工投递。帮助/schema 同步以上含义；恢复命令复用原接口，最终完成仍由客户端人类确认。
+tasks collaboration 文本/JSON 返回普通任务的创建记录和角色沟通；消息包含 startMessageId；tasks message 指定员工直接送达，错误任务拒绝新消息。tasks progress 对 failed 提示恢复原员工投递。帮助/schema 同步以上含义；恢复命令复用原接口，最终完成仍由客户端人类确认。
 
 tasks progress 移除 openDefects；问题报告与处理反馈统一使用 tasks collaboration 查询、tasks message/reply 交接。帮助/schema 同步此读模型变化，不增加命令或确认权限。
 
@@ -194,3 +194,5 @@ notifications get 与 update --file 使用本机认证通知接口，支持文�
 Baton 保留在菜单栏时可正常运行 tasks collaboration。CLIENT_UNAVAILABLE 分别报告连接文件、健康检查超时、端口与实例身份问题，连接目标仍由本用户的私有端点指定。
 
 用 `baton plugins list --online --search brand` 浏览公共目录，再用 `baton plugins import --file source.json` 安装。文件可写 `{"catalogId":"brand-guidelines"}`。如需确保与预览一致，附上返回的 catalogRevision。
+
+员工和角色的更新命令与界面共用配置；任务从下一条 Trace 读取本次保存的资料。

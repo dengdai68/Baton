@@ -20,7 +20,7 @@ export function executionLogs(state, { source = "all", level = "all", before = n
     let message = failed
       ? data.phase === "workspace_preparation" ? "工作目录或仓库准备失败；请检查仓库来源、基线与本机权限。" : data.status === "failed" ? "工具执行失败；失败工具不等于整个任务失败。" : failure === "Provider 执行失败，请稍后重试。" ? "执行未完成；请检查关联执行及运行配置，历史记录不代表当前状态。" : failure
       : runtime ? (data.auditVersion === 2 ? ({ tool: "工具调用", tool_result: "工具返回", thinking: "公开思考进展", assistant: "模型回复进展", system: "运行时进展", output: "返回结果" }[data.presentation] || "运行时进展") : "历史运行摘要（原始内容已隐藏）")
-        : labels[type] || ({ "trace.started": "开始执行", "trace.completed": "执行已接纳", "trace.cancelled": "执行已停止", "run.completed": "人类已确认完成", "dispatch.retry_scheduled": "已安排重试", "run.recovered": "重启后恢复", "run.failed": "运行失败" }[type] || "任务状态更新");
+        : labels[type] || ({ "trace.started": "开始执行", "trace.completed": "执行已接纳", "trace.cancelled": "执行已停止", "run.completed": "已确认完成", "dispatch.retry_scheduled": "已安排重试", "run.recovered": "重启后恢复", "run.failed": "运行失败" }[type] || "任务状态更新");
     const toolName = data.auditVersion === 2 && /^[A-Za-z0-9_.:-]{1,200}$/.test(data.toolName || "") ? data.toolName : null;
     if (toolName) message += ` · ${toolName} · ${{running: "进行中", completed: "已完成", failed: "失败"}[data.status] || "已记录"}`;
     rows.push({ id: event.id, timestamp: event.timestamp || event.createdAt, type, level: rowLevel, message, ...context,

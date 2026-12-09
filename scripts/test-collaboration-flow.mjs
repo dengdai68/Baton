@@ -30,6 +30,10 @@ const auth = createAuth({ databasePath: join(data, 'auth.sqlite') });
 await auth.setAdministrator('flow-qa', password); auth.close();
 const s = createFixtureStore({ databasePath:storage.BATON_DB_PATH,configurationDirectory:data, workspaceRoot: join(root, 'work') });
 const run = s.createRun(s.listTasks()[0].id);
+const openingTask = s.createTask({managerAgentId:'system_project_manager', title:'创建记录验证', objective:'第一段任务描述。\n\n第二段保留原文。', memberAgentIds:['system_project_manager']});
+const openingRun = s.createRun(openingTask.id);
+// Keep the isolated run free of provider messages while checking its first row.
+s.updateRun(openingRun.id,{status:'paused'});
 s.updateRun(run.id, { status: 'running' }); s.setTaskStatus(run.taskId, 'running');
 const analyst = s.getRunAgent(run.id, 'agent_analyst'), tester = s.getRunAgent(run.id, 'agent_tester');
 const actor = agent => ({ type: 'agent', id: agent.id, name: agent.name });
@@ -127,6 +131,17 @@ try {
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await page.locator('#account-name').waitFor();
   assert.equal((await page.request.get(origin + '/api/runs/' + run.id + '/defects')).status(), 404);
+  await page.goto(origin + '/runs/' + openingRun.id);
+  for (let visit=0;visit<2;visit++) {
+    if (visit) await page.reload();
+    const first = page.locator('.collaboration-row').first();
+    await first.locator('.collaboration-kind').filter({hasText:'创建任务'}).waitFor();
+    assert.equal(await page.locator('.collaboration-row').count(),1);
+    assert.equal(await first.locator('header > strong').innerText(),'你');
+    assert.equal(await first.locator('.collaboration-recipient strong').innerText(),openingRun.manager.name);
+    assert.equal((await first.locator('.collaboration-body-content').innerText()).trim(),openingTask.objective);
+  }
+  console.log('PASS fresh task creation, original recipient, description and reload');
   await page.goto(origin + '/runs/' + run.id);
   await page.locator('.collaboration-row').first().waitFor();
   if (!process.env.BATON_COLLABORATION_SCROLL_ONLY) {
@@ -148,14 +163,14 @@ try {
   const rows = page.locator('.collaboration-row');
   const row = marker => rows.filter({ has: page.locator('.collaboration-markdown, .collaboration-plain').filter({ hasText: marker }) });
     assert.equal(await row('FLOW_ASSIGN').count(), 1, 'assignment body is not duplicated by its Dispatch');
-    assert.ok((await row('FLOW_ASSIGN').locator('header strong').textContent()).includes(run.manager.name));
-    assert.ok((await row('FLOW_HANDOFF').locator('header strong').textContent()).includes(analyst.name));
+    assert.ok((await row('FLOW_ASSIGN').locator('header > strong').textContent()).includes(run.manager.name));
+    assert.ok((await row('FLOW_HANDOFF').locator('header > strong').textContent()).includes(analyst.name));
     for (const marker of ['FLOW_QUESTION', 'FLOW_ANSWER', 'FLOW_HUMAN']) assert.equal(await row(marker).count(), 1, marker);
     assert.equal(await rows.locator('header strong').filter({ hasText: '全体团队' }).count(), 0);
     assert.equal(await page.locator('.collaboration-delivery').count(), 0, 'no delivery status block below messages');
     assert.equal(await page.locator('.human-message-list').getByText('FLOW_FAILURE_NOTICE：执行失败', { exact: true }).count(), 0, 'technical failures are confined to console');
     assert.equal(await row('FLOW_PLATFORM_FAILURE').count(), 0, 'platform failure messages stay out of collaboration');
-    assert.equal(await page.locator('#console-mode').textContent(), '控制台', 'tab has only its stable name');
+    assert.equal(await page.locator('#console-mode').getAttribute('aria-label'), '控制台', 'icon button has a stable accessible name');
     assert.ok(!(await row('FLOW_HANDOFF').textContent()).includes('全流程协调'), 'execution metadata stays out of message body');
     const sourceLink = row('FLOW_ASSIGN').getByRole('button', { name: '本轮控制台 ↗' });
     assert.equal(await sourceLink.getAttribute('data-open-collaboration-trace'), t0.id, 'source invocation is retained');
@@ -247,6 +262,7 @@ try {
     await page.locator('[data-collaboration-latest]').click();
     await row('FLOW_FINAL').waitFor();
     assert.equal(await row('FLOW_FINAL').count(),1);
+    assert.equal(await row('FLOW_FINAL').locator('.collaboration-kind').innerText(),'提交验收');
     assert.equal(await row('FLOW_ACCEPTANCE').count(),0,'same-invocation platform acceptance explanation does not duplicate the manager report');
     while(!await row('FLOW_HANDOFF').count() && await page.locator('.human-message-list[data-history-before]').count()){const response=page.waitForResponse(r=>r.url().includes('/collaboration?')&&r.url().includes('before='));await scrollEarlier(page,'.human-message-list');await response;await page.waitForTimeout(150);}
     const reportBody=row('FLOW_HANDOFF').locator('.collaboration-body-content');
@@ -283,7 +299,8 @@ try {
     while(!await malformedRow.count() && await page.locator('.human-message-list[data-history-before]').count()){const response=page.waitForResponse(r=>r.url().includes('/collaboration?')&&r.url().includes('before='));await scrollEarlier(page,'.human-message-list');await response;await page.waitForTimeout(150);}
     await malformedRow.waitFor();
     assert.equal(await malformedRow.locator('pre').count(),0);assert.equal(await malformedRow.locator('strong').last().innerText(),'未验证，等待审片。');
-    assert.ok(records.items.every(r => r.category === 'message' && r.senderType !== 'system'));
+    assert.equal(records.items.at(-1).id, 'task_created:' + run.taskId);
+    assert.ok(records.items.slice(0,-1).every(r => r.category === 'message' && r.senderType !== 'system'));
     assert.ok(!records.items.some(r => r.content.includes('FLOW_NOTICE')));
     assert.ok(records.items.some(r => r.deliveries?.some(d => d.history.some(h => h.content?.includes('FLOW_RETRY')))), 'CLI retains execution facts');
     assert.ok(records.items.every(r => !('tone' in r) && !('statusCode' in r)));
@@ -319,7 +336,7 @@ try {
     const messageLayout = await page.locator('.collaboration-row:not(.from-human)').first().evaluate(row => {
       const avatar=row.querySelector('.collaboration-avatar'), header=row.querySelector('header'), content=row.querySelector('.collaboration-content');
       const av=avatar.getBoundingClientRect(), body=content.getBoundingClientRect(), style=getComputedStyle(row);
-      return { avatarWidth:av.width, avatarHeight:av.height, radius:getComputedStyle(avatar).borderRadius, indent:body.x-av.right, headerTime:Boolean(header.querySelector('time[title]')), border:style.borderBottomWidth, width:row.getBoundingClientRect().width, container:row.parentElement.clientWidth };
+      return { avatarWidth:av.width, avatarHeight:av.height, radius:getComputedStyle(avatar).borderRadius, indent:body.x-av.right, headerTime:Boolean(header.querySelector('time[title]')), border:style.borderBottomWidth, width:row.getBoundingClientRect().width, container:row.parentElement.clientWidth-parseFloat(getComputedStyle(row.parentElement).paddingLeft)-parseFloat(getComputedStyle(row.parentElement).paddingRight) };
     });
     assert.deepEqual([messageLayout.avatarWidth,messageLayout.avatarHeight,messageLayout.radius],[28,28,'30%'],'message identity matches the Graphite design');
     assert.ok(Math.abs(messageLayout.indent-12)<1,'body aligns beside the 28px avatar with a 12px gutter');
@@ -329,7 +346,7 @@ try {
     await page.screenshot({path:join(root,`graphite-records-${theme}-${width}.png`),fullPage:true});
     while(await row('FLOW_HUMAN').count()===0 && await page.locator('.human-message-list[data-history-before]').count()){await scrollEarlier(page,'.human-message-list');await page.waitForTimeout(150);}
     await row('FLOW_HUMAN').waitFor();
-    const humanLayout=await row('FLOW_HUMAN').evaluate(row=>({border:getComputedStyle(row).borderBottomWidth,width:row.getBoundingClientRect().width,container:row.parentElement.clientWidth,bubble:row.querySelector('.collaboration-content').getBoundingClientRect().width}));
+    const humanLayout=await row('FLOW_HUMAN').evaluate(row=>({border:getComputedStyle(row).borderBottomWidth,width:row.getBoundingClientRect().width,container:row.parentElement.clientWidth-parseFloat(getComputedStyle(row.parentElement).paddingLeft)-parseFloat(getComputedStyle(row.parentElement).paddingRight),bubble:row.querySelector('.collaboration-content').getBoundingClientRect().width}));
     assert.equal(humanLayout.border,'1px','human messages also have full-width dividers');
     assert.ok(humanLayout.width>=humanLayout.container-12 && humanLayout.bubble<=humanLayout.width*.72+1,'only the human bubble is width-constrained');
     await page.locator('#console-mode').click();

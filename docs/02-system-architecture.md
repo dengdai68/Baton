@@ -87,3 +87,5 @@ Store 提交后的任务与沟通事件由关注事项服务按通知偏好分�
 APNs 和 FCM 凭据从配置根的私有 JSON 文件读取。
 
 插件公共目录由独立 GitHub 仓库维护。目录查询仅读取注册表，进程内复用一分钟；单项导入重新读取仓库并在获取所选来源之前校验预览版本，随后复用现有扩展安装事务。
+
+Run Files 提供受限的本地资源读取。工作文件预览由 HTTP 层使用 parse5 提取静态 HTML，并使用 beautiful-mermaid 将 Markdown 的流程图生成为独立 SVG 图片。移动端 react-native-webview 仅用于呈现禁用脚本的静态 HTML。

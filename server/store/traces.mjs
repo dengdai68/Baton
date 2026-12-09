@@ -1,7 +1,7 @@
 import { clone, id, now, text } from "./shared.mjs";
 
 // Record the focus, inputs, outputs and results of each execution trace.
-export function traceCommands({ assertNode, getRun, getTask, getTrace, journal, persistence, runAgent, save, state }) {
+export function traceCommands({ assertNode, getRun, getTask, getTrace, journal, persistence, runAgent, currentRunAgent, save, state }) {
   return {
     collaborationCandidates(runId) {
       const current = getRun(runId);
@@ -19,13 +19,15 @@ export function traceCommands({ assertNode, getRun, getTask, getTrace, journal, 
     createTrace(runId, input = {}) {
       const current = getRun(runId);
       assertNode(current, input.workflowNodeId);
-      if (!runAgent(current, input.agentId)) throw new Error("Trace Agent 不属于 Run");
+      const member = currentRunAgent(current, input.agentId);
+      if (!member) throw new Error("Trace Agent 不属于 Run");
       const item = {
         id: id("trace"),
         inputMessageId: id("input"),
         runId,
         workflowNodeId: input.workflowNodeId,
         agentId: input.agentId,
+        agentName: member.name,
         type: input.type || "node",
         status: "running",
         startedAt: now(),

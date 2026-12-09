@@ -11,7 +11,7 @@ import { diagnostic } from '../diagnostics.mjs';
 export function nativeItem(item) {
   const type = ({agentMessage:'agent_message',reasoning:'reasoning',commandExecution:'command_execution',mcpToolCall:'mcp_tool_call',fileChange:'file_change',webSearch:'web_search'})[item.type];
   if (!type) return null;
-  return { ...item, type, text: type === 'reasoning' ? [...(item.summary || []), ...(item.content || [])].join('\n') : item.text,
+  return { ...item, type, text: type === 'reasoning' ? (item.summary || []).join('\n') : item.text,
     tool: item.type === 'mcpToolCall' ? `mcp__${item.server}__${item.tool}` : item.tool,
     aggregated_output: item.aggregatedOutput, exit_code: item.exitCode };
 }

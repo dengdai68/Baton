@@ -168,3 +168,5 @@ Android Relay 设备的私钥保存在 Android Keystore。密钥允许 SHA-256 �
 手机任务概要以「Token 用量」属性展示紧凑总量与美元费用，取当前任务跨 Run 的服务端统计。
 
 工作空间插件目录沿用已认证的 GET /api/runtime/marketplace。online=true 查询公共目录。单项安装沿用已有 POST 的权限和事务。
+
+工作文件内容响应可附带 htmlPreview 静态文档或 flowcharts 图片，移动客户端复用相同预览数据。

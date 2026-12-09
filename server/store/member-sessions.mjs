@@ -28,7 +28,7 @@ export function memberSessionCommands(
       current.memberSessions ||= {};
       let session = current.memberSessions[delivery.recipientAgentId];
       if (session && session.cwd !== cwd) throw new Error("同一成员会话的工作目录不能改变");
-      const actor = { type: "agent", id: trace.agentId, name: runAgent(current, trace.agentId).name },
+      const actor = { type: "agent", id: trace.agentId, name: trace.agentName ?? runAgent(current, trace.agentId).name },
         connectionKey = runtimeConnectionKey(runtime);
       // Sessions saved before connection tracking belong to the frozen Runtime.
       if (session && !session.connectionKey) {
@@ -162,7 +162,7 @@ export function memberSessionCommands(
       addEvent({
         type: "session.reset",
         runId: current.id,
-        actor: { type: "agent", id: trace.agentId, name: runAgent(current, trace.agentId).name },
+        actor: { type: "agent", id: trace.agentId, name: trace.agentName ?? runAgent(current, trace.agentId).name },
         message: "原生会话不可用，下次创建新会话并先回顾控制台历史；已确认的平台消息不重放。",
         data: { traceId, sessionId: previousSessionId, reason },
       });

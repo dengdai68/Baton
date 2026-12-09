@@ -20,7 +20,8 @@ import { type Colors, monoFont, useTheme } from '@/theme';
 import { IconButton } from '@/ui/icon-button';
 import { Segmented } from '@/ui/form';
 import { EmptyState, ErrorState, LoadingState } from '@/ui/states';
-import { Markdown } from '@/ui/markdown';
+import { WebView } from 'react-native-webview';
+import { Markdown, type Flowchart } from '@/ui/markdown';
 import { Txt } from '@/ui/text';
 import { useToast } from '@/ui/toast';
 import { useClient } from '@/workspace/session';
@@ -235,6 +236,7 @@ export function CodeView({ html, text }: { html?: string | null; text: string })
 }
 
 type Preview = {
+  htmlPreview?: string; flowcharts?: Flowchart[];
   path?: string; name?: string; bytes?: number; modifiedAt?: string; mediaType?: string;
   image?: boolean; audio?: boolean; video?: boolean; binary?: boolean; content?: string; language?: string; highlightedHtml?: string; truncated?: boolean;
 };
@@ -287,7 +289,10 @@ export function FilePreview({ runId, path, source, artifactId }: { runId: string
   const toolbar = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.borderSubtle }}>
       <Txt variant="small" tone="tertiary" style={{ flex: 1 }} numberOfLines={1}>{[formatBytes(data.bytes), data.language, data.modifiedAt ? formatExactTime(data.modifiedAt) : ''].filter(Boolean).join(' · ')}</Txt>
-      {markdown ? <IconButton icon={rendered ? Code : Eye} label={rendered ? $t('源码') : $t('预览')} tone="neutral" size={32} onPress={() => setRendered(!rendered)} /> : null}
+      {source === 'working' && (markdown || typeof data.htmlPreview === 'string') ? (
+        <View style={{width: 128}}><Segmented value={rendered ? 'preview' : 'source'} onChange={mode => setRendered(mode === 'preview')}
+          options={[{value: 'preview', label: $t('预览')}, {value: 'source', label: $t('原文')}]} /></View>
+      ) : markdown ? <IconButton icon={rendered ? Code : Eye} label={rendered ? $t('源码') : $t('预览')} tone="neutral" size={32} onPress={() => setRendered(!rendered)} /> : null}
       {shareButton}
     </View>
   );
@@ -306,9 +311,12 @@ export function FilePreview({ runId, path, source, artifactId }: { runId: string
       </ScrollView>
     );
   }
+  if (rendered && data.htmlPreview) return <View style={{flex: 1}}>{toolbar}
+    <WebView source={{html: data.htmlPreview}} originWhitelist={['*']} javaScriptEnabled={false} domStorageEnabled={false}
+      allowFileAccess={false} onShouldStartLoadWithRequest={request => request.url === 'about:blank' || request.url === 'about:srcdoc'} />
+  </View>;
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingBottom: 40 }}>
-      {toolbar}
+    <View style={{flex: 1}}>{toolbar}<ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingBottom: 40 }}>
       {kind === 'large' ? (
         <EmptyState icon={FileText} title={$t('文件较大，建议在 Mac 上查看')} />
       ) : kind ? (
@@ -318,11 +326,11 @@ export function FilePreview({ runId, path, source, artifactId }: { runId: string
       ) : data.binary ? (
         <EmptyState icon={FileText} title={$t('二进制文件')} description={$t('无法预览此文件，可通过「分享」下载后打开。')} />
       ) : markdown && rendered ? (
-        <View style={{ padding: 16 }}><Markdown content={data.content || ''} /></View>
+        <View style={{ padding: 16 }}><Markdown content={data.content || ''} flowcharts={data.flowcharts} /></View>
       ) : (
         <CodeView html={data.highlightedHtml} text={data.content || ''} />
       )}
       {data.truncated ? <Txt variant="caption" tone="tertiary" style={{ padding: 16 }}>{$t('内容较长，已截断显示；完整文件请通过「分享」下载。')}</Txt> : null}
-    </ScrollView>
+    </ScrollView></View>
   );
 }

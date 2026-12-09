@@ -60,7 +60,7 @@ mcps update ID --file patch.json 编辑名称/说明/单服务 JSON，至少提�
 
 分页与顺序统一规则：所有 list，以及 tasks collaboration/questions/artifacts、automations triggers、communications get，默认每页 20、最新在前；`--page N` 读取第 N 页，`--all` 读取全部，二者不可混用。任务、沟通会话、自动化按最近活动；员工、角色、团队、工作流按创建（最新创建在前，编辑不改变位置，App 目录页同序）；插件和 MCP 按安装时间；协作记录、待答问题、交付记录、触发记录和沟通消息按时间。Runtime（固定 9 个 Provider，与设置页同序）与 MCP 工具没有时间字段，保持固定顺序。
 
-角色：`roles list/get/create/update/delete` 管理共用名称、提示词及插件/MCP选择的角色；list `--search` 与界面一致，按名称和提示词匹配。update 为部分更新（至少 name/prompt/extensionSelection 一项），delete 需要 `--yes` 且仍有员工（含停用）绑定时拒绝并列出员工。员工以有序、不重复的 `roleIds` 数组绑定一组角色，省略保持不变、[] 全部解绑；旧 roleId/null 输入明确拒绝；角色提示词并入该员工沟通与任务执行的应用系统/developer 指令，不进入每轮用户消息。角色编辑只影响之后创建的任务与后续沟通投递，冻结 Task/Run 快照保持原文本；删除角色不改写历史快照。
+角色：`roles list/get/create/update/delete` 管理共用名称、提示词及插件/MCP选择的角色；list `--search` 与界面一致，按名称和提示词匹配。update 为部分更新（至少 name/prompt/extensionSelection 一项），delete 需要 `--yes` 且仍有员工（含停用）绑定时拒绝并列出员工。员工以有序、不重复的 `roleIds` 数组绑定一组角色，省略保持不变、[] 全部解绑；旧 roleId/null 输入明确拒绝；角色提示词并入该员工沟通与任务执行的应用系统/developer 指令，不进入每轮用户消息。角色编辑应用到所有任务的下一条 Trace 与后续沟通投递，历史快照保持原文本；删除角色不改写历史快照。
 
 员工通过 `runtime.profileId` 引用连接，扩展只接受完整 `extensionSelection:{pluginIds:[],mcpIds:[]}`。拒绝单 Skill、员工 `mcpJson`、手工路径及派生字段。工作流用 `staffingGuidance` 表达人员需求；员工仅 business/manager 两类，仓库说明写入 systemPrompt；拒绝 developer 与 repository 输入。`pluginSources`、工作流 `ownerRole/repositoryPath/reuseOwnerFrom` 不属于当前写入协议。
 
@@ -178,3 +178,5 @@ costCoverage.reported / costCoverage.total 表示报告费用的次数 / 调用�
 沟通回复需要人工重试时使用 `communication.failed`。通知偏好的 `push` 字段同时控制手机前台提醒和已配置的后台推送。
 
 CLI 连接后台与桌面窗口是否可见无关，保留在 macOS 菜单栏时仍可查询。CLI 在发送认证信息前对私有端点执行最长 10 秒的健康检查；文件权限、端口不可达、超时和实例不匹配分别提示，连接失败的退出码为 5。
+
+普通任务的协作历史包含「创建任务」，总数和分页包含这条记录；本机操作者在协作身份字段显示为「你」。

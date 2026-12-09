@@ -5,15 +5,17 @@ import { type Token, type Tokens, lexer } from 'marked';
 import { type ReactNode, useMemo } from 'react';
 import { Linking, ScrollView, Text, type TextStyle, View } from 'react-native';
 
+import { WebView } from 'react-native-webview';
 import { monoFont, useTheme } from '@/theme';
 
-type Props = { content: string; mentions?: string[]; size?: 'read' | 'body' | 'small'; tone?: string };
+export type Flowchart = {code: string; uri: string; ratio: number};
+type Props = { flowcharts?: Flowchart[]; content: string; mentions?: string[]; size?: 'read' | 'body' | 'small'; tone?: string };
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const decodeEntities = (value: string) =>
   value.replace(/&(amp|lt|gt|quot|#39);/g, (_, name) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[name as 'amp']);
 
-export function Markdown({ content, mentions = [], size = 'read', tone }: Props) {
+export function Markdown({ content, flowcharts, mentions = [], size = 'read', tone }: Props) {
   const theme = useTheme();
   const { colors, type } = theme;
   const tokens = useMemo(() => {
@@ -109,6 +111,13 @@ export function Markdown({ content, mentions = [], size = 'read', tone }: Props)
       }
       case 'code': {
         const code = token as Tokens.Code;
+        const diagram = /^(mermaid|flowchart)$/i.test(code.lang || '') && flowcharts?.find(item => item.code === code.text);
+        if (diagram && /^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/.test(diagram.uri)) {
+          const html = `<meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><style>*{margin:0}img{width:100%;display:block}</style><img src="${diagram.uri}" alt="">`;
+          return <View key={key} accessible accessibilityLabel={code.text} style={{ width: '100%', aspectRatio: diagram.ratio }}>
+            <WebView source={{html}} originWhitelist={['*']} javaScriptEnabled={false} domStorageEnabled={false} allowFileAccess={false} scrollEnabled={false} />
+          </View>;
+        }
         return (
           <ScrollView key={key} horizontal showsHorizontalScrollIndicator={false} style={{ borderRadius: 6, borderWidth: 1, borderColor: colors.borderSubtle, backgroundColor: colors.codeBg }} contentContainerStyle={{ padding: 10 }}>
             <Text selectable style={{ fontFamily: monoFont, fontSize: 13, lineHeight: 19, color: colors.text }}>{code.text}</Text>

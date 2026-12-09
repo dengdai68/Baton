@@ -195,7 +195,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     for(const [id,entry] of view.outbox){
       const saved=savedByRequest.get(id) || savedById.get(entry.message?.id);
       if(saved){confirmTaskOutgoing(view,entry,{record:saved});view.outbox.delete(id);continue;}
-      if(entry.message)records.push(...collaborationRecords({run,messages:[entry.message]}));
+      if(entry.message)records.push(...collaborationRecords({run,messages:[entry.message]}, {includeCreation:false}));
       else if(entry.record)records.push(entry.record);
       else records.push({id:entry.id,timestamp:entry.createdAt,senderType:'human',from:$t("你"),to:entry.recipientName,title:entry.replyToMessageId?$t("回复"):$t("消息"),content:entry.content,tone:'info',
         statusCode:'local',outgoing:entry});
@@ -205,7 +205,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
       entry => entry.status !== "confirmed" && entry.replyToMessageId === view.replyToMessageId);
     if (view.replyToMessageId === undefined || (view.replyToMessageId && !questions.some(item => item.id === view.replyToMessageId) && !awaitingReply)) view.replyToMessageId = questions[0]?.id || "";
     const replyQuestion=questions.find(item=>item.id===view.replyToMessageId) || awaitingReply?.replyQuestion;
-    records.sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp));
+    records.sort((a,b)=>Number(b.interactionKind === 'task_created') - Number(a.interactionKind === 'task_created') || Date.parse(a.timestamp)-Date.parse(b.timestamp));
     const autonomous = run.task.kind === "automation";
     const messagingBlocked = Boolean(autonomous || run.task.archivedAt || run.status === "failed");
     const visibleRecords = records.map(item => item.canReply && view.answeredQuestions?.has(item.id)
@@ -274,7 +274,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     ${autonomous ? '' : html`<form class="instruction-form" id="instruction-form">
       <input type="hidden" name="replyToMessageId" value="${view.replyToMessageId || ''}">
       <label class="sr-only" for="instruction-text">${$t("消息内容")}</label><div class="message-composer-card">
-      ${view.replyToMessageId ? html`<div class="reply-context"><span title="${replyQuestion?.content || ''}">${$t("回复")} <strong>${replyQuestion?.sender.name || ''}</strong>：${
+      ${view.replyToMessageId ? html`<div class="reply-context"><span title="${replyQuestion?.content || ''}">${$t("回复")} <strong>${partyName(replyQuestion?.sender.type,replyQuestion?.sender.name) || ''}</strong>：${
         replyQuestion?.content || ''}</span><button type="button" class="text-action" data-clear-reply aria-label="${$t("取消当前回复")}">×</button></div>` : ''}
       <div class="mention-wrap"><div class="message-composer-input"><div class="communication-draft-attachments" data-task-attachments>${draftAttachments(view.attachments, "task",
         view.sending || messagingBlocked)}</div><textarea id="instruction-text" name="content" rows="2" placeholder="${$t("输入消息…")}"></textarea></div><div class="mention-list"
