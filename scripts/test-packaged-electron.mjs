@@ -427,7 +427,9 @@ async function runPackagedTask(page) {
   await form.locator('[name="workflowTemplateId"]').selectOption(workflow.workflowTemplate.id);
   await form.locator('#task-members').click();
   await form.locator('#task-members').fill(team.team.name);
-  await form.locator(`[data-add-extension="${team.team.id}"]`).click();
+  await form.locator('#task-members').press('ArrowDown');
+  assert.equal(await page.locator(':focus').getAttribute('data-add-extension'), team.team.id);
+  await page.keyboard.press('Enter');
   await form.locator(`[data-select-manager="${manager.agent.id}"]`).click();
   assert.equal(await form.locator("#node-assignment-panel").count(), 0);
   assert.equal(await form.locator('[name^="nodeAssignment_"]').count(), 0);
@@ -575,10 +577,13 @@ async function runPackagedTask(page) {
       assert.equal(await page.locator('#working-directory-panel .working-file-identity strong').innerText(), 'docs/other/context.md');
       assert.equal(await page.locator('#working-directory-panel .markdown-preview').evaluate(el => el.scrollTop), 152);
       assert.equal(await page.locator('[data-select-working-file="docs/packaged/report.md"]').isVisible(), true, 'CHANGE collapse does not collapse current files');
+      const revalidated = page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/working-directory/diff') && r.ok());
       await page.locator('[data-ws-tab="diff"]').click();
+      await revalidated;
+      await page.locator('#working-diff-panel .source-diff-add').first().waitFor();
       assert.equal(await page.locator('#working-diff-panel .working-file-identity strong').innerText(), 'docs/packaged/report.md');
       assert.equal(await page.locator('.source-diff-reader').evaluate(el => el.scrollTop), 257);
-      assert.deepEqual(reads, [], 'switching between loaded file tabs makes no working-directory requests');
+      assert.deepEqual(reads.map(path=>path.split('/').at(-1)), ['changes','diff'], 're-entering changes refreshes only the list and selected patch');
       page.off('request', observe);
       assert.equal(await page.locator('[data-select-diff="docs/packaged/report.md"]').isVisible(), false, 'CHANGE collapse survives switching views');
       const folders=page.locator('#working-diff-panel [data-diff-directory="docs"] > .artifact-tree-list > li > details');
@@ -672,6 +677,25 @@ async function runPackagedTask(page) {
   await page.locator('#directory-mode').click();
   await page.locator('#working-diff-panel [data-select-diff="docs/packaged/report.md"]').waitFor();
   await page.locator('.file-source-switch [data-ws-tab="directory"]').click();
+  const work = completed.run.task.workspacePath;
+  const checkout = join(work, 'linked-checkout');
+  await execute('git',['-C',work,'worktree','add','--detach',checkout,'HEAD']);
+  try {
+    await writeFile(join(checkout,'proof.txt'),'linked checkout proof\n');
+    for (const phase of ['unstaged','staged','committed']) {
+      if (phase === 'staged') await execute('git',['-C',checkout,'add','proof.txt']);
+      if (phase === 'committed') await execute('git',['-C',checkout,'-c','user.name=Fixture','-c','user.email=fixture@localhost','-c','commit.gpgsign=false','-c','core.hooksPath=/dev/null','commit','-m','fixture']);
+      await page.locator('.file-source-switch [data-ws-tab="diff"]').click();
+      await page.locator('[data-select-diff="linked-checkout/proof.txt"]').click();
+      await page.locator('#working-diff-panel .source-diff-add').filter({hasText:'linked checkout proof'}).first().waitFor();
+      await page.locator('.file-source-switch [data-ws-tab="directory"]').click();
+    }
+    console.log('PASS linked worktree unstaged, staged and committed changes in task center');
+  } finally { await execute('git',['-C',work,'worktree','remove','--force',checkout]); }
+  await page.locator('.file-source-switch [data-ws-tab="diff"]').click();
+  await page.locator('[data-select-diff="docs/packaged/report.md"]').click();
+  await page.locator('#working-diff-panel .source-diff-add').first().waitFor();
+  await page.locator('.file-source-switch [data-ws-tab="directory"]').click();
   await page.locator('[data-select-working-file="docs/packaged/report.md"]').click();
   await page.locator("#working-directory-panel .markdown-preview").waitFor();
   const reportPath = join(completed.run.task.workspacePath, 'docs/packaged/report.md');
@@ -733,7 +757,7 @@ async function runPackagedTask(page) {
     return Math.abs(bar.getBoundingClientRect().right-button.getBoundingClientRect().right)<=20 && getComputedStyle(bar).borderBottomWidth==='1px';
   });
   await page.screenshot({ path: join(evidenceRoot, "packaged-file-short.png"), animations: "disabled" });
-  // Complete an explicit Git refresh after the reader has switched back to current files.
+  // Complete the automatic Git refresh after the reader has switched back to current files.
   const changesRoute = '**/working-directory/changes';
   const gate = Promise.withResolvers();
   const reads = [];
@@ -744,8 +768,7 @@ async function runPackagedTask(page) {
   page.on('request', observe);
   await page.route(changesRoute, async route => { await gate.promise; await route.continue(); });
   try {
-    await page.locator('.file-source-switch [data-ws-tab="diff"]').click();
-    await Promise.all([page.waitForRequest(changesRoute), page.locator('[data-refresh-changes]').click()]);
+    await Promise.all([page.waitForRequest(changesRoute), page.locator('.file-source-switch [data-ws-tab="diff"]').click()]);
     await page.locator('.file-source-switch [data-ws-tab="directory"]').click();
     const response = page.waitForResponse('**/working-directory/diff?*');
     gate.resolve();

@@ -320,12 +320,12 @@ function renderWorkingChanges(runId) {
   host.dataset.directoryTheme = theme;
   const rawRepositories = view.changes?.repositories || [];
   const repositories = rawRepositories;
-  setHtml(host, html`${view.changesError ? html`<p role="alert">${view.changesError}</p>` : ""}${repositories.filter(repo=>repo.error).map(repo=>html`<p role="alert">${repo.path
-    || $t("工作目录")}：${repo.error}</p>`)}<div class="artifact-layout"><div class="artifact-files source-control-files">${workingFileSources(view)}<section class="artifact-root">${workingChangesTree(
+  setHtml(host, html`${view.changesError ? html`<p role="alert">${view.changesError}</p>` : ""}${repositories.filter(repo=>repo.error || repo.warning).map(repo=>html`<p role="${repo.error ? 'alert' : 'status'}">${repo.path
+    || $t("工作目录")}：${$tm(repo.error || repo.warning)}</p>`)}<div class="artifact-layout"><div class="artifact-files source-control-files">${workingFileSources(view)}<section class="artifact-root">${workingChangesTree(
       {changes:repositories.flatMap(repo=>repo.changes)},view,theme) || html`<div class="directory-empty" role="status">${view.changesLoading
       ?$t("正在读取文件变更…"):view.changesError?$t("读取失败，请使用上方刷新重试。"):$t("暂无文件变更")}</div>`}</section></div><div class="artifact-viewer document"><div class="artifact-viewer-head"><div
         class="working-file-identity"><strong>${view.selectedDiffPath || $t("修改内容")}</strong><small>${view.diffPreview?.submodule ? $t("HEAD → 当前子模块提交") : $t("{0} → 当前文件",
-        [view.diffPreview?.baseLabel || $t("比较版本")])}</small></div><div class="diff-view-controls"><div role="group" aria-label="${$t("CHANGE 布局")}"><button class="diff-icon-button"
+        [$tm(view.diffPreview?.baseLabel || "比较版本")])}</small></div><div class="diff-view-controls"><div role="group" aria-label="${$t("CHANGE 布局")}"><button class="diff-icon-button"
         data-diff-layout="unified" aria-pressed="${String(view.diffLayout !== 'split')}" aria-label="${$t("行内")}" title="${$t("行内")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
         stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h8"/></svg></button><button
         class="diff-icon-button" data-diff-layout="split" aria-pressed="${String(view.diffLayout === 'split')}" aria-label="${$t("左右对比")}" title="${$t("左右对比")}"><svg viewBox="0 0 24 24" fill="none"

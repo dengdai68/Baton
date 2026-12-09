@@ -187,3 +187,101 @@ test('task files and changes apply nested ignore rules and generated-file defaul
  await rm(join(root,'src/.gitignore'));await symlink(join(root,'visible.txt'),join(root,'src/.gitignore'));
  assert.ok((await files.listWorkingDirectory(task,{path:'src'})).entries.some(x=>x.name==='code.js'));
 });
+
+for (const kind of ['ordinary', 'existing repository', 'existing nested repository', 'clone', 'git init', 'root worktree', 'branch worktree', 'detached worktree']) {
+  test('Run diff through unstaged, staged, partially staged, committed and restarted states: ' + kind, async t => {
+    const root = await mkdtemp(join(tmpdir(), 'baton-run-diff-'));
+    t.after(() => rm(root, {recursive:true, force:true}));
+    const work = join(root,'work'), source = join(root,'upstream'), audit = join(root,'audit');
+    const task = {workspacePath:work, runId:'first'};
+    const files = createRunFiles({root:audit});
+    await repo(source);
+    const nested = ['existing nested repository','clone','git init','branch worktree','detached worktree'].includes(kind);
+    const target = nested ? join(work,'checkout') : work;
+    if (kind === 'root worktree') await git(source,['worktree','add','--detach',work,'HEAD']);
+    else if (kind === 'existing repository') await repo(work);
+    else { await mkdir(work); await initializeWorkspaceGit(work); }
+    if (kind === 'existing nested repository') await repo(target);
+    await files.captureStartingRepositories(task);
+    if (kind === 'clone') await git(work,['clone',source,target]);
+    if (kind === 'git init') { await mkdir(target); await git(target,['init']); }
+    if (kind.endsWith('worktree') && nested) {
+      const branch = kind === 'branch worktree' ? ['-b','trial'] : ['--detach'];
+      await git(source,['worktree','add',...branch,target,'HEAD']);
+    }
+    const name = '新 文件.txt', path = nested ? 'checkout/'+name : name;
+    const write = value => writeFile(join(target,name),value+'\n');
+    const commit = msg => git(target,['commit','-m',msg]);
+    async function verify(client, run, status, expected) {
+      const groups = (await client.listWorkingChanges(run)).repositories;
+      assert.ok(groups.every(g=>!g.error && !g.warning),JSON.stringify(groups));
+      assert.deepEqual(groups.flatMap(g=>g.changes).map(c=>[c.path,c.status]),[[path,status]]);
+      const diff = await client.readWorkingDiff(run,path);
+      for (const line of expected) assert.ok(diff.patch.split('\n').includes(line),diff.patch);
+    }
+    // Commit before the first observer: tool callbacks may arrive after an entire shell command.
+    await write('first'); await git(target,['add','--',name]); await commit('first write');
+    await verify(files,task,'A',['+first']);
+    const second = {...task,runId:'second'};
+    await files.captureStartingRepositories(second);
+    await write('unstaged'); await verify(files,second,'M',['-first','+unstaged']);
+    await git(target,['add','--',name]); await verify(files,second,'M',['-first','+unstaged']);
+    await write('mixed'); await verify(files,second,'M',['-first','+mixed']);
+    await git(target,['add','--',name]); await commit('second write');
+    const restarted = createRunFiles({root:audit});
+    await verify(restarted,task,'A',['+mixed']);
+    await verify(restarted,second,'M',['-first','+mixed']);
+    await rm(join(target,name)); await verify(restarted,second,'D',['-first']);
+    await git(target,['add','-u']); await verify(restarted,second,'D',['-first']);
+    await commit('remove file'); await verify(restarted,second,'D',['-first']);
+    assert.deepEqual((await restarted.listWorkingChanges(task)).repositories.flatMap(g=>g.changes),[]);
+    await write('fresh'); await verify(restarted,task,'A',['+fresh']);
+    await git(target,['add','--',name]); await verify(restarted,task,'A',['+fresh']);
+    await write('fresh mixed'); await verify(restarted,task,'A',['+fresh mixed']);
+  });
+}
+
+test('sibling linked worktrees retain different content for the same filename; a copied gitfile cannot impersonate a checkout', async t => {
+  const root = await mkdtemp(join(tmpdir(),'baton-sibling-worktrees-'));
+  t.after(() => rm(root,{recursive:true,force:true}));
+  const source=join(root,'source'), work=join(root,'work');
+  await repo(source); await mkdir(work); await initializeWorkspaceGit(work);
+  const files=createRunFiles({root:join(root,'audit')}), task={workspacePath:work,runId:'siblings'};
+  await files.captureStartingRepositories(task);
+  for (const name of ['left','right']) {
+    await git(source,['worktree','add','--detach',join(work,name),'HEAD']);
+    await writeFile(join(work,name,'readme.md'),name+'\n');
+  }
+  const copy=join(work,'copy');
+  await mkdir(copy); await writeFile(join(copy,'.git'),await readFile(join(work,'left','.git')));
+  const groups=(await files.listWorkingChanges(task)).repositories;
+  assert.deepEqual(groups.map(g=>g.path),['','left','right']);
+  for (const name of ['left','right']) {
+    const path=name+'/readme.md';
+    assert.deepEqual(groups.find(g=>g.path===name).changes.map(c=>c.path),[path]);
+    assert.ok((await files.readWorkingDiff(task,path)).patch.includes('-before\n+'+name+'\n'));
+  }
+});
+
+test('replacing a checkout uses the replacement origin; a missing recorded tree reports an error',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'baton-checkout-replacement-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const work=join(root,'work'), source=join(root,'source'), target=join(work,'checkout');
+  await repo(source); await mkdir(work); await initializeWorkspaceGit(work);
+  const files=createRunFiles({root:join(root,'audit')}), task={workspacePath:work,runId:'replacement'};
+  await git(work,['clone',source,target]);
+  await files.captureStartingRepositories(task);
+  await writeFile(join(source,'readme.md'),'replacement origin\n'); await git(source,['commit','-am','replacement origin']);
+  await rm(target,{recursive:true}); await git(work,['clone',source,target]);
+  await writeFile(join(target,'readme.md'),'employee edit\n');
+  const expected=(await git(source,['rev-parse','HEAD'])).stdout.trim();
+  const group=(await files.listWorkingChanges(task)).repositories.find(repo=>repo.path==='checkout');
+  assert.equal(group.baseRef,expected);
+  assert.match((await files.readWorkingDiff(task,'checkout/readme.md')).patch,/-replacement origin\n\+employee edit/);
+  // Model object loss without altering any real user's repository.
+  const record=join(root,'audit','runs',task.runId,'workspace-repositories.json');
+  const saved=JSON.parse(await readFile(record,'utf8'));
+  saved.entries.find(repo=>repo.path==='checkout').baseRef='f'.repeat(40); await writeFile(record,JSON.stringify(saved));
+  assert.match((await files.listWorkingChanges(task)).repositories.find(repo=>repo.path==='checkout').error,/任务初始版本/);
+  await assert.rejects(files.readWorkingDiff(task,'checkout/readme.md'),/无法读取任务初始版本/);
+});

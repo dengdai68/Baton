@@ -4,6 +4,7 @@ import { captureConsoleReading, appendConsoleLive } from "../console-stream.mjs"
 import { retainsConsoleEvent } from "/client/console-projections.mjs";
 import { state, consolePages, workspaceView, session } from "./state.mjs";
 import { $ } from "./components.mjs";
+import { loadWorkingChanges } from "./files.mjs";
 import { renderTasks } from "./tasks.mjs";
 
 /** Wire sSE subscriptions, reconnects and coalesced visible-page refreshes. */
@@ -79,9 +80,20 @@ export function createLiveEvents({ refreshDirectory, communicationUI, refreshNav
       connected = true;
     });
     source.addEventListener("error", () => setLiveIndicator(false));
+    let changesTimer;
+    const refreshChanges = () => {
+      if (changesTimer || workspaceView(runId).tab !== 'diff') return;
+      changesTimer = setTimeout(() => {
+        changesTimer = null;
+        if (state.eventSource !== source || state.currentView !== 'workspace' || state.selectedRunId !== runId || workspaceView(runId).tab !== 'diff') return;
+        if (workspaceView(runId).changesLoading) refreshChanges();
+        else void loadWorkingChanges(runId);
+      }, 700);
+    };
     source.addEventListener("run-event", (message) => {
       if (state.eventSource !== source || state.currentView !== "workspace" || state.selectedRunId !== runId) return;
       const event = JSON.parse(message.data);
+      if (event.type.startsWith('artifact.') || ['trace.completed','trace.failed'].includes(event.type) || event.data?.presentation === 'tool_result') refreshChanges();
       const page = consolePages.get(`${runId}:${event.actor?.id}`);
       if (page && retainsConsoleEvent(event) && (page.loaded || page.loading) && (!page.traceId || page.traceId === event.data?.traceId) && !page.events.some((item) => item.id === event.id)) {
         if (page.loadingEvents) { page.loadingEvents.set(event.id, event); if (page.loadingEvents.size > 201) page.loadingEvents.delete(page.loadingEvents.keys().next().value); }

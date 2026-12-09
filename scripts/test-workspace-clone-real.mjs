@@ -1,4 +1,4 @@
-import {writeStorageLocation} from '../server/storage-layout.mjs';
+import {storageDatabasePath,writeStorageLocation} from '../server/storage-layout.mjs';
 // Opt-in: real native Hook + clone/commit task, isolated Electron and human sign-off.
 import assert from 'node:assert/strict';
 import {_electron as electron} from 'playwright-core';
@@ -11,14 +11,15 @@ import {createStore} from '../server/store.mjs';
 import {createAuth} from '../server/auth.mjs';
 if(process.env.BATON_WORKSPACE_CLONE_REAL!=='1')throw Error('Requires BATON_WORKSPACE_CLONE_REAL=1');
 const providers=(process.env.BATON_WORKSPACE_CLONE_PROVIDERS||'claude-code,codex,dsh').split(',');
-await mkdir(resolve('.data'),{recursive:true});const root=await mkdtemp(resolve('.data/workspace-clone-real-')),home=join(root,'home'),data=join(root,'client'),source=join(root,'source');await mkdir(home);await mkdir(source);
+const evidenceParent=resolve(process.env.BATON_PACKAGED_EVIDENCE_PARENT || '.data');await mkdir(evidenceParent,{recursive:true});const root=await mkdtemp(join(evidenceParent,'workspace-clone-real-')),home=join(root,'home'),data=join(root,'client'),source=join(root,'source');await mkdir(home);await mkdir(source);
 const git=(cwd,args)=>execFileSync('git',['-c','core.hooksPath=/dev/null','-c','user.name=CloneQA','-c','user.email=qa@localhost','-c','commit.gpgsign=false','-C',cwd,...args],{encoding:'utf8'});
 git(source,['init']);await writeFile(join(source,'value.mjs'),'export const value = 1;\n');git(source,['add','.']);git(source,['commit','-m','initial']);const initial=git(source,['rev-parse','HEAD']).trim();
 const password=randomBytes(24).toString('hex'),auth=createAuth({databasePath:join(data,'auth.sqlite')});await auth.setAdministrator('clone-qa',password);auth.close();
-const store=createStore({databasePath:join(root,'work','records','baton.sqlite'),configurationDirectory:data,workspaceRoot:join(root,'work')});store.updateWorkspaceSettings({workspaceRoot:join(root,'work')});const profiles=Object.fromEntries(store.listRuntimeProfiles().map(p=>[p.provider,p.id]));store.close();
+const store=createStore({databasePath:storageDatabasePath(data),configurationDirectory:data,workspaceRoot:join(root,'work')});store.updateWorkspaceSettings({workspaceRoot:join(root,'work')});const profiles=Object.fromEntries(store.listRuntimeProfiles().map(p=>[p.provider,p.id]));store.close();
 const quote=s=>"'"+s.replaceAll("'","'\\''")+"'";
 for(const provider of providers){const name=provider==='claude-code'?'claude':provider,actual=execFileSync('/usr/bin/which',[name],{encoding:'utf8'}).trim();await writeFile(join(root,name),'#!/bin/sh\nHOME='+quote(homedir())+' exec '+quote(actual)+' "$@"\n',{mode:0o700});}
 for(const name of ['.zprofile','.zshrc'])await writeFile(join(home,name),'export PATH='+quote(root)+':"$PATH"\n');
+await mkdir(join(root,'work','records'),{recursive:true});
 await writeStorageLocation(data,{version:1,workspaceRoot:join(root,'work'),previousRuntimeRoots:[]});
 const app=await electron.launch({args:['apps/electron/main.mjs'],env:{...process.env,HOME:home,DSH_HOME:process.env.DSH_HOME||join(homedir(),'.dsh'),CLAUDE_CONFIG_DIR:process.env.CLAUDE_CONFIG_DIR||join(homedir(),'.claude'),BATON_DESKTOP_DATA_ROOT:data,BATON_LOG_DIR:join(root,'logs')},timeout:180000});
 const evidence={root,initial,providers:[]};console.log('EVIDENCE '+root);
@@ -37,7 +38,7 @@ try{
   while(Date.now()-started<600000){
    final=await api('/api/runs/'+run.id+'/workspace');
    // Do not read CHANGE before completion: prove Hook/turn-end registration, not GET fallback.
-   try { const saved=JSON.parse(await readFile(join(root,'work','records','runs',run.id,'workspace-repositories.json'),'utf8')); if(saved.some(r=>r.baseRef===initial)&&final.traces.some(t=>t.agentId===worker.id&&t.status==='running'))registeredDuringExecution=true; } catch {}
+   try { const saved=JSON.parse(await readFile(join(root,'work','records','runs',run.id,'workspace-repositories.json'),'utf8')); if(saved.entries.some(r=>r.baseRef===initial)&&final.traces.some(t=>t.agentId===worker.id&&t.status==='running'))registeredDuringExecution=true; } catch {}
    if(final.run.status==='failed')throw Error(JSON.stringify(final.run.failure));
    if(final.run.status==='awaiting_acceptance')break;
    if(Date.now()-started>30000&&Math.floor((Date.now()-started)/1000)%30===0)console.log('WAIT '+provider);
@@ -47,7 +48,7 @@ try{
   assert.notEqual(git(join(work,'project'),['rev-parse','HEAD']).trim(),initial);assert.equal(git(join(work,'project'),['status','--porcelain']).trim(),'');
   const changes=await api('/api/runs/'+run.id+'/working-directory/changes'),child=changes.repositories.find(r=>r.path==='project');assert.equal(child.baseRef,initial);assert.deepEqual(child.changes.map(c=>c.path),['project/value.mjs']);
   const diff=await api('/api/runs/'+run.id+'/working-directory/diff?path=project%2Fvalue.mjs');assert.match(diff.patch,/-export const value = 1;/);assert.match(diff.patch,/\+export const value = 2;/);
-  await page.goto(origin+'/runs/'+run.id);await page.locator('[data-ws-tab="directory"]').click();await page.locator('[data-ws-tab="diff"]').click();await page.getByText('value.mjs',{exact:true}).last().click();
+  await page.goto(origin+'/runs/'+run.id);await page.locator('#directory-mode').click();await page.locator('[data-ws-tab="diff"]').click();await page.getByText('value.mjs',{exact:true}).last().click();
   for(const width of [1320,760]){await app.evaluate(({BrowserWindow},{origin,width})=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith(origin)).setContentSize(width,760),{origin,width});await page.waitForFunction(width=>innerWidth===width,width);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:join(root,provider+'-'+width+'.png')});}
   await page.locator('[data-ws-tab="collaboration"]').click();await page.locator('[data-open-completion-confirm]').click();await page.locator('#ack-completion').check();await page.locator('#confirm-completion').click();
   for(let i=0;i<30;i++){if((await api('/api/runs/'+run.id+'/workspace')).run.status==='completed')break;await new Promise(r=>setTimeout(r,200));}

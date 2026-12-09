@@ -435,6 +435,11 @@ async function drainRun(store, runId, options = {}, control = {}) {
       }
       return;
     }
+    if (!store.hasRunTraces(runId)) {
+      const task = store.getRunTask(runId);
+      try { await files.captureStartingRepositories({...task,runId}); }
+      catch (error) { diagnostic("workspace.repository_baseline_failed",{runId,error}); }
+    }
     let runBaseline;
     try {
       runBaseline = await files.loadOrCreateWorkspaceBaseline(runId, store.getRunTask(runId).workspacePath, { allowCreate: !store.hasRunTraces(runId) });

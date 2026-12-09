@@ -1,4 +1,4 @@
-import { initializeWorkspaceGit, workspaceGitStatus, workspaceGitDiff, sourceControlPath, discoverWorkspaceRepositories, cloneComparisonBase } from "./workspace-git.mjs";
+import { initializeWorkspaceGit, workspaceGitStatus, workspaceGitDiff, sourceControlPath, discoverWorkspaceRepositories, observedBase, repositoryIdentity } from "./workspace-git.mjs";
 import ignore from "ignore";
 import { TOOL_CACHE_DIRECTORIES } from "./tool-cache-directories.mjs";
 import { createHash, randomUUID } from "node:crypto";
@@ -574,14 +574,14 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
     if (typeof runId !== "string" || !runId || runId === "." || runId === ".." || runId.includes("/") || runId.includes("\\") || runId.includes("\0")) throw new Error("Run ID 不合法");
     return runId;
   };
-  async function registeredRepositories(task, visible) {
+  async function registeredRepositories(task, visible, start = false) {
     const key = resolve(task.workspacePath), storage = pathForRun(task.runId);
     const scanKey = storage;
     const running = repositoryScans.get(scanKey);
     if (running) {
-      if (running.browsing === Boolean(visible)) return running.pending;
+      if (running.start === start && running.browsing === Boolean(visible)) return running.pending;
       await running.pending;
-      return registeredRepositories(task,visible);
+      return registeredRepositories(task,visible,start);
     }
     const pending = (async () => {
       await workspaceRoot(key);
@@ -592,27 +592,45 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
         await mkdir(join(runRoot,part),{mode:0o700}).catch(error=>{if(error.code!=='EEXIST')throw error;});
         await artifactFile(runRoot,part);
       }
-      let saved = [];
-      try { saved = JSON.parse((await readArtifactFile(runRoot,`runs/${task.runId}/${name}`,1024*1024)).content.toString('utf8')); }
-      catch (error) { if (error.code !== 'ENOENT') throw error; }
-      if (!Array.isArray(saved) || saved.some(item=>!item || typeof item.path!=='string' || !/^[a-f0-9]{40,64}$/.test(item.baseRef || ''))) throw new Error('仓库初始版本记录无效');
-      for (const item of saved) workspaceRelative(item.path);
-      const frozen = workspaceRepositories(task), discovered = await discoverWorkspaceRepositories(key,visible);
-      let changed = false;
-      for (const item of discovered) {
-        if (frozen.some(old=>old.path===item.path) || saved.some(old=>old.path===item.path)) continue;
-        const baseRef = await cloneComparisonBase(key,item.path);
-        if (baseRef) { saved.push({path:item.path,baseRef,registeredAt:new Date().toISOString()}); changed=true; }
+      let record = {entries:[], startedAt:null};
+      try {
+        const stored = JSON.parse((await readArtifactFile(runRoot,`runs/${task.runId}/${name}`,1024*1024)).content.toString('utf8'));
+        record = Array.isArray(stored) ? {entries:stored, startedAt:null} : stored;
+      } catch (error) { if (error.code !== 'ENOENT') throw error; }
+      if (!Array.isArray(record?.entries) || record.entries.some(item=>!item || typeof item.path!=='string' || !/^[a-f0-9]{40,64}$/.test(item.baseRef || ''))) throw new Error('仓库初始版本记录无效');
+      for (const item of record.entries) if (item.path) workspaceRelative(item.path);
+      const opening = start && !record.startedAt;
+      if (opening) record.startedAt = Date.now();
+      const frozen = workspaceRepositories(task);
+      const discovered = [{path:''}, ...await discoverWorkspaceRepositories(key,visible)];
+      const result = [...frozen];
+      let changed = opening;
+      for (const {path} of discovered) {
+        if (frozen.some(entry => entry.path === path)) continue;
+        const cwd = join(key,path);
+        const repo = await repositoryIdentity(cwd);
+        if (!repo) continue;
+        const previous = record.entries.find(entry => entry.path === path);
+        let entry = previous;
+        if (opening || !previous || (previous.identity && previous.identity !== repo.identity)) {
+          const base = await observedBase(cwd,repo,{opening,startedAt:record.startedAt});
+          entry = base ? {path,identity:repo.identity,...base} : null;
+          if (previous || entry) {
+            record.entries = record.entries.filter(old => old.path !== path);
+            if (entry) record.entries.push(entry);
+            changed = true;
+          }
+        }
+        result.push({path,dynamic:Boolean(path),...(entry ? {baseRef:entry.baseRef,baseLabel:entry.baseLabel} : {})});
       }
       if (changed) {
         const temporary = join(storage,`${name}.${randomUUID()}.tmp`);
-        try { await writeFile(temporary,JSON.stringify(saved),{mode:0o600,flag:'wx'}); await rename(temporary,join(storage,name)); }
+        try { await writeFile(temporary,JSON.stringify(record),{mode:0o600,flag:'wx'}); await rename(temporary,join(storage,name)); }
         finally { await rm(temporary,{force:true}); }
       }
-      const dynamic = [...new Set([...discovered,...saved].map(item=>item.path))].filter(path=>!frozen.some(item=>item.path===path)).map(path=>({path,dynamic:true,...saved.find(item=>item.path===path)}));
-      return [...frozen,...dynamic].sort((a,b)=>a.path.localeCompare(b.path));
+      return result.sort((a,b)=>a.path.localeCompare(b.path));
     })();
-    repositoryScans.set(scanKey,{browsing:Boolean(visible),pending});
+    repositoryScans.set(scanKey,{start,browsing:Boolean(visible),pending});
     try { return await pending; } finally { repositoryScans.delete(scanKey); }
   }
   const pathForRun = (runId) => assertInside(runRoot, join(runRoot, "runs", runIdSegment(runId)));
@@ -939,11 +957,13 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
       return {workspacePath:task.workspacePath,path,entries,nextOffset:offset+DIRECTORY_PAGE_SIZE<children.length?offset+DIRECTORY_PAGE_SIZE:null,readAt:new Date().toISOString()};
     },
     registerWorkingRepositories: registeredRepositories,
+    captureStartingRepositories(task) { return registeredRepositories(task,workspaceVisibility(task.workspacePath),true); },
     async listWorkingChanges(task) {
       await workspaceRoot(task.workspacePath);
       const visible = workspaceVisibility(task.workspacePath);
       const repositories = [];
       for (const entry of await registeredRepositories(task,visible)) {
+        if (!entry.path) { repositories.push(entry); continue; }
         if (!await visible(entry.path,true)) continue;
         repositories.push(entry);
         try { await workspaceFile(task.workspacePath, entry.path); }
@@ -956,7 +976,7 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
       if (path.split("/").some(privateWorkspaceEntry)) throw new Error("不能读取内部或敏感文件");
       await workspaceRoot(task.workspacePath);
       const visible = workspaceVisibility(task.workspacePath);
-      const repository = (await registeredRepositories(task,await visible(path) ? visible : undefined)).sort((a,b)=>b.path.length-a.path.length).find(entry => path.startsWith(`${entry.path}/`) || path === entry.path);
+      const repository = (await registeredRepositories(task,await visible(path) ? visible : undefined)).sort((a,b)=>b.path.length-a.path.length).find(entry => !entry.path || path.startsWith(`${entry.path}/`) || path === entry.path);
       await sourceControlPath(task.workspacePath, path);
       const submodule = Boolean(repository && !repository.dynamic && path === repository.path);
       return workspaceGitDiff(task.workspacePath, repository && !submodule ? repository.path : "", path, { submodule, full, registered: repository });

@@ -27,7 +27,7 @@ import { useClient } from '@/workspace/session';
 
 type Entry = { name: string; path: string; type: 'file' | 'directory'; bytes?: number; modifiedAt?: string; mediaType?: string };
 type Listing = { path: string; entries: Entry[]; nextOffset: number | null; workspacePath?: string };
-type Repository = { path: string; label: string; initialized: boolean; changes: Array<{ path: string; status?: string; index?: string; workingTree?: string }> };
+type Repository = { path: string; label: string; initialized: boolean; warning?: string; error?: string; changes: Array<{ path: string; status?: string; index?: string; workingTree?: string }> };
 
 const encodePath = (path: string) => encodeURIComponent(path);
 
@@ -132,11 +132,14 @@ function ChangeBadge({ status }: { status: string }) {
   return <View style={{ width: 18, alignItems: 'center' }}><Txt variant="caption" weight="semibold" mono color={color}>{letter === '?' ? 'U' : letter}</Txt></View>;
 }
 
-function Changes({ taskId, runId }: { taskId: string; runId: string }) {
+function Changes({ taskId, runId, visible }: { taskId: string; runId: string; visible: boolean }) {
   const client = useClient();
   const scope = useWorkspaceKey();
   const { colors } = useTheme();
+  const focused = useIsFocused();
   const changes = useQuery({
+    enabled: visible && focused,
+    refetchInterval: visible && focused ? 5000 : false,
     queryKey: [...scope, 'changes', runId],
     queryFn: () => client.get<{ repositories: Repository[] }>(`/api/runs/${encodeURIComponent(runId)}/working-directory/changes`),
   });
@@ -146,12 +149,15 @@ function Changes({ taskId, runId }: { taskId: string; runId: string }) {
   const uninitialized = changes.data.repositories.every((repo) => !repo.initialized);
   const statusOf = (row: (typeof rows)[number]) => row.change.status || row.change.workingTree || row.change.index || 'M';
   return (
+    <View style={{flex: 1}}>
+      {changes.data.repositories.filter(repo => repo.error || repo.warning).map(repo =>
+        <Txt key={repo.path} variant="small">{repo.path || $t('工作目录')} · {$t(repo.error || repo.warning || '')}</Txt>)}
     <FileTree items={rows} pathOf={(row) => row.change.path} keyOf={(row) => row.repo.path + ':' + row.change.path}
       onRefresh={() => void changes.refetch()} refreshing={changes.isRefetching}
       fileIcon={(row) => <ChangeBadge status={statusOf(row)} />}
       meta={changes.data.repositories.length > 1 ? (row) => row.repo.label : undefined}
       onOpen={(row) => router.push({ pathname: '/task/file', params: { taskId, runId, path: row.change.path, source: 'diff' } })}
-      empty={<EmptyState icon={GitCompareArrows} title={uninitialized ? $t('工作目录尚未初始化 Git') : $t('没有未提交的变更')} description={uninitialized ? $t('员工在工作目录初始化 Git 后，可在这里查看累计变更与差异。') : undefined} />} />
+      empty={<EmptyState icon={GitCompareArrows} title={uninitialized ? $t('工作目录尚未初始化 Git') : $t('暂无文件变更')} description={uninitialized ? $t('员工在工作目录初始化 Git 后，可在这里查看累计变更与差异。') : undefined} />} /></View>
   );
 }
 
@@ -177,7 +183,7 @@ export function FilesPanel({ taskId, runId }: { taskId: string; runId: string })
             pointerEvents={source === view ? 'auto' : 'none'} accessibilityElementsHidden={source !== view}
             importantForAccessibility={source === view ? 'auto' : 'no-hide-descendants'}>
             {source === 'directory' ? <DirectoryList taskId={taskId} runId={runId} path="" />
-              : <Changes taskId={taskId} runId={runId} />}
+              : <Changes taskId={taskId} runId={runId} visible={view === source} />}
           </View>
         ))}
       </View>
@@ -248,7 +254,7 @@ export function FilePreview({ runId, path, source, artifactId }: { runId: string
     : source === 'diff' ? `${base}/working-directory/diff?path=${encodePath(path)}`
       : `${base}/working-directory/content?path=${encodePath(path)}`;
   const rawPath = source === 'artifact' ? `${base}/artifacts/${encodeURIComponent(artifactId || '')}/raw` : `${base}/working-directory/content?path=${encodePath(path)}&raw=1`;
-  const preview = useQuery({ queryKey: [...scope, 'preview', previewPath], queryFn: () => client.get<any>(previewPath) });
+  const preview = useQuery({ refetchInterval: source === 'diff' && focused ? 5000 : false, queryKey: [...scope, 'preview', previewPath], queryFn: () => client.get<any>(previewPath) });
   const name = path.split('/').pop() || path;
   const image = Boolean(preview.data?.image) || /^image\//.test(preview.data?.mediaType || '');
   const imageFile = useQuery({

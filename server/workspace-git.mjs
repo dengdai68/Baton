@@ -1,7 +1,7 @@
 // Local source-control observations. These never decide whether work is accepted.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { lstat, readFile, writeFile, readdir } from 'node:fs/promises';
+import { lstat, readFile, writeFile, readdir, realpath, open } from 'node:fs/promises';
 import { join, resolve, relative, isAbsolute } from 'node:path';
 const exec = promisify(execFile);
 const MAX_BYTES = 512 * 1024;
@@ -11,11 +11,34 @@ async function git(root, args, options = {}) {
   return exec('git', ['--no-optional-locks','-c','core.hooksPath=/dev/null','-c','core.fsmonitor=false','-C',root,...args], { env, timeout: 30000, maxBuffer: 4 * MAX_BYTES, ...options });
 }
 async function exists(path) { try { await lstat(path); return true; } catch (e) { if (e.code === 'ENOENT') return false; throw e; } }
-async function repository(root) {
-  const info = await lstat(join(root,'.git')).catch(e => { if (e.code !== 'ENOENT') throw e; });
-  return Boolean(info?.isDirectory() && !info.isSymbolicLink());
+// A linked checkout owns a private Git directory with a reciprocal gitdir link.
+async function markerText(path) {
+  const info = await lstat(path);
+  if (!info.isFile() || info.size > 8192) return '';
+  return (await readFile(path, 'utf8')).trim();
 }
-const directoryEntries=new Map(),comparisonBases=new Map();
+export async function repositoryIdentity(root) {
+  const marker = join(root, '.git');
+  const info = await lstat(marker, {bigint:true}).catch(e => { if (!['ENOENT','ENOTDIR'].includes(e.code)) throw e; });
+  if (!info || (!info.isDirectory() && !info.isFile())) return null;
+  let gitDir = marker;
+  if (info.isFile()) {
+    const match = /^gitdir: (.+)$/.exec(await markerText(marker));
+    if (!match) return null;
+    gitDir = resolve(root, match[1]);
+    try {
+      const backlink = await markerText(join(gitDir, 'gitdir'));
+      if (!backlink || await realpath(resolve(gitDir, backlink)) !== await realpath(marker)) return null;
+    } catch (error) { if (['ENOENT','ENOTDIR'].includes(error.code)) return null; throw error; }
+  }
+  const top = await git(root, ['rev-parse','--show-toplevel']).catch(() => null);
+  if (!top || await realpath(top.stdout.trimEnd()) !== await realpath(root)) return null;
+  const admin = await lstat(gitDir,{bigint:true});
+  if (!admin.isDirectory()) return null;
+  return { identity:[admin.dev,admin.ino,admin.birthtimeNs].join(':'), gitDir, linked:info.isFile(), born:Number(admin.birthtimeNs)/1e6 };
+}
+const repository = async root => Boolean(await repositoryIdentity(root));
+const directoryEntries=new Map();
 // Discover ordinary nested repositories without following filesystem links.
 export async function discoverWorkspaceRepositories(root, visible) {
   const found = [], excluded = new Set(['.git','.baton','node_modules','.data','.cache','.venv','__pycache__','coverage']);
@@ -38,14 +61,28 @@ export async function discoverWorkspaceRepositories(root, visible) {
   await walk(root);
   return found;
 }
-export async function cloneComparisonBase(root, path) {
-  // A post-tool callback can arrive after clone AND commit in one shell call.
-  // Only the explicit original clone reflog entry proves that earlier boundary.
-  const result = await git(join(root,path), ['reflog','show','--format=%H%x00%gs','HEAD']).catch(()=>null);
-  const first = result?.stdout.trimEnd().split('\n').at(-1)?.split('\0');
-  if (!first || !/^[a-f0-9]{40,64}$/.test(first[0]) || !first[1]?.startsWith('clone: from ')) return null;
-  await git(join(root,path),['cat-file','-e',`${first[0]}^{commit}`]);
-  return first[0];
+// The creation entry must start at zero. An expired/truncated reflog with an
+// ordinary checkout or commit as its oldest surviving entry proves no baseline.
+export async function observedBase(cwd, repo, { opening, startedAt }) {
+  const empty = async () => ({baseRef:(await git(cwd,['hash-object','-t','tree','/dev/null'])).stdout.trim(),baseLabel:'空仓库'});
+  const head = await git(cwd,['rev-parse','--verify','HEAD^{commit}']).catch(()=>null);
+  if (!head) return await empty();
+  if (opening) return {baseRef:head.stdout.trim(),baseLabel:'任务初始版本'};
+  const log = await open(join(repo.gitDir,'logs','HEAD'),'r').catch(()=>null);
+  if (!log) return null;
+  let first;
+  try {
+    const bytes = Buffer.alloc(8192);
+    const {bytesRead} = await log.read(bytes,0,bytes.length,0);
+    first = bytes.subarray(0,bytesRead).toString().split('\n')[0];
+  } finally { await log.close(); }
+  const entry = /^0{40,64} ([a-f0-9]{40,64}) [^\t]+(?:\t(.*))?$/.exec(first);
+  if (!entry) return null;
+  const message = entry[2] || '';
+  if (message.startsWith('clone: from ')) return {baseRef:entry[1],baseLabel:'仓库克隆初始版本'};
+  if (repo.linked && !message) return {baseRef:entry[1],baseLabel:'工作树创建版本'};
+  if (startedAt && repo.born >= startedAt && message.startsWith('commit (initial):')) return await empty();
+  return null;
 }
 export async function initializeWorkspaceGit(root, sources = []) {
   // Never stage employee files or rewrite an existing repository's index/HEAD.
@@ -75,15 +112,7 @@ export async function initializeWorkspaceGit(root, sources = []) {
 // Read the original gitlink, not the child HEAD (which advances when employees commit).
 // An absent baseline is explicitly labelled as HEAD-only; never guess from remote main.
 async function comparisonBase(root,repositoryPath,registered){
-  if(registered?.baseRef)return {ref:registered.baseRef,label:'仓库克隆初始版本'};
-  const info=await lstat(join(root,'.git')).catch(()=>null),key=[root,repositoryPath,info?.dev,info?.ino].join('\0');
-  if(comparisonBases.has(key))return comparisonBases.get(key);
-  const base=await findComparisonBase(root,repositoryPath,registered);if(base.ref!=='HEAD'){comparisonBases.set(key,base);while(comparisonBases.size>1000)comparisonBases.delete(comparisonBases.keys().next().value);}return base;
-}
-async function findComparisonBase(root, repositoryPath, registered) {
-  if (registered?.baseRef) {
-    return {ref:registered.baseRef,label:'仓库克隆初始版本'};
-  }
+  if (registered?.baseRef) return {ref:registered.baseRef,label:registered.baseLabel || '仓库克隆初始版本'};
   if (repositoryPath && await repository(root)) {
     const history = await git(root, ['rev-list', '--first-parent', 'HEAD']).catch(() => null);
     const initial = history?.stdout.trim().split('\n').at(-1);
@@ -108,7 +137,7 @@ async function findComparisonBase(root, repositoryPath, registered) {
 }
 export async function workspaceGitStatus(root, sources = [], visible = () => true, excludes = []) {
   const groups = [];
-  for (const item of [{path:'',label:'工作目录'},...sources.map(s=>({...s,label:s.path.split('/').at(-1)}))]) {
+  for (const item of [{...sources.find(s=>s.path===''),path:'',label:'工作目录'},...sources.filter(s=>s.path).map(s=>({...s,label:s.path.split('/').at(-1)}))]) {
     const cwd = join(root,item.path);
     if (!await repository(cwd)) { groups.push({...item, initialized:false,changes:[]}); continue; }
     try {
@@ -120,7 +149,8 @@ export async function workspaceGitStatus(root, sources = [], visible = () => tru
         if (!await visible(full,submodule) || sources.some(source=>source.path!==item.path && (!item.path || source.path.startsWith(item.path+'/')) && (full===source.path && source.dynamic || full.startsWith(source.path+'/')))) return;
         changes.set(full, {path:full, repositoryPath:item.path, ...(submodule ? {submodule:true} : {}), status});
       };
-      const hasBase = await git(cwd, ['rev-parse', '--verify', base.ref]).then(() => true, () => false);
+      const hasBase = await git(cwd, ['rev-parse', '--verify', base.ref+'^{tree}']).then(() => true, () => false);
+      if (!hasBase && item.baseRef) throw new Error('无法读取任务初始版本');
       if (hasBase) {
         const result = await git(cwd, ['diff', '--no-ext-diff', '--no-textconv', '--name-status', '-z', '--no-renames', '--ignore-submodules=dirty', base.ref, '--']);
         const entries = result.stdout.split('\0');
@@ -131,7 +161,7 @@ export async function workspaceGitStatus(root, sources = [], visible = () => tru
       }
       const untracked = await git(cwd, ['ls-files', '--others', '--exclude-standard', ...excludes.map(pattern=>'--exclude='+pattern), '--exclude=.*', '-z']);
       for (const path of untracked.stdout.split('\0').filter(Boolean)) await add(path, 'A');
-      groups.push({...item,initialized:true,baseRef:base.ref,baseLabel:base.label,...(item.dynamic && !item.baseRef ? {warning:'未记录仓库初始版本，仅显示未提交更改'} : {}),changes:[...changes.values()].sort((a,b)=>a.path.localeCompare(b.path))});
+      groups.push({...item,initialized:true,baseRef:base.ref,baseLabel:base.label,...(base.ref === 'HEAD' ? {warning:'未记录仓库初始版本，仅显示未提交更改'} : {}),changes:[...changes.values()].sort((a,b)=>a.path.localeCompare(b.path))});
     } catch { groups.push({...item,initialized:true,changes:[],error:'无法读取 Git 差异或任务初始版本，请检查本机仓库后刷新。'}); }
   }
   return {repositories:groups,readAt:new Date().toISOString()};
@@ -161,7 +191,8 @@ export async function workspaceGitDiff(root, repositoryPath, path, { submodule =
   }
   const comparison = await comparisonBase(root, repositoryPath, registered);
   let base=null;
-  const hasHead=await git(cwd,['rev-parse','--verify',comparison.ref]).then(()=>true,()=>false);
+  const hasHead=await git(cwd,['rev-parse','--verify',comparison.ref+'^{tree}']).then(()=>true,()=>false);
+  if(!hasHead && registered?.baseRef) throw new Error('无法读取任务初始版本');
   if(hasHead){
     const size=await git(cwd,['cat-file','-s',`${comparison.ref}:${local}`]).catch(()=>null);
     if(size){if(Number(size.stdout)>MAX_BYTES)return {path,binary:false,tooLarge:true,patch:''};base=(await git(cwd,['show',`${comparison.ref}:${local}`],{encoding:'buffer'})).stdout;}

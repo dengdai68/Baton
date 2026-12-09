@@ -1567,6 +1567,8 @@
  "仓库发现目录过多，无法完整读取": "Too many directories found in the repository to read completely",
  "仓库目录发生变化，请刷新": "The repository directory changed; refresh",
  "子模块路径无效": "Invalid submodule path",
+ "空仓库": "Empty repository",
+ "工作树创建版本": "Worktree creation revision",
  "仓库克隆初始版本": "Repository initial clone version",
  "任务初始版本": "Task initial version",
  "HEAD（未记录任务初始版本）": "HEAD (task initial version not recorded)",

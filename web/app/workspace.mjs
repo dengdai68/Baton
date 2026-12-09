@@ -156,12 +156,14 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
     ${view.detailsOpen ? html`<button class="workspace-details-backdrop" data-close-task-details aria-label="${$t("关闭任务详情")}"></button>${workspaceDetailsMarkup(workspace, { agents, currentFocusNode,
       view })}` : ""}
     </div>`, tab === "console" && box.dataset.runId === run.id && box.dataset.agentId === selected?.id && !box.querySelector("#console-panel")?.hidden);
+    const enteringChanges = tab === 'diff' && (box.dataset.fileView !== 'diff' || box.dataset.runId !== run.id);
+    box.dataset.fileView = tab;
     box.dataset.runId = run.id;
     box.dataset.agentId = selected?.id || "";
 
     if (tab === "console") renderConsolePage();
     if (tab === "directory") renderWorkingDirectory(run.id);
-    if (tab === "diff") { renderWorkingChanges(run.id); if (!view.changes && !view.changesLoading && !view.changesError) void loadWorkingChanges(run.id); }
+    if (tab === "diff") { renderWorkingChanges(run.id); if (enteringChanges || (!view.changes && !view.changesLoading && !view.changesError)) void loadWorkingChanges(run.id); }
     if (tab === "collaboration") renderCollaboration(workspace, agents);
     restoreLaneFocus?.();
     const stream = $("#trace-stream");
