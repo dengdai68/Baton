@@ -699,6 +699,7 @@ export type PluginListQuery = {
   page?: number;
   search?: string;
   usage?: PluginListQueryUsage;
+  online?: boolean;
 };
 
 export type PluginGetInput = Record<string, never>;
@@ -708,6 +709,8 @@ export type PluginGetQuery = Record<string, never>;
 export type PluginImportInput = {
   url?: string;
   path?: string;
+  catalogId?: string;
+  catalogRevision?: string;
 };
 
 export type PluginImportQuery = Record<string, never>;

@@ -1,7 +1,7 @@
 import { plugins as inputs } from '../../client/contracts/plugins.mjs';
 
 export const plugins = {
-  listQuery: { usage: inputs.list.query.properties.usage },
+  listQuery: { online: inputs.list.query.properties.online, usage: inputs.list.query.properties.usage },
   description: "插件市场：安装 Git 或本地插件，自动包装裸 Skill。",
   path: "/api/runtime/marketplace",
   key: "plugins",
@@ -41,7 +41,7 @@ export const plugins = {
       "格式错误只返回相对文件与行列，不输出 Skill 原文；已有安装只读重算兼容性，无需重装。DeepSeek Harness 使用原生独立子代理及版本匹配的官方 command Hook 桥；不将子代理降级为 Skill。list " +
       "返回导入时登记的兼容性摘要，get 按单条文件重算兼容性及明确原因；支持不代表账号/依赖已实测；源专有而未映射的功能明确拒绝，不能静默跳过。",
     "自带 MCP 单独进入 MCP 市场，员工必须另选；不会随插件自动加载。",
-    "list 为摘要，get ID 按需返回 Skill/Subagent/Hook 详情。首次手动安装不自动绑定员工；重复导入和手动更新切换当前员工，不修改冻结任务；在线市场暂未开放。",
+    "list 为摘要，get ID 按需返回 Skill/Subagent/Hook 详情。首次手动安装不自动绑定员工；重复导入和手动更新切换当前员工，不修改冻结任务。plugins list --online [--search TEXT] 查询公共 GitHub 目录。使用 import --file 和 {\"catalogId\":\"条目名\"} 安装单项，可附列表返回的 catalogRevision 锁定预览。",
     "delete ID --yes 软删除，并在同一事务中从所有数字员工（含停用）的当前配置解除绑定；返回受影响员工 ID/名称。历史任务所需文件与冻结引用保留，不删除独立 MCP。"
   ]
 };

@@ -228,7 +228,7 @@ test('source-wide installation publishes all plugins atomically and rejects reti
   for (const input of [{sourceId: randomUUID()}, {path: source, pluginName: 'first'}]) {
     await assert.rejects(market.import(input), {message: 'input 包含未知字段'});
   }
-  await assert.rejects(market.import({path: source, url: 'https://example.test/repo.git'}), /只接受一个 url 或 path/);
+  await assert.rejects(market.import({path: source, url: 'https://example.test/repo.git'}), /仅接受一个 url、path 或 catalogId/);
   await writeFile(join(source,'second/.claude-plugin/plugin.json'),'{bad');
   await assert.rejects(market.import({path:source}),/JSON/);
   assert.equal((await market.catalog()).plugins.length,2,'failed batch leaves installed entries unchanged');
@@ -660,4 +660,49 @@ test('bare Skill metadata and containment errors reject the batch without publis
   await rm(join(source,'skills/invalid'),{recursive:true});await symlink(join(root,'outside'),join(source,'skills/invalid'));await mkdir(join(root,'outside'));await writeFile(join(root,'outside/SKILL.md'),'---\nname: outside\ndescription: outside\n---\nPRIVATE_BODY');
   await assert.rejects(market.import({path:source}),/Skill 路径越界/);assert.equal((await market.catalog()).plugins.length,0);
   await rm(join(source,'skills/invalid'));await writeFile(join(source,'skills/valid/SKILL.md'),'---\nname: duplicate\ndescription: a\n---\nA');await mkdir(join(source,'skills/other'));await writeFile(join(source,'skills/other/SKILL.md'),'---\nname: duplicate\ndescription: b\n---\nB');await assert.rejects(market.import({path:source}),/重复/);
+});
+
+test('public catalog previews only metadata, pins the review and fetches just the selected plugin', async t => {
+  const {root, market} = await fixture(t);
+  const registry = join(root,'registry'), upstream = await plugin(root, 'source', 1);
+  const bin = join(root,'bin'), calls = join(root,'calls'), revision = 'a'.repeat(40);
+  const entries = Array.from({length:21}, (_,i) => ({
+    name:'example-'+i, description:'fixture '+i, license:'MIT',
+    source:{source:'url',url:'https://github.com/example/repo'+i+'.git',sha:revision}
+  }));
+  await mkdir(join(registry,'.claude-plugin'), {recursive:true});
+  const manifest = join(registry,'.claude-plugin/marketplace.json');
+  await writeFile(manifest, JSON.stringify({plugins:entries}));
+  await mkdir(bin);
+  await writeFile(join(bin,'git'), `#!${process.execPath}
+import fs from 'node:fs';
+const args=process.argv.slice(2);
+if(args.includes('clone')){
+  const [url,target]=args.slice(-2);
+  fs.appendFileSync(${JSON.stringify(calls)},url+'\\n');
+  fs.cpSync(url.endsWith('Baton-Marketplace.git')?${JSON.stringify(registry)}:${JSON.stringify(upstream)},target,{recursive:true});
+}
+if(args.includes('rev-parse')) console.log('${revision}');
+`, {mode:0o700});
+  const previous=process.env.PATH;
+  process.env.PATH=bin+':'+previous;
+  t.after(()=>{process.env.PATH=previous;});
+  const first=await market.onlineCatalog();
+  assert.equal(first.catalogRevision,revision);
+  assert.equal(first.total,21);
+  assert.equal((await market.onlineCatalog({page:2})).plugins.length,1);
+  assert.equal((await market.onlineCatalog({search:'repo7.git'})).plugins[0].name,'example-7');
+  assert.equal((await readFile(calls,'utf8')).trim().split('\n').length,1);
+  await assert.rejects(market.import({catalogId:'example-7',catalogRevision:'b'.repeat(40)}),/公共市场已更新/);
+  await assert.rejects(market.import({catalogId:'missing'}),/没有该条目/);
+  await assert.rejects(market.import({catalogId:'example-7',path:upstream}),/仅接受一个/);
+  assert.equal((await market.catalog()).plugins.length,0);
+  const {plugins:[item]}=await market.import({catalogId:'example-7',catalogRevision:revision});
+  assert.equal(item.source.origin.url,'https://github.com/dengdai68/Baton-Marketplace.git');
+  assert.equal(item.source.sha,revision);
+  assert.equal(item.components.skills,1);
+  assert.deepEqual((await readFile(calls,'utf8')).trim().split('\n').filter(url=>url.includes('/example/')),[entries[7].source.url]);
+  await writeFile(manifest,JSON.stringify({plugins:[entries[0],entries[0]]}));
+  await assert.rejects(market.import({catalogId:'example-0'}),/重复/);
+  assert.equal((await market.catalog()).plugins.length,1);
 });

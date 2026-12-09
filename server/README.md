@@ -319,3 +319,5 @@ attention.mjs 在独立投递库管理通知偏好、提醒和注册，并按事
 关注事项服务将提交后的脱敏通知发送给已认证手机的工作空间事件流，遵循手机通知及名称偏好。沟通回复进入手动重试时发布 communication.failed。
 
 `task_usage_stats` 按任务保存跨 Run 的精确总计、费用覆盖率和员工/模型分组。工作区与默认 tasks usage 复用持久化报表；带筛选的用量查询仍按 Trace/沟通尝试的实际口径聚合。
+
+插件市场 GET 支持 online=true 和 search/page。POST 接受单个 catalogId，成功结果、员工替换和权限沿用现有导入事务。

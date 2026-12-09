@@ -166,3 +166,5 @@ storage-layout.test.mjs 在隔离 SQLite 核对任务、运行历史、沟通及
 attention.test.mjs 使用本机 HTTP/2、FCM、OAuth 夹具与可控时钟验证投递。attention-http.test.mjs 验证 Mac、直连、Relay 和 CLI 的认证与注册生命周期。 [关注事项协议](../docs/34-push-notifications.md)
 
 attention-http.test.mjs 验证设备未注册推送时通过认证 SSE 收到提交后的任务通知；attention.test.mjs 和 desktop-notifications.test.mjs 验证隐私、失败重试边界及导航。
+
+marketplace.test.mjs 的公共目录回归覆盖只读预览、单项选择、目录版本变化、重复命名与失败后的安装集。

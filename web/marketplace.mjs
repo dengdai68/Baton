@@ -335,6 +335,60 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
       catch(error) {if(form.isConnected){form.querySelector('[data-market-error]').textContent=error.message;button.disabled=false;}}
     };
   }
+  async function installed(result,dialog) {
+    const dialogWasOpen=dialog.isConnected;
+        if(dialog.isConnected)closeModal();toast($t("已安装 {0} 个插件{1}{2}", [result.plugins.length, result.mcps.length?$t("，另拆分 {0} 个 MCP", [result.mcps.length]):'',
+        result.replacements?.length?$t("；覆盖 {0} 个已有版本，更新 {1} 位员工；历史配置保留。", [result.replacements.length, result.employees.length]):$t("，尚未绑定员工。")]));await load();
+        if(dialogWasOpen && root?.isConnected && result.warnings?.length)openModal(html`<h2>${$t("⚠️ 插件安装存在错误")}</h2><p>${$t("已安装 {0} 个插件。以下组件已跳过，其他组件可正常使用。",
+        [result.plugins.length])}</p>${warningMarkup(result.warnings)}<div class="form-actions"><button type="button" class="primary-button" data-close-modal>${$t("知道了")}</button></div>`);
+  }
+  function discoverPlugins() {
+    openModal(html`<h2>${$t("在线发现")}</h2><div data-online-market>
+      <div class="form-field"><label>${$t("搜索公共市场")}<input type="search" maxlength="200"></label></div>
+      <div data-online-results aria-live="polite"></div></div>
+      <div class="form-actions"><button type="button" class="ghost-button" data-close-modal>${$t("关闭")}</button></div>`);
+    const dialog=document.querySelector('[data-online-market]'),search=dialog.querySelector('input');
+    const results=dialog.querySelector('[data-online-results]');
+    let page=1, revision, request=0, installing=false, timer;
+    async function render() {
+      const current=++request;
+      setHtml(results,html`<p class="field-hint">${$t("正在读取公共市场…")}</p>`);
+      try {
+        const params=new URLSearchParams({online:'true',search:search.value,page:String(page)});
+        const listing=await api(path+'?'+params);
+        if(!dialog.isConnected || current!==request)return;
+        revision=listing.catalogRevision;
+        setHtml(results,html`${listing.plugins.length?listing.plugins.map(item=>html`<section class="extension-detail-section">
+          <h3>${item.name}</h3><p>${item.description}</p>
+          <p class="field-hint">${item.kind==='skill'?'Skill':$t("插件")} · ${item.license}</p>
+          <p class="online-market-source">${item.source.url} · ${item.source.path}<br><code>${item.source.sha}</code></p>
+          <button type="button" class="small-button" data-online-install="${item.name}">${$t("安装")}</button>
+          </section>`):html`<p>${$t("没有匹配的条目")}</p>`}
+          ${paginationMarkup(listing,'online-plugins')}`);
+      } catch(error) {
+        if(dialog.isConnected && current===request)setHtml(results,html`<p role="alert">${error.message}</p><button type="button" class="small-button" data-online-retry>${$t("重试")}</button>`);
+      }
+    }
+    search.oninput=()=>{clearTimeout(timer);++request;page=1;results.replaceChildren();timer=setTimeout(()=>{if(dialog.isConnected)void render();},200);};
+    results.onclick=async event=>{
+      const button=event.target.closest('button');
+      if(!button || installing)return;
+      if(button.hasAttribute('data-online-retry')){void render();return;}
+      if(button.dataset.page){page=Number(button.dataset.page);void render();return;}
+      const name=button.dataset.onlineInstall;
+      if(!name)return;
+      installing=true;search.disabled=true;
+      results.querySelectorAll('button').forEach(item=>item.disabled=true);
+      button.textContent=$t("正在安装…");
+      try {
+        const result=await api(path,{method:'POST',body:JSON.stringify({catalogId:name,catalogRevision:revision})});
+        await installed(result,dialog);
+      } catch(error) {
+        if(dialog.isConnected)setHtml(results,html`<p role="alert">${error.message}</p><button type="button" class="small-button" data-online-retry>${$t("重试")}</button>`);
+      } finally {installing=false;search.disabled=false;}
+    };
+    void render();
+  }
   function installPlugin() {
     openModal(html`<h2>${$t("安装插件")}</h2><p class="modal-intro">${$t("安装来源中的全部插件。同一来源与名称再次导入会覆盖并更新当前员工选择，历史任务不变。自带 MCP 单独入市场，按安装名称覆盖，不会随插件启用。")}</p><form id="market-entry-form"><fieldset
       class="source-type"><legend>${$t("来源类型")}</legend><label><input type="radio" name="sourceType" value="git" checked><svg width="14" height="14" viewBox="0 0 24 24" fill="none"
@@ -349,23 +403,21 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
     form.querySelectorAll('[name=sourceType]').forEach(input=>input.onchange=()=>{form.elements.source.placeholder=input.value==='local'?'/absolute/path/to/plugins':'https://github.com/owner/plugins.git';});
     form.onsubmit=async event=>{event.preventDefault();submit.disabled=true;submit.textContent=$t("正在安装…");errorBox.textContent='';
       try {const result=await api(path,{method:'POST',body:JSON.stringify({[form.elements.sourceType.value==='local'?'path':'url']:form.elements.source.value.trim()})});
-        if(form.isConnected)closeModal();toast($t("已安装 {0} 个插件{1}{2}", [result.plugins.length, result.mcps.length?$t("，另拆分 {0} 个 MCP", [result.mcps.length]):'',
-        result.replacements?.length?$t("；覆盖 {0} 个已有版本，更新 {1} 位员工；历史配置保留。", [result.replacements.length, result.employees.length]):$t("，尚未绑定员工。")]));await load();
-        if(root?.isConnected && result.warnings?.length)openModal(html`<h2>${$t("⚠️ 插件安装存在错误")}</h2><p>${$t("已安装 {0} 个插件。以下组件已跳过，其他组件可正常使用。",
-        [result.plugins.length])}</p>${warningMarkup(result.warnings)}<div class="form-actions"><button type="button" class="primary-button" data-close-modal>${$t("知道了")}</button></div>`);}
+        await installed(result,form);}
       catch(error){if(form.isConnected){errorBox.textContent='⚠️ '+error.message;submit.disabled=false;submit.textContent=$t("安装全部插件");}}
     };
   }
   return {
     mount(target){if(root===target)return;root=target;
-      setHtml(root, html`<div class="page-heading"><div><h2>${plugin?$t("插件"):label}</h2><p>${plugin?$t("插件为员工提供 Skill、Subagent 与 Hook。目前通过 Git 仓库或本地目录安装，在线市场即将开放。"):$t(
+      setHtml(root, html`<div class="page-heading"><div><h2>${plugin?$t("插件"):label}</h2><p>${plugin?$t("从公共市场、Git 仓库或本地目录安装插件与 Skill。"):$t(
         "为员工连接外部工具与数据源。支持 stdio、SSE 与 Streamable HTTP，不会安装依赖或修改全局 CLI。")}</p></div></div><div class="directory-toolbar paper-filter-toolbar"><div class="directory-chips" data-market-chips
         aria-label="${$t("{0}筛选", [label])}"></div><input type="search" aria-label="${$t("搜索{0}", [label])}" placeholder="${$t("搜索已安装{0}",
         [label])}"></div><div class="directory-content"><div data-market-list hidden aria-live="polite"></div><div class="directory-empty market-directory-empty" data-market-empty role="status">${
         $t("正在读取已安装项…")}</div><div data-market-pager></div></div>`);
-      if(headerActions){setHtml(headerActions, html`${plugin?html`<button type="button" class="small-button" data-extension-update="all">${$t("更新全部")}</button>`:''}<button type="button"
+      if(headerActions){setHtml(headerActions, html`${plugin?html`<button type="button" class="small-button" data-online-discover>${$t("在线发现")}</button><button type="button" class="small-button" data-extension-update="all">${$t("更新全部")}</button>`:''}<button type="button"
         class="primary-button" ${plugin?'data-install-plugin':'data-add-mcp'}>${$t("安装{0}", [label])}</button>`);
         headerActions.querySelector(plugin?'[data-install-plugin]':'[data-add-mcp]').onclick=plugin?installPlugin:installMcp;if(plugin){const target=root;
+        headerActions.querySelector('[data-online-discover]').onclick=discoverPlugins;
         updateAction=createPluginUpdateAction(headerActions.querySelector('[data-extension-update]'),{api,notify:toast,onUpdated:load,isActive:()=>root===target && target.isConnected});
         void updateAction.refresh();}}
       root.querySelector('[data-market-chips]').onclick=event=>{const button=event.target.closest('[data-market-filter]');if(!button)return;usage=button.dataset.marketFilter;pageNumber=1;clearTimeout(searchTimer);searchTimer=null;void load();};

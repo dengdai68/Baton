@@ -192,3 +192,5 @@ automations get 包含最近实际运行 latestExecution；列表中的 latestTr
 notifications get 与 update --file 使用本机认证通知接口，支持文本与 JSON。 [关注事项协议](../docs/34-push-notifications.md)
 
 Baton 保留在菜单栏时可正常运行 tasks collaboration。CLIENT_UNAVAILABLE 分别报告连接文件、健康检查超时、端口与实例身份问题，连接目标仍由本用户的私有端点指定。
+
+用 `baton plugins list --online --search brand` 浏览公共目录，再用 `baton plugins import --file source.json` 安装。文件可写 `{"catalogId":"brand-guidelines"}`。如需确保与预览一致，附上返回的 catalogRevision。

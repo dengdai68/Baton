@@ -4,6 +4,10 @@
     "group": "plugins",
     "operation": "list",
     "listQuery": {
+      "online": {
+        "type": "boolean",
+        "description": "读取公共市场，可按名称、说明或来源搜索。"
+      },
       "usage": {
         "type": "string",
         "enum": [
@@ -32,11 +36,21 @@
       "properties": {
         "url": {
           "type": "string",
-          "description": "无凭据 HTTPS Git 插件、市场或裸 Skill 仓库地址，与 path 二选一；来源中的全部插件或 Skill 一起安装。"
+          "description": "无凭据 HTTPS Git 插件、市场或裸 Skill 仓库地址，安装来源中的全部插件。"
         },
         "path": {
           "type": "string",
-          "description": "本机插件、市场或裸 Skill 的绝对目录，与 url 二选一。"
+          "description": "本机插件、市场或裸 Skill 的绝对目录。"
+        },
+        "catalogId": {
+          "type": "string",
+          "description": "公共市场条目名。url、path、catalogId 三选一。",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,79}$"
+        },
+        "catalogRevision": {
+          "type": "string",
+          "description": "可选，在线列表返回的目录提交。目录已变化时请刷新后重试。",
+          "pattern": "^[a-f0-9]{40}$"
         }
       },
       "required": []
@@ -90,7 +104,7 @@
       "支持 Claude .claude-plugin、Codex .agents/plugins 市场及 .codex-plugin/根 plugin.json；本地相对来源及 HTTPS github/url/git-subdir 来源，保留 ref/sha，sha 优先。不支持 npm/archive/command 来源，遇到时整批报错。",
       "以导入的 Claude/Codex 源标准生成 Runtime 执行计划；已知 Claude 模型别名在其他 Runtime 继承目标模型，不声称同一模型；单行 description 冒号在原生私有投影规范化，格式错误只返回相对文件与行列，不输出 Skill 原文；已有安装只读重算兼容性，无需重装。DeepSeek Harness 使用原生独立子代理及版本匹配的官方 command Hook 桥；不将子代理降级为 Skill。list 返回导入时登记的兼容性摘要，get 按单条文件重算兼容性及明确原因；支持不代表账号/依赖已实测；源专有而未映射的功能明确拒绝，不能静默跳过。",
       "自带 MCP 单独进入 MCP 市场，员工必须另选；不会随插件自动加载。",
-      "list 为摘要，get ID 按需返回 Skill/Subagent/Hook 详情。首次手动安装不自动绑定员工；重复导入和手动更新切换当前员工，不修改冻结任务；在线市场暂未开放。",
+      "list 为摘要，get ID 按需返回 Skill/Subagent/Hook 详情。首次手动安装不自动绑定员工；重复导入和手动更新切换当前员工，不修改冻结任务。plugins list --online [--search TEXT] 查询公共 GitHub 目录。使用 import --file 和 {\"catalogId\":\"条目名\"} 安装单项，可附列表返回的 catalogRevision 锁定预览。",
       "delete ID --yes 软删除，并在同一事务中从所有数字员工（含停用）的当前配置解除绑定；返回受影响员工 ID/名称。历史任务所需文件与冻结引用保留，不删除独立 MCP。"
     ],
     "inputMode": "完整对象；示例中的占位ID必须替换",

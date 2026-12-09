@@ -99,7 +99,7 @@ test('plugin CLI exposes Runtime support progressively and documents source-wide
   assert.match(help.stdout,/链接安装为普通文件/);assert.match(help.stdout,/来源外链接/);assert.match(help.stdout,/整批回滚/);
   assert.match(help.stdout.replace(/\s+/g,''),/不比较插件、资源和原始源目录的整树SHA256/);
   assert.match(help.stdout.replace(/\s+/g,''),/模型别名.*继承目标模型/);assert.match(help.stdout.replace(/\s+/g,''),/相对文件与行列/);
-  assert.deepEqual(Object.keys(resources.plugins.schema.properties),['url','path'],'compatibility is automatic, without new conversion flags');
+  assert.deepEqual(Object.keys(resources.plugins.schema.properties),['url','path','catalogId','catalogRevision'],'compatibility is automatic, without new conversion flags');
 });
 test('all task commands progressively disclose their own data and compact related references in text and JSON', async () => {
   const f = await fixture(), marker = 'INTERNAL_EMPLOYEE_PROMPT_MUST_NOT_EXPAND';
@@ -1020,7 +1020,7 @@ test('plugins and MCPs share explicit compatibility refresh with authenticated A
 });
 
 test('bare Skill import uses the same plugin url/path schema and discloses update semantics',async()=>{
-  assert.deepEqual(Object.keys(resources.plugins.schema.properties),['url','path']);
+  assert.deepEqual(Object.keys(resources.plugins.schema.properties),['url','path','catalogId','catalogRevision']);
   assert.match(resources.plugins.schema.properties.url.description,/裸 Skill/);assert.match(resources.plugins.schema.properties.path.description,/裸 Skill/);
   const help=await captured(['plugins','import','--help']),plain=help.stdout.replace(/\s+/g,'');assert.match(plain,/SKILL.md/);assert.match(plain,/每个Skill自动包装/);assert.match(plain,/Git来源支持同一更新机制/);assert.match(plain,/本地目录通过再次导入更新/);
 });

@@ -6,7 +6,7 @@ Baton CLI — 插件
   check-compatibility 刷新扩展兼容性
   list           列出与搜索配置
   get            读取完整详情
-  import         安装来源中的全部插件
+  import         从公共目录、Git 或本地安装插件
   delete         删除允许删除的配置
   updates        查询插件更新状态
   check-updates  立即检查Git插件更新

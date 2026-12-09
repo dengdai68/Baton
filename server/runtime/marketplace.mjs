@@ -1,6 +1,6 @@
 import { selection } from '../../client/contracts/extensions.mjs';
 import { mcps } from '../../client/contracts/mcps.mjs';
-import { plugins } from '../../client/contracts/plugins.mjs';
+import { plugins, pluginSourceIssue } from '../../client/contracts/plugins.mjs';
 import { validateInput } from '../../client/contracts/validate.mjs';
 import {RUNTIME_IDS} from '../../client/runtime-providers.mjs';
 import {runtimeLabel} from "../../client/runtime-providers.mjs";
@@ -15,6 +15,7 @@ import { diagnosticRedactor,diagnostic } from '../diagnostics.mjs';
 import { pluginExecutionPlan, parsePluginMarkdown, COMPATIBILITY_VERSION } from './plugin-compatibility.mjs';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
+const publicRegistryUrl = 'https://github.com/dengdai68/Baton-Marketplace.git';
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value);
 const codexHookEvents=new Set(['SessionStart','SessionEnd','UserPromptSubmit','PreToolUse','PostToolUse','PermissionRequest','Stop','SubagentStart','SubagentStop','PreCompact','PostCompact','PreModelRequest','PostModelRequest','Interrupt']);
 const claudeHookEvents=new Set(['SessionStart','Setup','UserPromptSubmit','UserPromptExpansion','PreToolUse','PermissionRequest','PermissionDenied','PostToolUse','PostToolUseFailure','PostToolBatch','Notification','MessageDisplay','SubagentStart','SubagentStop','TaskCreated','TaskCompleted','Stop','StopFailure','TeammateIdle','InstructionsLoaded','ConfigChange','CwdChanged','DirectoryAdded','FileChanged','WorktreeCreate','WorktreeRemove','PreCompact','PostCompact','PreModelSwitch','PostModelSwitch','Elicitation','ElicitationResult','SessionEnd']);
@@ -223,6 +224,7 @@ async function verifyPluginExecutionPlan(ref) {
 }
 export function createMarketplace(root) {
   let toolDiscovery;
+  let catalogCache, catalogRequest;
   const configuredRoot=resolve(root);
   let managedRoot=configuredRoot, directory=join(managedRoot,'marketplace'), pluginDirectory=join(managedRoot,'installed-plugins'), canonicalRoot=null;
   let locationStamp=null,locations=new Map(),locationWork;
@@ -305,6 +307,21 @@ export function createMarketplace(root) {
   return {
     // A mixed batch may shrink without changing its parent directory timestamp.
     invalidateLocations() { locationStamp = null; },
+    async onlineCatalog({search='',page=1,usage}={}) {
+      if(usage==='unused') throw new Error('使用情况筛选仅适用于已安装的插件');
+      if(!catalogCache || Date.now()>=catalogCache.expires){
+        catalogRequest ??= createRuntimeConfiguration(managedRoot).importPlugins({url:publicRegistryUrl},
+          {previewOnly:true,transient:true,publicRegistry:true}).then(result=>{
+            catalogCache={...result,expires:Date.now()+60000};
+          }).finally(()=>{catalogRequest=null;});
+        await catalogRequest;
+      }
+      const query=search.trim().toLowerCase(),pageSize=20;
+      const rows=catalogCache.entries.filter(({name,description,source})=>[name,description,source.url,source.path].some(value=>value.toLowerCase().includes(query)));
+      const totalPages=Math.max(1,Math.ceil(rows.length/pageSize));
+      page=Math.min(page,totalPages);
+      return {plugins:rows.slice((page-1)*pageSize,page*pageSize),catalogRevision:catalogCache.revision,total:rows.length,page,pageSize,totalPages,hasMore:page<totalPages};
+    },
     async catalog() {
       await ensure(); const plugins=[];
       for(const item of await batches()) if(item.kind==='plugin') plugins.push(summary(await catalogCompatibility(await read(item.id,'plugin',item.directory))));
@@ -346,9 +363,18 @@ export function createMarketplace(root) {
     async import(input,options={}) {
       const issue = validateInput(input, plugins.import.body);
       if (issue) throw Error(issue.message);
-      if (Boolean(input.url) === Boolean(input.path)) throw Error('安装参数只接受一个 url 或 path；安装来源中的全部插件');
+      const sourceIssue=pluginSourceIssue(input);
+      if(sourceIssue) throw Error(sourceIssue);
+      let source=input;
+      if(input.catalogId){
+        source={url:publicRegistryUrl};
+        options={...options,pluginNames:[input.catalogId],catalogRevision:input.catalogRevision,publicRegistry:true,transient:true};
+      }
       await ensure();
-      const catalog=await createRuntimeConfiguration(managedRoot).importPlugins(input,options);
+      const catalog=await createRuntimeConfiguration(managedRoot).importPlugins(source,options).catch(error=>{
+        if(error.code==='CATALOG_CHANGED') catalogCache=null;
+        throw error;
+      });
       try{return await this.importCatalog(catalog,options);}
       finally{try{await catalog.dispose?.()}catch(error){diagnostic('plugins.source_cleanup_failed',{error})}}
     },

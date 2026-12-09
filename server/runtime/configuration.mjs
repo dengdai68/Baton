@@ -119,7 +119,7 @@ export async function readPluginCatalog(directory) {
     // Standalone manifests are read independently for each Provider later;
     // only actual marketplace entries may overlay component declarations.
     const fields = {name:plugin.name,description:String(plugin.description || ''),...Object.fromEntries((marketplace?['skills','mcpServers','strict','hooks','commands','agents','lspServers','outputStyles','settings','dependencies','userConfig','experimental']:[]).filter(key => plugin[key] !== undefined).map(key => [key,plugin[key]]))};
-    if(object(source)) {plugins.push({...fields,remoteSource:gitPluginSource(source)});continue;}
+    if(object(source)) {plugins.push({...fields,...(typeof plugin.license==='string'?{license:plugin.license}:{}),remoteSource:gitPluginSource(source)});continue;}
     if(typeof source !== 'string' || !source || isAbsolute(source) || source.includes('\\') || source.split('/').includes('..') || /^[a-z][a-z0-9+.-]*:/i.test(source)) throw new Error(`插件「${plugin.name}」目录越界或来源无效`);
     if(!source.startsWith('.') && !source.includes('/') && catalog.metadata?.pluginRoot) source=join(catalog.metadata.pluginRoot,source);
     const path = await realpath(resolve(directory, source)).catch(() => null);
@@ -232,7 +232,7 @@ export function createRuntimeConfiguration(root,{credentialsRoot=process.env.BAT
       const token = (await readGitCredentials())[host.id];
       return token ? { provider: host.id, host: host.host, username: host.username, token } : null;
     },
-    async importPlugins(source,{signal,transient=false}={}) {
+    async importPlugins(source,{signal,transient=false,previewOnly=false,pluginNames,catalogRevision,publicRegistry=false}={}) {
       const { url, path: localPath } = typeof source === 'string' ? { url: source } : source || {};
       await ensureManagedRoot();
       await mkdir(pluginRoot, { recursive: true, mode: 0o700 });
@@ -264,8 +264,23 @@ export function createRuntimeConfiguration(root,{credentialsRoot=process.env.BAT
         const directory=await realpath(localPath);if(!(await lstat(directory)).isDirectory())throw new Error('插件来源必须为目录');
         repository={directory,url:`file://${directory}`,revision:'local'};
       }else repository=await fetchSource(gitPluginSource({source:'url',url}));
-      const {plugins}=await readPluginCatalog(repository.directory);
-      if (new Set(plugins.map((plugin) => plugin.name)).size !== plugins.length) throw new Error("插件来源包含重复的插件名称");
+      if(catalogRevision && repository.revision!==catalogRevision) {
+        const error=new Error('公共市场已更新，请刷新目录后安装');
+        error.code='CATALOG_CHANGED';throw error;
+      }
+      const catalogEntries=(await readPluginCatalog(repository.directory)).plugins;
+      const names=new Set(catalogEntries.map(plugin=>plugin.name));
+      if(names.size!==catalogEntries.length) throw new Error("插件来源包含重复的插件名称");
+      if(pluginNames?.some(name=>!names.has(name))) throw new Error(publicRegistry?'公共市场没有该条目':'来源已移除已安装插件，本次更新未应用');
+      const plugins=pluginNames?catalogEntries.filter(plugin=>pluginNames.includes(plugin.name)):catalogEntries;
+      if(publicRegistry && plugins.some(plugin=>!plugin.remoteSource?.sha || !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\.git$/.test(plugin.remoteSource.url))) throw new Error('公共市场条目需要固定版本的 GitHub 来源');
+      if(previewOnly){
+        const entries=plugins.map(({name,description,remoteSource:source,license,skills})=>({
+          name,description,source,license,kind:skills?.length===1 && skills[0]==='./SKILL.md'?'skill':'plugin'
+        }));
+        await dispose();
+        return {entries,revision:repository.revision};
+      }
       for(let index=0;index<plugins.length;index++) {
         const {remoteSource,...plugin}=plugins[index];
         if(remoteSource){

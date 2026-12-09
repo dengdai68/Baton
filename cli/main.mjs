@@ -6,6 +6,7 @@ import { realpath, open } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { resources, documentation, guide } from './commands.mjs';
 import { queryScalar } from '../client/contracts/queries.mjs';
+import { pluginSourceIssue } from '../client/contracts/plugins.mjs';
 import { contracts } from '../client/contracts/index.mjs';
 import { CliError, usage, createClient, readBounded, readInput, validateInput } from './client.mjs';
 import { formatOutput, formatError } from './output.mjs';
@@ -15,7 +16,7 @@ import { collaborationRecords } from '../client/console-projections.mjs';
 
 function parse(argv) {
   const args = [], flags = {};
-  const switches = new Set(['help', 'yes', 'all', 'password-stdin', 'json', 'archived', 'start', 'refresh', 'follow', 'full', 'runtime']);
+  const switches = new Set(['help', 'yes', 'online', 'all', 'password-stdin', 'json', 'archived', 'start', 'refresh', 'follow', 'full', 'runtime']);
   const values = new Set(['file', 'session-file', 'username', 'page', 'search', 'endpoint-file', 'status', 'run', 'workflow', 'role', 'usage', 'client-request-id', 'agent', 'event', 'before', 'at', 'limit', 'kind', 'path', 'output', 'offset', 'attachment', 'artifact']);
   values.add('target'); values.add('older-than-days');
   for (const key of ['from','to','by']) values.add(key);
@@ -71,6 +72,7 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
     if (group === 'mcps' && operation === 'tools') allowed.push('refresh','search','page','all');
     if (operation === 'list') allowed.push('page', 'all', 'search');
     if (['plugins','mcps'].includes(group) && operation === 'list') allowed.push('usage');
+    if (group === 'plugins' && operation === 'list') allowed.push('online');
     if (group === 'agents' && operation === 'list') allowed.push('role');
     if (group !== 'notifications' && ['delete', 'terminate', 'test'].includes(operation)) allowed.push('yes');
     if (group === 'automations' && ['list','triggers'].includes(operation)) allowed.push('status', 'page', 'all');
@@ -206,6 +208,10 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
   if (operation === 'list' && ['plugins','mcps'].includes(group)) {
     validateInput(keyFields(flags, ['search', 'usage']), contracts[group].list.query, 'query');
     const query = new URLSearchParams({page:String(page),search:flags.search || '',usage:flags.usage || 'all'});
+    if(flags.online){
+      if(flags.usage==='unused') throw usage('使用情况筛选仅适用于已安装的插件');
+      query.set('online','true');
+    }
     const readPage = async () => {
       const result = await client.request(`${path}?${query}`);
       if (!Array.isArray(result[resource.key]) || !Number.isSafeInteger(result.totalPages)) throw new CliError('RESPONSE_UNCERTAIN','服务返回的目录分页无法确认','检查 CLI 与服务版本是否一致。',5);
@@ -214,7 +220,7 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
     };
     const result=await readPage();
     if(flags.all) {
-      for(let current=result.page+1;current<=result.totalPages;current++){query.set('page',String(current));result.items.push(...(await readPage()).items);}
+      for(let current=result.page+1;current<=result.totalPages;current++){query.set('page',String(current));const next=await readPage();if(flags.online && next.catalogRevision!==result.catalogRevision) throw usage('公共市场已更新，请刷新目录后安装');result.items.push(...next.items);}
       result.page=null;result.pageSize=null;result.hasMore=false;
     }
     return result;
@@ -245,6 +251,10 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
   let input = await readInput(flags.file, stdin);
   if (group === 'mcps' && operation === 'create' && input.description === undefined) input.description = '';
   validateInput(input, contracts[group][operation].body);
+  if(group==='plugins' && operation==='import'){
+    const issue=pluginSourceIssue(input);
+    if(issue) throw usage(issue);
+  }
   if (operation === 'update' && group === 'agents' && input.runtime) {
     const { item } = await get();
     input = { ...input, runtime: { ...keyFields(item.runtime, ['profileId', 'extensionSelection']), ...input.runtime } };

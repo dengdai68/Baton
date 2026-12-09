@@ -37,10 +37,13 @@ Baton CLI — 插件 / get
 
 完整字段说明
   url  string · 可选
-    无凭据 HTTPS Git 插件、市场或裸 Skill 仓库地址，与 path 二选一；来源中的全部插件或 Skill 一起安
-    装。
+    无凭据 HTTPS Git 插件、市场或裸 Skill 仓库地址，安装来源中的全部插件。
   path  string · 可选
-    本机插件、市场或裸 Skill 的绝对目录，与 url 二选一。
+    本机插件、市场或裸 Skill 的绝对目录。
+  catalogId  string · 可选
+    公共市场条目名。url、path、catalogId 三选一；格式：^[a-z0-9][a-z0-9-]{0,79}$
+  catalogRevision  string · 可选
+    可选，在线列表返回的目录提交。目录已变化时请刷新后重试；格式：^[a-f0-9]{40}$
 
 JSON 输入模板（替换占位 ID 后保存到 FILE.json）
   {
@@ -81,7 +84,8 @@ JSON 输入模板（替换占位 ID 后保存到 FILE.json）
   兼容性及明确原因；支持不代表账号/依赖已实测；源专有而未映射的功能明确拒绝，不能静默跳过。
   • 自带 MCP 单独进入 MCP 市场，员工必须另选；不会随插件自动加载。
   • list 为摘要，get ID 按需返回 Skill/Subagent/Hook 详情。首次手动安装不自动绑定员工；重复导入和手
-  动更新切换当前员工，不修改冻结任务；在线市场暂未开放。
+  动更新切换当前员工，不修改冻结任务。plugins list --online [--search TEXT] 查询公共 GitHub 目录。使
+  用 import --file 和 {"catalogId":"条目名"} 安装单项，可附列表返回的 catalogRevision 锁定预览。
   • delete ID --yes 软删除，并在同一事务中从所有数字员工（含停用）的当前配置解除绑定；返回受影响员
   工 ID/名称。历史任务所需文件与冻结引用保留，不删除独立 MCP。
 

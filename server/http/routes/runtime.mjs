@@ -183,7 +183,12 @@ async function mcpCatalog({ app, request, body: input, response, query }) {
 async function pluginCatalog({ app, request, body: input, response, query }) {
   const { marketplace } = app;
   response.setHeader("Cache-Control", "no-store");
-  const result = request.method === "GET" ? extensionPage(app, "plugin", query) : await importExtensions(app, () => marketplace.import(input));
+  let result;
+  if (request.method === "GET") {
+    const {online, ...filters}=query;
+    result = online ? await marketplace.onlineCatalog(filters) : extensionPage(app, "plugin", filters);
+  }
+  else result = await importExtensions(app, () => marketplace.import(input));
 
   sendJson(response, request.method === "GET" ? 200 : 201, result);
   return true;

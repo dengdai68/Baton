@@ -140,3 +140,5 @@ attention.mjs 定义六类通知及其本地化标题，供 Mac、CLI 和服务�
 通知偏好命令提供查询和局部更新；发送验证使用隔离测试。
 
 任务概要通过 compactTaskUsage 展示 k/m/b Token 数及一位小数的美元费用；详细报表使用 usageSummary 展示精确数值和费用覆盖率。
+
+plugins.list 查询的 online 字段选择公共目录。plugins.import 输入支持 catalogId 与可选的 catalogRevision，HTTP 与 CLI 共用来源互斥校验。

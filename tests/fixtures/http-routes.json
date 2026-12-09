@@ -83,7 +83,7 @@
   {"method": "GET", "path": "/api/runtime/mcp-marketplace", "status": 200},
   {"method": "POST", "path": "/api/runtime/mcp-marketplace", "status": 400, "error": "input.name 必填"},
   {"method": "GET", "path": "/api/runtime/marketplace", "status": 200},
-  {"method": "POST", "path": "/api/runtime/marketplace", "status": 400, "error": "安装参数只接受一个 url 或 path；安装来源中的全部插件"},
+  {"method": "POST", "path": "/api/runtime/marketplace", "status": 400, "error": "安装参数需要且仅接受一个 url、path 或 catalogId"},
   {"method": "POST", "path": "/api/runtime/marketplace/:id/compatibility", "status": 404, "error": "扩展未安装或已删除"},
   {"method": "POST", "path": "/api/runtime/mcp-marketplace/:id/compatibility", "status": 404, "error": "扩展未安装或已删除"},
   {"method": "POST", "path": "/api/runtime/mcp-marketplace/:id/tools", "status": 404, "error": "此 MCP 未安装或已删除"},

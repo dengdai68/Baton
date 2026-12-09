@@ -13,6 +13,8 @@ From software development, research and analysis to knowledge work and content p
 
 *Follow assignments, handoffs and human review in the task workspace. Click a screenshot to see the full image.*
 
+Use **Plugins → Explore online** to search the public catalog, inspect an upstream revision and install one skill or plugin. Assign it in employee or role tools. [Baton Marketplace](https://github.com/dengdai68/Baton-Marketplace)
+
 ## What it does
 
 | Capability | How to use it |
