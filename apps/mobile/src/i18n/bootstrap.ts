@@ -1,15 +1,10 @@
-// Synchronous language selection at startup (module evaluation order matters:
-// shared projection tables translate their labels when first imported).
-import * as SecureStore from 'expo-secure-store';
+// Select the persisted locale before translated projection tables are evaluated.
+import { workspaceStore, type Preferences } from '@/workspace/store';
+import { applyLanguage } from './index';
 
-import { applyLanguage, type LanguagePreference } from './index';
-
-let language: LanguagePreference = 'system';
-try {
-  const saved = SecureStore.getItem('baton.preferences');
-  const value = saved ? JSON.parse(saved).language : null;
-  if (['system', 'zh-CN', 'zh-TW', 'en'].includes(value)) language = value;
-} catch {
-  // Keychain unavailable (first launch before unlock): follow the system.
+function load(): Preferences | null {
+  try { return workspaceStore.preferences(); }
+  catch { return null; } // The device keychain may still be locked.
 }
-applyLanguage(language);
+export const startupPreferences = load();
+applyLanguage(startupPreferences?.language ?? 'system');

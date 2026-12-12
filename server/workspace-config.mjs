@@ -8,11 +8,20 @@ import {
   rmSync,
   linkSync,
 } from "node:fs";
+import { hostname } from "node:os";
 import { isIP } from "node:net";
 import { isAbsolute, join } from "node:path";
 import { createSecureContext } from "node:tls";
 import { execFileSync } from "node:child_process";
 import { configDirPrefixes } from "./storage-layout.mjs";
+
+// Local configs historically use "Baton" as the default name. Resolve it on the host.
+export function workspaceDisplayName(config) {
+  if (process.platform === "darwin" && (!config || config.mode === "local") && (!config?.name || config.name === "Baton")) {
+    return hostname() + " - baton";
+  }
+  return config?.name || hostname();
+}
 
 export function workspaceRelayUrl(root, environment = process.env) {
   let settings;

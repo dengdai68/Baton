@@ -88,3 +88,6 @@ html:root #run-workspace .collaboration-panel .instruction-form, html:root .comm
   border-bottom:1px solid var(--border-subtle); background:var(--bg-canvas);
 }
 #run-workspace :is(#working-directory-panel,#working-diff-panel) .working-file-identity { flex:1 1 0; min-width:0; }
+
+.collaboration-history-loading { position:sticky; top:0; z-index:1; height:0; pointer-events:none; }
+.collaboration-history-loading span { display:block; padding:4px 0; text-align:center; background:var(--bg-canvas); color:var(--text-tertiary); font-size:var(--fs-small); }

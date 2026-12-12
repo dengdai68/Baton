@@ -1,6 +1,7 @@
 // Conversation membership, messages, deliveries, console and history endpoints.
 import { communications } from "../../../client/contracts/communications.mjs";
 import { diagnostic } from "../../diagnostics.mjs";
+import { terminateExecution } from "../../runtime/registry.mjs";
 import { sendJson } from "../json.mjs";
 
 /** Get communication console. */
@@ -102,6 +103,16 @@ function sendCommunication({ app, body, response, params }) {
 
 export const communicationConsole = {
   routes: [
+    { method: "POST", path: "/api/communications/:chatId/stop-execution", contract: communications["stop-execution"], handler: ({app,body,params,response}) => {
+      const result = app.store.stopCommunicationExecution(params.chatId,body.traceId);
+      if (result.stopped) {
+        const key = `communication:${body.traceId}`;
+        terminateExecution(key + ":admission","手动终止");
+        terminateExecution(key,"手动终止");
+      }
+      sendJson(response,200,result);
+      return true;
+    } },
     { method: "GET", path: "/api/communications/:chatId/console", contract: communications.console, handler: getCommunicationConsole },
     { method: "GET", path: "/api/communications/:chatId/console-content/:contentId", contract: communications["console-content"], handler: getCommunicationContent },
     { method: "GET", path: "/api/communications/:chatId/traces/:traceId/prompt", contract: communications["console-content"], handler: getCommunicationContent },

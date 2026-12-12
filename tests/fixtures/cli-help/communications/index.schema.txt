@@ -11,6 +11,7 @@ Baton CLI — 沟通
   baton communications message CONVERSATION_ID --file FILE.json — 发送消息与附件
   baton communications read CONVERSATION_ID --file FILE.json — 标记会话已读
   baton communications retry CONVERSATION_ID --file FILE.json — 重试原失败回复
+  baton communications stop-execution CONVERSATION_ID --file FILE.json — 终止员工的本次执行
   baton communications console CONVERSATION_ID [--agent ID] [--before ID | --follow] — 读取脱敏控制台事件
   baton communications console-content CONVERSATION_ID --event EVENT_ID — 读取已保存执行正文
   baton communications attachment CONVERSATION_ID --attachment ID --output FILE — 下载附件
@@ -73,8 +74,8 @@ JSON 输入模板（替换占位 ID 后保存到 FILE.json）
 
 回读与下一步
   • get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按
-  schema.properties构造输入。员工runtime只返回profileId/extensionSelection，不回写派生执行路径或
-  manifest。
+  schema.properties构造输入。员工 runtime 的 model、effort 为生效值；写入时使用 modelOverride、
+  effortOverride，空字符串恢复默认。
   • 查看沟通：baton communications list；详情：baton communications get ID。
   • 完整字段：baton schema communications；机器目录加 --json。配置保存不代表已执行，也不确认任何
   Task 完成。

@@ -149,3 +149,9 @@ Claude 先按模型及字段求差，再合计 Token。总费用取 total_cost_u
 任务目录按最新 Run 的有效数字员工展示成员（排除人类和已移除成员），经理引用其来源员工 ID。草稿使用当前选择的成员。创建快照与已发生的 Trace、交接仍保留当时的身份。
 
 任务成员资格与经理别名随 Run 冻结。每个新 Trace 从员工目录解析当前人设和绑定角色，固定本轮署名、调用资料和成员目录。已删除员工沿用任务快照；历史 Trace 通过当次的提示词快照核验。
+
+单次投递可由用户手动终止，保留原 Trace 和回复。后续消息可以创建新的投递。
+
+手动终止最后一个活跃业务 Trace 后，Run 和 Task 进入 paused，Run 标记 idlePatrolStopped。下一条新指令恢复业务协作；重发原指令保留挂起状态。有其他执行中的成员时，只结束选中的 Trace。
+
+数字员工的 runtime.modelOverride 与 runtime.effortOverride 记录员工显式选择；runtime.model、runtime.effort 为有效值。运行中的 Trace 保留已冻结的配置。

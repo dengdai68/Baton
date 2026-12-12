@@ -37,7 +37,7 @@ function taskGroupOrder(status) {
 /** Describe the current action or scheduled retry in a task row. */
 function taskRowStatus(task, run) {
   const labels = { awaiting_human:$t("等待你的澄清"), awaiting_acceptance:$t("待你验收"), failed:$t("错误中断"), blocked:$t("错误中断"), backlog:$t("尚未开始"), done:$t("你已确认完成"), completed:$t("你已确认完成") };
-  const label = autoRetryLabel(task.autoRetry) || labels[task.status] || statusText[task.status] || task.status;
+  const label = (run?.idlePatrolStopped && $t("已挂起 · 等待新指令")) || autoRetryLabel(task.autoRetry) || labels[task.status] || statusText[task.status] || task.status;
   // Directory Run summaries may contain only IDs/status. Never invent details.
   const detail = ['failed', 'blocked'].includes(task.status) ? $tm(run?.failure?.message) : '';
   return html`<span>${label}</span>${detail ? html`<span class="task-step-detail"> · ${detail}</span>` : ''}`;
@@ -64,9 +64,8 @@ function renderTasks() {
       <div class="task-filter-control"><button type="button" class="ghost-button" data-task-filters aria-expanded="false" aria-controls="task-filter-panel"><svg width="14" height="14"
         viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>${$t("筛选")}</button>
         <div id="task-filter-panel" class="task-filter-panel" hidden>
-          <label>${$t("任务状态")}<select name="status"><option value="all">${$t("全部状态")}</option>${["backlog", "planning", "running", "awaiting_human", "review", "awaiting_acceptance", "paused",
-            "blocked", "failed", "done", "cancelled"].map(id =>
-        html`<option value="${id}" ${search.status === id ? 'selected' : ''}>${statusText[id]}</option>`)}</select></label>
+          <label>${$t("任务状态")}<select name="status"><option value="all">${$t("全部状态")}</option>${["backlog", "active", "awaiting_human", "awaiting_acceptance", "paused", "interrupted", "done", "cancelled"].map(id =>
+        html`<option value="${id}" ${search.status === id ? 'selected' : ''}>${statusText[id === "active" ? "running" : id === "interrupted" ? "failed" : id]}</option>`)}</select></label>
           <label>${$t("工作流@@field")}<select name="workflow"><option value="all">${$t("全部工作流")}</option></select></label>
         </div>
       </div>
@@ -124,7 +123,7 @@ function renderTasks() {
      task=>task.status!=='paused'&&taskNeedsAttention(task.status)],[$t("已完成"),'done',task=>['done','completed','cancelled'].includes(task.status)]];
    setHtml($('#tasks-table'), html`<div class="task-board">${groups.map(([label,status,
      match])=>html`<section><h3>${inboxStatusIcon(status)}${label} <small>${page.items.filter(match).length}</small></h3>${page.items.filter(match).length ? page.items.filter(match).map(task=>{
-     const boardStatus = autoRetryLabel(task.autoRetry) || statusText[task.status] || task.status;
+     const boardStatus = (runOfTask(task.id)?.idlePatrolStopped && $t("已挂起 · 等待新指令")) || autoRetryLabel(task.autoRetry) || statusText[task.status] || task.status;
      const action = task.status === 'backlog' ? 'data-edit-task' : 'data-open-task';
      const avatars = taskMemberAvatars(task.members, 4);
      const status = ['backlog','done','completed'].includes(task.status) ? html`<span class="task-row-members">${avatars}</span>`

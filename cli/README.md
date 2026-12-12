@@ -130,7 +130,7 @@ tasks message/reply 支持 JSON attachmentPaths/attachmentIds，CLI 保留二进
 
 roles create/update 支持 extensionSelection，和 App 的角色插件/MCP选择一致；agents 返回 inheritedExtensionSelection 区分继承来源。automations delete ID --yes 仅接受停用自动化，删除全部对应任务和触发历史并先终止执行。
 
-配置和任务列表现在直接使用服务端分页/搜索/筛选；`--all` 显式逐页取得结果，精确 ID 详情不扫描目录。`tasks progress/questions` 读取 compact 状态，collaboration/artifacts 按游标取得对应页。角色/工作流名称通过轻量引用目录解析，仍拒绝歧义。`runtimes models PROVIDER --refresh` 重查本机目录；任务附件以流上传，仍限 20 MiB。App/CLI 字段、默认值与失败语义不变，最终确认仍只在客户端。
+配置和任务列表现在直接使用服务端分页/搜索/筛选；`--all` 显式逐页取得结果，精确 ID 详情不扫描目录。`tasks progress/questions` 读取 compact 状态，collaboration/artifacts 按游标取得对应页。角色/工作流名称通过轻量引用目录解析，仍拒绝歧义。`runtimes models PROVIDER --refresh` 重查目录；Claude Code 配置了网关时，与 App 一样按当前地址请求 GET /v1/models，返回实际模型 ID，查询失败可手工指定模型；任务附件以流上传，仍限 20 MiB。App/CLI 字段、默认值与失败语义不变，最终确认仍只在客户端。
 
 任务协议纠错与客户端共用后端：progress 展示原成员的真实错误和状态；协调格式一次纠正后仍失败则由客户端恢复。没有新增 CLI 派工字段或重试/验收权限；角色协作记录不加入平台纠错消息。
 
@@ -196,3 +196,7 @@ Baton 保留在菜单栏时可正常运行 tasks collaboration。CLIENT_UNAVAILA
 用 `baton plugins list --online --search brand` 浏览公共目录，再用 `baton plugins import --file source.json` 安装。文件可写 `{"catalogId":"brand-guidelines"}`。如需确保与预览一致，附上返回的 catalogRevision。
 
 员工和角色的更新命令与界面共用配置；任务从下一条 Trace 读取本次保存的资料。
+
+任务和沟通的 stop-execution 命令按 Trace ID 停止一次执行并返回回复 ID。
+
+员工配置示例：`{"runtime":{"modelOverride":"sonnet","effortOverride":"high"}}`。写入 agents create/update 的 JSON；编辑时传空字符串恢复对应 Runtime 默认值。

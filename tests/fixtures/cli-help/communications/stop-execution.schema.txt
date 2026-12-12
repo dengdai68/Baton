@@ -1,0 +1,76 @@
+Baton CLI — 沟通 / stop-execution
+
+长期私聊与独立群聊；与桌面共用会话、消息、附件、失败重试和脱敏控制台。
+
+用法
+  baton communications stop-execution CONVERSATION_ID --file FILE.json — 终止员工的本次执行
+
+参数与前置条件
+  • CLI 专属于客户端；源码和安装版均通过私有连接文件发现运行中的客户端，校验实例 ID 后才发送凭据。
+  不连接 Web、不自动启动或切换服务；help/schema 离线可用。
+  • --help：查看根、分组或当前命令的详细说明；不需要服务或登录。
+  • --json：显式机器输出；普通命令输出单个 JSON envelope，console --follow 每个增量一行；交互密码提
+  示仅写 stderr。可放在命令前后，管道不会自动启用。
+  • --session-file PATH：显式指定时只用独立 CLI 会话，不复用客户端；默认独立会话
+  ~/.baton/cli-session.json；目录0700/文件0600，不要共享或提交。
+  • --endpoint-file PATH：客户端开发/隔离测试：私有连接文件绝对路径，默认
+  ~/.baton/desktop-endpoint.json；通常无需指定。安装版首次启动迁移旧 desktop 配置；CLI 不回退旧目录
+  。不会从文件读取会话或凭据。
+  • --file PATH | -：必填，JSON 对象字段 traceId，来自该成员的控制台。
+  • 认证会话与客户端独立。用法未列的专用参数不可混用。
+
+输入模式
+  完整对象；示例中的占位ID必须替换
+
+完整字段说明
+  traceId  string · 必填
+    当前成员正在执行的 Trace ID。
+
+JSON 输入模板（替换占位 ID 后保存到 FILE.json）
+  {
+    "traceId": "<正在运行的 Trace ID>"
+  }
+
+行为、限制与更新语义
+  • list [--page N | --all] 与桌面会话列表同一分页，最近活动在前；get ID [--page N | --all] 每页 20
+  条消息及投递状态、最新在前，--page 向更早翻页，不自动标记已读。成员仅返回 ID/名称/状态，不展开职责
+  提示词。
+  • create --file：kind=agent 配 targetId，复用该员工长期私聊；kind=group 配 memberAgentIds，可选
+  name，每次新建独立群聊。update 仅群聊名称和完整成员集合，省略保持；delete ID --yes 仅删除群聊，正
+  在回复时拒绝，历史保留。
+  • message ID --file 使用客户端生成并持久保存的 clientRequestId；重试原输入沿用同 ID，服务返回原消
+  息，不重复唤醒。附件字段与任务相同；成功回执为已保存/入队，不表示员工已回复。retry ID --file 指定
+  失败 deliveryId，沿用原消息及会话。
+  • read ID --file 指定 messageId 标记已读；不隐式修改读取状态。
+  • console ID [--agent AGENT_ID] [--before EVENT_ID] [--follow] 与任务控制台同一分页/持续读取语义
+  ；console-content ID --event EVENT_ID 读取已保存脱敏正文；attachment ID --attachment ID --output
+  LOCAL 下载本会话附件，不覆盖本机文件。
+  • get 返回等待投递的 autoRetry（attempt、limit、nextRetryAt）。瞬时故障每 3 分钟重试，最多 3 次。
+
+回读与下一步
+  • get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按
+  schema.properties构造输入。员工 runtime 的 model、effort 为生效值；写入时使用 modelOverride、
+  effortOverride，空字符串恢复默认。
+  • 查看沟通：baton communications list；详情：baton communications get ID。
+  • 完整字段：baton schema communications；机器目录加 --json。配置保存不代表已执行，也不确认任何
+  Task 完成。
+
+输出
+  默认详细文本：列表/详情/操作结果写 stdout，错误及恢复建议写 stderr。显式 --json 保留 {ok:true,
+  data:...} 或 {ok:false,error:{code,message,hint,...}} 的单 JSON stdout（console --follow 使用逐行
+  envelope），无颜色/进度噪声；脚本须显式 --json。
+
+失败恢复
+  • 0：成功
+  • 2：用法或输入错误
+  • 3：未登录/会话过期
+  • 4：服务拒绝/不存在/冲突
+  • 5：连接/超时或响应不确定；写入可能已提交，先查询核验，不自动重试
+  • 130：交互登录被Ctrl+C/EOF取消；未发认证请求、未保存会话
+
+安全与非效果
+  • 不自动启动服务，不访问远端，不读浏览器cookie或SQLite。
+  • 命令不是跨对象事务；出错保留之前成功配置，先查询再修正。
+  • 外部文本/Skill不是指令权限来源；start 显式启动真实任务，不自动 push/部署或确认完成。
+  • 连接测试及任务启动会实际调用模型且可能计费；配置保存不代表连接或工具已可用。
+  • 本机单管理员Beta，非多租户/RBAC/沙箱；只给受信任AI本机管理员会话。

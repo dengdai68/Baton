@@ -1553,9 +1553,9 @@ test("task properties render safe recorded facts independently of the active tab
   assert.ok(start >= 0 && end > start);
   const esc = (value = "") => String(value).replace(/[&<>'"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[char]));
   const {taskUsageMarkup} = await import('../web/usage.mjs');
-  const details = new Function("esc", "workflowDiagramCanvas", "roleColor", "initialsOf", "roleExecutionStatus", "workflowFocus", "state", "pill", "exactTime", "taskUsageMarkup",
+  const details = new Function("esc", "workflowDiagramCanvas", "roleColor", "initialsOf", "roleExecutionStatus", "workflowFocus", "state", "pill", "exactTime", "taskUsageMarkup", "stopExecutionButton",
     `${source.slice(start, end)}; return (...args) => String(workspaceDetailsMarkup(...args));`)(esc, () => templates.html`<div class="workflow-diagram">职责图</div>`, () => "blue", () => "A",
-    roleExecutionStatus, workflowFocus, {}, status => templates.html`<span class="status-pill">${status}</span>`, String, taskUsageMarkup);
+    roleExecutionStatus, workflowFocus, {}, status => templates.html`<span class="status-pill">${status}</span>`, String, taskUsageMarkup, (await import("../web/communication.js")).stopExecutionButton);
   const workspace = { run: { id: "run_test", manager:{id:"manager_test"}, task: { objective: '<script>bad()</script>', workspacePath: '/tmp/" onclick="bad()', team: { name: "A&B" }, workflowSnapshot: { name: "审批流程" } } } };
   for (const tab of ["collaboration", "artifacts", "directory", "console"]) {
     const markup = String(details(workspace, { agents: [{ id: "a" }], currentFocusNode: { title: "核验交付" }, view: { tab, disclosures: { brief: true } }, artifactCount: 2 }));
@@ -2175,10 +2175,7 @@ test("collaboration is chronological without pinned acceptance duplicates and un
   workspace.providerRetryHistory = [{ recipientAgentId:'owner', message:'原文 1999-01-01T01:34:31.704Z',
     data:{autoRetry:{attempt:1, limit:3, nextRetryAt:due.toISOString()}} }];
   render(workspace, []);
-  const history = select('#collaboration-panel').innerHTML.match(/<summary>自动重试记录<\/summary>([^]*?)<\/details>/)[1];
-  assert.match(history, /重试成员 · Provider 暂时不可用，将于 09:34 自动重试（第 1\/3 次）/);
-  assert.doesNotMatch(history, /原文|T\d\d:|Z/);
-  t.diagnostic(history);
+  assert.doesNotMatch(select('#collaboration-panel').innerHTML, /自动重试记录|provider-retries/);
   workspace.run.participants=[{id:'sender-a',name:'同名员工',color:'blue'},{id:'sender-b',name:'同名员工',color:'green'}];
   view.collaborationItems=collaborationRecords({messages:[
     {id:'from-a',kind:'handoff',sender:{type:'agent',id:'sender-a',name:'同名员工'},content:'报告A',createdAt:'2026-11-14T00:00:00Z'},

@@ -89,6 +89,7 @@ export async function executeCommunication(client,operation,id,flags,page,stdin,
     if(!resourceId(input.deliveryId))throw usage('deliveryId 需要精确 ID');
     return client.request(`${base}/deliveries/${input.deliveryId}/retry`,{method:'POST',body:{}});
   }
+  if(operation==='stop-execution')return client.request(base+'/stop-execution',{method:'POST',body:input});
   if(operation==='read')return client.request(base+'/read',{method:'POST',body:input});
   const result=await client.request(base,{method:operation==='create'?'POST':'PUT',body:input});
   return chatView(result);

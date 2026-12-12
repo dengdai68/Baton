@@ -1,4 +1,5 @@
 // Serve directory pages, configuration CRUD, history and usage queries.
+import { assertRuntimeEffortSupport } from "./runtime.mjs";
 import { agents } from "../../../client/contracts/agents.mjs";
 import { automations } from "../../../client/contracts/automations.mjs";
 import { roles } from "../../../client/contracts/roles.mjs";
@@ -32,7 +33,13 @@ async function employeeInput(app, input, agentId = null) {
   }
   const resolved = await marketplace.resolve(selection, profile.provider);
   const { provider, model, executable, profile: cliProfile, effort } = profile;
-  input.runtime = { profileId, provider, model, executable, profile: cliProfile, effort, ...resolved };
+  const retained = previous?.profileId === profileId ? previous : undefined;
+  const modelOverride = (input.runtime?.modelOverride ?? retained?.modelOverride ?? "").trim();
+  const effortOverride = (input.runtime?.effortOverride ?? retained?.effortOverride ?? "").trim();
+  if (modelOverride || effortOverride) {
+    await assertRuntimeEffortSupport({ provider, model: modelOverride || model, effort: effortOverride || effort });
+  }
+  input.runtime = { profileId, provider, model, executable, profile: cliProfile, effort, modelOverride, effortOverride, ...resolved };
   await validateInheritedExtensions(app, {
     ...input,
     roleIds: input.roleIds ?? app.store.listAgents().find((item) => item.id === agentId)?.roleIds ?? []

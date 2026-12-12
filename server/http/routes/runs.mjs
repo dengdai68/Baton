@@ -2,6 +2,7 @@
 import { tasks } from "../../../client/contracts/tasks.mjs";
 import { collaborationRecords } from "../../../client/console-projections.mjs";
 import { executeRun, pauseRun, resumeRun, terminateRun, stopInquiries } from "../../orchestrator.mjs";
+import { terminateExecution } from "../../runtime/registry.mjs";
 import { sendJson } from "../json.mjs";
 
 /** Update run members. */
@@ -184,6 +185,16 @@ export const runMembership = {
 
 export const runReads = {
   routes: [
+    { method: "POST", path: "/api/runs/:runId/stop-execution", contract: tasks["stop-execution"], handler: ({app,body,params,response}) => {
+      const result = app.store.stopTaskExecution(params.runId,body.traceId);
+      if (result.stopped) {
+        const key = body.traceId;
+        terminateExecution(key + ":admission","手动终止");
+        terminateExecution(key,"手动终止");
+      }
+      sendJson(response,200,result);
+      return true;
+    } },
     { method: "GET", path: "/api/runs/:runId/timeline", contract: tasks.timeline, handler: getTimeline },
     { method: "GET", path: "/api/runs/:runId/artifacts", contract: tasks.artifacts, handler: getArtifacts },
     { method: "GET", path: "/api/runs/:runId/collaboration", contract: tasks.collaboration, handler: getCollaboration },

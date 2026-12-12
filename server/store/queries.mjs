@@ -164,7 +164,7 @@ export function directoryQueries(
       if (name === "roles") return roleView(item);
       if (name === "tasks") {
         const runs = taskRuns(id);
-        return { ...taskReadModel(item), ...taskRoster(item, runs[0]), runs: runs.map(({ id, taskId, status }) => ({ id, taskId, status })) };
+        return { ...taskReadModel(item), ...taskRoster(item, runs[0]), runs: runs.map(({ id, taskId, status, idlePatrolStopped }) => ({ id, taskId, status, ...(status === "paused" && idlePatrolStopped && {idlePatrolStopped:true}) })) };
       }
       if (name === "teams") {
         return clone({
@@ -196,7 +196,7 @@ export function directoryQueries(
             createdAt: task.createdAt,
             updatedAt: task.updatedAt,
             deletionBlockedBy: taskDeletionBlock(id),
-            runs: runs.map(({ id, taskId, status }) => ({ id, taskId, status })),
+            runs: runs.map(({ id, taskId, status, idlePatrolStopped }) => ({ id, taskId, status, ...(status === "paused" && idlePatrolStopped && {idlePatrolStopped:true}) })),
           };
         }
         const item = this.getDirectoryItem(name, id);

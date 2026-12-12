@@ -1,5 +1,5 @@
 // Shared Stack configuration for every tab: native headers in Baton colors.
-import { backHeaderItems } from '@/ui/header';
+import { compactLeadingOptions } from '@/ui/header';
 import { Stack } from 'expo-router';
 
 import { useTheme } from '@/theme';
@@ -13,7 +13,7 @@ export function TabStack() {
         headerTitleStyle: { color: colors.text },
         headerLargeTitleStyle: { color: colors.text },
         headerShadowVisible: false,
-        headerBackButtonDisplayMode: 'minimal', unstable_headerLeftItems: backHeaderItems,
+        headerBackButtonDisplayMode: 'minimal', ...compactLeadingOptions(),
         contentStyle: { backgroundColor: colors.bgCanvas },
       }}
     />

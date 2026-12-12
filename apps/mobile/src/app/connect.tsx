@@ -1,11 +1,13 @@
-import { Redirect, router } from 'expo-router';
+import { WorkspaceSwitcher } from '@/workspace/switcher';
+import { Redirect, router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState, useEffect } from 'react';
 import { Alert, AppState, Keyboard, Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Transport from 'baton-transport';
 import { $t, useLocale } from '@/i18n';
-import { Check, ChevronDown, Minus, Plus, ScanQrCode } from 'lucide-react-native';
+import { Check, ChevronDown, ChevronLeft, Minus, Plus, ScanQrCode } from 'lucide-react-native';
 import { workspaceStore } from '@/workspace/store';
+import { HeaderButton, headerLeftOptions, headerRightOptions } from '@/ui/header';
 import { Button } from '@/ui/button';
 import { TextField } from '@/ui/form';
 import { Notice } from '@/ui/states';
@@ -41,7 +43,9 @@ function confirmCertificate(origin: string, fingerprint: string) {
 }
 export default function Connect() {
   useLocale();
-  const { ready, active, login } = useSession();
+  const {add,workspace}=useLocalSearchParams<{add?:string;workspace?:string}>();
+  const { ready, active, login,workspaces } = useSession();
+  const target=workspaces.find(w=>w.id===workspace);
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const [address, setAddress] = useState('');
@@ -57,7 +61,7 @@ export default function Connect() {
   useEffect(() => {
     let mounted = true;
     void workspaceStore.addresses().then(list => {
-      if (mounted) { setAddresses(list); setAddress(list[0] || ''); }
+      if (mounted) { setAddresses(list); setAddress(target?.origin || list[0] || ''); }
     });
     return () => { mounted = false; };
   }, []);
@@ -108,12 +112,12 @@ export default function Connect() {
     } catch { setError($t('保存失败，已恢复原设置；请重新选择。')); }
     finally { setRemoving(false); }
   }
-  const [name, setName] = useState('');
+  const [name, setName] = useState(target?.user || '');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   if (!ready) return null;
-  if (active) return <Redirect href="/tasks" />;
+  if (active && !add) return <Redirect href="/tasks" />;
   async function submit() {
     if (busy || !address || !name.trim() || !password) return;
     Keyboard.dismiss(); setChoosing(false);
@@ -122,23 +126,40 @@ export default function Connect() {
       const origin = loginOrigin(address);
       const cert = origin.startsWith('https://') ? await Transport.inspectCertificate(origin) : null;
       if (cert && !cert.trusted && !await confirmCertificate(origin, cert.fingerprint)) return;
-      await login(origin, name.trim(), password, cert?.fingerprint ?? null);
-      setPassword('');
+      await login(origin, name.trim(), password, cert?.fingerprint ?? null,target?.id);
+      setPassword('');router.dismissAll();router.replace(add?'/more':'/tasks');
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
-  return <ScrollView keyboardShouldPersistTaps="handled" style={{backgroundColor:colors.bgCanvas}} contentContainerStyle={{paddingTop:insets.top+40,paddingHorizontal:24,paddingBottom:32}}>
+  function goBack() {
+    Keyboard.dismiss();
+    if (router.canGoBack()) router.back();
+    else router.replace(active ? '/more' : '/connect');
+  }
+  function scan() {
+    Keyboard.dismiss();
+    router.push('/scan');
+  }
+  return <>
+    {!!add && <Stack.Screen options={{
+      headerShown: true, headerTransparent: false, headerBackVisible: false,
+      title: $t('添加工作空间'),
+      ...headerLeftOptions(<HeaderButton icon={ChevronLeft} label={$t('后退')} onPress={goBack} disabled={busy}/>),
+      ...headerRightOptions(<HeaderButton icon={ScanQrCode} label={$t('扫码配对')} onPress={scan} disabled={busy}/>),
+    }}/>}
+    <ScrollView keyboardShouldPersistTaps="handled" style={{backgroundColor:colors.bgCanvas}} contentContainerStyle={{paddingTop:add ? 24 : insets.top+40,paddingHorizontal:add ? 16 : 24,paddingBottom:32}}>
     <View style={{gap:12,width:'100%',maxWidth:480,alignSelf:'center'}}>
-      <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
+      {!add && <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
         <Txt variant="display" weight="semibold">{$t('登录')}</Txt>
         <Pressable accessibilityRole="button" accessibilityLabel={$t('扫码配对')} disabled={busy}
-          onPress={()=>{ Keyboard.dismiss(); router.push('/scan'); }}
+          onPress={scan}
           style={{minWidth:44,minHeight:44,alignItems:'flex-end',justifyContent:'center'}}>
           <ScanQrCode size={24} color={colors.accentText}/>
         </Pressable>
-      </View>
-      <Txt>{$t('用户名')}</Txt><TextField accessibilityLabel={$t('用户名')} value={name} onFocus={()=>setChoosing(false)} onChangeText={setName} autoCapitalize="none" autoCorrect={false} textContentType="username" />
-      <Txt>{$t('密码')}</Txt><TextField accessibilityLabel={$t('密码')} value={password} onFocus={()=>setChoosing(false)} onChangeText={setPassword} secureTextEntry textContentType="password" returnKeyType="go" onSubmitEditing={submit}/>
+      </View>}
+      {!!workspaces.length && !add && <WorkspaceSwitcher initial/>}
+      <Txt>{$t('用户名')}</Txt><TextField testID="workspace-username" accessibilityLabel={$t('用户名')} value={name} onFocus={()=>setChoosing(false)} onChangeText={setName} autoCapitalize="none" autoCorrect={false} textContentType="username" />
+      <Txt>{$t('密码')}</Txt><TextField testID="workspace-password" accessibilityLabel={$t('密码')} value={password} onFocus={()=>setChoosing(false)} onChangeText={setPassword} secureTextEntry textContentType="password" returnKeyType="go" onSubmitEditing={submit}/>
       {error ? <Notice tone="failed" text={error}/> : null}
       <Button variant="primary" size="lg" label={$t(busy?'正在登录…':'登录')} disabled={busy||removing||!address.trim()||!name.trim()||!password} onPress={submit}/>
       <Pressable accessibilityRole="button" accessibilityLabel={$t('选择工作空间')}
@@ -175,7 +196,7 @@ export default function Connect() {
           <View accessibilityViewIsModal style={{width:'100%',maxWidth:420,alignSelf:'center',backgroundColor:colors.bgRaised,borderRadius:14,padding:20,gap:12}}>
             <Txt variant="titleSm" weight="semibold">{$t('添加工作空间')}</Txt>
             <Txt variant="small">{$t('工作空间地址')}</Txt>
-            <TextField autoFocus accessibilityLabel={$t('工作空间地址')} value={draft} editable={!checkingAddress} onChangeText={value=>{setDraft(value);setAddressHint('');setAddressError('');}} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://www.baton.com" onSubmitEditing={addAddress}/>
+            <TextField testID="workspace-address" autoFocus accessibilityLabel={$t('工作空间地址')} value={draft} editable={!checkingAddress} onChangeText={value=>{setDraft(value);setAddressHint('');setAddressError('');}} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://www.baton.com" onSubmitEditing={addAddress}/>
             {addressHint ? <Txt variant="small" tone="secondary">{addressHint}</Txt> : null}
             {addressError ? <Notice tone="failed" text={addressError}/> : null}
             <View style={{flexDirection:'row',justifyContent:'flex-end',gap:8}}>
@@ -185,5 +206,5 @@ export default function Connect() {
         </View>
       </Modal>
 
-    </View></ScrollView>;
+    </View></ScrollView></>;
 }

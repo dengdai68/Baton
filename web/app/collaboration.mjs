@@ -6,7 +6,7 @@ import { onHistoryStart } from "../console-stream.mjs";
 import { laneIcon } from "../task-lanes.mjs";
 import { communicationDayLabel, imageAttachment, attachmentControls, draftAttachments, messageAttachments, outgoingMessageFeedback, outgoingAttachmentMarkup, attachmentImageError, openAttachmentImage,
   downloadAttachment, plainMentions, memberMentionMarkup } from "../communication.js";
-import { retryEventText, collaborationRecords, formatExactTime as exactTime, formatMessageTime, partyName } from "/client/console-projections.mjs";
+import { collaborationRecords, formatExactTime as exactTime, formatMessageTime, partyName } from "/client/console-projections.mjs";
 import { state, workspaceView, pendingHumanQuestions } from "./state.mjs";
 import { failedRunRecovery, laneRecovery } from "./recovery.mjs";
 import { $, toast, roleColor, initialsOf } from "./components.mjs";
@@ -238,11 +238,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
       class="collab-btn" data-collaboration-latest>${laneIcon('arrow-down')}${$t("最新")}</button></div>
 
     <div class="human-message-list" tabindex="0" aria-label="${$t("协作记录")}" aria-busy="${String(Boolean(view.collaborationLoading))}">
-    ${workspace.providerRetryHistory?.length ? html`<details data-workspace-disclosure="provider-retries" ${view.disclosures['provider-retries'] ? 'open' : ''}>
-      <summary>${$t("自动重试记录")}</summary>${workspace.providerRetryHistory.map(row => {
-          const member = run.participants.find(agent => agent.id === row.recipientAgentId);
-          return html`<p>${member?.name || $t("员工")} · ${retryEventText(row.data.autoRetry)}</p>`;
-        })}</details>` : ''}
+      ${view.collaborationLoading && view.collaborationLoadingOlder ? html`<div class="collaboration-history-loading" role="status"><span>${$t("正在加载更早记录…")}</span></div>` : ''}
       ${view.collaborationError ? html`<div class="collaboration-read-error" role="alert">${view.collaborationError}<button type="button" class="text-action" data-retry-collaboration ${
         view.collaborationLoading ? 'disabled' : ''}>${$t("重试")}</button></div>` : ''}
       ${records.length ? visibleRecords.map((item, index) => {

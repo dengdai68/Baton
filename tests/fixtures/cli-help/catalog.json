@@ -70,7 +70,7 @@
       "storage": "默认优先使用客户端通过正式认证接口发布的私有委托授权，客户端退出即失效；不读取浏览器文件。独立登录保存在 ~/.baton/cli-session.json；0600/目录0700，新登录会话默认不过期，主动退出或撤销后失效；可用--session-file隔离。切勿把会话交给不可信Agent。"
     },
     "input": "create/update/import/message/reply 仅用--file JSON文件或--file - stdin对象；最多1MiB；不接受内联秘密。list默认每页20项，--all显式全部，--search仅过滤名称/说明。",
-    "readBeforeWrite": "get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按schema.properties构造输入。员工runtime只返回profileId/extensionSelection，不回写派生执行路径或manifest。",
+    "readBeforeWrite": "get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按schema.properties构造输入。员工 runtime 的 model、effort 为生效值；写入时使用 modelOverride、effortOverride，空字符串恢复默认。",
     "flags": [
       [
         "--agent ID / --event ID / --before ID",
@@ -547,6 +547,7 @@
           "unpin",
           "archive",
           "unarchive",
+          "stop-execution",
           "console",
           "console-content",
           "files",
@@ -628,6 +629,24 @@
         },
         "disclosure": "get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相应配置用对应 get 命令查询。list/get 展示最新一次执行的当前成员（员工 ID、名称），草稿展示所选成员。list 含工作流 ID/冻结名称；--workflow 接受精确 ID 或唯一名称，先组合筛选再分页。create/update/start/message/reply 为回执，progress 只引用成员和待答问题；正文按需查 questions/collaboration/artifacts。文本与 JSON 使用同一投影，不返回内部冻结快照。",
         "operationInputs": {
+          "stop-execution": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "traceId": {
+                  "type": "string",
+                  "description": "当前成员正在执行的 Trace ID。"
+                }
+              },
+              "required": [
+                "traceId"
+              ]
+            },
+            "example": {
+              "traceId": "<正在运行的 Trace ID>"
+            }
+          },
           "timeline": {
             "schema": {
               "type": "object",
@@ -1034,6 +1053,14 @@
                   "type": "string",
                   "description": "固定 Runtime 配置 ID，先 runtimes list；省略默认 Claude Code。停用项不可新绑定，员工不拥有连接参数。"
                 },
+                "modelOverride": {
+                  "type": "string",
+                  "description": "员工模型 ID。创建省略或传空字符串使用 Runtime 默认值；更新省略保留。切换 Runtime 时重新选择。"
+                },
+                "effortOverride": {
+                  "type": "string",
+                  "description": "员工思考等级。创建省略或传空字符串使用 Runtime 默认值；候选见 runtimes models。"
+                },
                 "extensionSelection": {
                   "type": "object",
                   "additionalProperties": false,
@@ -1088,6 +1115,7 @@
           "先 runtimes list、plugins list、mcps list 取得精确ID；需要绑定角色时先 roles list。",
           "create/update 均可指定 active/inactive，默认 active；停用不改变冻结历史。",
           "roleIds 绑定有序的一组角色：省略保持不变，[] 清空；角色提示词与员工提示词共同进入应用系统/developer 指令，所有任务从下一条 Trace 使用最新员工资料和角色文本。",
+          "runtime.modelOverride 与 effortOverride 可分别选择；runtimes models 查询候选。传空字符串恢复 Runtime 默认值。",
           "update 合并提供的顶层字段及 runtime 顶层字段；显式 extensionSelection 完整替换，必须含 pluginIds/mcpIds。",
           "不再接受 developer 类型或 repository；仓库说明写入 systemPrompt。",
           "不再接受 skillIds、mcpJson 或手工路径；插件和 MCP 必须先安装再选择。",
@@ -1700,6 +1728,7 @@
           "message",
           "read",
           "retry",
+          "stop-execution",
           "console",
           "console-content",
           "attachment"
@@ -1744,6 +1773,24 @@
           ]
         },
         "operationInputs": {
+          "stop-execution": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "traceId": {
+                  "type": "string",
+                  "description": "当前成员正在执行的 Trace ID。"
+                }
+              },
+              "required": [
+                "traceId"
+              ]
+            },
+            "example": {
+              "traceId": "<正在运行的 Trace ID>"
+            }
+          },
           "update": {
             "schema": {
               "type": "object",

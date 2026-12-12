@@ -6,6 +6,12 @@ import { runtimeLabel } from '../client/runtime-providers.mjs';
 import { ByteCache } from "../client/byte-cache.mjs";
 import { formatMessageTime, partyName } from "../client/console-projections.mjs";
 
+export function stopExecutionButton(traceId, name) {
+  if (!traceId) return '';
+  const label = $t("终止 {0} 的本次执行", [name]);
+  return viewHtml`<button type="button" class="text-action member-console-icon" data-stop-execution="${traceId}" aria-label="${label}" title="${label}"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="2" fill="currentColor"/></svg></button>`;
+}
+
 // Let the browser own ordinary line breaks, caret following and undo. Other
 // modifier+Enter shortcuts need an explicit insertion on macOS Chromium.
 export function insertComposerLineBreak(event) {
@@ -530,6 +536,7 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
     const stream = query('[data-communication-stream]');
     onHistoryStart(stream, page.loaded && page.hasMore && !state.consoleError ? page.nextBefore : null, () => loadConsole(true));
     const agent = state.consoleMembers.find(row => row.id === state.consoleAgentId);
+    setHtml(query("[data-chat-stop]"), viewHtml`${stopExecutionButton(agent?.runningTraceId, agent?.name)}`);
     query("[data-chat-console-name]").textContent = agent?.name || $t("控制台");
     const identity = state.conversation?.members.find(member => member.id === state.consoleAgentId) || contacts.find(member => member.id === state.consoleAgentId) || agent;
     setHtml(query('[data-chat-console-avatar]'), viewHtml`${identity ? renderAvatar(identity) : ''}`);
@@ -696,7 +703,7 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
       <aside class="communication-roster" aria-label="${$t("聊天成员")}" hidden><header><strong data-chat-member-count>${$t("成员")}</strong><button type="button" class="text-action" data-edit-chat-group aria-label="${$t("编辑群聊")}" title="${$t("编辑群聊")}">${settingsIcon}</button><button type="button" class="text-action" data-close-chat-members aria-label="${$t("关闭成员列表")}">×</button></header><div data-chat-roster></div></aside>
       <dialog class="communication-picker communication-member-detail" aria-label="${$t("员工详细信息")}"></dialog>
       <aside id="communication-console-panel" class="communication-console" data-communication-console hidden>
-        <div class="communication-console-toolbar"><span class="communication-console-avatar" data-chat-console-avatar></span><div class="communication-console-identity"><strong data-chat-console-name></strong><small data-chat-console-runtime></small></div><div class="communication-console-actions"><button type="button" class="text-action" data-communication-console-latest>${$t("↓ 最新")}</button><button type="button" class="text-action" data-communication-console-refresh>${$t("刷新")}</button><button type="button" class="text-action" data-close-chat-console aria-label="${$t("关闭控制台")}">×</button></div></div><p class="communication-console-error" data-communication-console-error role="alert"></p><div class="communication-trace-stream" data-communication-stream tabindex="0" role="log" aria-label="${$t("沟通控制台")}"></div>
+        <div class="communication-console-toolbar"><span class="communication-console-avatar" data-chat-console-avatar></span><div class="communication-console-identity"><strong data-chat-console-name></strong><small data-chat-console-runtime></small></div><div class="communication-console-actions"><span data-chat-stop></span><button type="button" class="text-action" data-communication-console-latest>${$t("↓ 最新")}</button><button type="button" class="text-action" data-communication-console-refresh>${$t("刷新")}</button><button type="button" class="text-action" data-close-chat-console aria-label="${$t("关闭控制台")}">×</button></div></div><p class="communication-console-error" data-communication-console-error role="alert"></p><div class="communication-trace-stream" data-communication-stream tabindex="0" role="log" aria-label="${$t("沟通控制台")}"></div>
       </aside>
     </div>`);
     state.nameEditing = false; renderHeading();
@@ -715,6 +722,17 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
     query('[data-edit-chat-group]').onclick = () => showGroupEditor(state.conversation);
     query('[data-close-chat-console]').onclick = () => { state.consoleOpen = false; renderConsolePanel(); };
     query('[data-toggle-communication-console]').onclick = () => { state.consoleOpen = !state.consoleOpen; state.consoleRequest = null; state.consoleRenderKey = null; renderConsolePanel(); if (state.consoleOpen) void loadConsole(); };
+    query('[data-chat-stop]').onclick = async event => {
+      const button = event.target.closest('[data-stop-execution]');
+      if (!button) return;
+      const key = currentId;
+      button.disabled = true;
+      try {
+        await api(`/api/communications/${key}/stop-execution`, {method:'POST', body:JSON.stringify({traceId:button.dataset.stopExecution})});
+        if (currentId === key) await Promise.all([loadMessages(), loadConsole()]);
+      } catch (error) { notify(error.message, true); }
+      finally { button.disabled = false; }
+    };
     query('[data-communication-console-refresh]').onclick = () => { state.consoleRenderKey = null; state.consoleRefresh = true; state.consoleRequest = null; const retry = consolePage(state).retryOptions; void loadConsole(Boolean(retry?.older), { latest: Boolean(retry?.latest) }); };
     query('[data-communication-console-latest]').onclick = () => { state.consoleRequest = null; void loadConsole(false, { latest: true }); };
     const fileInput = query('[data-chat-file]');

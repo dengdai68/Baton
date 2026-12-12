@@ -1,3 +1,4 @@
+import { workspaceDisplayName } from "./workspace-config.mjs";
 import { auth as authContracts } from "../client/contracts/auth.mjs";
 import { checkedInput } from "./http/router.mjs";
 import { createServer as httpsServer } from "node:https";
@@ -382,13 +383,13 @@ export async function startWorkspace({
             if (previous) identity.revoke(previous.deviceId);
           }
           diagnostic('workspace.member_signed_in', {address, label});
-          const facts = {workspace:config.name, mode:config.mode};
+          const facts = {workspace:workspaceDisplayName(config), mode:config.mode};
           if (native) return sendJson(res, 200, { ...facts, ok:true, ...pair });
           issueCookies(res,pair,https);
           return sendJson(res, 200, { ...facts, ok:true });
         }
         if (!write && ['/device-info','/api/settings/current-workspace'].includes(path)) {
-          return sendJson(res,200,{name:config.name, origin:requestOrigin.origin, username:user.name,
+          return sendJson(res,200,{name:workspaceDisplayName(config), origin:requestOrigin.origin, username:user.name,
             deviceId:user.deviceId, local:false, ...(user.scope === 'desktop' && {
               devices:[...(config.mode === 'local' ? hostDevice?.() || [] : []), ...identity.accountDevices(user.id)]})});
         }
@@ -460,7 +461,7 @@ export async function startWorkspace({
               role: permission(c, user),
             }));
           result = {
-            name: config.name,
+            name: workspaceDisplayName(config),
             mode: config.mode,
             user: pick(user, ["id", "name"]),
             members: identity.members(),

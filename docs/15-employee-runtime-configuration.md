@@ -26,7 +26,7 @@ HTTP/CLI 拒绝 `skillIds`、员工 `mcpJson`、连接字段、手工路径及�
 
 思考等级 effort 可空，保存在 Runtime 模型配置中。Store 校验 Provider 允许的值，HTTP 对目录已知模型再校验逐模型能力。手工模型及查询失败时保留用户输入。
 
-模型目录通过认证的 GET /api/settings/runtime-profiles/models 查询。Codex 投影 debug models 的可见项与逐模型档位；Claude 使用内置别名、用户模型设置及进程优先的模型环境键。只读公开模型信息，隐藏凭据；失败和空集分别返回。目录可见性不保证账号有权调用。
+模型目录通过认证的 GET /api/settings/runtime-profiles/models 查询。Codex 投影 debug models 的可见项与逐模型档位；Claude 查询进程环境或本机配置指定的 ANTHROPIC_BASE_URL 的 GET /v1/models，只有 API Key 时查询官方服务；订阅登录和独立云平台沿用本地别名。网关查询失败可手工填写 ID。只读公开模型信息，隐藏凭据；失败和空集分别返回。目录可见性不保证账号有权调用。
 
 Claude 调用与续接使用 --model 和 --effort，Codex 使用 --model 和 model_reasoning_effort。连接测试使用已保存的模型和档位。切换模型时清除已知不适用的旧档位，未知能力交由原生 CLI 解析。
 
@@ -118,3 +118,5 @@ MCP 工具搜索、分页和强制刷新参数见[CLI 资源查询](21-configura
 来源仍记录原仓库 URL 和 Git 提交。手动更新全部复用现有插件更新链路，以相同 origin URL＋Skill name 识别版本；Skill 正文、描述或支持文件变更均产生新不可变安装，原子切换当前员工与角色绑定，历史任务与排队调用保持旧快照。没有自增虚构版本号。Git Skill 改名或移除视为原插件缺失，本次手动更新失败并保留旧版本；需要用户明确重新导入。新增兄弟 Skill 不因手动更新隐式安装。本地目录更新仍通过再次导入。
 
 包装只改变分发结构，不扩展 Runtime 的语义支持。`allowed-tools` 与 `allowedTools` 是可选元信息，不参与平台兼容性判断，保留字段并由目标 Runtime 自身处理；其他兼容性规则仍生效。App 和 CLI 的 list/search/page/get/import/delete、显式手动更新与检查回执完全复用插件协议，没有单独 Skill 资源或额外选择参数。
+
+员工可以独立指定模型和思考等级。每个未指定的字段继承所绑定 Runtime 的对应配置；Runtime 也留空时由 CLI 决定。修改员工后从下一条 Trace 生效，既有 Trace 保留当时的有效值。

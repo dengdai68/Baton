@@ -965,7 +965,7 @@ test('public group peer replies wake an idle previous participant and concurrent
   const root=await mkdtemp(join(tmpdir(),'af-group-peers-')),store=createStore(),chat=store.openCommunication({kind:'group',name:'公开讨论',memberAgentIds:['agent_analyst','agent_designer']});
   try{
     const calls=[];const service=createCommunicationService(store,{root:join(root,'communications'),invoke:async input=>{
-      const analyst=input.executionKey.endsWith(':agent_analyst');calls.push(analyst?'A':'B');
+      const analyst=input.traceDirectory.includes('/agent_analyst/');calls.push(analyst?'A':'B');
       assert.match(input.systemPrompt,/公开群聊|当前群聊成员/);assert.doesNotMatch(input.systemPrompt,/最多被唤醒一次/);
       if(calls.length===3)assert.match(input.prompt,/请分析师确认/);
       return{finalText:JSON.stringify({reply:calls.length===1?'请设计师补充':calls.length===2?'请分析师确认':'确认收到，讨论结束',mentionAgentIds:calls.length===3?[]:[analyst?'agent_designer':'agent_analyst']})};
@@ -1053,7 +1053,7 @@ test('group peers share files and cwd but retain distinct native sessions and pr
  const invoke=async input=>{
   calls.push(input);await input.onEvent({providerEventType:'system',message:'init',data:{sessionId:input.session.sessionId}});
   assert.equal(input.workspacePath,join(work,group.id));assert.ok(input.traceDirectory.startsWith(join(audit,group.id)));assert.equal(input.traceDirectory.startsWith(input.workspacePath+'/'),false);
-  if(input.executionKey.endsWith(':agent_analyst')){await writeFile(join(input.workspacePath,'peer.txt'),'written by A');return {finalText:JSON.stringify({reply:'请读取 peer.txt',mentionAgentIds:calls.length===1?['agent_designer']:[]})};}
+  if(input.traceDirectory.includes('/agent_analyst/')){await writeFile(join(input.workspacePath,'peer.txt'),'written by A');return {finalText:JSON.stringify({reply:'请读取 peer.txt',mentionAgentIds:calls.length===1?['agent_designer']:[]})};}
   assert.equal(await readFile(join(input.workspacePath,'peer.txt'),'utf8'),'written by A');return {finalText:JSON.stringify({reply:'已读取共享文件',mentionAgentIds:[]})};
  };
  const service=createCommunicationService(store,{root:work,files,invoke});send(store,group.id,'共享文件验收',['agent_analyst']);await service.kick(group.id);
@@ -1071,4 +1071,38 @@ test('a linked shared conversation root fails before invoking a member',async t=
  const chat=store.openCommunication({kind:'agent',targetId:'agent_analyst'}),work=join(root,'work/communications'),outside=join(root,'outside');await mkdir(work,{recursive:true});await mkdir(outside);await symlink(outside,join(work,chat.id));let invoked=false;
  send(store,chat.id,'test');await createCommunicationService(store,{root:work,invoke:async()=>{invoked=true;}}).kick(chat.id);
  assert.equal(invoked,false);assert.match(store.getCommunication(chat.id).deliveries[0].error,/符号链接/);
+});
+
+test('manual stop targets one group attempt and suppresses its late reply', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'baton-stop-peer-'));
+  const store = createStore({databasePath:join(root, 'state.sqlite')});
+  t.after(async () => { store.close(); await rm(root, {recursive:true, force:true}); });
+  const members = ['agent_analyst', 'agent_designer'];
+  const chat = store.openCommunication({kind:'group', memberAgentIds:members});
+  const other = store.openCommunication({kind:'agent', targetId:members[0]});
+  const started = new Map(members.map(id => [id, Promise.withResolvers()]));
+  const replies = new Map(members.map(id => [id, Promise.withResolvers()]));
+  const service = createCommunicationService(store, {root:join(root,'chat'), invoke:async input => {
+    const agent = members.find(id => input.traceDirectory.includes('/' + id + '/'));
+    started.get(agent).resolve();
+    await replies.get(agent).promise;
+    return {finalText:JSON.stringify({reply:agent, mentionAgentIds:[]})};
+  }});
+  send(store, chat.id, '同时回复', members);
+  const work = service.kick(chat.id);
+  try {
+    await Promise.all([...started.values()].map(item => item.promise));
+    const agents = store.getCommunicationConsole(chat.id).agents;
+    const trace = agents.find(agent => agent.id === members[0]).runningTraceId;
+    assert.throws(() => store.stopCommunicationExecution(other.id, trace), /不存在/);
+    const stop = store.stopCommunicationExecution(chat.id, trace);
+    assert.equal(stop.stopped, true);
+    assert.equal(store.stopCommunicationExecution(chat.id, trace).messageId, stop.messageId);
+    assert.equal(store.getCommunicationConsole(chat.id).agents.find(agent => agent.id === members[1]).running, true);
+  } finally {
+    for (const reply of replies.values()) reply.resolve();
+    await work;
+  }
+  const messages = store.getCommunication(chat.id).messages.filter(message => message.sender.type === 'agent');
+  assert.deepEqual(messages.map(message => message.content).sort(), ['本次执行已手动终止。', members[1]].sort());
 });

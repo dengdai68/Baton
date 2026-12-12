@@ -10,7 +10,8 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { join, resolve } from 'node:path';
+import {tmpdir} from 'node:os';
+import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { writeStorageLocation } from '../server/storage-layout.mjs';
 import { desktopStoragePaths } from '../apps/electron/runtime-paths.mjs';
@@ -24,8 +25,7 @@ const t = (zh, en) => (english ? en : zh);
 const stamp = () => new Date().toISOString().slice(11, 19);
 const log = (...parts) => console.log(stamp(), ...parts);
 
-await mkdir('.data', { recursive: true });
-const root = await mkdtemp(resolve('.data/remote-access-')), home = join(root, 'home'), data = join(root, 'client');
+const root = await mkdtemp(join(tmpdir(),'baton-remote-access-')), home = join(root, 'home'), data = join(root, 'client');
 const shots = join(root, 'screenshots'), password = randomBytes(20).toString('hex');
 for (const directory of [home, join(home, '.baton'), data, shots, join(root, 'work')]) await mkdir(directory, { recursive: true, mode: 0o700 });
 const auth = createAuth({ databasePath: join(data, 'auth.sqlite') }); await auth.setAdministrator('remote-qa', password); auth.close();
@@ -125,7 +125,13 @@ try {
   log('phone redeem ->', redeemed.status, redeemed.token ? 'token issued' : '(no token)');
   assert.equal(redeemed.status, 200);
   await poll('page reports the paired phone', async () => (await section.locator('[data-phone-pairing]').textContent()).includes('QA Pixel'), 15000);
-  await page.locator('[data-current-workspace]').getByText('QA Pixel',{exact:true}).waitFor();
+  const workspacePanel = page.locator('[data-current-workspace]');
+  if (process.platform === 'darwin') {
+    const {hostname} = await import('node:os');
+    await workspacePanel.getByText(hostname() + ' - baton', {exact:true}).waitFor();
+  }
+  assert.equal(await workspacePanel.getByText(t('当前机器','Current machine'),{exact:true}).count(),0);
+  await workspacePanel.getByText('QA Pixel',{exact:true}).waitFor();
   await section.screenshot({ path: join(shots, '4-paired-section.png') });
   cases.push('phone redeemed through the Relay: "Added QA Pixel" with "Not me, remove"; device listed');
 

@@ -48,7 +48,7 @@
       "model 也接受手工输入，effort 按 Provider 和已知模型支持校验；保存影响当前员工及后续工作，已有快照不变。"
     ],
     "inputMode": "partial patch（仅提交的字段更新）",
-    "readBeforeWrite": "get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按schema.properties构造输入。员工runtime只返回profileId/extensionSelection，不回写派生执行路径或manifest。",
+    "readBeforeWrite": "get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按schema.properties构造输入。员工 runtime 的 model、effort 为生效值；写入时使用 modelOverride、effortOverride，空字符串恢复默认。",
     "output": "默认详细文本：列表/详情/操作结果写 stdout，错误及恢复建议写 stderr。显式 --json 保留 {ok:true,data:...} 或 {ok:false,error:{code,message,hint,...}} 的单 JSON stdout（console --follow 使用逐行 envelope），无颜色/进度噪声；脚本须显式 --json。",
     "safety": [
       "不自动启动服务，不访问远端，不读浏览器cookie或SQLite。",

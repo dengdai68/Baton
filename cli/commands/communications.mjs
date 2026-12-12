@@ -13,6 +13,7 @@ export const communications = {
     "message",
     "read",
     "retry",
+    "stop-execution",
     "console",
     "console-content",
     "attachment"
@@ -20,6 +21,7 @@ export const communications = {
   schema: inputs.create.input,
   example: { kind: "group", name: "研发讨论", memberAgentIds: ["<员工ID>"] },
   operationInputs: {
+    "stop-execution": { schema: inputs["stop-execution"].body, example: { traceId: "<正在运行的 Trace ID>" } },
     update: { schema: inputs.update.body, example: { name: "新的群名称" } },
     message: {
       schema: inputs.message.input,

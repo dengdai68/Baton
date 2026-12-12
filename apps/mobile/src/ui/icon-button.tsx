@@ -16,9 +16,9 @@ export function toneTint(colors: Colors, tone: IconTone) {
   }[tone];
 }
 
-export function IconButton({ icon: Icon, label, onPress, tone = 'accent', tinted, active, size = 36, disabled, loading, style }: {
+export function IconButton({ icon: Icon, label, onPress, tone = 'accent', tinted, active, size = 36, iconSize = Math.round(size * 0.5), disabled, loading, style }: {
   icon: LucideIcon; label: string; onPress?: () => void; tone?: IconTone; tinted?: boolean; active?: boolean;
-  size?: number; disabled?: boolean; loading?: boolean; style?: StyleProp<ViewStyle>;
+  size?: number; iconSize?: number; disabled?: boolean; loading?: boolean; style?: StyleProp<ViewStyle>;
 }) {
   const { colors } = useTheme();
   const tint = toneTint(colors, tone);
@@ -38,7 +38,7 @@ export function IconButton({ icon: Icon, label, onPress, tone = 'accent', tinted
         style,
       ]}
     >
-      {loading ? <ActivityIndicator size="small" color={tint.icon} /> : <Icon size={Math.round(size * 0.5)} color={tint.icon} strokeWidth={1.8} />}
+      {loading ? <ActivityIndicator size="small" color={tint.icon} /> : <Icon size={iconSize} color={tint.icon} strokeWidth={1.8} />}
     </Pressable>
   );
 }

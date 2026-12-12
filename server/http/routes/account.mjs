@@ -1,8 +1,8 @@
 // Local account, device, notification, Relay and phone management.
 import { notifications } from "../../../client/contracts/notifications.mjs";
-import { networkInterfaces, hostname } from "node:os";
+import { networkInterfaces } from "node:os";
 import { workspaceIdentity } from "../../workspace-identity.mjs";
-import { provisionWorkspace, workspaceOrigin } from "../../workspace-config.mjs";
+import { provisionWorkspace, workspaceDisplayName, workspaceOrigin } from "../../workspace-config.mjs";
 import { randomUUID, X509Certificate } from "node:crypto";
 import { readFileSync, writeFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
@@ -73,7 +73,7 @@ function getCurrentWorkspace({ app, request, response }) {
       local: true,
       connectionError: app.workspaceError || null,
       deviceId: "local",
-      name: app.workspaceConfig?.name || hostname(),
+      name: workspaceDisplayName(app.workspaceConfig),
       username: app.auth.session(request)?.username,
       origin: app.workspaceConfig?.origin || null,
       fingerprint: app.workspaceConfig?.cert && new X509Certificate(readFileSync(app.workspaceConfig.cert)).fingerprint256,

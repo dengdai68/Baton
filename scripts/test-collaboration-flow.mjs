@@ -378,8 +378,19 @@ try {
     const cliRecords=await cli(['tasks','collaboration',taskId,'--all','--endpoint-file',join(data,'desktop-endpoint.json')],{home});assert.ok(cliRecords.items.some(item=>item.id===reportId && item.content===malformedReport),'CLI and App display the same historical report');
     const latestIds=await page.locator('[data-collaboration-record]').evaluateAll(rows=>rows.map(row=>row.dataset.collaborationRecord));
     assert.equal(await page.locator('[data-collaboration-older]').count(),0);
-    const failOlder=route=>new URL(route.request().url()).searchParams.has('before') ? route.fulfill({status:503,json:{error:'CONTROLLED_OLDER_READ_FAILURE'}}) : route.continue();
-    await page.route('**/api/runs/'+runId+'/collaboration?*',failOlder);await scrollEarlier(page,'.human-message-list');await page.getByText('CONTROLLED_OLDER_READ_FAILURE',{exact:false}).waitFor();
+    let releaseOlder;
+    const pendingOlder = new Promise(resolve => { releaseOlder = resolve; });
+    const failOlder = async route => {
+      if (!new URL(route.request().url()).searchParams.has('before')) return route.continue();
+      await pendingOlder;
+      await route.fulfill({status:503,json:{error:'CONTROLLED_OLDER_READ_FAILURE'}});
+    };
+    await page.route('**/api/runs/'+runId+'/collaboration?*',failOlder);
+    const scrolling = scrollEarlier(page,'.human-message-list');
+    const loading = page.locator('.human-message-list').locator('[role=status] span').filter({hasText:'正在加载更早记录'});
+    try { await loading.waitFor(); } finally { releaseOlder(); await scrolling; }
+    await page.getByText('CONTROLLED_OLDER_READ_FAILURE',{exact:false}).waitFor();
+    assert.equal(await loading.count(), 0);
     assert.equal(await page.locator('[data-collaboration-record]').count(),latestIds.length,'failed older request preserves every current row');
     await page.unroute('**/api/runs/'+runId+'/collaboration?*',failOlder);
     const anchorId=latestIds[0],anchor=page.locator(`[data-collaboration-record="${anchorId}"]`);
@@ -447,12 +458,18 @@ try {
     const workspace = await (await page.request.get(origin+'/api/runs/'+runId+'/workspace?view=compact')).json();
     assert.equal(workspace.run.status,'paused','scroll verification does not start execution');
     assert.equal(workspace.run.traceCount,0,'no Provider is invoked');
+    const latestPage = page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === '/api/runs/'+runId+'/collaboration' && !url.searchParams.has('before');
+    });
     await page.locator('[data-collaboration-latest]').click();
-    await page.locator('.human-message-list[data-history-before][aria-busy="false"]').waitFor();
+    const latest = await (await latestPage).json();
+    await page.waitForFunction(cursor => document.querySelector('.human-message-list[aria-busy="false"]')?.dataset.historyBefore === cursor,latest.nextBefore);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     const beforeOlder=await page.locator('[data-collaboration-record]').count();
-    await page.locator('.human-message-list').evaluate(list => {
-      list.scrollTop = 0;
-      list.dispatchEvent(new KeyboardEvent('keydown', { key:'Home', bubbles:true }));
+    await page.locator('.human-message-list[data-history-before][aria-busy="false"]').evaluate(list => {
+      list.scrollTo({top:0,behavior:'instant'});
+      list.dispatchEvent(new WheelEvent('wheel',{deltaY:-100,bubbles:true}));
     });
     await page.waitForFunction(count=>document.querySelectorAll('[data-collaboration-record]').length>count,beforeOlder);
     assert.equal(await page.locator('.collaboration-row.from-human').filter({hasText:reply}).count(),1,'new reply remains when older history is added');

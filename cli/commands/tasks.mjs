@@ -39,6 +39,7 @@ export const tasks = {
     "unpin",
     "archive",
     "unarchive",
+    "stop-execution",
     "console",
     "console-content",
     "files",
@@ -55,6 +56,7 @@ export const tasks = {
   disclosure: "get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相应配置用对应 get 命令查询。list/get 展示最新一次执行的当前成员（员工 ID、名称），草稿展示所选成员。list 含工作流 ID/冻结名称；--workflow 接受精确 ID 或唯一名称，先组合筛选再分页。" +
     "create/update/start/message/reply 为回执，progress 只引用成员和待答问题；正文按需查 questions/collaboration/artifacts。文本与 JSON 使用同一投影，不返回内部冻结快照。",
   operationInputs: {
+    "stop-execution": { schema: inputs["stop-execution"].body, example: { traceId: "<正在运行的 Trace ID>" } },
     timeline: {
       schema: inputs.timeline.body,
       example: {},

@@ -19,7 +19,8 @@ export function createCommunicationService(store, options = {}) {
   const active = new Map();
   async function execute(key, item) {
       const controller=new AbortController();let release, providerError;
-      const unregister=registerExecution(`communication:${key}:${item.agentSnapshot?.id}:admission`,{terminate:reason=>controller.abort(new Error(reason))},key);
+      const unregister=registerExecution(`communication:${item.id}_${item.attempts}:admission`,{terminate:reason=>controller.abort(new Error(reason))},key);
+      const running = () => store.communicationAttemptRunning(key, item.id, item.attempts);
       try {
         release=await executionBudget(store).acquire({owner:key,provider:item.agentSnapshot?.runtime?.provider,signal:controller.signal,onWaiting:()=>store.appendCommunicationEvent(key,item.id,{providerEventType:'resource.waiting',message:'等待实例执行资源',data:{presentation:'system'}})});
         unregister();
@@ -32,6 +33,7 @@ export function createCommunicationService(store, options = {}) {
         const directory=await files.prepareCommunicationAttempt(key,agent.id,item.id,item.attempts);
         const schemaPath = join(directory, "response-schema.json"), finalPath = join(directory, "response.json");
         await writeFile(schemaPath, JSON.stringify(schema), { mode: 0o600 });
+        if (!running()) return;
         const session = store.prepareCommunicationSession(key, item.id, cwd);
         store.appendCommunicationEvent(key, item.id, { providerEventType: session.resume ? 'session.resumed' : 'session.created', message: session.resume ? '继续该成员的独立会话。' : '为该成员建立独立会话。' });
         const context = store.communicationContext(key, item.id);
@@ -40,7 +42,7 @@ export function createCommunicationService(store, options = {}) {
         await files.writeCommunicationInputMaterials(key, input.materials);
         let instructionsSha, inputAcknowledged = false, inputProgress = false, nativeConfirmed = session.resume;
         const acknowledgeInput = () => {
-          if (inputAcknowledged) return;
+          if (inputAcknowledged || !running()) return;
           store.confirmCommunicationInput(key, item.id, [...new Set([...context.messages.map(message => message.id), context.message.id])], instructionsSha);
           inputAcknowledged = true;
         };
@@ -60,17 +62,20 @@ export function createCommunicationService(store, options = {}) {
         };
         const result = await withHistoryTools(store, agent, {
           runtime: agent.runtime, workspacePath: cwd, traceDirectory: directory, schemaPath, finalPath, outputSchema: schema,
-          ...input, contextDirectories, onPrompt, runId: key, executionKey: `communication:${key}:${agent.id}`, session,
+          ...input, contextDirectories, onPrompt, runId: key, executionKey: `communication:${item.id}_${item.attempts}`, session,
+          canStart: running,
           onUsage: (usage,cumulative) => store.recordCommunicationUsage(key,item.id,item.attempts,usage,cumulative),
           onEvent: async (event) => {
             const { sessionId, auditEvent, content } = separateRuntimeSession(event, { source: 'communicationEvent' });
             if (content && files) auditEvent.data.contentRef = await files.writeCommunicationContent(key, item.id, item.attempts, content);
+            if (!running()) return;
             if ((auditEvent.providerEventType === "system" || auditEvent.providerEventType === "thread.started") && sessionId) { store.confirmCommunicationSession(key, item.id, sessionId); nativeConfirmed = true; }
             if (content && ['output','thinking','tool','tool_result'].includes(auditEvent.data?.presentation) && ['text','thinking','input','output'].some(key => content.fields?.[key]?.text)) inputProgress = true;
             if (nativeConfirmed && inputProgress) acknowledgeInput();
             store.appendCommunicationEvent(key, item.id, auditEvent);
           }
         }, provider, files);
+        if (!running()) return;
         acknowledgeInput();
         let parsed;
         try { parsed = JSON.parse(result.finalText); } catch (error) { diagnostic("communication.result_parse_error", { error }); throw new Error("Agent 未返回有效的沟通回复 JSON"); }
@@ -82,7 +87,7 @@ export function createCommunicationService(store, options = {}) {
         diagnostic("communication.completed");
       } catch (error) {
         // Shutdown leaves admitted work recoverable; it is not a Provider failure.
-        if (error.name === 'AbortError') return;
+        if (error.name === 'AbortError' || !store.communicationAttemptRunning(key,item.id,item.attempts)) return;
         diagnostic("communication.failed", { error });
         const transient = error === providerError && retryableRuntimeFailure(error);
         store.failCommunication(key, item.id, redactExternalText(error.message || "回复失败"), error instanceof RuntimeSessionMissingError, transient ? autoRetryDelayMs : null);
@@ -90,15 +95,15 @@ export function createCommunicationService(store, options = {}) {
   }
   function pump(key) {
     let workers = active.get(key);
-    if (!workers) { workers = new Set(); active.set(key, workers); }
+    if (!workers) { workers = new Map(); active.set(key, workers); }
     for (;;) {
-      const item = store.claimCommunication(key);
+      const item = store.claimCommunication(key, workers.keys());
       if (!item) break;
       const worker = withDiagnosticContext({ source: "communication", conversationId: key, deliveryId: item.id, agentId: item.agentSnapshot?.id, attempt: item.attempts }, async () => {
         diagnostic("communication.started");
         return execute(key, item);
-      }).finally(() => workers.delete(worker));
-      workers.add(worker);
+      }).finally(() => workers.delete(item.agentId));
+      workers.set(item.agentId, worker);
     }
     return workers;
   }
@@ -108,7 +113,7 @@ export function createCommunicationService(store, options = {}) {
       // Claim is synchronous: concurrent wakeups cannot claim a member twice.
       let workers = pump(key);
       while (workers.size) {
-        await Promise.race(workers);
+        await Promise.race(workers.values());
         workers = pump(key);
       }
       if (active.get(key) === workers) active.delete(key);

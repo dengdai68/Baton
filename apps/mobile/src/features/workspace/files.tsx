@@ -289,10 +289,9 @@ export function FilePreview({ runId, path, source, artifactId }: { runId: string
   const toolbar = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.borderSubtle }}>
       <Txt variant="small" tone="tertiary" style={{ flex: 1 }} numberOfLines={1}>{[formatBytes(data.bytes), data.language, data.modifiedAt ? formatExactTime(data.modifiedAt) : ''].filter(Boolean).join(' · ')}</Txt>
-      {source === 'working' && (markdown || typeof data.htmlPreview === 'string') ? (
-        <View style={{width: 128}}><Segmented value={rendered ? 'preview' : 'source'} onChange={mode => setRendered(mode === 'preview')}
-          options={[{value: 'preview', label: $t('预览')}, {value: 'source', label: $t('原文')}]} /></View>
-      ) : markdown ? <IconButton icon={rendered ? Code : Eye} label={rendered ? $t('源码') : $t('预览')} tone="neutral" size={32} onPress={() => setRendered(!rendered)} /> : null}
+      {markdown || (source === 'working' && typeof data.htmlPreview === 'string') ? (
+        <IconButton icon={rendered ? Code : Eye} label={rendered ? $t('原文') : $t('预览')} tone="neutral" size={32} onPress={() => setRendered(!rendered)} />
+      ) : null}
       {shareButton}
     </View>
   );

@@ -64,7 +64,7 @@ function extensionPage(app, kind, input) {
 // Per-model effort validation uses the real catalog when the saved model is
 // listed; manual models and catalog outages keep capability unknown (no
 // invented rejection). Store still enforces the provider vocabulary.
-async function assertRuntimeEffortSupport(input) {
+export async function assertRuntimeEffortSupport(input) {
   const effort = typeof input?.effort === "string" ? input.effort.trim() : "";
   const model = typeof input?.model === "string" ? input.model.trim() : "";
   const provider = input?.provider || "claude-code";

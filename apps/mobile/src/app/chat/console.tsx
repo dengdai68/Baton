@@ -1,5 +1,5 @@
 // One member's console inside a conversation.
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 
 import { useConversation } from '@/features/chats/model';
 import { ConsoleStream } from '@/features/workspace/console';
@@ -11,8 +11,7 @@ export default function ChatConsole() {
   const member = conversation.data?.pages[0]?.conversation.members.find((item) => item.id === agentId);
   return (
     <>
-      <Stack.Screen options={{ title: member ? $t('{0} · 控制台', [member.name]) : $t('控制台') }} />
-      <ConsoleStream runId={chatId} agentId={agentId} base={`/api/communications/${encodeURIComponent(chatId)}`} provider={(member as { runtime?: { provider?: string } } | undefined)?.runtime?.provider} />
+      <ConsoleStream title={member ? $t('{0} · 控制台', [member.name]) : $t('控制台')} runId={chatId} agentId={agentId} base={`/api/communications/${encodeURIComponent(chatId)}`} provider={(member as { runtime?: { provider?: string } } | undefined)?.runtime?.provider} />
     </>
   );
 }

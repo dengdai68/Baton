@@ -172,6 +172,8 @@ export const runtime = (value = {}) => {
   if (!RUNTIME_IDS.includes(provider)) throw new Error("请选择已支持的 Runtime");
   return {
     ...(value.profileId ? { profileId: String(value.profileId) } : {}),
+    ...(value.modelOverride ? { modelOverride: value.modelOverride } : {}),
+    ...(value.effortOverride ? { effortOverride: value.effortOverride } : {}),
     ...extensionBinding(value),
     pluginSources: pluginSources(value.pluginSources),
     provider,

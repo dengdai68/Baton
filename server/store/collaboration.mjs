@@ -324,6 +324,8 @@ export function collaborationCommands(
           saved.clientRequest = { fingerprint, receipt: flags };
           return { ...result, message: clone(saved), replayed: false };
         };
+        const resumeOnInstruction = current.status === "paused" && current.idlePatrolStopped === true;
+        if (resumeOnInstruction) this.resumeRun(runId);
         const interactionOnly = ["completed", "cancelled", "paused"].includes(current.status);
         if (current.status === "awaiting_acceptance" && !input.replyToMessageId) {
           current.status = "running";
@@ -397,7 +399,7 @@ export function collaborationCommands(
           });
         }
         this.syncWaiting(runId);
-        return receipt({ message, queued: true, resumed: false, interactionOnly });
+        return receipt({ message, queued: true, resumed: resumeOnInstruction, interactionOnly });
       });
     },
   };

@@ -88,7 +88,7 @@ const diffQuery = object({ path, full: { type: 'boolean', description: '读取�
 
 const taskStatus = {
   type: 'string',
-  enum: ['', 'all', 'backlog', 'planning', 'running', 'awaiting_human', 'review', 'awaiting_acceptance', 'paused', 'blocked', 'failed', 'done', 'cancelled'],
+  enum: ['', 'all', 'active', 'interrupted', 'backlog', 'planning', 'running', 'awaiting_human', 'review', 'awaiting_acceptance', 'paused', 'blocked', 'failed', 'done', 'cancelled'],
   description: '任务状态，空字符串表示全部。'
 };
 
@@ -132,6 +132,7 @@ export const tasks = {
   archive: operation(),
   unarchive: operation(),
   console: operation(undefined, object({ ...consoleQuery.properties, traceId: str('按 Trace ID 查询。') })),
+  "stop-execution": operation(object({traceId:str("当前成员正在执行的 Trace ID。")},["traceId"])),
   "console-content": operation(),
   files: operation(undefined, object({
     path,

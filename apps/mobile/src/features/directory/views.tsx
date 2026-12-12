@@ -176,8 +176,8 @@ export function AgentDetail({ id }: { id: string }) {
             ) : null}
             <GroupedSection title={$t('运行配置')} footer={profiles.error ? $t('运行配置读取失败，请重新打开详情。') : null}>
               <GroupedRow title={$t('运行时')} value={provider ? runtimeLabel(provider) : '—'} />
-              <GroupedRow title={$t('模型')} value={(profile ? profile.model : member.runtime?.model) || $t('CLI 默认模型')} />
-              <GroupedRow title={$t('思考等级')} value={(profile ? profile.effort : member.runtime?.effort) || $t('默认')} />
+              <GroupedRow title={$t('模型')} value={(member.runtime?.model ?? profile?.model) || $t('CLI 默认模型')} />
+              <GroupedRow title={$t('思考等级')} value={(member.runtime?.effort ?? profile?.effort) || $t('默认')} />
             </GroupedSection>
             <GroupedSection title={countTitle($t('工具'), tools.pluginIds.length + tools.mcpIds.length)}>
               <ExtensionRows pluginIds={tools.pluginIds} mcpIds={tools.mcpIds} empty={$t('未选择插件或 MCP。')} />

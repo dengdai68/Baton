@@ -22,7 +22,7 @@ function paragraph(value, columns, indent = '') {
 }
 const groups = { notifications:'通知', communications:'沟通', storage:'数据存储', automations: '自动化', tasks: '任务', agents: '数字员工', roles: '角色', teams: '团队',
   workflows: '工作流', runtimes: 'Runtime', plugins: '插件', mcps: 'MCP' };
-const operations = {pause:'暂停当前执行',resume:'继续原执行','retry-now':'立即重试待恢复投递','retry-failed-node':'恢复原失败节点','retry-orchestration':'恢复原协调执行',pin:'置顶任务',unpin:'取消置顶',archive:'归档已完成任务',unarchive:'恢复归档任务',console:'读取脱敏控制台事件','console-content':'读取已保存执行正文',files:'浏览工作目录',file:'读取文件内容',download:'下载文件原始字节',changes:'读取工作区变更',diff:'读取文件差异',artifact:'读取交付快照',attachment:'下载附件',message:'发送消息与附件',read:'标记会话已读',retry:'重试原失败回复',tools:'查询 MCP 工具','check-compatibility':'刷新扩展兼容性', trigger: '立即执行自动化', triggers: '分页查询触发记录', list: '列出与搜索配置', get: '读取完整详情', create: '创建配置', update: '更新配置', delete: '删除允许删除的配置', test: '真实测试模型连接', import: '从公共目录、Git 或本地安装插件', models: '查询 Provider 可用模型与思考档位' };
+const operations = {'stop-execution':'终止员工的本次执行',pause:'暂停当前执行',resume:'继续原执行','retry-now':'立即重试待恢复投递','retry-failed-node':'恢复原失败节点','retry-orchestration':'恢复原协调执行',pin:'置顶任务',unpin:'取消置顶',archive:'归档已完成任务',unarchive:'恢复归档任务',console:'读取脱敏控制台事件','console-content':'读取已保存执行正文',files:'浏览工作目录',file:'读取文件内容',download:'下载文件原始字节',changes:'读取工作区变更',diff:'读取文件差异',artifact:'读取交付快照',attachment:'下载附件',message:'发送消息与附件',read:'标记会话已读',retry:'重试原失败回复',tools:'查询 MCP 工具','check-compatibility':'刷新扩展兼容性', trigger: '立即执行自动化', triggers: '分页查询触发记录', list: '列出与搜索配置', get: '读取完整详情', create: '创建配置', update: '更新配置', delete: '删除允许删除的配置', test: '真实测试模型连接', import: '从公共目录、Git 或本地安装插件', models: '查询 Provider 可用模型与思考档位' };
 operations.usage = '查询 Token 用量与已报告费用';
 Object.assign(operations, {updates:'查询插件更新状态','check-updates':'立即检查Git插件更新'});
 // Groups whose operations are not configuration records keep their own wording:
@@ -45,7 +45,7 @@ const catalog = [
   ['runtimes', 'Runtime 配置与连接查询'], ['notifications','系统通知与手机推送'], ['storage', '数据目录 / 存储用量与清理'], ['auth', '登录 / 会话状态 / 退出登录']
 ];
 const catalogWidth = Math.max(...catalog.map(([name]) => name.length));
-const labels = { startMessageId: '本轮输入消息 ID', dispatchId: '投递 ID', sourceMessageId: '来源消息 ID', recipientAgentId: '接手成员 ID', workflowNodeId: '节点 ID', workflowNodeName: '节点', executionTraceId: '接手执行 Trace ID', attempts: '尝试次数', nextRetryAt: '下次重试', error: '失败原因', relatedDispatchIds: '关联投递 ID', eventType: '协作事件', senderType: '发起者类型', purpose: '投递用途', replacements: '覆盖版本', id: 'ID', name: '名称', description: '说明', kind: '类型', status: '状态', provider: 'Provider', enabled: '可用', model: '模型', executable: 'CLI 路径', profile: 'Codex profile', profileId: 'Runtime 配置 ID', runtime: '执行配置', systemPrompt: '执行与协作提示词', roleIds: '绑定角色 ID', prompt: '共用系统提示词', capabilities: '能力', memberAgentIds: '员工 ID', managerAgentId: '项目经理 ID', mission: '团队目标', nodes: '工作流节点', staffingGuidance: '人员需求', dependsOn: '前置节点', handoffFrom: '交接来源', deliverable: '交付要求', artifactPaths: '建议交付位置', inheritedExtensionSelection: '角色继承扩展', extensionSelection: '直接扩展选择', pluginIds: '整插件版本 ID', mcpIds: 'MCP 版本 ID', username: '管理员', expiresAt: '会话到期时间', sessionFile: '私有会话文件', system: '系统配置', createdAt: '创建时间', updatedAt: '更新时间', logPath: '本机日志', testId: '连接测试 ID', unsupported: '未加载组件', plugins: '插件', skills: '技能', entries: '组件', effort: '思考等级', levels: '可选档位', models: '模型', notes: '来源说明', source: '来源', current: '当前生效', resolvedTo: '解析到模型', supportedInApi: 'API 可用', default: '默认档位' };
+const labels = { startMessageId: '本轮输入消息 ID', dispatchId: '投递 ID', sourceMessageId: '来源消息 ID', recipientAgentId: '接手成员 ID', workflowNodeId: '节点 ID', workflowNodeName: '节点', executionTraceId: '接手执行 Trace ID', attempts: '尝试次数', nextRetryAt: '下次重试', error: '失败原因', relatedDispatchIds: '关联投递 ID', eventType: '协作事件', senderType: '发起者类型', purpose: '投递用途', replacements: '覆盖版本', id: 'ID', name: '名称', description: '说明', kind: '类型', status: '状态', provider: 'Provider', enabled: '可用', model: '模型', modelOverride: '员工指定模型', effortOverride: '员工指定思考等级', executable: 'CLI 路径', profile: 'Codex profile', profileId: 'Runtime 配置 ID', runtime: '执行配置', systemPrompt: '执行与协作提示词', roleIds: '绑定角色 ID', prompt: '共用系统提示词', capabilities: '能力', memberAgentIds: '员工 ID', managerAgentId: '项目经理 ID', mission: '团队目标', nodes: '工作流节点', staffingGuidance: '人员需求', dependsOn: '前置节点', handoffFrom: '交接来源', deliverable: '交付要求', artifactPaths: '建议交付位置', inheritedExtensionSelection: '角色继承扩展', extensionSelection: '直接扩展选择', pluginIds: '整插件版本 ID', mcpIds: 'MCP 版本 ID', username: '管理员', expiresAt: '会话到期时间', sessionFile: '私有会话文件', system: '系统配置', createdAt: '创建时间', updatedAt: '更新时间', logPath: '本机日志', testId: '连接测试 ID', unsupported: '未加载组件', plugins: '插件', skills: '技能', entries: '组件', effort: '思考等级', levels: '可选档位', models: '模型', notes: '来源说明', source: '来源', current: '当前生效', resolvedTo: '解析到模型', supportedInApi: 'API 可用', default: '默认档位' };
 Object.assign(labels, { deleted: '已删除', historyRetained: '历史文件保留' });
 Object.assign(labels, { senderId: '发送者 ID', clientRequestId: '发送请求 ID', replayed: '返回已保存回执' });
 Object.assign(labels, { installed: '本机已安装' });
@@ -86,8 +86,8 @@ export function commandUsage(group, operation) {
     const suffix = {tasks:'TASK_ID [--run RUN_ID]',agents:'AGENT_ID [--from ISO --to ISO]',automations:'AUTOMATION_ID'}[group];
     return 'baton '+group+' usage '+suffix+' [--json]';
   }
-  if(group==='communications')return `baton communications ${operation}${['list','create'].includes(operation)?'':' CONVERSATION_ID'}${['create','update','message','read','retry'].includes(operation)?' --file FILE.json':''}${operation==='delete'?' --yes':''}${['get','list'].includes(operation)?' [--page N | --all]':''}${operation==='console'?' [--agent ID] [--before ID | --follow]':operation==='console-content'?' --event EVENT_ID':operation==='attachment'?' --attachment ID --output FILE':operation==='artifact'?' --artifact ID [--output FILE]':''}`;
-  if(group==='tasks' && ['pause','resume','retry-now','retry-failed-node','retry-orchestration','pin','unpin','archive','unarchive','console','console-content','files','file','download','changes','diff','attachment','artifact'].includes(operation))return `baton tasks ${operation} TASK_ID${['pin','unpin','archive','unarchive'].includes(operation)?'':' [--run RUN_ID]'}${operation==='retry-failed-node'?' --file FILE.json':operation==='console'?' --agent ID [--before ID | --follow]':operation==='console-content'?' --event ID':operation==='files'?' [--path DIR] [--offset N]':operation==='file'?' --path FILE':operation==='download'?' --path FILE --output FILE':operation==='diff'?' [--path FILE] [--full]':operation==='attachment'?' --attachment ID --output FILE':operation==='artifact'?' --artifact ID [--output FILE]':''}`;
+  if(group==='communications')return `baton communications ${operation}${['list','create'].includes(operation)?'':' CONVERSATION_ID'}${['create','update','message','read','retry','stop-execution'].includes(operation)?' --file FILE.json':''}${operation==='delete'?' --yes':''}${['get','list'].includes(operation)?' [--page N | --all]':''}${operation==='console'?' [--agent ID] [--before ID | --follow]':operation==='console-content'?' --event EVENT_ID':operation==='attachment'?' --attachment ID --output FILE':operation==='artifact'?' --artifact ID [--output FILE]':''}`;
+  if(group==='tasks' && ['stop-execution','pause','resume','retry-now','retry-failed-node','retry-orchestration','pin','unpin','archive','unarchive','console','console-content','files','file','download','changes','diff','attachment','artifact'].includes(operation))return `baton tasks ${operation} TASK_ID${['pin','unpin','archive','unarchive'].includes(operation)?'':' [--run RUN_ID]'}${['stop-execution','retry-failed-node'].includes(operation)?' --file FILE.json':operation==='console'?' --agent ID [--before ID | --follow]':operation==='console-content'?' --event ID':operation==='files'?' [--path DIR] [--offset N]':operation==='file'?' --path FILE':operation==='download'?' --path FILE --output FILE':operation==='diff'?' [--path FILE] [--full]':operation==='attachment'?' --attachment ID --output FILE':operation==='artifact'?' --artifact ID [--output FILE]':''}`;
 
   if(group==='storage' && operation==='clean')return 'baton storage clean --target database|extensions|hidden-artifacts|logs [--older-than-days N] --yes [--json]';
   if(group==='storage' && operation==='usage')return 'baton storage usage [--json]';
@@ -116,7 +116,7 @@ function fields(schema, columns, prefix = '', nested = false) {
 const section = (heading, content) => `${heading}\n${content}`;
 const bullets = (values, columns) => values.map(value => paragraph('• ' + value, columns, '  ')).join('\n');
 function applicableFlags(group, ops) {
-  if(ops.length===1 && ['tasks','communications'].includes(group) && ['console','console-content','files','file','download','changes','diff','artifact','attachment','pause','resume','retry-now','retry-failed-node','retry-orchestration','pin','unpin','archive','unarchive'].includes(ops[0])) {
+  if(ops.length===1 && ['tasks','communications'].includes(group) && ['console','console-content','files','file','download','changes','diff','artifact','attachment','stop-execution','pause','resume','retry-now','retry-failed-node','retry-orchestration','pin','unpin','archive','unarchive'].includes(ops[0])) {
     const extra = {
       console:['--agent ID：任务必填，沟通选填；按成员读取。','--before EVENT_ID：向前分页；与 --follow 互斥。','--follow：每2秒补齐增量；--json 为逐行 envelope，Ctrl+C 停止。'],
       'console-content':['--event EVENT_ID：必填，读取已保存脱敏正文。'],
@@ -126,6 +126,7 @@ function applicableFlags(group, ops) {
       diff:['--path FILE：相对文件路径；--full：读取完整差异。'],
       artifact:['--artifact ID：必填；--output LOCAL：选填，保存已校验的图片或音视频快照。'],
       attachment:['--attachment ID --output LOCAL：必填，下载该任务/会话附件。'],
+      'stop-execution':['--file PATH | -：必填，JSON 对象字段 traceId，来自该成员的控制台。'],
       'retry-failed-node':['--file PATH | -：必填，JSON 对象字段 workflowNodeId。'],
     }[ops[0]] || [];
     return [...guide.flags.filter(([flag])=>['--help','--json','--session-file PATH','--endpoint-file PATH'].includes(flag)).map(([flag,description])=>`${flag}：${description}`),...extra,...(group==='tasks'&&!['pin','unpin','archive','unarchive'].includes(ops[0])?['--run RUN_ID：选择同任务执行；默认最新。']:[])];
@@ -140,7 +141,7 @@ function applicableFlags(group, ops) {
     ...guide.flags.filter(([flag]) => ['--help', '--json', '--session-file PATH', '--endpoint-file PATH'].includes(flag)).map(([flag, description]) => `${flag}：${description}`),
     ...(ops.some(op => ['create', 'update', 'message', 'reply', 'members'].includes(op)) ? ['--file PATH | -：JSON 对象文件；- 从 stdin 读取，最多1MiB；字段与示例见下方。'] : []),
     ...(ops.includes('timeline') ? ['--limit N：每页 1–100 条，默认 20。','--at ROW_ID | --before ROW_ID：定位指定记录，或读取更早记录。','--kind TYPES：按运行里程碑代码筛选，可用逗号分隔。','--runtime：包括已归一化的成员运行时活动。'] : []),
-    ...(ops.includes('list') ? ['--search TEXT：任务名称不区分大小写包含匹配。', '--status STATUS：精确任务状态：backlog（草稿）/planning/running/awaiting_human/review/awaiting_acceptance/paused/blocked/failed/done/cancelled。', '--workflow ID_OR_NAME：按工作流精确 ID 或唯一名称筛选（含任务冻结名称），与名称、状态组合后分页。', '--archived：仅查询已归档任务，默认只显示未归档。'] : []),
+    ...(ops.includes('list') ? ['--search TEXT：任务名称不区分大小写包含匹配。', '--status STATUS：分组 active（进行中）、interrupted（错误中断），或精确状态 backlog（草稿）/planning/running/awaiting_human/review/awaiting_acceptance/paused/blocked/failed/done/cancelled。', '--workflow ID_OR_NAME：按工作流精确 ID 或唯一名称筛选（含任务冻结名称），与名称、状态组合后分页。', '--archived：仅查询已归档任务，默认只显示未归档。'] : []),
     ...(ops.some(op => ['list', 'timeline', 'collaboration', 'questions', 'artifacts'].includes(op)) ? ['--page N | --all：默认每页20项、最新在前（任务按最近更新，协作记录、待答问题与交付记录按时间）；--all 显式读取全部，不可与 --page 混用。'] : []),
     ...(ops.some(op => ['progress', 'timeline', 'collaboration', 'questions', 'artifacts', 'message', 'reply', 'terminate', 'members'].includes(op)) ? ['--run RUN_ID：可选，选择同一任务的指定执行；默认最新执行，输出回显所选 runId。'] : [])
   ];
@@ -192,7 +193,7 @@ function help(data, columns, { schema = false } = {}) {
     section('安全边界', bullets(guide.limits, columns))
   ].join('\n\n');
   const ops = data.operation ? [data.operation] : data.operations;
-  const writing = schema || ['create', 'update', 'import', 'message', 'reply', 'members', 'read', 'retry', 'retry-failed-node'].includes(data.operation);
+  const writing = schema || ['create', 'update', 'import', 'message', 'reply', 'members', 'read', 'retry', 'stop-execution', 'retry-failed-node'].includes(data.operation);
   const notes = schema ? data.notes : writing
     ? data.notes.filter(note => !/^(delete |test )/.test(note))
     : data.notes.filter(note => note.startsWith(`${data.operation} `));
@@ -285,6 +286,7 @@ export function formatOutput(args, data, { columns = 100, help: isHelp = false }
     })].join('\n');
   }
   if (group === 'storage' && operation === 'clean') return [`已释放 ${data.freedBytes} 字节（${data.target}）`, details(data.details, columns)].join('\n');
+  if (operation === 'stop-execution') return '本次执行已手动终止。\n' + details(data, columns);
   if (operation === 'list') return list(group, data, columns);
   if (group === 'tasks') {
     if (operation === 'artifacts') return details(data,columns);

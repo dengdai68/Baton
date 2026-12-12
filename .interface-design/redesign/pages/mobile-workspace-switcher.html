@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Baton · 手机多工作空间</title>
+<style>
+:root{color-scheme:light dark;--page:light-dark(#f7f7f8,#0d0e10);--subtle:light-dark(#f8f8f9,#15161a);--panel:light-dark(#fff,#18191d);--hover:light-dark(#f2f2f4,#1e1f24);--border:light-dark(#e4e4e9,#2a2b31);--line:light-dark(#efeff2,#23242a);--ink:light-dark(#1b1c22,#edeef0);--muted:light-dark(#5c5f6a,#a3a6b0);--blue:light-dark(#2350c4,#8ea8ff);--soft:light-dark(#eef3ff,#222b44);--green:light-dark(#12804c,#3ccb7f);--red:light-dark(#c53b36,#f08079);--gray:light-dark(#8a8d97,#73767f);--veil:light-dark(rgba(17,18,22,.28),rgba(0,0,0,.55));font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;color:var(--ink);background:var(--page)}
+*{box-sizing:border-box}body{margin:0}h1,h2,h3,p{margin:0}button,input{font:inherit;color:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:-3px}button:enabled:hover{background:var(--hover)}[hidden]{display:none!important}svg{display:block;flex:none}.muted,small{color:var(--muted)}.small{font-size:12px;line-height:1.45}.mono{font-family:ui-monospace,monospace}.danger{color:var(--red)}
+.review{max-width:920px;margin:auto;padding:26px 28px}.review-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--border);padding-bottom:16px;font-size:13px;font-weight:650}.review-grid{display:grid;grid-template-columns:minmax(200px,335px) minmax(310px,400px);justify-content:space-between;gap:22px;padding-top:24px}.brief{padding-top:24px}.brief h1{font-size:32px;margin:8px 0 10px}.brief p{color:var(--muted);font-size:14px;line-height:1.65}.brief ol{padding-left:19px;color:var(--muted);font-size:13px;line-height:1.8;margin:18px 0}.scenarios{display:flex;flex-wrap:wrap;gap:6px}.quiet{border:1px solid var(--border);background:transparent;border-radius:8px;padding:6px 10px;min-height:40px;font-size:12px}.phone{background:var(--subtle);border:1px solid var(--border);border-radius:24px;overflow:hidden;position:relative;display:flex;flex-direction:column;min-width:0;height:750px;max-height:calc(100dvh - 98px);min-height:560px}.device{display:flex;justify-content:space-between;font-size:12px;font-weight:650;padding:14px 20px 8px}.screen{flex:1;overflow:auto;padding:13px 16px 20px;min-height:0}.screen:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}.top{display:flex;align-items:center;gap:9px;border-bottom:1px solid var(--border);padding-bottom:14px}.workspace,.gear,.iconbutton,.close{border:0;background:transparent;min-height:44px;border-radius:8px;display:flex;align-items:center}.workspace{flex:1;min-width:0;gap:9px;text-align:left;padding:2px 4px}.gear,.iconbutton,.close{justify-content:center;width:44px;flex:none}.gear{border:1px solid var(--border)}.avatar{width:36px;height:36px;display:grid;place-items:center;background:var(--soft);color:var(--blue);border-radius:9px;flex:none;font-size:16px;font-weight:650}.avatar.subtle{background:var(--subtle);border:1px solid var(--border);color:var(--ink)}.word{min-width:0;flex:1;overflow-wrap:anywhere}.word strong{font-size:15px;display:block;line-height:1.4}.word small{display:block;font-size:12px;line-height:1.45}.named{display:flex;align-items:center;gap:7px;min-width:0}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--gray);flex:none}.dot.ready{background:var(--green)}.dot.down{background:var(--red)}.resource{margin-top:18px}.resource h3,.section h3{font-size:13px;margin:0 0 8px 2px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.tile{min-height:86px;text-align:left;background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:9px 11px;display:grid;align-content:start;gap:4px;font-size:14px;font-weight:600;min-width:0;overflow-wrap:anywhere}.tile svg{margin-bottom:3px;color:var(--muted)}.tabbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--panel);border-top:1px solid var(--border);text-align:center;padding:8px 4px max(8px,env(safe-area-inset-bottom));font-size:11px}.tabbar span{display:grid;justify-items:center;gap:4px;color:var(--muted)}.tabbar span[aria-current]{color:var(--blue);font-weight:650}.topbar{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;border-bottom:1px solid var(--border);padding:0 4px;min-height:48px}.topbar h2{font-size:15px;text-align:center}.empty,.message{margin:8px 0 12px;padding:11px 12px;background:var(--panel);border:1px solid var(--border);border-radius:9px;font-size:13px;line-height:1.5;overflow-wrap:anywhere}.empty{padding:18px;text-align:center;color:var(--muted)}.card{border:1px solid var(--border);background:var(--panel);border-radius:11px;overflow:hidden}.section{margin-top:16px}.section:first-child{margin-top:0}.line{width:100%;display:flex;align-items:center;gap:10px;min-height:49px;padding:8px 11px;border:0;background:transparent;text-align:left}.line+.line{border-top:1px solid var(--line)}.line strong{font-weight:600}.rowicon{color:var(--muted)}.line .mark,.check{color:var(--blue)}.list{margin:0;padding:0;list-style:none}.slot{display:grid;grid-template-columns:minmax(0,1fr) 46px;align-items:center}.slot+.slot{border-top:1px solid var(--line)}.slot .iconbutton{color:var(--muted)}.slot>.line{min-height:59px}.slot .word strong{font-size:14px}.here{color:var(--blue);font-size:11px;white-space:nowrap}.moreopts{display:grid;gap:5px;padding:9px;border-top:1px solid var(--line);grid-column:1/-1}.moreopts button{border:0;background:transparent;text-align:left;min-height:44px;border-radius:7px;padding:7px 9px;font-size:13px}.bar-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}.action{min-height:44px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--panel);font-size:13px;font-weight:650}.primary{border-color:var(--blue);background:var(--soft);color:var(--blue)}.primary:enabled:hover{background:var(--soft)}.sheet{width:min(100% - 14px,385px);max-width:none;max-height:min(85dvh,660px);padding:0;color:var(--ink);background:var(--subtle);border:1px solid var(--border);border-radius:17px;overflow:auto;overscroll-behavior:contain}.sheet::backdrop{background:var(--veil)}.sheet-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px 6px 15px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--subtle);z-index:1}.sheet-head h2{font-size:16px}.sheet-body{padding:12px 14px 16px}.sheet-body p{font-size:13px;line-height:1.55}.sheet-foot{padding:0 0 9px}.sheet-foot .action{width:100%;text-align:left;display:flex;align-items:center;gap:8px}.hint{margin:8px 0;color:var(--muted)}.fields{display:grid;gap:9px;margin:13px 0}.fields label{display:grid;gap:4px;font-size:13px;color:var(--muted)}.fields input{width:100%;min-height:44px;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:var(--ink)}.toast{position:absolute;bottom:67px;left:14px;right:14px;border:1px solid var(--border);border-radius:9px;background:var(--panel);padding:10px;font-size:13px}.facts{padding:0;list-style:none;margin:0}.facts li{padding:10px;border-bottom:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}.facts li:last-child{border:0}.facts small{display:block;font-size:12px;margin-bottom:2px}
+@media (min-width:640px){.sheet{margin-bottom:max(18px,calc((100dvh - 830px)/2));margin-right:max(28px,calc((100vw - 864px)/2));left:auto}}
+@media (max-width:639px){.review{padding:0}.review-bar{padding:4px 10px;height:47px}.review-grid{display:block;padding:0}.brief,.device{display:none}.phone{height:calc(100dvh - 47px);max-height:none;min-height:0;border:0;border-radius:0}.sheet{width:100%;margin:0;bottom:0;top:auto;border-radius:17px 17px 0 0;padding-bottom:env(safe-area-inset-bottom)}}
+@media(max-width:298px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main class="review">
+<header class="review-bar"><span>Baton · 多工作空间原型</span><button class="quiet" id="reset">重置演示</button></header>
+<div class="review-grid">
+<aside class="brief"><p class="mono small">MOBILE / WORKSPACES</p><h1>保持登录<br>随时切换</h1><p>点「更多」左上空间名，选择工作空间。小圆点表示能否连接，对勾表示当前正在查看。</p><ol><li>点「研发演示」，体验成功切换。</li><li>点「交付实验室」，体验离线保留当前空间。</li><li>点「旧项目」，体验重新登录。</li><li>点「添加工作空间」，体验地址和扫码入口。</li></ol><p>全部为样例，不联网，不读取相机，不输入真实账号或密码。底部 Tab 仅示意现有导航；产品不改原组件。</p></aside>
+<section class="phone" id="phone" aria-label="手机工作空间原型"></section>
+</div>
+<dialog class="sheet" aria-label="工作空间" id="sheet"><div id="sheet-content"></div></dialog>
+</main>
+<script>
+'use strict';
+const glyph={
+ gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/><circle cx="12" cy="12" r="8"/>',down:'<path d="m6 9 6 6 6-6"/>',arrow:'<path d="m9 5 7 7-7 7"/>',back:'<path d="m15 5-7 7 7 7"/>',check:'<path d="m5 12 4 4L19 6"/>',plus:'<path d="M12 5v14M5 12h14"/>',close:'<path d="m6 6 12 12m0-12L6 18"/>',dots:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',users:'<circle cx="8" cy="8" r="3"/><path d="M2 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m2-6a4 4 0 0 1 4 4v2M16 5a3 3 0 0 1 0 6"/>',card:'<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="10" r="2"/><path d="M8 17a4 4 0 0 1 8 0"/>',flow:'<rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/><path d="M6 9v7a2 2 0 0 0 2 2h7"/>',role:'<path d="m12 3 8 4v5c0 4-4 7-8 9-4-2-8-5-8-9V7l8-4Z"/><path d="m9 12 2 2 4-4"/>',box:'<path d="M4 11h4V7h3V5a2 2 0 0 1 4 0v2h4v5h-2a2 2 0 0 0 0 4h2v4H8v-5H4v-4Z"/>',link:'<path d="M10 13a4 4 0 0 0 6 1l4-4a4 4 0 0 0-6-6l-2 2m2 5a4 4 0 0 0-6-1l-4 4a4 4 0 0 0 6 6l2-2"/>',tasks:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/>',chat:'<path d="M20 11a8 8 0 0 1-8 8H5l1-3a8 8 0 1 1 14-5Z"/><path d="M8 11h8"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',grid:'<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',scan:'<path d="M9 4H4v5m11-5h5v5m0 6v5h-5M4 15v5h5m-2-8h10"/>'
+};
+const icon=(g,size=18)=>`<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${glyph[g]}</svg>`;
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const seed=()=>[
+ {id:'a',name:'北岸工作室',user:'lin',mode:'地址登录',address:'https://studio.example.test',health:'ready'},
+ {id:'b',name:'研发演示',user:'dev',mode:'扫码配对',address:'通过 Relay 配对',health:'ready'},
+ {id:'c',name:'交付实验室',user:'ops',mode:'地址登录',address:'https://delivery.example.test',health:'down'},
+ {id:'d',name:'旧项目',user:'lin',mode:'地址登录',address:'https://archive.example.test',health:'auth'}
+];
+let rows=seed(),current='a',page='more',view='list',target='',options='',error='',sequence=0,serial=0,returnTo=null,toastTimer,busy=false;
+const phone=document.querySelector('#phone'),sheet=document.querySelector('#sheet'),content=document.querySelector('#sheet-content');
+const get=id=>rows.find(r=>r.id===id),look=()=>get(current);
+const status={ready:'已连通',down:'暂时无法连接',auth:'需要验证',unknown:'正在检查'};
+const dot=r=>`<span class="dot ${r.health}" aria-hidden="true" title="${status[r.health]}"></span>`;
+const avatar=(r,style='')=>`<span aria-hidden="true" class="avatar ${style}">${esc([...r.name][0])}</span>`;
+const groups=[['组织',[['数字员工','card'],['团队','users'],['工作流','flow'],['角色','role']]],['扩展',[['插件','box'],['MCP','link']]]];
+const tabs=()=>`<nav class="tabbar" aria-label="现有底部标签示意"><span>${icon('tasks')}任务</span><span>${icon('chat')}沟通</span><span>${icon('clock')}自动化</span><span aria-current="page">${icon('grid')}更多</span></nav>`;
+function line(label,act,g='arrow',cls=''){return `<button class="line ${cls}" type="button" data-act="${act}"><span class="word"><strong>${label}</strong></span>${icon(g,16)}</button>`;}
+function renderPhone(focus=''){
+ const r=look();
+ let body='';
+ if(page==='more'&&r){
+  body=`<header class="top"><button class="workspace" data-act="open" aria-label="当前工作空间，${esc(r.name)}，${status[r.health]}，切换工作空间">${avatar(r)}<span class="word"><small>当前工作空间</small><span class="named">${dot(r)}<strong>${esc(r.name)}</strong></span></span>${icon('down',15)}</button><button class="gear" aria-label="设置" data-act="settings">${icon('gear',20)}</button></header>${groups.map(([title,tiles])=>`<section class="resource"><h3>${title}</h3><div class="grid">${tiles.map(([label,g])=>`<button type="button" class="tile" data-act="sample">${icon(g)}${label}</button>`).join('')}</div></section>`).join('')}`;
+ }else if(page==='settings'&&r){
+  body=`<section class="section"><h3>当前工作空间</h3><div class="card">${line(esc(r.name),'current-info')}${line('管理工作空间','open')}</div></section><section class="section"><h3>这台手机</h3><div class="card">${line('常规','sample')}${line('外观','sample')}${line('通知','sample')}</div></section><section class="section"><h3>工作空间配置</h3><div class="card">${line('运行时','sample')}${line('CLI','sample')}${line('仓库访问','sample')}${line('运行日志','sample')}</div></section>`;
+ }else{
+  body=`<div class="empty">${rows.length?'没有当前工作空间。请选择一个已保存的空间。':'还没有登录工作空间。'}</div><div class="bar-actions"><button class="action primary" data-act="open">${rows.length?'选择工作空间':'添加工作空间'}</button></div>`;
+ }
+ phone.innerHTML=`<div class="device" aria-hidden="true"><span>9:41</span><span>●●●</span></div>${page==='settings'?`<header class="topbar"><button class="iconbutton" data-act="back" aria-label="返回">${icon('back')}</button><h2>设置</h2></header>`:''}<div class="screen" tabindex="-1">${body}</div>${page==='more'&&r?tabs():''}<div class="toast" role="status" hidden></div>`;
+ if(focus)(phone.querySelector(focus)||phone.querySelector('.screen')).focus({preventScroll:true});
+}
+function renderSheet(focus=''){
+ const r=get(target);
+ const titles={list:'工作空间',add:'添加工作空间',address:'通过地址登录',scan:'扫码配对',reauth:r?.mode==='扫码配对'?'重新配对':'重新登录',info:'工作空间信息',remove:'移除此工作空间？'};
+ let body='';
+ if(view==='list'){
+  body=`<div class="sheet-foot"><button type="button" class="action primary" data-act="add">${icon('plus',17)} 添加工作空间</button></div>${error?`<div class="message" role="alert">${error}</div>`:''}${rows.length?`<ul class="card list">${rows.map(r=>`<li class="slot"><button type="button" class="line" data-act="choose:${r.id}" ${r.id===current?'aria-current="true"':''} aria-label="${esc(r.name)}，${esc(r.user)}，${status[r.health]}${r.id===current?'，当前':''}" ${busy?'disabled':''}>${avatar(r,'subtle')}<span class="word"><span class="named">${dot(r)}<strong>${esc(r.name)}</strong></span><small>${esc(r.user)}${r.health==='auth'?' · 需要验证':''}</small></span>${r.id===current?`<span class="here">当前</span><span class="check">${icon('check',15)}</span>`:''}</button><button class="iconbutton" data-act="options:${r.id}" aria-label="${esc(r.name)}选项" aria-expanded="${options===r.id}" ${busy?'disabled':''}>${icon('dots',17)}</button>${options===r.id?`<div class="moreopts"><button data-act="info:${r.id}">查看空间信息</button><button class="danger" data-act="remove:${r.id}">移除此工作空间</button></div>`:''}</li>`).join('')}</ul>`:'<div class="empty">还没有已保存的工作空间</div>'}`;
+ }else if(view==='add'){
+  body=`<div class="card">${line('扫描 Mac 配对码','scan','scan')}${line('通过地址登录','address','link')}</div><p class="hint">添加成功后进入新空间，其他空间保持登录。</p>`;
+ }else if(view==='address'){
+  body=`<p class="muted">演示不联网。使用预填样例即可，不要输入真实密码。</p><form id="address-form"><div class="fields"><label>工作空间地址<input name="address" type="url" required value="https://new.example.test"></label><label>账号<input name="account" required value="demo" maxlength="40"></label></div><div class="bar-actions"><button type="submit" class="action primary">模拟验证并登录</button></div></form>`;
+ }else if(view==='scan'){
+  body=`<div class="empty">相机区域（演示，不调用相机）</div><p class="hint">在 Mac 打开「设置 → 工作空间 → 添加手机」，扫描配对码。</p>${error?`<div role="alert" class="message">${error}</div>`:''}<div class="bar-actions"><button type="button" class="action" data-act="scan-fail">模拟过期</button><button type="button" class="action primary" data-act="scan-ok">模拟配对成功</button></div>`;
+ }else if(view==='reauth'&&r){
+  body=`<p><strong>${esc(r.name)}</strong> 需要${r.mode==='扫码配对'?'重新配对':'重新登录'}。成功后进入该空间，其他登录不受影响。</p><p class="hint">账号：${esc(r.user)}</p><div class="bar-actions"><button type="button" class="action primary" data-act="reauth-ok">模拟验证成功</button></div>`;
+ }else if(view==='info'&&r){
+  body=`<ul class="card facts"><li><small>名称</small>${esc(r.name)}</li><li><small>连通状态</small>${dot(r)} ${status[r.health]}</li><li><small>账号</small>${esc(r.user)}</li><li><small>连接方式</small>${esc(r.mode)} · ${esc(r.address)}</li></ul>`;
+ }else if(view==='remove'&&r){
+  body=`<p>将从这台手机退出并移除「${esc(r.name)}」。其他空间仍保持登录，不会删除 Mac 上的数据。</p><div class="bar-actions" style="margin-top:14px"><button class="action" data-act="sheet-back">取消</button><button class="action danger" data-act="remove-ok">退出并移除</button></div>`;
+ }
+ content.innerHTML=`<header class="sheet-head"><h2 id="sw-title">${titles[view]}</h2><button type="button" class="close" data-act="${view==='list'?'close':'sheet-back'}" aria-label="${view==='list'?'关闭':'返回'}">${icon(view==='list'?'close':'back',19)}</button></header><div class="sheet-body">${body}</div>`;
+ sheet.setAttribute('aria-labelledby','sw-title');
+ if(focus)(content.querySelector(focus)||content.querySelector('.close')).focus();
+}
+function open(initial,trigger){returnTo=trigger||null;view=initial;error='';options='';renderSheet();sheet.showModal();content.querySelector('.close').focus();}
+function say(text){const t=phone.querySelector('.toast');t.textContent=text;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,2600);}
+function enter(r){current=r.id;page='more';error='';options='';returnTo=null;sheet.close();renderPhone('[data-act="open"]');say(`已切换到「${r.name}」`);}
+function addWorkspace(mode,address,account){const existing=rows.find(r=>r.address===address&&r.user===account);if(existing){existing.health='ready';enter(existing);return;}const r={id:`new${++serial}`,name:mode==='扫码配对'?'移动验收空间':'新工作空间',user:account,address,mode,health:'ready'};rows.push(r);enter(r);}
+function change(next){view=next;error='';options='';renderSheet('.close');}
+function choose(id){
+ const r=get(id);if(!r||busy)return;
+ if(r.id===current&&r.health==='ready'){sheet.close();return;}
+ target=id;
+ if(r.health==='auth'){change('reauth');return;}
+ if(r.health==='down'){
+  const ticket=++sequence;busy=true;r.health='unknown';error=`正在检查「${esc(r.name)}」…`;renderSheet('.close');
+  setTimeout(()=>{if(ticket!==sequence||!sheet.open)return;busy=false;r.health='down';error=`无法连接「${esc(r.name)}」。${look()?`仍在「${esc(look().name)}」。`:''}<div class="bar-actions" style="margin-top:8px"><button type="button" class="action" data-act="demo-recover:${r.id}">模拟恢复连接</button><button type="button" class="action" data-act="choose:${r.id}">重试</button></div>`;renderSheet(`[data-act="choose:${r.id}"]`);},420);return;
+ }
+ enter(r);
+}
+phone.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;switch(b.dataset.act){case'open':open(rows.length?'list':'add',b);break;case'settings':page='settings';renderPhone('.screen');break;case'back':page='more';renderPhone('[data-act="settings"]');break;case'current-info':target=current;open('info',b);break;case'sample':say('只演示多工作空间交互。');}});
+sheet.addEventListener('close',()=>{sequence++;busy=false;rows.filter(r=>r.health==='unknown').forEach(r=>r.health='down');if(returnTo?.isConnected)returnTo.focus();returnTo=null;});
+sheet.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const [a,id]=b.dataset.act?.split(':')||[];
+ if(a==='close')sheet.close();
+ if(a==='add'||a==='address'||a==='scan')change(a);
+ if(a==='choose')choose(id);
+ if(a==='options'){options=options===id?'':id;renderSheet(`[data-act="options:${id}"]`);}
+ if(a==='info'||a==='remove'){target=id;change(a);}
+ if(a==='sheet-back'){if(view==='address'||view==='scan')change('add');else if(view==='info'&&returnTo?.dataset.act==='current-info')sheet.close();else change('list');}
+ if(a==='demo-recover'){get(id).health='ready';error='连接已恢复。点空间名即可切换。';renderSheet(`[data-act="choose:${id}"]`);}
+ if(a==='scan-fail'){error='配对码已过期，请在 Mac 重新生成。当前空间未改变。';renderSheet('[data-act="scan-fail"]');}
+ if(a==='scan-ok')addWorkspace('扫码配对','通过 Relay 配对','pair-demo');
+ if(a==='reauth-ok'){const r=get(target);r.health='ready';enter(r);}
+ if(a==='remove-ok'){const r=get(target);rows=rows.filter(x=>x.id!==r.id);if(current===r.id){current='';page='more';renderPhone();}change('list');}
+});
+sheet.addEventListener('submit',e=>{if(e.target.id!=='address-form')return;e.preventDefault();const values=new FormData(e.target);addWorkspace('地址登录',String(values.get('address')),String(values.get('account')));});
+document.querySelector('#reset').addEventListener('click',()=>{if(sheet.open)sheet.close();rows=seed();current='a';page='more';serial=0;renderPhone();});
+renderPhone();
+</script>
+</body>
+</html>

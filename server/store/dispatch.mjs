@@ -289,6 +289,41 @@ export function dispatchCommands(
       );
     },
 
+    stopTaskExecution(runId, traceId) {
+      return this.transaction(() => {
+        const trace = getTrace(traceId);
+        if (!trace || trace.runId !== runId) throw Error("执行不属于当前任务");
+        const delivery = journal.get("dispatches", trace.dispatchId);
+        if (delivery?.traceIds.at(-1) !== traceId) throw Error("该执行已结束");
+        if (delivery?.manualStopMessageId) return {traceId, messageId:delivery.manualStopMessageId, stopped:false};
+        if (trace.status !== "running" || delivery?.status !== "claimed") throw Error("该执行已结束");
+        const sender = {type:"agent", id:trace.agentId, name:trace.agentName || runAgent(getRun(runId),trace.agentId).name};
+        const source = delivery.sourceMessageId && journal.get("messages",delivery.sourceMessageId);
+        const content = "本次执行已手动终止。";
+        delivery.status = "cancelled";
+        delivery.nextRetryAt = null;
+        delivery.updatedAt = now();
+        this.completeTrace(traceId,{status:"cancelled", error:content});
+        const waiting = delivery.parentDispatchId && journal.get("dispatches",delivery.parentDispatchId);
+        const reply = waiting?.status === "waiting" && waiting.waitingMessageId === source?.id
+          ? this.answerQuestion(runId,source.id,content,sender,traceId)
+          : this.addMessage({runId,traceId,sender,workflowNodeId:trace.workflowNodeId,kind:"manual_stop",content,
+              replyToMessageId:source?.id, recipientAgentId:source?.sender?.type === "agent" ? source.sender.id : null,
+              recipientHuman:source?.sender?.type === "human" || (!source && getTask(getRun(runId).taskId).kind !== "automation")});
+        delivery.manualStopMessageId = reply.id;
+        const run = getRun(runId);
+        if (!delivery.interactionOnly && ["running", "review", "awaiting_human", "planning"].includes(run.status) &&
+            !journal.select("dispatches", "runId", runId).some(item => item.status === "claimed") &&
+            !journal.select("traces", "runId", runId).some(item => item.status === "running")) {
+          this.pauseRun(runId, "最后一个执行已手动终止，等待新指令");
+          run.idlePatrolStopped = true;
+        }
+        addEvent({type:"trace.cancelled",runId,actor:humanMember,message:content,data:{traceId,dispatchId:delivery.id,workflowNodeId:trace.workflowNodeId}});
+        save();
+        return {traceId,messageId:reply.id,stopped:true};
+      });
+    },
+
     cancelInquiries(runId) {
       if (!getRun(runId)) throw new Error("Run 不存在");
       for (
@@ -311,12 +346,13 @@ export function dispatchCommands(
       save();
     },
 
-    claimDispatch(runId) {
+    claimDispatch(runId, finishingAgents = []) {
       const current = getRun(runId);
       if (!current || current.status === "failed" || getTask(current.taskId).archivedAt) return null;
       if (this.hasPendingHumanQuestion(runId)) return null;
       const deliveries = journal.select("dispatches", "runId", runId);
       const busy = new Set(deliveries.filter((item) => item.status === "claimed").map((item) => item.recipientAgentId));
+      for (const agentId of finishingAgents) busy.add(agentId);
       const belongsToRetry = (item) => {
         if (!current.retryingDispatchId) return true;
         const seen = new Set();

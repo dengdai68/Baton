@@ -65,6 +65,7 @@ case "$distribution" in
   github) set -- CODE_SIGNING_ALLOWED=NO ;;
   local) set -- -allowProvisioningUpdates ;;
 esac
+(cd ios && pod install)
 xcodebuild -workspace ios/Baton.xcworkspace -scheme Baton -configuration Release \
   -sdk iphoneos -destination 'generic/platform=iOS' \
   -derivedDataPath ios/build-$distribution \

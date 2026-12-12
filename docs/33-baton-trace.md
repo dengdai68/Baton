@@ -40,3 +40,5 @@ CLI 通过 `baton tasks timeline TASK_ID` 读取同一接口。用户回复时�
 Codex 的空 reasoning 生命周期记录保留在审计历史中，控制台跳过没有正文引用的条目。
 
 普通任务的协作记录将 Task 创建事实投影为 task_created，引用源为 task，显示创建时间、任务描述和负责经理。它占用最早一页的一条记录；自动化执行没有人类创建行。
+
+按 Trace ID 手动终止后，该次执行状态为 `cancelled`。协作回复与被终止的调用关联。

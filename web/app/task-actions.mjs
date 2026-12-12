@@ -99,7 +99,7 @@ export function createTaskActions({ refresh, setView, confirmTaskOutgoing, rende
         }),
       });
       confirmTaskOutgoing(view,outgoing,{message:result.message});
-      toast(result.interactionOnly ? $t("问题已发送，仅答疑，不恢复业务流程") : result.resumed ? $t("澄清已发送，对应协作将继续") : $t("消息已入队，不打断正在执行的成员"));
+      toast(result.interactionOnly ? $t("问题已发送，仅答疑，不恢复业务流程") : result.resumed ? $t("消息已发送，任务已继续") : $t("消息已入队，不打断正在执行的成员"));
       view.collaborationBrowsing = false;
       view.jumpLatest = true;
       void loadCollaboration(runId,{latest:true});

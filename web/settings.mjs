@@ -879,9 +879,8 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
       const devices = info.devices || [];
       const row = (title,value) => html`<div class="settings-row"><div class="settings-row-text"><strong>${title}</strong></div><span class="workspace-value">${value || '—'}</span></div>`;
       const expanded = panel.querySelector("details")?.open;
-      const device = devices.find(item => item.id === info.deviceId);
       setHtml(panel, html`<div class="settings-group"><h4>${$t("当前工作空间")}</h4><div class="settings-box">
-        ${row($t("名称"),info.name)}${row($t("当前机器"),device?.label)}${row($t("当前账号"),info.username)}
+        ${row($t("名称"),info.name)}${row($t("当前账号"),info.username)}
         ${info.origin ? row(info.local ? $t("工作空间地址") : $t("登录地址"),info.origin) : ''}${info.connectionError ? row($t("无法连接"),
           info.connectionError) : ''}${info.fingerprint ? html`<details class="workspace-cert" ${expanded ? 'open' : ''}><summary class="settings-row"><span class="settings-row-text"><strong>${
           $t("证书指纹")}</strong></span><span class="workspace-chevron" aria-hidden="true">›</span></summary><code>${info.fingerprint}</code></details>` : ''}</div></div>

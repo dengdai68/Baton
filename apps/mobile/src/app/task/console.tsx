@@ -1,5 +1,5 @@
 // One member's console in a task Run, with live records from the Run stream.
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 
 import { workflowDisplay } from '@shared/console-projections.mjs';
 import { ConsoleStream } from '@/features/workspace/console';
@@ -13,8 +13,8 @@ export default function MemberConsole() {
   const agent = run?.participants?.find((item) => item.id === agentId) || (run?.manager?.id === agentId ? run.manager : null);
   return (
     <>
-      <Stack.Screen options={{ title: agent?.name || $t('控制台') }} />
-      <ConsoleStream runId={runId} agentId={agentId} traceId={traceId} base={`/api/runs/${encodeURIComponent(runId)}`}
+      <ConsoleStream title={agent?.name || $t('控制台')} runId={runId} agentId={agentId} traceId={traceId} base={`/api/runs/${encodeURIComponent(runId)}`}
+        runningTaskTraceId={workspace.data?.traces?.find(trace => trace.agentId === agentId && trace.status === 'running')?.id}
         provider={agent?.runtime?.provider} nodes={(workflowDisplay(run?.task.workflowSnapshot)?.nodes || []) as Array<{ id: string; title?: string }>} />
     </>
   );

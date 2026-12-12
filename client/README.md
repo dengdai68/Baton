@@ -146,3 +146,7 @@ plugins.list 查询的 online 字段选择公共目录。plugins.import 输入�
 控制台仅在有正文引用时展示 Codex reasoning 条目，历史 Trace 同样按此规则呈现。
 
 控制台按 Baton Trace 语义过滤无正文的通用 runtime_status 占位，包括 Codex 标为 output 的回合与条目通知。有内容引用、工具、异常及具体状态说明仍然展示。
+
+任务和沟通的 `stop-execution` 请求共用字段 `traceId`，成功回执包含该 ID 和关联回复的 `messageId`。
+
+员工写入字段 modelOverride、effortOverride 可分别留空，读取的 runtime.model 和 runtime.effort 表示生效值。

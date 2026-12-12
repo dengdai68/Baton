@@ -18,6 +18,7 @@ import { Markdown } from '@/ui/markdown';
 import { StatusPill } from '@/ui/status';
 import { Txt } from '@/ui/text';
 import { useToast } from '@/ui/toast';
+import { StopExecutionButton } from './console';
 import { openConsole } from './collaboration';
 import type { Workspace } from './data';
 
@@ -38,7 +39,7 @@ export function Details({ workspace, taskId }: { workspace: Workspace; taskId: s
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bgSubtle }} contentContainerStyle={{ paddingBottom: 48 }}>
       <GroupedSection title={$t('概要')}>
-        <GroupedRow title={$t('状态')} trailing={<StatusPill status={run.status} />} />
+        <GroupedRow title={$t('状态')} trailing={<StatusPill status={run.status} label={run.status === 'paused' && run.idlePatrolStopped ? $t('已挂起 · 等待新指令') : undefined} />} />
         <GroupedRow title={$t('经理')} value={run.manager?.name || '—'} />
         <GroupedRow title={$t('开始')} value={run.startedAt ? formatExactTime(run.startedAt) : '—'} />
         <GroupedRow title={$t('Token 用量')} value={compactTaskUsage(workspace.taskUsage?.totals)} />
@@ -63,13 +64,14 @@ export function Details({ workspace, taskId }: { workspace: Workspace; taskId: s
         <IconButton icon={UserPlus} label={$t('添加或移除成员')} size={30} onPress={() => router.push({ pathname: '/task/members', params: { taskId, runId: run.id } })} />
       ) : undefined}>
         {members.map((agent) => {
+          const activeTrace = traces.find(trace => trace.status === 'running' && trace.agentId === agent.id);
           const execution = roleExecutionStatus(run, traces, agent.id, workspace.dispatches);
           return (
             <GroupedRow key={agent.id}
               leading={<Avatar member={agent} size={32} live={execution.active} manager={agent.id === run.manager?.id} />}
               title={agent.name}
               subtitle={providerLabel(agent) + (agent.runtime?.model ? ' · ' + agent.runtime.model : '') + ' · ' + execution.label}
-              trailing={<IconButton icon={SquareTerminal} label={$t('查看 {0} 的控制台', [agent.name])} tone="neutral" onPress={() => openConsole(taskId, run.id, agent.id)} />} />
+              trailing={<View style={{flexDirection:'row'}}>{activeTrace ? <StopExecutionButton base={`/api/runs/${run.id}`} traceId={activeTrace.id}/> : null}<IconButton icon={SquareTerminal} label={$t('查看 {0} 的控制台', [agent.name])} tone="neutral" onPress={() => openConsole(taskId, run.id, agent.id)} /></View>} />
           );
         })}
       </GroupedSection>

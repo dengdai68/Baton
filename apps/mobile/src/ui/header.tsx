@@ -9,10 +9,13 @@ import { useTheme } from '@/theme';
 
 export function HeaderButton({ icon: Icon, label, onPress, disabled, compact }: { compact?: boolean; icon: LucideIcon; label: string; onPress: () => void; disabled?: boolean }) {
   const { colors } = useTheme();
+  const isBack = Icon === ChevronLeft;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} hitSlop={8}
-      style={({ pressed }) => ({ width: compact ? 32 : 36, height: compact ? 44 : 36, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : pressed ? 0.5 : 1 })}>
-      <Icon size={22} color={colors.accentText} strokeWidth={1.8} />
+      style={({ pressed }) => ({ width: isBack ? 44 : compact ? 32 : 36, height: isBack || compact ? 44 : 36, alignItems: isBack ? 'flex-start' : 'center', justifyContent: 'center', opacity: disabled ? 0.4 : pressed ? 0.5 : 1 })}>
+      {/* The chevron path begins at x=9 in its 24-unit canvas. Align the visible
+          stroke with the native toolbar inset while keeping the full hit target. */}
+      <Icon size={22} {...(isBack ? {viewBox:'8 0 24 24'} : {})} color={colors.accentText} strokeWidth={1.8} />
     </Pressable>
   );
 }
@@ -35,17 +38,13 @@ export function compactLeadingOptions(icon: LucideIcon = ChevronLeft, label = $t
     : { headerBackVisible: false, headerLeft: ({ canGoBack }: { canGoBack?: boolean }) => canGoBack ? element : null };
 }
 
-export function backHeaderItems({canGoBack}: {canGoBack?: boolean}) {
-  return canGoBack ? plainHeaderItem(<HeaderButton icon={ChevronLeft} label={$t('后退')} onPress={() => router.back()} />) : [];
-}
-
 /**
  * Trailing header actions on both platforms: iOS renders only `unstable_headerRightItems`
  * (bar items without glass), Android renders only `headerRight` (toolbar views).
  */
-export function headerRightOptions(element: React.ReactElement) {
+export function headerRightOptions(element: React.ReactElement | null) {
   return Platform.OS === 'ios'
-    ? { unstable_headerRightItems: () => plainHeaderItem(element) }
+    ? { unstable_headerRightItems: () => element ? plainHeaderItem(element) : [] }
     : { headerRight: () => element };
 }
 

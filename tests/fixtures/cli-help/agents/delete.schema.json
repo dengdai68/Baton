@@ -69,6 +69,14 @@
               "type": "string",
               "description": "固定 Runtime 配置 ID，先 runtimes list；省略默认 Claude Code。停用项不可新绑定，员工不拥有连接参数。"
             },
+            "modelOverride": {
+              "type": "string",
+              "description": "员工模型 ID。创建省略或传空字符串使用 Runtime 默认值；更新省略保留。切换 Runtime 时重新选择。"
+            },
+            "effortOverride": {
+              "type": "string",
+              "description": "员工思考等级。创建省略或传空字符串使用 Runtime 默认值；候选见 runtimes models。"
+            },
             "extensionSelection": {
               "type": "object",
               "additionalProperties": false,
@@ -123,6 +131,7 @@
       "先 runtimes list、plugins list、mcps list 取得精确ID；需要绑定角色时先 roles list。",
       "create/update 均可指定 active/inactive，默认 active；停用不改变冻结历史。",
       "roleIds 绑定有序的一组角色：省略保持不变，[] 清空；角色提示词与员工提示词共同进入应用系统/developer 指令，所有任务从下一条 Trace 使用最新员工资料和角色文本。",
+      "runtime.modelOverride 与 effortOverride 可分别选择；runtimes models 查询候选。传空字符串恢复 Runtime 默认值。",
       "update 合并提供的顶层字段及 runtime 顶层字段；显式 extensionSelection 完整替换，必须含 pluginIds/mcpIds。",
       "不再接受 developer 类型或 repository；仓库说明写入 systemPrompt。",
       "不再接受 skillIds、mcpJson 或手工路径；插件和 MCP 必须先安装再选择。",
@@ -153,7 +162,7 @@
       }
     },
     "inputMode": "完整对象；示例中的占位ID必须替换",
-    "readBeforeWrite": "get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按schema.properties构造输入。员工runtime只返回profileId/extensionSelection，不回写派生执行路径或manifest。",
+    "readBeforeWrite": "get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按schema.properties构造输入。员工 runtime 的 model、effort 为生效值；写入时使用 modelOverride、effortOverride，空字符串恢复默认。",
     "output": "默认详细文本：列表/详情/操作结果写 stdout，错误及恢复建议写 stderr。显式 --json 保留 {ok:true,data:...} 或 {ok:false,error:{code,message,hint,...}} 的单 JSON stdout（console --follow 使用逐行 envelope），无颜色/进度噪声；脚本须显式 --json。",
     "safety": [
       "不自动启动服务，不访问远端，不读浏览器cookie或SQLite。",

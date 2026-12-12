@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { networkInterfaces, hostname } from "node:os";
 import { relayAccount } from "./relay-account.mjs";
 import { workspaceIdentity } from "./workspace-identity.mjs";
-import { provisionWorkspace, workspaceRelayUrl } from "./workspace-config.mjs";
+import { provisionWorkspace, workspaceDisplayName, workspaceRelayUrl } from "./workspace-config.mjs";
 import { publicErrorMessage, startWorkspace } from "./workspace-http.mjs";
 import { DatabaseSync } from "node:sqlite";
 import { closeExecutionBudget } from "./execution-budget.mjs";
@@ -69,7 +69,7 @@ catch (error) { relayConfigError = error.message; }
 function accountRelay() {
   return relayAccess ??= relayAccount({root:storage.controlRoot, relayUrl, relayConfigError, account:()=>app.auth.administratorIdentity(),
     onDeviceRevoked:id=>notifications().unregister('relay',id),
-    name:()=>app.workspaceConfig?.name || hostname(), api:gatewayApi, readJson, sendJson});
+    name:()=>workspaceDisplayName(app.workspaceConfig), api:gatewayApi, readJson, sendJson});
 }
 try { app.workspaceConfig = JSON.parse(await readFile(join(storage.controlRoot,'workspace-service.json'),'utf8')); }
 catch(error){ if(error.code!=='ENOENT')throw error; }

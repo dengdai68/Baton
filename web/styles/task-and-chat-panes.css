@@ -97,6 +97,10 @@ html:root,html:root[data-theme] {
   #run-workspace .console-main { min-height:0; padding:0; gap:0; overflow:hidden; }
   #run-workspace .console-heading { flex:none; min-height:40px; padding:6px 16px; border-bottom:1px solid var(--border-subtle); }
   #run-workspace .console-heading > div { min-width:0; display:flex; align-items:baseline; flex-wrap:wrap; gap:8px; }
+  #run-workspace .console-heading > .console-heading-actions { flex:none; flex-wrap:nowrap; align-items:center; gap:4px; margin-inline-start:auto; }
+  button.member-console-icon[data-stop-execution] { color:var(--danger); }
+  [data-chat-stop]:empty { display:none; }
+
   #run-workspace #tab-console { display:flex; flex:1; min-height:0; overflow:hidden; }
   #run-workspace #trace-stream { flex:1; min-height:0; height:auto; max-height:none; padding:16px 20px; overflow:auto; }
   #run-workspace :is(.working-directory-panel,.working-diff-panel) { display:flex; flex:1; min-height:0; height:auto; padding:0; overflow:hidden; }

@@ -633,7 +633,9 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
         const keys=collection==='tasks'?['title']:collection==='roles'?['name','prompt']:['name','description','mission','capabilities'];
         clauses.push(`instr(lower(${keys.map(key=>`COALESCE(${field(key)},'')`).join("||' '||")}),?)>0`);values.push(search.trim().toLocaleLowerCase());
       }
-      if(status && status!=='all'){clauses.push(`${field('status')}=?`);values.push(status);}
+      if (collection === 'tasks' && status === 'active') clauses.push(`${field('status')} IN ('planning','running','review')`);
+      else if (collection === 'tasks' && status === 'interrupted') clauses.push(`${field('status')} IN ('failed','blocked')`);
+      else if(status && status!=='all'){clauses.push(`${field('status')}=?`);values.push(status);}
       if(role){clauses.push(`EXISTS(SELECT 1 FROM json_each(value_json,'$.roleIds') WHERE value=?)`);values.push(role);}
       const where=clauses.join(' AND '), total=database.prepare(`SELECT COUNT(*) total FROM workspace_entities WHERE ${where}`).get(...values).total;
       const totalPages=Math.max(1,Math.ceil(total/pageSize));page=Math.min(page,totalPages);

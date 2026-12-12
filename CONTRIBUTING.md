@@ -69,7 +69,7 @@ History:
 
 发布操作使用 [baton-release](.codex/skills/baton-release/SKILL.md)。默认 Beta，正式版仅在明确要求时发布；版本递增、标签操作和 Release 标题/说明遵循该 skill。下述旧 CI 入口不能直接用于新的 Beta 发布，格式差异与替代路径见 skill；签名与附件校验要求继续保留。签名状态在交付报告中说明，Release 正文保持 skill 要求的变更列表与底部注。
 
-版本与锁文件保持一致。macOS 打包前，将 `BATON_SIGN_IDENTITY` 设为 [AGENTS.md](AGENTS.md) 中指定的证书指纹。在本机用钥匙串中的公证凭据构建：
+版本与锁文件保持一致。macOS 打包前，将 `BATON_SIGN_IDENTITY` 设为 [AGENTS.md](AGENTS.md) 中指定的证书指纹。本机构建前先按 AGENTS.md 配置并确认公证流量直连，覆盖 Apple 公证服务、实际上传端点和票据服务，再使用钥匙串中的公证凭据构建：
 
 ```bash
 APPLE_KEYCHAIN_PROFILE=baton-notary npm run package:mac -- \

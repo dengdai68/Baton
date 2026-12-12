@@ -4,6 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 
 export type SavedWorkspace = {
   id: string;
+  installationId?: string;
   origin: string;
   /** Certificate fingerprint for local workspaces; null uses system trust. */
   pin: string | null;
@@ -18,10 +19,8 @@ export type SavedWorkspace = {
 };
 export type Preferences = { theme: 'system' | 'light' | 'dark'; language: 'system' | 'zh-CN' | 'zh-TW' | 'en' };
 
-const LIST = 'baton.workspaces';
-const ACTIVE = 'baton.active';
+export type Login = {workspace:SavedWorkspace;pair:SessionTokens};
 const PREFERENCES = 'baton.preferences';
-const tokenKey = (id: string) => 'baton.token.' + id;
 export const defaultPreferences: Preferences = { theme: 'system', language: 'system' };
 
 async function readJson<T>(key: string, fallback: T): Promise<T> {
@@ -47,19 +46,38 @@ export const workspaceStore = {
     await SecureStore.setItemAsync(addressesKey, JSON.stringify(addresses));
     return addresses;
   },
-  current: () => readJson<{workspace: SavedWorkspace; pair: SessionTokens} | null>('baton.login.v1', null),
-  async save(workspace: SavedWorkspace, pair: SessionTokens) {
-    await SecureStore.setItemAsync('baton.login.v1', JSON.stringify({workspace, pair}));
+  async load() {
+    const json = await SecureStore.getItemAsync('baton.sessions.index');
+    if (json !== null) {
+      const index: {ids:string[]; active:string|null} = JSON.parse(json);
+      const entries = await Promise.all(index.ids.map(async id => {
+        const value = await SecureStore.getItemAsync('baton.sessions.' + id);
+        if (!value) throw Error('工作空间授权无法读取');
+        return JSON.parse(value) as Login;
+      }));
+      return {entries, active:index.active};
+    }
+    const legacy = await SecureStore.getItemAsync('baton.login.v1');
+    const previous:Login|null = legacy ? JSON.parse(legacy) : null;
+    if (previous) {
+      await workspaceStore.write(previous);
+      await workspaceStore.select([previous.workspace.id], previous.workspace.id);
+      await SecureStore.deleteItemAsync('baton.login.v1');
+    }
+    return {entries:previous ? [previous] : [],active:previous?.workspace.id ?? null};
   },
-  clear: () => SecureStore.deleteItemAsync('baton.login.v1'),
-  async discardLegacy() {
-    const items = await readJson<SavedWorkspace[]>(LIST, []);
-    for (const item of items) await SecureStore.deleteItemAsync(tokenKey(item.id));
-    await SecureStore.deleteItemAsync(LIST);
-    await SecureStore.deleteItemAsync(ACTIVE);
+  write: (entry:Login) => SecureStore.setItemAsync('baton.sessions.' + entry.workspace.id,JSON.stringify(entry)),
+  select: (ids:string[], active:string|null) => SecureStore.setItemAsync('baton.sessions.index',JSON.stringify({ids,active})),
+  remove: (id:string) => SecureStore.deleteItemAsync('baton.sessions.' + id),
+  preferences(): Preferences {
+    const raw = SecureStore.getItem(PREFERENCES);
+    return raw ? {...defaultPreferences, ...JSON.parse(raw)} : defaultPreferences;
   },
-  preferences: () => readJson<Preferences>(PREFERENCES, defaultPreferences),
-  savePreferences: (value: Preferences) => SecureStore.setItemAsync(PREFERENCES, JSON.stringify(value)),
+  updatePreferences(change: Partial<Preferences>): Preferences {
+    const next = {...workspaceStore.preferences(), ...change};
+    SecureStore.setItem(PREFERENCES, JSON.stringify(next));
+    return next;
+  },
 };
 
 /** Stable identifier for a workspace: same origin and certificate means the same pairing target. */

@@ -514,3 +514,30 @@ console.log(JSON.stringify({type:'result',subtype:'success',structured_output:{o
   assert.ok(events.some(e=>e.providerEventType==='stderr'&&e.content));
  }finally{await rm(root,{recursive:true,force:true});}
 });
+
+test("employee model and effort overrides inherit independently and survive reopening the store", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "baton-employee-model-"));
+  const options = {databasePath:join(directory,"state.sqlite"), configurationDirectory:directory, workspaceRoot:directory};
+  let store = createStore(options);
+  try {
+    const profile = store.listRuntimeProfiles().find(item => item.provider === "codex");
+    const runtime = {profileId:profile.id};
+    store.saveRuntimeProfile({model:"m1", effort:"low"},profile.id);
+    const first = store.createAgent({name:"Explicit", runtime:{...runtime,modelOverride:"m2",effortOverride:"high"}});
+    const second = store.createAgent({name:"Inherited", runtime});
+    store.saveRuntimeProfile({model:"m3",effort:"medium"},profile.id);
+    store.close();
+    store = createStore(options);
+    const settings = id => store.listAgents().find(item => item.id === id).runtime;
+    assert.deepEqual([settings(first.id).model,settings(first.id).effort],["m2","high"]);
+    assert.deepEqual([settings(second.id).model,settings(second.id).effort],["m3","medium"]);
+    store.updateAgent(first.id,{runtime:{...runtime,modelOverride:""}});
+    assert.deepEqual([settings(first.id).model,settings(first.id).effort],["m3","high"]);
+    assert.throws(()=>store.updateAgent(first.id,{runtime:{...runtime,effortOverride:"invalid"}}),/思考等级/);
+    store.updateAgent(first.id,{runtime:{...runtime,effortOverride:""}});
+    assert.deepEqual([settings(first.id).model,settings(first.id).effort],["m3","medium"]);
+  } finally {
+    store.close();
+    await rm(directory,{recursive:true,force:true});
+  }
+});

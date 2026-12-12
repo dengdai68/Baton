@@ -11,7 +11,7 @@ import type { IconTone } from '@/ui/icon-button';
 import { $t, $tm } from '@/i18n';
 
 export type Member = { id: string; name: string; color?: string; initials?: string; status?: string; kind?: string; description?: string };
-export type RunSummary = { id: string; taskId: string; status: string; failure?: { message?: string } | null };
+export type RunSummary = { idlePatrolStopped?: boolean; id: string; taskId: string; status: string; failure?: { message?: string } | null };
 export type TaskSummary = {
   autoRetry?: AutoRetry | null;
   id: string; title: string; objective: string; status: string; kind?: string; workspaceKind?: string;
@@ -71,7 +71,7 @@ export function taskRowStatus(task: TaskSummary): { label: string; detail: strin
     awaiting_human: $t('等待你的澄清'), awaiting_acceptance: $t('待你验收'), failed: $t('错误中断'), blocked: $t('错误中断'),
     backlog: $t('尚未开始'), done: $t('你已确认完成'), completed: $t('你已确认完成'),
   };
-  const label = autoRetryLabel(task.autoRetry) || labels[task.status] || STATUS_TEXT[task.status] || task.status;
+  const label = (run?.idlePatrolStopped && $t('已挂起 · 等待新指令')) || autoRetryLabel(task.autoRetry) || labels[task.status] || STATUS_TEXT[task.status] || task.status;
   const detail = ['failed', 'blocked'].includes(task.status) ? $tm(run?.failure?.message || '') : '';
   return { label, detail };
 }

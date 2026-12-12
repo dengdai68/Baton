@@ -21,6 +21,7 @@ export const agents = {
     "先 runtimes list、plugins list、mcps list 取得精确ID；需要绑定角色时先 roles list。",
     "create/update 均可指定 active/inactive，默认 active；停用不改变冻结历史。",
     "roleIds 绑定有序的一组角色：省略保持不变，[] 清空；角色提示词与员工提示词共同进入应用系统/developer 指令，所有任务从下一条 Trace 使用最新员工资料和角色文本。",
+    "runtime.modelOverride 与 effortOverride 可分别选择；runtimes models 查询候选。传空字符串恢复 Runtime 默认值。",
     "update 合并提供的顶层字段及 runtime 顶层字段；显式 extensionSelection 完整替换，必须含 pluginIds/mcpIds。",
     "不再接受 developer 类型或 repository；仓库说明写入 systemPrompt。",
     "不再接受 skillIds、mcpJson 或手工路径；插件和 MCP 必须先安装再选择。",

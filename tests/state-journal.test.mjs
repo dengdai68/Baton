@@ -214,3 +214,29 @@ test('configuration directories page newest created first; tasks keep latest act
     assert.equal(store.queryDirectory('tasks',{pageSize:1}).items[0].id,older.id);
   } finally {store.close();rmSync(root,{recursive:true,force:true});}
 });
+
+test('grouped task statuses filter before pagination and preserve exact queries', () => {
+  const root = mkdtempSync(join(tmpdir(), 'baton-task-status-'));
+  const disk = createSqlitePersistence(join(root, 'db.sqlite'));
+  try {
+    const statuses = ['planning', 'running', 'review', 'failed', 'blocked', 'paused'];
+    disk.save({tasks: statuses.map(status => ({id: status, status}))});
+    for (const [status, expected] of [
+      ['active', ['planning', 'review', 'running']],
+      ['interrupted', ['blocked', 'failed']],
+      ['running', ['running']],
+      ['paused', ['paused']],
+    ]) {
+      const ids = [];
+      for (let page = 1; page <= expected.length; page++) {
+        const result = disk.queryEntities('tasks', {status, page, pageSize: 1});
+        assert.equal(result.total, expected.length);
+        ids.push(...result.items);
+      }
+      assert.deepEqual(ids, expected);
+    }
+  } finally {
+    disk.close();
+    rmSync(root, {recursive: true, force: true});
+  }
+});

@@ -101,6 +101,7 @@
       "tests": [
         "apps/mobile/tests/media-preview.test.ts",
         "apps/mobile/tests/link.test.ts",
+        "apps/mobile/tests/workspace-store.test.ts",
         "apps/mobile/tests/android-driver.test.ts",
         "apps/mobile/modules/baton-transport/android/src/test/java/expo/modules/batontransport/TransportSupportTest.kt",
         "tests/i18n.test.mjs"

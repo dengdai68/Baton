@@ -706,6 +706,12 @@ async function runPackagedTask(page) {
   await page.waitForFunction(() => document.querySelector('.working-flowchart')?.naturalWidth > 0);
   await page.locator('[data-working-mode="source"]').click();
   assert.match(await page.locator('.code-preview').innerText(), /flowchart LR/);
+  const previewButton = page.locator('[data-working-mode="preview"]');
+  assert.equal(await previewButton.innerText(), '');
+  assert.ok(await previewButton.evaluate(node => node === document.activeElement));
+  assert.equal(await previewButton.getAttribute('aria-label'), '预览');
+  await previewButton.click();
+  await page.locator('.working-flowchart').waitFor();
   await page.locator('[data-select-working-file="docs/packaged/preview.html"]').click();
   await page.frameLocator('.working-html-preview').getByRole('heading', {name:'Preview fixture'}).waitFor();
   await page.locator('[data-working-mode="source"]').click();

@@ -1,4 +1,5 @@
 import { htmlSlots, html, setHtml } from "../html.mjs";
+import { stopExecutionButton } from "../communication.js";
 // Run workspace layout, tabs, console paging and workspace loading.
 import { $t } from "/client/i18n.mjs";
 import { captureConsoleReading, restoreConsoleReading, followConsoleLatest, onConsoleLatest, onHistoryStart, readConsoleTail, applyConsoleRead, appendConsoleLive } from "../console-stream.mjs";
@@ -73,7 +74,7 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
           ? $t("返回触发记录") : $t("返回任务列表")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path
             d="m14 6-6 6 6 6"/></svg></button>
         <span class="workspace-crumb">${$t("任务")} /</span><h3 title="${run.task.title}">${run.task.title}</h3>
-        ${run.task.kind === "automation" && run.status === "awaiting_acceptance" ? html`<span class="status-pill awaiting_acceptance">${$t("待验收")}</span>` : pill(run.status, retryLabel)}
+        ${run.task.kind === "automation" && run.status === "awaiting_acceptance" ? html`<span class="status-pill awaiting_acceptance">${$t("待验收")}</span>` : pill(run.status, run.status === "paused" && run.idlePatrolStopped ? $t("已挂起 · 等待新指令") : retryLabel)}
       </div>
       <div class="workspace-summary-meta">
         ${acceptance?.verified ? html`<button class="primary-button compact" data-open-completion-confirm="${run.id}">${$t("确认完成")}</button>` : ""}
@@ -142,7 +143,7 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
       <div class="console-main">
         ${selected ? html`<div class="console-heading"><div><strong>${selected.name}</strong><span>${$t("{0}{1} · {2} 次执行", [providerLabel(selected),
           selected.runtime?.model ? ` · ${selected.runtime.model}` : "", traces.filter((trace) =>
-            trace.agentId === selected.id).length])}</span></div><button class="small-button" data-console-latest>${$t("↓ 回到最新")}</button></div>
+            trace.agentId === selected.id).length])}</span></div><div class="console-heading-actions">${stopExecutionButton(traces.find(trace => trace.agentId === selected.id && trace.status === "running" && (!consolePage(run.id, selected.id).traceId || trace.id === consolePage(run.id, selected.id).traceId))?.id, selected.name)}<button class="small-button" data-console-latest>${$t("↓ 回到最新")}</button></div></div>
         ` : html`<div class="chat-empty">${$t("请选择一位员工查看控制台。")}</div>`}
         <div id="tab-console">
           <div class="chat-stream" id="trace-stream" aria-live="polite" tabindex="0" aria-label="${$t("控制台")}"></div>

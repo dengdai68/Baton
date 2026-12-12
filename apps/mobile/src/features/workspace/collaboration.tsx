@@ -1,3 +1,4 @@
+import { useMessageDraft, useWorkspaceDraft } from '@/api/queries';
 import { tasks } from '@shared/contracts/tasks.mjs';
 import { validateInput } from '@shared/contracts/validate.mjs';
 import { uploadAttachmentIds } from '@/api/attachments';
@@ -46,14 +47,15 @@ export function Collaboration({ workspace, header, onOpenConsole, onSent }: {
   const { run } = workspace;
   const collaboration = useCollaboration(run.id);
   const records = collaborationItems(collaboration.data?.pages);
-  const [draft, setDraft] = useState('');
-  const [attachments, setAttachments] = useState<LocalAttachment[]>([]);
-  const [outbox, setOutbox] = useState<Outgoing[]>([]);
+  const [draft, setDraft] = useMessageDraft('run', run.id);
+  const [attachments, setAttachments] = useWorkspaceDraft<LocalAttachment[]>('run',run.id,'attachments',[]);
+  const [outbox, setOutbox] = useWorkspaceDraft<Outgoing[]>('run',run.id,'outbox',[]);
   const [sending, setSending] = useState(false);
   const sendInProgress = useRef(false);
   const [acknowledgedReplies, setAcknowledgedReplies] = useState<string[]>([]);
   const questions = (workspace.pendingQuestions || []).filter((item) => item.recipient?.type === 'human' && !acknowledgedReplies.includes(item.id));
-  const [replyTo, setReplyTo] = useState<string | undefined>(undefined);
+  const [savedReply, setReplyTo] = useWorkspaceDraft<string|null>('run',run.id,'reply',null);
+  const replyTo=savedReply ?? undefined;
   const effectiveReply = replyTo === undefined || (replyTo && !questions.some((item) => item.id === replyTo)) ? questions[0]?.id || '' : replyTo;
   const replyQuestion = questions.find((item) => item.id === effectiveReply);
   const agents = workspaceAgents(workspace, catalog.data?.agents || []) as Array<{ id: string; name: string; color?: string; sourceAgentId?: string }>;
@@ -111,10 +113,10 @@ export function Collaboration({ workspace, header, onOpenConsole, onSent }: {
       if (issue) throw new Error($tm(issue.message));
       const result = await client.post<{ interactionOnly?: boolean; resumed?: boolean }>(base + '/messages', input);
       setOutbox((current) => current.map((item) => item.id === entry.id ? { ...item, status: 'accepted' } : item));
-      toast(result.interactionOnly ? $t('问题已发送，仅答疑，不恢复业务流程') : result.resumed ? $t('澄清已发送，对应协作将继续') : $t('消息已入队，不打断正在执行的成员'));
+      toast(result.interactionOnly ? $t('问题已发送，仅答疑，不恢复业务流程') : result.resumed ? $t('消息已发送，任务已继续') : $t('消息已入队，不打断正在执行的成员'));
       if (reply) {
         setAcknowledgedReplies((current) => [...current, reply]);
-        setReplyTo((current) => current === reply ? undefined : current);
+        setReplyTo((current) => current === reply ? null : current);
       }
     } catch (error) {
       setOutbox((current) => current.map((item) => (item.id === entry.id ? { ...item, status: 'unconfirmed', error: (error as Error).message } : item)));

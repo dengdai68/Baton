@@ -234,6 +234,16 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
       return renderWorkspace(); }
     if ((target = el("[data-toggle-task-description]"))) { workspaceView().descriptionExpanded = !workspaceView().descriptionExpanded; return renderWorkspace(); }
     if ((target = el("[data-edit-task-members]"))) return editTaskMembers();
+    if ((target = el("#run-workspace [data-stop-execution]"))) {
+      const runId = state.selectedRunId, traceId = target.dataset.stopExecution, agentId = state.selectedAgentId;
+      target.disabled = true;
+      return api(`/api/runs/${runId}/stop-execution`, {method:'POST', body:JSON.stringify({traceId})})
+        .then(async () => {
+          if (runId !== state.selectedRunId) return;
+          await loadWorkspace(runId, {quiet:true});
+          if (agentId && workspaceView(runId).tab === 'console') await loadConsolePage(runId, agentId, {reset:true, traceId:consolePage(runId,agentId).traceId});
+        }).catch(error => toast(error.message, true)).finally(() => { target.disabled = false; });
+    }
     if ((target = el("[data-task-member-console]"))) { state.selectedAgentId=target.dataset.taskMemberConsole;workspaceView().tab='console';workspaceView().jumpLatest=true;return renderWorkspace(); }
     if ((target = el("[data-task-member-detail]"))) { const member=workspaceAgents(state.workspace,state.agents).find(a=>a.id===target.dataset.taskMemberDetail);if(member)void showEmployeeDetail({
       ...member,taskRole:member.id===state.workspace.run.manager.id ? "manager" : "member"});return; }
@@ -274,7 +284,7 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
       const view = workspaceView();
       view.sourcePath = target.dataset.workingMode === "source" ? view.selectedPath : null;
       renderWorkingDirectory(state.selectedRunId);
-      document.querySelector('[data-working-mode][aria-pressed="true"]')?.focus();
+      document.querySelector('#working-directory-panel [data-working-mode]')?.focus({ preventScroll:true });
       return;
     }
     if ((target = el("[data-select-working-file]"))) return loadWorkingFile(state.selectedRunId, target.dataset.selectWorkingFile);

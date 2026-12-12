@@ -72,8 +72,8 @@ JSON 输入模板（替换占位 ID 后保存到 FILE.json）
 
 回读与下一步
   • get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按
-  schema.properties构造输入。员工runtime只返回profileId/extensionSelection，不回写派生执行路径或
-  manifest。
+  schema.properties构造输入。员工 runtime 的 model、effort 为生效值；写入时使用 modelOverride、
+  effortOverride，空字符串恢复默认。
   • 查看角色：baton roles list；详情：baton roles get ID。
   • 完整字段：baton schema roles；机器目录加 --json。配置保存不代表已执行，也不确认任何 Task 完成。
 

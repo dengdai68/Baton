@@ -21,6 +21,8 @@ export type WorkflowCreateInputEdgesItemTargetPort = "top" | "right" | "bottom" 
 export type TaskListQueryStatus =
   | ""
   | "all"
+  | "active"
+  | "interrupted"
   | "backlog"
   | "planning"
   | "running"
@@ -94,6 +96,8 @@ export type AgentCreateInput = {
   status?: AgentCreateInputStatus;
   runtime?: {
     profileId?: string;
+    modelOverride?: string;
+    effortOverride?: string;
     extensionSelection?: {
       pluginIds: Array<string>;
       mcpIds: Array<string>;
@@ -113,6 +117,8 @@ export type AgentUpdateInput = {
   status?: AgentCreateInputStatus;
   runtime?: {
     profileId?: string;
+    modelOverride?: string;
+    effortOverride?: string;
     extensionSelection?: {
       pluginIds: Array<string>;
       mcpIds: Array<string>;
@@ -457,6 +463,12 @@ export type TaskConsoleQuery = {
   traceId?: string;
 };
 
+export type TaskStopExecutionInput = {
+  traceId: string;
+};
+
+export type TaskStopExecutionQuery = Record<string, never>;
+
 export type TaskConsoleContentInput = Record<string, never>;
 
 export type TaskConsoleContentQuery = Record<string, never>;
@@ -650,6 +662,12 @@ export type ChatConsoleQuery = {
   before?: string;
   limit?: number;
 };
+
+export type ChatStopExecutionInput = {
+  traceId: string;
+};
+
+export type ChatStopExecutionQuery = Record<string, never>;
 
 export type ChatConsoleContentInput = Record<string, never>;
 

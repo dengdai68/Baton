@@ -164,9 +164,10 @@ function renderWorkingDirectory(runId) {
     page])=>html`<p role="alert">${path}：${page.error}</p>`)}
     <div class="artifact-layout"><div class="artifact-files">${workingFileSources(view)}<section class="artifact-root">${directoryPageMarkup('',view,
       theme)}</section></div><div class="artifact-viewer document"><div class="artifact-viewer-head"><div class="working-file-identity"><strong>${view.selectedPath || $t("文件预览")}</strong><small>${
-      $t("当前工作文件 {0}", [preview?.modifiedAt ? "· " + preview.modifiedAt : ""])}</small></div><div class="directory-actions">${switchable ? html`<div class="working-preview-switch">
-        <button class="text-action" data-working-mode="preview" aria-pressed="${String(!source)}">${$t("预览")}</button>
-        <button class="text-action" data-working-mode="source" aria-pressed="${String(source)}">${$t("原文")}</button></div>` : ''}<button class="ghost-button icon-only" data-copy="${view.selectedPath ||
+      $t("当前工作文件 {0}", [preview?.modifiedAt ? "· " + preview.modifiedAt : ""])}</small></div><div class="directory-actions">${switchable ? html`<button type="button" class="ghost-button icon-only" data-working-mode="${source ? 'preview' : 'source'}" title="${source ? $t("预览") : $t("原文")}" aria-label="${source ? $t("预览") : $t("原文")}">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${source
+          ? html`<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>`
+          : html`<path d="m8 7-5 5 5 5m8-10 5 5-5 5"/>`}</svg></button>` : ''}<button class="ghost-button icon-only" data-copy="${view.selectedPath ||
       ''}" ${!view.selectedPath ? "disabled" : ""} aria-label="${$t("复制路径")}" title="${$t("复制路径")}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
       stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>\
 </button><button class="secondary-button small" data-download-working-file ${!view.selectedPath || view.downloadingPath ? "disabled" : ""} ${view.downloadingPath ? html`aria-busy="true"` : ""}><svg

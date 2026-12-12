@@ -1,9 +1,9 @@
 // Data hooks over the open workspace. Keys are scoped by workspace id so data
 // from another Mac never shows after switching.
-import { type QueryKey, useMutation, type UseMutationOptions, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
+import { QueryObserver, type QueryKey, useMutation, type UseMutationOptions, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 
 import { useIsFocused } from 'expo-router/react-navigation';
-import { useState } from 'react';
+import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 
 import { type ApiClient, type Query } from '@/api/client';
 import { useSession } from '@/workspace/session';
@@ -11,6 +11,35 @@ import { useSession } from '@/workspace/session';
 export function useWorkspaceKey(): QueryKey {
   const { active } = useSession();
   return ['ws', active?.id ?? 'none'];
+}
+
+/** Retain an unsent composer and in-flight results under their original login and resource. */
+export function useWorkspaceDraft<T>(resource:string, id:string, field:string, initial:T) {
+  const queryClient=useQueryClient();
+  const key=[...useWorkspaceKey(),'draft',resource,id,field];
+  const {data}=useQuery<T>({queryKey:key,enabled:false,initialData:()=>initial,gcTime:Infinity,staleTime:Infinity});
+  const set=(update:T|((previous:T)=>T))=>{
+    queryClient.setQueryData<T>(key,previous=>typeof update==='function'
+      ? (update as (previous:T)=>T)(previous ?? initial) : update);
+  };
+  return [data ?? initial,set] as const;
+}
+
+/** TextInput must see each native edit in the same update, including mid-string edits. */
+export function useMessageDraft(resource: 'chat' | 'run', id: string) {
+  const client = useQueryClient();
+  const { active } = useSession();
+  const workspaceId = active?.id ?? 'none';
+  const observer = useMemo(() => new QueryObserver<string>(client, {
+    queryKey: ['ws', workspaceId, 'draft', resource, id, 'draft'],
+    enabled: false, initialData: '', gcTime: Infinity, staleTime: Infinity,
+  }), [client, workspaceId, resource, id]);
+  // useQuery batches observer notifications onto a later tick. A controlled
+  // native input can receive its previous value before that tick arrives.
+  const subscribe = useCallback((notify: () => void) => observer.subscribe(notify), [observer]);
+  const snapshot = () => client.getQueryData<string>(observer.options.queryKey) ?? '';
+  const text = useSyncExternalStore(subscribe, snapshot, snapshot);
+  return [text, (value: string) => client.setQueryData(observer.options.queryKey, value)] as const;
 }
 
 /** GET a JSON resource of the open workspace. */

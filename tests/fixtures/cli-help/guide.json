@@ -68,7 +68,7 @@
     "storage": "默认优先使用客户端通过正式认证接口发布的私有委托授权，客户端退出即失效；不读取浏览器文件。独立登录保存在 ~/.baton/cli-session.json；0600/目录0700，新登录会话默认不过期，主动退出或撤销后失效；可用--session-file隔离。切勿把会话交给不可信Agent。"
   },
   "input": "create/update/import/message/reply 仅用--file JSON文件或--file - stdin对象；最多1MiB；不接受内联秘密。list默认每页20项，--all显式全部，--search仅过滤名称/说明。",
-  "readBeforeWrite": "get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按schema.properties构造输入。员工runtime只返回profileId/extensionSelection，不回写派生执行路径或manifest。",
+  "readBeforeWrite": "get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按schema.properties构造输入。员工 runtime 的 model、effort 为生效值；写入时使用 modelOverride、effortOverride，空字符串恢复默认。",
   "flags": [
     [
       "--agent ID / --event ID / --before ID",

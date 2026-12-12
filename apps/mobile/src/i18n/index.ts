@@ -14,7 +14,7 @@ const catalogs: Record<string, Record<string, unknown>> = { en, 'zh-TW': zhTW };
 const listeners = new Set<() => void>();
 let version = 0;
 
-/** Translate interface text written in Simplified Chinese (literal keys only). */
+/** Literal keys resolve against the active locale, which can change between renders. */
 export const $t = shared.$t as (source: string, params?: Params) => string;
 /** Translate text produced elsewhere (server errors, system events); business text stays as is. */
 export const $tm = shared.$tm as (text: string) => string;
@@ -25,6 +25,7 @@ export const LANGUAGE_PREFERENCES = shared.LANGUAGE_PREFERENCES as LanguagePrefe
 export function applyLanguage(preference: LanguagePreference): string {
   const system = getLocales().map((locale) => locale.languageTag);
   const locale = shared.resolveLocale(preference, system) as string;
+  if (locale === shared.currentLocale()) return locale;
   shared.setLocale(locale, catalogs[locale] || {});
   version++;
   listeners.forEach((listener) => listener());

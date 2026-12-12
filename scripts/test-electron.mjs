@@ -720,6 +720,9 @@ try {
         const runtimeOptions = await page.locator('[name="runtimeProfileId"] option').evaluateAll(items => items.map(item => ({ value: item.value, label: item.textContent })));
         await page.locator('[name="runtimeProfileId"]').selectOption(runtimeOptions.find(item => item.label.includes('Codex')).value);
         await page.locator('[name="runtimeProfileId"]').selectOption(runtimeOptions.find(item => item.label.includes('Claude Code')).value);
+        await page.locator('#employee-model').selectOption({label:'自定义'});
+        await page.locator('#employee-custom-model').fill('qa-manual-model');
+        await page.locator('#employee-effort').selectOption('high');
       }
       await verifyModalActions();
       await page.screenshot({ path: `screenshots/electron-${view}-editor.png`, animations: "disabled" });
@@ -730,6 +733,8 @@ try {
         await clickDirectoryMenuAction(page.locator('[data-edit-agent]').first());
         await page.locator('[name="runtimeProfileId"]').waitFor();
         assert.equal(await page.locator('[name="runtimeProfileId"]').inputValue(), selected);
+        assert.equal(await page.locator('#employee-custom-model').inputValue(), 'qa-manual-model');
+        assert.equal(await page.locator('#employee-effort').inputValue(), 'high');
       }
       await page.locator("#modal-close").click();
       if (view === 'agents') {

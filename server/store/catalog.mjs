@@ -212,7 +212,13 @@ export function employeeCommands(
       if (input.description !== undefined) current.description = input.description;
       if (input.capabilities) current.capabilities = input.capabilities;
       if (input.roleIds !== undefined) current.roleIds = assertRoleBindings(input.roleIds);
-      if (input.runtime) current.runtime = bindRuntime(input.runtime);
+      if (input.runtime) {
+        const sameProfile = input.runtime.profileId && input.runtime.profileId === current.runtime.profileId;
+        current.runtime = bindRuntime({
+          ...(sameProfile && { modelOverride: current.runtime.modelOverride, effortOverride: current.runtime.effortOverride }),
+          ...input.runtime,
+        });
+      }
       if (input.status) current.status = input.status;
       effectiveRuntime(current);
       Object.assign(stored, current);

@@ -299,7 +299,7 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
   const trace = store.createTrace(runId, { workflowNodeId: node.id, agentId: agent.id, type: delivery.purpose });
   store.attachDispatchTrace(delivery.id, trace.id);
   const controller=new AbortController();let release, output, artifacts;
-  const unregister=registerExecution(`${runId}:${agent.id}:admission`,{terminate:reason=>controller.abort(new RuntimeCancelledError(reason))},runId);
+  const unregister=registerExecution(`${trace.id}:admission`,{terminate:reason=>controller.abort(new RuntimeCancelledError(reason))},runId);
   try {
     release=await executionBudget(store).acquire({owner:runId,provider:agent.runtime.provider,signal:controller.signal,onWaiting:()=>store.addEvent({type:'runtime.event',runId,actor:{type:'agent',id:agent.id,name:agent.name},message:'等待实例执行资源',data:{auditVersion:2,traceId:trace.id,presentation:'system',providerEventType:'resource.waiting'}})});
     unregister();
@@ -313,6 +313,7 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
     // Public collaboration is shared; private native conversations stay isolated.
     // A member keeps one cwd/session even when answering another node's question.
     const cwd = task.repositoryMode === "agent" ? (task.repositoryBindings[agent.id] ? resolve(task.workspacePath, task.repositoryBindings[agent.id].path) : task.workspacePath) : task.workspacePath;
+    if (!store.canExecuteDispatch(delivery.id)) return;
     const session = store.prepareMemberSession(delivery.id, trace.id, cwd, agent.runtime);
     const inputThroughMessageId = store.latestRunMessageId(runId);
     const messages = store.memberInputMessages(delivery.id);
@@ -357,10 +358,11 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
     const schemaPath = managerSchema ? await files.writeInternalTraceFile(runId, trace.id, "provider-schema.json", JSON.stringify(managerSchema)) : undefined;
     const runtimeResult = await invokeRuntime(store, agent, {
       onUsage: (usage,cumulative) => store.recordTraceUsage(trace.id,usage,cumulative),
-      ...input, contextDirectories, onPrompt, traceId: trace.id, session, executionKey: `${runId}:${agent.id}`,
+      ...input, contextDirectories, onPrompt, traceId: trace.id, session, executionKey: trace.id,
       canStart: () => store.canExecuteDispatch(delivery.id), runtime: agent.runtime, workspacePath: cwd, traceDirectory: directory, finalPath, runId, onEvent,
       ...(managerSchema ? { outputSchema: managerSchema, schemaPath } : {})
     }, files, invoke);
+    if (!store.canExecuteDispatch(delivery.id)) return;
     acknowledgeInput();
     output = parseEmployeeResponse(runtimeResult.finalText);
     // rawResponse keeps the provider's structured text; only coordination is mapped.
@@ -379,6 +381,7 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
       });
       return;
     }
+    if (store.getDispatch(delivery.id)?.manualStopMessageId) return;
     const cancelled = error instanceof RuntimeCancelledError || error.name === 'AbortError';
     diagnostic("task.dispatch_failed", { error, traceId: trace.id, agentId: agent.id, workflowNodeId: node.id });
     const failure = traceFailureSummary(error);
@@ -452,14 +455,14 @@ async function drainRun(store, runId, options = {}, control = {}) {
     store.initializeDispatches(runId);
     run = store.getRun(runId);
     if (run.status === "planning") { store.updateRun(runId, { status: "running" }); store.setTaskStatus(run.taskId, "running"); }
-    const workers = new Set();
+    const workers = new Map();
     let turns = 0, cancellationError = null;
     while (true) {
       const claimStartedAt = Date.now();
       store.syncWaiting(runId);
       if (!store.getRunTask(runId).archivedAt) {
         let delivery;
-        while (turns < 80 && (delivery = store.claimDispatch(runId))) {
+        while (turns < 80 && (delivery = store.claimDispatch(runId, workers.keys()))) {
           turns++;
           const claimed = delivery;
           const work = withDiagnosticContext({ source: "task", runId, taskId: run.taskId, dispatchId: claimed.id, workflowNodeId: claimed.workflowNodeId, agentId: claimed.recipientAgentId, attempt: claimed.attempts }, async () => {
@@ -469,8 +472,8 @@ async function drainRun(store, runId, options = {}, control = {}) {
           }).catch(error => {
             if (store.getRun(runId).status === 'cancelled') cancellationError ||= error;
             diagnostic('task.worker_settled_error', { runId, error });
-          }).finally(() => workers.delete(work));
-          workers.add(work);
+          }).finally(() => workers.delete(claimed.recipientAgentId));
+          workers.set(claimed.recipientAgentId, work);
         }
       }
       if (!workers.size) break;
@@ -482,7 +485,7 @@ async function drainRun(store, runId, options = {}, control = {}) {
           control.wake = resolve;
           if (nextRetryAt) timer = setTimeout(resolve, Math.max(0, Date.parse(nextRetryAt) - Date.now()));
         });
-        await Promise.race([...workers, wake]);
+        await Promise.race([...workers.values(), wake]);
       } finally { clearTimeout(timer); control.wake = null; }
     }
     if (cancellationError) throw cancellationError;

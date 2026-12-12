@@ -79,7 +79,7 @@ export function memberSessionCommands(
         lastTraceId: traceId,
       });
       trace.usage = openingUsage(runtime, session, resume);
-      trace.runtime = { provider: runtime.provider, model: runtime.model || "" };
+      trace.runtime = { provider: runtime.provider, model: runtime.model || "", ...(runtime.effort ? { effort: runtime.effort } : {}) };
       trace.providerSessionId = needsNativeConfirmation && !session.nativeConfirmed ? null : session.sessionId;
       trace.sessionMode = resume ? "resume" : "new";
       addEvent({

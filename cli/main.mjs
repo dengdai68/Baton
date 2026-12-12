@@ -61,7 +61,7 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
       if (args.length !== 3 || !validResourceId(id)) throw usage('需要精确资源 ID');
       allowed.push(...Object.keys(resources[group].operationInputs.usage.query));
     }
-    else if (['get', 'update', 'delete', 'test', 'start', 'terminate', 'progress', 'timeline', 'collaboration', 'questions', 'message', 'reply', 'artifacts', 'trigger', 'triggers', 'members', 'tools', 'check-compatibility', 'pause', 'resume', 'retry-now', 'retry-failed-node', 'retry-orchestration', 'pin', 'unpin', 'archive', 'unarchive', 'console', 'console-content', 'files', 'file', 'download', 'changes', 'diff', 'attachment', 'artifact', 'read', 'retry'].includes(operation)) { if (args.length !== 3 || !(group === 'runtimes' && Object.values(RUNTIME_PROVIDERS).some(item=>item.label===id)) && !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw usage('需要精确资源ID，不能使用名称或路径'); }
+    else if (['get', 'update', 'delete', 'test', 'start', 'terminate', 'stop-execution', 'progress', 'timeline', 'collaboration', 'questions', 'message', 'reply', 'artifacts', 'trigger', 'triggers', 'members', 'tools', 'check-compatibility', 'pause', 'resume', 'retry-now', 'retry-failed-node', 'retry-orchestration', 'pin', 'unpin', 'archive', 'unarchive', 'console', 'console-content', 'files', 'file', 'download', 'changes', 'diff', 'attachment', 'artifact', 'read', 'retry'].includes(operation)) { if (args.length !== 3 || !(group === 'runtimes' && Object.values(RUNTIME_PROVIDERS).some(item=>item.label===id)) && !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw usage('需要精确资源ID，不能使用名称或路径'); }
     else if (operation === 'models') {
       if (args.length !== 3) throw usage('models 需要已支持的 Provider ID');
       validateInput({ provider: id }, contracts.runtimes.models.query, 'query');
@@ -82,14 +82,14 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
       if(operation==='attachment')allowed.push('attachment','output');
     }
     if(group==='communications') {
-      if(['message','read','retry'].includes(operation))allowed.push('file');
+      if(['message','read','retry','stop-execution'].includes(operation))allowed.push('file');
       if(operation==='message')allowed.push('client-request-id');
       if(operation==='get')allowed.push('page','all');
       if(operation==='get' && flags.before!==undefined)throw usage('communications get 已改用 --page 翻页', '默认读取最新 20 条、最新在前；--page N 读取更早的第 N 页，--all 读取全部。');
     }
     if (group === 'tasks') {
       if (['create','update'].includes(operation)) allowed.push('start', 'workflow');
-      if (operation==='retry-failed-node')allowed.push('file');
+      if (['retry-failed-node','stop-execution'].includes(operation))allowed.push('file');
       if(['files','file','download','diff'].includes(operation))allowed.push('path');
       if(operation==='files')allowed.push('offset');
       if(operation==='download')allowed.push('output');
@@ -98,7 +98,7 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
       if (['message', 'reply', 'members'].includes(operation)) allowed.push('file');
       if (['message', 'reply'].includes(operation)) allowed.push('client-request-id');
       if (operation === 'list') allowed.push('status', 'archived', 'workflow');
-      if (['progress', 'timeline', 'collaboration', 'questions', 'message', 'reply', 'artifacts', 'terminate', 'members', 'pause', 'resume', 'retry-now', 'retry-failed-node', 'retry-orchestration', 'console', 'console-content', 'files', 'file', 'download', 'changes', 'diff', 'attachment', 'artifact'].includes(operation)) allowed.push('run');
+      if (['progress', 'timeline', 'collaboration', 'questions', 'message', 'reply', 'artifacts', 'terminate', 'stop-execution', 'members', 'pause', 'resume', 'retry-now', 'retry-failed-node', 'retry-orchestration', 'console', 'console-content', 'files', 'file', 'download', 'changes', 'diff', 'attachment', 'artifact'].includes(operation)) allowed.push('run');
       if (['collaboration', 'timeline', 'questions', 'artifacts'].includes(operation)) allowed.push('page', 'all');
       if (operation === 'timeline') allowed.push('before','at','limit','kind','runtime');
     }
@@ -183,11 +183,11 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
     const result = await client.request(path);
     if (!Array.isArray(result[resource.key])) throw new CliError('RESPONSE_UNCERTAIN', '服务返回的配置列表结构无法确认', '检查CLI与服务版本是否一致，不继续写入。', 5);
     if (group === 'teams') result[resource.key] = result[resource.key].map(item=>({...keyFields(item,['id','name','mission','status','memberAgentIds','createdAt']),members:(item.members || []).map(({id,name})=>({id,name}))}));
-    if (group === 'agents') result[resource.key] = result[resource.key].map(item => ({...item, runtime: keyFields(item.runtime || {}, ['profileId', 'extensionSelection'])}));
+    if (group === 'agents') result[resource.key] = result[resource.key].map(item => ({...item, runtime: employeeRuntimeFields(item.runtime)}));
     return result;
   };
   const get = async () => {
-    if(['agents','roles','teams','workflows'].includes(group)){const result=await client.request(`${path}/${id}`);const item=result[({agents:'agent',roles:'role',teams:'team',workflows:'workflowTemplate'})[group]];if(!item)throw new CliError('NOT_FOUND','配置不存在','使用精确 ID。',4);return {item:group==='agents'?{...item,runtime:keyFields(item.runtime||{},['profileId','extensionSelection'])}:group==='teams'?{...keyFields(item,['id','name','mission','status','memberAgentIds','createdAt']),members:(item.members||[]).map(({id,name})=>({id,name}))}:item,result};}
+    if(['agents','roles','teams','workflows'].includes(group)){const result=await client.request(`${path}/${id}`);const item=result[({agents:'agent',roles:'role',teams:'team',workflows:'workflowTemplate'})[group]];if(!item)throw new CliError('NOT_FOUND','配置不存在','使用精确 ID。',4);return {item:group==='agents'?{...item,runtime:employeeRuntimeFields(item.runtime)}:group==='teams'?{...keyFields(item,['id','name','mission','status','memberAgentIds','createdAt']),members:(item.members||[]).map(({id,name})=>({id,name}))}:item,result};}
     const result = await readList(), item = result[resource.key].find(item => item.id === id || group === 'runtimes' && (item.provider === id || RUNTIME_PROVIDERS[item.provider]?.label === id));
     if (!item) throw new CliError('NOT_FOUND', '配置ID不存在', '运行对应list，使用返回的精确ID，不猜名称。', 4);
     resourceId = item.id; return { item, result };
@@ -202,7 +202,7 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
     }
     const result=await readDirectoryPages(client,path,resource.key,query,flags.all);
     if(group==='teams')result.items=result.items.map(item=>({...keyFields(item,['id','name','mission','status','memberAgentIds','createdAt']),members:(item.members||[]).map(({id,name})=>({id,name}))}));
-    if(group==='agents')result.items=result.items.map(item=>({...item,runtime:keyFields(item.runtime||{},['profileId','extensionSelection'])}));
+    if(group==='agents')result.items=result.items.map(item=>({...item,runtime:employeeRuntimeFields(item.runtime)}));
     return result;
   }
   if (operation === 'list' && ['plugins','mcps'].includes(group)) {
@@ -261,6 +261,10 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
   }
   if (group === 'runtimes' && operation === 'update') await get();
   return client.request(`${path}${operation === 'update' ? '/' + resourceId : ''}`, { method: operation === 'update' ? 'PUT' : 'POST', body: input });
+}
+
+function employeeRuntimeFields(runtime) {
+  return keyFields(runtime || {}, ['profileId', 'modelOverride', 'effortOverride', 'model', 'effort', 'extensionSelection']);
 }
 
 async function readDirectoryPages(client,path,key,query,all) {
@@ -375,12 +379,12 @@ async function executeTaskCommand(client, operation, id, flags, page, stdin, opt
   const run=task.runs?.find(run=>!flags.run||run.id===flags.run);
   if (!run && flags.run) throw new CliError('NOT_FOUND', '所选执行不属于此任务或不存在', '用 tasks progress 查看最新执行，不使用其他任务的 Run ID。', 4);
   if (!run && input) throw new CliError('RUN_REQUIRED', '任务尚未启动，无法发送协作消息', '先运行 baton tasks start 任务ID。', 4);
-  if(['pause','resume','retry-now','retry-failed-node','retry-orchestration','console','console-content','files','file','download','changes','diff','attachment','artifact'].includes(operation)) {
+  if(['stop-execution','pause','resume','retry-now','retry-failed-node','retry-orchestration','console','console-content','files','file','download','changes','diff','attachment','artifact'].includes(operation)) {
     if(!run)throw new CliError('RUN_REQUIRED','任务尚未启动，没有执行记录','先运行 tasks start。',4);
     const base=`/api/runs/${run.id}`;
-    if(['pause','resume','retry-now','retry-failed-node','retry-orchestration'].includes(operation)) {
+    if(['stop-execution','pause','resume','retry-now','retry-failed-node','retry-orchestration'].includes(operation)) {
       let body=operation==='pause'?{reason:'用户通过 CLI 暂停'}:{};
-      if (operation === 'retry-failed-node') {
+      if (['retry-failed-node','stop-execution'].includes(operation)) {
         body = await readInput(flags.file, stdin);
         validateInput(body, contracts.tasks[operation].input);
       }

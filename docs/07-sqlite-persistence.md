@@ -45,3 +45,5 @@ Token 与美元用量保存在现有 Trace 和 communicationDeliveries 的 invoc
 业务库、认证库与历史索引的路径、跨文件配置事务和显式清理见[存储布局](30-storage-layout.md)。
 
 任务总用量及员工、模型分组持久化在 `task_usage_stats`，每个 task_id 一行，包含所有 Run。首次打开有历史任务的库时从既有调用事实补齐；Trace 的归属或使用回执变化时，在同一次保存事务内重算受影响任务。删除任务也删除对应统计。按日期或 Run 的报表继续读取原始调用事实。
+
+任务目录的 active 和 interrupted 筛选在 SQL 查询阶段匹配各组状态；计数与分页使用同一条件。

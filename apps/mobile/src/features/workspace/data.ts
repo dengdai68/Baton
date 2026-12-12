@@ -27,7 +27,7 @@ export type Run = {
   failure?: { message?: string; phase?: string; dispatchId?: string } | null; summary?: string | null;
   acceptanceRequest?: { summary?: string; traceId?: string } | null; deliveryReview?: { findings?: string[]; traceId?: string } | null;
   acceptanceReport?: string | null; traceCount?: number; traceCounts?: Record<string, number>; removedParticipantIds?: string[];
-  blockedReason?: string; pauseReason?: string; task: RunTask;
+  idlePatrolStopped?: boolean; blockedReason?: string; pauseReason?: string; task: RunTask;
 };
 export type Workspace = {
   taskUsage?: {totals:{calls:number;totalTokens:number | null;costUsd:number | null;recordedCalls:number;costCoverage:{reported:number;total:number}}};

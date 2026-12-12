@@ -60,3 +60,31 @@ test('nested consultation may contact an ancestor in a new turn and unwind repli
     assert.equal(store.pendingQuestions(run.id).length,0);const messages=store.getRunWorkspace(run.id).messages;assert.ok(messages.some(m=>m.replyToMessageId===q1.id));assert.ok(messages.some(m=>m.replyToMessageId===q2.id));
   } finally {store.close();}
 });
+
+test('only stopping the final active Trace suspends the run; a new instruction resumes it once', () => {
+  const {store,run}=setup();
+  try {
+    const start = agent => {
+      const message = {content:'开始',recipientAgentId:agent,clientRequestId:'start-'+agent};
+      store.submitHumanMessage(run.id,message);
+      const delivery=store.claimDispatch(run.id);
+      const trace=store.createTrace(run.id,{agentId:delivery.recipientAgentId,workflowNodeId:delivery.workflowNodeId});
+      store.attachDispatchTrace(delivery.id,trace.id);
+      return {trace,message};
+    };
+    const first=start('agent_analyst'), second=start('agent_designer');
+    store.stopTaskExecution(run.id,first.trace.id);
+    assert.notEqual(store.getRun(run.id).status,'paused');
+    const stop=store.stopTaskExecution(run.id,second.trace.id);
+    assert.equal(store.getRun(run.id).status,'paused');
+    assert.equal(store.getTask(run.taskId).status,'paused');
+    assert.equal(store.prepareRunPatrol(run.id),false);
+    store.submitHumanMessage(run.id,second.message);
+    assert.equal(store.getRun(run.id).status,'paused');
+    assert.equal(store.submitHumanMessage(run.id,{content:'继续工作'}).resumed,true);
+    assert.equal(store.claimDispatch(run.id).purpose,'manager');
+    assert.equal(store.getRunTrace(run.id,second.trace.id).status,'cancelled');
+    assert.equal(store.stopTaskExecution(run.id,second.trace.id).messageId,stop.messageId);
+    assert.notEqual(store.getRun(run.id).status,'paused');
+  } finally { store.close(); }
+});

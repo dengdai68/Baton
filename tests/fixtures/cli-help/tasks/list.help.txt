@@ -23,7 +23,7 @@ get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相�
   ~/.baton/desktop-endpoint.json；通常无需指定。安装版首次启动迁移旧 desktop 配置；CLI 不回退旧目录
   。不会从文件读取会话或凭据。
   • --search TEXT：任务名称不区分大小写包含匹配。
-  • --status STATUS：精确任务状态：backlog（草稿）
+  • --status STATUS：分组 active（进行中）、interrupted（错误中断），或精确状态 backlog（草稿）
   /planning/running/awaiting_human/review/awaiting_acceptance/paused/blocked/failed/done/cancelled。
   • --workflow ID_OR_NAME：按工作流精确 ID 或唯一名称筛选（含任务冻结名称），与名称、状态组合后分页
   。

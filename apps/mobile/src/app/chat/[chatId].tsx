@@ -1,3 +1,4 @@
+import { useMessageDraft, useWorkspaceDraft } from '@/api/queries';
 import { communications } from '@shared/contracts/communications.mjs';
 import { validateInput } from '@shared/contracts/validate.mjs';
 import { uploadAttachmentIds } from '@/api/attachments';
@@ -46,9 +47,9 @@ export default function Conversation() {
   const messages = chatMessages(conversation.data?.pages);
   const pages = conversation.data?.pages || [];
   const deliveries = [...new Map([...pages].reverse().flatMap(page => (page.deliveries || []).map(item => [item.id, item] as const))).values()];
-  const [draft, setDraft] = useState('');
-  const [attachments, setAttachments] = useState<LocalAttachment[]>([]);
-  const [outbox, setOutbox] = useState<Outgoing[]>([]);
+  const [draft, setDraft] = useMessageDraft('chat', chatId);
+  const [attachments, setAttachments] = useWorkspaceDraft<LocalAttachment[]>('chat',chatId,'attachments',[]);
+  const [outbox, setOutbox] = useWorkspaceDraft<Outgoing[]>('chat',chatId,'outbox',[]);
   const [sending, setSending] = useState(false);
   const sendInProgress = useRef(false);
   const list = useRef<FlatList>(null);
@@ -219,9 +220,15 @@ export default function Conversation() {
           </View>
         ) : undefined}
         ListFooterComponent={running.length ? (
-          <View accessibilityRole="text" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 12 }}>
-            <Avatar member={running[0]} size={22} live />
-            <Txt variant="small" tone="secondary">{$t('{0}正在回复…', [running.map((member) => member.name).join('、')])}</Txt>
+          <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
+            {running.map(member => (
+              <View key={member.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Avatar member={member} size={22} live />
+                <Txt variant="small" tone="secondary" numberOfLines={1} style={{flex: 1}}>{$t('{0}正在回复…', [member.name])}</Txt>
+                <IconButton icon={SquareTerminal} label={$t('查看 {0} 的控制台', [member.name])} tone="neutral"
+                  onPress={() => router.push({pathname: '/chat/console', params: {chatId, agentId: member.id}})} />
+              </View>
+            ))}
           </View>
         ) : undefined}
         ListEmptyComponent={<EmptyState icon={MessageSquare} title={$t('从一句话开始沟通。消息将持续保留。')} />}

@@ -31,6 +31,7 @@
       "unpin",
       "archive",
       "unarchive",
+      "stop-execution",
       "console",
       "console-content",
       "files",
@@ -60,6 +61,24 @@
     },
     "disclosure": "get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相应配置用对应 get 命令查询。list/get 展示最新一次执行的当前成员（员工 ID、名称），草稿展示所选成员。list 含工作流 ID/冻结名称；--workflow 接受精确 ID 或唯一名称，先组合筛选再分页。create/update/start/message/reply 为回执，progress 只引用成员和待答问题；正文按需查 questions/collaboration/artifacts。文本与 JSON 使用同一投影，不返回内部冻结快照。",
     "operationInputs": {
+      "stop-execution": {
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "traceId": {
+              "type": "string",
+              "description": "当前成员正在执行的 Trace ID。"
+            }
+          },
+          "required": [
+            "traceId"
+          ]
+        },
+        "example": {
+          "traceId": "<正在运行的 Trace ID>"
+        }
+      },
       "timeline": {
         "schema": {
           "type": "object",
@@ -353,7 +372,7 @@
       "progress 和 collaboration、timeline 的投递状态包含 autoRetry（attempt、limit、nextRetryAt）。瞬时故障每 3 分钟重试，最多 3 次。"
     ],
     "inputMode": "完整对象；示例中的占位ID必须替换",
-    "readBeforeWrite": "get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按schema.properties构造输入。员工runtime只返回profileId/extensionSelection，不回写派生执行路径或manifest。",
+    "readBeforeWrite": "get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按schema.properties构造输入。员工 runtime 的 model、effort 为生效值；写入时使用 modelOverride、effortOverride，空字符串恢复默认。",
     "output": "默认详细文本：列表/详情/操作结果写 stdout，错误及恢复建议写 stderr。显式 --json 保留 {ok:true,data:...} 或 {ok:false,error:{code,message,hint,...}} 的单 JSON stdout（console --follow 使用逐行 envelope），无颜色/进度噪声；脚本须显式 --json。",
     "safety": [
       "不自动启动服务，不访问远端，不读浏览器cookie或SQLite。",

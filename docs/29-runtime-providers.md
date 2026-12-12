@@ -12,6 +12,8 @@ Gemini 的 quota exceeded 若带每分钟限额、rate limit 或明确的短时�
 
 ## 决策与边界
 
+Claude Code 的自定义网关目录按 GET /v1/models 分页读取，保留原始模型 ID，认证仅在服务端使用。
+
 固定 Runtime 目录包括 Claude Code、Codex、DeepSeek Harness、Cursor、Gemini CLI、Qwen Code、Kimi Code、Pi 和 OpenCode，每项保留独立模型、思考等级及可用开关。共享 `client/runtime-providers.mjs` 管理 ID、标签、执行文件与真实参数词汇（`runtimeDisplayName` 组合标签与模型用于交接记录），App、Store、HTTP、CLI 不各自维护不同目录。
 
 适配器复用已有进程执行、取消、空闲检测、脱敏日志及调用注册，不建立第二个任务引擎，不直接访问领域 Store。任务、自动化和沟通走同一个 Runtime 分派器。仅凭原生事件确认会话，后续显式传精确会话 ID；不使用“最近会话”，不将平台占位 UUID 当作已创建会话。OpenCode 的 `ses_` ID 保留合法下划线。

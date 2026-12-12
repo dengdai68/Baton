@@ -389,6 +389,7 @@ export function runCommands(
         task.status = restoredStatus;
         task.updatedAt = now();
         delete current.pausedFromStatus;
+        delete current.idlePatrolStopped;
         if (restoredStatus === "awaiting_human") beginWait(runId, restoredStatus, task.updatedAt);
         addEvent({
           type: "run.resumed",

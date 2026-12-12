@@ -44,14 +44,74 @@ async function readClaudeSettings(path) {
   } catch { throw new Error("Claude 本机配置不是有效 JSON"); }
 }
 
-// Only model/address/capability keys are read. Credential keys
-// (ANTHROPIC_AUTH_TOKEN, ANTHROPIC_API_KEY, ...) are never read, copied,
-// logged or returned; the same boundary as claudeMarketEnvironment.
+// Query only the configured endpoint. Never forward credentials on redirects or
+// include upstream error bodies in diagnostics or the public catalog.
+async function claudeGatewayCatalog(base, pick, current) {
+  let url;
+  try { url = new URL(base); } catch { throw Error("Claude Code 模型服务地址无效"); }
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (!(url.protocol === "https:" || local && url.protocol === "http:") || url.username || url.password || url.search || url.hash) {
+    throw Error("Claude Code 模型服务地址须使用 HTTPS 或本机 HTTP");
+  }
+  url.pathname = url.pathname.replace(/\/+$/, "").replace(/\/v1$/, "") + "/v1/models";
+  const headers = { "anthropic-version": "2023-06-01", accept: "application/json" };
+  const token = pick("ANTHROPIC_AUTH_TOKEN");
+  const key = pick("ANTHROPIC_API_KEY");
+  if (token) headers.authorization = `Bearer ${token}`;
+  if (key) headers["x-api-key"] = key;
+  const models = new Map();
+  const cursors = new Set();
+  const signal = AbortSignal.timeout(10000);
+  let bytes = 0;
+  for (;;) {
+    let page;
+    try {
+      const response = await fetch(url, {headers, signal, redirect: "manual"});
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new Error(String(response.status));
+      }
+      const chunks = [];
+      for await (const chunk of response.body) {
+        bytes += chunk.length;
+        if (bytes > 4 * 1024 * 1024) throw Error();
+        chunks.push(chunk);
+      }
+      page = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    } catch (error) {
+      const status = /^\d{3}$/.test(error.message) ? `（HTTP ${error.message}）` : "";
+      throw Error(`Claude Code 网关模型目录读取失败${status}，可重试或手工输入模型 ID`);
+    }
+    if (!Array.isArray(page?.data)) throw Error("Claude Code 网关模型目录格式无效");
+    for (const row of page.data) {
+      const id = row?.id;
+      if (typeof id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:/@+\-]{0,255}$/.test(id)) throw Error("Claude Code 网关返回无效模型 ID");
+      const effort = row.capabilities?.effort;
+      const levels = effort && typeof effort.supported === "boolean"
+        ? CLAUDE_EFFORT_LEVELS.filter(level => effort.supported && effort[level]?.supported === true)
+        : undefined;
+      const info = levels && (!effort.supported || levels.length) ? {levels, note: "思考档位来自网关模型目录"} : claudeEfforts();
+      models.set(id, {id, label: id, current: current === id, source: "GET /v1/models", ...info});
+    }
+    if (!page.has_more) break;
+    if (typeof page.last_id !== "string" || !page.last_id || cursors.has(page.last_id) || cursors.size >= 100) throw Error("Claude Code 网关模型目录分页无效");
+    cursors.add(page.last_id);
+    url.searchParams.set("after_id", page.last_id);
+  }
+  return {provider: "claude-code", source: "Claude Code 服务 GET /v1/models", notes: [], models: [...models.values()]};
+}
+
 async function claudeCatalog({ environment, homeDirectory }) {
   const settingsPath = join(environment.CLAUDE_CONFIG_DIR || join(homeDirectory, ".claude"), "settings.json");
   const settings = await readClaudeSettings(settingsPath);
   const pick = (key) => typeof environment[key] === "string" && environment[key] ? environment[key]
     : typeof settings.env?.[key] === "string" && settings.env[key] ? settings.env[key] : undefined;
+  const current = pick("ANTHROPIC_MODEL") || (typeof settings.model === "string" && settings.model.trim() ? settings.model.trim() : undefined);
+  const base = pick("ANTHROPIC_BASE_URL");
+  const cloud = ["CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"].some(key => ["1", "true"].includes(pick(key)));
+  if (!cloud && (base || pick("ANTHROPIC_API_KEY"))) {
+    return claudeGatewayCatalog(base || "https://api.anthropic.com", pick, current);
+  }
   const pins = {};
   for (const alias of CLAUDE_PIN_ALIASES) {
     pins[alias] = {
@@ -61,7 +121,6 @@ async function claudeCatalog({ environment, homeDirectory }) {
       capabilities: pick(`ANTHROPIC_DEFAULT_${alias}_MODEL_SUPPORTED_CAPABILITIES`)?.split(",").map(item => item.trim()).filter(Boolean)
     };
   }
-  const current = pick("ANTHROPIC_MODEL") || (typeof settings.model === "string" && settings.model.trim() ? settings.model.trim() : undefined);
   const currentFromSettingsOnly = !pick("ANTHROPIC_MODEL") && current;
   const models = [];
   const seen = new Set();

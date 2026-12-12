@@ -44,7 +44,7 @@ promptSnapshot 完整保存脱敏系统指令/本轮输入，控制台如实展�
 
 Runtime 适配 Provider，不评价业务结果，不写 Store 状态。员工以本机用户权限运行；工作目录是启动位置。Provider 原生会话先绑定 Store，再从持久审计事件中剥离调用级字段；执行正文和提示词使用受限快照引用。
 
-模型目录：Codex 使用本机 `codex debug models`，Claude 使用本地模型配置与内置别名；不读取凭据键，不伪造目录。模型与 effort 透传现有 CLI。
+模型目录：Codex 使用本机 `codex debug models`，Claude 按实际网关地址与认证查询 GET /v1/models，仅投影模型元数据；无可查询地址和 API Key 的登录方式沿用本地配置与别名。模型与 effort 透传现有 CLI。
 
 配置、扩展及安全边界见 [员工配置](../../docs/15-employee-runtime-configuration.md) 和 [Runtime](../../docs/08-real-local-agent-runtime.md)。
 
@@ -76,7 +76,7 @@ Kimi、Gemini、Qwen、Cursor、OpenCode、Pi 在确认原生会话之前也做�
 
 local-cli 将 Claude api_retry、Codex error/stderr 的明确诊断字段保存为脱敏 execution content；不记录整帧或请求 body，重试后的成功仍按原完成协议结算。
 
-任务 Runtime 使用 `executionKey = Run ID:员工 ID`，`registerExecution` 第三个参数为 Run 分组；同键不允许重叠，不同成员可并发，`terminateExecution(runId)` 停止该组所有调用。Claude CLI、Codex exec/app-server、DSH 共用注册逻辑；沟通/探测不传分组时保持原键语义。注册释放按 entry 身份核对，避免旧回调删除新调用。
+任务 Runtime 使用 `executionKey = Trace ID`，`registerExecution` 第三个参数为 Run 分组；同键不允许重叠，不同成员可并发，`terminateExecution(runId)` 停止该组所有调用。Claude CLI、Codex exec/app-server、DSH 共用注册逻辑；沟通使用独立的投递尝试 ID，按会话分组；探测沿用自身执行键。注册释放按 entry 身份核对，避免旧回调删除新调用。
 
 marketplace 负责安装文件准备、单项详情和实际绑定/执行校验；HTTP 列表不再调用磁盘 catalog() 全量解析，导入摘要交给 Store 登记配置 JSON。低层 catalog() 仅保留文件诊断和 Runtime 测试用途，不作产品目录源。当前兼容性展示为导入快照；目录协议见 docs/15。
 

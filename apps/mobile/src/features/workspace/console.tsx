@@ -4,8 +4,10 @@
 // their command or file in the header, shell input/output, Edit diffs, written
 // content, Markdown text and Provider thinking. Stored content loads when a
 // record is shown (or expanded), never as a whole page.
+import { router } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight, SquareTerminal } from 'lucide-react-native';
+import { ChevronDown, ChevronLeft, ChevronRight, Square, SquareTerminal } from 'lucide-react-native';
 import { type ReactNode, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, Text, View } from 'react-native';
 
@@ -14,7 +16,10 @@ import {
   isShellTool, isTransportFrame, shellCommandText, shellTokens, toolCommandSummary, toolEditInput, toolFileInput,
 } from '@shared/console-projections.mjs';
 import { runtimeLabel } from '@shared/runtime-providers.mjs';
-import { useWorkspaceKey } from '@/api/queries';
+import { HeaderButton } from '@/ui/header';
+import { IconButton } from '@/ui/icon-button';
+import { useToast } from '@/ui/toast';
+import { useApiMutation, useWorkspaceKey } from '@/api/queries';
 import { $t, $tm, useLocale } from '@/i18n';
 import { type Colors, monoFont, useTheme } from '@/theme';
 import { Markdown } from '@/ui/markdown';
@@ -27,7 +32,7 @@ type ConsoleTrace = {
   id: string; agentId?: string; workflowNodeId?: string; type?: string; status?: string; startedAt?: string; createdAt?: string;
   promptRef?: unknown; providerSessionId?: string | null; agent?: { runtime?: { provider?: string } };
 };
-type ConsolePage = { events: ConsoleEvent[]; hasMore: boolean; nextBefore: string | null; traces: ConsoleTrace[] };
+type ConsolePage = { agents?: Array<{ id: string; runningTraceId: string | null }>; events: ConsoleEvent[]; hasMore: boolean; nextBefore: string | null; traces: ConsoleTrace[] };
 type Field = { text?: string; redacted?: boolean; truncated?: boolean };
 type Content = { fields?: Partial<Record<'text' | 'thinking' | 'input' | 'output', Field>> };
 type ToolEntry = { type: 'tool'; event: ConsoleEvent; result: ConsoleEvent | null };
@@ -374,9 +379,17 @@ function RowView({ row, context }: { row: Row; context: Context }) {
 
 type Item = { kind: 'card'; group: Group; trace?: ConsoleTrace } | { kind: 'row'; row: Row; group: string; last: boolean };
 
+export function StopExecutionButton({base, traceId, size}: {base: string; traceId: string; size?: number}) {
+  const toast = useToast();
+  const stop = useApiMutation((client, id: string) => client.post(base + '/stop-execution', {traceId:id}), {
+    onError: error => toast(error.message, true),
+  });
+  return <IconButton size={size} icon={Square} label={$t('终止本次执行')} tone="danger" loading={stop.isPending} onPress={() => stop.mutate(traceId)} />;
+}
+
 /** One member's console for a task Run (or a chat when base points at a conversation). */
-export function ConsoleStream({ agentId, traceId, base, provider, nodes = [] }: {
-  runId?: string; agentId: string; traceId?: string; base: string;
+export function ConsoleStream({ title, agentId, traceId, runningTaskTraceId, base, provider, nodes = [] }: {
+  title: string; runId?: string; agentId: string; traceId?: string; runningTaskTraceId?: string | null; base: string;
   /** The member's Runtime (for the session ID label) and the workflow nodes (card titles). */
   provider?: string; nodes?: Array<{ id: string; title?: string }>;
 }) {
@@ -394,8 +407,19 @@ export function ConsoleStream({ agentId, traceId, base, provider, nodes = [] }: 
     getNextPageParam: (page) => (page.hasMore ? page.nextBefore : undefined),
     refetchInterval: 15_000,
   });
-  if (pages.isPending) return <LoadingState label={$t('正在读取执行记录…')} />;
-  if (pages.error) return <ErrorState message={pages.error.message} onRetry={() => void pages.refetch()} />;
+  const activeId = runningTaskTraceId ?? pages.data?.pages[0]?.agents?.find(agent => agent.id === agentId)?.runningTraceId;
+  const stopId = activeId && (!traceId || traceId === activeId) ? activeId : null;
+  const header = (
+    <SafeAreaView edges={['top','left','right']} style={{backgroundColor:colors.bgCanvas}}>
+      <View style={{minHeight:48, flexDirection:'row', alignItems:'center', paddingHorizontal:16, borderBottomWidth:1, borderColor:colors.borderSubtle}}>
+        <HeaderButton icon={ChevronLeft} label={$t('后退')} onPress={()=>router.canGoBack() ? router.back() : router.replace(base.startsWith('/api/runs/') ? '/tasks' : '/chats')}/>
+        <Txt accessibilityRole="header" variant="titleSm" weight="semibold" numberOfLines={1} style={{flex:1,textAlign:'center'}}>{title}</Txt>
+        <View style={{width:44}}>{stopId && <StopExecutionButton base={base} traceId={stopId} size={44}/>}</View>
+      </View>
+    </SafeAreaView>
+  );
+  if (pages.isPending) return <>{header}<LoadingState label={$t('正在读取执行记录…')} /></>;
+  if (pages.error) return <>{header}<ErrorState message={pages.error.message} onRetry={() => void pages.refetch()} /></>;
   const loaded = [...pages.data.pages].reverse().flatMap((page) => page.events);
   const traces = [...new Map(pages.data.pages.flatMap((page) => page.traces || []).map((trace) => [trace.id, trace])).values()];
   const traceById = new Map(traces.map((trace) => [trace.id, trace]));
@@ -437,6 +461,8 @@ export function ConsoleStream({ agentId, traceId, base, provider, nodes = [] }: 
   }
 
   return (
+    <View style={{flex:1}}>
+    {header}
     <FlatList
       ref={list}
       data={items}
@@ -459,5 +485,6 @@ export function ConsoleStream({ agentId, traceId, base, provider, nodes = [] }: 
       ) : undefined}
       ListEmptyComponent={<EmptyState icon={SquareTerminal} title={$t('尚无执行内容')} description={$t('正文、思考、工具调用和异常将在这里显示。')} />}
     />
+    </View>
   );
 }

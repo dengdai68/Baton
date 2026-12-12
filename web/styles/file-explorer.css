@@ -66,8 +66,5 @@
 #run-workspace .workspace-details .workspace-path button { display:inline; flex:none; width:auto; margin:0; padding:0; white-space:nowrap; font:inherit; }
 
 .working-html-preview { flex:1; min-height:200px; width:100%; border:0; background:white; }
-.working-preview-switch { display:flex; align-items:center; padding:2px; border-radius:var(--r-sm); background:var(--bg-subtle); }
-.working-preview-switch button { padding:3px 7px; border-radius:var(--r-sm); }
-.working-preview-switch button[aria-pressed=true] { background:var(--bg-active); color:var(--text); }
 
 .working-flowchart { display: block; max-width: 100%; height: auto; }

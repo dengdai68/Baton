@@ -4,7 +4,7 @@ import { taskUsageMarkup } from "../usage.mjs";
 import { usageSummary } from "/client/usage.mjs";
 import { $t, $tm } from "/client/i18n.mjs";
 import { runtimeLabel } from "/client/runtime-providers.mjs";
-import { employeeDetailMarkup } from "../communication.js";
+import { employeeDetailMarkup, stopExecutionButton } from "../communication.js";
 import { extensionAvatarColor } from "../marketplace.mjs";
 import { workflowFocusRows, formatExactTime as exactTime, roleExecutionStatus, workflowDisplay } from "/client/console-projections.mjs";
 import { state } from "./state.mjs";
@@ -76,7 +76,7 @@ export function createWorkspaceDetails({ communicationUI }) {
       prompt:$t("角色提示词读取失败")})})}`);
     const profile=profiles?.find(profile=>profile.id===member.runtime?.profileId);
     setHtml(runtimeHost, html`<h4>${$t("运行配置")}</h4>${profile?html`<dl class="employee-runtime-details"><dt>${$t("运行时")}</dt><dd>${runtimeLabel(profile.provider)}</dd><dt>${$t("模型")}</dt><dd>${
-      profile.model || $t("CLI 默认模型")}</dd><dt>${$t("思考等级")}</dt><dd>${profile.effort || $t("默认")}</dd></dl>`:html`<p class="field-hint" role="${profiles?'status':'alert'}">${profiles
+      (member.runtime?.model ?? profile.model) || $t("CLI 默认模型")}</dd><dt>${$t("思考等级")}</dt><dd>${(member.runtime?.effort ?? profile.effort) || $t("默认")}</dd></dl>`:html`<p class="field-hint" role="${profiles?'status':'alert'}">${profiles
         ?$t("当前 Runtime 配置不可用"):$t("运行配置读取失败，请重新打开详情。")}</p>`}`);
     setHtml(toolsHost, html`<h4>${$t("工具")}</h4>${tools.length?html`<div class="directory-person-chips">${tools.map((tool,
       index)=>html`<span><span class="agent-card-avatar color-${extensionAvatarColor(tool.id)}">${(extensions[
@@ -118,6 +118,7 @@ export function createWorkspaceDetails({ communicationUI }) {
         ${agent.id === run.manager.id ? html`<span class="task-manager-star avatar-manager-mark" aria-label="${$t("本次经理")}">★</span>` : ""}
         ${execution.active ? html`<span class="member-running-dot" role="status" aria-label="${$t("正在运行")}" title="${$t("正在运行")}"></span>` : ""}
       </span><span>${agent.name}</span></button>${badge}
+      ${stopExecutionButton(traces.find(trace => trace.agentId === agent.id && trace.status === "running")?.id, agent.name)}
       <button class="text-action member-console-icon" data-task-member-console="${agent.id}"
         aria-label="${$t("查看 {0} 的控制台", [agent.name])}" aria-pressed="${String(view.tab === 'console' && state.selectedAgentId === agent.id)}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -126,7 +127,7 @@ export function createWorkspaceDetails({ communicationUI }) {
     return html`<aside id="workspace-details" class="workspace-details" aria-label="${$t("任务详情")}" ${view.detailsOpen ? "" : "hidden"}>
       <h4>${$t("概要")}</h4>
       <dl class="workspace-properties">
-        <div><dt>${$t("状态")}</dt><dd>${pill(run.status)}</dd></div>
+        <div><dt>${$t("状态")}</dt><dd>${pill(run.status, run.status === "paused" && run.idlePatrolStopped ? $t("已挂起 · 等待新指令") : undefined)}</dd></div>
         <div><dt>${$t("经理")}</dt><dd>${run.manager?.name || "—"}</dd></div>
         <div><dt>${$t("开始")}</dt><dd><time title="${run.startedAt || run.createdAt ? exactTime(run.startedAt || run.createdAt) : "—"}">${run.startedAt || run.createdAt ? exactTime(run.startedAt
         || run.createdAt) : "—"}</time></dd></div>

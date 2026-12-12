@@ -226,13 +226,13 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       state.communicationMessages.push(message); state.communicationDeliveries.push(...deliveries); thread.updatedAt = now(); save();
       return copy(message);
     },
-    claimCommunication(key) {
+    claimCommunication(key, finishingAgents = []) {
       // A pump that finishes after deletion stops quietly instead of failing.
       if (journal.get("communicationConversations", key)?.status === "deleted") return null;
       const thread = conversation(key), queue = ['queued','claimed','running','failed'].flatMap(status=>journal.select('communicationDeliveries','status',status)).filter(row=>row.conversationId===key).sort((a,b)=>journal.entry('communicationDeliveries',a.id).position-journal.entry('communicationDeliveries',b.id).position);
       // FIFO per member; an unavailable member must not block other group members.
       for (const candidate of queue) if (["queued", "failed"].includes(candidate.status) && !members(thread).some(member => member.id === candidate.agentId && member.status === "active")) { candidate.status = "cancelled"; candidate.nextAttemptAt = null; event(candidate, "cancelled", "成员已离开或不可用，待回复取消"); save(); }
-      const seen = new Set();
+      const seen = new Set(finishingAgents);
       const item = queue.find((candidate) => {
         if (seen.has(candidate.agentId)) return false;
         seen.add(candidate.agentId);
@@ -390,6 +390,27 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       item.agentSnapshot = withRole(current);
       item.status = "queued"; item.autoRetryCount = 0; item.nextAttemptAt = null; event(item, "retry", "请求重试"); save();
     },
+    communicationAttemptRunning(key, deliveryId, attempt) {
+      const item = delivery(key, deliveryId);
+      return item.status === "running" && item.attempts === attempt;
+    },
+    stopCommunicationExecution(key, traceId) {
+      return this.transaction(() => {
+        const item = delivery(key, traceId.slice(0, traceId.lastIndexOf("_")));
+        if (traceId !== callId({deliveryId:item.id,attempt:item.attempts})) throw Error("该执行已结束");
+        if (item.manualStopMessageId) return {traceId,messageId:item.manualStopMessageId,stopped:false};
+        if (item.status !== "running") throw Error("该执行已结束");
+        const thread = conversation(key), time = now(), content = "本次执行已手动终止。";
+        const message = {id:id("chat_message"),conversationId:key,sender:{type:"agent",id:item.agentId,name:item.agentSnapshot.name},
+          content,createdAt:time,mentionAgentIds:[],visibleToAgentIds:[...new Set([...members(thread).map(agent=>agent.id),item.agentId])],
+          replyToMessageId:item.messageId,deliveryId:item.id,rootMessageId:item.rootMessageId || item.messageId};
+        state.communicationMessages.push(message);
+        item.status = "cancelled"; item.manualStopMessageId = message.id; item.nextAttemptAt = null;
+        thread.updatedAt = item.updatedAt = time;
+        event(item,"cancelled",content); save();
+        return {traceId,messageId:message.id,stopped:true};
+      });
+    },
     cancelCommunication(key, deliveryId) {
       const item = delivery(key, deliveryId);
       if (!["queued", "failed"].includes(item.status)) throw new Error("只能取消排队或失败回复");
@@ -406,18 +427,18 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       const thread = conversation(key), deliveries = persistence.communicationConsoleMembers(key).map(row=>journal.get('communicationDeliveries',row.id));
       const roster = new Map(members(thread).map(row => [row.id, { id: row.id, name: row.name }]));
       for (const row of deliveries.filter(item => {const agent=journal.get('agents',item.agentId);return agent&&agent.status!=='deleted';})) roster.set(row.agentId, { id: row.agentId, name: row.agentSnapshot.name, runtime: { provider: row.agentSnapshot.runtime.provider } });
-      const running=new Set(journal.select('communicationDeliveries','status','running').filter(row=>row.conversationId===key).map(row=>row.agentId));
-      const agents = [...roster.values()].map(row => ({ ...row, running: running.has(row.id) }));
+      const running=new Map(journal.select('communicationDeliveries','status','running').filter(row=>row.conversationId===key).map(row=>[row.agentId,callId({deliveryId:row.id,attempt:row.attempts})]));
+      const agents = [...roster.values()].map(row => ({ ...row, running: running.has(row.id), runningTraceId: running.get(row.id) || null }));
       if (agentId && !roster.has(agentId)) throw new Error('控制台成员不属于当前会话');
       const result = persistence.communicationEventPage(key,{agentId,before,limit,excludePrompts:true});
       const calls=new Map(result.items.map(row=>[callId(row),row]));
       const traces = [...calls.values()].flatMap(event => {
         const own=persistence.communicationCallEvents(key,event.deliveryId,event.attempt),row=own.find(item=>item.type==='started');
         if(!row)return [];
-        const ending = own.findLast(item => ['completed', 'failed'].includes(item.type));
+        const ending = own.findLast(item => ['completed', 'failed', 'cancelled'].includes(item.type));
         const item = journal.get('communicationDeliveries',row.deliveryId), invocation = item?.invocations?.find(item => item.attempt === row.attempt);
         const active = item?.attempts === row.attempt && item.status === 'running';
-        return { id: callId(row), agentId: row.agentId, type: '沟通调用', startedAt: row.createdAt, status: ending?.type === 'failed' ? 'failed' : ending ? 'completed' : active ? 'running' : 'interrupted',
+        return { id: callId(row), agentId: row.agentId, type: '沟通调用', startedAt: row.createdAt, status: ending?.type === 'cancelled' ? 'cancelled' : ending?.type === 'failed' ? 'failed' : ending ? 'completed' : active ? 'running' : 'interrupted',
           usage: invocation?.usage ?? null,
           providerSessionId: invocation?.providerSessionId || null, sessionMode: invocation?.sessionMode || null, agent: { runtime: { provider: invocation?.provider } },
           promptRef: own.find(item => item.type === 'prompt.snapshot')?.data.contentRef || null };

@@ -65,7 +65,6 @@ test("claude catalog reads aliases, pins and current model from local configurat
     model: "settings-model",
     env: {
       ANTHROPIC_AUTH_TOKEN: "CREDENTIAL_SENTINEL",
-      ANTHROPIC_API_KEY: "KEY_SENTINEL",
       ANTHROPIC_MODEL: "pinned-model",
       ANTHROPIC_DEFAULT_SONNET_MODEL: "sonnet-actual",
       ANTHROPIC_DEFAULT_SONNET_MODEL_NAME: "Sonnet 显示名",
@@ -181,4 +180,35 @@ test('model catalogs coalesce queries, clone cached results, refresh and invalid
   await writeFile(join(home,'.codex','auth.json'),'synthetic credential version');await runtimeModelCatalog(input,options);assert.equal(calls,4);
   let failures=0;const failed={...options,run:async()=>{failures++;throw Error('offline');}};
   await assert.rejects(runtimeModelCatalog(input,failed));await assert.rejects(runtimeModelCatalog(input,failed));assert.equal(failures,2);
+});
+
+test("Claude gateway paginates its authenticated catalog and never follows credential redirects", async t => {
+  const { createServer } = await import("node:http");
+  let mode = "models";
+  const hits = [];
+  const server = createServer((req, res) => {
+    hits.push(req.url);
+    assert.equal(req.headers.authorization, "Bearer fixture-token");
+    if (mode === "redirect") { res.writeHead(302, {location: "/forbidden"}).end(); return; }
+    if (mode === "denied") { res.writeHead(401).end("fixture-token"); return; }
+    const first = req.url === "/vendor/v1/models";
+    const id = first ? "org/Model-A" : "model-b";
+    res.end(JSON.stringify({data: [{id, capabilities: {effort: {supported: true, medium: {supported: true}}}}],
+      has_more: first, last_id: id}));
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const home = await claudeHome({});
+  t.after(async () => (await import("node:fs/promises")).rm(home, {recursive: true, force: true}));
+  const options = {homeDirectory: home, environment: {
+    ANTHROPIC_BASE_URL: `http://127.0.0.1:${server.address().port}/vendor/v1/`, ANTHROPIC_AUTH_TOKEN: "fixture-token"
+  }, refresh: true};
+  const read = () => runtimeModelCatalog({provider: "claude-code"}, options);
+  const result = await read();
+  assert.deepEqual(result.models.map(m => m.id), ["org/Model-A", "model-b"]);
+  assert.deepEqual(result.models[0].levels, ["medium"]);
+  assert.deepEqual(hits, ["/vendor/v1/models", "/vendor/v1/models?after_id=org%2FModel-A"]);
+  mode = "redirect"; await assert.rejects(read, /HTTP 302/);
+  assert.ok(!hits.includes("/forbidden"));
+  mode = "denied"; await assert.rejects(read, e => /HTTP 401/.test(e.message) && !e.message.includes("fixture-token"));
 });

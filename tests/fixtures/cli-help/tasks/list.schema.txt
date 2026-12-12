@@ -23,7 +23,7 @@ get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相�
   ~/.baton/desktop-endpoint.json；通常无需指定。安装版首次启动迁移旧 desktop 配置；CLI 不回退旧目录
   。不会从文件读取会话或凭据。
   • --search TEXT：任务名称不区分大小写包含匹配。
-  • --status STATUS：精确任务状态：backlog（草稿）
+  • --status STATUS：分组 active（进行中）、interrupted（错误中断），或精确状态 backlog（草稿）
   /planning/running/awaiting_human/review/awaiting_acceptance/paused/blocked/failed/done/cancelled。
   • --workflow ID_OR_NAME：按工作流精确 ID 或唯一名称筛选（含任务冻结名称），与名称、状态组合后分页
   。
@@ -132,8 +132,8 @@ JSON 输入模板（替换占位 ID 后保存到 FILE.json）
 
 回读与下一步
   • get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按
-  schema.properties构造输入。员工runtime只返回profileId/extensionSelection，不回写派生执行路径或
-  manifest。
+  schema.properties构造输入。员工 runtime 的 model、effort 为生效值；写入时使用 modelOverride、
+  effortOverride，空字符串恢复默认。
   • 查看任务：baton tasks list；详情：baton tasks get ID。
   • 完整字段：baton schema tasks；机器目录加 --json。配置保存不代表已执行，也不确认任何 Task 完成。
 

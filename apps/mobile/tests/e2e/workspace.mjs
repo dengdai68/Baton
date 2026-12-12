@@ -14,7 +14,7 @@
 // real HOME, so sending a message fails fast offline (failure + retry UI) and never reaches a model.
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { readFileSync, rmSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp } from 'node:fs/promises';
 import { request } from 'node:https';
 import { get as httpGet } from 'node:http';
@@ -123,6 +123,7 @@ try {
   const origin = (plain ? 'http' : 'https') + '://127.0.0.1:' + port;
   log('root', root);
   const config = provisionWorkspace(root, { mode: 'local', origin, port, bind: '127.0.0.1' });
+  if (option('--name')) writeFileSync(join(root,'workspace-service.json'),JSON.stringify({...config,name:option('--name')}),{mode:0o600});
   const password = randomBytes(12).toString('hex');
   const auth = createAuth({ databasePath: join(root, 'auth.sqlite'), origins: [] });
   await auth.setAdministrator(USERNAME, password);

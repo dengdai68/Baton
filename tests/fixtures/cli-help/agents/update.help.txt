@@ -60,6 +60,10 @@ Baton CLI — 数字员工 / update
   runtime.profileId  string · 可选
     固定 Runtime 配置 ID，先 runtimes list；省略默认 Claude Code。停用项不可新绑定，员工不拥有连接参
     数。
+  runtime.modelOverride  string · 可选
+    员工模型 ID。创建省略或传空字符串使用 Runtime 默认值；更新省略保留。切换 Runtime 时重新选择。
+  runtime.effortOverride  string · 可选
+    员工思考等级。创建省略或传空字符串使用 Runtime 默认值；候选见 runtimes models。
   runtime.extensionSelection  object · 可选
     按类型提供；详见输入模板。
   runtime.extensionSelection.pluginIds  array<string> · 父项提供时必填
@@ -94,6 +98,8 @@ JSON 输入模板（替换占位 ID 后保存到 FILE.json）
   • create/update 均可指定 active/inactive，默认 active；停用不改变冻结历史。
   • roleIds 绑定有序的一组角色：省略保持不变，[] 清空；角色提示词与员工提示词共同进入应用系统
   /developer 指令，所有任务从下一条 Trace 使用最新员工资料和角色文本。
+  • runtime.modelOverride 与 effortOverride 可分别选择；runtimes models 查询候选。传空字符串恢复
+  Runtime 默认值。
   • update 合并提供的顶层字段及 runtime 顶层字段；显式 extensionSelection 完整替换，必须含
   pluginIds/mcpIds。
   • 不再接受 developer 类型或 repository；仓库说明写入 systemPrompt。
@@ -101,8 +107,8 @@ JSON 输入模板（替换占位 ID 后保存到 FILE.json）
 
 回读与下一步
   • get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按
-  schema.properties构造输入。员工runtime只返回profileId/extensionSelection，不回写派生执行路径或
-  manifest。
+  schema.properties构造输入。员工 runtime 的 model、effort 为生效值；写入时使用 modelOverride、
+  effortOverride，空字符串恢复默认。
   • 查看数字员工：baton agents list；详情：baton agents get ID。
   • 完整字段：baton schema agents；机器目录加 --json。配置保存不代表已执行，也不确认任何 Task 完成
   。

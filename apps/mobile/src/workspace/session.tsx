@@ -2,28 +2,37 @@
 // pairing, switching and forgetting. A 401 marks the session expired so the UI
 // can ask the user to pair again instead of failing silently.
 import { useQueryClient } from '@tanstack/react-query';
+
 import { AppState, Platform } from 'react-native';
 import * as Device from 'expo-device';
 import { createContext, type ReactNode, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import Transport from 'baton-transport';
-import {disablePush} from './push';
+import {disablePush,pushAvailable} from './push';
 import { relayInvitation } from './link';
 import { type ApiClient, type SessionTokens, hasTokens, closedClient, createApiClient, loginDevice } from '@/api/client';
 import { $t } from '@/i18n';
 
-import { type SavedWorkspace, workspaceId, workspaceStore } from './store';
+import { type Login, type SavedWorkspace, workspaceId, workspaceStore } from './store';
 
+export type Reach = 'unknown'|'online'|'offline'|'expired'|'certificate';
+type Entry = {login:Login; client:ApiClient; reach:Reach; checkedAt?:number; pending?:Promise<string>};
 type Session = {
   live: boolean;
   subscribeAttention(listener:(data:string)=>void): () => void;
   ready: boolean;
+  loadError:string;
+  retryLoad():void;
   active: SavedWorkspace | null;
   client: ApiClient | null;
   expired: boolean;
-  login(origin: string, name: string, password: string, pin: string | null): Promise<void>;
-  pair(link: string): Promise<void>;
-  leave(): Promise<void>;
+  login(origin: string, name: string, password: string, pin: string | null, expected?:string): Promise<void>;
+  pair(link: string,expected?:string): Promise<void>;
+  leave(id?:string,forgetAddress?:boolean): Promise<void>;
+  workspaces: SavedWorkspace[];
+  reach(id:string):Reach;
+  probe(id:string):Promise<string>;
+  switchTo(id:string):Promise<string>;
 };
 
 const SessionContext = createContext<Session | null>(null);
@@ -35,43 +44,134 @@ function deviceLabel(): string {
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
-  const [active, setActive] = useState<SavedWorkspace | null>(null);
-  const [tokens, setTokens] = useState<SessionTokens | null>(null);
-  const currentSession = useRef<string | null>(null);
-  const pendingSave = useRef<Promise<void>>(Promise.resolve());
-  const [expired, setExpired] = useState(false);
+  const entries = useRef(new Map<string,Entry>()).current;
+  const [activeId,setActiveId] = useState<string|null>(null);
+  const selected = useRef<string|null>(null);
+  const [,revision] = useState(0);
+  const publish = useCallback(()=>revision(n=>n+1),[]);
   const cache = useQueryClient();
   const busy = useRef(false);
-  useEffect(() => {
-    (async () => {
+  const writeQueue = useRef(Promise.resolve());
+  const enqueue = useCallback((work:()=>Promise<void>)=>{
+    const next = writeQueue.current.then(work);
+    writeQueue.current = next.catch(()=>{});
+    return next;
+  },[]);
+  const build = useCallback((login:Login):Entry => {
+    const id = login.workspace.id;
+    const entry:Entry = {login,reach:'unknown',client:createApiClient({
+      ...login.workspace,...login.pair,
+      onRefresh:pair=>enqueue(async()=>{
+        entry.login = {...entry.login,pair};
+        if (entries.get(id) === entry) await workspaceStore.write(entry.login);
+      }),
+      onUnauthorized:()=>{entry.reach='expired';publish();},
+    })};
+    return entry;
+  },[entries,enqueue,publish]);
+  const [loadError,setLoadError] = useState('');
+  const [loadAttempt,retryLoad]=useState(0);
+  useEffect(()=>{
+    workspaceStore.load().then(({entries:saved,active})=>{
+      for (const login of saved) entries.set(login.workspace.id,build(login));
+      selected.current=active;setActiveId(active);setReady(true);
+    }).catch(error=>setLoadError(error.message));
+  },[entries,build,loadAttempt]);
+  const probeEntry = useCallback((entry:Entry):Promise<string>=>{
+    if (entry.pending) return entry.pending;
+    entry.pending = (async()=>{
       try {
-        await workspaceStore.discardLegacy();
-        const saved = await workspaceStore.current();
-        if (saved && hasTokens(saved.pair)) {
-          currentSession.current = saved.pair.refreshToken;
-          setActive(saved.workspace); setTokens(saved.pair);
-        } else if (saved) {
-          if (saved.workspace.deviceKey) await Transport.removeDeviceKey(saved.workspace.deviceKey);
-          await workspaceStore.clear();
+        const {installationId} = await entry.client.get<{installationId:string}>('/api/bootstrap?view=shell');
+        if (!installationId || (entry.login.workspace.installationId && entry.login.workspace.installationId !== installationId))
+          throw Error($t('工作空间身份不匹配'));
+        const details = await entry.client.get<{name:string}>('/api/settings/current-workspace');
+        const name = details.name?.trim() || entry.login.workspace.name;
+        if (!entry.login.workspace.installationId || entry.login.workspace.name !== name) {
+          await enqueue(async()=>{
+            const updated = {...entry.login,workspace:{...entry.login.workspace,installationId,name}};
+            if (entries.get(updated.workspace.id) === entry) await workspaceStore.write(updated);
+            entry.login = updated;
+          });
         }
-      } finally { setReady(true); }
+        entry.checkedAt=Date.now();entry.reach='online';return installationId;
+      } catch(error) {
+        entry.checkedAt=Date.now();
+        const e=error as {status?:number;code?:string};
+        entry.reach=e.status===401?'expired':e.code==='PIN_MISMATCH'?'certificate':'offline';
+        throw error;
+      } finally {entry.pending=undefined;publish();}
     })();
-  }, []);
-  const login = useCallback(async (origin: string, name: string, password: string, pin: string | null) => {
-    if (busy.current || active) throw new Error($t('请先退出当前账号'));
+    return entry.pending;
+  },[enqueue,entries,publish]);
+  const requireEntry=useCallback((id:string)=>{
+    const entry=entries.get(id);
+    if(!entry) throw Error($t('工作空间已移除'));
+    return entry;
+  },[entries]);
+  const probe=useCallback((id:string)=>probeEntry(requireEntry(id)),[probeEntry,requireEntry]);
+  const select=(id:string|null)=>{
+    selected.current=id;setActiveId(id);publish();
+  };
+  const stopPush=(next:string|null)=>{
+    const old=selected.current && entries.get(selected.current);
+    if(pushAvailable && old && selected.current!==next) void disablePush(old.client,true).catch(()=>{});
+  };
+  const switchTo=async(id:string)=>{
+    if(busy.current) throw Error($t('正在切换工作空间'));
+    busy.current=true;
+    try {
+      const installation=await probe(id);
+      await workspaceStore.select([...entries.keys()],id);
+      stopPush(id);select(id);return installation;
+    } finally {busy.current=false;}
+  };
+  const install=async(workspace:SavedWorkspace,pair:SessionTokens,expected?:string)=>{
+    workspace.id=workspace.id+'.'+Date.now().toString(36);
+    const entry=build({workspace,pair:{token:pair.token,refreshToken:pair.refreshToken,refreshAt:pair.refreshAt,expiresAt:pair.expiresAt}});
+    const identity=await probeEntry(entry);
+    const target=expected ? requireEntry(expected).login.workspace : undefined;
+    if(target && (target.user!==workspace.user || (!!target.relay)!==(!!workspace.relay) ||
+        (target.installationId ? target.installationId!==identity : target.relay ? target.pin!==workspace.pin : target.origin!==workspace.origin)))
+      throw Error($t('工作空间身份不匹配'));
+    const old=(expected && entries.get(expected)) || [...entries.values()].find(({login:{workspace:w}})=>w.user===workspace.user &&
+      (workspace.relay ? !!w.relay && (w.installationId ? w.installationId===identity : w.relay===workspace.relay && w.pin===workspace.pin) : !w.relay && w.origin===workspace.origin));
+
+    await enqueue(async()=>{
+      await workspaceStore.write(entry.login);
+      const ids=[...entries.keys()].filter(id=>id!==old?.login.workspace.id);
+      try {await workspaceStore.select([...ids,workspace.id],workspace.id);}
+      catch(error){await workspaceStore.remove(workspace.id);throw error;}
+      stopPush(workspace.id);
+      if(old) entries.delete(old.login.workspace.id);
+      entries.set(workspace.id,entry);
+      select(workspace.id);
+    });
+    if(old) {
+      await enqueue(()=>workspaceStore.remove(old.login.workspace.id)).catch(()=>{});
+      cache.removeQueries({queryKey:['ws',old.login.workspace.id]});
+      await old.client.post('/logout').catch(()=>{});
+      if(old.login.workspace.deviceKey) await Transport.removeDeviceKey(old.login.workspace.deviceKey).catch(()=>{});
+    }
+  };
+  const activeEntry=activeId ? entries.get(activeId) : undefined;
+  const active=activeEntry?.login.workspace ?? null;
+  const client=activeEntry?.client ?? null;
+  const expired=activeEntry?.reach==='expired';
+  const login = async (origin: string, name: string, password: string, pin: string | null, expected?:string) => {
+    if (busy.current) throw Error($t('正在切换工作空间'));
     busy.current = true;
     try {
       const device = deviceLabel();
       const result = await loginDevice(origin, pin, name, password, device);
       const workspace: SavedWorkspace = {id:workspaceId(origin, pin), origin, pin, name:result.workspace,
         mode:result.mode, user:name, device, addedAt:Date.now(), lastUsedAt:Date.now()};
-      try { await workspaceStore.save(workspace, result); }
+      try { await install(workspace, result,expected); }
       catch (error) { await createApiClient({origin, pin, ...result}).post('/logout').catch(() => {}); throw error; }
-      currentSession.current = result.refreshToken; setTokens(result); setExpired(false); setActive(workspace);
+
     } finally { busy.current = false; }
-  }, [active]);
-  const pair = useCallback(async (link: string) => {
-    if (active || busy.current) throw Error($t('请先退出当前账号'));
+  };
+  const pair = async (link: string,expected?:string) => {
+    if (busy.current) throw Error($t('正在切换工作空间'));
     let invite: ReturnType<typeof relayInvitation>;
     try { invite = relayInvitation(link); } catch { throw Error($t('配对地址无效')); }
     busy.current = true;
@@ -95,9 +195,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const origin = 'https://'+result.channel+'.baton.invalid';
       const workspace: SavedWorkspace = {id:'relay.'+result.channel,origin,pin:invite.pin,relay:invite.relay,deviceKey:key,
         name:result.workspace!,mode:result.mode!,user:result.user!,device,addedAt:Date.now(),lastUsedAt:Date.now()};
-      await workspaceStore.save(workspace,result as SessionTokens);
+      try { await install(workspace,result,expected); }
+      catch(error){await createApiClient({...workspace,...result}).post('/logout').catch(()=>{});throw error;}
       key=undefined;
-      setActive(workspace); currentSession.current = result.refreshToken; setTokens(result as SessionTokens); setExpired(false);
     } catch (error) {
       // Keep the specific reasons above; only genuine transport failures get the
       // connection hint, and it names the underlying error so it is diagnosable.
@@ -108,32 +208,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       busy.current = false;
       if (key) await Transport.removeDeviceKey(key).catch(()=>{});
     }
-  },[active]);
-  const client = useMemo(() => active && tokens ? createApiClient({
-    ...active, ...tokens,
-    onRefresh: pair => {
-      const write = pendingSave.current.catch(()=>{}).then(async () => {
-        if (currentSession.current === tokens.refreshToken) await workspaceStore.save(active,pair);
-      });
-      pendingSave.current = write;
-      return write;
-    },
-    onUnauthorized: () => { if (currentSession.current === tokens.refreshToken) setExpired(true); }
-  }) : null, [active,tokens]);
-  const leave = useCallback(async () => {
-    currentSession.current = null;
-    if (client) await disablePush(client,true).catch(()=>{});
-    await client?.post('/logout').catch(() => {});
-    await pendingSave.current.catch(()=>{});
-    if (active?.deviceKey) {
-      await Transport.removeDeviceKey(active.deviceKey);
-      await Transport.clearCache();
-    } else if (active) await workspaceStore.remember(active.origin);
-    await workspaceStore.clear();
-    setActive(null); setTokens(null); setExpired(false);
-    cache.removeQueries({ queryKey:['ws'] });
-  }, [active, client, cache]);
-
+  };
+  const leave=async(id=selected.current ?? '',forgetAddress=false)=>{
+    if(busy.current) throw Error($t('正在切换工作空间'));
+    busy.current=true;
+    try {
+      const entry=requireEntry(id);
+      const remaining=[...entries.keys()].filter(key=>key!==id);
+      const next=selected.current===id ? null : selected.current;
+      await workspaceStore.select(remaining,next);
+      stopPush(next);entries.delete(id);select(next);
+      await enqueue(()=>workspaceStore.remove(id));
+      await entry.client.post('/logout').catch(()=>{});
+      const w=entry.login.workspace;
+      if(w.deviceKey) await Transport.removeDeviceKey(w.deviceKey);
+      else if(!forgetAddress) await workspaceStore.remember(w.origin);
+      else if(![...entries.values()].some(e=>e.login.workspace.origin===w.origin)) await workspaceStore.forget(w.origin);
+      cache.removeQueries({queryKey:['ws',id]});
+    } finally {busy.current=false;}
+  };
   useEffect(() => {
     if (!client || expired) return;
     let stopped = false;
@@ -144,9 +237,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       try { await client!.authorize(); } catch { /* Retry when connectivity returns. */ }
       if (!stopped) timer = setTimeout(renew,Math.max(30000,client!.nextRefresh()-Date.now()));
     }
+    if(activeId) void probe(activeId).catch(()=>{});
     void renew();
     const subscription = AppState.addEventListener('change',state => {
-      if (state === 'active') void renew(); else clearTimeout(timer);
+      if (state === 'active') { if(activeId) void probe(activeId).catch(()=>{}); void renew(); } else clearTimeout(timer);
     });
     return () => { stopped=true; clearTimeout(timer); subscription.remove(); };
   },[client,expired]);
@@ -173,9 +267,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             attentionListeners.forEach(listener => listener(data));
             return;
           }
-          if (type === 'auth-expired') { setExpired(true); return; }
+          if (type === 'auth-expired') { if(activeEntry) activeEntry.reach='expired';publish(); return; }
           if (type === 'ready') {
-            setLive(true);
+            if(activeEntry) activeEntry.reach='online';publish();setLive(true);
             delay = 1000;
             void cache.invalidateQueries({ queryKey: scope }, { cancelRefetch: false });
           } else if (type === 'workspace-change') {
@@ -193,9 +287,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           }
         },
         onEnd(error) {
+          if(disposed) return;
+          if(activeEntry && activeEntry.reach!=='expired') {
+            activeEntry.reach=error?.code==='PIN_MISMATCH'?'certificate':'offline';
+            activeEntry.checkedAt=Date.now();publish();
+          }
           stop = undefined;
           setLive(false);
-          if (error?.status === 401) { setExpired(true); return; }
+          if (error?.status === 401) { if(activeEntry) activeEntry.reach='expired';publish(); return; }
           if (!disposed) { retry = setTimeout(connect, delay); delay = Math.min(15000, delay * 2); }
         },
       });
@@ -209,10 +308,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => { disposed = true; subscription.remove(); disconnect(); };
   }, [active?.id, client, expired, cache, attentionListeners]);
 
-  const value = useMemo<Session>(
-    () => ({ live, ready, active, client, expired, login, pair, leave, subscribeAttention }),
-    [live, ready, active, client, expired, login, pair, leave, subscribeAttention],
-  );
+  const value:Session={live,ready:ready || !!loadError,loadError,retryLoad:()=>{setLoadError('');retryLoad(n=>n+1);},active,client,expired,login,pair,leave,subscribeAttention,probe,switchTo,
+    workspaces:[...entries.values()].map(entry=>entry.login.workspace),reach:id=>{
+      const entry=entries.get(id);
+      if(!entry)return 'unknown';
+      if(id!==activeId && (entry.reach==='online'||entry.reach==='offline') && Date.now()-(entry.checkedAt??0)>60000)return 'unknown';
+      return entry.reach;
+    }};
   return <SessionContext value={value}>{children}</SessionContext>;
 }
 

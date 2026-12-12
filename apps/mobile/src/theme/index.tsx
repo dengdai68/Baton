@@ -1,9 +1,10 @@
 // Graphite theme for the phone: semantic colors generated from web/tokens.css,
 // phone type scale and touch metrics. Appearance follows the saved preference.
 import { createContext, type ReactNode, use, useCallback, useEffect, useMemo, useState } from 'react';
-import { Appearance, Platform, useColorScheme } from 'react-native';
+import { Alert, AppState, Appearance, Platform, useColorScheme } from 'react-native';
 
-import { applyLanguage, type LanguagePreference } from '@/i18n';
+import { startupPreferences } from '@/i18n/bootstrap';
+import { $t, applyLanguage, useLocale, type LanguagePreference } from '@/i18n';
 import { refreshProjectionLabels } from '@shared/console-projections.mjs';
 import { defaultPreferences, type Preferences, workspaceStore } from '@/workspace/store';
 import { darkColors, lightColors, metrics, typeScale } from './tokens.generated';
@@ -13,7 +14,7 @@ export const monoFont = Platform.select({ ios: 'Menlo', default: 'monospace' });
 
 export type Colors = { [K in keyof typeof lightColors]: string };
 export type Scheme = 'light' | 'dark';
-export type Theme = { scheme: Scheme; colors: Colors; type: typeof typeScale; metrics: typeof metrics };
+export type Theme = { locale: string; scheme: Scheme; colors: Colors; type: typeof typeScale; metrics: typeof metrics };
 type PreferencesContextValue = {
   preferences: Preferences;
   setTheme(theme: Preferences['theme']): Promise<void>;
@@ -24,34 +25,38 @@ const ThemeContext = createContext<Theme | null>(null);
 const PreferencesContext = createContext<PreferencesContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [preferences, setPreferences] = useState<Preferences>(defaultPreferences);
+  const [preferences, setPreferences] = useState<Preferences>(startupPreferences ?? defaultPreferences);
   const system = useColorScheme();
+  const locale = useLocale();
+
+  const apply = useCallback((next: Preferences) => {
+    applyLanguage(next.language);
+    refreshProjectionLabels();
+    Appearance.setColorScheme(next.theme === 'system' ? 'unspecified' : next.theme);
+    setPreferences(next);
+  }, []);
 
   useEffect(() => {
-    workspaceStore.preferences().then((saved) => {
-      setPreferences(saved);
-      Appearance.setColorScheme(saved.theme === 'system' ? 'unspecified' : saved.theme);
-    });
-  }, []);
+    function restore() {
+      try { apply(workspaceStore.preferences()); }
+      catch { /* Keep the current selection until the keychain is available. */ }
+    }
+    restore();
+    const sub = AppState.addEventListener('change', state => { if (state === 'active') restore(); });
+    return () => sub.remove();
+  }, [apply]);
 
-  const save = useCallback(async (next: Preferences) => {
-    setPreferences(next);
-    await workspaceStore.savePreferences(next);
-  }, []);
-  const setTheme = useCallback(async (theme: Preferences['theme']) => {
-    Appearance.setColorScheme(theme === 'system' ? 'unspecified' : theme);
-    await save({ ...preferences, theme });
-  }, [preferences, save]);
-  const setLanguage = useCallback(async (language: LanguagePreference) => {
-    applyLanguage(language);
-    refreshProjectionLabels();
-    await save({ ...preferences, language });
-  }, [preferences, save]);
+  const save = useCallback(async (change: Partial<Preferences>) => {
+    try { apply(workspaceStore.updatePreferences(change)); }
+    catch { Alert.alert($t('保存失败，已恢复原设置；请重新选择。')); }
+  }, [apply]);
+  const setTheme = useCallback((theme: Preferences['theme']) => save({theme}), [save]);
+  const setLanguage = useCallback((language: LanguagePreference) => save({language}), [save]);
 
   const scheme: Scheme = preferences.theme === 'system' ? (system === 'dark' ? 'dark' : 'light') : preferences.theme;
   const theme = useMemo<Theme>(
-    () => ({ scheme, colors: scheme === 'dark' ? darkColors : lightColors, type: typeScale, metrics }),
-    [scheme],
+    () => ({ locale, scheme, colors: scheme === 'dark' ? darkColors : lightColors, type: typeScale, metrics }),
+    [locale, scheme],
   );
   const preferencesValue = useMemo(() => ({ preferences, setTheme, setLanguage }), [preferences, setTheme, setLanguage]);
   return (

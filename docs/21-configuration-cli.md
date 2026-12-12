@@ -180,3 +180,9 @@ costCoverage.reported / costCoverage.total 表示报告费用的次数 / 调用�
 CLI 连接后台与桌面窗口是否可见无关，保留在 macOS 菜单栏时仍可查询。CLI 在发送认证信息前对私有端点执行最长 10 秒的健康检查；文件权限、端口不可达、超时和实例不匹配分别提示，连接失败的退出码为 5。
 
 普通任务的协作历史包含「创建任务」，总数和分页包含这条记录；本机操作者在协作身份字段显示为「你」。
+
+任务和沟通均支持 `stop-execution ID --file FILE.json`，文件填写控制台中正在运行的 `traceId`。任务可用 `--run RUN_ID` 选择特定运行。
+
+任务列表的 --status active 合并 planning、running、review，--status interrupted 合并 blocked、failed。精确状态值仍可单独查询。
+
+数字员工的创建和编辑支持 `runtime.modelOverride` 和 `runtime.effortOverride`。新建时省略继承 Runtime；编辑同一 Runtime 时省略保留，传空字符串恢复继承。切换 profileId 后从新 Runtime 的默认值开始。可用模型和逐模型档位通过 `runtimes models` 查询。

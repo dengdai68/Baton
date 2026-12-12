@@ -30,8 +30,8 @@ export function CopyButton({ value, label }: { value: string; label?: string }) 
   );
 }
 
-export function GroupedSection({ title, footer, action, children, style }: {
-  title?: string; footer?: string | null; action?: ReactNode; children: ReactNode; style?: StyleProp<ViewStyle>;
+export function GroupedSection({ title, footer, action, children, style, titleLines = 1 }: {
+  title?: string; footer?: string | null; action?: ReactNode; children: ReactNode; style?: StyleProp<ViewStyle>; titleLines?: number;
 }) {
   const { colors, metrics } = useTheme();
   const rows = Children.toArray(children).filter(Boolean);
@@ -40,7 +40,7 @@ export function GroupedSection({ title, footer, action, children, style }: {
     <View style={[{ marginHorizontal: 16, marginTop: 20 }, style]}>
       {title || action ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 22, paddingHorizontal: 4, marginBottom: 6, gap: 8 }}>
-          <Txt variant="small" weight="semibold" tone="tertiary" style={{ flex: 1 }} numberOfLines={1}>{title}</Txt>
+          <Txt variant="small" weight="semibold" tone="tertiary" style={{ flex: 1 }} numberOfLines={titleLines}>{title}</Txt>
           {action}
         </View>
       ) : null}
@@ -70,10 +70,10 @@ export function IconTile({ icon: Icon, tone = 'accent', size = 30 }: { icon: Luc
   );
 }
 
-export function GroupedRow({ icon, leading, title, subtitle, value, onPress, chevron = Boolean(onPress), destructive, trailing, numberOfLines = 1, titleLines = 1, mono }: {
+export function GroupedRow({ icon, leading, title, subtitle, value, onPress, chevron = Boolean(onPress), destructive, trailing, numberOfLines = 1, titleLines = 1, valueLines = 1, mono }: {
   icon?: LucideIcon; leading?: ReactNode; title: string; subtitle?: string | null; value?: string | null; onPress?: () => void;
   /** numberOfLines limits the subtitle; titleLines the title. */
-  chevron?: boolean; destructive?: boolean; trailing?: ReactNode; numberOfLines?: number; titleLines?: number; mono?: boolean;
+  chevron?: boolean; destructive?: boolean; trailing?: ReactNode; numberOfLines?: number; titleLines?: number; valueLines?: number; mono?: boolean;
 }) {
   const { colors } = useTheme();
   return (
@@ -90,7 +90,7 @@ export function GroupedRow({ icon, leading, title, subtitle, value, onPress, che
         <Txt weight="medium" tone={destructive ? 'danger' : 'primary'} numberOfLines={titleLines}>{title}</Txt>
         {subtitle ? <Txt variant="small" tone="tertiary" numberOfLines={numberOfLines} mono={mono} selectable={!onPress}>{subtitle}</Txt> : null}
       </View>
-      {value ? <Txt variant="small" tone="tertiary" numberOfLines={1} style={{ maxWidth: '45%' }}>{value}</Txt> : null}
+      {value ? <Txt variant="small" tone="tertiary" numberOfLines={valueLines} style={{ maxWidth: '45%', ...(valueLines !== 1 ? { flexShrink: 1, textAlign: 'right' } : undefined) }}>{value}</Txt> : null}
       {trailing}
       {chevron ? <ChevronRight size={18} color={colors.textTertiary} /> : null}
     </Pressable>

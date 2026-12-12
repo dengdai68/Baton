@@ -39,7 +39,7 @@ export function createPageData({ connectEvents, automationUI, render }) {
     try {
     let result=await api(`/api/${resource[0]}?${query}`);
     if (view === 'tasks' && !state.taskArchiveView) {
-      // The existing endpoint accepts one exact status. Read bounded pages before
+      // Read bounded pages of the selected directory filter before
       // applying composite client views, so counts and pagination never omit matches.
       const candidates = [...result.tasks];
       while (result.page < result.totalPages) {

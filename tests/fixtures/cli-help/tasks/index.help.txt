@@ -27,6 +27,7 @@ Baton CLI — 任务
   unpin          取消置顶
   archive        归档已完成任务
   unarchive      恢复归档任务
+  stop-execution 终止员工的本次执行
   console        读取脱敏控制台事件
   console-content 读取已保存执行正文
   files          浏览工作目录

@@ -50,7 +50,18 @@ function seedHistories(paths) {
     store.sendCommunication(chat, {content: 'Fixture', clientRequestId: 'fixture-retry-message'});
     const delivery = store.claimCommunication(chat).id;
     store.failCommunication(chat, delivery, 'Fixture delivery failed');
-    return {done, paused, orchestration, backoff, node, chat, delivery};
+    const stoppedRun = createRun();
+    store.initializeDispatches(stoppedRun);
+    const claimed = store.claimDispatch(stoppedRun);
+    const trace = store.createTrace(stoppedRun, {workflowNodeId:claimed.workflowNodeId,agentId:claimed.recipientAgentId,type:claimed.purpose});
+    store.attachDispatchTrace(claimed.id, trace.id);
+    assert.equal(store.stopTaskExecution(stoppedRun,trace.id).stopped,true);
+    const stopChat = store.openCommunication({kind:'group',memberAgentIds:[member]}).id;
+    store.sendCommunication(stopChat, {content:'Stop', clientRequestId:'fixture-stop-message'});
+    const attempt = store.claimCommunication(stopChat);
+    const chatTrace = attempt.id + '_' + attempt.attempts;
+    assert.equal(store.stopCommunicationExecution(stopChat,chatTrace).stopped,true);
+    return {stopChat, stoppedRun, taskTrace:trace.id, chatTrace, done, paused, orchestration, backoff, node, chat, delivery};
   } finally { store.close(); }
 }
 
@@ -172,6 +183,9 @@ test('every contracted write accepts a valid example through the production HTTP
   const service = await startHttpService(t, prepare, {fixtureBin});
   const write = writer(service, seen);
   assert.equal((await (await service.request('/api/health')).json()).ok, true);
+  const f = service.fixture;
+  assert.equal((await write('POST','/api/runs/:runId/stop-execution',{traceId:f.taskTrace},{runId:f.stoppedRun})).stopped,false);
+  assert.equal((await write('POST','/api/communications/:chatId/stop-execution',{traceId:f.chatTrace},{chatId:f.stopChat})).stopped,false);
   await directoryWrites(write);
   await extensionWrites(write, service.fixture);
   const profiles = '/api/settings/runtime-profiles';

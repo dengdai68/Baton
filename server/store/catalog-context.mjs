@@ -137,9 +137,7 @@ export function createCatalogContext(state, journal, runtimeInstalled) {
     if (!value.profileId) return runtime(value);
     const profile = profiles().find((item) => item.id === value.profileId);
     if (!profile) throw new Error("Runtime 配置不存在，请重新选择");
-    // The shared profile owns provider/model/effort; the employee keeps its own
-    // executable, which a profile reload must not drop.
-    const connection = runtimeConnection({ provider: profile.provider, model: profile.model, effort: profile.effort });
+    const connection = runtimeConnection({ provider: profile.provider, model: value.modelOverride || profile.model, effort: value.effortOverride || profile.effort });
     return { ...runtime({ ...value, ...connection, executable: value.executable ?? null }), profileId: profile.id };
   };
   const bindRuntime = (value = {}) => {

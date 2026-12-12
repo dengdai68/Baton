@@ -46,6 +46,7 @@ export const communications = {
   read: operation(readInput),
   retry: operation(empty, undefined, retryInput),
   console: operation(undefined, consoleQuery),
+  "stop-execution": operation(object({traceId:str("当前成员正在执行的 Trace ID。")},["traceId"])),
   "console-content": operation(),
   attachment: operation(undefined, attachmentQuery)
 };

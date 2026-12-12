@@ -1,10 +1,11 @@
+import { ErrorState } from '@/ui/states';
 // Root: theme, data cache, workspace session and toasts around one Stack.
-import { backHeaderItems } from '@/ui/header';
+import { compactLeadingOptions } from '@/ui/header';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavigationThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { type ReactNode,useEffect,useRef } from 'react';
 import { LogBox } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
@@ -19,14 +20,22 @@ void SplashScreen.preventAutoHideAsync();
 // Known benign React Native dev warnings (native-driven animations, dev-server socket); no app action needed.
 LogBox.ignoreLogs(['Sending `onAnimatedValueUpdate` with no listeners registered.', 'Sending `websocketMessage` with no listeners registered.']);
 
+// A pending navigation transition can leave the previous detail mounted for a frame.
+function WorkspaceDetail({children}:{children:ReactNode}) {
+  const {active}=useSession();
+  const owner=useRef(active?.id);
+  return owner.current===active?.id ? children : null;
+}
+
 function Shell() {
   const notificationsOn = useNotificationsAllowed();
   usePushLifecycle();
   const { scheme, colors } = useTheme();
-  const { ready, active, expired } = useSession();
+  const { ready, active, expired,loadError,retryLoad } = useSession();
   useEffect(() => {
     if (ready) void SplashScreen.hideAsync();
   }, [ready]);
+  if(loadError)return <ErrorState message={loadError} onRetry={retryLoad}/>;
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const navigationTheme = {
     ...base,
@@ -38,11 +47,13 @@ function Shell() {
       {/* Detail screens (task workspace, conversations, editors) live on this root
           stack above the tab bar, so composers sit directly on the keyboard. */}
       <Stack
+        screenLayout={({route,children})=>['index','connect','pair','scan','(workspace)'].includes(route.name)
+          ? children : <WorkspaceDetail>{children}</WorkspaceDetail>}
         screenOptions={{
           headerTintColor: colors.accentText,
           headerTitleStyle: { color: colors.text },
           headerShadowVisible: false,
-          headerBackButtonDisplayMode: 'minimal', unstable_headerLeftItems: backHeaderItems,
+          headerBackButtonDisplayMode: 'minimal', ...compactLeadingOptions(),
           contentStyle: { backgroundColor: colors.bgCanvas },
         }}
       >
@@ -51,6 +62,8 @@ function Shell() {
         <Stack.Screen name="scan" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
         <Stack.Screen name="pair" options={{ headerShown: false }} />
         <Stack.Screen name="(workspace)" options={{ headerShown: false }} />
+        <Stack.Screen name="task/console" options={{ headerShown: false }} />
+        <Stack.Screen name="chat/console" options={{ headerShown: false }} />
         <Stack.Screen name="task/compose" options={{ presentation: 'modal' }} />
         <Stack.Screen name="task/confirm" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.8, 1], sheetGrabberVisible: true }} />
         <Stack.Screen name="chat/new" options={{ presentation: 'modal' }} />
