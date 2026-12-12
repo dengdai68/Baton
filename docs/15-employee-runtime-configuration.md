@@ -84,7 +84,7 @@ MCP 详情提供编辑名称、说明及 JSON；保存生成新版本并原子�
 
 安装允许来源仓库/本机市场目录内部的文件与目录符号链接（包括同仓库共享资源），将目标内容按链接原路径复制成普通文件/目录，保留字节与可执行标记；中文、空格等合法文件名保持不变。来源边界为本次传入的目录或各条目所属的 Git 仓库，不是任意上级目录。断链、循环链接、来源外目标及 socket/FIFO/设备等特殊文件明确报告插件名和相对路径，整批不发布，不静默漏装。展开后的文件仍计入原有大小/数量限制。安装副本和受管配置目录仍不允许符号链接；加载时保留清单摘要与执行计划校验，移除插件、资源及原始源目录的整树 SHA256 比较，实际组件读取继续校验路径；不执行来源中的脚本或 Hook。既有安装无需迁移，失败的来源重新安装即可。
 
-安装时分别解析 Claude 与 Codex 清单，不把优先发现的清单组件覆盖到另一个 Runtime。Codex 根 manifest 的 `extensions.com.openai` 或 `.codex-plugin` 配置用于 Codex 投影；显式 `hooks: {}` 关闭默认 Hook，不继承 Claude 的启动 Hook。组件并集只用于详情展示，实际 Skill/Subagent/Hook 按员工所选 Runtime 投影并随任务冻结。切换 Runtime 不自动删除原选择；不兼容时 UI 和服务端均拒绝保存，须移除或更换插件。
+安装时分别解析 Claude 与 Codex 清单，不把优先发现的清单组件覆盖到另一个 Runtime。Codex 根 manifest 的 `extensions.com.openai` 或 `.codex-plugin` 配置用于 Codex 投影；显式 `hooks: {}` 关闭默认 Hook，不继承 Claude 的启动 Hook。托管 App 配置从可执行清单移除，安装、重读详情及员工绑定都保留对应 Runtime 的不兼容原因。组件并集只用于详情展示，实际 Skill/Subagent/Hook 按员工所选 Runtime 投影并随任务冻结。切换 Runtime 不自动删除原选择；不兼容时 UI 和服务端均拒绝保存，须移除或更换插件。
 
 Claude 使用所选 --plugin-dir 原生加载 Skill/Subagent/Hook，空 setting-sources 排除自动发现的扩展，再通过私有设置文件应用用户偏好、关闭可关闭的 bundled skills，不禁用全部 Skill。Codex 所选 Skill 通过调用独占 App Server 原生注册额外根，发现后以线程级 skills.config 仅启用所选路径；不把路径和逐一读取指令放进系统提示词。无 Skill 保留 exec，同一会话身份可续接，原生加载失败不退回读文件指令。既有 agents/共同 command Hook 投影保留，不改全局配置；源专有而尚无等价映射的功能必须明确拒绝，不能以省略组件声称完整兼容。不支持原生接口的 CLI 明确报错，需要支持原生注册与会话续接的 Codex CLI。
 

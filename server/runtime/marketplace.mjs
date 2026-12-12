@@ -16,6 +16,7 @@ import { pluginExecutionPlan, parsePluginMarkdown, COMPATIBILITY_VERSION } from 
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 const publicRegistryUrl = 'https://github.com/dengdai68/Baton-Marketplace.git';
+const unsupportedManagedApps = '当前本机 Runtime 不支持托管 App 映射';
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value);
 const codexHookEvents=new Set(['SessionStart','SessionEnd','UserPromptSubmit','PreToolUse','PostToolUse','PermissionRequest','Stop','SubagentStart','SubagentStop','PreCompact','PostCompact','PreModelRequest','PostModelRequest','Interrupt']);
 const claudeHookEvents=new Set(['SessionStart','Setup','UserPromptSubmit','UserPromptExpansion','PreToolUse','PermissionRequest','PermissionDenied','PostToolUse','PostToolUseFailure','PostToolBatch','Notification','MessageDisplay','SubagentStart','SubagentStop','TaskCreated','TaskCompleted','Stop','StopFailure','TeammateIdle','InstructionsLoaded','ConfigChange','CwdChanged','DirectoryAdded','FileChanged','WorktreeCreate','WorktreeRemove','PreCompact','PostCompact','PreModelSwitch','PostModelSwitch','Elicitation','ElicitationResult','SessionEnd']);
@@ -236,9 +237,10 @@ async function pluginInfo(plugin,provider,{tolerant=false}={}) {
     if(provider!=='dsh' && !(provider==='codex'?codexHookEvents:claudeHookEvents).has(item.event)) reasons.push(`不支持 Hook 事件 ${item.event}`);
     if(provider==='codex' && item.matchers.some(group=>!Array.isArray(group.hooks) || group.hooks.some(hook=>hook.type!=='command' || typeof hook.command!=='string'))) reasons.push(`Hook ${item.event} 仅支持 command 类型`);
   }
-  if(manifest.apps) reasons.push('当前本机 Runtime 不支持托管 App 映射');
+  const hasManagedApps=Boolean(manifest.apps);
+  if(hasManagedApps) reasons.push(unsupportedManagedApps);
   const normalized=Object.fromEntries(Object.entries(manifest).filter(([key])=>['name','description','version','author','homepage','repository','license','keywords','skills','agents','commands','hooks','outputStyles','lspServers','settings'].includes(key)));
-  return {manifest:normalized,mcpServers,sourceDialect,warnings,rejectedPaths:[...rejectedPaths],components:{skills,agents,hooks,commands},supported:reasons.length===0,reasons};
+  return {manifest:normalized,mcpServers,sourceDialect,hasManagedApps,warnings,rejectedPaths:[...rejectedPaths],components:{skills,agents,hooks,commands},supported:reasons.length===0,reasons};
 }
 /** Validate direct marketplace callers before resolving immutable extension IDs. */
 export function selectionIds(value) {
@@ -337,6 +339,10 @@ export function createMarketplace(root) {
     const location=dirname(dirname(reference(entry).path)),plans={},runtimeComponents={},components=Object.fromEntries(['skills','agents','hooks','commands'].map(key=>[key,new Map()]));
     for(const provider of RUNTIME_IDS) {
       const info=await pluginInfo({path:location,name:entry.name,batonPackage:entry.batonPackage,sourceDialect:provider==='dsh'?undefined:entry.sourceDialects?.[provider]},provider);
+      // Managed Apps are stripped from executable manifests. Earlier installs
+      // recorded their rejection reason without a separate source flag.
+      const hasManagedApps=entry.sourceAppProviders?.includes(provider) ?? entry.compatibility?.[provider]?.reasons?.includes(unsupportedManagedApps);
+      if(hasManagedApps && !info.hasManagedApps) info.reasons.push(unsupportedManagedApps);
       // The installed inventory preserves an explicit marketplace root selection
       // and generated Command instruction files. Reparse their actual bytes;
       // do not rediscover neighbouring plugins as implicit default Skills.
@@ -547,6 +553,8 @@ export function createMarketplace(root) {
         if(!mcpOnly) {
           const entry={protocol:3,warnings:warnings.filter(item=>item.plugin===plugin.name),originalTreeSha256,sourceDialects:Object.fromEntries(Object.entries(variants).map(([provider,info])=>[provider,info.sourceDialect])),id,kind:'plugin',name:plugin.name,description:plugin.bareSkill?plugin.description:String(plugin.description || info.manifest.description || '').slice(0,500),version:info.manifest.version || '',createdAt:new Date().toISOString(),source:{...(plugin.source || {url:catalog.url,revision:catalog.revision}),origin:{url:catalog.url,revision:catalog.revision}},components,compatibility,runtimeComponents:Object.fromEntries(Object.entries(variants).map(([provider,variant])=>[provider,{skills:variant.components.skills.map(item=>item.path)}])),providers:Object.keys(variants).filter(provider=>compatibility[provider].supported),sha256:digest(await readFile(join(target,'.claude-plugin/plugin.json'))),treeSha256:await tree(target)};
           if(plugin.batonPackage) entry.batonPackage=true;
+          const sourceAppProviders=Object.keys(variants).filter(provider=>variants[provider].hasManagedApps);
+          if(sourceAppProviders.length) entry.sourceAppProviders=sourceAppProviders;
           await writeFile(join(dirname(target),'entry.json'),JSON.stringify(entry),{flag:'wx',mode:0o600}); entries.push(entry);
         }
         for(const {name,service,providers} of includeMcps?mcpVariants:[]) {

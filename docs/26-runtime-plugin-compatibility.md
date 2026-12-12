@@ -18,6 +18,8 @@ marketplace 拥有来源和完整性检查；plugin-compatibility 解析源组�
 
 新增 Runtime 应通过源插件兼容验收后开放相应能力。已有当前协议安装的兼容列表是派生读模型，不以历史 providers 数组判定新适配器能力。新绑定冻结源文件摘要和计划；执行前核对清单文件及计划，不再比较插件、资源和原始源目录的整树 SHA256，既有 Task/Run 使用自己的旧快照，不自动换插件或计划。新导入另外保留原始源副本，原生加载所需的 MCP 隔离及 Command 投影继续与源副本分离。
 
+托管 App 配置在可执行清单生成时移除。安装记录按 Runtime 保留源清单是否声明托管 App，详情重读和绑定时将该事实纳入执行计划校验。已有安装可以从同一 Runtime 的原拒绝原因恢复此信息。
+
 Codex 子代理通过原生 SubagentStart/PreToolUse Hook 将工具选择绑定到精确 child session，父员工及其他子代理不受影响。Codex 的读取/搜索需 shell 映射；源未启用 Bash 时明确拒绝这类当前无法等价实现的工具组合。动态 Command 参数/预处理和跨 Provider 的指定模型不静默忽略。原生 `-c` 配置键不能带引号（否则成为名称本身）；源名称保留在描述，原生名称使用隔离且有效的小写唯一别名。原生 Hook 的子代理调用保留 root session_id，须优先用 agent_id 绑定子代理，不能误用根会话身份。
 
 MCP 使用统一解析与完整性启动器映射 command/args/env/cwd/传输，不按导入来源限制 Runtime。插件内的 MCP 仍独立选择，防止选择插件就自动启用未选择的服务。前端不提供手工降级组件的转换选项。
@@ -38,6 +40,8 @@ v3 将源 opus/sonnet/haiku 等 Claude 别名在其他 Runtime 中明确映射�
 原始 source 副本完整保存；可执行 plugin 树排除错误 Markdown，以各来源方言生成只引用有效组件的原生清单及 Hook 文件，防止 Provider 默认扫描再次加载坏组件。完成后计算目录/文件/计划摘要，执行阶段不再宽松解析或忽略完整性问题。没有任何可用组件且存在错误的插件不安装，但同批其他插件继续；全无可用组件时返回空安装清单和 warnings。
 
 HTTP/CLI 安装响应 `warnings` 为 `{plugin, component, path, message}[]`，相对路径可含声明内索引；不含源正文、Hook 命令或 YAML 原始缓冲区。客户端安装后弹出 ⚠️ 组件未安装清单，关闭后可在插件详情查看；CLI 文本明确警告，JSON 原样提供结构化 warnings。手动更新状态和详情同样保留警告。路径越界、链接逃逸、不可读取、非法插件清单、MCP 配置或完整性错误仍使批次失败，不发布半个安装目录。
+
+Claude Code 输出样式检查清单引用的 Markdown 文件及路径。样式元信息按 Claude Code 的可选 frontmatter 规则加载，包括元信息无法解析时按文件名识别样式。[Claude Code 输出样式规则](https://code.claude.com/docs/en/output-styles#frontmatter-reference)
 
 ## Provider 投影
 

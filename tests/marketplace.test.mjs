@@ -260,6 +260,37 @@ test('dual manifests keep Claude Hooks and explicit empty Codex Hooks independen
   assert.deepEqual(projection.hooks,[],'explicit empty Codex Hooks do not inherit the Claude startup Hook');
   assert.equal(entry.compatibility.codex.supported,true);
 });
+
+test('dual-manifest packages keep their managed App incompatibility after installation and reload',async t=>{
+  const {root,market}=await fixture(t),source=await plugin(root,'mixed-apps',1,{apps:{sample:{}}});
+  await mkdir(join(source,'.codex-plugin'));
+  await writeFile(join(source,'.codex-plugin/plugin.json'),JSON.stringify({name:'mixed-apps'}));
+  await writeFile(join(source,'marketplace.json'),JSON.stringify({schemaVersion:1,entries:[{
+    name:'mixed-apps',kind:'plugin',description:'Fixture',license:'MIT',source:{type:'local',path:'.'}
+  }]}));
+  const {plugins:[entry]}=await market.import({path:source});
+  assert.deepEqual(entry.providers,['codex','dsh']);
+  const selection={pluginIds:[entry.id],mcpIds:[]};
+  const reopened=createMarketplace(root);
+  const detail=await reopened.detail(entry.id,'plugin');
+  assert.deepEqual(detail.compatibility,entry.compatibility);
+  assert.equal(Object.hasOwn(detail.manifest,'apps'),false);
+  assert.deepEqual((await reopened.catalog()).plugins[0].providers,['codex','dsh']);
+  await assert.rejects(reopened.resolve(selection,'claude-code'),/不支持托管 App 映射/);
+  const {extensionManifest:[reference]}=await reopened.resolve(selection,'codex');
+  const {readPluginExecutionPlan}=await import('../server/runtime/marketplace.mjs');
+  assert.equal((await readPluginExecutionPlan(reference)).target,'codex');
+
+  const metadata=resolve(reference.path,'../../../entry.json');
+  const previous=JSON.parse(await readFile(metadata,'utf8'));
+  assert.ok(previous.sourceAppProviders.includes('claude-code'));
+  delete previous.sourceAppProviders;
+  delete previous.batonPackage;
+  await writeFile(metadata,JSON.stringify(previous));
+  const existing=createMarketplace(root);
+  assert.deepEqual((await existing.detail(entry.id,'plugin')).compatibility,entry.compatibility);
+  await assert.rejects(existing.resolve(selection,'claude-code'),/不支持托管 App 映射/);
+});
 test('dual manifests split provider-specific MCP definitions and resolve relative Codex cwd inside the immutable plugin',async t=>{
   const {root,market}=await fixture(t),source=await plugin(root,'dual-mcp',0,{mcpServers:{proof:{command:'node',args:['${CLAUDE_PLUGIN_ROOT}/server.mjs']}}});
   await mkdir(join(source,'.codex-plugin'));
@@ -801,14 +832,15 @@ test('Baton packages only count available output styles and valid native configu
   }
 
   await writeFile(join(source,'styles/review.md'),'---\nname: Review\ndescription: Review output\n---\nUse concise prose.');
-  await save({outputStyles:['./missing-styles','./styles']});
+  await writeFile(join(source,'native-style.md'),'---\nname: Missing closing delimiter\n');
+  await save({outputStyles:['./missing-styles','./styles','./native-style.md']});
   const {plugins:[style],warnings}=await market.import({path:source});
   assert.deepEqual(style.providers,['claude-code']);
   assert.equal(warnings.length,1);
   assert.equal(warnings[0].path,'./missing-styles');
   const detail=await market.detail(style.id,'plugin');
   assert.deepEqual(detail.providers,['claude-code']);
-  assert.deepEqual(detail.manifest.outputStyles,['./styles']);
+  assert.deepEqual(detail.manifest.outputStyles,['./styles','./native-style.md']);
   const resolved=await market.resolve({pluginIds:[style.id],mcpIds:[]},'claude-code');
   assert.equal(resolved.extensionManifest.length,1);
 
