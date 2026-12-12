@@ -4,7 +4,7 @@
 
 ## [Unreleased]
 
-- Baton 市场拒绝空插件包和无效的独立 Skill，纯 MCP 包只登记拆出的服务。手动导入会跳过无关的根目录 `marketplace.json` 并继续识别兼容来源。
+- Baton 市场拒绝没有可用 Runtime 组件及 MCP 的插件包，也拒绝无效的独立 Skill。只有 MCP 可安装时只登记拆出的服务。手动导入会跳过无关的根目录 `marketplace.json` 并继续识别兼容来源。
 
 - 插件市场优先读取仓库根目录的 Baton `marketplace.json`，可登记独立 Skill 和多种插件包。在线发现、手动导入和 CLI 共用解析逻辑，继续支持 Claude Code 和 Codex 市场格式。
 

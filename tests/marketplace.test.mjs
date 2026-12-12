@@ -759,3 +759,62 @@ test('Baton marketplace imports local Codex packages and rejects incomplete Skil
   const {configuration}=await market.detail(mcpOnly.mcps[0].id,'mcp');
   assert.equal(await readFile(configuration.mcpServers.demo.args[0],'utf8'),'// bundled resource');
 });
+
+test('Baton packages require payload compatible with at least one Runtime', async t => {
+  const {root,market}=await fixture(t),source=join(root,'market');
+  await mkdir(join(source,'.codex-plugin'),{recursive:true});
+  await writeFile(join(source,'marketplace.json'),JSON.stringify({schemaVersion:1,entries:[
+    {name:'hook-package',kind:'plugin',description:'Fixture',license:'MIT',source:{type:'local',path:'.'}}
+  ]}));
+  const manifest=join(source,'.codex-plugin/plugin.json');
+  const handlers=[{hooks:[{type:'command',command:'echo fixture'}]}];
+  await writeFile(manifest,JSON.stringify({name:'hook-package',hooks:{NeverAnEvent:handlers},apps:{example:{}}}));
+  await assert.rejects(market.import({path:source}),/没有可安装的组件.*NeverAnEvent/);
+  assert.equal((await market.catalog()).plugins.length,0);
+
+  await writeFile(manifest,JSON.stringify({name:'hook-package',hooks:{PreModelRequest:handlers}}));
+  const {plugins:[installed]}=await market.import({path:source});
+  assert.deepEqual(installed.providers,['codex']);
+  assert.deepEqual((await market.detail(installed.id,'plugin')).providers,['codex']);
+});
+
+test('Baton packages only count available output styles and valid native configuration', async t => {
+  const {root,market}=await fixture(t),source=join(root,'market');
+  await mkdir(join(source,'.claude-plugin'),{recursive:true});
+  await mkdir(join(source,'.codex-plugin'));
+  await mkdir(join(source,'styles'));
+  await writeFile(join(source,'marketplace.json'),JSON.stringify({schemaVersion:1,entries:[
+    {name:'native-package',kind:'plugin',description:'Fixture',license:'MIT',source:{type:'local',path:'.'}}
+  ]}));
+  await writeFile(join(source,'.codex-plugin/plugin.json'),JSON.stringify({name:'native-package'}));
+  const manifest=join(source,'.claude-plugin/plugin.json');
+  const save=fields=>writeFile(manifest,JSON.stringify({name:'native-package',...fields}));
+  for(const [fields,error] of [
+    [{outputStyles:'./missing-styles'},/缺少 Markdown 样式文件/],
+    [{outputStyles:'./styles'},/缺少 Markdown 样式文件/],
+    [{lspServers:'./missing.json'},/lspServers 缺少有效/],
+    [{settings:'./missing.json'},/settings 必须为对象/],
+  ]) {
+    await save(fields);
+    await assert.rejects(market.import({path:source}),error);
+    assert.equal((await market.catalog()).plugins.length,0);
+  }
+
+  await writeFile(join(source,'styles/review.md'),'---\nname: Review\ndescription: Review output\n---\nUse concise prose.');
+  await save({outputStyles:['./missing-styles','./styles']});
+  const {plugins:[style],warnings}=await market.import({path:source});
+  assert.deepEqual(style.providers,['claude-code']);
+  assert.equal(warnings.length,1);
+  assert.equal(warnings[0].path,'./missing-styles');
+  const detail=await market.detail(style.id,'plugin');
+  assert.deepEqual(detail.providers,['claude-code']);
+  assert.deepEqual(detail.manifest.outputStyles,['./styles']);
+  const resolved=await market.resolve({pluginIds:[style.id],mcpIds:[]},'claude-code');
+  assert.equal(resolved.extensionManifest.length,1);
+
+  await writeFile(join(source,'servers.json'),JSON.stringify({fixture:{command:'fixture-lsp',extensionToLanguage:{'.txt':'plaintext'}}}));
+  await save({lspServers:'./servers.json'});
+  const {plugins:[lsp]}=await market.import({path:source});
+  assert.deepEqual(lsp.providers,['claude-code']);
+  assert.equal((await market.detail(lsp.id,'plugin')).manifest.lspServers,'./servers.json');
+});
