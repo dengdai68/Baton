@@ -33,7 +33,7 @@ promptSnapshot 完整保存脱敏系统指令/本轮输入，控制台如实展�
 - `local-cli.mjs`：Claude Code/Codex/DeepSeek Harness 调用、事件投影、会话恢复和取消。
 - `model-catalog.mjs`：真实模型目录及思考等级能力。
 - `configuration.mjs`：可信 Git/本地插件来源、私有仓库读取凭据。
-- 市场清单支持 Claude/Codex 相对目录及 HTTPS github/url/git-subdir 条目，整批检出并记录 ref/sha；不支持的 npm/archive/command 整批报错。按 Runtime 分别解析清单，兼容性和原因传给目录/员工入口；支持是静态组件兼容，不等于账号或依赖已验证。
+- `readPluginCatalog` 优先读根 `marketplace.json`，将 Baton v1 的 skill/plugin 和 git/local 来源转为现有安装输入。Claude/Codex 市场清单继续兼容相对目录及 HTTPS github/url/git-subdir 条目。各 Runtime 的兼容性与原因由安装器分别计算，传给目录和员工入口。详见 [Baton 市场清单](../../docs/15-employee-runtime-configuration.md#baton-市场清单)。
 - 市场配置根先解析祖先目录别名（如 macOS /tmp），受管根/子目录本身仍拒绝链接；执行引用使用真实路径并保持完整性校验。
 - `marketplace.mjs`、`extensions.mjs`：Claude/Codex/Agent Plugins 来源整批原子安装；自带 MCP 独立入市场，员工另选；完整性加载与原生 Subagent/共同 Hook 投影，Skill 不单选。
 - `plugin-hooks.mjs`：从私有完整性校验插件读取选中 Hook 命令，不将命令正文放入 Provider 参数；不写全局配置。

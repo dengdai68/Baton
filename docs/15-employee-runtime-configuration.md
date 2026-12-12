@@ -60,17 +60,23 @@ MCP 详情提供编辑名称、说明及 JSON；保存生成新版本并原子�
 
 来源中有效组件作为一次原子安装发布；Skill/Hook/Subagent 定义格式错误独立跳过并返回 warnings，不影响有效兄弟组件。路径/完整性等致命错误仍不发布部分目录。详见 docs/26。插件自带 MCP 拆为独立市场版本，仍须员工单独选择，不随插件加载。MCP 接受 stdio、sse、streamableHttp（及标准 http/streamable-http 拼写），复用已有 MCP SDK 的客户端传输，在私有 stdio 启动器中桥接，供九种 Runtime 统一加载；不自动配置 OAuth 或安装依赖。
 
-- 插件首页只列已安装项。HTTPS Git 仓库或本机绝对目录直接一次安装全部条目。识别 `.claude-plugin/marketplace.json`、`.agents/plugins/marketplace.json`、`.claude-plugin/plugin.json`、`.codex-plugin/plugin.json` 和根 `plugin.json`。市场支持相对目录、Codex `local/path`、`url` 的同仓库 `./` 来源，以及 HTTPS `github`、`url`、`git-subdir` 远程来源。远程来源按 URL+ref/sha 复用检出，sha 优先；记录真实仓库与提交 ID。「在线发现」读取 Baton-Marketplace 的公共目录，可选中一个条目安装。登记版本、Git 来源、子目录和许可证在安装前可见。npm/archive/command 来源尚不支持，明确整批拒绝，不跳过条目或执行清单命令。
+- 插件首页只列已安装项。HTTPS Git 仓库或本机绝对目录一次安装来源中的全部条目。优先读取根 `marketplace.json`。没有根清单时仍识别 `.agents/plugins/marketplace.json`、`.claude-plugin/marketplace.json`、`.claude-plugin/plugin.json`、`.codex-plugin/plugin.json` 和根 `plugin.json`。旧市场支持相对目录、Codex `local/path`、`url` 的同仓库 `./` 来源，以及 HTTPS `github`、`url`、`git-subdir` 远程来源。远程来源按 URL+ref/sha 复用检出，sha 优先；记录真实仓库与提交 ID。「在线发现」读取 Baton-Marketplace 的公共目录，可选中一个条目安装。登记版本、Git 来源、子目录和许可证在安装前可见。npm/archive/command 来源会报错并取消整批安装。
 - 安装复制完整插件及支持文件到 Runtime 根下 `installed-plugins/<批次ID>/plugins/<版本ID>/plugin/`，拆分 MCP 在同批次 `mcps/<版本ID>/`，独立手动 MCP 在 `marketplace/<版本ID>/`。安装版根位于 `~/.baton/runtime-configs/`，开发实例为 `~/.baton/desktop-dev/runtime-configs/`；Git 托管凭据独立放在同一配置根的 `credentials/`。旧 desktop 配置首次启动搬迁时保留安装字节与冻结摘要，通过受管旧地址解析读取新位置，不重新导入或改写历史（docs/30）。准备完整批次后一次 rename 发布，失败清理临时批次，不暴露部分已安装项。版本不可变，保存 manifest 及完整目录摘要；执行前核验清单、冻结计划与实际读取路径。
 - 配置根的祖先目录允许 macOS `/tmp` → `/private/tmp`、卷挂载等正常别名，先解析实际位置再创建与记录路径；配置根本身及受管子目录仍拒绝符号链接，运行中实际位置改变则报错。目录错误在诊断中保留具体路径和错误码，不自动删除或重建真实数据。
 - 导入不运行安装脚本、Hook、依赖安装或 MCP；首次安装不自动绑定员工，重复导入按本页覆盖规则更新已有选择。拆分时解析默认或声明的 MCP JSON，把插件根变量替换成已安装目录；清空加载副本的默认 MCP 文件并移除 manifest 的 MCP 声明，避免 Provider 自动启用。选中员工实际执行 Hook，以本机用户权限运行；bypass 不是沙箱。
-- 插件详情及员工选择器标记九种 Runtime 支持情况；详情给出不兼容原因，组件标记适用 Runtime。列表只给组件数量与兼容性；详情按需读取 Skill、Subagent、Hook 元信息及 manifest。支持表示静态组件可加载，不代表本机 CLI、依赖、模型账号已实测。在线市场浏览不提供。
+- 已安装插件的详情及员工选择器标记九种 Runtime 支持情况。在线目录展示登记的类型和来源，安装后才按实际文件计算兼容性。详情给出不兼容原因，并按需读取 Skill、Subagent、Hook 元信息及 manifest。
 - 共享市场根目录且显式声明 Skill 子目录时，只加载该条目声明的 Skill；普通独立插件的自定义 Skill 路径仍补充默认目录。遵循 [Claude 插件清单规则](https://code.claude.com/docs/en/plugins-reference#marketplace-entries-and-the-manifest)，不会把同仓库其他插件的 Skill 自动混入所选插件。
 - MCP 通过单服务 `mcpServers` JSON 安装为独立不可变版本，私有文件权限0600。详情接口隐藏 env/headers 等鉴权值；列表不携带 JSON。stdio、SSE、Streamable HTTP 均支持九种 Runtime；`streamableHttp`、`streamable-http` 归一为 Provider 的 `http` 类型。URL 未写 type 时按 HTTP 解析。stdio 的 `cwd`/`env_vars` 经九种 Runtime 共用的私有启动器保留；手动 cwd 必须绝对路径，插件相对 cwd 固定为不可变插件目录。子进程继承当前本机环境，env_vars 不是沙箱白名单。两套清单同名 MCP 若定义不同，拆成独立 Runtime 标记的版本，由员工选择一个，不互相覆盖。Codex 私有启动器复用现有 MCP SDK 桥接远程传输；鉴权不进入命令行，拒绝重定向，不自动配置 OAuth。
 - 员工编辑通过可搜索下拉添加插件/MCP，已选项以可移除标签展示。加载失败、版本缺失或 Provider 不兼容时阻止保存，不静默丢弃选择。
 - 市场别名（如 stable/dev）可分别安装，但同一员工不能同时选择原生名称相同的两个插件版本，避免 Runtime 命名空间互相覆盖。
 
-接口（均需管理员认证）：插件 `GET /api/runtime/marketplace`、`POST ...`（url/path 二选一）、`GET .../:id`；安装返回 `{plugins:[摘要],mcps:[拆分摘要]}`。废弃 discover/sourceId/pluginName，不保留旧输入兼容。MCP `GET/POST /api/runtime/mcp-marketplace`、`GET .../:id`。CLI 同步使用 `plugins list/get/import`、`mcps list/get/create`、`agents create/update`；安装无额外信任参数，删除与真实 Runtime 测试仍须 `--yes`。
+接口（均需管理员认证）：插件 `GET /api/runtime/marketplace`、`POST ...`（url/path/catalogId 三选一）、`GET .../:id`；安装返回 `{plugins:[摘要],mcps:[拆分摘要]}`。废弃 discover/sourceId/pluginName，不保留旧输入兼容。MCP `GET/POST /api/runtime/mcp-marketplace`、`GET .../:id`。CLI 同步使用 `plugins list/get/import`、`mcps list/get/create`、`agents create/update`；安装无额外信任参数，删除与真实 Runtime 测试仍须 `--yes`。
+
+## Baton 市场清单
+
+在市场目录的根 `marketplace.json` 声明 `schemaVersion: 1` 和 `entries`。每项使用唯一 `name`、`description`、`license`、`kind` 和 `source`。`kind: "skill"` 要求来源目录含根 `SKILL.md`，Baton 将支持文件一起安装。`kind: "plugin"` 交给现有的插件组件识别和各 Runtime 的兼容性检查。
+
+`source: {"type":"git","url":"https://…git","commit":"完整的 40 位小写提交 ID","path":"仓库内的相对目录"}` 可省略 `path` 以使用整个仓库。公共目录要求 GitHub HTTPS 固定提交。自建市场也可声明 `source: {"type":"local","path":"相对市场目录的路径"}`，此处的 `local` 指同一市场目录内的文件，市场本身仍可通过 Git 安装。遇到无效根清单时，安装会报告错误。
 
 ## 加载与私有边界
 

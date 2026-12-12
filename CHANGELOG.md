@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- 插件市场优先读取仓库根目录的 Baton `marketplace.json`，可登记独立 Skill 和多种插件包。在线发现、手动导入和 CLI 共用解析逻辑，继续支持 Claude Code 和 Codex 市场格式。
+
 - Claude Code 模型选择器读取当前网关的模型列表，支持带供应商前缀的模型 ID。
 
 - 新建和编辑数字员工时可分别选择模型和思考等级，留空继承 Runtime 默认值。

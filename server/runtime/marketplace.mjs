@@ -414,7 +414,12 @@ export function createMarketplace(root) {
         const id=randomUUID(), target=join(staging,'plugins',id,'plugin');
         await mkdir(target,{recursive:true,mode:0o700});
         const skillRoot=plugin.bareSkill?join(target,'skills',plugin.name):target;
-        try { await tree(plugin.path,skillRoot,plugin.sourceRoot || plugin.path); }
+        try {
+          await tree(plugin.path,skillRoot,plugin.sourceRoot || plugin.path);
+          if (plugin.bareSkill && !(await lstat(join(skillRoot,'SKILL.md')).catch(error => {
+            if (error.code !== 'ENOENT') throw error;
+          }))?.isFile()) throw new Error('Skill 目录需要根 SKILL.md');
+        }
         catch(cause) { throw new Error(`插件「${plugin.name}」无法安装：${cause.message}；本批次未安装`,{cause}); }
         const originalTreeSha256=await tree(plugin.path,join(staging,'plugins',id,'source'),plugin.sourceRoot || plugin.path);
         if(plugin.bareSkill) {

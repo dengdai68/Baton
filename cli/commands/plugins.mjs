@@ -35,7 +35,8 @@ export const plugins = {
       "frontmatter。Git 来源支持同一更新机制；本地目录通过再次导入更新。不执行安装脚本、不安装依赖。",
     "重复导入按同一来源地址＋插件名称覆盖；不同来源的同名插件保留。自带 MCP 按安装名称覆盖。原子更新当前员工（含停用）的选择，冻结任务和排队调用不变；不兼容或并发变更时整批拒绝。返回 " +
       "replacements（kind/id/previousId/name）、employees（ID/名称）、historyRetained。",
-    "支持 Claude .claude-plugin、Codex .agents/plugins 市场及 .codex-plugin/根 plugin.json；本地相对来源及 HTTPS github/url/git-subdir 来源，" +
+    "优先读取根 marketplace.json（Baton schemaVersion 1），支持独立 Skill、插件包和固定提交的 HTTPS Git 来源。也支持 Claude .claude-plugin、" +
+      "Codex .agents/plugins 市场及 .codex-plugin/根 plugin.json；本地相对来源及 HTTPS github/url/git-subdir 来源，" +
       "保留 ref/sha，sha 优先。不支持 npm/archive/command 来源，遇到时整批报错。",
     "以导入的 Claude/Codex 源标准生成 Runtime 执行计划；已知 Claude 模型别名在其他 Runtime 继承目标模型，不声称同一模型；单行 description 冒号在原生私有投影规范化，" +
       "格式错误只返回相对文件与行列，不输出 Skill 原文；已有安装只读重算兼容性，无需重装。DeepSeek Harness 使用原生独立子代理及版本匹配的官方 command Hook 桥；不将子代理降级为 Skill。list " +

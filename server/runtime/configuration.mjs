@@ -60,6 +60,27 @@ export async function remotePluginRevision(source,{signal}={}) {
   if(!/^[a-f0-9]{40}$/.test(row?.[0] || ''))throw new Error('插件来源未返回有效 Git 提交');
   return row[0];
 }
+
+function batonMarketplaceEntries(catalog) {
+  if (catalog.schemaVersion !== 1) throw new Error('Baton 市场清单仅支持 schemaVersion: 1');
+  if (!Array.isArray(catalog.entries)) throw new Error('Baton 市场清单需要 entries 数组');
+  return catalog.entries.map(entry => {
+    const {name, kind, description, license, source} = entry ?? {};
+    if (typeof name !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(name)) throw new Error('Baton 市场条目名称无效');
+    if (!['skill', 'plugin'].includes(kind)) throw new Error(`Baton 市场条目「${name}」的 kind 必须为 skill 或 plugin`);
+    if (typeof description !== 'string' || !description.trim() || typeof license !== 'string' || !license.trim()) {
+      throw new Error(`Baton 市场条目「${name}」需要填写说明和许可证`);
+    }
+    const fields = {name, description, license, bareSkill:kind === 'skill'};
+    if (source?.type === 'git' && typeof source.url === 'string' && source.url.startsWith('https://') &&
+        typeof source.commit === 'string' && /^[a-f0-9]{40}$/.test(source.commit)) {
+      return {...fields, source:{source:source.path === undefined ? 'url' : 'git-subdir', url:source.url, path:source.path, sha:source.commit}};
+    }
+    if (source?.type === 'local' && typeof source.path === 'string') return {...fields, source:source.path};
+    throw new Error(`Baton 市场条目「${name}」需要本地相对目录或固定提交的 HTTPS Git 来源`);
+  });
+}
+
 export async function readPluginCatalog(directory) {
   const canonicalRoot = await realpath(directory);
   const readManifest = async (name) => {
@@ -69,9 +90,14 @@ export async function readPluginCatalog(directory) {
     if (Buffer.byteLength(content) > 1024 * 1024) throw new Error("插件清单过大");
     return JSON.parse(content);
   };
-  let catalog, marketplace = true;
-  for (const name of ['.agents/plugins/marketplace.json','.claude-plugin/marketplace.json']) {
-    try { catalog = await readManifest(name); break; }
+  let catalog, batonCatalog = false, marketplace = true;
+  for (const name of ['marketplace.json','.agents/plugins/marketplace.json','.claude-plugin/marketplace.json']) {
+    try {
+      catalog = await readManifest(name);
+      if (!object(catalog)) throw new Error('插件市场必须为对象');
+      batonCatalog = name === 'marketplace.json';
+      break;
+    }
     catch (error) { if (error.code !== 'ENOENT') throw new Error('插件市场 JSON 无效或清单路径越界'); }
   }
   if (!catalog) for (const name of ['plugin.json','.codex-plugin/plugin.json','.claude-plugin/plugin.json']) {
@@ -110,18 +136,21 @@ export async function readPluginCatalog(directory) {
     if(children.length) return {plugins:children};
     throw new Error('仓库未包含插件清单、根 SKILL.md 或 skills/<名称>/SKILL.md');
   }
-  if (!Array.isArray(catalog.plugins)) throw new Error("插件清单需要 plugins 数组");
+  const entries = batonCatalog ? batonMarketplaceEntries(catalog) : catalog.plugins;
+  if (!Array.isArray(entries)) throw new Error("插件清单需要 plugins 数组");
   const plugins = [];
-  for (const plugin of catalog.plugins) {
+  for (const plugin of entries) {
     if (!plugin || typeof plugin.name !== "string" || !plugin.name.trim()) throw new Error("插件清单名称无效");
     let source = object(plugin.source) && plugin.source.source === 'local' ? plugin.source.path : plugin.source;
-    if(object(source) && source.source==='url' && typeof source.url==='string' && (source.url==='.' || source.url.startsWith('./'))) source=source.url;
+    if(!batonCatalog && object(source) && source.source==='url' && typeof source.url==='string' && (source.url==='.' || source.url.startsWith('./'))) source=source.url;
     // Standalone manifests are read independently for each Provider later;
     // only actual marketplace entries may overlay component declarations.
     const fields = {name:plugin.name,description:String(plugin.description || ''),...Object.fromEntries((marketplace?['skills','mcpServers','strict','hooks','commands','agents','lspServers','outputStyles','settings','dependencies','userConfig','experimental']:[]).filter(key => plugin[key] !== undefined).map(key => [key,plugin[key]]))};
-    if(object(source)) {plugins.push({...fields,...(typeof plugin.license==='string'?{license:plugin.license}:{}),remoteSource:gitPluginSource(source)});continue;}
+    if (batonCatalog && plugin.bareSkill) fields.bareSkill = true;
+    if (typeof plugin.license === 'string') fields.license = plugin.license;
+    if(object(source)) {plugins.push({...fields,remoteSource:gitPluginSource(source)});continue;}
     if(typeof source !== 'string' || !source || isAbsolute(source) || source.includes('\\') || source.split('/').includes('..') || /^[a-z][a-z0-9+.-]*:/i.test(source)) throw new Error(`插件「${plugin.name}」目录越界或来源无效`);
-    if(!source.startsWith('.') && !source.includes('/') && catalog.metadata?.pluginRoot) source=join(catalog.metadata.pluginRoot,source);
+    if(!batonCatalog && !source.startsWith('.') && !source.includes('/') && catalog.metadata?.pluginRoot) source=join(catalog.metadata.pluginRoot,source);
     const path = await realpath(resolve(directory, source)).catch(() => null);
     const rel = path && relative(canonicalRoot, path);
     if (!path || isAbsolute(rel) || rel === ".." || rel.startsWith("../")) throw new Error("插件目录越界或不存在");
@@ -275,8 +304,8 @@ export function createRuntimeConfiguration(root,{credentialsRoot=process.env.BAT
       const plugins=pluginNames?catalogEntries.filter(plugin=>pluginNames.includes(plugin.name)):catalogEntries;
       if(publicRegistry && plugins.some(plugin=>!plugin.remoteSource?.sha || !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\.git$/.test(plugin.remoteSource.url))) throw new Error('公共市场条目需要固定版本的 GitHub 来源');
       if(previewOnly){
-        const entries=plugins.map(({name,description,remoteSource:source,license,skills})=>({
-          name,description,source,license,kind:skills?.length===1 && skills[0]==='./SKILL.md'?'skill':'plugin'
+        const entries=plugins.map(({name,description,remoteSource:source,license,skills,bareSkill})=>({
+          name,description,source,license,kind:bareSkill || (skills?.length===1 && skills[0]==='./SKILL.md')?'skill':'plugin'
         }));
         await dispose();
         return {entries,revision:repository.revision};

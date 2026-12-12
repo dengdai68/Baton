@@ -211,6 +211,24 @@ test("plugin catalog lists local plugins and rejects manifest/source symlink esc
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test('Baton reads the root marketplace before legacy manifests and rejects unsupported versions', async t => {
+  const repo = await mkdtemp(join(tmpdir(),'baton-marketplace-root-'));
+  t.after(() => rm(repo,{recursive:true,force:true}));
+  const path = join(repo,'marketplace.json');
+  await mkdir(join(repo,'.claude-plugin'));
+  await writeFile(join(repo,'.claude-plugin/marketplace.json'),JSON.stringify({plugins:[{name:'legacy',source:'.'}]}));
+  const item = {name:'native',kind:'plugin',description:'Native package',license:'MIT',source:{type:'local',path:'.'}};
+  await writeFile(path,JSON.stringify({schemaVersion:1,entries:[item]}));
+  assert.deepEqual((await readPluginCatalog(repo)).plugins.map(plugin=>plugin.name),['native']);
+  await writeFile(path,JSON.stringify({schemaVersion:2,entries:[item]}));
+  await assert.rejects(readPluginCatalog(repo),/schemaVersion/);
+  const invalidSource = {type:'git',url:'./',commit:'a'.repeat(40)};
+  await writeFile(path,JSON.stringify({schemaVersion:1,entries:[{...item,source:invalidSource}]}));
+  await assert.rejects(readPluginCatalog(repo),/HTTPS/);
+  await rm(path);
+  assert.deepEqual((await readPluginCatalog(repo)).plugins.map(plugin=>plugin.name),['legacy']);
+});
+
 test('Git marketplace source normalization follows shared GitHub/url/subdir selectors without executing untrusted source types',()=>{
   assert.deepEqual(gitPluginSource({source:'github',repo:'obra/superpowers',ref:'v7',sha:'a'.repeat(40)}),{url:'https://github.com/obra/superpowers.git',path:'./',ref:'v7',sha:'a'.repeat(40)});
   assert.deepEqual(gitPluginSource({source:'git-subdir',url:'openai/plugins',path:'./plugins/demo'}),{url:'https://github.com/openai/plugins.git',path:'./plugins/demo'});

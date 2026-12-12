@@ -664,15 +664,17 @@ test('bare Skill metadata and containment errors reject the batch without publis
 
 test('public catalog previews only metadata, pins the review and fetches just the selected plugin', async t => {
   const {root, market} = await fixture(t);
-  const registry = join(root,'registry'), upstream = await plugin(root, 'source', 1);
+  const registry = join(root,'registry'), upstream = join(root,'source');
   const bin = join(root,'bin'), calls = join(root,'calls'), revision = 'a'.repeat(40);
+  await mkdir(join(upstream,'skills/portable'),{recursive:true});
+  await writeFile(join(upstream,'skills/portable/SKILL.md'),'---\nname: portable\ndescription: A portable Skill\n---\nBody');
   const entries = Array.from({length:21}, (_,i) => ({
-    name:'example-'+i, description:'fixture '+i, license:'MIT',
-    source:{source:'url',url:'https://github.com/example/repo'+i+'.git',sha:revision}
+    name:'example-'+i, description:'fixture '+i, license:'MIT', kind:i===7?'skill':'plugin',
+    source:{type:'git',url:'https://github.com/example/repo'+i+'.git',commit:revision,...(i===7?{path:'skills/portable'}:{})}
   }));
-  await mkdir(join(registry,'.claude-plugin'), {recursive:true});
-  const manifest = join(registry,'.claude-plugin/marketplace.json');
-  await writeFile(manifest, JSON.stringify({plugins:entries}));
+  await mkdir(registry);
+  const manifest = join(registry,'marketplace.json');
+  await writeFile(manifest, JSON.stringify({schemaVersion:1,entries}));
   await mkdir(bin);
   await writeFile(join(bin,'git'), `#!${process.execPath}
 import fs from 'node:fs';
@@ -691,7 +693,9 @@ if(args.includes('rev-parse')) console.log('${revision}');
   assert.equal(first.catalogRevision,revision);
   assert.equal(first.total,21);
   assert.equal((await market.onlineCatalog({page:2})).plugins.length,1);
-  assert.equal((await market.onlineCatalog({search:'repo7.git'})).plugins[0].name,'example-7');
+  const [selected] = (await market.onlineCatalog({search:'repo7.git'})).plugins;
+  assert.equal(selected.name,'example-7');
+  assert.equal(selected.kind,'skill');
   assert.equal((await readFile(calls,'utf8')).trim().split('\n').length,1);
   await assert.rejects(market.import({catalogId:'example-7',catalogRevision:'b'.repeat(40)}),/公共市场已更新/);
   await assert.rejects(market.import({catalogId:'missing'}),/没有该条目/);
@@ -700,9 +704,31 @@ if(args.includes('rev-parse')) console.log('${revision}');
   const {plugins:[item]}=await market.import({catalogId:'example-7',catalogRevision:revision});
   assert.equal(item.source.origin.url,'https://github.com/dengdai68/Baton-Marketplace.git');
   assert.equal(item.source.sha,revision);
+  assert.equal(item.source.path,'skills/portable');
   assert.equal(item.components.skills,1);
+  assert.deepEqual(item.providers,RUNTIME_IDS);
   assert.deepEqual((await readFile(calls,'utf8')).trim().split('\n').filter(url=>url.includes('/example/')),[entries[7].source.url]);
-  await writeFile(manifest,JSON.stringify({plugins:[entries[0],entries[0]]}));
+  await writeFile(manifest,JSON.stringify({schemaVersion:1,entries:[entries[0],entries[0]]}));
   await assert.rejects(market.import({catalogId:'example-0'}),/重复/);
   assert.equal((await market.catalog()).plugins.length,1);
+});
+
+test('Baton marketplace imports local Codex packages and rejects incomplete Skill entries atomically', async t => {
+  const {root,market}=await fixture(t);
+  const repository=join(root,'native-marketplace');
+  await mkdir(join(repository,'codex-package/.codex-plugin'),{recursive:true});
+  await mkdir(join(repository,'codex-package/skills/demo'),{recursive:true});
+  await mkdir(join(repository,'missing-skill'));
+  await writeFile(join(repository,'codex-package/.codex-plugin/plugin.json'),' {"name":"codex-package"}');
+  await writeFile(join(repository,'codex-package/skills/demo/SKILL.md'),'---\nname: demo\ndescription: A Codex package Skill\n---\nBody');
+  const manifest=join(repository,'marketplace.json');
+  const good={name:'codex-package',kind:'plugin',description:'Example',license:'MIT',source:{type:'local',path:'codex-package'}};
+  const bad={name:'missing-skill',kind:'skill',description:'Example',license:'MIT',source:{type:'local',path:'missing-skill'}};
+  await writeFile(manifest,JSON.stringify({schemaVersion:1,entries:[good,bad]}));
+  await assert.rejects(market.import({path:repository}),/根 SKILL.md/);
+  assert.equal((await market.catalog()).plugins.length,0);
+  await writeFile(manifest,JSON.stringify({schemaVersion:1,entries:[good]}));
+  const {plugins:[item]}=await market.import({path:repository});
+  assert.equal(item.components.skills,1);
+  assert.deepEqual(item.providers,RUNTIME_IDS);
 });
