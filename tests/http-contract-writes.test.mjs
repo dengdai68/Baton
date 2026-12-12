@@ -2,11 +2,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdir, writeFile, symlink } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { Readable } from 'node:stream';
 import { routeManifest } from '../server/http/routes.mjs';
 import { RUNTIME_PROVIDERS } from '../client/runtime-providers.mjs';
 import { auth } from '../client/contracts/auth.mjs';
 import { validateInput } from '../cli/client.mjs';
+import { run } from '../cli/main.mjs';
 import { createCatalogFixtureStore } from './fixture-store.mjs';
 import { startHttpService } from './fixtures/http-service.mjs';
 
@@ -99,6 +101,48 @@ function writer(service, seen) {
     return payload;
   };
 }
+
+test('invalid standalone Skill is rejected on the App API and CLI without replacing existing bindings', async t => {
+  const service = await startHttpService(t, prepare, {fixtureBin});
+  const write = writer(service, new Set());
+  const route = '/api/runtime/marketplace';
+  const path = service.fixture.plugin;
+  const entry = {name:'contract-skill', description:'Local HTTP fixture', license:'MIT', kind:'skill', source:{type:'local', path:'.'}};
+  await writeFile(join(path,'marketplace.json'), JSON.stringify({schemaVersion:1,entries:[entry]}));
+  const {plugins:[installed]} = await write('POST', route, {path}, {}, 201);
+  const agentRoute = '/api/agents/' + member;
+  const {agent} = await (await service.request(agentRoute)).json();
+  const extensionSelection = {pluginIds:[installed.id], mcpIds:[]};
+  await write('PUT', '/api/agents/:id', {runtime:{profileId:agent.runtime.profileId,extensionSelection}}, {id:member});
+
+  const privateDirectory = join(dirname(path),'cli-check');
+  await mkdir(privateDirectory, {mode:0o700});
+  const endpoint = join(privateDirectory,'endpoint.json'), session = join(privateDirectory,'session.json');
+  const health = await service.request('/api/health');
+  const {instanceId} = await health.json();
+  await writeFile(endpoint, JSON.stringify({origin:new URL(health.url).origin,instanceId}), {mode:0o600});
+  const cli = async (args, input) => {
+    let stdout = '';
+    const code = await run([...args, '--endpoint-file', endpoint, '--session-file', session, '--json'], {
+      stdin:Readable.from([Buffer.from(input)]), write:value=>{stdout += value;},
+    });
+    return {code, result:JSON.parse(stdout)};
+  };
+  const {username,password} = service.credentials;
+  assert.equal((await cli(['auth','login','--username',username,'--password-stdin'],password+'\n')).code,0);
+  await writeFile(join(path,'SKILL.md'),'---\nname: contract-skill\ndescription: Invalid fixture\n');
+  const response = await service.request(route, {method:'POST', body:JSON.stringify({path})});
+  const {error} = await response.json();
+  assert.equal(response.status,400);
+  assert.match(error,/缺少结束分隔符/);
+  const failure = await cli(['plugins','import','--file','-'],JSON.stringify({path}));
+  assert.equal(failure.code,4);
+  assert.equal(failure.result.error.message,error);
+  const {plugins} = await (await service.request(route)).json();
+  assert.deepEqual(plugins.map(plugin=>plugin.id),[installed.id]);
+  const {agent:current} = await (await service.request(agentRoute)).json();
+  assert.deepEqual(current.runtime.extensionSelection,extensionSelection);
+});
 
 /** Check directory creation, updates with previous bindings, and deletion with no surviving references. */
 async function directoryWrites(write) {

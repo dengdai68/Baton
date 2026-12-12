@@ -23,7 +23,14 @@ jobs:
         run: npm run check:impact -- --range "origin/${{ github.base_ref }}" HEAD
       - name: Check module impact on push
         if: github.event_name == 'push'
-        run: npm run check:impact -- --range "${{ github.event.before }}" "${{ github.sha }}"
+        env:
+          BEFORE: ${{ github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [[ "$BEFORE" =~ ^0+$ ]]; then
+            BEFORE="origin/$DEFAULT_BRANCH"
+          fi
+          npm run check:impact -- --range "$BEFORE" "$GITHUB_SHA"
       - run: node --check server/index.mjs
       - run: node --check server/store.mjs
       - run: node --check server/orchestrator.mjs

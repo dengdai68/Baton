@@ -57,8 +57,9 @@ JSON 输入模板（替换占位 ID 后保存到 FILE.json）
   写安装、员工选择、角色或历史快照。六个新增 Runtime 现支持基础 Skill/可适配 Command、独立子代理及
   stdio/HTTP/SSE MCP；Cursor 拒绝带 tools/disallowedTools 的源子代理，Pi 要求显式基础工具清单；Hook
   、未映射工具/模型及专用 Skill 字段整插件明确拒绝。
-  • 组件定义格式错误时跳过该组件；结果 warnings 列出插件、组件、相对路径和原因。其他有效组件继续安
-  装；路径越界或完整性错误仍拒绝整批。
+  • 多组件插件中的格式错误以 warnings 返回，有效组件继续安装。独立 Skill 缺少有效的 name 或
+  description、以及 Baton 插件包没有可安装组件时，导入失败并保留已有版本。路径越界或完整性错误拒绝整
+  批。
   • updates 查询手动更新状态、最近更新和错误摘要；不触发Git网络操作。
   • check-updates 与插件页“更新全部”等价，手动检查所有已安装Git来源；返回正在检查状态，随后使用
   plugins updates 查询最终结果。重复请求合并同一次在途更新。

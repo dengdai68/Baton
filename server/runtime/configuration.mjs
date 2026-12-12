@@ -81,7 +81,16 @@ function batonMarketplaceEntries(catalog) {
   });
 }
 
-export async function readPluginCatalog(directory) {
+export async function readStandaloneSkill(file, path = 'SKILL.md') {
+  const info = await lstat(file);
+  if (!info.isFile() || info.size > 128 * 1024) throw new Error('SKILL.md 必须为不超过 128 KB 的文件');
+  const {attributes} = parsePluginMarkdown(await readFile(file, 'utf8'), {path});
+  if (typeof attributes.name !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(attributes.name)) throw new Error('Skill name 必须为 1–80 位字母、数字、点、横线或下划线');
+  if (typeof attributes.description !== 'string' || !attributes.description.trim()) throw new Error('Skill description 必须为非空文本');
+  return attributes;
+}
+
+export async function readPluginCatalog(directory, {requireBaton = false} = {}) {
   const canonicalRoot = await realpath(directory);
   const readManifest = async (name) => {
     const path = await realpath(join(directory, name));
@@ -91,11 +100,22 @@ export async function readPluginCatalog(directory) {
     return JSON.parse(content);
   };
   let catalog, batonCatalog = false, marketplace = true;
-  for (const name of ['marketplace.json','.agents/plugins/marketplace.json','.claude-plugin/marketplace.json']) {
+  try {
+    const rootCatalog = await readManifest('marketplace.json');
+    // Published v1 manifests already declare schemaVersion and entries without a format field.
+    if (object(rootCatalog) && (rootCatalog.format === 'baton-marketplace' ||
+        (!Object.hasOwn(rootCatalog, 'format') && Object.hasOwn(rootCatalog, 'schemaVersion') && Object.hasOwn(rootCatalog, 'entries')))) {
+      catalog = rootCatalog;
+      batonCatalog = true;
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw new Error('插件市场 JSON 无效或清单路径越界');
+  }
+  if (requireBaton && !batonCatalog) throw new Error('公共市场需要根目录的 Baton marketplace.json');
+  if (!batonCatalog) for (const name of ['.agents/plugins/marketplace.json','.claude-plugin/marketplace.json']) {
     try {
       catalog = await readManifest(name);
       if (!object(catalog)) throw new Error('插件市场必须为对象');
-      batonCatalog = name === 'marketplace.json';
       break;
     }
     catch (error) { if (error.code !== 'ENOENT') throw new Error('插件市场 JSON 无效或清单路径越界'); }
@@ -114,12 +134,9 @@ export async function readPluginCatalog(directory) {
     };
     const skillAt = async path => {
       try {
-        const file = await contained(join(path, 'SKILL.md')), info = await lstat(file);
-        if (!info.isFile() || info.size > 128 * 1024) throw new Error('SKILL.md 必须为不超过 128 KB 的文件');
-        const {attributes} = parsePluginMarkdown(await readFile(file, 'utf8'), {path:relative(canonicalRoot,file)});
-        if (typeof attributes.name !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(attributes.name)) throw new Error('Skill name 必须为 1–80 位字母、数字、点、横线或下划线');
-        if (typeof attributes.description !== 'string' || !attributes.description.trim()) throw new Error('Skill description 必须为非空文本');
-        return {name:attributes.name,description:attributes.description,path:await contained(path),sourceRoot:canonicalRoot,bareSkill:true};
+        const file = await contained(join(path, 'SKILL.md'));
+        const {name, description} = await readStandaloneSkill(file, relative(canonicalRoot,file));
+        return {name,description,path:await contained(path),sourceRoot:canonicalRoot,bareSkill:true};
       } catch(error) { if(error.code === 'ENOENT') return null; throw error; }
     };
     const rootSkill = await skillAt(canonicalRoot);
@@ -146,7 +163,10 @@ export async function readPluginCatalog(directory) {
     // Standalone manifests are read independently for each Provider later;
     // only actual marketplace entries may overlay component declarations.
     const fields = {name:plugin.name,description:String(plugin.description || ''),...Object.fromEntries((marketplace?['skills','mcpServers','strict','hooks','commands','agents','lspServers','outputStyles','settings','dependencies','userConfig','experimental']:[]).filter(key => plugin[key] !== undefined).map(key => [key,plugin[key]]))};
-    if (batonCatalog && plugin.bareSkill) fields.bareSkill = true;
+    if (batonCatalog) {
+      if (plugin.bareSkill) fields.bareSkill = true;
+      else fields.batonPackage = true;
+    }
     if (typeof plugin.license === 'string') fields.license = plugin.license;
     if(object(source)) {plugins.push({...fields,remoteSource:gitPluginSource(source)});continue;}
     if(typeof source !== 'string' || !source || isAbsolute(source) || source.includes('\\') || source.split('/').includes('..') || /^[a-z][a-z0-9+.-]*:/i.test(source)) throw new Error(`插件「${plugin.name}」目录越界或来源无效`);
@@ -297,7 +317,7 @@ export function createRuntimeConfiguration(root,{credentialsRoot=process.env.BAT
         const error=new Error('公共市场已更新，请刷新目录后安装');
         error.code='CATALOG_CHANGED';throw error;
       }
-      const catalogEntries=(await readPluginCatalog(repository.directory)).plugins;
+      const catalogEntries=(await readPluginCatalog(repository.directory,{requireBaton:publicRegistry})).plugins;
       const names=new Set(catalogEntries.map(plugin=>plugin.name));
       if(names.size!==catalogEntries.length) throw new Error("插件来源包含重复的插件名称");
       if(pluginNames?.some(name=>!names.has(name))) throw new Error(publicRegistry?'公共市场没有该条目':'来源已移除已安装插件，本次更新未应用');

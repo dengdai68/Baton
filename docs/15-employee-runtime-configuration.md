@@ -74,9 +74,11 @@ MCP 详情提供编辑名称、说明及 JSON；保存生成新版本并原子�
 
 ## Baton 市场清单
 
-在市场目录的根 `marketplace.json` 声明 `schemaVersion: 1` 和 `entries`。每项使用唯一 `name`、`description`、`license`、`kind` 和 `source`。`kind: "skill"` 要求来源目录含根 `SKILL.md`，Baton 将支持文件一起安装。`kind: "plugin"` 交给现有的插件组件识别和各 Runtime 的兼容性检查。
+在市场目录的根 `marketplace.json` 建议声明 `format: "baton-marketplace"`，并填写 `schemaVersion: 1` 和 `entries`。Baton 继续识别同时声明 `schemaVersion` 和 `entries` 的现有清单。公开市场必须使用 Baton 清单。手动导入时，无关的同名 JSON 不影响 Claude Code、Codex 或裸 Skill 来源识别，已识别为 Baton 的清单若结构或版本无效会直接报错。
 
-`source: {"type":"git","url":"https://…git","commit":"完整的 40 位小写提交 ID","path":"仓库内的相对目录"}` 可省略 `path` 以使用整个仓库。公共目录要求 GitHub HTTPS 固定提交。自建市场也可声明 `source: {"type":"local","path":"相对市场目录的路径"}`，此处的 `local` 指同一市场目录内的文件，市场本身仍可通过 Git 安装。遇到无效根清单时，安装会报告错误。
+每项使用唯一 `name`、`description`、`license`、`kind` 和 `source`。`kind: "skill"` 要求来源目录含根 `SKILL.md`，并按直接导入的独立 Skill 规则检查 `name` 和 `description`。`kind: "plugin"` 至少需要一个可安装组件。纯 MCP 包只登记拆出的 MCP，并保留其支持文件。其他有效组件按各 Runtime 的兼容性检查处理。
+
+`source: {"type":"git","url":"https://…git","commit":"完整的 40 位小写提交 ID","path":"仓库内的相对目录"}` 可省略 `path` 以使用整个仓库。公共目录要求 GitHub HTTPS 固定提交。自建市场也可声明 `source: {"type":"local","path":"相对市场目录的路径"}`，此处的 `local` 指同一市场目录内的文件，市场本身仍可通过 Git 安装。
 
 ## 加载与私有边界
 

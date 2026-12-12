@@ -10,7 +10,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import {runtimeStoragePath,runtimeStorageReferences} from '../storage-layout.mjs';
 import { fileFingerprint } from '../file-fingerprints.mjs';
-import { parseMcpJson, createRuntimeConfiguration } from './configuration.mjs';
+import { parseMcpJson, createRuntimeConfiguration, readStandaloneSkill } from './configuration.mjs';
 import { diagnosticRedactor,diagnostic } from '../diagnostics.mjs';
 import { pluginExecutionPlan, parsePluginMarkdown, COMPATIBILITY_VERSION } from './plugin-compatibility.mjs';
 
@@ -416,9 +416,10 @@ export function createMarketplace(root) {
         const skillRoot=plugin.bareSkill?join(target,'skills',plugin.name):target;
         try {
           await tree(plugin.path,skillRoot,plugin.sourceRoot || plugin.path);
-          if (plugin.bareSkill && !(await lstat(join(skillRoot,'SKILL.md')).catch(error => {
-            if (error.code !== 'ENOENT') throw error;
-          }))?.isFile()) throw new Error('Skill 目录需要根 SKILL.md');
+          if (plugin.bareSkill) await readStandaloneSkill(join(skillRoot,'SKILL.md')).catch(error => {
+            if (error.code === 'ENOENT') throw new Error('Skill 目录需要根 SKILL.md');
+            throw error;
+          });
         }
         catch(cause) { throw new Error(`插件「${plugin.name}」无法安装：${cause.message}；本批次未安装`,{cause}); }
         const originalTreeSha256=await tree(plugin.path,join(staging,'plugins',id,'source'),plugin.sourceRoot || plugin.path);
@@ -427,11 +428,19 @@ export function createMarketplace(root) {
           await writeFile(join(target,'.claude-plugin/plugin.json'),JSON.stringify({name:plugin.name,description:plugin.description,skills:['./skills/'+plugin.name]}),{mode:0o600,flag:'wx'});
         }
         const variants=Object.fromEntries(await Promise.all(RUNTIME_IDS.map(async provider=>[provider,await pluginInfo({...plugin,path:target},provider,{tolerant:true})])));
+        const infos=Object.values(variants);
+        const mcpOnly=plugin.batonPackage && !infos.some(({components,manifest})=>
+          components.skills.length || components.agents.length || components.commands.length ||
+          components.hooks.some(({matchers})=>matchers.length) ||
+          ['lspServers','settings','outputStyles'].some(key=>manifest[key] && Object.keys(manifest[key]).length));
+        if(mcpOnly && (!includeMcps || !infos.some(info=>Object.keys(info.mcpServers).length))) {
+          throw new Error(`插件「${plugin.name}」没有可安装的组件；本批次未安装`);
+        }
         // Preserve all source bytes separately. Only the executable installation
         // excludes rejected Markdown and uses sanitized, dialect-specific manifests.
-        for(const info of Object.values(variants))for(const warning of info.warnings)if(!warnings.some(item=>JSON.stringify(item)===JSON.stringify(warning)))warnings.push(warning);
-        for(const path of new Set(Object.values(variants).flatMap(info=>info.rejectedPaths)))await rm(await contained(target,'./'+path));
-        if(warnings.some(item=>item.plugin===plugin.name) && Object.values(variants).every(info=>!Object.values(info.components).some(items=>items.length) && !Object.keys(info.mcpServers).length)){
+        for(const info of infos)for(const warning of info.warnings)if(!warnings.some(item=>JSON.stringify(item)===JSON.stringify(warning)))warnings.push(warning);
+        for(const path of new Set(infos.flatMap(info=>info.rejectedPaths)))await rm(await contained(target,'./'+path));
+        if(warnings.some(item=>item.plugin===plugin.name) && infos.every(info=>!Object.values(info.components).some(items=>items.length) && !Object.keys(info.mcpServers).length)){
           await rm(dirname(target),{recursive:true,force:true});continue;
         }
         for(const [provider,info] of Object.entries(variants)) {
@@ -477,8 +486,10 @@ export function createMarketplace(root) {
         await writeFile(join(target,'.claude-plugin/plugin.json'),JSON.stringify(info.manifest),{mode:0o600});
         await mkdir(join(target,'.baton'),{recursive:true,mode:0o700});
         await writeFile(join(target,'.baton/codex.json'),JSON.stringify({hooks:codex.components.hooks,agents:codex.components.agents}),{mode:0o600});
-        const entry={protocol:3,warnings:warnings.filter(item=>item.plugin===plugin.name),originalTreeSha256,sourceDialects:Object.fromEntries(Object.entries(variants).map(([provider,info])=>[provider,info.sourceDialect])),id,kind:'plugin',name:plugin.name,description:plugin.bareSkill?plugin.description:String(plugin.description || info.manifest.description || '').slice(0,500),version:info.manifest.version || '',createdAt:new Date().toISOString(),source:{...(plugin.source || {url:catalog.url,revision:catalog.revision}),origin:{url:catalog.url,revision:catalog.revision}},components,compatibility,runtimeComponents:Object.fromEntries(Object.entries(variants).map(([provider,variant])=>[provider,{skills:variant.components.skills.map(item=>item.path)}])),providers:Object.keys(variants).filter(provider=>compatibility[provider].supported),sha256:digest(await readFile(join(target,'.claude-plugin/plugin.json'))),treeSha256:await tree(target)};
-        await writeFile(join(dirname(target),'entry.json'),JSON.stringify(entry),{flag:'wx',mode:0o600}); entries.push(entry);
+        if(!mcpOnly) {
+          const entry={protocol:3,warnings:warnings.filter(item=>item.plugin===plugin.name),originalTreeSha256,sourceDialects:Object.fromEntries(Object.entries(variants).map(([provider,info])=>[provider,info.sourceDialect])),id,kind:'plugin',name:plugin.name,description:plugin.bareSkill?plugin.description:String(plugin.description || info.manifest.description || '').slice(0,500),version:info.manifest.version || '',createdAt:new Date().toISOString(),source:{...(plugin.source || {url:catalog.url,revision:catalog.revision}),origin:{url:catalog.url,revision:catalog.revision}},components,compatibility,runtimeComponents:Object.fromEntries(Object.entries(variants).map(([provider,variant])=>[provider,{skills:variant.components.skills.map(item=>item.path)}])),providers:Object.keys(variants).filter(provider=>compatibility[provider].supported),sha256:digest(await readFile(join(target,'.claude-plugin/plugin.json'))),treeSha256:await tree(target)};
+          await writeFile(join(dirname(target),'entry.json'),JSON.stringify(entry),{flag:'wx',mode:0o600}); entries.push(entry);
+        }
         for(const {name,service,providers} of includeMcps?mcpVariants:[]) {
           const expand=value=>typeof value==='string'?value.replaceAll('${CLAUDE_PLUGIN_ROOT}',join(final,'plugins',id,'plugin')).replaceAll('${PLUGIN_ROOT}',join(final,'plugins',id,'plugin')):Array.isArray(value)?value.map(expand):value && typeof value==='object'?Object.fromEntries(Object.entries(value).map(([key,item])=>[key,expand(item)])):value;
           const resolvedService=expand(service);
@@ -487,7 +498,7 @@ export function createMarketplace(root) {
           const mcpId=randomUUID(), location=join(staging,'mcps',mcpId);
           await mkdir(location,{recursive:true,mode:0o700});
           const separate=mcpVariants.filter(item=>item.name===name).length>1;
-          const mcp=await this.add({kind:'mcp',name:`${entry.name} · ${name}${separate?' · '+providers.join('/') : ''}`.slice(0,80),description:`来自插件 ${entry.name}；需员工单独选择`,content:expanded},location,mcpId);
+          const mcp=await this.add({kind:'mcp',name:`${plugin.name} · ${name}${separate?' · '+providers.join('/') : ''}`.slice(0,80),description:`来自插件 ${plugin.name}；需员工单独选择`,content:expanded},location,mcpId);
           if(separate || resolvedService.cwd || resolvedService.env_vars){mcp.providers=providers;await writeFile(join(location,'entry.json'),JSON.stringify(mcp),{mode:0o600});}
           entries.push(mcp);
         }
