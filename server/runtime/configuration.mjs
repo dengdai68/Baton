@@ -60,7 +60,37 @@ export async function remotePluginRevision(source,{signal}={}) {
   if(!/^[a-f0-9]{40}$/.test(row?.[0] || ''))throw new Error('插件来源未返回有效 Git 提交');
   return row[0];
 }
-export async function readPluginCatalog(directory) {
+
+function batonMarketplaceEntries(catalog) {
+  if (catalog.schemaVersion !== 1) throw new Error('Baton 市场清单仅支持 schemaVersion: 1');
+  if (!Array.isArray(catalog.entries)) throw new Error('Baton 市场清单需要 entries 数组');
+  return catalog.entries.map(entry => {
+    const {name, kind, description, license, source} = entry ?? {};
+    if (typeof name !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(name)) throw new Error('Baton 市场条目名称无效');
+    if (!['skill', 'plugin'].includes(kind)) throw new Error(`Baton 市场条目「${name}」的 kind 必须为 skill 或 plugin`);
+    if (typeof description !== 'string' || !description.trim() || typeof license !== 'string' || !license.trim()) {
+      throw new Error(`Baton 市场条目「${name}」需要填写说明和许可证`);
+    }
+    const fields = {name, description, license, bareSkill:kind === 'skill'};
+    if (source?.type === 'git' && typeof source.url === 'string' && source.url.startsWith('https://') &&
+        typeof source.commit === 'string' && /^[a-f0-9]{40}$/.test(source.commit)) {
+      return {...fields, source:{source:source.path === undefined ? 'url' : 'git-subdir', url:source.url, path:source.path, sha:source.commit}};
+    }
+    if (source?.type === 'local' && typeof source.path === 'string') return {...fields, source:source.path};
+    throw new Error(`Baton 市场条目「${name}」需要本地相对目录或固定提交的 HTTPS Git 来源`);
+  });
+}
+
+export async function readStandaloneSkill(file, path = 'SKILL.md') {
+  const info = await lstat(file);
+  if (!info.isFile() || info.size > 128 * 1024) throw new Error('SKILL.md 必须为不超过 128 KB 的文件');
+  const {attributes} = parsePluginMarkdown(await readFile(file, 'utf8'), {path});
+  if (typeof attributes.name !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(attributes.name)) throw new Error('Skill name 必须为 1–80 位字母、数字、点、横线或下划线');
+  if (typeof attributes.description !== 'string' || !attributes.description.trim()) throw new Error('Skill description 必须为非空文本');
+  return attributes;
+}
+
+export async function readPluginCatalog(directory, {requireBaton = false} = {}) {
   const canonicalRoot = await realpath(directory);
   const readManifest = async (name) => {
     const path = await realpath(join(directory, name));
@@ -69,9 +99,25 @@ export async function readPluginCatalog(directory) {
     if (Buffer.byteLength(content) > 1024 * 1024) throw new Error("插件清单过大");
     return JSON.parse(content);
   };
-  let catalog, marketplace = true;
-  for (const name of ['.agents/plugins/marketplace.json','.claude-plugin/marketplace.json']) {
-    try { catalog = await readManifest(name); break; }
+  let catalog, batonCatalog = false, marketplace = true;
+  try {
+    const rootCatalog = await readManifest('marketplace.json');
+    // Published v1 manifests already declare schemaVersion and entries without a format field.
+    if (object(rootCatalog) && (rootCatalog.format === 'baton-marketplace' ||
+        (!Object.hasOwn(rootCatalog, 'format') && Object.hasOwn(rootCatalog, 'schemaVersion') && Object.hasOwn(rootCatalog, 'entries')))) {
+      catalog = rootCatalog;
+      batonCatalog = true;
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw new Error('插件市场 JSON 无效或清单路径越界');
+  }
+  if (requireBaton && !batonCatalog) throw new Error('公共市场需要根目录的 Baton marketplace.json');
+  if (!batonCatalog) for (const name of ['.agents/plugins/marketplace.json','.claude-plugin/marketplace.json']) {
+    try {
+      catalog = await readManifest(name);
+      if (!object(catalog)) throw new Error('插件市场必须为对象');
+      break;
+    }
     catch (error) { if (error.code !== 'ENOENT') throw new Error('插件市场 JSON 无效或清单路径越界'); }
   }
   if (!catalog) for (const name of ['plugin.json','.codex-plugin/plugin.json','.claude-plugin/plugin.json']) {
@@ -88,12 +134,9 @@ export async function readPluginCatalog(directory) {
     };
     const skillAt = async path => {
       try {
-        const file = await contained(join(path, 'SKILL.md')), info = await lstat(file);
-        if (!info.isFile() || info.size > 128 * 1024) throw new Error('SKILL.md 必须为不超过 128 KB 的文件');
-        const {attributes} = parsePluginMarkdown(await readFile(file, 'utf8'), {path:relative(canonicalRoot,file)});
-        if (typeof attributes.name !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(attributes.name)) throw new Error('Skill name 必须为 1–80 位字母、数字、点、横线或下划线');
-        if (typeof attributes.description !== 'string' || !attributes.description.trim()) throw new Error('Skill description 必须为非空文本');
-        return {name:attributes.name,description:attributes.description,path:await contained(path),sourceRoot:canonicalRoot,bareSkill:true};
+        const file = await contained(join(path, 'SKILL.md'));
+        const {name, description} = await readStandaloneSkill(file, relative(canonicalRoot,file));
+        return {name,description,path:await contained(path),sourceRoot:canonicalRoot,bareSkill:true};
       } catch(error) { if(error.code === 'ENOENT') return null; throw error; }
     };
     const rootSkill = await skillAt(canonicalRoot);
@@ -110,18 +153,24 @@ export async function readPluginCatalog(directory) {
     if(children.length) return {plugins:children};
     throw new Error('仓库未包含插件清单、根 SKILL.md 或 skills/<名称>/SKILL.md');
   }
-  if (!Array.isArray(catalog.plugins)) throw new Error("插件清单需要 plugins 数组");
+  const entries = batonCatalog ? batonMarketplaceEntries(catalog) : catalog.plugins;
+  if (!Array.isArray(entries)) throw new Error("插件清单需要 plugins 数组");
   const plugins = [];
-  for (const plugin of catalog.plugins) {
+  for (const plugin of entries) {
     if (!plugin || typeof plugin.name !== "string" || !plugin.name.trim()) throw new Error("插件清单名称无效");
     let source = object(plugin.source) && plugin.source.source === 'local' ? plugin.source.path : plugin.source;
-    if(object(source) && source.source==='url' && typeof source.url==='string' && (source.url==='.' || source.url.startsWith('./'))) source=source.url;
+    if(!batonCatalog && object(source) && source.source==='url' && typeof source.url==='string' && (source.url==='.' || source.url.startsWith('./'))) source=source.url;
     // Standalone manifests are read independently for each Provider later;
     // only actual marketplace entries may overlay component declarations.
     const fields = {name:plugin.name,description:String(plugin.description || ''),...Object.fromEntries((marketplace?['skills','mcpServers','strict','hooks','commands','agents','lspServers','outputStyles','settings','dependencies','userConfig','experimental']:[]).filter(key => plugin[key] !== undefined).map(key => [key,plugin[key]]))};
-    if(object(source)) {plugins.push({...fields,...(typeof plugin.license==='string'?{license:plugin.license}:{}),remoteSource:gitPluginSource(source)});continue;}
+    if (batonCatalog) {
+      if (plugin.bareSkill) fields.bareSkill = true;
+      else fields.batonPackage = true;
+    }
+    if (typeof plugin.license === 'string') fields.license = plugin.license;
+    if(object(source)) {plugins.push({...fields,remoteSource:gitPluginSource(source)});continue;}
     if(typeof source !== 'string' || !source || isAbsolute(source) || source.includes('\\') || source.split('/').includes('..') || /^[a-z][a-z0-9+.-]*:/i.test(source)) throw new Error(`插件「${plugin.name}」目录越界或来源无效`);
-    if(!source.startsWith('.') && !source.includes('/') && catalog.metadata?.pluginRoot) source=join(catalog.metadata.pluginRoot,source);
+    if(!batonCatalog && !source.startsWith('.') && !source.includes('/') && catalog.metadata?.pluginRoot) source=join(catalog.metadata.pluginRoot,source);
     const path = await realpath(resolve(directory, source)).catch(() => null);
     const rel = path && relative(canonicalRoot, path);
     if (!path || isAbsolute(rel) || rel === ".." || rel.startsWith("../")) throw new Error("插件目录越界或不存在");
@@ -268,15 +317,15 @@ export function createRuntimeConfiguration(root,{credentialsRoot=process.env.BAT
         const error=new Error('公共市场已更新，请刷新目录后安装');
         error.code='CATALOG_CHANGED';throw error;
       }
-      const catalogEntries=(await readPluginCatalog(repository.directory)).plugins;
+      const catalogEntries=(await readPluginCatalog(repository.directory,{requireBaton:publicRegistry})).plugins;
       const names=new Set(catalogEntries.map(plugin=>plugin.name));
       if(names.size!==catalogEntries.length) throw new Error("插件来源包含重复的插件名称");
       if(pluginNames?.some(name=>!names.has(name))) throw new Error(publicRegistry?'公共市场没有该条目':'来源已移除已安装插件，本次更新未应用');
       const plugins=pluginNames?catalogEntries.filter(plugin=>pluginNames.includes(plugin.name)):catalogEntries;
       if(publicRegistry && plugins.some(plugin=>!plugin.remoteSource?.sha || !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\.git$/.test(plugin.remoteSource.url))) throw new Error('公共市场条目需要固定版本的 GitHub 来源');
       if(previewOnly){
-        const entries=plugins.map(({name,description,remoteSource:source,license,skills})=>({
-          name,description,source,license,kind:skills?.length===1 && skills[0]==='./SKILL.md'?'skill':'plugin'
+        const entries=plugins.map(({name,description,remoteSource:source,license,skills,bareSkill})=>({
+          name,description,source,license,kind:bareSkill || (skills?.length===1 && skills[0]==='./SKILL.md')?'skill':'plugin'
         }));
         await dispose();
         return {entries,revision:repository.revision};

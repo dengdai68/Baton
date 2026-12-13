@@ -10,12 +10,13 @@ import { randomUUID, createHash } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import {runtimeStoragePath,runtimeStorageReferences} from '../storage-layout.mjs';
 import { fileFingerprint } from '../file-fingerprints.mjs';
-import { parseMcpJson, createRuntimeConfiguration } from './configuration.mjs';
+import { parseMcpJson, createRuntimeConfiguration, readStandaloneSkill } from './configuration.mjs';
 import { diagnosticRedactor,diagnostic } from '../diagnostics.mjs';
 import { pluginExecutionPlan, parsePluginMarkdown, COMPATIBILITY_VERSION } from './plugin-compatibility.mjs';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 const publicRegistryUrl = 'https://github.com/dengdai68/Baton-Marketplace.git';
+const unsupportedManagedApps = '当前本机 Runtime 不支持托管 App 映射';
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value);
 const codexHookEvents=new Set(['SessionStart','SessionEnd','UserPromptSubmit','PreToolUse','PostToolUse','PermissionRequest','Stop','SubagentStart','SubagentStop','PreCompact','PostCompact','PreModelRequest','PostModelRequest','Interrupt']);
 const claudeHookEvents=new Set(['SessionStart','Setup','UserPromptSubmit','UserPromptExpansion','PreToolUse','PermissionRequest','PermissionDenied','PostToolUse','PostToolUseFailure','PostToolBatch','Notification','MessageDisplay','SubagentStart','SubagentStop','TaskCreated','TaskCompleted','Stop','StopFailure','TeammateIdle','InstructionsLoaded','ConfigChange','CwdChanged','DirectoryAdded','FileChanged','WorktreeCreate','WorktreeRemove','PreCompact','PostCompact','PreModelSwitch','PostModelSwitch','Elicitation','ElicitationResult','SessionEnd']);
@@ -61,6 +62,19 @@ async function contained(root, path) {
   return target;
 }
 const exists = path => lstat(path).then(()=>true,error=>{if(error.code==='ENOENT') return false; throw error;});
+const record = value => value && typeof value==='object' && !Array.isArray(value);
+function hasLspServers(value) {
+  return record(value) && Object.keys(value).length>0 && Object.values(value).every(server=>
+    record(server) && typeof server.command==='string' && server.command.trim() &&
+    record(server.extensionToLanguage) && Object.keys(server.extensionToLanguage).length>0 &&
+    Object.entries(server.extensionToLanguage).every(([suffix,language])=>suffix.startsWith('.') && typeof language==='string' && language.trim()));
+}
+function requirePluginPayload({components,manifest,reasons}) {
+  const hasPayload=components.skills.length || components.agents.length || components.commands.length ||
+    components.hooks.some(({matchers})=>matchers.length) ||
+    ['lspServers','settings','outputStyles'].some(key=>manifest[key] && Object.keys(manifest[key]).length);
+  if(!hasPayload) reasons.push('当前 Runtime 没有可用的插件组件');
+}
 async function pluginInfo(plugin,provider,{tolerant=false}={}) {
   const warnings=[],rejectedPaths=new Set();
   const invalid=message=>Object.assign(new Error(message),{code:'PLUGIN_COMPONENT_INVALID'});
@@ -101,6 +115,51 @@ async function pluginInfo(plugin,provider,{tolerant=false}={}) {
     }
   }
   delete manifest.mcpServers;
+  if(plugin.batonPackage) {
+    const declared=manifest.outputStyles;
+    const defaults=declared===undefined && await exists(join(plugin.path,'output-styles'))?['./output-styles']:[];
+    const styles=[];
+    for(const path of declared===undefined?defaults:[declared].flat()) {
+      if(typeof path!=='string' || !path.startsWith('./')) {
+        skip(invalid('outputStyles 必须是插件内的相对路径'),'outputStyles','plugin.json#outputStyles');
+        continue;
+      }
+      let available=false;
+      try {
+        const file=await contained(plugin.path,path), stat=await lstat(file);
+        available=stat.isDirectory()?(await readdir(file,{recursive:true,withFileTypes:true})).some(item=>item.isFile() && item.name.endsWith('.md')):stat.isFile() && file.endsWith('.md');
+      } catch(error) {
+        if(!['ENOENT','ENOTDIR'].includes(error.code)) throw error;
+      }
+      if(available) styles.push(path);
+      else if(declared!==undefined) skip(invalid('outputStyles 路径缺少 Markdown 样式文件'),'outputStyles',path);
+    }
+    if(declared!==undefined || styles.length) manifest.outputStyles=typeof declared==='string' && styles.length===1?styles[0]:styles;
+
+    if(manifest.lspServers!==undefined) {
+      const servers=[];
+      for(const declaration of [manifest.lspServers].flat()) {
+        let value=declaration;
+        if(typeof declaration==='string') {
+          value=null;
+          if(declaration.startsWith('./') && declaration.endsWith('.json')) try {
+            const file=await contained(plugin.path,declaration);
+            if((await lstat(file)).isFile()) value=JSON.parse(await readFile(file,'utf8'));
+          } catch(error) {
+            if(!(error instanceof SyntaxError) && !['ENOENT','ENOTDIR'].includes(error.code)) throw error;
+          }
+        }
+        if(hasLspServers(value)) servers.push(declaration);
+        else skip(invalid('lspServers 缺少有效的服务配置'),'lspServers','plugin.json#lspServers');
+      }
+      if(!servers.length) delete manifest.lspServers;
+      else manifest.lspServers=Array.isArray(manifest.lspServers)?servers:servers[0];
+    }
+    if(manifest.settings!==undefined) {
+      if(!record(manifest.settings)) skip(invalid('settings 必须为对象'),'settings','plugin.json#settings');
+      if(!record(manifest.settings) || !Object.keys(manifest.settings).length) delete manifest.settings;
+    }
+  }
   manifest.name ||= plugin.name;
   if(typeof manifest.name!=='string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(manifest.name)) throw new Error('插件名称必须为字母、数字、点、横线或下划线');
   const skills=[], agents=[], hooks=[], commands=[];
@@ -171,17 +230,17 @@ async function pluginInfo(plugin,provider,{tolerant=false}={}) {
     }catch(error){skip(error,'hook',path);}
   }
   const reasons=[];
-  if(provider!=='claude-code' && provider!=='codex') {
-    for(const key of ['lspServers','settings','outputStyles']) if(manifest[key]) reasons.push(`${runtimeLabel(provider)} 适配器不支持 ${key}`);
+  if(provider!=='claude-code') for(const key of ['lspServers','settings','outputStyles']) {
+    if(manifest[key] && !(key==='outputStyles' && Array.isArray(manifest[key]) && manifest[key].length===0)) reasons.push(`${runtimeLabel(provider)} 适配器不支持 ${key}`);
   }
-  if(provider==='codex') for(const key of ['lspServers','settings','outputStyles']) if(manifest[key]) reasons.push(`Codex 适配器不支持 ${key}`);
   for(const item of hooks) {
     if(provider!=='dsh' && !(provider==='codex'?codexHookEvents:claudeHookEvents).has(item.event)) reasons.push(`不支持 Hook 事件 ${item.event}`);
     if(provider==='codex' && item.matchers.some(group=>!Array.isArray(group.hooks) || group.hooks.some(hook=>hook.type!=='command' || typeof hook.command!=='string'))) reasons.push(`Hook ${item.event} 仅支持 command 类型`);
   }
-  if(manifest.apps) reasons.push('当前本机 Runtime 不支持托管 App 映射');
+  const hasManagedApps=Boolean(manifest.apps);
+  if(hasManagedApps) reasons.push(unsupportedManagedApps);
   const normalized=Object.fromEntries(Object.entries(manifest).filter(([key])=>['name','description','version','author','homepage','repository','license','keywords','skills','agents','commands','hooks','outputStyles','lspServers','settings'].includes(key)));
-  return {manifest:normalized,mcpServers,sourceDialect,warnings,rejectedPaths:[...rejectedPaths],components:{skills,agents,hooks,commands},supported:reasons.length===0,reasons};
+  return {manifest:normalized,mcpServers,sourceDialect,hasManagedApps,warnings,rejectedPaths:[...rejectedPaths],components:{skills,agents,hooks,commands},supported:reasons.length===0,reasons};
 }
 /** Validate direct marketplace callers before resolving immutable extension IDs. */
 export function selectionIds(value) {
@@ -279,7 +338,11 @@ export function createMarketplace(root) {
     }
     const location=dirname(dirname(reference(entry).path)),plans={},runtimeComponents={},components=Object.fromEntries(['skills','agents','hooks','commands'].map(key=>[key,new Map()]));
     for(const provider of RUNTIME_IDS) {
-      const info=await pluginInfo({path:location,name:entry.name,sourceDialect:provider==='dsh'?undefined:entry.sourceDialects?.[provider]},provider);
+      const info=await pluginInfo({path:location,name:entry.name,batonPackage:entry.batonPackage,sourceDialect:provider==='dsh'?undefined:entry.sourceDialects?.[provider]},provider);
+      // Managed Apps are stripped from executable manifests. Earlier installs
+      // recorded their rejection reason without a separate source flag.
+      const hasManagedApps=entry.sourceAppProviders?.includes(provider) ?? entry.compatibility?.[provider]?.reasons?.includes(unsupportedManagedApps);
+      if(hasManagedApps && !info.hasManagedApps) info.reasons.push(unsupportedManagedApps);
       // The installed inventory preserves an explicit marketplace root selection
       // and generated Command instruction files. Reparse their actual bytes;
       // do not rediscover neighbouring plugins as implicit default Skills.
@@ -288,6 +351,7 @@ export function createMarketplace(root) {
         const {attributes}=parsePluginMarkdown(await readFile(await contained(location,'./'+path),'utf8'),{path});
         return {name:attributes.name || basename(dirname(path)),description:attributes.description || '',path};
       }));
+      if(entry.batonPackage) requirePluginPayload(info);
       plans[provider]=await pluginExecutionPlan(info,location,provider);
       runtimeComponents[provider]={skills:info.components.skills.map(item=>item.path)};
       if(plans[provider].supported) for(const [key,list] of Object.entries(info.components)) for(const item of list) {
@@ -414,7 +478,13 @@ export function createMarketplace(root) {
         const id=randomUUID(), target=join(staging,'plugins',id,'plugin');
         await mkdir(target,{recursive:true,mode:0o700});
         const skillRoot=plugin.bareSkill?join(target,'skills',plugin.name):target;
-        try { await tree(plugin.path,skillRoot,plugin.sourceRoot || plugin.path); }
+        try {
+          await tree(plugin.path,skillRoot,plugin.sourceRoot || plugin.path);
+          if (plugin.bareSkill) await readStandaloneSkill(join(skillRoot,'SKILL.md')).catch(error => {
+            if (error.code === 'ENOENT') throw new Error('Skill 目录需要根 SKILL.md');
+            throw error;
+          });
+        }
         catch(cause) { throw new Error(`插件「${plugin.name}」无法安装：${cause.message}；本批次未安装`,{cause}); }
         const originalTreeSha256=await tree(plugin.path,join(staging,'plugins',id,'source'),plugin.sourceRoot || plugin.path);
         if(plugin.bareSkill) {
@@ -422,11 +492,12 @@ export function createMarketplace(root) {
           await writeFile(join(target,'.claude-plugin/plugin.json'),JSON.stringify({name:plugin.name,description:plugin.description,skills:['./skills/'+plugin.name]}),{mode:0o600,flag:'wx'});
         }
         const variants=Object.fromEntries(await Promise.all(RUNTIME_IDS.map(async provider=>[provider,await pluginInfo({...plugin,path:target},provider,{tolerant:true})])));
+        const infos=Object.values(variants);
         // Preserve all source bytes separately. Only the executable installation
         // excludes rejected Markdown and uses sanitized, dialect-specific manifests.
-        for(const info of Object.values(variants))for(const warning of info.warnings)if(!warnings.some(item=>JSON.stringify(item)===JSON.stringify(warning)))warnings.push(warning);
-        for(const path of new Set(Object.values(variants).flatMap(info=>info.rejectedPaths)))await rm(await contained(target,'./'+path));
-        if(warnings.some(item=>item.plugin===plugin.name) && Object.values(variants).every(info=>!Object.values(info.components).some(items=>items.length) && !Object.keys(info.mcpServers).length)){
+        for(const info of infos)for(const warning of info.warnings)if(!warnings.some(item=>JSON.stringify(item)===JSON.stringify(warning)))warnings.push(warning);
+        for(const path of new Set(infos.flatMap(info=>info.rejectedPaths)))await rm(await contained(target,'./'+path));
+        if(!plugin.batonPackage && warnings.some(item=>item.plugin===plugin.name) && infos.every(info=>!Object.values(info.components).some(items=>items.length) && !Object.keys(info.mcpServers).length)){
           await rm(dirname(target),{recursive:true,force:true});continue;
         }
         for(const [provider,info] of Object.entries(variants)) {
@@ -440,7 +511,14 @@ export function createMarketplace(root) {
           info.components.skills.push({name,description:'从 Command 适配的说明；无斜杠预处理',path});commandSkills.push('./'+path);
         }
         if(commandSkills.length) info.manifest.skills=[...[info.manifest.skills || []].flat(),...commandSkills];
+        if(plugin.batonPackage) requirePluginPayload(info);
         Object.assign(info,await pluginExecutionPlan(info,target,provider));
+        }
+        const mcpOnly=plugin.batonPackage && !infos.some(info=>info.supported);
+        if(mcpOnly && (!includeMcps || !infos.some(info=>Object.keys(info.mcpServers).length))) {
+          const firstWarning=infos.flatMap(info=>info.warnings)[0];
+          const detail=firstWarning?`${firstWarning.path}：${firstWarning.message}`:infos.flatMap(info=>info.reasons)[0];
+          throw new Error(`插件「${plugin.name}」没有可安装的组件；${detail ? detail+'；' : ''}本批次未安装`);
         }
         for(const [provider,variant] of Object.entries(variants)){
           variant.manifest.skills=[...new Set(variant.components.skills.map(item=>'./'+dirname(item.path)))];
@@ -472,8 +550,13 @@ export function createMarketplace(root) {
         await writeFile(join(target,'.claude-plugin/plugin.json'),JSON.stringify(info.manifest),{mode:0o600});
         await mkdir(join(target,'.baton'),{recursive:true,mode:0o700});
         await writeFile(join(target,'.baton/codex.json'),JSON.stringify({hooks:codex.components.hooks,agents:codex.components.agents}),{mode:0o600});
-        const entry={protocol:3,warnings:warnings.filter(item=>item.plugin===plugin.name),originalTreeSha256,sourceDialects:Object.fromEntries(Object.entries(variants).map(([provider,info])=>[provider,info.sourceDialect])),id,kind:'plugin',name:plugin.name,description:plugin.bareSkill?plugin.description:String(plugin.description || info.manifest.description || '').slice(0,500),version:info.manifest.version || '',createdAt:new Date().toISOString(),source:{...(plugin.source || {url:catalog.url,revision:catalog.revision}),origin:{url:catalog.url,revision:catalog.revision}},components,compatibility,runtimeComponents:Object.fromEntries(Object.entries(variants).map(([provider,variant])=>[provider,{skills:variant.components.skills.map(item=>item.path)}])),providers:Object.keys(variants).filter(provider=>compatibility[provider].supported),sha256:digest(await readFile(join(target,'.claude-plugin/plugin.json'))),treeSha256:await tree(target)};
-        await writeFile(join(dirname(target),'entry.json'),JSON.stringify(entry),{flag:'wx',mode:0o600}); entries.push(entry);
+        if(!mcpOnly) {
+          const entry={protocol:3,warnings:warnings.filter(item=>item.plugin===plugin.name),originalTreeSha256,sourceDialects:Object.fromEntries(Object.entries(variants).map(([provider,info])=>[provider,info.sourceDialect])),id,kind:'plugin',name:plugin.name,description:plugin.bareSkill?plugin.description:String(plugin.description || info.manifest.description || '').slice(0,500),version:info.manifest.version || '',createdAt:new Date().toISOString(),source:{...(plugin.source || {url:catalog.url,revision:catalog.revision}),origin:{url:catalog.url,revision:catalog.revision}},components,compatibility,runtimeComponents:Object.fromEntries(Object.entries(variants).map(([provider,variant])=>[provider,{skills:variant.components.skills.map(item=>item.path)}])),providers:Object.keys(variants).filter(provider=>compatibility[provider].supported),sha256:digest(await readFile(join(target,'.claude-plugin/plugin.json'))),treeSha256:await tree(target)};
+          if(plugin.batonPackage) entry.batonPackage=true;
+          const sourceAppProviders=Object.keys(variants).filter(provider=>variants[provider].hasManagedApps);
+          if(sourceAppProviders.length) entry.sourceAppProviders=sourceAppProviders;
+          await writeFile(join(dirname(target),'entry.json'),JSON.stringify(entry),{flag:'wx',mode:0o600}); entries.push(entry);
+        }
         for(const {name,service,providers} of includeMcps?mcpVariants:[]) {
           const expand=value=>typeof value==='string'?value.replaceAll('${CLAUDE_PLUGIN_ROOT}',join(final,'plugins',id,'plugin')).replaceAll('${PLUGIN_ROOT}',join(final,'plugins',id,'plugin')):Array.isArray(value)?value.map(expand):value && typeof value==='object'?Object.fromEntries(Object.entries(value).map(([key,item])=>[key,expand(item)])):value;
           const resolvedService=expand(service);
@@ -482,7 +565,7 @@ export function createMarketplace(root) {
           const mcpId=randomUUID(), location=join(staging,'mcps',mcpId);
           await mkdir(location,{recursive:true,mode:0o700});
           const separate=mcpVariants.filter(item=>item.name===name).length>1;
-          const mcp=await this.add({kind:'mcp',name:`${entry.name} · ${name}${separate?' · '+providers.join('/') : ''}`.slice(0,80),description:`来自插件 ${entry.name}；需员工单独选择`,content:expanded},location,mcpId);
+          const mcp=await this.add({kind:'mcp',name:`${plugin.name} · ${name}${separate?' · '+providers.join('/') : ''}`.slice(0,80),description:`来自插件 ${plugin.name}；需员工单独选择`,content:expanded},location,mcpId);
           if(separate || resolvedService.cwd || resolvedService.env_vars){mcp.providers=providers;await writeFile(join(location,'entry.json'),JSON.stringify(mcp),{mode:0o600});}
           entries.push(mcp);
         }

@@ -195,6 +195,10 @@ Baton 保留在菜单栏时可正常运行 tasks collaboration。CLIENT_UNAVAILA
 
 用 `baton plugins list --online --search brand` 浏览公共目录，再用 `baton plugins import --file source.json` 安装。文件可写 `{"catalogId":"brand-guidelines"}`。如需确保与预览一致，附上返回的 catalogRevision。
 
+公共目录和手动 Git/本地目录导入均优先识别根 `marketplace.json`。Baton 格式可声明独立 Skill 和插件包，完整格式见[插件市场](../docs/15-employee-runtime-configuration.md#baton-市场清单)。
+
+`plugins import` 遇到无效独立 Skill 或空 Baton 插件包时以服务拒绝退出，已安装版本和员工选择保留。纯 MCP 的 Baton 包将服务登记到 MCP 市场。
+
 员工和角色的更新命令与界面共用配置；任务从下一条 Trace 读取本次保存的资料。
 
 任务和沟通的 stop-execution 命令按 Trace ID 停止一次执行并返回回复 ID。
