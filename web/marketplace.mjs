@@ -1,4 +1,4 @@
-import { identityColor, html, htmlSlots, insertHtml, setHtml } from "./html.mjs";
+import { identityColor, html, htmlSlots, insertHtml, safeUrl, setHtml } from "./html.mjs";
 import { $t } from "../client/i18n.mjs";
 import {mcpToolPage} from '../client/mcp-tool-page.mjs';
 import {runtimeLabel,RUNTIME_IDS} from "../client/runtime-providers.mjs";
@@ -18,7 +18,9 @@ export function createPluginUpdateAction(button,{api,notify,onUpdated=()=>{},isA
   const visible=()=>isActive() && globalThis.document?.visibilityState!=='hidden';
   const paint=()=>{
     button.disabled=busy || Boolean(observed?.running && !retryRead);
-    button.textContent=retryRead?$t("重试读取"):busy || observed?.running?$t("更新中…"):$t("更新全部");
+    const label=retryRead?$t("重试读取"):button.disabled?$t("更新中…"):$t("更新全部");
+    button.setAttribute('aria-label',label);
+    button.setAttribute('data-tooltip',label);
     button.setAttribute('aria-busy',String(busy || Boolean(observed?.running && !retryRead)));
   };
   async function read(trigger=false) {
@@ -53,7 +55,10 @@ const icon=(kind,size=16)=>html`<svg width="${size}" height="${size}" viewBox="0
   aria-hidden="true">${({check:html`<path d="m5 12 4 4L19 6"/>`,minus:html`<path d="M6 12h12"/>`,tool:html`<path d="M14 5a5 5 0 0 0-6 6l-5 5a3 3 0 0 0 5 5l5-5a5 5 0 0 0 6-6l-3 3-4-4Z"/>`,
   people:html`<circle cx="9" cy="8" r="3"/><path d="M3 21v-2a6 6 0 0 1 12 0v2m3-14a3 3 0 0 1 0 6m1 3a5 5 0 0 1 2 5"/>`,
   file:html`<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 14h8m-8 4h5"/>`,alert:html`<path d="M12 3 2 20h20zM12 9v5m0 3v.01"/>`,
-  xcircle:html`<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>`})[kind] || html`<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6m-6 6h6"/>`}</svg>`;
+  xcircle:html`<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>`, compass:html`<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>`,
+  refresh:html`<path d="M20 11a8 8 0 0 0-14-5L4 8m0-4v4h4m-4 5a8 8 0 0 0 14 5l2-2m0 4v-4h-4"/>`, download:html`<path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/>`,
+  search:html`<circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/>`, back:html`<path d="m10 5-7 7 7 7M3 12h17"/>`})[kind] || html`<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6m-6 6h6"/>`}</svg>`;
+const extensionAvatar=(key,name)=>html`<span class="agent-card-avatar extension-avatar color-${extensionAvatarColor(key)}" aria-hidden="true">${[...name].slice(0,2).join('').toUpperCase()}</span>`;
 const supportReason=(item,provider)=>item.compatibility?.[provider]?.reasons?.join('；') || $t("此插件的组件与当前 Runtime 不兼容");
 const runtimeBadges=(item)=>html`<div class="extension-runtime-badges">${RUNTIME_IDS.map(provider=>html`<span class="runtime-support" data-supported="${String(item.providers.includes(
   provider))}" aria-label="${providerLabel(provider)}：${item.providers.includes(provider)?$t("支持"):$t("不兼容")}" title="${item.providers.includes(provider)?$t("组件静态兼容；依赖与账号需在实际执行时验证"):supportReason(
@@ -68,7 +73,7 @@ const components = (plugin,key) => html`<section class="plugin-detail-section">$
 
 function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,actionMenu=(content,
   label)=>html`<details class="action-menu"><summary aria-label="${label}" title="${label}">⋯</summary><div class="action-menu-list" role="menu">${content}</div></details>`},kind) {
-  let updateAction=null;
+  let updateAction=null,onlineInstallPending=false;
   let root=null,items=[],allItems=[],employees=null,query='',usage='all',pageNumber=1,loaded=false,readError='',ticket=0,searchTimer;
   let pagination=null,totals={all:null,unused:null},countErrors={},employeesError='';
   const mcpMetadata=new Map(),toolsState=new Map();
@@ -120,9 +125,7 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
       const menu=html`${plugin?'':html`<button class="small-button" data-extension-edit="${item.id}">${$t("编辑")}</button><button class="small-button" data-extension-retry="${item.id}">${
         tools?.error?$t("重试读取工具"):$t("重新读取工具")}</button>`}<button class="small-button" data-extension-check="${item.id}">${$t("检查兼容性")}</button><button class="small-button" data-extension-copy="${
         item.id}">${plugin?$t("复制来源地址"):$t("复制配置（已脱敏）")}</button><button class="small-button danger" data-extension-delete="${item.id}">${$t("删除")}</button>`;
-      return html`<article class="agent-card installed-extension-card" data-extension-id="${item.id}"><div class="extension-card-heading"><span class="agent-card-avatar extension-avatar color-${
-        extensionAvatarColor(item.id)}" aria-hidden="true">${[...item.name].slice(0,
-        2).join('').toUpperCase()}</span><div class="extension-card-identity"><div class="extension-title-line"><button type="button" class="text-action extension-name" title="${
+      return html`<article class="agent-card installed-extension-card" data-extension-id="${item.id}"><div class="extension-card-heading">${extensionAvatar(item.id,item.name)}<div class="extension-card-identity"><div class="extension-title-line"><button type="button" class="text-action extension-name" title="${
         item.name}" data-extension-detail="${item.id}">${item.name}</button>${plugin?(item.version?html`<span class="extension-tag">${String(item.version).replace(/^v/,
         '')}</span>`:''):html`<span class="extension-tag">${type || $t("类型未读取")}</span>`}</div><small class="extension-source" title="${source}">${source}</small></div>${!plugin && tools?.error?
         html`<span class="extension-error">${htmlSlots($t("{0}读取失败"), icon('xcircle',14))}</span>`:item.warnings?.length?html`<span class="extension-warning">${htmlSlots($t("{0}警告"), icon('alert',
@@ -343,50 +346,178 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
         [result.plugins.length])}</p>${warningMarkup(result.warnings)}<div class="form-actions"><button type="button" class="primary-button" data-close-modal>${$t("知道了")}</button></div>`);
   }
   function discoverPlugins() {
-    openModal(html`<h2>${$t("在线发现")}</h2><div data-online-market>
-      <div class="form-field"><label>${$t("搜索公共市场")}<input type="search" maxlength="200"></label></div>
-      <div data-online-results aria-live="polite"></div></div>
-      <div class="form-actions"><button type="button" class="ghost-button" data-close-modal>${$t("关闭")}</button></div>`);
-    const dialog=document.querySelector('[data-online-market]'),search=dialog.querySelector('input');
-    const results=dialog.querySelector('[data-online-results]');
-    let page=1, revision, request=0, installing=false, timer;
-    async function render() {
-      const current=++request;
-      setHtml(results,html`<p class="field-hint">${$t("正在读取公共市场…")}</p>`);
-      try {
-        const params=new URLSearchParams({online:'true',search:search.value,page:String(page)});
-        const listing=await api(path+'?'+params);
-        if(!dialog.isConnected || current!==request)return;
-        revision=listing.catalogRevision;
-        setHtml(results,html`${listing.plugins.length?listing.plugins.map(item=>html`<section class="extension-detail-section">
-          <h3>${item.name}</h3><p>${item.description}</p>
-          <p class="field-hint">${item.kind==='skill'?'Skill':$t("插件")} · ${item.license}</p>
-          <p class="online-market-source">${item.source.url} · ${item.source.path}<br><code>${item.source.sha}</code></p>
-          <button type="button" class="small-button" data-online-install="${item.name}">${$t("安装")}</button>
-          </section>`):html`<p>${$t("没有匹配的条目")}</p>`}
-          ${paginationMarkup(listing,'online-plugins')}`);
-      } catch(error) {
-        if(dialog.isConnected && current===request)setHtml(results,html`<p role="alert">${error.message}</p><button type="button" class="small-button" data-online-retry>${$t("重试")}</button>`);
+    openModal(html`<section class="online-market" data-online-market>
+      <header class="online-market-header"><h2>${icon('compass')}${$t("在线发现")}</h2>
+        <button type="button" class="ghost-button" data-online-back hidden>${icon('back')}${$t("返回结果@@marketplace")}</button>
+      </header>
+      <div class="online-market-search" data-online-search>
+        <label for="online-market-query">${$t("搜索公共市场")}</label>
+        <div>${icon('search')}<input id="online-market-query" type="search" maxlength="200" autocomplete="off"
+          placeholder="${$t("搜索插件、Skill 或仓库")}"></div>
+      </div>
+      <div class="online-market-scroll" data-online-list>
+        <p data-online-status role="status"></p>
+        <div class="online-market-grid" data-online-results></div>
+      </div>
+      <div class="online-market-scroll" data-online-detail hidden></div>
+      <footer class="online-market-footer" data-online-pager hidden></footer>
+      <footer class="online-market-footer online-market-detail-footer" data-online-detail-footer hidden></footer>
+    </section>`);
+    const dialog=document.querySelector('[data-online-market]');
+    const search=dialog.querySelector('input'),searchbar=dialog.querySelector('[data-online-search]');
+    const list=dialog.querySelector('[data-online-list]'),results=dialog.querySelector('[data-online-results]');
+    const status=dialog.querySelector('[data-online-status]'),pager=dialog.querySelector('[data-online-pager]');
+    const detail=dialog.querySelector('[data-online-detail]'),detailFooter=dialog.querySelector('[data-online-detail-footer]');
+    const heading=dialog.querySelector('h2'),back=dialog.querySelector('[data-online-back]');
+    const modal=dialog.closest('dialog');
+    let page=1,listing,request=0,timer,installing=false,returnFocus,listScroll=0;
+    const type=item=>item.kind==='skill'?'Skill':label;
+    const cardSource=item=>item.source.url.replace(/^https:\/\/[^/]+\//,'').replace(/\.git$/,'');
+    const installButton=(item,primary=false)=>html`<button type="button" class="${primary?'primary-button':'small-button online-market-install'}"
+      aria-label="${$t("安装 {0}",[item.name])}" data-online-install="${item.name}">${$t("安装")}</button>`;
+    const errorBox=html`<div class="online-market-error" data-online-install-error hidden><p role="alert"></p>
+      <button type="button" class="small-button" data-online-refresh>${$t("刷新目录")}</button></div>`;
+    function card(item) {
+      const source=cardSource(item);
+      return html`<article class="agent-card installed-extension-card online-market-card">
+        <div class="extension-card-heading">${extensionAvatar(item.name,item.name)}<div class="extension-card-identity">
+          <div class="extension-title-line"><button type="button" class="text-action extension-name online-market-card-name"
+            data-online-open="${item.name}" title="${item.name}">${item.name}</button></div>
+          <small class="extension-source" title="${source}">${source}</small></div>
+        </div><p class="extension-card-description">${item.description || $t("未填写说明")}</p>
+        <div class="directory-card-actions extension-card-footer">
+          <span class="online-market-card-meta">${type(item)}${item.license?' · '+item.license:''}</span>
+          <div class="online-market-card-actions"><button type="button" class="text-action" data-online-open="${item.name}"
+            aria-label="${$t("查看 {0} 详情",[item.name])}">${$t("详情")}</button>${installButton(item)}</div>
+        </div>${errorBox}
+      </article>`;
+    }
+    function showList(restore=false) {
+      detail.hidden=detailFooter.hidden=back.hidden=true;
+      detail.replaceChildren();
+      detailFooter.replaceChildren();
+      heading.hidden=searchbar.hidden=list.hidden=false;
+      pager.hidden=!pager.childElementCount;
+      modal.setAttribute('aria-labelledby',heading.id);
+      if(restore) {
+        list.scrollTop=listScroll;
+        returnFocus?.focus({preventScroll:true});
       }
     }
-    search.oninput=()=>{clearTimeout(timer);++request;page=1;results.replaceChildren();timer=setTimeout(()=>{if(dialog.isConnected)void render();},200);};
-    results.onclick=async event=>{
+    function showDetail(item,button) {
+      returnFocus=button;
+      listScroll=list.scrollTop;
+      list.hidden=searchbar.hidden=pager.hidden=heading.hidden=true;
+      detail.hidden=detailFooter.hidden=back.hidden=false;
+      const repository=item.source.url;
+      const href=/^https:\/\/github\.com\//.test(repository)?safeUrl(repository.replace(/\.git$/,'')):'';
+      setHtml(detail,html`<div class="agent-card online-market-identity">
+        <div class="extension-card-heading">${extensionAvatar(item.name,item.name)}
+          <div class="extension-card-identity"><h3 id="online-market-item-name" tabindex="-1">${item.name}</h3>
+          <span class="extension-source">${type(item)} · ${cardSource(item)}</span></div></div>
+        </div><section class="extension-detail-section"><h4>${$t("简介")}</h4><p>${item.description || $t("未填写说明")}</p></section>
+        <section class="extension-detail-section"><h4>${$t("来源信息")}</h4><dl>
+          <dt>${$t("许可证")}</dt><dd>${item.license || '—'}</dd>
+          <dt>${$t("仓库地址")}</dt><dd>${href?html`<a href="${href}" target="_blank" rel="noopener noreferrer">${repository}</a>`:repository}</dd>
+          <dt>${$t("仓库内路径")}</dt><dd><code>${item.source.path}</code></dd>
+          <dt>${$t("固定提交")}</dt><dd><code>${item.source.sha}</code></dd>
+        </dl></section>${errorBox}`);
+      setHtml(detailFooter,installButton(item,true));
+      const title=detail.querySelector('h3');
+      modal.setAttribute('aria-labelledby',title.id);
+      detail.scrollTop=0;
+      title.focus({preventScroll:true});
+    }
+    async function render({focusResults=false}={}) {
+      clearTimeout(timer);
+      const current=++request;
+      listing=undefined;
+      results.replaceChildren();
+      pager.replaceChildren();
+      pager.hidden=true;
+      list.scrollTop=0;
+      status.textContent=$t("正在读取公共市场…");
+      list.setAttribute('aria-busy','true');
+      try {
+        const params=new URLSearchParams({online:'true',search:search.value,page:String(page)});
+        const found=await api(path+'?'+params);
+        if(!dialog.isConnected || current!==request)return;
+        listing=found;
+        page=found.page;
+        status.textContent=found.plugins.length?'':$t("没有匹配的条目");
+        setHtml(results,found.plugins.length?html`${found.plugins.map(card)}`:search.value.trim()?html`<div class="online-market-state">
+          <button type="button" class="small-button" data-online-clear>${$t("清空搜索")}</button></div>`:html``);
+        setHtml(pager,html`${paginationMarkup(found,'online-plugins')}`);
+        pager.hidden=!pager.childElementCount;
+        if(focusResults && document.activeElement===search) (results.querySelector('[data-online-open]') || search).focus({preventScroll:true});
+      } catch(error) {
+        if(!dialog.isConnected || current!==request)return;
+        status.textContent='';
+        setHtml(results,html`<div class="online-market-state"><p role="alert">${error.message}</p>
+          <button type="button" class="small-button" data-online-retry>${$t("重试")}</button></div>`);
+        if(focusResults && document.activeElement===search) results.querySelector('[data-online-retry]').focus();
+      } finally {
+        if(current===request) list.setAttribute('aria-busy','false');
+      }
+    }
+    search.oninput=()=>{
+      clearTimeout(timer);
+      ++request;
+      page=1;
+      listing=undefined;
+      results.replaceChildren();
+      pager.hidden=true;
+      status.textContent=$t("正在读取公共市场…");
+      list.setAttribute('aria-busy','true');
+      timer=setTimeout(()=>{if(dialog.isConnected)void render();},200);
+    };
+    back.onclick=()=>showList(true);
+    dialog.onclick=async event=>{
       const button=event.target.closest('button');
       if(!button || installing)return;
-      if(button.hasAttribute('data-online-retry')){void render();return;}
-      if(button.dataset.page){page=Number(button.dataset.page);void render();return;}
-      const name=button.dataset.onlineInstall;
-      if(!name)return;
-      installing=true;search.disabled=true;
-      results.querySelectorAll('button').forEach(item=>item.disabled=true);
+      if(button.matches('[data-online-retry],[data-online-refresh],[data-online-clear]')) {
+        if(button.hasAttribute('data-online-clear')) {search.value='';page=1;}
+        if(!detail.hidden)showList();
+        search.focus();
+        void render();
+        return;
+      }
+      if(button.dataset.page) {
+        page=Number(button.dataset.page);
+        search.focus({preventScroll:true});
+        void render({focusResults:true});
+        return;
+      }
+      const entry=listing?.plugins.find(item=>item.name===(button.dataset.onlineOpen || button.dataset.onlineInstall));
+      if(!entry)return;
+      if(button.hasAttribute('data-online-open')) {showDetail(entry,button);return;}
+      if(onlineInstallPending) {toast($t("正在安装…"));return;}
+      const feedback=(button.closest('article') || detail).querySelector('[data-online-install-error]');
+      const enabled=[...dialog.querySelectorAll('button:not(:disabled),input:not(:disabled)')];
+      installing=onlineInstallPending=true;
+      feedback.hidden=true;
+      enabled.forEach(control=>{control.disabled=true;});
       button.textContent=$t("正在安装…");
+      button.setAttribute('aria-label',$t("正在安装…"));
+      button.setAttribute('aria-busy','true');
       try {
-        const result=await api(path,{method:'POST',body:JSON.stringify({catalogId:name,catalogRevision:revision})});
+        const result=await api(path,{method:'POST',body:JSON.stringify({catalogId:entry.name,catalogRevision:listing.catalogRevision})});
         await installed(result,dialog);
       } catch(error) {
-        if(dialog.isConnected)setHtml(results,html`<p role="alert">${error.message}</p><button type="button" class="small-button" data-online-retry>${$t("重试")}</button>`);
-      } finally {installing=false;search.disabled=false;}
+        if(dialog.isConnected) {
+          feedback.querySelector('p').textContent=error.message;
+          feedback.hidden=false;
+        }
+      } finally {
+        installing=onlineInstallPending=false;
+        enabled.forEach(control=>{control.disabled=false;});
+        button.textContent=$t("安装");
+        button.setAttribute('aria-label',$t("安装 {0}",[entry.name]));
+        button.removeAttribute('aria-busy');
+        if(dialog.isConnected) button.focus({preventScroll:true});
+      }
     };
+    search.focus({preventScroll:true});
     void render();
   }
   function installPlugin() {
@@ -414,8 +545,12 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
         aria-label="${$t("{0}筛选", [label])}"></div><input type="search" aria-label="${$t("搜索{0}", [label])}" placeholder="${$t("搜索已安装{0}",
         [label])}"></div><div class="directory-content"><div data-market-list hidden aria-live="polite"></div><div class="directory-empty market-directory-empty" data-market-empty role="status">${
         $t("正在读取已安装项…")}</div><div data-market-pager></div></div>`);
-      if(headerActions){setHtml(headerActions, html`${plugin?html`<button type="button" class="small-button" data-online-discover>${$t("在线发现")}</button><button type="button" class="small-button" data-extension-update="all">${$t("更新全部")}</button>`:''}<button type="button"
-        class="primary-button" ${plugin?'data-install-plugin':'data-add-mcp'}>${$t("安装{0}", [label])}</button>`);
+      if(headerActions){
+        setHtml(headerActions,plugin?html`
+          <button type="button" class="small-button marketplace-toolbar-icon" data-online-discover data-tooltip="${$t("在线发现")}" aria-label="${$t("在线发现")}">${icon('compass')}</button>
+          <button type="button" class="small-button marketplace-toolbar-icon" data-extension-update="all" data-tooltip="${$t("更新全部")}" aria-label="${$t("更新全部")}">${icon('refresh')}</button>
+          <button type="button" class="primary-button marketplace-toolbar-icon" data-install-plugin data-tooltip="${$t("安装插件")}" aria-label="${$t("安装插件")}">${icon('download')}</button>
+        `:html`<button type="button" class="primary-button" data-add-mcp>${$t("安装{0}",[label])}</button>`);
         headerActions.querySelector(plugin?'[data-install-plugin]':'[data-add-mcp]').onclick=plugin?installPlugin:installMcp;if(plugin){const target=root;
         headerActions.querySelector('[data-online-discover]').onclick=discoverPlugins;
         updateAction=createPluginUpdateAction(headerActions.querySelector('[data-extension-update]'),{api,notify:toast,onUpdated:load,isActive:()=>root===target && target.isConnected});
