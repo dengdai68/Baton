@@ -72,7 +72,7 @@ async function launch(input, { content = () => null, cancelledError = message =>
   await writeFile(patch, JSON.stringify(rows), { mode: 0o600 });
   if (input.canStart && !input.canStart()) throw cancelledError('执行在启动前已暂停或终止');
   if (hasActiveExecution(key)) throw new Error('该执行会话已有本地 Agent 进程在执行');
-  const child = spawn(command, ['sdk', '--patch', patch], { cwd: input.workspacePath || directory, env: { ...env, DSH_HOME: nativeHome, DSH_PERMISSION_MODE: 'danger-full-access', DSH_PRIMARY_RUNTIME: '', DSH_BUNDLED_OFFICE_CLI: '', BATON_TRACE_OUTPUT_DIR: join(directory, 'output') }, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
+  const child = spawn(command, ['sdk', '--patch', patch], { cwd: input.workspacePath || directory, env: { ...env, DSH_HOME: nativeHome, DSH_PERMISSION_MODE: 'danger-full-access', DSH_PRIMARY_RUNTIME: '', DSH_BUNDLED_OFFICE_CLI: '', BATON_TRACE_OUTPUT_DIR: input.deliveryDirectory ?? join(directory, 'output') }, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
   const pending = new Map(); let serial = 0, failure, closed = false, stopping = false, graceful = false, cancelled, idle, killTimer, finalText = '', reason, nativeWaiting = false, stderr = '';
   let resolveReady, rejectReady;
   const ready = new Promise((resolve, reject) => { resolveReady = resolve; rejectReady = reject; }); ready.catch(() => {});

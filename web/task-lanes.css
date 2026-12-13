@@ -1,11 +1,8 @@
-/* Collaboration bar and lanes, following .interface-design/redesign/pages/task-lanes.html.
+/* Lane toolbar and canvas, following .interface-design/redesign/pages/task-lanes.html.
    Semantic tokens only: identity colours (--av-*) say "who"; states keep --st-* and --live.
-   The collaboration panel's own paddings live in styles.css (nested html:root block, higher
-   specificity); change them there instead of overriding them from this file. */
+   The shared workspace toolbar is styled in conversation-and-workspace-details.css. */
 
-/* ---------- Shared collaboration bar (Records and Lanes): view switch left, tools right ---------- */
-.collab-bar { position:relative; flex:none; display:flex; align-items:center; gap:var(--sp-4); min-height:44px; padding:var(--sp-3) var(--sp-6) var(--sp-3) var(--pad-page); border-bottom:1px solid var(--border-subtle); background:var(--bg-canvas); }
-.collab-bar__spacer { flex:1 1 auto; min-width:0; }
+/* ---------- Workspace toolbar controls ---------- */
 .collab-seg { display:inline-flex; flex:none; align-items:center; gap:2px; }
 .collab-seg > button, .collab-btn { display:inline-flex; align-items:center; gap:var(--sp-3); height:var(--control-h-sm); min-height:0; margin:0; padding:0 var(--sp-4); border:0; border-radius:var(--r-sm); background:transparent; box-shadow:none; color:var(--text-secondary); font:var(--fw-medium) var(--fs-small)/1 var(--font-sans); white-space:nowrap; }
 .collab-btn { gap:var(--sp-2); }
@@ -15,7 +12,7 @@
 :is(.collab-seg > button, .collab-btn):focus-visible { outline:2px solid var(--focus); outline-offset:1px; }
 .collab-vdivider { flex:none; width:1px; height:16px; background:var(--border); }
 .tl-icon { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; vertical-align:middle; }
-.collab-bar .tl-icon, .tl-icon.is-sm { width:14px; height:14px; }
+.collab-btn .tl-icon, .tl-icon.is-sm { width:14px; height:14px; }
 
 /* ---------- Lanes frame ---------- */
 #run-workspace [data-task-lane-mount] { display:flex; flex:1 1 0; min-width:0; min-height:0; }
@@ -23,11 +20,14 @@
   --tl-pen:color-mix(in srgb, var(--text) 78%, var(--text-secondary));
   position:relative; display:flex; flex:1 1 0; flex-direction:column; min-width:0; min-height:0; overflow:hidden; background:var(--tl-board); color:var(--text); }
 .tl-c { --lane-ink:light-dark(var(--lane-c), color-mix(in srgb, var(--lane-c), var(--text) 45%)); }
-.tl-bar .tl-tools, .tl-replay-ctl { display:flex; align-items:center; gap:var(--sp-3); }
+.tl-toolbar, .tl-tools, .tl-replay-ctl { display:flex; align-items:center; gap:var(--sp-3); }
+.tl-toolbar { min-width:0; }
+.tl-tools { flex:none; }
 .tl-replay-count { color:var(--text-tertiary); font-size:var(--fs-small); }
-.tl-focus { display:inline-flex; align-items:center; gap:var(--sp-2); height:var(--control-h-sm); padding:0 var(--sp-1) 0 var(--sp-4); border-radius:var(--r-sm); background:var(--bg-active); color:var(--text-secondary); font-size:var(--fs-small); white-space:nowrap; }
+.tl-focus { display:inline-flex; min-width:0; align-items:center; gap:var(--sp-2); height:var(--control-h-sm); padding:0 var(--sp-1) 0 var(--sp-4); border-radius:var(--r-sm); background:var(--bg-active); color:var(--text-secondary); font-size:var(--fs-small); white-space:nowrap; }
+.tl-focus-label { overflow:hidden; text-overflow:ellipsis; }
 .tl-focus b { color:var(--lane-ink); font-weight:var(--fw-semibold); }
-.tl-focus button { display:grid; place-items:center; width:20px; height:20px; padding:0; border:0; border-radius:var(--r-sm); background:transparent; color:var(--text-secondary); }
+.tl-focus button { display:grid; place-items:center; flex:none; width:20px; height:20px; padding:0; border:0; border-radius:var(--r-sm); background:transparent; color:var(--text-secondary); }
 .tl-focus button:hover { background:var(--bg-hover); color:var(--text); }
 .tl-focus[hidden], .tl-banner[hidden], .tl-pill[hidden], .tl-detail[hidden], .tl-placeholder[hidden] { display:none !important; }
 .tl-progress { position:absolute; left:0; bottom:-1px; width:0; height:2px; background:var(--accent); transition:width var(--dur-slow) var(--ease); pointer-events:none; }
@@ -230,8 +230,12 @@ button.tl-row:focus-visible { outline:2px solid var(--focus); outline-offset:-2p
 @media (max-width: 860px) {
   .tl-notes-head { align-content:center; padding:0 var(--sp-5); }
   .tl-note { padding-inline:var(--sp-5); }
-  .collab-bar { padding-right:var(--sp-5); }
-  .collab-btn__label { display:none; }
+}
+@container (max-width: 400px) {
+  .tl-toolbar, .tl-tools, .tl-replay-ctl { gap:2px; }
+  .tl-tools .collab-seg > button { padding-inline:4px; }
+  .tl-tools :is(.collab-vdivider,.tl-replay-count), .tl-focus-label { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
+  .tl-focus { padding:0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .tl-row.is-entering, .tl-row.is-flash::before, .tl-ev *, .tl-member__frame, .tl-float, .tl-packet, .tl-ripple, .tl-fly, .tl-live-dot, .tl-pulse, .tl-progress { animation:none !important; transition:none !important; }

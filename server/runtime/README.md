@@ -1,5 +1,7 @@
 # 本机 Runtime
 
+任务调用传入 deliveryDirectory 作为 BATON_TRACE_OUTPUT_DIR。workspacePath 控制进程 cwd，traceDirectory 保存执行日志和响应。
+
 市场直接调用与 HTTP 共用插件来源、MCP 编辑及扩展选择的字段契约；Runtime 在读取已安装文件前检查版本 ID、重复项和兼容性。
 
 retryableRuntimeFailure 在任务与沟通的 Provider 调用失败时分类原始错误。分钟配额、短时 retryDelay 与每日配额分别按 docs/29 的错误分类解释。适配器报告错误，重试额度和等待期限由 Store 管理。

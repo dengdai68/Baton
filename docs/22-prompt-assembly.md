@@ -15,7 +15,7 @@
 | 用户目标和约束 | 成员首次输入，后续原生会话保留 |
 | 可咨询或交接的成员目录 | 系统指令保留当前 Run 的成员及其能力。名单变化时更新，Codex 续接按已确认的指令摘要同步原生 developer 消息 |
 | Runtime 交接 | 仅当本轮是新原生会话且带交接标记时，位于业务输入最前；说明原/新 Runtime 或会话丢失，要求先 read_console 回顾并单独输出「背景、规划、方案、进展」，不进系统指令 |
-| 当前投递 | 业务输入首行的 JSON，含 Dispatch ID、purpose、尝试次数、traceId、outputDirectory（当前 Trace 的 output 子目录） |
+| 当前投递 | 业务输入首行的 JSON，含 Dispatch ID、purpose、尝试次数、traceId、outputDirectory（任务工作目录，协作正文的相对文件链接以此为基准） |
 | 关键状态、问题和交付消息 | 当前输入的变更部分；不重发未变化内容，问题清空也明确送达 |
 | 新交接、广播、人类指令、咨询及澄清答复 | 按成员游标首次投递，保留来源与回复关系 |
 | 历史对话 | 原生 Claude Code/Codex 会话负责，不作为 transcript 重放 |

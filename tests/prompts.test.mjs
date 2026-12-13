@@ -34,7 +34,7 @@ test('routing feedback is explicit current input, not a stale error or a role me
 test('workflow is manager-only file context; complete graph never enters system or current input', () => {
   const input = taskInput(), worker = taskPrompt(input);
   assert.match(worker.systemPrompt, /PERSONA_RULE|任务工作目录：\/work/);
-  assert.doesNotMatch(worker.prompt, /PERSONA_RULE|\/work|工作流定义|OTHER_NODE_SECRET/);
+  assert.doesNotMatch(worker.prompt, /PERSONA_RULE|任务工作目录：|工作流定义|OTHER_NODE_SECRET/);
   assert.doesNotMatch(worker.systemPrompt, /OTHER_NODE_SECRET/);
   assert.match(worker.systemPrompt, /可咨询角色：/);
   assert.doesNotMatch(worker.prompt, /可咨询角色：/);
@@ -73,7 +73,7 @@ test('runtime handover is turn input, never system instructions, and only with a
 });
 
 for (const manager of [false,true]) for (const autonomous of [false,true]) test(`stable task instructions across dispatches (manager=${manager}, automation=${autonomous})`, t => {
-  const input=taskInput();
+  const input={...taskInput(),cwd:'/bound-repository'};
   if(manager)input.agent.id=input.run.manager.id;
   if(autonomous)input.task.kind='automation';
   const modes=[manager?'manager':'node',...(!manager?['instruction']:[]),'consultation',...(!autonomous?['inquiry']:[])];
@@ -82,7 +82,7 @@ for (const manager of [false,true]) for (const autonomous of [false,true]) test(
     const traceId='trace-'+mode, directory='/private-traces/'+traceId, node={...input.node,id:'node-'+mode,title:'changed title',artifactPaths:['changed/location']};
     const result=taskPrompt({...input,trace:{id:traceId},directory,node,delivery:{...input.delivery,purpose:mode}});
     const delivery=JSON.parse(result.prompt.split('\n')[0].slice('当前投递：'.length));
-    assert.deepEqual([delivery.purpose,delivery.traceId,delivery.outputDirectory],[mode,traceId,directory+'/output']);
+    assert.deepEqual([delivery.purpose,delivery.traceId,delivery.outputDirectory],[mode,traceId,input.task.workspacePath]);
     assert.equal(result.systemPrompt,first.systemPrompt);
     assert.doesNotMatch(result.systemPrompt,/private-traces|changed title|changed\/location|trace-one|docs\/first/);
     assert.doesNotMatch(result.systemPrompt+result.prompt,/deliveryReview|独立问题清单/);

@@ -487,7 +487,7 @@ button:disabled { cursor:not-allowed; opacity:.45; pointer-events:none; }
 #run-workspace .workspace-back { width:28px; height:28px; padding:5px; border:0; border-radius:var(--r-sm); background:transparent; color:var(--text-secondary); }
 #run-workspace .workspace-back:hover { background:var(--bg-hover); color:var(--text); }
 /* Selected view tab is a filled row (the task filter rule), never only an underline. */
-#run-workspace .workspace-mode-tabs,#automations-root .workspace-mode-tabs { align-items:center; min-height:44px; padding:0; gap:2px; border-bottom:1px solid var(--border-subtle); }
+#automations-root .workspace-mode-tabs { align-items:center; min-height:44px; padding:0; gap:2px; border-bottom:1px solid var(--border-subtle); }
 .automation-detail-header [data-auto-edit] { height:var(--control-h); min-height:var(--control-h); }
 #run-workspace .ws-tab,#automations-root .ws-tab { display:inline-flex; align-items:center; gap:6px; min-height:var(--control-h); margin:0; padding:0 10px; border:0;
   border-radius:var(--r-sm); background:transparent; color:var(--text-secondary); font-size:13px; font-weight:500; }

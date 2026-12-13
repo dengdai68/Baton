@@ -17,7 +17,7 @@
 
 `migrate-data-home.mjs` 从 `server/storage-layout.mjs` 读取旧配置与开发实例的目标目录名。安装包只把脚本放在 asar 之外（`Resources/scripts/`），布局文件留在 `app.asar` 内供后台服务加载；脚本在安装包中经 Electron 的 Node 模式（`ELECTRON_RUN_AS_NODE=1`）从 `app.asar/server/` 读取布局，供停机迁移时独立运行。入口按真实路径判断，经符号链接目录运行也会执行。`test-packaged-electron.mjs` 在隔离目录实际运行包内脚本的演练模式。它逐个比对 `apps/electron`、`server`、`web`、`client`、`cli` 的源码与 `app.asar` 内容，跳过 electron-builder 按扩展名排除的 `.d.ts` 类型声明。隔离实例默认放在仓库的 `.data/packaged-*`；仓库位于 launchd 无法读取的数据卷时（服务注册报 `Bootstrap failed: 5`），用 `BATON_PACKAGED_EVIDENCE_PARENT=/private/tmp/<目录>` 改放位置，结束后删除该目录。
 
-`test-trace-lanes.mjs` 核对泳道和产物快照 ID、Python 虚拟环境过滤、触顶加载和重进任务的默认视图，并在宽窄窗口测量文件与泳道工具栏。
+`test-trace-lanes.mjs` 核对泳道和产物快照 ID、Python 虚拟环境过滤、触顶加载和重进任务的默认视图。桌面交互覆盖沟通加号与选择器、四个任务图标及键盘切换、待答数量和精确回复、文件来源切换及宽窄窗口的固定工具栏。
 
 `node scripts/test-trace-lanes.mjs` 在隔离 Electron、数据库与工作目录验证分页、协作类型、执行和历史快照定位、回放、CLI 与人工确认。夹具还会读取渲染后的 SVG 坐标，核对交错派工时每个收件人的箭头和执行条，并比较记录与泳道的左侧切换位置。添加 `--real` 默认调用真实 Claude Code，`BATON_TRACE_PROVIDER=codex|dsh` 可验证对应 Runtime；`BATON_TRACE_LANES_APP` 可指定待验收的本机应用包。
 
@@ -309,3 +309,5 @@ MCP 详情编辑验收：test-market-catalog.mjs 同时核对共享抽屉标题�
 协作记录测试延迟历史页响应，核验灰色提示出现、失败后消失和重试时的滚动位置。安装包测试通过图标切换 Markdown 原文与预览。
 
 `package-employee-memory.mjs` 在 macOS 签名前将独立 Python、固定版本的记忆服务及经过摘要校验的离线多语言模型装入 Resources。
+
+安装包协作测试在隔离任务中发送双人咨询并检查记录及控制台链接。

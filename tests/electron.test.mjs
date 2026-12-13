@@ -140,10 +140,10 @@ test("host appearance mirrors only light/dark/system and never drops the close p
   assert.match(main, /backgroundColor: appearanceBackground\(\),/);
 });
 
-test("desktop new-conversation action uses the Graphite secondary titlebar button", async () => {
+test("desktop new-conversation action uses the Graphite secondary titlebar icon button", async () => {
   const source = await readFile(new URL("../web/communication.js", import.meta.url), "utf8");
   const css = await readPresentation();
-  assert.match(source, /class="secondary-button" data-new-chat>[\s\S]*?发起沟通/);
+  assert.match(source, /class="secondary-button" data-new-chat aria-label="\$\{\$t\("发起沟通"\)\}" title="\$\{\$t\("发起沟通"\)\}"><svg[^>]+aria-hidden="true">[\s\S]*?<\/svg><\/button>/);
   assert.match(css, /\.communication-page-header \{[^}]*height:var\(--header-h\)/);
 });
 

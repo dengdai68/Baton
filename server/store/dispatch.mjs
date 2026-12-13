@@ -5,6 +5,14 @@ import { clone, humanMember, id, now, text } from "./shared.mjs";
 export function dispatchCommands(
   { addEvent, assertNode, dispatchView, getRun, getTask, getTrace, journal, runAgent, runAutoRetry, save, state },
 ) {
+  function releaseStoppedRetry(run, delivery) {
+    if (!delivery?.manualStopMessageId || delivery.status !== "cancelled" ||
+        delivery.runId !== run.id || run.retryingDispatchId !== delivery.id) return false;
+    delete run.retryingDispatchId;
+    if (run.pendingRetryDispatchId === delivery.id) delete run.pendingRetryDispatchId;
+    return true;
+  }
+
   return {
     // The active dispatcher can wake on a deadline while other members are still working.
     nextProviderRetryAt(runId, after) {
@@ -312,6 +320,7 @@ export function dispatchCommands(
               recipientHuman:source?.sender?.type === "human" || (!source && getTask(getRun(runId).taskId).kind !== "automation")});
         delivery.manualStopMessageId = reply.id;
         const run = getRun(runId);
+        releaseStoppedRetry(run, delivery);
         if (!delivery.interactionOnly && ["running", "review", "awaiting_human", "planning"].includes(run.status) &&
             !journal.select("dispatches", "runId", runId).some(item => item.status === "claimed") &&
             !journal.select("traces", "runId", runId).some(item => item.status === "running")) {
@@ -353,6 +362,8 @@ export function dispatchCommands(
       const deliveries = journal.select("dispatches", "runId", runId);
       const busy = new Set(deliveries.filter((item) => item.status === "claimed").map((item) => item.recipientAgentId));
       for (const agentId of finishingAgents) busy.add(agentId);
+      // An interrupted older build may have persisted a manually stopped retry as the gate.
+      if (current.retryingDispatchId && releaseStoppedRetry(current, journal.get("dispatches", current.retryingDispatchId))) save();
       const belongsToRetry = (item) => {
         if (!current.retryingDispatchId) return true;
         const seen = new Set();

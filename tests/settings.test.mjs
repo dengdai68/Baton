@@ -452,10 +452,12 @@ test('CHANGE is independent of the current-file directory page and can show dele
 test('CHANGE keeps its tree free of explanatory text and surfaces read errors outside it', async () => {
   const view = { tab: 'diff', changes: { repositories: [] } }, tree = { scrollTop: 0 };
   const host = { innerHTML: '', dataset: {}, querySelector: selector => selector === '.artifact-files' ? tree : null };
-  const render = runWithCache(`${rendererSection("files", "function workingFileSources(", "function renderWorkingDirectory(")}${rendererSection("files", "function renderWorkingChanges(",
+  const toolbar = { attributes: new Map(), setAttribute(name, value) { this.attributes.set(name, value); }, removeAttribute(name) { this.attributes.delete(name); } };
+  const render = runWithCache(`${rendererSection("files", "function syncWorkingRefresh(", "function renderWorkingDirectory(")}${rendererSection("files", "function renderWorkingChanges(",
     "async function loadWorkingChanges(")}; renderWorkingChanges;`, {
-    state: { currentView: 'workspace', selectedRunId: 'run' }, $: () => host, workspaceView: () => view,
-    workingRefreshMarkup: () => '<button class="workspace-refresh">刷新</button>', rememberDiffReading: () => {}, session: { presentationPreferences: {} }, esc: String,
+    state: { currentView: 'workspace', selectedRunId: 'run' }, workspaceView: () => view,
+    $: selector => selector === '#working-diff-panel' ? host : selector === '#run-workspace .workspace-tools [data-refresh-changes]' ? toolbar : null,
+    rememberDiffReading: () => {}, session: { presentationPreferences: {} }, esc: String,
     workingChangesTree: repo => `<ul>${repo.path || 'docs'}</ul>`, workingDiffMarkup: () => ''
   });
   const repo = (path, changes = [], rest = {}) => ({ path, initialized: true, changes, ...rest });
@@ -464,6 +466,9 @@ test('CHANGE keeps its tree free of explanatory text and surfaces read errors ou
     render('run');
     assert.equal((host.innerHTML.match(/没有更改/g) || []).length, count);
     assert.ok([...host.innerHTML.matchAll(/<section class="artifact-root">(.*?)<\/section>/g)].every(match => !match[1].includes('没有更改')));
+    assert.equal(toolbar.disabled, view.changesLoading);
+    assert.equal(toolbar.attributes.get('aria-busy'), view.changesLoading ? 'true' : undefined);
+    assert.doesNotMatch(host.innerHTML, /data-refresh-changes/);
   };
   check([repo(''), repo('repos/clean'), repo('repos/changed', [{ path: 'repos/changed/a.js', status: 'M' }])], 0);
   check([repo(''), repo('repos/clean')], 0);

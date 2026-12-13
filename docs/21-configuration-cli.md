@@ -188,3 +188,5 @@ CLI 连接后台与桌面窗口是否可见无关，保留在 macOS 菜单栏时
 任务列表的 --status active 合并 planning、running、review，--status interrupted 合并 blocked、failed。精确状态值仍可单独查询。
 
 数字员工的创建和编辑支持 `runtime.modelOverride` 和 `runtime.effortOverride`。新建时省略继承 Runtime；编辑同一 Runtime 时省略保留，传空字符串恢复继承。切换 profileId 后从新 Runtime 的默认值开始。可用模型和逐模型档位通过 `runtimes models` 查询。
+
+tasks collaboration 的多人咨询记录包含 replyProgress（answered、total 和按发送时顺序排列的 members）；成员的 answerId 指向该员工的实际回复。

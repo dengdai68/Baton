@@ -404,7 +404,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
         class="communication-contact-top"><strong>${item.name}</strong><time title="${date(item.updatedAt)}">${shortTime(item.updatedAt)}</time></span><span class="communication-contact-bottom">\
 <small>${preview}</small>${item.unreadCount ? viewHtml`<span class="communication-unread" aria-label="${$t("{0} 条未读", [item.unreadCount])}">${item.unreadCount}</span>` : ""}</span></span></button>`;
     }) : viewHtml`<div class="directory-empty" role="${listError ? "alert" : "status"}">${listError ? $t("会话列表读取失败，正在重连。") : listLoaded ? viewHtml`<strong>${$t("还没有会话")}</strong>${$t(
-      "点击“发起沟通”，选择数字员工开始沟通。")}` : $t("正在读取会话…")}</div>`}`;
+      "点击右上角的加号，选择数字员工开始沟通。")}` : $t("正在读取会话…")}</div>`}`;
     if (query('.communication-list').innerHTML !== String(html)) setHtml(query('.communication-list'), html);
     setHtml(query(".communication-pager"), viewHtml`${paginationMarkup(page, "communications")}`);
     queryAll("[data-chat-id]").forEach((button) => button.onclick = () => navigate(button.dataset.chatId));
@@ -1041,8 +1041,8 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       contacts = [...state.agents.map((item) => ({ ...item, contactKind: "agent" })), ...state.teams.map((item) => ({ ...item, contactKind: "team" }))];
       if (fresh) {
         setHtml(host, viewHtml`<header class="communication-page-header"><h1><span class="nav-icon topbar-icon" data-view-icon="communication" aria-hidden="true"></span>${$t(
-          "沟通")}</h1><button type="button" class="secondary-button" data-new-chat><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
-          stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>${$t("发起沟通")}</button></header><div class="communication-error" role="status"></div><div
+          "沟通")}</h1><button type="button" class="secondary-button" data-new-chat aria-label="${$t("发起沟通")}" title="${$t("发起沟通")}"><svg width="16" height="16"
+          viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></header><div class="communication-error" role="status"></div><div
           class="communication-layout"><aside class="communication-sidebar" aria-label="${$t("会话列表")}"><button type="button" class="text-action conversation-list-close" data-close-conversation-list
           aria-label="${$t("关闭会话列表")}">${$t("‹ 返回会话")}</button><div class="communication-list"></div><div class="communication-pager"></div></aside><section class="communication-main"></section>\
 </div>`);

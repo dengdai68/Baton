@@ -80,11 +80,12 @@ export function taskPrompt({ task, run, node, trace, agent, directory, cwd, work
       `purpose 为 consultation：${consultationMode}`, !autonomous && `purpose 为 inquiry：${inquiryMode}`, '按「当前投递」的 purpose 选择对应规则。'].filter(Boolean).join('\n'),
     manager && workflowContext && `本轮冻结工作流文件：${workflowContext.path}\nSHA256：${workflowContext.sha256}\n首次协调、上下文压缩或不确定流程要求时，先用文件工具读取此文件；按需读取相关节点和连线说明。该文件含本次任务的完整工作流，人员需求是选人依据，不是员工绑定；不读取当前目录模板代替冻结版本。`,
     `执行环境：\n任务：${task.title}\n任务工作目录：${task.workspacePath}\n本次运行目录：${cwd}\nRun：${run.id}`,
+    '交付文件默认写入当前投递的 outputDirectory（任务工作目录），遵循用户指定的位置及节点交付路径。Trace 目录仅存放执行记录。协作正文引用任务内文件时，使用相对于任务工作目录的 Markdown 链接，例如 [查看原型](docs/prototype.html)。',
     task.repositorySources?.length && `团队共享仓库：${JSON.stringify(task.repositorySources)}\n你的默认工作仓库：${JSON.stringify(task.repositoryBindings?.[agent.id] || null)}`,
   ].filter(Boolean).join("\n\n");
   const input = [
     handoverBlock(session.handover, agent.runtime, { name: '本任务', argument: `runId="${run.id}"`, resend: '任务目标、职责、验收标准和尚未确认送达的消息', extra: '；首页附有你在本任务的执行概览，公开协作可用 search_task_activity / read_conversation 补充', next: '按「当前投递」继续本轮工作' }),
-    `当前投递：${JSON.stringify({ id: delivery.id, purpose: mode, traceId: trace.id, outputDirectory: `${directory}/output`, ...(!manager || mode !== "manager" ? { workflowNodeId: node.id } : {}), attempts: delivery.attempts, ...(delivery.lastError && delivery.lastErrorKind !== "routing" ? { lastError: delivery.lastError } : {}) })}`,
+    `当前投递：${JSON.stringify({ id: delivery.id, purpose: mode, traceId: trace.id, outputDirectory: task.workspacePath, ...(!manager || mode !== "manager" ? { workflowNodeId: node.id } : {}), attempts: delivery.attempts, ...(delivery.lastError && delivery.lastErrorKind !== "routing" ? { lastError: delivery.lastError } : {}) })}`,
     delivery.messageIds?.length && `本轮处理消息：${JSON.stringify(delivery.messageIds)}`,
     delivery.continueRequested && '继续。修复中断原因后，从当前进度接着执行本轮工作。',
     delivery.routingError && `协调纠错反馈：${JSON.stringify(delivery.routingError)}\n上轮回复和已完成的文件操作已保留，但协调指令未生效。请根据当前队列和上述具体原因修正协调决定；不要重复已完成的业务操作，不把协议拒收归因于接收员工的 Provider 或插件。`,

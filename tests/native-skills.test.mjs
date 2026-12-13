@@ -44,6 +44,7 @@ for(const [label,resume,receipt,skills,sync] of [
   ['same receipt',true,'current',false,false],['new',false,undefined,false,false],['selected Skill',true,'old',true,true]
 ])test(`Codex ${label} preserves business input and uses the expected native transport`,async t=>{
   const f=await fixture(t),input=resumeInput(f,{sessionId,resume,instructionsSha:receipt},skills),events=[];
+  input.deliveryDirectory=join(f.root,'task-deliverables');
   if(receipt==='current')input.session.instructionsSha=input.instructionsSha;
   // Resume after a known exec receipt. App Server still counts only this turn's last samples.
   input.session.usageBaseline = {inputTokens:3,cachedInputTokens:1,cacheWriteInputTokens:0,outputTokens:2,reasoningOutputTokens:0};
@@ -60,6 +61,7 @@ for(const [label,resume,receipt,skills,sync] of [
   assert.deepEqual(usage,{provider:'codex',model:null,...counts,costUsd:null,costSource:'unavailable'});
   t.diagnostic(`Codex ${skills ? 'app-server' : 'exec'} reported ${usage.inputTokens} input, ${usage.outputTokens} output, no cost`);
   const rows=await records(f),calls=providerSpawns(rows),turn=calls.at(-1);
+  assert.equal(turn.traceOutput,input.deliveryDirectory);
   assert.deepEqual(calls.map(r=>r.args.includes('exec')?'exec':'app-server'),[...(sync?['app-server']:[]),skills?'app-server':'exec']);
   assert.deepEqual(events.filter(e=>e.providerEventType==='instructions.synced'),sync?[{providerEventType:'instructions.synced',message:'已向 Codex 原生会话写入更新后的应用指令。',data:{auditVersion:2,presentation:'system'}}]:[]);
   if(sync){

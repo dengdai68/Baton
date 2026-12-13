@@ -118,7 +118,7 @@ export function createWorkspaceDetails({ communicationUI }) {
         ${agent.id === run.manager.id ? html`<span class="task-manager-star avatar-manager-mark" aria-label="${$t("本次经理")}">★</span>` : ""}
         ${execution.active ? html`<span class="member-running-dot" role="status" aria-label="${$t("正在运行")}" title="${$t("正在运行")}"></span>` : ""}
       </span><span>${agent.name}</span></button>${badge}
-      ${stopExecutionButton(traces.find(trace => trace.agentId === agent.id && trace.status === "running")?.id, agent.name)}
+      ${stopExecutionButton(execution.activeTrace?.id, agent.name)}
       <button class="text-action member-console-icon" data-task-member-console="${agent.id}"
         aria-label="${$t("查看 {0} 的控制台", [agent.name])}" aria-pressed="${String(view.tab === 'console' && state.selectedAgentId === agent.id)}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">

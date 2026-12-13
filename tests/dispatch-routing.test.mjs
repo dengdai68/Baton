@@ -1267,3 +1267,35 @@ test('multiple mentions share one message with atomic, idempotent per-member del
   assert.deepEqual(deliveries.map(item=>item.recipientAgentId).sort(),[...ids].sort());
   assert.equal(store.getRunWorkspace(run.id).messages.filter(item=>item.content===input.content).length,1);
 });
+
+test('paged group inquiries count distinct addressed senders, including replies outside the page', t => {
+  const store = createFixtureStore();
+  t.after(() => store.close());
+  const run = store.createRun(store.listTasks()[0].id);
+  const members = run.participants.filter(member => member.type !== 'human').slice(0, 4);
+  assert.equal(members.length, 4);
+  for (const total of [2, 3, 4]) {
+    const recipients = members.slice(0, total);
+    const question = store.addMessage({runId: run.id, kind: 'inquiry', recipients, content: '请分别回复'});
+    const reply = (sender, kind = 'inquiry_answer') => store.addMessage({
+      runId: run.id, sender, recipientHuman: true, replyToMessageId: question.id, kind, content: '回执'
+    });
+    const first = reply(recipients[0]);
+    const read = () => {
+      const page = store.getRunCollaboration(run.id, {before:first.id, limit:1});
+      assert.deepEqual(page.selected, [question.id]);
+      return collaborationRecords(page.workspace).find(row => row.id === question.id);
+    };
+    reply(recipients[0]);
+    reply({type:'agent', id:'other', name:recipients[1].name});
+    reply(recipients[1], 'manual_stop');
+    assert.equal(read().replyProgress.answered, 1);
+    assert.equal(read().statusCode, 'waiting');
+    assert.deepEqual(read().replyProgress.members.map(member => member.state), ['answered', ...Array(total - 1).fill('pending')]);
+    for (const member of recipients.slice(1).reverse()) reply(member);
+    const result = read();
+    assert.equal(result.replyProgress.answered, total);
+    assert.equal(result.statusCode, 'answered');
+    assert.deepEqual(result.replyProgress.members.map(member => member.id), recipients.map(member => member.id));
+  }
+});

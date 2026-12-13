@@ -378,6 +378,19 @@ test("shared client role status lets a terminal Run override a stale active Trac
   assert.equal(roleExecutionStatus({ status: "completed" }, [trace], "analyst").label, "○ 已完成 · 1 条 Trace");
 });
 
+test("a finished task shows only a live inquiry for the matching member and attempt", () => {
+  const trace = {id:"t2", agentId:"claude", dispatchId:"d", status:"running"};
+  const delivery = {id:"d", recipientAgentId:"claude", traceIds:["t1","t2"], status:"claimed", purpose:"inquiry"};
+  for (const status of ["completed","cancelled"]) {
+    const project = (patch, tracePatch) => roleExecutionStatus({status}, [{...trace,...tracePatch}], "claude", [{...delivery,...patch}]);
+    assert.equal(project().activeTrace.id, "t2");
+    for (const patch of [{id:"other"}, {traceIds:["t2","t3"]}, {recipientAgentId:"codex"}, {status:"done"}, {purpose:"node"}])
+      assert.equal(project(patch).state, "idle");
+    assert.equal(project({}, {status:"failed"}).state, "error");
+    assert.equal(project({}, {status:"completed"}).state, "idle");
+  }
+});
+
 test("collaboration excludes transient retry actions", () => {
   const records = collaborationRecords({ events: [{ id: "retry-now", type: "dispatch.retry_requested", timestamp: "2026-09-21T00:00:00.000Z", actor: { name: "本机用户" }, message: "人类请求立即重试 1 个等待退避的调用；失败 Trace 与原投递已保留。", data: { dispatchIds: ["dispatch-1"] } }] });
   assert.deepEqual(records, []);

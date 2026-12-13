@@ -473,7 +473,8 @@ export function workspaceAgents(workspace = {}, agents = [], { includeDeleted = 
 
 // A running Trace is an invocation fact, but a terminal Run is the lifecycle
 // authority for the whole workspace. A late read model must not make a
-// cancelled or completed Run look active. Failed Runs can have peers finishing.
+// cancelled or completed Run look active. A claimed post-completion inquiry
+// can still be running, and failed Runs can have peers finishing.
 export function roleExecutionStatus(run = {}, traces = [], agentId, dispatches = []) {
   const agentTraces = asArray(traces).filter(trace => trace.agentId === agentId)
     .map((trace, index) => ({ trace, index }))
@@ -481,7 +482,10 @@ export function roleExecutionStatus(run = {}, traces = [], agentId, dispatches =
     .map(item => item.trace);
   const traceCount=run.traceCounts?.[agentId]??agentTraces.length;
   const latest = agentTraces.at(-1), terminal = terminalRunStatuses.has(run.status);
-  const activeTrace = (!terminal || run.status === "failed") && latest?.status === "running" ? latest : null;
+  const activeTrace = latest?.status === "running" && (!terminal || run.status === "failed" ||
+    asArray(dispatches).some(delivery => delivery.id === latest.dispatchId && delivery.recipientAgentId === agentId &&
+      delivery.purpose === "inquiry" && delivery.status === "claimed" && delivery.traceIds?.at(-1) === latest.id))
+    ? latest : null;
   const retry = pendingRetryDelivery(run, dispatches, item => item.recipientAgentId === agentId);
   if (retry && !activeTrace) return { active:false, activeTrace:null, failed:false, state:"retrying", traceCount, label:waitingRetryLabel(retry) };
   const failed = !activeTrace && latest?.status === "failed";
@@ -664,6 +668,10 @@ export function taskCreationRecord(run) {
 
 const collaborationPartyName = party => party?.type === 'human' && party.name === '本机用户' ? '你' : party?.name;
 
+export function inquiryMemberLabel(state) {
+  return ({answered:$t("已回复"), failed:$t("因失败停止"), cancelled:$t("已取消"), unanswered:$t("未回复")})[state] || $t("等待回复");
+}
+
 export function collaborationRecords(workspace = {}, { includeCreation = true } = {}) {
   const messages = asArray(workspace.messages), dispatches = asArray(workspace.dispatches);
   const traces = asArray(workspace.traces), events = asArray(workspace.events), run = workspace.run || {};
@@ -685,10 +693,23 @@ export function collaborationRecords(workspace = {}, { includeCreation = true } 
     ...(event.data?.autoRetry && { autoRetry:event.data.autoRetry }),
     relatedDispatchIds: event.data?.dispatchIds || event.data?.cancelledDispatchIds || event.data?.recoveredDispatchIds || [],
   });
+  const repliesByQuestion = new Map();
+  for (const reply of messages) {
+    if (!reply.replyToMessageId) continue;
+    if (!repliesByQuestion.has(reply.replyToMessageId)) repliesByQuestion.set(reply.replyToMessageId, []);
+    repliesByQuestion.get(reply.replyToMessageId).push(reply);
+  }
   const records = messages.map(item => {
     const waiting = dispatches.find(entry => entry.status === "waiting" && entry.waitingMessageId === item.id);
-    const answer = messages.find(entry => entry.replyToMessageId === item.id), question = byMessage.get(item.replyToMessageId);
-    const statusCode = answer ? "answered" : waiting ? "waiting" : "recorded";
+    const replies = repliesByQuestion.get(item.id) || [];
+    const answer = replies[0], question = byMessage.get(item.replyToMessageId);
+    let replyProgress;
+    if (item.kind === 'inquiry' && item.recipient?.type === 'agents') {
+      const answers = new Map(replies.filter(reply => reply.kind === 'inquiry_answer').map(reply => [reply.sender.id, reply.id]));
+      const members = item.recipient.members.map(({id, name}) => ({id, name, answerId: answers.get(id) || null}));
+      replyProgress = {members, answered: members.filter(member => member.answerId).length, total: members.length};
+    }
+    const statusCode = replyProgress ? (replyProgress.answered === replyProgress.total ? 'answered' : 'waiting') : answer ? "answered" : waiting ? "waiting" : "recorded";
     // A manager working a node itself is both sender and recipient; the
     // underlying message keeps the real recipient, the record omits the
     // redundant self target.
@@ -700,7 +721,8 @@ export function collaborationRecords(workspace = {}, { includeCreation = true } 
       addressedRecipientId: item.recipient?.id || null, replyToMessageId: item.replyToMessageId || null, answerMessageId: answer?.id || null,
       from: collaborationPartyName(item.sender) || "Baton", to: selfAddressed ? null : item.recipient?.type === "team" ? null : collaborationPartyName(item.recipient) || (item.recipient?.type === "human" ? $t("你") : item.recipient?.id || null), recipientType: item.recipient?.type || null,
       title: kinds[item.kind] || (item.replyToMessageId ? $t("答复") : $t("协作消息")), content: collaborationContent(item), attachments: asArray(item.attachments),
-      status: answer ? $t("当前：已回答") : waiting ? $t("当前：等待答复") : "", statusCode,
+      ...(replyProgress && {replyProgress}),
+      status: replyProgress ? $t("{0}/{1} 已回复", [replyProgress.answered, replyProgress.total]) : answer ? $t("当前：已回答") : waiting ? $t("当前：等待答复") : "", statusCode,
       tone: waiting || item.kind === "escalation" ? "warning" : item.sender?.type === "human" ? "info" : ["manager_decision", "agent_consultation"].includes(item.kind) ? "violet" : "teal",
       human: item.sender?.type === "human" || item.recipient?.type === "human",
       questionType: item.questionType, routingReason: item.routingReason,
@@ -812,6 +834,19 @@ export function collaborationRecords(workspace = {}, { includeCreation = true } 
         }
         if (recovery) deliveredTo(details.recipientName);
       }
+    }
+  }
+  for (const record of records) {
+    if (!record.replyProgress) continue;
+    const deliveries = new Map(record.deliveries.map(delivery => [delivery.recipientAgentId, delivery]));
+    for (const member of record.replyProgress.members) {
+      const delivery = deliveries.get(member.id);
+      member.traceId = delivery?.executionTraceId || null;
+      member.state = member.answerId ? 'answered' : delivery?.currentStatusCode === 'cancelled'
+        ? (delivery.error ? 'failed' : 'cancelled') : delivery?.currentStatusCode === 'done' ? 'unanswered' : 'pending';
+    }
+    if (record.statusCode !== 'answered' && record.replyProgress.members.every(member => member.state !== 'pending')) {
+      record.statusCode = 'unanswered';
     }
   }
   const acceptances = [];

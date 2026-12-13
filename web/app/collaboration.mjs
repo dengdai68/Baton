@@ -3,7 +3,6 @@ import { identityColor, safeUrl, html, setHtml } from "../html.mjs";
 import { requestId as newRequestId } from "../workspace/request-id.mjs";
 import { $t, $tm } from "/client/i18n.mjs";
 import { onHistoryStart } from "../console-stream.mjs";
-import { laneIcon } from "../task-lanes.mjs";
 import { communicationDayLabel, imageAttachment, attachmentControls, draftAttachments, messageAttachments, outgoingMessageFeedback, outgoingAttachmentMarkup, attachmentImageError, openAttachmentImage,
   downloadAttachment, bindMessageFileReferences, plainMentions, memberMentionMarkup } from "../communication.js";
 import { collaborationRecords, formatExactTime as exactTime, formatMessageTime, partyName } from "/client/console-projections.mjs";
@@ -93,12 +92,6 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
   /** Resolve the active details tab for a workspace view. */
   function detailsTab(view) {
     return view.tab === 'collaboration' && view.collabView === 'lanes' ? 'lanes' : view.tab;
-  }
-
-  /** Records / Lanes switch; both views render it at the left of the same collaboration bar. */
-  function collaborationSwitch(view) {
-    return html`<div class="collab-seg" role="group" aria-label="${$t("协作视图")}"><button type="button" data-collab-view="records" aria-pressed="${String(view.collabView !== 'lanes')}">${laneIcon(
-      'list')}${$t("记录")}</button><button type="button" data-collab-view="lanes" aria-pressed="${String(view.collabView === 'lanes')}">${laneIcon('branch')}${$t("泳道")}</button></div>`;
   }
 
   /** Route a swimlane action to its message, file, console or recovery operation. */
@@ -236,8 +229,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
           ? $t("收起") : $t("展开全文")}</button></div>`;
     };
     setHtml(dock, html`
-    ${view.collabView === 'lanes' ? html`<div data-task-lane-mount></div>` : html`<div class="collab-bar">${collaborationSwitch(view)}<span class="collab-bar__spacer"></span><button type="button"
-      class="collab-btn" data-collaboration-latest>${laneIcon('arrow-down')}${$t("最新")}</button></div>
+    ${view.collabView === 'lanes' ? html`<div data-task-lane-mount></div>` : html`
 
     <div class="human-message-list" tabindex="0" aria-label="${$t("协作记录")}" aria-busy="${String(Boolean(view.collaborationLoading))}">
       ${view.collaborationLoading && view.collaborationLoadingOlder ? html`<div class="collaboration-history-loading" role="status"><span>${$t("正在加载更早记录…")}</span></div>` : ''}
@@ -257,7 +249,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
         ${item.senderType === "human" ? "" : html`<span class="agent-card-avatar collaboration-avatar ${roleColor(sender)}" aria-hidden="true">${initialsOf(
           sender)}</span>`}<div class="collaboration-message-main">
         <header><strong>${partyName(item.senderType, item.from)}</strong><span class="collaboration-kind">${$tm(item.title)}</span>${item.to ? html`<span class="collaboration-arrow" aria-label="${
-          $t("交给")}">→</span>${recipientMarkup(item)}` : ""}<time datetime="${item.timestamp}" title="${exactTime(item.timestamp)}">${formatMessageTime(item.timestamp)}</time>${item.status ?
+          $t("交给")}">→</span>${recipientMarkup(item)}` : ""}<time datetime="${item.timestamp}" title="${exactTime(item.timestamp)}">${formatMessageTime(item.timestamp)}</time>${item.status && !item.replyProgress ?
           html`<span class="collaboration-status">${$tm(item.status)}</span>` : ""}</header>
         <div class="collaboration-content">
           ${item.canReply ? html`<div class="collaboration-question-heading">${$t("需要你回答")}</div>` : ""}${body(item.content, item.id)}${item.outgoing
@@ -290,7 +282,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     if (laneMount) lanes.mount(laneMount, {
       ...workspace,
       pendingQuestions: (workspace.pendingQuestions || []).filter(question => !view.answeredQuestions?.has(question.id)),
-    }, collaborationSwitch(view));
+    }, $("#run-workspace .workspace-tools"));
     restoreLaneFocus?.();
     $("#instruction-form")?.addEventListener("submit", sendInstruction);
     $("#reply-question")?.addEventListener("change", event => { view.replyToMessageId = event.target.value; });
@@ -323,7 +315,6 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     const readingIntent=()=>{view.collaborationReadingRevision=(view.collaborationReadingRevision || 0)+1;view.jumpLatest=false;};
     for(const type of ['wheel','touchmove','pointerdown'])messageList?.addEventListener(type,readingIntent,{passive:true});
     messageList?.addEventListener('keydown',event=>{if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(event.key))readingIntent();});
-    dock.querySelector('[data-collaboration-latest]')?.addEventListener('click',readingIntent);
     const restoreReading = () => {
       if (!messageList?.isConnected || !messageList.clientHeight || (view.collaborationReadingRevision || 0)!==readingRevision) return;
       if (prepending) {

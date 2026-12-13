@@ -248,22 +248,20 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
     if ((target = el("[data-task-member-detail]"))) { const member=workspaceAgents(state.workspace,state.agents).find(a=>a.id===target.dataset.taskMemberDetail);if(member)void showEmployeeDetail({
       ...member,taskRole:member.id===state.workspace.run.manager.id ? "manager" : "member"});return; }
     if ((target = el("[data-task-workflow-details]"))) return workflowDetails(workflowDisplay(state.workspace.run.task.workflowSnapshot), { frozen: true });
-    if ((target = el("[data-collab-view]"))) {
-      const view=workspaceView();view.collabView=target.dataset.collabView;
-      renderWorkspace();
-      if (view.collabView==='records') void loadCollaboration();
-      document.querySelector(`[data-collab-view="${view.collabView}"]`)?.focus({preventScroll:true});
-      return;
-    }
     if ((target = el("[data-ws-tab]"))) {
-      const view = workspaceView();
-      const tab = target.id === "directory-mode" ? view.fileTab ?? "directory" : target.dataset.wsTab;
-      const files = tab === "directory" || tab === "diff";
-      if (files && view.tab === tab) return;
-      view.jumpLatest = !files;
+      const view = workspaceView(), mode = target.dataset.wsTab;
+      const tab = mode === 'lanes' ? 'collaboration' : target.id === 'directory-mode' ? view.fileTab ?? 'directory' : mode;
+      const collabView = mode === 'lanes' ? 'lanes' : 'records';
+      if (view.tab === tab && (tab !== 'collaboration' || (view.collabView || 'records') === collabView)) {
+        if (target.getAttribute('role') === 'tab') target.focus({ preventScroll: true });
+        return;
+      }
+      view.jumpLatest = tab === 'console';
       view.tab = tab;
+      if (tab === 'collaboration') view.collabView = collabView;
       renderWorkspace();
-      if (tab === "collaboration" && view.collabView !== "lanes") return loadCollaboration().catch(error => toast(error.message, true));
+      if (target.getAttribute('role') === 'tab') document.getElementById(target.id)?.focus({ preventScroll: true });
+      if (tab === 'collaboration' && collabView === 'records') return loadCollaboration().catch(error => toast(error.message, true));
       return;
     }
     if ((target = el("[data-reload-workspace]"))) return loadWorkspace();
@@ -302,7 +300,12 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
       workspaceView().disclosures["body:" + body.dataset.collaborationBody] = expanded;
       return;
     }
-    if ((target = el("[data-collaboration-latest]"))) { workspaceView().jumpLatest=true;return loadCollaboration(undefined,{latest:true}).catch(error=>toast(error.message,true)); }
+    if ((target = el("[data-collaboration-latest]"))) {
+      const view = workspaceView();
+      view.collaborationReadingRevision = (view.collaborationReadingRevision || 0) + 1;
+      view.jumpLatest = true;
+      return loadCollaboration(undefined, { latest: true }).catch(error => toast(error.message, true));
+    }
     if ((target = el('[data-clear-reply]'))) { workspaceView().replyToMessageId='';workspaceView().sendRequest=null; renderWorkspace(); $('#instruction-text')?.focus({preventScroll:true}); return; }
     if ((target = el("[data-answer-message]"))) { workspaceView().replyToMessageId = target.dataset.answerMessage;workspaceView().sendRequest=null; renderWorkspace(); $("#instruction-text").focus({
       preventScroll: true }); return; }
@@ -415,8 +418,17 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
         setView(view);return;} }
       if(event.key.toLowerCase()==='c'){event.preventDefault();newTaskModal(event.shiftKey?{automation:true}:{});return;}
       if(event.key.toLowerCase()==='m'){event.preventDefault();setView('communication');communicationUI.newConversation();return;}
-      if(state.currentView==='workspace' && ['1','2','3'].includes(event.key)){event.preventDefault();$(['[data-ws-tab="collaboration"]','#directory-mode',
-        '#console-mode'][Number(event.key)-1])?.click();return;}
+      if (state.currentView === 'workspace') {
+        const shortcut = { 1: '#collaboration-mode', 2: '#directory-mode', 3: '#console-mode', 4: '#lanes-mode' }[event.key];
+        if (shortcut) { event.preventDefault(); $(shortcut)?.click(); return; }
+        const tabs = event.target.closest('#run-workspace [role="tablist"]');
+        if (tabs && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+          const buttons = [...tabs.querySelectorAll('[role="tab"]')], index = buttons.indexOf(event.target);
+          const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 :
+            (index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
+          event.preventDefault(); buttons[next]?.click(); return;
+        }
+      }
       if(['j','k'].includes(event.key)){const rows=$$('.view.active .task-title-link,.view.active [data-inbox-select],.view.active .employee-card h3 button');
         const index=rows.indexOf(document.activeElement);if(rows.length){event.preventDefault();rows[(index+(event.key==='j'?1:-1)+rows.length)%rows.length].focus();}return;}
     }

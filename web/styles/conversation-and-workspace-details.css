@@ -71,18 +71,35 @@ html:root #run-workspace .human-message-list > :nth-last-child(1 of .collaborati
 html:root .communication-chat .communication-messages > :nth-last-child(1 of .communication-message) { border-bottom:0; }
 html:root #run-workspace .collaboration-panel .instruction-form, html:root .communication-chat .communication-composer { border-top:0; }
 
-#run-workspace #console-mode { margin-inline-start: auto; }
 [data-relay-pill]::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-inline-end: 6px; border-radius: 50%; background: var(--danger); }
 [data-relay-pill].done::before { background: var(--success); }
 
 
-/* Align the file tree, preview and collaboration controls on one baseline. */
+/* Run modes and their tools share one persistent row, above the scrollable body. */
 #run-workspace { --workspace-toolbar-height:40px; }
+#run-workspace .workspace-toolbar {
+  position:relative; display:flex; flex:none; align-items:center; justify-content:space-between; gap:8px; height:var(--workspace-toolbar-height);
+  padding-inline:var(--sp-5); border-bottom:1px solid var(--border-subtle); background:var(--bg-canvas); container-type:inline-size;
+}
+#run-workspace .workspace-toolbar .workspace-mode-tabs { flex:none; flex-wrap:nowrap; min-height:0; margin:0; padding:0; gap:2px; border:0; }
+#run-workspace .workspace-mode-tabs .ws-tab { justify-content:center; min-width:var(--control-h); padding-inline:6px; gap:3px; }
+#run-workspace .workspace-mode-tabs .ws-tab:focus-visible { outline:2px solid var(--focus); outline-offset:1px; }
+#run-workspace .workspace-tools { display:flex; min-width:0; align-items:center; justify-content:flex-end; gap:4px; }
+#run-workspace .workspace-tools [data-console-execution]:empty { display:none; }
+@container (max-width: 540px) {
+  #run-workspace .workspace-tools .collab-btn__label { display:none; }
+}
+@container (max-width: 400px) {
+  #run-workspace .workspace-mode-tabs .ws-tab { min-width:var(--control-h-sm); padding-inline:4px; }
+  #run-workspace .workspace-mode-tabs .collaboration-unread { margin:0; padding-inline:4px; }
+  #run-workspace .workspace-tools .collab-btn { padding-inline:4px; }
+}
+
+/* Align the file tree and preview headers without moving their source switch. */
 #run-workspace :is(#working-directory-panel,#working-diff-panel) .artifact-viewer {
   border:0; border-radius:0; box-shadow:none;
 }
-#run-workspace :is(#working-directory-panel,#working-diff-panel) :is(.file-source-switch,.artifact-viewer-head),
-#run-workspace .collab-bar {
+#run-workspace :is(#working-directory-panel,#working-diff-panel) :is(.file-source-switch,.artifact-viewer-head) {
   height:var(--workspace-toolbar-height); min-height:var(--workspace-toolbar-height);
   flex:none; flex-wrap:nowrap; align-items:center; padding-block:0;
   border-bottom:1px solid var(--border-subtle); background:var(--bg-canvas);

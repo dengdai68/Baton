@@ -157,3 +157,5 @@ Claude 先按模型及字段求差，再合计 Token。总费用取 total_cost_u
 手动终止最后一个活跃业务 Trace 后，Run 和 Task 进入 paused，Run 标记 idlePatrolStopped。下一条新指令恢复业务协作；重发原指令保留挂起状态。有其他执行中的成员时，只结束选中的 Trace。
 
 数字员工的 runtime.modelOverride 与 runtime.effortOverride 记录员工显式选择；runtime.model、runtime.effort 为有效值。运行中的 Trace 保留已冻结的配置。
+
+手动终止正在重试的投递会解除该投递的重试限制。恢复运行时，已记录手动终止的旧投递也会释放残留限制，让现有队列按原顺序领取。

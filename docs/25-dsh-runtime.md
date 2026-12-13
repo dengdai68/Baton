@@ -1,5 +1,7 @@
 # DeepSeek Harness Runtime 接入决策
 
+任务模式下 DSH 子进程的 BATON_TRACE_OUTPUT_DIR 指向任务工作目录，可在绑定仓库执行并把交付文件写回任务。
+
 ## 协议和边界
 
 DeepSeek Harness 为官方 Runtime。使用本机 dsh sdk 的 JSON-RPC 协议，保持独立 Provider，不借用 Claude/Codex 适配器、不直接代替 Harness 调模型 API。设置增加唯一 dsh 槽位，可用开关及 model/effort；员工、CLI、任务/沟通共享该配置，冻结快照和人类确认语义保持不变。

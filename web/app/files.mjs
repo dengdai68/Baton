@@ -141,10 +141,20 @@ function workingRefreshMarkup(view) {
       stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M20 12a8 8 0 1 0-2.3 5.7M20 7l-2.3-2.3"/></svg></button>`;
 }
 
+// File loads repaint the content directly, without replacing the workspace toolbar.
+function syncWorkingRefresh(view) {
+  const changes = view.tab === 'diff';
+  const button = $(`#run-workspace .workspace-tools [${changes ? 'data-refresh-changes' : 'data-refresh-directory'}]`);
+  if (!button) return;
+  button.disabled = Boolean(changes ? view.changesLoading : view.directoryLoading);
+  if (button.disabled) button.setAttribute('aria-busy', 'true');
+  else button.removeAttribute('aria-busy');
+}
+
 /** Render the current-directory and change-list tab controls. */
 function workingFileSources(view) {
   return html`<nav class="file-source-switch" aria-label="${$t("文件来源")}"><button class="text-action" data-ws-tab="directory" aria-pressed="${String(view.tab === "directory")}">${$t(
-    "当前文件")}</button><button class="text-action" data-ws-tab="diff" aria-pressed="${String(view.tab === "diff")}">${$t("变更")}</button>${workingRefreshMarkup(view)}</nav>`;
+    "当前文件")}</button><button class="text-action" data-ws-tab="diff" aria-pressed="${String(view.tab === "diff")}">${$t("变更")}</button></nav>`;
 }
 
 /** Render the directory tree and selected file preview. */
@@ -152,6 +162,7 @@ function renderWorkingDirectory(runId) {
   if (state.currentView !== "workspace" || state.selectedRunId !== runId) return;
   const host = $("#working-directory-panel"), view = workspaceView(runId);
   if (!host || view.tab !== "directory") return;
+  syncWorkingRefresh(view);
   rememberDirectoryReading(view);
   const preview = view.filePreview;
   // The directory theme is a local display preference scoped strictly to this
@@ -357,6 +368,7 @@ function renderWorkingChanges(runId) {
   if (state.currentView !== "workspace" || state.selectedRunId !== runId) return;
   const host = $("#working-diff-panel"), view = workspaceView(runId);
   if (!host || view.tab !== 'diff') return;
+  syncWorkingRefresh(view);
   if (host.querySelector('.artifact-files')) rememberDiffReading(view);
   const treeScroll = view.diffTreeScroll || 0;
   const theme = session.presentationPreferences.directoryTheme || "vscode-light";
@@ -411,5 +423,5 @@ async function loadWorkingDiff(runId, path) {
   if (request === view.diffRequest) renderWorkingChanges(runId);
 }
 
-export { releaseMediaPreview, showSnapshotMedia, rememberDirectoryReading, renderWorkingDirectory, loadWorkingDirectory, downloadWorkingFile, loadWorkingFile, rememberDiffReading,
+export { releaseMediaPreview, workingRefreshMarkup, showSnapshotMedia, rememberDirectoryReading, renderWorkingDirectory, loadWorkingDirectory, downloadWorkingFile, loadWorkingFile, rememberDiffReading,
   renderWorkingChanges, loadWorkingChanges, loadWorkingDiff };

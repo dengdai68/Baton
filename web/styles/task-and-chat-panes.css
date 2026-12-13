@@ -19,7 +19,6 @@ html:root,html:root[data-theme] {
   #run-workspace .workspace-details-toggle:hover { background:var(--bg-hover); color:var(--text); text-decoration:none; }
   #run-workspace .workspace-details-toggle[aria-expanded="true"] { background:var(--bg-active); color:var(--text); }
   #run-workspace .workspace-details-toggle svg { width:16px; height:16px; }
-  #run-workspace .workspace-mode-tabs { flex:none; height:44px; padding-inline:calc(var(--pad-page) - 8px); }
   #run-workspace .workspace-body,#run-workspace .workspace-body.details-open { display:grid; flex:1; min-height:0; min-width:0; grid-template-columns:minmax(0,1fr); }
   #run-workspace .workspace-body.details-open { grid-template-columns:minmax(0,1fr) 320px; }
   #run-workspace .workspace-main { flex:1; min-height:0; overflow:hidden; }
@@ -97,7 +96,6 @@ html:root,html:root[data-theme] {
   #run-workspace .console-main { min-height:0; padding:0; gap:0; overflow:hidden; }
   #run-workspace .console-heading { flex:none; min-height:40px; padding:6px 16px; border-bottom:1px solid var(--border-subtle); }
   #run-workspace .console-heading > div { min-width:0; display:flex; align-items:baseline; flex-wrap:wrap; gap:8px; }
-  #run-workspace .console-heading > .console-heading-actions { flex:none; flex-wrap:nowrap; align-items:center; gap:4px; margin-inline-start:auto; }
   button.member-console-icon[data-stop-execution] { color:var(--danger); }
   [data-chat-stop]:empty { display:none; }
 
@@ -131,6 +129,7 @@ html:root,html:root[data-theme] {
   .communication-page-header h1 { display:flex; align-items:center; gap:8px; margin:0; font-size:var(--fs-title-sm); line-height:20px; font-weight:600; }
   .communication-page-header h1 .topbar-icon { color:var(--text-tertiary); }
   .communication-page-header button { -webkit-app-region:no-drag; }
+  .communication-page-header [data-new-chat] { display:grid; place-items:center; width:var(--control-h); padding-inline:0; }
   :is(.communication-header,.communication-roster > header,.communication-console-actions,.communication-sidebar-heading) > button.text-action:not(.conversation-list-toggle,
     [data-toggle-chat-members],[data-close-chat-members]) {
     display:inline-flex; }
@@ -220,7 +219,6 @@ html:root,html:root[data-theme] {
     #run-workspace .workspace-summary { padding-inline:12px; gap:8px; }
     #run-workspace .workspace-title { gap:6px; }
     .workspace-crumb { display:none; }
-    #run-workspace .workspace-mode-tabs { padding-inline:12px; }
     #run-workspace .collaboration-panel { padding-bottom:12px; }
     #run-workspace .collaboration-panel .human-message-list { padding-inline:var(--sp-6); }
     #run-workspace .collaboration-panel .instruction-form { margin-inline:var(--sp-6); }

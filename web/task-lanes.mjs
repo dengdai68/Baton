@@ -6,7 +6,7 @@ import { htmlSlots, html, setHtml } from "./html.mjs";
 // explains each row. The timeline endpoint owns classification, ordering and
 // cross-record IDs; this module only lays facts out and never changes state.
 import { $t, $tm, intlLocale } from '/client/i18n.mjs';
-import { formatExactTime, partyName } from '/client/console-projections.mjs';
+import { formatExactTime, inquiryMemberLabel, partyName } from '/client/console-projections.mjs';
 import { communicationDayLabel } from './communication.js';
 
 const PAGE = 40;
@@ -29,6 +29,7 @@ const ICONS = {
   list: html`<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" stroke-width="2.4"/>`,
   branch: html`<circle cx="7" cy="6" r="2.2"/><circle cx="7" cy="18" r="2.2"/><circle cx="17" cy="8" r="2.2"/><path d="M7 8.2v7.6M17 10.2c0 3.5-4.5 3-8.3 6"/>`,
   file: html`<path d="M6.5 3.5h7l4 4V19a1.5 1.5 0 0 1-1.5 1.5h-9.5A1.5 1.5 0 0 1 5 19V5a1.5 1.5 0 0 1 1.5-1.5z"/><path d="M13.5 3.5v4h4"/>`,
+  folder: html`<path d="M3.5 6.5a1.5 1.5 0 0 1 1.5-1.5h4.5l2 2H19a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/>`,
   play: html`<path d="M8 5.5v13l10.5-6.5z"/>`,
   stop: html`<rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/>`,
   'arrow-down': html`<path d="M12 5v14M6 13l6 6 6-6"/>`,
@@ -50,7 +51,7 @@ const ICONS = {
   'st-failed': html`<circle cx="12" cy="12" r="9" fill="currentColor" stroke="none"/><path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6" style="stroke:var(--bg-raised)" stroke-width="2"/>`,
 };
 
-/** Inline SVG icon (sized by CSS); used by the lanes and the shared collaboration bar. */
+/** Inline SVG icon (sized by CSS); used by the lanes and the Run workspace toolbar. */
 export function laneIcon(name, extra = '') {
   return html`<svg class="tl-icon ${extra}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[name] || ''}</svg>`;
 }
@@ -238,6 +239,7 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
     cancelAnimationFrame(current.frame);
     document.removeEventListener('mousedown', current.outside, true);
     current.root.remove();
+    current.toolbar.remove();
     current = null;
   }
 
@@ -246,13 +248,14 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
   // keyboard target only when that rebuild detached the original control.
   function captureFocus() {
     const target = document.activeElement, s = current;
-    if (!s?.root.contains(target)) return;
-    const attr = ['data-lane-row', 'data-lane-member', 'data-lane-action', 'data-lane-speed', 'data-collab-view'].find(key => target.hasAttribute(key));
+    const container = s?.toolbar.contains(target) ? s.toolbar : s?.root;
+    if (!container?.contains(target)) return;
+    const attr = ['data-lane-row', 'data-lane-member', 'data-lane-action', 'data-lane-speed'].find(key => target.hasAttribute(key));
     const selector = attr ? `[${attr}="${CSS.escape(target.getAttribute(attr))}"]`
       : target === s.detail ? '.tl-detail' : target === s.scroll ? '.tl-scroll' : null;
     if (selector) return () => {
       if (valid(s) && document.activeElement === document.body)
-        s.root.querySelector(selector)?.focus({ preventScroll: true });
+        container.querySelector(selector)?.focus({ preventScroll: true });
     };
   }
   function page(s, query = {}) {
@@ -484,6 +487,15 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
   /** Waiting/answered state of a question row, as of the shown history. */
   function questionState(s, item) {
     if (!questionKinds.has(item.kind)) return null;
+    if (item.replyProgress) {
+      const member = item.replyProgress.members.find(member => member.id === item.recipientId);
+      let state = member?.state;
+      if (s.replay || s.history) {
+        const replied = s.items.some(reply => reply.kind === 'inquiry_answer' && reply.replyToMessageId === item.messageId && reply.actorId === item.recipientId);
+        state = replied ? 'answered' : 'pending';
+      }
+      return {text: inquiryMemberLabel(state), cls: state === 'answered' ? '' : 'is-attention'};
+    }
     const answered = s.replay || s.history ? s.answered.has(item.messageId) : item.status === 'answered';
     if (answered) return { text: $t("已回答"), cls: '' };
     return s.replay || s.history || item.status === 'waiting' ? { text: $t("等待答复"), cls: 'is-attention' } : null;
@@ -765,26 +777,27 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
   function controls(s) {
     const replaying = Boolean(s.replay);
     const tools = html`${[
-      html`<button type="button" class="collab-btn" data-lane-action="files" aria-pressed="${String(s.files)}" title="${$t("在泳道中显示文件更新")}">${laneIcon('file')}<span class="collab-btn__label">${$t(
+      html`<button type="button" class="collab-btn" data-lane-action="files" aria-pressed="${String(s.files)}" aria-label="${$t("文件更新")}" title="${$t("在泳道中显示文件更新")}">${laneIcon('file')}<span class="collab-btn__label">${$t(
         "文件更新")}</span></button>`,
       html`<span class="collab-vdivider" aria-hidden="true"></span>`,
       replaying ? html`<span class="tl-replay-ctl"><span class="tl-replay-count tnum" role="status">${s.replay.loading ? $t("正在加载…") : `${s.replay.count} / ${s.replay.items.length}`}</span><span
         class="collab-seg" role="group" aria-label="${$t("回放速度")}">${[1, 2, 4].map(speed => html`<button type="button" data-lane-speed="${speed}" aria-pressed="${String(speed === s.speed)}">${
         speed}×</button>`)}</span></span>` : '',
-      html`<button type="button" class="collab-btn" data-lane-action="replay" aria-pressed="${String(replaying)}" ${!replaying && !s.live.items.length ? 'disabled' : ''} title="${$t(
-        "从头回放本任务的协作过程")}">${laneIcon(replaying ? 'stop' : 'play')}<span class="collab-btn__label">${replaying ? $t("停止回放") : $t("回放")}</span></button>`,
+      html`<button type="button" class="collab-btn" data-lane-action="replay" aria-pressed="${String(replaying)}" ${!replaying && !s.live.items.length ? 'disabled' : ''} aria-label="${replaying ? $t("停止回放") : $t("回放")}" title="${replaying
+        ? $t("停止回放") : $t("从头回放本任务的协作过程")}">${laneIcon(replaying ? 'stop' : 'play')}<span class="collab-btn__label">${replaying ? $t("停止回放") : $t("回放")}</span></button>`,
       html`<button type="button" class="collab-btn" data-lane-action="latest" ${!s.loaded ? 'disabled' : ''}>${laneIcon('arrow-down')}${$t("最新")}</button>`,
     ]}`;
     if (s.toolsMarkup !== String(tools)) { const restore = captureFocus(); setHtml(s.tools, html`${tools}`); s.toolsMarkup = String(tools); restore?.(); }
     const focus = s.focus && s.members.find(member => member.id === s.focus);
-    const chip = focus ? html`${htmlSlots($t("只看 {0} 相关"), html`<b class="tl-c" style="--lane-c:${laneColor(focus.color)}">${focus.name}</b>`)}<button type="button" data-lane-action="clear"
-      aria-label="${$t("取消聚焦")}">${laneIcon('x')}</button>` : '';
+    const chip = focus ? html`<span class="tl-focus-label" title="${$t("只看 {0} 相关", [focus.name])}">${htmlSlots($t("只看 {0} 相关"), html`<b class="tl-c"
+      style="--lane-c:${laneColor(focus.color)}">${focus.name}</b>`)}</span><button type="button" data-lane-action="clear" aria-label="${$t("取消聚焦")}">${laneIcon('x')}</button>` : '';
     if (s.chipMarkup !== String(chip)) { const restore = captureFocus(); setHtml(s.chip, html`${chip}`); s.chipMarkup = String(chip); restore?.(); }
     s.chip.hidden = !chip;
     const banner = s.error ? html`<div class="tl-callout" role="alert">${laneIcon('x-circle')}<span class="tl-callout__body"><strong>${$t("泳道读取失败")}</strong><span>${s.error}</span></span><button
       type="button" class="small-button" data-lane-action="retry">${$t("重试")}</button></div>` : '';
     if (s.bannerMarkup !== String(banner)) { setHtml(s.banner, html`${banner}`); s.bannerMarkup = String(banner); }
     s.banner.hidden = !banner;
+    s.progress.hidden = !replaying;
     s.progress.style.width = replaying && s.replay.items.length ? `${(s.replay.count / s.replay.items.length) * 100}%` : '0';
     s.pill.hidden = !s.unseen || replaying;
     setHtml(s.pill, html`${laneIcon('arrow-down', 'is-sm')}${$t("{0} 条新动态", [s.unseen])}`);
@@ -800,7 +813,9 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
     // screen readers, details and the arrival animation.
     s.items = visible(s).flatMap(item => item.recipients?.length
       ? item.recipients.map((member, index) => ({...item, id:index ? item.id + ':' + member.id : item.id,
-          recipientId:member.id, recipientName:member.name, deliveries:item.deliveries.filter(d => d.recipientAgentId === member.id)}))
+          recipientId:member.id, recipientName:member.name,
+          ...(item.replyProgress && {answerMessageId:item.replyProgress.members.find(recipient => recipient.id === member.id)?.answerId || null}),
+          deliveries:item.deliveries.filter(d => d.recipientAgentId === member.id)}))
       : [item]).map(item=>item.kind === 'run_started' && human
       ? { ...item, actorId:human.id, actorName:human.name } : item);
     s.memberById = new Map(s.members.map(member => [member.id, member]));
@@ -1076,9 +1091,8 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
   }
 
   function attach(s) {
-    setHtml(s.root, html`<div class="collab-bar tl-bar"><span class="tl-view-switch"></span><span class="tl-focus" hidden></span><span class="collab-bar__spacer"></span><span
-      class="tl-tools"></span><span class="tl-progress" aria-hidden="true"></span></div>
-      <div class="tl-banner" hidden></div>
+    setHtml(s.toolbar, html`<span class="tl-focus" hidden></span><span class="tl-tools"></span><span class="tl-progress" aria-hidden="true" hidden></span>`);
+    setHtml(s.root, html`<div class="tl-banner" hidden></div>
       <div class="tl-scroll" tabindex="0" role="region" aria-label="${$t("协作时序图")}">
         <div class="tl-header">
           <div class="tl-members" role="group" aria-label="${$t("成员泳道，点击聚焦成员")}"></div>
@@ -1097,7 +1111,8 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
       <button type="button" class="tl-pill" data-lane-action="latest" hidden></button>
       <section class="tl-detail" role="dialog" aria-label="${$t("事件详情")}" tabindex="-1" hidden></section>`);
     const q = selector => s.root.querySelector(selector);
-    Object.assign(s, { tools: q('.tl-tools'), chip: q('.tl-focus'), progress: q('.tl-progress'), banner: q('.tl-banner'), scroll: q('.tl-scroll'),
+    Object.assign(s, { tools: s.toolbar.querySelector('.tl-tools'), chip: s.toolbar.querySelector('.tl-focus'), progress: s.toolbar.querySelector('.tl-progress'),
+      banner: q('.tl-banner'), scroll: q('.tl-scroll'),
       head: q('.tl-members'), body: q('.tl-body'), placeholder: q('.tl-placeholder'), layer: q('.tl-layer-box'), window: q('.tl-window'), fx: q('.tl-fx'),
       pill: q('.tl-pill'), detail: q('.tl-detail') });
     s.layout = { rows: [], anchor: [], height: 0 };
@@ -1156,9 +1171,9 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
         if (id) s.window.querySelector(`[data-lane-row="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
       }
     });
-    s.root.addEventListener('click', async event => {
+    const handleClick = async event => {
       const target = event.target.closest('button');
-      if (!target || target.dataset.collabView) return;
+      if (!target) return;
       const { laneMember, laneSpeed, laneAction, laneRow } = target.dataset;
       try {
         if (laneMember) {
@@ -1190,7 +1205,9 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
           else await onAction(laneAction, row, s.id, s.live.items.findLast(item => item.kind === 'run_failed')?.id);
         }
       } catch (error) { if (valid(s)) { s.error = error.message; controls(s); } }
-    });
+    };
+    s.root.addEventListener('click', handleClick);
+    s.toolbar.addEventListener('click', handleClick);
     s.observer = new ResizeObserver(() => {
       if (valid(s) && s.root.isConnected && (s.width !== s.scroll.clientWidth || s.height !== s.scroll.clientHeight)) {
         s.width = s.scroll.clientWidth; s.height = s.scroll.clientHeight;
@@ -1212,20 +1229,21 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
   }
 
   return {
-    mount(host, workspace, switchMarkup) {
+    mount(host, workspace, toolsHost) {
       if (!current || current.id !== workspace.run.id) {
         dispose();
         const root = document.createElement('div'); root.className = 'task-lanes';
-        current = { id: workspace.run.id, root, workspace, live: { items: [], hasMore: false }, items: [], drawn: [], members: [], intervals: [],
+        const toolbar = document.createElement('div'); toolbar.className = 'tl-toolbar';
+        current = { id: workspace.run.id, root, toolbar, workspace, live: { items: [], hasMore: false }, items: [], drawn: [], members: [], intervals: [],
           playToken: 0, speed: 1, files: true, follow: true, unseen: 0, arrivals: new Set(), top: 0, left: 0,
           states: new Map(), summary: { attention: 0, acceptance: false } };
-        attach(current); host.append(root);
+        attach(current); host.append(root); toolsHost.append(toolbar);
         render(current);
         void prepare(current);
       }
       const s = current; s.workspace = workspace;
       if (s.root.parentNode !== host) { host.append(s.root); s.scroll.scrollLeft = s.left; s.scroll.scrollTop = s.top; }
-      if (s.switchMarkup !== String(switchMarkup)) { setHtml(s.root.querySelector('.tl-view-switch'), html`${switchMarkup}`); s.switchMarkup = String(switchMarkup); }
+      if (s.toolbar.parentNode !== toolsHost) toolsHost.append(s.toolbar);
       const signature = JSON.stringify([workspace.run.status, workspace.run.participants, workspace.run.failure, workspace.run.traceCounts,
         (workspace.traces || []).map(trace => [trace.id, trace.status]), (workspace.pendingQuestions || []).map(item => item.id)]);
       if (signature !== s.workspaceSignature) {

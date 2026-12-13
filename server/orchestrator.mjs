@@ -359,7 +359,7 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
     const runtimeResult = await invokeRuntime(store, agent, {
       onUsage: (usage,cumulative) => store.recordTraceUsage(trace.id,usage,cumulative),
       ...input, contextDirectories, onPrompt, traceId: trace.id, session, executionKey: trace.id,
-      canStart: () => store.canExecuteDispatch(delivery.id), runtime: agent.runtime, workspacePath: cwd, traceDirectory: directory, finalPath, runId, onEvent,
+      canStart: () => store.canExecuteDispatch(delivery.id), runtime: agent.runtime, workspacePath: cwd, deliveryDirectory: task.workspacePath, traceDirectory: directory, finalPath, runId, onEvent,
       ...(managerSchema ? { outputSchema: managerSchema, schemaPath } : {})
     }, files, invoke);
     if (!store.canExecuteDispatch(delivery.id)) return;

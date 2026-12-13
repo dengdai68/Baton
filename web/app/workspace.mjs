@@ -1,5 +1,6 @@
-import { htmlSlots, html, setHtml } from "../html.mjs";
+import { html, setHtml } from "../html.mjs";
 import { stopExecutionButton } from "../communication.js";
+import { laneIcon } from "../task-lanes.mjs";
 // Run workspace layout, tabs, console paging and workspace loading.
 import { $t } from "/client/i18n.mjs";
 import { captureConsoleReading, restoreConsoleReading, followConsoleLatest, onConsoleLatest, onHistoryStart, readConsoleTail, applyConsoleRead, appendConsoleLive } from "../console-stream.mjs";
@@ -11,7 +12,7 @@ import { $, toast, $$, pill, roleColor, initialsOf, actionMenu } from "./compone
 import { api } from "./api.mjs";
 import { renderChatStream } from "./console-stream.mjs";
 import { hydratePromptSnapshots } from "./console-content.mjs";
-import { releaseMediaPreview, rememberDirectoryReading, renderWorkingDirectory, loadWorkingDirectory, rememberDiffReading, renderWorkingChanges, loadWorkingChanges } from "./files.mjs";
+import { releaseMediaPreview, workingRefreshMarkup, rememberDirectoryReading, renderWorkingDirectory, loadWorkingDirectory, rememberDiffReading, renderWorkingChanges, loadWorkingChanges } from "./files.mjs";
 
 /** Wire run workspace layout, tabs, console paging and workspace loading. */
 export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetailsMarkup, updateWorkspaceMarkup, detailsTab, renderCollaboration, loadCollaboration, connectEvents, render }) {
@@ -31,6 +32,12 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
     const { run, artifacts, messages, events, traces = [] } = workspace;
     const view = workspaceView(run.id);
     const pendingReplyCount = pendingHumanQuestions(workspace, view).length;
+    const activeMode = view.tab === 'collaboration' ? (view.collabView === 'lanes' ? 'lanes' : 'records') : view.tab === 'console' ? 'console' : 'files';
+    const focused = document.activeElement;
+    const toolbarAttr = ['data-collaboration-latest', 'data-console-latest', 'data-stop-execution', 'data-refresh-directory', 'data-refresh-changes']
+      .find(attr => focused?.hasAttribute(attr));
+    const toolbarFocus = box.dataset.runId === run.id && focused?.closest('.workspace-toolbar') && (
+      focused.getAttribute('role') === 'tab' ? `#${focused.id}` : toolbarAttr ? `[${toolbarAttr}="${CSS.escape(focused.getAttribute(toolbarAttr))}"]` : null);
     if (view.tab === "directory" || view.tab === "diff") view.fileTab = view.tab;
     view.detailsByTab ||= {};
     view.detailsOpen = view.detailsByTab[detailsTab(view)] ?? (view.tab === "collaboration" && view.collabView !== "lanes" && !window.matchMedia("(max-width: 1180px)").matches);
@@ -59,6 +66,9 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
     const consoleAgents = tab === 'console' ? workspaceAgents(workspace, state.agents, { includeDeleted: true }) : agents;
     if (!consoleAgents.some((agent) => agent.id === state.selectedAgentId)) state.selectedAgentId = tab === 'console' ? latestExecutedAgentId(agents,traces) : null;
     const selected = consoleAgents.find((agent) => agent.id === state.selectedAgentId);
+    const executions = new Map(consoleAgents.map(agent => [agent.id, roleExecutionStatus(run, traces, agent.id, workspace.dispatches)]));
+    const viewedTraceId = selected && consolePage(run.id, selected.id).traceId;
+    const activeTrace = executions.get(selected?.id)?.activeTrace;
     const currentFocusNode = run.currentFocus?.nodeId ? run.task.workflowSnapshot.nodes.find((node) => node.id === run.currentFocus.nodeId) : null;
     const activeStatus = ["planning", "running", "awaiting_human", "review"].includes(run.status);
     const scheduledRetries = retryableDispatches(workspace);
@@ -100,18 +110,24 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
             height="16" rx="2"/><path d="M15 4v16"/></svg></button>
       </div>
     </div>
-    <div class="ws-tabs workspace-mode-tabs" role="tablist" aria-label="${$t("任务工作区")}">
-      <button id="collaboration-mode" class="ws-tab ${tab === "collaboration" ? "active" : ""}" data-ws-tab="collaboration" role="tab" aria-controls="collaboration-panel" aria-selected="${String(
-        tab === "collaboration")}">${htmlSlots($t("协作{0}"), pendingReplyCount ? html`<span class="collaboration-unread" aria-label="${$t(
-        "{0} 条待你回复",
-        [pendingReplyCount])}">${pendingReplyCount}</span>`
-          : "")}</button>
-      <button id="directory-mode" class="ws-tab ${["directory", "diff"].includes(tab)
-        ? "active" : ""}" data-ws-tab="directory" role="tab" aria-controls="working-directory-panel working-diff-panel" aria-selected="${String(["directory",
-          "diff"].includes(tab))}">${$t("文件")}</button>
-      <button id="console-mode" title="${$t("控制台")}" aria-label="${$t("控制台")}" class="ws-tab ${tab === "console"
-        ? "active" : ""}" data-ws-tab="console" role="tab" aria-controls="console-panel" aria-selected="${String(tab === "console")}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"
-          stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="m6 9 3 3-3 3m6 0h5"/></svg></button>
+    <div class="workspace-toolbar">
+      <div class="ws-tabs workspace-mode-tabs" role="tablist" aria-label="${$t("任务工作区")}">
+        <button id="collaboration-mode" class="ws-tab ${activeMode === 'records' ? 'active' : ''}" data-ws-tab="collaboration" role="tab" aria-controls="collaboration-panel"
+          aria-selected="${activeMode === 'records'}" tabindex="${activeMode === 'records' ? 0 : -1}" aria-keyshortcuts="1" title="${$t("记录")}" aria-label="${$t("记录")}"
+          ${pendingReplyCount ? html`aria-describedby="workspace-pending-replies"` : ''}>${laneIcon('list')}${pendingReplyCount ? html`<span class="collaboration-unread"
+            aria-hidden="true">${pendingReplyCount}</span><span id="workspace-pending-replies" hidden>${$t("{0} 条待你回复", [pendingReplyCount])}</span>` : ''}</button>
+        <button id="lanes-mode" class="ws-tab ${activeMode === 'lanes' ? 'active' : ''}" data-ws-tab="lanes" role="tab" aria-controls="collaboration-panel"
+          aria-selected="${activeMode === 'lanes'}" tabindex="${activeMode === 'lanes' ? 0 : -1}" aria-keyshortcuts="4" title="${$t("泳道")}" aria-label="${$t("泳道")}">${laneIcon('branch')}</button>
+        <button id="directory-mode" class="ws-tab ${activeMode === 'files' ? 'active' : ''}" data-ws-tab="directory" role="tab" aria-controls="${view.fileTab === 'diff' ? 'working-diff-panel'
+          : 'working-directory-panel'}" aria-selected="${activeMode === 'files'}" tabindex="${activeMode === 'files' ? 0 : -1}" aria-keyshortcuts="2" title="${$t("文件")}"
+          aria-label="${$t("文件")}">${laneIcon('folder')}</button>
+        <button id="console-mode" class="ws-tab ${activeMode === 'console' ? 'active' : ''}" data-ws-tab="console" role="tab" aria-controls="console-panel"
+          aria-selected="${activeMode === 'console'}" tabindex="${activeMode === 'console' ? 0 : -1}" aria-keyshortcuts="3" title="${$t("控制台")}"
+          aria-label="${$t("控制台")}">${laneIcon('terminal')}</button>
+      </div>
+      <div class="workspace-tools">${activeMode === 'records' ? html`<button type="button" class="collab-btn" data-collaboration-latest>${laneIcon('arrow-down')}${$t("最新")}</button>` :
+        activeMode === 'files' ? workingRefreshMarkup(view) : activeMode === 'console' && selected ? html`<span data-console-execution>${stopExecutionButton(!viewedTraceId || viewedTraceId === activeTrace?.id ? activeTrace?.id : null, selected.name)}</span><button type="button" class="collab-btn"
+          data-console-latest>${$t("↓ 回到最新")}</button>` : ''}</div>
     </div>
     <div class="workspace-body ${view.detailsOpen ? "details-open" : ""}">
     <div class="workspace-main">
@@ -129,7 +145,7 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
       <nav class="role-nav" aria-label="${$t("角色与执行")}">
         <div class="console-members-heading">${$t("成员")} <span>${agents.length}</span></div><div class="role-list">
           ${agents.map((agent) => {
-              const execution = roleExecutionStatus(run, traces, agent.id, workspace.dispatches);
+              const execution = executions.get(agent.id);
               return html`<button class="role-card ${agent.id === selected?.id ? "selected" : ""}" data-execution-state="${execution.state}" data-select-agent="${agent.id}" aria-pressed="${String(
               agent.id === selected?.id)}" aria-label="${$t("查看 {0} 的控制台，{1}", [agent.name, execution.label])}">
               <span class="role-avatar ${roleColor(agent)}">${initialsOf(agent)}</span>
@@ -143,7 +159,7 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
       <div class="console-main">
         ${selected ? html`<div class="console-heading"><div><strong>${selected.name}</strong><span>${$t("{0}{1} · {2} 次执行", [providerLabel(selected),
           selected.runtime?.model ? ` · ${selected.runtime.model}` : "", traces.filter((trace) =>
-            trace.agentId === selected.id).length])}</span></div><div class="console-heading-actions">${stopExecutionButton(traces.find(trace => trace.agentId === selected.id && trace.status === "running" && (!consolePage(run.id, selected.id).traceId || trace.id === consolePage(run.id, selected.id).traceId))?.id, selected.name)}<button class="small-button" data-console-latest>${$t("↓ 回到最新")}</button></div></div>
+            trace.agentId === selected.id).length])}</span></div></div>
         ` : html`<div class="chat-empty">${$t("请选择一位员工查看控制台。")}</div>`}
         <div id="tab-console">
           <div class="chat-stream" id="trace-stream" aria-live="polite" tabindex="0" aria-label="${$t("控制台")}"></div>
@@ -152,7 +168,7 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
     </div>
     <section id="working-directory-panel" class="working-directory-panel" role="tabpanel" aria-labelledby="directory-mode" ${tab !== "directory" ? "hidden" : ""}></section>
     <section id="working-diff-panel" class="working-diff-panel" role="tabpanel" aria-labelledby="directory-mode" ${tab !== "diff" ? "hidden" : ""}></section>
-    <section class="collaboration-panel" id="collaboration-panel" role="tabpanel" aria-labelledby="collaboration-mode" ${tab !== "collaboration" ? "hidden" : ""}></section>
+    <section class="collaboration-panel" id="collaboration-panel" role="tabpanel" aria-labelledby="${activeMode === 'lanes' ? 'lanes-mode' : 'collaboration-mode'}" ${tab !== "collaboration" ? "hidden" : ""}></section>
     </div>
     ${view.detailsOpen ? html`<button class="workspace-details-backdrop" data-close-task-details aria-label="${$t("关闭任务详情")}"></button>${workspaceDetailsMarkup(workspace, { agents, currentFocusNode,
       view })}` : ""}
@@ -167,6 +183,9 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
     if (tab === "diff") { renderWorkingChanges(run.id); if (enteringChanges || (!view.changes && !view.changesLoading && !view.changesError)) void loadWorkingChanges(run.id); }
     if (tab === "collaboration") renderCollaboration(workspace, agents);
     restoreLaneFocus?.();
+    if (toolbarFocus && document.activeElement === document.body) {
+      box.querySelector(`.workspace-toolbar ${toolbarFocus}`)?.focus({ preventScroll: true });
+    }
     const stream = $("#trace-stream");
     const consoleView = view.consoleViews.get(selected?.id);
     if (consoleView) {
@@ -195,6 +214,14 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
     const stream = $("#trace-stream"), agent = workspaceAgents(state.workspace, state.agents, { includeDeleted: true }).find((item) => item.id === state.selectedAgentId);
     if (!stream || !agent) return;
     const page = consolePage(state.selectedRunId, agent.id);
+    const { activeTrace } = roleExecutionStatus(state.workspace.run, state.workspace.traces, agent.id, state.workspace.dispatches);
+    const execution = $('#run-workspace [data-console-execution]');
+    const stop = !page.traceId || page.traceId === activeTrace?.id ? activeTrace?.id : null;
+    if (execution && (execution.firstElementChild?.dataset.stopExecution ?? null) !== (stop ?? null)) {
+      const hadFocus = execution.contains(document.activeElement);
+      setHtml(execution, stopExecutionButton(stop, agent.name));
+      if (hadFocus) $('#run-workspace [data-console-latest]')?.focus({ preventScroll: true });
+    }
     if (stream.dataset.readingAgent !== agent.id) { followConsoleLatest(stream); stream.dataset.readingAgent = agent.id; }
     onConsoleLatest(stream, () => { if (page.browsingHistory) void loadConsolePage(state.selectedRunId, agent.id, { reset: true, traceId: page.traceId }); });
     const reading = captureConsoleReading(stream);

@@ -92,6 +92,40 @@ test('failed parallel member stops new claims while peers retain their results a
  assert.equal(store.claimDispatch(run.id).recipientAgentId,run.manager.id);
 });
 
+test('manually stopping a retry releases its gate and honors the original queued instruction', async t => {
+  for (const persistedGate of [false, true]) {
+    const {store,run} = await setup(t);
+    scheduleManagerFollowup(store,run.id,{id:'batch',recipientAgentId:run.manager.id},{assignments:[assignment('agent_analyst')]});
+    const first = claimTrace(store,run);
+    store.completeTrace(first.trace.id,{status:'failed',error:'timeout'});
+    store.stopFailedDispatch(first.d.id,'timeout',{kind:'provider'});
+    store.retryFailedNode(run.id,'requirements');
+    const retry = claimTrace(store,run);
+    store.stopTaskExecution(run.id,retry.trace.id);
+    assert.equal(store.getRun(run.id).retryingDispatchId,undefined);
+    assert.equal(store.getRun(run.id).status,'paused');
+    if (persistedGate) {
+      store.updateRun(run.id,{retryingDispatchId:retry.d.id,pendingRetryDispatchId:retry.d.id});
+      store.resumeRun(run.id);
+      assert.equal(store.prepareRunPatrol(run.id),true);
+    }
+    const instruction = store.submitHumanMessage(run.id,{content:'继续'});
+    if (persistedGate) {
+      const patrol = store.claimDispatch(run.id);
+      assert.equal(patrol.patrol,true);
+      assert.equal(store.claimDispatch(run.id),null);
+      store.completeDispatch(patrol.id);
+    }
+    const next = store.claimDispatch(run.id);
+    assert.equal(next.sourceMessageId,instruction.message.id);
+    assert.equal(next.attempts,1);
+    assert.equal(store.getRun(run.id).pendingRetryDispatchId,undefined);
+    assert.equal(store.getRun(run.id).retryingDispatchId,undefined);
+    assert.equal(store.getDispatch(retry.d.id).status,'cancelled');
+    assert.equal(store.claimDispatch(run.id),null);
+  }
+});
+
 test('multiple failed peers are retried individually before any queued followup', async t => {
  const {store,run}=await setup(t);
  scheduleManagerFollowup(store,run.id,{id:'batch',recipientAgentId:run.manager.id},{assignments:[assignment('agent_analyst'),assignment('agent_engineer','development')]});

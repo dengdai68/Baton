@@ -129,21 +129,18 @@ async function checkArrowGeometry(page, origin, fixture) {
   await page.goto(origin+'/runs/'+fixture.runId);
   await page.locator('[data-collaboration-record]').first().waitFor();
   assert.equal(await page.locator('[data-open-message-lane]').count(),0,'records have no per-message locate action');
-  async function switchOffset() {
-    return (await page.waitForFunction(()=>{
-      const group=document.querySelector('#collaboration-panel .collab-seg');
-      if (!group?.getBoundingClientRect().width) return false;
-      const bar=group.closest('.collab-bar'),panel=group.closest('#collaboration-panel');
-      return {inBar:group.getBoundingClientRect().left-bar.getBoundingClientRect().left,
-        padding:parseFloat(getComputedStyle(bar).paddingLeft),inPanel:group.getBoundingClientRect().left-panel.getBoundingClientRect().left};
-    })).jsonValue();
-  }
-  const recordsOffset=await switchOffset();
-  await page.locator('[data-collab-view=lanes]:visible').click();
+  const tabs=page.locator('.workspace-toolbar [role=tablist]');
+  assert.deepEqual(await tabs.getByRole('tab').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))), ['记录','泳道','文件','控制台']);
+  assert.deepEqual(await tabs.getByRole('tab').allTextContents(), ['', '', '', '']);
+  const records=page.getByRole('tab',{name:'记录',exact:true});
+  await records.focus();
+  const left=(await tabs.boundingBox()).x;
+  await records.press('ArrowRight');
   await page.locator('.tl-layer .tl-ev__motion').first().waitFor({state:'attached'});
-  const lanesOffset=await switchOffset();
-  for(const view of [recordsOffset,lanesOffset]) assert(Math.abs(view.inBar-view.padding)<2,'switch starts at the left toolbar padding '+JSON.stringify(view));
-  assert(Math.abs(recordsOffset.inPanel-lanesOffset.inPanel)<2,'switch stays in place when changing views');
+  assert.equal((await tabs.boundingBox()).x,left,'tabs stay in place when changing views');
+  assert.equal(await page.locator('#lanes-mode:focus[aria-selected=true]').count(),1);
+  assert.equal(await page.locator('.workspace-tools [data-lane-action=latest]').count(),1);
+  assert.equal(await page.locator('#collaboration-panel .collab-btn[data-lane-action=latest]').count(),0);
   const result=await page.evaluate(({runId,humanId,managerId,jobs})=>{
     const violations=[];
     const paths=member=>[...document.querySelectorAll(`.tl-layer .tl-bar[data-member="${CSS.escape(member)}"]`)].map(el=>el.getBBox());
@@ -291,9 +288,21 @@ async function checkDesktop(root) {
     }
     const denied=await fetch(origin+endpoint+'/timeline');assert([401,403].includes(denied.status));
     if(geometry)await checkArrowGeometry(page,origin,geometry);
+    await page.locator('.nav-item[data-view=communication]').click();
+    const newChat=page.getByRole('button',{name:'发起沟通',exact:true});
+    assert.equal(await newChat.innerText(),'');
+    assert.equal(await newChat.getAttribute('title'),'发起沟通');
+    await newChat.click();
+    const picker=page.getByRole('dialog',{name:'新建对话',exact:true});
+    await picker.waitFor();
+    await picker.getByRole('button',{name:'关闭',exact:true}).click();
+    await picker.waitFor({state:'hidden'});
+    assert.equal(await newChat.evaluate(el=>document.activeElement===el),true);
     await page.goto(origin+'/runs/'+run.id);
-    await page.locator('[data-collab-view=records][aria-pressed=true]').waitFor();
-    assert.equal(await page.locator('.collab-bar').evaluate(el=>el.offsetHeight),40);
+    await page.locator('#collaboration-mode[aria-selected=true]').waitFor();
+    assert.equal(await page.locator('.workspace-toolbar').evaluate(el=>el.offsetHeight),40);
+    assert.equal(await page.locator('.workspace-tools button').count(),1);
+    await page.locator('.workspace-tools [data-collaboration-latest]').click();
     const products=await api(endpoint+'/artifacts?limit=100');
     assert.deepEqual(products.items.map(row=>row.id).sort(),rows.filter(row=>row.kind==='artifact').map(row=>row.artifactId).sort());
     await page.locator('#directory-mode').click();
@@ -312,19 +321,21 @@ async function checkDesktop(root) {
       await app.evaluate(({BrowserWindow},width)=>BrowserWindow.getAllWindows()[0].setContentSize(width,820),width);
       await page.waitForFunction(w=>innerWidth===w,width);
       await checkBars();
+      assert.equal(await page.locator('.workspace-tools [data-refresh-directory]').count(),1);
       await page.locator('.file-source-switch [data-ws-tab=diff]').click();
       await checkBars();
+      assert.equal(await page.locator('.workspace-tools [data-refresh-changes]').count(),1);
       await page.locator('.file-source-switch [data-ws-tab=directory]').click();
     }
     assert.equal(await page.locator('[data-directory-path=venv],[data-directory-path=custom-python]').count(),0);
     await page.locator('#collaboration-mode').click();
-    await page.locator('[data-collab-view=lanes]:visible').click();
+    await page.locator('#lanes-mode').click();
     await page.locator('.nav-item[data-view=tasks]').click();
     await page.locator('[data-open-task="'+team.task.id+'"]').first().click();
-    await page.locator('[data-collab-view=records][aria-pressed=true]').waitFor();
-    await page.locator('[data-collab-view=lanes]:visible').click();
+    await page.locator('#collaboration-mode[aria-selected=true]').waitFor();
+    await page.locator('#lanes-mode').click();
     await page.locator('[data-lane-row]').first().waitFor();
-    assert.equal(await page.locator('.tl-bar.collab-bar').evaluate(el=>el.offsetHeight),40);
+    assert.equal(await page.locator('.workspace-toolbar').evaluate(el=>el.offsetHeight),40);
     assert.equal(await page.locator('.tl-header').evaluate(el=>el.offsetHeight),63);
     console.log(real?'Real timeline':'Fixture timeline',rows.length,'rows');
     if (!real) {
@@ -353,14 +364,18 @@ async function checkDesktop(root) {
         const narrow=await metrics(760);
         assert(narrow.excess>100);
         const scroller=page.locator('.tl-scroll');
+        // Check sticky-column geometry before requesting a page that redraws the lanes.
+        const horizontal=await scroller.evaluate(el=>{
+          el.scrollLeft=el.scrollWidth;
+          return {left:el.scrollLeft,notes:el.querySelector('.tl-notes-head').getBoundingClientRect().left};
+        });
+        assert(horizontal.left>0,'the narrow lane canvas scrolls horizontally');
+        assert.equal(horizontal.notes,narrow.notes);
+        await scroller.evaluate(el=>el.scrollLeft=0);
         const olderPage=page.waitForResponse(r=>r.url().includes('/timeline?') && new URL(r.url()).searchParams.has('before'));
         await scroller.evaluate(el=>{el.scrollTop=0;el.dispatchEvent(new WheelEvent('wheel',{deltaY:-1000}));});
         await olderPage;
         await page.waitForFunction(()=>document.querySelector('.tl-scroll').scrollTop>4);
-        await scroller.evaluate(el=>el.scrollBy({left:6000}));
-        await page.waitForFunction(()=>document.querySelector('.tl-scroll').scrollLeft>0);
-        assert.equal((await dimensions()).notes,narrow.notes);
-        await scroller.evaluate(el=>el.scrollLeft=0);
       } finally {await cdp.send('Emulation.clearDeviceMetricsOverride');await cdp.detach();}
     }
     const lane=id=>page.locator('[data-lane-row="'+id+'"]');
@@ -386,17 +401,39 @@ async function checkDesktop(root) {
     await page.locator('[data-lane-action=console]:visible').click();
     await page.locator('[data-turn-message-id="'+assigned.startMessageId+'"]').waitFor();
     await page.locator('#collaboration-mode').click();
-    await page.locator('[data-collab-view=lanes]:visible').click();
+    await page.locator('#lanes-mode').click();
     await showRow(snapshot);await page.locator('[data-lane-action=snapshot]:visible').click();
     await page.getByText('BATON_TRACE_OK',{exact:false}).last().waitFor();await page.keyboard.press('Escape');
-    await page.locator('[data-lane-action=replay]').click();
+    const tools=page.locator('.workspace-tools');
+    const files=tools.locator('[data-lane-action=files]');
+    await files.click();
+    assert.equal(await files.getAttribute('aria-pressed'),'false');
+    await files.click();
+    assert.equal(await files.getAttribute('aria-pressed'),'true');
+    await tools.locator('[data-lane-action=replay]').click();
+    await tools.locator('.tl-progress:not([hidden])').waitFor({state:'attached'});
+    for(const speed of [2,4,1]){
+      const control=tools.locator(`[data-lane-speed="${speed}"]`);
+      await control.click();
+      assert.equal(await control.getAttribute('aria-pressed'),'true');
+    }
     assert.equal((await api(endpoint+'/workspace?view=summary')).run.status,'awaiting_acceptance');
-    await page.locator('[data-lane-action=replay]').click();
     for(const width of [1320,760]){
       await app.evaluate(({BrowserWindow},width)=>BrowserWindow.getAllWindows()[0].setContentSize(width,820),width);
       await page.waitForFunction(w=>innerWidth===w,width);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      assert.equal(await page.locator('.workspace-toolbar').evaluate(bar=>{
+        const frame=bar.getBoundingClientRect(), tabs=bar.querySelector('[role=tablist]').getBoundingClientRect();
+        return [...bar.querySelectorAll('.workspace-tools button')].every(button=>{
+          const rect=button.getBoundingClientRect();
+          return rect.left>=tabs.right && rect.right<=frame.right && rect.top>=frame.top && rect.bottom<=frame.bottom;
+        });
+      }),true,'replay controls fit beside the tabs');
     }
+    await tools.locator('[data-lane-action=replay]').click();
+    assert.equal(await tools.locator('[data-lane-speed]').count(),0);
+    assert.equal(await tools.locator('.tl-progress').getAttribute('hidden'),'');
+    await tools.locator('[data-lane-action=latest]').click();
     if(real){
       const ws=await api(endpoint+'/workspace');
       assert(ws.traces.some(t=>t.agentId===run.manager.id&&t.sessionMode==='resume'&&t.providerSessionId),'manager resumed its native session');
@@ -405,7 +442,9 @@ async function checkDesktop(root) {
     await page.waitForFunction(async ep=>(await(await fetch(ep+'/workspace?view=summary')).json()).run.status==='completed',endpoint);
     if(pending){
       await page.goto(origin+'/runs/'+pending.runId);
-      await page.locator('[data-collab-view=lanes]:visible').click();
+      await page.getByRole('tab',{name:'记录',exact:true}).waitFor();
+      await page.getByRole('tab',{name:'记录',exact:true,description:'2 条待你回复'}).waitFor();
+      await page.locator('#lanes-mode').click();
       const selected=pending.questions[1];
       await page.locator('[data-lane-row="message:'+selected.id+'"]').click();
       await page.locator('[data-lane-action=reply]:visible').click();

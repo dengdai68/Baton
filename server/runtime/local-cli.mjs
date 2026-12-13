@@ -494,7 +494,7 @@ async function invokeClaudeCodeCli(input, settingsFile) {
   let finalText = "", terminalFailure = null, recovered = false;
   let turnComplete = false;
   const backgroundTasks = new Set();
-  const env = cliEnvironment(runtime.executable || "claude", { ...connectionEnv, ...(input.historyMcp ? { MCP_TIMEOUT: process.env.MCP_TIMEOUT || "120000", MCP_CONNECT_TIMEOUT_MS: process.env.MCP_CONNECT_TIMEOUT_MS || "120000", MCP_CONNECTION_NONBLOCKING: "0", ENABLE_TOOL_SEARCH: process.env.ENABLE_TOOL_SEARCH || "false" } : {}), BATON_TRACE_OUTPUT_DIR: `${traceDirectory}/output` });
+  const env = cliEnvironment(runtime.executable || "claude", { ...connectionEnv, ...(input.historyMcp ? { MCP_TIMEOUT: process.env.MCP_TIMEOUT || "120000", MCP_CONNECT_TIMEOUT_MS: process.env.MCP_CONNECT_TIMEOUT_MS || "120000", MCP_CONNECTION_NONBLOCKING: "0", ENABLE_TOOL_SEARCH: process.env.ENABLE_TOOL_SEARCH || "false" } : {}), BATON_TRACE_OUTPUT_DIR: input.deliveryDirectory ?? `${traceDirectory}/output` });
   if (runtime.effort) delete env.CLAUDE_CODE_EFFORT_LEVEL;
   return executeJsonl({
     runId, command: runtime.executable || "claude", args, cwd: workspacePath, env, provider: "Claude Code", apiRetryTimeoutMs, idleTimeoutMs,
@@ -592,7 +592,7 @@ async function invokeCodexCli(input) {
   let finalText = "", terminalFailure = null, recovered = false;
   const toolInputs = new Map();
   const transport = {
-    runId, command: runtime.executable || "codex", args, cwd: workspacePath, env: cliEnvironment(runtime.executable || "codex", { BATON_TRACE_OUTPUT_DIR: `${traceDirectory}/output` }), provider: "Codex",
+    runId, command: runtime.executable || "codex", args, cwd: workspacePath, env: cliEnvironment(runtime.executable || "codex", { BATON_TRACE_OUTPUT_DIR: input.deliveryDirectory ?? `${traceDirectory}/output` }), provider: "Codex",
     onEvent, diagnosticPrompt: [input.systemPrompt, prompt].filter(Boolean), executionKey: input.executionKey, canStart: input.canStart, session: input.session, apiRetryTimeoutMs: input.apiRetryTimeoutMs, idleTimeoutMs: input.idleTimeoutMs,
     normalizeEvent(event) {
       input.observeUsage(event);

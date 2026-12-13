@@ -57,7 +57,6 @@
 @media (max-width:760px) {
   #run-workspace .workspace-summary { align-items:flex-start; flex-direction:column; padding:12px 14px; gap:10px; }
   #run-workspace .workspace-summary-meta { max-width:100%; justify-content:flex-start; }
-  #run-workspace .workspace-mode-tabs { padding-inline:14px; gap:12px; flex-wrap:wrap; }
   #run-workspace .collaboration-panel { padding-inline:14px; }
   #run-workspace .artifact-layout { grid-template-columns:minmax(0,1fr); }
   #run-workspace .artifact-files { max-height:220px; }
@@ -74,7 +73,6 @@
 .text-action:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 #run-workspace .trace-link { display:inline-flex; width:auto; margin:2px 0; font-size:11px; min-height:24px; }
 .file-source-switch { display:flex; align-items:center; flex:none; gap:8px; padding:6px 18px; border:0; }
-.file-source-switch .workspace-refresh { margin-left:auto; }
 .file-source-switch [aria-pressed="true"] { color:var(--text); background:var(--bg-hover); font-weight:600; }
 .tool-audit-note { margin:10px; color:var(--text-secondary); font-size:11px; }
 #run-workspace .console-tool-call { display:block; }
@@ -90,7 +88,6 @@
   #run-workspace .workspace-body.details-open { grid-template-columns:minmax(0,1fr); }
 }
 :root { --execution-content-max-height: 360px; }
-.workspace-mode-tabs .workspace-details-toggle { margin-left: auto; flex-shrink: 0; align-self: center; }
 .execution-content { min-width: 0; padding: 2px 0; }
 .execution-content section + section { margin-top: 4px; }
 .execution-content small { color: var(--text-secondary); font-size: 11px; }

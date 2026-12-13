@@ -24,7 +24,7 @@ async function withCodexAppServer(input, {args,env,cancelledError,missingSession
   if(hasActiveExecution(key))throw formatError(new Error('该执行会话已有本地 Agent 进程在执行'));
   const command=runtime.executable || 'codex';
   let child;
-  try {child=spawn(command,args,{cwd:workspacePath,env:env || cliEnvironment(command,{BATON_TRACE_OUTPUT_DIR:`${traceDirectory}/output`}),stdio:['pipe','pipe','pipe'],detached:process.platform!=='win32'});}
+  try {child=spawn(command,args,{cwd:workspacePath,env:env || cliEnvironment(command,{BATON_TRACE_OUTPUT_DIR:input.deliveryDirectory ?? `${traceDirectory}/output`}),stdio:['pipe','pipe','pipe'],detached:process.platform!=='win32'});}
   catch(error){throw formatError(error);}
   const pending=new Map();
   let serial=0,closed=false,ending=false,failure,cancelled,timer,killTimer;

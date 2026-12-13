@@ -325,6 +325,24 @@ if (process.env.ELECTRON_RUN_AS_NODE || process.env.BATON_BOOTSTRAP_TOKEN) throw
 if (process.env.AF_SHELL_PROOF !== ${JSON.stringify(shellProof)} || process.env.AF_PROFILE_LOADED !== 'yes') throw new Error('shell environment did not reach the Provider');
 let result = { kind: "node_result", summary: "Packaged execution content fixture", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "fixture input is sufficient", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
 if (responseSchema?.properties?.reply) result = { reply: "Packaged unread fixture reply", ...(responseSchema?.properties?.mentionAgentIds ? { mentionAgentIds: [] } : {}) };
+else if (prompt.includes('PACKAGED_GROUP_INQUIRY')) {
+  const fs = await import('node:fs');
+  const delivery = JSON.parse(userPrompt.split('当前投递：')[1].split(String.fromCharCode(10))[0]);
+  if (delivery.outputDirectory !== workspace || process.env.BATON_TRACE_OUTPUT_DIR !== workspace) throw Error('Incorrect task delivery directory');
+  fs.writeFileSync(join(delivery.outputDirectory, delivery.traceId + '.html'), '<p>Workspace inquiry</p>');
+  result.summary = '[查看原型](' + delivery.traceId + '.html)';
+  let second = false;
+  try { fs.writeFileSync(${JSON.stringify(join(evidenceRoot, 'first-group-responder'))}, '', {flag:'wx'}); }
+  catch (error) { if (error.code !== 'EEXIST') throw error; second = true; }
+  if (second) {
+    const gate = ${JSON.stringify(join(evidenceRoot, 'group-inquiry-release'))};
+    const deadline = Date.now() + 60000;
+    while (!(await import("node:fs")).existsSync(gate)) {
+      if (Date.now() > deadline) throw Error("Timed out waiting for reply disclosure test");
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+  }
+}
 else if (prompt.includes('"purpose":"delivery_review"')) result.deliveryReview = { verdict: "pass", restartFromNodeId: "packaged_verify", findings: ["packaged fixture evidence reviewed"] };
 else if (prompt.includes("任务级项目经理")) result.managerDecision = { nextNodeId: (await import('node:fs')).existsSync(join(workspace,'docs/packaged/report.md')) ? null : "packaged_verify", nextAgentId: (await import('node:fs')).existsSync(join(workspace,'docs/packaged/report.md')) ? null : roster.find(member => member.type === "agent" && member.taskRole === "member")?.id, rationale: "fixture selects a business member from the frozen roster" };
 else {
@@ -767,11 +785,11 @@ async function runPackagedTask(page) {
   assert.ok(reader && reader.height >= 100, "short-window file reader retains usable height");
   assert.equal(await page.locator('[data-refresh-directory]').innerText(),'');
   assert.equal(await page.locator('[data-refresh-directory]').getAttribute('aria-label'),'刷新当前文件');
-  assert.equal(await page.locator('.file-source-switch [data-refresh-directory]').count(),1);
+  assert.equal(await page.locator('.workspace-tools [data-refresh-directory]').count(),1);
   assert.equal(await page.locator('#working-directory-panel .artifact-viewer-head [data-download-working-file]').count(),1);
   assert.equal(await page.locator('#working-directory-panel > .directory-toolbar').count(),0);
   await page.waitForFunction(() => {
-    const bar=document.querySelector('#working-directory-panel .file-source-switch');
+    const bar=document.querySelector('#run-workspace .workspace-toolbar');
     const button=bar?.querySelector('[data-refresh-directory]');
     if (!button || !bar.clientWidth) return false;
     return Math.abs(bar.getBoundingClientRect().right-button.getBoundingClientRect().right)<=20 && getComputedStyle(bar).borderBottomWidth==='1px';
@@ -869,6 +887,40 @@ async function runPackagedTask(page) {
   console.log('PASS task collaboration via the default installed CLI connection while the window is in the menu bar');
   assert.equal((await packagedCli(['tasks', 'questions', started.task.id])).total, 0);
   console.log('PASS bundled task CLI progressive text/JSON, write receipt, explicit related lookups, progress, collaboration, questions and Artifacts');
+  await page.goto(urlFor(page, `/runs/${started.run.id}`));
+  const inquiry = await api(page, `/api/runs/${started.run.id}/messages`, {method:'POST', body:{
+    content:'PACKAGED_GROUP_INQUIRY', recipientAgentIds:[workspace.run.manager.id,worker.agent.id]
+  }});
+  const row = page.locator(`[data-collaboration-record="${inquiry.message.id}"]`);
+  await row.waitFor();
+  try {
+    const pending = await waitFor('one answer delivered', async () => {
+      const records = await packagedCli(['tasks','collaboration',started.task.id]);
+      const progress = records.items.find(item => item.id === inquiry.message.id)?.replyProgress;
+      return progress?.answered === 1 && progress.members.find(member => !member.answerId);
+    });
+    assert.equal(await row.locator('details,summary,.collaboration-status').filter({hasText:/已回复|已回答|等待回复/}).count(),0);
+    assert.doesNotMatch(await row.innerText(), /\d+\s*\/\s*\d+\s*已回复/);
+    await page.locator('#console-mode').click();
+    const activeCard = page.locator(`.role-card[data-select-agent="${pending.id}"][data-execution-state="running"]`);
+    await activeCard.click();
+    await page.locator(`.workspace-tools [data-stop-execution="${pending.traceId}"]`).waitFor();
+    assert.equal(await page.locator('.role-card[data-execution-state="running"]').count(), 1);
+    if (!(await page.locator('.workspace-details').isVisible())) await page.locator('[data-toggle-task-details]').click();
+    const member = page.locator('.task-member-row').filter({has:page.locator(`[data-task-member-detail="${pending.id}"]`)});
+    await member.locator('.member-running-dot').waitFor();
+    await member.locator(`[data-stop-execution="${pending.traceId}"]`).waitFor();
+    await page.locator('#collaboration-mode').click();
+  } finally { await writeFile(join(evidenceRoot, 'group-inquiry-release'), 'ready'); }
+  await waitFor('both consultation replies visible', async () =>
+    (await packagedCli(['tasks','collaboration',started.task.id])).items.filter(item => item.replyToMessageId === inquiry.message.id).length === 2);
+  assert.equal(await row.locator('[data-open-collaboration-trace]').count(),2);
+  for (const link of await row.locator('[data-open-collaboration-trace]').all()) {
+    const traceId = await link.getAttribute('data-open-collaboration-trace');
+    const file = await packagedCli(['tasks','file',started.task.id,'--path',traceId+'.html']);
+    assert.equal(file.content,'<p>Workspace inquiry</p>');
+  }
+  console.log('PASS group consultation keeps separate replies and console links without a reply counter');
   return { worker: worker.agent, team: team.team, workspaceRoot, runWorkspace: workspace.run.task.workspacePath };
 }
 

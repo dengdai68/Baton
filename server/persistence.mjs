@@ -479,9 +479,9 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
       return rows.map(({ message, dispatchId, retry }) => ({ message, dispatchId, data:{ autoRetry:JSON.parse(retry) } }));
     },
     collaborationAnswers(runId, ids) {
-      const rows = database.prepare(`SELECT (SELECT id FROM workspace_entities WHERE collection='messages'
+      const rows = database.prepare(`SELECT workspace_entities.id FROM json_each(?) question JOIN workspace_entities ON collection='messages'
         AND ${directoryField('runId')}=? AND ${directoryField('replyToMessageId')}=question.value
-        ORDER BY position,id LIMIT 1) AS id FROM json_each(?) question`).all(runId,JSON.stringify(ids));
+        ORDER BY position,workspace_entities.id`).all(JSON.stringify(ids),runId);
       return rows.map(row => row.id).filter(Boolean);
     },
     collaborationContext(runId,messageIds,traceIds) {
