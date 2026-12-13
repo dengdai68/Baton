@@ -11,6 +11,8 @@
 
 市场回归也覆盖空插件包、纯 MCP 包和无效独立 Skill。真实 HTTP 服务检查 App API 与 CLI 是否返回相同安装错误并保留原插件绑定。
 
+插件更新按钮的测试同时验证忙碌和重试状态更新无障碍名称，以及图标内容保持可见。
+
 `helpers/renderer-source.mjs` 供跨页源码检查和单个模块的控制器夹具读取源码。
 `renderer-startup.test.mjs` 通过 Node 的 ES 模块链接器加载实际 HTML 入口，用隔离 DOM 和请求夹具覆盖待办首屏与会话失效，并通过回环 HTTP 验证入口和页面模块的认证、MIME 与文件内容。
 `helpers/renderer-styles.mjs` 按入口 HTML 的链接顺序读取组件样式。本地服务和已认证的远程工作空间网关逐个校验 CSS 内容、MIME、加载顺序及匿名访问。
