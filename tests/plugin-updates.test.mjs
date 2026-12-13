@@ -113,23 +113,23 @@ test('bare Skill Git updates replace current employee and role bindings while pr
 // The real button controller is tested under delayed acknowledgements; a 202 is
 // an in-flight command rather than a completed update receipt.
 import {createPluginUpdateAction} from '../web/marketplace.mjs';
-const updateButton=()=>({disabled:false,textContent:'',setAttribute(key,value){this[key]=value;}});
+const updateButton=()=>({disabled:false,textContent:'icon',setAttribute(key,value){this[key]=value;}});
 const until=async predicate=>{const deadline=Date.now()+2000;while(!predicate()){if(Date.now()>deadline)throw Error('manual update condition timed out');await pause(5);}};
 test('manual update button waits for completion, coalesces clicks and stops polling at the receipt',async t=>{
   const button=updateButton(),calls=[],notices=[];let value={running:false,lastCheckedAt:null,lastResult:null},refreshes=0,release;
   const gate=new Promise(resolve=>release=resolve);
   const action=createPluginUpdateAction(button,{pollMs:10,notify:(...args)=>notices.push(args),onUpdated:()=>{refreshes++;},api:async(_path,options)=>{calls.push(options?.method || 'GET');if(options?.method==='POST'){await gate;value={...value,running:true};}return value;}});t.after(()=>action.dispose());
-  await action.refresh();assert.equal(button.textContent,'更新全部');assert.deepEqual(calls,['GET']);
-  const first=button.onclick();void button.onclick();assert.equal(button.disabled,true);assert.equal(button.textContent,'更新中…');release();await first;
+  await action.refresh();assert.equal(button['aria-label'],'更新全部');assert.deepEqual(calls,['GET']);
+  const first=button.onclick();void button.onclick();assert.equal(button.disabled,true);assert.equal(button['aria-label'],'更新中…');release();await first;
   assert.deepEqual(calls,['GET','POST']);assert.equal(button.disabled,true);assert.deepEqual(notices,[],'202 running must not announce zero updated plugins');
   value={running:false,lastCheckedAt:new Date().toISOString(),lastResult:{updatedPlugins:2,errors:[]}};await until(()=>refreshes===1);
-  assert.equal(button.disabled,false);assert.equal(button.textContent,'更新全部');assert.deepEqual(notices,[['已更新 2 个插件。',false]]);
+  assert.equal(button.disabled,false);assert.equal(button['aria-label'],'更新全部');assert.equal(button.textContent,'icon');assert.deepEqual(notices,[['已更新 2 个插件。',false]]);
   const count=calls.length;await pause(30);assert.equal(calls.length,count,'idle directory has no recurring update reads');
 });
 test('manual update read failures offer a read retry and disposal cancels pending polling',async()=>{
   const button=updateButton(),calls=[],notices=[];let running=false;
   const action=createPluginUpdateAction(button,{pollMs:10,notify:(...args)=>notices.push(args),api:async(_path,options)=>{calls.push(options?.method || 'GET');if(options?.method==='POST'){running=true;throw Error('lost response');}return {running,lastCheckedAt:null,lastResult:null};}});
-  await action.refresh();await button.onclick();assert.equal(button.textContent,'重试读取');assert.equal(button.disabled,false);assert.match(notices[0][0],/无法确认/);
+  await action.refresh();await button.onclick();assert.equal(button['aria-label'],'重试读取');assert.equal(button['data-tooltip'],'重试读取');assert.equal(button.disabled,false);assert.match(notices[0][0],/无法确认/);
   await button.onclick();assert.deepEqual(calls,['GET','POST','GET'],'uncertain send retry reads status instead of sending another command');assert.equal(button.disabled,true);
   action.dispose();const count=calls.length;await pause(30);assert.equal(calls.length,count);
 });
