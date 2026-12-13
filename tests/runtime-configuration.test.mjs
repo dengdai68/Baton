@@ -222,11 +222,17 @@ test('Baton reads the root marketplace before legacy manifests and rejects unsup
   assert.deepEqual((await readPluginCatalog(repo)).plugins.map(plugin=>plugin.name),['native']);
   await writeFile(path,JSON.stringify({schemaVersion:2,entries:[item]}));
   await assert.rejects(readPluginCatalog(repo),/schemaVersion/);
+  await writeFile(path,JSON.stringify({format:'baton-marketplace',schemaVersion:1}));
+  await assert.rejects(readPluginCatalog(repo),/entries/);
   const invalidSource = {type:'git',url:'./',commit:'a'.repeat(40)};
   await writeFile(path,JSON.stringify({schemaVersion:1,entries:[{...item,source:invalidSource}]}));
   await assert.rejects(readPluginCatalog(repo),/HTTPS/);
-  await rm(path);
+  await writeFile(path,JSON.stringify({products:[]}));
   assert.deepEqual((await readPluginCatalog(repo)).plugins.map(plugin=>plugin.name),['legacy']);
+  await assert.rejects(readPluginCatalog(repo,{requireBaton:true}),/公共市场需要/);
+  await rm(join(repo,'.claude-plugin/marketplace.json'));
+  await writeFile(join(repo,'.claude-plugin/plugin.json'),JSON.stringify({name:'standalone'}));
+  assert.deepEqual((await readPluginCatalog(repo)).plugins.map(plugin=>plugin.name),['standalone']);
 });
 
 test('Git marketplace source normalization follows shared GitHub/url/subdir selectors without executing untrusted source types',()=>{

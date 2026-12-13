@@ -29,6 +29,8 @@ npm start
 2. 新增或修改接口时，先在 `client/contracts/` 定义请求体和查询参数，再从仓库根目录运行 `npm run generate:contracts`，随后实现受影响的 HTTP、CLI 和客户端入口。
    将契约、生成文件与负责文档一起提交。入口或归属变化时更新注册表。根测试会先运行 `npm run check:contracts` 检查生成文件。
 3. 运行 `npm test`、`npm run check:ai`、`npm run check:impact` 和 `git diff --check`。
+
+GitHub 检查在新分支的首次推送上使用默认分支作为比较起点。扩展导入的回归测试使用隔离服务，校验 App API 与 CLI 的失败回执和原绑定。
 4. UI 改动检查宽窄窗口；API/CLI 改动验证受影响的入口。涉及执行行为时，用隔离数据验证真实流程。
 5. 提交 PR，说明行为变化、验证结果及已知限制。
 

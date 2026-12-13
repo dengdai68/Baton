@@ -68,6 +68,8 @@ mcps update ID --file patch.json 编辑名称/说明/单服务 JSON，至少提�
 
 `runtimes models PROVIDER` 返回真实模型/思考等级目录；`effort` 空值使用 CLI 默认。详细参数以当前命令帮助为准。
 
+Baton 清单中的独立 Skill 元数据无效，或包内既没有 Runtime 可用的插件组件也没有可登记的 MCP 时，`plugins import` 与 App 使用相同的服务错误。命令退出码为 4，已安装版本和员工绑定保持不变。只有 MCP 可安装时，回执只包含 MCP 安装项。
+
 输入文件最大 1 MiB，HTTP 响应最大 16 MiB，请求限时 120 秒。会话目录/文件要求当前用户、0700/0600，拒绝符号链接。命令只走认证 HTTP，不直接访问 Store 或 Runtime。
 
 插件导入部分成功时返回 warnings（plugin/component/path/message）；默认文本明确打印 ⚠️ 与每项路径/原因，JSON 保留结构化数组。相应插件 get 可再次查看，不输出原始错误组件正文。

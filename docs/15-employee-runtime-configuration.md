@@ -74,15 +74,17 @@ MCP 详情提供编辑名称、说明及 JSON；保存生成新版本并原子�
 
 ## Baton 市场清单
 
-在市场目录的根 `marketplace.json` 声明 `schemaVersion: 1` 和 `entries`。每项使用唯一 `name`、`description`、`license`、`kind` 和 `source`。`kind: "skill"` 要求来源目录含根 `SKILL.md`，Baton 将支持文件一起安装。`kind: "plugin"` 交给现有的插件组件识别和各 Runtime 的兼容性检查。
+在市场目录的根 `marketplace.json` 建议声明 `format: "baton-marketplace"`，并填写 `schemaVersion: 1` 和 `entries`。Baton 继续识别同时声明 `schemaVersion` 和 `entries` 的现有清单。公开市场必须使用 Baton 清单。手动导入时，无关的同名 JSON 不影响 Claude Code、Codex 或裸 Skill 来源识别，已识别为 Baton 的清单若结构或版本无效会直接报错。
 
-`source: {"type":"git","url":"https://…git","commit":"完整的 40 位小写提交 ID","path":"仓库内的相对目录"}` 可省略 `path` 以使用整个仓库。公共目录要求 GitHub HTTPS 固定提交。自建市场也可声明 `source: {"type":"local","path":"相对市场目录的路径"}`，此处的 `local` 指同一市场目录内的文件，市场本身仍可通过 Git 安装。遇到无效根清单时，安装会报告错误。
+每项使用唯一 `name`、`description`、`license`、`kind` 和 `source`。`kind: "skill"` 要求来源目录含根 `SKILL.md`，并按直接导入的独立 Skill 规则检查 `name` 和 `description`。`kind: "plugin"` 只有在至少一个 Runtime 具备兼容的插件组件时才登记插件。输出样式路径需要实际的 Markdown 样式文件，显式声明的 LSP 配置需要有效服务定义。只有可拆出的 MCP 时只登记服务，并保留其支持文件。两类组件都不可用时整批报错。
+
+`source: {"type":"git","url":"https://…git","commit":"完整的 40 位小写提交 ID","path":"仓库内的相对目录"}` 可省略 `path` 以使用整个仓库。公共目录要求 GitHub HTTPS 固定提交。自建市场也可声明 `source: {"type":"local","path":"相对市场目录的路径"}`，此处的 `local` 指同一市场目录内的文件，市场本身仍可通过 Git 安装。
 
 ## 加载与私有边界
 
 安装允许来源仓库/本机市场目录内部的文件与目录符号链接（包括同仓库共享资源），将目标内容按链接原路径复制成普通文件/目录，保留字节与可执行标记；中文、空格等合法文件名保持不变。来源边界为本次传入的目录或各条目所属的 Git 仓库，不是任意上级目录。断链、循环链接、来源外目标及 socket/FIFO/设备等特殊文件明确报告插件名和相对路径，整批不发布，不静默漏装。展开后的文件仍计入原有大小/数量限制。安装副本和受管配置目录仍不允许符号链接；加载时保留清单摘要与执行计划校验，移除插件、资源及原始源目录的整树 SHA256 比较，实际组件读取继续校验路径；不执行来源中的脚本或 Hook。既有安装无需迁移，失败的来源重新安装即可。
 
-安装时分别解析 Claude 与 Codex 清单，不把优先发现的清单组件覆盖到另一个 Runtime。Codex 根 manifest 的 `extensions.com.openai` 或 `.codex-plugin` 配置用于 Codex 投影；显式 `hooks: {}` 关闭默认 Hook，不继承 Claude 的启动 Hook。组件并集只用于详情展示，实际 Skill/Subagent/Hook 按员工所选 Runtime 投影并随任务冻结。切换 Runtime 不自动删除原选择；不兼容时 UI 和服务端均拒绝保存，须移除或更换插件。
+安装时分别解析 Claude 与 Codex 清单，不把优先发现的清单组件覆盖到另一个 Runtime。Codex 根 manifest 的 `extensions.com.openai` 或 `.codex-plugin` 配置用于 Codex 投影；显式 `hooks: {}` 关闭默认 Hook，不继承 Claude 的启动 Hook。托管 App 配置从可执行清单移除，安装、重读详情及员工绑定都保留对应 Runtime 的不兼容原因。组件并集只用于详情展示，实际 Skill/Subagent/Hook 按员工所选 Runtime 投影并随任务冻结。切换 Runtime 不自动删除原选择；不兼容时 UI 和服务端均拒绝保存，须移除或更换插件。
 
 Claude 使用所选 --plugin-dir 原生加载 Skill/Subagent/Hook，空 setting-sources 排除自动发现的扩展，再通过私有设置文件应用用户偏好、关闭可关闭的 bundled skills，不禁用全部 Skill。Codex 所选 Skill 通过调用独占 App Server 原生注册额外根，发现后以线程级 skills.config 仅启用所选路径；不把路径和逐一读取指令放进系统提示词。无 Skill 保留 exec，同一会话身份可续接，原生加载失败不退回读文件指令。既有 agents/共同 command Hook 投影保留，不改全局配置；源专有而尚无等价映射的功能必须明确拒绝，不能以省略组件声称完整兼容。不支持原生接口的 CLI 明确报错，需要支持原生注册与会话续接的 Codex CLI。
 
