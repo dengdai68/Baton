@@ -70,6 +70,7 @@
     "playwright-core": "1.63.0"
   },
   "build": {
+    "afterPack": "./scripts/package-employee-memory.mjs",
     "appId": "com.baton.desktop",
     "productName": "Baton",
     "electronDist": "node_modules/electron/dist",

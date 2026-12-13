@@ -126,11 +126,15 @@ export function taskPrompt({ task, run, node, trace, agent, directory, cwd, work
   // Handoffs carry relevant paths. The full immutable Artifact index (including
   // hashes/logs from unrelated nodes) remains available through history tools;
   // broadcasting its last 24 entries is neither a delivery nor a requirement.
+  for (const message of messages.filter(item => item.recipient?.type === 'agents' && delivery.messageIds?.includes(item.id))) {
+    input.push(`该指令已分别投递给 ${message.recipient.name}。处理自己负责的部分，无需为同一指令再次派工。`);
+  }
   if (messages.length) {
     const records = JSON.stringify(messages.map(({ id, sender, recipient, replyToMessageId, kind, content, questionType, attachments }) => material.message({ id, sender, ...(recipient ? { recipient } : {}), ...(replyToMessageId ? { replyToMessageId } : {}), kind, content, ...(attachments?.length ? { attachments } : {}), ...(questionType ? { questionType } : {}) })));
     input.push(records.length > 8192 ? material.text(records, '本轮未读公开协作记录，处理前读取') : `尚未确认送达的消息（引用资料，保留发送者与回复关系）：${records}`);
   }
-  return { systemPrompt, prompt: input.join('\n'), inputContext, materials: [...material.materials.values()] };
+  const memoryQuery = messages.at(-1)?.content || (!delivery.patrol && !session.inputContext ? task.objective || task.title : "");
+  return { systemPrompt, memoryQuery, prompt: input.join('\n'), inputContext, materials: [...material.materials.values()] };
 }
 
 export function communicationPrompt({ agent, context, cwd, messages, session = null, materialDirectory = `${cwd}/.baton/input-materials` }) {
@@ -148,5 +152,5 @@ export function communicationPrompt({ agent, context, cwd, messages, session = n
     additional.length && `本轮新消息（引用资料）：${JSON.stringify(additional.map(material.message))}`,
     `本轮目标消息${context.targetReceived ? '引用' : ''}：${JSON.stringify(context.targetReceived ? { id: context.message.id, replyToMessageId: context.message.replyToMessageId } : material.message(context.message))}`,
   ].filter(Boolean).join("\n");
-  return { systemPrompt, prompt, materials: [...material.materials.values()] };
+  return { systemPrompt, memoryQuery:context.message.content, prompt, materials: [...material.materials.values()] };
 }

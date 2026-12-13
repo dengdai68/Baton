@@ -259,7 +259,15 @@
             },
             "recipientAgentId": {
               "type": "string",
-              "description": "可选：progress 返回的当前 Run 成员 ID；省略交给本次 Run 的项目经理。明确指定时每条消息只发送给一位成员。"
+              "description": "可选：progress 返回的当前 Run 成员 ID；省略交给本次 Run 的项目经理。指定单个收件人，与 recipientAgentIds 互斥。"
+            },
+            "recipientAgentIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "可选：本条指令的多个当前 Run 成员 ID，按人投递。与单个地址及澄清回复互斥。",
+              "minItems": 1
             }
           },
           "required": [

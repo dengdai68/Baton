@@ -523,7 +523,7 @@ async function invokeClaudeCodeCli(input, settingsFile) {
       if (failure) { terminalFailure = failure; recovered = false; }
       else if (event.type === "result" && event.subtype === "success" && !event.is_error) recovered = true;
       if (event.type === 'system' && event.subtype === 'init') {
-        const allowed = new Set([...Object.keys(extensions), ...(input.historyMcp ? ['baton_history'] : [])]);
+        const allowed = new Set([...Object.keys(extensions), ...(input.historyMcp ? ['baton_history'] : []), ...(input.memoryMcp ? ['baton_memory'] : [])]);
         if ((event.mcp_servers || []).some(server => !allowed.has(server.name))) throw new Error('运行时加载了未选择的 MCP，已停止执行');
         if (Object.keys(extensions).some(name => !event.mcp_servers?.some(server => server.name === name && server.status === 'connected'))) throw new Error('所选 MCP 未就绪，请检查市场配置和本机服务');
         normalized.data.extensionIds = (runtime.extensionManifest || []).map(ref => ref.id);
@@ -567,12 +567,13 @@ async function invokeCodexCli(input) {
   const args = runtime.profile ? ["--profile", runtime.profile, "exec"] : ["exec"];
   if (input.systemPrompt) args.push("-c", `developer_instructions=${JSON.stringify(input.systemPrompt)}`);
   args.push(...await codexMarketArgs(runtime, extensions, workspacePath, traceDirectory, input.workspaceHook));
-  if (input.historyMcp) {
-    const {command,args:commandArgs,env} = input.historyMcp;
+  for (const [name, server] of Object.entries({baton_history:input.historyMcp, baton_memory:input.memoryMcp})) {
+    if (!server) continue;
+    const {command,args:commandArgs,env} = server;
     // The bridge owns this small environment. In packaged builds its command
     // is Electron: only the MCP child receives Node mode, never Codex itself.
-    const configuration = { command, args: commandArgs, enabled: true, required: true, ...Object.fromEntries(Object.entries(env).map(([key, value]) => [`env.${key}`, value])) };
-    for (const [key,value] of Object.entries(configuration)) args.push("-c",`mcp_servers.baton_history.${key}=${JSON.stringify(value)}`);
+    const configuration = { command, args: commandArgs, enabled: true, required: name === "baton_history", ...Object.fromEntries(Object.entries(env).map(([key, value]) => [`env.${key}`, value])) };
+    for (const [key,value] of Object.entries(configuration)) args.push("-c",`mcp_servers.${name}.${key}=${JSON.stringify(value)}`);
   }
   // Hook trust is a root CLI flag, not an app-server subcommand option.
   const nativeArgs = args.filter(arg => arg !== '--dangerously-bypass-hook-trust');

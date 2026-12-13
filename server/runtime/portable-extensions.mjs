@@ -22,6 +22,7 @@ export async function preparePortableExtensions(input){
   const {runtime,traceDirectory,historyMcp}=input;
   const selected=await selectedExtensions(runtime),servers={};
   for(const [name,{ref}]of Object.entries(selected))servers[name]={command:nativeNode(),args:[launcher,ref.path,ref.sha256,name],...(process.versions.electron?{env:{ELECTRON_RUN_AS_NODE:'1'}}:{})};
+  if(input.memoryMcp){if(servers.baton_memory)throw new Error("MCP 使用平台保留名称");servers.baton_memory=input.memoryMcp;}
   if(historyMcp){if(servers.baton_history)throw new Error('MCP 使用平台保留名称');servers.baton_history={command:historyMcp.command,args:historyMcp.args,env:historyMcp.env};}
   const root=join(traceDirectory,'native-extensions');await mkdir(root,{recursive:true,mode:0o700});const skills=[],plugins=[],agents=[];
   for(const ref of (runtime.extensionManifest || []).filter(item=>item.kind==='plugin')){

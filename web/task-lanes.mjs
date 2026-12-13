@@ -798,7 +798,10 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
     // For a manually started Run the operator hands the task to the manager.
     // Keep the stored milestone ID and use the same sender for ink, focus,
     // screen readers, details and the arrival animation.
-    s.items = visible(s).map(item=>item.kind === 'run_started' && human
+    s.items = visible(s).flatMap(item => item.recipients?.length
+      ? item.recipients.map((member, index) => ({...item, id:index ? item.id + ':' + member.id : item.id,
+          recipientId:member.id, recipientName:member.name, deliveries:item.deliveries.filter(d => d.recipientAgentId === member.id)}))
+      : [item]).map(item=>item.kind === 'run_started' && human
       ? { ...item, actorId:human.id, actorName:human.name } : item);
     s.memberById = new Map(s.members.map(member => [member.id, member]));
     s.memberIndex = new Map(s.members.map((member, index) => [member.id, index]));

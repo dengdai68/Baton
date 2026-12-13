@@ -5,7 +5,31 @@ import { attachmentSize } from "../communication.js";
 import { workingDirectoryIcon } from "/client/console-projections.mjs";
 import { state, workspaceView, session } from "./state.mjs";
 import { loadVendor, $, toast } from "./components.mjs";
+import { openModal } from "./dialogs.mjs";
 import { api } from "./api.mjs";
+
+/** Show the referenced chat file while retaining the download for unsupported formats. */
+export async function openMessageFilePreview(base, path) {
+  const url = base + '?path=' + encodeURIComponent(path);
+  openModal(html`<h2>${path}</h2><div data-message-file-preview role="status">${$t("正在读取文件")}</div>
+    <div class="form-actions"><a class="secondary-button small" href="${safeUrl(url + '&download=1')}" download="${path.split('/').at(-1)}">${$t("下载")}</a></div>`);
+  const host = document.querySelector('[data-message-file-preview]');
+  try {
+    const file = await api(url);
+    if (!host.isConnected) return;
+    if (file.image) setHtml(host, html`<img class="artifact-image-preview" src="${safeUrl(url + '&raw=1')}" alt="${path}">`);
+    else if (file.audio || file.video) {
+      setHtml(host, mediaPreviewMarkup(file, path, url + '&media=1', file.modifiedAt));
+      const media = host.firstElementChild; bindMediaPreview(media);
+      session.modalCancel = () => releaseMediaPreview(media);
+    } else if (typeof file.htmlPreview === 'string') setHtml(host, html`<iframe sandbox="" class="working-html-preview" title="${path}" srcdoc="${file.htmlPreview}"></iframe>`);
+    else if (file.content != null && /\.(md|markdown)$/i.test(path)) {
+      await Promise.all([loadVendor("marked"), loadVendor("dompurify")]);
+      setHtml(host, html`<article class="markdown-preview">${trustedHtml.fromSanitized(window.DOMPurify.sanitize(window.marked.parse(file.content), {FORBID_TAGS:['img','iframe','video','audio','source','style','form']}))}</article>`);
+    } else if (file.content != null) setHtml(host, html`<pre class="artifact-preview">${file.content}</pre>`);
+    else host.textContent = $t("二进制文件不支持文本预览");
+  } catch (error) { host.textContent = error.message; }
+}
 
 /** Render native controls for the working file or a frozen snapshot. */
 function mediaPreviewMarkup(file, name, src, version, download = false) {

@@ -69,7 +69,7 @@ History:
 
 发布操作使用 [baton-release](.codex/skills/baton-release/SKILL.md)。默认 Beta，正式版仅在明确要求时发布；版本递增、标签操作和 Release 标题/说明遵循该 skill。下述旧 CI 入口不能直接用于新的 Beta 发布，格式差异与替代路径见 skill；签名与附件校验要求继续保留。签名状态在交付报告中说明，Release 正文保持 skill 要求的变更列表与底部注。
 
-版本与锁文件保持一致。macOS 打包前，将 `BATON_SIGN_IDENTITY` 设为 [AGENTS.md](AGENTS.md) 中指定的证书指纹。本机构建前先按 AGENTS.md 配置并确认公证流量直连，覆盖 Apple 公证服务、实际上传端点和票据服务，再使用钥匙串中的公证凭据构建：
+版本与锁文件保持一致。macOS 打包前，将 `BATON_SIGN_IDENTITY` 设为 [AGENTS.md](AGENTS.md) 中指定的证书指纹。仅本机使用时运行 `npm run package:mac:local`，验证签名和安装包后覆盖安装。仅在明确要求发布 GitHub 版本时，先完成本机安装，再为发布构建按 AGENTS.md 配置并确认公证流量直连，覆盖 Apple 公证服务、实际上传端点和票据服务，再使用钥匙串中的公证凭据构建：
 
 ```bash
 APPLE_KEYCHAIN_PROFILE=baton-notary npm run package:mac -- \
@@ -77,7 +77,7 @@ APPLE_KEYCHAIN_PROFILE=baton-notary npm run package:mac -- \
   -c.forceCodeSigning=true -c.mac.notarize=true -c.dmg.sign=true
 ```
 
-本机安装使用同次构建的 `release/mac-arm64/Baton.app`。从旧 ad-hoc 版本首次切换时，macOS 可能要求重新授予文件访问权限。分发 DMG 时，将最终签名的 DMG 也提交公证，装订票据后重新生成对应的 blockmap、更新清单和校验值。公开前核验最终交付包的签名、公证票据和 Gatekeeper 结果。
+本机签名构建的应用位于 `release/mac-arm64/Baton.app`。从旧 ad-hoc 版本首次切换时，macOS 可能要求重新授予文件访问权限。分发 DMG 时，将最终签名的 DMG 也提交公证，装订票据后重新生成对应的 blockmap、更新清单和校验值。公开前核验最终交付包的签名、公证票据和 Gatekeeper 结果。
 
 electron-builder 会把 `extraResources` 的来源文件移出 `app.asar`：后台服务加载的模块不得列入 `extraResources`。asar 之外的脚本需要共享模块时，在安装包中经 Electron 的 Node 模式从 `app.asar` 读取，例如 `scripts/migrate-data-home.mjs` 读取存储布局。electron-builder 还会按扩展名排除 `.d.ts` 等文件，运行时代码不得依赖这类文件。
 
@@ -114,3 +114,5 @@ Release 工作流只在发布成功后删除本次构建输出 ID 对应的 Acti
 任务澄清的输入框回归用 `BATON_COLLABORATION_SCROLL_ONLY=1 node scripts/test-collaboration-flow.mjs` 验证，覆盖已保存回复先于摘要刷新和回复被拒绝两种情况。
 
 安装包的文件阅读器验收应实际打开 HTML 和带 Mermaid flowchart 的 Markdown，切换原文后再打开另一文件，验证默认阅读模式。
+
+构建带员工记忆的 macOS arm64 包需要本机可执行的 `uv`。构建阶段获取固定版本的 Python、Python 依赖及离线模型；已有校验一致的模型可通过 `BATON_MEMORY_MODEL_HOME` 复用。

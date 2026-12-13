@@ -3,7 +3,7 @@ import { identityColor, html, setHtml } from "../html.mjs";
 import { observeConsoleContent } from "./console-content.mjs";
 import { $t } from "/client/i18n.mjs";
 import { fitManualGraph, fitWorkflowGraph, formatWorkflowGraph, resetWorkflowGraph, zoomWorkflowGraph, zoomManualGraph } from "../manual-graphs.mjs";
-import { MENTION_LIST_WIDTH, insertComposerLineBreak, keepCaretOutsideMention, selectMentionForDeletion, skipMentionWithArrow } from "../communication.js";
+import { composerCaretRect, MENTION_LIST_WIDTH, insertComposerLineBreak, keepCaretOutsideMention, selectMentionForDeletion, skipMentionWithArrow } from "../communication.js";
 import { createFloatingList, closeFloatingList, closeFloatingLists } from "../floating-list.mjs";
 import { mentionables, workflowDisplay, workspaceAgents } from "/client/console-projections.mjs";
 import { routeFromLocation, state, consolePage, workspaceView, runOfTask } from "./state.mjs";
@@ -364,18 +364,27 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
     return state.workspace ? mentionables(workspaceAgents(state.workspace, state.agents)).map((item) => item.name) : [];
   }
   document.addEventListener("click", (event) => {
-    if (event.target.id === "instruction-text") keepCaretOutsideMention(event.target, taskMentionNames());
+    if (event.target.id === "instruction-text") {
+      keepCaretOutsideMention(event.target, taskMentionNames());
+      showTaskMentions(event.target);
+    }
   });
 
-  document.addEventListener("input", (event) => {
+  document.addEventListener("input", event => {
     if (event.target.id !== "instruction-text") return;
     workspaceView().draft = event.target.value;
+    showTaskMentions(event.target);
+  });
+  document.addEventListener("selectionchange", event => {
+    if (event.target.id === "instruction-text" && document.activeElement === event.target && $("#mention-list")?.classList.contains("show")) showTaskMentions(event.target);
+  });
+  function showTaskMentions(input) {
     /* @ 提及：光标前文本以 @xxx 结尾时弹出角色建议 */
     const list = $("#mention-list");
     if (!list || !state.workspace) return;
-    const upto = event.target.value.slice(0, event.target.selectionStart);
+    const upto = input.value.slice(0, input.selectionStart);
     const match = upto.match(/@([^\s@]{0,12})$/);
-    if (!match) { list.classList.remove("show"); closeFloatingList(list); return; }
+    if (!match || input.selectionStart !== input.selectionEnd) { list.classList.remove("show"); closeFloatingList(list); return; }
     const items = mentionables(workspaceAgents(state.workspace, state.agents)).filter((item) => item.name.includes(match[1]));
     setHtml(list, html`${items.length ? items.map((item, index) => html`
     <button type="button" class="mention-item ${index === 0 ? "selected" : ""}" aria-selected="${String(index === 0)}" data-mention-insert="${item.name}" title="${
@@ -384,8 +393,8 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
       <span class="mention-name">${item.name}</span>${item.description ? html`<small>${item.description}</small>` : ""}
     </button>`) : html`<div class="mention-empty">${$t("没有匹配的角色")}</div>`}`);
     list.classList.add("show");
-    createFloatingList(event.target,list,{width:MENTION_LIST_WIDTH,onClose:()=>list.classList.remove('show')}).open();
-  });
+    createFloatingList(input,list,{width:MENTION_LIST_WIDTH,anchorRect:composerCaretRect,onClose:()=>list.classList.remove('show')}).open();
+  }
 
   $("#modal-backdrop").addEventListener('cancel', event => {
     event.preventDefault();

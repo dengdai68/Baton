@@ -59,3 +59,5 @@ Provider 重试和错误的详细正文通过 execution content 保存：错误�
 失败尝试由 Store 按[投递与恢复协议](03-domain-model.md)记录。私有诊断和并发预算见[性能架构](28-performance-architecture.md)。打包后的历史桥使用独立环境，授权与正文读取范围见[员工历史](19-agent-history.md)。
 
 Codex 原生 app-server 的 reasoning 条目仅取公开 summary，用于任务和沟通控制台。
+
+宿主可向原生 Runtime 注册保留名称 `baton_memory`，在绑定员工的库内检索、更正、遗忘和写入事实。员工配置与普通市场扩展不能覆盖这个名称。

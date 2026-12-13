@@ -384,6 +384,7 @@ export type TaskMessageInput = {
   clientRequestId?: string;
   content?: string;
   recipientAgentId?: string;
+  recipientAgentIds?: Array<string>;
   replyToMessageId?: string;
 };
 
@@ -394,6 +395,7 @@ export type TaskReplyInput = {
   clientRequestId?: string;
   content?: string;
   recipientAgentId?: string;
+  recipientAgentIds?: Array<string>;
   replyToMessageId?: string;
 };
 

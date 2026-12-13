@@ -494,7 +494,7 @@ export function createMarketplace(root) {
     async add(input, location, entryId) {
       if(!input || input.kind!=='mcp' || typeof input.name!=='string' || !input.name.trim() || input.name.length>80 || typeof input.description!=='string' || input.description.length>500) throw new Error('请填写 MCP 名称（最多 80 字）和说明（最多 500 字）');
       const configuration=parseMcpJson(input.content), names=Object.keys(configuration.mcpServers);
-      if(names.length!==1 || ['baton_history','__proto__','prototype','constructor'].includes(names[0])) throw new Error('每次只安装一个 MCP Server，不能使用平台保留名称');
+      if(names.length!==1 || ['baton_history','baton_memory','__proto__','prototype','constructor'].includes(names[0])) throw new Error('每次只安装一个 MCP Server，不能使用平台保留名称');
       const service=configuration.mcpServers[names[0]], remote=['http','sse'].includes(service.type), allowed=remote?['type','url','headers']:['type','command','args','env','cwd','env_vars'];
       if(Object.keys(service).some(key=>!allowed.includes(key))) throw new Error('MCP 包含不支持的字段');
       if(service.cwd && !service.cwd.startsWith('/'))throw new Error('MCP cwd 必须为绝对目录');

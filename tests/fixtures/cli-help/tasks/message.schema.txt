@@ -42,8 +42,10 @@ get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相�
   content  string · 必填
     本次协作内容；有附件时可以为空。
   recipientAgentId  string · 可选
-    可选：progress 返回的当前 Run 成员 ID；省略交给本次 Run 的项目经理。明确指定时每条消息只发送给一
-    位成员。
+    可选：progress 返回的当前 Run 成员 ID；省略交给本次 Run 的项目经理。指定单个收件人，与
+    recipientAgentIds 互斥。
+  recipientAgentIds  array<string> · 可选
+    可选：本条指令的多个当前 Run 成员 ID，按人投递。与单个地址及澄清回复互斥；至少 1 项
 
 JSON 输入模板（替换占位 ID 后保存到 FILE.json）
   {

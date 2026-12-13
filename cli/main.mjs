@@ -351,6 +351,9 @@ async function executeTaskCommand(client, operation, id, flags, page, stdin, opt
     }
     validateInput(input, contracts.tasks[operation].input);
     if (!input.content.trim() && !input.attachmentPaths?.length && !input.attachmentIds?.length) throw usage('协作内容不能为空');
+    if (input.recipientAgentIds && (input.recipientAgentId || input.replyToMessageId))
+      throw usage('多个接收成员不能与单个接收人或澄清回复同时指定');
+    if (input.recipientAgentIds?.some(id => !/^[A-Za-z0-9_-]{1,128}$/.test(id))) throw usage('recipientAgentIds 需要精确成员 ID');
     for (const key of ['recipientAgentId', 'replyToMessageId']) if (input[key] !== undefined && !/^[A-Za-z0-9_-]{1,128}$/.test(input[key])) throw usage(`${key} 需要精确ID`);
   }
   if (operation === 'list') {
@@ -465,7 +468,7 @@ async function executeTaskCommand(client, operation, id, flags, page, stdin, opt
     }
     if (attachmentIds.length) input.attachmentIds = attachmentIds;
     const result = await client.request(`/api/runs/${run.id}/messages`, { method: 'POST', body: input });
-    return { taskId: id, runId: run.id, message: { ...keyFields(result.message, ['id', 'clientRequestId', 'kind', 'replyToMessageId', 'createdAt', 'attachments']), recipient: reference(result.message.recipient?.id, result.message.recipient?.name) }, ...keyFields(result, ['queued', 'resumed', 'interactionOnly', 'replayed']) };
+    return { taskId: id, runId: run.id, message: { ...keyFields(result.message, ['id', 'clientRequestId', 'kind', 'replyToMessageId', 'createdAt', 'attachments']), recipient: result.message.recipient?.type === "agents" ? result.message.recipient : reference(result.message.recipient?.id, result.message.recipient?.name) }, ...keyFields(result, ['queued', 'resumed', 'interactionOnly', 'replayed']) };
   }
   if (['questions', 'artifacts', 'collaboration'].includes(operation)) {
     // Like every list and record page: newest first.

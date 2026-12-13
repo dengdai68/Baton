@@ -150,3 +150,4 @@ plugins.list 查询的 online 字段选择公共目录。plugins.import 输入�
 任务和沟通的 `stop-execution` 请求共用字段 `traceId`，成功回执包含该 ID 和关联回复的 `messageId`。
 
 员工写入字段 modelOverride、effortOverride 可分别留空，读取的 runtime.model 和 runtime.effort 表示生效值。
+任务消息契约支持 recipientAgentIds。协作投影通过 addressedRecipients 表达原始接收成员，通过 deliveries 表达各成员的执行结果。

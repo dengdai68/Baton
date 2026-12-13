@@ -32,7 +32,7 @@ import { type CollaborationRecord, collaborationItems, useCollaboration, type Wo
 
 type Outgoing = {
   id: string; content: string; createdAt: string; status: OutgoingMessageStatus;
-  replyToMessageId: string | null; recipientAgentId: string | null; recipientName?: string; attachments: LocalAttachment[]; error?: string;
+  replyToMessageId: string | null; recipientAgentIds: string[]; recipientName?: string; attachments: LocalAttachment[]; error?: string;
 };
 const requestId = () => 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -89,11 +89,10 @@ export function Collaboration({ workspace, header, onOpenConsole, onSent }: {
     const reply = retry ? retry.replyToMessageId : effectiveReply || null;
     if (!reply && questions.length) { toast($t('请在待答问题上点击「回复此问题」，再发送回答。'), true); return; }
     const targets = retry || reply ? [] : agents.filter((agent) => new RegExp('@' + escapeRegExp(agent.name) + '(?=$|\\s|[，,。.!！?？:：;；])').test(content));
-    if (targets.length > 1) { toast($t('一条消息只能 @ 一位当前任务成员'), true); return; }
-    const target = targets[0];
+    if (new Set(targets.map(agent => agent.name)).size < targets.length) { toast($t("同名成员无法通过 @ 名称区分，请使用成员 ID 发送。"), true); return; }
     const entry: Outgoing = retry ? { ...retry, status: 'sending', error: undefined } : {
       id: requestId(), content, createdAt: new Date().toISOString(), status: 'sending', replyToMessageId: reply,
-      recipientAgentId: target?.id ?? null, recipientName: reply ? replyQuestion?.sender.name : (target || run.manager)?.name, attachments: files,
+      recipientAgentIds: targets.map(agent => agent.id), recipientName: reply ? replyQuestion?.sender.name : (targets.map(agent => agent.name).join("、") || run.manager?.name), attachments: files,
     };
     sendInProgress.current = true;
     setOutbox((current) => [...current.filter((item) => item.id !== entry.id), entry]);
@@ -108,7 +107,7 @@ export function Collaboration({ workspace, header, onOpenConsole, onSent }: {
       } satisfies TaskMessageInput;
       const input = entry.replyToMessageId
         ? { ...message, replyToMessageId: entry.replyToMessageId } satisfies TaskReplyInput
-        : { ...message, ...(entry.recipientAgentId && { recipientAgentId: entry.recipientAgentId }) } satisfies TaskMessageInput;
+        : { ...message, ...(entry.recipientAgentIds.length > 0 && { recipientAgentIds: entry.recipientAgentIds }) } satisfies TaskMessageInput;
       const issue = validateInput(input, (entry.replyToMessageId ? tasks.reply : tasks.message).body);
       if (issue) throw new Error($tm(issue.message));
       const result = await client.post<{ interactionOnly?: boolean; resumed?: boolean }>(base + '/messages', input);

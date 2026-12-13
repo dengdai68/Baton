@@ -5,7 +5,7 @@ import { $t, $tm } from "/client/i18n.mjs";
 import { onHistoryStart } from "../console-stream.mjs";
 import { laneIcon } from "../task-lanes.mjs";
 import { communicationDayLabel, imageAttachment, attachmentControls, draftAttachments, messageAttachments, outgoingMessageFeedback, outgoingAttachmentMarkup, attachmentImageError, openAttachmentImage,
-  downloadAttachment, plainMentions, memberMentionMarkup } from "../communication.js";
+  downloadAttachment, bindMessageFileReferences, plainMentions, memberMentionMarkup } from "../communication.js";
 import { collaborationRecords, formatExactTime as exactTime, formatMessageTime, partyName } from "/client/console-projections.mjs";
 import { state, workspaceView, pendingHumanQuestions } from "./state.mjs";
 import { failedRunRecovery, laneRecovery } from "./recovery.mjs";
@@ -13,7 +13,7 @@ import { $, toast, roleColor, initialsOf } from "./components.mjs";
 import { api } from "./api.mjs";
 import { openModal } from "./dialogs.mjs";
 import { markdownReady, ensureMarkdownVendors, markdownContent } from "./console-content.mjs";
-import { showSnapshotMedia } from "./files.mjs";
+import { loadWorkingFile, showSnapshotMedia } from "./files.mjs";
 
 /** Wire collaboration records, swimlanes, attachments, drafts and history paging. */
 export function createCollaboration({ lanes, renderWorkspace, openCollaborationTurn, sendInstruction, openCompletionModal, retryFailedWorkspace, retryFailedOrchestration }) {
@@ -25,7 +25,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     // vendored Markdown runtime is not loaded yet the honest escaped text shows
     // first and is upgraded in place once loading finishes.
     if (!markdownReady()) { ensureMarkdownVendors(); return html`<p class="collaboration-plain">${plainMentions(content, mentions)}</p>`; }
-    return memberMentionMarkup(html`<div class="communication-markdown collaboration-markdown">${markdownContent(content)}</div>`, mentions);
+    return memberMentionMarkup(html`<div class="communication-markdown collaboration-markdown">${markdownContent(content, state.workspace?.run.task.workspacePath || null)}</div>`, mentions);
   }
 
   /** Upgrade displayed collaboration bodies when Markdown becomes available. */
@@ -220,6 +220,8 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     };
     /** The recipient reads like a sender: an employee gets its avatar and bold name in its own color. */
     const recipientMarkup = item => {
+      if (item.addressedRecipients?.length) return item.addressedRecipients.map(member =>
+        recipientMarkup({recipientType: 'agent', addressedRecipientId: member.id, to: member.name}));
       const member = recipientOf(item);
       // A human (or unknown) recipient keeps the human sender style: bold, system color, no avatar.
       if (!member) return html`<span class="collaboration-recipient" data-party-color="system"><strong>${partyName(item.recipientType, item.to)}</strong></span>`;
@@ -262,7 +264,9 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
             ? outgoingAttachmentMarkup(item.outgoing) : messageAttachments(item.attachments || [], run.id, "runs")}
           ${item.reason ? html`<p>${$tm(item.reason)}</p>` : ""}
           ${item.canReply ? html`<button class="small-button primary" data-answer-message="${item.replyId}">${$t("回复此问题")}</button>` : ""}
-          ${item.traceId || item.executionTraceId ? html`<button class="text-action trace-link" data-open-collaboration-trace="${item.traceId || item.executionTraceId}" data-start-message-id="${
+          ${item.addressedRecipients?.length ? item.deliveries.map(d => d.executionTraceId
+            ? html`<button class="text-action trace-link" data-open-collaboration-trace="${d.executionTraceId}" data-start-message-id="${item.id}">${d.recipientName} · ${$tm(d.currentStatus)} ↗</button>`
+            : html`<span class="collaboration-status">${d.recipientName} · ${$tm(d.currentStatus)}</span>`) : item.traceId || item.executionTraceId ? html`<button class="text-action trace-link" data-open-collaboration-trace="${item.traceId || item.executionTraceId}" data-start-message-id="${
             item.startMessageId}" title="${$t("定位本轮对话开始时的提示词")}">${$t("本轮控制台 ↗")}</button>` : ""}
         </div>${outgoingMessageFeedback(item.outgoing,'task')}</div></article>`; }) : view.collaborationError ? '' : !view.collaborationItems || view.collaborationLoading
           ? html`<div class="human-empty" role="status">${$t("正在读取协作记录…")}</div>` : html`<div class="human-empty"><strong>${$t("暂无协作消息")}</strong><p>${$t("角色之间的沟通会按时间出现在这里；执行细节请查看控制台。")}</p></div>`}
@@ -292,6 +296,13 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     $("#reply-question")?.addEventListener("change", event => { view.replyToMessageId = event.target.value; });
     if ($("#instruction-text")) { $("#instruction-text").value = view.draft; $("#instruction-text").disabled = messagingBlocked; $("#instruction-text").addEventListener('input',()=>{
       view.draftRevision=(view.draftRevision || 0)+1;view.sendRequest=null;}); }
+    bindMessageFileReferences(dock, '/api/runs/' + encodeURIComponent(run.id) + '/working-directory/content', path => {
+      const parts = path.split('/');
+      for (let i = 1; i < parts.length; i++) view.directoryOpen[parts.slice(0,i).join('/')] = true;
+      view.tab = 'directory';
+      renderWorkspace();
+      void loadWorkingFile(run.id, path);
+    });
     bindTaskAttachments(dock, view, workspace, agents, messagingBlocked);
     dock.querySelectorAll('[data-recover-task-message]').forEach(button=>button.onclick=()=>{
       const entry=view.outbox.get(button.dataset.recoverTaskMessage);if(!entry || view.sending)return;

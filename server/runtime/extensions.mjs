@@ -95,7 +95,7 @@ export async function selectedExtensions(runtime) {
       for(const ref of refs) {
         const content=await readExtensionFile(ref);
         if(kind==='mcp') for(const [name,service] of Object.entries(parseMcpJson(content).mcpServers)) {
-          if(['baton_history','__proto__','prototype','constructor'].includes(name) || Object.hasOwn(servers,name)) throw new Error('MCP 服务名称重复或使用保留名称');
+          if(['baton_history','baton_memory','__proto__','prototype','constructor'].includes(name) || Object.hasOwn(servers,name)) throw new Error('MCP 服务名称重复或使用保留名称');
           servers[name]={service,ref};
         }
       }
@@ -121,7 +121,7 @@ export async function selectedExtensions(runtime) {
       }
       if (kind !== 'mcp') continue;
       for (const [name, service] of Object.entries(parseMcpJson(content).mcpServers)) {
-        if (['baton_history','__proto__','prototype','constructor'].includes(name) || Object.hasOwn(servers, name)) throw new Error('MCP 服务名称重复或使用了平台保留名称');
+        if (['baton_history','baton_memory','__proto__','prototype','constructor'].includes(name) || Object.hasOwn(servers, name)) throw new Error('MCP 服务名称重复或使用了平台保留名称');
         servers[name] = { service, ref };
       }
     }

@@ -91,3 +91,5 @@ APNs 和 FCM 凭据从配置根的私有 JSON 文件读取。
 Run Files 提供受限的本地资源读取。工作文件预览由 HTTP 层使用 parse5 提取静态 HTML，并使用 beautiful-mermaid 将 Markdown 的流程图生成为独立 SVG 图片。移动端 react-native-webview 仅用于呈现禁用脚本的静态 HTML。
 
 单次执行终止先由 Store 在事务中保存取消状态与回复，再由运行时注册表终止目标调用或其资源等待。
+
+员工长期记忆由宿主按工作空间和员工 ID 绑定独立数据库，Runtime 通过专用 MCP 访问。调用前召回失败时正常执行仍可继续。

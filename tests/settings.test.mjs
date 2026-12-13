@@ -119,7 +119,7 @@ test('collaboration aligns by sender, never by the human recipient or human filt
     $:selector=>selector==='#collaboration-panel'?dock:{addEventListener(){}},state:{workspace:{pendingQuestions:[]}},workspaceView:()=>({draft:'',collaborationItems:collaborationRecords({
     messages})}),collaborationRecords,communicationDayLabel,formatMessageTime,acceptanceReview:()=>null,esc:String,exactTime:String,roleColor:()=> 'color-system',initialsOf:agent=>agent.name?.slice(0,
     1)||'?',collaborationMessageMarkup:content=>content,sendInstruction(){},refreshCollaborationBodies(){},messageAttachments(){return "";},draftAttachments(){return "";},attachmentControls(){
-    return "";},outgoingMessageFeedback(){return '';},outgoingAttachmentMarkup(){return '';},bindTaskAttachments(){},pendingHumanQuestions,requestAnimationFrame:callback=>callback()});
+    return "";},outgoingMessageFeedback(){return '';},outgoingAttachmentMarkup(){return '';},bindTaskAttachments(){},bindMessageFileReferences(){},pendingHumanQuestions,requestAnimationFrame:callback=>callback()});
   render({run:{id:'run',status:'paused',task:{}},messages},[]);
   const articles=dock.innerHTML.match(/<article[\s\S]*?<\/article>/g);assert.equal(articles.length,2);assert.match(articles[0],/class="collaboration-row from-human/);assert.match(articles[1],/AGENT-TO-HUMAN/);assert.doesNotMatch(articles[1],/from-human/);
 });
@@ -870,7 +870,7 @@ test("Console initializes Settings with ready validation helpers", async () => {
     location: { pathname: "/settings/repositories", hash: "" },
     document: { querySelector(){return {};} }, window: { addEventListener() {} },
     createToast: () => () => {},
-    createCommunicationUI: () => ({}), readPreferences: () => normalizePreferences(null), applyPreferences() {},
+    openMessageFilePreview() {}, createCommunicationUI: () => ({}), readPreferences: () => normalizePreferences(null), applyPreferences() {},
     createTaskLanes: () => ({}), handleLaneAction() {}, laneRecovery() {},
     createSettingsUI: (value) => { dependencies = value; return {}; },
     createMarketplaceUI: () => ({}), createMcpMarketplaceUI: () => ({}),

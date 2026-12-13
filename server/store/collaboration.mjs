@@ -283,10 +283,14 @@ export function collaborationCommands(
         assertContract({
           ...commandFields, content, attachmentIds, ...(recipientAgentId != null && {recipientAgentId}), ...(replyToMessageId != null && {replyToMessageId})
         }, tasks.message.body);
+        if (input.recipientAgentIds && (recipientAgentId != null || replyToMessageId != null))
+          throw new Error("多位接收成员不能与单个接收人或澄清回复同时指定");
+        const recipients = [...new Set(input.recipientAgentIds ?? [recipientAgentId ?? current?.manager.id])];
         const fingerprint = clientRequestId === undefined ? null : createHash("sha256").update(
           JSON.stringify({
             content,
             recipientAgentId: recipientAgentId ?? null,
+            ...(input.recipientAgentIds && { recipientAgentIds: [...recipients].sort() }),
             replyToMessageId: replyToMessageId ?? null,
             attachmentIds,
           }),
@@ -355,47 +359,27 @@ export function collaborationCommands(
             queued: true,
           });
         }
-        const recipientId = input.recipientAgentId ?? current.manager.id;
-        const recipient = runAgent(current, recipientId);
-        if (!recipient) throw new Error("消息接收者不属于当前 Run");
-        if (interactionOnly && getAgent(recipient.sourceAgentId || recipient.id)?.status === "deleted") {
-          throw new Error("此员工已删除，任务结束后不再接收新答疑");
-        }
-        const message = this.addMessage({
-          runId,
-          sender: { type: "human", id: actor.id, name: actor.name },
-          recipientAgentId: recipientId,
-          content: input.content,
-          attachmentIds: input.attachmentIds,
-          kind: interactionOnly ? "inquiry" : "instruction",
+        const members = recipients.map(id => {
+          const member = runAgent(current, id);
+          if (!member) throw new Error("消息接收者不属于当前 Run");
+          if (interactionOnly && getAgent(member.sourceAgentId || member.id)?.status === "deleted")
+            throw new Error("此员工已删除，任务结束后不再接收新答疑");
+          return { id: member.id, name: member.name };
         });
-        const ownNode = this.memberResponsibility(runId, recipientId);
-        if (interactionOnly) {
+        const message = this.addMessage({
+          runId, sender: { type: "human", id: actor.id, name: actor.name },
+          ...(members.length === 1 ? { recipientAgentId: members[0].id } : { recipients: members }),
+          content: input.content, attachmentIds, kind: interactionOnly ? "inquiry" : "instruction",
+        });
+        for (const member of members) {
+          const purpose = interactionOnly ? "inquiry" : member.id === current.manager.id ? "manager" : "instruction";
+          const defaultNode = task.workflowSnapshot.nodes[0].id;
           this.enqueueDispatch(runId, {
-            recipientAgentId: recipientId,
-            workflowNodeId: ownNode || task.workflowSnapshot.nodes[0].id,
-            purpose: "inquiry",
-            messageIds: [message.id],
-            sourceMessageId: message.id,
-            dedupeKey: "message:" + message.id,
-          });
-        } else if (recipientId === current.manager.id) {
-          this.enqueueDispatch(runId, {
-            recipientAgentId: current.manager.id,
-            workflowNodeId: task.workflowSnapshot.nodes[0].id,
-            purpose: "manager",
-            messageIds: [message.id],
-            sourceMessageId: message.id,
-            dedupeKey: "message:" + message.id,
-          });
-        } else {
-          this.enqueueDispatch(runId, {
-            recipientAgentId: recipientId,
-            workflowNodeId: ownNode || current.currentFocus?.nodeId || task.workflowSnapshot.nodes[0].id,
-            purpose: "instruction",
-            messageIds: [message.id],
-            sourceMessageId: message.id,
-            dedupeKey: "message:" + message.id,
+            recipientAgentId: member.id,
+            workflowNodeId: purpose === "manager" ? defaultNode : this.memberResponsibility(runId, member.id) ||
+              (purpose === "instruction" && current.currentFocus?.nodeId) || defaultNode,
+            purpose, messageIds: [message.id], sourceMessageId: message.id,
+            dedupeKey: members.length === 1 ? "message:" + message.id : `message:${message.id}:${member.id}`,
           });
         }
         this.syncWaiting(runId);
@@ -437,7 +421,9 @@ export function messageCommands({ addEvent, assertNode, getRun, getTask, getTrac
         conversationId: input.conversationId || `conversation_${current.id}_${input.workflowNodeId || "general"}`,
         workflowNodeId: input.workflowNodeId || null,
         sender: input.sender || { type: "human", id: "human_operator", name: "你" },
-        recipient: { type: recipient.type || "agent", id: recipient.id, name: recipient.name },
+        recipient: input.recipients
+          ? { type: "agents", members: input.recipients, name: input.recipients.map(member => member.name).join("、") }
+          : { type: recipient.type || "agent", id: recipient.id, name: recipient.name },
         traceId: input.traceId || null,
         startMessageId: input.traceId ? getTrace(input.traceId)?.inputMessageId || null : null,
         replyToMessageId: input.replyToMessageId || null,

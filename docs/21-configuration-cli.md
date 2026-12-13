@@ -87,7 +87,7 @@ mcps tools支持--search名称/说明筛选后分页，默认每页20条，--pag
 - `tasks create/start`：创建与启动分开。
 - `tasks list/get/progress`：摘要、任务事实和当前进展。list/get 的 members 和 memberCount 来自最新一次执行的有效成员，经理使用员工目录 ID。草稿返回创建或编辑时的选择。
 - `tasks collaboration/questions/artifacts`：协作、未答问题与交付元数据。
-- `tasks message/reply`：发消息（recipientAgentId 可选，省略默认给当前 Run 项目经理；显式指定则发给该成员），或精确回复待答人类问题。
+- `tasks message` 可省略接收人，由当前 Run 的经理处理。指定一人用 `recipientAgentId`，多人用 `recipientAgentIds` 数组。每位成员收到一次投递。用 `tasks reply` 和问题 ID 精确回答澄清。
 - `tasks terminate/delete`：终止后保留历史，删除须显式 `--yes` 且任务已停止。
 
 历史执行可用 `--run RUN_ID` 指定，Run 须属于任务。写消息需要已启动的 Run；回复必须匹配当前未答问题。最终任务完成由 客户端的人类确认。

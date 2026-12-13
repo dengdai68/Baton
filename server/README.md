@@ -329,3 +329,7 @@ HTTP 工作文件路由在读取 HTML、Markdown 后生成静态 HTML 或流程�
 任务与沟通的 `stop-execution` 端点校验执行归属，重复停止同次调用返回同一条回复。
 
 员工模型及思考等级的显式选择随员工配置保存，Store 解析出执行使用的有效值；任务与沟通读取同一员工配置。
+
+员工记忆的库目录由 Run Files 映射，服务入口及依赖说明见[员工记忆](employee-memory/README.md)。
+
+沟通的 working-directory/content 端点按会话工作目录提供预览与下载；复用工作文件的路径检查和媒体校验。

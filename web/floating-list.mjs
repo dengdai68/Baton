@@ -2,7 +2,7 @@
 const lists = new WeakMap();
 
 // width fixes the popup width (e.g. a mention picker); otherwise it follows the anchor, at least minWidth.
-export function createFloatingList(anchor, list, { maxHeight = 240, minWidth = 0, width: fixedWidth = 0, gap = 4, onClose = () => {} } = {}) {
+export function createFloatingList(anchor, list, { maxHeight = 240, minWidth = 0, width: fixedWidth = 0, gap = 4, anchorRect, onClose = () => {} } = {}) {
   if (lists.has(list)) return lists.get(list);
   const document = anchor.ownerDocument, window = document.defaultView;
   const surface = document.createElement('div');
@@ -23,8 +23,8 @@ export function createFloatingList(anchor, list, { maxHeight = 240, minWidth = 0
   }
   function position() {
     if (!opened) return;
-    const box = anchor.getBoundingClientRect(), width = window.innerWidth, height = window.innerHeight, edge = 8;
-    if (!anchor.isConnected || list.hidden || !box.width || box.bottom <= 0 || box.top >= height) { close(); return; }
+    const editor = anchor.getBoundingClientRect(), box = anchorRect ? anchorRect(anchor) : editor, width = window.innerWidth, height = window.innerHeight, edge = 8;
+    if (!anchor.isConnected || list.hidden || !editor.width || (anchorRect && (box.bottom <= editor.top || box.top >= editor.bottom)) || box.bottom <= 0 || box.top >= height) { close(); return; }
     const popupWidth = Math.min(fixedWidth > 0 ? fixedWidth : Math.max(box.width, minWidth), width - edge * 2);
     surface.style.width = `${popupWidth}px`;
     Object.assign(list.style, { position:'static', inset:'auto', margin:'0', width:'100%', boxSizing:'border-box', display:'block' });

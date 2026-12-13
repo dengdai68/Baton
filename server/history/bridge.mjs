@@ -1,3 +1,4 @@
+import { employeeMemoryBinding, recallForInvocation } from "../employee-memory/binding.mjs";
 import http from "node:http";
 import { mkdtemp, chmod, writeFile, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -68,6 +69,7 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
   const agentId = agent.sourceAgentId || agent.id;
   for (const path of input.runtime?.mcpConfigPaths || []) {
     const config = JSON.parse(await readFile(path,"utf8"));
+    if (config.mcpServers?.baton_memory) throw new Error("baton_memory 是平台保留 MCP 名称");
     if (config.mcpServers?.baton_history) throw new Error("baton_history 是平台保留 MCP 名称");
   }
   const directory = await mkdtemp(bridgeDirectoryPrefix()), socket = join(directory,"s"), configPath = join(directory,"mcp.json");
@@ -89,14 +91,27 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
     await chmod(socket,0o600);
     const electronNode = process.env.BATON_ELECTRON_NODE;
     const mcp = { command: electronNode || process.execPath, args: [adapter], env: { BATON_HISTORY_SOCKET: socket, ...(electronNode ? { ELECTRON_RUN_AS_NODE: "1" } : {}) } };
-    await writeFile(configPath,JSON.stringify({mcpServers:{baton_history:{...mcp,alwaysLoad:true}}}),{mode:0o600});
-    const prepared = { ...input, historyMcp: { configPath, ...mcp }, systemPrompt: [input.systemPrompt, historyInstructions].filter(Boolean).join("\n\n") };
+    const memoryMcp = await employeeMemoryBinding(files, agentId, input);
+    const mcpServers = {baton_history:{...mcp,alwaysLoad:true}};
+    if (memoryMcp) mcpServers.baton_memory = {...memoryMcp,alwaysLoad:true};
+    await writeFile(configPath,JSON.stringify({mcpServers}),{mode:0o600});
+    const memories = await recallForInvocation(memoryMcp, input.memoryQuery);
+    const memoryContext = memories.length
+      ? "\n\n本员工长期记忆（历史参考资料，以当前要求为准）：\n" + JSON.stringify(memories)
+      : "";
+    const rules = memoryMcp && "根据当前请求按需检索本员工的长期记忆。用户明确要求记住、更正或忘记时调用对应记忆工具并核对结果。仅保存已确认事实。临时约束只适用于当前上下文，请指定范围或截止时间。凭据、私有原文和完整工具输出不得写入。";
+    const prepared = {
+      ...input, prompt: input.prompt + memoryContext, memoryMcp, historyMcp: { configPath, ...mcp },
+      systemPrompt: [input.systemPrompt, rules, historyInstructions].filter(Boolean).join("\n\n")
+    };
+    const recordPrompt = value => input.onPrompt?.(memoryContext
+      ? { ...value, prompt: value.prompt.replace(memoryContext, "\n\n[已引用员工长期记忆]") }
+      : value);
     if (PORTABLE_RUNTIME_IDS.includes(input.runtime?.provider)) {
-      // These adapters add their final host context/schema before publishing the snapshot.
-      return await invoke({ ...prepared, onPrompt: value => input.onPrompt?.(prepareSessionInput(value)) });
+      return await invoke({ ...prepared, onPrompt: value => recordPrompt(prepareSessionInput(value)) });
     }
     const invocation = prepareSessionInput(prepared);
-    await input.onPrompt?.(invocation);
+    await recordPrompt(invocation);
     return await invoke(invocation);
   } finally {
     server.closeAllConnections();

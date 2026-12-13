@@ -7,15 +7,16 @@ import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { createFixtureStore } from '../tests/fixture-store.mjs';
 import { createAuth } from '../server/auth.mjs';
-import { writeStorageLocation } from '../server/storage-layout.mjs';
+import { storageDatabasePath, writeStorageLocation } from '../server/storage-layout.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'baton-composer-caret-'));
 const home = join(root, 'home'), data = join(home, '.baton'), workspace = join(root, 'work');
 await mkdir(home, { recursive: true });
+await mkdir(join(workspace, "records"), { recursive: true });
 const password = randomBytes(20).toString('hex');
 const auth = createAuth({ databasePath: join(data, 'auth.sqlite') });
 await auth.setAdministrator('caret-qa', password); auth.close();
-const store = createFixtureStore({ databasePath: join(workspace, 'records/baton.sqlite'), configurationDirectory: data, workspaceRoot: workspace });
+const store = createFixtureStore({ databasePath: storageDatabasePath(data), configurationDirectory: data, workspaceRoot: workspace });
 
 const agents = store.listAgents().filter(row => row.status === 'active');
 const privateChat = store.openCommunication({ kind: 'agent', targetId: agents[0].id });
@@ -34,10 +35,10 @@ try {
   for (const [theme, width] of [['minimal', 1280], ['warm', 760]]) {
     await app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setSize(width, 850), width);
     for (const [name, path, selector] of [['private', `/communication/${privateChat.id}`, '#communication-input'], ['group', `/communication/${group.id}`, '#communication-input'], ['task', `/runs/${run.id}`, '#instruction-text']]) {
-      await page.goto(origin + path); const input = page.locator(selector); await input.waitFor();
+      await page.goto(origin + path); const input = page.locator(selector); await input.waitFor(); await page.waitForLoadState('networkidle');
       await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
       // Capture submit without sending a real message or waking a Provider.
-      await input.evaluate(el => { el.form.dataset.submits = '0'; el.form.addEventListener('submit', event => { event.preventDefault(); event.stopImmediatePropagation(); el.form.dataset.submits = String(Number(el.form.dataset.submits) + 1); }, true); });
+      await input.evaluate(el => { document.body.dataset.submits = '0'; document.addEventListener('submit', event => { if (!event.target.querySelector('#' + el.id)) return; event.preventDefault(); event.stopImmediatePropagation(); document.body.dataset.submits = String(Number(document.body.dataset.submits) + 1); }, true); });
       const draft = Array.from({ length: 25 }, (_, i) => `第${i + 1}行：换行后应看到光标。`).join('\n');
       const metrics = () => input.evaluate(el => ({ top: el.scrollTop, max: el.scrollHeight - el.clientHeight, line: parseFloat(getComputedStyle(el).lineHeight), height: el.clientHeight, padding: parseFloat(getComputedStyle(el).paddingTop), selection: el.selectionEnd, length: el.value.length }));
       for (const key of ['Shift+Enter', 'Meta+Enter', 'Alt+Enter', 'Control+Enter']) {
@@ -62,9 +63,32 @@ try {
       await input.fill(draft); await input.press('Meta+ArrowDown'); await input.press('Shift+Enter'); await input.press('Meta+z'); assert.equal(await input.inputValue(), draft, 'native newline undo');
       await input.fill('第一行\n被替换内容\n最后一行'); await input.evaluate(el => el.setSelectionRange(4, 9)); await input.press('Shift+Enter'); assert.equal(await input.inputValue(), '第一行\n\n\n最后一行');
       await input.fill('中文输入中'); await input.evaluate(el => { el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true })); el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true })); });
-      assert.equal(await input.evaluate(el => el.form.dataset.submits), '0', 'IME Enter must not send');
-      if (name !== 'private') { await input.fill('@'); await input.press('Enter'); assert.match(await input.inputValue(), /^@.+ /); assert.equal(await input.evaluate(el => el.form.dataset.submits), '0', '@ selection must not send'); }
-      await input.fill('只验证发送快捷键，不发送到模型'); await input.press('Enter'); assert.equal(await input.evaluate(el => el.form.dataset.submits), '1');
+      assert.equal(await input.evaluate(() => document.body.dataset.submits), '0', 'IME Enter must not send');
+      if (name !== 'private') {
+        const popup = page.locator('.floating-list:popover-open').last();
+        await input.fill('@\n一二三四五六七八 @');
+        await input.evaluate(el => { el.setSelectionRange(1,1); el.dispatchEvent(new Event('input',{bubbles:true})); });
+        const anchorEdge = () => popup.evaluate(el => { const r = el.getBoundingClientRect(); return {x:r.x, y:el.dataset.placement === 'top' ? r.bottom : r.top}; });
+        const first = await anchorEdge();
+        await input.evaluate(el => { el.setSelectionRange(el.value.length,el.value.length); });
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const second = await anchorEdge();
+        assert.ok(second.x > first.x + 30 && second.y > first.y, JSON.stringify({name,width,first,second}));
+        // A mid-draft selection replaces only the mention before the caret.
+        await input.fill('长句自动折行。'.repeat(60) + ' @\n保留后文');
+        await input.evaluate(el => {
+          const caret = el.value.indexOf('@') + 1;
+          el.setSelectionRange(caret,caret);
+          el.scrollTop = el.scrollHeight;
+          el.dispatchEvent(new Event('input',{bubbles:true}));
+        });
+        const bounds = await popup.boundingBox();
+        assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= await page.evaluate(() => innerWidth));
+        await input.press('Enter');
+        assert.match(await input.inputValue(), /@.+ \n保留后文$/);
+      }
+      if (name !== 'private') { await input.fill('@'); await input.press('Enter'); assert.match(await input.inputValue(), /^@.+ /); assert.equal(await input.evaluate(() => document.body.dataset.submits), '0', '@ selection must not send'); }
+      await input.fill('只验证发送快捷键，不发送到模型'); await input.press('Enter'); assert.equal(await input.evaluate(() => document.body.dataset.submits), '1');
       await input.fill(draft); await input.press('Meta+ArrowDown'); await input.press('Shift+Enter');
       if (name === 'task') {
         const before = await metrics();

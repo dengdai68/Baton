@@ -22,21 +22,33 @@ export function insertComposerLineBreak(event) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
   if (input.selectionEnd === input.value.length) { input.scrollTop = input.scrollHeight; return; }
 
-  // Mid-draft edits must reveal the caret, rather than jump to the last line.
+  const box = input.getBoundingClientRect(), caret = composerCaretRect(input);
+  const style = input.ownerDocument.defaultView.getComputedStyle(input);
+  const top = box.top + input.clientTop + parseFloat(style.paddingTop);
+  const bottom = box.top + input.clientTop + input.clientHeight - parseFloat(style.paddingBottom);
+  if (caret.top < top) input.scrollTop -= top - caret.top;
+  else if (caret.bottom > bottom) input.scrollTop += caret.bottom - bottom;
+}
+
+// A textarea does not expose DOM ranges. Mirror its complete text so trailing
+// words participate in wrapping even when the insertion point is mid-paragraph.
+export function composerCaretRect(input) {
   const doc = input.ownerDocument, style = doc.defaultView.getComputedStyle(input);
-  const mirror = doc.createElement("div"), caret = doc.createElement("span");
+  const mirror = doc.createElement("div");
   mirror.style.cssText = "position:fixed;visibility:hidden;pointer-events:none;box-sizing:border-box;border:0;margin:0;top:0;left:0;white-space:pre-wrap;overflow-wrap:break-word;";
-  for (const key of ["fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing", "tabSize", "textIndent", "textAlign", "direction", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "wordBreak"]) mirror.style[key] = style[key];
-  mirror.style.width = `${input.clientWidth}px`;
-  mirror.textContent = input.value.slice(0, input.selectionEnd);
-  caret.textContent = "\u200b";
-  mirror.append(caret); doc.body.append(mirror);
+  for (const key of ["fontFamily","fontSize","fontWeight","fontStyle","lineHeight","letterSpacing","wordSpacing","tabSize","textIndent","textAlign","direction","paddingTop","paddingRight","paddingBottom","paddingLeft","wordBreak","whiteSpace","overflowWrap"]) mirror.style[key] = style[key];
+  mirror.style.width = input.clientWidth + "px";
+  const text = doc.createTextNode(input.value + "\u200b");
+  mirror.append(text);
+  doc.body.append(mirror);
   try {
-    const top = caret.getBoundingClientRect().top - mirror.getBoundingClientRect().top;
-    const bottom = top + (parseFloat(style.lineHeight) || caret.getBoundingClientRect().height);
-    const paddingTop = parseFloat(style.paddingTop) || 0, paddingBottom = parseFloat(style.paddingBottom) || 0;
-    if (top < input.scrollTop + paddingTop) input.scrollTop = top - paddingTop;
-    else if (bottom > input.scrollTop + input.clientHeight - paddingBottom) input.scrollTop = bottom + paddingBottom - input.clientHeight;
+    const range = doc.createRange();
+    range.setStart(text, input.selectionEnd);
+    range.collapse(true);
+    const rect = range.getBoundingClientRect(), origin = mirror.getBoundingClientRect(), box = input.getBoundingClientRect();
+    const left = box.left + input.clientLeft + rect.left - origin.left - input.scrollLeft;
+    const top = box.top + input.clientTop + rect.top - origin.top - input.scrollTop;
+    return { left, top, bottom:top + rect.height, width:1 };
   } finally { mirror.remove(); }
 }
 
@@ -255,12 +267,62 @@ const messagePolicy = {
   FORBID_ATTR: ["style"], ALLOW_DATA_ATTR: false,
 };
 
+// Resolve only paths belonging to the workspace that produced the message.
+export function messageFilePath(href, root) {
+  if (typeof href !== 'string' || !href || href.startsWith('//') || /^[?#]/.test(href)) return null;
+  if (/^file:\/\/\//i.test(href)) href = href.slice(7);
+  else if (/^[a-z][a-z\d+.-]*:/i.test(href)) return null;
+  try { href = decodeURIComponent(href.split(/[?#]/, 1)[0]); } catch { return null; }
+  if (href.startsWith('/')) {
+    if (!root || !href.startsWith(root + '/')) return null;
+    href = href.slice(root.length + 1);
+  }
+  if (/[\\\x00-\x1f\x7f]/.test(href) || href.split('/').includes('..')) return null;
+  return href.split('/').filter(part => part && part !== '.').join('/') || null;
+}
+
+const referencePrefix = '#baton-work-file=';
+function fileToken(token, root) {
+  if (token.type !== 'link' && token.type !== 'image') return;
+  const path = messageFilePath(token.href, root);
+  if (!path) return;
+  // Keep the sanitizer's ban on arbitrary image URLs. Only a scoped local
+  // endpoint becomes an image source, after sanitizing and rendering.
+  if (token.type === 'image') {
+    token.type = 'link';
+    token.tokens = [{type:'text', raw:token.text, text:token.text || path}];
+  }
+  token.href = referencePrefix + encodeURIComponent(path);
+}
+
+export function bindMessageFileReferences(host, base, onOpen) {
+  for (const link of host.querySelectorAll?.('.communication-markdown a[href]') || []) {
+    if (/^https?:\/\//i.test(link.getAttribute('href'))) {
+      link.target = 'baton-message-browser';
+      link.rel = 'noopener noreferrer';
+    }
+  }
+  for (const link of host.querySelectorAll?.('a[href^="#baton-work-file="]') || []) {
+    const path = messageFilePath(link.getAttribute('href').slice(referencePrefix.length));
+    if (!path) continue;
+    const url = base + '?path=' + encodeURIComponent(path);
+    link.href = url;
+    if (/\.(png|jpe?g|gif|webp)$/i.test(path)) {
+      const image = document.createElement('img');
+      image.alt = link.textContent || path; image.loading = 'lazy';
+      image.className = 'message-file-image'; image.src = url + '&raw=1';
+      link.replaceChildren(image);
+    }
+    link.onclick = event => { event.preventDefault(); onOpen(path); };
+  }
+}
+
 /** Format a message with local Markdown and retain plain text while vendors load. */
-export function formatCommunicationContent(content, { parse, sanitize, mentions = [] } = {}) {
+export function formatCommunicationContent(content, { parse, sanitize, mentions = [], workspacePath } = {}) {
   const fallback = viewHtml`<span class="communication-plain">${plainMentions(content, mentions)}</span>`;
   if (typeof parse !== "function" || typeof sanitize !== "function") return fallback;
   try {
-    const html = parse(String(content));
+    const html = parse(String(content), workspacePath === undefined ? undefined : { walkTokens: token => fileToken(token, workspacePath) });
     if (typeof html !== "string") return fallback;
     return memberMentionMarkup(trustedHtml.fromSanitized(sanitize(html, messagePolicy)), mentions);
   } catch { return fallback; }
@@ -296,7 +358,7 @@ export function outgoingAttachmentMarkup(entry) {
     pictureIcon : attachmentIcon}<span>${item.file.name}</span><small>${attachmentSize(item.file.size)}</small></span>`)}</div>` : '';
 }
 
-export function createCommunicationUI({ api, navigate, notify, confirmDialog = async () => false, prepareContent = async () => {}, renderContent = String, renderConsole = () => {},
+export function createCommunicationUI({ api, openFilePreview, navigate, notify, confirmDialog = async () => false, prepareContent = async () => {}, renderContent = String, renderConsole = () => {},
   renderAvatar = () => '', onRead = () => {} }) {
   let host, currentId = null, generation = 0, timer, contacts = [], conversations = [];
   let listLoaded = false, listError = "", listRequest = null, listPage = 1, listPagination = {page:1,totalPages:1,total:0};
@@ -383,8 +445,8 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
       const member = state.conversation?.members.find(member => member.id === message.sender.id) || message.sender;
       const avatar = human ? '' : renderAvatar(member, 'communication-message-avatar');
 
-      const mentions=(state.conversation?.members||[]).map(member=>member.name),cacheKey=message.id+':'+message.content+':'+mentions.join('|');
-      let content=markdownCache.get(cacheKey);if(content===undefined){content=renderContent(message.content,mentions);markdownCache.set(cacheKey,content);}
+      const mentions=(state.conversation?.members||[]).map(member=>member.name),cacheKey=currentId+':'+(state.conversation?.workspacePath || '')+':'+message.id+':'+message.content+':'+mentions.join('|');
+      let content=markdownCache.get(cacheKey);if(content===undefined){content=renderContent(message.content,mentions,state.conversation?.workspacePath || null);markdownCache.set(cacheKey,content);}
       const attachments = message.outgoing ? outgoingAttachmentMarkup(message.outgoing) : messageAttachments(message.attachments || [], currentId);
       const waiting = [...state.deliveries.values()].filter(item => item.messageId === message.id && item.autoRetry).map(item => {
         const member = state.conversation.members.find(member => member.id === item.agentId)?.name || $t("员工");
@@ -409,6 +471,8 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
     if (state.renderedMessages !== String(rendered) || state.messageList !== list) {
       state.renderedMessages = String(rendered); state.messageList = list;
       setHtml(list, rendered);
+      const base = '/api/communications/' + encodeURIComponent(currentId) + '/working-directory/content';
+      bindMessageFileReferences(list, base, path => openFilePreview(base, path));
       if (state.loadingOlder) list.scrollTop = top + list.scrollHeight - height;
       else list.scrollTop = bottom ? list.scrollHeight : top;
     }
@@ -621,11 +685,11 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
     const input = query("textarea"), state = view(currentId), menu = query(".communication-mentions");
     state.mentions = state.mentions.filter((member) => input.value.includes("@" + member.name));
     const match = activeMention(input.value, input.selectionStart, state.mentions);
-    if (!match || state.conversation?.kind !== "group") { closeFloatingList(menu); return; }
+    if (!match || input.selectionStart !== input.selectionEnd || state.conversation?.kind !== "group") { closeFloatingList(menu); return; }
     const members = state.conversation.members.filter((member) => member.status === "active" && member.name.toLowerCase().includes(match[1].toLowerCase()));
     setHtml(menu, viewHtml`${members.length ? members.map((member, index) => viewHtml`<button type="button" role="option" aria-selected="${String(index === 0)}" data-chat-mention="${member.id}" title="${
       member.name}"><span class="check-avatar color-${identityColor(member.color)}">${(Array.from(member.name)[0] || "?").toLocaleUpperCase()}</span><span class="mention-name">${member.name}</span></button>`) : viewHtml`<p>${$t("没有匹配成员")}</p>`}`);
-    createFloatingList(input,menu,{width:MENTION_LIST_WIDTH}).open();
+    createFloatingList(input,menu,{width:MENTION_LIST_WIDTH,anchorRect:composerCaretRect}).open();
     menu.querySelectorAll("button").forEach((button) => button.onclick = () => {
       const member = members.find((item) => item.id === button.dataset.chatMention);
       input.setRangeText("@" + member.name + " ", input.selectionStart - match[0].length, input.selectionStart, "end");
@@ -798,7 +862,8 @@ export function createCommunicationUI({ api, navigate, notify, confirmDialog = a
     input.oninput = () => { state.draft = input.value; state.draftRevision=(state.draftRevision || 0)+1; state.requestId = null; mentionMenu(); };
     // Only members picked from the menu are mentions (mentionAgentIds); they edit as one unit.
     const mentionNames = () => view(currentId).mentions.map(member => member.name);
-    input.onclick = () => keepCaretOutsideMention(input, mentionNames());
+    input.onclick = () => { keepCaretOutsideMention(input, mentionNames()); mentionMenu(); };
+    input.onselectionchange = () => { if (input === input.ownerDocument.activeElement && !query(".communication-mentions").hidden) mentionMenu(); };
     input.onkeydown = (event) => {
       if (event.isComposing || event.keyCode === 229) return;
       if (selectMentionForDeletion(event, mentionNames()) || skipMentionWithArrow(event, mentionNames())) return;

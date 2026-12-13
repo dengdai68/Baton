@@ -38,7 +38,8 @@ function messageFact(record, message) {
   }));
   return {
     kind:record.interactionKind, title:record.title, actorId:message.sender.id, actorName:message.sender.name,
-    recipientId:record.recipientAgentId || (message.recipient.type === 'team' ? null : message.recipient.id), recipientName:record.to,
+    ...(message.recipient.type === 'agents' && {recipients:message.recipient.members}),
+    recipientId:message.recipient.type === 'agents' ? null : record.recipientAgentId || (message.recipient.type === 'team' ? null : message.recipient.id), recipientName:record.to,
     messageId:message.id, replyToMessageId:record.replyToMessageId, answerMessageId:record.answerMessageId,
     messageKind:message.kind, status:record.statusCode, canReply:record.canReply, traceId:message.traceId,
     startMessageId:message.startMessageId, workflowNodeId:message.workflowNodeId, summary:record.content, deliveries,

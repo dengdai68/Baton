@@ -781,6 +781,7 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
 
   return {
     root: runRoot,
+    employeeMemoryDirectory: agentId => privateDirectory(["employee-memory", agentId]),
     communicationPath,
     taskInputDirectory: runId => join(pathForRun(runId), 'input-materials'),
     communicationInputDirectory: key => join(communicationRecordPath(key), 'input-materials'),

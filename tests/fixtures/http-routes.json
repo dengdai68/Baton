@@ -13,6 +13,7 @@
   {"method": "PUT", "path": "/api/phone/address", "status": 400, "error": "请先启用手机连接"},
   {"method": "GET", "path": "/api/bootstrap", "query": "view=connection", "status": 200},
   {"method": "POST", "path": "/api/settings/reset", "status": 400, "error": "请输入「清除所有数据」确认"},
+  {"method": "GET", "path": "/api/communications/:chatId/working-directory/content", "status": 400, "error": "query.path 必填"},
   {"method": "POST", "path": "/api/communications/:chatId/attachments", "status": 400, "error": "附件上传需要 application/octet-stream"},
   {"method": "POST", "path": "/api/runs/:runId/attachments", "status": 400, "error": "附件上传需要 application/octet-stream"},
   {"method": "GET", "path": "/api/communications/:chatId/attachments/:attachmentId", "status": 400, "error": "沟通会话不存在"},

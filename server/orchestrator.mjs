@@ -156,7 +156,7 @@ async function invokeRuntime(store, agent, input, files, invoke) {
   try {
     store.assertRuntimeEnabled(agent.runtime);
     const task = { ...store.getRunTask(input.runId), runId:input.runId };
-    return await withDiagnosticContext({ traceId:input.traceId }, () => withWorkspaceHooks(files, task, input, prepared => withHistoryTools(store, agent, prepared, provider, files)));
+    return await withDiagnosticContext({ traceId:input.traceId }, () => withWorkspaceHooks(files, task, input, prepared => withHistoryTools(store, agent, {...prepared, taskId:task.id}, provider, files)));
   } catch (error) {
     if (error instanceof RuntimeCancelledError || error instanceof RuntimeSessionMissingError || error.name === 'AbortError') throw error;
     diagnostic("task.runtime_error", { error });
@@ -499,10 +499,16 @@ async function drainRun(store, runId, options = {}, control = {}) {
 export function requestHumanIntervention(store, runId, messageId) {
   const message = store.getRunMessage(runId, messageId);
   if (!message) throw new Error("人工消息不存在");
-  const run = store.getRun(runId), task = store.getRunTask(runId), recipientId = message.recipient.type === "agent" ? message.recipient.id : run.manager.id;
-  const ownNode = store.memberResponsibility(runId, recipientId);
+  const run = store.getRun(runId), task = store.getRunTask(runId);
   if (run.status === "failed") throw new Error("任务因错误中断，请先重试失败员工");
-  store.enqueueDispatch(runId, { recipientAgentId: recipientId, workflowNodeId: ownNode || task.workflowSnapshot.nodes[0].id, purpose: recipientId === run.manager.id ? "manager" : "instruction", messageIds: [messageId], sourceMessageId: messageId, dedupeKey: "message:" + messageId });
+  const ids = message.recipient.members?.map(member => member.id) || [message.recipient.type === "agent" ? message.recipient.id : run.manager.id];
+  store.transaction(() => {
+    for (const id of ids) store.enqueueDispatch(runId, {
+      recipientAgentId: id, workflowNodeId: store.memberResponsibility(runId, id) || task.workflowSnapshot.nodes[0].id,
+      purpose: message.kind === "inquiry" ? "inquiry" : id === run.manager.id ? "manager" : "instruction",
+      messageIds: [messageId], sourceMessageId: messageId, dedupeKey: ids.length === 1 ? "message:" + messageId : `message:${messageId}:${id}`,
+    });
+  });
   return store.getRun(runId);
 }
 export function terminateRun(store, runId, reason) {

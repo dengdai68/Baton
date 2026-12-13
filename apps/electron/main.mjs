@@ -362,9 +362,9 @@ async function connect(preferredRoute=null) {
   } finally { connecting = false; }
 }
 
-async function external(url) {
-  if (!isExternalURL(url, controlOrigin)) return;
-  const response = await appDialog({ parent: window, kind: "question", title: $t("打开外部链接"), message: $t("在系统浏览器打开外部链接？"), detail: new URL(url).origin, buttons: [$t("取消"), $t("打开")], defaultIndex: 0, cancelIndex: 0 });
+async function external(url, origin = controlOrigin, parent = window) {
+  if (!isExternalURL(url, origin)) return;
+  const response = await appDialog({ parent, kind: "question", title: $t("打开外部链接"), message: $t("在系统浏览器打开外部链接？"), detail: new URL(url).origin, buttons: [$t("取消"), $t("打开")], defaultIndex: 0, cancelIndex: 0 });
   if (response === 1) await shell.openExternal(url);
 }
 
@@ -608,7 +608,10 @@ async function openExternalWorkspace(address, name, password) {
   externalWorkspace = remote;
   const contents = remote.webContents;
   const partition = contents.session;
-  contents.setWindowOpenHandler(()=>({action:'deny'}));
+  contents.setWindowOpenHandler(({url, frameName}) => {
+    if (frameName === 'baton-message-browser') void external(url, null, remote);
+    return {action:'deny'};
+  });
   partition.setPermissionRequestHandler((_contents,_permission,done)=>done(false));
   let signedIn = false;
   const restrict = (event,url) => {
@@ -867,8 +870,9 @@ async function start() {
   contents.setUserAgent(`${contents.getUserAgent()} BatonDesktop/1`);
   contents.on("will-navigate", (event, url) => { if (!isConsoleURL(url, controlOrigin)) { event.preventDefault(); void external(url); } });
   contents.on("will-redirect", (event, url) => { if (!isConsoleURL(url, controlOrigin)) event.preventDefault(); });
-  contents.setWindowOpenHandler(({ url }) => {
-    if (isConsoleURL(url, controlOrigin)) void window.loadURL(url);
+  contents.setWindowOpenHandler(({ url, frameName }) => {
+    if (frameName === "baton-message-browser") void external(url, null);
+    else if (isConsoleURL(url, controlOrigin)) void window.loadURL(url);
     else void external(url);
     return { action: "deny" };
   });

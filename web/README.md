@@ -373,7 +373,7 @@ Markdown 保留本地 marked、DOMPurify 流程。工作文件高亮仅保留 sp
 
 任务协作按 Run 保存已确认答复对应的问题 ID。提交回执或已保存的澄清记录到达后，输入框和协作待答数立即更新，旧摘要或分页记录不会重新打开已答问题。
 
-@ 提及与协作记录标题：`communication.js` 导出 `MENTION_LIST_WIDTH`、`mentionTokens`、`mentionDeletionRange`、`selectMentionForDeletion`、`skipMentionWithArrow`、`keepCaretOutsideMention`，任务协作（`app/page-events.mjs`）与沟通输入共用；候选列表经 `floating-list.mjs` 的 `width` 选项固定 280px。`app/collaboration.mjs` 把动作渲染为独立标签，接收者按保存的 ID/姓名解析冻结成员后以头像+同色加粗名字显示。样式与边界见 docs/06。
+@ 提及与协作记录标题：`communication.js` 导出 `MENTION_LIST_WIDTH`、`mentionTokens`、`mentionDeletionRange`、`selectMentionForDeletion`、`skipMentionWithArrow`、`keepCaretOutsideMention`，任务协作（`app/page-events.mjs`）与沟通输入共用；候选列表宽 280px，通过 `composerCaretRect` 获取 textarea 内的光标视口坐标；软换行和文本滚动参与定位。`app/collaboration.mjs` 把动作渲染为独立标签，接收者按保存的 ID/姓名解析冻结成员后以头像+同色加粗名字显示。样式与边界见 docs/06。
 
 插件市场标题栏的「在线发现」提供按名称、说明、仓库或路径搜索、分页和单项安装。未打开目录时不访问 GitHub。
 
@@ -388,3 +388,5 @@ Markdown 保留本地 marked、DOMPurify 流程。工作文件高亮仅保留 sp
 任务状态筛选按显示名称分组后再分页；终止最后一条业务 Trace 后，任务标题提示等待新指令。
 
 员工编辑器的运行配置使用当前 Provider 的模型目录与思考等级，默认项继承 Runtime 配置。切换 Runtime 时重新选择。
+
+桌面沟通中的 Markdown 工作文件链接打开带下载入口的弹窗。任务协作中的链接切换至当前文件并选中引用路径，图片可直接点击。

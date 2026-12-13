@@ -117,3 +117,5 @@ Cursor、Gemini、Qwen 和 Pi 的成员配置投影包含普通用户偏好。Ki
 累计型 Runtime 缺少最终计数时沿用上一份基线。见[调用用量](03-domain-model.md#调用用量)。
 
 跨 Provider 汇总保留各原生分项。展示的 totalTokens 优先取 Provider 的明确总数，否则只合并互不重叠的分项。Claude、Cursor、Pi、DSH 和 OpenCode 的缓存需另计；OpenCode 的 reasoning 也需另计。
+
+原生工具配置可同时登记 baton_history 和 baton_memory，后者的员工和来源由宿主设置。

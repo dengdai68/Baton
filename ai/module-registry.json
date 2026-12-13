@@ -614,6 +614,14 @@
       }
     },
     {
+      "id": "server.employee-memory",
+      "paths": ["server/employee-memory/"],
+      "localReadme": "server/employee-memory/README.md",
+      "ownerDoc": "docs/19-agent-history.md",
+      "tests": ["tests/employee-memory.test.mjs"],
+      "whenChanged": {"mustUpdate": ["server/employee-memory/README.md", "docs/19-agent-history.md"]}
+    },
+    {
       "id": "server.history",
       "paths": ["server/history/"],
       "localReadme": "server/history/README.md",

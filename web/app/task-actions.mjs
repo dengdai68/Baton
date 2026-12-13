@@ -64,8 +64,9 @@ export function createTaskActions({ refresh, setView, confirmTaskOutgoing, rende
     const view = workspaceView(runId);
     if (!replyToMessageId && pendingHumanQuestions(state.workspace, view).length) { toast($t("请在待答问题上点击「回复此问题」，再发送回答。"), true); return; }
     const targets = agents.filter((agent) => new RegExp(`@${agent.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|\\s|[，,。.!！?？:：;；])`).test(content));
-    if (!replyToMessageId && targets.length > 1) { toast($t("一条消息只能 @ 一位当前任务成员"), true); return; }
-    const target = targets[0];
+    if (!replyToMessageId && new Set(targets.map(agent => agent.name)).size < targets.length) { toast($t("同名成员无法通过 @ 名称区分，请使用成员 ID 发送。"), true); return; }
+    const address = replyToMessageId || !targets.length ? {} : targets.length === 1
+      ? { recipientAgentId: targets[0].id } : { recipientAgentIds: targets.map(agent => agent.id) };
     if (view.sending || state.workspace?.run.task.archivedAt) return;
     const draft = view.draft, draftRevision=view.draftRevision || 0;
     const readingList=globalThis.document?.querySelector('#collaboration-panel .human-message-list');
@@ -74,11 +75,11 @@ export function createTaskActions({ refresh, setView, confirmTaskOutgoing, rende
     view.sending = true;
     const attachments = [...(view.attachments || [])];
     view.outbox ||= new Map();
-    const signature=JSON.stringify({content,recipientAgentId:replyToMessageId ? null : target?.id ?? null,replyToMessageId,attachments:attachments.map(item=>item.id)});
+    const signature=JSON.stringify({content,...address,replyToMessageId,attachments:attachments.map(item=>item.id)});
     if(view.sendRequest?.signature!==signature)view.sendRequest={id:newRequestId(),signature};
     const replyQuestion=state.workspace.pendingQuestions?.find(item=>item.id===replyToMessageId) || view.outbox.get(view.sendRequest.id)?.replyQuestion;
     const outgoing={id:view.sendRequest.id,signature,content,draft,draftRevision,createdAt:new Date().toISOString(),status:'sending',attachments,replyToMessageId,replyQuestion,
-      recipientName:replyToMessageId ? replyQuestion?.sender.name : (target || state.workspace.run.manager)?.name};
+      recipientName:replyToMessageId ? replyQuestion?.sender.name : (targets.map(agent => agent.name).join("、") || state.workspace.run.manager?.name)};
     view.outbox.set(outgoing.id,outgoing);
     view.draft = ''; view.attachments = []; view.sendRequest = null;
     const input = event.currentTarget.querySelector?.('#instruction-text');
@@ -94,7 +95,7 @@ export function createTaskActions({ refresh, setView, confirmTaskOutgoing, rende
       const result = await api(`/api/runs/${runId}/messages`, {
         method: "POST",
         body: JSON.stringify({
-          clientRequestId: outgoing.id, recipientAgentId: replyToMessageId ? undefined : target?.id,
+          clientRequestId: outgoing.id, ...address,
           replyToMessageId: replyToMessageId || undefined, content, attachmentIds: attachments.map(item => item.uploaded.id)
         }),
       });

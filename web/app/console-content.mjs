@@ -38,8 +38,8 @@ function ensureMarkdownVendors() {
     if (state.currentView === "workspace" && state.workspace?.run) renderWorkspace();
   }).catch(() => { markdownUpgradeScheduled = false; });
 }
-function markdownContent(text) {
-  return formatCommunicationContent(text, { parse: window.marked?.parse, sanitize: window.DOMPurify?.sanitize });
+function markdownContent(text, workspacePath) {
+  return formatCommunicationContent(text, { workspacePath, parse: window.marked?.parse, sanitize: window.DOMPurify?.sanitize });
 }
 
 // Shell tool input/output is terminal content, never Markdown: the command

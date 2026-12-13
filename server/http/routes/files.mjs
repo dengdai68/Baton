@@ -141,7 +141,8 @@ async function listWorkingDirectory({ app, response, params, query }) {
 
 /** Get working file. */
 async function getWorkingFile({ app, request, response, params, query }) {
-  const task = app.store.getRunTask(params.runId);
+  const task = params.chatId ? { workspacePath: app.store.getCommunicationWorkspace(params.chatId) } : app.store.getRunTask(params.runId);
+  if (!task.workspacePath) throw new Error("工作目录不存在");
   if (query.media === true) {
     if (query.raw === true || query.download === true) throw new Error("媒体播放不能与其他读取模式同时使用");
     const media = await app.runFiles.openWorkingMedia(task, query.path || "");
@@ -235,6 +236,7 @@ async function getRawArtifact({ app, request, response, params }) {
 
 export const attachmentRoutes = {
   routes: [
+    { method: "GET", path: "/api/communications/:chatId/working-directory/content", contract: tasks.file, handler: getWorkingFile },
     { method: "POST", path: "/api/communications/:chatId/attachments", handler: uploadAttachment },
     { method: "POST", path: "/api/runs/:runId/attachments", handler: uploadAttachment },
     { method: "GET", path: "/api/communications/:chatId/attachments/:attachmentId", contract: communications.attachment, handler: downloadAttachment },

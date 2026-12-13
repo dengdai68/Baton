@@ -157,3 +157,12 @@
   .console-open .communication-heading { font-size:13px; margin:0; }
   .console-open .communication-subtitle { display:none; }
 }
+
+.communication-markdown .message-file-image {
+  display: block;
+  max-width: min(100%, 28rem);
+  max-height: 16rem;
+  object-fit: contain;
+  margin-block: .25rem;
+}
+[data-message-file-preview] { min-width: 0; overflow: auto; max-height: 65vh; }

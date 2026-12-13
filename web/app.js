@@ -1,6 +1,7 @@
 import { html, setHtml } from "./html.mjs";
 // Assemble the desktop renderer and start the initial route.
 import { $t, localizeStatic, currentLocale, intlLocale } from "../client/i18n.mjs";
+import { openMessageFilePreview } from "./app/files.mjs";
 import { createTaskLanes } from "./task-lanes.mjs";
 import { createAutomationUI } from "./automations.mjs";
 import { createCommunicationUI, formatCommunicationContent } from "./communication.js";
@@ -51,7 +52,7 @@ const lanes = createTaskLanes({
   isCurrent: id => state.currentView === 'workspace' && state.selectedRunId === id && workspaceView(id).tab === 'collaboration' && workspaceView(id).collabView === 'lanes',
 });
 
-const communicationUI = createCommunicationUI({ api, notify: toast, confirmDialog,
+const communicationUI = createCommunicationUI({ api, openFilePreview: openMessageFilePreview, notify: toast, confirmDialog,
   renderAvatar: (agent, className = '') => html`<span class="agent-card-avatar ${roleColor(agent)} ${className}" aria-hidden="true">${initialsOf(agent)}</span>`,
   renderConsole: (stream, result, agent) => {
     if (result.refresh) for (const cache of [consoleContentCache, promptSnapshotCache]) for (const key of cache.keys()) if (key.startsWith(result.basePath + '/')) cache.delete(key);
@@ -60,7 +61,7 @@ const communicationUI = createCommunicationUI({ api, notify: toast, confirmDialo
   },
   onRead: () => navigation.refreshNavigation(),
   prepareContent: () => Promise.all([loadVendor("marked"), loadVendor("dompurify")]),
-  renderContent: (content, mentions) => formatCommunicationContent(content, { parse: window.marked?.parse, sanitize: window.DOMPurify?.sanitize, mentions }),
+  renderContent: (content, mentions, workspacePath) => formatCommunicationContent(content, { workspacePath, parse: window.marked?.parse, sanitize: window.DOMPurify?.sanitize, mentions }),
   navigate: (id) => { state.selectedChatId = id; navigation.setView("communication"); }
 });
 session.presentationPreferences = readPreferences();

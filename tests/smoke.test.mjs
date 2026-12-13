@@ -2132,7 +2132,7 @@ test("collaboration is chronological without pinned acceptance duplicates and un
   assert.match(source, /acceptance\?\.verified \? html`<button[^`]*data-open-completion-confirm/);
   assert.doesNotMatch(source, /acceptancePanel|collaboration-review|data-stop-inquiries|停止答疑/);
   assert.match(source, /confirm-completion.*disabled/);
-  const renderSource = "const lanes={captureFocus(){}},laneIcon=()=>'',outgoingMessageFeedback=()=>'',outgoingAttachmentMarkup=()=>'';" + rendererSection("collaboration",
+  const renderSource = "const bindMessageFileReferences=()=>{},lanes={captureFocus(){}},laneIcon=()=>'',outgoingMessageFeedback=()=>'',outgoingAttachmentMarkup=()=>'';" + rendererSection("collaboration",
     "function confirmTaskOutgoing(", "/* ---------- 任务空间数据与动作");
   const view = { draft: "", collaborationFilter: "all" };
   const elements = new Map();
@@ -2252,7 +2252,7 @@ test("task composer sends unmentioned messages to the manager, preserves explici
     "function openTerminateModal(");
   for (const [content, replyToMessageId, recipientAgentId, notice] of [
     ["请处理", "", null, null],
-    ["@经理 @研发 请处理", "", null, "一条消息只能 @ 一位当前任务成员"],
+    ["@经理 @研发 请处理", "", null, null],
     ["@研发 请处理", "", "developer", null],
     ["已确认", "question-1", null, null],
   ]) {
@@ -2269,6 +2269,7 @@ test("task composer sends unmentioned messages to the manager, preserves explici
     else {
       assert.equal(calls.length, 1);
       assert.equal(calls[0].recipientAgentId, recipientAgentId ?? undefined);
+      if (content.includes("@经理")) assert.deepEqual(calls[0].recipientAgentIds, ["manager","developer"]);
       assert.equal(calls[0].replyToMessageId, replyToMessageId || undefined);
       assert.match(calls[0].clientRequestId, /^[a-f0-9-]{36}$/);
     }

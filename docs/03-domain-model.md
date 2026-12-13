@@ -68,6 +68,8 @@ Task 创建时冻结独立员工集合与工作流配置；历史已冻结的仓
 
 ## 协调与运行状态
 
+多人任务指令保存一条消息，recipient.type 为 agents，members 保存接收成员的 id 和 name。每位成员的投递独立关联同一个 sourceMessageId。
+
 问题、修复与验证通过角色消息报告。输出出现 defects、resolvesDefectIds 或 verifiedDefectIds 时明确拒绝，提示使用 summary、consultation 或 handoff。
 业务结果与文件证据由参与者判断；读模型不从旧清单生成替代消息。
 

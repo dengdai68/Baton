@@ -119,3 +119,5 @@ usage.mjs 逐 Provider 解释原生计数，onUsage 的第一项为单次用量�
 公共市场的预览只检出固定目录仓库。单项导入按登记名称筛选后获取固定 SHA 的上游来源；临时检出随本次操作回收，安装记录保留上游和目录两个版本。
 
 Codex app-server 从已完成 reasoning 条目的 summary 提取公开摘要。
+
+baton_memory 由宿主绑定员工后经原生 MCP 配置传入，市场禁止使用该名称。

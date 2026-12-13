@@ -1245,3 +1245,25 @@ test('manager turns on Claude Code and Codex get the strict schema; node turns a
     assert.ok(!store.getRunWorkspace(run.id).events.some(item => item.type === 'run.routing_incomplete'), 'no coordination correction was needed');
   }
 });
+
+test('multiple mentions share one message with atomic, idempotent per-member delivery', t => {
+  const store = createFixtureStore();
+  t.after(() => store.close());
+  const run = store.createRun(store.listTasks()[0].id);
+  const ids = [run.manager.id, 'agent_engineer'];
+  const input = { content: '请两位分别核实', clientRequestId: 'multi-recipient-001', recipientAgentIds: [...ids, ids[0]] };
+  const before = store.snapshot();
+  for (const patch of [{recipientAgentIds:[ids[0],'outsider']},{recipientAgentIds:[]},{recipientAgentId:ids[0]},{replyToMessageId:'question'}]) {
+    assert.throws(() => store.submitHumanMessage(run.id,{...input,...patch},{initialize:true}));
+    assert.deepEqual(store.snapshot(),before);
+  }
+  const {message} = store.submitHumanMessage(run.id, input);
+  assert.deepEqual(message.recipient.members.map(item => item.id),ids);
+  const replay = store.submitHumanMessage(run.id,{...input,recipientAgentIds:[...ids].reverse()});
+  assert.equal(replay.message.id,message.id);
+  assert.equal(replay.replayed,true);
+  requestHumanIntervention(store,run.id,message.id);
+  const deliveries = store.listDispatches(run.id).filter(item => item.sourceMessageId === message.id);
+  assert.deepEqual(deliveries.map(item=>item.recipientAgentId).sort(),[...ids].sort());
+  assert.equal(store.getRunWorkspace(run.id).messages.filter(item=>item.content===input.content).length,1);
+});

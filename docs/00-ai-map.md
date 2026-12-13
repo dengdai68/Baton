@@ -17,3 +17,5 @@
 | CLI | [cli/main.mjs](../cli/main.mjs)、[cli/commands.mjs](../cli/commands.mjs) | [命令与授权](21-configuration-cli.md) | [configuration-cli](../tests/configuration-cli.test.mjs)、[cli-help](../tests/cli-help.test.mjs) |
 
 [完整文档索引](README.md)按问题列出专项契约。
+
+员工长期记忆查阅[宿主绑定与工具](../server/employee-memory/README.md)及[生命周期](development/employee-memory-lifecycle.md)。

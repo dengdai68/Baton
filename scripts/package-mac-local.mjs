@@ -6,8 +6,7 @@
 // with every build, so each reinstall silently revoked them and the service hung
 // waiting for permission. Release builds keep their own flow (CONTRIBUTING).
 //
-// BATON_SIGN_IDENTITY selects an identity (SHA-1 or full name) when the keychain
-// holds several. Output: release/mac-arm64/Baton.app.
+// Local builds select the distribution certificate pinned in AGENTS.md. Output: release/mac-arm64/Baton.app.
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { renameSync, rmSync } from "node:fs";
@@ -34,14 +33,14 @@ export function chooseSigningIdentity(listing, requested = "") {
 function main() {
   if (process.platform !== "darwin") throw new Error("本机签名构建只支持 macOS");
   const listing = execFileSync("/usr/bin/security", ["find-identity", "-v", "-p", "codesigning"], { encoding: "utf8" });
-  const identity = chooseSigningIdentity(listing, process.env.BATON_SIGN_IDENTITY || "");
+  const identity = chooseSigningIdentity(listing, "B568F592EB4B8F42041EFA74EF044B986E1F71DD");
   console.log(`签名身份：${identity.name}（${identity.hash}）`);
   const output = join("release", "mac-local-build");
   // A previous build that crashed between "copying unpacked Electron" and rename leaves a
   // half-written Electron.app in mac-arm64/; electron-builder then fails with
   // "corrupted Electron dist". Build into a fresh directory and rename the result.
   rmSync(output, { recursive: true, force: true });
-  const builder = spawnSync("npx", ["electron-builder", "--mac", "--arm64", "--dir", "--publish", "never", `-c.mac.identity=${identity.hash}`, "-c.directories.output=" + output], { stdio: "inherit" });
+  const builder = spawnSync("npx", ["electron-builder", "--mac", "--arm64", "--dir", "--publish", "never", `-c.mac.identity=${identity.hash}`, "-c.mac.notarize=false", "-c.forceCodeSigning=true", "-c.directories.output=" + output], { stdio: "inherit" });
   if (builder.status !== 0) throw new Error(`electron-builder 失败（退出码 ${builder.status}）`);
   const app = join(output, "mac-arm64", "Baton.app");
   const details = spawnSync("/usr/bin/codesign", ["-dv", "--verbose=2", app], { encoding: "utf8" }).stderr;

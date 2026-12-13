@@ -120,3 +120,5 @@ MCP 工具搜索、分页和强制刷新参数见[CLI 资源查询](21-configura
 包装只改变分发结构，不扩展 Runtime 的语义支持。`allowed-tools` 与 `allowedTools` 是可选元信息，不参与平台兼容性判断，保留字段并由目标 Runtime 自身处理；其他兼容性规则仍生效。App 和 CLI 的 list/search/page/get/import/delete、显式手动更新与检查回执完全复用插件协议，没有单独 Skill 资源或额外选择参数。
 
 员工可以独立指定模型和思考等级。每个未指定的字段继承所绑定 Runtime 的对应配置；Runtime 也留空时由 CLI 决定。修改员工后从下一条 Trace 生效，既有 Trace 保留当时的有效值。
+
+员工记忆按来源员工归属，baton_memory 为宿主保留名称，市场配置不得覆盖。

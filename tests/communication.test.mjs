@@ -12,7 +12,7 @@ import { createRunFiles } from "../server/run-files.mjs";
 import { createCommunicationService } from "../server/communication.mjs";
 import { RuntimeSessionMissingError, runClaudeCodeCli, promptSnapshot } from "../server/runtime/local-cli.mjs";
 import { registerExecution } from "../server/runtime/registry.mjs";
-import { MENTION_LIST_WIDTH, activeMention, keepCaretOutsideMention, mentionDeletionRange, mentionTokens, selectMentionForDeletion, skipMentionWithArrow, communicationDayLabel, communicationSenderTone, createCommunicationUI, downloadAttachment, formatCommunicationContent, latestConversationId, messageAttachments } from "../web/communication.js";
+import { MENTION_LIST_WIDTH, activeMention, keepCaretOutsideMention, mentionDeletionRange, mentionTokens, selectMentionForDeletion, skipMentionWithArrow, communicationDayLabel, communicationSenderTone, createCommunicationUI, downloadAttachment, formatCommunicationContent, messageFilePath, latestConversationId, messageAttachments } from "../web/communication.js";
 import { createMarketplace } from "../server/runtime/marketplace.mjs";
 import { retainsConsoleEvent } from '../client/console-projections.mjs';
 import { executionBudget, closeExecutionBudget } from '../server/execution-budget.mjs';
@@ -444,6 +444,16 @@ test("communication older response cannot roll back metadata refreshed by latest
   older.resolve(f.result(["10"], { name: "old", before: "10", more: true })); await f.flush();
   assert.equal(f.query(".communication-heading").textContent, "new");
   assert.match(f.query(".communication-messages").innerHTML, /message-10/);
+});
+
+test("message file references resolve against only their original workspace", () => {
+  const root = "/Users/test/沟通";
+  for (const href of ["./docs/结果%20A.md", root + "/docs/结果%20A.md", "file://" + root + "/docs/结果%20A.md"]) {
+    assert.equal(messageFilePath(href, root), "docs/结果 A.md");
+  }
+  for (const href of ["../outside.md", "docs/%2e%2e/outside", "/Users/test/沟通2/file", "//elsewhere/p.png", "https://example.com/p.png", "#section", "bad%00path", "bad%"]) {
+    assert.equal(messageFilePath(href, root), null);
+  }
 });
 
 test("communication Markdown is sanitized and unavailable renderers preserve escaped text", () => {

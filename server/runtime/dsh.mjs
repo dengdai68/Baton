@@ -60,6 +60,7 @@ async function launch(input, { content = () => null, cancelledError = message =>
   await writeFile(instructionsPath, JSON.stringify({ systemPrompt: input.systemPrompt || '', outputSchema: input.outputSchema,plugins,workspacePath:input.workspacePath,workspaceHook:input.workspaceHook }), { mode: 0o600 });
   const entries = Object.entries(servers).map(([name, { ref }]) => ({ id: `baton-mcp-${ref.id}`, name: '@deepseek-ai/dsh-mcp-client', config: { transport: 'stdio', serverName: ref.mcpAdapterVersion===2 ? name : `market_${ref.id.replaceAll('-', '').slice(0, 24)}`, command: process.execPath, args: [fileURLToPath(new URL('./mcp-launcher.mjs', import.meta.url)), ref.path, ref.sha256, name], env: process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}, failOnStartupError: true } }));
   if (input.historyMcp) entries.push({ id: 'baton-history', name: '@deepseek-ai/dsh-mcp-client', config: { transport: 'stdio', serverName: 'baton_history', command: input.historyMcp.command, args: input.historyMcp.args, env: input.historyMcp.env || {}, failOnStartupError: true } });
+  if (input.memoryMcp) entries.push({ id: 'baton-memory', name: '@deepseek-ai/dsh-mcp-client', config: { transport: 'stdio', serverName: 'baton_memory', command: input.memoryMcp.command, args: input.memoryMcp.args, env: input.memoryMcp.env || {}, failOnStartupError: false } });
   entries.push({ id: 'baton', name: plugin, config: { instructionsPath } });
   const rows = [
     { id: 'credentials', config: { path: join(credentialHome, '.credentials.yaml'), watch: false } },

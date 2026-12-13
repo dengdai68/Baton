@@ -696,6 +696,7 @@ export function collaborationRecords(workspace = {}, { includeCreation = true } 
     return {
       id: item.id, ...(item.clientRequestId ? { clientRequestId: item.clientRequestId } : {}), timestamp: item.createdAt, category: "message", senderType: item.sender?.type, senderId: item.sender?.id || null,
       interactionKind: Object.hasOwn(interactionKinds, item.kind) ? interactionKinds[item.kind] : 'message',
+      ...(item.recipient?.type === 'agents' && { addressedRecipients: item.recipient.members }),
       addressedRecipientId: item.recipient?.id || null, replyToMessageId: item.replyToMessageId || null, answerMessageId: answer?.id || null,
       from: collaborationPartyName(item.sender) || "Baton", to: selfAddressed ? null : item.recipient?.type === "team" ? null : collaborationPartyName(item.recipient) || (item.recipient?.type === "human" ? $t("你") : item.recipient?.id || null), recipientType: item.recipient?.type || null,
       title: kinds[item.kind] || (item.replyToMessageId ? $t("答复") : $t("协作消息")), content: collaborationContent(item), attachments: asArray(item.attachments),
