@@ -975,3 +975,21 @@ html:root .runtime-availability input[role="switch"]:focus-visible { outline-off
   html:root select:not([multiple]) option:is(:hover,:focus) { background:var(--bg-hover); }
   html:root select:not([multiple]) option:checked { background:var(--bg-active); font-weight:500; }
 }
+
+html:root .header-icon-action {
+  display:inline-grid; place-items:center; box-sizing:border-box;
+  width:var(--control-h-sm); height:var(--control-h-sm); min-width:var(--control-h-sm); min-height:var(--control-h-sm);
+  padding:0; border:0; border-radius:var(--r-sm); background:transparent;
+  color:var(--text-secondary); box-shadow:none; cursor:pointer; -webkit-app-region:no-drag;
+}
+html:root .header-icon-action:hover { color:var(--text); background:var(--bg-hover); }
+.header-icon-action svg { fill:none; stroke:currentColor; stroke-width:1.7; stroke-linejoin:round; stroke-linecap:round; }
+html:root :is(.page-header-actions, .communication-page-header, [data-auto-header-actions], .workspace-summary-meta) :is(button, summary) > svg,
+html:root .header-icon-action svg,
+.create-icon::before {
+  width:var(--header-action-icon-size); height:var(--header-action-icon-size); flex:none;
+}
+.create-icon::before {
+  content:""; background:currentColor;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 3v18M3 12h18' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat;
+}

@@ -1,6 +1,6 @@
 # 数字员工记忆生命周期报告
 
-研究版本为 mcp-memory-service 13.3.0，提交 4e48c94。存储分析以 Baton 拟采用的本地 SQLite-vec 后端为准。本文前四节描述上游行为，第五、六节给出 Baton 的产品策略与验收条件。现有 Baton 尚未接入该功能。[上游源码](https://github.com/doobidoo/mcp-memory-service/tree/4e48c94ac2beebfb21c1bd2c6d97000676f7e846) · [员工隔离实验与接入方案](employee-memory-proposal.md)
+研究版本为 mcp-memory-service 13.3.0，提交 4e48c94。存储分析以 Baton 拟采用的本地 SQLite-vec 后端为准。本文前四节描述上游行为，第五、六节给出 Baton 的产品策略与验收条件。Baton 当前使用 Node worker 和同一离线模型，现行实现见[记忆模块](../../server/memory/README.md)。[上游源码](https://github.com/doobidoo/mcp-memory-service/tree/4e48c94ac2beebfb21c1bd2c6d97000676f7e846) · [员工隔离实验与接入方案](employee-memory-proposal.md)
 
 ## 一、记忆从哪里来
 

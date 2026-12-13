@@ -9,12 +9,6 @@ import { diagnostic, withDiagnosticContext } from "./diagnostics.mjs";
 import { terminateExecution, registerExecution } from "./runtime/registry.mjs";
 import { taskPrompt } from "./prompts.mjs";
 
-// Runtimes whose CLI natively enforces a JSON Schema on the final answer.
-// Codex (--output-schema / app-server outputSchema) is strict: every property is
-// required and optional values are nullable. Claude Code (--json-schema) accepts
-// the same schema. Other runtimes would only receive it as an instruction (DSH
-// even as a system-prompt section), so they keep the prompt-level protocol.
-const SCHEMA_ENFORCED_PROVIDERS = new Set(["claude-code", "codex"]);
 const nullableString = { type: ["string", "null"] };
 const closed = (properties, description) => ({ type: "object", ...(description ? { description } : {}), additionalProperties: false, properties, required: Object.keys(properties) });
 
@@ -351,9 +345,8 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
     };
     // The runtime returns text; coordination fields are interpreted when present.
     const contextDirectories=[...new Set([...messages.flatMap(message=>(message.attachments || []).map(file=>dirname(file.path))), ...input.materials.map(file=>dirname(file.path)), ...(workflowContext ? [dirname(workflowContext.path)] : [])])];
-    // Manager turns on schema-enforcing runtimes return exactly one strict JSON
-    // decision, so no prose before/after can hide it from the coordination parser.
-    const managerSchema = delivery.purpose === "manager" && SCHEMA_ENFORCED_PROVIDERS.has(agent.runtime.provider)
+    // Every runtime receives the same manager contract. Ordinary employee handoffs can be prose.
+    const managerSchema = delivery.purpose === "manager"
       ? managerOutputSchema({ automation: task.kind === "automation" }) : null;
     const schemaPath = managerSchema ? await files.writeInternalTraceFile(runId, trace.id, "provider-schema.json", JSON.stringify(managerSchema)) : undefined;
     const runtimeResult = await invokeRuntime(store, agent, {

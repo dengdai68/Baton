@@ -1,4 +1,4 @@
-import {writeStorageLocation} from '../server/storage-layout.mjs';
+import {storageDatabasePath,writeStorageLocation} from '../server/storage-layout.mjs';
 // Visible, isolated directory header regression; no Provider execution.
 import assert from 'node:assert/strict';
 import { _electron as electron } from 'playwright-core';
@@ -17,7 +17,7 @@ const data = packaged ? join(home, '.baton') : join(root, 'client');
 const password = randomBytes(24).toString('hex');
 const auth = createAuth({ databasePath: join(data, 'auth.sqlite') });
 await auth.setAdministrator('directory-qa', password); auth.close();
-const store = createCatalogFixtureStore({ databasePath:join(root,'work','records','baton.sqlite'),configurationDirectory:data, workspaceRoot: join(root, 'work') });
+const store = createCatalogFixtureStore({ databasePath:storageDatabasePath(data),configurationDirectory:data, workspaceRoot: join(root, 'work') });
 store.updateWorkspaceSettings({ workspaceRoot: join(root, 'work') });
 const seedTeam = store.listTeams()[0], seedFlow = store.listWorkflowTemplates()[0];
 for (let i = 0; i < 22; i++) {
@@ -39,6 +39,7 @@ for (let i=0;i<2;i++) {
 const chatFixture=store.getCommunication(chat.id);
 chatFixture.messages.forEach((message,index)=>{const date=new Date();date.setDate(date.getDate()-(index<2?1:0));date.setHours(10,index,0,0);message.createdAt=date.toISOString();});
 store.close();
+await mkdir(join(root,'work','records'),{recursive:true});
 await writeStorageLocation(data,{version:1,workspaceRoot:join(root,'work'),previousRuntimeRoots:[]});
 const app = await electron.launch({ ...(packaged ? { executablePath: resolve('release/mac-arm64/Baton.app/Contents/MacOS/Baton') } : {}), args: packaged ? [] : ['apps/electron/main.mjs'], env: { ...process.env, HOME: home, BATON_DESKTOP_DATA_ROOT: data, BATON_LOG_DIR: join(root, 'logs') }, timeout: 60000 });
 const errors = [], evidence = { baseline, packaged, root, views: [] };
@@ -56,15 +57,52 @@ try {
   await page.evaluate(async () => { const r = await fetch('/api/runtime/mcp-marketplace', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: '目录验收 MCP', description: '只用于卡片参考，不执行服务。', content: JSON.stringify({ mcpServers: { fixture: { command: 'node', args: ['--version'] } } }) }) }); if (!r.ok) throw Error(await r.text()); });
   const views = { tasks: '#tasks-table .task-row, #tasks-table tr', communication: '.communication-header', teams: '#teams-grid .team-directory-row', workflows: '#workflows-grid .workflow-directory-card', agents: '#agents-grid .agent-card', roles: '#roles-grid .role-directory-row', automations: '#automation-search', marketplace: '#marketplace-root .directory-toolbar', 'mcp-marketplace': '.installed-extension-card' };
   const inspect = async (p, mode) => {
-    let taskControlHeight, employeeGeometry;
+    let taskControlHeight, employeeGeometry, pluginInstall;
     for (const [view, ready] of Object.entries(views)) {
       await p.goto(origin + '/' + view + (view==='communication' ? '/'+chat.id : '')); await p.locator(`#${view}-view.active`).waitFor(); await p.locator(ready).first().waitFor();
       await p.waitForFunction(() => document.querySelector('.application-icon')?.naturalWidth > 0);
       const geometry = await p.locator(`#${view}-view`).evaluate(node => {
         const toolbar = node.querySelector('.directory-toolbar, .page-heading:has(> button)'), list = node.querySelector('#teams-grid, #workflows-grid, #agents-grid, #roles-grid');
         const rect = el => { const r = el?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, width: r.width, height: r.height, bottom: r.bottom } : null; };
-        return { firstItem:rect(list?.querySelector('.team-directory-row, .workflow-directory-card, .role-directory-row')), listClientWidth:list?.clientWidth, listPadding:list ? {left:parseFloat(getComputedStyle(list).paddingLeft),top:parseFloat(getComputedStyle(list).paddingTop),right:parseFloat(getComputedStyle(list).paddingRight)} : null, columns:list ? getComputedStyle(list).gridTemplateColumns : null, toolbar: rect(toolbar), button: rect(document.querySelector(`.page-header-actions[data-header-view="${node.id.replace('-view','')}"]:not([hidden]) .primary-button`)), list: rect(list), borderTop: list ? getComputedStyle(list).borderTopWidth : null, controls: [...node.querySelectorAll('.directory-toolbar input,.directory-toolbar select,.task-search-form input,.task-filter-panel:not([hidden]) select')].map(el=>({id:el.id||el.name||el.getAttribute('aria-label'),...rect(el)})), top:node.getBoundingClientRect().top, overflow: document.documentElement.scrollWidth > innerWidth };
+        return { firstItem:rect(list?.querySelector('.team-directory-row, .workflow-directory-card, .role-directory-row')), listClientWidth:list?.clientWidth, listPadding:list ? {left:parseFloat(getComputedStyle(list).paddingLeft),top:parseFloat(getComputedStyle(list).paddingTop),right:parseFloat(getComputedStyle(list).paddingRight)} : null, columns:list ? getComputedStyle(list).gridTemplateColumns : null, toolbar: rect(toolbar), button: rect(document.querySelector(`.page-header-actions[data-header-view="${node.id.replace('-view','')}"]:not([hidden]) .create-icon`)), list: rect(list), borderTop: list ? getComputedStyle(list).borderTopWidth : null, controls: [...node.querySelectorAll('.directory-toolbar input,.directory-toolbar select,.task-search-form input,.task-filter-panel:not([hidden]) select')].map(el=>({id:el.id||el.name||el.getAttribute('aria-label'),...rect(el)})), top:node.getBoundingClientRect().top, overflow: document.documentElement.scrollWidth > innerWidth };
       });
+      if (!baseline && !['marketplace','mcp-marketplace'].includes(view)) {
+        const create = p.locator('.create-icon:visible');
+        assert.equal(await create.count(),1);
+        assert.ok(await create.getAttribute('aria-label'));
+        assert.deepEqual(await create.evaluate(el => {
+          const glyph = getComputedStyle(el, '::before'), hit = el.getBoundingClientRect();
+          return [glyph.width, glyph.height, hit.width, hit.height];
+        }), ['14px', '14px', 24, 24]);
+        assert.deepEqual(await create.evaluate(el=>[el.textContent.trim(),getComputedStyle(el).borderTopWidth]),['','0px']);
+      }
+      if (!baseline && ['tasks','agents'].includes(view)) {
+        const header = p.locator('.page-header-actions:visible');
+        await header.locator('.create-icon').hover();
+        const sizes = await header.locator('button').evaluateAll(buttons => buttons.map(button => {
+          const rect = button.getBoundingClientRect();
+          return [rect.width, rect.height, rect.y + rect.height / 2];
+        }));
+        assert.equal(sizes.length, 3);
+        for (const size of sizes) assert.deepEqual(size, sizes[0], view + ' header button alignment');
+      }
+      if (!baseline && ['marketplace','mcp-marketplace'].includes(view)) {
+        const plugin = view === 'marketplace';
+        const button = p.locator(plugin ? '[data-install-plugin]' : '[data-add-mcp]');
+        const label = plugin ? '安装插件' : '安装 MCP';
+        assert.equal(await button.getAttribute('aria-label'), label);
+        assert.equal(await button.getAttribute('data-tooltip'), label);
+        const appearance = await button.evaluate(el => {
+          const rect = el.getBoundingClientRect();
+          return [el.querySelector('svg').outerHTML, rect.width, rect.height, el.textContent.trim()];
+        });
+        if (plugin) pluginInstall = appearance;
+        else assert.deepEqual(appearance, pluginInstall);
+        await button.click();
+        await p.locator(plugin ? '#market-entry-form' : '#mcp-market-form').waitFor();
+        await p.locator('dialog:visible [data-close-modal]').last().click();
+      }
+      if (view==='mcp-marketplace' && !baseline) assert.equal(await p.locator('[data-market-filter=attention] span').textContent(),'0');
       if(view!=='communication') {
         await p.waitForFunction(() => document.querySelector('.view.active').dataset.titleCount !== undefined);
         const titlebar=await p.locator('.topbar').evaluate(node=>{const title=node.querySelector('#breadcrumb-current'),count=node.querySelector('#topbar-count'),active=document.querySelector('.view.active');return {title:title.textContent,size:getComputedStyle(title).fontSize,weight:getComputedStyle(title).fontWeight,count:count.textContent,expected:active.dataset.titleCount,countVisible:count.getBoundingClientRect().width>0,icon:node.querySelector('#topbar-icon').getBoundingClientRect().width};});
@@ -103,7 +141,7 @@ try {
         if (['teams', 'workflows'].includes(view)) {
           assert.equal(geometry.borderTop, '0px', `${mode}/${view} has no toolbar/list divider`);
           assert.equal(await p.locator(`#${view}-view > .directory-toolbar > .primary-button`).count(), 0);
-          assert.equal(await p.locator(`#${view}-header-actions .primary-button`).count(), 1);
+          assert.equal(await p.locator(`#${view}-header-actions .create-icon`).count(), 1);
           assert.ok(geometry.list.y >= geometry.toolbar.bottom, 'directory content follows its toolbar');
           assert.ok(Math.abs(geometry.firstItem.x - geometry.list.x - geometry.listPadding.left) < 1, 'first row/card aligns with the list content edge');
           assert.ok(Math.abs(geometry.firstItem.y - geometry.list.y - geometry.listPadding.top) < 1, 'first row/card starts at the list content top');
@@ -112,7 +150,7 @@ try {
           if (view === 'workflows') assert.equal(geometry.columns.split(' ').length, mode === 'desktop-wide' ? 3 : 1, 'workflow cards adapt from three columns to one');
           assert.ok(geometry.button.bottom <= geometry.toolbar.y, 'create action stays in the titlebar above filtering');
           assert.ok(geometry.button.x + geometry.button.width <= await p.evaluate(() => innerWidth));
-          await p.locator(`#${view}-header-actions .primary-button`).click(); await p.locator('#modal-backdrop.open').waitFor(); await p.locator('#modal-content h2').waitFor();
+          await p.locator(`#${view}-header-actions .create-icon`).click(); await p.locator('#modal-backdrop.open').waitFor(); await p.locator('#modal-content h2').waitFor();
           await p.locator('#modal-close:visible, #modal-content [data-close-modal]:visible').first().click();
           const search = p.locator(`#${view}-search`);
           await search.fill('目录搜索' + (view === 'teams' ? '团队 21' : '流程 21'));

@@ -308,6 +308,6 @@ MCP 详情编辑验收：test-market-catalog.mjs 同时核对共享抽屉标题�
 
 协作记录测试延迟历史页响应，核验灰色提示出现、失败后消失和重试时的滚动位置。安装包测试通过图标切换 Markdown 原文与预览。
 
-`package-employee-memory.mjs` 在 macOS 签名前将独立 Python、固定版本的记忆服务及经过摘要校验的离线多语言模型装入 Resources。
+`package-memory.mjs` 在 macOS 签名前将经过摘要校验的离线多语言模型装入 Resources/memory。记忆进程复用 Electron 的 Node。
 
 安装包协作测试在隔离任务中发送双人咨询并检查记录及控制台链接。

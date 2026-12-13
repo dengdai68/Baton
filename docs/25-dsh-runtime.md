@@ -12,7 +12,7 @@ DeepSeek Harness 为官方 Runtime。使用本机 dsh sdk 的 JSON-RPC 协议，
 
 ## 指令、扩展与生命周期
 
-应用/角色提示词通过原生 systemPrompt.section 进入 system-role；interpolate=false 保留业务文字中的模板花括号。输出 schema 是独立系统段，SDK 未提供原生 response_format；返回 JSON 仍由现有领域入口校验，非法输出失败，不把正文猜成成功。
+应用/角色提示词通过原生 systemPrompt.section 进入 system-role；interpolate=false 保留业务文字中的模板花括号。输出 schema 是独立系统段，SDK 未提供原生 response_format；主代理请求结束时运行 agent/turn-stopping Hook，通过本次执行的本机 socket 校验完整回复。校验错误反馈给同一回合，最多纠正两次，最终无效则交付失败。子代理按其自身输出契约执行。
 
 选中 Skill 走原生 skill-filesystem，关闭默认目录；平台历史和市场 MCP 走原生 mcp-client，市场服务复用完整性校验启动器。所选插件如含不支持的 Hook/Subagent 等组件应明确不兼容，不能静默省略。扩展格式支持不代表账号或依赖已实测。当前协议安装按现有文件只读重算兼容性，无需重装；历史冻结版本不改。
 

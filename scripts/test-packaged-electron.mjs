@@ -115,6 +115,21 @@ for(const directory of ['apps/electron','server','web','client','cli'])await bun
 const resourceProof = await execute(executable, ['-e', `const fs=require('node:fs'),crypto=require('node:crypto'),path=require('node:path');console.log(JSON.stringify(${JSON.stringify(resourcePaths)}.map(file=>[file,crypto.createHash('sha256').update(fs.readFileSync(path.join(${JSON.stringify(join(appBundle, 'Contents/Resources/app.asar'))},file))).digest('hex')])));`], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, timeout: 30000 });
 for (const [file, hash] of JSON.parse(resourceProof.stdout)) assert.equal(hash, createHash('sha256').update(await readFile(resolve(file))).digest('hex'), `packaged resource differs from frozen source: ${file}`);
 console.log('PASS packaged application resources match the frozen source');
+const memoryClient = new Client({name:'packaged-memory-proof',version:'1'});
+try {
+  const resources = join(appBundle,'Contents/Resources');
+  assert.ok(!(await stat(join(resources,'employee-memory')).catch(()=>null)));
+  await memoryClient.connect(new StdioClientTransport({command:executable,
+    args:[join(resources,'app.asar','server/memory/worker.mjs')],
+    env:{ELECTRON_RUN_AS_NODE:'1',PATH:'/usr/bin:/bin',MCP_MEMORY_SQLITE_PATH:join(evidenceRoot,'memory.db'),
+      BATON_MEMORY_MODEL_HOME:join(resources,'memory'),BATON_MEMORY_CONTEXT:'sample',BATON_MEMORY_SOURCE:'{}'}}));
+  const stored = await memoryClient.callTool({name:'remember',arguments:{content:'每周五安排软件版本发布。'}});
+  assert.ok(!stored.isError,stored.content[0]?.text);
+  const found = await memoryClient.callTool({name:'recall',arguments:{query:'软件发版排在哪个工作日？'}});
+  assert.equal(found.structuredContent?.result[0].id,stored.structuredContent.result.id);
+  console.log('PASS signed Electron Node worker stores and recalls Chinese memory offline');
+} finally { await memoryClient.close(); }
+
 // Native image decoding and Worker loading must work from the real ASAR bundle.
 const performanceRuntimeProof=await execute(executable,['-e',`
 (async()=>{
@@ -212,7 +227,7 @@ for(const arg of args) if(arg.startsWith('mcp_servers.baton_history.')) {
   if(key.startsWith('env.')) config.env[key.slice(4)]=JSON.parse(value.join('='));
   else config[key]=JSON.parse(value.join('='));
 }
-assert.equal(config.required,true); assert.equal(config.env.ELECTRON_RUN_AS_NODE,'1');
+assert.equal(config.required,false); assert.equal(config.env.ELECTRON_RUN_AS_NODE,'1');
 const client=new Client({name:'packaged-history-check',version:'1.0.0'});
 try {
   await client.connect(new StdioClientTransport({command:config.command,args:config.args,env:config.env,stderr:'pipe'}));

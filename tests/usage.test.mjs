@@ -353,3 +353,17 @@ test('persisted task reports survive reopen, rebuild historical rows, and replac
   f.reopen();
   assert.deepEqual(meter.report(),raw());
 });
+
+test('format correction keeps earlier per-process usage and repeated receipts replace the current attempt', async () => {
+  const {continuationUsage} = await import('../server/runtime/usage.mjs');
+  let usage;
+  const start = continuationUsage({provider:'gemini',model:'a'}, next => { usage = next; });
+  const receipt = n => ({type:'result',stats:{input_tokens:n,total_tokens:n,models:{a:{input_tokens:n,total_tokens:n}}}});
+  start()(receipt(7));
+  const correction = start();
+  correction(receipt(2));
+  correction(receipt(3));
+  assert.equal(usage.inputTokens,10);
+  assert.equal(usage.modelUsage.a.totalTokens,10);
+  assert.equal(usage.costUsd,null);
+});

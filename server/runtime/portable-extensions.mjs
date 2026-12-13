@@ -88,11 +88,11 @@ export async function preparePortableConnectionProfile(input,environment,context
     let raw;
     try { raw=await readFile(join(source,'config.toml'),'utf8'); }
     catch(error){if(error.code!=='ENOENT')throw new Error('Kimi 用户配置不可读取');}
-    if(raw!==undefined){
+    if(raw!==undefined || input.formatCorrection || input.stopHook){
       let settings;
-      try { settings=parseToml(raw); } catch { throw new Error('Kimi 用户配置不是有效 TOML'); }
+      try { settings=parseToml(raw ?? ''); } catch { throw new Error('Kimi 用户配置不是有效 TOML'); }
       const filtered=userPreferences(settings),path=join(home,'config.toml');
-      if(Object.keys(filtered).length===Object.keys(settings).length) await symlink(join(source,'config.toml'),path);
+      if(!input.formatCorrection && !input.stopHook && Object.keys(filtered).length===Object.keys(settings).length) await symlink(join(source,'config.toml'),path);
       else await writeFile(path,stringifyToml(filtered),{mode:0o600,flag:'wx'});
     }
     for(const name of ['credentials','oauth','device_id','region','sessions','session_index.jsonl','file-history']){

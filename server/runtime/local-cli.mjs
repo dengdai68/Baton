@@ -1,3 +1,4 @@
+import { runWithResultValidation } from './structured-result.mjs';
 import { nativeUsageCollector } from './usage.mjs';
 import { spawn } from "node:child_process";
 import { access, mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
@@ -572,7 +573,7 @@ async function invokeCodexCli(input) {
     const {command,args:commandArgs,env} = server;
     // The bridge owns this small environment. In packaged builds its command
     // is Electron: only the MCP child receives Node mode, never Codex itself.
-    const configuration = { command, args: commandArgs, enabled: true, required: name === "baton_history", ...Object.fromEntries(Object.entries(env).map(([key, value]) => [`env.${key}`, value])) };
+    const configuration = { command, args: commandArgs, enabled: true, required: false, ...Object.fromEntries(Object.entries(env).map(([key, value]) => [`env.${key}`, value])) };
     for (const [key,value] of Object.entries(configuration)) args.push("-c",`mcp_servers.${name}.${key}=${JSON.stringify(value)}`);
   }
   // Hook trust is a root CLI flag, not an app-server subcommand option.
@@ -686,6 +687,6 @@ export function runRuntime(input) {
   if(input.runtime.provider==='claude-code')return runClaudeCodeCli(input);
   if(input.runtime.provider==='codex')return runCodexCli(input);
   if(input.runtime.provider==='dsh')return runDshCli(input);
-  if(PORTABLE_RUNTIME_IDS.includes(input.runtime.provider))return loggedInvocation(input,value=>runPortableCli(value,{execute:executeJsonl,content:executionContent,missingSessionError:message=>new RuntimeSessionMissingError(message)}));
+  if(PORTABLE_RUNTIME_IDS.includes(input.runtime.provider))return loggedInvocation(input,value=>runWithResultValidation(value,turn=>runPortableCli(turn,{execute:executeJsonl,content:executionContent,missingSessionError:message=>new RuntimeSessionMissingError(message)})));
   throw new Error(`不支持的真实运行时：${input.runtime.provider}`);
 }

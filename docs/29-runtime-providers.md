@@ -119,3 +119,9 @@ Cursor、Gemini、Qwen 和 Pi 的成员配置投影包含普通用户偏好。Ki
 跨 Provider 汇总保留各原生分项。展示的 totalTokens 优先取 Provider 的明确总数，否则只合并互不重叠的分项。Claude、Cursor、Pi、DSH 和 OpenCode 的缓存需另计；OpenCode 的 reasoning 也需另计。
 
 原生工具配置可同时登记 baton_history 和 baton_memory，后者的员工和来源由宿主设置。
+
+## 结构化交付
+
+沟通回复和经理决定都向运行时传递对应 JSON Schema。Claude Code 和 Qwen Code 使用 `--json-schema`，Codex 使用 `--output-schema` 或 app-server 的 `outputSchema`。Qwen 的最终交付取自原生 `structured_result`。Gemini CLI 可在主聊天的模型配置中下发 `responseMimeType` 和 `responseJsonSchema`；仅对明确支持同时使用工具和结构化输出的模型启用。旧模型和未知模型仍校验最终文本。DeepSeek Harness 在主代理的结束 Hook 中校验。只有事件流 JSON 格式的 CLI 由 Baton 校验最终回复，格式错误时在同一已确认会话内要求模型纠正，最多两次。没有 Schema 的普通员工交接可使用文字。
+
+Cursor、Kimi、Pi 和 OpenCode 按调用注册私有结束 Hook。Cursor 的 stop 可返回后续指令；无界面 CLI 只发 sessionEnd 时，Baton 取同一会话的最终结果，在原会话续接纠正。Kimi 的 Stop 交回校验错误；若打印进程已退出，仍可续接。Pi 在 agent_before_settle 追加校验反馈。OpenCode 在支持 experimental.idle 的版本于主会话空闲前检查最后一个助手消息。有后台工作时不提前判定完成。Hook 与适配器共用两次纠正预算，并在 Trace 标出反馈来源。

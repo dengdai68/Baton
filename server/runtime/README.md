@@ -24,7 +24,7 @@ MCP mcpEditInput 复用 parseMcpJson 与既有安装校验；脱敏值只在相�
 
 所选 Skill 原生加载：Claude 保留 --plugin-dir，移除禁用全部技能的参数，空 setting-sources 排除自动发现的扩展，再通过私有设置文件应用用户偏好并关闭可关闭的 bundled skills；Provider 必备内置能力不等于员工安装插件。Codex 有所选 Skill 时使用调用独占的 codex-app-server.mjs，以 extraRoots/set 注册精确目录、原生发现、每线程 skills.config 仅启用所选路径；无 Skill 的调用保留 exec，二者使用同一原生 thread 存储并精确续接。原生加载失败不回退为提示词读文件。应用系统指令不再追加 Skill 路径或历史工具目录；MCP 名称/参数/分页由真实服务定义提供。
 
-打包版历史服务以 Electron Node 模式启动：Codex 适配器传递 Bridge 的完整 MCP env，required=true 让初始化失败真实报错；ELECTRON_RUN_AS_NODE 只给历史 MCP 子进程，cliEnvironment 仍从 Provider 环境移除。平台历史与员工选择的市场 MCP 独立，不新增配置字段。
+打包版历史服务以 Electron Node 模式启动：Codex 适配器传递 Bridge 的完整 MCP env，历史、记忆与员工选择的市场 MCP 均为可选工具，单个 MCP 握手失败时 Codex 仍可执行本轮；ELECTRON_RUN_AS_NODE 只给历史 MCP 子进程，cliEnvironment 仍从 Provider 环境移除。平台历史与员工选择的市场 MCP 独立，不新增配置字段。
 
 promptSnapshot 完整保存脱敏系统指令/本轮输入，控制台如实展示二者和已确认原生会话 ID。Codex 工具阶段按原生调用 ID 关联，完成事件不重复保存相同参数，晚到或改变的参数与 search/open action 仍保留。Codex 每次调用关闭账号 Apps；市场调用继续禁用全局 MCP、插件和自动技能发现，仅加载所选扩展与平台历史服务。基础 Shell/文件/原生搜索工具仍由 Runtime 提供，不把扩展隔离称为沙箱。
 
@@ -125,3 +125,7 @@ usage.mjs 逐 Provider 解释原生计数，onUsage 的第一项为单次用量�
 Codex app-server 从已完成 reasoning 条目的 summary 提取公开摘要。
 
 baton_memory 由宿主绑定员工后经原生 MCP 配置传入，市场禁止使用该名称。
+
+structured-result.mjs 在 Runtime 边界校验本轮应用提供的 Schema。无原生输出约束的 portable CLI 仅对已完成但格式错误的响应发起原会话纠正。缺失原生会话、纠正失败或超过次数会结束该调用。DeepSeek Harness 的结束 Hook 复用同一校验器。
+
+portable-stop-hook.mjs 绑定本次调用的私有 socket 和原生扩展，portable-stop-client.mjs 在对应 Provider 进程或命令 Hook 内运行。正文在内存中校验，计数归一次调用所有，进程退出后回收挂载。无输出约束的员工普通交接沿用文本路径。

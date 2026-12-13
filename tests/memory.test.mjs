@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,rm,symlink} from 'node:fs/promises';
+import {mkdir,mkdtemp,readFile,rm,stat,symlink,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 import {createRunFiles} from '../server/run-files.mjs';
-import {employeeMemoryBinding,recallForInvocation} from '../server/employee-memory/binding.mjs';
+import {employeeMemoryBinding,recallForInvocation} from '../server/memory/binding.mjs';
 
 test('employee paths belong to workspace records; traversal and linked owners are rejected',async t=>{
   const root=await mkdtemp(join(tmpdir(),'baton-memory-path-'));
@@ -17,20 +17,32 @@ test('employee paths belong to workspace records; traversal and linked owners ar
   assert.notEqual(first,second);
   assert.equal(await files.employeeMemoryDirectory('employee-a'),first);
   await assert.rejects(files.employeeMemoryDirectory('../employee-b'));
-  await symlink(second,join(root,'employee-memory','link'));
+  await symlink(second,join(root,'memory','link'));
   await assert.rejects(files.employeeMemoryDirectory('link'));
 });
 
-test('pinned upstream MCP stores, recalls, corrects and forgets across employee sessions', {
-  skip: !process.env.BATON_MEMORY_PYTHON, timeout:90000
+test('previous employee directory moves as a unit across concurrent bindings', async t => {
+  const root=await mkdtemp(join(tmpdir(),'baton-memory-move-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const old=join(root,'employee-memory','sample');
+  await mkdir(old,{recursive:true});
+  for(const name of ['memory.db','memory.db-wal']) await writeFile(join(old,name),name);
+  const files=createRunFiles({root});
+  const paths=await Promise.all(Array.from({length:4},()=>files.employeeMemoryDirectory('sample')));
+  for(const path of paths) assert.equal(path,join(root,'memory','sample'));
+  for(const name of ['memory.db','memory.db-wal']) assert.equal(await readFile(join(paths[0],name),'utf8'),name);
+  await assert.rejects(stat(old),{code:'ENOENT'});
+});
+
+test('Node MCP stores, recalls, corrects and forgets across employee sessions', {
+  skip: !process.env.BATON_MEMORY_MODEL_HOME, timeout:90000
 },async t=>{
   const root=await mkdtemp(join(tmpdir(),'baton-memory-mcp-'));
   t.after(()=>rm(root,{recursive:true,force:true}));
   const files=createRunFiles({root});
   async function run(employee,action,taskId='task-a'){
     const spec=await employeeMemoryBinding(files,employee,{taskId,runId:'fixture',traceId:'trace-1'});
-    const transport=new StdioClientTransport({...spec,env:{...spec.env,HOME:root,
-      MCP_MEMORY_ALLOW_HASH_EMBEDDINGS:'1',HF_HUB_OFFLINE:'1',TRANSFORMERS_OFFLINE:'1'},stderr:'ignore'});
+    const transport=new StdioClientTransport({...spec,stderr:'ignore'});
     const client=new Client({name:'baton-memory-test',version:'1'});
     try{
       await client.connect(transport);
@@ -47,6 +59,8 @@ test('pinned upstream MCP stores, recalls, corrects and forgets across employee 
   const content='Baton release runs on Friday.';
   const search=(call,query)=>call('recall',{query,mode:'exact'});
   const a=await run('a',call=>call('remember',{content}));
+  const receipts=await Promise.all([1,2].map(()=>run('a',call=>call('remember',{content}))));
+  assert.ok(receipts.every(receipt=>receipt.alreadyExists && receipt.id===a.id));
   await run('b',async call=>{
     assert.deepEqual(await search(call,'Friday'),[]);
     const b=await call('remember',{content});
@@ -68,6 +82,7 @@ test('pinned upstream MCP stores, recalls, corrects and forgets across employee 
     await call('remember',{content:'临时测试：报表只保留蓝色列',expires_at});
     assert.equal((await search(call,'海蓝色模板')).length,1);
   });
+  await new Promise(resolve=>setTimeout(resolve,850));
   await run('a',async call=>{
     assert.deepEqual(await search(call,'海蓝色模板'),[]);
     assert.deepEqual(await search(call,'报表只保留蓝色列'),[]);
@@ -77,7 +92,7 @@ test('pinned upstream MCP stores, recalls, corrects and forgets across employee 
 
 
 test('offline Chinese model recalls an employee preference in a different task', {
-  skip: !process.env.BATON_MEMORY_MODEL_HOME || !process.env.BATON_MEMORY_PYTHON, timeout:60000
+  skip: !process.env.BATON_MEMORY_MODEL_HOME, timeout:60000
 }, async t=>{
   const root=await mkdtemp(join(tmpdir(),'baton-memory-semantic-'));
   t.after(()=>rm(root,{recursive:true,force:true}));

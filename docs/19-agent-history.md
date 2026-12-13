@@ -24,7 +24,7 @@
 
 ## 历史桥与原生进程
 
-打包版 Bridge 的命令是客户端内置 Electron，MCP env 包含 ELECTRON_RUN_AS_NODE=1。Codex 适配器完整转发该 Bridge 自有 env，并设置 required=true；缺失/无法初始化会真实失败，不能只在提示词写「已注册」后忽略故障。Codex 本身不继承 Node 模式；不用全局 Node、不改操作者配置。
+打包版 Bridge 的命令是客户端内置 Electron，MCP env 包含 ELECTRON_RUN_AS_NODE=1。Codex 适配器完整转发该 Bridge 自有 env，并设置 required=false；历史工具初始化失败时员工仍可回复，历史查询成功以实际工具调用结果为准。Codex 本身不继承 Node 模式；不用全局 Node、不改操作者配置。
 
 历史工具目录、连接、身份绑定说明、schema 和分页由 MCP tools/list 与服务 instructions 提供，应用指令在遇到目录外姓名时引导使用 list_employees。历史桥追加的核对说明也计入成员输入回执的指令摘要。平台不重放历史，快照只证明平台系统/当前输入，不包含 Provider 自动生成的技能/工具目录。
 
@@ -42,4 +42,4 @@
 
 业务库和派生索引固定在配置根，正文位于工作目录的 Run Files。[存储布局](30-storage-layout.md)
 
-员工长期记忆由独立的 baton_memory 工具及员工专属数据库提供。历史工具继续遵守本页的只读查询规则。
+员工长期记忆由 Node 进程运行的独立 baton_memory 工具及员工专属数据库提供。历史工具继续遵守本页的只读查询规则。

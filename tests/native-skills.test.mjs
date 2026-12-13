@@ -75,7 +75,7 @@ for(const [label,resume,receipt,skills,sync] of [
     assert.ok(end>rows.indexOf(rpc[3]) && exit>end && exit<rows.indexOf(turn));
     assert.equal(writer.args[0],'--dangerously-bypass-hook-trust');assert.ok(turn.args.includes(writer.args[0]));
     assert.equal(writer.traceOutput,turn.traceOutput);assert.equal(writer.cwd,turn.cwd);
-    for(const arg of ['test-profile','mcp_servers.ambient.enabled=false','mcp_servers.baton_history.required=true','features.plugins=false'])assert.ok(writer.args.includes(arg) && turn.args.includes(arg));
+    for(const arg of ['test-profile','mcp_servers.ambient.enabled=false','mcp_servers.baton_history.required=false','features.plugins=false'])assert.ok(writer.args.includes(arg) && turn.args.includes(arg));
     if(skills)assert.deepEqual(writer.args,turn.args);
     t.diagnostic(`developer 写入一次 → stdin 关闭 → 同步进程退出 0 → ${skills?'Skill app-server':'exec resume'}`);
   }

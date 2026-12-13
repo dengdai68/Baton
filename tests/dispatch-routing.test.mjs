@@ -1198,8 +1198,8 @@ test('strict coordination maps to the protocol; output without coordination is u
   } finally { store.close(); }
 });
 
-test('manager turns on Claude Code and Codex get the strict schema; node turns and prompt-protocol runtimes do not', async t => {
-  for (const provider of ['claude-code', 'codex', 'kimi']) {
+test('all runtime manager turns receive the strict schema and employee handoffs may use prose', async t => {
+  for (const provider of ['claude-code', 'codex', 'dsh', 'gemini', 'qwen', 'cursor', 'kimi', 'pi', 'opencode']) {
     const root = await mkdtemp(join(tmpdir(), 'af-manager-schema-'));
     t.after(() => rm(root, { recursive: true, force: true }));
     const executable = join(root, 'provider');
@@ -1216,18 +1216,16 @@ test('manager turns on Claude Code and Codex get the strict schema; node turns a
       if (trace.type !== 'manager') return { finalText: '需求已整理：登录页支持邮箱验证码。' };
       const first = turns.filter(item => item.type === 'manager').length === 1;
       const summary = first ? '安排需求分析' : '提交验收';
-      // Schema-enforcing runtimes reply with one coordination branch; others follow the prompt protocol.
-      turn.finalText = JSON.stringify(turn.schema
-        ? { summary, coordination: { managerDecision: first ? { nextNodeId: 'requirements', nextAgentId: 'agent_analyst', instruction: '整理登录需求', rationale: null } : { nextNodeId: null, nextAgentId: null, rationale: '需求已交付' } } }
-        : { summary, managerDecision: first ? { nextNodeId: 'requirements', nextAgentId: 'agent_analyst', instruction: '整理登录需求' } : { nextNodeId: null, nextAgentId: null, rationale: '需求已交付' } });
+      turn.finalText = JSON.stringify({ summary, coordination: { managerDecision: first
+        ? { nextNodeId: 'requirements', nextAgentId: 'agent_analyst', instruction: '整理登录需求', rationale: null }
+        : { nextNodeId: null, nextAgentId: null, rationale: '需求已交付' } } });
       return { finalText: turn.finalText };
     };
     await executeRun(store, run.id, { runFilesRoot: join(root, 'audit'), invoke });
-    const enforced = provider !== 'kimi';
     t.diagnostic(`${provider}: ${turns.map(item => `${item.type}(${item.schema ? 'schema' : 'prompt'})`).join(' -> ')}; run=${store.getRun(run.id).status}`);
     assert.deepEqual(turns.map(item => `${item.type}:${item.agentId}`), [`manager:${run.manager.id}`, 'node:agent_analyst', `manager:${run.manager.id}`]);
     for (const turn of turns) {
-      const expected = enforced && turn.type === 'manager' ? managerOutputSchema() : null;
+      const expected = turn.type === 'manager' ? managerOutputSchema() : null;
       assert.deepEqual(turn.schema, expected, `${provider} ${turn.type} schema`);
       assert.deepEqual(turn.schemaFile, expected, `${provider} ${turn.type} schema file`);
       if (expected) assert.equal(turn.schemaPath, join(turn.directory, 'internal', 'provider-schema.json'));
@@ -1298,4 +1296,31 @@ test('paged group inquiries count distinct addressed senders, including replies 
     assert.equal(result.statusCode, 'answered');
     assert.deepEqual(result.replyProgress.members.map(member => member.id), recipients.map(member => member.id));
   }
+});
+
+test("structured result correction resumes the observed session and never wraps invalid text", async () => {
+  const {runWithResultValidation} = await import("../server/runtime/structured-result.mjs");
+  const input = {outputSchema:{type:"object",required:["reply"],additionalProperties:false,properties:{reply:{type:"string"}}},prompt:"perform the original work",onPrompt(){}};
+  const answers = ['ordinary prose','{"reply":1}','{"reply":"fixed"}'];
+  const prompts = [];
+  const result = await runWithResultValidation(input, async turn => {
+    prompts.push(turn.prompt);
+    if (prompts.length === 1) await turn.onEvent({providerEventType:"thread.started",data:{sessionId:"observed-session"}});
+    else {
+      assert.equal(turn.session.sessionId,"observed-session");
+      assert.equal(turn.session.resume,true);
+      assert.equal(turn.onPrompt,undefined);
+      assert.ok(!turn.prompt.includes(input.prompt));
+    }
+    return {finalText:answers.shift()};
+  });
+  assert.deepEqual(result,{finalText:'{"reply":"fixed"}'});
+  assert.equal(prompts.length,3);
+  let attempts=0;
+  await assert.rejects(runWithResultValidation(input, async turn => {
+    attempts++;
+    await turn.onEvent({providerEventType:"thread.started",data:{sessionId:"observed-session"}});
+    return {finalText:'{"reply":"ok","unknown":true}'};
+  }),error=>error.retryable===false);
+  assert.equal(attempts,3);
 });

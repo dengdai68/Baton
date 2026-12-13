@@ -1,6 +1,8 @@
+import http from 'node:http';
+import { createResultValidator } from './structured-result.mjs';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -34,7 +36,7 @@ export function normalizeDshEvent(event, content, prompt = '', applicationInstru
   return [];
 }
 
-async function launch(input, { content = () => null, cancelledError = message => new Error(message), missingSessionError = message => new Error(message), catalog = false } = {}) {
+async function launch(input, { content = () => null, cancelledError = message => new Error(message), missingSessionError = message => new Error(message), catalog = false, validationSocket, validateResult } = {}) {
   const runtime = input.runtime || { provider: 'dsh' }, command = runtime.executable || 'dsh';
   const key = input.executionKey || input.runId || `dsh-catalog-${randomUUID()}`;
   const sessionId = input.session?.sessionId || randomUUID();
@@ -57,7 +59,7 @@ async function launch(input, { content = () => null, cancelledError = message =>
     plugins.push({name:JSON.parse(await readFile(ref.path,'utf8')).name,root,sourceDialect:plan.sourceDialect,agents,hooks:dshHookMatchers(plan.hooks,plan.sourceDialect)});
   }
   if(plugins.some(item=>item.hooks.length)) for(const name of ['hooks-claude-code.mjs','hooks-codex.mjs','hook-protocol.mjs','hook-guard.mjs']) await writeFile(join(directory,name),await readFile(new URL(`./vendor/dsh-hooks/${name}`,import.meta.url)),{mode:0o600});
-  await writeFile(instructionsPath, JSON.stringify({ systemPrompt: input.systemPrompt || '', outputSchema: input.outputSchema,plugins,workspacePath:input.workspacePath,workspaceHook:input.workspaceHook }), { mode: 0o600 });
+  await writeFile(instructionsPath, JSON.stringify({ systemPrompt: input.systemPrompt || '', outputSchema: input.outputSchema, sessionId, validationSocket, plugins,workspacePath:input.workspacePath,workspaceHook:input.workspaceHook }), { mode: 0o600 });
   const entries = Object.entries(servers).map(([name, { ref }]) => ({ id: `baton-mcp-${ref.id}`, name: '@deepseek-ai/dsh-mcp-client', config: { transport: 'stdio', serverName: ref.mcpAdapterVersion===2 ? name : `market_${ref.id.replaceAll('-', '').slice(0, 24)}`, command: process.execPath, args: [fileURLToPath(new URL('./mcp-launcher.mjs', import.meta.url)), ref.path, ref.sha256, name], env: process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}, failOnStartupError: true } }));
   if (input.historyMcp) entries.push({ id: 'baton-history', name: '@deepseek-ai/dsh-mcp-client', config: { transport: 'stdio', serverName: 'baton_history', command: input.historyMcp.command, args: input.historyMcp.args, env: input.historyMcp.env || {}, failOnStartupError: true } });
   if (input.memoryMcp) entries.push({ id: 'baton-memory', name: '@deepseek-ai/dsh-mcp-client', config: { transport: 'stdio', serverName: 'baton_memory', command: input.memoryMcp.command, args: input.memoryMcp.args, env: input.memoryMcp.env || {}, failOnStartupError: false } });
@@ -73,7 +75,7 @@ async function launch(input, { content = () => null, cancelledError = message =>
   if (input.canStart && !input.canStart()) throw cancelledError('执行在启动前已暂停或终止');
   if (hasActiveExecution(key)) throw new Error('该执行会话已有本地 Agent 进程在执行');
   const child = spawn(command, ['sdk', '--patch', patch], { cwd: input.workspacePath || directory, env: { ...env, DSH_HOME: nativeHome, DSH_PERMISSION_MODE: 'danger-full-access', DSH_PRIMARY_RUNTIME: '', DSH_BUNDLED_OFFICE_CLI: '', BATON_TRACE_OUTPUT_DIR: input.deliveryDirectory ?? join(directory, 'output') }, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
-  const pending = new Map(); let serial = 0, failure, closed = false, stopping = false, graceful = false, cancelled, idle, killTimer, finalText = '', reason, nativeWaiting = false, stderr = '';
+  const pending = new Map(); let correctionStarted = false, serial = 0, failure, closed = false, stopping = false, graceful = false, cancelled, idle, killTimer, finalText = '', reason, nativeWaiting = false, stderr = '';
   let resolveReady, rejectReady;
   const ready = new Promise((resolve, reject) => { resolveReady = resolve; rejectReady = reject; }); ready.catch(() => {});
   const exit = new Promise(resolve => child.once('close', (code, signal) => { closed = true; resolve({ code, signal }); }));
@@ -107,11 +109,19 @@ async function launch(input, { content = () => null, cancelledError = message =>
         }
         if (frame.method === 'baton.ready') { if (frame.params?.error) rejectReady(new Error(frame.params.error)); else if (frame.params?.version !== 1) rejectReady(new Error('DeepSeek Harness Bridge 协议不兼容')); else resolveReady(frame.params); continue; }
         if (frame.method === 'baton.extension_failure') throw new Error(frame.params?.message || '插件兼容执行失败');
+        if (frame.method === 'baton.response.correction') {
+          const { sessionId: target, attempt } = frame.params || {};
+          if (target === sessionId && [1, 2].includes(attempt)) {
+            correctionStarted = true;
+            await input.onEvent?.({ providerEventType: 'dsh.response.correction', message: '已请求模型修正最终回复格式', data: { auditVersion: 2, presentation: 'system', attempt } });
+          }
+          continue;
+        }
         if (frame.method === 'baton.subagent') {await input.onEvent?.({providerEventType:'dsh.subagent',message:frame.params?.phase==='started'?'插件子代理已开始独立执行':'插件子代理已结束',data:{auditVersion:2,presentation:'system',subagentId:identifier(frame.params?.id),status:identifier(frame.params?.status)}});continue;}
         if (frame.method !== 'session.event' || frame.params?.sessionId !== sessionId) continue;
         const event = frame.params.event;
         input.observeUsage?.(event,reportedModel);
-        if (event.type === 'turn/start') { nativeWaiting = false; touch(); }
+        if (event.type === 'turn/start') { finalText = ''; reason = undefined; nativeWaiting = false; touch(); }
         if (event.type === 'assistant/message') finalText = text(event.data?.message?.content);
         if (event.type === 'turn/end') { reason = event.data?.reason; nativeWaiting = reason?.kind === 'completed'; touch(); }
         for (const normalized of normalizeDshEvent(event, content, [input.systemPrompt, input.prompt].filter(Boolean).join('\n'), input.systemPrompt || '')) await input.onEvent?.(normalized);
@@ -139,23 +149,53 @@ async function launch(input, { content = () => null, cancelledError = message =>
     await request('session/wait', { sessionId });
     if (reason?.kind !== 'completed') throw new Error(`DeepSeek Harness 本轮未完成：${reason?.kind || '缺少结束事件'}`);
     if (!finalText.trim()) throw new Error('DeepSeek Harness 未返回可验证的最终结构化结果');
-    if (input.outputSchema) { try { JSON.parse(finalText); } catch { throw new Error('DeepSeek Harness 未返回有效的 JSON 结果'); } }
+    const formatError = validateResult?.(finalText);
+    if (formatError) throw Object.assign(new Error('DeepSeek Harness 未返回有效的 JSON 结果：' + formatError), { retryable: false });
     graceful = true;
     await request('shutdown');
     const status = await exit;
     if (status.code !== 0) throw new Error(`DeepSeek Harness 退出失败 (${status.code ?? status.signal})`);
     await writeFile(input.finalPath, finalText, { mode: 0o600 });
     return { finalText };
+  } catch (error) {
+    if (correctionStarted) error.retryable = false;
+    throw error;
   } finally {
     clearTimeout(idle); unregister(); stop(); await exit; if (!graceful) signal('SIGKILL'); clearTimeout(killTimer);
     await Promise.allSettled([receive, stderrTask]);
     if (temporary) await rm(directory, { recursive: true, force: true });
     if (cancelled) throw cancelled;
-    if (failure) throw failure;
+    if (failure) { if (correctionStarted) failure.retryable = false; throw failure; }
   }
 }
 
-export function runDshSdk(input, helpers) { return launch(input, helpers); }
+export async function runDshSdk(input, helpers) {
+  if (!input.outputSchema) return launch(input, helpers);
+  const validateResult = createResultValidator(input.outputSchema);
+  // The external CLI cannot import dependencies from a packaged Electron app.
+  // Keep validation inside Baton and scope the bridge to this invocation.
+  const prefix = join(tmpdir(), 'baton-format-');
+  const directory = await mkdtemp(Buffer.byteLength(prefix + 'XXXXXX/s') <= 96 ? prefix : '/tmp/baton-format-');
+  const socket = join(directory, 's');
+  const server = http.createServer(async (request, response) => {
+    if (request.method !== 'POST' || request.url !== '/validate') { response.writeHead(404).end(); return; }
+    try {
+      request.setEncoding('utf8');
+      let raw = '';
+      for await (const chunk of request) raw += chunk;
+      response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: validateResult(raw) }));
+    } catch { response.writeHead(500).end(); }
+  });
+  try {
+    await new Promise((resolve, reject) => { server.once('error', reject); server.listen(socket, resolve); });
+    await chmod(socket, 0o600);
+    return await launch(input, { ...helpers, validationSocket: socket, validateResult });
+  } finally {
+    server.closeAllConnections();
+    if (server.listening) await new Promise(resolve => server.close(resolve));
+    await rm(directory, { recursive: true, force: true });
+  }
+}
 export async function dshModelCatalog() {
   const models = await launch({}, { catalog: true });
   return { provider: 'dsh', source: '本机 DeepSeek Harness SDK 原生模型目录', notes: ['使用独立 DeepSeek Harness SDK 配置，仅由 DeepSeek Harness 读取本机凭据；不加载全局插件或 Skill。', '模型使用 Provider/模型 ID；无前缀时采用 deepseek-official。当前接入内置 DeepSeek API Key/账号路由，不导入用户自定义 pi-ai 路由。', '目录可见不等于调用成功；逐模型思考等级来自 DeepSeek Harness 原生元数据。'], models };

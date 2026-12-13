@@ -106,7 +106,9 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
     if(!loaded){list.hidden=true;list.textContent = "";empty.hidden=false;empty.setAttribute('role',readError?'alert':'status');empty.textContent=readError || $t("正在读取已安装项…");
       root.querySelector('[data-market-pager]').textContent = "";return;}
     const attention=allItems.filter(plugin?hasUpdate:toolsFailed);
-    const counts={...totals,attention:usage==='attention'?attention.length:null};
+    const needle = query.trim().toLocaleLowerCase();
+    const failureCount = usage === 'attention' ? attention.length : [...toolsState.values()].filter(state => state.error && state.search.includes(needle)).length;
+    const counts = {...totals, attention:failureCount};
     const view=root.closest?.('.view');if(view)view.dataset.titleCount=Number.isFinite(totals.all)?String(totals.all):'';
     const focusedFilter=root.querySelector('[data-market-chips]').contains?.(globalThis.document?.activeElement) ? globalThis.document.activeElement.dataset.marketFilter : null;
     setHtml(root.querySelector('[data-market-chips]'), html`${[['all',$t("全部")],...plugin?[]:[['attention',$t("读取失败")]],['unused',$t("未被使用")]].map(([key,
@@ -202,7 +204,7 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
         const item=allItems.find(item=>item.id===id);
         const accepted=await confirmDialog({title:$t("删除{0}", [label]),message:$t("从已安装列表删除「{0}」？将同时从所有数字员工的当前配置中移除；历史任务所需文件和记录保留。{1}", [item?.name || label, plugin?$t("独立安装的 MCP 不受影响。"):'']),confirmLabel:$t("删除{0}", [label]),danger:true});
         if(!accepted)return;
-        await api(`${path}/${encodeURIComponent(id)}`,{method:'DELETE',body:'{}'});toast($t("{0}已删除。", [label]));
+        await api(`${path}/${encodeURIComponent(id)}`,{method:'DELETE',body:'{}'});toolsState.delete(id);toast($t("{0}已删除。", [label]));
       }else if(button.dataset.extensionCheck){await api(`${path}/${encodeURIComponent(id)}/compatibility`,{method:'POST',body:'{}'});toast($t("兼容性已更新。"));}
       else {await discoverTools(id,true);}
       await load();
@@ -210,7 +212,11 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
   }
   async function discoverTools(id,refresh=false) {
     try{const result=await api(`${path}/${encodeURIComponent(id)}/tools`,{method:'POST',body:JSON.stringify({refresh})});toolsState.set(id,{total:result.total});return result;}
-    catch(error){toolsState.set(id,{error:error.message});throw error;}
+    catch(error){
+      const entry=allItems.find(item=>item.id===id);
+      const search=entry ? (entry.name+' '+(entry.description || '')).toLocaleLowerCase() : toolsState.get(id)?.search || '';
+      toolsState.set(id,{error:error.message,search});throw error;
+    }
     finally{if(root?.isConnected && loaded)rows();}
   }
   async function copyExtension(id) {
@@ -254,7 +260,7 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
       const accepted=await confirmDialog({title:$t("删除{0}", [label]),message:$t("从已安装列表删除「{0}」？将同时从所有数字员工的当前配置中移除；历史任务所需文件和记录保留。{1}", [entry?.name || label, plugin?$t("独立安装的 MCP 不受影响。"):'']),confirmLabel:$t("删除{0}", [label]),danger:true});
       if(root!==view || !view.isConnected)return;
       if(!accepted){if(!document.querySelector('#modal-content').childElementCount){await detail(id);document.querySelector('[data-delete-extension]')?.focus();}return;}
-      try {await api(`${path}/${encodeURIComponent(id)}`,{method:'DELETE',body:'{}'});toast($t("{0}已删除。", [label]));await load();}
+      try {await api(`${path}/${encodeURIComponent(id)}`,{method:'DELETE',body:'{}'});toolsState.delete(id);toast($t("{0}已删除。", [label]));await load();}
       catch(error){if(root===view && !document.querySelector('#modal-content').childElementCount)await detail(id,error.message);else toast(error.message,true);}
     };
     try {
@@ -546,11 +552,14 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
         [label])}"></div><div class="directory-content"><div data-market-list hidden aria-live="polite"></div><div class="directory-empty market-directory-empty" data-market-empty role="status">${
         $t("正在读取已安装项…")}</div><div data-market-pager></div></div>`);
       if(headerActions){
-        setHtml(headerActions,plugin?html`
+        const installLabel = plugin ? $t("安装插件") : $t("安装 MCP");
+        setHtml(headerActions, html`
+          ${plugin ? html`
           <button type="button" class="small-button marketplace-toolbar-icon" data-online-discover data-tooltip="${$t("在线发现")}" aria-label="${$t("在线发现")}">${icon('compass')}</button>
           <button type="button" class="small-button marketplace-toolbar-icon" data-extension-update="all" data-tooltip="${$t("更新全部")}" aria-label="${$t("更新全部")}">${icon('refresh')}</button>
-          <button type="button" class="primary-button marketplace-toolbar-icon" data-install-plugin data-tooltip="${$t("安装插件")}" aria-label="${$t("安装插件")}">${icon('download')}</button>
-        `:html`<button type="button" class="primary-button" data-add-mcp>${$t("安装{0}",[label])}</button>`);
+          ` : ""}
+          <button type="button" class="primary-button marketplace-toolbar-icon" ${plugin ? html`data-install-plugin` : html`data-add-mcp`}
+            data-tooltip="${installLabel}" aria-label="${installLabel}">${icon('download')}</button>`);
         headerActions.querySelector(plugin?'[data-install-plugin]':'[data-add-mcp]').onclick=plugin?installPlugin:installMcp;if(plugin){const target=root;
         headerActions.querySelector('[data-online-discover]').onclick=discoverPlugins;
         updateAction=createPluginUpdateAction(headerActions.querySelector('[data-extension-update]'),{api,notify:toast,onUpdated:load,isActive:()=>root===target && target.isConnected});

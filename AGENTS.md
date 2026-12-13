@@ -8,6 +8,7 @@
 - 先检查 Git 状态和最近变更；保留用户及其他会话的修改，不覆盖、不回退、不混入提交。任务工作目录是默认上下文，不是员工权限边界。
 - 读取 `ai/module-registry.json`、`docs/00-ai-map.md`，再读目标模块的局部 README、源码、测试与相关契约；优先用 `rg` 定位。
 - 本仓库新功能与界面开发可使用 [baton-development](.codex/skills/baton-development/SKILL.md)；它提供共享样式与产品落地方法，贡献规则仍以本文件为准。
+- 新增 Runtime 或调整其原生协议时使用 [baton-runtime](.codex/skills/baton-runtime/SKILL.md) 核对能力与验收证据。
 - GitHub 打包发布使用 [baton-release](.codex/skills/baton-release/SKILL.md)，版本、渠道、标签及 Release 文案按该流程执行；仅本机安装不等于发布。
 - macOS 包统一使用 `Developer ID Application: HAN JIAN KAI (62UU2N6M4X)`，按 SHA-1 `B568F592EB4B8F42041EFA74EF044B986E1F71DD` 选取并核验签名。本机安装只验证签名和安装包。明确要求发布 GitHub Beta 或正式版时，先安装再公证，Release 保持草稿，直至 Accepted、装订验票且 Gatekeeper 放行。
 - Apple 公证的提交、上传、查询和装订全程直连。已长期授权按进程与目标域名添加临时规则，结束后清理。失败时排查直连，禁止回退代理。

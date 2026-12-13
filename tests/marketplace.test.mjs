@@ -559,6 +559,7 @@ test('Codex market overrides discovery and passes private references rather than
   assert.ok(args.includes('features.plugins=false'));
   assert.ok(args.includes('mcp_servers.ambient.enabled=false'));
   assert.ok(!args.some(arg=>arg.startsWith('mcp_servers=')), 'parent override must not erase disabled servers');
+  assert.ok(args.some(arg=>arg.startsWith('mcp_servers.') && arg.includes('mcp-launcher.mjs') && arg.includes('"required"=false')), 'an unavailable selected MCP must not abort a turn');
   assert.match(args.join(' '),/mcp-launcher.mjs/); assert.doesNotMatch(args.join(' '),/PRIVATE_SENTINEL|EXAMPLE_TOKEN|server.mjs/);
   await writeFile(executable,'#!/usr/bin/env node\nconsole.log("old cli");');
   await assert.rejects(codexMarketArgs({...runtime,executable},{}),/不支持/);

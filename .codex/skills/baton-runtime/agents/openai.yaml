@@ -1,0 +1,3 @@
+interface:
+  display_name: "Baton Runtime 接入验收"
+  short_description: "新增或升级运行时适配器时验证原生协议、会话隔离、工具与真实任务"

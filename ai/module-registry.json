@@ -614,12 +614,12 @@
       }
     },
     {
-      "id": "server.employee-memory",
-      "paths": ["server/employee-memory/"],
-      "localReadme": "server/employee-memory/README.md",
+      "id": "server.memory",
+      "paths": ["server/memory/"],
+      "localReadme": "server/memory/README.md",
       "ownerDoc": "docs/19-agent-history.md",
-      "tests": ["tests/employee-memory.test.mjs"],
-      "whenChanged": {"mustUpdate": ["server/employee-memory/README.md", "docs/19-agent-history.md"]}
+      "tests": ["tests/memory.test.mjs"],
+      "whenChanged": {"mustUpdate": ["server/memory/README.md", "docs/19-agent-history.md"]}
     },
     {
       "id": "server.history",
@@ -845,7 +845,7 @@
     },
     {
       "id": "server.runtime.portable-cli",
-      "paths": ["server/runtime/portable-cli.mjs"],
+      "paths": ["server/runtime/portable-cli.mjs", "server/runtime/structured-result.mjs", "server/runtime/portable-stop-hook.mjs", "server/runtime/portable-stop-client.mjs"],
       "localReadme": "server/runtime/README.md",
       "ownerDoc": "docs/29-runtime-providers.md",
       "tests": ["tests/portable-runtime.test.mjs", "scripts/test-portable-runtimes.mjs"],

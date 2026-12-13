@@ -47,6 +47,13 @@ test('Cursor terminal result transcript does not replace the last complete assis
  const fallback=portableEvents('cursor',{session:{sessionId:uuid},content:executionContent});fallback.normalize({type:'system',session_id:uuid});fallback.normalize({type:'result',subtype:'success',result:'done'});assert.equal(fallback.getFinal(),'done');
 });
 
+test('Qwen schema mode accepts only the native terminal structured_result',()=>{
+ const parser=portableEvents('qwen',{session:{sessionId:uuid},content:executionContent,outputSchema:{type:'object'}});
+ for(const e of frames('qwen'))parser.normalize(e);
+ assert.match(parser.getTerminalFailure(),/structured_result/);
+ assert.throws(()=>parser.getFinal(),/完成/);
+});
+
 test('Gemini final response excludes narration from earlier tool turns',()=>{
  const p=portableEvents('gemini',{session:{sessionId:uuid},content:executionContent});p.normalize({type:'init',session_id:uuid});p.normalize({type:'message',role:'assistant',delta:true,content:'I will create the requested file.'});p.normalize({type:'tool_use',tool_id:'write1',tool_name:'write_file',parameters:{path:'proof.txt'}});p.normalize({type:'tool_result',tool_id:'write1',output:'Written'});p.normalize({type:'message',role:'assistant',delta:true,content:'{"summary":"done",'});p.normalize({type:'message',role:'assistant',delta:true,content:'"managerDecision":{"nextNodeId":null,"nextAgentId":null}}'});p.normalize({type:'result',status:'success'});
  assert.deepEqual(JSON.parse(p.getFinal()),{summary:'done',managerDecision:{nextNodeId:null,nextAgentId:null}});
@@ -138,12 +145,20 @@ for(const provider of PORTABLE_RUNTIME_IDS)test(`${provider}: real child process
  const root=await mkdtemp(join(tmpdir(),'af-native-cli-'));t.after(()=>rm(root,{recursive:true,force:true}));await mkdir(join(root,'trace/output'),{recursive:true});
  const command=join(root,'cli'),capture=join(root,'capture.json'),id=provider==='opencode'?'ses_example_native_123456':uuid;
  // Protocol fixture, not a model. Covers actual spawn, framing and Store-facing events.
- const output=provider==='kimi'?frames(provider,id):frames(provider,id);
+ const output=frames(provider,id);
+ if(provider==='qwen')Object.assign(output.at(-1),{structured_result:{reply:'done'},result:'ignored display text'});
  await writeFile(command,'#!/usr/bin/env node\n'+`let text='';for await(const part of process.stdin)text+=part;await (await import('node:fs/promises')).writeFile(${JSON.stringify(capture)},JSON.stringify({args:process.argv.slice(2),text,geminiSettings:process.env.GEMINI_CLI_SYSTEM_SETTINGS_PATH,kimiEffort:process.env.KIMI_MODEL_THINKING_EFFORT,settings:await (async()=>{const fs=await import('node:fs/promises'),path=await import('node:path');const file=process.env.GEMINI_CLI_HOME?path.join(process.env.GEMINI_CLI_HOME,'.gemini/settings.json'):process.env.QWEN_HOME?path.join(process.env.QWEN_HOME,'settings.json'):null;return file?JSON.parse(await fs.readFile(file,'utf8')):null;})()}));for(const event of ${JSON.stringify(output)})console.log(JSON.stringify(event));`,{mode:0o700});
  const events=[],input={runtime:{provider,executable:command,model:'manual-model',effort:'low',extensionSelection:{pluginIds:[],mcpIds:[]},extensionManifest:[]},workspacePath:root,traceDirectory:join(root,'trace'),runId:randomUUID(),session:{sessionId:id,resume:true},systemPrompt:'System instruction',prompt:'User request',environment:{...process.env,HOME:root},onEvent:async e=>events.push(e)};
  let snapshot;
  if(provider==='qwen'){input.outputSchema={type:'object'};input.onPrompt=value=>{snapshot=value;};}
- assert.equal((await runRuntime(input)).finalText,'done');const captured=JSON.parse(await readFile(capture,'utf8'));assert.ok(provider==='kimi'?captured.args.includes('User request'):captured.text.includes('User request'));assert.ok(captured.args.includes(id));assert.equal(captured.args.includes('User request'),provider==='kimi');if(['cursor','gemini','qwen'].includes(provider)){assert.ok(captured.args.includes(join(root,'trace')));assert.ok(captured.args.includes(provider==='cursor'?'--add-dir':'--include-directories'));}if(provider==='qwen'){assert.equal(captured.settings.model.reasoningEffort,'low');assert.equal(snapshot.systemPrompt,captured.args[captured.args.indexOf('--append-system-prompt')+1]);assert.ok(snapshot.systemPrompt.includes(JSON.stringify(input.outputSchema)));}if(provider==='kimi')assert.equal(captured.kimiEffort,'low');if(provider==='gemini'){assert.equal(captured.settings.modelConfigs.overrides.at(-1).modelConfig.generateContentConfig.thinkingConfig.thinkingLevel,'LOW');assert.ok(captured.args.includes('--skip-trust'));assert.equal(captured.geminiSettings,undefined);assert.ok(captured.args.includes('none'));}if(provider==='kimi'){assert.ok(!captured.args.includes('--auto'));assert.ok(!captured.args.includes('--agent-file'));}assert.equal(events.some(e=>e.data?.sessionId===id),true);
+ assert.equal((await runRuntime(input)).finalText,provider==='qwen'?'{"reply":"done"}':'done');const captured=JSON.parse(await readFile(capture,'utf8'));assert.ok(provider==='kimi'?captured.args.includes('User request'):captured.text.includes('User request'));assert.ok(captured.args.includes(id));assert.equal(captured.args.includes('User request'),provider==='kimi');if(['cursor','gemini','qwen'].includes(provider)){assert.ok(captured.args.includes(join(root,'trace')));assert.ok(captured.args.includes(provider==='cursor'?'--add-dir':'--include-directories'));}if(provider==='qwen'){assert.equal(captured.settings.model.reasoningEffort,'low');assert.equal(snapshot.systemPrompt,captured.args[captured.args.indexOf('--append-system-prompt')+1]);assert.equal(captured.args[captured.args.indexOf('--json-schema')+1],JSON.stringify(input.outputSchema));}if(provider==='kimi')assert.equal(captured.kimiEffort,'low');if(provider==='gemini'){assert.equal(captured.settings.modelConfigs.overrides.at(-1).modelConfig.generateContentConfig.thinkingConfig.thinkingLevel,'LOW');assert.ok(captured.args.includes('--skip-trust'));assert.equal(captured.geminiSettings,undefined);assert.ok(captured.args.includes('none'));}if(provider==='kimi'){assert.ok(!captured.args.includes('--auto'));assert.ok(!captured.args.includes('--agent-file'));}assert.equal(events.some(e=>e.data?.sessionId===id),true);
+ if(provider==='qwen'){
+   const schemaPath=join(root,'trace','response-schema.json');
+   await writeFile(schemaPath,JSON.stringify(input.outputSchema));
+   assert.equal((await runRuntime({...input,schemaPath})).finalText,'{"reply":"done"}');
+   const {args}=JSON.parse(await readFile(capture,'utf8'));
+   assert.equal(args[args.indexOf('--json-schema')+1],'@'+schemaPath);
+ }
 });
 
 test('Qwen native enablement index is metadata; actual unselected extension directories still block startup',async t=>{
@@ -213,4 +228,83 @@ await wait(15000);`);
  const elapsed=Date.now()-started;
  console.log('[kimi-auth] pre-output auth failure stopped in %dms (the fixture would otherwise sleep 15s)',elapsed);
  assert.ok(elapsed<10000,'stops on the pre-output authentication error instead of waiting for the child');
+});
+
+test('format correction restricts tools on the resumed native turn and restores normal invocation',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'baton-correction-options-'));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const home=join(root,'host'),work=join(root,'work'),trace=join(root,'trace');
+ await Promise.all([home,work,trace].map(path=>mkdir(path)));
+ const schema={type:'object',required:['reply'],properties:{reply:{type:'string'}}};
+ const originalOverride={match:{overrideScope:'reviewer'},modelConfig:{generateContentConfig:{temperature:0.6}}};
+ await mkdir(join(home,'.gemini'));
+ await writeFile(join(home,'.gemini','settings.json'),JSON.stringify({modelConfigs:{overrides:[originalOverride]}}));
+ for(const provider of ['cursor','gemini','pi','opencode','kimi']){
+   const input={runtime:{provider,model:'gemini-3.1-pro-preview'},workspacePath:work,traceDirectory:trace,session:{resume:true,sessionId:provider==='opencode'?'ses_example_native_123456':uuid},executionKey:provider,outputSchema:schema,prompt:'Return JSON',environment:{HOME:home,PATH:process.env.PATH}};
+   for(const correction of [true,false]){
+     let memberSettings;
+     await runPortableCli({...input,formatCorrection:correction},{execute:async({env,args})=>{
+       if(args[0]==='session')return;
+       if(provider==='cursor'){
+         assert.equal(args.includes('--mode'),false);assert.equal(args.includes('--force'),!correction);assert.equal(args.includes('--approve-mcps'),!correction);
+         if(correction){const plugin=args[args.indexOf('--plugin-dir')+1];assert.deepEqual(JSON.parse(await readFile(join(plugin,'hooks','hooks.json'),'utf8')).hooks.preToolUse,[{command:'exit 2'}]);}
+       }else if(provider==='gemini'){
+         assert.equal(args.includes('--admin-policy'),correction);
+         if(correction)assert.match(await readFile(args[args.indexOf('--admin-policy')+1],'utf8'),/toolName = "\*"\ndecision = "deny"/);
+         memberSettings=join(env.GEMINI_CLI_HOME,'.gemini','settings.json');
+         const settings=JSON.parse(await readFile(memberSettings,'utf8'));
+         assert.deepEqual(settings.modelConfigs.overrides,[originalOverride,{match:{isChatModel:true,overrideScope:'core',model:input.runtime.model},modelConfig:{generateContentConfig:{responseMimeType:'application/json',responseJsonSchema:schema}}}]);
+       }else if(provider==='pi'){
+         assert.equal(args.includes('--no-tools'),correction);assert.equal(args.includes('--no-mcp'),correction);assert.equal(args.includes('builtin:mcp'),!correction);
+       }else if(provider==='opencode'){
+         assert.deepEqual(JSON.parse(env.OPENCODE_CONFIG_CONTENT).agents.baton.permissions,correction?[{action:'*',resource:'*',effect:'deny'}]:undefined);
+       }else{
+         const config=await readFile(join(env.KIMI_CODE_HOME,'config.toml'),'utf8').catch(error=>{if(error.code==='ENOENT')return '';throw error;});
+         assert.equal(config.includes('event = "PreToolUse"'),correction);assert.equal(config.includes('exit 2'),correction);
+       }
+     }});
+     if(memberSettings)assert.deepEqual(JSON.parse(await readFile(memberSettings,'utf8')).modelConfigs.overrides,[originalOverride]);
+   }
+   if(provider==='gemini')await runPortableCli({...input,runtime:{provider,model:'gemini-2.5-pro'},formatCorrection:true},{execute:async({env,args})=>{
+     assert.ok(args.includes('--admin-policy'));
+     assert.deepEqual(JSON.parse(await readFile(join(env.GEMINI_CLI_HOME,'.gemini','settings.json'),'utf8')).modelConfigs.overrides,[originalOverride]);
+   }});
+ }
+});
+
+test('native stop and resumed format correction share one budget and reject repeated invalid delivery',async()=>{
+  const {runWithResultValidation}=await import('../server/runtime/structured-result.mjs');
+  const receipts=[];
+  const input={outputSchema:{type:'number'},onEvent:e=>{if(e.providerEventType==='response.correction')receipts.push(e.data.source);}};
+  let invocations=0;
+  await assert.rejects(runWithResultValidation(input,async turn=>{
+    invocations++;
+    if(!turn.formatCorrection){
+      await turn.onEvent({providerEventType:'thread.started',data:{sessionId:uuid}});
+      assert.match(await turn.requestFormatCorrection('bad','hook'),/JSON/);
+    }else assert.equal(turn.session.sessionId,uuid);
+    return {finalText:'bad'};
+  }),error=>error.retryable===false);
+  assert.deepEqual(receipts,['hook','adapter']);
+  assert.equal(invocations,2);
+});
+
+test('Cursor headless sessionEnd checks the observed final answer without scheduling another native turn',async()=>{
+  const {withPortableStopHook}=await import('../server/runtime/portable-stop-hook.mjs');
+  const {spawn}=await import('node:child_process');
+  const id=randomUUID(), checked=[];
+  let directory;
+  await withPortableStopHook({runtime:{provider:'cursor'},session:{sessionId:id,resume:true},
+    requestFormatCorrection:()=>assert.fail('sessionEnd cannot continue a native turn'),
+    reviewTerminalResult:text=>checked.push(text)},async ({stopHook})=>{
+    directory=stopHook.dir;
+    stopHook.observeFinal('bad');
+    for(const payload of [{conversation_id:'child',reason:'completed'},{conversation_id:id,reason:'aborted'},{conversation_id:id,reason:'completed'}]){
+      const child=spawn(process.execPath,[join(directory,'native.mjs'),'cursor','sessionEnd'],{stdio:['pipe','ignore','inherit']});
+      const done=new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',code=>code===0?resolve():reject(Error('hook exit '+code)));});
+      child.stdin.end(JSON.stringify(payload));await done;
+    }
+  });
+  assert.deepEqual(checked,['bad']);
+  await assert.rejects(readFile(join(directory,'native.mjs')),{code:'ENOENT'});
 });

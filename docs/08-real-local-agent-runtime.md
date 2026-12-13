@@ -1,5 +1,7 @@
 # 本机 Runtime
 
+Codex 启动任务和沟通会话时，已选 MCP、历史与记忆服务独立初始化。某项握手失败时，本轮仍能回复并使用已就绪的工具；该工具需要在后续调用中成功连接后才能使用。
+
 任务投递的 outputDirectory 和 Provider 进程的 BATON_TRACE_OUTPUT_DIR 都指向任务工作目录，包含已结束任务的后续咨询。
 
 `server/runtime/local-cli.mjs` 适配 Claude Code 和 Codex CLI。连接配置、目录查询、环境与扩展加载由同目录模块负责；领域状态由 Store 和 Orchestrator 管理。

@@ -1041,8 +1041,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       contacts = [...state.agents.map((item) => ({ ...item, contactKind: "agent" })), ...state.teams.map((item) => ({ ...item, contactKind: "team" }))];
       if (fresh) {
         setHtml(host, viewHtml`<header class="communication-page-header"><h1><span class="nav-icon topbar-icon" data-view-icon="communication" aria-hidden="true"></span>${$t(
-          "沟通")}</h1><button type="button" class="secondary-button" data-new-chat aria-label="${$t("发起沟通")}" title="${$t("发起沟通")}"><svg width="16" height="16"
-          viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></header><div class="communication-error" role="status"></div><div
+          "沟通")}</h1><button type="button" class="header-icon-action create-icon" data-new-chat aria-label="${$t("发起沟通")}" title="${$t("发起沟通")}"></button></header><div class="communication-error" role="status"></div><div
           class="communication-layout"><aside class="communication-sidebar" aria-label="${$t("会话列表")}"><button type="button" class="text-action conversation-list-close" data-close-conversation-list
           aria-label="${$t("关闭会话列表")}">${$t("‹ 返回会话")}</button><div class="communication-list"></div><div class="communication-pager"></div></aside><section class="communication-main"></section>\
 </div>`);

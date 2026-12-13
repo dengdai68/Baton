@@ -140,7 +140,7 @@ html:root .installed-extension-card > .extension-card-footer { display:flex; ali
 .extension-footer-meta > span:first-child { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .extension-footer-meta svg { flex:none; }
 .extension-card-footer .action-menu { flex:none; margin-left:auto; }
-#marketplace-header-actions .marketplace-toolbar-icon { position:relative; display:inline-grid; place-items:center; width:var(--control-h); height:var(--control-h); min-height:var(--control-h); padding:0; }
+:is(#marketplace-header-actions, #mcp-marketplace-header-actions) .marketplace-toolbar-icon { position:relative; display:inline-grid; place-items:center; width:var(--control-h); height:var(--control-h); min-height:var(--control-h); padding:0; }
 .marketplace-toolbar-icon::after { content:attr(data-tooltip); display:none; position:absolute; z-index:var(--z-dropdown); top:calc(100% + 4px); right:0; padding:3px 8px;
   border:1px solid var(--border); border-radius:var(--r-sm); background:var(--bg-raised); box-shadow:var(--shadow-pop); color:var(--text); white-space:nowrap; pointer-events:none; }
 .marketplace-toolbar-icon:is(:hover,:focus-visible)::after { display:block; }

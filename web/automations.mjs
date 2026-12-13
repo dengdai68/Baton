@@ -28,7 +28,7 @@ export function createAutomationUI({ api, pill, exactTime, edit, navigate, openR
       '':html`<div data-auto-header-actions></div>`}</div><form class="directory-toolbar paper-filter-toolbar" id="automation-search"><div class="directory-chips" aria-label="${$t(
       "自动化状态")}"></div><input type="search" name="search" aria-label="${$t("搜索自动化")}" placeholder="${$t("筛选自动化")}" value="${query.search}"></form><div data-auto-results><div
       class="directory-empty is-loading" role="status" aria-busy="true"><strong>${$t("正在读取自动化")}</strong>${$t("计划列表正在加载。")}</div></div>`);
-    setHtml(actionsTarget(), html`<button class="primary-button" type="button" data-auto-new>${$t("＋ 新建自动化")}</button>`);
+    setHtml(actionsTarget(), html`<button class="header-icon-action create-icon" type="button" data-auto-new aria-label="${$t("新建自动化")}" title="${$t("新建自动化")}"></button>`);
   }
   function paintCounts(target, counts) {
     const view=target.closest?.('.view'),total=counts.find(([status])=>status==='all')?.[1];
@@ -89,8 +89,7 @@ export function createAutomationUI({ api, pill, exactTime, edit, navigate, openR
           item.timeZone) : $t("已停用")}</time></strong><small>${item.timeZone || $t("本机时区")}</small></div><div><span>${$t("最近执行")}</span><strong>${format(item.latestExecution?.startedAt,
           item.timeZone)}</strong>${item.latestExecution ? pill(item.latestExecution.status) : $t("尚未执行")}</div><div><span>${$t("执行成员")}</span><div class="automation-fact-members">${memberStack(
           item)}<small>${$t("{0} 位员工", [membersOf(item).length])}</small></div></div></div><div data-auto-detail></div>`);
-        setHtml(actionsTarget(), html`<button class="small-button" data-auto-edit="${item.id}">${$t("配置")}</button><button class="primary-button compact" data-auto-trigger="${item.id}">${$t(
-          "立即执行")}</button>${menu(item)}`);
+        setHtml(actionsTarget(), html`<button class="header-icon-action" data-auto-edit="${item.id}" title="${$t("配置")}" aria-label="${$t("配置")}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h7m4 0h5M4 17h2m4 0h10"/><circle cx="13" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button><button class="header-icon-action" data-auto-trigger="${item.id}" title="${$t("立即执行")}" aria-label="${$t("立即执行")}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 4 12 8-12 8z"/></svg></button>${menu(item)}`);
         const body = target.querySelector('[data-auto-detail]');
         {
           const workflow = catalog().workflowTemplates.find(workflow => workflow.id === item.workflowTemplateId);

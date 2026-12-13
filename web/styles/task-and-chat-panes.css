@@ -129,7 +129,6 @@ html:root,html:root[data-theme] {
   .communication-page-header h1 { display:flex; align-items:center; gap:8px; margin:0; font-size:var(--fs-title-sm); line-height:20px; font-weight:600; }
   .communication-page-header h1 .topbar-icon { color:var(--text-tertiary); }
   .communication-page-header button { -webkit-app-region:no-drag; }
-  .communication-page-header [data-new-chat] { display:grid; place-items:center; width:var(--control-h); padding-inline:0; }
   :is(.communication-header,.communication-roster > header,.communication-console-actions,.communication-sidebar-heading) > button.text-action:not(.conversation-list-toggle,
     [data-toggle-chat-members],[data-close-chat-members]) {
     display:inline-flex; }

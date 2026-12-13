@@ -98,8 +98,7 @@ function renderTasks() {
     "列表")}" title="${$t("列表")}" aria-pressed="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
     aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg></button><button type="button" class="small-button" data-task-layout="board" aria-label="${$t(
     "看板")}" title="${$t("看板")}" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3"
-    width="7" height="18" rx="1"/><rect x="14" y="3" width="7" height="12" rx="1"/></svg></button></div><button type="button" class="primary-button" data-action="new-task"><svg width="14"
-    height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>${$t("新建任务")}</button>`;
+    width="7" height="18" rx="1"/><rect x="14" y="3" width="7" height="12" rx="1"/></svg></button></div><button type="button" class="header-icon-action create-icon" data-action="new-task" title="${$t("新建任务")}" aria-label="${$t("新建任务")}"></button>`;
   const actionHost = $('#task-header-actions');
   if (!actionHost.innerHTML) setHtml(actionHost, actionMarkup);
   const page = state.directoryPages?.[pageKey] || paginate([],1);

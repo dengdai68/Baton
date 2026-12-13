@@ -1,3 +1,4 @@
+import {withPortableStopHook} from './portable-stop-hook.mjs';
 import {writeFile, mkdtemp, mkdir,readFile,readdir,lstat,symlink,stat,rm,realpath} from 'node:fs/promises';
 import {join,dirname,isAbsolute,resolve} from 'node:path';
 import {homedir,tmpdir} from 'node:os';
@@ -13,6 +14,7 @@ import {cliEnvironment} from './cli-environment.mjs';
 
 const textOf=value=>typeof value==='string'?value:Array.isArray(value)?value.filter(x=>x?.type==='text').map(x=>x.text || '').join('\n'):'';
 const exec=promisify(execFile);
+const activeGeminiSchema=new Map();
 const memberContext=input=>join(input.workspacePath,'.baton','runtime-context',createHash('sha256').update(input.executionKey || input.runId || input.traceDirectory).digest('hex').slice(0,24));
 async function referenceFile(source,target){
   try{await lstat(source);}catch(error){if(error.code==='ENOENT')return;throw error;}
@@ -55,7 +57,9 @@ async function prepareGeminiHome(input,environment){
   if(input.runtime.effort){
     projected.modelConfigs ||= {};projected.modelConfigs.overrides=[...(projected.modelConfigs.overrides || []),{match:{model:input.runtime.model},modelConfig:{generateContentConfig:{thinkingConfig:{thinkingLevel:input.runtime.effort.toUpperCase()}}}}];
   }
-  await writeFile(join(config,'settings.json'),JSON.stringify(projected),{mode:0o600});
+  const settingsPath=join(config,'settings.json');
+  activeGeminiSchema.delete(settingsPath);
+  await writeFile(settingsPath,JSON.stringify(projected),{mode:0o600});
   const account=join(source,'google_accounts.json');try{await lstat(account);const link=join(config,'google_accounts.json');try{await lstat(link);}catch(error){if(error.code!=='ENOENT')throw error;await symlink(account,link);}}catch(error){if(error.code!=='ENOENT')throw new Error('Gemini 原生账号索引无法引用');}
   // OAuth's native cache is member-scoped. A changed original credential file
   // invalidates only this adapter's derived cache; no global credential writes.
@@ -66,6 +70,38 @@ async function prepareGeminiHome(input,environment){
   }catch(error){if(error.code!=='ENOENT')throw new Error('Gemini 原生凭据引用无法确认');}
   environment.GEMINI_CLI_HOME=home;
   return `本机用户目录：${environment.HOME || homedir()}。Gemini 的配置主目录仅保存本成员的原生配置和会话；访问用户文件时使用本机用户目录的绝对路径。`;
+}
+
+// Only the primary chat request gets a response schema. Other Gemini model
+// requests (routing, summarization, and named subagents) use their own contracts.
+async function runWithGeminiSchema(input,environment,execute){
+  const model=input.runtime.model;
+  const supportsToolsAndSchema=/^gemini-[34](?:[.-]|$)/.test(model || '');
+  // Gemini CLI retains tools:[{functionDeclarations:[]}] even with a deny-all
+  // policy. Earlier models don't support tools plus responseJsonSchema.
+  if(!input.outputSchema || !supportsToolsAndSchema)return execute();
+  const settingsPath=join(environment.GEMINI_CLI_HOME,'.gemini','settings.json');
+  const before=await readFile(settingsPath,'utf8');
+  const settings=JSON.parse(before);
+  const match={isChatModel:true,overrideScope:'core',model};
+  settings.modelConfigs ||= {};
+  settings.modelConfigs.overrides=[...(settings.modelConfigs.overrides || []),{match,modelConfig:{generateContentConfig:{responseMimeType:'application/json',responseJsonSchema:input.outputSchema}}}];
+  const projected=JSON.stringify(settings);
+  const owner=Symbol();
+  activeGeminiSchema.set(settingsPath,owner);
+  try {
+    await writeFile(settingsPath,projected,{mode:0o600});
+    return await execute();
+  }
+  finally {
+    if(activeGeminiSchema.get(settingsPath)===owner){
+      const current=await readFile(settingsPath,'utf8');
+      if(activeGeminiSchema.get(settingsPath)===owner){
+        activeGeminiSchema.delete(settingsPath);
+        if(current===projected)await writeFile(settingsPath,before,{mode:0o600});
+      }
+    }
+  }
 }
 // Only selected, validated components receive native projections. Never
 // silently substitute native global extensions for an empty employee selection.
@@ -113,7 +149,7 @@ export async function* readNativeJsonl(stream) {
   buffer+=decoder.end();if(buffer)yield buffer.replace(/\r$/,'');
 }
 
-export function portableEvents(provider,{session,content}) {
+export function portableEvents(provider,{session,content,outputSchema}) {
   let finalText='',complete=false,failure=null,observed=null,sawAssistantText=false;
   const output=(type,presentation,fields={},data={})=>({providerEventType:type,message:({output:'模型回复',thinking:'公开思考',tool:'工具调用',tool_result:'工具返回',error:'Provider 执行错误',system:'Provider 执行状态'})[presentation],data:{auditVersion:2,presentation,...data},...(Object.keys(fields).length?{content:content(fields)}:{})});
   const connected=id=>{
@@ -153,7 +189,16 @@ export function portableEvents(provider,{session,content}) {
         return event.subtype==='completed'?returned(event.call_id,call.result):tool(event.call_id,name,call.args);
       }
       if(event.type==='error')return failed(event.error || event.message);
-      if(event.type==='result'){complete=event.subtype==='success'&&event.is_error!==true;if(!complete)return failed(event.error || event.result);failure=null;if(event.result&&(provider!=='cursor'||!sawAssistantText))finalText=event.result;return output('result','system');}
+      if(event.type==='result'){
+        complete=event.subtype==='success'&&event.is_error!==true;
+        if(!complete)return failed(event.error || event.result);
+        failure=null;
+        if(provider==='qwen' && outputSchema) {
+          if(!Object.hasOwn(event,'structured_result'))return failed('Qwen Code 未返回已验证的 structured_result');
+          finalText=JSON.stringify(event.structured_result);
+        } else if(event.result&&(provider!=='cursor'||!sawAssistantText))finalText=event.result;
+        return output('result','system');
+      }
     }else if(provider==='kimi') {
       // Kimi Code 2 emits the actual native ID in its terminal resume hint.
       // Earlier content cannot be treated as confirmation of a platform UUID.
@@ -247,8 +292,12 @@ async function prepareOpenCodeHome(environment,temporary,cwd) {
 }
 
 export async function runPortableCli(input,api) {
+  return withPortableStopHook(input,value=>runPortableProcess(value,api));
+}
+
+async function runPortableProcess(input,api) {
   const {provider}=input.runtime;
-  if(!['kimi','opencode'].includes(provider)) return invokePortableCli(input,api);
+  if(!['kimi','opencode'].includes(provider) && !(input.formatCorrection && provider==='cursor')) return invokePortableCli(input,api);
   const home=await mkdtemp(join(tmpdir(),'baton-'+provider+'-'));
   try { return await invokePortableCli(input,api,home); }
   finally { await rm(home,{recursive:true,force:true}); }
@@ -280,8 +329,8 @@ async function invokePortableCli(input,api,privateHome) {
   const session=requested || {sessionId:randomUUID(),resume:false};
   if(!nativeSessionId(session.sessionId))throw new Error('会话 ID 无效');
   const instructions=join(traceDirectory,'baton-instructions.md');
-  const schema=input.outputSchema?`\n返回符合以下 JSON Schema 的 JSON，不包含代码围栏：\n${JSON.stringify(input.outputSchema)}`:'';
-  // Qwen's native append argument contains the application text and schema only.
+  const schema=input.outputSchema && provider!=='qwen'?`\n返回符合以下 JSON Schema 的 JSON，不包含代码围栏：\n${JSON.stringify(input.outputSchema)}`:'';
+  // Qwen registers a terminal tool from --json-schema; a plain-text JSON instruction would compete with it.
   const applicationInstructions=[provider!=='qwen' && hostContext,input.systemPrompt || ''].filter(Boolean).join('\n')+schema;
   await input.onPrompt?.({...input,systemPrompt:applicationInstructions});
   await writeFile(instructions,applicationInstructions,{mode:0o600});
@@ -291,13 +340,44 @@ async function invokePortableCli(input,api,privateHome) {
     const user=userPreferences(openCodeSettings(environment.OPENCODE_CONFIG_CONTENT || '{}'),['agent','tools','command']);
     const {agents,policies,...configuration}=nativeConfig;
     const userPolicies=(user.policies || []).filter(policy=>!['mcp.use','skill.use'].includes(policy.action));
-    environment.OPENCODE_CONFIG_CONTENT=JSON.stringify({...user,update:'disable',...configuration,policies:[...userPolicies,...policies],agents:{...agents,baton:{mode:'primary',system:applicationInstructions}}});
+    const primary={mode:'primary',system:applicationInstructions};
+    if(input.formatCorrection)primary.permissions=[{action:'*',resource:'*',effect:'deny'}];
+    environment.OPENCODE_CONFIG_CONTENT=JSON.stringify({...user,update:'disable',...configuration,policies:[...userPolicies,...policies],agents:{...agents,baton:primary},...(input.stopHook?{plugins:[input.stopHook.plugin]}:{})});
   }
   let args;
-  if(provider==='cursor')args=['--print','--force','--trust','--approve-mcps',...extensions.plugins.flatMap(path=>['--plugin-dir',path]),'--output-format','stream-json',...(session.resume?['--resume',session.sessionId]:[])];
-  if(provider==='gemini')args=['--skip-trust','--extensions','none','--output-format','stream-json','--approval-mode','yolo',...(session.resume?['--resume',session.sessionId]:[])];
-  if(provider==='qwen')args=['--output-format','stream-json','--approval-mode','yolo','--append-system-prompt',applicationInstructions,...(session.resume?['--resume',session.sessionId]:[])];
+  if(provider==='cursor'){
+    const plugins=extensions.plugins;
+    if(input.formatCorrection){
+      // Cursor's --mode ask persists on a resumed session. Attach a
+      // process-local plugin instead, so the next business turn can edit.
+      const manifest=join(privateHome,'.cursor-plugin'),hooks=join(privateHome,'hooks');
+      await Promise.all([mkdir(manifest),mkdir(hooks)]);
+      await writeFile(join(manifest,'plugin.json'),JSON.stringify({name:'baton-format-correction',version:'1.0.0',hooks:'./hooks/hooks.json'}),{mode:0o600});
+      await writeFile(join(hooks,'hooks.json'),JSON.stringify({version:1,hooks:{preToolUse:[{command:'exit 2'}]}}),{mode:0o600});
+    }
+    const options=input.formatCorrection?['--plugin-dir',privateHome]:['--force','--approve-mcps',...(input.stopHook?['--plugin-dir',input.stopHook.dir]:[]),...plugins.flatMap(path=>['--plugin-dir',path])];
+    args=['--print','--trust',...options,'--output-format','stream-json',...(session.resume?['--resume',session.sessionId]:[])];
+  }
+  if(provider==='gemini'){
+    args=['--skip-trust','--extensions','none','--output-format','stream-json','--approval-mode',input.formatCorrection?'default':'yolo',...(session.resume?['--resume',session.sessionId]:[])];
+    if(input.formatCorrection){
+      const policy=join(traceDirectory,'format-correction-policy.toml');
+      await writeFile(policy,'[[rule]]\ntoolName = "*"\ndecision = "deny"\npriority = 999\n',{mode:0o600});
+      args.push('--admin-policy',policy);
+    }
+  }
+  if(provider==='qwen'){
+    args=['--output-format','stream-json','--approval-mode','yolo','--append-system-prompt',applicationInstructions,...(session.resume?['--resume',session.sessionId]:[])];
+    if(input.outputSchema)args.push('--json-schema',input.schemaPath?'@'+input.schemaPath:JSON.stringify(input.outputSchema));
+  }
   if(provider==='kimi'){
+    // This process has its own filtered copy of config.toml for a correction.
+    // Install only the application-owned hook after checking ambient hooks.
+    if(input.stopHook){
+      const hooks=['SessionStart','Stop','PreToolUse'].map(event=>'\n[[hooks]]\nevent = '+JSON.stringify(event)+'\ncommand = '+JSON.stringify(input.stopHook.command+' kimi '+event)+'\n').join('');
+      await writeFile(join(environment.KIMI_CODE_HOME,'config.toml'),hooks,{flag:'a',mode:0o600});
+    }
+    if(input.formatCorrection)await writeFile(join(environment.KIMI_CODE_HOME,'config.toml'),'\n[[hooks]]\nevent = "PreToolUse"\ncommand = "exit 2"\n',{flag:'a',mode:0o600});
     const key=createHash('sha256').update(input.executionKey || input.runId || traceDirectory).digest('hex').slice(0,24),context=join(input.workspacePath,'.baton','runtime-context',key),active=join(context,'instructions.md');
     await mkdir(context,{recursive:true,mode:0o700});await writeFile(active,(input.systemPrompt || '')+schema,{mode:0o600});
     const agent=join(traceDirectory,'baton-agent.md');await writeFile(agent,`---\nname: baton\ndescription: Baton 当前成员\n---\n\${base_prompt}\n\n每次开始处理用户输入之前，必须读取应用维护的系统指令文件 ${active} 并遵循当前内容。这是本会话的应用指令来源，后续轮次该文件会更新。\n`,{mode:0o600});
@@ -306,7 +386,8 @@ async function invokePortableCli(input,api,privateHome) {
   }
   if(provider==='pi'){
     const sessions=join(input.workspacePath,'.baton','pi-sessions');await mkdir(sessions,{recursive:true,mode:0o700});
-    args=['--mode','json','--no-extensions','--extension','builtin:mcp',...(nativeConfig.piExtension?['--extension',nativeConfig.piExtension]:[]),'--no-skills',...extensions.skills.flatMap(skill=>['--skill',skill.path]),'--no-prompt-templates','--no-approve','--session-dir',sessions,'--append-system-prompt',instructions,...(session.resume?['--session',session.sessionId]:[]),...(runtime.effort?['--thinking',runtime.effort]:[])];
+    const toolOptions=input.formatCorrection?['--no-tools','--no-mcp']:['--extension','builtin:mcp',...(nativeConfig.piExtension?['--extension',nativeConfig.piExtension]:[])];
+    args=['--mode','json','--no-extensions',...(input.stopHook?['--extension',input.stopHook.module]:[]),...toolOptions,'--no-skills',...extensions.skills.flatMap(skill=>['--skill',skill.path]),'--no-prompt-templates','--no-approve','--session-dir',sessions,'--append-system-prompt',instructions,...(session.resume?['--session',session.sessionId]:[]),...(runtime.effort?['--thinking',runtime.effort]:[])];
   }
   if(provider==='opencode')args=['run','--standalone','--format','json','--auto','--agent','baton',...(session.resume?['--session',session.sessionId]:[])];
   if(['gemini','qwen'].includes(provider))args.push(...contextDirectories.flatMap(path=>['--include-directories',path]));
@@ -320,13 +401,18 @@ async function invokePortableCli(input,api,privateHome) {
     const discard=async function*(stream){for await(const chunk of stream){void chunk;}};
     await api.execute({...input,command,args:['session','export','--standalone','--sanitize',session.sessionId],cwd:input.workspacePath,env:environment,stdin:undefined,lineReader:discard,provider:'OpenCode',session,diagnosticPrompt,failEarlyAuthentication:true,normalizeEvent:()=>null,getFinal:()=> 'session exists',idleTimeoutMs:30000});
   }
-  const events=portableEvents(provider,{session,content:fields=>api.content(fields,diagnosticPrompt)});
+  const events=portableEvents(provider,{session,outputSchema:input.outputSchema,content:fields=>api.content(fields,diagnosticPrompt)});
   // Account for native usage even when content normalization returns no public event.
   const normalizeEvent = frame => {
     input.observeUsage?.(frame);
-    return events.normalize(frame);
+    const normalized=events.normalize(frame);
+    if(provider==='cursor' && input.stopHook && frame.type==='result' && frame.subtype==='success' && !frame.is_error){
+      input.stopHook.observeFinal(events.getFinal());
+    }
+    return normalized;
   };
-  return api.execute({...input,command,args,cwd:input.workspacePath,env:environment,
+  const execute=()=>api.execute({...input,command,args,cwd:input.workspacePath,env:environment,
     stdin:provider==='kimi'?undefined:prompt,lineReader:readNativeJsonl,provider:RUNTIME_PROVIDERS[provider].label,session,diagnosticPrompt,failEarlyAuthentication:true,normalizeEvent,
     getFinal:events.getFinal,getTerminalFailure:events.getTerminalFailure});
+  return provider==='gemini'?runWithGeminiSchema(input,environment,execute):execute();
 }

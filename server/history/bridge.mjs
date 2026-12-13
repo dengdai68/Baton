@@ -1,4 +1,4 @@
-import { employeeMemoryBinding, recallForInvocation } from "../employee-memory/binding.mjs";
+import { employeeMemoryBinding, recallForInvocation } from "../memory/binding.mjs";
 import http from "node:http";
 import { mkdtemp, chmod, writeFile, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

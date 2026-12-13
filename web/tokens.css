@@ -14,6 +14,7 @@ html:root, html:root[data-theme] {
   --lh-caption:16px; --lh-small:18px; --lh-body:20px; --lh-read:22px; --lh-title-sm:22px; --lh-title:28px; --lh-display:36px;
   --fw-regular:400; --fw-medium:500; --fw-semibold:600;
   --r-xs:4px; --r-sm:6px; --r-md:8px; --r-lg:12px; --r-full:999px;
+  --header-action-icon-size:14px;
   --control-h:28px; --control-h-sm:24px; --control-h-lg:32px; --row-h:38px; --nav-h:28px; --header-h:48px; --toolbar-h:44px;
   --sp-0:0; --sp-1:2px; --sp-2:4px; --sp-3:6px; --sp-4:8px; --sp-5:12px; --sp-6:16px; --sp-7:20px; --sp-8:24px; --sp-9:32px; --sp-10:40px; --sp-11:48px;
   --z-sticky:10; --z-dropdown:40; --z-drawer:60; --z-dialog:80; --z-palette:90; --z-toast:100;

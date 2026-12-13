@@ -256,7 +256,7 @@ test("CLI history configuration preserves positional prompt and is available to 
     assert.ok(codex.includes('mcp_servers.baton_history.command='+JSON.stringify(process.execPath)));
     assert.ok(codex.includes('mcp_servers.baton_history.env.BATON_HISTORY_SOCKET="private-socket"'));
     assert.ok(codex.includes('mcp_servers.baton_history.env.ELECTRON_RUN_AS_NODE="1"'), 'packaged history MCP must run Electron as Node, without leaking this flag to the Codex process');
-    assert.ok(codex.includes('mcp_servers.baton_history.required=true'), 'a missing platform history service must not silently become an unavailable capability');
+    assert.ok(codex.includes('mcp_servers.baton_history.required=false'), 'history startup failure must not abort a turn');
     assert.equal(codex.at(-1),base.prompt);
   }finally{await rm(root,{recursive:true,force:true});}
 });

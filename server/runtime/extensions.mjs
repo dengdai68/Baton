@@ -154,7 +154,7 @@ export async function codexMarketArgs(runtime, servers, workspacePath, traceDire
   const mcp = {};
   for (const [name, {service, ref}] of Object.entries(servers)) {
     const key=ref.mcpAdapterVersion===2 ? name : `baton_market_${ref.id.replaceAll('-','')}`;
-    mcp[key] = { command: process.execPath, args: [fileURLToPath(new URL('./mcp-launcher.mjs', import.meta.url)), ref.path, ref.sha256, name], enabled: true, required: true,
+    mcp[key] = { command: process.execPath, args: [fileURLToPath(new URL('./mcp-launcher.mjs', import.meta.url)), ref.path, ref.sha256, name], enabled: true, required: false,
       ...(process.versions.electron ? {env: {ELECTRON_RUN_AS_NODE: '1'}} : {}) };
   }
   // Never override the parent table: that erases earlier enabled=false overrides.

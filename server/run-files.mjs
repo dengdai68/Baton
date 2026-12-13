@@ -656,6 +656,23 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
     }
     return current;
   }
+  async function employeeMemoryDirectory(agentId) {
+    const parent = await privateDirectory(['memory']);
+    if (typeof agentId !== 'string' || !agentId || agentId === '.' || agentId === '..' || /[/\\\0]/.test(agentId)) throw new Error('员工记忆路径无效');
+    const previous = join(runRoot, 'employee-memory');
+    const info = await lstat(previous).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    if (info) {
+      if (!info.isDirectory()) throw new Error('员工记忆目录无效');
+      const old = join(previous, agentId);
+      const legacy = await lstat(old).catch(error => { if (error.code !== 'ENOENT') throw error; });
+      if (legacy) {
+        if (!legacy.isDirectory()) throw new Error('旧记忆目录无效');
+        try { await rename(old, join(parent, agentId)); }
+        catch (error) { if (error.code !== 'ENOENT') throw error; }
+      }
+    }
+    return privateDirectory(['memory', agentId]);
+  }
   const communicationRecordPath = key => { communicationPath(key); return join(runRoot,'communications',key); };
   const communicationDirectory = (key, parts = []) => { communicationPath(key); return privateDirectory(['communications',key,...parts]); };
   async function immutableInput(path, content) {
@@ -781,7 +798,7 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
 
   return {
     root: runRoot,
-    employeeMemoryDirectory: agentId => privateDirectory(["employee-memory", agentId]),
+    employeeMemoryDirectory,
     communicationPath,
     taskInputDirectory: runId => join(pathForRun(runId), 'input-materials'),
     communicationInputDirectory: key => join(communicationRecordPath(key), 'input-materials'),

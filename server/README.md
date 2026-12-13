@@ -263,7 +263,7 @@ Store.subscribeNotifications 发布未来已提交的任务待验收/完成及�
 
 慢请求诊断：index 在 accountRequest 计时，耗时 ≥ `BATON_SLOW_REQUEST_MS`（默认 500 ms，0–60000，非法值写 `http.slow_request_threshold_invalid` 并用默认）记录 `http.request_slow`（method、pathname、queryKeys 仅参数名、status、elapsedMs、responseBytes、remote、thresholdMs），桌面与手机网关共用；SSE 建立后即返回，不计入长连接时长。
 
-经理输出 Schema：`orchestrator.managerOutputSchema` 生成严格闭合的协调 Schema：`{summary, coordination}`，coordination 恰好是 managerDecision（单人、批量、wait:true、null/null 验收四个互斥分支）、handoff、consultation 之一，自动化另有 automationFailure 且 consultation 只允许 agent；每个对象 additionalProperties=false、字段全部必填，可选值为 null。仅 purpose=manager 且 Runtime 为 claude-code/codex 时写入 Trace `internal/provider-schema.json`，以 outputSchema/schemaPath 交给适配器。`normalizeManagerOutput` 把 coordination 展开为协议字段并省略 null 的 instruction/rationale；不含 coordination 时原样返回，沿用原协议与一次纠正；rawResponse 保留 Provider 原文。员工轮次与其他 Runtime 不变，契约见 docs/22。
+经理输出 Schema：`orchestrator.managerOutputSchema` 生成严格闭合的协调 Schema：`{summary, coordination}`，coordination 恰好是 managerDecision（单人、批量、wait:true、null/null 验收四个互斥分支）、handoff、consultation 之一，自动化另有 automationFailure 且 consultation 只允许 agent；每个对象 additionalProperties=false、字段全部必填，可选值为 null。所有 Runtime 在 purpose=manager 时写入 Trace `internal/provider-schema.json`，以 outputSchema/schemaPath 交给适配器。`normalizeManagerOutput` 把 coordination 展开为协议字段并省略 null 的 instruction/rationale；不含 coordination 时原样返回，沿用原协议与一次纠正；rawResponse 保留 Provider 原文。员工普通交接仍支持纯文本，契约见 docs/22。
 
 目录顺序：`persistence.queryEntities` 让员工、角色、团队、工作流按写入位置倒序（最新创建在前），任务与沟通会话按最近活动倒序；`/api/{agents,roles,teams,workflow-templates}?page=` 的 App 目录页与 CLI list 因此同序。不带 `page` 的完整列表保持原有顺序，HTTP 参数与字段不变。
 
@@ -330,7 +330,7 @@ HTTP 工作文件路由在读取 HTML、Markdown 后生成静态 HTML 或流程�
 
 员工模型及思考等级的显式选择随员工配置保存，Store 解析出执行使用的有效值；任务与沟通读取同一员工配置。
 
-员工记忆的库目录由 Run Files 映射，服务入口及依赖说明见[员工记忆](employee-memory/README.md)。
+员工记忆的库目录由 Run Files 映射，服务入口及依赖说明见[员工记忆](memory/README.md)。
 
 沟通的 working-directory/content 端点按会话工作目录提供预览与下载；复用工作文件的路径检查和媒体校验。
 

@@ -1,30 +1,25 @@
 // Only the host chooses the workspace, employee and invocation provenance.
-import { access, stat } from "node:fs/promises";
-import { constants } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { stat } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
 export async function employeeMemoryBinding(files, agentId, input) {
   if (!files?.employeeMemoryDirectory) return null;
-  const developmentPython = process.env.BATON_MEMORY_PYTHON;
-  const asarRoot = fileURLToPath(new URL("../../", import.meta.url));
-  const packagedRoot = asarRoot.endsWith("/app.asar/") ? join(asarRoot,"..","employee-memory") : null;
-  const bundled = packagedRoot && join(packagedRoot, "python", "bin", "python3.12");
-  const command = bundled || developmentPython;
-  if (!command || !isAbsolute(command)) return null;
-  try { await access(command, constants.X_OK); } catch { return null; }
   const root = await files.employeeMemoryDirectory(agentId);
+  const sourceRoot = fileURLToPath(new URL('../../', import.meta.url));
+  const bundled = sourceRoot.endsWith('/app.asar/');
+  const modelDirectory = bundled ? join(sourceRoot,'..','memory')
+    : resolve(process.env.BATON_MEMORY_MODEL_HOME || join(sourceRoot,'.data','memory-model'));
   return {
-    command,
-    args: ["-I", "-B", bundled ? join(packagedRoot, "worker.py") : fileURLToPath(new URL("./worker.py", import.meta.url))],
+    command: process.env.BATON_ELECTRON_NODE || process.execPath,
+    args: [fileURLToPath(new URL('./worker.mjs', import.meta.url))],
     env: {
-      MCP_AGENT_ID: agentId, MCP_MEMORY_BASE_DIR: root, MCP_MEMORY_SQLITE_PATH: join(root, "memory.db"),
-      MCP_MEMORY_STORAGE_BACKEND: "sqlite_vec", MCP_CONSOLIDATION_ENABLED: "false", MCP_MDNS_ENABLED: "false",
-      MCP_MEMORY_ONNX_ALLOW_DOWNLOAD: "0", MCP_MEMORY_ALLOW_HASH_EMBEDDINGS: "0", MCP_MEMORY_USE_ONNX: "1",
+      ...(process.versions.electron || process.env.BATON_ELECTRON_NODE ? {ELECTRON_RUN_AS_NODE:'1'} : {}),
+      MCP_AGENT_ID: agentId, MCP_MEMORY_SQLITE_PATH: join(root, "memory.db"),
       BATON_MEMORY_CONTEXT: input.taskId || input.runId,
-      ...(packagedRoot || process.env.BATON_MEMORY_MODEL_HOME ? {BATON_MEMORY_MODEL_HOME:packagedRoot || process.env.BATON_MEMORY_MODEL_HOME} : {}),
+      BATON_MEMORY_MODEL_HOME: modelDirectory,
       BATON_MEMORY_SOURCE: JSON.stringify({runId:input.runId,traceId:input.traceId,executionKey:input.executionKey})
     }
   };

@@ -123,4 +123,4 @@ JSON 清单由 `server/configuration-store.mjs` 负责，启动读取并缓存�
 
 存储用量按字节展示，日志清理显示可回收空间和保留时长。
 
-员工长期记忆位于当前工作空间 records/employee-memory 下，每名员工独立存储。
+员工长期记忆位于当前工作空间 records/memory 下，每名员工独立存储。
