@@ -16,6 +16,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip # CPU libraries ship in the npm package.
       - run: npm test
       - run: npm run check:ai
       - name: Check module impact on pull request
