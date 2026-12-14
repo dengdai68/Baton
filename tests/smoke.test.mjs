@@ -814,7 +814,7 @@ test("collaboration view projects routing and replies without runtime operation 
   assert.ok(source.indexOf('id="collaboration-mode"') < source.indexOf('id="directory-mode"')); assert.ok(source.indexOf('id="directory-mode"') < source.indexOf('id="console-mode"'));
   assert.match(source, /data-ws-tab="collaboration"/); assert.doesNotMatch(source, /id="clarification-launcher"/);
   assert.doesNotMatch(source, /<summary>关联记录<\/summary>|data-collaboration-id/);
-  assert.match(source, /item\.traceId \|\| item\.executionTraceId \? html`<button class="text-action trace-link" data-open-collaboration-trace/);
+  assert.match(source, /class="record-console-icon" data-open-collaboration-trace/);
 });
 
 test("workspace file rows match the two-cell markup and bound wide-screen navigation", async () => {
@@ -2132,7 +2132,7 @@ test("collaboration is chronological without pinned acceptance duplicates and un
   assert.match(source, /acceptance\?\.verified \? html`<button[^`]*data-open-completion-confirm/);
   assert.doesNotMatch(source, /acceptancePanel|collaboration-review|data-stop-inquiries|停止答疑/);
   assert.match(source, /confirm-completion.*disabled/);
-  const renderSource = "const bindMessageFileReferences=()=>{},lanes={captureFocus(){}},laneIcon=()=>'',outgoingMessageFeedback=()=>'',outgoingAttachmentMarkup=()=>'';" + rendererSection("collaboration",
+  const renderSource = "const session={},bindMessageFileReferences=()=>{},lanes={captureFocus(){}},laneIcon=()=>'',outgoingMessageFeedback=()=>'',outgoingAttachmentMarkup=()=>'';" + rendererSection("collaboration",
     "function confirmTaskOutgoing(", "/* ---------- 任务空间数据与动作");
   const view = { draft: "", collaborationFilter: "all" };
   const elements = new Map();

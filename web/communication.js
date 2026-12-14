@@ -526,13 +526,17 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
     if (!older) void markVisibleRead();
     renderReadErrors();
   }
-  async function loadMessages(older = false) {
+  async function loadMessages(older = false, liveChange = false) {
     const key = currentId, token = generation;
     if (!key) return;
     const state = view(key);
     const slot = older ? "olderRequest" : "latestRequest";
     const errorSlot = older ? "olderError" : "latestError";
-    if (state[slot]?.generation === token || (older && (!state.loaded || !state.hasMore || !state.before))) return;
+    if (state[slot]?.generation === token) {
+      if (liveChange) state[slot].refreshQueued = true;
+      return;
+    }
+    if (older && (!state.loaded || !state.hasMore || !state.before)) return;
     const request = { generation: token, epoch: state.historyEpoch, before: state.before, sentMessages: [] };
     state[slot] = request;
     if (older) query(".communication-older").disabled = true;
@@ -566,7 +570,10 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       state[errorSlot] = older ? $t("更早消息读取失败：{0}（历史和草稿保留，可再次加载更早消息）", [error.message]) : $t("聊天记录读取失败：{0}（历史和草稿保留，正在重连）", [error.message]);
       renderReadErrors(); renderMessages();
     } finally {
-      if (state[slot] === request) state[slot] = null;
+      if (state[slot] === request) {
+        state[slot] = null;
+        if (request.refreshQueued && isCurrent(key, token)) void loadMessages();
+      }
       if (isCurrent(key, token)) query(".communication-older").disabled = Boolean(state.olderRequest?.generation === token);
     }
   }
@@ -1020,12 +1027,12 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
     };
     dialog.showModal(); dialog.querySelector('[data-close-group]').focus();
   }
-  const update = () => { if (!host) return; if(globalThis.document?.visibilityState==='hidden')return; poll(); loadMessages(); if (currentId && view(currentId).consoleOpen) {
+  const update = (liveChange = false) => { if (!host) return; if(globalThis.document?.visibilityState==='hidden')return; poll(); loadMessages(false, liveChange); if (currentId && view(currentId).consoleOpen) {
         const retry = consolePage(view(currentId)).retryOptions;
         if (!retry?.older && !retry?.latest) void loadConsole();
       } };
   return {
-    refreshLive: update,
+    refreshLive: () => update(true),
     newConversation() { if (!host) return false; showGroupEditor(); return true; },
     async open(kind, targetId) {
       if (kind === 'team') {

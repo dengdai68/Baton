@@ -172,7 +172,17 @@ try {
     assert.equal(await row('FLOW_PLATFORM_FAILURE').count(), 0, 'platform failure messages stay out of collaboration');
     assert.equal(await page.locator('#console-mode').getAttribute('aria-label'), '控制台', 'icon button has a stable accessible name');
     assert.ok(!(await row('FLOW_HANDOFF').textContent()).includes('全流程协调'), 'execution metadata stays out of message body');
-    const sourceLink = row('FLOW_ASSIGN').getByRole('button', { name: '本轮控制台 ↗' });
+    await page.goto(origin+'/settings/appearance');
+    await page.locator('[data-display-option=showRecordConsole]').uncheck();
+    await page.goto(origin+'/runs/'+run.id);
+    await page.locator('.collaboration-row').first().waitFor();
+    assert.equal(await page.locator('[data-open-collaboration-trace]').count(),0);
+    await page.goto(origin+'/settings/appearance');
+    await page.locator('[data-display-option=showRecordConsole]').check();
+    await page.goto(origin+'/runs/'+run.id);
+    await page.locator('.collaboration-row').first().waitFor();
+    while(await row('FLOW_ASSIGN').count()===0 && await page.locator('.human-message-list[data-history-before]').count())await scrollEarlier(page,'.human-message-list');
+    const sourceLink = row('FLOW_ASSIGN').getByRole('button', { name: '本轮控制台' });
     assert.equal(await sourceLink.getAttribute('data-open-collaboration-trace'), t0.id, 'source invocation is retained');
     assert.equal(await sourceLink.getAttribute('data-start-message-id'),t0.inputMessageId);
     await sourceLink.click();
@@ -185,11 +195,11 @@ try {
     while(await page.locator('.human-message-list[data-history-before]').count()){const response=page.waitForResponse(r=>r.url().includes('/collaboration?')&&r.url().includes('before='));await scrollEarlier(page,'.human-message-list');await response;await page.waitForTimeout(150);}
 
     await sourceLink.click();
-    assert.equal(await page.locator('#console-mode').getAttribute('aria-selected'), 'true');
+    await page.locator('#console-mode[aria-selected="true"]').waitFor();
     assert.equal(await page.locator('.role-card.selected').getAttribute('data-select-agent'), run.manager.id);
     assert.equal(await page.locator('.console-failure').count(), 0, 'other employee failure does not leak into this console');
     await page.locator('#collaboration-mode').click();
-    const executionLink = page.locator('[data-collaboration-record="' + workInstruction.id + '"]').getByRole('button', { name: '本轮控制台 ↗' });
+    const executionLink = page.locator('[data-collaboration-record="' + workInstruction.id + '"]').getByRole('button', { name: '本轮控制台' });
     assert.equal(await executionLink.getAttribute('data-open-collaboration-trace'), recovered.id, 'records without source invocation open their real execution');
     await executionLink.click();
     assert.equal(await page.locator('.console-failure').count(), 0, 'successful invocation has no unrelated failure summary');
@@ -346,7 +356,7 @@ try {
     await page.screenshot({path:join(root,`graphite-records-${theme}-${width}.png`),fullPage:true});
     while(await row('FLOW_HUMAN').count()===0 && await page.locator('.human-message-list[data-history-before]').count()){await scrollEarlier(page,'.human-message-list');await page.waitForTimeout(150);}
     await row('FLOW_HUMAN').waitFor();
-    const humanLayout=await row('FLOW_HUMAN').evaluate(row=>({border:getComputedStyle(row).borderBottomWidth,width:row.getBoundingClientRect().width,container:row.parentElement.clientWidth-parseFloat(getComputedStyle(row.parentElement).paddingLeft)-parseFloat(getComputedStyle(row.parentElement).paddingRight),bubble:row.querySelector('.collaboration-content').getBoundingClientRect().width}));
+    const humanLayout=await row('FLOW_HUMAN').evaluateAll(([row])=>({border:getComputedStyle(row).borderBottomWidth,width:row.getBoundingClientRect().width,container:row.parentElement.clientWidth-parseFloat(getComputedStyle(row.parentElement).paddingLeft)-parseFloat(getComputedStyle(row.parentElement).paddingRight),bubble:row.querySelector('.collaboration-content').getBoundingClientRect().width}));
     assert.equal(humanLayout.border,'1px','human messages also have full-width dividers');
     assert.ok(humanLayout.width>=humanLayout.container-12 && humanLayout.bubble<=humanLayout.width*.72+1,'only the human bubble is width-constrained');
     await page.locator('#console-mode').click();
@@ -403,13 +413,15 @@ try {
     assert.ok(Math.abs(anchorAfter-anchorTop)<2,`visible anchor stays in place (${width}: ${anchorTop} → ${anchorAfter})`);
     assert.match(await anchor.locator('header time').innerText(),/\d+月\d+日 \d{2}:\d{2}/);
     const firstRecord = await page.locator('.collaboration-row').first().getAttribute('data-collaboration-record');
-    const historyTop = await page.locator('.human-message-list').evaluate(el=>{el.scrollTop=120;return el.scrollTop;});
+    const historyTop = await page.evaluate(()=>{const el=document.querySelector('.human-message-list');el.scrollTop=120;return el.scrollTop;});
     assert.ok(historyTop>0,'fixture has scrollable history');
     const reply = `SCROLL_REPLY_${width}`;
-    const rejectMessage = route=>route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({error:'SCROLL_EXPECTED_FAILURE'})});
+    const failSend=Promise.withResolvers();
+    const rejectMessage = async route=>{await failSend.promise;return route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({error:'SCROLL_EXPECTED_FAILURE'})});};
     await page.route('**/api/runs/'+runId+'/messages',rejectMessage);
     await page.locator('#instruction-text').fill(reply);
     await page.locator('[data-send-instruction]').click();
+    try { await replyContext.waitFor({state:'hidden'}); } finally {failSend.resolve();}
     await page.getByText('SCROLL_EXPECTED_FAILURE',{exact:true}).waitFor();
     await page.waitForFunction(()=>!document.querySelector('[data-send-instruction]')?.disabled);
     // The composer clears on send; a failed reply reports under its own record
@@ -467,9 +479,12 @@ try {
     await page.waitForFunction(cursor => document.querySelector('.human-message-list[aria-busy="false"]')?.dataset.historyBefore === cursor,latest.nextBefore);
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     const beforeOlder=await page.locator('[data-collaboration-record]').count();
-    await page.locator('.human-message-list[data-history-before][aria-busy="false"]').evaluate(list => {
+    await page.waitForFunction(() => {
+      const list=document.querySelector('.human-message-list[data-history-before][aria-busy="false"]');
+      if (!list) return false;
       list.scrollTo({top:0,behavior:'instant'});
       list.dispatchEvent(new WheelEvent('wheel',{deltaY:-100,bubbles:true}));
+      return true;
     });
     await page.waitForFunction(count=>document.querySelectorAll('[data-collaboration-record]').length>count,beforeOlder);
     assert.equal(await page.locator('.collaboration-row.from-human').filter({hasText:reply}).count(),1,'new reply remains when older history is added');

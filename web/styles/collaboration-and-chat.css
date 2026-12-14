@@ -166,3 +166,6 @@
   margin-block: .25rem;
 }
 [data-message-file-preview] { min-width: 0; overflow: auto; max-height: 65vh; }
+
+#run-workspace .record-console-icon { display:inline-grid; place-items:center; flex:none; width:24px; height:24px; padding:0; border:0; background:transparent; color:var(--text-secondary); cursor:pointer; }
+#run-workspace .record-console-icon:hover { color:var(--accent); }

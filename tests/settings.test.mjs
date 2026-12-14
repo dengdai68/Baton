@@ -115,7 +115,7 @@ test('collaboration aligns by sender, never by the human recipient or human filt
   const dock={querySelector(){return null;
     },querySelectorAll(){return [];}};
   const messages=[{id:'human',createdAt:'2026-01-01T00:00:00Z',sender:{type:'human',name:'操作者'},recipient:{type:'agent',name:'员工'},content:'HUMAN-CONTENT'},{id:'employee',createdAt:'2026-01-01T00:00:01Z',sender:{type:'agent',name:'员工'},recipient:{type:'human',name:'操作者'},content:'AGENT-TO-HUMAN'}];
-  const render=runWithCache(`${rendererSection("collaboration", "function confirmTaskOutgoing(", "/* ---------- 任务空间数据与动作")};renderCollaboration`,{lanes:{captureFocus(){}},laneIcon:()=>'',
+  const render=runWithCache(`${rendererSection("collaboration", "function confirmTaskOutgoing(", "/* ---------- 任务空间数据与动作")};renderCollaboration`,{session:{},lanes:{captureFocus(){}},laneIcon:()=>'',
     $:selector=>selector==='#collaboration-panel'?dock:{addEventListener(){}},state:{workspace:{pendingQuestions:[]}},workspaceView:()=>({draft:'',collaborationItems:collaborationRecords({
     messages})}),collaborationRecords,communicationDayLabel,formatMessageTime,acceptanceReview:()=>null,esc:String,exactTime:String,roleColor:()=> 'color-system',initialsOf:agent=>agent.name?.slice(0,
     1)||'?',collaborationMessageMarkup:content=>content,sendInstruction(){},refreshCollaborationBodies(){},messageAttachments(){return "";},draftAttachments(){return "";},attachmentControls(){
@@ -132,8 +132,11 @@ test('collaboration history accumulates pages, preserves failure state and rejec
   assert.equal(JSON.stringify(view.collaborationItems.map(x=>x.id)),JSON.stringify(['old','new']));
   pending=load('run',{older:true,render:false});requests.at(-1).reject(Error('controlled read failure'));await pending;
   assert.equal(JSON.stringify(view.collaborationItems.map(x=>x.id)),JSON.stringify(['old','new']));assert.equal(view.collaborationBefore,'old');assert.equal(view.collaborationError,'controlled read failure');assert.equal(view.collaborationRetryOlder,true);
-  pending=load('run',{render:false});requests.at(-1).resolve({items:[{id:'latest'}],hasMore:true,nextBefore:'latest'});await pending;
-  assert.equal(JSON.stringify(view.collaborationItems.map(x=>x.id)),JSON.stringify(['old','new']),'background refresh preserves the accumulated range');
+  pending=load('run',{render:false});requests.at(-1).resolve({items:[{id:'latest'}],hasMore:true,nextBefore:'latest'});
+  await new Promise(resolve=>setImmediate(resolve));assert.match(requests.at(-1).path,/before=latest/);
+  requests.at(-1).resolve({items:[{id:'new'},{id:'middle'}],hasMore:true,nextBefore:'new'});await pending;
+  assert.equal(JSON.stringify(view.collaborationItems.map(x=>x.id)),JSON.stringify(['old','new','middle','latest']),'background refresh bridges the gap while preserving accumulated history');
+  assert.equal(view.collaborationBefore,'old');assert.equal(view.collaborationRetryOlder,true);
   const stale=load('run',{older:true,render:false}),staleRequest=requests.at(-1);
   pending=load('run',{latest:true,render:false});
   requests.at(-1).resolve({items:[{id:'latest',senderType:'human',interactionKind:'answer',replyToMessageId:'question'}],hasMore:true,nextBefore:'latest'});await pending;
@@ -755,7 +758,7 @@ test("presentation choices survive reload without storing credentials or domain 
   const choices = { version: 1, theme: "dark", hiddenViews: ["manual", "agents", "roles", "manual", "settings", "unknown"], showGroups: false, showIcons: false, showCounts: false, token: "private-sentinel", task: { status: "done" } };
   assert.equal(savePreferences(choices, () => storage), true);
   const restored = readPreferences(() => storage);
-  assert.deepEqual(restored, { version: 2, theme: "dark", hiddenViews: ["agents", "roles", "manual"], showGroups: false, showIcons: false, showCounts: false, showUnread: true, directoryTheme: "vscode-light" });
+  assert.deepEqual(restored, { version: 2, theme: "dark", hiddenViews: ["agents", "roles", "manual"], showGroups: false, showIcons: false, showCounts: false, showUnread: true, showRecordConsole:true, directoryTheme: "vscode-light" });
   // Appearance is light / dark / system; retired themes are not migrated and fall back to light.
   for (const theme of ["light", "dark", "system"]) assert.equal(normalizePreferences({ version: 2, theme }).theme, theme);
   for (const theme of ["warm", "minimal", "injected", undefined]) assert.equal(normalizePreferences({ version: 2, theme }).theme, "light", String(theme));
@@ -969,21 +972,23 @@ test("Runtime model picker and effort options follow the real catalog with hones
   assert.match(source, /'model','effort'/, "effort is submitted with the profile");
 });
 
-test("Runtime form initializes the saved effort into the select (QA-RT-01)", async () => {
-  const source = await readFile(new URL("../web/settings.mjs", import.meta.url), "utf8");
-  const start = source.indexOf("  async function loadRuntimes()"), end = source.indexOf("  async function loadWorkspace()", start);
-  const section = source.slice(start, end);
-  assert.match(section, /syncEffort\(\);\s*\n\s*\/\/ Setting a select value before its options exist silently no-ops[\s\S]*?if \(value\.effort\) effortSelect\.value = value\.effort;/, "saved effort is applied after the option set exists");
-  assert.ok(section.indexOf("effortSelect.value = value.effort") < section.indexOf("form.addEventListener('submit'"), "initialization happens before submit wiring");
-  // The value survives a later catalog load only when it remains applicable;
-  // syncEffort keeps the control value when it is in the option set.
-  assert.match(section, /if \(previous && options\.some\(option => option\.value === previous\)\) effortSelect\.value = previous;/);
+test("Settings and employee forms share an editable model picker and refresh control", async () => {
+  const {runtimeModelFields} = await import("../web/settings.mjs");
+  const profile = {id:'profile-one', model:'inherited'};
+  const employee = String(runtimeModelFields(profile, {employee:true, model:'saved-model'}));
+  const settings = String(runtimeModelFields(profile, {model:profile.model}));
+  for (const markup of [employee, settings]) {
+    assert.match(markup, /role="combobox"/);
+    assert.match(markup, /data-refresh-models/);
+    assert.match(markup, /class="model-picker-toggle"[^>]*><svg/);
+  }
+  assert.match(employee, /value="saved-model"/);
+  assert.match(employee, /placeholder="默认 · inherited"/);
+  assert.match(settings, /name="model"/);
 });
 
 test("Runtime catalog requests are sequenced so stale responses never overwrite a newer list (PR review)", async () => {
-  const source = await readFile(new URL("../web/settings.mjs", import.meta.url), "utf8");
-  const start = source.indexOf("  async function loadRuntimes()"), end = source.indexOf("  async function loadWorkspace()", start);
-  const section = source.slice(start, end);
+  const section = await readFile(new URL("../web/settings.mjs", import.meta.url), "utf8");
   assert.match(section, /const catalog = \{ state: 'idle', data: null, error: '', request: 0 \}/, "per-card request counter");
   assert.match(section, /const request = \+\+catalog\.request;/, "every load is sequenced");
   assert.equal((section.match(/request !== catalog\.request\) return;/g) || []).length, 2, "stale success and failure responses are both ignored");

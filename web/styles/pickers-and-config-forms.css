@@ -8,12 +8,13 @@
   html select:not([multiple]) option:hover, html select:not([multiple]) option:focus { background:var(--bg-active); }
   html select:not([multiple]) option:checked { background:var(--bg-active); font-weight:600; }
   html select:not([multiple])::picker-icon { color:var(--text-secondary); transition:rotate .15s; }
+  .runtime-effort-field select { align-items:center; }
   html select:not([multiple]):open::picker-icon { rotate:180deg; }
 }
 .runtime-model-row { display:flex; align-items:center; gap:8px; max-width:560px; }
-.runtime-model-picker { position:relative; flex:1; min-width:0; }
-html .runtime-model-picker input { padding-right:30px; }
-html .runtime-model-picker .model-picker-toggle { position:absolute; right:2px; top:2px; bottom:2px; width:28px; padding:0; border:0; background:transparent; color:var(--text-secondary);
+.runtime-model-picker { position:relative; display:grid; flex:1; min-width:0; }
+html .runtime-model-picker input { width:100%; min-width:0; padding-right:30px; }
+html .runtime-model-picker .model-picker-toggle { position:absolute; right:2px; top:50%; transform:translateY(-50%); display:grid; place-items:center; height:28px; min-height:0; width:28px; padding:0; border:0; background:transparent; color:var(--text-secondary);
   border-radius:4px; }
 html .runtime-model-row .model-refresh { display:grid; place-items:center; flex:none; width:32px; height:32px; padding:0; border:1px solid var(--border); border-radius:50%;
   background:var(--bg-canvas); color:var(--text); }

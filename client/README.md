@@ -153,3 +153,5 @@ plugins.list 查询的 online 字段选择公共目录。plugins.import 输入�
 任务消息契约支持 recipientAgentIds。协作投影通过 addressedRecipients 表达原始接收成员，通过 deliveries 表达各成员的执行结果。
 
 多人咨询的 replyProgress 按原始收件人 ID 和 inquiry_answer 的发送者聚合，每位员工最多计一次。
+
+任务概要使用紧凑的费用格式。费用覆盖率保留在详细用量说明中。

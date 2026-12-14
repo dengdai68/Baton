@@ -6,7 +6,7 @@ import { workflowConnections } from "/client/workflow-description.mjs";
 import { createWorkflowEditor } from "../workflow-editor.mjs";
 import { disposeWorkflowGraphs } from "../manual-graphs.mjs";
 import { createEmployeeMultiSelect, extensionAvatarColor } from "../marketplace.mjs";
-import { runtimeEffortOptions } from "../settings.mjs";
+import { runtimeModelFields, bindRuntimeModelFields } from "../settings.mjs";
 import { paginate } from "../pagination.mjs";
 import { closeFloatingLists } from "../floating-list.mjs";
 import { formatExactTime as exactTime, formatRelativeTime as timeAgo, providerLabel, workspaceAgents } from "/client/console-projections.mjs";
@@ -299,6 +299,10 @@ export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, l
     if (!profiles.length) { toast($t("Runtime 配置不可用，请在设置中检查。"), true); return; }
     const initial=existing || draft;
     const runtime = initial?.runtime || {};
+    if (!profiles.some(item => item.enabled || item.id === runtime.profileId)) {
+      toast($t("Runtime 配置不可用，请在设置中检查。"), true);
+      return;
+    }
 
     openModal(html`
     <h2>${existing ? $t("编辑数字员工") : $t("创建数字员工")}</h2>
@@ -360,70 +364,18 @@ export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, l
     let provider = profiles.find(item => item.id === form.elements.runtimeProfileId.value).provider;
     const controls = document.createElement('div');
     controls.className = 'employee-properties-row';
-    setHtml(controls, html`<div class="form-field"><label for="employee-model">${$t("模型")}</label>
-      <select id="employee-model"></select><input id="employee-custom-model" aria-label="${$t("模型名字")}" autocomplete="off" hidden /></div>
-      <div class="form-field"><label for="employee-effort">${$t("思考等级")}</label><select id="employee-effort"></select></div>
-      <p class="field-hint" role="status"></p>`);
     form.querySelector('.employee-properties-row').after(controls);
-    const model = controls.querySelector('#employee-model'), effort = controls.querySelector('#employee-effort');
-    const manual = controls.querySelector('#employee-custom-model'), status = controls.querySelector('[role=status]');
-    const customOption = new Option($t("自定义"), '');
-    const isCustom = () => model.selectedOptions[0] === customOption;
-    const selectedModel = () => isCustom() ? manual.value.trim() : model.value;
-    function renderModels(value, custom = false) {
-      const profile = currentProfile();
-      const choices = (catalog?.models || []).map(item => new Option(item.label || item.id, item.id));
-      model.replaceChildren(new Option(profile.model ? `${$t("默认")} · ${profile.model}` : $t("默认"), ''), ...choices, customOption);
-      if ((value && !choices.some(option => option.value === value)) || custom) {
-        customOption.selected = true;
-        manual.value = value;
-      } else model.value = value;
-      manual.hidden = !isCustom();
+    function renderRuntimeFields(overrides = {}) {
+      const profile = profiles.find(item => item.id === form.elements.runtimeProfileId.value);
+      closeFloatingLists(controls);
+      setHtml(controls, runtimeModelFields(profile, {employee: true, model: overrides.modelOverride || ''}));
+      return bindRuntimeModelFields(controls, api, profile, {employee: true, effort: overrides.effortOverride || ''});
     }
-    let catalog = null, request = 0;
-    const currentProfile = () => profiles.find(item => item.id === form.elements.runtimeProfileId.value);
-    function renderEfforts(selected) {
-      const profile = currentProfile();
-      const {options} = runtimeEffortOptions(profile.provider, selectedModel() || profile.model, catalog);
-      effort.replaceChildren(...options.map(({value, label}) =>
-        new Option(value ? label : profile.effort ? `${$t("默认")} · ${profile.effort}` : $t("默认"), value)));
-      if (selected && !catalog && profile.provider === 'opencode' && !options.some(item => item.value === selected)) {
-        effort.add(new Option(selected, selected));
-      }
-      effort.value = selected;
-      if (effort.selectedIndex < 0) effort.value = '';
-    }
-    async function loadModels(initialModel, selectedEffort) {
-      const sequence = ++request, profile = currentProfile();
-      catalog = null;
-      manual.value = '';
-      renderModels(initialModel);
-      renderEfforts(selectedEffort);
-      status.textContent = $t("模型列表：正在加载…");
-      try {
-        const result = await api(`/api/settings/runtime-profiles/models?provider=${encodeURIComponent(profile.provider)}`);
-        if (sequence !== request || !form.isConnected) return;
-        const value = selectedModel();
-        const editingCustom = isCustom() && document.activeElement === manual;
-        catalog = result;
-        renderModels(value, editingCustom);
-        renderEfforts(effort.value);
-        status.textContent = '';
-      } catch (error) {
-        if (sequence === request) status.textContent = $t("模型列表加载失败：{0}；仍可手工输入模型名。", [error.message]);
-      }
-    }
-    model.addEventListener('change', () => {
-      manual.hidden = !isCustom();
-      if (isCustom()) manual.focus();
-      renderEfforts(effort.value);
-    });
-    manual.addEventListener('input', () => renderEfforts(effort.value));
-    void loadModels(runtime.modelOverride || '', runtime.effortOverride || '');
+    let fields = renderRuntimeFields(runtime);
     const selection = marketplaceUI.select($("#employee-market-selection"), runtime, provider);
     form.elements.runtimeProfileId.addEventListener("change", () => {
       provider = profiles.find(item => item.id === form.elements.runtimeProfileId.value).provider;
-      void loadModels('', '');
+      fields = renderRuntimeFields();
       selection.provider(provider);
     });
     form.addEventListener("submit", async (event) => {
@@ -443,8 +395,8 @@ export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, l
       input.roleIds = roleSelection.value();
       input.runtime = {
         profileId: data.get("runtimeProfileId"),
-        modelOverride: selectedModel(),
-        effortOverride: effort.value,
+        modelOverride: fields.modelInput.value.trim(),
+        effortOverride: fields.effortSelect.value,
         extensionSelection
       };
       delete input.runtimeProfileId;

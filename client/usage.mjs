@@ -40,5 +40,5 @@ export function compactTaskUsage(row) {
     : new Intl.NumberFormat('en', {notation:'compact', maximumFractionDigits:1}).format(row.totalTokens).toLowerCase();
   if (row.costUsd == null) return quantity + ' · ' + $t("费用未提供");
   const cost = row.costUsd > 0 && row.costUsd < 0.1 ? '<0.1' : new Intl.NumberFormat(intlLocale(), {maximumFractionDigits:1}).format(row.costUsd);
-  return quantity + ' · ' + cost + ' $' + (row.costCoverage?.reported < row.costCoverage?.total ? '*' : '');
+  return quantity + ' · ' + cost + ' $';
 }

@@ -38,6 +38,7 @@ export function normalizePreferences(value) {
     version: 2,
     theme: THEME_IDS.has(input.theme) ? input.theme : "light",
     hiddenViews: NAVIGATION.filter(({ id }) => ["overview", "manual"].includes(id) && input.version !== 2 ? true : Array.isArray(input.hiddenViews) && input.hiddenViews.includes(id)).map(({ id }) => id),
+    showRecordConsole: input.showRecordConsole !== false,
     showGroups: input.showGroups !== false,
     showIcons: input.showIcons !== false,
     showCounts: input.showCounts !== false,

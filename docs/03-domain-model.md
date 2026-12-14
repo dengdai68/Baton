@@ -159,3 +159,5 @@ Claude 先按模型及字段求差，再合计 Token。总费用取 total_cost_u
 数字员工的 runtime.modelOverride 与 runtime.effortOverride 记录员工显式选择；runtime.model、runtime.effort 为有效值。运行中的 Trace 保留已冻结的配置。
 
 手动终止正在重试的投递会解除该投递的重试限制。恢复运行时，已记录手动终止的旧投递也会释放残留限制，让现有队列按原顺序领取。
+
+任务概要展示已报告的费用合计。调用费用的覆盖率由用量报告单独提供，缺失的费用不计为零。

@@ -173,6 +173,7 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
     ${view.detailsOpen ? html`<button class="workspace-details-backdrop" data-close-task-details aria-label="${$t("关闭任务详情")}"></button>${workspaceDetailsMarkup(workspace, { agents, currentFocusNode,
       view })}` : ""}
     </div>`, tab === "console" && box.dataset.runId === run.id && box.dataset.agentId === selected?.id && !box.querySelector("#console-panel")?.hidden);
+    const enteringDirectory = tab === 'directory' && (box.dataset.fileView !== 'directory' || box.dataset.runId !== run.id);
     const enteringChanges = tab === 'diff' && (box.dataset.fileView !== 'diff' || box.dataset.runId !== run.id);
     box.dataset.fileView = tab;
     box.dataset.runId = run.id;
@@ -204,7 +205,7 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
       $("#instruction-text").scrollTop = draftScrollTop;
     }
     disposeWorkflowGraphs("task");
-    if (tab === "directory" && !view.directory && !view.directoryLoading && !view.directoryError) loadWorkingDirectory(run.id);
+    if (tab === "directory" && (enteringDirectory || (!view.directory && !view.directoryLoading && !view.directoryError))) loadWorkingDirectory(run.id);
     if (tab === "console" && selected) { const page = consolePage(run.id, selected.id); if (!page.loaded && !page.loading && !page.error) loadConsolePage(run.id, selected.id); }
   }
 

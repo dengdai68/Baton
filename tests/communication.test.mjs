@@ -330,6 +330,16 @@ test("communication reader deduplicates older pages and invalidates them when la
   assert.equal(f.query(".communication-error").textContent, "");
 });
 
+test("a reply committed during a live request is fetched without waiting for the next poll", async t => {
+  const f=communicationReaderFixture(t);
+  f.mount(); f.take("").resolve({conversations:[]});
+  const previous=f.take("/a");
+  f.ui.refreshLive(); f.ui.refreshLive();
+  previous.resolve({...f.result(["20"]),revision:"initial"});await f.flush();
+  f.take("/a?since=initial").resolve(f.result(["20","21"]));await f.flush();
+  assert.match(f.query(".communication-messages").innerHTML,/message-21/);
+});
+
 test("communication latest polling preserves loaded older cursor, unique messages and reading anchor", async (t) => {
   const f = communicationReaderFixture(t); f.mount(); f.take("").resolve({ conversations: [] }); f.take("/a").resolve(f.result(["20", "21"], { before: "20", more: true })); await f.flush();
   f.query(".communication-messages").scrollTop = 15;

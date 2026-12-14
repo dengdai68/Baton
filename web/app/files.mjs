@@ -157,6 +157,30 @@ function workingFileSources(view) {
     "当前文件")}</button><button class="text-action" data-ws-tab="diff" aria-pressed="${String(view.tab === "diff")}">${$t("变更")}</button></nav>`;
 }
 
+// Resolve document-relative images before inserting the sanitized HTML into the
+// app. Otherwise Chromium resolves them against the /runs/… navigation URL.
+function workingMarkdown(content, runId, file) {
+  const body = window.DOMPurify.sanitize(window.marked.parse(content), { RETURN_DOM: true, FORBID_ATTR: ['srcset'] });
+  for (const image of body.querySelectorAll('img[src]')) {
+    const src = image.getAttribute('src').trim();
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(src)) continue;
+    image.removeAttribute('src');
+    try {
+      const relative = decodeURIComponent(src.split(/[?#]/, 1)[0]);
+      if (!relative || /[\\\x00-\x1f]/.test(relative) || relative.startsWith('/')) continue;
+      const parts = file.split('/').slice(0, -1);
+      for (const segment of relative.split('/')) {
+        if (segment === '..') {
+          if (!parts.length) throw new Error('outside workspace');
+          parts.pop();
+        } else if (segment && segment !== '.') parts.push(segment);
+      }
+      image.src = `/api/runs/${encodeURIComponent(runId)}/working-directory/content?raw=1&path=${encodeURIComponent(parts.join('/'))}`;
+    } catch { /* Invalid paths leave the authored alternative text visible. */ }
+  }
+  return trustedHtml.fromSanitized(body.innerHTML);
+}
+
 /** Render the directory tree and selected file preview. */
 function renderWorkingDirectory(runId) {
   if (state.currentView !== "workspace" || state.selectedRunId !== runId) return;
@@ -184,8 +208,7 @@ function renderWorkingDirectory(runId) {
     }
     else if (preview.content == null) content = html`<div class="artifact-placeholder">${$t("二进制文件不支持文本预览")}</div>`;
     else if (!source && preview.htmlPreview) content = html`<iframe class="working-html-preview" sandbox="" title="${view.selectedPath}" srcdoc="${preview.htmlPreview}"></iframe>`;
-    else if (!source && markdown && window.marked && window.DOMPurify) content = html`<article class="markdown-preview">${trustedHtml.fromSanitized(window.DOMPurify.sanitize(
-      window.marked.parse(preview.content)))}</article>`;
+    else if (!source && markdown && window.marked && window.DOMPurify) content = html`<article class="markdown-preview">${workingMarkdown(preview.content, runId, view.selectedPath)}</article>`;
     else content = html`<pre class="artifact-preview code-preview hljs"><code>${preview.highlightedHtml && window.DOMPurify
       ? trustedHtml.fromSanitized(window.DOMPurify.sanitize(preview.highlightedHtml, { ALLOWED_TAGS: ["span"], ALLOWED_ATTR: ["class"], ALLOW_DATA_ATTR: false }))
       : preview.content}</code></pre>`;

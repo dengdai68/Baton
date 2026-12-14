@@ -324,7 +324,7 @@ test('task overview keeps exact accounting and compacts only its visible units',
   assert.equal(compactTaskUsage(row),'12.8m · 17.9 $');
   assert.match(usageSummary(row),/12,764,505 Token/);
   assert.equal(compactTaskUsage({...row,totalTokens:0,costUsd:0}),'0 · 0 $');
-  assert.equal(compactTaskUsage({...row,costUsd:0.01,costCoverage:{reported:1,total:2}}),'12.8m · <0.1 $*');
+  assert.equal(compactTaskUsage({...row,costUsd:0.01,costCoverage:{reported:1,total:2}}),'12.8m · <0.1 $');
   assert.equal(compactTaskUsage({...row,costUsd:null}),'12.8m · 费用未提供');
   assert.equal(compactTaskUsage({calls:0}),'暂无调用');
 });

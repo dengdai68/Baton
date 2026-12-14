@@ -6,7 +6,7 @@ import { onHistoryStart } from "../console-stream.mjs";
 import { communicationDayLabel, imageAttachment, attachmentControls, draftAttachments, messageAttachments, outgoingMessageFeedback, outgoingAttachmentMarkup, attachmentImageError, openAttachmentImage,
   downloadAttachment, bindMessageFileReferences, plainMentions, memberMentionMarkup } from "../communication.js";
 import { collaborationRecords, formatExactTime as exactTime, formatMessageTime, partyName } from "/client/console-projections.mjs";
-import { state, workspaceView, pendingHumanQuestions } from "./state.mjs";
+import { state, session, workspaceView, pendingHumanQuestions } from "./state.mjs";
 import { failedRunRecovery, laneRecovery } from "./recovery.mjs";
 import { $, toast, roleColor, initialsOf } from "./components.mjs";
 import { api } from "./api.mjs";
@@ -221,6 +221,15 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
       return html`<span class="collaboration-recipient" data-party-color="${identityColor(member.color)}"><span class="agent-card-avatar collaboration-recipient-avatar ${
         roleColor(member)}" aria-hidden="true">${initialsOf(member)}</span><strong>${partyName("agent", item.to)}</strong></span>`;
     };
+    const consoleLinks = item => {
+      if (session.presentationPreferences?.showRecordConsole === false) return '';
+      const links = item.addressedRecipients?.length
+        ? item.deliveries.map(delivery => ({id:delivery.executionTraceId, start:item.id, label:delivery.recipientName + ' · ' + $t("本轮控制台")}))
+        : [{id:item.traceId || item.executionTraceId, start:item.startMessageId, label:$t("本轮控制台")}];
+      return links.filter(link => link.id).map(link => html`<button type="button" class="record-console-icon" data-open-collaboration-trace="${link.id}" data-start-message-id="${link.start}"
+        title="${link.label}" aria-label="${link.label}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+        stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m6 9 3 3-3 3m6 0h5"/></svg></button>`);
+    };
     const body = (content, key) => {
       const expanded = Boolean(view.disclosures["body:" + key]), id = "collaboration-body-" + encodeURIComponent(key);
       return html`<div class="collaboration-body ${expanded ? "is-expanded" : ""}" data-collaboration-body="${key}"><div class="collaboration-body-content" id="${id}">${collaborationMessageMarkup(
@@ -249,24 +258,21 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
         ${item.senderType === "human" ? "" : html`<span class="agent-card-avatar collaboration-avatar ${roleColor(sender)}" aria-hidden="true">${initialsOf(
           sender)}</span>`}<div class="collaboration-message-main">
         <header><strong>${partyName(item.senderType, item.from)}</strong><span class="collaboration-kind">${$tm(item.title)}</span>${item.to ? html`<span class="collaboration-arrow" aria-label="${
-          $t("交给")}">→</span>${recipientMarkup(item)}` : ""}<time datetime="${item.timestamp}" title="${exactTime(item.timestamp)}">${formatMessageTime(item.timestamp)}</time>${item.status && !item.replyProgress ?
+          $t("交给")}">→</span>${recipientMarkup(item)}` : ""}<time datetime="${item.timestamp}" title="${exactTime(item.timestamp)}">${formatMessageTime(item.timestamp)}</time>${consoleLinks(item)}${item.status && !item.replyProgress ?
           html`<span class="collaboration-status">${$tm(item.status)}</span>` : ""}</header>
         <div class="collaboration-content">
           ${item.canReply ? html`<div class="collaboration-question-heading">${$t("需要你回答")}</div>` : ""}${body(item.content, item.id)}${item.outgoing
             ? outgoingAttachmentMarkup(item.outgoing) : messageAttachments(item.attachments || [], run.id, "runs")}
           ${item.reason ? html`<p>${$tm(item.reason)}</p>` : ""}
           ${item.canReply ? html`<button class="small-button primary" data-answer-message="${item.replyId}">${$t("回复此问题")}</button>` : ""}
-          ${item.addressedRecipients?.length ? item.deliveries.map(d => d.executionTraceId
-            ? html`<button class="text-action trace-link" data-open-collaboration-trace="${d.executionTraceId}" data-start-message-id="${item.id}">${d.recipientName} · ${$tm(d.currentStatus)} ↗</button>`
-            : html`<span class="collaboration-status">${d.recipientName} · ${$tm(d.currentStatus)}</span>`) : item.traceId || item.executionTraceId ? html`<button class="text-action trace-link" data-open-collaboration-trace="${item.traceId || item.executionTraceId}" data-start-message-id="${
-            item.startMessageId}" title="${$t("定位本轮对话开始时的提示词")}">${$t("本轮控制台 ↗")}</button>` : ""}
+          ${item.addressedRecipients?.length ? item.deliveries.filter(d=>!d.executionTraceId).map(d => html`<span class="collaboration-status">${d.recipientName} · ${$tm(d.currentStatus)}</span>`) : ''}
         </div>${outgoingMessageFeedback(item.outgoing,'task')}</div></article>`; }) : view.collaborationError ? '' : !view.collaborationItems || view.collaborationLoading
           ? html`<div class="human-empty" role="status">${$t("正在读取协作记录…")}</div>` : html`<div class="human-empty"><strong>${$t("暂无协作消息")}</strong><p>${$t("角色之间的沟通会按时间出现在这里；执行细节请查看控制台。")}</p></div>`}
     </div>`}
     ${autonomous ? '' : html`<form class="instruction-form" id="instruction-form">
       <input type="hidden" name="replyToMessageId" value="${view.replyToMessageId || ''}">
       <label class="sr-only" for="instruction-text">${$t("消息内容")}</label><div class="message-composer-card">
-      ${view.replyToMessageId ? html`<div class="reply-context"><span title="${replyQuestion?.content || ''}">${$t("回复")} <strong>${partyName(replyQuestion?.sender.type,replyQuestion?.sender.name) || ''}</strong>：${
+      ${view.replyToMessageId && awaitingReply?.status !== "sending" ? html`<div class="reply-context"><span title="${replyQuestion?.content || ''}">${$t("回复")} <strong>${partyName(replyQuestion?.sender.type,replyQuestion?.sender.name) || ''}</strong>：${
         replyQuestion?.content || ''}</span><button type="button" class="text-action" data-clear-reply aria-label="${$t("取消当前回复")}">×</button></div>` : ''}
       <div class="mention-wrap"><div class="message-composer-input"><div class="communication-draft-attachments" data-task-attachments>${draftAttachments(view.attachments, "task",
         view.sending || messagingBlocked)}</div><textarea id="instruction-text" name="content" rows="2" placeholder="${$t("输入消息…")}"></textarea></div><div class="mention-list"
@@ -343,26 +349,42 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     if(!runId || state.currentView!=='workspace' || state.selectedRunId!==runId)return;
     const view=workspaceView(runId);
     if(latest){view.collaborationRequest=(view.collaborationRequest||0)+1;view.collaborationPending=null;view.collaborationRefreshQueued=false;view.collaborationBrowsing=false;
-      view.collaborationPrependReading=null;}
-    if(!older && !latest && view.collaborationRetryOlder)return;
+      view.collaborationPrependReading=null;view.collaborationRetryOlder=false;}
     if(older && (!view.collaborationHasMore || !view.collaborationBefore))return;
     if(view.collaborationPending && (!older || view.collaborationLoadingOlder)){if(!older)view.collaborationRefreshQueued=true;return view.collaborationPending;}
     const query=new URLSearchParams({limit:'30',human:'false'});
     if(older&&view.collaborationBefore)query.set('before',view.collaborationBefore);
     const token=(view.collaborationRequest||0)+1;view.collaborationRequest=token;
-    view.collaborationLoading=true;view.collaborationLoadingOlder=older;if(!older)view.collaborationError=null;
+    view.collaborationLoading=true;view.collaborationLoadingOlder=older;if(!view.collaborationRetryOlder)view.collaborationError=null;
     const current=()=>state.currentView==='workspace' && state.selectedRunId===runId && token===view.collaborationRequest;
     const pending=(async()=>{
       try {
         const result=await api(`/api/runs/${runId}/collaboration?${query}`);
         if(!current())return;
-        for (const item of result.items) {
+        // Reconnect the newest page to the retained window before publishing it.
+        // A burst or a foreground resume can span more than one page.
+        const retained = view.collaborationItems || [];
+        const append = !older && !latest && retained.length > 0;
+        let incoming = result.items;
+        if (append) {
+          const known = new Set(retained.map(item => item.id));
+          const pages = [incoming], cursors = new Set();
+          let page = result;
+          while (page.hasMore && !page.items.some(item => known.has(item.id))) {
+            if (!page.nextBefore || cursors.has(page.nextBefore)) throw new Error($t("分页游标无效"));
+            cursors.add(page.nextBefore);
+            query.set('before', page.nextBefore);
+            page = await api(`/api/runs/${runId}/collaboration?${query}`);
+            if (!current()) return;
+            pages.push(page.items);
+          }
+          incoming = pages.reverse().flat();
+        }
+        for (const item of incoming) {
           if (item.senderType === "human" && item.interactionKind === "answer" && item.replyToMessageId) {
             (view.answeredQuestions ||= new Set()).add(item.replyToMessageId);
           }
         }
-        // Keep loaded history together. Live refresh cannot replace a reader's range.
-        if(!older && view.collaborationBrowsing && view.collaborationItems?.length)return;
         if(older){
           const list=$('#collaboration-panel .human-message-list');
           if(list?.clientHeight){
@@ -372,12 +394,18 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
               ? anchor.getBoundingClientRect().top-bounds.top : 0};
           }
           view.collaborationItems=[...new Map([...result.items,...(view.collaborationItems || [])].map(item=>[item.id,item])).values()];
-        }else view.collaborationItems=result.items;
+        } else if (append) {
+          view.collaborationItems = [...new Map([...retained,...incoming].map(item => [item.id,item])).values()];
+        } else view.collaborationItems = incoming;
         view.collaborationLoaded=true;
-        view.collaborationError=null;
-        view.collaborationRetryOlder=false;
-        view.collaborationHasMore=result.hasMore;view.collaborationBefore=result.nextBefore;view.collaborationBrowsing=older;
-      } catch(error) {if(current()){view.collaborationError=error.message;view.collaborationRetryOlder=older;}}
+        if (!append || !view.collaborationRetryOlder) {
+          view.collaborationError=null;
+          view.collaborationRetryOlder=false;
+        }
+        if (!append) {
+          view.collaborationHasMore=result.hasMore;view.collaborationBefore=result.nextBefore;view.collaborationBrowsing=older;
+        }
+      } catch(error) {if(current() && (older || !view.collaborationRetryOlder)){view.collaborationError=error.message;view.collaborationRetryOlder=older;}}
       finally {
         if(token===view.collaborationRequest){
           view.collaborationLoading=false;view.collaborationPending=null;

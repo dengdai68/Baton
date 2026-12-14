@@ -366,8 +366,9 @@ else {
   mkdirSync(join(workspace, "docs/packaged"), { recursive: true });
   mkdirSync(join(workspace, "docs/empty"), { recursive: true });
   mkdirSync(join(workspace, "docs/other"), { recursive: true });
+  writeFileSync(join(workspace, "docs/other/示例 图.png"),Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZQAAAABJRU5ErkJggg==","base64"));
   writeFileSync(join(workspace, "docs/packaged/preview.html"), "<h1>Preview fixture</h1>");
-  writeFileSync(join(workspace, "docs/packaged/report.md"), "# Packaged Beta evidence\\n\\n~~~mermaid\\nflowchart LR\\n A[起点] --> B[终点]\\n~~~\\nBaton captured this local fixture artifact.\\n" + "Report line.\\n".repeat(120));
+  writeFileSync(join(workspace, "docs/packaged/report.md"), "# Packaged Beta evidence\\n\\n![relative image](../other/示例%20图.png)\\n\\n~~~mermaid\\nflowchart LR\\n A[起点] --> B[终点]\\n~~~\\nBaton captured this local fixture artifact.\\n" + "Report line.\\n".repeat(120));
   writeFileSync(join(workspace, "docs/other/context.md"), "# Another changed folder\\n" + "Reading position fixture.\\n\\n".repeat(120));
 }
 for (let index = 0; index < 75; index++) console.log(JSON.stringify({type:"system", subtype:"init"}));
@@ -606,10 +607,16 @@ async function runPackagedTask(page) {
         if (path.includes('/working-directory')) reads.push(path);
       };
       page.on('request', observe);
+      await appendFile(join(completed.run.task.workspacePath,'docs/other/context.md'),'\nFILE_REENTRY_FRESH\n');
+      const fileReload = page.waitForResponse(r=>r.url().includes('/working-directory/content?path=') && r.ok());
       await page.locator('.file-source-switch [data-ws-tab="directory"]').click();
       await page.locator('[data-select-working-file="docs/packaged/report.md"]').waitFor();
       assert.equal(await page.locator('#working-directory-panel .working-file-identity strong').innerText(), 'docs/other/context.md');
-      assert.equal(await page.locator('#working-directory-panel .markdown-preview').evaluate(el => el.scrollTop), 152);
+      await fileReload;
+      await page.locator('#working-directory-panel .markdown-preview').getByText('FILE_REENTRY_FRESH',{exact:true}).waitFor();
+      await page.waitForFunction(()=>document.querySelector('#working-directory-panel .markdown-preview')?.scrollTop===152);
+      assert.ok(reads.some(path=>path.endsWith('/working-directory')) && reads.some(path=>path.endsWith('/content')));
+      reads.length=0;
       assert.equal(await page.locator('[data-select-working-file="docs/packaged/report.md"]').isVisible(), true, 'CHANGE collapse does not collapse current files');
       const revalidated = page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/working-directory/diff') && r.ok());
       await page.locator('[data-ws-tab="diff"]').click();
@@ -737,6 +744,9 @@ async function runPackagedTask(page) {
   await page.locator('[data-select-working-file="docs/packaged/report.md"]').click();
   await page.locator("#working-directory-panel .markdown-preview").waitFor();
   await page.waitForFunction(() => document.querySelector('.working-flowchart')?.naturalWidth > 0);
+  const illustration = page.locator('.markdown-preview img[alt="relative image"]');
+  assert.equal(await illustration.evaluate(img => new URL(img.src).searchParams.get('path')), 'docs/other/示例 图.png');
+  await illustration.evaluate(img => img.decode());
   await page.locator('[data-working-mode="source"]').click();
   assert.match(await page.locator('.code-preview').innerText(), /flowchart LR/);
   const previewButton = page.locator('[data-working-mode="preview"]');
@@ -815,7 +825,10 @@ async function runPackagedTask(page) {
   const gate = Promise.withResolvers();
   const reads = [];
   const observe = request => {
-    const path = new URL(request.url()).pathname;
+    const url = new URL(request.url());
+    // Inline Markdown images reload with the reader, independently of directory and diff queries.
+    if (request.resourceType() === 'image' && url.searchParams.get('raw') === '1') return;
+    const path = url.pathname;
     if (path.includes('/working-directory')) reads.push(path.split('/working-directory')[1]);
   };
   page.on('request', observe);
@@ -827,7 +840,8 @@ async function runPackagedTask(page) {
     gate.resolve();
     await (await response).finished();
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    assert.deepEqual(reads, ['/changes', '/diff']);
+    assert.deepEqual(reads.filter(path=>path==='/changes'||path==='/diff'), ['/changes', '/diff']);
+    assert.ok(reads.includes(''), 'return to current files revalidates the directory');
     assert.equal(await page.locator('#working-diff-panel .file-source-switch').count(), 0);
     assert.equal(await page.locator('[data-refresh-directory]').isEnabled(), true);
     reads.length = 0;
@@ -902,12 +916,36 @@ async function runPackagedTask(page) {
   console.log('PASS task collaboration via the default installed CLI connection while the window is in the menu bar');
   assert.equal((await packagedCli(['tasks', 'questions', started.task.id])).total, 0);
   console.log('PASS bundled task CLI progressive text/JSON, write receipt, explicit related lookups, progress, collaboration, questions and Artifacts');
+  // Use real records with smaller pages so this task exercises history and SSE together.
+  const collaborationRoute = '**/api/runs/' + started.run.id + '/collaboration?*';
+  await page.route(collaborationRoute, async route => {
+    const url = new URL(route.request().url());
+    url.searchParams.set('limit','2');
+    const response = await route.fetch({url:url.href});
+    await route.fulfill({response});
+  });
   await page.goto(urlFor(page, `/runs/${started.run.id}`));
+  const shortReader = await page.addStyleTag({ content: '.human-message-list { max-height: 100px !important; }' });
+  const historyList = page.locator('.human-message-list[data-history-before]');
+  await historyList.waitFor();
+  const before = await historyList.getAttribute('data-history-before');
+  const historyRead = page.waitForResponse(r => new URL(r.url()).searchParams.get('before') === before);
+  await page.evaluate(() => {const el=document.querySelector('.human-message-list[data-history-before]');el.scrollTop = 0;el.dispatchEvent(new WheelEvent('wheel',{deltaY:-100}));});
+  await historyRead;
+  await page.waitForFunction(() => document.querySelectorAll('[data-collaboration-record]').length > 2);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const retainedRow = await page.locator('[data-collaboration-record]').first().getAttribute('data-collaboration-record');
+  assert.ok(await page.evaluate(() => {const el=document.querySelector('.human-message-list');el.scrollTop=0;return el.scrollHeight-el.clientHeight>48;}));
   const inquiry = await api(page, `/api/runs/${started.run.id}/messages`, {method:'POST', body:{
     content:'PACKAGED_GROUP_INQUIRY', recipientAgentIds:[workspace.run.manager.id,worker.agent.id]
   }});
   const row = page.locator(`[data-collaboration-record="${inquiry.message.id}"]`);
   await row.waitFor();
+  assert.equal(await page.locator(`[data-collaboration-record="${retainedRow}"]`).count(),1);
+  assert.equal(await page.locator('.human-message-list').evaluate(el => el.scrollTop),0);
+  await page.unroute(collaborationRoute);
+  await shortReader.evaluate(el => el.remove());
+  console.log('PASS new task records arrive while reading history and preserve the scroll position');
   try {
     const pending = await waitFor('one answer delivered', async () => {
       const records = await packagedCli(['tasks','collaboration',started.task.id]);

@@ -52,6 +52,120 @@ export function runtimeEffortOptions(provider, modelId, catalog) {
   return { options: [...defaults, ...(RUNTIME_EFFORT_LEVELS[provider] || []).map(id => ({ value: id, label: runtimeOptionLabel(id) }))], note: modelId ? $t("模型不在目录中（手工输入）；档位按此 Runtime 集合展示，逐模型支持以调用为准。") : $t("未选择模型；逐模型档位在选择模型后精确展示。") };
 }
 
+const defaultLabel = value => value ? `${$t("默认")} · ${value}` : $t("默认");
+
+export function runtimeModelFields(profile, { employee = false, model = '' } = {}) {
+  const modelListId = employee ? 'employee-model-options' : `runtime-models-${profile.id}`;
+  const modelId = employee ? 'employee-model' : modelListId + '-input';
+  const effortId = employee ? 'employee-effort' : modelListId + '-effort';
+  const placeholder = employee ? defaultLabel(profile.model) : $t("选择或输入模型");
+  return html`
+    <div class="form-field runtime-model-field">
+      <label for="${modelId}">${employee ? $t("模型") : $t("模型名字")}</label>
+      <div class="runtime-model-row">
+        <div class="runtime-model-picker">
+          <input id="${modelId}" ${employee ? '' : html`name="model"`} role="combobox"
+            aria-autocomplete="list" aria-expanded="false" aria-controls="${modelListId}" value="${model}"
+            placeholder="${placeholder}" autocomplete="off" spellcheck="false" />
+          <button type="button" class="model-picker-toggle" aria-label="${$t("展开模型列表")}" aria-controls="${modelListId}"><svg
+            viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
+          <div id="${modelListId}" class="model-options" role="listbox" aria-label="${$t("模型列表")}" hidden></div>
+        </div>
+        <button type="button" class="model-refresh" data-refresh-models aria-label="${$t("刷新模型列表")}" title="${$t("刷新模型列表")}">↻</button>
+      </div>
+      <p class="field-hint" data-model-status>${$t("模型列表：尚未加载。")}</p>
+    </div>
+    <div class="form-field runtime-effort-field">
+      <label for="${effortId}">${$t("思考等级")}</label>
+      <select id="${effortId}" ${employee ? '' : html`name="effort"`}></select>
+      <p class="field-hint" data-effort-status hidden></p>
+    </div>`;
+}
+
+export function bindRuntimeModelFields(card, api, profile, {employee = false, effort = ''} = {}) {
+  const modelInput = card.querySelector('[role=combobox]'), effortSelect = card.querySelector('.runtime-effort-field select');
+  const modelListId = modelInput.getAttribute('aria-controls');
+  const modelStatus = card.querySelector('[data-model-status]'), effortStatus = card.querySelector('[data-effort-status]');
+  const modelOptions = card.querySelector('.model-options');
+  let activeOption = -1;
+  let modelFloating;
+  function closeModels() { if(modelFloating)modelFloating.close();else modelOptions.hidden = true; modelInput.setAttribute('aria-expanded', 'false'); modelInput.removeAttribute('aria-activedescendant'); activeOption = -1; }
+  function showModels(all = false) { syncModel(all); modelFloating ||= createFloatingList(card.querySelector('.runtime-model-picker'),modelOptions,{maxHeight:226,onClose:()=>{modelInput.setAttribute('aria-expanded','false');modelInput.removeAttribute('aria-activedescendant');activeOption=-1;}});modelFloating.open(); modelInput.setAttribute('aria-expanded', 'true'); }
+  function chooseModel(id) { modelInput.value = id; closeModels(); modelInput.dispatchEvent(new Event('input', { bubbles: true })); closeModels(); modelInput.focus(); }
+  card.querySelector('.model-picker-toggle').addEventListener('click', () => { if (modelOptions.hidden) { modelInput.focus(); showModels(true); } else closeModels(); });
+  modelInput.addEventListener('click', () => showModels(true));
+  modelInput.addEventListener('keydown', event => {
+    if (event.key === 'Escape') { event.preventDefault(); closeModels(); return; }
+    if (event.key === 'Tab') { closeModels(); return; }
+    if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return;
+    if (event.key === 'Enter') { if (!modelOptions.hidden && activeOption >= 0) { event.preventDefault(); chooseModel(modelOptions.children[activeOption].dataset.value); } return; }
+    event.preventDefault(); if (modelOptions.hidden) showModels();
+    const options = [...modelOptions.querySelectorAll('[role="option"]')]; if (!options.length) return;
+    activeOption = activeOption < 0 ? (event.key === 'ArrowDown' ? 0 : options.length - 1) : (activeOption + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
+    options.forEach((option, index) => option.setAttribute('aria-selected', String(index === activeOption)));
+    modelInput.setAttribute('aria-activedescendant', options[activeOption].id); options[activeOption].scrollIntoView({ block: 'nearest' });
+  });
+  card.querySelector('.runtime-model-picker').addEventListener('mouseleave', closeModels);
+  const catalog = { state: 'idle', data: null, error: '', request: 0 };
+  const findModel = () => catalog.data?.models?.find(item => item.id === modelInput.value.trim()) || null;
+  function syncModel(all = false) {
+    if (!profile.installed) { modelStatus.hidden = false; modelStatus.textContent = $t("未安装或客户端找不到可执行文件；安装并配置 PATH 后重新打开客户端。"); return; }
+    modelStatus.hidden = catalog.state !== 'failed';
+    modelOptions.replaceChildren(); activeOption = -1; modelInput.removeAttribute('aria-activedescendant');
+    const query = all ? "" : modelInput.value.trim().toLowerCase();
+    if (catalog.state === 'ok') for (const item of catalog.data.models.filter(item => !query || `${item.id} ${item.label || ''}`.toLowerCase().includes(query))) {
+      const option = document.createElement('div'); option.setAttribute('role', 'option'); option.setAttribute('aria-selected', 'false'); option.id = `${modelListId}-${modelOptions.children.length}`;
+      option.dataset.value = item.id; option.textContent = runtimeOptionLabel(item.id) + (item.resolvedTo ? ` → ${runtimeOptionLabel(item.resolvedTo)}` : ''); option.title = option.textContent;
+      option.addEventListener('mousedown', event => event.preventDefault()); option.addEventListener('click', () => chooseModel(item.id)); modelOptions.append(option);
+    }
+    if (!modelOptions.children.length) { const empty = document.createElement('p'); empty.textContent = catalog.state === 'loading' ? $t("正在加载…") : catalog.state === 'failed' ? $t("加载失败，可重试或手工输入") : $t("无匹配模型，可手工输入"); modelOptions.append(empty); }
+    const model = modelInput.value.trim();
+    if (catalog.state === 'loading') modelStatus.textContent = $t("模型列表：正在加载…");
+    else if (catalog.state === 'failed') modelStatus.textContent = $t("模型列表加载失败：{0}；仍可手工输入模型名。", [$tm(catalog.error)]);
+    else if (catalog.state === 'ok' && !catalog.data.models.length) modelStatus.textContent = $t("模型列表为空（来源：{0}）；可手工输入。", [catalog.data.source]);
+    else if (catalog.state === 'ok') {
+      const found = findModel();
+      modelStatus.textContent = $t("模型列表（{0}）：{1} 个可选，输入即筛选；也可手工输入。", [catalog.data.source, catalog.data.models.length]) + (model ? found ? $t("当前值在列表中{0}。", [found.current ? $t("，为本机当前生效模型") : '']) : $t("当前值不在列表中（手工输入），可保存；实际可用性以连接测试与真实调用为准。") : $t("留空使用 CLI 默认模型。"));
+    } else modelStatus.textContent = $t("模型列表：尚未加载。");
+  }
+  function syncEffort(previous = effortSelect.value) {
+    let cleared = '';
+    const { options, note } = runtimeEffortOptions(profile.provider, modelInput.value.trim() || (employee ? profile.model : ''), catalog.data);
+    effortSelect.replaceChildren(...options.map(option => { const element = document.createElement('option'); element.value = option.value; element.textContent = !option.value && employee ? defaultLabel(profile.effort) : option.label; return element; }));
+    if (previous && profile.provider === 'opencode' && !catalog.data && !options.some(option => option.value === previous)) {
+      effortSelect.add(new Option(previous, previous));
+      effortSelect.value = previous;
+    } else if (previous && options.some(option => option.value === previous)) effortSelect.value = previous;
+    else if (previous) { effortSelect.value = ''; cleared = $t("原思考等级不适用于当前模型，已清除；保存前请重新选择。"); }
+    effortStatus.textContent = cleared || note;
+    effortStatus.hidden = !effortStatus.textContent;
+  }
+  async function loadCatalog(refresh=false) {
+    if (!profile.installed) { syncModel(); return; }
+    // Sequence every request: a response that returns after the user
+    // collapsed the section or refreshed is stale and must never
+    // overwrite the newer list or touch the effort options.
+    const request = ++catalog.request;
+    catalog.state = 'loading'; catalog.error = ''; syncModel();
+    const provider = profile.provider;
+    try {
+      const data = await api(`/api/settings/runtime-profiles/models?provider=${encodeURIComponent(provider)}${refresh?'&refresh=true':''}`);
+      if (!modelInput.isConnected || request !== catalog.request) return;
+      catalog.data = data; catalog.state = 'ok';
+    } catch (error) {
+      if (!modelInput.isConnected || request !== catalog.request) return;
+      catalog.data = null; catalog.error = error.message; catalog.state = 'failed';
+    }
+    syncModel(); syncEffort();
+  }
+
+  card.querySelector('[data-refresh-models]').addEventListener('click', () => { loadCatalog(true); });
+  modelInput.addEventListener('input', () => { showModels(); syncEffort(); });
+  syncEffort(effort);
+  void loadCatalog();
+  return { modelInput, effortSelect };
+}
+
 // Host IPC rejections carry Electron's invoke prefix; show only the translated reason.
 async function copyBrowserText(value) {
   if (navigator.clipboard?.writeText) {
@@ -606,104 +720,17 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
         };
         const disclosure = row.querySelector('details');
         disclosure.addEventListener('toggle', () => {
-          if (!disclosure.open || disclosure.querySelector('.runtime-inline-editor')) return;
+          if (!disclosure.open) { closeFloatingLists(disclosure); return; }
+          if (disclosure.querySelector('.runtime-inline-editor')) return;
           const card = document.createElement('div'); card.className = 'runtime-inline-editor'; card.setAttribute('role', 'region'); card.setAttribute('aria-label', $t("{0} 配置", [label]));
-          const value = profile;
-          const modelListId = `runtime-models-${profile.id}`;
           setHtml(card, html`<form class="runtime-profile-form"><div class="form-grid">
-            <div class="form-field runtime-model-field"><label for="${modelListId}-input">${$t("模型名字")}</label><div class="runtime-model-row"><div class="runtime-model-picker"><input id="${
-              modelListId}-input" name="model" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${modelListId}" value="${value.model}" placeholder="${$t(
-              "选择或输入模型")}" autocomplete="off" spellcheck="false" /><button type="button" class="model-picker-toggle" aria-label="${$t("展开模型列表")}" aria-controls="${modelListId}">⌄</button><div id="${
-              modelListId}" class="model-options" role="listbox" aria-label="${$t("模型列表")}" hidden></div></div><button type="button" class="model-refresh" data-refresh-models aria-label="${$t(
-              "刷新模型列表")}" title="${$t("刷新模型列表")}">↻</button></div><p class="field-hint" data-model-status>${$t("模型列表：尚未加载。")}</p></div>
-            <div class="form-field runtime-effort-field"><label for="${modelListId}-effort">${$t("思考等级")}</label><select id="${modelListId}-effort" name="effort"></select><p class="field-hint" data-effort-status hidden></p></div>
+            ${runtimeModelFields(profile, {model: profile.model})}
             </div><div class="form-actions"><button type="button" class="ghost-button" data-cancel-runtime>${$t("取消")}</button><button class="primary-button compact" type="submit">${$t("保存配置")}</button><button type="button" class="small-button" data-test-runtime ${profile.enabled ? '' : 'disabled'}>${$t("测试连接")}</button></div>
             <p role="status" data-runtime-result style="overflow-wrap:anywhere;user-select:text"></p></form>`);
           disclosure.append(card);
           const form = card.querySelector('form'), status = card.querySelector('[data-runtime-result]');
           card.querySelector('[data-cancel-runtime]').onclick = () => { closeFloatingLists(card); disclosure.open = false; card.remove(); disclosure.querySelector('summary').focus(); };
-          const modelInput = form.elements.model, effortSelect = form.elements.effort;
-          const modelStatus = card.querySelector('[data-model-status]'), effortStatus = card.querySelector('[data-effort-status]');
-          const modelOptions = card.querySelector('.model-options');
-          let activeOption = -1;
-          let modelFloating;
-          function closeModels() { if(modelFloating)modelFloating.close();else modelOptions.hidden = true; modelInput.setAttribute('aria-expanded', 'false'); modelInput.removeAttribute('aria-activedescendant'); activeOption = -1; }
-          function showModels(all = false) { syncModel(all); modelFloating ||= createFloatingList(card.querySelector('.runtime-model-picker'),modelOptions,{maxHeight:226,onClose:()=>{modelInput.setAttribute('aria-expanded','false');modelInput.removeAttribute('aria-activedescendant');activeOption=-1;}});modelFloating.open(); modelInput.setAttribute('aria-expanded', 'true'); }
-          function chooseModel(id) { modelInput.value = id; closeModels(); modelInput.dispatchEvent(new Event('input', { bubbles: true })); closeModels(); modelInput.focus(); }
-          card.querySelector('.model-picker-toggle').addEventListener('click', () => { if (modelOptions.hidden) { modelInput.focus(); showModels(true); } else closeModels(); });
-          modelInput.addEventListener('click', () => showModels(true));
-          modelInput.addEventListener('keydown', event => {
-            if (event.key === 'Escape') { event.preventDefault(); closeModels(); return; }
-            if (event.key === 'Tab') { closeModels(); return; }
-            if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return;
-            if (event.key === 'Enter') { if (!modelOptions.hidden && activeOption >= 0) { event.preventDefault(); chooseModel(modelOptions.children[activeOption].dataset.value); } return; }
-            event.preventDefault(); if (modelOptions.hidden) showModels();
-            const options = [...modelOptions.querySelectorAll('[role="option"]')]; if (!options.length) return;
-            activeOption = activeOption < 0 ? (event.key === 'ArrowDown' ? 0 : options.length - 1) : (activeOption + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
-            options.forEach((option, index) => option.setAttribute('aria-selected', String(index === activeOption)));
-            modelInput.setAttribute('aria-activedescendant', options[activeOption].id); options[activeOption].scrollIntoView({ block: 'nearest' });
-          });
-          card.querySelector('.runtime-model-picker').addEventListener('mouseleave', closeModels);
-          disclosure.addEventListener('toggle', () => { if (!disclosure.open) closeModels(); });
-          root.addEventListener('pointerdown', event => { if (!event.target.closest('.runtime-model-picker')) closeModels(); });
-          card.addEventListener('focusout', event => { if (!card.querySelector('.runtime-model-picker').contains(event.relatedTarget)) closeModels(); });
-          const catalog = { state: 'idle', data: null, error: '', request: 0 };
-          const findModel = () => catalog.data?.models?.find(item => item.id === modelInput.value.trim()) || null;
-          function syncModel(all = false) {
-            if (!profile.installed) { modelStatus.hidden = false; modelStatus.textContent = $t("未安装或客户端找不到可执行文件；安装并配置 PATH 后重新打开客户端。"); return; }
-            modelStatus.hidden = catalog.state !== 'failed';
-            modelOptions.replaceChildren(); activeOption = -1; modelInput.removeAttribute('aria-activedescendant');
-            const query = all ? "" : modelInput.value.trim().toLowerCase();
-            if (catalog.state === 'ok') for (const item of catalog.data.models.filter(item => !query || `${item.id} ${item.label || ''}`.toLowerCase().includes(query))) {
-              const option = document.createElement('div'); option.setAttribute('role', 'option'); option.setAttribute('aria-selected', 'false'); option.id = `${modelListId}-${modelOptions.children.length}`;
-              option.dataset.value = item.id; option.textContent = runtimeOptionLabel(item.id) + (item.resolvedTo ? ` → ${runtimeOptionLabel(item.resolvedTo)}` : ''); option.title = option.textContent;
-              option.addEventListener('mousedown', event => event.preventDefault()); option.addEventListener('click', () => chooseModel(item.id)); modelOptions.append(option);
-            }
-            if (!modelOptions.children.length) { const empty = document.createElement('p'); empty.textContent = catalog.state === 'loading' ? $t("正在加载…") : catalog.state === 'failed' ? $t("加载失败，可重试或手工输入") : $t("无匹配模型，可手工输入"); modelOptions.append(empty); }
-            const model = modelInput.value.trim();
-            if (catalog.state === 'loading') modelStatus.textContent = $t("模型列表：正在加载…");
-            else if (catalog.state === 'failed') modelStatus.textContent = $t("模型列表加载失败：{0}；仍可手工输入模型名。", [$tm(catalog.error)]);
-            else if (catalog.state === 'ok' && !catalog.data.models.length) modelStatus.textContent = $t("模型列表为空（来源：{0}）；可手工输入。", [catalog.data.source]);
-            else if (catalog.state === 'ok') {
-              const found = findModel();
-              modelStatus.textContent = $t("模型列表（{0}）：{1} 个可选，输入即筛选；也可手工输入。", [catalog.data.source, catalog.data.models.length]) + (model ? found ? $t("当前值在列表中{0}。", [found.current ? $t("，为本机当前生效模型") : '']) : $t("当前值不在列表中（手工输入），可保存；实际可用性以连接测试与真实调用为准。") : $t("留空使用 CLI 默认模型。"));
-            } else modelStatus.textContent = $t("模型列表：尚未加载。");
-          }
-          function syncEffort(cleared = '') {
-            const previous = effortSelect.value;
-            const { options, note } = runtimeEffortOptions(profile.provider, modelInput.value.trim(), catalog.state === 'ok' ? catalog.data : null);
-            effortSelect.replaceChildren(...options.map(option => { const element = document.createElement('option'); element.value = option.value; element.textContent = option.label; return element; }));
-            if (previous && options.some(option => option.value === previous)) effortSelect.value = previous;
-            else if (previous) { effortSelect.value = ''; cleared = $t("原思考等级不适用于当前模型，已清除；保存前请重新选择。"); }
-            effortStatus.textContent = cleared || note;
-            effortStatus.hidden = !effortStatus.textContent;
-          }
-          async function loadCatalog(refresh=false) {
-            if (!profile.installed) { syncModel(); return; }
-            // Sequence every request: a response that returns after the user
-            // collapsed the section or refreshed is stale and must never
-            // overwrite the newer list or touch the effort options.
-            const request = ++catalog.request;
-            catalog.state = 'loading'; catalog.error = ''; syncModel();
-            const provider = profile.provider;
-            try {
-              const data = await api(`/api/settings/runtime-profiles/models?provider=${encodeURIComponent(provider)}${refresh?'&refresh=true':''}`);
-              if (!form.isConnected || request !== catalog.request) return;
-              catalog.data = data; catalog.state = 'ok';
-            } catch (error) {
-              if (!form.isConnected || request !== catalog.request) return;
-              catalog.data = null; catalog.error = error.message; catalog.state = 'failed';
-            }
-            syncModel(); syncEffort();
-          }
-          void loadCatalog();
-          card.querySelector('[data-refresh-models]').addEventListener('click', () => { catalog.state = 'idle'; loadCatalog(true); });
-          modelInput.addEventListener('input', () => { showModels(); syncEffort(); });
-          syncModel();
-          syncEffort();
-          // Setting a select value before its options exist silently no-ops;
-          // apply the saved effort only after the option set is built.
-          if (value.effort) effortSelect.value = value.effort;
+          bindRuntimeModelFields(card, api, profile, {effort: profile.effort});
           let dirty = false;
           form.addEventListener('input', () => { dirty = true; status.textContent = $t("尚未保存；请保存后测试。"); });
           const busy = value => { form.dataset.busy = String(value); form.querySelectorAll('input,select,button').forEach(control => { control.disabled = value || Boolean(!profile.enabled && control.hasAttribute('data-test-runtime')); }); };
@@ -940,7 +967,7 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
 <span class="theme-option-label"><strong>${label}</strong><input type="radio" name="theme" value="${id}" /></span></label>`)}</fieldset></div>
             <div class="settings-group"><h4>${$t("显示")}</h4><div class="settings-box"><label class="settings-row"><span class="settings-row-text"><strong>${$t("工作目录图标")}</strong><small>${$t(
               "文件树图标与选中文件的内容配色；不影响协作和控制台。")}</small></span><select name="directoryTheme" aria-label="${$t("工作目录主题")}">${DIRECTORY_THEMES.map(theme => html`<option value="${theme.id}">${
-              theme.label}</option>`)}</select></label></div></div>
+              theme.label}</option>`)}</select></label><label class="settings-row settings-toggle"><span class="settings-row-text"><strong>${$t("协作记录控制台图标")}</strong></span><input type="checkbox" role="switch" data-display-option="showRecordConsole" /></label></div></div>
             <div class="settings-group"><div class="settings-section-heading"><h4 id="navigation-title">${$t("侧栏展示")}</h4><button type="button" class="ghost-button" data-reset-navigation>${$t(
               "恢复默认")}</button></div><p class="settings-description">${$t("设置始终显示。隐藏入口不影响已有链接、任务执行或访问权限。")}</p><div class="navigation-options">${NAVIGATION.map(({id,
               label}) => html`<label class="settings-toggle"><span>${label}</span><input type="checkbox" role="switch" data-nav-visible="${id}" aria-label="${$t("显示{0}",
