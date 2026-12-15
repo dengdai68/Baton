@@ -84,13 +84,13 @@ async function seedMedia(paths) {
     }
     const saved = store.acceptNodeResult(run.id, node, trace.id, {}, records);
     store.completeTrace(trace.id); store.updateRun(run.id, { status: 'paused' });
-    return { task, run, records, ids: saved.outputArtifactIds, samples };
+    return { task, run, workspace, records, ids: saved.outputArtifactIds, samples };
   } finally { store.close(); }
 }
 
-test('authenticated HTTP and CLI deliver working and frozen media, ranges and integrity failures', async t => {
+test('authenticated HTTP and CLI enforce working HTML limits, media ranges and frozen integrity', async t => {
   const home = await directory(t), paths = desktopServiceStoragePaths({ home, env: {} });
-  const { task, run, records, ids, samples } = await seedMedia(paths);
+  const { task, run, workspace, records, ids, samples } = await seedMedia(paths);
   const password = randomBytes(24).toString('hex'), auth = createAuth({ databasePath: paths.authDatabasePath });
   try { await auth.setAdministrator('fixture', password); } finally { auth.close(); }
   const child = fork(new URL('../server/index.mjs', import.meta.url), [], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], env: {
@@ -110,12 +110,42 @@ test('authenticated HTTP and CLI deliver working and frozen media, ranges and in
     const endpoint = join(home, 'endpoint.json'), session = join(home, 'session.json');
     await writeFile(endpoint, JSON.stringify({ origin, instanceId: ready.instanceId }), { mode: 0o600 });
     await writeFile(session, JSON.stringify({ origin, instanceId: ready.instanceId, cookie, expiresAt: Date.now() + 60000 }), { mode: 0o600 });
-    const cli = (...args) => promisify(execFile)(process.execPath, ['cli/main.mjs', ...args, '--endpoint-file', endpoint, '--session-file', session], { env: { ...process.env, HOME: home } });
+    const cli = (...args) => promisify(execFile)(process.execPath, ['cli/main.mjs', ...args, '--endpoint-file', endpoint, '--session-file', session], { env: { ...process.env, HOME: home }, maxBuffer: 24 * 1024 * 1024 });
     for (const op of ['file', 'artifact']) {
       const schema = JSON.parse((await cli('schema', 'tasks', op, '--json')).stdout).data;
       assert.match(schema.inputMode, /audio 或 video/);
       assert.match((await cli('tasks', op, '--help')).stdout, /音视频/);
     }
+    const limit = 10 * 1024 * 1024;
+    const prefix = '<h1>Large HTML</h1><script>notAllowed()</script><!--', suffix = '--><p>Last paragraph</p>';
+    const html = prefix + 'x'.repeat(limit - prefix.length - suffix.length) + suffix;
+    await writeFile(join(workspace, 'large.HTM'), html);
+    const htmlUrl = base + '/working-directory/content?path=large.HTM';
+    assert.equal((await fetch(htmlUrl)).status, 401);
+    const preview = await api(htmlUrl);
+    assert.equal(preview.status, 200);
+    const document = await preview.json();
+    assert.equal(document.bytes, limit);
+    assert.equal(hash(document.content), hash(html));
+    assert.equal(document.language, 'xml');
+    assert.equal(document.highlightedHtml, null);
+    assert.match(document.htmlPreview, /<p>Last paragraph<\/p>/);
+    assert.doesNotMatch(document.htmlPreview, /notAllowed/);
+    assert.match((await cli('schema', 'tasks', 'file', '--json')).stdout, /10 MiB/);
+    const cliHtml = JSON.parse((await cli('tasks', 'file', task.id, '--path', 'large.HTM', '--json')).stdout);
+    assert.equal(cliHtml.ok, true);
+    assert.equal(hash(cliHtml.data.content), hash(html));
+    const cliDownload = join(home, 'large.html');
+    await writeFile(join(workspace, 'large.HTM'), html + 'x');
+    const tooLarge = await api(htmlUrl);
+    assert.equal(tooLarge.status, 400);
+    assert.match((await tooLarge.json()).error, /预览上限 10485760 字节/);
+    await cli('tasks', 'download', task.id, '--path', 'large.HTM', '--output', cliDownload);
+    assert.equal(hash(await readFile(cliDownload)), hash(html + 'x'));
+    await writeFile(join(workspace, 'large.txt'), 'x'.repeat(512 * 1024 + 1));
+    const textLimit = await api(base + '/working-directory/content?path=large.txt');
+    assert.equal(textLimit.status, 400);
+    assert.match((await textLimit.json()).error, /预览上限 524288 字节/);
     for (const [index, [name, content]] of samples.entries()) {
       const bytes = Buffer.from(content), kind = index ? 'video' : 'audio', type = index ? 'video/webm' : 'audio/mpeg';
       const artifact = base + '/artifacts/' + ids[index];

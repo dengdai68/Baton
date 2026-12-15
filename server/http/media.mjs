@@ -46,7 +46,9 @@ export function attachmentImageType(bytes) {
 /** Highlight recognized text file formats. */
 export function artifactPresentation(artifact, content) {
   const language = languageFor(artifact.name);
-  return { language, highlightedHtml: language ? hljs.highlight(content, { language, ignoreIllegals: true }).value : null };
+  // Large HTML keeps its full source, but avoids a third, expanded highlighted copy.
+  const highlight = language && !(/\.html?$/i.test(artifact.name) && Buffer.byteLength(content) > 512 * 1024);
+  return { language, highlightedHtml: highlight ? hljs.highlight(content, { language, ignoreIllegals: true }).value : null };
 }
 // Export this translator for direct regression checks on allowed error text and path redaction.
 /** Retain actionable integrity errors and hide internal file paths. */

@@ -308,7 +308,7 @@
           "run": "可选，同一任务的执行 ID",
           "path": "必填，工作目录相对文件路径"
         },
-        "inputMode": "只读。媒体返回 audio 或 video、binary、mediaType、bytes 和空正文；使用 tasks download 保存完整工作文件。"
+        "inputMode": "只读。当前 HTML/HTM 单文件最多 10 MiB；超限用 tasks download 保存完整工作文件。媒体返回 audio 或 video、binary、mediaType、bytes 和空正文。"
       },
       "artifact": {
         "path": "/api/runs/{run}/artifacts/{artifact}/content",
@@ -374,7 +374,7 @@
       "run": "可选，同一任务的执行 ID",
       "path": "必填，工作目录相对文件路径"
     },
-    "inputMode": "只读。媒体返回 audio 或 video、binary、mediaType、bytes 和空正文；使用 tasks download 保存完整工作文件。",
+    "inputMode": "只读。当前 HTML/HTM 单文件最多 10 MiB；超限用 tasks download 保存完整工作文件。媒体返回 audio 或 video、binary、mediaType、bytes 和空正文。",
     "readBeforeWrite": "get含只读id/system/color/createdAt/employeeCount等元信息，不要原样回写整个读模型；按schema.properties构造输入。员工 runtime 的 model、effort 为生效值；写入时使用 modelOverride、effortOverride，空字符串恢复默认。",
     "output": "默认详细文本：列表/详情/操作结果写 stdout，错误及恢复建议写 stderr。显式 --json 保留 {ok:true,data:...} 或 {ok:false,error:{code,message,hint,...}} 的单 JSON stdout（console --follow 使用逐行 envelope），无颜色/进度噪声；脚本须显式 --json。",
     "safety": [

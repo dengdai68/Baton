@@ -317,7 +317,7 @@
           "run": "可选，同一任务的执行 ID",
           "path": "必填，工作目录相对文件路径"
         },
-        "inputMode": "只读。媒体返回 audio 或 video、binary、mediaType、bytes 和空正文；使用 tasks download 保存完整工作文件。"
+        "inputMode": "只读。当前 HTML/HTM 单文件最多 10 MiB；超限用 tasks download 保存完整工作文件。媒体返回 audio 或 video、binary、mediaType、bytes 和空正文。"
       },
       "artifact": {
         "path": "/api/runs/{run}/artifacts/{artifact}/content",

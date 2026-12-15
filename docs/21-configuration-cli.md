@@ -32,7 +32,7 @@ CLI 只调用桌面现有的受认证 HTTP 接口；Store、Orchestrator、Run F
 | 归档与恢复归档 | `tasks archive/unarchive TASK_ID` | `POST /api/tasks/:id/archive\|unarchive` |
 | 脱敏控制台 | `tasks console TASK_ID --agent ID [--before ID \| --follow]`；`communications console ID [--agent ID]` | `GET /api/runs/:id/console`、`/api/communications/:id/console` |
 | 按需读取执行正文 | `tasks/communications console-content ID --event EVENT_ID` | 对应 `GET .../console-content/:eventId` |
-| 当前工作目录 | `tasks files ID [--path DIR] [--offset N]`、`file ID --path FILE`、`download ID --path FILE --output LOCAL` | `GET .../working-directory`、`.../working-directory/content` |
+| 当前工作目录 | `tasks files ID [--path DIR] [--offset N]`、`file ID --path FILE`、`download ID --path FILE --output LOCAL` | `GET .../working-directory`、`.../working-directory/content`。HTML/HTM 单文件最多 10 MiB；超限用 `download`。 |
 | 交付快照 | `tasks artifact ID --artifact ARTIFACT_ID [--output LOCAL]` | `GET .../artifacts/:id/content\|raw` |
 | 变更与差异 | `tasks changes ID`、`tasks diff ID [--path FILE] [--full]` | `GET .../working-directory/changes\|diff` |
 | 附件下载 | `tasks/communications attachment ID --attachment ID --output LOCAL` | 对应 `GET .../attachments/:attachmentId` |

@@ -7,7 +7,7 @@
 `commands/` 中每个资源文件维护命令说明、操作列表、示例及专用选项。字段及写入校验引用 `client/contracts/`。
 `commands.mjs` 继续导出 `resources`、`guide`、`documentation`。完整机器目录的基线见 [catalog.json](../tests/fixtures/cli-help/catalog.json)。
 
-`tasks file` 与 `tasks artifact` 返回音视频的 MIME、大小和媒体标志，`tasks download` 保存工作原件，`tasks artifact --output` 保存已校验的图片或媒体快照。播放器在客户端提供。
+`tasks file` 与 `tasks artifact` 返回音视频的 MIME、大小和媒体标志，`tasks download` 保存工作原件，`tasks artifact --output` 保存已校验的图片或媒体快照。播放器在客户端提供。`tasks file` 与客户端共用当前 HTML/HTM 的 10 MiB 上限；超过 512 KiB 时保留完整正文，不返回语法高亮。超限可用 `tasks download`。
 
 等待自动重试时，tasks progress 的 pendingDispatches、tasks collaboration 的投递历史和 communications get 的 deliveries 均提供 autoRetry 对象，含 attempt、limit 和 ISO 时间 nextRetryAt。文本和 JSON 共用这些字段。
 

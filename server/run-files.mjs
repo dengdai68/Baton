@@ -16,6 +16,7 @@ import { isAbsolute, join, relative, resolve, sep, dirname, basename } from "nod
 const DEFAULT_MAX_FILES = 5000;
 const DEFAULT_MAX_FILE_BYTES = 20 * 1024 * 1024;
 const DEFAULT_PREVIEW_BYTES = 512 * 1024;
+const HTML_PREVIEW_BYTES = 10 * 1024 * 1024;
 const DIRECTORY_PAGE_SIZE = 200;
 const DEFAULT_MAX_TREE_ENTRIES = 1000;
 const execFileAsync = promisify(execFile);
@@ -1013,29 +1014,35 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
       if (raw && download) throw new Error("下载与图片预览不能同时请求");
       workspaceRelative(path);
       if (path.split("/").some(privateWorkspaceEntry)) throw new Error("不能读取内部或敏感文件");
-      const file = await workspaceFile(task.workspacePath, path), info = await stat(file);
-      if (!info.isFile()) throw new Error("所选路径不是常规文件");
-      if (download) {
-        const handle = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
-        try {
-          if (!(await handle.stat()).isFile()) throw new Error("所选路径不是常规文件");
-          return { content: handle.createReadStream(), fileName: path.split("/").at(-1) };
-        } catch (error) { await handle.close(); throw error; }
-      }
-      const mediaType = mediaTypeFor(path), image = /^image\/(png|jpeg|gif|webp)$/.test(mediaType);
-      if (raw && !image) throw new Error("raw 预览仅支持 PNG、JPEG、GIF 和 WebP 图片");
-      if (/^(audio|video)\//.test(mediaType)) {
-        const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-        try { return { path, ...await mediaMetadata(handle, path) }; }
-        finally { await handle.close(); }
-      }
-      const maxBytes = image ? DEFAULT_MAX_FILE_BYTES : DEFAULT_PREVIEW_BYTES;
-      if (info.size > maxBytes) throw new Error(`文件超过预览上限 ${maxBytes} 字节，请在本地查看`);
-      const bytes = await readFile(file);
-      if (bytes.length > maxBytes) throw new Error("文件读取期间超过预览大小上限");
-      if (raw) return { content: bytes, mediaType };
-      const binary = !image && bytes.includes(0);
-      return { path, bytes: bytes.length, modifiedAt: info.mtime.toISOString(), mediaType, image, binary, content: image || binary ? null : bytes.toString("utf8") };
+      const file = await workspaceFile(task.workspacePath, path);
+      const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+      let streaming = false;
+      try {
+        const info = await handle.stat();
+        if (!info.isFile()) throw new Error("所选路径不是常规文件");
+        if (download) {
+          const content = handle.createReadStream();
+          streaming = true;
+          return { content, fileName: path.split("/").at(-1) };
+        }
+        const mediaType = mediaTypeFor(path), image = /^image\/(png|jpeg|gif|webp)$/.test(mediaType);
+        if (raw && !image) throw new Error("raw 预览仅支持 PNG、JPEG、GIF 和 WebP 图片");
+        if (/^(audio|video)\//.test(mediaType)) return { path, ...await mediaMetadata(handle, path) };
+        const maxBytes = image ? DEFAULT_MAX_FILE_BYTES : mediaType === "text/html" ? HTML_PREVIEW_BYTES : DEFAULT_PREVIEW_BYTES;
+        if (info.size > maxBytes) throw new Error(`文件超过预览上限 ${maxBytes} 字节，请在本地查看`);
+        // Read at most one byte beyond the limit, even if a writer grows the file after stat.
+        const chunks = [];
+        let length = 0;
+        for await (const chunk of handle.createReadStream({ start: 0, end: maxBytes, autoClose: false })) {
+          length += chunk.length;
+          if (length > maxBytes) throw new Error("文件读取期间超过预览大小上限");
+          chunks.push(chunk);
+        }
+        const bytes = Buffer.concat(chunks, length);
+        if (raw) return { content: bytes, mediaType };
+        const binary = !image && bytes.includes(0);
+        return { path, bytes: length, modifiedAt: info.mtime.toISOString(), mediaType, image, binary, content: image || binary ? null : bytes.toString("utf8") };
+      } finally { if (!streaming) await handle.close(); }
     },
     async prepareRun(runId) {
       const directory = pathForRun(runId);

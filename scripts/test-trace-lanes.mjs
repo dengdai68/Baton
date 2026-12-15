@@ -305,9 +305,26 @@ async function checkDesktop(root) {
     await page.locator('.workspace-tools [data-collaboration-latest]').click();
     const products=await api(endpoint+'/artifacts?limit=100');
     assert.deepEqual(products.items.map(row=>row.id).sort(),rows.filter(row=>row.kind==='artifact').map(row=>row.artifactId).sort());
+    if (!real) {
+      const start = '<h1>Large HTML fixture</h1><script>notAllowed()</script><!--', end = '--><p>End of file</p>';
+      await writeFile(join(run.workspacePath, 'large.html'), start + 'x'.repeat(10 * 1024 * 1024 - start.length - end.length) + end);
+    }
     await page.locator('#directory-mode').click();
     assert.equal(await page.locator('#directory-mode .tab-count').count(), 0);
     assert.deepEqual(await page.locator('.file-source-switch [data-ws-tab]').evaluateAll(nodes=>nodes.map(n=>n.dataset.wsTab)),['directory','diff']);
+    if (!real) {
+      await page.locator('[data-select-working-file="large.html"]').click();
+      const frame = page.frameLocator('.working-html-preview');
+      await frame.getByRole('heading', { name: 'Large HTML fixture' }).waitFor();
+      await frame.getByText('End of file', { exact: true }).waitFor();
+      assert.equal(await frame.locator('script').count(), 0);
+      await page.locator('[data-working-mode="source"]').click();
+      const size = await page.locator('#working-directory-panel .code-preview code').evaluate(el => el.textContent.length);
+      assert.equal(size, 10 * 1024 * 1024);
+      await page.locator('[data-working-mode="preview"]').click();
+      await frame.getByRole('heading', { name: 'Large HTML fixture' }).waitFor();
+      console.log('PASS desktop 10 MiB HTML static preview and complete source');
+    }
     await page.locator('[data-select-working-file="trace-check.txt"]').click();
     async function checkBars() {
       const result=await page.evaluate(()=>{

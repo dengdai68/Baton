@@ -82,7 +82,7 @@ Run Files 检查路径、敏感文件、符号链接及常规文件，在 no-fol
 
 工作目录及执行资料的分配见[存储布局](30-storage-layout.md)。提示词引用的只读资料见[提示词组装](22-prompt-assembly.md)。
 
-当前文件的 HTML 与 Markdown 默认打开预览，右上角可切换「预览 / 原文」。HTML 可读取任务内相对路径的样式表与光栅图片。Markdown 支持 Mermaid 代码块中的 flowchart 和 graph 流程图，超出渲染限制或无法解析的图保留代码块。
+当前文件的 HTML 与 Markdown 在桌面和手机默认打开预览，右上角可切换「预览 / 原文」。`.html` 与 `.htm` 的单文件上限为 10 MiB（10,485,760 字节，含边界），超限可下载完整文件。大于 512 KiB 的 HTML 原文仍完整返回，但不做语法高亮；普通文本、Markdown、关联资源和冻结快照的既有上限不变。HTML 可读取任务内相对路径的样式表与光栅图片。Markdown 支持 Mermaid 代码块中的 flowchart 和 graph 流程图，超出渲染限制或无法解析的图保留代码块。
 
 工作空间 records/memory 为员工长期记忆专用目录，不进入任务文件树。
 

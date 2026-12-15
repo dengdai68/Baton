@@ -27,8 +27,8 @@ get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相�
   • 认证会话与客户端独立。用法未列的专用参数不可混用。
 
 输入模式
-  只读。媒体返回 audio 或 video、binary、mediaType、bytes 和空正文；使用 tasks download 保存完整工作
-  文件。
+  只读。当前 HTML/HTM 单文件最多 10 MiB；超限用 tasks download 保存完整工作文件。媒体返回 audio 或
+  video、binary、mediaType、bytes 和空正文。
 
 完整字段说明
 

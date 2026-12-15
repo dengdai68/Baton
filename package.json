@@ -1,6 +1,6 @@
 {
   "name": "baton-app",
-  "version": "0.1.17-beta.1",
+  "version": "0.1.17-beta.2",
   "private": true,
   "license": "Apache-2.0",
   "description": "Local AI teams, collaborative tasks and scheduled automation",
@@ -79,7 +79,10 @@
     "productName": "Baton",
     "electronDist": "node_modules/electron/dist",
     "asar": true,
-    "asarUnpack": ["node_modules/sqlite-vec-*/vec0.*", "node_modules/onnxruntime-node/bin/**/*"],
+    "asarUnpack": [
+      "node_modules/sqlite-vec-*/vec0.*",
+      "node_modules/onnxruntime-node/bin/**/*"
+    ],
     "directories": {
       "output": "release"
     },

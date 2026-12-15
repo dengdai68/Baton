@@ -40,6 +40,8 @@
 | 用量、Runtime、工作目录和清理 | `usage.mjs`、`settings.mjs`、`app/workspace-details.mjs` | `features/settings.tsx` 及详情页 | 用量使用分组和日期；配置与清理的本机写入字段符合契约，手机读取受准许的设置 |
 | 通知和登录/退出 | `notification-settings.mjs`、`login.js`、`workspace-choice.js`、`app/page-events.mjs` | `api/client.ts`、`workspace/session.tsx` | 签名凭据只从配置文件读取；设备登录与令牌续期沿用独立协议 |
 
+当前工作文件的 HTML/HTM 预览接受最多 10 MiB，超限仍能完整流式下载。大于 512 KiB 的 HTML 保留原文但跳过高亮；静态清理和本地资源限额不变。
+
 Run Files 在遍历前跳过 Python 虚拟环境。产物和泳道分页共用 visible_artifacts，多取一条确定是否有下一页；验收详情独立按 Trace 和经理身份读取报告。
 
 任务时间线通过 `run-timeline.mjs` 将已保存的领域事实投影为 Baton Trace 行。查询支持历史游标与按来源定位，正式协议见 [docs/33](../docs/33-baton-trace.md)。
