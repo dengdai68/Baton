@@ -144,7 +144,7 @@ export function failureSignature(kind, message) {
 async function invokeRuntime(store, agent, input, files, invoke) {
   let providerError;
   const provider = async prepared => {
-    try { return await invoke(prepared); }
+    try { return await invoke({...prepared, configuredEnvironment:store.runtimeEnvironment(agent.runtime.profileId || `runtime_${agent.runtime.provider}`, agent.sourceAgentId || agent.id)}); }
     catch (error) { providerError = error; throw error; }
   };
   try {

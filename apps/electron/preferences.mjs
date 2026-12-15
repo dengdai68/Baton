@@ -9,6 +9,23 @@ export const appearances = { light: $t("浅色"), dark: $t("深色"), system: $t
 export function normalizeCloseMode(value) { return typeof value === "string" && Object.hasOwn(closeModes, value) ? value : null; }
 export function normalizeAppearance(value) { return typeof value === "string" && Object.hasOwn(appearances, value) ? value : null; }
 
+export const searchShortcutChoices = Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZ", letter => "⌘" + letter);
+export const defaultSearchShortcuts = { tasks: "⌘P", chats: "⌘K" };
+
+function validSearchShortcuts(value) {
+  return value && searchShortcutChoices.includes(value.tasks) && searchShortcutChoices.includes(value.chats) && value.tasks !== value.chats;
+}
+export async function readSearchShortcuts(path) {
+  const saved = (await readPreferenceFile(path)).searchShortcuts;
+  return validSearchShortcuts(saved) ? saved : defaultSearchShortcuts;
+}
+export async function saveSearchShortcuts(path, value) {
+  if (!validSearchShortcuts(value)) throw new Error($t("快捷键无效"));
+  const searchShortcuts = { tasks:value.tasks, chats:value.chats };
+  await writePreference(path, { searchShortcuts });
+  return searchShortcuts;
+}
+
 /** Read the host preference object; missing or malformed files mean "no choice yet". */
 async function readPreferenceFile(path) {
   try {
@@ -22,7 +39,7 @@ let pendingWrite = Promise.resolve();
 function writePreference(path, patch) {
   const write = pendingWrite.then(async () => {
     const current = await readPreferenceFile(path);
-    const next = { workspaceChoices: current.workspaceChoices, closeMode: normalizeCloseMode(current.closeMode) ?? undefined, appearance: normalizeAppearance(current.appearance) ?? undefined, language: normalizeLanguage(current.language) ?? undefined, updateChannel: normalizeUpdateChannel(current.updateChannel) ?? undefined, residentService: typeof current.residentService === "boolean" ? current.residentService : undefined, ...(typeof patch === "function" ? patch(current) : patch) };
+    const next = { searchShortcuts: current.searchShortcuts, workspaceChoices: current.workspaceChoices, closeMode: normalizeCloseMode(current.closeMode) ?? undefined, appearance: normalizeAppearance(current.appearance) ?? undefined, language: normalizeLanguage(current.language) ?? undefined, updateChannel: normalizeUpdateChannel(current.updateChannel) ?? undefined, residentService: typeof current.residentService === "boolean" ? current.residentService : undefined, ...(typeof patch === "function" ? patch(current) : patch) };
     await mkdir(dirname(path), { recursive: true, mode: 0o700 });
     const pending = `${path}.tmp`;
     await writeFile(pending, JSON.stringify(next), { mode: 0o600 });

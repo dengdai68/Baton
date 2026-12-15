@@ -10,14 +10,15 @@ import { api } from "./api.mjs";
 import { openModal, closeModal } from "./dialogs.mjs";
 import { refreshInbox, renderInbox } from "./inbox.mjs";
 import { renderOverview } from "./overview.mjs";
-import { renderTasks } from "./tasks.mjs";
+import { STATUS_TEXT } from "/client/console-projections.mjs";
+import { renderTasks, taskGroupOrder } from "./tasks.mjs";
 import { renderManual } from "./manual.mjs";
 import { consoleContentCache, promptSnapshotCache } from "./console-content.mjs";
 import { releaseMediaPreview, rememberDirectoryReading, rememberDiffReading } from "./files.mjs";
 
 /** Wire navigation, page mounting, notification counts and keyboard command palette. */
 export function createNavigation({ lanes, refresh, communicationUI, mcpMarketplaceUI, marketplaceUI, settingsUI, renderTeams, renderWorkflows, renderAgents, renderRoles, renderWorkspace, newTaskModal,
-  workflowModal, newAgentModal, newTeamModal, automationUI }) {
+  workflowModal, newAgentModal, newTeamModal, loadWorkspace, editTaskDraft, automationUI }) {
   /* ---------- 壳层 ---------- */
   /** Update the breadcrumb, page header actions and sidebar counts. */
   function renderShell() {
@@ -109,35 +110,77 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
     window.scrollTo({ top: 0 });
   }
 
+  async function searchDirectoryEntries(mode, current) {
+    const tasks = mode === 'tasks';
+    const rows = [];
+    let page = 1, result;
+    do {
+      result = await api(tasks ? `/api/tasks?archived=false&pageSize=100&page=${page}` : `/api/communications?page=${page}`);
+      if (!current()) return [];
+      rows.push(...(tasks ? result.tasks : result.conversations));
+      page++;
+    } while (page <= result.totalPages);
+    const rank = tasks ? item => taskGroupOrder(item.status) : item => item.unreadCount > 0 ? 0 : 1;
+    return rows.sort((a,b) => rank(a) - rank(b) || (b.updatedAt || '').localeCompare(a.updatedAt || '') || a.id.localeCompare(b.id))
+      .map(item => ({
+        label: tasks ? item.title : item.name,
+        view: tasks ? 'tasks' : 'communication',
+        detail: tasks ? STATUS_TEXT[item.status] || item.status : item.unreadCount ? $t("{0} 条未读", [item.unreadCount]) : '',
+        run: () => {
+          if (!tasks) { state.selectedChatId = item.id; setView('communication'); return; }
+          const run = item.runs?.[0];
+          if (!run) { setView('tasks', {taskArchiveView:false}); return editTaskDraft(item.id); }
+          state.selectedAgentId = null;
+          state.workspace = null;
+          state.selectedRunId = run.id;
+          setView('workspace');
+          return loadWorkspace(run.id);
+        }
+      }));
+  }
+
   /** List available actions and wire search, selection and activation. */
-  function openCommandPalette() {
-    const commands = [
+  function openCommandPalette(mode = 'commands') {
+    const directory = mode !== 'commands';
+    const title = mode === 'tasks' ? $t("搜索任务") : mode === 'chats' ? $t("搜索会话") : $t("搜索或执行命令");
+    let commands = [
       {label:$t("新建任务"),group:$t("快速操作"),run:()=>newTaskModal()}, {label:$t("新建自动化"),group:$t("快速操作"),run:()=>newTaskModal({automation:true})},
       {label:$t("发起沟通"),group:$t("快速操作"),run:()=>{setView('communication');communicationUI.newConversation();}},
       {label:$t("创建数字员工"),group:$t("快速操作"),run:()=>newAgentModal()}, {label:$t("创建团队"),group:$t("快速操作"),run:()=>newTeamModal()}, {label:$t("新建工作流"),group:$t("快速操作"),run:()=>workflowModal()},
       ...NAVIGATION.filter(item=>!['manual'].includes(item.id)).map(item=>({label:item.label, group:$t("跳转"), view:item.id, run:()=>setView(item.id)})),
       {label:$t("设置"),group:$t("跳转"),view:'settings',run:()=>setView('settings')}];
     commands.push({label:document.documentElement.hasAttribute('data-sidebar-collapsed')?$t("展开侧栏"):$t("收起侧栏"),group:$t("显示"),run:toggleSidebar});
-    openModal(html`<h2>${$t("搜索或执行命令")}</h2><div class="command-query-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="11" cy="11"
-      r="7"/><path d="m20 20-4-4"/></svg><input id="command-query" type="search" aria-label="${$t("搜索命令")}" placeholder="${$t("输入页面或操作名称…")}" autocomplete="off"></div><div id="command-results"
+    if (directory) commands = [];
+    else if (session.searchShortcuts) commands.unshift(
+      {label:$t("搜索任务"), group:$t("跳转"), view:'tasks', run:()=>openCommandPalette('tasks')},
+      {label:$t("搜索会话"), group:$t("跳转"), view:'communication', run:()=>openCommandPalette('chats')}
+    );
+    openModal(html`<h2>${title}</h2><div class="command-query-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="11" cy="11"
+      r="7"/><path d="m20 20-4-4"/></svg><input id="command-query" type="search" aria-label="${directory ? title : $t("搜索命令")}" placeholder="${directory ? title : $t("输入页面或操作名称…")}" autocomplete="off"></div><div id="command-results"
       role="listbox" aria-label="${$t("命令")}"></div><p class="field-hint"><kbd>↑</kbd><kbd>↓</kbd> ${$t("选择")} · <kbd>Enter</kbd> ${$t("打开")} · <kbd>Esc</kbd> ${$t("关闭")}</p>`);
     $('#modal-content').closest('.modal').classList.add('command-dialog');
     const input = $('#command-query'), results = $('#command-results');
     // Command labels are translated; key the shortcut hints by the same wording.
-    const hints = { [$t("新建任务")]:'C', [$t("新建自动化")]:'⇧C', [$t("发起沟通")]:'M', [$t("待我处理")]:'G I', [$t("任务")]:'G T', [$t("数字员工")]:'G E', [$t("设置")]:'⌘,' };
+    const hints = { [$t("搜索任务")]:session.searchShortcuts?.tasks, [$t("搜索会话")]:session.searchShortcuts?.chats, [$t("新建任务")]:'C', [$t("新建自动化")]:'⇧C', [$t("发起沟通")]:'M', [$t("待我处理")]:'G I', [$t("任务")]:'G T', [$t("数字员工")]:'G E', [$t("设置")]:'⌘,' };
     const hintMarkup = label => { const hint = hints[label]; return hint ? hint.split(' ').map(key => html`<kbd>${key}</kbd>`) : ''; };
-    let matches = commands, index = 0;
+    let matches = commands, index = 0, message = directory ? $t("加载中…") : "";
     function paint() { setHtml(results, html`${matches.length ? matches.map((item,
-      i)=>html`${i === 0 || matches[i-1].group !== item.group ? html`<p class="command-group">${item.group}</p>` : ''}<button type="button" role="option" aria-selected="${String(i===
+      i)=>html`${!directory && (i === 0 || matches[i-1].group !== item.group) ? html`<p class="command-group">${item.group}</p>` : ''}<button type="button" role="option" aria-selected="${String(i===
       index)}" data-command-index="${i}"><span class="command-icon ${item.view ? 'nav-icon' : ''}" ${item.view ? html`data-view="${item.view}"` : ''} aria-hidden="true">${item.view
         ? '' : html`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 5v14M5 12h14"/></svg>`}</span><span>${
-          item.label}</span><small>${hintMarkup(item.label) || item.group}</small></button>`) : html`<p class="field-hint">${$t("没有匹配的命令")}</p>`}`); }
+          item.label}</span><small>${directory ? item.detail : hintMarkup(item.label) || item.group}</small></button>`) : html`<p class="field-hint">${message || (directory ? $t("没有匹配结果") : $t("没有匹配的命令"))}</p>`}`); }
     const run = i => {const command=matches[i]; if(command){closeModal();command.run();}};
     input.oninput=()=>{matches=commands.filter(item=>item.label.toLowerCase().includes(input.value.trim().toLowerCase())); index=0; paint();};
-    input.onkeydown=event=>{if(['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();index=(index+(event.key==='ArrowDown'?1:-1)+matches.length)%Math.max(matches.length,1);paint();
+    input.onkeydown=event=>{if(event.isComposing || event.keyCode === 229)return; if(['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();index=(index+(event.key==='ArrowDown'?1:-1)+matches.length)%Math.max(matches.length,1);paint();
       results.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest'});} if(event.key==='Enter'){event.preventDefault();run(index);}};
     results.onclick=event=>{const button=event.target.closest('[data-command-index]');if(button)run(Number(button.dataset.commandIndex));};
     paint(); input.focus();
+    if (directory) searchDirectoryEntries(mode, () => input.isConnected).then(entries => {
+      if (!input.isConnected) return;
+      commands = entries;
+      message = "";
+      input.oninput();
+    }).catch(error => { if (input.isConnected) { message = error.message; paint(); } });
   }
   /** Toggle sidebar density and update the accessible button label. */
   function toggleSidebar() {

@@ -85,7 +85,7 @@ async function claudeGatewayCatalog(base, pick, current) {
     if (!Array.isArray(page?.data)) throw Error("Claude Code 网关模型目录格式无效");
     for (const row of page.data) {
       const id = row?.id;
-      if (typeof id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:/@+\-]{0,255}$/.test(id)) throw Error("Claude Code 网关返回无效模型 ID");
+      if (typeof id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:/@+\[\]\-]{0,255}$/.test(id)) throw Error("Claude Code 网关返回无效模型 ID");
       const effort = row.capabilities?.effort;
       const levels = effort && typeof effort.supported === "boolean"
         ? CLAUDE_EFFORT_LEVELS.filter(level => effort.supported && effort[level]?.supported === true)
@@ -195,11 +195,11 @@ function codexCatalogModels(parsed) {
     }));
 }
 
-async function codexCatalog(executable, { run }) {
+async function codexCatalog(executable, { run, environment }) {
   const command = executable || "codex";
   let result;
   try {
-    result = await run(command, ["debug", "models"], { env: cliEnvironment(command), timeout: 30000, maxBuffer: 8 * 1024 * 1024 });
+    result = await run(command, ["debug", "models"], { env: cliEnvironment(command, {}, {environment}), timeout: 30000, maxBuffer: 8 * 1024 * 1024 });
   } catch (error) {
     diagnostic("provider.model_catalog_failed", { provider: "codex", error });
     throw new Error("Codex 模型目录查询失败：需要支持 debug models 的 codex CLI（0.160.0 起），请检查本机 CLI 安装、登录 Shell PATH 与版本");
@@ -261,9 +261,9 @@ async function portableCatalog(provider,executable,{environment,homeDirectory,ru
 // Read-only catalog for the Runtime settings surfaces. Profile field changes do
 // not reach frozen Task/Run snapshots; this query never mutates CLI state.
 async function loadModelCatalog({ provider, executable = null }, { environment = process.env, homeDirectory = homedir(), run = exec } = {}) {
-  if (provider === "dsh") return dshModelCatalog();
+  if (provider === "dsh") return dshModelCatalog(environment);
   if (provider === "claude-code") return claudeCatalog({ environment, homeDirectory });
-  if (provider === "codex") return codexCatalog(executable, { run });
+  if (provider === "codex") return codexCatalog(executable, { run, environment });
   if(PORTABLE_RUNTIME_IDS.includes(provider))return portableCatalog(provider,executable,{environment,homeDirectory,run});
   throw new Error("provider 必须是已支持的 Runtime ID");
 }

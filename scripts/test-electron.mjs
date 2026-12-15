@@ -659,20 +659,14 @@ try {
       await verifyTaskSearch(page, "electron");
       await page.getByRole("button", { name: "新建任务", exact: true }).click();
       assert.equal(await page.locator('[data-task-execution-boundary]').count(), 0);
-      const criteria = page.locator('textarea[name="acceptanceCriteria"]');
-      assert.equal(await criteria.isVisible(), false);
-      await page.locator('.task-acceptance summary').click();
-      await criteria.waitFor();
-      await criteria.fill(Array.from({ length: 21 }, (_, index) => `验收标准 ${index + 1}`).join("\n"));
-      await page.getByRole("button", { name: "保存并开始", exact: true }).click();
-      await page.getByText("验收标准最多 20 条。", { exact: true }).waitFor();
+      assert.equal(await page.locator('[name="acceptanceCriteria"]').count(), 0);
       await verifyModalActions();
       await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(800, 560));
       await verifyModalActions();
       await page.screenshot({ path: "screenshots/electron-task-form-short.png", animations: "disabled" });
       await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1320, 860));
       await page.locator("#modal-close").click();
-      console.log("PASS visible Task acceptance-criteria entry and validation");
+      console.log("PASS compact task creation form");
     }
     if (view === "communication") {
       await page.locator("[data-new-chat]").click();

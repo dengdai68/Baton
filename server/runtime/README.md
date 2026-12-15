@@ -48,7 +48,7 @@ promptSnapshot 完整保存脱敏系统指令/本轮输入，控制台如实展�
 
 Runtime 适配 Provider，不评价业务结果，不写 Store 状态。员工以本机用户权限运行；工作目录是启动位置。Provider 原生会话先绑定 Store，再从持久审计事件中剥离调用级字段；执行正文和提示词使用受限快照引用。
 
-模型目录：Codex 使用本机 `codex debug models`，Claude 按实际网关地址与认证查询 GET /v1/models，仅投影模型元数据；无可查询地址和 API Key 的登录方式沿用本地配置与别名。模型与 effort 透传现有 CLI。
+模型目录：Codex 使用本机 `codex debug models`，Claude 按实际网关地址与认证查询 GET /v1/models，仅投影模型元数据；无可查询地址和 API Key 的登录方式沿用本地配置与别名。模型与 effort 透传现有 CLI。网关模型 ID 保留原始大小写及上下文后缀（例如 [1m]）。
 
 配置、扩展及安全边界见 [员工配置](../../docs/15-employee-runtime-configuration.md) 和 [Runtime](../../docs/08-real-local-agent-runtime.md)。
 
@@ -129,3 +129,5 @@ baton_memory 由宿主绑定员工后经原生 MCP 配置传入，市场禁止�
 structured-result.mjs 在 Runtime 边界校验本轮应用提供的 Schema。无原生输出约束的 portable CLI 仅对已完成但格式错误的响应发起原会话纠正。缺失原生会话、纠正失败或超过次数会结束该调用。DeepSeek Harness 的结束 Hook 复用同一校验器。
 
 portable-stop-hook.mjs 绑定本次调用的私有 socket 和原生扩展，portable-stop-client.mjs 在对应 Provider 进程或命令 Hook 内运行。正文在内存中校验，计数归一次调用所有，进程退出后回收挂载。无输出约束的员工普通交接沿用文本路径。
+
+调用参数 configuredEnvironment 仅传给本次子进程，避免并行员工互相影响。受保护的宿主变量及扩展控制项沿用 CLI 环境策略。

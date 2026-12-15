@@ -135,15 +135,10 @@ html .runtime-model-row .model-refresh:hover { background:var(--bg-active); }
 .task-create-modal h2 { flex:none; margin:0 32px 12px 0; }
 .task-create-modal .modal-scroll { display:flex; flex:1 1 auto; flex-direction:column; gap:10px; min-height:0; padding:2px; overflow:auto; overscroll-behavior:contain; }
 .task-create-modal .form-field { min-width:0; margin:0; }
-.task-create-modal .task-title-field,.task-create-modal .task-acceptance { flex:none; }
+.task-create-modal .task-title-field { flex:none; }
 .task-create-modal .task-description-field { display:flex; flex:none; flex-direction:column; }
 .task-create-modal .task-description-field textarea { flex:none; height:clamp(calc(6 * 1.65em + 22px),calc(100dvh - 350px),calc(12 * 1.65em + 22px)); min-height:calc(6 * 1.65em + 22px);
   max-height:calc(12 * 1.65em + 22px); resize:none; line-height:1.65; }
-.task-create-modal .task-acceptance { padding:0 0 10px; }
-.task-acceptance summary { width:fit-content; cursor:pointer; color:var(--text-secondary); font-size:12px; }
-.task-acceptance summary:focus-visible { outline:2px solid var(--accent); outline-offset:3px; border-radius:3px; }
-.task-acceptance[open] summary { margin-bottom:8px; }
-.task-create-modal .task-acceptance textarea { min-height:80px; resize:vertical; }
 .task-create-modal .task-form-footer { display:flex; flex:none; flex-direction:column; align-items:stretch; gap:8px; margin-top:0; padding-top:10px; border-top:1px solid var(--border); }
 .task-create-modal .task-selectors { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
 .task-workspace-hint { color:var(--text-secondary); font-size:11px; line-height:1.5; overflow-wrap:anywhere; }

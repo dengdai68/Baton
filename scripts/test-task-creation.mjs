@@ -46,9 +46,10 @@ try{
   await page.waitForFunction(({width,height})=>innerWidth===width&&innerHeight===height,{width,height});
   await page.goto(origin+'/settings/appearance');await page.locator(`[name="theme"][value="${theme}"]`).check();await page.goto(origin+'/tasks');
   await page.getByRole('button',{name:'新建任务',exact:true}).click();
-  const form=page.locator('#task-form'),criteria=form.locator('[name="acceptanceCriteria"]'),details=form.locator('.task-acceptance');await form.waitFor();
+  const form=page.locator('#task-form');await form.waitFor();
   await page.evaluate(()=>document.getAnimations().filter(animation=>Number.isFinite(animation.effect.getComputedTiming().endTime)).forEach(animation=>animation.finish()));
-  assert.ok(await criteria.isHidden());assert.equal(await form.locator('input,textarea,select').count(),5);
+  assert.equal(await form.locator('[name=acceptanceCriteria]').count(),0);
+  assert.ok(await form.evaluate(f => getComputedStyle(f.elements.title,'::placeholder').fontSize === getComputedStyle(f.elements.workflowTemplateId).fontSize));
   assert.equal(await form.locator('#node-assignment-panel,[data-task-execution-boundary]').count(),0);
   const geometry=await form.evaluate(form=>{const box=node=>{const r=node.getBoundingClientRect();return{x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom};};const textarea=form.elements.objective,style=getComputedStyle(textarea);return{modal:box(form.closest('.modal')),textarea:box(textarea),line:parseFloat(style.lineHeight),padding:parseFloat(style.paddingTop)+parseFloat(style.paddingBottom),members:box(form.querySelector('#task-members-picker .extension-picker-control')),flow:box(form.elements.workflowTemplateId),submit:box(form.querySelector('[value="start"]')),overflow:document.documentElement.scrollWidth>innerWidth};});
   evidence.geometry.push({theme,width,height,...geometry});
@@ -78,14 +79,11 @@ try{
   for(const agent of bulkAgents)await form.locator(`[data-remove-extension="${agent.id}"]`).click();assert.equal(await form.locator('.extension-picked .extension-chip').count(),3);
   assert.match(await form.locator('[data-manager=true]').textContent(),/★/);await form.locator('[name="workflowTemplateId"]').selectOption(flows[1].id);
   assert.equal(await form.locator('[name="objective"]').inputValue(),description);
-  await details.locator('summary').click();await criteria.fill(Array.from({length:21},(_,i)=>'标准 '+i).join('\n'));await details.locator('summary').click();
-  await form.getByRole('button',{name:'保存并开始',exact:true}).click();await form.getByText('验收标准最多 20 条。',{exact:true}).waitFor();assert.ok(await criteria.isVisible(),'invalid hidden criteria reopen');
-  await criteria.fill(height===1000?'第一项验收\n第二项验收':'');await details.locator('summary').click();await details.locator('summary').click();assert.equal(await criteria.inputValue(),height===1000?'第一项验收\n第二项验收':'');await details.locator('summary').click();
   await form.locator('.modal-scroll').evaluate(body=>{body.scrollTop=0;});
   await page.screenshot({path:join(root,`${theme}-${width}x${height}.png`)});
   const response=page.waitForResponse(r=>r.url().endsWith('/api/tasks')&&r.request().method()==='POST');await form.getByRole('button',{name:'保存并开始',exact:true}).click();const createdResponse=await response;assert.ok(createdResponse.ok());const {task}=await createdResponse.json();await form.waitFor({state:'detached'});
   await page.locator(`[data-run-task="${task.id}"]`).waitFor();
-  const saved=(await api('/api/tasks')).tasks.find(t=>t.id===task.id);assert.equal(saved.objective,description);assert.equal(Object.hasOwn(saved,'teamId'),false);assert.deepEqual(saved.memberAgentIds,[manager.id,worker.id,extra.id]);assert.equal(saved.workflowTemplateId,flows[1].id);assert.deepEqual(saved.acceptanceCriteria,height===1000?['第一项验收','第二项验收']:[]);assert.equal(Object.hasOwn(saved,'priority'),false);assert.equal(saved.managerAgentId,worker.id);assert.equal(saved.status,'backlog');assert.ok(launchIds.includes(task.id));
+  const saved=(await api('/api/tasks')).tasks.find(t=>t.id===task.id);assert.equal(saved.objective,description);assert.equal(Object.hasOwn(saved,'teamId'),false);assert.deepEqual(saved.memberAgentIds,[manager.id,worker.id,extra.id]);assert.equal(saved.workflowTemplateId,flows[1].id);assert.equal(Object.hasOwn(saved,"acceptanceCriteria"),false);assert.equal(Object.hasOwn(saved,'priority'),false);assert.equal(saved.managerAgentId,worker.id);assert.equal(saved.status,'backlog');assert.ok(launchIds.includes(task.id));
  }
  for(const [width,height] of [[1320,900],[760,760]]){
   await page.goto(origin+'/settings/appearance');await page.locator(`[name=theme][value=${width===1320?'light':'dark'}]`).check();
@@ -111,7 +109,7 @@ try{
  assert.ok(liveRoster.rows>1&&liveRoster.contained&&liveRoster.fits,'live task member selection wraps and keeps newly added members visible');
  await page.locator('#task-members-form [type=submit]').click();await page.locator('#task-members-form').waitFor({state:'detached'});const memberState=await api('/api/runs/'+memberRun.id+'/workspace?view=compact');assert.equal(memberState.run.manager.sourceAgentId,worker.id);assert.ok(memberState.run.participants.some(p=>p.id===secondManager.id));
  evidence.cases.push('employee edit hides the retained kind field; a business manager has one run alias and can add another stored-manager employee without changing the frozen coordinator');
- evidence.cases.push('11 selected employees and a long name wrap without clipping; native keyboard continuation, manager switching and removal/save remain available; two themes at 1320x1000, 760x760 and 800x560; four to six visible description lines, wide same-row/narrow stacked selectors and reachable submit; optional criteria retain drafts and reopen on validation errors; real HTTP creation persists combined independent employees/workflow and accepts employees of any stored kind and explicit business employee manager, and validates empty or supplied criteria; rejected launch retains backlog task');
+ evidence.cases.push('11 selected employees and a long name wrap without clipping; native keyboard continuation, manager switching and removal/save remain available; two themes at 1320x1000, 760x760 and 800x560; four to six visible description lines, wide same-row/narrow stacked selectors and reachable submit; title placeholder uses the standard input size; real HTTP creation persists combined independent employees/workflow and accepts employees of any stored kind and explicit business employee manager; rejected launch retains backlog task');
  for(const theme of ['light','dark']){
   await app.evaluate(({BrowserWindow},origin)=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith(origin)).setContentSize(1320,1000),origin);
   await page.goto(origin+'/settings/appearance');await page.locator(`[name="theme"][value="${theme}"]`).check();
@@ -172,8 +170,8 @@ try{
  await cli(['teams','delete',createdTeam.id,'--yes']);
  const independent=await cli(['tasks','get',cliTask.id]);assert.equal(independent.team,undefined);assert.equal(independent.memberCount,2);
  assert.deepEqual(independent.members.map(member=>member.id).sort(),[manager.id,extra.id].sort());
- const mixed=(await cli(['tasks','create','--file','-'],{...cliInput,memberAgentIds:[extra.id],teamIds:[teams[0].id,teams[1].id],acceptanceCriteria:[]})).task;
- const mixedTask=await cli(['tasks','get',mixed.id]);assert.deepEqual(mixedTask.members.map(m=>m.id).sort(),[manager.id,worker.id,extra.id].sort());assert.deepEqual(mixedTask.acceptanceCriteria,[]);
+ const mixed=(await cli(['tasks','create','--file','-'],{...cliInput,memberAgentIds:[extra.id],teamIds:[teams[0].id,teams[1].id]})).task;
+ const mixedTask=await cli(['tasks','get',mixed.id]);assert.deepEqual(mixedTask.members.map(m=>m.id).sort(),[manager.id,worker.id,extra.id].sort());
  await cli(['tasks','create','--file','-'],{...cliInput,memberAgentIds:[],teamIds:[teams[0].id,teams[2].id]});
  // CLI-created values survive App edits; verify both themes and wide/narrow windows.
  const parityFlow=(await cli(['workflows','create','--file','-'],{name:'双端交接来源',nodes:[{id:'a',title:'输入甲',staffingGuidance:'员工'},{id:'b',title:'输入乙',staffingGuidance:'员工'},{id:'c',title:'输出',staffingGuidance:'员工',dependsOn:['a'],handoffFrom:['b']}]})).workflowTemplate;

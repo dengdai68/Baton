@@ -1,4 +1,3 @@
-import { tasks } from "../../client/contracts/tasks.mjs";
 import { roles } from "../../client/contracts/roles.mjs";
 import { validateInput } from "../../client/contracts/validate.mjs";
 import { RUNTIME_EFFORT_LEVELS, RUNTIME_IDS } from "../../client/runtime-providers.mjs";
@@ -12,28 +11,6 @@ export const roleName = (value) => {
   assertContract(name, roles.create.body.properties.name, "input.name");
   return name;
 };
-const defaultAcceptanceCriteria = [];
-
-// Validate criteria for a current Task write.
-export function taskAcceptanceCriteria(value) {
-  if (value === undefined) return [...defaultAcceptanceCriteria];
-  assertContract(value, tasks.create.body.properties.acceptanceCriteria, "input.acceptanceCriteria");
-  return value.map((criterion, index) => {
-    const normalized = criterion.trim();
-    if (!normalized) throw new Error(`第 ${index + 1} 条任务验收标准不能为空`);
-    return normalized;
-  });
-}
-
-// Read the criteria stored on older Tasks.
-export function migrateAcceptanceCriteria(value) {
-  const legacy = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
-  const criteria = legacy.filter((criterion) => typeof criterion === "string" && criterion.trim()).map((criterion) =>
-    criterion.trim() === "交付反思" ? "项目经理交付复核" : criterion.trim()
-  );
-  return criteria.length ? criteria : [...defaultAcceptanceCriteria];
-}
-
 // Validate plugin catalog selections.
 function pluginSources(value = []) {
   if (!Array.isArray(value) || value.length > 20) throw new Error("插件来源最多 20 个");
@@ -172,6 +149,7 @@ export const runtime = (value = {}) => {
   if (!RUNTIME_IDS.includes(provider)) throw new Error("请选择已支持的 Runtime");
   return {
     ...(value.profileId ? { profileId: String(value.profileId) } : {}),
+    ...(value.environmentKeys && {environmentKeys: [...value.environmentKeys]}),
     ...(value.modelOverride ? { modelOverride: value.modelOverride } : {}),
     ...(value.effortOverride ? { effortOverride: value.effortOverride } : {}),
     ...extensionBinding(value),

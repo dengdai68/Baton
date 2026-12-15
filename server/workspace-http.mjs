@@ -46,7 +46,6 @@ const taskFields = [
   "teamIds",
   "managerAgentId",
   "workflowTemplateId",
-  "acceptanceCriteria",
 ];
 const taskSummary = (task, role, runId) => ({
   ...pick(task, ["id", "title", "objective", "status", "kind"]),

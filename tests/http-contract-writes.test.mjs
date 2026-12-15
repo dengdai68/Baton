@@ -183,7 +183,7 @@ async function taskWrites(write, f) {
   const tasks = '/api/tasks', runs = '/api/runs/:runId/';
   const {task} = await write('POST', tasks, taskInput, {}, 201);
   const draft = {taskId: task.id};
-  await write('PUT', tasks + '/:taskId', {acceptanceCriteria: ['Tested']}, draft);
+  await write('PUT', tasks + '/:taskId', {objective: 'Updated objective'}, draft);
   for (const op of ['pin', 'unpin']) await write('POST', tasks + '/:taskId/' + op, {}, draft);
   for (const op of ['archive', 'unarchive']) await write('POST', tasks + '/:taskId/' + op, {}, {taskId: f.done});
   await write('DELETE', tasks + '/:taskId', {}, draft);

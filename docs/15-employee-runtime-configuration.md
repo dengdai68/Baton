@@ -26,13 +26,13 @@ HTTP/CLI 拒绝 `skillIds`、员工 `mcpJson`、连接字段、手工路径及�
 
 思考等级 effort 可空，保存在 Runtime 模型配置中。Store 校验 Provider 允许的值，HTTP 对目录已知模型再校验逐模型能力。手工模型及查询失败时保留用户输入。
 
-模型目录通过认证的 GET /api/settings/runtime-profiles/models 查询。Codex 投影 debug models 的可见项与逐模型档位；Claude 查询进程环境或本机配置指定的 ANTHROPIC_BASE_URL 的 GET /v1/models，只有 API Key 时查询官方服务；订阅登录和独立云平台沿用本地别名。网关查询失败可手工填写 ID。只读公开模型信息，隐藏凭据；失败和空集分别返回。目录可见性不保证账号有权调用。
+模型目录通过认证的 GET /api/settings/runtime-profiles/models 查询。Codex 投影 debug models 的可见项与逐模型档位；Claude 查询进程环境或本机配置指定的 ANTHROPIC_BASE_URL 的 GET /v1/models，只有 API Key 时查询官方服务；订阅登录和独立云平台沿用本地别名。网关查询失败可手工填写 ID。目录、编辑框和配置摘要原样显示模型 ID，保留大小写与 [1m] 后缀。只读公开模型信息，隐藏凭据；失败和空集分别返回。目录可见性不保证账号有权调用。
 
 Claude 调用与续接使用 --model 和 --effort，Codex 使用 --model 和 model_reasoning_effort。连接测试使用已保存的模型和档位。切换模型时清除已知不适用的旧档位，未知能力交由原生 CLI 解析。
 
 Claude 在调用时读取用户 settings.json，普通设置写入权限 0600 的临时文件，结束即删除。环境变量直接传入子进程，已有进程环境优先。员工模型与思考档位、当前插件、MCP 和 Baton 的工作区 Hook 由启动参数指定。用户 Hook、Skill、子代理、插件、MCP、执行辅助命令以及重新指定扩展来源的环境设置不参与合并。模型目录仅展示模型相关字段。
 
-Runtime 目录固定为Claude Code、Codex、DeepSeek Harness、Cursor、Gemini CLI、Qwen Code、Kimi Code、Pi、OpenCode，每种 Provider 只有一项；名称由 Provider 决定，不允许创建、删除或自定义名称/CLI 路径/Codex profile。`GET /api/settings/runtime-profiles` 返回 id、provider、enabled、model、effort、employeeCount；`PUT .../:id` 接受非空部分对象 `{enabled?:boolean, model?:string, effort?:string}`。旧创建/删除、名称及连接字段写入明确拒绝；员工仍用 profileId 引用，既有 Runtime ID 不变。模型目录不接受自定义 executable，沿服务发现的本机 CLI。当前员工随保存更新模型与档位，已有 Task/Run/排队投递的模型及档位快照不改。
+Runtime 目录固定为Claude Code、Codex、DeepSeek Harness、Cursor、Gemini CLI、Qwen Code、Kimi Code、Pi、OpenCode，每种 Provider 只有一项；名称由 Provider 决定，不允许创建、删除或自定义名称/CLI 路径/Codex profile。`GET /api/settings/runtime-profiles` 返回 id、provider、enabled、model、effort、employeeCount 及已配置的 environmentKeys；`PUT .../:id` 接受非空部分对象 `{enabled?:boolean, model?:string, effort?:string, environment?:Array<{name:string,value?:string}>}`。旧创建/删除、名称及连接字段写入明确拒绝；员工仍用 profileId 引用，既有 Runtime ID 不变。模型目录不接受自定义 executable，沿服务发现的本机 CLI。当前员工随保存更新模型与档位，已有 Task/Run/排队投递的模型及档位快照不改。
 
 新工作区预置九项，实际可用由本机安装与用户开关共同决定。开发阶段不维护具名多连接协议或迁移：多个同 Provider 配置的旧开发数据须由操作者先合并配置，服务明确报错，不擅自选择或重置真实实例。
 
@@ -131,3 +131,5 @@ MCP 工具搜索、分页和强制刷新参数见[CLI 资源查询](21-configura
 员工可以独立指定模型和思考等级。每个未指定的字段继承所绑定 Runtime 的对应配置；Runtime 也留空时由 CLI 决定。修改员工后从下一条 Trace 生效，既有 Trace 保留当时的有效值。
 
 员工记忆按来源员工归属，baton_memory 为宿主保留名称，市场配置不得覆盖。
+
+员工运行配置里的环境变量覆盖对应 Runtime 的同名变量；删除覆盖后，下一次调用重新继承 Runtime 设置。已保存的值只在本机私有配置中保存。编辑页和查询接口仅返回变量名。

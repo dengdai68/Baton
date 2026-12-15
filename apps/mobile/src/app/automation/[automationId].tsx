@@ -129,11 +129,6 @@ export default function AutomationDetail() {
           return <GroupedRow key={id} leading={<Avatar member={agent || { id, name: id }} size={30} manager={id === item.managerAgentId} />} title={agent?.name || id} subtitle={agent ? providerLabel(agent) : undefined} />;
         })}
       </GroupedSection>
-      {(item.acceptanceCriteria || []).length ? (
-        <GroupedSection title={$t('验收标准')}>
-          <View style={{ padding: 14, gap: 6 }}>{item.acceptanceCriteria!.map((criterion, index) => <Txt key={index}>{'• ' + criterion}</Txt>)}</View>
-        </GroupedSection>
-      ) : null}
       <GroupedSection footer={$t('自动化运行继承定义时的成员权限；异常任务会提醒你处理。')}>
         <GroupedRow icon={Trash2} destructive title={$t('删除自动化')} chevron={false} onPress={remove} />
       </GroupedSection>

@@ -99,16 +99,17 @@ html:root #settings-root {
   .git-credential-form { margin-top:12px; padding-top:12px; border-top:1px dashed var(--border-subtle); }
   .git-credential-form .form-field { margin:0; }
   .repository-token-row input,.repository-token-row button { height:var(--control-h); min-height:var(--control-h); }
-  .runtime-provider-row { padding:12px 16px; border-bottom:1px solid var(--border-subtle); }
+  .runtime-provider-row { padding:7px 12px; border-bottom:1px solid var(--border-subtle); }
   .runtime-provider-row:last-child { border-bottom:0; }
-  .runtime-config > summary { gap:12px; min-height:var(--control-h); padding-right:48px; }
+  .runtime-config > summary { gap:12px; min-height:36px; padding-right:60px; }
   .runtime-config > summary > div { flex:1; }
   .runtime-expand-icon { margin-left:auto; font-size:16px; }
+  .runtime-config .settings-provider-count { margin-left:auto; }
   .runtime-config[open] > summary .runtime-expand-icon { transform:rotate(180deg); }
   .runtime-config[open] [data-runtime-summary] { display:block; }
-  .runtime-provider-actions { top:19px; right:16px; }
+  .runtime-provider-actions { top:15px; right:12px; }
   .runtime-provider-row .field-hint { color:var(--text-secondary); font-size:12px; line-height:18px; }
-  .runtime-inline-editor { margin:12px 0 0; padding-top:12px; border-top:1px dashed var(--border-subtle); }
+  .runtime-inline-editor { margin:12px 0 0; padding-top:12px; border-top:1px solid var(--border-subtle); }
   .runtime-inline-editor :is(input[name="model"],select[name="effort"]) { height:var(--control-h); min-height:var(--control-h); padding:0 8px; font-size:13px; line-height:20px; }
   .runtime-inline-editor .form-actions { justify-content:flex-end; }
   .runtime-inline-editor .model-refresh { height:var(--control-h); min-height:var(--control-h); }
@@ -172,4 +173,69 @@ html:root,html:root[data-theme] {
     .communication-trace-stream,#run-workspace #trace-stream { padding:12px; }
     :is(#run-workspace,.communication-console) .console-execution .log-time { grid-column:3; grid-row:1; }
   }
+}
+
+/* Both runtime editors share a field grid, including the full-width environment section. */
+.runtime-field-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; }
+.runtime-field-label { color:var(--text-secondary); font:500 12px/18px var(--font-sans); }
+.runtime-env-fields { grid-column:1 / -1; min-width:0; }
+.runtime-env-table { border:1px solid var(--border); border-radius:var(--r-md); padding-inline:10px; background:var(--bg-raised); }
+.runtime-env-head,.runtime-env-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) 28px; gap:8px; align-items:center; }
+.runtime-env-head { min-height:28px; color:var(--text-secondary); font-size:var(--fs-small); }
+.runtime-env-row { padding-block:6px; border-top:1px solid var(--border-subtle); }
+.runtime-env-row input { width:100%; min-width:0; }
+.runtime-env-row [data-env-name] { font-family:var(--font-mono); }
+.runtime-env-row input[readonly] { background:var(--bg-subtle); }
+.runtime-env-row .small-button { padding:0; }
+.runtime-env-empty { padding-bottom:8px; }
+[data-environment-rows]:not(:empty) + .runtime-env-empty { display:none; }
+#employee-section-runtime,.runtime-inline-editor { container-type:inline-size; }
+#employee-section-runtime .employee-properties-row:has(.runtime-model-field) { margin-top:12px; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:12px; }
+@container (max-width:420px) {
+  #employee-section-runtime .employee-properties-row:has(.runtime-model-field), .runtime-inline-editor .form-grid { grid-template-columns:minmax(0,1fr); }
+}
+html:root :is(#employee-section-runtime,.runtime-inline-editor) :is(input,select,.model-refresh) {
+  box-sizing:border-box; height:var(--control-h); min-height:var(--control-h); border-radius:var(--r-sm);
+}
+html:root #settings-root .runtime-model-picker input { padding-right:28px; }
+html:root .runtime-model-row { align-items:center; gap:6px; max-width:none; }
+html:root .runtime-model-row .model-refresh { width:var(--control-h); color:var(--text-secondary); }
+html:root .runtime-model-picker .model-picker-toggle svg { width:12px; height:12px; color:var(--text-tertiary); }
+.model-options [role=option] { min-height:0; }
+.runtime-inline-editor .form-actions [data-test-runtime] { margin-right:auto; }
+html:root #settings-root [data-search-shortcuts] h4 { margin:0; }
+.shortcut-binding { display:flex; gap:6px; align-items:center; }
+html:root #settings-root .shortcut-binding :is(select,input) { min-width:0; height:var(--control-h); }
+html:root #settings-root .shortcut-binding select { width:78px; }
+html:root #settings-root .shortcut-binding input { width:40px; padding:0 4px; text-align:center; font-family:var(--font-mono); }
+
+.command-hints {
+  position: fixed;
+  inset: auto 0 clamp(12px, 5vh, 40px);
+  margin: 0 auto;
+  box-sizing: border-box;
+  width: min(320px, calc(100vw - 24px));
+  max-height: calc(100dvh - 30px);
+  overflow: auto;
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--bg-raised);
+  color: var(--text);
+  box-shadow: var(--shadow-pop);
+  pointer-events: none;
+}
+.command-hints::backdrop { background: transparent; pointer-events: none; }
+.command-hints header, .command-hints dl > div, .command-hints dd {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.command-hints header { padding-bottom: 9px; border-bottom: 1px solid var(--border); }
+.command-hints header small { color: var(--text-secondary); font-size: var(--fs-small); }
+.command-hints dl { margin: 6px 0 0; }
+.command-hints dl > div { min-height: 30px; font-size: var(--fs-body); }
+.command-hints dd { margin: 0; gap: 3px; }
+.command-hints kbd {
+  min-width: 22px; padding: 1px 4px; box-sizing: border-box; text-align: center;
+  background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--r-xs);
+  font: var(--fs-small)/18px var(--font-sans); color: var(--text-secondary);
 }

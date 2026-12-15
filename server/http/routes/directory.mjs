@@ -37,9 +37,9 @@ async function employeeInput(app, input, agentId = null) {
   const modelOverride = (input.runtime?.modelOverride ?? retained?.modelOverride ?? "").trim();
   const effortOverride = (input.runtime?.effortOverride ?? retained?.effortOverride ?? "").trim();
   if (modelOverride || effortOverride) {
-    await assertRuntimeEffortSupport({ provider, model: modelOverride || model, effort: effortOverride || effort });
+    await assertRuntimeEffortSupport({ provider, model: modelOverride || model, effort: effortOverride || effort }, app.store.runtimeEnvironment(profileId, agentId || "new-employee", input.runtime?.environment));
   }
-  input.runtime = { profileId, provider, model, executable, profile: cliProfile, effort, modelOverride, effortOverride, ...resolved };
+  input.runtime = { ...(input.runtime?.environment !== undefined && {environment:input.runtime.environment}), profileId, provider, model, executable, profile: cliProfile, effort, modelOverride, effortOverride, ...resolved };
   await validateInheritedExtensions(app, {
     ...input,
     roleIds: input.roleIds ?? app.store.listAgents().find((item) => item.id === agentId)?.roleIds ?? []

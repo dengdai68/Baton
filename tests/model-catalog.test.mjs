@@ -192,7 +192,7 @@ test("Claude gateway paginates its authenticated catalog and never follows crede
     if (mode === "redirect") { res.writeHead(302, {location: "/forbidden"}).end(); return; }
     if (mode === "denied") { res.writeHead(401).end("fixture-token"); return; }
     const first = req.url === "/vendor/v1/models";
-    const id = first ? "org/Model-A" : "model-b";
+    const id = first ? "org/Model-A[1m]" : "model-b";
     res.end(JSON.stringify({data: [{id, capabilities: {effort: {supported: true, medium: {supported: true}}}}],
       has_more: first, last_id: id}));
   });
@@ -205,9 +205,9 @@ test("Claude gateway paginates its authenticated catalog and never follows crede
   }, refresh: true};
   const read = () => runtimeModelCatalog({provider: "claude-code"}, options);
   const result = await read();
-  assert.deepEqual(result.models.map(m => m.id), ["org/Model-A", "model-b"]);
+  assert.deepEqual(result.models.map(m => m.id), ["org/Model-A[1m]", "model-b"]);
   assert.deepEqual(result.models[0].levels, ["medium"]);
-  assert.deepEqual(hits, ["/vendor/v1/models", "/vendor/v1/models?after_id=org%2FModel-A"]);
+  assert.deepEqual(hits, ["/vendor/v1/models", "/vendor/v1/models?after_id=org%2FModel-A%5B1m%5D"]);
   mode = "redirect"; await assert.rejects(read, /HTTP 302/);
   assert.ok(!hits.includes("/forbidden"));
   mode = "denied"; await assert.rejects(read, e => /HTTP 401/.test(e.message) && !e.message.includes("fixture-token"));

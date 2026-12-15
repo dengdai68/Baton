@@ -6,6 +6,8 @@
 
 插件/MCP 摘要与 Runtime 主设置保存在配置目录的 configuration.json。Store 使用同一内存状态维护领域规则，保存时剥离全局配置；configuration_revision 只记录已提交的 JSON revision，业务表只存员工/角色关联与冻结事实。阶段 JSON、SQLite 事务及启动恢复保证跨文件一致性。清单搜索分页使用已加载元数据，不扫描安装目录。
 
+普通任务和自动化将用户要求保存在 objective。既有任务通过当前读模型返回，历史 Trace 正文保持冻结。
+
 ## 实体持久化和历史读取
 
 `workspace_snapshots` 仅保存小型业务标量与 installationId；带 ID 的领域集合存 `workspace_entities(collection,id,position,value_json)`，事件沿用独立表，扩展主清单在配置 JSON。实体变更日志提供脏 ID/集合替换标记，增量写入与 `workspace_revision/workspace_changes` 同一事务；无变化事务不落盘。失败不推进持久缓存/水位，并由 Store 回滚内存逆操作。启动按 ID/位置建立稀疏集合，历史正文按需读取，干净强引用每集合最多 256 项；当前目录仍可按需查询完整详情。

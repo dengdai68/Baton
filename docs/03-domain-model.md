@@ -40,7 +40,7 @@ Task 创建时冻结独立员工集合与工作流配置；历史已冻结的仓
 
 工作流选择可省略、null 或空字符串；Task 保存 workflowTemplateId=null 与固定“默认协作”单节点 delivery 快照，经理按目标协调，普通/自动化沿用各自人类边界。不从目录隐式选模板。非终结 Run（包括失败、待验收）可修改成员，但归档、完成、取消拒绝；经理和未结投递成员不可移除。员工改名同步当前 initials，已冻结成员身份不回写。
 
-普通任务草稿复用 Task.status=backlog，仅 kind=manual、未归档且没有任何 Run 时可通过 PUT /api/tasks/:id 编辑。接受 title、objective、acceptanceCriteria、memberAgentIds、teamIds、managerAgentId、workflowTemplateId 的非空部分对象，未知字段明确拒绝；省略保持，验收标准 [] 清空，工作流 null/空字符串恢复默认协作。成员与团队选择都省略时保留成员，提交其中任一字段则以两者展开并集替换全部成员；省略经理保持原经理，若其不在新集合中须显式另选。每次保存复用创建校验，重新冻结当前所选成员、经理及工作流；不可用成员/团队、已删除工作流与无效验收标准拒绝，失败保持原草稿。Task ID、createdAt、工作目录及受管标志保持，不创建 Run、投递或目录、不调用 Provider。App 草稿标题/编辑入口复用创建表单，支持保存修改或保存并开始；CLI tasks update ID --file patch.json [--workflow ID_OR_NAME] [--start] 等价。保存和启动是独立命令，启动被拒绝或响应不确定时保留修改、先查询状态再决定，不重复保存/创建。启动后原冻结任务和历史保持不可编辑。
+普通任务草稿复用 Task.status=backlog，仅 kind=manual、未归档且没有任何 Run 时可通过 PUT /api/tasks/:id 编辑。接受 title、objective、memberAgentIds、teamIds、managerAgentId、workflowTemplateId 的非空部分对象，未知字段明确拒绝；省略保持，工作流 null/空字符串恢复默认协作。成员与团队选择都省略时保留成员，提交其中任一字段则以两者展开并集替换全部成员；省略经理保持原经理，若其不在新集合中须显式另选。每次保存复用创建校验，重新冻结当前所选成员、经理及工作流；不可用成员/团队与已删除工作流均拒绝，失败保持原草稿。Task ID、createdAt、工作目录及受管标志保持，不创建 Run、投递或目录、不调用 Provider。App 草稿标题/编辑入口复用创建表单，支持保存修改或保存并开始；CLI tasks update ID --file patch.json [--workflow ID_OR_NAME] [--start] 等价。保存和启动是独立命令，启动被拒绝或响应不确定时保留修改、先查询状态再决定，不重复保存/创建。启动后原冻结任务和历史保持不可编辑。
 
 经理为任务身份：Task创建必须提交managerAgentId（非空员工ID，属于展开后的memberAgentIds且active），不按Agent.kind推断或自动选择；所有员工均可担任。managerSnapshot保存该员工原配置，memberSnapshots保存其余员工；Run继续使用独立经理别名/sourceAgentId和冻结会话，不修改全局员工类型。Agent.kind字段保留但不参与选人、成员增删或任务角色判断，新建默认business；App移除类型输入与标识。Run启动后经理不更换、不能移除；任何其他员工均可作为普通成员加入。已有Task/Run冻结事实保留；旧自动化需显式编辑选择经理，不迁移或猜测。
 
@@ -163,3 +163,5 @@ Claude 先按模型及字段求差，再合计 Token。总费用取 total_cost_u
 任务概要展示已报告的费用合计。调用费用的覆盖率由用量报告单独提供，缺失的费用不计为零。
 
 自动化 Run 接受操作者主动追加的指令。待验收时发送会重新进入 running；已完成或取消的轮次按 inquiry 回答并保留终态。自动化员工仍不能发起人类澄清。
+
+员工保存自己的 Runtime 环境变量名称，值与 Runtime 默认值位于私有配置。经理按源员工 ID 取值；同一员工在任务与沟通的下一次调用使用相同覆盖规则。

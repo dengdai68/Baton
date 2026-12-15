@@ -6,7 +6,7 @@ import { fitManualGraph, fitWorkflowGraph, formatWorkflowGraph, resetWorkflowGra
 import { composerCaretRect, MENTION_LIST_WIDTH, insertComposerLineBreak, keepCaretOutsideMention, selectMentionForDeletion, skipMentionWithArrow } from "../communication.js";
 import { createFloatingList, closeFloatingList, closeFloatingLists } from "../floating-list.mjs";
 import { mentionables, workflowDisplay, workspaceAgents } from "/client/console-projections.mjs";
-import { routeFromLocation, state, consolePage, workspaceView, runOfTask } from "./state.mjs";
+import { routeFromLocation, state, session, consolePage, workspaceView, runOfTask } from "./state.mjs";
 import { $, toast, $$, renderTitleCount } from "./components.mjs";
 import { api } from "./api.mjs";
 import { closeModal, modalAllowsLightDismiss, confirmDialog } from "./dialogs.mjs";
@@ -14,12 +14,59 @@ import { refreshInbox, renderInbox } from "./inbox.mjs";
 import { renderTasks } from "./tasks.mjs";
 import { renderWorkingDirectory, loadWorkingDirectory, downloadWorkingFile, loadWorkingFile, renderWorkingChanges, loadWorkingChanges, loadWorkingDiff } from "./files.mjs";
 
+// A passive reference card: keep focus and every combination with the original handler.
+function bindCommandHints() {
+  if (!session.searchShortcuts) return;
+  const card = document.createElement('aside');
+  card.className = 'command-hints';
+  card.popover = 'manual';
+  card.setAttribute('aria-label', $t("快捷键"));
+  document.body.append(card);
+  let timer;
+  function dismiss() {
+    clearTimeout(timer);
+    card.hidePopover();
+  }
+  function show() {
+    if (document.hidden || !document.hasFocus()) return;
+    const modal = $('#modal-backdrop').open;
+    const rows = [];
+    if (!modal || $('#command-query')) {
+      rows.push([$t("搜索任务"), session.searchShortcuts.tasks], [$t("搜索会话"), session.searchShortcuts.chats],
+        [$t("搜索或执行命令"), '⌘⇧K']);
+    }
+    if (!modal) {
+      rows.push([document.documentElement.hasAttribute('data-sidebar-collapsed') ? $t("展开侧栏") : $t("收起侧栏"), '⌘\\']);
+      if (state.currentView === 'workspace') rows.push([$t("任务详情"), '⌘I']);
+    }
+    rows.push([$t("设置"), '⌘,']);
+    setHtml(card, html`<header><strong>${$t("快捷键")}</strong><small>${$t("松开 ⌘ 收起")}</small></header>
+      <dl>${rows.map(([label, keys]) => html`<div><dt>${label}</dt><dd>${Array.from(keys, key => html`<kbd>${key}</kbd>`)}</dd></div>`)}</dl>`);
+    card.showPopover();
+  }
+  window.addEventListener('keydown', event => {
+    if (event.key !== 'Meta' || event.shiftKey || event.altKey || event.ctrlKey || event.isComposing) return dismiss();
+    if (!event.repeat) {
+      clearTimeout(timer);
+      timer = setTimeout(show, 1000);
+    }
+  }, true);
+  window.addEventListener('keyup', event => {
+    if (event.key === 'Meta' || !event.metaKey) dismiss();
+  }, true);
+  window.addEventListener('blur', dismiss);
+  window.addEventListener('pagehide', dismiss);
+  document.addEventListener('visibilitychange', dismiss);
+  document.addEventListener('pointerdown', dismiss, true);
+}
+
 /** Wire delegated renderer interactions, keyboard shortcuts and history navigation. */
 export function bindPageEvents({ directoryResources, refreshDirectory, queryDirectorySoon, refresh, communicationUI, setView, openCommandPalette, toggleSidebar, renderTeams, renderWorkflows,
   workflowDetails, renderAgents, renderRoles, roleModal, newRoleModal, showEmployeeDetail, renderWorkspace, openCollaborationTurn, loadConsolePage, detailsTab, loadCollaboration, loadWorkspace,
   runTask, editTaskDraft, sendInstruction, openCompletionModal, retryScheduledWorkspace, retryFailedWorkspace, retryFailedOrchestration, openDeleteTaskModal, openTerminateModal, pauseWorkspaceRun,
   resumeWorkspaceRun, newTaskModal, workflowModal, agentModal, newAgentModal, configurationDeletionModal, editTaskMembers, teamModal, newTeamModal }) {
   /* ---------- 全局交互 ---------- */
+  bindCommandHints();
   document.addEventListener("toggle", event => {
     const folder=event.target;
     if(folder.isConnected && folder.hasAttribute?.('data-directory-path')){
@@ -407,7 +454,18 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
   document.addEventListener("keydown", (event) => {
     if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !event.isComposing && event.target.closest('#task-form')) { event.preventDefault();
       const button=$('#task-form button[value=start]');if(button && !button.disabled)button.click();return; }
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && !event.isComposing) { event.preventDefault(); if (!$('#modal-backdrop').open) openCommandPalette(); return; }
+    if (event.metaKey && !event.altKey && !event.ctrlKey && !event.isComposing && session.searchShortcuts) {
+      const shortcut = '⌘' + (event.shiftKey ? '⇧' : '') + event.key.toUpperCase();
+      const mode = Object.keys(session.searchShortcuts).find(key => session.searchShortcuts[key] === shortcut);
+      if (mode || shortcut === '⌘⇧K') {
+        event.preventDefault();
+        if (!$('#modal-backdrop').open || $('#command-query')) openCommandPalette(mode || 'commands');
+        return;
+      }
+    }
+    if (!session.searchShortcuts && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && !event.isComposing) {
+      event.preventDefault(); if (!$('#modal-backdrop').open) openCommandPalette(); return;
+    }
     if ((event.metaKey || event.ctrlKey) && event.key === '\\' && !event.isComposing && !$('#modal-backdrop').open) { event.preventDefault(); toggleSidebar(); return; }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'i' && state.currentView === 'workspace' && !$('#modal-backdrop').open) { event.preventDefault();
       $('[data-toggle-task-details]')?.click(); return; }

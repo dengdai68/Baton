@@ -311,7 +311,7 @@ async function invokePortableCli(input,api,privateHome) {
   if(!Array.isArray(requestedDirectories)||[traceDirectory,...requestedDirectories].some(path=>typeof path!=='string'||!isAbsolute(path)||/[\0\r\n]/.test(path)))throw new Error('执行上下文目录必须是绝对路径数组');
   const contextDirectories=[...new Set([traceDirectory,...requestedDirectories])];
   const command=runtime.executable || RUNTIME_PROVIDERS[provider].command;
-  const environment=cliEnvironment(command,{},input.environment?{environment:input.environment}:{});
+  const environment=cliEnvironment(command,input.configuredEnvironment,input.environment?{environment:input.environment}:{});
   environment.PWD=input.workspacePath;
   if(provider==='opencode')await prepareOpenCodeHome(environment,privateHome,input.workspacePath);
   if(provider==='kimi' && runtime.effort)environment.KIMI_MODEL_THINKING_EFFORT=runtime.effort;

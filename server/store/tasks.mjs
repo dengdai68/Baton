@@ -1,5 +1,5 @@
 import { tasks } from "../../client/contracts/tasks.mjs";
-import { assertContract, assertWorkflowBranches, runtime, taskAcceptanceCriteria } from "./inputs.mjs";
+import { assertContract, assertWorkflowBranches, runtime } from "./inputs.mjs";
 import { clone, humanMember, now, text } from "./shared.mjs";
 import { randomUUID } from "node:crypto";
 import { statSync } from "node:fs";
@@ -212,6 +212,7 @@ export function taskCommands(
   }
   return {
     buildTask(input = {}, previous = null) {
+      if (Object.hasOwn(input, "acceptanceCriteria")) throw new Error("不支持的任务字段 acceptanceCriteria");
       if (Object.hasOwn(input, "teamId")) throw new Error("任务不再绑定团队，请将团队员工加入 memberAgentIds");
       if (input.repositorySources !== undefined) throw new Error("不再接受仓库绑定，请将仓库说明写入提示词或任务内容");
       const teamIds = input.teamIds === undefined ? [] : input.teamIds;
@@ -313,7 +314,6 @@ export function taskCommands(
         managerRuntime: runtime(input.managerRuntime || managerSnapshot.runtime),
         status: "backlog",
         archivedAt: null,
-        acceptanceCriteria: taskAcceptanceCriteria(input.acceptanceCriteria),
         createdAt: previous?.createdAt || now(),
         updatedAt: now(),
       };

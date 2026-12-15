@@ -37,7 +37,7 @@ tasks collaboration 与桌面共用报告投影：已知 summary/handoff 信封�
 
 `tasks list/get` 通过 `members` 和 `memberCount` 返回最新 Run 的当前成员，草稿使用所选成员。经理引用来源员工 ID。
 
-核心管理能力与 App 对齐：员工搜索包含能力标签；团队支持启停；工作流依赖 dependsOn 与交接 handoffFrom 独立保存，交付定义为空时由 Store 补默认值。tasks create 接受 teamIds 与 memberAgentIds 并集，由 Store 展开可用团队中的 active 成员、去重并校验managerAgentId指向所选可用成员；不保存团队绑定。验收标准省略或 [] 均为空，最多20条/每条500字符；不再使用任务优先级。create --start 显式创建并启动，失败输出 TASK_CREATED_START_FAILED 与 taskId，先查询状态勿重复创建。任务列表按更新/归档时间降序，未知状态拒绝。
+核心管理能力与 App 对齐：员工搜索包含能力标签；团队支持启停；工作流依赖 dependsOn 与交接 handoffFrom 独立保存，交付定义为空时由 Store 补默认值。tasks create 接受 teamIds 与 memberAgentIds 并集，由 Store 展开可用团队中的 active 成员、去重并校验managerAgentId指向所选可用成员；不保存团队绑定。不再使用任务优先级。create --start 显式创建并启动，失败输出 TASK_CREATED_START_FAILED 与 taskId，先查询状态勿重复创建。任务列表按更新/归档时间降序，未知状态拒绝。
 
 `tasks list --workflow ID_OR_NAME` 支持精确 ID 或唯一的当前/任务冻结名称；歧义须用 ID，不存在明确报错。与 search/status/archived 组合后分页，摘要包含 workflow 的 ID 与任务冻结名称，不返回完整工作流配置。
 
@@ -141,7 +141,7 @@ workflows create/update 支持最简节点title/description（id省略生成node
 
 工作流画布的“连线标题”对应condition（分支标签），“提示词”对应description；本轮仅精简App呈现，CLI/schema/HTTP字段不变。UI不再编辑补充资料与关系标识，保存时保留其值，CLI仍可通过同一配置协议完整读写这些资料。
 
-执行画布工作流：`baton tasks create --workflow "工作流名称或ID" --file task.json --start`。文件提供title、objective、memberAgentIds/teamIds、可选acceptanceCriteria；省略--start只存草稿。工作流名称必须唯一；和workflowTemplateId同时指定时需为相同ID，冲突不创建任务。节点、分支和连线提示词冻结为workflow.md，由经理读取；执行/协作与App一致，完成在客户端确认。
+执行画布工作流：`baton tasks create --workflow "工作流名称或ID" --file task.json --start`。文件提供title、objective、memberAgentIds/teamIds；省略--start只存草稿。工作流名称必须唯一；和workflowTemplateId同时指定时需为相同ID，冲突不创建任务。节点、分支和连线提示词冻结为workflow.md，由经理读取；执行/协作与App一致，完成在客户端确认。
 
 任务经理现由tasks create/automations create文件中的必填managerAgentId从所选员工中指定，所有员工都可担任；员工kind保留但不影响身份。自动化部分更新可单独切换经理，不能移除经理而不重选。原Task/Run和成员会话保持冻结。
 mcps tools ID [--refresh]查询真实工具名称、说明、inputSchema/outputSchema及total/checkedAt，支持stdio/SSE/HTTP，仅列工具不调用；45秒超时、60秒成功缓存，失败不缓存。get仍只查询脱敏安装详情。
@@ -204,3 +204,5 @@ Baton 保留在菜单栏时可正常运行 tasks collaboration。CLIENT_UNAVAILA
 任务和沟通的 stop-execution 命令按 Trace ID 停止一次执行并返回回复 ID。
 
 员工配置示例：`{"runtime":{"modelOverride":"sonnet","effortOverride":"high"}}`。写入 agents create/update 的 JSON；编辑时传空字符串恢复对应 Runtime 默认值。
+
+在 runtimes update 的 JSON 输入中使用 `{"environment":[{"name":"APP_REGION","value":"east"}]}`。员工使用 `{"runtime":{"environment":[{"name":"APP_REGION","value":"west"}]}}`。省略数组保持原配置，[] 清空本层；已保存项可以仅传 name 保留值。通过 --file 文件或 stdin 提交。

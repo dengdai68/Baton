@@ -383,7 +383,7 @@ try {
   assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('role')),'menuitem');
   await page.keyboard.press('Escape'); assert.equal(await page.locator('.action-menu[open]').count(),0);
   await page.keyboard.press('ArrowUp'); await page.waitForFunction(()=>document.activeElement===document.querySelector('.action-menu[open] .action-menu-list button:last-child')); await page.keyboard.press('Escape');
-  await page.keyboard.press('Meta+k'); await page.locator('#command-query').fill('数字员工'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+  await page.locator('[data-command-palette]').click(); await page.locator('#command-query').fill('数字员工'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
   await page.waitForURL(/\/agents$/); await page.locator('[data-agent-detail]').first().click(); await page.locator('.detail-drawer').waitFor(); await page.keyboard.press('Escape');
   assert.equal(await page.locator('#modal-backdrop').evaluate(node=>node.open),false);
   await page.goto(origin+'/inbox');

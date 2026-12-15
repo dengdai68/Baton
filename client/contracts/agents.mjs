@@ -1,9 +1,11 @@
 import { str, strings, object, operation } from './schema.mjs';
 import { activeStatus, directory } from './queries.mjs';
 import { selection } from './extensions.mjs';
+import { environmentEntries } from './runtime-profiles.mjs';
 import { usage } from './usage.mjs';
 
 const runtime = object({
+  environment: environmentEntries,
   profileId: str('固定 Runtime 配置 ID，先 runtimes list；省略默认 Claude Code。停用项不可新绑定，员工不拥有连接参数。'),
   modelOverride: str('员工模型 ID。创建省略或传空字符串使用 Runtime 默认值；更新省略保留。切换 Runtime 时重新选择。'),
   effortOverride: str('员工思考等级。创建省略或传空字符串使用 Runtime 默认值；候选见 runtimes models。'),

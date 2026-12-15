@@ -155,3 +155,5 @@ plugins.list 查询的 online 字段选择公共目录。plugins.import 输入�
 多人咨询的 replyProgress 按原始收件人 ID 和 inquiry_answer 的发送者聚合，每位员工最多计一次。
 
 任务概要使用紧凑的费用格式。费用覆盖率保留在详细用量说明中。
+
+Runtime 和员工写入契约共用 environmentEntries。配置返回 environmentKeys 名称数组，CLI 与 App 均可保留已有私密值、替换或删除。

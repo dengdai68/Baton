@@ -570,7 +570,7 @@ test("each human completion links its own acceptance and preserves original cave
 });
 
 test("run start and explicitly rerouted instructions keep their real processing target", () => {
-  const run = { id: "run", startedAt: "2026-01-01", manager: { id: "pm", name: "经理" }, task: { objective: "完成本轮目标", acceptanceCriteria: ["由人类确认"] }, participants: [{ id: "pm", name: "经理" }] };
+  const run = { id: "run", startedAt: "2026-01-01", manager: { id: "pm", name: "经理" }, task: { objective: "完成本轮目标" }, participants: [{ id: "pm", name: "经理" }] };
   const message = { id: "instruction", createdAt: "2026-01-02", kind: "instruction", sender: { type: "human", name: "你" }, recipient: { type: "agent", id: "worker", name: "员工" }, content: "@员工 补充要求" };
   const records = collaborationRecords({ run, messages: [message], dispatches: [
     { id: "start", createdAt: "2026-01-01", purpose: "manager", recipientAgentId: "pm", status: "done", dedupeKey: "initial-manager" },

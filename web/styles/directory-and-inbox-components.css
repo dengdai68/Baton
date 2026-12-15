@@ -173,7 +173,6 @@ html:root, html:root[data-theme] {
     background:var(--bg-raised); color:var(--text); overflow-wrap:anywhere; text-align:left; font-size:var(--fs-small); }
   .inbox-file-chip:hover { background:var(--bg-hover); }
   .file-kind { flex:none; padding:0 4px; border-radius:var(--r-xs); background:var(--accent-soft); color:var(--accent-text); font:500 var(--fs-caption) var(--font-mono); }
-  .inbox-criteria { margin:20px 0; font-size:var(--fs-small); color:var(--text-secondary); }
   .inbox-review-actions { display:flex; align-items:center; gap:8px; margin-top:28px; }
   .inbox-artifact-content { overflow:auto; max-height:65dvh; padding:16px; background:var(--code-bg); border-radius:var(--r-md); color:var(--text); font:var(--fs-body)/1.6 var(--font-mono);
     white-space:pre-wrap; overflow-wrap:anywhere; }

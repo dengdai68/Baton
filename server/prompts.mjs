@@ -85,7 +85,7 @@ export function taskPrompt({ task, run, node, trace, agent, directory, cwd, work
     task.repositorySources?.length && `团队共享仓库：${JSON.stringify(task.repositorySources)}\n你的默认工作仓库：${JSON.stringify(task.repositoryBindings?.[agent.id] || null)}`,
   ].filter(Boolean).join("\n\n");
   const input = [
-    handoverBlock(session.handover, agent.runtime, { name: '本任务', argument: `runId="${run.id}"`, resend: '任务目标、职责、验收标准和尚未确认送达的消息', extra: '；首页附有你在本任务的执行概览，公开协作可用 search_task_activity / read_conversation 补充', next: '按「当前投递」继续本轮工作' }),
+    handoverBlock(session.handover, agent.runtime, { name: '本任务', argument: `runId="${run.id}"`, resend: '任务目标、职责和尚未确认送达的消息', extra: '；首页附有你在本任务的执行概览，公开协作可用 search_task_activity / read_conversation 补充', next: '按「当前投递」继续本轮工作' }),
     `当前投递：${JSON.stringify({ id: delivery.id, purpose: mode, traceId: trace.id, outputDirectory: task.workspacePath, ...(!manager || mode !== "manager" ? { workflowNodeId: node.id } : {}), attempts: delivery.attempts, ...(delivery.lastError && delivery.lastErrorKind !== "routing" ? { lastError: delivery.lastError } : {}) })}`,
     delivery.messageIds?.length && `本轮处理消息：${JSON.stringify(delivery.messageIds)}`,
     delivery.continueRequested && '继续。修复中断原因后，从当前进度接着执行本轮工作。',
@@ -95,9 +95,9 @@ export function taskPrompt({ task, run, node, trace, agent, directory, cwd, work
   ].filter(Boolean);
   const inputContext = { ...(session.inputContext || {}) };
   const material = inputMaterials(materialDirectory);
-  const appendChanged = (key, value, initiallyEmpty = false) => {
+  const appendChanged = (key, value) => {
     const hash = hashText(value);
-    if (inputContext[key] !== hash && (!initiallyEmpty || inputContext[key])) input.push(material.text(value, key === 'goal' ? '任务目标' : key === 'criteria' ? '任务验收标准' : key.startsWith('node:') ? '本次职责' : 'Decision 更新'));
+    if (inputContext[key] !== hash) input.push(material.text(value, key === 'goal' ? '任务目标' : key.startsWith('node:') ? '本次职责' : 'Decision 更新'));
     inputContext[key] = hash;
   };
   inputContext.lists = { ...(inputContext.lists || {}) };
@@ -114,7 +114,6 @@ export function taskPrompt({ task, run, node, trace, agent, directory, cwd, work
   };
   appendChanged('goal', `任务：${task.title}\n目标：${task.objective}`);
   if (!manager && mode === "node") appendChanged(`node:${node.id}`, `本次职责：${node.title}${node.type === 'condition' ? '\n节点类型：条件判断；依据实际证据给出判断与理由，交回经理选择分支，不同时执行互斥分支。' : ''}${node.description ? '\n节点说明：' + node.description : ''}\n职责交付定义：${node.deliverable}\n交付文件位置：${node.artifactPaths?.join("、") || '按职责交付要求在任务工作目录组织文件，未固定目录'}`);
-  appendChanged('criteria', `任务验收标准：${JSON.stringify(task.acceptanceCriteria || [])}`, !task.acceptanceCriteria?.length);
   if (manager) {
     const work = (workspace.dispatches || []).filter(item => item.id !== delivery.id && !['done', 'cancelled'].includes(item.status));
     input.push(`当前执行概览：${JSON.stringify({ executing: work.filter(item => item.status === 'claimed').length, queued: work.filter(item => item.status === 'queued').length, waiting: work.filter(item => item.status === 'waiting').length, failed: work.filter(item => item.status === 'failed').length })}`);

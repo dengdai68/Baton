@@ -10,7 +10,6 @@ import { openModal, closeModal, clearInvalidField, setInvalid, clearInvalid } fr
 /** Wire task and automation configuration forms and submission. */
 export function createTaskForm({ loadCatalogReferences, refresh, setView, runTask, automationUI }) {
   /* ---------- 创建弹窗 ---------- */
-  const pathList = (value) => String(value || "").split("\n").map((item) => item.trim()).filter(Boolean);
 
   /** Load catalog choices and edit a task or automation draft. */
   async function newTaskModal({ automation = false, existing = null, teamId = null, draft = null } = {}) {
@@ -32,10 +31,6 @@ export function createTaskForm({ loadCatalogReferences, refresh, setView, runTas
         <input id="task-title" name="title" placeholder="${$t("例如：订单结算页重构")}" /><div class="field-error"></div></div>
       <div class="form-field task-description-field"><label for="task-objective">${$t("内容描述")} <b>*</b></label>
         <textarea id="task-objective" name="objective" rows="6" placeholder="${$t("描述要完成的事、背景和要求…")}"></textarea><div class="field-error"></div></div>
-      <details class="task-acceptance"><summary>${$t("验收标准（选填）")}</summary>
-        <div class="form-field"><label for="task-acceptance">${$t("验收标准（每行一条）")}</label>
-          <textarea id="task-acceptance" name="acceptanceCriteria" rows="3" placeholder="${$t("每行填写一条，可留空")}"></textarea><div class="field-error"></div></div>
-      </details>
       ${automation ? html`<section class="automation-schedule-fields" aria-labelledby="automation-schedule-title"><h3 id="automation-schedule-title">${$t("执行计划")}</h3><div class="form-field"><label
         for="automation-cron">${$t("Cron · 分 时 日 月 周")} <b>*</b></label><input id="automation-cron" name="cron" value="${source?.cron || '0 9 * * 1-5'}" placeholder="0 9 * * 1-5"><div
         class="field-error"></div></div></section>` : ''}
@@ -70,9 +65,8 @@ export function createTaskForm({ loadCatalogReferences, refresh, setView, runTas
       '#task-members')), id: 'task-members', label:$t("任务成员 *"), placeholder:$t("添加团队或数字员工"), items:[...teams,...candidates,...unavailable], available:item=>item.selectionKind==='team'
       ||item.status==='active', hideUnavailable:true, unavailableLabel:$t("不可用"), detail:item=>html`<small>${item.description || $t("数字员工@@item")}</small>`, expand:expandMembers, onChange:values=>{
       selectedMembers=values;clearInvalidField($('#task-members'));} });
-    if (source) { form.elements.title.value=source.title; form.elements.objective.value=source.objective; form.elements.acceptanceCriteria.value=source.acceptanceCriteria.join("\n");
+    if (source) { form.elements.title.value=source.title; form.elements.objective.value=source.objective;
       form.elements.workflowTemplateId.value=source.workflowTemplateId || ""; }
-    if (source?.acceptanceCriteria?.length) form.querySelector('.task-acceptance').open = true;
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (form.dataset.saving) return;
@@ -80,9 +74,6 @@ export function createTaskForm({ loadCatalogReferences, refresh, setView, runTas
       let valid = true;
       if (!form.title.value.trim()) { setInvalid(form.title, $t("请填写任务标题。")); valid = false; }
       if (!form.objective.value.trim()) { setInvalid(form.objective, $t("请描述任务目标、范围或关键约束。")); valid = false; }
-      const acceptanceCriteria = form.elements.acceptanceCriteria.value.split(/\r?\n/).map((criterion) => criterion.trim()).filter(Boolean);
-      const criteriaError = acceptanceCriteria.length > 20 ? $t("验收标准最多 20 条。") : acceptanceCriteria.some((criterion) => criterion.length > 500) ? $t("每条验收标准不能超过 500 字符。") : "";
-      if (criteriaError) { form.querySelector(".task-acceptance").open = true; setInvalid(form.elements.acceptanceCriteria, criteriaError); valid = false; }
 
       const memberAgentIds = memberSelection.value();
       if (!memberAgentIds.length) { setInvalid($('#task-members'), $t("请至少选择一位员工。")); valid = false; }
@@ -95,7 +86,6 @@ export function createTaskForm({ loadCatalogReferences, refresh, setView, runTas
         const input = Object.fromEntries(data);
         input.memberAgentIds = memberAgentIds;
         input.managerAgentId = memberSelection.managerId();
-        input.acceptanceCriteria = acceptanceCriteria;
         if (automation) {
           input.enabled=existing ? existing.enabled : event.submitter?.value !== 'disabled';
           await api(existing ? `/api/automations/${existing.id}` : '/api/automations',{method:existing?'PUT':'POST',body:JSON.stringify(input)});

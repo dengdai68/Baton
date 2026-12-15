@@ -1,8 +1,25 @@
-import { runtimeProfiles } from "../../client/contracts/runtime-profiles.mjs";
+import { runtimeProfiles, environmentEntries } from "../../client/contracts/runtime-profiles.mjs";
 import { workflows } from "../../client/contracts/workflows.mjs";
 import { agent, roleName, runtimeConnection, assertContract, workflow } from "./inputs.mjs";
 import { clone, humanMember, id, now, text } from "./shared.mjs";
+import { protectedRuntimeEnvironment } from "../runtime/cli-environment.mjs";
 import { isAbsolute, resolve } from "node:path";
+
+// Values live only in the private configuration document. A name without a
+// value retains the saved secret, so clients can edit it without reading it.
+function replaceEnvironment(previous = {}, entries) {
+  if (entries === undefined) return previous;
+  assertContract(entries, environmentEntries);
+  const next = new Map();
+  for (const { name, value } of entries) {
+    if (protectedRuntimeEnvironment.test(name) || (name === "prototype" || Object.hasOwn(Object.prototype, name)))
+      throw new Error("此环境变量名称由平台保留");
+    if (next.has(name)) throw new Error("环境变量名称不能重复");
+    if (value === undefined && !Object.hasOwn(previous, name)) throw new Error("新增环境变量需要填写值");
+    next.set(name, value ?? previous[name]);
+  }
+  return Object.fromEntries(next);
+}
 
 // Read and update the workspace and fixed Runtime settings.
 export function settingsCommands(
@@ -36,12 +53,22 @@ export function settingsCommands(
             enabled: installed && item.enabled !== false,
             model: item.model || "",
             effort: item.effort || "",
+            ...(item.environment && {environmentKeys:Object.keys(item.environment)}),
             employeeCount: state.agents.filter((agent) =>
               agent.status !== "deleted" && agent.runtime.profileId === item.id
             ).length,
           };
         }),
       );
+    },
+
+    runtimeEnvironment(profileId, agentId, edits) {
+      const profile = profiles().find(item => item.id === profileId);
+      const employee = state.settings.employeeEnvironments?.[agentId];
+      const base = profile?.environment || {};
+      if (!agentId) return { ...replaceEnvironment(base, edits) };
+      const own = employee?.profileId === profileId ? employee.values : {};
+      return { ...base, ...replaceEnvironment(own, edits) };
     },
 
     resolveAgentRuntime(value) {
@@ -64,8 +91,10 @@ export function settingsCommands(
         model: input.model ?? previous.model,
         effort: input.effort ?? previous.effort,
       });
+      const environment = replaceEnvironment(previous.environment, input.environment);
       return this.transaction(() => {
         Object.assign(previous, {
+          ...(input.environment !== undefined && {environment}),
           model: connection.model,
           effort: connection.effort,
           enabled: input.enabled ?? (previous.enabled !== false),
@@ -183,6 +212,11 @@ export function employeeCommands(
       };
       effectiveRuntime(item);
       item.status = input.status ?? "active";
+      if (input.runtime?.environment !== undefined) {
+        const values = replaceEnvironment({}, input.runtime.environment);
+        (state.settings.employeeEnvironments ||= {})[item.id] = {profileId:item.runtime.profileId, values};
+        item.runtime.environmentKeys = Object.keys(values);
+      }
       state.agents.push(item);
       save();
       return clone(item);
@@ -221,6 +255,14 @@ export function employeeCommands(
       }
       if (input.status) current.status = input.status;
       effectiveRuntime(current);
+      const envs = state.settings.employeeEnvironments;
+      const saved = envs?.[agentId];
+      if (input.runtime?.environment !== undefined) {
+        const values = replaceEnvironment(saved?.profileId === current.runtime.profileId ? saved.values : {}, input.runtime.environment);
+        (state.settings.employeeEnvironments ||= {})[agentId] = {profileId:current.runtime.profileId, values};
+        current.runtime.environmentKeys = Object.keys(values);
+      } else if (saved?.profileId === current.runtime.profileId) current.runtime.environmentKeys = Object.keys(saved.values);
+      else if (saved) delete envs[agentId];
       Object.assign(stored, current);
       delete stored.repository;
       save();
@@ -234,6 +276,7 @@ export function employeeCommands(
         this.detachCommunicationMember(agentId);
         current.status = "deleted";
         current.deletedAt = now();
+        if (state.settings.employeeEnvironments) delete state.settings.employeeEnvironments[agentId];
         for (const team of state.teams) {
           team.memberAgentIds = teamMembers(team).filter((value) => value !== agentId);
           delete team.managerAgentId;

@@ -144,8 +144,7 @@ JSON 输入模板（替换占位 ID 后保存到 FILE.json）
   • update 是完整替换，先 get 再编辑；支持节点 type（process/condition）、description/position 和
   edges 的 condition/description，与 App 画布同协议。
   • 执行已保存的流程图：tasks create --workflow ID_OR_NAME --file task.json --start；task.json 提供
-  title、objective、memberAgentIds/teamIds 及可选验收标准。没有独立的工作流运行引擎，复用任务中心执
-  行与协作。
+  title、objective、memberAgentIds/teamIds。没有独立的工作流运行引擎，复用任务中心执行与协作。
   • process节点最多一条出口，多个出口必须使用condition节点；sourcePort/targetPort可选
   top/right/bottom/left。edges 是交接说明图，经理仍负责派工；条件节点按自然语言 condition 选择单条分
   支，不执行代码表达式；普通交接允许回路，前置依赖不能成环。

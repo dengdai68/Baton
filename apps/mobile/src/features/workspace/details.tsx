@@ -1,6 +1,6 @@
 import { compactTaskUsage } from '@shared/usage.mjs';
 // Task details (the Mac inspector): overview, workflow focus from recorded
-// handoffs, members each with their console, description, criteria and the
+// handoffs, members each with their console, description and the
 // working directory.
 import * as Clipboard from 'expo-clipboard';
 import { router } from 'expo-router';
@@ -80,13 +80,6 @@ export function Details({ workspace, taskId }: { workspace: Workspace; taskId: s
         <View style={{ padding: 14 }}><Markdown content={run.task.objective || ''} size="body" /></View>
       </GroupedSection>
 
-      {run.task.acceptanceCriteria?.length ? (
-        <GroupedSection title={$t('验收标准')}>
-          <View style={{ padding: 14, gap: 6 }}>
-            {run.task.acceptanceCriteria.map((criterion, index) => <Txt key={index}>{'• ' + criterion}</Txt>)}
-          </View>
-        </GroupedSection>
-      ) : null}
 
       <GroupedSection title={$t('工作目录')} footer={$t('在 Finder 中打开目录请在 Mac 上操作。')}>
         <GroupedRow title={path ? path.split('/').pop() || path : '—'} subtitle={path} mono numberOfLines={3}

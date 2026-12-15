@@ -21,9 +21,10 @@ export function automationCommands(state, journal, persistence) {
     const {configuration, ...summary} = item;
     return { ...summary, taskTitle: journal.get("tasks", item.taskId)?.title || null, status: run?.status || item.outcome, completedAt: run?.completedAt || null, completion: run?.confirmedBy ? run.confirmedBy === 'automation' ? 'automatic' : 'manual' : null };
   };
+  const configurationSnapshot = ({ acceptanceCriteria, ...configuration }) => clone(configuration);
   const view = item => {
     const latest=journal.changes.has('automationTriggers') ? journal.select('automationTriggers','automationId',item.id).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||b.id.localeCompare(a.id))[0] : journal.get('automationTriggers',persistence.latestAutomationTrigger(item.id));
-    return {...clone(item),latestTrigger:latest?recordView(latest):null};
+    return {...configurationSnapshot(item),latestTrigger:latest?recordView(latest):null};
   };
   return {
     assertAutomationRunAvailable(runId) {
@@ -53,9 +54,9 @@ export function automationCommands(state, journal, persistence) {
       const next = { ...(previous || {}), ...input };
       next.timeZone = localTimeZone();
       const times = previewSchedule(next.cron, next.timeZone, at);
-      const task = this.buildTask({ title: next.title, objective: next.objective, memberAgentIds: next.memberAgentIds, managerAgentId: next.managerAgentId, teamIds: input.teamIds, workflowTemplateId: next.workflowTemplateId, acceptanceCriteria: next.acceptanceCriteria });
+      const task = this.buildTask({ title: next.title, objective: next.objective, memberAgentIds: next.memberAgentIds, managerAgentId: next.managerAgentId, teamIds: input.teamIds, workflowTemplateId: next.workflowTemplateId });
       return this.transaction(() => {
-        const item = { ...(access ? {access:clone(access)} : {}), id: previous?.id || 'automation_' + randomUUID(), version: (previous?.version || 0) + 1, title: task.title, objective: task.objective, memberAgentIds: task.memberAgentIds, managerAgentId: task.managerAgentId, workflowTemplateId: task.workflowTemplateId, acceptanceCriteria: task.acceptanceCriteria, cron: next.cron.trim().replace(/\s+/g,' '), timeZone: next.timeZone, enabled: next.enabled ?? true, nextTriggerAt: null, createdAt: previous?.createdAt || at.toISOString(), updatedAt: at.toISOString() };
+        const item = { ...(access ? {access:clone(access)} : {}), id: previous?.id || 'automation_' + randomUUID(), version: (previous?.version || 0) + 1, title: task.title, objective: task.objective, memberAgentIds: task.memberAgentIds, managerAgentId: task.managerAgentId, workflowTemplateId: task.workflowTemplateId, cron: next.cron.trim().replace(/\s+/g,' '), timeZone: next.timeZone, enabled: next.enabled ?? true, nextTriggerAt: null, createdAt: previous?.createdAt || at.toISOString(), updatedAt: at.toISOString() };
         item.nextTriggerAt = item.enabled ? times[0] : null;
         if (previous) Object.assign(previous, item); else state.automations.push(item);
         this.addEvent({ type: 'automation.saved', message: '自动化配置已保存', data: { automationId: item.id, version: item.version } });
@@ -86,7 +87,7 @@ export function automationCommands(state, journal, persistence) {
         if (existing) return recordView(existing);
         if (!item.enabled || item.nextTriggerAt !== plannedAt || Date.parse(plannedAt) > +at) throw new Error('计划触发已失效');
       }
-      const record = { id: 'trigger_' + randomUUID(), automationId: id, version: item.version, configuration: clone(item), source, ...(actor ? {triggeredBy:actor.id} : {}), plannedAt: plannedAt || at.toISOString(), createdAt: at.toISOString(), outcome: 'started', taskId: null, runId: null, reason: null };
+      const record = { id: 'trigger_' + randomUUID(), automationId: id, version: item.version, configuration: configurationSnapshot(item), source, ...(actor ? {triggeredBy:actor.id} : {}), plannedAt: plannedAt || at.toISOString(), createdAt: at.toISOString(), outcome: 'started', taskId: null, runId: null, reason: null };
       const advance = () => { if (plannedAt) get(id).nextTriggerAt = previewSchedule(item.cron, item.timeZone, at, 1)[0]; };
       const busy = state.runs.some(run => journal.get("tasks", run.taskId)?.automationId === id && (active.has(run.status) || journal.select("traces", "runId", run.id).some(trace => trace.status === 'running') || (run.status === 'awaiting_acceptance' && !this.canCompleteRun(run.id))));
       if (busy || plannedAt && +at - Date.parse(plannedAt) >= 60000) {
@@ -95,7 +96,7 @@ export function automationCommands(state, journal, persistence) {
       }
       try {
         return this.transaction(() => {
-          const task = this.createTask({ title: automationTaskTitle(item.title, record.plannedAt, item.timeZone), objective: item.objective, memberAgentIds: item.memberAgentIds, managerAgentId: item.managerAgentId, workflowTemplateId: item.workflowTemplateId, acceptanceCriteria: item.acceptanceCriteria }, item.access);
+          const task = this.createTask({ title: automationTaskTitle(item.title, record.plannedAt, item.timeZone), objective: item.objective, memberAgentIds: item.memberAgentIds, managerAgentId: item.managerAgentId, workflowTemplateId: item.workflowTemplateId }, item.access);
           Object.assign(journal.get("tasks", task.id), { kind: 'automation', automationId: id, automationTriggerId: record.id, automationVersion: item.version });
           const run = this.createRun(task.id); record.taskId = task.id; record.runId = run.id;
           for (const previous of state.runs.filter(value => value.id !== run.id && value.status === 'awaiting_acceptance' && journal.get("tasks", value.taskId)?.automationId === id)) {

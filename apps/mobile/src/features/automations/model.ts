@@ -17,7 +17,7 @@ export type Trigger = {
 export type Automation = {
   id: string; title: string; objective: string; enabled: boolean; cron: string; timeZone?: string;
   nextTriggerAt?: string | null; latestTrigger?: Trigger | null; latestExecution?: { startedAt: string; status: string; taskId: string } | null;
-  memberAgentIds: string[]; managerAgentId?: string; workflowTemplateId?: string | null; acceptanceCriteria?: string[]; version?: number; updatedAt?: string;
+  memberAgentIds: string[]; managerAgentId?: string; workflowTemplateId?: string | null; version?: number; updatedAt?: string;
 };
 type List = { items: Automation[]; page: number; totalPages: number; total: number };
 

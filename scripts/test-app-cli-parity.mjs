@@ -76,7 +76,7 @@ try {
   await assert.rejects(cli(['tasks','file',task.id,'--path','../records/baton.sqlite']));console.log('CHECKPOINT '+evidence.cases.length);evidence.cases.push('real HTTP file listing/read/download and traversal rejection');
   if(real) {
     const token='PARITY_'+randomBytes(8).toString('hex');
-    const started=await cli(['tasks','create','--start'],{title:'CLI 对齐真实任务',objective:`在当前工作目录创建 result.txt，内容必须恰好为 ${token}。使用工具读取确认后提交人类验收。经理自行完成，不派工、不咨询。`,managerAgentId:agent.id,memberAgentIds:[agent.id],acceptanceCriteria:['文件内容与目标一致']});
+    const started=await cli(['tasks','create','--start'],{title:'CLI 对齐真实任务',objective:`在当前工作目录创建 result.txt，内容必须恰好为 ${token}。使用工具读取确认后提交人类验收。经理自行完成，不派工、不咨询。`,managerAgentId:agent.id,memberAgentIds:[agent.id]});
     evidence.taskId=started.task.id;evidence.runId=started.run.id;
     await cli(['tasks','pause',started.task.id]);await cli(['tasks','resume',started.task.id]);
     const deadline=Date.now()+420000;let final;

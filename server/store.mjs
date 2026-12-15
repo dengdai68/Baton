@@ -248,7 +248,7 @@ export function createStore(
       )[0] || null;
   }
   const taskReadModel = (task) => {
-    const { teamId, team, priority, ...record } = task;
+    const { teamId, team, priority, acceptanceCriteria, ...record } = task;
     return clone({
       ...record,
       memberAgentIds: task.memberAgentIds ||

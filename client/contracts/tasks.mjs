@@ -10,12 +10,6 @@ export const task = object({
   memberAgentIds: { ...strings('可选的个人员工 ID；与 teamIds 中可用团队的 active 成员合并去重，不按员工类型限制成员。'), uniqueItems: true },
   teamIds: { ...strings('可选的团队 ID 数组，服务端展开 active 成员并与个人成员合并；只用于创建时选人，不保存团队绑定。'), uniqueItems: true },
   workflowTemplateId: { type: ['string', 'null'], description: '可选工作流 ID；省略、null 或空字符串使用固定的默认协作提示，不自动选择已有模板。' },
-  acceptanceCriteria: {
-    type: 'array',
-    items: { type: 'string', maxLength: 500 },
-    maxItems: 20,
-    description: '可选验收标准，省略或 [] 表示无额外验收标准；最多20条，每条最多500字符。'
-  }
 }, ['title', 'objective', 'managerAgentId']);
 
 const taskUpdate = {
@@ -30,8 +24,7 @@ const taskUpdate = {
     workflowTemplateId: {
       ...task.properties.workflowTemplateId,
       description: '省略保留所选工作流 ID；null 或空字符串恢复默认协作。每次保存重新冻结当前所选工作流。'
-    },
-    acceptanceCriteria: { ...task.properties.acceptanceCriteria, description: '省略保持原值；[] 清空；最多20条，每条最多500字符。' }
+    }
   }
 };
 

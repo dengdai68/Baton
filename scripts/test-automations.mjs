@@ -52,7 +52,8 @@ try {
     await page.locator('[data-auto-status=all]').click();await page.locator('[data-auto-nav]').first().waitFor();
     await page.screenshot({path:join(root,`list-${theme}-${width}.png`)});
     await page.locator('[data-auto-new]').click();const form=page.locator('#task-form');await form.waitFor();
-    assert.equal(await form.locator('[name=priority]').count(),0);
+    assert.equal(await form.locator('[name=priority],[name=acceptanceCriteria]').count(),0);
+    assert.ok(await form.evaluate(f => getComputedStyle(f.elements.title,'::placeholder').fontSize === getComputedStyle(f.elements.cron).fontSize));
     assert.equal(await form.locator('[name=timeZone]').count(),0);assert.equal(await form.locator('[name=workflowTemplateId]').inputValue(),'');
     await form.locator('[name=title]').fill('自动化草稿');await form.locator('[name=objective]').fill('先保存规则，等待定时执行。');
     assert.equal(await form.locator('.automation-frequency-presets,#automation-time,.automation-preview').count(),0,'schedule only exposes Cron');

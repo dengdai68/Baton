@@ -28,7 +28,7 @@ const settingsIcon = id => {
 // catalog endpoint refines per-model availability whenever it loads.
 export {RUNTIME_EFFORT_LEVELS};
 
-const runtimeOptionLabel = value => String(value).replace(/^[a-z]/, char => char.toUpperCase());
+const effortLabel = value => String(value).replace(/^[a-z]/, char => char.toUpperCase());
 
 // Effort select options for a provider/model pair. catalog is null until the
 // real source loads (or after it failed); fallbacks are labelled honestly and
@@ -40,19 +40,50 @@ export function runtimeEffortOptions(provider, modelId, catalog) {
   if (provider === "claude-code") {
     if (entry) {
       if (!entry.levels?.length) return { options: defaults, note: entry.note || $t("配置声明该模型不支持思考档位。") };
-      return { options: [...defaults, ...entry.levels.map(id => ({ value: id, label: runtimeOptionLabel(id) }))], note: entry.note || "" };
+      return { options: [...defaults, ...entry.levels.map(id => ({ value: id, label: effortLabel(id) }))], note: entry.note || "" };
     }
-    return { options: [...defaults, ...RUNTIME_EFFORT_LEVELS["claude-code"].map(id => ({ value: id, label: runtimeOptionLabel(id) }))], note: modelId ? $t("模型不在列表中（手工输入）；档位按 Claude Code CLI 集合展示，实际支持以调用为准。") : $t("档位由 CLI 按模型实际支持解析，不支持时回退。") };
+    return { options: [...defaults, ...RUNTIME_EFFORT_LEVELS["claude-code"].map(id => ({ value: id, label: effortLabel(id) }))], note: modelId ? $t("模型不在列表中（手工输入）；档位按 Claude Code CLI 集合展示，实际支持以调用为准。") : $t("档位由 CLI 按模型实际支持解析，不支持时回退。") };
   }
   if (entry) {
-    const levels = (entry.levels || []).map(level => ({ value: level.id, label: level.default ? $t("{0}（模型默认）", [runtimeOptionLabel(level.id)]) : runtimeOptionLabel(level.id) }));
+    const levels = (entry.levels || []).map(level => ({ value: level.id, label: level.default ? $t("{0}（模型默认）", [effortLabel(level.id)]) : effortLabel(level.id) }));
     if (!levels.length) return { options: defaults, note: entry.note || $t("目录中该模型未声明可调整的思考档位。") };
     return { options: [...defaults, ...levels], note: entry.note || $t("档位来自 {0}；账号实际可用性以调用为准。", [catalog.source]) };
   }
-  return { options: [...defaults, ...(RUNTIME_EFFORT_LEVELS[provider] || []).map(id => ({ value: id, label: runtimeOptionLabel(id) }))], note: modelId ? $t("模型不在目录中（手工输入）；档位按此 Runtime 集合展示，逐模型支持以调用为准。") : $t("未选择模型；逐模型档位在选择模型后精确展示。") };
+  return { options: [...defaults, ...(RUNTIME_EFFORT_LEVELS[provider] || []).map(id => ({ value: id, label: effortLabel(id) }))], note: modelId ? $t("模型不在目录中（手工输入）；档位按此 Runtime 集合展示，逐模型支持以调用为准。") : $t("未选择模型；逐模型档位在选择模型后精确展示。") };
 }
 
 const defaultLabel = value => value ? `${$t("默认")} · ${value}` : $t("默认");
+
+export function environmentFields(container, names = []) {
+  const rows = container.querySelector('[data-environment-rows]');
+  function add(name = '') {
+    const row = document.createElement('div');
+    row.className = 'runtime-env-row';
+    setHtml(row, html`<input data-env-name aria-label="${$t("变量名")}" placeholder="NAME" value="${name}" spellcheck="false" autocomplete="off">
+      <input data-env-value type="password" aria-label="${$t("变量值")}" placeholder="${name ? $t("已保存") : $t("变量值")}" autocomplete="new-password">
+      <button type="button" class="small-button" aria-label="${$t("移除")}">−</button>`);
+    const key = row.querySelector('[data-env-name]'), value = row.querySelector('[data-env-value]');
+    if (name) key.readOnly = true;
+    row.originalName = name;
+    value.oninput = () => { value.dataset.edited = 'true'; };
+    row.querySelector('button').onclick = () => { row.remove(); container.querySelector('[data-env-add]').focus(); container.dispatchEvent(new Event('input',{bubbles:true})); };
+    rows.append(row);
+    return key;
+  }
+  function reset(keys) { rows.replaceChildren(); keys.forEach(name => add(name)); }
+  reset(names);
+  container.querySelector('[data-env-add]').onclick = () => { add().focus(); container.dispatchEvent(new Event('input',{bubbles:true})); };
+  return {
+    reset,
+    entries: () => Array.from(rows.children, row => {
+      const name = row.querySelector('[data-env-name]').value.trim(), input = row.querySelector('[data-env-value]');
+      return {name, ...(!row.originalName || input.dataset.edited ? {value:input.value} : {})};
+    })
+  };
+}
+
+export const environmentMarkup = () => html`<div class="form-field runtime-env-fields"><div class="runtime-field-heading"><span class="runtime-field-label">${$t("环境变量")}</span><button class="text-action" type="button" data-env-add>${$t("添加变量")}</button></div>
+  <div class="runtime-env-table"><div class="runtime-env-head"><span>${$t("变量名")}</span><span>${$t("变量值")}</span></div><div data-environment-rows></div><p class="field-hint runtime-env-empty">${$t("尚未添加变量")}</p></div></div>`;
 
 export function runtimeModelFields(profile, { employee = false, model = '' } = {}) {
   const modelListId = employee ? 'employee-model-options' : `runtime-models-${profile.id}`;
@@ -115,7 +146,7 @@ export function bindRuntimeModelFields(card, api, profile, {employee = false, ef
     const query = all ? "" : modelInput.value.trim().toLowerCase();
     if (catalog.state === 'ok') for (const item of catalog.data.models.filter(item => !query || `${item.id} ${item.label || ''}`.toLowerCase().includes(query))) {
       const option = document.createElement('div'); option.setAttribute('role', 'option'); option.setAttribute('aria-selected', 'false'); option.id = `${modelListId}-${modelOptions.children.length}`;
-      option.dataset.value = item.id; option.textContent = runtimeOptionLabel(item.id) + (item.resolvedTo ? ` → ${runtimeOptionLabel(item.resolvedTo)}` : ''); option.title = option.textContent;
+      option.dataset.value = item.id; option.classList.toggle('current', item.id === modelInput.value.trim()); option.textContent = item.id + (item.resolvedTo ? ` → ${item.resolvedTo}` : ''); option.title = option.textContent;
       option.addEventListener('mousedown', event => event.preventDefault()); option.addEventListener('click', () => chooseModel(item.id)); modelOptions.append(option);
     }
     if (!modelOptions.children.length) { const empty = document.createElement('p'); empty.textContent = catalog.state === 'loading' ? $t("正在加载…") : catalog.state === 'failed' ? $t("加载失败，可重试或手工输入") : $t("无匹配模型，可手工输入"); modelOptions.append(empty); }
@@ -617,7 +648,7 @@ export function mountStoragePanel(panel, {api,confirmDialog,readOnly}) {
   });
 }
 
-export function createSettingsUI({ api, notify, navigate, getPreferences, updatePreferences, clearInvalid, setInvalid, onWorkspaceSaved = () => {}, openModal, closeModal, confirmDialog, onDataReset, onResetStarted = () => {}, onResetFailed = () => {} }) {
+export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, setSearchShortcuts, getPreferences, updatePreferences, clearInvalid, setInvalid, onWorkspaceSaved = () => {}, openModal, closeModal, confirmDialog, onDataReset, onResetStarted = () => {}, onResetFailed = () => {} }) {
   let workspaceLocation = null;
   let root = null, repositoriesLoaded = false, workspaceLoaded = false, runtimeLoaded = false;
   let deviceRefreshTimer = null;
@@ -696,7 +727,7 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
           role="status" data-row-result></p>`);
         container.append(row);
         const summary = row.querySelector('[data-runtime-summary]');
-        const syncSummary = () => { summary.textContent = `${availabilityLabel()} · ${profile.model ? runtimeOptionLabel(profile.model) : $t("CLI 默认模型")} · ${profile.effort ? runtimeOptionLabel(profile.effort) : $t("默认思考等级")}`; };
+        const syncSummary = () => { summary.textContent = `${availabilityLabel()} · ${profile.model || $t("CLI 默认模型")} · ${profile.effort ? effortLabel(profile.effort) : $t("默认思考等级")}`; };
         syncSummary();
         const toggle = row.querySelector('[role="switch"]'), rowResult = row.querySelector('[data-row-result]');
         const syncAvailability = () => {
@@ -724,13 +755,14 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
           if (disclosure.querySelector('.runtime-inline-editor')) return;
           const card = document.createElement('div'); card.className = 'runtime-inline-editor'; card.setAttribute('role', 'region'); card.setAttribute('aria-label', $t("{0} 配置", [label]));
           setHtml(card, html`<form class="runtime-profile-form"><div class="form-grid">
-            ${runtimeModelFields(profile, {model: profile.model})}
-            </div><div class="form-actions"><button type="button" class="ghost-button" data-cancel-runtime>${$t("取消")}</button><button class="primary-button compact" type="submit">${$t("保存配置")}</button><button type="button" class="small-button" data-test-runtime ${profile.enabled ? '' : 'disabled'}>${$t("测试连接")}</button></div>
+            ${runtimeModelFields(profile, {model: profile.model})}${environmentMarkup()}
+            </div><div class="form-actions"><button type="button" class="small-button" data-test-runtime ${profile.enabled ? '' : 'disabled'}>${$t("测试连接")}</button><button type="button" class="ghost-button" data-cancel-runtime>${$t("取消")}</button><button class="primary-button compact" type="submit">${$t("保存配置")}</button></div>
             <p role="status" data-runtime-result style="overflow-wrap:anywhere;user-select:text"></p></form>`);
           disclosure.append(card);
           const form = card.querySelector('form'), status = card.querySelector('[data-runtime-result]');
           card.querySelector('[data-cancel-runtime]').onclick = () => { closeFloatingLists(card); disclosure.open = false; card.remove(); disclosure.querySelector('summary').focus(); };
           bindRuntimeModelFields(card, api, profile, {effort: profile.effort});
+          const env = environmentFields(card, profile.environmentKeys);
           let dirty = false;
           form.addEventListener('input', () => { dirty = true; status.textContent = $t("尚未保存；请保存后测试。"); });
           const busy = value => { form.dataset.busy = String(value); form.querySelectorAll('input,select,button').forEach(control => { control.disabled = value || Boolean(!profile.enabled && control.hasAttribute('data-test-runtime')); }); };
@@ -738,9 +770,10 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
             event.preventDefault(); busy(true);
             const input = Object.fromEntries(['model','effort'].map(key => [key, form.elements[key].value.trim()]));
             try {
+              input.environment = env.entries();
               const saved = await api(`/api/settings/runtime-profiles/${encodeURIComponent(profile.id)}`, { method: 'PUT', body: JSON.stringify(input) });
               if (!form.isConnected) return;
-              Object.assign(profile, saved); syncSummary(); syncAvailability();
+              Object.assign(profile, saved); env.reset(saved.environmentKeys || []); syncSummary(); syncAvailability();
               dirty = false; status.textContent = profile.enabled ? $t("已保存。可测试此配置。") : $t("已保存。启用后可测试。");
             } catch (error) { if (form.isConnected) status.textContent = error.message; }
             finally { busy(false); }
@@ -815,10 +848,19 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
   function syncPreferences() {
     if (!root) return;
     const preferences = getPreferences();
+    for (const input of root.querySelectorAll('[data-search-shortcut]')) input.value = getSearchShortcuts()[input.dataset.searchShortcut].slice(1);
     root.querySelectorAll('[name="theme"]').forEach((input) => { input.checked = input.value === preferences.theme; });
     root.querySelectorAll('[name="directoryTheme"]').forEach((input) => { if (input.tagName === 'SELECT') input.value = preferences.directoryTheme; else input.checked = input.value === preferences.directoryTheme; });
     root.querySelectorAll("[data-nav-visible]").forEach((input) => { input.checked = !preferences.hiddenViews.includes(input.dataset.navVisible); });
     root.querySelectorAll("[data-display-option]").forEach((input) => { input.checked = preferences[input.dataset.displayOption]; });
+  }
+
+  async function changeSearchShortcuts(next) {
+    const controls = root.querySelectorAll('[data-search-shortcut], [data-reset-shortcuts]');
+    controls.forEach(control => { control.disabled = true; });
+    try { await setSearchShortcuts(next); }
+    catch (error) { notify(hostErrorText(error), true); }
+    finally { controls.forEach(control => { control.disabled = false; }); syncPreferences(); }
   }
 
   function changePreferences(value) {
@@ -956,7 +998,11 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
             <div class="settings-group"><h4>${$t("语言")}</h4><div class="settings-box"><form data-language-form class="settings-row"><div class="settings-row-text"><strong><label
               for="settings-language">${$t("界面语言")}</label></strong><small data-language-status>${$t("切换后界面立即重新加载；跟随系统使用 macOS 首选语言。")}</small></div><select id="settings-language" name="language"
               disabled>${LANGUAGE_PREFERENCES.map(value => html`<option value="${value}">${value === "system" ? $t("跟随系统") : LOCALE_NAMES[value]}</option>`)}</select></form></div></div>
-            <div class="settings-group"><h4>${$t("窗口")}</h4><div class="settings-box"><form data-close-form class="settings-row"><div class="settings-row-text"><strong>${$t("关闭主窗口时")}</strong><small>${$t("Cmd+Q 始终退出程序。")}</small></div><fieldset class="settings-radio-group settings-segmented"><legend class="visually-hidden">${$t("关闭主窗口时")}</legend><label class="settings-radio-option"><input type="radio" name="closeMode" value="quit" disabled /><span>${$t("退出程序")}</span></label><label class="settings-radio-option"><input type="radio" name="closeMode" value="tray" disabled /><span>${$t("保留在菜单栏")}</span></label></fieldset><button class="primary-button compact" type="submit" disabled>${$t("保存")}</button></form></div><p data-close-status class="settings-status" role="status">${$t("正在读取客户端偏好…")}</p><button class="small-button" data-close-retry hidden>${$t("重试")}</button></div>
+            ${host?.searchShortcuts ? html`<div class="settings-group" data-search-shortcuts><div class="runtime-field-heading"><h4>${$t("快捷键")}</h4><button type="button" class="text-action" data-reset-shortcuts>${$t("恢复默认")}</button></div><div class="settings-box">
+              ${[['tasks',$t("搜索任务")],['chats',$t("搜索会话")]].map(([key,label]) => html`<div class="settings-row"><label class="settings-row-text" for="shortcut-${key}"><strong>${label}</strong></label>
+                <div class="shortcut-binding"><select aria-label="${label} · ${$t("修饰键")}"><option>CMD</option></select><input id="shortcut-${key}" data-search-shortcut="${key}" aria-label="${label} · A–Z" autocomplete="off" spellcheck="false" autocapitalize="characters" /></div></div>`)}
+              </div><p class="field-hint">${$t("单独按住 ⌘ 一秒，可查看当前可用的快捷键。")}</p></div>` : ''}
+            <div class="settings-group"><h4>${$t("窗口")}</h4><div class="settings-box"><form data-close-form class="settings-row"><div class="settings-row-text"><strong>${$t("关闭主窗口时")}</strong><small>${$t("可从 Baton 菜单退出程序。")}</small></div><fieldset class="settings-radio-group settings-segmented"><legend class="visually-hidden">${$t("关闭主窗口时")}</legend><label class="settings-radio-option"><input type="radio" name="closeMode" value="quit" disabled /><span>${$t("退出程序")}</span></label><label class="settings-radio-option"><input type="radio" name="closeMode" value="tray" disabled /><span>${$t("保留在菜单栏")}</span></label></fieldset><button class="primary-button compact" type="submit" disabled>${$t("保存")}</button></form></div><p data-close-status class="settings-status" role="status">${$t("正在读取客户端偏好…")}</p><button class="small-button" data-close-retry hidden>${$t("重试")}</button></div>
 
             <div class="settings-group"><h4>${$t("账号")}</h4><div class="settings-box"><div class="settings-row"><span class="settings-account-avatar" aria-hidden="true">${$t("我")}</span><div class="settings-row-text"><strong data-settings-account>${$t("本机管理员")}</strong><small>${$t("本机单管理员 · CLI 与客户端共用登录授权。")}</small></div><button type="button" class="small-button" id="logout-button">${$t("退出登录")}</button></div></div></div>
           </section>
@@ -1047,10 +1093,29 @@ export function createSettingsUI({ api, notify, navigate, getPreferences, update
         if (button?.hasAttribute("data-retry-repositories")) loadRepositories();
         if (button?.hasAttribute("data-retry-workspace")) loadWorkspace();
         if (button?.hasAttribute("data-retry-runtime")) loadRuntimes();
+        if (button?.hasAttribute("data-reset-shortcuts")) void changeSearchShortcuts(host.searchShortcuts.defaults);
         if (button?.hasAttribute("data-reset-navigation")) {
           const defaults = normalizePreferences(null);
           changePreferences({ ...getPreferences(), hiddenViews: defaults.hiddenViews, showGroups: defaults.showGroups, showIcons: defaults.showIcons, showCounts: defaults.showCounts, showUnread: defaults.showUnread });
         }
+      });
+      layout.addEventListener('focusin', ({target}) => {
+        if (target.matches('[data-search-shortcut]')) target.select();
+      });
+      layout.addEventListener('input', ({target, isComposing}) => {
+        const key = target.dataset.searchShortcut;
+        if (!key || isComposing || !target.value) return;
+        if (!/^[A-Za-z]$/.test(target.value)) {
+          notify($t("请输入一个 A–Z 字母"), true);
+          syncPreferences(); target.select(); return;
+        }
+        const other = key === 'tasks' ? 'chats' : 'tasks', current = getSearchShortcuts();
+        const value = '⌘' + target.value.toUpperCase();
+        target.value = value.slice(1);
+        if (current[key] !== value) void changeSearchShortcuts({...current, [key]:value, [other]:current[other] === value ? current[key] : current[other]});
+      });
+      layout.addEventListener('focusout', ({target}) => {
+        if (target.dataset.searchShortcut && !target.value) syncPreferences();
       });
       layout.addEventListener("change", (event) => {
         const input = event.target, preferences = getPreferences();

@@ -332,12 +332,12 @@ const systemPrompt = instructionFlag < 0 ? "" : (await import("node:fs")).readFi
 const schemaFlag = process.argv.indexOf("--json-schema");
 const responseSchema = schemaFlag < 0 ? null : JSON.parse(process.argv[schemaFlag+1]);
 const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt + String.fromCharCode(10,10) + "[本轮输入]" + String.fromCharCode(10) + userPrompt;
-const criteria = JSON.parse((prompt.split("任务验收标准：")[1] || "[]").split(String.fromCharCode(10))[0]);
 const roster = JSON.parse((prompt.split("可咨询角色：")[1] || "[]").split(String.fromCharCode(10))[0]);
 const evidence = [...prompt.matchAll(/"id":"(artifact_[^"]+)"/g)].map((match) => match[1]).slice(0, 1);
 const workspace = (prompt.split("任务工作目录：")[1] || "").split(String.fromCharCode(10))[0].trim();
 if (process.env.ELECTRON_RUN_AS_NODE || process.env.BATON_BOOTSTRAP_TOKEN) throw new Error("control-plane bootstrap environment leaked to Provider fixture");
 if (process.env.AF_SHELL_PROOF !== ${JSON.stringify(shellProof)} || process.env.AF_PROFILE_LOADED !== 'yes') throw new Error('shell environment did not reach the Provider');
+if (prompt.includes("任务级项目经理") && !responseSchema?.properties?.reply && process.env.QA_INHERITED !== "runtime-fixture-value") throw Error("manager environment inheritance missing");
 let result = { kind: "node_result", summary: "Packaged execution content fixture", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "fixture input is sufficient", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
 if (responseSchema?.properties?.reply) result = { reply: "Packaged unread fixture reply", ...(responseSchema?.properties?.mentionAgentIds ? { mentionAgentIds: [] } : {}) };
 else if (prompt.includes('PACKAGED_GROUP_INQUIRY')) {
@@ -362,6 +362,7 @@ else if (prompt.includes('"purpose":"delivery_review"')) result.deliveryReview =
 else if (prompt.includes("任务级项目经理")) result.managerDecision = { nextNodeId: (await import('node:fs')).existsSync(join(workspace,'docs/packaged/report.md')) ? null : "packaged_verify", nextAgentId: (await import('node:fs')).existsSync(join(workspace,'docs/packaged/report.md')) ? null : roster.find(member => member.type === "agent" && member.taskRole === "member")?.id, rationale: "fixture selects a business member from the frozen roster" };
 else {
   if (!workspace) throw new Error("fixture did not receive the Task workspace");
+  if (process.env.QA_INHERITED !== "employee-fixture-value") throw Error("worker environment override missing");
   await new Promise(resolve => setTimeout(resolve, 7000)); // bounded UI observation of an actual running fixture Trace
   mkdirSync(join(workspace, "docs/packaged"), { recursive: true });
   mkdirSync(join(workspace, "docs/empty"), { recursive: true });
@@ -385,6 +386,60 @@ console.log(JSON.stringify({ type: "result", result: JSON.stringify(result) }));
   return 'claude';
 }
 
+// Use the renderer's actual paste event and upload API without changing the Mac pasteboard.
+const clipboardPNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZQAAAABJRU5ErkJggg==';
+async function pasteDraftImages(page, scope) {
+  const input = page.locator(scope === 'task' ? '#instruction-text' : '#communication-input');
+  const draft = page.locator(`[data-${scope}-attachments]`);
+  await input.focus();
+  const text = await input.inputValue();
+  const plain = await input.evaluate(el => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain','https://example.com/image.png');
+    return el.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));
+  });
+  assert.equal(plain,true,'text paste stays native');
+  await input.evaluate((el, encoded) => {
+    const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+    const data = new DataTransfer();
+    for (const name of ['screenshot','second.png']) data.items.add(new File([bytes],name,{type:'image/png'}));
+    el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));
+  },clipboardPNG);
+  assert.equal(await draft.locator('img').count(),2);
+  await draft.locator('[data-chat-image]').first().click();
+  await page.locator('.communication-image-viewer[open] img').evaluate(img=>img.decode());
+  await page.keyboard.press('Escape');
+  await draft.locator(`[data-remove-${scope}-attachment]`).last().click();
+  assert.equal(await draft.locator('img').count(),1);
+  assert.equal(await input.inputValue(),text);
+}
+async function verifyPastedAttachment(page,path,message) {
+  assert.equal(message.attachments.length,1);
+  assert.equal(message.attachments[0].name,'screenshot.png');
+  const response=await page.request.get(urlFor(page,path+'/attachments/'+message.attachments[0].id+'?preview=1'));
+  assert.equal(response.status(),200);
+  assert.deepEqual(await response.body(),Buffer.from(clipboardPNG,'base64'));
+}
+
+async function checkRuntimeFieldLayout(page, editor) {
+  const model = editor.locator('[role=combobox]').last();
+  const effort = editor.locator('.runtime-effort-field select');
+  const previousTheme = await page.locator('html').getAttribute('data-theme');
+  for (const [width,theme] of [[1320,'light'],[760,'dark']]) {
+    await desktop.evaluate(({BrowserWindow},width)=>BrowserWindow.getAllWindows()[0].setContentSize(width,820),width);
+    await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
+    assert.equal(await page.locator('html').evaluate(el=>getComputedStyle(el).colorScheme),theme);
+    await model.scrollIntoViewIfNeeded();
+    const boxes = await Promise.all([model,effort,editor.locator('[data-env-name]'),editor.locator('[data-env-value]')].map(el=>el.boundingBox()));
+    assert.ok(boxes.every(box=>box && box.width>0 && box.x>=0 && box.x+box.width<=width+1), JSON.stringify(boxes));
+    assert.ok(boxes.every(box=>Math.abs(box.height-boxes[0].height)<=1), JSON.stringify(boxes));
+    assert.ok(Math.abs(boxes[2].y-boxes[3].y)<1);
+    if (width===1320) assert.ok(Math.abs(boxes[0].y-boxes[1].y)<1, JSON.stringify(boxes));
+    await editor.screenshot({path:join(evidenceRoot,(await editor.getAttribute('id') || 'runtime-editor')+'-'+width+'.png')});
+  }
+  await desktop.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1320,860));
+  await page.evaluate(previous => { if (previous) document.documentElement.dataset.theme=previous; else delete document.documentElement.dataset.theme; },previousTheme);
+}
 async function runPackagedTask(page) {
   const workspaceRoot = join(evidenceRoot, "configured-workspaces");
   await mkdir(workspaceRoot, { recursive: true });
@@ -443,6 +498,37 @@ async function runPackagedTask(page) {
   const fixture = await installFixtureProvider();
   const connection = (await api(page,'/api/settings/runtime-profiles')).profiles.find(item=>item.provider==='claude-code');
   const worker = await api(page, "/api/agents", { method: "POST", body: { name: "打包验证员工", capabilities: ["本地文件交付"], kind: "business", runtime: { profileId: connection.id } } });
+  await page.goto(urlFor(page,'/agents'));
+  const editWorker = page.locator(`[data-edit-agent="${worker.agent.id}"]`);
+  await editWorker.locator('xpath=ancestor::details').locator('summary').click();
+  await editWorker.click();
+  const editForm = page.locator('#modal-content form');
+  await editForm.locator('[data-env-add]').click();
+  await checkRuntimeFieldLayout(page, editForm.locator('#employee-section-runtime'));
+  const modelsRoute = '**/api/settings/runtime-profiles/models?provider=claude-code&refresh=true';
+  const longModel='model-'+'editable-'.repeat(15)+'End[1m]';
+  await page.route(modelsRoute,route=>route.fulfill({json:{source:'fixture',models:[{id:longModel,levels:[]}]}}));
+  try {
+    const refreshed = page.waitForResponse(modelsRoute);
+    await editForm.locator('[data-refresh-models]').click();
+    await refreshed;
+    const picker=editForm.locator('.runtime-model-picker');
+    await picker.locator('.model-picker-toggle').click();
+    const option=picker.getByRole('option',{name:longModel,exact:true});
+    await option.waitFor();
+    assert.equal(await option.textContent(),longModel);
+    assert.ok(await option.evaluate(el=>el.scrollWidth>el.clientWidth));
+    await option.click();
+    assert.equal(await picker.locator('input').inputValue(),longModel);
+    await picker.locator('input').fill('manual-model');
+    assert.equal(await picker.locator('input').inputValue(),'manual-model');
+    await picker.locator('input').fill('');
+    await picker.locator('input').press('Escape');
+  } finally { await page.unroute(modelsRoute); }
+  await editForm.locator('[data-env-name]').fill('QA_INHERITED');
+  await editForm.locator('[data-env-value]').fill('employee-fixture-value');
+  await editForm.locator('button[type=submit]').click();
+  await editForm.waitFor({state:'detached'});
   const manager = await api(page, "/api/agents", { method: "POST", body: { name: "打包任务经理", kind: "manager", runtime: { profileId: connection.id } } });
   const team = await api(page, "/api/teams", { method: "POST", body: { name: "打包 Beta 验证团队", memberAgentIds: [...new Set([worker.agent.id, manager.agent.id])] } });
   const workflow = await api(page, "/api/workflow-templates", { method: "POST", body: { name: "打包 Beta 单节点验证", nodes: [{ id: "packaged_verify", title: "打包交付验证", staffingGuidance: "选择能够生成并核验本地文件的业务成员", dependsOn: [], artifactPaths: ["docs/packaged/"] }] } });
@@ -454,11 +540,11 @@ async function runPackagedTask(page) {
   await page.locator("#tasks-view.active").waitFor();
   await page.getByRole("button", { name: "新建任务", exact: true }).click();
   const form = page.locator("#task-form");
+  assert.equal(await form.locator('[name="acceptanceCriteria"]').count(), 0);
+  assert.ok(await form.evaluate(f => getComputedStyle(f.elements.title, '::placeholder').fontSize === getComputedStyle(f.elements.workflowTemplateId).fontSize));
   await form.waitFor();
   await form.locator('[name="title"]').fill(title);
   await form.locator('[name="objective"]').fill("验证已打包客户端能真实编排一个本地 Agent 交付、保留 Artifact，并由人类确认完成。");
-  await form.locator('.task-acceptance summary').click();
-  await form.locator('[name="acceptanceCriteria"]').fill("生成可读取的 docs/packaged/report.md\n项目经理根据节点交接提交人类验收");
   await form.locator('[name="workflowTemplateId"]').selectOption(workflow.workflowTemplate.id);
   await form.locator('#task-members').click();
   await form.locator('#task-members').fill(team.team.name);
@@ -857,6 +943,103 @@ async function runPackagedTask(page) {
   console.log('PASS independent file selections, reading positions, lazy loads and scoped refresh in wide and narrow windows');
   await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1320, 860));
   await page.getByRole('button', { name: '返回任务列表', exact: true }).click();
+  await page.goto(urlFor(page, '/settings/general'));
+  const taskShortcut = page.locator('[data-search-shortcut="tasks"]');
+  const chatShortcut = page.locator('[data-search-shortcut="chats"]');
+  assert.equal(await taskShortcut.inputValue(), 'P');
+  await taskShortcut.fill('7');
+  assert.equal(await taskShortcut.inputValue(),'P');
+  await taskShortcut.fill('aa');
+  assert.equal(await taskShortcut.inputValue(),'P');
+  assert.equal(await page.locator('.shortcut-binding select').first().locator('option').allTextContents().then(values=>values.join()),'CMD');
+  await taskShortcut.fill('z');
+  await page.waitForFunction(() => document.querySelector('[data-search-shortcut="tasks"]').value === 'Z' && !document.querySelector('[data-search-shortcut="tasks"]').disabled);
+  await page.keyboard.press('Meta+z');
+  await page.getByRole('heading',{name:'搜索任务',exact:true}).waitFor();
+  await page.keyboard.press('Escape');
+  await taskShortcut.fill('p');
+  await taskShortcut.fill('k');
+  await page.waitForFunction(() => document.querySelector('[data-search-shortcut="chats"]').value === 'P');
+  await page.reload();
+  assert.equal(await taskShortcut.inputValue(), 'K');
+  const hints = page.locator('.command-hints:popover-open');
+  await taskShortcut.focus();
+  await page.keyboard.press('Meta');
+  await page.waitForTimeout(1050);
+  assert.equal(await hints.count(),0);
+  for (const [width, theme] of [[1320,'light'],[720,'dark']]) {
+    await desktop.evaluate(({ BrowserWindow },width) => BrowserWindow.getAllWindows()[0].setContentSize(width,760),width);
+    await page.emulateMedia({colorScheme:theme});
+    await page.keyboard.down('Meta');
+    await page.waitForTimeout(250);
+    assert.equal(await hints.count(),0);
+    await hints.waitFor({timeout:3000});
+    assert.equal(await hints.locator('dt').first().innerText(),'搜索任务');
+    assert.equal(await hints.locator('dd').first().textContent(),'⌘K');
+    assert.ok(await taskShortcut.evaluate(el=>document.activeElement===el));
+    assert.ok(await hints.evaluate(el=>{
+      const box=el.getBoundingClientRect();
+      return box.left>=0 && box.right<=innerWidth && box.top>=0 && box.bottom<=innerHeight &&
+        getComputedStyle(el).pointerEvents==='none' && getComputedStyle(el).backgroundColor!=='rgba(0, 0, 0, 0)';
+    }));
+    await page.keyboard.up('Meta');
+    assert.equal(await hints.count(),0);
+  }
+  await page.keyboard.down('Meta');
+  await hints.waitFor({timeout:3000});
+  await page.keyboard.press('Escape');
+  assert.equal(await hints.count(),0);
+  await page.keyboard.up('Meta');
+  await page.keyboard.down('Meta');
+  await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+  await page.waitForTimeout(1100);
+  assert.equal(await hints.count(),0);
+  await page.keyboard.up('Meta');
+  await page.emulateMedia({colorScheme:null});
+  await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1320, 860));
+  await page.keyboard.down('Meta');
+  await page.keyboard.press('k');
+  await page.waitForTimeout(1050);
+  assert.equal(await hints.count(),0);
+  await page.keyboard.up('Meta');
+  await page.keyboard.press('Escape');
+  console.log('PASS Command hold, release, chord cancellation, focus retention and configured keys in wide and narrow windows');
+  await page.keyboard.press('Meta+k');
+  await page.getByRole('heading', {name:'搜索任务',exact:true}).waitFor({state:'attached'});
+  await page.keyboard.press('Escape');
+  await page.locator('[data-reset-shortcuts]').click();
+  await page.waitForFunction(() => document.querySelector('[data-search-shortcut="tasks"]').value === 'P');
+  await page.keyboard.press('Meta+Shift+k');
+  await page.getByRole('heading',{name:'搜索或执行命令',exact:true}).waitFor({state:'attached'});
+  await page.keyboard.press('Escape');
+  await page.goto(urlFor(page,'/tasks'));
+  const searchPage = '**/api/tasks?archived=false&pageSize=100&page=*';
+  const taskRow = (title, status, updatedAt) => ({id:title, title, status, updatedAt});
+  await page.route(searchPage, route => {
+    const pageNumber = Number(new URL(route.request().url()).searchParams.get('page'));
+    const tasks = pageNumber === 1 ? [taskRow('Finished','done','2026-04-03'), taskRow('Running','running','2026-04-01')]
+      : [taskRow('Answer','awaiting_human','2026-03-01'), taskRow('Newer running','running','2026-04-02')];
+    return route.fulfill({json:{page:pageNumber,totalPages:2,tasks}});
+  });
+  try {
+    await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(760, 700));
+    await page.keyboard.press('Meta+p');
+    const labels = page.locator('#command-results [role=option] > span:nth-child(2)');
+    await labels.nth(3).waitFor();
+    assert.deepEqual(await labels.allTextContents(), ['Answer','Newer running','Running','Finished']);
+    await page.locator('#command-query').fill('absent-title');
+    await page.locator('#command-results').getByText('没有匹配结果').waitFor();
+    await page.keyboard.press('Escape');
+  } finally {
+    await page.unroute(searchPage);
+    await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1320, 860));
+  }
+  await page.keyboard.press('Meta+p');
+  await page.locator('#command-query').fill(title);
+  await page.getByRole('option').filter({hasText:title}).waitFor();
+  await page.keyboard.press('Enter');
+  await page.waitForURL(url => url.pathname === '/runs/' + started.run.id);
+  await page.getByRole('button', { name: '返回任务列表', exact: true }).click();
   const search = page.locator('#task-search-form');
   await Promise.all([page.waitForResponse(response=>{const url=new URL(response.url());return url.pathname==='/api/tasks' && url.searchParams.get('search')===title;}),search.locator('[name="name"]').fill(title)]);
   await page.locator(`.task-title-link[data-open-task="${started.task.id}"]`).click();
@@ -974,6 +1157,17 @@ async function runPackagedTask(page) {
     assert.equal(file.content,'<p>Workspace inquiry</p>');
   }
   console.log('PASS group consultation keeps separate replies and console links without a reply counter');
+  const taskPath='/api/runs/'+started.run.id;
+  await page.locator('#instruction-text').fill('');
+  await pasteDraftImages(page,'task');
+  const imageSent=page.waitForResponse(r=>new URL(r.url()).pathname===taskPath+'/messages' && r.request().method()==='POST');
+  await page.locator('[data-send-instruction]').click();
+  const imageReceipt=await imageSent;
+  assert.equal(imageReceipt.status(),201);
+  const imageMessage=(await imageReceipt.json()).message;
+  await verifyPastedAttachment(page,taskPath,imageMessage);
+  await page.locator(`[data-collaboration-record="${imageMessage.id}"] .communication-image-item img`).waitFor();
+  console.log('PASS image-only collaboration paste, preview, removal, persisted bytes and inline record');
   return { worker: worker.agent, team: team.team, workspaceRoot, runWorkspace: workspace.run.task.workspacePath };
 }
 
@@ -983,7 +1177,14 @@ async function runResetAndUnread(page, proof) {
   const { conversation } = await api(page, "/api/communications", { method: "POST", body: { kind: "agent", targetId: proof.worker.id } });
   await api(page, `/api/communications/${conversation.id}/messages`, { method: "POST", body: { content: "Disposable unread fixture probe", clientRequestId: randomBytes(12).toString("hex") } });
   await waitFor("unread employee reply", async () => (await api(page, "/api/notifications")).communicationUnreadCount === 1);
-  await page.goto(urlFor(page, `/communication/${conversation.id}`));
+  await page.keyboard.press('Meta+k');
+  const firstMatch = page.getByRole('option').first();
+  await firstMatch.waitFor();
+  assert.ok((await firstMatch.textContent()).includes(conversation.name));
+  assert.ok((await firstMatch.textContent()).includes('1 条未读'));
+  await page.locator('#command-query').fill(conversation.name);
+  await firstMatch.click();
+  await page.waitForURL(url => url.pathname === '/communication/' + conversation.id);
   await page.getByLabel("聊天记录", { exact: true }).getByText("Packaged unread fixture reply", { exact: true }).waitFor();
   const consoleButton = page.getByRole('button',{name:'控制台',exact:true});
   assert.equal(await consoleButton.innerText(),'');
@@ -1019,8 +1220,11 @@ async function runResetAndUnread(page, proof) {
     holdLatest = true;
     const posted = page.waitForResponse(res => new URL(res.url()).pathname === chatPath+'/messages' && res.request().method() === 'POST');
     await page.locator('#communication-input').fill('Single reply after paging');
+    await pasteDraftImages(page,'chat');
     await page.locator('#communication-input').press('Enter');
     const sent = (await (await posted).json()).message;
+    await verifyPastedAttachment(page,chatPath,sent);
+    console.log('PASS chat paste with text, preview, removal and persisted image bytes');
     await page.locator(`[data-chat-message="${sent.id}"]`).waitFor();
     await earlier.click();
     await page.locator('.communication-latest').waitFor();
@@ -1263,6 +1467,14 @@ try {
   const runtimeDrawer=page.locator('.runtime-inline-editor');
   await runtimeDrawer.waitFor();
   assert.equal(await runtimeDrawer.locator('input,select').count(),2);
+  await runtimeDrawer.locator('[data-env-add]').click();
+  await checkRuntimeFieldLayout(page, runtimeDrawer);
+  await runtimeDrawer.locator('[data-env-name]').fill('QA_INHERITED');
+  await runtimeDrawer.locator('[data-env-value]').fill('runtime-fixture-value');
+  await runtimeDrawer.locator('[type=submit]').click();
+  await runtimeDrawer.getByText(/^已保存。/).waitFor();
+  assert.equal(await runtimeDrawer.locator('[data-env-value]').inputValue(),'');
+  assert.deepEqual((await api(page,'/api/settings/runtime-profiles')).profiles[0].environmentKeys,['QA_INHERITED']);
   await runtimeDrawer.locator('..').locator('summary').click();
   await page.screenshot({path:join(evidenceRoot,'packaged-runtime-fixed.png')});
   console.log('PASS packaged fixed Runtime slots and model/effort disclosure');
@@ -1275,7 +1487,7 @@ try {
   if (process.platform === "darwin") {
     await page.goto(urlFor(page, "/settings/general"));
     await page.getByText("尚未设置；首次关闭窗口时会询问，取消不会保存选择。", { exact: true }).waitFor();
-    assert.deepEqual(await page.evaluate(() => Object.keys(window.batonDesktop).sort()), ["checkAppUpdate", "copyWorkspacePath", "downloadAppUpdate", "getAppUpdateState", "getCliInstallation", "getPreferences", "getServiceStatus", "installAppUpdate", "installCli", "locale", "onAppUpdate", "onNoticeFallback", "openExternalWorkspace", "openNotice", "openNotificationSettings", "openWorkspaceDirectory", "setAppUpdateChannel", "setAppearance", "setCloseMode", "setLanguage", "setResidentService", "workspaceChoices", "workspaceHealth"]);
+    assert.deepEqual(await page.evaluate(() => Object.keys(window.batonDesktop).sort()), ["checkAppUpdate", "copyWorkspacePath", "downloadAppUpdate", "getAppUpdateState", "getCliInstallation", "getPreferences", "getServiceStatus", "installAppUpdate", "installCli", "locale", "onAppUpdate", "onNoticeFallback", "openExternalWorkspace", "openNotice", "openNotificationSettings", "openWorkspaceDirectory", "searchShortcuts", "setAppUpdateChannel", "setAppearance", "setCloseMode", "setLanguage", "setResidentService", "setSearchShortcuts", "workspaceChoices", "workspaceHealth"]);
     // The read-only language handoff is plain data for the console main frame, never a function.
     assert.deepEqual(await page.evaluate(() => { const value = window.batonDesktop.locale; return { type: typeof value, locale: value?.locale, language: value?.language }; }), { type: "object", locale: "zh-CN", language: "system" });
     await page.locator('[data-settings-page="cli"]').click();

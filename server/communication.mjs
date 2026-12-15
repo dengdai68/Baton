@@ -57,7 +57,7 @@ export function createCommunicationService(store, options = {}) {
         const contextDirectories=[...new Set([...context.messages.flatMap(item=>(item.attachments || []).map(file=>dirname(resolve(cwd,file.path)))), ...input.materials.map(file=>dirname(file.path))])];
         // Classify at the Provider boundary so a file, parsing or Store failure stops immediately.
         const provider = async input => {
-          try { return await invoke(input); }
+          try { return await invoke({...input, configuredEnvironment:store.runtimeEnvironment(agent.runtime.profileId || `runtime_${agent.runtime.provider}`, agent.sourceAgentId || agent.id)}); }
           catch (error) { providerError = error; throw error; }
         };
         const result = await withHistoryTools(store, agent, {

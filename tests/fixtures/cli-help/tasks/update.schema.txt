@@ -45,13 +45,10 @@ get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相�
     可用团队 ID 数组，展开 active 成员并参与替换任务成员；不保存团队绑定。
   workflowTemplateId  string | null · 可选
     省略保留所选工作流 ID；null 或空字符串恢复默认协作。每次保存重新冻结当前所选工作流。
-  acceptanceCriteria  array<string> · 可选
-    省略保持原值；[] 清空；最多20条，每条最多500字符；最多 20 项
 
 JSON 输入模板（替换占位 ID 后保存到 FILE.json）
   {
-    "title": "更新后的任务标题",
-    "acceptanceCriteria": []
+    "title": "更新后的任务标题"
   }
 
 行为、限制与更新语义

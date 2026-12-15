@@ -4,6 +4,8 @@ import { homedir } from 'node:os';
 import { accessSync, statSync, constants } from 'node:fs';
 import { delimiter, resolve } from 'node:path';
 
+export const protectedRuntimeEnvironment = /(?:MCP|HOOK|SKILL|PLUGIN|SUBAGENT|TEAMMATE|MARKETPLACE|AGENT_TEAM|_HELPER|_WRAPPER|SHELL_PREFIX|SETTINGS|ADDITIONAL_DIRECTORIES)|^(?:BATON_|ELECTRON_|DYLD_|LD_|NODE_|XDG_|BASH_ENV$|ENV$|ZDOTDIR$|HOME$|PATH$|CLAUDE_CONFIG_DIR$|CLAUDE_CODE_(?:SHELL|EXEC)|GEMINI_CLI_HOME$|QWEN_HOME$|PI_CODING_AGENT_DIR$|KIMI_CODE_HOME$|OPENCODE_CONFIG)/i;
+
 // Presence only: use the same executable search environment as actual calls.
 // Never start a CLI, load credentials or equate installation with login/health.
 export function runtimeInstalled(provider, options = {}) {

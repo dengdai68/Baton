@@ -99,3 +99,5 @@ Run Files 提供受限的本地资源读取。Run Files 对 HTML 工作文件有
 ## 员工长期记忆
 
 员工上下文由宿主绑定，MCP worker 使用 Electron 自带 Node，员工私库采用 SQLite 事务及 sqlite-vec。沿用已固定的多语言 ONNX 权重以复用旧向量。推理和分词在独立进程执行，模型随包离线分发，员工库随工作空间保留。实现与适用范围见[记忆模块](../server/memory/README.md)。
+
+环境变量值由 Store 写入私有 configuration.json。HTTP 的配置响应只返回名称，执行层在启动 Provider 时按员工和 Runtime 解析值。

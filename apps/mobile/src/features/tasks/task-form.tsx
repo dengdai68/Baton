@@ -25,12 +25,12 @@ import { useToast } from '@/ui/toast';
 import { useClient } from '@/workspace/session';
 
 export type TaskSource = {
-  id: string; title: string; objective: string; acceptanceCriteria?: string[]; memberAgentIds?: string[]; managerAgentId?: string;
+  id: string; title: string; objective: string; memberAgentIds?: string[]; managerAgentId?: string;
   workflowTemplateId?: string | null; workflowSnapshot?: { name?: string } | null; cron?: string; enabled?: boolean;
   memberSnapshots?: Array<{ id: string; name: string }>; managerSnapshot?: { id: string; name: string };
 };
 
-type Errors = Partial<Record<'title' | 'objective' | 'criteria' | 'members' | 'cron', string>>;
+type Errors = Partial<Record<'title' | 'objective' | 'members' | 'cron', string>>;
 
 export function TaskForm({ automation = false, existing, presetTeamId, onStart }: {
   automation?: boolean; existing?: TaskSource | null; presetTeamId?: string; onStart?: (taskId: string) => Promise<void>;
@@ -53,7 +53,6 @@ function TaskFormBody({ catalog, automation, existing, presetTeamId, onStart }: 
   const presetTeam = presetTeamId ? teams.find((team) => team.id === presetTeamId) : null;
   const [title, setTitle] = useState(existing?.title || '');
   const [objective, setObjective] = useState(existing?.objective || '');
-  const [criteria, setCriteria] = useState((existing?.acceptanceCriteria || []).join('\n'));
   const [cron, setCron] = useState(existing?.cron || '0 9 * * 1-5');
   const [members, setMembers] = useState<string[]>(existing?.memberAgentIds || (presetTeam ? expand(presetTeam.memberAgentIds) : []));
   const [manager, setManager] = useState<string | null>(existing?.managerAgentId || null);
@@ -84,13 +83,12 @@ function TaskFormBody({ catalog, automation, existing, presetTeamId, onStart }: 
     const next: Errors = {};
     if (!title.trim()) next.title = $t('请填写任务标题。');
     if (!objective.trim()) next.objective = $t('请描述任务目标、范围或关键约束。');
-    const acceptanceCriteria = criteria.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
     if (!members.length) next.members = $t('请至少选择一位员工。');
     else if (unavailable.length) next.members = $t('已选成员不可用，请移除后重新选择。');
     else if (!manager || !members.includes(manager)) next.members = $t('点击已选员工，指定一位本次经理。');
     if (automation && !cron.trim()) next.cron = $t('请填写 Cron 表达式。');
     const input = {
-      title: title.trim(), objective, workflowTemplateId: workflow, acceptanceCriteria, memberAgentIds: members, managerAgentId: manager ?? '',
+      title: title.trim(), objective, workflowTemplateId: workflow, memberAgentIds: members, managerAgentId: manager ?? '',
     } satisfies TaskCreateInput & TaskUpdateInput;
     const enabled = existing ? existing.enabled : mode !== 'disabled';
     const schedule = automation ? {
@@ -98,11 +96,7 @@ function TaskFormBody({ catalog, automation, existing, presetTeamId, onStart }: 
     } satisfies AutomationCreateInput & AutomationUpdateInput : null;
     const schema = (automation ? automations : tasks)[existing ? 'update' : 'create'].body;
     const issue = validateInput(schedule ?? input, schema);
-    if (issue?.path.startsWith('input.acceptanceCriteria')) {
-      const criteriaSchema = schema.properties.acceptanceCriteria;
-      next.criteria = issue.rule === 'maxItems' ? $t('验收标准最多 {0} 条。', [criteriaSchema.maxItems])
-        : issue.rule === 'maxLength' ? $t('每条验收标准不能超过 {0} 字符。', [criteriaSchema.items.maxLength]) : $tm(issue.message);
-    } else if (issue) {
+    if (issue) {
       toast($tm(issue.message), true);
     }
     setErrors(next);
@@ -146,9 +140,6 @@ function TaskFormBody({ catalog, automation, existing, presetTeamId, onStart }: 
           </Field>
           <Field label={$t('内容描述')} required error={errors.objective}>
             <TextField value={objective} onChangeText={setObjective} multiline placeholder={$t('描述要完成的事、背景和要求…')} invalid={Boolean(errors.objective)} accessibilityLabel={$t('内容描述')} style={{ minHeight: 140 }} />
-          </Field>
-          <Field label={$t('验收标准（每行一条）')} optional error={errors.criteria}>
-            <TextField value={criteria} onChangeText={setCriteria} multiline placeholder={$t('每行填写一条，可留空')} invalid={Boolean(errors.criteria)} accessibilityLabel={$t('验收标准（每行一条）')} />
           </Field>
           {automation ? (
             <Field label={$t('Cron · 分 时 日 月 周')} required error={errors.cron} hint={$t('例如 0 9 * * 1-5 表示工作日 9:00。')}>

@@ -95,6 +95,10 @@ export type AgentCreateInput = {
   capabilities?: Array<string>;
   status?: AgentCreateInputStatus;
   runtime?: {
+    environment?: Array<{
+      name: string;
+      value?: string;
+    }>;
     profileId?: string;
     modelOverride?: string;
     effortOverride?: string;
@@ -116,6 +120,10 @@ export type AgentUpdateInput = {
   capabilities?: Array<string>;
   status?: AgentCreateInputStatus;
   runtime?: {
+    environment?: Array<{
+      name: string;
+      value?: string;
+    }>;
     profileId?: string;
     modelOverride?: string;
     effortOverride?: string;
@@ -318,7 +326,6 @@ export type TaskCreateInput = {
   memberAgentIds?: Array<string>;
   teamIds?: Array<string>;
   workflowTemplateId?: string | null;
-  acceptanceCriteria?: Array<string>;
 };
 
 export type TaskCreateQuery = Record<string, never>;
@@ -330,7 +337,6 @@ export type TaskUpdateInput = {
   memberAgentIds?: Array<string>;
   teamIds?: Array<string>;
   workflowTemplateId?: string | null;
-  acceptanceCriteria?: Array<string>;
 };
 
 export type TaskUpdateQuery = Record<string, never>;
@@ -557,7 +563,6 @@ export type AutomationCreateInput = {
   memberAgentIds?: Array<string>;
   teamIds?: Array<string>;
   workflowTemplateId?: string | null;
-  acceptanceCriteria?: Array<string>;
   cron: string;
   enabled?: boolean;
 };
@@ -571,7 +576,6 @@ export type AutomationUpdateInput = {
   memberAgentIds?: Array<string>;
   teamIds?: Array<string>;
   workflowTemplateId?: string | null;
-  acceptanceCriteria?: Array<string>;
   cron?: string;
   enabled?: boolean;
 };
@@ -691,6 +695,10 @@ export type RuntimeGetInput = Record<string, never>;
 export type RuntimeGetQuery = Record<string, never>;
 
 export type RuntimeUpdateInput = {
+  environment?: Array<{
+    name: string;
+    value?: string;
+  }>;
   enabled?: boolean;
   model?: string;
   effort?: string;

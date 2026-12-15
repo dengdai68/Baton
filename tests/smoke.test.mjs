@@ -454,27 +454,20 @@ test("bootstrap Task lists use workspace labels instead of host paths", async ()
   assert.doesNotMatch(rendererSection("tasks", "function renderTasks()", "\nexport {"), /col-path/);
 });
 
-test("Task freezes explicit acceptance criteria, rejects malformed input, and preserves criteria across restarts", async () => {
-  const root = await mkdtemp(join(tmpdir(), "baton-acceptance-"));
-  let database;
+test("Task and automation writes reject the retired task field, including empty lists", () => {
+  const store = createStore({ workspaceRoot: tmpdir() });
   try {
-    const db = join(root, "state.sqlite"), store = createStore({ databasePath: db }), base = fixtureTaskInput(store);
-    const criteria = ["登录页可由键盘完成操作", "新增路径具备可重复测试证据"];
-    const task = store.createTask({ ...base, title: "显式验收标准", acceptanceCriteria: criteria });
-    criteria[0] = "调用方后续修改不应影响 Task";
-    assert.deepEqual(task.acceptanceCriteria, ["登录页可由键盘完成操作", "新增路径具备可重复测试证据"]);
-    assert.deepEqual(store.createTask({ ...base, title: "基础验收标准", acceptanceCriteria: [] }).acceptanceCriteria, []);
-    assert.throws(() => store.createTask({ ...base, title: "错误验收标准类型", acceptanceCriteria: "只有一条字符串" }), /input\.acceptanceCriteria 类型应为 array/);
-    assert.throws(() => store.createTask({ ...base, title: "空验收标准", acceptanceCriteria: [""] }), /第 1 条任务验收标准不能为空/);
-    assert.throws(() => store.createTask({ ...base, title: "过多验收标准", acceptanceCriteria: Array.from({ length: 21 }, () => "可验证" ) }), /最多允许 20 项/);
-    assert.throws(() => store.createTask({ ...base, title: "过长验收标准", acceptanceCriteria: ["x".repeat(501)] }), /input\.acceptanceCriteria\[0\] 不符合长度或格式约束/);
-
-    database = new DatabaseSync(db);
-    database.prepare("UPDATE workspace_entities SET value_json=json_set(value_json,'$.acceptanceCriteria',json(?)) WHERE collection='tasks' AND id=?").run(JSON.stringify(['历史任务的单条验收标准']),base.id);
-    database.close(); database = null;
-    const reopened = createStore({ databasePath: db });
-    assert.deepEqual(reopened.getTask(base.id).acceptanceCriteria, ["历史任务的单条验收标准"]);
-  } finally { database?.close(); await rm(root, { recursive: true, force: true }); }
+    const { title, objective, managerAgentId, memberAgentIds } = fixtureTaskInput(store);
+    const input = { title, objective, managerAgentId, memberAgentIds };
+    assert.throws(() => store.createTask({ ...input, acceptanceCriteria: [] }), /acceptanceCriteria/);
+    const task = store.createTask(input);
+    assert.equal(Object.hasOwn(task, 'acceptanceCriteria'), false);
+    const template = { title: task.title, objective: task.objective, managerAgentId: task.managerAgentId,
+      memberAgentIds: task.memberAgentIds, cron: '0 9 * * *', enabled: false };
+    assert.throws(() => store.saveAutomation({ ...template, acceptanceCriteria: [] }), /未知字段/);
+    const automation = store.saveAutomation(template);
+    assert.throws(() => store.saveAutomation({ acceptanceCriteria: [] }, automation.id), /未知字段/);
+  } finally { store.close(); }
 });
 
 test("content delivery workflow freezes boundaries and never resurrects deleted templates", async () => {
@@ -514,19 +507,11 @@ test("content delivery workflow freezes boundaries and never resurrects deleted 
   } finally { if (!persistenceClosed) persistence.close(); await rm(root, { recursive: true, force: true }); }
 });
 
-test("task creation presents explicit acceptance criteria before execution", async () => {
-  const source = await readRendererSource();
-  assert.match(source, /name="acceptanceCriteria"/);
-  assert.match(source, /验收标准（每行一条）/);
-  assert.match(source, /input\.acceptanceCriteria = acceptanceCriteria/);
-  assert.match(source, /验收标准最多 20 条/);
-});
-
-test("task creation keeps optional criteria and a small workspace hint without execution boilerplate", async () => {
+test("task creation keeps a small workspace hint without execution boilerplate", async () => {
   const modal = rendererSection("task-form", "function newTaskModal(", "\n  return { newTaskModal");
   assert.match(modal, /系统工作根目录/);
   assert.doesNotMatch(modal, /data-task-execution-boundary|modal-intro|团队项目经理/);
-  assert.match(modal, /class="task-acceptance"/);
+  assert.doesNotMatch(modal, /acceptanceCriteria|task-acceptance/);
   assert.doesNotMatch(modal, /<details[^>]+open/);
 });
 
@@ -597,7 +582,6 @@ const userPrompt = process.argv.at(-1) || "";
 const instructionFlag = process.argv.indexOf("--append-system-prompt-file");
 const systemPrompt = instructionFlag < 0 ? "" : (await import("node:fs")).readFileSync(process.argv[instructionFlag+1],"utf8");
 const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt + String.fromCharCode(10,10) + "[本轮输入]" + String.fromCharCode(10) + userPrompt;
-const reviewCriteria = JSON.parse((prompt.split("任务验收标准：")[1] || "[]").split(String.fromCharCode(10))[0]);
 const reviewEvidence = [...prompt.matchAll(/"id":"(artifact_[^"]+)"/g)].map((match) => match[1]).slice(0, 1);
 const out = { kind: "node_result", summary: "恢复后的本地交付", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "恢复后可继续", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
 if (prompt.includes('"purpose":"delivery_review"')) out.deliveryReview = { verdict: "pass", restartFromNodeId: "requirements", findings: ["恢复后的 Trace 已复核"] };
@@ -833,9 +817,9 @@ test("composer lists real members once and supports selection, newline and IME-s
   const register = rendererSection("page-events", "document.addEventListener(\"keydown\",", "window.addEventListener(\"popstate\",");
   // The composer resolves mentions through the shared helpers; inject the real ones.
   const mentionNames = () => ["经理", "成员"];
-  new Function("document", "$", "state", "Event", "closeModal", "insertComposerLineBreak", "window", "taskMentionNames", "selectMentionForDeletion", "skipMentionWithArrow", register)(
+  new Function("document", "$", "state", "Event", "closeModal", "insertComposerLineBreak", "window", "taskMentionNames", "selectMentionForDeletion", "skipMentionWithArrow", "session", register)(
     { addEventListener: (_, fn) => handler = fn }, () => list, { workspace: { run: { task: {} } } }, class {}, () => {}, () => newlines++, { matchMedia: () => ({ addEventListener() {} }) },
-    mentionNames, selectMentionForDeletion, skipMentionWithArrow);
+    mentionNames, selectMentionForDeletion, skipMentionWithArrow, {searchShortcuts:{tasks:"⌘P",chats:"⌘K"}});
   const input = { closest: selector => selector === "#task-form" ? null : true, id: "instruction-text", value: "", selectionStart: 0, selectionEnd: 0, setRangeText: () => newlines++,
     setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; }, dispatchEvent() {}, form: { requestSubmit: () => submits++ } };
   const press = (key, extra = {}) => handler({ key, target: input, preventDefault() {}, ...extra });
@@ -1745,9 +1729,7 @@ const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt +
 const isTesting = prompt.includes('"purpose":"node"') && prompt.includes('"workflowNodeId":"testing"');
 if (!isTesting) writeFileSync("provider-cwd.txt", process.cwd());
 const args = process.argv.slice(2), sessionFlag = args.findIndex((item) => item === "--session-id" || item === "--resume"), sessionId = sessionFlag >= 0 ? args[sessionFlag + 1] : null;
-const reviewCriteria = JSON.parse((prompt.split("任务验收标准：")[1] || "[]").split(String.fromCharCode(10))[0]);
 const reviewEvidence = [...prompt.matchAll(/"id":"(artifact_[^"]+)"/g)].map((match) => match[1]).slice(0, 1);
-if (!prompt.includes('任务级项目经理') && !prompt.includes('任务验收标准：["验收口径必须进入项目经理复核"]')) throw new Error("冻结的验收标准未传入 Provider 提示词");
 const out = { kind: "node_result", summary: "真实交付", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "输入足够", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
 if (prompt.includes('"purpose":"delivery_review"')) out.deliveryReview = { verdict: "pass", restartFromNodeId: "verify", findings: ["真实 Trace 已验收"] };
 else if (prompt.includes("任务级项目经理")) { out.managerDecision = { nextNodeId: prompt.includes("独立验证完成") ? null : prompt.includes('"type":"node"') ? "testing" : "verify", rationale: "依据 Trace 决定" }; out.decisions = [{ summary: "保留追加验收标准", impact: "amendment", affectedNodeIds: ["verify"], rationale: "人类消息" }]; }
@@ -1769,7 +1751,7 @@ console.log(JSON.stringify({ type: "result", result: JSON.stringify(out) }));
     const reviewer = store.createAgent({ name: "独立验证", runtime: { provider: "claude-code", executable } });
     const team = store.createTeam({ name: "团队", memberAgentIds: [tester.id, reviewer.id, "system_project_manager"] });
     const flow = store.createWorkflowTemplate({ name: "开发与测试", nodes: [{ id: "verify", title: "开发", staffingGuidance: "研发工程师", dependsOn: [] }, { id: "testing", title: "独立测试", staffingGuidance: "非作者验证", artifactPaths: ["docs/testing/"], dependsOn: [] }] });
-    const task = store.createTask({managerAgentId:'system_project_manager', title: "真实运行", objective: "验证 Trace", acceptanceCriteria: ["验收口径必须进入项目经理复核"], workspacePath: root, memberAgentIds: team.memberAgentIds, workflowTemplateId: flow.id, nodeAssignments: { verify: tester.id, testing: reviewer.id }, managerRuntime: { provider: "claude-code", executable } });
+    const task = store.createTask({managerAgentId:'system_project_manager', title: "真实运行", objective: "验证 Trace", workspacePath: root, memberAgentIds: team.memberAgentIds, workflowTemplateId: flow.id, nodeAssignments: { verify: tester.id, testing: reviewer.id }, managerRuntime: { provider: "claude-code", executable } });
     const run = store.createRun(task.id);
     await executeRun(store, run.id, { runFilesRoot: join(root, "run-files") });
     const workspace = store.getRunWorkspace(run.id);
@@ -1810,7 +1792,6 @@ const userPrompt = process.argv.at(-1) || "";
 const instructionFlag = process.argv.indexOf("--append-system-prompt-file");
 const systemPrompt = instructionFlag < 0 ? "" : (await import("node:fs")).readFileSync(process.argv[instructionFlag+1],"utf8");
 const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt + String.fromCharCode(10,10) + "[本轮输入]" + String.fromCharCode(10) + userPrompt;
-const reviewCriteria = JSON.parse((prompt.split("任务验收标准：")[1] || "[]").split(String.fromCharCode(10))[0]);
 const reviewEvidence = [...prompt.matchAll(/"id":"(artifact_[^"]+)"/g)].map((match) => match[1]).slice(0, 1);
 const out = { kind: "node_result", summary: "真实交付", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "输入足够", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
 if (prompt.includes('"purpose":"delivery_review"')) out.deliveryReview = { verdict: "pass", restartFromNodeId: "architecture", findings: ["咨询答复已纳入复核"] };
@@ -1846,7 +1827,6 @@ const userPrompt = process.argv.at(-1) || "";
 const instructionFlag = process.argv.indexOf("--append-system-prompt-file");
 const systemPrompt = instructionFlag < 0 ? "" : (await import("node:fs")).readFileSync(process.argv[instructionFlag+1],"utf8");
 const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt + String.fromCharCode(10,10) + "[本轮输入]" + String.fromCharCode(10) + userPrompt;
-const reviewCriteria = JSON.parse((prompt.split("任务验收标准：")[1] || "[]").split(String.fromCharCode(10))[0]);
 const reviewEvidence = [...prompt.matchAll(/"id":"(artifact_[^"]+)"/g)].map((match) => match[1]).slice(0, 1);
 const out = { kind: "node_result", summary: "重试后的真实交付", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "输入足够", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
 if (prompt.includes('"purpose":"delivery_review"')) out.deliveryReview = { verdict: "pass", restartFromNodeId: "verify", findings: ["重试后的 Trace 已验收"] };

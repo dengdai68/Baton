@@ -30,7 +30,7 @@
 | --- | --- | --- | --- |
 | 员工、角色、团队、工作流的列表、详情、增删改 | `app/catalog.mjs`、`app/page-data.mjs`、`workflow-editor.mjs` | `features/directory/api.ts`、`features/catalog.ts` | 目录编辑只发公开字段；手机分页和详情只读。角色、扩展、节点及连线使用各自定义的字段 |
 | 插件、MCP 列表/详情、导入、编辑、删除、更新、兼容性、工具 | `marketplace.mjs` | `features/directory/api.ts` | 本机使用来源或 MCP 配置，空命令发空对象；手机工具发现只提交布尔 `refresh` |
-| 任务创建、编辑、启动、归档、置顶和删除 | `app/{task-form,page-events}.mjs` | `features/tasks/{task-form.tsx,actions.ts,model.ts}` | 成员、经理、工作流及验收标准进入任务配置，启动和归档使用空命令 |
+| 任务创建、编辑、启动、归档、置顶和删除 | `app/{task-form,page-events}.mjs` | `features/tasks/{task-form.tsx,actions.ts,model.ts}` | 成员、经理、工作流进入任务配置，启动和归档使用空命令 |
 | Run 成员、暂停、继续、终止和重试 | `app/{catalog,task-actions}.mjs` | `app/task/{[taskId],members}.tsx` | 按操作传成员列表、原因、节点 ID 或空对象 |
 | Run 指令和回复 | `app/{inbox,task-actions,collaboration}.mjs` | `features/workspace/collaboration.tsx` | 可选收件人与回复 ID 省略；上传后只传附件 ID |
 | Run 查询 | `app/{workspace,console-content}.mjs`、`task-lanes.mjs` | `features/workspace/{data.ts,console.tsx}` | 时间线、协作和控制台各带本资源的游标 |
@@ -303,7 +303,7 @@ attention.mjs 在独立投递库管理通知偏好、提醒和注册，并按事
 | 文件 | 职责 |
 | --- | --- |
 | [store/shared.mjs](store/shared.mjs) | 跨模块使用的时间、ID、复制、文本与控制台审计投影 |
-| [store/inputs.mjs](store/inputs.mjs) | 员工和 Runtime 输入、扩展引用、工作流图与验收标准的校验 |
+| [store/inputs.mjs](store/inputs.mjs) | 员工和 Runtime 输入、扩展引用、工作流图的校验 |
 | [store/initial-state.mjs](store/initial-state.mjs) | 初始化默认目录，读取旧快照并补全历史 Run 参与者 |
 | [store/catalog-context.mjs](store/catalog-context.mjs) | 实例内员工、角色、团队和 Runtime 绑定的查找与校验 |
 | [store/catalog.mjs](store/catalog.mjs) | 员工、角色、团队、工作流模板和 Runtime 设置命令 |
@@ -341,3 +341,5 @@ HTTP 工作文件路由在读取 HTML、Markdown 后生成静态 HTML 或流程�
 手动终止正在重试的投递会解除该投递的重试限制。恢复运行时，已记录手动终止的旧投递也会释放残留限制，让现有队列按原顺序领取。
 
 自动化轮次使用普通任务的 submitHumanMessage 入口。操作者的消息按 runId 投递，已结束轮次只答疑，不能触发新一轮计划。
+
+运行配置的环境变量独立保存在私有设置中，只在调用边界按源员工和 Runtime 合并，业务快照与 API 仅含名称。

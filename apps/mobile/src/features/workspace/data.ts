@@ -19,7 +19,7 @@ export type Dispatch = {
 export type WorkflowNode = { id: string; title?: string; name?: string; description?: string; type?: string; deliverable?: string };
 export type RunTask = TaskSummary & {
   workflowSnapshot?: { name?: string; nodes?: WorkflowNode[]; edges?: unknown[] } | null;
-  acceptanceCriteria?: string[]; automationId?: string; workspacePath?: string; managerAgentId?: string;
+  automationId?: string; workspacePath?: string; managerAgentId?: string;
 };
 export type Run = {
   id: string; taskId: string; status: string; workspacePath?: string; manager: Agent; participants: Agent[];

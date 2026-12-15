@@ -159,7 +159,7 @@ test("tray restore suppresses only navigation focus until the next interaction",
     return document;
   };
   const document = fixture();
-  assert.deepEqual(Object.keys(exposed).sort(), ["checkAppUpdate", "copyWorkspacePath", "downloadAppUpdate", "getAppUpdateState", "getCliInstallation", "getPreferences", "getServiceStatus", "installAppUpdate", "installCli", "locale", "onAppUpdate", "onNoticeFallback", "openExternalWorkspace", "openNotice", "openNotificationSettings", "openWorkspaceDirectory", "setAppUpdateChannel", "setAppearance", "setCloseMode", "setLanguage", "setResidentService", "workspaceChoices", "workspaceHealth"]);
+  assert.deepEqual(Object.keys(exposed).sort(), ["checkAppUpdate", "copyWorkspacePath", "downloadAppUpdate", "getAppUpdateState", "getCliInstallation", "getPreferences", "getServiceStatus", "installAppUpdate", "installCli", "locale", "onAppUpdate", "onNoticeFallback", "openExternalWorkspace", "openNotice", "openNotificationSettings", "openWorkspaceDirectory", "searchShortcuts", "setAppUpdateChannel", "setAppearance", "setCloseMode", "setLanguage", "setResidentService", "setSearchShortcuts", "workspaceChoices", "workspaceHealth"]);
   const attributes = new Map(), navigation = { matches: selector => selector === ".nav-item", setAttribute: (key, value) => attributes.set(key, value), removeAttribute: key => attributes.delete(key), blur: () => assert.fail("must not move focus") };
   const restore = handlers.get("desktop:tray-restore"), marked = () => attributes.has("data-desktop-restored-focus");
   document.activeElement = navigation;
@@ -267,11 +267,11 @@ test("Electron renderer has no Node and only closed preference/CLI/workspace/upd
   const source = await readFile(new URL("../apps/electron/main.mjs", import.meta.url), "utf8");
   assert.match(source, /nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true/);
   assert.doesNotMatch(source, /createStore/);
-  assert.equal((source.match(/ipcMain\.handle\(/g) || []).length, 18);
+  assert.equal((source.match(/ipcMain\.handle\(/g) || []).length, 19);
   // The update channel is settings → updates only, like the other update commands.
   assert.match(source, /ipcMain\.handle\('desktop:updates:channel', \(event, \.\.\.args\) => \{\n\s+if \(args\.length !== 1 \|\| connecting \|\| !isUpdateSender\(event,contents,controlOrigin\)/);
-  assert.equal((source.match(/ipcMain\.on\(/g) || []).length, 1, "only the synchronous locale read uses ipcMain.on");
-  assert.equal((source.match(/isPreferencesSender\(event, contents, controlOrigin\)/g) || []).length, 3);
+  assert.equal((source.match(/ipcMain\.on\(/g) || []).length, 2, "locale and shortcut snapshots are read synchronously");
+  assert.equal((source.match(/isPreferencesSender\(event, contents, controlOrigin\)/g) || []).length, 4);
   // The local service status and resident switch are available only in workspace settings.
   assert.match(source, /ipcMain\.handle\("desktop:service:status", event => \{\n\s+if \(!isWorkspaceSender\(event, contents, controlOrigin\)\)/);
   assert.match(source, /ipcMain\.handle\("desktop:service:resident", \(event, value\) => \{\n\s+if \(!isWorkspaceSender\(event, contents, controlOrigin\) \|\| process\.platform !== "darwin"\)/);
@@ -280,15 +280,15 @@ test("Electron renderer has no Node and only closed preference/CLI/workspace/upd
   assert.match(preload, /process.isMainFrame && \/\^http:/);
   assert.match(preload, /getPreferences: \(\) => ipcRenderer.invoke\("desktop:preferences:get"\)/);
   assert.match(preload, /setCloseMode: \(mode\) => ipcRenderer.invoke\("desktop:preferences:set", mode\)/);
-  assert.equal((preload.match(/ipcRenderer\.invoke\(/g) || []).length, 20);
+  assert.equal((preload.match(/ipcRenderer\.invoke\(/g) || []).length, 21);
   assert.match(source, /isSettingsSender\(event,contents,controlOrigin,'\/settings\/notifications'\)/);
   assert.match(source, /requireLoginPage\(event\)/);
   assert.match(preload, /getServiceStatus: \(\) => ipcRenderer.invoke\("desktop:service:status"\)/);
   assert.match(preload, /setResidentService: \(resident\) => ipcRenderer.invoke\("desktop:service:resident", resident\)/);
   assert.match(preload, /setAppUpdateChannel: \(channel\) => ipcRenderer.invoke\("desktop:updates:channel", channel\)/);
   assert.equal((preload.match(/ipcRenderer\.sendSync\(/g) || []).length, 1);
-  assert.match(preload, /ipcRenderer\.sendSync\("desktop:locale:get"\)/);
-  assert.match(preload, /locale: readLocale\(\)/);
+  assert.match(preload, /searchShortcuts: readSnapshot\("desktop:search-shortcuts:get"\)/);
+  assert.match(preload, /locale: readSnapshot\("desktop:locale:get"\)/);
   assert.match(preload, /setLanguage: \(language\) => ipcRenderer.invoke\("desktop:language:set", language\)/);
   assert.match(preload, /getCliInstallation: \(\) => ipcRenderer.invoke\("desktop:cli:status"\)/);
   assert.match(preload, /installCli: \(\) => ipcRenderer.invoke\("desktop:cli:install"\)/);

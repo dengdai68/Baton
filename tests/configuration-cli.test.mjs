@@ -105,7 +105,7 @@ test('all task commands progressively disclose their own data and compact relate
   const f = await fixture(), marker = 'INTERNAL_EMPLOYEE_PROMPT_MUST_NOT_EXPAND';
   const employee = { id: 'agent_one', name: '作者', systemPrompt: marker, runtime: { profileId: 'runtime_one', extensions: marker } };
   const manager = { ...employee, id: 'manager_one', name: '经理' };
-  const task = { id: 'task_one', title: '简报任务', objective: '完整用户目标', acceptanceCriteria: ['核对真实产物'], status: 'awaiting_human', priority: 'medium', memberAgentIds: [employee.id, manager.id], team: { id: 'team_one', name: '内容组', members: [employee], secretInternal: marker }, memberSnapshots: [employee], managerAgentId: manager.id, managerSnapshot: manager, managerRuntime: { profileId: 'runtime_one', internal: marker }, workflowTemplateId: 'flow_one', workflowSnapshot: { id: 'flow_one', name: '写作流程', nodes: [{ id: 'write', title: '撰写', deliverable: marker }] }, repositoryBindings: { internal: marker }, futureNestedField: marker };
+  const task = { id: 'task_one', title: '简报任务', objective: '完整用户目标', status: 'awaiting_human', priority: 'medium', memberAgentIds: [employee.id, manager.id], team: { id: 'team_one', name: '内容组', members: [employee], secretInternal: marker }, memberSnapshots: [employee], managerAgentId: manager.id, managerSnapshot: manager, managerRuntime: { profileId: 'runtime_one', internal: marker }, workflowTemplateId: 'flow_one', workflowSnapshot: { id: 'flow_one', name: '写作流程', nodes: [{ id: 'write', title: '撰写', deliverable: marker }] }, repositoryBindings: { internal: marker }, futureNestedField: marker };
   const question = { id: 'question_one', content: '报告使用什么标题？', questionType: '标题', recipient: { id: 'human_operator', name: '你', type: 'human' }, sender: manager, consideredMemberIds: [marker], routingReason: marker, createdAt: '2026-10-23T00:00:00Z' };
   const run = { id: 'run_one', taskId: task.id, status: 'awaiting_human', task, manager, participants: [employee, manager], currentFocus: { nodeId: 'write', reason: marker }, deliveryReview: { verdict: 'pass', findings: [marker] }, summary: marker };
   const workspace = { run, pendingQuestions: [question], traces: [], dispatches: [], messages: [{ ...question, sender: { id: manager.id, name: manager.name, type: 'agent' } }], artifacts: [{ id: 'artifact_one', name: 'docs/report.md', sha256: 'abc' }], events: [] };
@@ -121,7 +121,7 @@ test('all task commands progressively disclose their own data and compact relate
   assert.equal(detail.team, undefined);assert.deepEqual(detail.members,[{id:employee.id,name:employee.name},{id:manager.id,name:manager.name}]);
   assert.deepEqual(detail.workflow, { id: 'flow_one', name: '写作流程' });
   assert.deepEqual(detail.manager, { id: manager.id, name: manager.name });
-  assert.equal(detail.objective, task.objective); assert.deepEqual(detail.acceptanceCriteria, task.acceptanceCriteria);
+  assert.equal(detail.objective, task.objective);
   for (const operation of ['get', 'list', 'progress', 'create', 'start', 'message', 'reply', 'questions']) {
     const value = operation === 'create' ? {managerAgentId:'system_project_manager', title: task.title, objective: task.objective, memberAgentIds: task.memberAgentIds, workflowTemplateId: task.workflowTemplateId } : operation === 'message' ? { content: '追加资料', recipientAgentId: manager.id } : operation === 'reply' ? { content: '标题采用知识简报', replyToMessageId: question.id } : undefined;
     const result = await invoke(operation, value);
@@ -814,7 +814,7 @@ test('task lists expose frozen workflow references and combine workflow filterin
 
 test('CLI task creation supports teams, empty criteria and explicit create/start with recoverable failure', async () => {
   const f = await fixture(), writes = [];
-  const value = {managerAgentId:'system_project_manager',title:'任务',objective:'目标',teamIds:['team_one'],memberAgentIds:[],workflowTemplateId:'flow_one',acceptanceCriteria:[]};
+  const value = {managerAgentId:'system_project_manager',title:'任务',objective:'目标',teamIds:['team_one'],memberAgentIds:[],workflowTemplateId:'flow_one'};
   let rejectStart = false;
   const fetcher = async (url, options) => {
     writes.push({url,body:JSON.parse(options.body)});
@@ -849,7 +849,7 @@ test('CLI draft updates preserve patch semantics, resolve workflows and retain s
   return new Response(JSON.stringify(rejectSave?{error:'只有尚未启动的普通任务草稿可以编辑'}:{task:{id:'task_one',title:'新标题',status:'backlog'}}),{status:rejectSave?400:200});
  };
  const invoke=(body,args=[])=>execute(['tasks','update','task_one','--file','-',...args,'--session-file',f.sessionFile],{fetcher,stdin:input(body)});
- const patch={title:'新标题',objective:'新目标',memberAgentIds:['worker'],teamIds:['team_one'],managerAgentId:'worker',workflowTemplateId:null,acceptanceCriteria:[]};
+ const patch={title:'新标题',objective:'新目标',memberAgentIds:['worker'],teamIds:['team_one'],managerAgentId:'worker',workflowTemplateId:null};
  const saved=await invoke(patch);assert.equal(saved.task.id,'task_one');assert.equal(saved.run,undefined);assert.deepEqual(writes[0],{url:writes[0].url,method:'PUT',body:patch});assert.ok(writes[0].url.endsWith('/api/tasks/task_one'));assert.match(formatOutput(['tasks','update','task_one'],saved),/草稿修改已保存/);
  writes.length=0;await invoke({objective:'仅改目标'});assert.deepEqual(writes[0].body,{objective:'仅改目标'});
  writes.length=0;await invoke({title:'流程修改'},['--workflow','协作流程']);assert.equal(writes[0].body.workflowTemplateId,'flow_one');

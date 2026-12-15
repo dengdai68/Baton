@@ -3,7 +3,7 @@ import { identityColor, safeUrl, html, setHtml } from "../html.mjs";
 import { requestId as newRequestId } from "../workspace/request-id.mjs";
 import { $t, $tm } from "/client/i18n.mjs";
 import { onHistoryStart } from "../console-stream.mjs";
-import { communicationDayLabel, imageAttachment, attachmentControls, draftAttachments, messageAttachments, outgoingMessageFeedback, outgoingAttachmentMarkup, attachmentImageError, openAttachmentImage,
+import { communicationDayLabel, imageAttachment, bindImagePaste, attachmentControls, draftAttachments, messageAttachments, outgoingMessageFeedback, outgoingAttachmentMarkup, attachmentImageError, openAttachmentImage,
   downloadAttachment, bindMessageFileReferences, plainMentions, memberMentionMarkup } from "../communication.js";
 import { collaborationRecords, formatExactTime as exactTime, formatMessageTime, partyName } from "/client/console-projections.mjs";
 import { state, session, workspaceView, pendingHumanQuestions } from "./state.mjs";
@@ -48,15 +48,17 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     if (filesInput) {
       dock.querySelector('[data-task-attach]').onclick = () => filesInput.click();
       dock.querySelector('[data-task-attach-image]').onclick = () => imagesInput.click();
-      filesInput.onchange = imagesInput.onchange = event => {
+      const addFiles = files => {
         if (view.sending || messagingBlocked) return;
-        for (const file of event.target.files) {
+        for (const file of files) {
           if (view.attachments.length >= 10) { toast($t("每条消息最多 10 个附件"), true); break; }
           if (file.size > 20*1024*1024) { toast($t("「{0}」超过单文件 20 MiB 上限", [file.name]), true); continue; }
           view.attachments.push({id:newRequestId(),file,uploaded:null,previewURL:imageAttachment(file.name) ? URL.createObjectURL(file) : null});
         }
         renderCollaboration(workspace, agents);
       };
+      filesInput.onchange = imagesInput.onchange = event => addFiles(event.currentTarget.files);
+      bindImagePaste(dock.querySelector('#instruction-text'), addFiles);
     }
     dock.addEventListener('error', attachmentImageError, true);
     dock.onclick = async event => {

@@ -65,3 +65,5 @@ Provider 重试和错误的详细正文通过 execution content 保存：错误�
 Codex 原生 app-server 的 reasoning 条目仅取公开 summary，用于任务和沟通控制台。
 
 宿主可向原生 Runtime 注册保留名称 `baton_memory`，在绑定员工的库内检索、更正、遗忘和写入事实。员工配置与普通市场扩展不能覆盖这个名称。
+
+Provider 子进程在原生启动环境上叠加 Runtime 默认变量和员工覆盖；使用当前登录账号的权限。Baton 管理的宿主、扩展发现与启动控制变量禁止覆盖。

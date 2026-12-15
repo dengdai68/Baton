@@ -37,6 +37,13 @@ Baton CLI — Runtime / test
   完整对象；示例中的占位ID必须替换
 
 完整字段说明
+  environment  array<object> · 可选
+    此层环境变量完整列表；省略保留，[] 清空。已有名称省略 value 保留原值，空字符串为显式空值。读取只
+    返回 environmentKeys；最多 128 项
+  environment[].name  string · 父项提供时必填
+    按类型提供；详见输入模板；格式：^[A-Za-z_][A-Za-z0-9_]*$；最多 128 字符
+  environment[].value  string · 可选
+    按类型提供；详见输入模板；格式：^[^\u0000]*$；最多 16384 字符
   enabled  boolean · 可选
     Runtime 可用开关；停用阻止新调用，不终止已开始的调用或移除员工绑定。
   model  string · 可选
@@ -59,8 +66,8 @@ JSON 输入模板（替换占位 ID 后保存到 FILE.json）
   claude-code/codex/dsh/cursor/gemini/qwen/kimi/pi/opencode 引用。list/get 返回只读 installed 与实际
   enabled；未安装（或当前客户端 PATH 找不到可执行文件）时 enabled 固定为 false，拒绝修改 enabled；安
   装不等于授权或调用成功。
-  • update 是 model/effort/enabled 非空部分更新；名称、Provider、CLI 路径和 Codex profile 不可写。
-  停用阻止新任务、沟通和后续调用，不中断已执行调用；重新启用后按原恢复入口继续。
+  • update 是 environment/model/effort/enabled 非空部分更新；名称、Provider、CLI 路径和 Codex
+  profile 不可写。停用阻止新任务、沟通和后续调用，不中断已执行调用；重新启用后按原恢复入口继续。
   • test ID --yes 会实际调用模型，最长约90秒且可能消耗额度；停用时拒绝测试。
   • models PROVIDER [--refresh] 查询本机真实目录；默认缓存30秒，--refresh 强制重新查询，并发请求合
   并。查询来源（Codex 用 codex debug models，DeepSeek Harness 用原生 SDK），不支持 --executable；

@@ -1,4 +1,4 @@
-import { agent, migrateAcceptanceCriteria, runtime, workflow } from "./inputs.mjs";
+import { agent, runtime, workflow } from "./inputs.mjs";
 import { clone, humanMember, now } from "./shared.mjs";
 
 const exampleWorkflow = {
@@ -100,7 +100,6 @@ function migrate(loaded) {
     delete item.reflectionAgentId;
     if (item.archivedAt === undefined) item.archivedAt = item.archived ? item.updatedAt || now() : null;
     delete item.archived;
-    item.acceptanceCriteria = migrateAcceptanceCriteria(item.acceptanceCriteria);
   }
   for (const current of state.runs) {
     for (const step of current.steps || []) {

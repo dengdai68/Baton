@@ -735,7 +735,7 @@ export function collaborationRecords(workspace = {}, { includeCreation = true } 
   const start = run.startedAt && run.task?.objective ? {
     id: `${run.id}:start`, timestamp: run.startedAt, category: "event", eventType: "run.started", title: $t("开始协作"),
     from: "Baton", to: run.manager?.name || null, senderType: "system", content: run.task.objective,
-    acceptanceCriteria: asArray(run.task.acceptanceCriteria), tone: "info", statusCode: "recorded", status: "", human: true, deliveries: [], relatedEvents: [],
+    tone: "info", statusCode: "recorded", status: "", human: true, deliveries: [], relatedEvents: [],
   } : null;
   if (start) { records.push(start); recordById.set(start.id, start); }
   const eventRecords = new Map();

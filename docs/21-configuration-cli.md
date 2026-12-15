@@ -104,9 +104,9 @@ tasks pin ID 和 tasks unpin ID 设置或取消置顶。任务目录按 pinnedAt
 
 任务级经理：tasks create与automations create必填managerAgentId，为最终所选员工集合中的可用员工ID；不根据Agent.kind推断，不自动选择第一人。选择团队与个人的并集规则不变；automations update省略保持，移除所选经理则同时指定新经理，否则拒绝。Task/Run使用冻结配置与独立经理会话，不改目录员工。员工kind仅保留存储字段，新建省略默认business；App隐藏类型，CLI帮助不赋予类型业务含义。
 
-草稿编辑与 App 等价：`tasks update ID --file patch.json [--workflow ID_OR_NAME] [--start]` 仅编辑未启动且没有 Run 的普通任务，返回同一任务 ID/title/status 回执；至少提交一项，省略字段保持，`acceptanceCriteria: []` 清空、`workflowTemplateId: null`/空串恢复默认协作。提交 memberAgentIds/teamIds 中任一字段时以两者并集替换完整成员，省略经理保留原值，移除原经理时须同时指定新经理；团队由 Store 展开，调用者不用手算。保存重新冻结当前所选员工/经理/工作流，创建时间与工作目录不变；其他状态、来源、ID、路径及 Runtime 字段不可写。`--workflow` 解析当前 ID/唯一名称，与文件非空 ID 冲突拒绝。`--start` 先 PUT 保存再 POST 启动，启动未确认时返回 `TASK_UPDATED_START_FAILED` 与 taskId，保留修改；先 progress 查询，勿重复更新。
+草稿编辑与 App 等价：`tasks update ID --file patch.json [--workflow ID_OR_NAME] [--start]` 仅编辑未启动且没有 Run 的普通任务，返回同一任务 ID/title/status 回执；至少提交一项，省略字段保持，`workflowTemplateId: null`/空串恢复默认协作。提交 memberAgentIds/teamIds 中任一字段时以两者并集替换完整成员，省略经理保留原值，移除原经理时须同时指定新经理；团队由 Store 展开，调用者不用手算。保存重新冻结当前所选员工/经理/工作流，创建时间与工作目录不变；其他状态、来源、ID、路径及 Runtime 字段不可写。`--workflow` 解析当前 ID/唯一名称，与文件非空 ID 冲突拒绝。`--start` 先 PUT 保存再 POST 启动，启动未确认时返回 `TASK_UPDATED_START_FAILED` 与 taskId，保留修改；先 progress 查询，勿重复更新。
 
-核心 App/CLI 对齐：tasks create --file input.json [--start] 支持 teamIds、memberAgentIds 混合选人，服务端展开去重；可只传其中之一，通过managerAgentId从成员中显式指定一位可用经理。acceptanceCriteria 可省略或 []，最多20条/每条500字符；不再使用任务优先级。--start 显式创建后启动，可能消耗模型额度；失败返回 TASK_CREATED_START_FAILED、taskId 与查询建议，不自动重试、不回滚已创建任务。先 progress 核实，再按状态决定是否 start，不能重复 create。员工搜索包含 capabilities；工作流交付定义可省略，依赖/交接来源独立；团队启停与 App 同步。tasks list 校验状态并按更新时间（归档按归档时间）降序分页。
+核心 App/CLI 对齐：tasks create --file input.json [--start] 支持 teamIds、memberAgentIds 混合选人，服务端展开去重；可只传其中之一，通过managerAgentId从成员中显式指定一位可用经理。不再使用任务优先级。--start 显式创建后启动，可能消耗模型额度；失败返回 TASK_CREATED_START_FAILED、taskId 与查询建议，不自动重试、不回滚已创建任务。先 progress 核实，再按状态决定是否 start，不能重复 create。员工搜索包含 capabilities；工作流交付定义可省略，依赖/交接来源独立；团队启停与 App 同步。tasks list 校验状态并按更新时间（归档按归档时间）降序分页。
 
 `baton tasks list --workflow ID_OR_NAME` 按工作流精确 ID 或唯一名称（当前或任务冻结名称）筛选；同名歧义明确拒绝，改用 ID。与 `--search`、`--status`、`--archived` 组合后分页；文本/JSON 摘要包含 `workflow: {id, name}`，name 为任务冻结名称。
 
@@ -192,3 +192,5 @@ CLI 连接后台与桌面窗口是否可见无关，保留在 macOS 菜单栏时
 tasks collaboration 的多人咨询记录包含 replyProgress（answered、total 和按发送时顺序排列的 members）；成员的 answerId 指向该员工的实际回复。
 
 自动化触发记录返回的 taskId 可直接用于 `baton tasks message`，未指定接收人时发给本轮经理。
+
+runtimes update 的 environment 与 agents create/update 的 runtime.environment 均为完整数组。省略保持、[] 清空，已有名称省略 value 可保留原值。查询返回 environmentKeys。

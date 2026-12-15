@@ -55,15 +55,6 @@
           ],
           "description": "可选工作流 ID；省略、null 或空字符串使用固定的默认协作提示，不自动选择已有模板。"
         },
-        "acceptanceCriteria": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "maxLength": 500
-          },
-          "maxItems": 20,
-          "description": "可选验收标准，省略或 [] 表示无额外验收标准；最多20条，每条最多500字符。"
-        },
         "cron": {
           "type": "string",
           "description": "五段 Cron：分 时 日 月 周，支持数字与 * , - /。"
@@ -89,9 +80,6 @@
         "<业务员工ID>"
       ],
       "workflowTemplateId": "<workflows-list返回的ID>",
-      "acceptanceCriteria": [
-        "引用输入事实，未知事项明确标注"
-      ],
       "cron": "0 9 * * 1-5",
       "enabled": true
     },

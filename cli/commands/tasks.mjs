@@ -7,7 +7,6 @@ export const taskExample = {
   objective: "根据提供的材料生成简报，缺失事实先询问人类，交付真实文件并独立复核。",
   memberAgentIds: ["<项目经理员工ID>", "<业务员工ID>"],
   workflowTemplateId: "<workflows-list返回的ID>",
-  acceptanceCriteria: ["引用输入事实，未知事项明确标注"]
 };
 
 export const tasks = {
@@ -74,7 +73,7 @@ export const tasks = {
     },
     update: {
       schema: inputs.update.body,
-      example: { title: "更新后的任务标题", acceptanceCriteria: [] },
+      example: { title: "更新后的任务标题" },
       inputMode: "仅尚未启动且没有 Run 的普通草稿；省略字段保持，成员选择替换，保存重新冻结当前选择。"
     },
     members: { schema: inputs.members.body, example: { memberAgentIds: ["<经理ID>", "<员工ID>"] } },

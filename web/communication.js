@@ -111,6 +111,26 @@ const settingsIcon = viewHtml`<svg viewBox="0 0 24 24" width="16" height="16" fi
  18.4L5.9 19.9L4.1 18.1L5.6 16.1L4.6 13.6L2.1 13.3L2.1 10.7L4.6 10.4L5.6 7.9L4.1 5.9L5.9 4.1L7.9 5.6L10.4 4.6Z"/><circle cx="12" cy="12" r="3"/></svg>`;
 
 export const imageAttachment = name => /\.(png|jpe?g|gif|webp|avif|bmp)$/i.test(name || '');
+// Only consume an explicit paste carrying image files. Text and links keep
+// the textarea's native insertion, selection and undo behavior.
+export function bindImagePaste(input, addFiles) {
+  input.addEventListener('paste', event => {
+    if (event.defaultPrevented || input.disabled || input.readOnly || !event.clipboardData) return;
+    const data = event.clipboardData;
+    const files = data.files.length ? Array.from(data.files)
+      : Array.from(data.items || [], item => item.kind === 'file' ? item.getAsFile() : null).filter(Boolean);
+    const images = [];
+    for (const file of files) {
+      const format = /^image\/(png|jpeg|gif|webp|avif|bmp)$/i.exec(file.type)?.[1];
+      if (imageAttachment(file.name)) images.push(file);
+      else if (format) images.push(new File([file], (file.name || 'image') + '.' + format.toLowerCase(), {type:file.type,lastModified:file.lastModified}));
+    }
+    if (!images.length) return;
+    event.preventDefault();
+    addFiles(images);
+  });
+}
+
 /** Format file sizes consistently in attachment and media controls. */
 export const attachmentSize = bytes => bytes == null ? '' : bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : bytes >= 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${bytes} B`;
 export const imageButton = (url, name, thumbnail=url) => viewHtml`<button type="button" class="communication-image" data-chat-image data-image-url="${safeUrl(url)}" data-image-name="${
@@ -812,15 +832,19 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
     query('[data-chat-attach-image]').onclick = () => { if (!state.sending) imageInput.click(); };
     query('.communication-messages').addEventListener('error', imageError, true);
     query('[data-chat-attachments]').addEventListener('error', imageError, true);
-    fileInput.onchange = imageInput.onchange = event => {
-      const picker = event.currentTarget;
+    const addFiles = files => {
       if (state.sending) return;
-      for (const file of picker.files) {
+      for (const file of files) {
         if (file.size > 20 * 1024 * 1024) { notify($t("「{0}」超过单文件 20 MiB 上限。", [file.name]), true); continue; }
         state.attachments.push({ id: newRequestId(), file, uploaded: null, previewURL: imageAttachment(file.name) ? URL.createObjectURL(file) : null });
       }
-      picker.value = ''; state.requestId = null; renderAttachments();
+      state.requestId = null; renderAttachments();
     };
+    fileInput.onchange = imageInput.onchange = event => {
+      addFiles(event.currentTarget.files);
+      event.currentTarget.value = '';
+    };
+    bindImagePaste(query('#communication-input'), addFiles);
     query('.communication-messages').onclick = async event => {
       const image = event.target.closest('[data-chat-image]');
       if (image) { openImage(image); return; }

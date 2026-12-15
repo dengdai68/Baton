@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -198,4 +198,35 @@ test('runtime probe passes the saved model and effort to the real invocation', a
   assert.equal(result.ok, true);
   assert.equal(seen[0].model, 'gpt-real');
   assert.equal(seen[0].effort, 'high');
+});
+
+test('environment values survive restart privately and resolve per employee on the next invocation', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'baton-env-profile-'));
+  const options = {databasePath:join(root,'state.sqlite'), workspaceRoot:root, configurationDirectory:root};
+  let store = createStore(options);
+  t.after(async () => { store.close(); await rm(root,{recursive:true,force:true}); });
+  const profileId = store.listRuntimeProfiles().find(p => p.provider === 'codex').id;
+  const global = {name:'BATONQA_ENDPOINT',value:'profile-marker'};
+  const override = {...global,value:'employee-marker'};
+  const save = entries => store.saveRuntimeProfile({environment:entries},profileId);
+  const pub = save([global,{name:'EMPTY',value:''}]);
+  assert.deepEqual(pub.environmentKeys,[global.name,'EMPTY']);
+  assert.ok(!JSON.stringify(pub).includes(global.value));
+  const worker = store.createAgent({name:'A',runtime:{profileId,environment:[override]}});
+  const other = store.createAgent({name:'B',runtime:{profileId}});
+  assert.ok(!JSON.stringify(worker).includes(override.value));
+  const effective = id => store.runtimeEnvironment(profileId,id);
+  const edit = entries => store.updateAgent(worker.id,{runtime:{profileId,environment:entries}});
+  store.close(); store = createStore(options);
+  assert.deepEqual(effective(worker.id),{BATONQA_ENDPOINT:override.value,EMPTY:''});
+  assert.deepEqual(effective(other.id),{BATONQA_ENDPOINT:global.value,EMPTY:''});
+  edit([{name:global.name}]);
+  for (const invalid of [[override,override],[{name:'NEW_NAME'}],[{name:'INVALID-NAME',value:'x'}]]) {
+    assert.throws(() => edit(invalid));
+    assert.equal(effective(worker.id)[global.name],override.value);
+  }
+  edit([]);
+  assert.equal(effective(worker.id)[global.name],global.value);
+  save([]);
+  assert.deepEqual(effective(worker.id),{});
 });

@@ -76,6 +76,8 @@ const settingsUI = createSettingsUI({
   onDataReset: (next) => { location.replace(next); },
   onWorkspaceSaved: (settings) => { state.settings = settings; },
   navigate: (page) => { state.settingsPage = page; navigation.setView("settings"); },
+  getSearchShortcuts: () => session.searchShortcuts,
+  setSearchShortcuts: async value => { session.searchShortcuts = await window.batonDesktop.setSearchShortcuts(value); },
   getPreferences: () => session.presentationPreferences,
   updatePreferences: (value) => {
     session.presentationPreferences = normalizePreferences(value);
@@ -150,7 +152,7 @@ const events = createLiveEvents({
   ...workspace, communicationUI, automationUI,
 });
 const navigation = createNavigation({
-  lanes, refresh: data.refresh, ...catalog, ...taskForm, ...workspace,
+  lanes, editTaskDraft:taskActions.editTaskDraft, refresh: data.refresh, ...catalog, ...taskForm, ...workspace,
   communicationUI, mcpMarketplaceUI, marketplaceUI, settingsUI, automationUI,
 });
 onMarkdownReady(workspace.renderWorkspace);
@@ -161,6 +163,11 @@ bindPageEvents({ ...data, ...details, ...catalog, ...taskForm, ...taskActions, .
 async function init() {
   // The static shell is translated once; dynamic views translate at render time.
   localizeStatic(document.body);
+  if (session.searchShortcuts) {
+    const button = $('[data-command-palette]');
+    button.querySelector('kbd').textContent = '⌘⇧K';
+    button.title = button.getAttribute('aria-label') + ' ⌘⇧K';
+  }
   if (location.pathname === "/settings") history.replaceState({}, "", "/settings/general");
   if (location.pathname === "/") history.replaceState({}, "", "/inbox");
   api("/api/auth/session").then(account => { $("#account-name").textContent = account.username; $(".user-card .user-avatar").textContent = initialsOf({ name: account.username }); }).catch(() => {});

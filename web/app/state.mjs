@@ -22,6 +22,7 @@ const initialRoute = routeFromLocation();
 const session = {
   workspaceRequest: 0, refreshRequest: 0, directoryRequest: 0,
   workspaceRefreshTimer: undefined, consoleRenderTimer: undefined, directoryTimer: undefined,
+  searchShortcuts: globalThis.window?.batonDesktop?.searchShortcuts?.current,
   resetRequestActive: false, modalCancel: null, presentationPreferences: undefined,
 };
 

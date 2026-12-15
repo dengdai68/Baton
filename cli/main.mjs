@@ -264,7 +264,7 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
 }
 
 function employeeRuntimeFields(runtime) {
-  return keyFields(runtime || {}, ['profileId', 'modelOverride', 'effortOverride', 'model', 'effort', 'extensionSelection']);
+  return keyFields(runtime || {}, ['profileId', 'modelOverride', 'effortOverride', 'environmentKeys', 'model', 'effort', 'extensionSelection']);
 }
 
 async function readDirectoryPages(client,path,key,query,all) {
@@ -282,7 +282,7 @@ function taskView(task, { summary = false } = {}) {
   const base = { id: task.id, title: task.title, status: task.status, workflow: {id: task.workflowTemplateId || null, name: task.workflowSnapshot?.name || "默认协作"}, members, memberCount: task.memberAgentIds?.length ?? members.length, updatedAt: task.updatedAt, archivedAt: task.archivedAt, pinnedAt: task.pinnedAt || null };
   if (task.autoRetry) base.autoRetry = task.autoRetry;
   if (summary) return base;
-  return { ...base, objective: task.objective, acceptanceCriteria: task.acceptanceCriteria,
+  return { ...base, objective: task.objective,
     workspacePath: task.workspacePath,
     manager: reference(task.managerAgentId, task.managerSnapshot?.name), createdAt: task.createdAt };
 }

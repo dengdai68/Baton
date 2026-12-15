@@ -129,23 +129,13 @@
                 "null"
               ],
               "description": "省略保留所选工作流 ID；null 或空字符串恢复默认协作。每次保存重新冻结当前所选工作流。"
-            },
-            "acceptanceCriteria": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "maxLength": 500
-              },
-              "maxItems": 20,
-              "description": "省略保持原值；[] 清空；最多20条，每条最多500字符。"
             }
           },
           "required": [],
           "minProperties": 1
         },
         "example": {
-          "title": "更新后的任务标题",
-          "acceptanceCriteria": []
+          "title": "更新后的任务标题"
         },
         "inputMode": "仅尚未启动且没有 Run 的普通草稿；省略字段保持，成员选择替换，保存重新冻结当前选择。"
       },

@@ -6,7 +6,7 @@ import { workflowConnections } from "/client/workflow-description.mjs";
 import { createWorkflowEditor } from "../workflow-editor.mjs";
 import { disposeWorkflowGraphs } from "../manual-graphs.mjs";
 import { createEmployeeMultiSelect, extensionAvatarColor } from "../marketplace.mjs";
-import { runtimeModelFields, bindRuntimeModelFields } from "../settings.mjs";
+import { environmentMarkup, environmentFields, runtimeModelFields, bindRuntimeModelFields } from "../settings.mjs";
 import { paginate } from "../pagination.mjs";
 import { closeFloatingLists } from "../floating-list.mjs";
 import { formatExactTime as exactTime, formatRelativeTime as timeAgo, providerLabel, workspaceAgents } from "/client/console-projections.mjs";
@@ -368,8 +368,8 @@ export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, l
     function renderRuntimeFields(overrides = {}) {
       const profile = profiles.find(item => item.id === form.elements.runtimeProfileId.value);
       closeFloatingLists(controls);
-      setHtml(controls, runtimeModelFields(profile, {employee: true, model: overrides.modelOverride || ''}));
-      return bindRuntimeModelFields(controls, api, profile, {employee: true, effort: overrides.effortOverride || ''});
+      setHtml(controls, html`${runtimeModelFields(profile, {employee: true, model: overrides.modelOverride || ''})}${environmentMarkup()}`);
+      return {...bindRuntimeModelFields(controls, api, profile, {employee: true, effort: overrides.effortOverride || ''}), env:environmentFields(controls, existing ? overrides.environmentKeys : [])};
     }
     let fields = renderRuntimeFields(runtime);
     const selection = marketplaceUI.select($("#employee-market-selection"), runtime, provider);
@@ -397,6 +397,7 @@ export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, l
         profileId: data.get("runtimeProfileId"),
         modelOverride: fields.modelInput.value.trim(),
         effortOverride: fields.effortSelect.value,
+        environment: fields.env.entries(),
         extensionSelection
       };
       delete input.runtimeProfileId;

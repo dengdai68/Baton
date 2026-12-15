@@ -43,13 +43,13 @@
 *约 15 秒的循环界面导览；由实际客户端截图组成，用于说明操作入口。*
 
 1. 在「设置 → Runtime」检查已安装并授权的原生 CLI，再创建数字员工，填写职责并选择 Runtime。
-2. 在「任务 → 新建任务」填写目标，添加团队或员工，点击已选成员指定一位本次经理；工作流和验收标准选填。
+2. 在「任务 → 新建任务」填写目标，添加团队或员工，点击已选成员指定一位本次经理；工作流选填。
 3. 选择「保存草稿」暂存，或「保存并开始」调用模型。在「协作」跟进分工、回答澄清、@ 成员和补充指令，需要细查时打开相应消息的「本轮控制台」。
 4. 在「文件」检查工作目录中的实际成果。普通任务提交验收后，由你在客户端确认完成。
 
 | 创建任务 | 检查实际文件 |
 | :---: | :---: |
-| [![新建任务：目标、验收标准、成员与本次经理](docs/media/task-create.png)](docs/media/task-create.png) | [![工作目录：文件列表与 Markdown 内容预览](docs/media/workspace-files.png)](docs/media/workspace-files.png) |
+| [![新建任务：目标、成员与本次经理](docs/media/task-create.png)](docs/media/task-create.png) | [![工作目录：文件列表与 Markdown 内容预览](docs/media/workspace-files.png)](docs/media/workspace-files.png) |
 
 可直接复制的员工提示词与任务素材见[第一次使用教程](docs/quickstart.md)。
 

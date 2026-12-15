@@ -81,23 +81,13 @@
             "null"
           ],
           "description": "省略保留所选工作流 ID；null 或空字符串恢复默认协作。每次保存重新冻结当前所选工作流。"
-        },
-        "acceptanceCriteria": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "maxLength": 500
-          },
-          "maxItems": 20,
-          "description": "省略保持原值；[] 清空；最多20条，每条最多500字符。"
         }
       },
       "required": [],
       "minProperties": 1
     },
     "example": {
-      "title": "更新后的任务标题",
-      "acceptanceCriteria": []
+      "title": "更新后的任务标题"
     },
     "disclosure": "get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相应配置用对应 get 命令查询。list/get 展示最新一次执行的当前成员（员工 ID、名称），草稿展示所选成员。list 含工作流 ID/冻结名称；--workflow 接受精确 ID 或唯一名称，先组合筛选再分页。create/update/start/message/reply 为回执，progress 只引用成员和待答问题；正文按需查 questions/collaboration/artifacts。文本与 JSON 使用同一投影，不返回内部冻结快照。",
     "operationInputs": {
@@ -178,23 +168,13 @@
                 "null"
               ],
               "description": "省略保留所选工作流 ID；null 或空字符串恢复默认协作。每次保存重新冻结当前所选工作流。"
-            },
-            "acceptanceCriteria": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "maxLength": 500
-              },
-              "maxItems": 20,
-              "description": "省略保持原值；[] 清空；最多20条，每条最多500字符。"
             }
           },
           "required": [],
           "minProperties": 1
         },
         "example": {
-          "title": "更新后的任务标题",
-          "acceptanceCriteria": []
+          "title": "更新后的任务标题"
         },
         "inputMode": "仅尚未启动且没有 Run 的普通草稿；省略字段保持，成员选择替换，保存重新冻结当前选择。"
       },

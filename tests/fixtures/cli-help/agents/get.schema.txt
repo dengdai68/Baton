@@ -55,6 +55,13 @@ Baton CLI — 数字员工 / get
     创建和编辑均支持可用/停用，默认 active；不改冻结历史；可选值：active / inactive
   runtime  object · 可选
     按类型提供；详见输入模板。
+  runtime.environment  array<object> · 可选
+    此层环境变量完整列表；省略保留，[] 清空。已有名称省略 value 保留原值，空字符串为显式空值。读取只
+    返回 environmentKeys；最多 128 项
+  runtime.environment[].name  string · 父项提供时必填
+    按类型提供；详见输入模板；格式：^[A-Za-z_][A-Za-z0-9_]*$；最多 128 字符
+  runtime.environment[].value  string · 可选
+    按类型提供；详见输入模板；格式：^[^\u0000]*$；最多 16384 字符
   runtime.profileId  string · 可选
     固定 Runtime 配置 ID，先 runtimes list；省略默认 Claude Code。停用项不可新绑定，员工不拥有连接参
     数。
@@ -96,6 +103,7 @@ JSON 输入模板（替换占位 ID 后保存到 FILE.json）
   • create/update 均可指定 active/inactive，默认 active；停用不改变冻结历史。
   • roleIds 绑定有序的一组角色：省略保持不变，[] 清空；角色提示词与员工提示词共同进入应用系统
   /developer 指令，所有任务从下一条 Trace 使用最新员工资料和角色文本。
+  • runtime.environment 可设置此员工的变量，覆盖 Runtime 默认值；仅返回名称。
   • runtime.modelOverride 与 effortOverride 可分别选择；runtimes models 查询候选。传空字符串恢复
   Runtime 默认值。
   • update 合并提供的顶层字段及 runtime 顶层字段；显式 extensionSelection 完整替换，必须含

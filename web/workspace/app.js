@@ -314,8 +314,7 @@ function compose() {
   const flow = select("工作流", [
       { id: "", name: "默认协作" },
       ...model.workflowTemplates,
-    ]),
-    criteria = field("验收标准（每行一条）", "area");
+    ]);
   const cron =
     type === "automations"
       ? field("执行计划（Cron）", "text", "0 9 * * *")
@@ -331,10 +330,6 @@ function compose() {
           memberAgentIds: [...new Set([manager.value, ...people()])],
           teamIds: teams(),
           workflowTemplateId: flow.value || null,
-          acceptanceCriteria: criteria.value
-            .split("\n")
-            .map((s) => s.trim())
-            .filter(Boolean),
         };
         if (cron) {
           input.cron = cron.value;

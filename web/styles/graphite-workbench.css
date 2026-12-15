@@ -916,9 +916,9 @@ html:root, html:root[data-theme] {
 .task-create-modal .modal-scroll { display:flex; gap:16px; padding:16px 20px; }
 .task-create-modal #task-form input,.task-create-modal #task-form textarea,.task-create-modal #task-form select { font-size:13px; }
 .task-create-modal :is(.task-title-field,.task-description-field) > label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-.task-create-modal #task-form #task-title { height:32px; min-height:32px; padding:0; border:0; background:transparent; font-size:20px; line-height:28px; font-weight:600; box-shadow:none; }
+.task-create-modal #task-form #task-title { height:32px; min-height:32px; padding:0; border:0; background:transparent; line-height:1.5; font-weight:400; box-shadow:none; }
 .task-create-modal .task-description-field #task-objective { height:clamp(96px,18vh,150px); min-height:96px; max-height:220px; padding:4px 0; border:0; background:transparent;
-  font-size:14px; line-height:22px; resize:vertical; box-shadow:none; }
+  line-height:22px; resize:vertical; box-shadow:none; }
 .task-create-modal #task-form :is(#task-title,#task-objective):focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
 .task-create-modal .task-form-footer { flex-direction:row; justify-content:flex-end; flex-wrap:wrap; gap:8px; margin:0; padding:12px 20px; border-top:1px solid var(--border-subtle);
   background:var(--bg-subtle); }
@@ -970,10 +970,10 @@ html:root .runtime-availability input[role="switch"]:focus-visible { outline-off
     mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath\
  d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/12px 12px no-repeat;
     }
-  html:root select:not([multiple])::picker(select) { border:0; border-radius:var(--r-md); padding:4px; background:var(--bg-raised); color:var(--text); box-shadow:var(--shadow-pop); }
-  html:root select:not([multiple]) option { padding:6px 8px; border-radius:var(--r-xs); }
-  html:root select:not([multiple]) option:is(:hover,:focus) { background:var(--bg-hover); }
-  html:root select:not([multiple]) option:checked { background:var(--bg-active); font-weight:500; }
+  html:root .model-options, html:root select:not([multiple])::picker(select) { border:0; border-radius:var(--r-md); padding:4px; background:var(--bg-raised); color:var(--text); box-shadow:var(--shadow-pop); }
+  html:root .model-options [role=option], html:root select:not([multiple]) option { padding:6px 8px; border-radius:var(--r-xs); }
+  html:root .model-options [role=option]:is(:hover,[aria-selected=true]), html:root select:not([multiple]) option:is(:hover,:focus) { background:var(--bg-hover); }
+  html:root .model-options .current, html:root select:not([multiple]) option:checked { background:var(--bg-active); font-weight:500; }
 }
 
 html:root .header-icon-action {

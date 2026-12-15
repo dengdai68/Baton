@@ -64,12 +64,12 @@ function extensionPage(app, kind, input) {
 // Per-model effort validation uses the real catalog when the saved model is
 // listed; manual models and catalog outages keep capability unknown (no
 // invented rejection). Store still enforces the provider vocabulary.
-export async function assertRuntimeEffortSupport(input) {
+export async function assertRuntimeEffortSupport(input, configuredEnvironment = {}) {
   const effort = typeof input?.effort === "string" ? input.effort.trim() : "";
   const model = typeof input?.model === "string" ? input.model.trim() : "";
   const provider = input?.provider || "claude-code";
   if (!effort || !model || !RUNTIME_IDS.includes(provider) || !runtimeInstalled(provider)) return;
-  const catalog = await runtimeModelCatalog({ provider }).catch((error) => {
+  const catalog = await runtimeModelCatalog({ provider }, {environment:{...process.env, ...configuredEnvironment}}).catch((error) => {
     diagnostic("settings.model_catalog_validation_skipped", { error });
     return null;
   });
@@ -77,9 +77,9 @@ export async function assertRuntimeEffortSupport(input) {
 }
 
 /** Get runtime models. */
-async function getRuntimeModels({ response, query: { provider, refresh = false } }) {
+async function getRuntimeModels({ app, response, query: { provider, refresh = false } }) {
   if (!runtimeInstalled(provider)) throw new Error("Runtime 未安装或当前客户端找不到可执行文件；安装并配置 PATH 后重新打开客户端");
-  sendJson(response, 200, await runtimeModelCatalog({ provider }, { refresh }));
+  sendJson(response, 200, await runtimeModelCatalog({ provider }, { refresh, environment:{...process.env,...app.store.runtimeEnvironment(`runtime_${provider}`)} }));
   return true;
 }
 
@@ -99,7 +99,7 @@ async function rejectRuntimeCreation({ request }) {
 async function saveRuntimeProfile({ app, body: input, response, params }) {
   const previous = app.store.listRuntimeProfiles().find((item) => item.id === params.id);
   if (previous && ("model" in input || "effort" in input))
-    await assertRuntimeEffortSupport({ ...previous, ...input, provider: previous.provider });
+    await assertRuntimeEffortSupport({ ...previous, ...input, provider: previous.provider }, app.store.runtimeEnvironment(params.id, null, input.environment));
   sendJson(response, 200, app.store.saveRuntimeProfile(input, params.id));
   return true;
 }
@@ -120,7 +120,7 @@ async function testRuntime({ app, response, params }) {
   }
   app.runtimeTestActive = true;
   try {
-    sendJson(response, 200, await probeRuntime(profile));
+    sendJson(response, 200, await probeRuntime(profile, {configuredEnvironment:app.store.runtimeEnvironment(profile.id)}));
   } finally {
     app.runtimeTestActive = false;
   }

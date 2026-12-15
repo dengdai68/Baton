@@ -19,7 +19,7 @@ import {configDirs,readStorageLocation,writeStorageLocation} from '../../server/
 import { diagnostic, diagnostics, installProcessDiagnostics } from "../../server/diagnostics.mjs";
 import { legacyDataRequiresMigration, migrationGuidance } from "../../server/data-home.mjs";
 import { createInterface } from "node:readline";
-import { closeModes, normalizeAppearance, readAppearance, readCloseMode, saveAppearance, saveCloseMode, readLanguage, saveLanguage, readUpdateChannel, saveUpdateChannel, readResidentService, saveResidentService } from "./preferences.mjs";
+import { readSearchShortcuts, saveSearchShortcuts, defaultSearchShortcuts, searchShortcutChoices, closeModes, normalizeAppearance, readAppearance, readCloseMode, saveAppearance, saveCloseMode, readLanguage, saveLanguage, readUpdateChannel, saveUpdateChannel, readResidentService, saveResidentService } from "./preferences.mjs";
 import { buildIdentity, canonicalPath, createDaemonService, daemonLabel, daemonRequest, daemonSubscribe, waitForDaemon } from "./daemon-service.mjs";
 import { loadLoginShellEnvironment } from "./login-shell-env.mjs";
 import { confirmCliInstallation } from "./cli-confirmation.mjs";
@@ -112,6 +112,7 @@ if(!configurationMigrationError)for(const [name,path] of Object.entries(desktopB
 const endpointFile = join(controlRoot, "desktop-endpoint.json");
 const cliSessionFile = join(controlRoot, "desktop-cli-session.json");
 let cliSessionSync = Promise.resolve(), publishedCliParent = null;
+let searchShortcuts = defaultSearchShortcuts;
 const preferencesFile = join(controlRoot, "desktop-preferences.json");
 installProcessDiagnostics("desktop", { instancePath: storage.BATON_AUTH_DB_PATH });
 if(configurationMigration?.migrated)diagnostic('desktop.configuration_migrated',{from:configurationMigration.previousRoot,to:controlRoot,entries:configurationMigration.entries});
@@ -461,7 +462,7 @@ async function closeWindow() {
   try {
     const response = await appDialog({ parent: window,
       kind: "question", title: $t("关闭 Baton"), message: $t("关闭主窗口时，你希望如何处理？"),
-      detail: $t("选择会保存，可随时在「设置 → 常规」修改。保留在菜单栏会继续运行本机后台；Cmd+Q 始终退出。"),
+      detail: $t("选择会保存，可随时在「设置 → 常规」修改。保留在菜单栏会继续运行本机后台；可从 Baton 菜单退出。"),
       buttons: [$t("退出程序"), $t("保留在菜单栏"), $t("取消")], defaultIndex: 2, cancelIndex: 2
     });
     if (quitting || ![0, 1].includes(response)) return;
@@ -697,7 +698,7 @@ async function start() {
     app.quit();
     return;
   }
-  try { closeMode = await readCloseMode(preferencesFile); appearance = await readAppearance(preferencesFile) ?? appearance; }
+  try { searchShortcuts = await readSearchShortcuts(preferencesFile); closeMode = await readCloseMode(preferencesFile); appearance = await readAppearance(preferencesFile) ?? appearance; }
   catch (error) { diagnostic("desktop.preferences_read_failed", { error }); }
   // Resident by default for the real instance; tests and other roots opt in explicitly.
   const residentChoice = await readResidentService(preferencesFile).catch(() => null);
@@ -718,6 +719,12 @@ async function start() {
     webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, webviewTag: false, preload: fileURLToPath(new URL("./preload.cjs", import.meta.url)) }
   });
   const contents = window.webContents;
+  if (process.platform === 'darwin') contents.on('before-input-event', (_event, input) => {
+    // Let explicitly bound search keys reach the renderer ahead of native menu accelerators.
+    const bound = input.meta && !input.control && !input.alt && !input.shift &&
+      Object.values(searchShortcuts).includes('⌘' + input.key.toUpperCase());
+    contents.setIgnoreMenuShortcuts(Boolean(bound && isConsoleURL(contents.getURL(), controlOrigin)));
+  });
   ipcMain.handle('desktop:notice:settings', async (event,...args) => {
     if (args.length || process.platform !== 'darwin' || !isSettingsSender(event,contents,controlOrigin,'/settings/notifications')) throw Error($t("请在本机管理通知"));
     await shell.openExternal('x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=com.baton.desktop');
@@ -752,6 +759,15 @@ async function start() {
   ipcMain.handle("desktop:language:set", (event, value) => {
     if (!isPreferencesSender(event, contents, controlOrigin)) throw new Error($t("仅允许客户端常规设置访问"));
     return changeLanguage(value);
+  });
+  ipcMain.on("desktop:search-shortcuts:get", event => {
+    const allowed = process.platform === "darwin" && event.sender === contents && event.senderFrame === contents.mainFrame && isConsoleURL(event.senderFrame?.url, controlOrigin);
+    event.returnValue = allowed ? { current: searchShortcuts, defaults: defaultSearchShortcuts, choices: searchShortcutChoices } : null;
+  });
+  ipcMain.handle("desktop:search-shortcuts:set", async (event, value) => {
+    if (!isPreferencesSender(event, contents, controlOrigin) || process.platform !== "darwin") throw new Error($t("仅允许 Mac 客户端常规设置修改"));
+    searchShortcuts = await saveSearchShortcuts(preferencesFile, value);
+    return searchShortcuts;
   });
   ipcMain.handle("desktop:preferences:get", event => {
     if (!isPreferencesSender(event, contents, controlOrigin)) throw new Error($t("仅允许客户端常规设置访问"));

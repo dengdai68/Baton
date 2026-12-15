@@ -7,7 +7,7 @@ import { join, dirname } from 'node:path';
 import { readExtensionFile, readPluginExecutionPlan, selectionIds } from './marketplace.mjs';
 import { parseMcpJson } from './configuration.mjs';
 import { diagnostic } from '../diagnostics.mjs';
-import { cliEnvironment } from './cli-environment.mjs';
+import { cliEnvironment, protectedRuntimeEnvironment } from './cli-environment.mjs';
 import { diagnoseLaunch } from './launch-diagnostics.mjs';
 import { parsePluginMarkdown } from './plugin-compatibility.mjs';
 
@@ -34,9 +34,9 @@ export function userPreferences(settings, excluded = []) {
 
 // A profile may tune the CLI, but must not redirect home/discovery or install code at spawn.
 export function profileEnvironment(values = {}, inherited = process.env) {
-  const reserved = /(?:MCP|HOOK|SKILL|PLUGIN|SUBAGENT|TEAMMATE|MARKETPLACE|AGENT_TEAM|_HELPER|_WRAPPER|SHELL_PREFIX|SETTINGS|ADDITIONAL_DIRECTORIES)|^(?:BATON_|ELECTRON_|DYLD_|LD_|NODE_|XDG_|BASH_ENV$|ENV$|ZDOTDIR$|HOME$|PATH$|CLAUDE_CONFIG_DIR$|CLAUDE_CODE_(?:SHELL|EXEC)|GEMINI_CLI_HOME$|QWEN_HOME$|PI_CODING_AGENT_DIR$|KIMI_CODE_HOME$|OPENCODE_CONFIG)/i;
+
   return Object.fromEntries(Object.entries(values || {}).filter(([key,value]) =>
-    /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) && !reserved.test(key) &&
+    /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) && !protectedRuntimeEnvironment.test(key) &&
     typeof value === 'string' && !value.includes('\0') && inherited[key] === undefined));
 }
 

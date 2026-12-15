@@ -151,9 +151,9 @@ test('task team selection merges active employees once and freezes independent m
   const team = store.createTeam({name:'团队',memberAgentIds:[manager.id,worker.id,inactive.id]});
   const overlap = store.createTeam({name:'重叠团队',memberAgentIds:[worker.id]});
   const flow = store.createWorkflowTemplate({name:'流程',nodes:[{id:'work',title:'工作',staffingGuidance:'可用员工'}]});
-  const input = {managerAgentId:manager.id,title:'任务',objective:'验证独立成员',teamIds:[team.id,overlap.id],memberAgentIds:[worker.id],workflowTemplateId:flow.id,acceptanceCriteria:[]};
+  const input = {managerAgentId:manager.id,title:'任务',objective:'验证独立成员',teamIds:[team.id,overlap.id],memberAgentIds:[worker.id],workflowTemplateId:flow.id};
   const task = store.createTask(input);
-  assert.deepEqual(task.memberAgentIds,[worker.id,manager.id]); assert.deepEqual(task.acceptanceCriteria,[]); assert.equal(Object.hasOwn(task,'priority'),false);
+  assert.deepEqual(task.memberAgentIds,[worker.id,manager.id]);  assert.equal(Object.hasOwn(task,'priority'),false);
   assert.equal(task.teamIds,undefined); assert.equal(task.teamId,undefined);
   assert.throws(()=>store.createTask({...input,teamIds:[team.id,team.id]}),/teamIds/);
   assert.throws(()=>store.createTask({...input,teamIds:null}),/teamIds/);
@@ -196,13 +196,13 @@ test('draft edits reuse creation rules, freeze current choices and retain identi
  const a=store.createAgent({name:'原经理'}),b=store.createAgent({name:'新经理',systemPrompt:'旧职责'}),c=store.createAgent({name:'成员'});
  const team=store.createTeam({name:'编辑选人团队',memberAgentIds:[b.id,c.id]});
  const flow=store.createWorkflowTemplate({name:'新流程',nodes:[{id:'work',title:'完成工作',description:'当前流程要求'}]});
- const original=store.createTask({title:'草稿',objective:'原目标',memberAgentIds:[a.id],managerAgentId:a.id,acceptanceCriteria:['原标准']});
+ const original=store.createTask({title:'草稿',objective:'原目标',memberAgentIds:[a.id],managerAgentId:a.id});
  store.updateAgent(b.id,{systemPrompt:'当前职责'});
- const edited=store.updateTask(original.id,{title:'修改标题',objective:'修改目标',teamIds:[team.id],memberAgentIds:[b.id],managerAgentId:b.id,workflowTemplateId:flow.id,acceptanceCriteria:['新标准']});
+ const edited=store.updateTask(original.id,{title:'修改标题',objective:'修改目标',teamIds:[team.id],memberAgentIds:[b.id],managerAgentId:b.id,workflowTemplateId:flow.id});
  assert.equal(edited.id,original.id);assert.equal(edited.createdAt,original.createdAt);assert.equal(edited.workspacePath,original.workspacePath);assert.equal(edited.workspaceManaged,original.workspaceManaged);
  assert.deepEqual(edited.memberAgentIds,[b.id,c.id]);assert.equal(edited.managerSnapshot.systemPrompt,'当前职责');assert.equal(edited.workflowSnapshot.nodes[0].description,'当前流程要求');assert.equal(edited.status,'backlog');assert.equal(edited.teamIds,undefined);
  assert.equal(existsSync(edited.workspacePath),false);assert.equal(store.listRuns().length,0);assert.equal(store.listTasks().length,1);
- const cleared=store.updateTask(original.id,{workflowTemplateId:null,acceptanceCriteria:[]});assert.equal(cleared.title,'修改标题');assert.deepEqual(cleared.memberAgentIds,edited.memberAgentIds);assert.equal(cleared.workflowTemplateId,null);assert.deepEqual(cleared.acceptanceCriteria,[]);
+ const cleared=store.updateTask(original.id,{workflowTemplateId:null});assert.equal(cleared.title,'修改标题');assert.deepEqual(cleared.memberAgentIds,edited.memberAgentIds);assert.equal(cleared.workflowTemplateId,null);
  store.close();store=createStore(options);assert.deepEqual(store.getTask(original.id),cleared);
  const run=store.createRun(original.id);assert.equal(run.taskId,original.id);assert.equal(run.manager.sourceAgentId,b.id);assert.equal(run.taskId,cleared.id);
  assert.throws(()=>store.updateTask(original.id,{title:'不可更改'}),/尚未启动/);assert.equal(store.getTask(original.id).title,'修改标题');

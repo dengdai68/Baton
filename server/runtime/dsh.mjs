@@ -43,7 +43,7 @@ async function launch(input, { content = () => null, cancelledError = message =>
   if (!/^[A-Za-z0-9-]{16,100}$/.test(sessionId)) throw new Error('DeepSeek Harness 会话 ID 无效');
   const temporary = !input.traceDirectory;
   const directory = input.traceDirectory || await mkdtemp(join(tmpdir(), 'baton-dsh-catalog-'));
-  const env = cliEnvironment(command), credentialHome = env.DSH_HOME || join(homedir(), '.dsh');
+  const env = cliEnvironment(command,input.configuredEnvironment), credentialHome = env.DSH_HOME || join(homedir(), '.dsh');
   const nativeHome = catalog || !input.session ? join(directory, 'home') : join(desktopServiceStoragePaths().runtimeConfigRoot, 'dsh', sessionId);
   await mkdir(directory, { recursive: true, mode: 0o700 });
   await mkdir(nativeHome, { recursive: true, mode: 0o700 });
@@ -196,7 +196,7 @@ export async function runDshSdk(input, helpers) {
     await rm(directory, { recursive: true, force: true });
   }
 }
-export async function dshModelCatalog() {
-  const models = await launch({}, { catalog: true });
+export async function dshModelCatalog(environment) {
+  const models = await launch({configuredEnvironment:environment}, { catalog: true });
   return { provider: 'dsh', source: '本机 DeepSeek Harness SDK 原生模型目录', notes: ['使用独立 DeepSeek Harness SDK 配置，仅由 DeepSeek Harness 读取本机凭据；不加载全局插件或 Skill。', '模型使用 Provider/模型 ID；无前缀时采用 deepseek-official。当前接入内置 DeepSeek API Key/账号路由，不导入用户自定义 pi-ai 路由。', '目录可见不等于调用成功；逐模型思考等级来自 DeepSeek Harness 原生元数据。'], models };
 }

@@ -137,12 +137,6 @@ export default function TaskWorkspace() {
           {editable(current) ? <IconButton size={STATUS_PILL_HEIGHT} icon={Play} label={$t('启动')} tinted loading={busy === 'start'} onPress={() => void act('start', () => startTask(client, current.id, toast))} /> : null}
         </View>
         <Markdown content={current.objective || ''} />
-        {current.acceptanceCriteria?.length ? (
-          <View style={{ gap: 4 }}>
-            <Txt variant="small" weight="semibold" tone="secondary">{$t('验收标准')}</Txt>
-            {current.acceptanceCriteria.map((item, index) => <Txt key={index}>{'• ' + item}</Txt>)}
-          </View>
-        ) : null}
       </ScrollView>
     );
   }

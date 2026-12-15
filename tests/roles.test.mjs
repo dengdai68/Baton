@@ -150,7 +150,7 @@ test('communication delivery snapshots embed the role at send and refresh on exp
 test('role prompts join application system instructions for both task and communication, never the current input', () => {
   const agent = { id: 'worker', name: '员工', kind: 'business', systemPrompt: 'PERSONA_RULE', roleSnapshots: [{ id: 'role_one', name: '核查员', prompt: 'SHARED_ROLE_MARK' }] };
   const task = taskPrompt({
-    task: { title: '目标', objective: 'TASK_OBJECTIVE', workspacePath: '/work', repositorySources: [], repositoryBindings: {}, acceptanceCriteria: [], workflowSnapshot: { nodes: [{ id: 'first', title: 'N', deliverable: 'D' }] } },
+    task: { title: '目标', objective: 'TASK_OBJECTIVE', workspacePath: '/work', repositorySources: [], repositoryBindings: {}, workflowSnapshot: { nodes: [{ id: 'first', title: 'N', deliverable: 'D' }] } },
     run: { id: 'run-one' }, node: { id: 'first', title: 'N', deliverable: 'D' }, trace: { id: 'trace-one' }, agent, directory: '/trace', cwd: '/work',
     workspace: { traces: [], pendingQuestions: [], decisions: [], artifacts: [] }, messages: [], roster: [{ id: 'worker', name: '员工' }], mode: 'node', delivery: { messageIds: [], attempts: 1 }, session: { resume: false }
   });

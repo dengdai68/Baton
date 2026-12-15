@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { runWithResultValidation } from './structured-result.mjs';
 import { nativeUsageCollector } from './usage.mjs';
 import { spawn } from "node:child_process";
@@ -138,6 +139,8 @@ export function promptSnapshot(value, { maxBytes = 150000 } = {}) {
   return snapshot();
 }
 
+const configuredValues = new AsyncLocalStorage();
+
 // Only explicitly emitted content blocks are eligible. Never serialize an
 // entire provider frame (it can contain prompts, signatures and credentials).
 export function executionContent(fields, prompt = "") {
@@ -153,6 +156,7 @@ export function executionContent(fields, prompt = "") {
       raw = raw.replaceAll(prompt, "[PROMPT REDACTED]").replaceAll(JSON.stringify(prompt).slice(1, -1), "[PROMPT REDACTED]");
       for (const line of prompt.split('\n').filter(line => line.length >= 80)) raw = raw.replaceAll(line, '[PROMPT EXCERPT REDACTED]');
     }
+    for (const secret of configuredValues.getStore() || []) raw = raw.replaceAll(secret, "[REDACTED]");
     raw = redactCredentialPatterns(raw);
     const safeLines = redactSensitiveLines(raw);
     const cleaned = bounded(safeLines, Infinity).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
@@ -495,7 +499,7 @@ async function invokeClaudeCodeCli(input, settingsFile) {
   let finalText = "", terminalFailure = null, recovered = false;
   let turnComplete = false;
   const backgroundTasks = new Set();
-  const env = cliEnvironment(runtime.executable || "claude", { ...connectionEnv, ...(input.historyMcp ? { MCP_TIMEOUT: process.env.MCP_TIMEOUT || "120000", MCP_CONNECT_TIMEOUT_MS: process.env.MCP_CONNECT_TIMEOUT_MS || "120000", MCP_CONNECTION_NONBLOCKING: "0", ENABLE_TOOL_SEARCH: process.env.ENABLE_TOOL_SEARCH || "false" } : {}), BATON_TRACE_OUTPUT_DIR: input.deliveryDirectory ?? `${traceDirectory}/output` });
+  const env = cliEnvironment(runtime.executable || "claude", { ...connectionEnv, ...input.configuredEnvironment, ...(input.historyMcp ? { MCP_TIMEOUT: process.env.MCP_TIMEOUT || "120000", MCP_CONNECT_TIMEOUT_MS: process.env.MCP_CONNECT_TIMEOUT_MS || "120000", MCP_CONNECTION_NONBLOCKING: "0", ENABLE_TOOL_SEARCH: process.env.ENABLE_TOOL_SEARCH || "false" } : {}), BATON_TRACE_OUTPUT_DIR: input.deliveryDirectory ?? `${traceDirectory}/output` });
   if (runtime.effort) delete env.CLAUDE_CODE_EFFORT_LEVEL;
   return executeJsonl({
     runId, command: runtime.executable || "claude", args, cwd: workspacePath, env, provider: "Claude Code", apiRetryTimeoutMs, idleTimeoutMs,
@@ -593,7 +597,7 @@ async function invokeCodexCli(input) {
   let finalText = "", terminalFailure = null, recovered = false;
   const toolInputs = new Map();
   const transport = {
-    runId, command: runtime.executable || "codex", args, cwd: workspacePath, env: cliEnvironment(runtime.executable || "codex", { BATON_TRACE_OUTPUT_DIR: input.deliveryDirectory ?? `${traceDirectory}/output` }), provider: "Codex",
+    runId, command: runtime.executable || "codex", args, cwd: workspacePath, env: cliEnvironment(runtime.executable || "codex", { ...input.configuredEnvironment, BATON_TRACE_OUTPUT_DIR: input.deliveryDirectory ?? `${traceDirectory}/output` }), provider: "Codex",
     onEvent, diagnosticPrompt: [input.systemPrompt, prompt].filter(Boolean), executionKey: input.executionKey, canStart: input.canStart, session: input.session, apiRetryTimeoutMs: input.apiRetryTimeoutMs, idleTimeoutMs: input.idleTimeoutMs,
     normalizeEvent(event) {
       input.observeUsage(event);
@@ -647,7 +651,7 @@ async function invokeCodexCli(input) {
 async function loggedInvocation(input, invoke) {
   input={...input,runtime:runtimeStorageReferences(input.runtime)};
   input.observeUsage = nativeUsageCollector(input.runtime,input.onUsage,input.session);
-  const secrets = [input.prompt, input.systemPrompt, input.session?.sessionId].filter(Boolean);
+  const secrets = [...Object.values(input.configuredEnvironment || {}), input.prompt, input.systemPrompt, input.session?.sessionId].filter(Boolean);
   for (const path of input.runtime.mcpConfigPaths || []) {
     try {
       const collect = (value, sensitive = false) => {
@@ -660,7 +664,8 @@ async function loggedInvocation(input, invoke) {
   return withDiagnosticContext({ executionKey: input.executionKey || input.runId, provider: input.runtime.provider, model: input.runtime.model, traceDirectory: input.traceDirectory }, async () => {
     diagnostic("provider.invocation_started", { command: input.runtime.executable, cwd: input.workspacePath });
     try {
-      const result = await withExtensionValidation(()=>invoke(input));
+      const values = Object.values(input.configuredEnvironment || {}).filter(Boolean).sort((a,b) => b.length - a.length);
+      const result = await configuredValues.run(values, () => withExtensionValidation(()=>invoke(input)));
       diagnostic("provider.invocation_completed");
       return result;
     } catch (error) {

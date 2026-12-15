@@ -52,8 +52,6 @@ Baton CLI — 自动化 / triggers
     可选的团队 ID 数组，服务端展开 active 成员并与个人成员合并；只用于创建时选人，不保存团队绑定。
   workflowTemplateId  string | null · 可选
     可选工作流 ID；省略、null 或空字符串使用固定的默认协作提示，不自动选择已有模板。
-  acceptanceCriteria  array<string> · 可选
-    可选验收标准，省略或 [] 表示无额外验收标准；最多20条，每条最多500字符；最多 20 项
   cron  string · 必填
     五段 Cron：分 时 日 月 周，支持数字与 * , - /。
   enabled  boolean · 可选
@@ -69,9 +67,6 @@ JSON 输入模板（替换占位 ID 后保存到 FILE.json）
       "<业务员工ID>"
     ],
     "workflowTemplateId": "<workflows-list返回的ID>",
-    "acceptanceCriteria": [
-      "引用输入事实，未知事项明确标注"
-    ],
     "cron": "0 9 * * 1-5",
     "enabled": true
   }

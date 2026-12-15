@@ -99,8 +99,7 @@ export function createAutomationUI({ api, pill, exactTime, edit, navigate, openR
             html`<span class="task-manager-star" aria-label="${$t("本次经理")}">★</span> ` : ''}${agent.name}</span></span>`)}</dd></div><div class="automation-config-section"><dt>${$t(
             "工作流@@field")}</dt><dd>${workflow ? html`<button class="text-action" data-auto-workflow="${workflow.id}">${workflow.name}</button>${workflow.description ?
             html`<div class="automation-config-text field-hint">${workflow.description}</div>` : ''}` : item.workflowTemplateId ? (catalog().catalogReferences ? $t("原流程模板已不可用") : $t(
-            "正在读取工作流")) : $t("默认协作")}</dd></div>${item.acceptanceCriteria.length ? html`<div class="automation-config-section"><dt>${$t("验收标准")}</dt><dd><ul>${item.acceptanceCriteria.map(value =>
-            html`<li>${value}</li>`)}</ul></dd></div>` : ''}<div class="automation-config-section"><dt>${$t("完成规则")}</dt><dd>${$t("全自动协作；下一轮启动前自动确认上一轮待验收记录。")}<div class="field-hint">${$t(
+            "正在读取工作流")) : $t("默认协作")}</dd></div><div class="automation-config-section"><dt>${$t("完成规则")}</dt><dd>${$t("全自动协作；下一轮启动前自动确认上一轮待验收记录。")}<div class="field-hint">${$t(
             "正在执行或暂停时跳过重叠触发；离线错过不补跑。")}</div></dd></div></dl>`);
         }
         const recordsBody = document.createElement('section');
@@ -156,7 +155,7 @@ export function createAutomationUI({ api, pill, exactTime, edit, navigate, openR
     if (button.hasAttribute('data-auto-refresh')) void load();
     if (button.dataset.page) { (selectedId ? records : query).page=Number(button.dataset.page); void load(); }
     if (item && button.dataset.autoEdit) { button.closest('details')?.removeAttribute('open'); edit(item); }
-    if (button.dataset.autoClone) { const source = loadedItems.get(button.dataset.autoClone); button.closest('details')?.removeAttribute('open'); if (source) edit(null, { draft: { title: $t("{0}（副本）", [source.title]), objective: source.objective, cron: source.cron, memberAgentIds: source.memberAgentIds, managerAgentId: source.managerAgentId, workflowTemplateId: source.workflowTemplateId, acceptanceCriteria: source.acceptanceCriteria || [] } }); }
+    if (button.dataset.autoClone) { const source = loadedItems.get(button.dataset.autoClone); button.closest('details')?.removeAttribute('open'); if (source) edit(null, { draft: { title: $t("{0}（副本）", [source.title]), objective: source.objective, cron: source.cron, memberAgentIds: source.memberAgentIds, managerAgentId: source.managerAgentId, workflowTemplateId: source.workflowTemplateId || [] } }); }
     if (item && button.dataset.autoTrigger) void action(button,async()=>{ const result=await api(`/api/automations/${encodeURIComponent(item.id)}/trigger`,{method:'POST',body:'{}'}); if(selectedId){records.page=1;}toast(result.trigger.reason || $t("已开始执行"),result.trigger.outcome==='failed');await load(); });
     if (item && button.dataset.autoDelete && !item.enabled) { button.closest('details')?.removeAttribute('open'); confirmDelete(item,async()=>{ await api(`/api/automations/${encodeURIComponent(item.id)}`,{method:'DELETE'});if(selectedId)navigate(null);else await load(); }); }
   }

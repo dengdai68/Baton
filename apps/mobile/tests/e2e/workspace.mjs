@@ -72,7 +72,7 @@ async function seed(root) {
     store.addMessage({ runId: pausedRun.id, content: '任务图片与附件。', attachmentIds: runFiles.map((item) => item.id) });
     store.pauseRun(pausedRun.id);
 
-    const review = store.createTask({ managerAgentId: 'system_project_manager', title: '待验收示例任务', objective: '经理已提交人类验收，等待确认完成。', acceptanceCriteria: ['交付说明完整'], memberAgentIds: members });
+    const review = store.createTask({ managerAgentId: 'system_project_manager', title: '待验收示例任务', objective: '经理已提交人类验收，等待确认完成。', memberAgentIds: members });
     store.requestHumanAcceptance(store.createRun(review.id).id);
 
     const archived = store.createTask({ managerAgentId: 'system_project_manager', title: '已归档示例任务', objective: '完成后归档，可恢复或删除。', memberAgentIds: members });
