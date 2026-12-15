@@ -49,6 +49,15 @@ try {
  const next=evidence.secondRunId?(await api(`/api/automations/${automation.id}/triggers`)).items.find(item=>item.runId===evidence.secondRunId):(await api(`/api/automations/${automation.id}/trigger`,{})).trigger;assert.ok(next.runId,next.reason);evidence.secondRunId=next.runId;
  assert.equal((await api(`/api/runs/${record.runId}/workspace`)).run.confirmedBy,'automation');const second=await waitRun(next.runId);assert.equal(await readFile(join(second.run.task.workspacePath,'result.txt'),'utf8').then(v=>v.trim()),probe);
  assert.equal((await api('/api/tasks')).tasks.length,1);
- await page.goto(origin+`/runs/${next.runId}`);await page.locator('#collaboration-panel').waitFor();assert.equal(await page.locator('#instruction-form').count(),0);await page.locator('[data-open-completion-confirm]').click();await page.locator('#ack-completion').check();await page.locator('#confirm-completion').click();await page.locator('#modal-backdrop.open').waitFor({state:'hidden'});
+ await page.goto(origin+`/runs/${next.runId}`);await page.locator('#collaboration-panel').waitFor();const composer=page.locator('#instruction-text:enabled');await composer.waitFor();
+ const followup='followup-'+randomBytes(5).toString('hex');
+ await composer.fill(`补充要求：将 ${followup} 原样写进本轮经理的验收总结，然后提交验收。`);
+ const sent=page.waitForResponse(response=>response.url().includes('/api/runs/'+next.runId+'/')&&response.request().method()==='POST');
+ await page.locator('[data-send-instruction]').click();
+ assert.equal((await sent).status(),201);
+ await waitRun(next.runId);
+ const revised=await api('/api/runs/'+next.runId+'/workspace');
+ assert.ok(revised.messages.some(m=>m.sender.type==='agent'&&m.content.includes(followup)),'manager received this round’s instruction');
+ await page.locator('[data-open-completion-confirm]').click();await page.locator('#ack-completion').check();await page.locator('#confirm-completion').click();await page.locator('#modal-backdrop.open').waitFor({state:'hidden'});
  assert.equal((await api(`/api/runs/${next.runId}/workspace`)).run.status,'completed');await page.screenshot({path:join(root,'real-completed.png')});evidence.passed=true;console.log('PASS '+root);
 }finally{await writeFile(join(root,'evidence.json'),JSON.stringify(evidence,null,2));await app.close();}

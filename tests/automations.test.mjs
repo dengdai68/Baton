@@ -29,14 +29,40 @@ test('automatic runs isolate list, participants, prompts and human commands; ord
     const run=store.getRun(record.runId),task=store.getRunTask(run.id);
     assert.equal(task.kind,'automation');assert.ok(run.participants.every(member=>member.type==='agent'));
     assert.deepEqual(store.listTasks().map(item=>item.id),[ordinary.id]);assert.deepEqual(store.getBootstrap().runs.map(item=>item.id),[manual.id]);
-    assert.throws(()=>store.submitHumanMessage(run.id,{content:'hello'}),/自动化/);
     const dispatch=store.enqueueDispatch(run.id,{recipientAgentId:run.manager.id,workflowNodeId:'content_brief',purpose:'manager'});store.claimDispatch(run.id);
     assert.throws(()=>store.askQuestion(dispatch.id,{audience:'human',question:'请回答'},null),/自动化/);
     assert.throws(()=>store.addMessage({runId:run.id,recipientHuman:true,sender:{type:'agent',id:run.manager.id},content:'请回答'}),/自动化/);
     const prompt=taskPrompt({task,run,node:task.workflowSnapshot.nodes[0],trace:{id:'trace'},agent:run.manager,directory:'tmp',cwd:'tmp',workspace:store.getRunWorkspace(run.id),messages:[],roster:run.participants,mode:'manager',delivery:{id:dispatch.id,patrol:true},session:{}});
     assert.match(prompt.systemPrompt,/全自动任务/);assert.doesNotMatch(prompt.systemPrompt,/audience（agent 或 human）|需要人类回答时/);
+    const sent=store.submitHumanMessage(run.id,{content:'补充本轮目标'});
+    assert.equal(sent.message.recipient.id,run.manager.id);
+    assert.equal(sent.message.runId,run.id);
     assert.throws(()=>store.createTask({...input,priority:'high'}),/废弃/);
   }finally{store.close();}
+});
+test('operator instructions reopen only the addressed automation cycle; historical inquiries preserve completion',()=>{
+  const {store,automation}=setup();
+  try {
+    const first=store.triggerAutomation(automation.id);
+    store.requestHumanAcceptance(first.runId);
+    const second=store.triggerAutomation(automation.id);
+    const member=store.getRun(second.runId).participants.find(m=>m.type==='agent' && m.id!==store.getRun(second.runId).manager.id);
+    store.requestHumanAcceptance(second.runId);
+    const input={content:'补充本轮要求',recipientAgentId:member.id,clientRequestId:'automation-followup'};
+    const sent=store.submitHumanMessage(second.runId,input);
+    assert.equal(store.getRun(second.runId).status,'running');
+    assert.equal(store.triggerAutomation(automation.id).outcome,'skipped');
+    assert.equal(store.submitHumanMessage(second.runId,input).replayed,true);
+    const deliveries=store.listDispatches(second.runId).filter(d=>d.sourceMessageId===sent.message.id);
+    assert.deepEqual(deliveries.map(d=>[d.recipientAgentId,d.purpose]),[[member.id,'instruction']]);
+    const inquiry=store.submitHumanMessage(first.runId,{content:'解释上轮结果'});
+    assert.equal(inquiry.message.kind,'inquiry');
+    assert.equal(store.getRun(first.runId).status,'completed');
+    const answer={runId:first.runId,sender:store.getRun(first.runId).manager,recipientHuman:true,kind:'inquiry_answer',content:'上轮结果'};
+    assert.throws(()=>store.addMessage({...answer,replyToMessageId:sent.message.id}),/自动化/);
+    assert.equal(store.addMessage({...answer,replyToMessageId:inquiry.message.id}).recipient.type,'human');
+    assert.equal(store.getRun(first.runId).status,'completed');
+  } finally { store.close(); }
 });
 test('trigger transaction confirms only finished awaiting acceptance and retains audit link',()=>{
   const {store,automation}=setup();try{

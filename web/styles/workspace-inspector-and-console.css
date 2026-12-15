@@ -136,24 +136,7 @@
 .list-pagination button:disabled { opacity:.45; cursor:not-allowed; }
 @media(max-width:600px) { .list-pagination { flex-wrap:wrap; } .list-pagination > span { width:100%; } }
 
-/* Console assistant bodies render Markdown; parsing/sanitizing failures fall
-   back to the escaped plain-text block, so content is never lost. */
-.console-markdown { min-width:0; margin:3px 0; color:var(--text); font-size:13px; line-height:1.7; overflow-wrap:anywhere; }
-.console-markdown > :first-child { margin-top:0; }
-.console-markdown > :last-child { margin-bottom:0; }
-.console-markdown p, .console-markdown ul, .console-markdown ol, .console-markdown blockquote { margin:6px 0; }
-.console-markdown ul, .console-markdown ol { padding-left:2em; }
-.console-markdown h1, .console-markdown h2, .console-markdown h3, .console-markdown h4 { margin:12px 0 6px; color:var(--text); line-height:1.35; }
-.console-markdown h1 { font-size:17px; } .console-markdown h2 { font-size:15px; } .console-markdown h3, .console-markdown h4 { font-size:13px; }
-.console-markdown a { color:var(--accent); text-decoration:underline; }
-.console-markdown table { display:block; max-width:100%; overflow-x:auto; border-collapse:collapse; font-size:12px; }
-.console-markdown th, .console-markdown td { padding:5px 9px; border:1px solid var(--border); text-align:left; }
-.console-markdown th { background:var(--bg-hover); }
-.console-markdown pre { max-width:100%; margin:6px 0; overflow:auto; padding:10px 12px; border-radius:6px; background:var(--bg-subtle); white-space:pre; }
-.console-markdown code { font:12px/1.6 ui-monospace, SFMono-Regular, var(--font-mono); }
-.console-markdown :not(pre) > code { padding:1px 4px; border-radius:4px; background:var(--bg-hover); }
-.console-markdown blockquote { padding-left:10px; border-left:3px solid var(--border); color:var(--text-secondary); }
-.console-markdown hr { margin:10px 0; border:0; border-top:1px solid var(--border); }
+.console-body-text { min-width:0; margin:3px 0; color:var(--text); font-size:13px; line-height:1.7; white-space:pre-wrap; overflow-wrap:anywhere; }
 
 /* Shell tool calls: terminal-style blocks. Coloring only re-segments the
    already-redacted command text, so copying reproduces it exactly. */

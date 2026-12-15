@@ -87,11 +87,17 @@ try{
  };
  for(const [theme,width] of [['light',1320],['dark',760]])for(const kind of ['task','chat']){
   console.log('CASE '+kind+'/'+theme+'/'+width);events=[];sequence=0;slowId=null;add(70);addNoise(kind,"history-noise",150);add(50);addNoise(kind,"tail-noise",260);
+  const literalBody = '## 标题\n  **原文** [链接](https://example.com)\n<img src="example.png">';
+  body.set('preview-00120', literalBody);
   await app.evaluate(({BrowserWindow},{origin,width})=>{const w=BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith(origin));w.setContentSize(width,820);},{origin,width});
   await page.goto(origin+(kind==='task'?'/runs/'+run.id:'/communication/'+chat.id));await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
   if(kind==='task')await page.locator('#console-mode').click();else await page.locator('[data-toggle-communication-console]').click();
   const stream=page.locator(kind==='task'?'#trace-stream':'[data-communication-stream]'),latest=page.locator(kind==='task'?'[data-console-latest]':'[data-communication-console-latest]');
   await stream.locator('[data-console-row="preview-00120"]').waitFor({timeout:10000});await page.waitForFunction(sel=>{const n=document.querySelector(sel);return n.scrollHeight-n.scrollTop-n.clientHeight<5;},kind==='task'?'#trace-stream':'[data-communication-stream]');
+  const literalNode = stream.locator('[data-console-row="preview-00120"] .console-body-text');
+  await literalNode.waitFor();
+  assert.equal(await literalNode.textContent(),literalBody);
+  assert.equal(await literalNode.locator('*').count(),0);
   if(process.env.BATON_CONSOLE_NOISE_ONLY==='1'){
    await verifyPiNoise(kind,stream,latest);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
    await page.screenshot({path:join(root,`${kind}-${theme}-${width}.png`)});evidence.cases.push(`${kind}/${theme}/${width}: Pi live and saved status rows hidden; body and failure retained`);console.log('PASS '+evidence.cases.at(-1));
@@ -107,7 +113,7 @@ try{
   const selector=kind==='task'?'#trace-stream':'[data-communication-stream]';
   const atTail=selector=>{const el=document.querySelector(selector);return el.scrollHeight-el.scrollTop-el.clientHeight<5;};
   await page.waitForFunction(atTail,selector);
-  const slow=add()[0];slowId=slow.id;body.set(slow.id,'异步正文\n\n'+Array.from({length:70},(_,i)=>`第 ${i+1} 段：异步正文展开后继续跟随最新。`).join('\n\n'));await append(kind,[slow]);await stream.locator(`[data-console-row="${slow.id}"]`).waitFor();await page.waitForFunction(()=>Boolean(document.querySelector('[data-console-content][data-content-loading="1"]')));for(let spin=0;!releaseBody&&spin<500;spin++)await new Promise(r=>setTimeout(r,20));assert.ok(releaseBody,'delayed body was requested');releaseBody();releaseBody=null;await stream.locator(`[data-console-row="${slow.id}"] .console-markdown`).waitFor();await page.waitForFunction(atTail,selector);slowId=null;
+  const slow=add()[0];slowId=slow.id;body.set(slow.id,'异步正文\n\n'+Array.from({length:70},(_,i)=>`第 ${i+1} 段：异步正文展开后继续跟随最新。`).join('\n\n'));await append(kind,[slow]);await stream.locator(`[data-console-row="${slow.id}"]`).waitFor();await page.waitForFunction(()=>Boolean(document.querySelector('[data-console-content][data-content-loading="1"]')));for(let spin=0;!releaseBody&&spin<500;spin++)await new Promise(r=>setTimeout(r,20));assert.ok(releaseBody,'delayed body was requested');releaseBody();releaseBody=null;await stream.locator(`[data-console-row="${slow.id}"] .console-body-text`).waitFor();await page.waitForFunction(atTail,selector);slowId=null;
   await settle();
   const beforeOlder=await stream.locator('[data-console-row^="preview-"]').first().getAttribute('data-console-row');
   const oldRow=await stream.locator('[data-console-row^="preview-"]').first().elementHandle();

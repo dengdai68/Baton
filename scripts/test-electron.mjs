@@ -54,7 +54,8 @@ for (const [presentation, fields] of Object.entries({
 const contentRef = await fixtureFiles.writeConsoleContent(fixtureRun.id, failureTrace.id, { version: 1, fields: { input: { text: 'node --test fixture.test.mjs', redacted: false, truncated: false }, output: { text: 'fixture passed\n<img src=x onerror="alert(1)">', redacted: false, truncated: false } } });
 // 2026-10-25 console presentation fixtures: Markdown body, Shell tool content,
 // a handoff message in Markdown, and extra tree files for icon mapping.
-const markdownRef = await fixtureFiles.writeConsoleContent(fixtureRun.id, failureTrace.id, { version: 1, fields: { text: { text: ["## 交付说明", "", "- 第一项", "- 第二项", "", "| 列 | 值 |", "| --- | --- |", "| a | 1 |", "", "[示例链接](https://example.com)", "", "```js", "const answer = 42;", "```", "", '<img src=x onerror="alert(1)">'].join("\n"), redacted: false, truncated: false } } });
+const consoleBody = ["## 交付说明", "", "- 第一项", "- 第二项", "", "| 列 | 值 |", "| --- | --- |", "| a | 1 |", "", "[示例链接](https://example.com)", "", "```js", "const answer = 42;", "```", "", '<img src=x onerror="alert(1)">'].join("\n");
+const markdownRef = await fixtureFiles.writeConsoleContent(fixtureRun.id, failureTrace.id, { version: 1, fields: { text: { text: consoleBody, redacted: false, truncated: false } } });
 const markdownEvent = fixtureStore.addEvent({ type: "runtime.event", runId: fixtureRun.id, actor: { type: "agent", id: fixtureRun.manager.id, name: fixtureRun.manager.name }, message: "Markdown 正文夹具", data: { auditVersion: 2, traceId: failureTrace.id, presentation: "text", providerEventType: "assistant", contentRef: markdownRef } });
 const shellRef = await fixtureFiles.writeConsoleContent(fixtureRun.id, failureTrace.id, { version: 1, fields: { input: { text: JSON.stringify({ command: "echo 开始\n  ls -la /tmp", description: "夹具命令" }), redacted: false, truncated: false }, output: { text: "total 8\ndrwxr-xr-x  2 user  wheel  64\n<img src=x onerror=\"alert(1)\">", redacted: false, truncated: false } } });
 const shellEvent = fixtureStore.addEvent({ type: "runtime.event", runId: fixtureRun.id, actor: { type: "agent", id: fixtureRun.manager.id, name: fixtureRun.manager.name }, message: "Shell 工具夹具", data: { auditVersion: 2, traceId: failureTrace.id, presentation: "tool", toolName: "Bash", toolUseId: "fixture-shell-1", status: "completed", contentRef: shellRef } });
@@ -448,15 +449,11 @@ async function verifyTaskSearch(page, prefix) {
   }
   await page.screenshot({ path: `screenshots/${prefix}-independent-tool-calls.png` });
   await weatherGroup.locator(':scope > summary').click();
-  // Console assistant body renders Markdown; injected HTML is sanitized away.
+  const consoleBodyNode = page.locator(`[data-console-content="${markdownEvent.id}"] .console-body-text`);
   await page.locator(`[data-console-content="${markdownEvent.id}"]`).scrollIntoViewIfNeeded();
-  await page.locator('[data-execution-kind="text"] .console-markdown h2').waitFor();
-  assert.equal(await page.locator('.console-markdown h2').textContent(), "交付说明");
-  assert.equal(await page.locator('.console-markdown table').count(), 1);
-  assert.equal(await page.locator('.console-markdown ul li').count(), 2);
-  assert.equal(await page.locator('.console-markdown a[href="https://example.com"]').count(), 1);
-  assert.match(await page.locator('.console-markdown pre code').textContent(), /const answer = 42/);
-  assert.equal(await page.locator('.console-markdown img, .console-markdown script').count(), 0);
+  await consoleBodyNode.waitFor();
+  assert.equal(await consoleBodyNode.textContent(), consoleBody);
+  assert.equal(await consoleBodyNode.locator('*').count(), 0);
   // Shell tool content uses the terminal theme: command and output verbatim.
   await page.locator(`[data-console-key="tool:${shellEvent.id}"]`).scrollIntoViewIfNeeded();
   const shellCall = page.locator('[data-tool-name="Bash"]', { has: page.locator('.console-tool-summary', { hasText: 'echo 开始' }) });
@@ -465,7 +462,7 @@ async function verifyTaskSearch(page, prefix) {
   assert.equal(await shellCall.locator('.shell-command code').textContent(), "echo 开始\n  ls -la /tmp");
   assert.equal(await shellCall.locator('.shell-output code').textContent(), "total 8\ndrwxr-xr-x  2 user  wheel  64\n<img src=x onerror=\"alert(1)\">");
   assert.ok(await shellCall.locator('.shell-token-command').count() >= 1, 'shell command token colored');
-  assert.equal(await shellCall.locator('.execution-json, .console-markdown, img').count(), 0, 'shell content is neither JSON-colored nor Markdown nor raw HTML');
+  assert.equal(await shellCall.locator('.execution-json, .console-body-text, img').count(), 0, 'shell content is neither JSON-colored nor Markdown nor raw HTML');
   await shellCall.locator(':scope > summary').click();
   // Collaboration records render Markdown with the same sanitize boundary.
   await page.locator('#collaboration-mode').click();

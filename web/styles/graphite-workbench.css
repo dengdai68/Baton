@@ -897,8 +897,8 @@ html:root, html:root[data-theme] {
 
 /* Console Markdown bodies and Shell blocks follow the desktop type scale; the
    terminal theme itself stays identical to Web. */
-#run-workspace .console-markdown { font-size:12px; }
-#run-workspace .console-markdown pre, #run-workspace .console-markdown code, #run-workspace .shell-code { font-size:11px; }
+#run-workspace .console-body-text { font-size:12px; }
+#run-workspace .shell-code { font-size:11px; }
 #run-workspace .working-diff-panel { padding:0 20px 14px; }
 #working-directory-panel .artifact-root { margin:0; padding:0; min-height:0; }
 @media(max-width:760px) { #run-workspace .working-diff-panel { flex:none; overflow:visible; } }

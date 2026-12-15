@@ -91,7 +91,8 @@ for (const manager of [false,true]) for (const autonomous of [false,true]) test(
   assert.match(first.systemPrompt,/purpose 为 consultation：.*本轮只回答/);
   assert.match(first.systemPrompt,/按「当前投递」的 purpose 选择对应规则。/);
   if(autonomous) {
-    assert.doesNotMatch(first.systemPrompt,/purpose 为 inquiry|audience（agent 或 human）|请求人类验收/);
+    assert.match(first.systemPrompt,/purpose 为 inquiry/);
+    assert.doesNotMatch(first.systemPrompt,/audience（agent 或 human）|请求人类验收/);
     assert.match(first.systemPrompt,/可咨询角色：[^\n]*\n成员目录只列出本次自动化成员。.*list_employees/);
   } else {
     assert.match(first.systemPrompt,/purpose 为 inquiry：.*若有真实操作或文件变化如实记录/);

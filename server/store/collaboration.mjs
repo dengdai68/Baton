@@ -309,7 +309,6 @@ export function collaborationCommands(
           return { ...clone(previous.clientRequest.receipt), message: clone(previous), replayed: true };
         }
         if (!current || task.archivedAt) throw new Error("任务已归档，不接受新消息");
-        if (task.kind === "automation") throw new Error("自动化不接受人类协作消息");
         if (current.status === "failed") {
           throw new Error("任务因错误中断，请先重试失败员工；当前不能发送消息或 @ 其他成员");
         }
@@ -395,10 +394,12 @@ export function messageCommands({ addEvent, assertNode, getRun, getTask, getTrac
     addMessage(input = {}) {
       const current = getRun(input.runId);
       if (!current) throw new Error("Run 不存在");
-      if (
-        getTask(current.taskId).kind === "automation" &&
-        (input.recipientHuman || input.sender?.type === "human" || !input.sender)
-      ) throw new Error("自动化只允许员工与经理之间沟通");
+      if (getTask(current.taskId).kind === "automation" && input.recipientHuman) {
+        const source = journal.get("messages", input.replyToMessageId);
+        const operatorReply = ["inquiry_answer", "manual_stop"].includes(input.kind) &&
+          source?.runId === current.id && source.sender.type === "human";
+        if (!operatorReply) throw new Error("自动化只允许员工与经理之间沟通");
+      }
       const recipient = input.recipientHuman
         ? { type: "human", id: "human_operator", name: "你" }
         : input.recipientAgentId

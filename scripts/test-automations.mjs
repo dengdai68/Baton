@@ -88,7 +88,7 @@ try {
     const actionBounds=await page.locator('[data-auto-run]').boundingBox();assert.ok(actionBounds.x>=0&&actionBounds.x+actionBounds.width<=width,'detail action visible without horizontal scrolling');
     await page.locator('[data-auto-run]').click();await page.locator('#collaboration-panel').waitFor();
     if(await page.locator('#workspace-details').isHidden())await page.locator('[data-toggle-task-details]').click();await page.locator('[data-task-member-detail]').first().click();await page.locator('.employee-profile').waitFor();await page.screenshot({path:join(root,`employee-${theme}-${width}.png`)});await page.locator('[data-close-modal]').last().click();
-    assert.equal(await page.locator('#instruction-form').count(),0);assert.equal(await page.getByRole('button',{name:'涉及人类',exact:true}).count(),0);
+    await page.locator('#instruction-text:enabled').waitFor();assert.equal(await page.getByRole('button',{name:'涉及人类',exact:true}).count(),0);
     if(await page.locator('.workspace-details-backdrop').isVisible())await page.locator('.workspace-details-backdrop').click();
     await page.getByRole('tab',{name:'控制台',exact:true}).click();await page.locator('#console-panel').waitFor();await page.getByRole('tab',{name:'协作',exact:true}).click();
     await page.getByRole('button',{name:'返回触发记录',exact:true}).click();await page.locator('[data-pagination=automation-triggers]').filter({hasText:/2\s*\/\s*2/}).waitFor();

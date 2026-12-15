@@ -68,7 +68,7 @@ export function taskPrompt({ task, run, node, trace, agent, directory, cwd, work
   const mode = delivery.purpose ?? fallbackMode;
   const manager = agent.id === run.manager?.id;
   const autonomous = task.kind === "automation";
-  const automaticRules = '本轮是全自动任务，只存在经理和员工，不存在人类参与者或澄清环节。信息不足先查询资料或 consultation.audience=agent 咨询其他成员；经理依据目标决策，不编造事实。无法继续时返回 {"summary":"明确原因","automationFailure":"无法继续的原因"}，平台记录错误中断。完成交付时经理返回 managerDecision.nextNodeId=null、nextAgentId=null，进入待验收；下一轮启动前自动确认。';
+  const automaticRules = '本轮是全自动任务，只存在经理和员工，操作者可主动给本轮追加指令或答疑消息；不要主动向操作者提问或等待澄清。信息不足先查询资料或 consultation.audience=agent 咨询其他成员；经理依据目标决策，不编造事实。无法继续时返回 {"summary":"明确原因","automationFailure":"无法继续的原因"}，平台记录错误中断。完成交付时经理返回 managerDecision.nextNodeId=null、nextAgentId=null，进入待验收；下一轮启动前自动确认。';
   const systemPrompt = [
     truth, persona(agent), autonomous ? taskRules.replace('最终完成须由人类确认。', '交付完成后进入待验收，下一轮启动前自动确认。') : taskRules,
     autonomous ? automaticRules : consultationRules,
@@ -77,7 +77,7 @@ export function taskPrompt({ task, run, node, trace, agent, directory, cwd, work
     'summary 是完整公开沟通正文，不是另写工作汇报或压缩摘要。采用 JSON 时只输出一个对象，把完整正文放 summary，不在对象外重复；普通文字无需另附摘要。',
     [`可咨询角色：${JSON.stringify(memberDirectory(roster, agent.id))}`, autonomous ? '成员目录只列出本次自动化成员。提到目录外的人名时可用 list_employees 查询；目录外的员工不参与本次自动化。' : '成员目录只列出本任务成员。人类或消息提到目录外的人名时，先用 list_employees 查询员工目录；目录外的员工不能直接派工、交接或咨询，需要时请人类把其加入本任务。'].join('\n'),
     [manager ? `purpose 为 manager：${autonomous ? managerRules.replace("请求人类验收", "提交交付") : managerRules}` : `purpose 为 node 或 instruction：${nodeRules}`,
-      `purpose 为 consultation：${consultationMode}`, !autonomous && `purpose 为 inquiry：${inquiryMode}`, '按「当前投递」的 purpose 选择对应规则。'].filter(Boolean).join('\n'),
+      `purpose 为 consultation：${consultationMode}`, `purpose 为 inquiry：${inquiryMode}`, '按「当前投递」的 purpose 选择对应规则。'].filter(Boolean).join('\n'),
     manager && 'purpose 为 manager 时，最终 JSON 的顶层字段为 summary 和 coordination。上述决策示例中的 managerDecision、handoff、consultation 或 automationFailure 填在 coordination 内，并按本轮 Schema 补齐必填字段。',
     manager && workflowContext && `本轮冻结工作流文件：${workflowContext.path}\nSHA256：${workflowContext.sha256}\n首次协调、上下文压缩或不确定流程要求时，先用文件工具读取此文件；按需读取相关节点和连线说明。该文件含本次任务的完整工作流，人员需求是选人依据，不是员工绑定；不读取当前目录模板代替冻结版本。`,
     `执行环境：\n任务：${task.title}\n任务工作目录：${task.workspacePath}\n本次运行目录：${cwd}\nRun：${run.id}`,

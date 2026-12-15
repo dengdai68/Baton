@@ -199,8 +199,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     if (view.replyToMessageId === undefined || (view.replyToMessageId && !questions.some(item => item.id === view.replyToMessageId) && !awaitingReply)) view.replyToMessageId = questions[0]?.id || "";
     const replyQuestion=questions.find(item=>item.id===view.replyToMessageId) || awaitingReply?.replyQuestion;
     records.sort((a,b)=>Number(b.interactionKind === 'task_created') - Number(a.interactionKind === 'task_created') || Date.parse(a.timestamp)-Date.parse(b.timestamp));
-    const autonomous = run.task.kind === "automation";
-    const messagingBlocked = Boolean(autonomous || run.task.archivedAt || run.status === "failed");
+    const messagingBlocked = Boolean(run.task.archivedAt || run.status === "failed");
     const visibleRecords = records.map(item => item.canReply && view.answeredQuestions?.has(item.id)
       ? { ...item, canReply: false, status: $t("当前：已回答"), statusCode: "answered", tone: "teal" }
       : item);
@@ -269,7 +268,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
         </div>${outgoingMessageFeedback(item.outgoing,'task')}</div></article>`; }) : view.collaborationError ? '' : !view.collaborationItems || view.collaborationLoading
           ? html`<div class="human-empty" role="status">${$t("正在读取协作记录…")}</div>` : html`<div class="human-empty"><strong>${$t("暂无协作消息")}</strong><p>${$t("角色之间的沟通会按时间出现在这里；执行细节请查看控制台。")}</p></div>`}
     </div>`}
-    ${autonomous ? '' : html`<form class="instruction-form" id="instruction-form">
+    <form class="instruction-form" id="instruction-form">
       <input type="hidden" name="replyToMessageId" value="${view.replyToMessageId || ''}">
       <label class="sr-only" for="instruction-text">${$t("消息内容")}</label><div class="message-composer-card">
       ${view.replyToMessageId && awaitingReply?.status !== "sending" ? html`<div class="reply-context"><span title="${replyQuestion?.content || ''}">${$t("回复")} <strong>${partyName(replyQuestion?.sender.type,replyQuestion?.sender.name) || ''}</strong>：${
@@ -283,7 +282,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
         class="primary-button" type="submit" data-send-instruction ${messagingBlocked || view.sending ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>${$t("发送")}</button></div></div>
 
-    </form>`}`);
+    </form>`);
     const laneMount = dock.querySelector('[data-task-lane-mount]');
     if (laneMount) lanes.mount(laneMount, {
       ...workspace,

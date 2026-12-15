@@ -26,15 +26,12 @@ function consoleContentMarkup(event) {
 
 const markdownReady = () => typeof window.marked?.parse === "function" && typeof window.DOMPurify?.sanitize === "function";
 let markdownUpgradeScheduled = false;
-// Console bodies and collaboration records render Markdown once the vendored
-// parser is in; until then (or if loading fails) the escaped plain text stays.
+// Repaint collaboration records once the Markdown vendors are ready.
 function ensureMarkdownVendors() {
   if (markdownReady() || markdownUpgradeScheduled) return;
   markdownUpgradeScheduled = true;
   Promise.all([loadVendor("marked"), loadVendor("dompurify")]).then(() => {
     markdownUpgradeScheduled = false;
-    for (const node of document.querySelectorAll("[data-console-content]")) if (node.querySelector('[data-execution-kind="text"]')
-      && !node.querySelector(".console-markdown")) delete node.dataset.contentLoading;
     if (state.currentView === "workspace" && state.workspace?.run) renderWorkspace();
   }).catch(() => { markdownUpgradeScheduled = false; });
 }
@@ -155,10 +152,7 @@ async function hydrateConsoleContent(nodes = []) {
         if (file !== null) return file;
         if (kind === "text") {
           const note = field.redacted || field.truncated ? viewHtml`<small>${field.redacted ? `${$t("已脱敏")} ` : ""}${field.truncated ? $t("内容过长，已截断") : ""}</small>` : "";
-          if (markdownReady()) return viewHtml`<section data-execution-kind="${kind}"><small>${labels[kind]} · Markdown</small><div class="console-markdown">${markdownContent(field.text)}</div>${
-            note}</section>`;
-          ensureMarkdownVendors();
-          return viewHtml`<section data-execution-kind="${kind}"><small>${labels[kind]}</small><pre class="execution-text"><code>${field.text}</code></pre>${note}</section>`;
+          return viewHtml`<section data-execution-kind="text"><small>${labels.text}</small><div class="console-body-text">${field.text}</div>${note}</section>`;
         }
         const formatted = consoleContentTokens(field.text, { json: kind === "input" || kind === "output", truncated: field.truncated });
         const html = formatted.tokens.map(token => token.kind === "plain" ? token.text : viewHtml`<span class="hljs-${token.kind}">${token.text}</span>`);

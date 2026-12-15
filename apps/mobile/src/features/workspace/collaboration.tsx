@@ -59,8 +59,7 @@ export function Collaboration({ workspace, header, onOpenConsole, onSent }: {
   const effectiveReply = replyTo === undefined || (replyTo && !questions.some((item) => item.id === replyTo)) ? questions[0]?.id || '' : replyTo;
   const replyQuestion = questions.find((item) => item.id === effectiveReply);
   const agents = workspaceAgents(workspace, catalog.data?.agents || []) as Array<{ id: string; name: string; color?: string; sourceAgentId?: string }>;
-  const autonomous = run.task.kind === 'automation';
-  const blocked = Boolean(autonomous || run.task.archivedAt || run.status === 'failed');
+  const blocked = Boolean(run.task.archivedAt || run.status === 'failed');
   const list = useRef<FlatList>(null);
   const following = useRef(true);
 
@@ -233,20 +232,18 @@ export function Collaboration({ workspace, header, onOpenConsole, onSent }: {
         }
         contentContainerStyle={{ paddingBottom: 12, backgroundColor: colors.bgCanvas }}
       />
-      {autonomous ? null : (
-        <Composer
-          value={draft}
-          onChange={setDraft}
-          onSend={() => void send()}
-          sending={sending}
-          disabled={blocked}
-          reply={replyQuestion ? { label: $t('回复 {0}：{1}', [replyQuestion.sender.name, replyQuestion.content]), onCancel: () => setReplyTo('') } : null}
-          attachments={attachments}
-          onAttach={(kind) => void attach(kind)}
-          onRemoveAttachment={(key) => setAttachments((current) => current.filter((item) => item.key !== key))}
-          mentionables={blocked || replyQuestion ? [] : agents}
-        />
-      )}
+      <Composer
+        value={draft}
+        onChange={setDraft}
+        onSend={() => void send()}
+        sending={sending}
+        disabled={blocked}
+        reply={replyQuestion ? { label: $t('回复 {0}：{1}', [replyQuestion.sender.name, replyQuestion.content]), onCancel: () => setReplyTo('') } : null}
+        attachments={attachments}
+        onAttach={(kind) => void attach(kind)}
+        onRemoveAttachment={(key) => setAttachments((current) => current.filter((item) => item.key !== key))}
+        mentionables={blocked || replyQuestion ? [] : agents}
+      />
     </View>
   );
 }

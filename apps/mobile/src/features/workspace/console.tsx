@@ -2,7 +2,7 @@
 // (web/app.js renderChatStream and friends) on the shared projections: records
 // grouped into one card per call, the call's prompt snapshot, tool calls with
 // their command or file in the header, shell input/output, Edit diffs, written
-// content, Markdown text and Provider thinking. Stored content loads when a
+// content, plain text and Provider thinking. Stored content loads when a
 // record is shown (or expanded), never as a whole page.
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -22,7 +22,6 @@ import { useToast } from '@/ui/toast';
 import { useApiMutation, useWorkspaceKey } from '@/api/queries';
 import { $t, $tm, useLocale } from '@/i18n';
 import { type Colors, monoFont, useTheme } from '@/theme';
-import { Markdown } from '@/ui/markdown';
 import { EmptyState, ErrorState, LoadingState } from '@/ui/states';
 import { Txt } from '@/ui/text';
 import { useClient } from '@/workspace/session';
@@ -211,7 +210,7 @@ function ContentView({ url, toolName = '' }: { url: string; toolName?: string })
     const file = kind === 'input' ? toolFileInput(toolName, text) : null;
     if (file && toolName.toLowerCase() === 'read') return null;
     if (file && file.content !== null) return <Section key={kind} label={$t('写入内容')}><Code wrap>{file.content}</Code><Notes field={field} /></Section>;
-    if (kind === 'text') return <Section key={kind} label={label + ' · Markdown'}><Markdown content={text} size="body" /><Notes field={field} /></Section>;
+    if (kind === 'text') return <Section key={kind} label={label}><Txt selectable>{text}</Txt><Notes field={field} /></Section>;
     const formatted = consoleContentTokens(text, { json: kind === 'input' || kind === 'output', truncated: field.truncated });
     return (
       <Section key={kind} label={label + (formatted.json ? ' · JSON' : '')}>

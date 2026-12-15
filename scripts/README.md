@@ -165,7 +165,7 @@ test-collaboration-flow 核对精简后的协作顶部/答复正文，以及两�
 
 `test-dsh-real.mjs` 增加源插件真实独立 reviewer 与 command Hook；`BATON_DSH_SOURCE_DIALECT=claude-code|codex` 选择源方言，仍须 `BATON_DSH_REAL=1`。调用真实模型、隔离数据，完整任务直到可见人类确认/归档，不以夹具代替。
 
-`test-console-layout.mjs` 使用隔离暂停任务，实际检查两个主题与 1320/760px 的长 Markdown、编号缩进、单一纵向滚动；可用 BATON_CONSOLE_LAYOUT_APP 指定待验收安装包。
+`test-console-layout.mjs` 使用隔离暂停任务，实际检查两个主题与 1320/760px 的正文原文、Markdown 标记、缩进和单一纵向滚动；可用 BATON_CONSOLE_LAYOUT_APP 指定待验收安装包。
 
 `BATON_PLUGIN_RUNTIMES_REAL=1 node scripts/test-plugin-runtimes-real.mjs`：两种源格式 × Claude Code/Codex/DeepSeek Harness，六个真实模型组合。每项实际读取 Skill、调用独立子代理和 command Hook、调用 stdio/HTTP/SSE 三种 MCP，核对随机输出与本地工具证据。所有素材与模型工作目录隔离；不等于逐一完成已安装业务插件的生成/翻译/配音业务流程。失败逐项保留，不将静态支持标签当验收。
 
