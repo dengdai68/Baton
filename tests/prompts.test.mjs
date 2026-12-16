@@ -60,7 +60,7 @@ test('runtime handover is turn input, never system instructions, and only with a
   const agent = { ...input.agent, runtime: { provider: 'codex', model: 'gpt-5.5' } };
   const switched = taskPrompt({ ...input, agent, session: { ...input.session, handover } });
   assert.match(switched.prompt, /^Runtime 交接：Runtime 已从 Claude Code 切换为 Codex · gpt-5\.5/, 'the block leads the turn input');
-  assert.match(switched.prompt, /read_console（runId="run-one"）/);
+  assert.match(switched.prompt, /baton tasks console .* --run run-one --agent/);
   assert.match(switched.prompt, /背景、规划、方案、进展/);
   assert.equal(switched.systemPrompt, plain.systemPrompt, 'system instructions stay byte-identical');
   const lost = taskPrompt({ ...input, agent, session: { ...input.session, handover: { reason: 'session_lost', from: { provider: 'codex', model: 'gpt-5.5' }, at: 'now' } } });
@@ -68,7 +68,7 @@ test('runtime handover is turn input, never system instructions, and only with a
   const chatContext = { conversation: { id: 'chat_one', kind: 'agent' }, message: { id: 'm1', sender: { id: 'human_operator' }, content: '继续' } };
   const chat = communicationPrompt({ agent, context: chatContext, cwd: '/work', messages: [], session: { handover } });
   assert.match(chat.prompt, /Runtime 交接：Runtime 已从 Claude Code 切换为 Codex · gpt-5\.5/);
-  assert.match(chat.prompt, /conversationId="chat_one"/);
+  assert.match(chat.prompt, /baton communications console chat_one/);
   assert.equal(chat.systemPrompt, communicationPrompt({ agent, context: chatContext, cwd: '/work', messages: [] }).systemPrompt);
 });
 
@@ -93,10 +93,10 @@ for (const manager of [false,true]) for (const autonomous of [false,true]) test(
   if(autonomous) {
     assert.match(first.systemPrompt,/purpose 为 inquiry/);
     assert.doesNotMatch(first.systemPrompt,/audience（agent 或 human）|请求人类验收/);
-    assert.match(first.systemPrompt,/可咨询角色：[^\n]*\n成员目录只列出本次自动化成员。.*list_employees/);
+    assert.match(first.systemPrompt,/可咨询角色：[^\n]*\n成员目录只列出本次自动化成员。.*baton agents list/);
   } else {
     assert.match(first.systemPrompt,/purpose 为 inquiry：.*若有真实操作或文件变化如实记录/);
-    assert.match(first.systemPrompt,/可咨询角色：[^\n]*\n成员目录只列出本任务成员。.*list_employees/);
+    assert.match(first.systemPrompt,/可咨询角色：[^\n]*\n成员目录只列出本任务成员。.*baton agents list/);
   }
   const joined=taskPrompt({...input,roster:[...input.roster,{id:'new-coordinator',name:'任务统筹经理'}]});
   assert.notEqual(joined.systemPrompt,first.systemPrompt);
@@ -178,7 +178,7 @@ for (const kind of ['agent','group']) test(`${kind} communication permits reques
   assert.ok(result.systemPrompt.includes('你正在与用户沟通，可以根据用户要求直接执行操作。对于复杂、需要多人协作或持续跟进的工作，可以提醒用户创建任务；是否创建由用户决定，不作为继续处理的前提。'));
   assert.doesNotMatch(result.systemPrompt,/仅讨论和答疑|不修改业务文件|更改系统配置|实际交付请引导创建任务|不是在执行 Task\/Run/);
   assert.match(result.systemPrompt,kind==='group'?/mentionAgentIds/:/只输出 JSON 对象/);
-  assert.match(result.systemPrompt,kind==='group'?/当前群聊成员：[^\n]*\n提到群外同事时先用 list_employees 查询；群外员工不能被 @/:/不认识的同事时，先用 list_employees 查询员工目录；私聊不能直接联系其他员工/);
+  assert.match(result.systemPrompt,kind==='group'?/当前群聊成员：[^\n]*\n提到群外同事时先用 baton agents list 查询；群外员工不能被 @/:/不认识的同事时，先用 baton agents list 查询员工目录；私聊不能直接联系其他员工/);
   assert.doesNotMatch(result.systemPrompt+result.prompt,/deliveryReview|独立问题清单/);
   assert.equal(result.prompt.split(message.content).length-1,1);
 });

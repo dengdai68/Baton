@@ -69,7 +69,7 @@ const workspaceQuery = object({
 const path = str('工作目录相对路径。');
 
 const fileQuery = object({
-  path,
+  path: str('工作目录相对文件路径，任务还可指定本次 Run 的 Trace output 绝对文件路径。'),
   raw: { type: 'boolean', description: '读取原始文件。' },
   download: { type: 'boolean', description: '下载文件。' },
   media: { type: 'boolean', description: '按媒体读取。' },

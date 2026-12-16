@@ -231,16 +231,15 @@ assert.equal(config.required,false); assert.equal(config.env.ELECTRON_RUN_AS_NOD
 const client=new Client({name:'packaged-history-check',version:'1.0.0'});
 try {
   await client.connect(new StdioClientTransport({command:config.command,args:config.args,env:config.env,stderr:'pipe'}));
-  const tools=await client.listTools(); assert.equal(tools.tools.length,11);
+  const tools=await client.listTools(); assert.deepEqual(tools.tools.map(tool=>tool.name).sort(),["list_sessions","list_tasks"]);
   const sessions=await client.callTool({name:'list_sessions',arguments:{}});
   assert.ok(!sessions.isError); assert.equal(JSON.parse(sessions.content[0].text).items.length,1);
-  const result=await client.callTool({name:'search_private_chat',arguments:{query:${JSON.stringify(mcpProof)}}});
-  assert.ok(!result.isError); assert.ok(JSON.stringify(result).includes(${JSON.stringify(mcpProof)}));
+  assert.ok(JSON.parse(sessions.content[0].text).items.some(row=>row.title===${JSON.stringify(mcpProof)}));
   console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'{"historyVerified":true}'}}));
 } finally {await client.close();}
 `, {mode:0o700});
 const historyStore = createStore();
-const historyAgent = historyStore.createAgent({name:'打包历史检索'});
+const historyAgent = historyStore.createAgent({name:mcpProof});
 const historyChat = historyStore.openCommunication({kind:'agent',targetId:historyAgent.id});
 historyStore.sendCommunication(historyChat.id,{content:mcpProof,clientRequestId:randomBytes(16).toString('hex')});
 const previousElectronNode = process.env.BATON_ELECTRON_NODE;
@@ -252,7 +251,7 @@ try {
   if(previousElectronNode===undefined) delete process.env.BATON_ELECTRON_NODE; else process.env.BATON_ELECTRON_NODE=previousElectronNode;
   historyStore.close();
 }
-console.log('PASS Codex adapter registers packaged history MCP: eleven real tools and a stored random record, Node mode only in the MCP child');
+console.log('PASS Codex adapter registers packaged history MCP: two real tools and a stored random record, Node mode only in the MCP child');
 // Native Skill transport must also run from ASAR under bundled Electron Node.
 // This is an explicit protocol fixture, not a real-model activation claim.
 const nativeProvider=join(evidenceRoot,'native-provider.mjs'),nativeSkill=join(evidenceRoot,'SKILL.md');

@@ -58,7 +58,7 @@ Server 优先从实例目录 setting.json 的 env.BATON_RELAY_URL 读取 Relay �
 
 导航接口每次从任务目录查询待处理任务数量。SQLite 计数使用普通未归档任务的当前状态，和列表匹配。
 
-成员会话（任务 `run.memberSessions` 与沟通 `thread.sessions`）记录本轮 Runtime 的连接指纹；Runtime 连接/启动目录变化或原生会话丢失时建立新会话并写入交接标记，下一轮输入以交接块开头（先 `read_console` 回顾本人控制台历史、输出交接总结），输入回执后清除。运行中任务的成员 Runtime 跟随员工当前配置，身份与角色仍冻结；Trace 记录每轮实际使用的 Runtime。
+成员会话（任务 `run.memberSessions` 与沟通 `thread.sessions`）记录本轮 Runtime 的连接指纹；Runtime 连接/启动目录变化或原生会话丢失时建立新会话并写入交接标记，下一轮输入以交接块开头（先 Baton CLI 控制台命令 回顾本人控制台历史、输出交接总结），输入回执后清除。运行中任务的成员 Runtime 跟随员工当前配置，身份与角色仍冻结；Trace 记录每轮实际使用的 Runtime。
 
 `index.mjs` 装配桌面接口、工作空间网关和后台恢复。`workspace-admin.mjs` 是独立部署入口，`workspace-http.mjs` 与 `workspace-identity.mjs` 负责远端访问和设备会话。`store.mjs`、`persistence.mjs` 与 `orchestrator.mjs` 分别处理领域状态、SQLite 持久化和执行调度。`run-files.mjs` 管理运行文件。[runtime/](runtime/README.md) 连接各 Provider，[history/](history/README.md) 提供受控历史查询。
 
@@ -185,7 +185,7 @@ Codex 在 Provider 确认 thread.started 之前出现明确鉴权/未登录错�
 
 沟通遇到瞬时 Provider 故障时保留原投递和会话，持久化 nextAttemptAt，轮询到期后继续。最多重试 3 次，每次等待 3 分钟。非瞬时错误或次数耗尽时进入 failed，等待人工重试。
 
-失败消息下提供“查看控制台”和“重试”；重试使用当前员工配置，未确认原生会话时创建真实新会话，已确认时续接。同员工 FIFO、其他群成员并行及服务重启恢复在途调用保持原规则。
+失败消息下提供“查看控制台”和“重试”；重试使用当前员工配置，未确认原生会话时创建真实新会话，已确认时续接。失败或等待自动重试时可继续发送新消息。重试仍对应原消息，与同一员工正在回复的消息串行执行，其他群成员可并行回复。
 
 任务执行内置 PostToolUse Hook 经调用级私有 socket 触发 Run Files 登记动态克隆仓库；启动前记录已有仓库和 linked worktree 的 HEAD；动态仓库使用可验证的 clone、worktree 创建提交或新建仓库的空树，私有持久记录不随提交/重试更新。CHANGE 与 diff 动态发现并按最深仓库归属比较；缺少起点明确提示仅未提交差异，读取/轮次结束补查，无额外协作消息或自动 Git 写操作。
 
@@ -343,3 +343,5 @@ HTTP 工作文件路由在读取 HTML、Markdown 后生成静态 HTML 或流程�
 自动化轮次使用普通任务的 submitHumanMessage 入口。操作者的消息按 runId 投递，已结束轮次只答疑，不能触发新一轮计划。
 
 运行配置的环境变量独立保存在私有设置中，只在调用边界按源员工和 Runtime 合并，业务快照与 API 仅含名称。
+
+任务文件读取在 `http/routes/files.mjs` 核对 Trace 归属。`run-files.mjs` 只允许本次 Run 的 Trace output 绝对文件路径作为工作目录相对路径以外的只读来源，详见 [文件访问](../docs/13-local-artifact-rendering.md)。

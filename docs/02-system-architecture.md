@@ -101,3 +101,5 @@ Run Files 提供受限的本地资源读取。Run Files 对 HTML 工作文件有
 员工上下文由宿主绑定，MCP worker 使用 Electron 自带 Node，员工私库采用 SQLite 事务及 sqlite-vec。沿用已固定的多语言 ONNX 权重以复用旧向量。推理和分词在独立进程执行，模型随包离线分发，员工库随工作空间保留。实现与适用范围见[记忆模块](../server/memory/README.md)。
 
 环境变量值由 Store 写入私有 configuration.json。HTTP 的配置响应只返回名称，执行层在启动 Provider 时按员工和 Runtime 解析值。
+
+任务 Markdown 链接沿用已认证的文件内容接口。工作目录外仅接受记录根下当前 Run 已登记 Trace 的 output 文件。由 Store 校验归属，Run Files 限定读取根，见[任务文件访问](13-local-artifact-rendering.md)。

@@ -141,17 +141,24 @@ async function listWorkingDirectory({ app, response, params, query }) {
 
 /** Get working file. */
 async function getWorkingFile({ app, request, response, params, query }) {
-  const task = params.chatId ? { workspacePath: app.store.getCommunicationWorkspace(params.chatId) } : app.store.getRunTask(params.runId);
+  let task = params.chatId ? { workspacePath: app.store.getCommunicationWorkspace(params.chatId) } : app.store.getRunTask(params.runId);
   if (!task.workspacePath) throw new Error("工作目录不存在");
+  let path = query.path || "";
+  if (params.runId && path.startsWith("/")) {
+    const ref = await app.runFiles.traceOutputReference(params.runId, path);
+    app.store.getRunTrace(params.runId, ref.traceId);
+    task = { workspacePath: ref.workspacePath };
+    path = ref.path;
+  }
   if (query.media === true) {
     if (query.raw === true || query.download === true) throw new Error("媒体播放不能与其他读取模式同时使用");
-    const media = await app.runFiles.openWorkingMedia(task, query.path || "");
+    const media = await app.runFiles.openWorkingMedia(task, path);
     await sendMedia(request, response, media, query.maxBytes);
     return true;
   }
   const raw = query.raw === true;
   const download = query.download === true;
-  const file = await app.runFiles.readWorkingFile(task, query.path || "", { raw, download });
+  const file = await app.runFiles.readWorkingFile(task, path, { raw, download });
   if (download) {
     const filename = encodeURIComponent(file.fileName).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
     response.writeHead(200, {
@@ -179,7 +186,7 @@ async function getWorkingFile({ app, request, response, params, query }) {
     const htmlPreview = file.mediaType === "text/html" && typeof file.content === "string"
       ? await workingHtmlPreview(file, (path, options) => app.runFiles.readWorkingFile(task, path, options)) : undefined;
     const flowcharts = /\.(md|markdown)$/i.test(file.path) && typeof file.content === "string" ? markdownFlowcharts(file.content) : undefined;
-    sendJson(response, 200, { ...file, htmlPreview, flowcharts, ...(file.content == null ? {} : artifactPresentation({ name: file.path }, file.content)) });
+    sendJson(response, 200, { ...file, path: query.path, htmlPreview, flowcharts, ...(file.content == null ? {} : artifactPresentation({ name: file.path }, file.content)) });
   }
 }
 

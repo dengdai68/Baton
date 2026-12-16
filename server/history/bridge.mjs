@@ -82,7 +82,7 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
       for await (const chunk of request) { body += chunk; if (Buffer.byteLength(body)>16384) throw new Error("历史请求过大"); }
       const {tool,args,...extra} = JSON.parse(body);
       if (Object.keys(extra).length) throw new Error("历史请求不接受身份参数");
-      response.end(JSON.stringify({result:await queryHistory(store,agentId,tool,args || {},files)}));
+      response.end(JSON.stringify({result:store.employeeHistoryList(agentId,tool,args === undefined ? {} : args)}));
     } catch (error) { response.statusCode=400; response.end(JSON.stringify({error: /^历史|^缺少历史|^交付文件|^二进制|^当前入口/.test(error.message) ? error.message : "历史查询失败"})); }
   });
   server.requestTimeout=10000;

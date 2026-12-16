@@ -1,7 +1,7 @@
 // Real-model acceptance for the runtime handover feature.
 // Uses the operator's installed Claude Code and Codex CLIs (never installs or
 // upgrades them). A task starts on Claude, the employee switches to Codex, and
-// the next turn must open with the handover block, actually call read_console,
+// the next turn must open with the handover block, actually use the Baton CLI console,
 // and print a background/plan/approach/progress summary before continuing.
 import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, readFile, mkdir } from 'node:fs/promises';
@@ -31,7 +31,7 @@ const profiles = Object.fromEntries(store.listRuntimeProfiles().map(p => [p.prov
 const employee = store.createAgent({
   name: '交接验证员工',
   capabilities: ['Node.js', '文档整理'],
-  systemPrompt: '你在 Baton 任务中工作。严格按当前投递要求执行；需要回顾进度时使用平台历史工具 read_console。如实报告，不编造。',
+  systemPrompt: '你在 Baton 任务中工作。严格按当前投递要求执行；需要回顾进度时使用本轮交接中给出的 Baton CLI 命令。如实报告，不编造。',
   runtime: { profileId: profiles['claude-code'] },
 });
 const manager = store.listAgents().find(a => a.kind === 'manager');
@@ -85,14 +85,14 @@ assert.equal(codexTrace.status, 'completed', 'codex turn completed: ' + codexTra
 // 1. The runtime change event is in the collaboration history.
 assert.ok(ws.events.some(e => e.type === 'session.runtime_changed'), 'session.runtime_changed recorded');
 
-// 2. The codex turn opened with the handover block and called read_console.
+// 2. The codex turn opened with the handover block and used the Baton CLI console.
 const files = createRunFiles({ root: runFilesRoot });
 const consolePage = await queryHistory(store, employee.id, 'read_console', { runId: run.id, from: 'start', limit: 100 }, files);
 const codexEvents = consolePage.items.filter(i => i.traceId === codexTrace.id);
 const toolCalls = codexEvents.filter(i => i.kind === 'tool' || i.type === 'tool');
-const readConsoleCalled = toolCalls.some(i => JSON.stringify(i).includes('read_console'));
+const readConsoleCalled = toolCalls.some(i => JSON.stringify(i).includes('baton tasks console'));
 console.log('codex tool calls:', toolCalls.map(i => i.toolName || i.message?.slice(0, 40)));
-assert.ok(readConsoleCalled, 'the codex turn actually called read_console');
+assert.ok(readConsoleCalled, 'the codex turn actually used the Baton CLI console');
 
 // 3. The console shows a handover summary (background/plan/approach/progress).
 const outputs = codexEvents.filter(i => i.kind === 'output' || i.kind === 'text').map(i => i.content?.text?.text || i.message || '').join('\n');

@@ -1,3 +1,4 @@
+import { upgradeTaskMarkdown } from "./console-content.mjs";
 import { html, setHtml } from "../html.mjs";
 import { stopExecutionButton } from "../communication.js";
 import { laneIcon } from "../task-lanes.mjs";
@@ -173,6 +174,7 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
     ${view.detailsOpen ? html`<button class="workspace-details-backdrop" data-close-task-details aria-label="${$t("关闭任务详情")}"></button>${workspaceDetailsMarkup(workspace, { agents, currentFocusNode,
       view })}` : ""}
     </div>`, tab === "console" && box.dataset.runId === run.id && box.dataset.agentId === selected?.id && !box.querySelector("#console-panel")?.hidden);
+    if (view.detailsOpen) void upgradeTaskMarkdown(box.querySelector("#task-description-content"), run);
     const enteringDirectory = tab === 'directory' && (box.dataset.fileView !== 'directory' || box.dataset.runId !== run.id);
     const enteringChanges = tab === 'diff' && (box.dataset.fileView !== 'diff' || box.dataset.runId !== run.id);
     box.dataset.fileView = tab;

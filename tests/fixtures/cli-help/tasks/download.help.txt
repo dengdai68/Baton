@@ -22,7 +22,8 @@ get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相�
   • --endpoint-file PATH：客户端开发/隔离测试：私有连接文件绝对路径，默认
   ~/.baton/desktop-endpoint.json；通常无需指定。安装版首次启动迁移旧 desktop 配置；CLI 不回退旧目录
   。不会从文件读取会话或凭据。
-  • --path FILE --output LOCAL：必填，不覆盖已有目的文件。
+  • --path FILE --output LOCAL：必填，支持工作目录相对文件路径或本次 Run 的 Trace output 绝对文件路
+  径，不覆盖已有目的文件。
   • --run RUN_ID：选择同任务执行；默认最新。
   • 认证会话与客户端独立。用法未列的专用参数不可混用。
 

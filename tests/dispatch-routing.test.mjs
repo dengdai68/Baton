@@ -138,7 +138,7 @@ process.stdout.write(JSON.stringify({type:'turn.completed'})+String.fromCharCode
   const codexInputs=inputs.filter(row=>row.runtime==='codex');
   assert.equal(codexInputs.length,1,'one codex turn');
   assert.match(codexInputs[0].input,/^Runtime 交接：Runtime 已从 Claude Code 切换为 Codex/,'the new session starts with the handover block');
-  assert.match(codexInputs[0].input,/read_console（runId=/);
+  assert.match(codexInputs[0].input,/baton tasks console /);
   assert.equal(codexInputs[0].system,inputs[0].system,'system instructions are byte-identical across the switch');
   assert.equal(store.getRun(run.id).memberSessions.agent_analyst.handover,undefined,'the receipt cleared the marker');
   const workspace=store.getRunWorkspace(run.id);

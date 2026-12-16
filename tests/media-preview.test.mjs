@@ -116,6 +116,30 @@ test('authenticated HTTP and CLI enforce working HTML limits, media ranges and f
       assert.match(schema.inputMode, /audio 或 video/);
       assert.match((await cli('tasks', op, '--help')).stdout, /音视频/);
     }
+    // Only the current Run's registered Trace output can be opened by absolute path.
+    const output = join(paths.runFilesRoot, dirname(records[0].storagePath), '../output');
+    await mkdir(output, {recursive:true});
+    const clip = join(output, '录音 A.mp3');
+    await writeFile(clip, samples[0][1]);
+    const linked = path => base + '/working-directory/content?path=' + encodeURIComponent(path);
+    assert.equal((await fetch(linked(clip))).status, 401);
+    const audio = await api(linked(clip)+'&media=1','bytes=0-2');
+    assert.equal(audio.status, 206);
+    assert.equal(await audio.text(), 'ID3');
+    const meta = JSON.parse((await cli('tasks','file',task.id,'--run',run.id,'--path',clip,'--json')).stdout);
+    assert.equal(meta.data.path,clip);
+    assert.equal(meta.data.audio,true);
+    const downloaded = join(home,'download.mp3');
+    await cli('tasks','download',task.id,'--run',run.id,'--path',clip,'--output',downloaded);
+    assert.equal(await readFile(downloaded,'utf8'), samples[0][1]);
+    const unknown = join(output, '../../trace_unknown/output');
+    await mkdir(unknown,{recursive:true});
+    await writeFile(join(unknown,'fake.txt'),'not registered');
+    await symlink(workspace,join(output,'link'));
+    for (const invalid of [join(workspace,'track.mp3'), clip.replace(run.id,'run_other'),join(unknown,'fake.txt'),
+      join(output,'link/track.mp3'), output+'/../workspace/track.mp3', join(output,'../workspace/track.mp3'), join(output,'.env')]) {
+      assert.equal((await api(linked(invalid)+'&download=1')).ok,false,invalid);
+    }
     const limit = 10 * 1024 * 1024;
     const prefix = '<h1>Large HTML</h1><script>notAllowed()</script><!--', suffix = '--><p>Last paragraph</p>';
     const html = prefix + 'x'.repeat(limit - prefix.length - suffix.length) + suffix;

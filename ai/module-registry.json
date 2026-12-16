@@ -626,7 +626,7 @@
       "paths": ["server/history/"],
       "localReadme": "server/history/README.md",
       "ownerDoc": "docs/19-agent-history.md",
-      "tests": ["tests/history.test.mjs", "scripts/test-prompt-e2e.mjs"],
+      "tests": ["tests/history.test.mjs", "scripts/test-prompt-e2e.mjs", "scripts/test-packaged-electron.mjs"],
       "whenChanged": {
         "mustUpdate": ["docs/19-agent-history.md", "server/history/README.md"]
       }
@@ -1286,7 +1286,7 @@
       "paths": ["web/app/"],
       "localReadme": "web/README.md",
       "ownerDoc": "docs/06-design-system.md",
-      "tests": ["tests/renderer-startup.test.mjs", "tests/settings.test.mjs", "tests/smoke.test.mjs"],
+      "tests": ["tests/renderer-startup.test.mjs", "tests/settings.test.mjs", "tests/smoke.test.mjs", "tests/communication.test.mjs", "scripts/test-collaboration-flow.mjs"],
       "whenChanged": {
         "mustUpdate": ["docs/06-design-system.md", "web/README.md"]
       }

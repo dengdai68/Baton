@@ -288,23 +288,37 @@ const messagePolicy = {
 };
 
 // Resolve only paths belonging to the workspace that produced the message.
-export function messageFilePath(href, root) {
+export function messageFilePath(href, root, { runId, documentPath } = {}) {
   if (typeof href !== 'string' || !href || href.startsWith('//') || /^[?#]/.test(href)) return null;
   if (/^file:\/\/\//i.test(href)) href = href.slice(7);
   else if (/^[a-z][a-z\d+.-]*:/i.test(href)) return null;
   try { href = decodeURIComponent(href.split(/[?#]/, 1)[0]); } catch { return null; }
-  if (href.startsWith('/')) {
-    if (!root || !href.startsWith(root + '/')) return null;
-    href = href.slice(root.length + 1);
+  if (/[\\\x00-\x1f\x7f]/.test(href)) return null;
+  const absolute = href.startsWith('/');
+  const output = /^(.+\/runs\/([^/]+)\/traces\/trace_[\w-]+\/output\/)/;
+  let base = '';
+  if (absolute && root && href.startsWith(root + '/')) href = href.slice(root.length + 1);
+  else if (absolute || documentPath?.startsWith('/')) {
+    // Run Files verifies the real records root and Trace before serving bytes.
+    const match = (absolute ? href : documentPath).match(output);
+    if (!runId || match?.[2] !== runId || match[1].split('/').includes('..')) return null;
+    base = match[1];
+    if (absolute) href = href.slice(base.length);
   }
-  if (/[\\\x00-\x1f\x7f]/.test(href) || href.split('/').includes('..')) return null;
-  return href.split('/').filter(part => part && part !== '.').join('/') || null;
+  const parts = !absolute && documentPath ? documentPath.slice(base.length).split('/').slice(0, -1) : [];
+  for (const segment of href.split('/')) {
+    if (segment === '..') {
+      if (absolute || !documentPath || !parts.length) return null;
+      parts.pop();
+    } else if (segment && segment !== '.') parts.push(segment);
+  }
+  return parts.length ? base + parts.join('/') : null;
 }
 
 const referencePrefix = '#baton-work-file=';
-function fileToken(token, root) {
+export function fileToken(token, root, scope) {
   if (token.type !== 'link' && token.type !== 'image') return;
-  const path = messageFilePath(token.href, root);
+  const path = messageFilePath(token.href, root, scope);
   if (!path) return;
   // Keep the sanitizer's ban on arbitrary image URLs. Only a scoped local
   // endpoint becomes an image source, after sanitizing and rendering.
@@ -315,34 +329,50 @@ function fileToken(token, root) {
   token.href = referencePrefix + encodeURIComponent(path);
 }
 
-export function bindMessageFileReferences(host, base, onOpen) {
-  for (const link of host.querySelectorAll?.('.communication-markdown a[href]') || []) {
-    if (/^https?:\/\//i.test(link.getAttribute('href'))) {
+export function bindMessageFileReferences(host, scope) {
+  const { base, onOpen, runId, workspacePath, documentPath } = scope;
+  for (const link of host.querySelectorAll?.('.communication-markdown a[href], .markdown-preview a[href]') || []) {
+    const href = link.getAttribute('href').trim();
+    if (/^https?:\/\//i.test(href)) {
       link.target = 'baton-message-browser';
       link.rel = 'noopener noreferrer';
+      continue;
     }
-  }
-  for (const link of host.querySelectorAll?.('a[href^="#baton-work-file="]') || []) {
-    const path = messageFilePath(link.getAttribute('href').slice(referencePrefix.length));
-    if (!path) continue;
-    const url = base + '?path=' + encodeURIComponent(path);
-    link.href = url;
-    if (/\.(png|jpe?g|gif|webp)$/i.test(path)) {
+    const marked = href.startsWith(referencePrefix);
+    if (!marked && (!runId || href.startsWith('#') || /^mailto:/i.test(href))) continue;
+    const path = marked ? messageFilePath(href.slice(referencePrefix.length), null, {runId})
+      : messageFilePath(href, workspacePath, scope);
+    if (!path) {
+      // Never let Chromium interpret an unsupported local path as an App route.
+      link.removeAttribute('href');
+      continue;
+    }
+    const url = (base || '/api/runs/' + encodeURIComponent(runId) + '/working-directory/content') + '?path=' + encodeURIComponent(path);
+    if (runId) {
+      link.setAttribute('href', referencePrefix + encodeURIComponent(path));
+      link.dataset.taskFile = path;
+      link.dataset.taskRun = runId;
+    } else {
+      link.href = url;
+      link.onclick = event => { event.preventDefault(); onOpen(path); };
+    }
+    if (!documentPath && /\.(png|jpe?g|gif|webp)$/i.test(path)) {
       const image = document.createElement('img');
       image.alt = link.textContent || path; image.loading = 'lazy';
-      image.className = 'message-file-image'; image.src = url + '&raw=1';
+      image.className = 'message-file-image';
+      image.onerror = () => { link.textContent = image.alt; };
+      image.src = url + '&raw=1';
       link.replaceChildren(image);
     }
-    link.onclick = event => { event.preventDefault(); onOpen(path); };
   }
 }
 
 /** Format a message with local Markdown and retain plain text while vendors load. */
-export function formatCommunicationContent(content, { parse, sanitize, mentions = [], workspacePath } = {}) {
+export function formatCommunicationContent(content, { parse, sanitize, mentions = [], workspacePath, runId } = {}) {
   const fallback = viewHtml`<span class="communication-plain">${plainMentions(content, mentions)}</span>`;
   if (typeof parse !== "function" || typeof sanitize !== "function") return fallback;
   try {
-    const html = parse(String(content), workspacePath === undefined ? undefined : { walkTokens: token => fileToken(token, workspacePath) });
+    const html = parse(String(content), workspacePath === undefined ? undefined : { walkTokens: token => fileToken(token, workspacePath, {runId}) });
     if (typeof html !== "string") return fallback;
     return memberMentionMarkup(trustedHtml.fromSanitized(sanitize(html, messagePolicy)), mentions);
   } catch { return fallback; }
@@ -492,7 +522,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       state.renderedMessages = String(rendered); state.messageList = list;
       setHtml(list, rendered);
       const base = '/api/communications/' + encodeURIComponent(currentId) + '/working-directory/content';
-      bindMessageFileReferences(list, base, path => openFilePreview(base, path));
+      bindMessageFileReferences(list, {base, onOpen: path => openFilePreview(base, path)});
       if (state.loadingOlder) list.scrollTop = top + list.scrollHeight - height;
       else list.scrollTop = bottom ? list.scrollHeight : top;
     }

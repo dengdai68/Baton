@@ -12,7 +12,7 @@ import { $, toast, roleColor, initialsOf } from "./components.mjs";
 import { api } from "./api.mjs";
 import { openModal } from "./dialogs.mjs";
 import { markdownReady, ensureMarkdownVendors, markdownContent } from "./console-content.mjs";
-import { loadWorkingFile, showSnapshotMedia } from "./files.mjs";
+import { showSnapshotMedia } from "./files.mjs";
 
 /** Wire collaboration records, swimlanes, attachments, drafts and history paging. */
 export function createCollaboration({ lanes, renderWorkspace, openCollaborationTurn, sendInstruction, openCompletionModal, retryFailedWorkspace, retryFailedOrchestration }) {
@@ -24,7 +24,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     // vendored Markdown runtime is not loaded yet the honest escaped text shows
     // first and is upgraded in place once loading finishes.
     if (!markdownReady()) { ensureMarkdownVendors(); return html`<p class="collaboration-plain">${plainMentions(content, mentions)}</p>`; }
-    return memberMentionMarkup(html`<div class="communication-markdown collaboration-markdown">${markdownContent(content, state.workspace?.run.task.workspacePath || null)}</div>`, mentions);
+    return memberMentionMarkup(html`<div class="communication-markdown collaboration-markdown">${markdownContent(content, state.workspace?.run.task.workspacePath || null, state.workspace?.run.id)}</div>`, mentions);
   }
 
   /** Upgrade displayed collaboration bodies when Markdown becomes available. */
@@ -295,13 +295,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     $("#reply-question")?.addEventListener("change", event => { view.replyToMessageId = event.target.value; });
     if ($("#instruction-text")) { $("#instruction-text").value = view.draft; $("#instruction-text").disabled = messagingBlocked; $("#instruction-text").addEventListener('input',()=>{
       view.draftRevision=(view.draftRevision || 0)+1;view.sendRequest=null;}); }
-    bindMessageFileReferences(dock, '/api/runs/' + encodeURIComponent(run.id) + '/working-directory/content', path => {
-      const parts = path.split('/');
-      for (let i = 1; i < parts.length; i++) view.directoryOpen[parts.slice(0,i).join('/')] = true;
-      view.tab = 'directory';
-      renderWorkspace();
-      void loadWorkingFile(run.id, path);
-    });
+    bindMessageFileReferences(dock, {runId:run.id, workspacePath:run.task.workspacePath});
     bindTaskAttachments(dock, view, workspace, agents, messagingBlocked);
     dock.querySelectorAll('[data-recover-task-message]').forEach(button=>button.onclick=()=>{
       const entry=view.outbox.get(button.dataset.recoverTaskMessage);if(!entry || view.sending)return;

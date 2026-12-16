@@ -1,7 +1,7 @@
 import { safeUrl, trustedHtml, html, setHtml } from "../html.mjs";
 // Working directory, Git changes, downloads and native media previews.
 import { $t, $tm } from "/client/i18n.mjs";
-import { attachmentSize } from "../communication.js";
+import { attachmentSize, messageFilePath, fileToken, bindMessageFileReferences } from "../communication.js";
 import { workingDirectoryIcon } from "/client/console-projections.mjs";
 import { state, workspaceView, session } from "./state.mjs";
 import { loadVendor, $, toast } from "./components.mjs";
@@ -160,23 +160,26 @@ function workingFileSources(view) {
 // Resolve document-relative images before inserting the sanitized HTML into the
 // app. Otherwise Chromium resolves them against the /runs/… navigation URL.
 function workingMarkdown(content, runId, file) {
-  const body = window.DOMPurify.sanitize(window.marked.parse(content), { RETURN_DOM: true, FORBID_ATTR: ['srcset'] });
+  const workspacePath = state.workspace.run.task.workspacePath;
+  const scope = { runId, documentPath: file };
+  const parsed = window.marked.parse(content, { walkTokens(token) {
+    if (token.type === 'link') fileToken(token, workspacePath, scope);
+    if (token.type === 'image' && /^file:\/\/\//i.test(token.href)) token.href = token.href.slice(7);
+  } });
+  const body = window.DOMPurify.sanitize(parsed, { RETURN_DOM: true, ALLOW_DATA_ATTR:false, FORBID_ATTR: ['srcset'] });
   for (const image of body.querySelectorAll('img[src]')) {
     const src = image.getAttribute('src').trim();
     if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(src)) continue;
     image.removeAttribute('src');
-    try {
-      const relative = decodeURIComponent(src.split(/[?#]/, 1)[0]);
-      if (!relative || /[\\\x00-\x1f]/.test(relative) || relative.startsWith('/')) continue;
-      const parts = file.split('/').slice(0, -1);
-      for (const segment of relative.split('/')) {
-        if (segment === '..') {
-          if (!parts.length) throw new Error('outside workspace');
-          parts.pop();
-        } else if (segment && segment !== '.') parts.push(segment);
-      }
-      image.src = `/api/runs/${encodeURIComponent(runId)}/working-directory/content?raw=1&path=${encodeURIComponent(parts.join('/'))}`;
-    } catch { /* Invalid paths leave the authored alternative text visible. */ }
+    const path = messageFilePath(src, workspacePath, scope);
+    if (!path) continue;
+    image.src = `/api/runs/${encodeURIComponent(runId)}/working-directory/content?raw=1&path=${encodeURIComponent(path)}`;
+    if (!image.closest('a')) {
+      const link = body.ownerDocument.createElement('a');
+      link.setAttribute('href', src);
+      image.replaceWith(link);
+      link.append(image);
+    }
   }
   return trustedHtml.fromSanitized(body.innerHTML);
 }
@@ -194,6 +197,7 @@ function renderWorkingDirectory(runId) {
   const theme = session.presentationPreferences.directoryTheme || "vscode-light";
   host.dataset.directoryTheme = theme;
   let content = html`<div class="artifact-placeholder">${$t("选择文件查看内容")}</div>`;
+  const traceOutput = view.selectedPath?.startsWith("/") && view.selectedPath.match(/\/traces\/(trace_[\w-]+)\/(output\/.+)$/);
   const markdown = /\.(md|markdown)$/i.test(view.selectedPath);
   const switchable = typeof preview?.content === 'string' && (markdown || typeof preview.htmlPreview === 'string');
   const source = switchable && view.sourcePath === view.selectedPath;
@@ -221,8 +225,8 @@ function renderWorkingDirectory(runId) {
   setHtml(host, html`${view.directoryError ? html`<p role="alert">${view.directoryError}</p>` : ""}${Object.entries(view.directoryPages || {}).filter(([,page])=>page.error).map(([path,
     page])=>html`<p role="alert">${path}：${page.error}</p>`)}
     <div class="artifact-layout"><div class="artifact-files">${workingFileSources(view)}<section class="artifact-root">${directoryPageMarkup('',view,
-      theme)}</section></div><div class="artifact-viewer document"><div class="artifact-viewer-head"><div class="working-file-identity"><strong>${view.selectedPath || $t("文件预览")}</strong><small>${
-      $t("当前工作文件 {0}", [preview?.modifiedAt ? "· " + preview.modifiedAt : ""])}</small></div><div class="directory-actions">${switchable ? html`<button type="button" class="ghost-button icon-only" data-working-mode="${source ? 'preview' : 'source'}" title="${source ? $t("预览") : $t("原文")}" aria-label="${source ? $t("预览") : $t("原文")}">
+      theme)}</section></div><div class="artifact-viewer document"><div class="artifact-viewer-head"><div class="working-file-identity"><strong>${traceOutput?.[2] || view.selectedPath || $t("文件预览")}</strong><small>${
+      traceOutput ? $t("执行") + " · " + traceOutput[1] : $t("当前工作文件 {0}", [preview?.modifiedAt ? "· " + preview.modifiedAt : ""])}</small></div><div class="directory-actions">${switchable ? html`<button type="button" class="ghost-button icon-only" data-working-mode="${source ? 'preview' : 'source'}" title="${source ? $t("预览") : $t("原文")}" aria-label="${source ? $t("预览") : $t("原文")}">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${source
           ? html`<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>`
           : html`<path d="m8 7-5 5 5 5m8-10 5 5-5 5"/>`}</svg></button>` : ''}<button class="ghost-button icon-only" data-copy="${view.selectedPath ||
@@ -244,6 +248,9 @@ function renderWorkingDirectory(runId) {
       block.parentElement.replaceWith(image);
     }
   }
+  if (markdown && !source) bindMessageFileReferences(host, {
+    runId, workspacePath:state.workspace.run.task.workspacePath, documentPath:view.selectedPath,
+  });
   if (reuse) host.querySelector('[data-restore-media]').replaceWith(existing);
   const media = host.querySelector('[data-media-preview]');
   if (media && !reuse) bindMediaPreview(media);

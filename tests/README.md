@@ -1,6 +1,6 @@
 # 测试
 
-`usage.test.mjs` 核对任务统计的精确值、落库重开、历史回填、重复回执和概要缩写。`communication.test.mjs` 覆盖加载历史后接收实时回复、历史滚动位置和已读边界。打包测试通过隐藏窗口后的 CLI 查询与单次发送后的界面刷新验证这两条桌面路径。
+`usage.test.mjs` 核对任务统计的精确值、落库重开、历史回填、重复回执和概要缩写。`communication.test.mjs` 覆盖加载历史后接收实时回复、历史滚动位置和已读边界。私聊和群聊还验证失败后继续发送、原消息单独重试及同成员串行回复。`provider-retry.test.mjs` 验证等待自动重试期间新消息可执行，重启后仍按原期限重试。打包测试通过隐藏窗口后的 CLI 查询与单次发送后的界面刷新验证这两条桌面路径。
 
 `ai-contract.test.mjs` 验证真实注册表、责任文档、源码匹配和缺失同步项。
 `markdown-links.test.mjs` 用内存夹具核对 Markdown、HTML 图片、引用式链接、重名标题及失效目标的诊断。
@@ -187,3 +187,5 @@ dispatch-routing 覆盖跨页和重复答复。打包测试在首位员工回复
 automations.test.mjs 验证自动化轮次主动发言与员工禁止主动询问人类的边界。
 
 `runtime-profiles.test.mjs` 验证环境变量按 Runtime 和员工合并、清空覆盖、拒绝无效名称，以及重启后的持久性与读取脱敏。
+
+任务 Markdown 链接的路径解析覆盖见 `communication.test.mjs`，受认证的 Trace output 预览、分段播放、CLI 下载与拒绝路径覆盖见 `media-preview.test.mjs`。

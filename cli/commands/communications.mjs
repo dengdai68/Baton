@@ -35,7 +35,7 @@ export const communications = {
     "create --file：kind=agent 配 targetId，复用该员工长期私聊；kind=group 配 memberAgentIds，可选 name，每次新建独立群聊。update 仅群聊名称和完整成员集合，省略保持；" +
       "delete ID --yes 仅删除群聊，正在回复时拒绝，历史保留。",
     "message ID --file 使用客户端生成并持久保存的 clientRequestId；重试原输入沿用同 ID，服务返回原消息，不重复唤醒。附件字段与任务相同；成功回执为已保存/入队，不表示员工已回复。retry ID " +
-      "--file 指定失败 deliveryId，沿用原消息及会话。",
+      "--file 指定失败 deliveryId，沿用原消息及会话。也可用新的 clientRequestId 直接发送新消息，无需先重试。",
     "read ID --file 指定 messageId 标记已读；不隐式修改读取状态。",
     "console ID [--agent AGENT_ID] [--before EVENT_ID] [--follow] 与任务控制台同一分页/持续读取语义；console-content ID --event EVENT_ID " +
       "读取已保存脱敏正文；attachment ID --attachment ID --output LOCAL 下载本会话附件，不覆盖本机文件。",

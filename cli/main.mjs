@@ -119,7 +119,7 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
   if(operation==='console-content' && !flags.event)throw usage('console-content 需要 --event 事件ID');
   if(operation==='artifact' && !flags.artifact)throw usage('artifact 需要 --artifact 交付快照ID');
   if(operation==='attachment' && !flags.attachment)throw usage('attachment 需要 --attachment 附件ID');
-  if(['file','download'].includes(operation) && !flags.path)throw usage('需要 --path 工作目录相对文件路径');
+  if(['file','download'].includes(operation) && !flags.path)throw usage('需要 --path 工作目录相对文件路径或本次 Run 的 Trace output 绝对文件路径');
   if(['download','attachment'].includes(operation) && !flags.output)throw usage('下载需要 --output 本机文件路径');
   if (flags.offset !== undefined) validateInput({ offset: queryScalar(flags.offset, 'integer') }, contracts.tasks.files.query, 'query');
   if(flags.follow && flags.before)throw usage('--follow 与 --before 不能同时使用');

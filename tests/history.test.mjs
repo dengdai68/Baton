@@ -116,7 +116,7 @@ test("database paging applies task/date filters before limiting and keeps sessio
 test("real task E2E retains visible human confirmation and actual history inquiries",async()=>{
  const source=await readFile(new URL("../scripts/test-prompt-e2e.mjs",import.meta.url),"utf8");
  assert.match(source,/data-open-completion-confirm/);assert.match(source,/#ack-completion/);
- assert.match(source,/confirm-completion.*isDisabled/);assert.match(source,/search_task_activity/);
+ assert.match(source,/confirm-completion.*isDisabled/);assert.match(source,/toolResultId.*toolName.*endsWith\('list_tasks'\)/);
  assert.doesNotMatch(source,/api\([^\n]*confirm-completion/);
 });
 
@@ -313,22 +313,16 @@ test("real MCP SDK handshake/tool calls bind identity, paginate and clean up aft
     try{
       await client.connect(transport);
       const tools=(await client.listTools()).tools;
-      assert.equal(tools.length,11);
-      const consoleTool=tools.find(tool=>tool.name==="read_console");
-      assert.deepEqual(consoleTool.inputSchema.properties.from.enum,["start","latest"]);
-      assert.equal(consoleTool.inputSchema.required.length,0);
-      const artifactTool=tools.find(tool=>tool.name==="read_artifact");
-      const searchTool=tools.find(tool=>tool.name==="search_private_chat");
-      assert.equal(artifactTool.inputSchema.properties.length.maximum,16000);
-      assert.match(artifactTool.inputSchema.properties.length.description,/nextOffset/);
-      assert.equal(searchTool.inputSchema.properties.limit.maximum,100);
-      const output=await client.callTool({name:"search_private_chat",arguments:{query:"真实协议"}});
-      assert.equal(JSON.parse(output.content[0].text).items[0].recordId,m.id);
-      const directory=await client.callTool({name:"list_employees",arguments:{limit:1,page:1}});
-      assert.equal(JSON.parse(directory.content[0].text).items.length,1);
-      const detail=await client.callTool({name:"read_employee",arguments:{agentId:employee}});
-      assert.deepEqual(JSON.parse(detail.content[0].text).employee,agent);
-      const denied=await client.callTool({name:"search_private_chat",arguments:{agentId:peer}});
+      assert.deepEqual(tools.map(tool=>tool.name).sort(),["list_sessions","list_tasks"]);
+      const sessions=await client.callTool({name:"list_sessions",arguments:{}});
+      const result=JSON.parse(sessions.content[0].text);
+      assert.ok(result.items.some(row=>row.conversationId===c.id));
+      assert.match(result.cli,/baton communications get/);
+      const tasks=await client.callTool({name:"list_tasks",arguments:{}});
+      assert.match(JSON.parse(tasks.content[0].text).cli,/baton tasks collaboration/);
+      const old=await client.callTool({name:"search_private_chat",arguments:{}});
+      assert.equal(old.isError,true);
+      const denied=await client.callTool({name:"list_tasks",arguments:{agentId:peer}});
       assert.equal(denied.isError,true);
     }finally{await client.close();}
   });
@@ -348,9 +342,9 @@ test("reserved server name cannot be overridden and concurrent MCP invocations d
       const client=new Client({name:"parallel-test",version:"1"});
       try{
         await client.connect(new StdioClientTransport({command:input.historyMcp.command,args:input.historyMcp.args,env:input.historyMcp.env,stderr:"pipe"}));
-        const result=await client.callTool({name:"search_private_chat",arguments:{query:"独有"}});
+        const result=await client.callTool({name:"list_sessions",arguments:{}});
         const records=JSON.parse(result.content[0].text).items;
-        assert.deepEqual(records.map((record)=>record.content).sort(),["员工甲独有","员工乙独有"].sort());
+        assert.deepEqual(records.map(record=>record.conversationId),[s.openCommunication({kind:"agent",targetId:agent.id}).id]);
       }finally{await client.close();}
     })));
   }finally{await rm(root,{recursive:true,force:true});}
@@ -443,4 +437,28 @@ test("read_console keeps members out of each other's records and pages own conve
     assert.equal(page.items[1].content.text.text, '本轮我先确认需求'); assert.equal(page.items[1].deliveryId, delivery.id);
     await assert.rejects(queryHistory(s, peer, 'read_console', { conversationId: chat.id }, files), /不存在或不可访问/, 'a non-member cannot read it');
   } finally { s.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test("employee directories isolate stable manager and participant identities, deduplicate runs and paginate", () => {
+  const state = {agents:[{id:"manager"},{id:"worker"},{id:"other"}], communicationConversations:[
+    {id:"group",kind:"group",memberAgentIds:["worker"],name:"group"},
+    {id:"private",kind:"agent",targetId:"other",name:"private"}
+  ], tasks:[
+    {id:"draft",status:"backlog",memberAgentIds:["worker"]},
+    {id:"old",status:"completed"}, {id:"foreign",memberAgentIds:["other"]}
+  ], runs:["r1","r2"].map((id,index)=>({id,taskId:"old",startedAt:String(index),participants:[
+    {id:"frozen-manager",type:"agent",sourceAgentId:"manager"}, {id:"worker",type:"agent"}
+  ]}))};
+  const h=historyCommands(state);
+  try {
+    assert.deepEqual(h.employeeHistoryList("manager","list_tasks").items.map(x=>[x.taskId,x.runId]),[["old","r2"]]);
+    const first=h.employeeHistoryList("worker","list_tasks",{limit:1});
+    const second=h.employeeHistoryList("worker","list_tasks",{limit:1,page:2});
+    assert.ok(first.hasMore && !second.hasMore);
+    assert.deepEqual([first,second].flatMap(p=>p.items.map(x=>x.taskId)).sort(),["draft","old"]);
+    assert.deepEqual(h.employeeHistoryList("worker","list_sessions").items.map(x=>x.conversationId),["group"]);
+    assert.deepEqual(h.employeeHistoryList("manager","list_sessions").items,[]);
+    assert.throws(()=>h.employeeHistoryList("foreign","list_tasks"),/不可访问/);
+    assert.throws(()=>h.employeeHistoryList("manager","list_tasks",{page:0}),/分页/);
+  } finally {h.closeHistory();}
 });

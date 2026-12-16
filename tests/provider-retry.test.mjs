@@ -182,6 +182,25 @@ test('authentication stops immediately; pause, resume, retry-now and cancellatio
   t.diagnostic('pause kept calls at 1, resume/retry-now each received attempt 1, cancellation stopped at 3 calls; auth scheduled 0');
 });
 
+test('new chat messages run during retry backoff and the original delivery resumes when due',async t=>{
+  const f=setup(t), chat=f.store.openCommunication({kind:'agent',targetId:'agent_analyst'});
+  const send=content=>f.store.sendCommunication(chat.id,{content,clientRequestId:content});
+  send('original_message');
+  const old=f.store.claimCommunication(chat.id);
+  f.store.failCommunication(chat.id,old.id,'503',false,delayMs);
+  send('new_message');
+  f.reopen();
+  const service=f.chat(async()=>({finalText:'{"reply":"ok"}'}));
+  service.recover();
+  await service.poll();
+  const deliveries=()=>f.store.getCommunication(chat.id).deliveries;
+  assert.deepEqual(deliveries().map(row=>row.status),['queued','done']);
+  f.advance();
+  await service.poll();
+  assert.deepEqual(deliveries().map(row=>[row.status,row.attempts]),[['done',2],['done',1]]);
+  assert.equal(deliveries()[0].id,old.id);
+});
+
 for (const failures of [2,4]) {
   test(`chat handles ${failures} transient failures on the original FIFO delivery`, async t => {
     const f = setup(t), chat = f.store.openCommunication({ kind:'agent', targetId:'agent_analyst' });

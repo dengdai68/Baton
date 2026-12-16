@@ -1,45 +1,12 @@
 # 员工历史查询
 
-数字员工自动获得平台历史查询能力，可读取已保存的私聊、群聊、任务、Trace 和交付；无需手工添加平台 MCP。调用身份用于归属记录，当前历史查询不按员工身份隔离已保存数据。
+每次 Runtime 调用自动注册只读的 `baton_history`。身份由调用桥绑定，任务中的冻结成员映射回来源员工。两个入口均只返回目录元数据。
 
-`read_console` 是唯一按调用者隔离的工具：只读取调用员工本人在一个任务 Run（`runId`）或沟通会话（`conversationId`）中的控制台记录，用于 Runtime 交接或记忆不足时回顾进度。按时间正序（`from=start`，默认）或倒序（`from=latest`）分页，游标固定高水位；任务首页附本人执行概览。正文来自 Run Files 中已脱敏、带完整性校验的控制台内容，提示词快照与原始 Provider 诊断不进入查询。
+| 工具 | 返回范围 | 查看详情 |
+| --- | --- | --- |
+| `list_tasks` | 本人担任经理或成员的任务，包含草稿、历史执行；每个任务一行 | `baton tasks get TASK_ID`，`baton tasks collaboration TASK_ID --run RUN_ID` |
+| `list_sessions` | 本人私聊、当前所属群聊及保留本人会话记录的群聊 | `baton communications get CONVERSATION_ID` |
 
-## 实现
+结果含 CLI 用法，按最近更新时间排序。传入 `page`（从 1 开始）和 `limit`（默认 20，最多 100），依据 `hasMore` 翻页。CLI 使用现有客户端认证。员工长期记忆通过独立的 `baton_memory` 管理。
 
-- `server/history/index.mjs`：只读投影和派生 SQLite 索引。
-- `bridge.mjs`：调用级 Unix socket 与私有 MCP 配置。
-- `mcp.mjs`：stdio 协议适配。
-
-派生索引不是领域权威数据。每次查询根据 Store 修正变更与删除；分页先筛选元数据，再读取有限条正文。首次建立或协调索引仍需扫描内存元数据，不承诺大规模负载 SLA。
-
-## 读取规则
-
-列表每页 1–100 条，文本/Artifact 读取每次 1–16000 字符，使用游标继续。稳定记录 ID 可用于来源追溯。Artifact 按冻结 SHA-256 与字节验证，损坏或缺失返回明确错误。
-
-派发提示词快照不进入历史工具；人类通过单独的 Trace 快照接口查看，员工通过 `read_console` 读取本人控制台。私有凭据与原始 Provider 诊断不进入查询。
-
-每次调用在系统临时目录创建私有 socket/config，结束后清理。打包使用 Electron 内置 Node，避免依赖系统 Node；不会把管理员会话交给员工。
-
-员工目录 list_employees 支持 query/status/page/limit；read_employee(agentId) 返回 App/CLI 相同配置与角色。绑定调用者验证不变，均为只读，不含登录凭据。
-
-## 历史桥与原生进程
-
-打包版 Bridge 的命令是客户端内置 Electron，MCP env 包含 ELECTRON_RUN_AS_NODE=1。Codex 适配器完整转发该 Bridge 自有 env，并设置 required=false；历史工具初始化失败时员工仍可回复，历史查询成功以实际工具调用结果为准。Codex 本身不继承 Node 模式；不用全局 Node、不改操作者配置。
-
-历史工具目录、连接、身份绑定说明、schema 和分页由 MCP tools/list 与服务 instructions 提供，应用指令在遇到目录外姓名时引导使用 list_employees。历史桥追加的核对说明也计入成员输入回执的指令摘要。平台不重放历史，快照只证明平台系统/当前输入，不包含 Provider 自动生成的技能/工具目录。
-
-九种 Runtime 共用同一私有历史 MCP 桥；portable 适配器完成原生配置后保存实际提示词快照，桥不提前重复保存。
-
-冻结 MCP 配置的物理地址必须在历史桥的保留名称检查之前解析；不能等到 Provider 适配器才解析。检查使用当前文件，但拒绝 baton_history 保留名称的规则和冻结记录不变。
-
-## 增量派生索引
-
-历史索引使用与主库提交对应的 revision 水位，只投影变化实体；索引提交和水位原子更新，重启从上个水位补齐，未变化查询不遍历全历史。会话改名仅更新会话元数据，员工配置改变不建立“记录 × 员工”可见性矩阵；入口仍验证调用员工，平台历史可见范围遵循本文原有规则。Trace 事件按主库位置/高水位查询一页，正文只读当前页。
-
-首次建立/重建派生索引仍需读取现存历史；热查询测试必须与首次构建分开。索引可重建，原始领域事件、正文引用与文件真实性保持不变。
-
-历史查询读取已显式清理的隐藏产物时返回「内容已在存储清理中移除」。派生索引和业务库可在同一次数据库清理中分别回收空闲页。
-
-业务库和派生索引固定在配置根，正文位于工作目录的 Run Files。[存储布局](30-storage-layout.md)
-
-员工长期记忆由 Node 进程运行的独立 baton_memory 工具及员工专属数据库提供。历史工具继续遵守本页的只读查询规则。
+调用桥创建私有 socket 和配置，调用结束后清理。打包版以 Electron 的 Node 模式启动 MCP；Codex 仅向 MCP 子进程转发其启动环境。历史 MCP 为软依赖。

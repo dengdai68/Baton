@@ -232,12 +232,13 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       const thread = conversation(key), queue = ['queued','claimed','running','failed'].flatMap(status=>journal.select('communicationDeliveries','status',status)).filter(row=>row.conversationId===key).sort((a,b)=>journal.entry('communicationDeliveries',a.id).position-journal.entry('communicationDeliveries',b.id).position);
       // FIFO per member; an unavailable member must not block other group members.
       for (const candidate of queue) if (["queued", "failed"].includes(candidate.status) && !members(thread).some(member => member.id === candidate.agentId && member.status === "active")) { candidate.status = "cancelled"; candidate.nextAttemptAt = null; event(candidate, "cancelled", "成员已离开或不可用，待回复取消"); save(); }
-      const seen = new Set(finishingAgents);
-      const item = queue.find((candidate) => {
-        if (seen.has(candidate.agentId)) return false;
-        seen.add(candidate.agentId);
-        return candidate.status === "queued" && (!candidate.nextAttemptAt || Date.parse(candidate.nextAttemptAt) <= Date.now());
-      });
+      // An older retry can precede an already running reply in storage order.
+      const busy = new Set(finishingAgents);
+      for (const row of queue) {
+        if (row.status === "running" || row.status === "claimed") busy.add(row.agentId);
+      }
+      const item = queue.find(candidate => candidate.status === "queued" &&
+        !busy.has(candidate.agentId) && (!candidate.nextAttemptAt || Date.parse(candidate.nextAttemptAt) <= Date.now()));
       if (!item) return null;
       item.status = "running"; item.nextAttemptAt = null; item.attempts++; item.updatedAt = now(); event(item, "started", "开始回复"); save();
       return copy({ ...item, available: members(thread).some((member) => member.id === item.agentId && member.status === "active") });
@@ -249,7 +250,13 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       const through = thread.sessions[item.agentId]?.inputThroughMessageId;
       const received = new Set(thread.sessions[item.agentId]?.inputMessageIds || []);
       const previous = through ? all.indexOf(through) : cutoff - 1;
-      const selected=new Set([...all.slice(previous+1,cutoff+1),item.messageId,current.replyToMessageId].filter(Boolean));
+      // A skipped delivery must not be acknowledged as background on the new turn.
+      const selected = new Set([item.messageId, current.replyToMessageId].filter(Boolean));
+      for (const messageId of all.slice(previous + 1, cutoff)) {
+        const deferred = journal.select("communicationDeliveries", "messageId", messageId)
+          .some(row => row.agentId === item.agentId && pending(row));
+        if (!deferred) selected.add(messageId);
+      }
       const messages = [...selected].map(id=>journal.get('communicationMessages',id)).filter(row=>row?.conversationId===key&&communicationVisibility(state,thread,row).includes(item.agentId)&&
         !received.has(row.id) && row.sender.id!==item.agentId).sort((a,b)=>journal.entry('communicationMessages',a.id).position-journal.entry('communicationMessages',b.id).position);
       return { conversation: summary(thread, true), messages: copy(messages), message: copy(current), targetReceived: received.has(current.id) };

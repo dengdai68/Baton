@@ -1,6 +1,6 @@
 // Real-model acceptance for the communication runtime handover.
 // A private chat starts on Claude, the employee switches to Codex, and the next
-// reply must open with the handover block, call read_console, and summarize
+// reply must open with the handover block, use the Baton CLI console, and summarize
 // before answering.
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir } from 'node:fs/promises';
@@ -28,7 +28,7 @@ const store = createStore({ databasePath, workspaceRoot: workspace });
 const profiles = Object.fromEntries(store.listRuntimeProfiles().map(p => [p.provider, p.id]));
 const employee = store.createAgent({
   name: '沟通交接验证',
-  systemPrompt: '你在与用户私聊。需要回顾之前的对话进度时使用平台历史工具 read_console。如实回答。',
+  systemPrompt: '你在与用户私聊。需要回顾之前的对话进度时使用本轮交接中给出的 Baton CLI 命令。如实回答。',
   runtime: { profileId: profiles['claude-code'] },
 });
 const chat = store.openCommunication({ kind: 'agent', targetId: employee.id });
@@ -57,9 +57,9 @@ assert.ok(codexReply, 'codex replied');
 
 // The codex reply must show it reviewed the console and recalled the code.
 const consolePage = await queryHistory(store, employee.id, 'read_console', { conversationId: chat.id, from: 'start', limit: 100 }, files);
-const readConsoleCalled = consolePage.items.some(i => (i.kind === 'tool' || i.type === 'tool') && JSON.stringify(i).includes('read_console'));
-console.log('read_console called in chat:', readConsoleCalled);
-assert.ok(readConsoleCalled, 'the codex chat turn actually called read_console');
+const readConsoleCalled = consolePage.items.some(i => (i.kind === 'tool' || i.type === 'tool') && JSON.stringify(i).includes('baton communications console'));
+console.log('CLI console called in chat:', readConsoleCalled);
+assert.ok(readConsoleCalled, 'the codex chat turn actually used the Baton CLI console');
 assert.match(codexReply.content, /BLUE-7391/, 'the codex reply recalled the code from the console review');
 
 console.log('\nREAL CHAT HANDOVER ACCEPTANCE PASSED');

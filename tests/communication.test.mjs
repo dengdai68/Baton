@@ -466,6 +466,26 @@ test("message file references resolve against only their original workspace", ()
   }
 });
 
+test("task Markdown resolves workspace and same-run output links relative to their own documents", () => {
+  const root = '/work/tasks/task_a/run_a';
+  const output = '/work/records/runs/run_a/traces/trace_b/output';
+  const task = {runId:'run_a'};
+  for (const file of ['station-3-wave-1.png', 'east-canal-both-waves.mp4']) {
+    assert.equal(messageFilePath(output + '/' + file, root, task), output + '/' + file);
+    assert.equal(messageFilePath('file://' + output + '/' + file, root, task), output + '/' + file);
+    assert.equal(messageFilePath('../' + file, root, {...task, documentPath:output + '/doc/summary.md'}), output + '/' + file);
+    assert.equal(messageFilePath(output + '/' + file, root), null);
+  }
+  const doc = {...task, documentPath:'doc/summary.md'};
+  assert.equal(messageFilePath('../记录%20A.md#section', root, doc), '记录 A.md');
+  assert.equal(messageFilePath(root + '/test.txt', root, doc), 'test.txt');
+  assert.equal(messageFilePath('../../secrets', root, doc), null);
+  assert.equal(messageFilePath('../outside', root, {...task, documentPath:output+'/summary.md'}), null);
+  for (const path of ['/etc/passwd', output.replace('run_a','run_b')+'/x', output+'/../events.ndjson', 'https://example.org/file.png']) {
+    assert.equal(messageFilePath(path, root, task), null);
+  }
+});
+
 test("communication Markdown is sanitized and unavailable renderers preserve escaped text", () => {
   const content = "**审校**\n<script>alert(1)</script>";
   let policy;
@@ -999,7 +1019,39 @@ test('public group peer replies wake an idle previous participant and concurrent
   }finally{store.close();await rm(root,{recursive:true,force:true});}
 });
 
-test('peer messages queue behind a busy member and survive failed execution until explicit retry',()=>{
+test('a private message bypasses an earlier failure without consuming its input or retry', t=>{
+  const store=createStore(), chat=store.openCommunication({kind:'agent',targetId:'agent_analyst'});
+  t.after(()=>store.close());
+  const claim=()=>{
+    const item=store.claimCommunication(chat.id);
+    store.prepareCommunicationSession(chat.id,item.id,tmpdir());
+    return item;
+  };
+  send(store,chat.id,'建立会话');
+  const first=claim();
+  store.completeCommunication(chat.id,first.id,'已建立');
+  send(store,chat.id,'原问题');
+  const old=claim();
+  store.failCommunication(chat.id,old.id,'服务中断');
+  send(store,chat.id,'新问题');
+  const next=claim();
+  assert.deepEqual(store.communicationContext(chat.id,next.id).messages.map(m=>m.content),['新问题']);
+  store.completeCommunication(chat.id,next.id,'新回答');
+  assert.deepEqual(store.getCommunication(chat.id).deliveries.map(row=>row.status),['done','failed','done']);
+  assert.equal(store.claimCommunication(chat.id),null);
+  store.retryCommunication(chat.id,old.id);
+  const retry=claim();
+  assert.equal(retry.id,old.id);
+  const context=store.communicationContext(chat.id,retry.id);
+  assert.equal(context.targetReceived,false);
+  assert.deepEqual(context.messages.map(m=>m.content),['原问题']);
+  store.completeCommunication(chat.id,retry.id,'原回答');
+  const saved=store.getCommunication(chat.id);
+  assert.deepEqual(saved.messages.slice(-2).map(m=>m.replyToMessageId),[next.messageId,old.messageId]);
+  assert.equal(saved.conversation.pending,0);
+});
+
+test('a peer message bypasses failure but a concurrent retry cannot overlap a busy member',()=>{
   const store=createStore(),chat=store.openCommunication({kind:'group',name:'繁忙讨论',memberAgentIds:['agent_analyst','agent_designer']});
   try {
     send(store,chat.id,'两位同时回复');const a=store.claimCommunication(chat.id),b=store.claimCommunication(chat.id);
@@ -1008,12 +1060,14 @@ test('peer messages queue behind a busy member and survive failed execution unti
     store.completeCommunication(chat.id,a.id,'重复通知',[b.agentId]);
     assert.equal(store.getCommunication(chat.id).deliveries.length,3);
     assert.equal(store.claimCommunication(chat.id),null,'busy peer cannot overlap its own next reply');
-    store.failCommunication(chat.id,b.id,'服务中断');assert.equal(store.claimCommunication(chat.id),null,'failed head retains FIFO');
-    store.retryCommunication(chat.id,b.id);const retried=store.claimCommunication(chat.id);assert.equal(retried.id,b.id);
-    store.completeCommunication(chat.id,b.id,'初始回复');
+    store.failCommunication(chat.id,b.id,'服务中断');
     const next=store.claimCommunication(chat.id);assert.equal(next.agentId,b.agentId);assert.notEqual(next.messageId,b.messageId);
     assert.equal(store.communicationContext(chat.id,next.id).message.content,'请补充这一点');
+    store.retryCommunication(chat.id,b.id);
+    assert.equal(store.claimCommunication(chat.id),null,'an older retry must wait for the active reply');
     store.completeCommunication(chat.id,next.id,'补充后请确认',[a.agentId]);
+    const retried=store.claimCommunication(chat.id);assert.equal(retried.id,b.id);
+    store.completeCommunication(chat.id,b.id,'初始回复');
     const returned=store.claimCommunication(chat.id);assert.equal(returned.agentId,a.agentId);
     store.completeCommunication(chat.id,returned.id,'已确认');assert.equal(store.getCommunication(chat.id).conversation.pending,0);
   } finally { store.close(); }

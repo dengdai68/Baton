@@ -1111,6 +1111,18 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
       return directory;
     },
     traceDirectory: pathForTrace,
+    // Historical reports can link to files left in the producing Trace's output.
+    // Validate the entire chain from the configured records root, including output itself.
+    async traceOutputReference(runId, absolutePath) {
+      const prefix = pathForRun(runId) + '/traces/';
+      if (!absolutePath.startsWith(prefix)) throw new Error('工作目录路径必须是规范的相对路径');
+      const [traceId, folder, ...parts] = workspaceRelative(absolutePath.slice(prefix.length)).split('/');
+      if (!/^trace_[a-zA-Z0-9_-]+$/.test(traceId) || folder !== 'output' || !parts.length || parts.some(hiddenWorkspaceEntry)) {
+        throw new Error('不能读取内部或敏感文件');
+      }
+      const workspacePath = await workspaceFile(runRoot, `runs/${runId}/traces/${traceId}/output`);
+      return { traceId, workspacePath, path: parts.join('/') };
+    },
     async writeConsoleContent(runId, traceId, content) {
       const directory = await this.prepareTrace(runId, traceId);
       await artifactFile(runRoot, relative(runRoot, directory));

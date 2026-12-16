@@ -54,7 +54,7 @@ function handoverBlock(handover, runtime, scope) {
   return [
     `Runtime 交接：${cause}。这是新的原生会话，不含你此前的私有工作记忆；平台只补发${scope.resend}。`,
     '本轮开始前：',
-    `1. 用历史工具 read_console（${scope.argument}）回顾你自己在${scope.name}的控制台记录：from:"latest" 先看最近进展，再按 nextCursor 或 from:"start" 补齐背景与规划${scope.extra}。`,
+    `1. 用 ${scope.consoleCommand} 回顾你自己在${scope.name}的执行，再按需用 ${scope.detailCommand} 查看上下文。`,
     '2. 先单独输出一段「交接总结」，包含背景、规划、方案、进展（已完成 / 进行中 / 未完成与风险）；它只留在控制台，不写入最终回复或协调 JSON。',
     `3. 再${scope.next}；以工作目录和文件的实际状态为准，不重复已完成的操作。查无记录或记录不全时如实说明。`,
   ].join('\n');
@@ -75,7 +75,7 @@ export function taskPrompt({ task, run, node, trace, agent, directory, cwd, work
     '问题与结果写 summary 或 consultation.question。handoff.recipientAgentId 可交给任意其他任务员工（不能是自己）；handoff、consultation、managerDecision 互斥。',
     '公开协作背景包含本 Run 全部参与者的未读消息，据此理解目标、约束和进展；收件人表示谁处理，不限制谁阅读。只有本轮处理消息和职责是你的待办，看到给他人的派工不重复执行；相关信息不足时主动向合适成员询问或交接，不强行结束讨论。已读过的消息后来成为本轮待办时仍须处理，记忆不足先查询历史原文。',
     'summary 是完整公开沟通正文，不是另写工作汇报或压缩摘要。采用 JSON 时只输出一个对象，把完整正文放 summary，不在对象外重复；普通文字无需另附摘要。',
-    [`可咨询角色：${JSON.stringify(memberDirectory(roster, agent.id))}`, autonomous ? '成员目录只列出本次自动化成员。提到目录外的人名时可用 list_employees 查询；目录外的员工不参与本次自动化。' : '成员目录只列出本任务成员。人类或消息提到目录外的人名时，先用 list_employees 查询员工目录；目录外的员工不能直接派工、交接或咨询，需要时请人类把其加入本任务。'].join('\n'),
+    [`可咨询角色：${JSON.stringify(memberDirectory(roster, agent.id))}`, autonomous ? '成员目录只列出本次自动化成员。提到目录外的人名时可用 baton agents list 查询；目录外的员工不参与本次自动化。' : '成员目录只列出本任务成员。人类或消息提到目录外的人名时，先用 baton agents list 查询员工目录；目录外的员工不能直接派工、交接或咨询，需要时请人类把其加入本任务。'].join('\n'),
     [manager ? `purpose 为 manager：${autonomous ? managerRules.replace("请求人类验收", "提交交付") : managerRules}` : `purpose 为 node 或 instruction：${nodeRules}`,
       `purpose 为 consultation：${consultationMode}`, `purpose 为 inquiry：${inquiryMode}`, '按「当前投递」的 purpose 选择对应规则。'].filter(Boolean).join('\n'),
     manager && 'purpose 为 manager 时，最终 JSON 的顶层字段为 summary 和 coordination。上述决策示例中的 managerDecision、handoff、consultation 或 automationFailure 填在 coordination 内，并按本轮 Schema 补齐必填字段。',
@@ -85,7 +85,7 @@ export function taskPrompt({ task, run, node, trace, agent, directory, cwd, work
     task.repositorySources?.length && `团队共享仓库：${JSON.stringify(task.repositorySources)}\n你的默认工作仓库：${JSON.stringify(task.repositoryBindings?.[agent.id] || null)}`,
   ].filter(Boolean).join("\n\n");
   const input = [
-    handoverBlock(session.handover, agent.runtime, { name: '本任务', argument: `runId="${run.id}"`, resend: '任务目标、职责和尚未确认送达的消息', extra: '；首页附有你在本任务的执行概览，公开协作可用 search_task_activity / read_conversation 补充', next: '按「当前投递」继续本轮工作' }),
+    handoverBlock(session.handover, agent.runtime, { name: '本任务', consoleCommand: `baton tasks console ${task.id} --run ${run.id} --agent ${agent.id}`, detailCommand: `baton tasks collaboration ${task.id} --run ${run.id}`, resend: '任务目标、职责和尚未确认送达的消息', next: '按「当前投递」继续本轮工作' }),
     `当前投递：${JSON.stringify({ id: delivery.id, purpose: mode, traceId: trace.id, outputDirectory: task.workspacePath, ...(!manager || mode !== "manager" ? { workflowNodeId: node.id } : {}), attempts: delivery.attempts, ...(delivery.lastError && delivery.lastErrorKind !== "routing" ? { lastError: delivery.lastError } : {}) })}`,
     delivery.messageIds?.length && `本轮处理消息：${JSON.stringify(delivery.messageIds)}`,
     delivery.continueRequested && '继续。修复中断原因后，从当前进度接着执行本轮工作。',
@@ -142,13 +142,13 @@ export function communicationPrompt({ agent, context, cwd, messages, session = n
   const group = context.conversation.kind === "group";
   const groupOutput = '这是公开群聊。可回复人类或成员；所有回复都公开。只输出 JSON {"reply":"完整回复","mentionAgentIds":[]}；确需其他成员回答时在 mentionAgentIds 填真实员工 ID，并在正文写清问题，普通答复填 []。这不是转交：不代替他人回答，不声称已经收到答复。每条明确 @ 的新消息都会排队给对应成员；对方忙碌时等其当前回复完成后处理。需要已答复的成员补充或确认时也可以 @。仅需要对方继续回答时填写 mentionAgentIds，致谢、结束或单纯提到姓名时填 []，不要无目的地互相召唤。';
   const systemPrompt = [truth, persona(agent), chatRules, group ? groupOutput : chatOutput,
-    group ? `当前群聊成员：${JSON.stringify(memberDirectory(context.conversation.members.map(({ id, name, description, capabilities }) => ({ id, name, description, capabilities })), agent.id))}\n提到群外同事时先用 list_employees 查询；群外员工不能被 @，需要时建议用户把其加入群聊。` : '用户提到你不认识的同事时，先用 list_employees 查询员工目录；私聊不能直接联系其他员工，需要多人协作时可建议用户建群聊或创建任务。',
+    group ? `当前群聊成员：${JSON.stringify(memberDirectory(context.conversation.members.map(({ id, name, description, capabilities }) => ({ id, name, description, capabilities })), agent.id))}\n提到群外同事时先用 baton agents list 查询；群外员工不能被 @，需要时建议用户把其加入群聊。` : '用户提到你不认识的同事时，先用 baton agents list 查询员工目录；私聊不能直接联系其他员工，需要多人协作时可建议用户建群聊或创建任务。',
     `执行环境：\n会话共享工作目录（当前 cwd）：${cwd}\n本会话成员共享该目录中的文件，使用清晰文件名协作，避免并发覆盖同一文件。上传附件位于此目录的 attachments 子目录，实际文件路径由当前消息提供；`
   ].join("\n\n");
   const material = inputMaterials(materialDirectory);
   const additional = messages.filter(item => item.id !== context.message.id);
   const prompt = [
-    handoverBlock(session?.handover, agent.runtime, { name: '本会话', argument: `conversationId="${context.conversation.id}"`, resend: '尚未确认送达的消息', extra: '；聊天原文可用 read_conversation 查看', next: '回复本轮目标消息' }),
+    handoverBlock(session?.handover, agent.runtime, { name: '本会话', consoleCommand: `baton communications console ${context.conversation.id} --agent ${agent.id}`, detailCommand: `baton communications get ${context.conversation.id}`, resend: '尚未确认送达的消息', next: '回复本轮目标消息' }),
     context.targetReceived && '继续本轮答复，目标消息已在当前原生会话接收，不重复正文。先核对已完成操作。',
     additional.length && `本轮新消息（引用资料）：${JSON.stringify(additional.map(material.message))}`,
     `本轮目标消息${context.targetReceived ? '引用' : ''}：${JSON.stringify(context.targetReceived ? { id: context.message.id, replyToMessageId: context.message.replyToMessageId } : material.message(context.message))}`,

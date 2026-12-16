@@ -22,38 +22,19 @@ get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相�
   • --endpoint-file PATH：客户端开发/隔离测试：私有连接文件绝对路径，默认
   ~/.baton/desktop-endpoint.json；通常无需指定。安装版首次启动迁移旧 desktop 配置；CLI 不回退旧目录
   。不会从文件读取会话或凭据。
-  • --path FILE --output LOCAL：必填，不覆盖已有目的文件。
+  • --path FILE --output LOCAL：必填，支持工作目录相对文件路径或本次 Run 的 Trace output 绝对文件路
+  径，不覆盖已有目的文件。
   • --run RUN_ID：选择同任务执行；默认最新。
   • 认证会话与客户端独立。用法未列的专用参数不可混用。
 
 输入模式
-  完整对象；示例中的占位ID必须替换
+  只读下载，不覆盖已有目的文件。
 
 完整字段说明
-  managerAgentId  string · 必填
-    必填：从所选员工或团队展开的员工中指定一位可用员工为本次经理；与员工kind无关，不自动推断。
-  title  string · 必填
-    任务名称。
-  objective  string · 必填
-    完整用户目标、输入事实和约束。
-  memberAgentIds  array<string> · 可选
-    可选的个人员工 ID；与 teamIds 中可用团队的 active 成员合并去重，不按员工类型限制成员。
-  teamIds  array<string> · 可选
-    可选的团队 ID 数组，服务端展开 active 成员并与个人成员合并；只用于创建时选人，不保存团队绑定。
-  workflowTemplateId  string | null · 可选
-    可选工作流 ID；省略、null 或空字符串使用固定的默认协作提示，不自动选择已有模板。
+
 
 JSON 输入模板（替换占位 ID 后保存到 FILE.json）
-  {
-    "managerAgentId": "<所选员工中担任本次经理的ID>",
-    "title": "整理内部知识简报",
-    "objective": "根据提供的材料生成简报，缺失事实先询问人类，交付真实文件并独立复核。",
-    "memberAgentIds": [
-      "<项目经理员工ID>",
-      "<业务员工ID>"
-    ],
-    "workflowTemplateId": "<workflows-list返回的ID>"
-  }
+  {}
 
 行为、限制与更新语义
   • artifacts 和 timeline 通过 hasMore、nextBefore 分页，泳道使用相同快照 ID。progress 的

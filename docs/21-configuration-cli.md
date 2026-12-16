@@ -42,7 +42,7 @@ CLI 只调用桌面现有的受认证 HTTP 接口；Store、Orchestrator、Run F
 
 普通命令 `--json` 输出单个 `{ok,data}` 或 `{ok:false,error}`；`console --follow --json` 输出逐行 envelope，每个增量一行。任务控制台的 --agent 使用 tasks progress 返回的 Run 参与者 ID；任务经理拥有独立的 Run 标识，不能直接使用目录员工 ID。初始读取最近100条，随后每2秒沿现有 before 游标补齐新增事件；跨页突增不跳过，已有事件不重复输出。Ctrl+C 停止读取，CLI 退出130；认证/读取失败明确结束，不自动切换实例或无限重试。`--follow` 与 `--before` 互斥。
 
-沟通 create 输入：私聊 `{kind:"agent",targetId:"员工ID"}` 复用长期私聊；群聊 `{kind:"group",memberAgentIds:["员工ID"],name:"可选名称"}` 每次新建独立会话。update 部分更新群名称或完整成员数组，`[]` 清空；私聊不能编辑/删除，群聊正在回复时不能删除，均由 Store 拒绝。get 默认读取最新 20 条消息及其投递状态、最新在前，`--page N` 向更早翻页，`--all` 读取全部，输出含 `page`/`pageSize`/`hasMore`；`--before` 已移除，传入时提示改用 `--page`。list 支持 `--page/--all`，最近活动在前，与桌面一样不提供搜索。读操作不自动标记已读，read 输入 `{messageId}` 显式确认。retry 输入 `{deliveryId}` 继续原失败回复。
+沟通 create 输入：私聊 `{kind:"agent",targetId:"员工ID"}` 复用长期私聊；群聊 `{kind:"group",memberAgentIds:["员工ID"],name:"可选名称"}` 每次新建独立会话。update 部分更新群名称或完整成员数组，`[]` 清空；私聊不能编辑/删除，群聊正在回复时不能删除，均由 Store 拒绝。get 默认读取最新 20 条消息及其投递状态、最新在前，`--page N` 向更早翻页，`--all` 读取全部，输出含 `page`/`pageSize`/`hasMore`；`--before` 已移除，传入时提示改用 `--page`。list 支持 `--page/--all`，最近活动在前，与桌面一样不提供搜索。读操作不自动标记已读，read 输入 `{messageId}` 显式确认。旧回复失败不阻塞新消息。retry 输入 `{deliveryId}` 继续原失败回复。
 
 沟通 message 输入 `{content,clientRequestId,mentionAgentIds?,attachmentPaths?,attachmentIds?}`；`clientRequestId` 必填，可用 `--client-request-id` 替代输入字段，原请求重试沿用，变更内容使用新 ID。群聊空 @ 列表表示全部可用成员；私聊发送给唯一员工。成功表示消息已保存/入队，不代表员工已回复；附件通过同一 HTTP 上传，有键重试核对原文件摘要并复用已保存附件。成员关联只输出 ID/名称/状态，不展开职责和角色提示词。
 
@@ -194,3 +194,5 @@ tasks collaboration 的多人咨询记录包含 replyProgress（answered、total
 自动化触发记录返回的 taskId 可直接用于 `baton tasks message`，未指定接收人时发给本轮经理。
 
 runtimes update 的 environment 与 agents create/update 的 runtime.environment 均为完整数组。省略保持、[] 清空，已有名称省略 value 可保留原值。查询返回 environmentKeys。
+
+读取报告中的录屏或图片时，`tasks file TASK_ID --run RUN_ID --path FILE` 和 `tasks download TASK_ID --run RUN_ID --path FILE --output LOCAL` 支持工作目录相对文件路径和所选 Run 的 Trace output 绝对文件路径。其他执行、未登记 Trace、符号链接和敏感文件均拒绝。下载不覆盖已有目的文件。

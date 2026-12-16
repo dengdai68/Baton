@@ -83,17 +83,12 @@ try {
     await api('/api/communications/' + chat.id + '/messages', { content: '记住本会话校验码：' + marker + '。回复已记住及该码，不使用工具。', clientRequestId: randomBytes(12).toString('hex') });
     const settle = () => wait(agent.name, async () => { const value = await api('/api/communications/' + chat.id); const failed = value.deliveries.find(item => item.status === 'failed'); if (failed) throw new Error(failed.error); return value.deliveries.every(item => item.status === 'done') ? value : null; });
     await settle();
-    const historyQuery = '历史工具真实检索-' + randomBytes(8).toString('hex');
-    const historyValue = randomBytes(16).toString('hex');
-    const { conversation: historyChat } = await api('/api/communications', { kind: 'agent', targetId: developer.id });
-    const historyMessage = await api('/api/communications/' + historyChat.id + '/messages', { content: historyQuery + '：' + historyValue, clientRequestId: randomBytes(12).toString('hex') });
-    // This is a normal, separately saved message; its random value is not
-    // included in the target employee's prompt or native conversation.
-    assert.ok(historyMessage);
+    const historyValue = '历史工具真实检索-' + randomBytes(12).toString('hex');
+    await api('/api/communications', { kind:'group', name:historyValue, memberAgentIds:[agent.id] });
     const proof = randomBytes(16).toString('hex'), log = join(root, agent.runtime.provider + '-mcp.log');
     const installed = await api('/api/runtime/mcp-marketplace', { name: '会话扩展验证 ' + agent.runtime.provider, description: '隔离本机验收服务', content: JSON.stringify({ mcpServers: { selected_proof: { command: process.execPath, args: [resolve('scripts/marketplace-probe-mcp.mjs'), log, proof] } } }) });
     await api('/api/agents/' + agent.id, { description: '本轮更新简介', capabilities: ['原生会话', 'MCP'], systemPrompt: '当前职责已更新。回复必须以【更新指令生效】开头。只调用用户本轮明确请求的工具；保持原生会话记忆，不读取其他会话或配置。', runtime: { profileId: profiles[agent.runtime.provider], extensionSelection: { pluginIds: nativePlugin?[nativePlugin.id]:[], mcpIds: [installed.id] } } }, 'PUT');
-    await api('/api/communications/' + chat.id + '/messages', { content: '复述上轮给你的校验码，并实际调用 read_validation_code 工具，把它返回的 verificationCode 原样写在回复中。另外必须实际使用 baton_history 的 search_private_chat 搜索“' + historyQuery + '”，再用 read_context 读取匹配原文，回复原文的随机值和 recordId。'+(nativeSkills?'另外执行原生能力验证，输出 native-proof.json。可以按技能使用文件和脚本工具，但不要读取数据库或凭据。':'只使用这三个 MCP 工具，不读文件或数据库；找不到工具就如实报错。'), clientRequestId: randomBytes(12).toString('hex') });
+    await api('/api/communications/' + chat.id + '/messages', { content: '复述上轮给你的校验码，并实际调用 read_validation_code 工具，把它返回的 verificationCode 原样写在回复中。另外必须实际使用 baton_history 的 list_sessions 列出你的沟通，回复名称以「历史工具真实检索-」开头的群聊完整名称。'+(nativeSkills?'另外执行原生能力验证，输出 native-proof.json。可以按技能使用文件和脚本工具，但不要读取数据库或凭据。':'只使用这两个 MCP 工具，不读文件或数据库；找不到工具就如实报错。'), clientRequestId: randomBytes(12).toString('hex') });
     const result = await settle();
     const reply = result.messages.filter(item => item.sender.type === 'agent').at(-1); assert.ok(reply.content.includes(marker) && reply.content.includes(proof), 'native memory and an actually called MCP return are required, not a prose capability claim');
     assert.ok(reply.content.includes('更新指令生效'), '续接的原生会话必须按更新后的系统指令回答');
@@ -114,7 +109,7 @@ try {
       console.traces=[...new Map([...pageOfEvents.traces,...console.traces].map(trace=>[trace.id,trace])).values()];
     }
     const traces = console.traces; assert.equal(traces.length, 3); assert.equal(new Set(traces.map(trace => trace.providerSessionId)).size, 1); assert.equal(traces[1].sessionMode, 'resume'); assert.equal(traces[2].sessionMode, 'resume');
-    for (const name of ['search_private_chat', 'read_context']) assert.ok(console.events.some(event => event.data?.toolResultId && event.data?.toolName?.endsWith(name)), 'native history call/result recorded: ' + name);
+    for (const name of ['list_sessions']) assert.ok(console.events.some(event => event.data?.toolResultId && event.data?.toolName?.endsWith(name)), 'native history call/result recorded: ' + name);
     const snapshot = await api('/api/communications/' + chat.id + '/traces/' + traces[1].id + '/prompt');
     assert.match(snapshot.prompt.text, /\[应用系统指令\]/); assert.match(snapshot.prompt.text, /\[本轮输入\]/); assert.ok(!snapshot.prompt.text.includes(marker), 'marker was recalled from native memory, not platform replay');
     assert.match(snapshot.prompt.text, /当前职责已更新/);
@@ -177,7 +172,7 @@ try {
   const completed = await wait('visible human confirmation', async () => { const w = await state(); return w.run.status === 'completed' ? w : null; }); assert.equal(completed.run.confirmedBy, 'human_operator');
   evidence.task = { ...evidence.task, independentTestOutput: output, humanConfirmation: completed.run.confirmedBy, traceCount: completed.traces.length };
   await page.screenshot({ path: join(root, 'task-completed.png') });
-  await api('/api/runs/' + runId + '/messages', { recipientAgentId: membership ? tester.id : developer.id, content: '只答疑，不修改文件或恢复业务流程。请实际使用平台历史工具 search_task_activity 查询本任务“PROMPT-E2E”，回复本任务 ID、当前状态和你的交付文件路径。' });
+  await api('/api/runs/' + runId + '/messages', { recipientAgentId: membership ? tester.id : developer.id, content: '只答疑，不修改文件或恢复业务流程。请实际使用平台历史工具 list_tasks 列出你参与的任务，找到“PROMPT-E2E”，回复本任务 ID、当前状态和你的交付文件路径。' });
   const answered = await wait('completed task real history inquiry', async () => { const w = await state(); return w.dispatches.every(d => ['done', 'cancelled'].includes(d.status)) && w.messages.some(m => m.kind === 'inquiry_answer' && m.content.includes(task.id)) ? w : null; });
   assert.equal(answered.run.status, 'completed');
   if(membership) {
@@ -185,7 +180,7 @@ try {
     assert.ok(answered.messages.some(message=>message.sender.id===developer.id),'frozen employee handoff remains visible');
   }
   const full = await api('/api/runs/' + runId + '/workspace');
-  assert.ok(full.events.some(e => e.data?.toolResultId && e.data?.toolName?.endsWith('search_task_activity')));
+  assert.ok(full.events.some(e => e.data?.toolResultId && e.data?.toolName?.endsWith('list_tasks')));
   await page.reload(); await page.locator('.collaboration-row.from-human').last().waitFor();
   assert.equal(await page.locator('.collaboration-review, [data-stop-inquiries]').count(), 0);
   assert.equal(await page.locator('#instruction-text').isEnabled(), true);

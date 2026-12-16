@@ -123,6 +123,35 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
   document.addEventListener("click", (event) => {
     const el = (selector) => event.target.closest(selector);
     let target;
+    if ((target = el('a[data-task-file]'))) {
+      event.preventDefault();
+      const { taskFile:path, taskRun:runId } = target.dataset;
+      if (target.closest('.completion-review')) closeModal();
+      const entering = state.currentView !== 'workspace' || state.workspace?.run.id !== runId;
+      if (entering) {
+        state.selectedRunId = runId;
+        state.workspace = null;
+        setView('workspace');
+      }
+      const view = workspaceView(runId);
+      const alreadyOpen = view.tab === 'directory';
+      view.tab = 'directory';
+      view.detailsByTab ||= {};
+      view.detailsByTab[detailsTab(view)] = false;
+      if (!path.startsWith('/')) {
+        const parts = path.split('/');
+        for (let i = 1; i < parts.length; i++) view.directoryOpen[parts.slice(0,i).join('/')] = true;
+      }
+      // Entering Files refreshes the tree and loads its selected file once.
+      ++view.fileRequest;
+      view.selectedPath = path;
+      view.sourcePath = null;
+      view.filePreview = {loading:true};
+      if (entering) return loadWorkspace(runId);
+      renderWorkspace();
+      if (alreadyOpen) return loadWorkingFile(runId, path);
+      return;
+    }
     const taskCard = event.target.closest('#tasks-table .task-row, #tasks-table .board-task');
     if (taskCard && !event.target.closest('button,a,input,summary,details')) { taskCard.querySelector('.task-title-link,h4 button')?.click(); return; }
     if ((target = el('[data-task-filters]'))) {

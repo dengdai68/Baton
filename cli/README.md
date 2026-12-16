@@ -45,7 +45,7 @@ tasks collaboration 与桌面共用报告投影：已知 summary/handoff 信封�
 
 任务从团队与员工 ID 合并成独立成员集合，必须显式从所选员工中指定一位本次经理；团队不拥有任务或群聊。领域规则见 [领域模型](../docs/03-domain-model.md)，CLI 输入输出见 [CLI 指南](../docs/21-configuration-cli.md)。
 
-任务创建可传 teamIds 进行批量选人，持久化使用 memberAgentIds；移除 --team。团队 managerAgentId 废弃，成员可空；员工删除保留持久标记及历史。详情只输出成员 ID/名称引用，不包含员工提示词/扩展配置。长期私聊和群聊由 communications 命令组覆盖。
+任务创建可传 teamIds 进行批量选人，持久化使用 memberAgentIds；移除 --team。团队 managerAgentId 废弃，成员可空；员工删除保留持久标记及历史。详情只输出成员 ID/名称引用，不包含员工提示词/扩展配置。长期私聊和群聊由 communications 命令组覆盖。员工回复失败后，可用 message 和新的 clientRequestId 继续发送，或用 retry 和原 deliveryId 单独重试。
 
 协作读模型仅返回员工、经理、人类之间的沟通消息；关联投递与执行元数据保留，系统事件不再单独生成记录行。sourceMessageId 关联同 Run 消息，不按正文或时间猜测历史。startMessageId 对应 Trace.inputMessageId，用于定位本轮提示词；完整执行事实和文件仍由控制台与 artifacts 查询。
 
@@ -206,3 +206,5 @@ Baton 保留在菜单栏时可正常运行 tasks collaboration。CLIENT_UNAVAILA
 员工配置示例：`{"runtime":{"modelOverride":"sonnet","effortOverride":"high"}}`。写入 agents create/update 的 JSON；编辑时传空字符串恢复对应 Runtime 默认值。
 
 在 runtimes update 的 JSON 输入中使用 `{"environment":[{"name":"APP_REGION","value":"east"}]}`。员工使用 `{"runtime":{"environment":[{"name":"APP_REGION","value":"west"}]}}`。省略数组保持原配置，[] 清空本层；已保存项可以仅传 name 保留值。通过 --file 文件或 stdin 提交。
+
+`tasks file` 和 `tasks download` 的 `--path` 可直接使用任务报告里的本次 Run 的 Trace output 绝对路径。历史执行需用 `--run` 选中对应 Run。

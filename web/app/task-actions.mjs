@@ -1,3 +1,4 @@
+import { upgradeTaskMarkdown } from "./console-content.mjs";
 import { html } from "../html.mjs";
 // Task start, retry, pause, completion, deletion and operator instructions.
 import { requestId as newRequestId } from "../workspace/request-id.mjs";
@@ -123,13 +124,14 @@ export function createTaskActions({ refresh, setView, confirmTaskOutgoing, rende
     <h2>${$t("确认任务完成")}</h2>
     <p class="modal-intro">${$t("你正在代表人类确认「{0}」的交付。确认后 Run 会变为已完成；Trace、Artifact、消息和审计记录会继续保留。", [workspace.run.task.title])}</p>
     <section class="completion-review" aria-label="${$t("待确认的经理交接")}">
-      <strong>${$t("经理总结")}</strong><p>${acceptance.report || $t("未记录经理总结报告。")}</p>
+      <strong>${$t("经理总结")}</strong><div class="completion-report"><p>${acceptance.report || $t("未记录经理总结报告。")}</p></div>
     </section>
     <label class="ack-row"><input type="checkbox" id="ack-completion" /> ${acceptance.report ? $t("我已阅读经理总结报告。") : $t("我确认此任务可以完成。")}</label>
     <div class="form-actions">
       <button type="button" class="ghost-button" data-close-modal>${$t("返回核验")}</button>
       <button type="button" class="primary-button" id="confirm-completion" disabled>${$t("确认完成")}</button>
     </div>`);
+    if (acceptance.report?.includes("[")) void upgradeTaskMarkdown($(".completion-report"), workspace.run);
     const button = $("#confirm-completion");
     $("#ack-completion").addEventListener("change", (event) => { button.disabled = !event.target.checked; });
     button.addEventListener("click", async () => {

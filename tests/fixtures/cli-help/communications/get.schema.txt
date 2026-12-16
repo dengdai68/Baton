@@ -55,7 +55,7 @@ JSON 输入模板（替换占位 ID 后保存到 FILE.json）
   在回复时拒绝，历史保留。
   • message ID --file 使用客户端生成并持久保存的 clientRequestId；重试原输入沿用同 ID，服务返回原消
   息，不重复唤醒。附件字段与任务相同；成功回执为已保存/入队，不表示员工已回复。retry ID --file 指定
-  失败 deliveryId，沿用原消息及会话。
+  失败 deliveryId，沿用原消息及会话。也可用新的 clientRequestId 直接发送新消息，无需先重试。
   • read ID --file 指定 messageId 标记已读；不隐式修改读取状态。
   • console ID [--agent AGENT_ID] [--before EVENT_ID] [--follow] 与任务控制台同一分页/持续读取语义
   ；console-content ID --event EVENT_ID 读取已保存脱敏正文；attachment ID --attachment ID --output
