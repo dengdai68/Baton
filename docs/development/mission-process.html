@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Baton · 长期目标从哪里开始</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1c20);--soft:light-dark(#f7f8fa,#23252a);--text:light-dark(#20232b,#f2f3f6);--muted:light-dark(#606779,#aeb6c6);--line:light-dark(#e3e6ed,#373a43);--blue:light-dark(#2554cb,#a8c4ff);--sel:light-dark(#edf3ff,#243658);--person:light-dark(#735528,#e9c490);--bot:light-dark(#246455,#8ed9c2);--personbg:light-dark(#faf2e6,#372d21);--botbg:light-dark(#eaf6f1,#203b36);--active:light-dark(#ecf0f6,#343940)}
+*{box-sizing:border-box}body{margin:0;background:var(--soft);font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:var(--text);text-rendering:optimizeLegibility}button,select{font:inherit;color:inherit;background:transparent;border:0;border-radius:6px;padding:6px 10px;cursor:pointer}button:disabled{opacity:.38;cursor:default}button:hover:not(:disabled){background:var(--active)}button:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:2px}button.primary,button.primary:hover{background:#2756cf;color:white;font-weight:550;padding-inline:15px}header,.line,.actions,.switch,.cardtop,.actor,.rhead{display:flex;align-items:center;gap:10px}header{padding:0 22px;min-height:48px;background:var(--bg);border-bottom:1px solid var(--line);font-size:13px}header b{font-size:16px;letter-spacing:-.4px}header b,.blue{color:var(--blue)}.grow{flex:1}.muted,small,time{color:var(--muted)}small{font-size:12px}select{border:1px solid var(--line);background:var(--bg);max-width:100%}main{max-width:1330px;padding:22px 30px 12px;margin:auto}h1,h2,h3,p{margin:0}h1{font-size:22px;letter-spacing:-.3px}h2{font-size:21px;line-height:1.45}h3{font-size:14px}#subtitle{margin-top:4px;color:var(--muted);font-size:13px}.workspace{display:grid;grid-template-columns:258px minmax(0,1fr) 280px;align-items:start;gap:16px;margin-top:20px}.card{background:var(--bg);border:1px solid var(--line);border-radius:11px;overflow:hidden;min-width:0}.cardtop{padding:11px 15px;border-bottom:1px solid var(--line)}.cardtop small{margin-left:auto}.trace{padding:6px;max-height:calc(100vh - 235px);min-height:330px;overflow:auto;scrollbar-width:thin}.event{display:grid;grid-template-columns:39px 35px 1fr;gap:7px;align-items:center;text-align:left;width:100%;padding:8px;font-size:13px;line-height:1.5}.event[aria-current=step]{background:var(--sel);color:var(--blue);font-weight:600}.event[aria-current=step]:hover{background:var(--sel)}time{font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap}.tag{font-size:11px;padding:2px 4px;border-radius:4px;display:inline-block;white-space:nowrap;font-weight:550;text-align:center;line-height:1.45}.human{color:var(--person);background:var(--personbg)}.ai{color:var(--blue);background:var(--sel)}.sys{color:var(--bot);background:var(--botbg)}.event[aria-current=step] .ai{background:var(--bg)}.future{color:var(--muted)}.day{font-size:11px;color:var(--muted);font-weight:550;padding:8px 9px 4px}.article{padding:22px}.actor{margin-bottom:13px;font-size:13px}.actor .tag{font-size:12px;padding:3px 8px}.actor time{margin-left:auto;font-size:13px}.article p{line-height:1.8;margin:8px 0 14px}.object{border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin:17px 0 12px;font-size:14px;overflow-wrap:anywhere}.object strong{display:block;margin-bottom:7px;font-size:12px;color:var(--muted);font-weight:550}.object div{white-space:pre-line;line-height:1.8}.fact{display:grid;grid-template-columns:56px 1fr;gap:10px;font-size:13px;margin:12px 0}.fact span:first-child{color:var(--muted)}.actions{border-top:1px solid var(--line);padding:14px;flex-wrap:wrap}.actions button{font-size:13px}.steps{background:var(--line);height:3px}.steps div{height:100%;background:var(--blue)}.tip{margin-top:11px;color:var(--muted);font-size:12px;line-height:1.7;padding:0 4px}.rhead{padding:12px 15px 0}.rhead small{margin-left:auto}.right{padding:0 15px 12px}.item{padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.item:last-child{border:none}.item small{display:block;margin-bottom:2px}.item b{font-size:14px;font-weight:550}.item p{font-size:12px;color:var(--muted);margin-top:3px}.changed b{color:var(--blue)}.switch{gap:4px;margin:18px 0 8px;flex-wrap:wrap}.switch button{font-size:13px;padding:6px 10px}.switch [aria-pressed=true]{color:var(--blue);background:var(--sel);font-weight:600}#snapshot{padding:18px 20px;min-height:112px;overflow-wrap:anywhere}#snapshot p{margin:6px 0;white-space:pre-line;font-size:13px}#snapshot small{display:block;margin-top:6px}.foot{font-size:12px;color:var(--muted);margin:18px 0;display:flex;align-items:center;gap:10px;flex-wrap:wrap}.link{color:var(--blue);padding:3px 0;font-size:12px}.switcher{display:flex;border-radius:8px;border:1px solid var(--line);padding:3px;background:var(--bg)}.switcher button{font-size:13px}.switcher button[aria-pressed=true]{background:var(--sel);color:var(--blue);font-weight:600}.rail select{display:none}.blurb{font-size:12px;color:var(--muted);margin:12px 0 2px}.callout{border-left:3px solid var(--blue);padding:8px 12px;background:var(--soft);font-size:13px;margin:12px 0}.versions button{border:1px solid var(--line);font-size:12px;margin-right:6px}.versions [aria-pressed=true]{color:var(--blue);background:var(--sel)}
+@media(min-width:1081px){.rail,.rightcol{position:sticky;top:12px}}
+@media(max-width:1080px){.workspace{grid-template-columns:220px minmax(0,1fr);gap:12px}.rightcol{grid-column:1/-1;grid-row:1}.right{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.item{border:none;padding:6px 0 0}.rhead{padding-top:9px}.event{font-size:12px;grid-template-columns:34px 31px 1fr;gap:4px;padding:7px 4px}.trace{max-height:none}main{padding:17px}.article{padding:17px}}
+@media(max-width:720px){header{padding:0 12px;gap:7px}.extra{display:none}main{padding:14px 12px}.line{flex-wrap:wrap;gap:7px}.switcher{width:100%}.switcher button{flex:1}.workspace{display:flex;flex-direction:column;gap:10px;margin-top:12px}.workspace>*{width:100%}.trace,.rail .cardtop{display:none}.rail select{display:block;width:100%;padding:10px 12px;border:0}.rightcol{order:3}.right{grid-template-columns:repeat(2,1fr);gap:6px 12px}.article{padding:15px}h1,h2{font-size:18px}.actor{margin-bottom:9px}.object{margin-top:10px;padding:11px}.actions{padding:11px;gap:6px}.tip{font-size:12px}.item{border-top:1px solid var(--line);margin-top:5px}.foot{gap:5px}.switch{gap:2px}.switch button{padding:6px 7px}.actor time{font-size:12px}}
+</style>
+<header><a id="home" href="mission-walkthrough.html" style="color:inherit;text-decoration:none">← 返回概览</a><span class="muted">/</span>长期目标<span class="extra muted">/　从第一次委托开始</span><span class="grow"></span><small>交互演示 · 模拟数据</small><button id="restart">↺ 重看</button></header>
+<main>
+<div class="line"><h1>谁在什么时候做了什么？</h1><span class="grow"></span><div class="switcher" aria-label="选择业务示例"><button id="video">科技账号运营</button><button id="code">软件持续维护</button></div></div>
+<p id="subtitle"></p>
+<div class="workspace">
+<section class="card rail"><div class="cardtop"><h3>运行时间线</h3><small>点击任一步</small></div><div class="trace" id="events"></div><select id="pick" aria-label="跳转到时间点"></select></section>
+<div class="center">
+<section class="card"><div class="steps"><div id="percent"></div></div><article class="article" id="stage" aria-live="polite"></article><div class="actions"><button id="back">← 上一步</button><small id="counter"></small><div class="grow"></div><button class="primary" id="next">下一步 →</button></div></section>
+<p class="tip">按钮仅用于推演时间。实际运行时，AI 与程序自动接力，只有标记为「你」的步骤需要你操作。</p>
+<div class="switch" id="tabs"><button id="doc">团队文档</button><button id="ctx">下次 AI 看到什么</button><button id="receipt">实际回执</button></div>
+<section class="card" id="snapshot"></section></div>
+<aside class="card rightcol"><div class="rhead"><h3>截至此刻</h3><small>由 Baton 记录</small></div><div id="state" class="right"></div></aside>
+</div>
+<div class="foot"><span class="tag human">你</span>给目标、补资料<span class="tag ai">AI</span>想办法、写文档、提出行动<span class="tag sys">程序</span>执行请求、保存回执、准时唤醒<span class="grow"></span>仅演示，不调用真实模型或账号。</div>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const videoGoal='帮我长期运营科技账号。先弄清观众愿意看什么，不要为了更新频率凑内容。';
+const codeGoal='帮我长期维护这个仓库，优先解决影响用户的重复故障。';
+const v1='目前先看同样发布满一天的稿件。12 条里只有 4 条时长和题材接近。短开场也许更好，但不能从播放量直接判断。请研究员把这 4 条的前 30 秒拆出来，特别留意反例。依据是你刚上传的稿件表。';
+const v2='研究员在 T81 找到一条突发新闻，流量来源不同。去掉它后只剩 3 条。我暂时保留原剪辑方式。等新样本再看，不要把「开场越短越好」当作团队规则。依据见 T81 的《开场对照表》。';
+const v3='3 条反馈指向同一现象。复现时需要记录应用版本，以及出现问题前的网络变化。先保留原始日志，暂不修改代码。';
+const actors={b:['ai','阿禾','AI 首次分析'],j:['ai','阿杰','AI 首次分析'],u:['human','你','委托人'],p:['sys','Baton','程序'],m:['ai','小林','AI 负责人'],r:['ai','小安','AI 研究员'],e:['ai','小周','AI 技术负责人']};
+const scenarios={
+video:{name:'科技账号运营',team:'小林、阿禾、小安',lead:'小林',goal:videoGoal,book:'我们对观众的几个猜测',steps:[
+['09:00','u','交代目标','你只需要说清楚想要什么','只选小林、阿禾和小安三人，写一句目标，点击「开始」。任务、指标、方法、文档和日程都不用提前准备。','你的原话',videoGoal,'你没指定负责人、分工或个人目标。','还没有任何运营计划，下一步由程序保存委托。',{}],
+['09:00','p','首次调用','程序只准备现场','Baton 保存原话，分配目标编号，并按可用员工顺序先请阿禾分析如何组织工作。共享区目前是空白的。','实际回执','目标 M01 已创建。已发出首次调用。','目标、三人的能力简介和已有资料。','系统尚未创建任务，也没有安排每日巡检。',{start:true,wake:'首次调用中',proof:'M01 · 首次调用已投递'}],
+['09:00','b','提出分工','阿禾建议由小林协调','小林有内容策划经验，小安擅长稿件对比。阿禾可以处理数据和脚本。','分工建议','小林统筹，小安对比稿件，我来打通数据。先问清楚现有数据来源。','你的目标和三人的能力简介。','这只是建议，尚未投递具体工作。',{}],
+['09:00','p','记录分工','Baton 确认成员仍然可用','保存这次目标的负责人和分工依据，向小林投递原始委托。','程序回执','小林已接手协调。','阿禾提出的分工和可用成员。','没有修改全局员工资料。',{assigned:true,proof:'已登记本目标的分工'}],
+['09:01','m','发现缺口','小林决定先问一个问题','小林可以建任务、研究现有材料，也可以先问你。这一次，他认为最缺的是账号自身的数据。','小林发给你的消息','能提供一份近期稿件发布满一天时的数据吗？我想先了解观众在哪个阶段离开。','你说的运营目标和空白资料区。','这段话由小林生成。等你回复期间，没有模型进程在持续思考。',{wake:'等你回复',proof:'提问已送达 · 等待回复'}],
+['09:05','u','补充资料','你上传稿件表','这是本例第二次需要你操作。资料也可以由已有工具采集，具体来源取决于团队的实际能力。','你上传的文件','稿件表现.csv　·　12 条记录','上一步小林提出的问题。','程序保存文件并将新增资料事件送给小林。此刻没有得出任何业务结论。',{data:'稿件表现.csv · 12 条',wake:'资料已到，唤醒小林',proof:'附件已保存 · 新资料事件已送达'}],
+['09:06','m','写下判断','第一份共享文档出现了','小林自己选择了比较口径、标题和写法。另一个负责人完全可以先建任务，稍后整理文档。','小林写入 · 文档 v1',v1,'你上传的 12 条数据。','程序只保存作者与版本。文档里提到要研究，任务中心此时仍然是 0 项。',{doc:v1,wake:'负责人处理中',proof:'团队文档 v1 保存成功'}],
+['09:07','m','提出派工','小林决定请研究员对比开场','他选择研究员小安，提出可执行的工作请求。任务的标题、人选和要求由 AI 根据现场决定。','AI 发出的请求','请小安对比 4 条稿件的前 30 秒，附时间点、可能的反例和对照表。','文档 v1 和稿件表。','目前只有请求。程序若创建失败，不能显示任务已开始。',{wake:'等待建单回执',request:'创建开场对照任务'}],
+['09:07','p','创建 T81','现在，任务中心才有 T81','程序检查人选与重复请求，调用原任务系统，拿到真实编号和投递结果。只有这一步成功后，任务才能算已经创建。','Baton 回执','T81 · 开场对照分析\n负责人　小安　｜　状态　执行中','上一步明确的建单请求。','程序把目标原文、共享文档 v1 和资料引用交给小安，负责人可以结束本轮调用。',{task:'T81 · 执行中',wake:'等 T81 提交',request:null,proof:'T81 · 已创建、启动并投递给小安'}],
+['10:10','r','提交反例','小安提出不同意见','研究员读了同一份共享文档。他没有照抄小林的猜测，而是指出其中一条稿件不适合直接比较。','小安的交付','其中一条是突发新闻，流量来源不同。建议把它单独看。\n附件　开场对照表.csv','T81 的工作要求、原始资料与团队文档 v1。','报告属于任务成果。它不会自动改写共享文档，也不会自动替你确认完成。',{task:'T81 · 待验收',report:'开场对照表.csv · 含反例',wake:'提交事件待处理',proof:'T81 已提交报告 · 等待人工验收'}],
+['10:10','p','传回结果','程序把新证据交回小林','关联任务进入待验收，触发一次负责人调用。Baton 只传递文件、报告和状态，没有判断反例是否成立。','本轮输入的变化','T81 新增报告 1 份。共享文档仍为 v1。','任务系统保存的提交事件。','小林现在可以决定应不应该改原来的判断。',{wake:'报告已到，唤醒小林',proof:'已送达 T81 提交事件'}],
+['10:12','m','修订文档','小林修正了最初的判断','看完研究员的反例后，小林决定暂不批量改稿。他直接修订原文，任何成员以后都能看到新的判断和理由。','小林写入 · 文档 v2',v2,'T81 的《开场对照表》和 v1。','团队得到新结论。没有新增记忆库，也还没有安排下次复盘。',{doc:v2,wake:'负责人处理中',proof:'团队文档 v2 保存成功 · 保留 v1'}],
+['10:12','m','提出复查时间','周四再看，是小林的建议','小林认为三天后可能会有新样本，主动提出一次性唤醒。其他团队可以选择几个小时后或只等事件。','AI 发出的时间请求','周四 09:00 叫醒我一次，检查有没有新样本。','共享文档 v2 的结论。','这是尚未确认的时间请求。此时不能对用户承诺已经排期。',{wake:'尚未登记',request:'申请周四 09:00 复查'}],
+['10:12','p','登记 W09','Baton 确认下次唤醒时间','服务校验时区和时间，持久化 W09，再结束小林的本轮进程。期间关闭模型会话不会丢失这项安排。','Baton 回执','W09　周四 09:00 · 一次性\n原因　检查有没有新样本','小林提出的时间和原因。','T81 仍待人工验收。系统只保存等待条件，不持续消耗模型额度。',{wake:'周四 09:00 · W09',request:null,proof:'W09 已登记 · 一次性'}],
+['09:00','p','新会话接手','换一个模型，也能接上周一的事','周四到点。Baton 可以启动一个全新会话，并给它原始委托、共享文档和真实工作状态。','新会话收到的事实','文档 v2 · T81 待验收 · 新增附件 0 份。\n上次请求　检查有没有新样本。','已保存的 W09、本轮资料清单和 T81 状态。','程序只报告没有新表。要不要继续做，由负责人判断。',{day:'周四',wake:'W09 已触发',proof:'新调用已送达 · W09 已消费'}],
+['09:01','m','决定先不做','小林没有再建一份重复任务','没有新证据，小林选择等你上传新资料。以后如果有新附件，程序会再次送达。','小林给你的更新','还没有新样本。我先保留现有做法。等你补充新数据后，我再用相同口径比较。','原始委托、共享文档 v2、T81 状态和附件清单。','本轮没有新任务，也不必为了写周报再改一次文档。',{wake:'等待新附件',proof:'本轮结束 · 已登记等待新附件'}]
+]},
+code:{name:'软件持续维护',team:'研发团队',lead:'小周',goal:codeGoal,book:'复现笔记',steps:[
+['11:00','u','交代目标','同一套程序，换一个目标','你选了研发团队，没有指定负责人。没有设定固定日报，也没有规定先写一份维护计划。','你的原话',codeGoal,'已有的研发团队。','新目标独立拥有共享区，不自动带入内容运营的笔记。',{}],
+['11:00','p','准备现场','Baton 建立 M02','和运营示例一样，程序交付原始目标与可读资料。这个团队已有 3 条故障反馈。','实际回执','M02 已创建 · 已送达问题清单','你的委托和现有资料。','此时既没有任务，也没有文档正文。',{start:true,data:'已有故障反馈 3 条',wake:'首次调用中',proof:'M02 · 首次调用已投递'}],
+['11:00','j','提出分工','阿杰建议小周协调','小周有维护经验，晓南擅长复现，我来接入工程数据。','分工建议','小周统筹，晓南复现，阿杰维护数据。','现有成员能力与三条反馈。','等待程序登记。',{}],
+['11:00','p','记录分工','Baton 将委托发给小周','确认人员可用后登记分工。','程序回执','小周负责本目标。','团队成员和本次分析。','不改变原有团队。',{assigned:true,proof:'已登记本目标的分工'}],
+['11:01','e','先提出排查','小周决定先复现，再写笔记','三名用户描述相似现象。小周选择先派人复现，等工程师有初步结果再整理共同经验。','AI 发出的请求','请工程师对比反馈，记录应用版本和断线重连步骤，暂不修改代码。','3 条故障反馈。','没有文档也可以建单。这个团队不需要先选择视频数据指标。',{request:'请求复现重复故障',wake:'等待建单回执'}],
+['11:01','p','创建 T92','程序创建任务，等待提交','Baton 提交任务创建与投递，关联 T92。负责人无需安排定时检查。','Baton 回执','T92 · 断线重连复现 · 执行中','小周发出的明确请求。','程序把目标原文与问题资料交给工程师。',{request:null,task:'T92 · 执行中',wake:'等 T92 提交',proof:'T92 已创建并启动'}],
+['12:20','p','送达报告','程序收到了 T92 的提交事件','工程师已上传复现结果。关联任务的提交事件自动送达小周。','执行状态','T92 待验收。工程师提交 1 份复现报告。','工程师的报告与系统任务状态。','小周醒来后，可以决定是否值得整理为团队工作方法。',{task:'T92 · 待验收',report:'复现报告.md',wake:'提交事件已送达',proof:'T92 报告已送达小周'}],
+['12:21','e','首次写笔记','这时才有了第一份文档','小周选择保留可复用的排查方法，并准备等下一次构建完成再比较。','小周写入 · 文档 v1',v3,'3 条反馈和 T92 的复现结果。','文档格式和时机与内容运营示例完全不同。',{doc:v3,proof:'已保存复现笔记 v1',wake:'负责人处理中'}],
+['12:22','e','提出监听请求','小周想等构建完成','负责人提出接收构建事件。程序必须检查本工作空间是否真的接入了构建系统。','AI 的请求','下次构建完成时，请把构建报告发给我。','复现笔记和工作计划。','有请求不代表能监听。',{request:'等待构建结果',wake:'等待程序确认'}],
+['12:22','p','登记失败','没有接入，明确告诉小周','当前工作空间没有构建事件来源。Baton 返回失败原因，不创建空提醒。','Baton 回执','登记失败 · 构建事件源未接入','真实可用的事件来源清单。','小周可以换成等待你发报告，或预约稍后检查。',{request:null,wake:'未登记 · 需要调整',proof:'登记失败 · 构建事件不可用'}],
+['12:23','e','换一种办法','小周改成请你补充报告','收到失败回执后，小周没有声称已经安排监听。','小周发给你的消息','我暂时拿不到构建事件。下次构建后请把报告发给我，我会对照复现笔记判断。','程序返回的真实失败原因。','等你回复，无需每隔几分钟轮询模型。',{wake:'等你发构建报告',proof:'提问已送达 · 等待回复'}]
+]}
+};
+let scene=location.hash==='#code'?'code':'video',i=0,tab='doc',chosen=0;
+const label={b:'AI',j:'AI',u:'你',p:'程序',m:'AI',r:'AI',e:'AI'};
+function snapshot(){
+ const s={start:false,day:'周一',wake:'尚未启动',versions:[],proofs:[]};
+ scenarios[scene].steps.slice(0,i+1).forEach(([t,who,,,,,,,,patch])=>{
+ Object.assign(s,patch);
+ if(patch.doc)s.versions.push({text:patch.doc,by:actors[who][1],when:s.day+' '+t});
+ if(patch.proof)s.proofs.unshift([s.day+' '+t,patch.proof]);
+ });return s
+}
+function draw(){el('home').href='mission-walkthrough.html#'+scene;
+ const a=scenarios[scene],s=snapshot(),n=s.versions.length,[t,who,name,title,body,head,text,input,out,patch]=a.steps[i];
+ const [cls,by,role]=actors[who];
+ for(const key of ['video','code'])el(key).setAttribute('aria-pressed',String(scene===key));
+ el('subtitle').textContent=a.team+'　/　'+(s.assigned?a.lead+' 负责':'尚未分工')+'　·　'+a.goal;
+ let day='周一';
+ el('events').innerHTML=a.steps.map(([t,w,k,,,,,,,p],j)=>{
+ const section=(j===0||p.day)?'<div class="day">'+(day=p.day||day)+'</div>':'';
+ return section+'<button class="event '+(j>i?'future':'')+'" data-step="'+j+'" aria-current="'+(i===j?'step':'false')+'"><time>'+t+'</time><span class="tag '+actors[w][0]+'">'+label[w]+'</span><span>'+k+'</span></button>'}).join('');
+ day='周一';el('pick').innerHTML=a.steps.map(([t,w,k,,,,,,,p],j)=>'<option value="'+j+'" '+(i===j?'selected':'')+'>'+(j+1)+' / '+a.steps.length+'　'+(day=p.day||day)+' '+t+' · '+label[w]+' · '+k+'</option>').join('');
+ const track=el('events'),hit=track.querySelector('[aria-current=step]');
+ if(hit.offsetTop-track.offsetTop<track.scrollTop||hit.offsetTop-track.offsetTop+hit.offsetHeight>track.scrollTop+track.clientHeight)track.scrollTop=hit.offsetTop-track.offsetTop-track.clientHeight/2;
+ el('stage').innerHTML='<div class="actor"><span class="tag '+cls+'">'+role+'</span><b>'+by+'</b><time>'+s.day+' '+t+'</time></div><h2>'+title+'</h2><p>'+body+'</p><div class="object"><strong>'+head+'</strong><div>'+text+'</div></div><div class="fact"><span>依据</span><span>'+input+'</span></div><div class="fact"><span>结果</span><span>'+out+'</span></div>';
+ el('counter').textContent=(i+1)+' / '+a.steps.length;el('percent').style.width=((i+1)*100/a.steps.length)+'%';
+ el('back').disabled=i===0;
+ el('next').textContent=i===a.steps.length-1?'换个例子 →':'下一步 · '+a.steps[i+1][2]+' →';
+ const item=(key,val,note,changed)=>'<div class="item '+(changed?'changed':'')+'"><small>'+key+'</small><b>'+val+'</b><p>'+note+'</p></div>';
+ el('state').innerHTML=item('负责人',s.assigned?a.lead+' · '+a.team:'尚未确定',s.start?'已保存目标 '+(scene==='video'?'M01':'M02'):'尚未交给程序',patch.start)+item('团队文档',n?'《'+a.book+'》 v'+n:'尚无正文',n?s.versions.at(-1).by+' · '+s.versions.at(-1).when:'等待团队第一次写入',patch.doc)+item('关联任务',s.task||'0 项',s.report||(!s.task&&s.request?'请求尚未成功':'只统计真实任务回执'),patch.task)+item('下一次推进',s.wake,s.request||(!s.start?'由你点击开始':s.wake.includes('W09')?'一次唤醒，不会每天重复':'根据当前事件与回执显示'),patch.wake);
+ for(const k of ['doc','ctx','receipt'])el(k).setAttribute('aria-pressed',String(tab===k));
+ const area=el('snapshot');
+ if(tab==='doc'){
+ if(!n)area.innerHTML='<h3>尚未写入团队文档</h3><p class="muted">此时只有'+(s.task?'任务和资料':s.data?'原始委托和资料':'你的委托')+'。系统不会先替团队写好策略或文档模板。</p>';
+ else{
+ const ix=chosen||n,d=s.versions[ix-1];
+ area.innerHTML='<div class="line"><h3>'+a.book+'</h3><span class="grow"></span><div class="versions">'+s.versions.map((v,k)=>'<button data-version="'+(k+1)+'" aria-pressed="'+(ix===k+1)+'">v'+(k+1)+'</button>').join('')+'</div></div><small>'+d.by+' · '+d.when+(ix===n?' · 当前版本':' · 历史版本')+'</small><p>'+d.text+'</p><small>标题与正文由团队决定。Baton 保存作者、时间和各次修改。</small>'}
+ }else if(tab==='ctx'){
+ area.innerHTML='<h3>若此刻启动一个新会话</h3>'+(s.start?'<p>你的委托　'+a.goal+'</p><p>已知资料　'+[s.data,s.report].filter(Boolean).join('、').replace(/^$/,'暂无')+'</p><p>任务状态　'+(s.task||'尚未创建任务')+'</p><p>当前安排　'+s.wake+'</p>'+(n?'<div class="callout">团队文档 v'+n+'　'+s.versions.at(-1).text+'</div>':'<p>共享文档　尚无内容</p>')+'<small>由程序按当时的现场组装。新模型无需延续旧会话。</small>':'<p>尚未开始，没有负责人调用。</p>')
+ }else{
+ area.innerHTML='<h3>哪些事情已经办成了？</h3>'+(s.request?'<div class="callout">待确认　'+s.request+'。仍在等程序回复。</div>':'')+(s.proofs.map(([t,k])=>'<p><small>'+t+'</small>'+k+'</p>').join('')||'<p class="muted">还没有操作回执。</p>')
+ }
+}
+function step(to){i=to;chosen=0;draw()}
+function select(k){scene=k;tab='doc';step(0)}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;const id=b.id;
+ if(b.dataset.step!==undefined){step(Number(b.dataset.step));el('events').querySelector('[aria-current=step]').focus({preventScroll:true});return}
+ if(b.dataset.version){chosen=Number(b.dataset.version);draw();el('snapshot').querySelector('[aria-pressed=true]').focus({preventScroll:true});return}
+ if(id==='restart')select(scene);
+ if(id==='video'||id==='code')select(id);
+ if(id==='back'&&i>0)step(i-1);
+ if(id==='next'){if(i===scenarios[scene].steps.length-1)select(scene==='video'?'code':'video');else step(i+1)}
+ if(['doc','ctx','receipt'].includes(id)){tab=id;chosen=0;draw()}
+ if(innerWidth<=720&&['next','back','restart'].includes(id))el('pick').scrollIntoView({block:'start'})
+});
+el('pick').onchange=e=>step(+e.target.value);
+document.addEventListener('keydown',e=>{if(e.target.tagName==='SELECT'||e.altKey||e.metaKey||e.ctrlKey)return;if(e.key==='ArrowRight'&&i<scenarios[scene].steps.length-1)step(i+1);if(e.key==='ArrowLeft'&&i>0)step(i-1)});
+draw()
+</script></html>

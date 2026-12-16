@@ -20,7 +20,7 @@ function paragraph(value, columns, indent = '') {
     return [...lines, current].join('\n');
   }).join('\n');
 }
-const groups = { notifications:'通知', communications:'沟通', storage:'数据存储', automations: '自动化', tasks: '任务', agents: '数字员工', roles: '角色', teams: '团队',
+const groups = { missions:'长期目标',notifications:'通知', communications:'沟通', storage:'数据存储', automations: '自动化', tasks: '任务', agents: '数字员工', roles: '角色', teams: '团队',
   workflows: '工作流', runtimes: 'Runtime', plugins: '插件', mcps: 'MCP' };
 const operations = {'stop-execution':'终止员工的本次执行',pause:'暂停当前执行',resume:'继续原执行','retry-now':'立即重试待恢复投递','retry-failed-node':'恢复原失败节点','retry-orchestration':'恢复原协调执行',pin:'置顶任务',unpin:'取消置顶',archive:'归档已完成任务',unarchive:'恢复归档任务',console:'读取脱敏控制台事件','console-content':'读取已保存执行正文',files:'浏览工作目录',file:'读取文件内容',download:'下载文件原始字节',changes:'读取工作区变更',diff:'读取文件差异',artifact:'读取交付快照',attachment:'下载附件',message:'发送消息与附件',read:'标记会话已读',retry:'重试原失败回复',tools:'查询 MCP 工具','check-compatibility':'刷新扩展兼容性', trigger: '立即执行自动化', triggers: '分页查询触发记录', list: '列出与搜索配置', get: '读取完整详情', create: '创建配置', update: '更新配置', delete: '删除允许删除的配置', test: '真实测试模型连接', import: '从公共目录、Git 或本地安装插件', models: '查询 Provider 可用模型与思考档位' };
 operations.usage = '查询 Token 用量与已报告费用';
@@ -40,7 +40,7 @@ const operationLabel = (group, operation) => groupOperations[group]?.[operation]
 // plus auth; tests/configuration-cli.test.mjs fails when one is missing.
 const catalog = [
   ['usage', 'Token 用量与已报告费用'],
-  ['tasks', '任务 / 进度 / 协作 / 澄清'], ['communications', '私聊 / 群聊 / 消息与附件'], ['automations', '自动化 / 定时执行 / 触发记录'],
+  ['missions','长期目标 / 分工 / 共享目录'], ['tasks', '任务 / 进度 / 协作 / 澄清'], ['communications', '私聊 / 群聊 / 消息与附件'], ['automations', '自动化 / 定时执行 / 触发记录'],
   ['agents', '数字员工'], ['roles', '角色（共用系统提示词）'], ['mcps', 'MCP 市场'], ['plugins', '插件市场'], ['workflows', '工作流'], ['teams', '团队'],
   ['runtimes', 'Runtime 配置与连接查询'], ['notifications','系统通知与手机推送'], ['storage', '数据目录 / 存储用量与清理'], ['auth', '登录 / 会话状态 / 退出登录']
 ];
@@ -95,6 +95,7 @@ export function commandUsage(group, operation) {
   if (group === 'tasks' && operation === 'timeline') return 'baton tasks timeline TASK_ID [--run RUN_ID] [--page N | --all] [--limit N] [--at ROW_ID | --before ROW_ID] [--kind run_paused] [--runtime]';
   if (group === 'tasks') return `baton tasks ${operation}${['list', 'create'].includes(operation) ? '' : ' TASK_ID'}${['create', 'update', 'message', 'reply'].includes(operation) ? ' --file FILE.json' : ''}${['create','update'].includes(operation) ? ' [--workflow ID_OR_NAME] [--start]' : operation === 'members' ? ' [--file FILE.json] [--run RUN_ID]' : ''}${operation === 'list' ? ' [--search TEXT] [--status STATUS] [--workflow ID_OR_NAME] [--archived] [--page N | --all]' : ['collaboration', 'questions', 'artifacts'].includes(operation) ? ' [--run RUN_ID] [--page N | --all]' : ['progress', 'message', 'reply', 'terminate'].includes(operation) ? ' [--run RUN_ID]' : ''}${['terminate', 'delete'].includes(operation) ? ' --yes' : ''}`;
   if (group === 'auth') return `baton auth ${operation}${operation === 'login' ? ' --username NAME [--password-stdin]' : ''}`;
+  if(group==='missions' && ['files','file','list'].includes(operation))return 'baton missions '+operation+({files:' ID [--path DIR] [--offset N]',file:' ID --path FILE',list:' [--search TEXT] [--agent ID] [--page N | --all]'})[operation];
   const id = ['get', 'update', 'delete', 'test', 'trigger', 'triggers', 'tools', 'check-compatibility'].includes(operation) ? ' ID' : operation === 'models' ? ' PROVIDER' : '';
   if (group === 'automations' && ['list', 'triggers'].includes(operation)) return `baton automations ${operation}${id}${operation === 'list' ? ' [--search TEXT]' : ''} [--status STATUS] [--page N | --all]`;
   const file = ['create', 'update', 'import'].includes(operation) ? ' --file FILE.json' : '';
@@ -253,6 +254,13 @@ export function formatOutput(args, data, { columns = 100, help: isHelp = false }
   columns = Math.max(40, Math.min(160, columns || 100));
   if (!args.length || ['help', 'schema'].includes(args[0]) || isHelp) return help(data, columns, { schema: args[0] === 'schema' });
   const [group, operation] = args;
+  if (group==='missions') {
+    if(operation==='file')return text(data.content??'请在客户端预览该文件');
+    if(operation==='files')return [...data.entries.map(row=>text(row.path)+(row.type==='directory'?'/':'')),data.nextOffset!=null?'下一页 --offset '+data.nextOffset:''].join('\n').trim()||'目录为空';
+    const rows=data.items||[data.mission];
+    return rows.map(m=>[m.objective,m.id+' · '+m.status+' · '+m.phase,m.error||m.summary,m.nextAt,
+      ...(m.members||[]).map(a=>a.name+' · '+(a.duty||'待分工')),...(m.tasks||[]).map(t=>t.title+' · '+t.status+' · '+t.taskId)].filter(Boolean).map(text).join('\n')).join('\n\n')||'暂无长期目标';
+  }
   if (group === 'plugins' && operation === 'list' && data.catalogRevision) {
     const entries = data.items.map(item => [item.name + ' · ' + item.kind, item.description,
       item.source.url + ' · ' + item.source.path, item.source.sha + ' · ' + item.license].join('\n'));

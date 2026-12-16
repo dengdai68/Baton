@@ -12,7 +12,7 @@ const inquiryMode = "你正回答人类对任务的咨询。本轮只回答，�
 const chatRules = '你正在与用户沟通，可以根据用户要求直接执行操作。对于复杂、需要多人协作或持续跟进的工作，可以提醒用户创建任务；是否创建由用户决定，不作为继续处理的前提。';
 const chatOutput = '只输出 JSON 对象 {"reply":"完整回复"}，reply 内可使用 Markdown。只答复本次人类消息，不转交、不安排其他成员，不声称已唤醒或收到其他成员回复。';
 
-function persona(agent) {
+export function persona(agent) {
   // The bound role arrives as data on the (frozen or refreshed) agent snapshot;
   // this module never resolves it. Role text joins the application system
   // instructions alongside the employee's own working rules — never the input.
@@ -70,7 +70,7 @@ export function taskPrompt({ task, run, node, trace, agent, directory, cwd, work
   const autonomous = task.kind === "automation";
   const automaticRules = '本轮是全自动任务，只存在经理和员工，操作者可主动给本轮追加指令或答疑消息；不要主动向操作者提问或等待澄清。信息不足先查询资料或 consultation.audience=agent 咨询其他成员；经理依据目标决策，不编造事实。无法继续时返回 {"summary":"明确原因","automationFailure":"无法继续的原因"}，平台记录错误中断。完成交付时经理返回 managerDecision.nextNodeId=null、nextAgentId=null，进入待验收；下一轮启动前自动确认。';
   const systemPrompt = [
-    truth, persona(agent), autonomous ? taskRules.replace('最终完成须由人类确认。', '交付完成后进入待验收，下一轮启动前自动确认。') : taskRules,
+    truth, persona(agent), task.missionId && `来自长期目标 ${task.missionId}。用户原始目标：${task.missionObjective}。团队共享目录：${task.missionPath}。按需读取、沉淀长期复用资料。本次交付仍保存在任务工作目录。`, autonomous ? taskRules.replace('最终完成须由人类确认。', '交付完成后进入待验收，下一轮启动前自动确认。') : taskRules,
     autonomous ? automaticRules : consultationRules,
     '问题与结果写 summary 或 consultation.question。handoff.recipientAgentId 可交给任意其他任务员工（不能是自己）；handoff、consultation、managerDecision 互斥。',
     '公开协作背景包含本 Run 全部参与者的未读消息，据此理解目标、约束和进展；收件人表示谁处理，不限制谁阅读。只有本轮处理消息和职责是你的待办，看到给他人的派工不重复执行；相关信息不足时主动向合适成员询问或交接，不强行结束讨论。已读过的消息后来成为本轮待办时仍须处理，记忆不足先查询历史原文。',

@@ -399,6 +399,251 @@
           "clean 需要 --target 和 --yes；仅 logs 可指定 --older-than-days，默认 7 天。执行中拒绝清理；成功返回实际释放字节。"
         ]
       },
+      "missions": {
+        "description": "长期目标、员工分工、普通任务与共享文件",
+        "path": "/api/missions",
+        "key": "missions",
+        "operations": [
+          "list",
+          "get",
+          "create",
+          "update",
+          "files",
+          "file"
+        ],
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "objective": {
+              "type": "string",
+              "description": "长期目标原文"
+            },
+            "teamIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "参与团队 ID"
+            },
+            "memberAgentIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "参与员工 ID"
+            }
+          },
+          "required": [
+            "objective"
+          ]
+        },
+        "example": {
+          "objective": "持续跟踪首页推荐位的点击率，数据不足时向我提问",
+          "memberAgentIds": [
+            "agent_analyst"
+          ]
+        },
+        "notes": [
+          "create 选择至少一个团队或员工，支持 ID 或唯一名称。成员决定分工，创建后可能调用模型。",
+          "update ID 使用 message + content 补充要求，或 wake、pause、resume、end。结束不可撤销，已派任务独立运行。",
+          "message 可同时带 document 对象，name 为文件名，text 为至多 128 KiB 的 Markdown、TXT、CSV 或 JSON 文本。每次生成单独文件。",
+          "get ID 返回分工、任务编号与近期记录。用 tasks get 查看任务。files 列目录，file --path 查看文件。"
+        ],
+        "operationInputs": {
+          "list": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {},
+              "required": []
+            },
+            "query": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "page": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991,
+                  "description": "页码，从 1 开始。"
+                },
+                "pageSize": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100,
+                  "description": "每页条数。"
+                },
+                "search": {
+                  "type": "string",
+                  "description": "搜索目录。"
+                },
+                "agentId": {
+                  "type": "string",
+                  "description": "按员工查看参与中的目标"
+                }
+              },
+              "required": []
+            },
+            "example": {}
+          },
+          "get": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {},
+              "required": []
+            },
+            "query": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {},
+              "required": []
+            },
+            "example": {}
+          },
+          "create": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "objective": {
+                  "type": "string",
+                  "description": "长期目标原文"
+                },
+                "teamIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "参与团队 ID"
+                },
+                "memberAgentIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "参与员工 ID"
+                }
+              },
+              "required": [
+                "objective"
+              ]
+            },
+            "query": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {},
+              "required": []
+            },
+            "example": {
+              "objective": "持续跟踪首页推荐位的点击率，数据不足时向我提问",
+              "memberAgentIds": [
+                "agent_analyst"
+              ]
+            }
+          },
+          "update": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "message",
+                    "pause",
+                    "resume",
+                    "wake",
+                    "end"
+                  ]
+                },
+                "content": {
+                  "type": "string",
+                  "description": "补充指令"
+                },
+                "document": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "资料文件名"
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "UTF-8 文本"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "text"
+                  ]
+                }
+              },
+              "required": [
+                "action"
+              ]
+            },
+            "query": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {},
+              "required": []
+            },
+            "example": {
+              "action": "message",
+              "content": "请先确认数据来源"
+            }
+          },
+          "files": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {},
+              "required": []
+            },
+            "query": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "共享目录相对路径"
+                },
+                "offset": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": []
+            },
+            "example": {}
+          },
+          "file": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {},
+              "required": []
+            },
+            "query": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "文件相对路径"
+                }
+              },
+              "required": [
+                "path"
+              ]
+            },
+            "example": {}
+          }
+        }
+      },
       "automations": {
         "description": "全自动定时任务；独立于普通任务列表，触发详情复用任务工作区。",
         "path": "/api/automations",

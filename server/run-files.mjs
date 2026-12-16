@@ -949,6 +949,15 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
       catch (error) { diagnostic("workspace.git_init_failed", { error }); }
       return pinned;
     },
+    async addMissionDocument(mission, {name,text}) {
+      if(typeof name!=='string'|| !/^[^./\\\x00-\x1f][^/\\\x00-\x1f]*\.(?:md|txt|csv|json)$/i.test(name)
+        || Buffer.byteLength(name)>160 || privateWorkspaceEntry(name)) throw new Error('请选择普通 Markdown、TXT、CSV 或 JSON 文件');
+      if(typeof text!=='string'||text.includes('\0')||Buffer.byteLength(text)>128*1024)throw new Error('仅支持 128 KiB 以内的 UTF-8 文本');
+      await workspaceRoot(mission.workspacePath);
+      const path=randomUUID()+'-'+name;
+      await writeFile(join(mission.workspacePath,path),text,{mode:0o600,flag:'wx'});
+      return path;
+    },
     async listWorkingDirectory(task, {path='',offset=0}={}) {
       try { await workspaceRoot(task.workspacePath); }
       catch (error) {

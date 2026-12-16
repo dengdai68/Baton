@@ -55,7 +55,12 @@ export function createWorkspaceDetails({ communicationUI }) {
     usageSection.className = 'employee-profile-section';
     setHtml(usageSection, html`<h4>${$t("近 30 天用量")}</h4><p role="status">${$t("正在读取…")}</p>`);
     const profileBody = $('#modal-content .directory-detail-body') || $('#modal-content');
-    profileBody.append(usageSection);
+    const goals = document.createElement('section');
+    goals.className='employee-profile-section';
+    profileBody.append(goals,usageSection);
+    api('/api/missions?agentId='+encodeURIComponent(member.sourceAgentId || member.id))
+      .then(({missions})=>{if(missions.length)setHtml(goals,html`<h4>长期目标</h4>${missions.map(m=>html`<p><button class="text-action" data-open-mission="${m.id}">${m.objective.slice(0,60)} ↗</button> ${m.duty} ${m.tasks.length?' · 任务执行中':''}</p>`)}`);else goals.remove();})
+      .catch(()=>{goals.textContent='长期目标读取失败';});
     const usageStatus = usageSection.querySelector('p');
     api('/api/agents/'+encodeURIComponent(member.sourceAgentId || member.id)+'/usage?period=30d')
       .then(report => { usageStatus.textContent = usageSummary(report.totals); })
@@ -138,6 +143,7 @@ export function createWorkspaceDetails({ communicationUI }) {
           $t("暂无执行成员")}</dd></div>
         <div><dt>${$t("数字员工")}</dt><dd>${$t("{0} 位", [agents.length])}</dd></div>
         <div><dt>${$t("文件")}</dt><dd><button class="text-action" data-ws-tab="directory">${$t("打开工作目录 ↗")}</button></dd></div>
+        ${run.task.missionId?html`<div><dt>长期目标</dt><dd><button class="text-action" data-open-mission="${run.task.missionId}">${run.task.missionObjective.slice(0,60)} ↗</button></dd></div>`:''}
         ${run.task.kind === 'automation' ? html`<div><dt>${$t("任务来源")}</dt><dd>${$t("自动化 · 配置 v{0}",
           [run.task.automationVersion])}</dd></div>${run.confirmedBy ? html`<div><dt>${$t("完成方式")}</dt><dd>${run.confirmedBy === 'automation' ? $t("自动确认") : $t("手动确认")} · ${exactTime(
             run.confirmedAt)}</dd></div>` : run.status === 'awaiting_acceptance' ? html`<div><dt>${$t("验收安排")}</dt><dd>${$t("下一轮开始前自动确认，也可提前确认完成。")}</dd></div>` : ''}` : ''}

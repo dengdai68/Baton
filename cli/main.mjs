@@ -75,6 +75,11 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
     if (group === 'plugins' && operation === 'list') allowed.push('online');
     if (group === 'agents' && operation === 'list') allowed.push('role');
     if (group !== 'notifications' && ['delete', 'terminate', 'test'].includes(operation)) allowed.push('yes');
+    if (group === 'missions') {
+      if(operation==='list')allowed.push('agent');
+      if(['files','file'].includes(operation))allowed.push('path');
+      if(operation==='files')allowed.push('offset');
+    }
     if (group === 'automations' && ['list','triggers'].includes(operation)) allowed.push('status', 'page', 'all');
     if(['tasks','communications'].includes(group)) {
       if(operation==='console')allowed.push('agent','before','follow');
@@ -168,6 +173,36 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
     if(!flags.yes)throw usage('切换工作目录并清除任务、运行历史和沟通会话需要 --yes');
     const input=await readInput(flags.file,stdin);validateInput(input, contracts.storage.update.input);
     return client.request(resources.storage.path,{method:'PUT',body:{...input,clearTaskHistory:true}});
+  }
+  if (group === 'missions') {
+    const base='/api/missions', detail=base+'/'+id;
+    if(operation==='list'){
+      const query=new URLSearchParams({page:String(page),search:flags.search||''});
+      if(flags.agent)query.set('agentId',flags.agent);
+      return readDirectoryPages(client,base,'missions',query,flags.all);
+    }
+    if(operation==='get')return client.request(detail);
+    if(['files','file'].includes(operation)){
+      const query=new URLSearchParams({path:flags.path||''});
+      if(flags.offset!==undefined)query.set('offset',flags.offset);
+      return client.request(detail+'/'+operation+'?'+query);
+    }
+    const body=await readInput(flags.file,stdin);
+    validateInput(body,contracts.missions[operation].input);
+    if(operation==='create'){
+      const refs=await client.request('/api/catalog-references');
+      for(const [field,key] of [['memberAgentIds','agents'],['teamIds','teams']]){
+        if(body[field])body[field]=body[field].map(value=>{
+          const exact=refs[key].find(row=>row.id===value);
+          if(exact)return exact.id;
+          const matches=refs[key].filter(row=>row.name===value);
+          if(matches.length!==1)throw usage('员工或团队名称无法唯一定位，请提供准确 ID');
+          return matches[0].id;
+        });
+      }
+      return client.request(base,{method:'POST',body});
+    }
+    return client.request(detail,{method:'PUT',body});
   }
   if (group === 'automations') return executeAutomationCommand(client, operation, id, flags, page, stdin);
   if (group === 'communications') return executeCommunication(client, operation, id, flags, page, stdin, {signal,pollMs});

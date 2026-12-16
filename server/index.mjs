@@ -1,4 +1,5 @@
 // Start the loopback service, authenticate callers and assemble the shared HTTP control plane.
+import { createMissionScheduler } from "./mission-scheduler.mjs";
 import { createAttention } from "./attention.mjs";
 import { existsSync } from "node:fs";
 import { networkInterfaces, hostname } from "node:os";
@@ -411,7 +412,7 @@ process.on('message', async message => {
   try { await ensureBusiness(); }
   catch { process.send?.({ type: 'baton-update-readiness', id: message.id, ready: false }); return; }
   const busy = Boolean(app.updateRestartLease || app.resettingData || app.writeRequests || app.runtimeTestActive || taskDeletionLocks.size
-    || pluginUpdates.status().running || app.communications.isActive()
+    || app.missionScheduler?.isActive() || pluginUpdates.status().running || app.communications.isActive()
     || app.store.listPatrolRunIds().length || app.store.listRecoveryRunIds().some(hasActiveExecution));
   if (!busy) {
     const timer = setTimeout(() => { app.updateRestartLease = null; }, 30000); timer.unref();
@@ -445,9 +446,16 @@ function startSchedulers() {
     blocked: () => app.resettingData || Boolean(app.updateRestartLease) || app.store.configurationBlocked(),
     onError: (error, runId) => diagnostic('automation.scheduler_failed', { error, runId })
   });
-  taskPatrol.start(); automationScheduler.start();
+  app.missionScheduler?.stop();
+  app.missionScheduler = createMissionScheduler({
+    store: app.store, files: app.runFiles, execute: (current, runId) => executeRun(current, runId, runExecutionOptions),
+    blocked: () => app.resettingData || Boolean(app.updateRestartLease) || app.store.configurationBlocked(),
+    onError: (error, id) => diagnostic('mission.scheduler_failed', { error, id })
+  });
+  taskPatrol.start(); automationScheduler.start(); app.missionScheduler.start();
 }
 server.on('close', () => {
   clearInterval(attentionTimer); attention?.close(); pushIdentity?.close();
+  app.missionScheduler?.stop();
   clearInterval(backgroundBootstrap); clearInterval(communicationPoll); taskPatrol?.stop(); automationScheduler?.stop();
 });

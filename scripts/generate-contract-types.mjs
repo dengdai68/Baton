@@ -70,7 +70,9 @@ export async function checkContractTypes(file, expected) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const output = generateContractTypes(contracts);
+  // The local-only Mission API is not exposed by the mobile workspace service.
+  const { missions, ...workspaceContracts } = contracts;
+  const output = generateContractTypes(workspaceContracts);
   if (process.argv[2] === '--check') {
     try {
       await checkContractTypes(destination, output);

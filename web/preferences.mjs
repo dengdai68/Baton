@@ -4,6 +4,7 @@ export const PREFERENCES_KEY = "baton.presentation.v1";
 export const NAVIGATION = [
   { id: "inbox", label: $t("待我处理"), group: $t("工作") },
   { id: "tasks", label: $t("任务"), group: $t("工作") },
+  { id: "missions", label: $t("长期目标"), group: $t("工作") },
   { id: "automations", label: $t("自动化"), group: $t("工作") },
   { id: "communication", label: $t("沟通"), group: $t("工作") },
   { id: "teams", label: $t("团队"), group: $t("组织") },

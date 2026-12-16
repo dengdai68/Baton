@@ -15,4 +15,8 @@
 | 如何调度、分页和控制开销 | [自动化](27-automations.md)、[性能与资源预算](28-performance-architecture.md) |
 | 如何从其他设备连接并接收提醒 | [工作空间服务](31-workspace-service.md)、[常驻服务](32-resident-service.md)、[通知](34-push-notifications.md) |
 
+[macOS 长期目标使用与运行边界](35-missions.md)
+
+[长期目标系统设计提案](development/mission-system-design.md) · [目标概览与共享文件](development/mission-walkthrough.html) · [团队分工](development/mission-walkthrough.html#owners) · [团队运行过程](development/mission-process.html)（模拟数据，尚未上线）
+
 [演示素材目录](media/README.md)说明首页与教程所用的截图和动图。[贡献指南](../CONTRIBUTING.md)说明如何维护各层文档。

@@ -1,0 +1,13 @@
+Baton CLI — 长期目标
+
+长期目标、员工分工、普通任务与共享文件
+
+子命令
+  list           列出与搜索配置
+  get            读取完整详情
+  create         创建配置
+  update         更新配置
+  files          浏览工作目录
+  file           读取文件内容
+
+查看具体操作参数：在命令后加 --help，例如 baton missions list --help。

@@ -317,3 +317,6 @@ MCP 详情编辑验收：test-market-catalog.mjs 同时核对共享抽屉标题�
 安装包验收会在任务 Markdown 里解码跨目录、带空格和中文文件名的图片。
 
 安装包验收覆盖 Mac 任务快捷搜索的键盘跳转，以及未读会话优先排序和点击打开。
+
+generate-contract-types.mjs 的手机输出不含 macOS 本地专用的 missions 资源，公共契约验证仍覆盖其所有操作。
+长期目标真实验收见 docs/35-missions.md 的桌面概览与验收。脚本 scripts/test-mission-e2e.mjs 只在 Mac 上显式开启，并使用独立 HOME、工作根与认证库。

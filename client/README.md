@@ -159,3 +159,5 @@ plugins.list 查询的 online 字段选择公共目录。plugins.import 输入�
 Runtime 和员工写入契约共用 environmentEntries。配置返回 environmentKeys 名称数组，CLI 与 App 均可保留已有私密值、替换或删除。
 
 `contracts/tasks.mjs` 的 file 和 download 共用 path。任务可读取工作目录相对文件或该 Run 的 Trace output 绝对文件，目录浏览和差异仍使用相对路径。
+
+contracts/missions.mjs 声明桌面本地长期目标的读写和文件查询，未开放到手机工作空间。

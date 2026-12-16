@@ -2,6 +2,8 @@
 
 /** Decode the initial view and its optional deep-link selection. */
 function routeFromLocation() {
+  const mission = location.pathname.match(/^\/missions(?:\/([^/]+))?$/);
+  if (mission) return { view: "missions", missionId: mission[1] || null, runId: null };
   const automation = location.pathname.match(/^\/automations(?:\/([^/]+))?$/);
   if (automation) return { view: "automations", automationId: automation[1] || null, runId: null };
   const settings = location.pathname.match(/^\/settings(?:\/(general|appearance|workspaces|workspace|cli|repositories|runtime|devices|updates|logs|notifications))?$/);
@@ -27,6 +29,7 @@ const session = {
 };
 
 const state = {
+  missionId: initialRoute.missionId || null,
   automationId: initialRoute.automationId || null,
   agents: [], teams: [], tasks: [], runs: [], events: [], workflowTemplates: [], roles: [],
   workspace: null, selectedRunId: initialRoute.runId, selectedAgentId: null,

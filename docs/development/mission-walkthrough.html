@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>长期目标 · Baton 交互原型</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#191b23;--sub:#656b7b;--quiet:#818898;--edge:#e6e8ee;--soft:#f6f7fa;--hover:#eef0f5;--blue:#255ad7;--teal:#098376;--hot:#b65829;--tint:#edf3ff}
+@media(prefers-color-scheme:dark){:root{--bg:#191a1e;--fg:#edf0f6;--sub:#b1b6c2;--quiet:#989eac;--edge:#34363e;--soft:#22242b;--hover:#2d3039;--blue:#84aaff;--teal:#53c4b2;--hot:#ffae7a;--tint:#223251}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+button,select,a{font:inherit;font-size:13px;color:var(--sub);border:none;background:none;border-radius:6px;cursor:pointer;padding:5px 9px;display:inline-flex;gap:6px;align-items:center;text-decoration:none;white-space:nowrap;justify-content:center}
+select{max-width:100%;background:var(--soft)}button:hover,a:hover{background:var(--hover);color:var(--fg)}:focus-visible{outline:2px solid var(--blue);outline-offset:1px}button:disabled{opacity:.35;cursor:default}
+h1,h2,h3,p{margin:0}h1{font-size:22px;letter-spacing:-.45px}h2{font-size:15px;font-weight:600}h3{font-size:14px}small,.sub{font-size:12px;color:var(--sub)}.muted{color:var(--sub)}.blue{color:var(--blue)}.teal{color:var(--teal)}.hot{color:var(--hot)}.bold{font-weight:600;color:var(--fg)}
+.row,.bar,.segment,nav{display:flex;align-items:center;gap:10px}.bar{justify-content:space-between}.wrap{flex-wrap:wrap}.grow{flex:1}.icon{width:16px;height:16px;flex:none;vertical-align:middle}.outline{border:1px solid var(--edge);background:var(--bg)}.primary,.primary:hover{background:var(--blue);color:var(--bg);padding:6px 16px}
+header{border-bottom:1px solid var(--edge)}.shell,main{max-width:1264px;padding:0 32px;margin:auto}.shell{min-height:52px}.brand{font-size:16px;letter-spacing:-.35px}.crumb{color:var(--quiet);font-size:14px}.segment{gap:2px;border-radius:8px;background:var(--soft);padding:3px}.segment button{padding:3px 10px}.segment button[aria-pressed=true]{background:var(--bg);color:var(--fg);outline:1px solid var(--edge);font-weight:550}
+.title{padding:22px 0 10px}.title p{margin-top:3px;color:var(--sub);font-size:13px}nav{gap:19px;border-bottom:1px solid var(--edge);height:44px}nav button{border-radius:0;height:100%;padding:0 3px;border-bottom:2px solid transparent;font-size:14px}nav button[aria-pressed=true]{border-color:var(--blue);color:var(--fg);font-weight:600}
+main{padding-bottom:32px}.tools{margin:18px 0 12px}.box,.stats,.files{border:1px solid var(--edge);border-radius:10px;overflow:hidden;min-width:0}.stats{display:grid;grid-template-columns:repeat(var(--count),1fr)}.stat{padding:16px 20px;position:relative}.stat+.stat{border-left:1px solid var(--edge)}.stat strong{font-size:28px;line-height:1.45;display:block;font-weight:600;letter-spacing:-.65px}.stat label{font-size:13px;color:var(--sub)}.spark{position:absolute;width:30%;right:7%;top:37%}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}.box{padding:16px 19px}.legend{font-size:12px;color:var(--sub);gap:6px}.sample{width:18px;border-top:2px solid var(--ink);margin-left:8px}.sample.prev{border-top:2px dashed var(--quiet)}
+.plot{position:relative;margin:7px -4px 0;cursor:crosshair}.plot svg{display:block;width:100%;overflow:visible}.plot text{font-size:11px;fill:var(--sub)}.tip{position:absolute;top:7px;font-size:12px;background:var(--bg);border:1px solid var(--edge);box-shadow:0 4px 15px #0001;border-radius:7px;padding:8px 10px;pointer-events:none;line-height:1.8;z-index:2}.guide{position:absolute;top:8%;bottom:17%;width:1px;background:var(--sub);pointer-events:none}.lower{grid-template-columns:1.35fr 1fr}.note{line-height:1.8;font-size:14px;margin:11px 0}.footer{border-top:1px solid var(--edge);padding-top:11px;margin-top:12px}.table{overflow:auto}table{width:100%;font-size:13px;border-collapse:collapse;text-align:right;white-space:nowrap}th{font-weight:400;color:var(--sub);font-size:12px}td,th{padding:9px 4px;border-bottom:1px solid var(--edge)}tr:last-child td{border:0}td:first-child,th:first-child{text-align:left;padding-left:0}.rank{color:var(--quiet);display:inline-block;width:21px}td button{padding:0;white-space:normal;text-align:left}.empty{text-align:center;padding:70px 12px;color:var(--sub);line-height:2}.empty h2{color:var(--fg);margin:7px}.empty button{margin-top:14px}
+.files{display:grid;grid-template-columns:285px minmax(0,1fr);min-height:600px;margin-top:18px}.side{border-right:1px solid var(--edge);background:var(--soft)}.head{height:45px;gap:4px;background:var(--bg);border-bottom:1px solid var(--edge);padding:0 11px}.head button{padding:4px 6px}.head button[aria-pressed=true],.tree button[aria-pressed=true]{background:var(--hover);color:var(--fg);font-weight:550}.tree{padding:9px}.tree button,summary{width:100%;text-align:left;justify-content:flex-start;padding:6px 9px;cursor:pointer;font-size:13px;color:var(--fg)}summary{list-style:none}summary::before{content:'▸';display:inline-block;width:14px;color:var(--quiet)}details[open]>summary::before{content:'▾'}details button{padding-left:30px!important}.tree .sub{padding:13px 9px 5px}.tree .icon{color:var(--quiet)}.path{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;font-size:13px}.preview{min-width:0}.body{padding:26px;overflow:auto;max-height:72vh}.body h2{font-size:21px;margin-bottom:16px}.body h3{font-size:16px;margin:18px 0 6px}.body p{line-height:1.9;margin-bottom:9px}.body th{position:sticky;top:-26px;background:var(--bg)}.body tr.active{background:var(--tint);color:var(--blue)}.body table{margin:12px 0}.body th,.body td{padding:8px 12px}.body pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.8 ui-monospace,monospace}.plus,.minus{display:block;padding:4px 8px;background:color-mix(in srgb,var(--teal) 10%,transparent)}.minus{background:color-mix(in srgb,var(--hot) 11%,transparent)}
+dialog{border:1px solid var(--edge);color:var(--fg);background:var(--bg);border-radius:13px;padding:21px;width:min(440px,94vw);box-shadow:0 12px 48px #0002}dialog::backdrop{background:#13192c47}dialog label{padding:10px 0}dialog input{accent-color:var(--blue);width:16px;height:16px}dialog .bar{gap:4px}dialog .pick{border-bottom:1px solid var(--edge)}dialog p{margin:8px 0}.task{padding:16px 0;border-bottom:1px solid var(--edge)}.task p{margin-top:5px}
+@media(max-width:950px){.shell,main{padding-inline:18px}.spark{display:none}.stat{padding:12px}.box{padding:14px}.files{grid-template-columns:225px minmax(0,1fr)}.lower{grid-template-columns:1fr}.title{padding-top:15px}.grid{gap:12px}.hide{display:none}}
+@media(max-width:735px){.shell,main{padding-inline:13px}.shell{min-height:48px}.crumb,.desktop{display:none}.title{align-items:flex-start;gap:5px}h1{font-size:19px}.title p{font-size:12px}.title select{max-width:118px;font-size:12px}.stats{grid-template-columns:repeat(min(var(--count),2),1fr)}.stat:nth-child(3),.stat:nth-child(4){border-top:1px solid var(--edge)}.stat:nth-child(3){border-left:0}.stat strong{font-size:23px}.grid,.files{grid-template-columns:100%}.grid{gap:10px;margin:10px 0}.tools{margin:12px 0;gap:8px}.tools>div:first-child{width:100%}.side{border-right:0;border-bottom:1px solid var(--edge)}.tree{max-height:212px;overflow:auto}.files{display:block}.body{padding:16px}.body th{top:-16px}.head{padding:0 6px}.preview{scroll-margin-top:6px}nav{gap:10px}nav a{padding-inline:0;font-size:12px}.segment button{padding:4px 8px}.box{padding:12px}.row,.bar{gap:7px}.legend{gap:4px}.task{flex-wrap:wrap}.table td{white-space:normal}.rank{display:none}.table td:first-child{max-width:46vw}.body td{white-space:nowrap}.smallhide{display:none}}
+.roster{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.person,.piece{text-align:left;justify-content:flex-start;white-space:normal;gap:12px;padding:14px;color:var(--fg)}.person{border:1px solid var(--edge);border-radius:9px}.person small{display:block;margin-top:3px}.portrait{display:grid;place-items:center;width:34px;height:34px;background:var(--soft);color:var(--blue);border-radius:10px;font-size:15px;font-weight:600}.piece{width:100%;padding:12px;font-size:14px;margin-top:6px}.piece[aria-pressed=true],.person[aria-pressed=true]{background:var(--tint);color:var(--blue)}.owners{grid-template-columns:minmax(270px,1fr) 2fr}.owners .box{padding:20px}.owners h2{font-size:16px}.owners .explain{color:var(--sub);margin:4px 0 8px;line-height:1.7}.owners .footer{padding:14px 0 4px}.origin{font-size:12px;color:var(--blue);padding-inline:4px}
+@media(max-width:735px){.roster,.owners{grid-template-columns:1fr;gap:7px}.person,.piece{padding:8px 10px}.owners .box{padding:13px}.piece{margin:2px 0}nav{gap:7px}nav button{font-size:13px;padding-inline:1px}nav .icon{display:none}.origin{font-size:11px}.legend{font-size:11px}.sample{margin-left:2px;width:10px}}
+</style>
+<body id="owners"><div id="root"></div><dialog id="settings" aria-label="调整指标"></dialog>
+<script>
+const $=s=>document.querySelector(s)
+const icons={
+ file:'M5 3h9l5 5v13H5z M14 3v6h5 M9 13h6 M9 17h4',
+ folder:'M2 6a1 1 0 011-1h6l2 2h10a1 1 0 011 1v11H2z',
+ adjust:'M3 7h4m4 0h10M3 17h10m4 0h4 M11 7a2 2 0 11-4 0 2 2 0 114 0 M17 17a2 2 0 11-4 0 2 2 0 114 0',
+ link:'M5 19 19 5 M7 5h12v12',down:'M12 3v13m-5-5 5 5 5-5M4 21h16',
+ code:'m8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18',eye:'M2 12Q12-4 22 12Q12 28 2 12M15 12a3 3 0 11-6 0 3 3 0 116 0',
+ copy:'M9 9h11v12H9zM5 16H3V3h12v2',up:'m6 15 6-6 6 6',below:'m6 9 6 6 6-6',clock:'M12 6v6l4 2M22 12a10 10 0 11-20 0 10 10 0 1120 0'}
+const icon=k=>`<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[k]}"/></svg>`
+const btn=(action,label,cls='',active=null,extra='')=>`<button data-do="${action}" class="${cls}" ${active===null?'':'aria-pressed="'+active+'"'} ${extra}>${label}</button>`
+const ib=(action,k,label,disabled=false)=>btn(action,icon(k),'',null,`aria-label="${label}" title="${label}" ${disabled?'disabled':''}`)
+const fmt=n=>n.toLocaleString('zh-CN',{maximumFractionDigits:1})
+const date=i=>new Date(Date.UTC(2026,11,16+i-59)).toISOString().slice(0,10),day=i=>date(i).slice(5).replace('-','/')
+const data=Array.from({length:60},(_,i)=>{
+ const v=Math.round((8900+95*i)*(1+.19*Math.sin(i*.6)+.08*Math.cos(i*2.1))+(i===43?9600:i===56?15400:i===55?8600:0))
+ const opened=3+(i*3)%7,closed=3+(i*5)%8
+ return [v,Math.round(v*(.041+.007*Math.sin(i*.83))),Math.round(v*(.008+.003*Math.cos(i))),Math.round(v*(.016+.004*Math.sin(i*.3))),Math.round(v*(.005+.001*Math.sin(i))),Math.round(v*(.002+.0008*Math.cos(i))),48-Math.floor(i*.48)+Math.round(4*Math.sin(i*.46)),closed,opened,120+(i*7)%29,2+(i*3)%11]
+})
+for(let i=1;i<60;i++)data[i][6]=data[i-1][6]+data[i][8]-data[i][7]
+const metrics=['播放量','点赞量','净增粉丝','收藏量','分享量','评论量','未解决缺陷','已修复缺陷','新增缺陷','构建成功率','失败构建']
+const aggregate=['求和','求和','求和','求和','求和','求和','期末存量','求和','求和','成功次数 ÷ 构建次数','求和']
+const val=(r,k)=>k===9?(1-r[10]/r[9])*100:r[k]
+const display=(n,k)=>fmt(n)+(k===9?'%':'')
+const sum=(k,start,end)=>data.slice(start,end+1).reduce((a,r)=>a+r[k],0)
+const total=(k,start,end)=>k===6?data[end][6]:k===9?100*(1-sum(10,start,end)/sum(9,start,end)):sum(k,start,end)
+const defaults=[[0,1,2,3],[6,7,8,9]],selection=defaults.map(x=>[...x])
+const key=i=>'baton.mission.prototype.v3.'+i
+defaults.forEach((_,i)=>{
+ try{
+  const stored=JSON.parse(localStorage.getItem(key(i)))
+  if(Array.isArray(stored)&&stored.length>0&&stored.length<=4&&new Set(stored).size===stored.length&&stored.every(k=>Number.isInteger(k)&&k>=(i?6:0)&&k<(i?11:6)))selection[i]=stored
+ }catch{}
+})
+let highlight='',g=location.hash==='#code'?1:0,tab=location.hash==='#owners'?3:0,n=30,mode=0,raw=false,diff=false,picks=[],current='',changed=''
+const available=()=>g?[6,7,8,9,10]:[0,1,2,3,4,5]
+const ink=j=>j%2?'var(--teal)':'var(--blue)'
+const title=()=>g?'Baton 软件维护':'科技视频账号运营'
+const source=()=>g?'数据/工程日报.csv':'数据/账号日报.csv',report=()=>g?'复盘/故障排查.md':'复盘/选题观察.md'
+const who=()=>g?'小周':'小林'
+let focusArea=0
+const crew=()=>[who(),g?'阿杰':'阿禾',g?'晓南':'小安']
+function responsibilities(){
+ const [lead,dev,analyst]=crew(),project=g?'工程质量看板':'账号表现看板'
+ const start=mode===1,late=mode===2
+ if(start)return `<div class="bar wrap tools"><h2>可参与的员工</h2><small>${g?'来自研发团队':'直接选择了 3 人'}</small></div>
+ <section class="box"><div class="row wrap">${crew().map(x=>`<b>${x}</b> <small>待分工　</small>`).join('')}</div><p class="note">Baton 已把你的目标交给 ${dev} 做第一次分析。还没有确定负责人，也没有创建任务。</p><div class="row wrap"><a class="outline" href="mission-process.html#${g?'code':'video'}">查看首次分工过程 →</a>${btn('sample','演示运行一段时间后','primary')}</div></section>`
+ const parts=[
+ [project,dev,'查看概览','tab0',g?'用存量和每日修复数判断缺陷是否在积压。':'把播放和点赞放在一起，观察互动是否跟着观看增长。',[
+ [lead+' · 提出需求',g?'同时看未解决数量、每日修复和构建质量。':'希望能按天比较播放、点赞和净增粉丝，找到值得深入分析的稿件。'],
+ [dev+' · 搭建看板',`在 ${g?'T90':'T80'} 中整理字段，绑定「${source()}」，选定图表和对比周期。${g?'存量取期末值。':'每日新增播放按周期求和。'}`],
+ ['Baton · 定时刷新',late?'12/18 08:00 未拿到新数据。保留 12/16 的结果，等待补采。':'12/17 08:00 读取新数据并重算曲线。此次刷新没有唤醒数字员工。']]],
+ [g?'构建与缺陷同步':'账号日报采集',dev,'查看原始表','source',g?'用现有导出文件更新工程日报。':'每天从已提供的账号导出目录合并新增记录。',[
+ [dev+' · 创建采集脚本','负责字段映射、按日期去重和失败排查。脚本以及运行说明保存在目标共享目录。'],
+ ['Baton · 最近一次执行',late?'12/18 08:00 输入目录没有当天的导出文件。未写入结果。':'12/17 07:55 成功更新日报，最新观测日期为 12/16。'],
+ [dev+' · 维护',late?'补采请求已排队，员工尚未领取。':'下一次按日程执行。仅在失败或字段变化时请我排查。']]],
+ [g?'问题复现':'稿件对比',analyst,'查看任务报告','proof',g?'确认问题是否能稳定复现。':'从播放最高的稿件中找出可以比较的样本。',[
+ [lead+' · 委派',`创建 ${g?'T92':'T81'}，交给 ${analyst} 独立负责。`],
+ [analyst+' · 提交报告',g?'已记录两条延迟反馈，尚缺稳定复现条件。':'开场和受众都有差异，当前证据不足以支持批量调整。'],
+ ['Baton · 保存回执','任务已提交，等待你验收。']]],
+ [g?'维护方向':'选题策略',lead,'查看复盘','report','综合现有证据，决定下一次要做什么。',[
+ [lead+' · 协调目标','由 '+dev+' 在首次分析中建议，Baton 已记录。本次分工只影响这个目标。'],
+ [lead+' · 更新复盘',obs()],
+ ['Baton · 当前安排',late?'等待补采结果。':g?'等你提供下一份构建报告。':'周四 09:00 唤醒负责人查看新样本。']]]
+ ]
+ const [name,owner,label,action,reason,log]=parts[focusArea]
+ return `<div class="bar wrap tools"><h2>当前分工</h2><small>${late?'补采已排队 · 尚无人执行':'当前没有员工在执行'}　·　模拟记录</small></div>
+ <div class="roster">${[ [lead,'协调目标',g?'判断排查顺序':'决定选题方向',3],[dev,'维护数据和看板',late?'补采请求待领取':'等待下次同步',1],[analyst,g?'复现问题':'对比稿件','报告已提交，待验收',2] ].map(([x,r,state,k])=>btn('part'+k,`<span class="portrait">${x.slice(-1)}</span><span><b>${x}　${r}</b><small>${state}</small></span>`,'person',focusArea===k)).join('')}</div>
+ <div class="grid owners"><section class="box"><h2>工作与应用</h2>${parts.map(([x,o],i)=>btn('part'+i,`<span class="grow">${x}</span><small>${o}</small> ›`,'piece',focusArea===i)).join('')}<div class="footer sub">首次分析由 ${dev} 完成。职责随工作调整，只在本目标内生效。</div></section>
+ <section class="box"><div class="bar wrap"><h2>${name}</h2>${btn(action,label+' '+icon('link'),'blue')}</div>
+ <p class="sub">当前由 ${owner} 负责　·　${reason}</p>
+ ${log.map(([a,t])=>`<div class="footer"><b>${a}</b><p class="explain">${t}</p></div>`).join('')}
+ ${focusArea===0?btn('part1','查看数据由谁提供 →','blue'):''}${focusArea===1?btn('script','查看脚本说明 →','blue'):''}</section></div>`
+}
+
+function render(){
+ $('#root').innerHTML=`<header><div class="shell bar"><div class="row"><b class="brand">Baton</b><span class="crumb">/　长期目标</span></div><div class="row"><small class="desktop">交互原型 · 模拟数据</small><div class="segment">${['视频运营','软件维护'].map((x,i)=>btn('goal'+i,x,'',g===i)).join('')}</div></div></div></header>
+ <main><div class="title bar"><div><h1>${title()}</h1><p>${g?'减少反复出现的故障，优先恢复用户体验。':'找到观众愿意持续观看的科技内容。'}<span class="desktop">　·　${mode===1?"正在分析分工":"负责人　"+who()}</span></p></div>
+ <select aria-label="演示状态" id="mode">${['已有数据','刚刚创建','数据延迟'].map((s,i)=>`<option value="${i}" ${mode===i?'selected':''}>示例 · ${s}</option>`).join('')}</select></div>
+ <nav>${['概览','文件','关联任务','分工'].map((s,i)=>btn('tab'+i,s,'',tab===i)).join('')}<span class="grow"></span><a href="mission-process.html#${g?'code':'video'}">运行过程 ${icon('link')}</a></nav>
+ ${tab===3?responsibilities():tab===1?files():mode===1?empty():tab===2?tasks():dashboard()}</main>`
+ document.querySelectorAll('.plot').forEach(p=>{const ratio=p.clientWidth/p.querySelector('svg').viewBox.baseVal.width
+ const at=e=>Math.round((e.clientX-p.getBoundingClientRect().left-45*ratio)/(p.clientWidth-61*ratio)*(n-1))
+ p.onpointermove=e=>inspect(at(e))
+ p.onclick=e=>{inspect(at(e));locate()}
+ p.onpointerleave=hideTip;p.onkeydown=e=>{if(e.key==='Enter'){locate();return}if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();inspect(index+(e.key==='ArrowRight'?1:-1))}};p.onblur=hideTip})
+}
+function empty(){return `<div class="empty">${icon('clock')}<h2>${tab===2?'还没有关联任务':'等待第一份'+(g?'构建记录':'账号数据')}</h2>${crew()[1]} 正在了解目标，尚未确定负责人。${g?'有了构建记录才能计算成功率。':'有了账号日报才能查看播放和互动趋势。'}<br>${btn('tab1','查看共享目录','outline')} ${btn('tab3','查看分工','outline')} ${btn('sample','演示载入数据','primary')}</div>`}
+
+function stat(k,j){
+ const v=total(k,60-n,59),b=total(k,60-2*n,59-n),delta=k===9?v-b:100*(v/b-1)
+ const values=data.slice(-n).map(r=>val(r,k)),min=Math.min(...values),max=Math.max(...values)
+ const points=values.map((y,i)=>[i*84/(n-1),32-(y-min)/(max-min||1)*28].join(',')).join(' ')
+ return `<div class="stat"><label>${metrics[k]}${k===6?' · 期末':''}</label><strong>${display(v,k)}</strong>
+ <small>较前 ${n} 天　<span class="${(delta>=0)!==[6,8,10].includes(k)?'teal':'hot'}">${delta>=0?'↑':'↓'} ${fmt(Math.abs(delta))}${k===9?' 个百分点':'%'}</span></small>
+ <svg class="spark" viewBox="0 0 86 36"><polyline transform="translate(1)" points="${points}" fill="none" stroke="${ink(j)}" stroke-width="1.7" stroke-linejoin="round"/></svg></div>`
+}
+function chart(k,j){
+ const w=Math.min(575,innerWidth<=735?Math.max(265,innerWidth-50):innerWidth/2-65)
+ const bar=[7,8,10].includes(k),color=ink(j),start=60-n
+ const series=data.slice(-2*n).map(r=>val(r,k)),max=Math.max(...series)
+ const unit=10**Math.floor(Math.log10(max/4)),limit=k===9?100:Math.ceil(max/(4*unit))*4*unit
+ const x=i=>45+i*(w-61)/(n-1),y=v=>176-v/limit*156
+ const path=offset=>series.slice(offset,offset+n).map((v,i)=>`${x(i)},${y(v)}`).join(' ')
+ const ticks=n===7&&w>410?6: w>410?5:3
+ const axis=Array.from({length:5},(_,i)=>`<path d="M45 ${y(limit*i/4)}H${w-16}" stroke="var(--edge)"/><text x="38" y="${y(limit*i/4)+4}" text-anchor="end">${display(limit*i/4,k)}</text>`).join('')
+ const dates=Array.from({length:ticks+1},(_,i)=>{const t=Math.round(i*(n-1)/ticks);return `<text x="${x(t)}" y="199" text-anchor="middle">${day(start+t)}</text>`}).join('')
+ return `<section class="box"><div class="bar"><h2>${metrics[k]}${k===6?'存量':'趋势'} ${btn('owners','谁在维护？','origin')}</h2><div class="row legend" style="--ink:${color}"><span class="sample"></span>本期<span class="sample prev"></span>上期</div></div>
+ <div class="plot" data-key="${k}" tabindex="0" title="点击定位源数据" role="button" aria-label="${metrics[k]}，左右方向键查看每日数值，回车定位源数据"><svg viewBox="0 0 ${w} 211">${axis}${dates}
+ ${bar?series.slice(n).map((v,i)=>{const bw=Math.min(24,(w-61)/n*.6);return `<rect x="${x(i)-bw/2}" y="${y(v)}" width="${bw}" height="${176-y(v)}" rx="2" fill="${color}" opacity=".85"/>`}).join(''):`<polygon points="45,176 ${path(n)} ${w-16},176" fill="${color}" opacity=".055"/>`}
+ <polyline points="${path(0)}" fill="none" stroke="var(--quiet)" stroke-dasharray="4 4" stroke-width="1.4"/>
+ ${bar?'':`<polyline points="${path(n)}" fill="none" stroke="${color}" stroke-width="2.3" stroke-linejoin="round"/><circle cx="${x(n-1)}" cy="${y(series.at(-1))}" r="4" stroke="var(--bg)" stroke-width="1.5" fill="${color}"/>`}</svg>
+ <div class="guide" hidden></div><div class="tip" aria-live="polite" hidden></div></div></section>`
+}
+let index=0
+function inspect(i){
+ index=Math.min(n-1,Math.max(0,i))
+ for(const p of document.querySelectorAll('.plot')){
+  const k=+p.dataset.key,t=p.querySelector('.tip'),line=p.querySelector('.guide'),at=60-n+index
+  const ratio=p.clientWidth/p.querySelector('svg').viewBox.baseVal.width
+  const left=45*ratio+index*(p.clientWidth-61*ratio)/(n-1)
+  line.hidden=t.hidden=false;line.style.left=left+'px'
+  t.innerHTML=[at,at-n].map((q,j)=>`<div>${j?'上期':'本期'} ${day(q)}　<b>${display(val(data[q],k),k)}</b></div>`).join('')
+  t.innerHTML+='<small>点击查看当天原始记录</small>'
+  t.style.left=Math.max(0,Math.min(p.clientWidth-t.offsetWidth,left>p.clientWidth/2?left-t.offsetWidth-8:left+8))+'px'
+ }
+}
+function locate(){
+ openFile(source());highlight=date(60-n+index);render()
+ document.querySelector('tr.active')?.scrollIntoView({block:'center'})
+}
+function hideTip(){document.querySelectorAll('.guide,.tip').forEach(e=>e.hidden=true)}
+const posts=['一台小主机能跑多大的模型？','把字幕翻译交给本地 AI','用一周测试桌面智能体']
+const bugs=['消息列表偶发延迟','导出报告时缺少附件','切换项目后筛选项未重置']
+const detail=()=>g?'数据/缺陷分布.csv':'数据/稿件表现.csv'
+function rows(){
+ if(g)return bugs.map((v,i)=>[v,['同步','导出','工作台'][i],[8,5,4][i]])
+ return posts.map((v,i)=>[v,...[0,1].map(k=>Math.round(sum(k,60-n,59)*[[.34,.21,.12],[.29,.25,.15]][k][i]))])
+}
+const obs=()=>g?'消息同步仍有 8 个未解决缺陷，占当前存量近一半。建议先复现列表延迟，再决定是否调整刷新机制。':`12 月 13 日播放量达到 ${fmt(data[56][0])}。同期小主机评测播放最多，字幕翻译的点赞占比更高。先比较两条视频的开场，再决定下周选题。`
+function dashboard(){
+ const sel=selection[g]
+ return `<div class="bar wrap tools"><div class="row"><div class="segment">${[7,30].map(v=>btn('days'+v,'近 '+v+' 天','',v===n)).join('')}</div>
+ <small>${day(60-n)} – ${day(59)}</small></div>
+ <div class="row"><small class="${mode===2?'hot':''}">${mode===2?'同步延迟 · 截至 12/16':'12/17 08:00 更新'}</small>${btn('source',icon('file')+'源数据','blue')}${btn('settings',icon('adjust')+'调整指标','outline')}</div></div>
+ <section class="stats" style="--count:${sel.length}">${sel.map(stat).join('')}</section>
+ <div class="grid" ${sel.length===1?'style="grid-template-columns:100%"':''}>${sel.slice(0,2).map(chart).join('')}</div>
+ <div class="grid lower"><section class="box"><div class="bar"><h2>${g?'未解决缺陷分布':'热门稿件'}</h2>${btn('detail','查看明细 '+icon('link'))}</div>
+ <div class="table"><table><tr>${(g?['问题','模块','未解决']:['视频标题','播放量','点赞量']).map(x=>'<th>'+x+'</th>').join('')}</tr>${rows().map(([v,a,b],i)=>`<tr><td><span class="rank">${i+1}</span>${v}</td><td>${fmt(a)}</td><td>${fmt(b)}</td></tr>`).join('')}</table></div></section>
+ <section class="box"><div class="bar"><h2>${who()} 的观察 <small>　AI 负责人</small></h2>${btn('report','打开复盘 '+icon('link'))}</div>
+ <p class="note">${obs()}</p><div class="bar footer"><small class="row">${icon('clock')}${mode===2?'下一步 · 补采缺失数据':g?'等待你提供构建报告':'下次检查 · 周四 09:00'}</small>${btn('tab2','关联任务 →','blue')}</div></section></div>`
+}
+const name=()=>g?'排查消息延迟':'对比两条视频的开场'
+function tasks(){return `<div class="bar task"><div><h2>${name()}</h2><p class="sub">${g?'T92　晓南':'T81　小安'}　·　已提交报告，待验收</p></div>${btn('proof','查看任务报告 '+icon('link'),'outline')}</div><div class="bar task"><div><h2>${g?'整理缺陷分布':'整理稿件数据'}</h2><p class="sub">${g?'T90':'T80'}　${crew()[1]}　·　已完成</p></div>${btn('detail','查看共享数据 '+icon('link'),'outline')}</div>`}
+function settings(){
+ const all=picks.concat(available().filter(k=>!picks.includes(k)))
+ $('#settings').innerHTML=`<div class="bar"><h2>调整指标</h2>${btn('reset','恢复推荐')}</div><p class="sub">最多展示 4 项，前两项绘制趋势图。仅修改「${title()}」。</p>
+ ${all.map(k=>{const i=picks.indexOf(k);return `<div class="pick bar"><label class="row grow"><input type="checkbox" value="${k}" ${i>=0?'checked':picks.length===4?'disabled':''}><span>${metrics[k]}<br><small>${aggregate[k]}</small></span></label>
+ ${i<0?'':ib('up'+k,'up','上移'+metrics[k],i===0)+ib('down'+k,'below','下移'+metrics[k],i===picks.length-1)}</div>`}).join('')}
+ <div class="row" style="margin-top:18px"><small>已选 ${picks.length} / 4</small><span class="grow"></span>${btn('cancel','取消')}${btn('save','保存','primary',null,picks.length?'':'disabled')}</div>`
+}
+
+const proof=()=>g?'关联任务/T92 · 排查报告.md':'关联任务/T81 · 对比报告.md'
+const memo=()=>g?'维护手册.md':'运营手册.md'
+function contents(){
+ const csv=[['日期',...(g?['未解决缺陷','已修复缺陷','新增缺陷','构建次数','失败构建']:metrics.slice(0,6))],...data.map((r,i)=>[date(i),...(g?r.slice(6):r.slice(0,6))]).reverse()]
+ const breakdown=g?[['问题','模块','未解决'],...rows()]:[['视频标题','近7天播放量','近7天点赞量','近30天播放量','近30天点赞量'],...posts.map((v,i)=>[v,...[7,30].flatMap(period=>[0,1].map(k=>Math.round(sum(k,60-period,59)*[[.34,.21,.12],[.29,.25,.15]][k][i])))])]
+ return {
+ ['同步说明.md']:'# 数据同步说明\n\n维护人　'+crew()[1]+'\n\n## 输入\n读取你提供的每日导出文件，按上海时区确定日期。示例没有连接真实账号。\n\n## 输出\n按日去重并写入 '+source()+'。遇到空文件或缺少日期列时保留上一版，通知维护人排查。\n\n## 调用记录\n'+(mode===2?'12/18 08:00　未找到导出文件。':'12/17 07:55　已完成。'),
+ [memo()]:g?'# 维护手册\n\n## 排查顺序\n先看用户反馈，再按模块聚类。改动后补一个可重复的回归用例。\n\n## 当前重点\n定位列表延迟，保留原始时间戳。':'# 运营手册\n\n## 内容方向\n用真实体验解释技术。优先保留能回答观众实际问题的实验过程。\n\n## 如何比较稿件\n同一自然日的播放用于观察账号走势。判断开场效果时，比较发布后 24 小时内的留存，并注明样本量。\n\n## 本周约定\n先做小样本复盘，暂不批量改稿。',
+ [source()]:csv.map(a=>a.join(',')).join('\n'),[detail()]:breakdown.map(a=>a.join(',')).join('\n'),
+ [report()]:'# '+(g?'故障排查':'选题观察')+'\n\n## 负责人观察\n'+obs()+'\n\n## 还缺什么\n'+(g?'需要一条能稳定复现的同步记录。':'缺少同一生命周期的留存明细。播放峰值与视频表现同时出现，尚不能说明因果。'),
+ [proof()]:'# '+name()+'\n\n'+(g?'已收集两条延迟记录。下一次构建应同时记录消息到达和列表渲染时间。':'小主机评测先给测试结果，字幕翻译先说明使用场景。两条稿件的受众不同，暂时不能归因于开场。')+'\n\n来源为原任务的报告，等待你在任务中心验收。'
+ }
+}
+function files(){
+ const all=contents(),path=diff?changed:current,body=all[path],csv=path.endsWith('.csv'),linked=path===proof()
+ const item=key=>btn('open'+key,icon('file')+key.split('/').at(-1),'',key===path)
+ const switcher=`<div class="head row">${btn('now','当前文件','',!diff)}${btn('diff','变更','',diff)}</div>`
+ if(mode===1)return `<div class="files"><div class="side">${switcher}<div class="empty">${diff?'暂无变更':'共享目录为空'}</div></div><div class="empty">${icon('folder')}<h2>团队还没有添加文件</h2>这里会显示你和团队保存的资料。<br>${btn('tab3','查看分工','outline')} ${btn('sample','演示载入数据','primary')}</div></div>`
+ const tree=diff?`<div class="sub">12/17　08:12 · ${who()} 修改</div>${item(report())}<div class="sub">12/16　15:30 · ${who()} 修改</div>${item(memo())}`:`<div class="sub">共享目录</div>${item(memo())}${item('同步说明.md')}<details open><summary>${icon('folder')}　数据</summary>${item(source())}${item(detail())}</details><details open><summary>${icon('folder')}　复盘</summary>${item(report())}</details><div class="sub">关联任务 · 原位置引用</div>${item(proof())}`
+ let view=body.split('\n').map(s=>s.startsWith('# ')?`<h2>${s.slice(2)}</h2>`:s.startsWith('## ')?`<h3>${s.slice(3)}</h3>`:`<p>${s}</p>`).join('')
+ if(csv)view=`<small>数据截至 2026/12/16 · 上海时间 · 模拟数据</small><table>${body.split('\n').map((r,i)=>{const cell=i?'td':'th';return (r.startsWith(highlight+',')?'<tr class="active">':'<tr>')+r.split(',').map(v=>`<${cell}>${v}</${cell}>`).join('')+'</tr>'}).join('')}</table>`
+ if(raw)view='<pre>'+body+'</pre>'
+ if(diff)view=`<h2>${path.split('/').at(-1)}</h2><p class="sub">${who()}　v1 → v2　·　正文差异</p><pre><span class="minus">− ${path===memo()?'待确定本周重点。':'等待数据汇总。'}</span><span class="plus">+ ${path===memo()?body.split('\n').at(-1):obs()}</span></pre>`
+ return `<div class="files"><div class="side">${switcher}<div class="tree">${tree}</div></div>
+ <section class="preview"><div class="head row"><span class="path grow" title="${path}">${path}</span>${diff?'':ib('raw',raw?'eye':'code',raw?'预览':'原文')+ib('copy','copy','复制内容')+ib('download','down','下载文件')}</div><div class="body">${view}
+ ${!diff&&!raw&&!csv&&!linked?'<div class="footer row wrap">'+btn('source','查看原始数据','outline')+btn('proof','查看任务报告','outline')+'</div>':''}</div></section></div>`
+}
+function resetFiles(){highlight='';current=memo();changed=report();diff=raw=false}
+function openFile(p){highlight='';current=p;tab=1;diff=raw=false}
+document.addEventListener('change',e=>{
+ const t=e.target
+ if(t.id==='mode'){mode=+t.value;resetFiles();render()}
+ if(t.type==='checkbox'){const k=+t.value;if(t.checked)picks.push(k);else picks.splice(picks.indexOf(k),1);settings();$('#settings input[value="'+k+'"]').focus()}
+})
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('[data-do]');if(!b)return
+ const a=b.dataset.do,num=Number(a.match(/\d+$/)?.[0]),dialog=$('#settings')
+ if(a==='owners'){focusArea=0;tab=3}
+ if(a.startsWith('part'))focusArea=num
+ if(a==='settings'){picks=[...selection[g]];settings();return dialog.showModal()}
+ if(a==='reset'){picks=[...defaults[g]];return settings()}
+ if(a==='cancel')return dialog.close()
+ if(a==='save'){selection[g]=[...picks];try{localStorage.setItem(key(g),JSON.stringify(picks))}catch{}dialog.close()}
+ if(a.match(/^(up|down)/)){const i=picks.indexOf(num);picks.splice(i,1);picks.splice(i+(a.startsWith('up')?-1:1),0,num);settings();$('#settings input[value="'+num+'"]').focus();return}
+ if(a.startsWith('goal')){g=num;if(tab!==3)tab=0;mode=focusArea=0;resetFiles();history.replaceState(null,'',g?'#code':'#video')}
+ if(a.startsWith('tab'))tab=num
+ if(a.startsWith('days')){n=num;index=0}
+ if(a==='sample'){mode=0;resetFiles()}
+ if(a==='now'||a==='diff'){diff=a==='diff';raw=false}
+ if(a==='raw')raw=!raw
+ if(a.startsWith('open')){highlight='';if(diff)changed=a.slice(4);else current=a.slice(4);raw=false}
+ const paths={script:'同步说明.md',source:source(),report:report(),proof:proof(),detail:detail()}
+ if(paths[a])openFile(paths[a])
+ if(a==='copy'){
+  try{await navigator.clipboard.writeText(contents()[current]);b.textContent='已复制'}catch{b.textContent='复制失败'}
+  setTimeout(()=>b.innerHTML=icon('copy'),1400);return
+ }
+ if(a==='download'){
+  const link=document.createElement('a');link.download=current.split('/').at(-1)
+  link.href=URL.createObjectURL(new Blob([contents()[current]],{type:'text/plain;charset=utf-8'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);return
+ }
+ render()
+ if(paths[a]||a.startsWith('open')){if(innerWidth<=735)$('.preview').scrollIntoView({block:'start'});else scrollTo(0,0)}
+ else if(a.startsWith('part')&&innerWidth<=735)$('.owners .box:last-child').scrollIntoView({block:'start'})
+ else if(a.startsWith('tab')||a==='owners')scrollTo(0,0)
+ else document.querySelector('[data-do="'+(a==='save'?'settings':a)+'"]')?.focus({preventScroll:true})
+})
+let timer
+window.onresize=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(tab===0&&!$('#settings').open)render()},120)}
+resetFiles();render()
+</script></body></html>

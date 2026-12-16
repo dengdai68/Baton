@@ -1,3 +1,4 @@
+import { missionCommands } from "./store/missions.mjs";
 import { RUNTIME_IDS } from "../client/runtime-providers.mjs";
 import { automationCommands } from "./automations.mjs";
 import { communicationCommands, runtimeConnectionKey, sessionHandover } from "./communication-store.mjs";
@@ -315,6 +316,7 @@ export function createStore(
   return {
     ...communicationCommands(state, save, withRoleSnapshot, journal, persistence, notify),
     ...automationCommands(state, journal, persistence),
+    ...missionCommands(context),
     ...historyCommands(state, { databasePath, employeeConfiguration, journal, persistence }),
     configurationBlocked() {
       return persistence.configurationBlocked();

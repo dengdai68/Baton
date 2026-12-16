@@ -11,6 +11,8 @@ import { checkTaskDeletion, taskRoutes, taskStarts } from "./routes/tasks.mjs";
 import { runMembership, runReads, runCommands } from "./routes/runs.mjs";
 import { eventRoutes } from "./routes/events.mjs";
 
+import { missionRoutes } from "./routes/missions.mjs";
+
 const groups = [
   notificationPreferences,
   pushDevices,
@@ -30,6 +32,7 @@ const groups = [
   storageRoutes,
   runtimeRoutes,
   agentAndTeamRoutes,
+  missionRoutes,
   automationCollection,
   automationItems,
   taskRoutes,

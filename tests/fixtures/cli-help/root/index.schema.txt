@@ -2,6 +2,7 @@ Baton 是一个 AI 团队操作系统：让负责人组织具备不同能力的�
 
 命令目录
   usage          Token 用量与已报告费用
+  missions       长期目标 / 分工 / 共享目录
   tasks          任务 / 进度 / 协作 / 澄清
   communications 私聊 / 群聊 / 消息与附件
   automations    自动化 / 定时执行 / 触发记录

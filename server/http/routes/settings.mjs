@@ -40,6 +40,7 @@ async function resetData({ app, request, response }) {
     app.writeRequests !== 1 ||
     app.runtimeTestActive ||
     pluginUpdates.status().running ||
+    app.missionScheduler?.isActive() ||
     app.communications.isActive() ||
     taskDeletionLocks.size ||
     app.store.listRecoveryRunIds().some(hasActiveExecution)
@@ -129,6 +130,7 @@ async function cleanStorage({ app, body, response, context }) {
   const blocked = app.store.storageCleanupBlock();
   if (
     blocked ||
+    app.missionScheduler?.isActive() ||
     app.communications.isActive() ||
     app.writeRequests !== 1 ||
     app.updateRestartLease ||
@@ -187,6 +189,7 @@ async function saveWorkspaceSettings({ app, body: input, response }) {
     app.runtimeTestActive ||
     taskDeletionLocks.size ||
     pluginUpdates.status().running ||
+    app.missionScheduler?.isActive() ||
     app.communications.isActive() ||
     app.store.pendingCommunications().length ||
     app.store.listPatrolRunIds().length ||

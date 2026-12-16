@@ -345,3 +345,6 @@ HTTP 工作文件路由在读取 HTML、Markdown 后生成静态 HTML 或流程�
 运行配置的环境变量独立保存在私有设置中，只在调用边界按源员工和 Runtime 合并，业务快照与 API 仅含名称。
 
 任务文件读取在 `http/routes/files.mjs` 核对 Trace 归属。`run-files.mjs` 只允许本次 Run 的 Trace output 绝对文件路径作为工作目录相对路径以外的只读来源，详见 [文件访问](../docs/13-local-artifact-rendering.md)。
+
+mission-scheduler.mjs 从 Store 领取决策并调用员工，store/missions.mjs 记录分工和真实任务回执，http/routes/missions.mjs 提供受认证的本地接口。
+目标决策失败按阶段返回受控提示，区分运行时缺失、共享目录、模型调用与分工落盘问题，不回显 Provider 原始输出。

@@ -189,3 +189,5 @@ automations.test.mjs 验证自动化轮次主动发言与员工禁止主动询�
 `runtime-profiles.test.mjs` 验证环境变量按 Runtime 和员工合并、清空覆盖、拒绝无效名称，以及重启后的持久性与读取脱敏。
 
 任务 Markdown 链接的路径解析覆盖见 `communication.test.mjs`，受认证的 Trace output 预览、分段播放、CLI 下载与拒绝路径覆盖见 `media-preview.test.mjs`。
+
+missions.test.mjs 覆盖目标重启恢复、过期结果、原子派工、员工接替、共享文件以及 CLI 经真实 HTTP 的读写。

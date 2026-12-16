@@ -103,3 +103,7 @@ Run Files 提供受限的本地资源读取。Run Files 对 HTML 工作文件有
 环境变量值由 Store 写入私有 configuration.json。HTTP 的配置响应只返回名称，执行层在启动 Provider 时按员工和 Runtime 解析值。
 
 任务 Markdown 链接沿用已认证的文件内容接口。工作目录外仅接受记录根下当前 Run 已登记 Trace 的 output 文件。由 Store 校验归属，Run Files 限定读取根，见[任务文件访问](13-local-artifact-rendering.md)。
+
+## 长期目标的持久化边界
+
+[长期目标](35-missions.md)沿用单机 SQLite 日志与后台服务。missions 存委托、成员 ID、分工、领取期限、唤醒时间和普通任务关联，missionEvents 记录追加事件。共享正文单独落在工作根目录 missions/目标 ID 下，确保任务工作目录独立变化时团队资料仍在。服务重启后只回收未完成的领取，普通任务仍由原有恢复流程接管。

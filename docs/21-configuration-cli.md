@@ -196,3 +196,9 @@ tasks collaboration 的多人咨询记录包含 replyProgress（answered、total
 runtimes update 的 environment 与 agents create/update 的 runtime.environment 均为完整数组。省略保持、[] 清空，已有名称省略 value 可保留原值。查询返回 environmentKeys。
 
 读取报告中的录屏或图片时，`tasks file TASK_ID --run RUN_ID --path FILE` 和 `tasks download TASK_ID --run RUN_ID --path FILE --output LOCAL` 支持工作目录相对文件路径和所选 Run 的 Trace output 绝对文件路径。其他执行、未登记 Trace、符号链接和敏感文件均拒绝。下载不覆盖已有目的文件。
+
+## 长期目标
+
+`baton missions list [--agent ID] [--search TEXT] [--page N | --all]` 查询目标，员工过滤只包含尚未结束的参与项。`get ID` 查看成员、分工与任务。`create --file goal.json` 需要 objective，memberAgentIds 和 teamIds 至少提供一项，数组可以使用 ID 或唯一名称。创建可能消耗模型额度。`update ID --file action.json` 支持 message、wake、pause、resume、end。message 需要 content，可以附带 document（name 与 text）。end 不可逆，已派任务继续独立运行。
+
+`baton missions files ID [--path DIR] [--offset N]` 和 `baton missions file ID --path FILE` 使用目标共享目录。脚本加 `--json` 取得完整回执。派工后的执行沿用 tasks 命令，普通任务最终确认仍在客户端。见[长期目标](35-missions.md)。

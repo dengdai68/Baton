@@ -494,6 +494,16 @@
       }
     },
     {
+      "id": "server.missions",
+      "paths": ["server/mission-scheduler.mjs", "server/http/routes/missions.mjs", "server/store/missions.mjs"],
+      "localReadme": "server/README.md",
+      "ownerDoc": "docs/35-missions.md",
+      "tests": ["tests/missions.test.mjs","scripts/test-mission-e2e.mjs"],
+      "whenChanged": {
+        "mustUpdate": ["docs/35-missions.md", "server/README.md"]
+      }
+    },
+    {
       "id": "server.automation-scheduler",
       "paths": ["server/automation-scheduler.mjs"],
       "localReadme": "server/README.md",

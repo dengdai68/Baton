@@ -201,7 +201,7 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
       event.preventDefault();
       return sendInstruction({ preventDefault() {}, currentTarget: target.closest("form") });
     }
-    if ((target = el(".nav-item[data-view]"))) { if(target.dataset.view === "automations")state.automationId=null; return setView(target.dataset.view, {
+    if ((target = el(".nav-item[data-view]"))) { if(target.dataset.view==="missions")state.missionId=null; if(target.dataset.view === "automations")state.automationId=null; return setView(target.dataset.view, {
       taskArchiveView: target.dataset.view === "tasks" ? false : state.taskArchiveView }); }
     if ((target = el("[data-goto]"))) return setView(target.dataset.goto, { taskArchiveView: target.dataset.goto === "tasks" ? false : state.taskArchiveView });
     if ((target = el("[data-open-runtime-settings]"))) { state.settingsPage = "runtime"; return setView("settings"); }
@@ -272,6 +272,11 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
     if (event.target.id === "modal-backdrop" && modalAllowsLightDismiss()) return closeModal();
     if (event.target.id === "notify-button") return toast($t("通知中心即将支持。"));
     if ((target = el("#live-indicator"))) return toast(state.eventSource ? $t("当前任务已连接实时同步。") : $t("尚未连接任务实时同步。"));
+    if ((target = el("[data-open-mission]"))) {
+      if(target.closest("#modal-content"))closeModal();
+      state.missionId=target.dataset.openMission;
+      return setView("missions");
+    }
     if ((target = el("[data-open-run]"))) {
       state.selectedAgentId = null;
       state.selectedRunId = target.dataset.openRun;
@@ -550,6 +555,7 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
   window.matchMedia("(max-width: 1180px)").addEventListener("change", () => { if (state.currentView === "workspace" && state.workspace) renderWorkspace(); });
   window.addEventListener("popstate", () => {
     const route = routeFromLocation();
+    state.missionId = route.missionId || null;
     state.automationId = route.automationId || null;
     state.currentView = route.view;
     state.selectedChatId = route.chatId || null;

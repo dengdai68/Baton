@@ -228,6 +228,8 @@ test('every contracted write accepts a valid example through the production HTTP
   const write = writer(service, seen);
   assert.equal((await (await service.request('/api/health')).json()).ok, true);
   const f = service.fixture;
+  const {mission}=await write("POST","/api/missions",{objective:"隔离验收",memberAgentIds:[member]}, {},201);
+  await write("PUT","/api/missions/:missionId",{action:"end"},{missionId:mission.id});
   assert.equal((await write('POST','/api/runs/:runId/stop-execution',{traceId:f.taskTrace},{runId:f.stoppedRun})).stopped,false);
   assert.equal((await write('POST','/api/communications/:chatId/stop-execution',{traceId:f.chatTrace},{chatId:f.stopChat})).stopped,false);
   await directoryWrites(write);

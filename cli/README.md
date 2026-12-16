@@ -208,3 +208,5 @@ Baton 保留在菜单栏时可正常运行 tasks collaboration。CLIENT_UNAVAILA
 在 runtimes update 的 JSON 输入中使用 `{"environment":[{"name":"APP_REGION","value":"east"}]}`。员工使用 `{"runtime":{"environment":[{"name":"APP_REGION","value":"west"}]}}`。省略数组保持原配置，[] 清空本层；已保存项可以仅传 name 保留值。通过 --file 文件或 stdin 提交。
 
 `tasks file` 和 `tasks download` 的 `--path` 可直接使用任务报告里的本次 Run 的 Trace output 绝对路径。历史执行需用 `--run` 选中对应 Run。
+
+missions 与目标页复用相同的创建、跟进和共享目录契约，使用 missions --help 查看操作与示例。

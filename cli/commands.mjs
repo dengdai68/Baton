@@ -1,3 +1,4 @@
+import { missions } from "./commands/missions.mjs";
 import { contracts } from '../client/contracts/index.mjs';
 import { notifications } from './commands/notifications.mjs';
 import { storage } from './commands/storage.mjs';
@@ -16,7 +17,7 @@ import { globalUsage } from './commands/usage.mjs';
 
 export { guide };
 export const resources = {
-  notifications, storage, automations, tasks, runtimes, agents,
+  notifications, storage, missions, automations, tasks, runtimes, agents,
   roles, teams, workflows, plugins, mcps, communications
 };
 

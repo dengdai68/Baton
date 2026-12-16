@@ -1,3 +1,4 @@
+import { missionUI } from "./missions.mjs";
 import { html, setHtml } from "../html.mjs";
 // Navigation, page mounting, notification counts and keyboard command palette.
 import { $t } from "/client/i18n.mjs";
@@ -30,7 +31,7 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
     $("#nav-communication-count").textContent = unread;
     $("#nav-communication-count").hidden = !unread;
     $("#nav-communication-count").setAttribute("aria-label", $t("{0} 条未读消息", [unread]));
-    const names = { inbox: $t("待我处理"), overview: $t("总览"), tasks: $t("任务"), automations: $t("自动化"), teams: $t("团队"), workflows: $t("工作流"), agents: $t("数字员工"), roles: $t("角色"), manual: $t("开发手册"),
+    const names = { missions: $t("长期目标"), inbox: $t("待我处理"), overview: $t("总览"), tasks: $t("任务"), automations: $t("自动化"), teams: $t("团队"), workflows: $t("工作流"), agents: $t("数字员工"), roles: $t("角色"), manual: $t("开发手册"),
       workspace: $t("任务空间"), settings: $t("设置"), marketplace: $t("插件"), "mcp-marketplace": "MCP" };
     $("#breadcrumb-current").textContent = state.currentView === "communication" ? $t("沟通")
       : state.currentView === "tasks" && state.taskArchiveView ? $t("归档历史") : names[state.currentView];
@@ -70,6 +71,7 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
       delete reading.pendingMediaPreview;
       releaseMediaPreview(media);
     }
+    if (view !== "missions") missionUI.unmount();
     if (view !== "automations") automationUI.unmount();
     if (view !== "communication") communicationUI.unmount();
     if (view !== "settings") settingsUI.unmount();
@@ -91,6 +93,7 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
     if (view === "tasks") state.taskArchiveView = Boolean(taskArchiveView);
     if(view==='tasks'){const key=state.taskArchiveView?'archive':'tasks';state.directoryStatus ||= {};state.directoryStatus[key]={loading:true,error:null};}
     const path = view === "workspace" && state.selectedRunId ? `/runs/${encodeURIComponent(state.selectedRunId)}`
+      : view === "missions" ? "/missions" + (state.missionId ? "/" + encodeURIComponent(state.missionId) : "")
       : view === "automations" ? "/automations" + (state.automationId ? "/" + encodeURIComponent(state.automationId) : "")
       : view === "communication" ? "/communication" + (state.selectedChatId ? "/" + encodeURIComponent(state.selectedChatId) : "")
       : view === "tasks" && state.taskArchiveView ? "/tasks/archive"
@@ -195,6 +198,7 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
     renderShell();
     const views = { inbox: renderInbox, overview: renderOverview, tasks: renderTasks, teams: renderTeams, workflows: renderWorkflows, agents: renderAgents, roles: renderRoles, manual: renderManual,
       workspace: renderWorkspace };
+    if (state.currentView === "missions") missionUI.mount(state.missionId,id=>{state.missionId=id;setView("missions");});
     if (state.currentView === "automations") automationUI.mount($("#automations-root"),state.automationId);
     if (state.currentView === "communication") communicationUI.mount($("#communication-root"), state, state.selectedChatId);
     if (state.currentView === "settings") settingsUI.mount($("#settings-root"), state.settingsPage);

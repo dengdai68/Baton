@@ -1,3 +1,4 @@
+import { missions } from './missions.mjs';
 import { agents } from './agents.mjs';
 import { roles } from './roles.mjs';
 import { teams } from './teams.mjs';
@@ -15,6 +16,6 @@ import { usage } from './usage.mjs';
 
 // Keys follow CLI resource names. The global usage query has no subcommand.
 export const contracts = {
-  agents, roles, teams, workflows, tasks, automations, communications, runtimes: runtimeProfiles,
+  agents, roles, teams, workflows, tasks, missions, automations, communications, runtimes: runtimeProfiles,
   plugins, mcps, storage, notifications, auth, usage: { get: usage }
 };
