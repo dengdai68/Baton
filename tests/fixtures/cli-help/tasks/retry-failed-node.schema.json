@@ -361,6 +361,7 @@
       }
     },
     "notes": [
+      "恢复范围是同一 Run 全部尚未解决的失败投递。原员工继续原会话，已成功和手动终止的工作不会重跑。",
       "artifacts 和 timeline 通过 hasMore、nextBefore 分页，泳道使用相同快照 ID。progress 的 acceptanceReport 返回本次提交验收的经理报告。",
       "timeline ID 按冻结 Run 读取协作、执行与文件快照，默认每页 20 条、最新在前。支持 --limit 1–100、--page N 或 --all；--at 精确定位含该 ID 的记录，--before 排除该 ID。--runtime 加入有公开类别的运行时活动。行包含 timestamp、kind、actorId、recipientId、messageId、replyToMessageId、traceId、startMessageId 和 artifactId。文件事件以快照 ID 定位版本，投递时间和执行起止分别记录。",
       "update ID --file patch.json 编辑尚未启动且无 Run 的普通草稿；至少提交一个字段，省略字段保持。保存重新校验并冻结所选员工/经理/工作流，ID、创建时间与工作目录不变，不产生执行。--start 保存成功后再启动；失败返回 TASK_UPDATED_START_FAILED 和 taskId，请先查状态，不重复提交。",

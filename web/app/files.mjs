@@ -1,4 +1,4 @@
-import { safeUrl, trustedHtml, html, setHtml } from "../html.mjs";
+import { safeUrl, trustedHtml, html, setHtml, insertHtml } from "../html.mjs";
 // Working directory, Git changes, downloads and native media previews.
 import { $t, $tm } from "/client/i18n.mjs";
 import { attachmentSize, messageFilePath, fileToken, bindMessageFileReferences } from "../communication.js";
@@ -106,29 +106,35 @@ function directoryNodeIcon(entry, theme) {
 
 // One explorer for both current files and CHANGE. Only selection, disclosure
 // state and the optional change badge differ; hierarchy and icons stay shared.
-function workingFileTree(entries = [], view, theme, changes = false) {
+function workingFileTree(entries = [], view, theme, changes = false, parent = "", offset = 0) {
   const selected = changes ? view.selectedDiffPath : view.selectedPath;
   const open = (changes ? view.diffTreeOpen : view.directoryOpen) || {};
   const folderAttribute = changes ? "data-diff-directory" : "data-directory-path";
   const fileAttribute = changes ? "data-select-diff" : "data-select-working-file";
   const badge = entry => changes && entry.change ? html`<span class="source-status-${entry.change.status}" aria-label="${{ A: $t("新增"), M: $t("修改"), D: $t("删除") }[entry.change.status]
     || $t("更改")}">${entry.change.status}</span>` : "";
-  return html`<ul class="artifact-tree-list">${[...entries].sort((a, b) => Number(b.type === "directory") - Number(a.type === "directory") || a.name.localeCompare(b.name)).map(entry =>
+  const sorted = [...entries].sort((a, b) => Number(b.type === "directory") - Number(a.type === "directory") || a.name.localeCompare(b.name));
+  const limit = changes ? (view.diffLimits.get(parent) || 100) : sorted.length;
+  const rows = sorted.slice(offset, limit).map(entry =>
     entry.type === "directory"
-    ? html`<li><details class="explorer-folder" ${folderAttribute}="${entry.path}" ${(changes ? open[entry.path] !== false : open[entry.path] === true) ? "open" : ""}><summary><span
+    ? html`<li><details class="explorer-folder" ${folderAttribute}="${entry.path}" ${open[entry.path] === true ? "open" : ""}><summary><span
       class="folder-chevron" aria-hidden="true">›</span>${directoryNodeIcon(entry, theme)}${entry.name}${changes && entry.change ? html`<button class="text-action source-change-marker" data-select-diff="${
       entry.path}" aria-label="${$t(
-        "查看 {0} 的仓库提交变化", [entry.path])}" title="${$t("查看仓库提交变化")}">${badge(entry)}</button>` : ""}</summary>${changes || entry.children ? workingFileTree(entry.children, view, theme,
-          changes) : directoryPageMarkup(entry.path,view,theme)}</details></li>`
+        "查看 {0} 的仓库提交变化", [entry.path])}" title="${$t("查看仓库提交变化")}">${badge(entry)}</button>` : ""}</summary>${changes
+          ? (open[entry.path] === true ? workingFileTree(entry.children.values(), view, theme, true, entry.path) : "")
+          : entry.children ? workingFileTree(entry.children, view, theme) : directoryPageMarkup(entry.path,view,theme)}</details></li>`
     : html`<li><button class="artifact-tree-file ${selected === entry.path ? "selected" : ""}" ${fileAttribute}="${entry.path}" title="${entry.path}"><strong>${directoryNodeIcon(entry,
-      theme)}${entry.name}</strong>${badge(entry)}</button></li>`)}</ul>`;
+      theme)}${entry.name}</strong>${badge(entry)}</button></li>`);
+  if (offset) return html`${rows}`;
+  return html`<ul class="artifact-tree-list">${rows}</ul>${sorted.length > limit
+        ? html`<button class="text-action" data-more-diff="${parent}">${$t("加载更多")}</button>` : ""}`;
 }
 
 /** Render a directory page and its next-page action. */
 function directoryPageMarkup(path,view,theme) {
   const page=path?view.directoryPages?.[path]:view.directory;
   const entries=page?.entries || [];
-  return html`${workingFileTree(entries,view,theme)}${page?.loading?html`<span class="directory-loading" role="status" aria-label="${$t("正在读取目录")}"></span>`:page?.error
+  return html`${workingFileTree(entries,view,theme)}${page?.loading && (!entries.length || page.nextOffset != null)?html`<span class="directory-loading" role="status" aria-label="${$t("正在读取目录")}"></span>`:page?.error
     ?html`<button class="text-action" data-load-directory="${path}">${$t("重试")}</button>`:''}${page?.nextOffset!=null?html`<button class="text-action" data-load-more-directory="${path}" ${
       page.loading?'disabled':''}>${$t("加载更多")}</button>`:''}`;
 }
@@ -184,13 +190,24 @@ function workingMarkdown(content, runId, file) {
   return trustedHtml.fromSanitized(body.innerHTML);
 }
 
+// Keep the hydrated preview (including iframe, diagrams and scroll) when
+// refreshing a tab returns identical markup. Media has its own player lifecycle.
+const panelMarkup = new WeakMap();
+function updateFilePanel(host, markup, media = false) {
+  if (!media && panelMarkup.get(host) === String(markup)) return false;
+  setHtml(host, markup);
+  if (media) panelMarkup.delete(host);
+  else panelMarkup.set(host, String(markup));
+  return true;
+}
+
 /** Render the directory tree and selected file preview. */
-function renderWorkingDirectory(runId) {
+function renderWorkingDirectory(runId, entering = false) {
   if (state.currentView !== "workspace" || state.selectedRunId !== runId) return;
   const host = $("#working-directory-panel"), view = workspaceView(runId);
   if (!host || view.tab !== "directory") return;
   syncWorkingRefresh(view);
-  rememberDirectoryReading(view);
+  if (!entering) rememberDirectoryReading(view);
   const preview = view.filePreview;
   // The directory theme is a local display preference scoped strictly to this
   // panel: icons plus the selected file's content colors, nothing else.
@@ -222,7 +239,7 @@ function renderWorkingDirectory(runId) {
     existing.dataset.version === preview.modifiedAt && existing.querySelector('audio, video').hasAttribute('src');
   if (reuse) content = html`<div data-restore-media></div>`;
   else releaseMediaPreview(existing);
-  setHtml(host, html`${view.directoryError ? html`<p role="alert">${view.directoryError}</p>` : ""}${Object.entries(view.directoryPages || {}).filter(([,page])=>page.error).map(([path,
+  const changed = updateFilePanel(host, html`${view.directoryError ? html`<p role="alert">${view.directoryError}</p>` : ""}${Object.entries(view.directoryPages || {}).filter(([,page])=>page.error).map(([path,
     page])=>html`<p role="alert">${path}：${page.error}</p>`)}
     <div class="artifact-layout"><div class="artifact-files">${workingFileSources(view)}<section class="artifact-root">${directoryPageMarkup('',view,
       theme)}</section></div><div class="artifact-viewer document"><div class="artifact-viewer-head"><div class="working-file-identity"><strong>${traceOutput?.[2] || view.selectedPath || $t("文件预览")}</strong><small>${
@@ -234,10 +251,10 @@ function renderWorkingDirectory(runId) {
       stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>\
 </button><button class="secondary-button small" data-download-working-file ${!view.selectedPath || view.downloadingPath ? "disabled" : ""} ${view.downloadingPath ? html`aria-busy="true"` : ""}><svg
       width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path
-      d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>${view.downloadingPath ? $t("下载中…") : $t("下载")}</button></div></div>${content}</div></div>`);
+      d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>${view.downloadingPath ? $t("下载中…") : $t("下载")}</button></div></div>${content}</div></div>`, preview?.audio || preview?.video);
   host.querySelector(".artifact-files").scrollTop = view.directoryTreeScroll || 0;
   const reader = host.querySelector(".markdown-preview, .artifact-preview");
-  if (preview?.flowcharts?.length && !source) {
+  if (changed && preview?.flowcharts?.length && !source) {
     for (const block of host.querySelectorAll(".markdown-preview pre > code.language-mermaid, .markdown-preview pre > code.language-flowchart")) {
       const diagram = preview.flowcharts.find(item => item.code === block.textContent.replace(/\n$/, ""));
       if (!diagram) continue;
@@ -248,7 +265,7 @@ function renderWorkingDirectory(runId) {
       block.parentElement.replaceWith(image);
     }
   }
-  if (markdown && !source) bindMessageFileReferences(host, {
+  if (changed && markdown && !source) bindMessageFileReferences(host, {
     runId, workspacePath:state.workspace.run.task.workspacePath, documentPath:view.selectedPath,
   });
   if (reuse) host.querySelector('[data-restore-media]').replaceWith(existing);
@@ -274,18 +291,33 @@ function renderWorkingDirectory(runId) {
 /** Load one directory page while rejecting stale responses. */
 async function loadWorkingDirectory(runId,{path='',more=false}={}) {
   const view=workspaceView(runId);
-  if(!path && !more){rememberDirectoryReading(view);++view.directoryRequest;view.directoryPages=Object.create(null);view.directory=null;}
+  if (!path && !more) {
+    rememberDirectoryReading(view);
+    ++view.directoryRequest;
+    // Invalidate in-flight loads without clearing the visible tree.
+    for (const [key, page] of Object.entries(view.directoryPages || {})) {
+      if (!view.directoryOpen[key]) delete view.directoryPages[key];
+      else page.loading = false;
+    }
+    if (view.directory) view.directory.loading = false;
+  }
   if(!path)view.directoryError=null;
   view.directoryPages ||= Object.create(null);
   const page=path?(view.directoryPages[path] ||= {entries:[]}):(view.directory ||= {entries:[]});
   if(page.loading)return;
   const request=view.directoryRequest;
-  page.loading=true;page.error=null;if(!path)view.directoryLoading=true;renderWorkingDirectory(runId);
+  page.loading=true;page.error=null;if(!path)view.directoryLoading=true;
+  if (!more && page.entries.length) syncWorkingRefresh(view);
+  else renderWorkingDirectory(runId);
   try{
     const data=await api(`/api/runs/${encodeURIComponent(runId)}/working-directory?path=${encodeURIComponent(path)}&offset=${more?page.nextOffset || 0:0}`);
     if(request!==view.directoryRequest)return;
     page.entries=more?[...new Map([...page.entries,...data.entries].map(entry=>[entry.path,entry])).values()]:data.entries;page.nextOffset=data.nextOffset;
-    for(const entry of page.entries)if(entry.type==='directory' && view.directoryOpen[entry.path] && !view.directoryPages[entry.path])void loadWorkingDirectory(runId,{path:entry.path});
+    page.generation = request;
+    for (const entry of page.entries) {
+      if (entry.type === 'directory' && view.directoryOpen[entry.path] && view.directoryPages[entry.path]?.generation !== request)
+        void loadWorkingDirectory(runId, {path:entry.path});
+    }
   }catch(error){if(request===view.directoryRequest){page.error=error.message;if(!path)view.directoryError=error.message;}}
   finally{if(request===view.directoryRequest){page.loading=false;if(!path)view.directoryLoading=false;renderWorkingDirectory(runId);}}
   if(!path && view.selectedPath && request===view.directoryRequest)await loadWorkingFile(runId,view.selectedPath);
@@ -316,7 +348,9 @@ async function downloadWorkingFile(runId) {
 async function loadWorkingFile(runId, path) {
   const view = workspaceView(runId), request = ++view.fileRequest;
   if (view.selectedPath !== path) view.sourcePath = null;
-  view.selectedPath = path; view.filePreview = { loading: true }; renderWorkingDirectory(runId);
+  if (view.selectedPath !== path || !view.filePreview) {
+    view.selectedPath = path; view.filePreview = { loading: true }; renderWorkingDirectory(runId);
+  }
   try {
     const data = await api(`/api/runs/${encodeURIComponent(runId)}/working-directory/content?path=${encodeURIComponent(path)}`);
     if (/\.(md|markdown)$/i.test(path)) await Promise.all([loadVendor("marked"), loadVendor("dompurify")]);
@@ -365,20 +399,63 @@ function workingDiffMarkup(preview, layout = "unified") {
 }
 
 /** Build an explorer hierarchy from repository change paths. */
-function workingChangesTree(repo, view, theme) {
-    const root = { path: '', children: new Map() };
-    for (const change of repo.changes) {
-      const parts = change.path.split("/");
-      let node = root;
-      for (const [index, name] of parts.entries()) {
-        const path = node.path ? node.path + "/" + name : name;
-        if (!node.children.has(name)) node.children.set(name, { name, path, type: index === parts.length - 1 && !change.submodule ? "file" : "directory", children: new Map() });
-        node = node.children.get(name);
+function workingChangesTree(data, view, theme) {
+  if (!data) return "";
+  view.diffTreeOpen ||= Object.create(null);
+  view.diffLimits ||= new Map();
+  if (view.diffTreeSource !== data) {
+    const directories = new Map([["", new Map()]]);
+    for (const repo of data.repositories || [data]) {
+      for (const change of repo.changes) {
+        let parent = "";
+        for (const name of change.path.split("/")) {
+          const path = parent ? parent + "/" + name : name;
+          const siblings = directories.get(parent);
+          if (!siblings.has(name)) siblings.set(name, { name, path, type: "file" });
+          const entry = siblings.get(name);
+          if (path === change.path) entry.change = change;
+          if (path !== change.path || change.submodule) {
+            entry.type = "directory";
+            entry.children ||= new Map();
+            directories.set(path, entry.children);
+          }
+          parent = path;
+        }
       }
-      node.change = change;
     }
-    const entries = node => ({ ...node, children: [...node.children.values()].map(entries) });
-    return workingFileTree([...root.children.values()].map(entries), view, theme, true);
+    view.diffDirectories = directories;
+    view.diffTreeSource = data;
+  }
+  const root = view.diffDirectories.get("");
+  return root.size ? workingFileTree(root.values(), view, theme, true) : "";
+}
+
+/** Mount only expanded branches. Native details keeps keyboard and focus behavior. */
+function toggleWorkingChanges(folder) {
+  const panel = folder.closest("#working-diff-panel");
+  if (!panel) return;
+  const view = workspaceView(), path = folder.dataset.diffDirectory;
+  const entries = view.diffDirectories?.get(path);
+  if (!entries) return;
+  view.diffTreeOpen[path] = folder.open;
+  if (!folder.open) {
+    while (folder.children.length > 1) folder.lastElementChild.remove();
+  } else if (folder.children.length === 1) {
+    insertHtml(folder, "beforeend", workingFileTree(entries.values(), view, panel.dataset.directoryTheme, true, path));
+  }
+}
+
+function loadMoreWorkingChanges(button) {
+  const view = workspaceView(), parent = button.dataset.moreDiff;
+  const entries = view.diffDirectories.get(parent);
+  const limit = view.diffLimits.get(parent) || 100;
+  view.diffLimits.set(parent, limit + 100);
+  const list = button.previousElementSibling;
+  const theme = button.closest("#working-diff-panel").dataset.directoryTheme;
+  insertHtml(list, "beforeend", workingFileTree(entries.values(), view, theme, true, parent, limit));
+  const next = list.children[limit];
+  if (entries.size <= limit + 100) button.remove();
+  next?.querySelector("summary,button")?.focus({ preventScroll: true });
 }
 
 /** Capture scroll and disclosure state before repainting changes. */
@@ -394,21 +471,20 @@ function rememberDiffReading(view) {
 }
 
 /** Show repository changes and the selected diff. */
-function renderWorkingChanges(runId) {
+function renderWorkingChanges(runId, entering = false) {
   if (state.currentView !== "workspace" || state.selectedRunId !== runId) return;
   const host = $("#working-diff-panel"), view = workspaceView(runId);
   if (!host || view.tab !== 'diff') return;
   syncWorkingRefresh(view);
-  if (host.querySelector('.artifact-files')) rememberDiffReading(view);
+  if (!entering && host.querySelector('.artifact-files')) rememberDiffReading(view);
   const treeScroll = view.diffTreeScroll || 0;
   const theme = session.presentationPreferences.directoryTheme || "vscode-light";
   host.dataset.directoryTheme = theme;
-  const rawRepositories = view.changes?.repositories || [];
-  const repositories = rawRepositories;
-  setHtml(host, html`${view.changesError ? html`<p role="alert">${view.changesError}</p>` : ""}${repositories.filter(repo=>repo.error || repo.warning).map(repo=>html`<p role="${repo.error ? 'alert' : 'status'}">${repo.path
+  const repositories = view.changes?.repositories || [];
+  updateFilePanel(host, html`${view.changesError ? html`<p role="alert">${view.changesError}</p>` : ""}${repositories.filter(repo=>repo.error || repo.warning).map(repo=>html`<p role="${repo.error ? 'alert' : 'status'}">${repo.path
     || $t("工作目录")}：${$tm(repo.error || repo.warning)}</p>`)}<div class="artifact-layout"><div class="artifact-files source-control-files">${workingFileSources(view)}<section class="artifact-root">${workingChangesTree(
-      {changes:repositories.flatMap(repo=>repo.changes)},view,theme) || html`<div class="directory-empty" role="status">${view.changesLoading
-      ?$t("正在读取文件变更…"):view.changesError?$t("读取失败，请使用上方刷新重试。"):$t("暂无文件变更")}</div>`}</section></div><div class="artifact-viewer document"><div class="artifact-viewer-head"><div
+      view.changes,view,theme) || html`<div class="directory-empty" role="status">${view.changesLoading
+      ?$t("正在读取文件变更…"):view.changesError || repositories.some(repo=>repo.error)?$t("读取失败，请使用上方刷新重试。"):$t("暂无文件变更")}</div>`}</section></div><div class="artifact-viewer document"><div class="artifact-viewer-head"><div
         class="working-file-identity"><strong>${view.selectedDiffPath || $t("修改内容")}</strong><small>${view.diffPreview?.submodule ? $t("HEAD → 当前子模块提交") : $t("{0} → 当前文件",
         [$tm(view.diffPreview?.baseLabel || "比较版本")])}</small></div><div class="diff-view-controls"><div role="group" aria-label="${$t("CHANGE 布局")}"><button class="diff-icon-button"
         data-diff-layout="unified" aria-pressed="${String(view.diffLayout !== 'split')}" aria-label="${$t("行内")}" title="${$t("行内")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -435,8 +511,7 @@ async function loadWorkingChanges(runId) {
     const data = await api(`/api/runs/${encodeURIComponent(runId)}/working-directory/changes`);
     if (request !== view.changesRequest) return;
     view.changes = data;
-    const paths = data.repositories.flatMap(repo => repo.changes.map(change => change.path));
-    if (view.selectedDiffPath && !paths.includes(view.selectedDiffPath)) { ++view.diffRequest; view.selectedDiffPath = null; view.diffPreview = null; }
+    if (view.selectedDiffPath && !data.repositories.some(repo => repo.changes.some(change => change.path === view.selectedDiffPath))) { ++view.diffRequest; view.selectedDiffPath = null; view.diffPreview = null; }
   } catch (error) { if (request === view.changesRequest) view.changesError = error.message; }
   finally { if (request === view.changesRequest) { view.changesLoading = false; renderWorkingChanges(runId); } }
   if (view.selectedDiffPath && request === view.changesRequest) await loadWorkingDiff(runId, view.selectedDiffPath);
@@ -445,7 +520,9 @@ async function loadWorkingChanges(runId) {
 /** Read the selected change and preserve newer selections. */
 async function loadWorkingDiff(runId, path) {
   const view = workspaceView(runId), request = ++view.diffRequest;
-  view.selectedDiffPath = path; view.diffPreview = { loading: true }; renderWorkingChanges(runId);
+  if (view.selectedDiffPath !== path || !view.diffPreview) {
+    view.selectedDiffPath = path; view.diffPreview = { loading: true }; renderWorkingChanges(runId);
+  }
   try {
     const data = await api(`/api/runs/${encodeURIComponent(runId)}/working-directory/diff?path=${encodeURIComponent(path)}${view.diffFull ? "&full=1" : ""}`);
     if (request === view.diffRequest) view.diffPreview = data;
@@ -455,3 +532,5 @@ async function loadWorkingDiff(runId, path) {
 
 export { releaseMediaPreview, workingRefreshMarkup, showSnapshotMedia, rememberDirectoryReading, renderWorkingDirectory, loadWorkingDirectory, downloadWorkingFile, loadWorkingFile, rememberDiffReading,
   renderWorkingChanges, loadWorkingChanges, loadWorkingDiff };
+
+export { toggleWorkingChanges, loadMoreWorkingChanges };

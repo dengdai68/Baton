@@ -1,6 +1,8 @@
 import { tasks as inputs } from '../../client/contracts/tasks.mjs';
 import { usageHelp } from './usage.mjs';
 
+export const recoveryNote = '恢复范围是同一 Run 全部尚未解决的失败投递。原员工继续原会话，已成功和手动终止的工作不会重跑。';
+
 export const taskExample = {
   managerAgentId: "<所选员工中担任本次经理的ID>",
   title: "整理内部知识简报",

@@ -27,3 +27,23 @@ export function rendererSection(name, first, after) {
   assert.ok(start >= 0 && end > start, `Missing renderer section in ${name}: ${first} … ${after}`);
   return source.slice(start, end);
 }
+
+// Capture the checked fragments inserted by the list renderer. Browser tests
+// separately exercise real node reuse, layout, focus and history scrolling.
+export function recordFixtureDocument(dock) {
+  dock.prepend = () => {};
+  return {
+    documentElement: { lang: "zh-CN" },
+    createElement(tag) {
+      if (tag === "div") return {
+        classList: { toggle() {} }, setAttribute() {}, addEventListener() {}, querySelector() { return {}; },
+        insertBefore(node) { dock.innerHTML += node.markup; },
+      };
+      assert.equal(tag, "template");
+      return { set innerHTML(markup) {
+        const article = { markup };
+        this.content = { children: [article], lastElementChild: article };
+      } };
+    },
+  };
+}

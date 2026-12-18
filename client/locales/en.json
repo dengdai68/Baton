@@ -1830,6 +1830,8 @@
  "归档时间": "Archived",
  "更新": "Updates",
  "操作": "Actions",
+ "一次恢复所有仍失败的员工，保留原会话和历史记录。": "Resume all employees whose work is still blocked by errors, keeping their sessions and history.",
+ "已请求恢复所有仍失败的执行。": "Requested recovery for all outstanding failures.",
  "恢复任务": "Restore task",
  "编辑团队 {0}": "Edit team {0}",
  "（未填写使命）": "(No mission)",

@@ -26,6 +26,7 @@ get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相�
   • 认证会话与客户端独立。用法未列的专用参数不可混用。
 
 行为、限制与更新语义
+  • 恢复范围是同一 Run 全部尚未解决的失败投递。原员工继续原会话，已成功和手动终止的工作不会重跑。
   • artifacts 和 timeline 通过 hasMore、nextBefore 分页，泳道使用相同快照 ID。progress 的
   acceptanceReport 返回本次提交验收的经理报告。
   • timeline ID 按冻结 Run 读取协作、执行与文件快照，默认每页 20 条、最新在前。支持 --limit 1–100

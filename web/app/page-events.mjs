@@ -12,7 +12,7 @@ import { api } from "./api.mjs";
 import { closeModal, modalAllowsLightDismiss, confirmDialog } from "./dialogs.mjs";
 import { refreshInbox, renderInbox } from "./inbox.mjs";
 import { renderTasks } from "./tasks.mjs";
-import { renderWorkingDirectory, loadWorkingDirectory, downloadWorkingFile, loadWorkingFile, renderWorkingChanges, loadWorkingChanges, loadWorkingDiff } from "./files.mjs";
+import { toggleWorkingChanges, loadMoreWorkingChanges, renderWorkingDirectory, loadWorkingDirectory, downloadWorkingFile, loadWorkingFile, renderWorkingChanges, loadWorkingChanges, loadWorkingDiff } from "./files.mjs";
 
 // A passive reference card: keep focus and every combination with the original handler.
 function bindCommandHints() {
@@ -64,11 +64,12 @@ function bindCommandHints() {
 export function bindPageEvents({ directoryResources, refreshDirectory, queryDirectorySoon, refresh, communicationUI, setView, openCommandPalette, toggleSidebar, renderTeams, renderWorkflows,
   workflowDetails, renderAgents, renderRoles, roleModal, newRoleModal, showEmployeeDetail, renderWorkspace, openCollaborationTurn, loadConsolePage, detailsTab, loadCollaboration, loadWorkspace,
   runTask, editTaskDraft, sendInstruction, openCompletionModal, retryScheduledWorkspace, retryFailedWorkspace, retryFailedOrchestration, openDeleteTaskModal, openTerminateModal, pauseWorkspaceRun,
-  resumeWorkspaceRun, newTaskModal, workflowModal, agentModal, newAgentModal, configurationDeletionModal, editTaskMembers, teamModal, newTeamModal }) {
+  resumeWorkspaceRun, stopWorkspaceTrace, newTaskModal, workflowModal, agentModal, newAgentModal, configurationDeletionModal, editTaskMembers, teamModal, newTeamModal }) {
   /* ---------- 全局交互 ---------- */
   bindCommandHints();
   document.addEventListener("toggle", event => {
     const folder=event.target;
+    if (folder.isConnected && folder.hasAttribute?.('data-diff-directory')) toggleWorkingChanges(folder);
     if(folder.isConnected && folder.hasAttribute?.('data-directory-path')){
       const path=folder.dataset.directoryPath,view=workspaceView();view.directoryOpen[path]=folder.open;
       if(folder.open && !view.directoryPages?.[path])void loadWorkingDirectory(state.selectedRunId,{path});
@@ -312,13 +313,10 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
     if ((target = el("[data-edit-task-members]"))) return editTaskMembers();
     if ((target = el("#run-workspace [data-stop-execution]"))) {
       const runId = state.selectedRunId, traceId = target.dataset.stopExecution, agentId = state.selectedAgentId;
-      target.disabled = true;
-      return api(`/api/runs/${runId}/stop-execution`, {method:'POST', body:JSON.stringify({traceId})})
-        .then(async () => {
-          if (runId !== state.selectedRunId) return;
-          await loadWorkspace(runId, {quiet:true});
-          if (agentId && workspaceView(runId).tab === 'console') await loadConsolePage(runId, agentId, {reset:true, traceId:consolePage(runId,agentId).traceId});
-        }).catch(error => toast(error.message, true)).finally(() => { target.disabled = false; });
+      return stopWorkspaceTrace(runId, traceId).then(stopped => {
+        if (stopped && agentId && state.selectedAgentId === agentId && state.selectedRunId === runId && workspaceView(runId).tab === "console")
+          return loadConsolePage(runId, agentId, { reset: true, traceId: consolePage(runId, agentId).traceId });
+      });
     }
     if ((target = el("[data-task-member-console]"))) { state.selectedAgentId=target.dataset.taskMemberConsole;workspaceView().tab='console';workspaceView().jumpLatest=true;return renderWorkspace(); }
     if ((target = el("[data-task-member-detail]"))) { const member=workspaceAgents(state.workspace,state.agents).find(a=>a.id===target.dataset.taskMemberDetail);if(member)void showEmployeeDetail({
@@ -332,7 +330,7 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
         if (target.getAttribute('role') === 'tab') target.focus({ preventScroll: true });
         return;
       }
-      view.jumpLatest = tab === 'console';
+      view.jumpLatest = false;
       view.tab = tab;
       if (tab === 'collaboration') view.collabView = collabView;
       renderWorkspace();
@@ -343,6 +341,7 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
     if ((target = el("[data-reload-workspace]"))) return loadWorkspace();
     if ((target = el('[data-retry-collaboration]'))) return loadCollaboration(undefined,{older:Boolean(workspaceView().collaborationRetryOlder)});
     if ((target = el("[data-load-directory]"))) return loadWorkingDirectory(state.selectedRunId,{path:target.dataset.loadDirectory});
+    if ((target = el("[data-more-diff]"))) return loadMoreWorkingChanges(target);
     if ((target = el("[data-load-more-directory]"))) return loadWorkingDirectory(state.selectedRunId,{path:target.dataset.loadMoreDirectory,more:true});
     if ((target = el("[data-console-reset]"))) return loadConsolePage(state.selectedRunId, state.selectedAgentId, { reset: true, traceId: null });
     if ((target = el("[data-console-retry]"))) return loadConsolePage(state.selectedRunId, state.selectedAgentId, consolePage(state.selectedRunId, state.selectedAgentId).retryOptions || {});

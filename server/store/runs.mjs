@@ -52,7 +52,7 @@ export function runCommands(
       const delivery = journal.select("dispatches", "runId", runId).find((item) => item.traceIds.includes(trace.id));
       if (current.failure?.dispatchId && delivery?.id !== current.failure.dispatchId) return false;
       return !delivery ||
-        (!delivery.interactionOnly && !delivery.escalatedAt && ["cancelled", "queued"].includes(delivery.status) &&
+        (!delivery.interactionOnly && !delivery.escalatedAt && !delivery.manualStopMessageId && ["cancelled", "queued"].includes(delivery.status) &&
           delivery.traceIds.at(-1) === trace.id);
     });
   }
@@ -69,8 +69,16 @@ export function runCommands(
       journal.select("dispatches", "runId", current.id).some((item) => item.status === "claimed")
     ) throw new Error("仍有活跃执行，不能重新启动失败 Run");
     const failedTrace = recoverableFailedTraces(current.id).filter((trace) => trace.workflowNodeId === nodeId).at(-1);
-    const original = failedTrace &&
-      journal.select("dispatches", "runId", current.id).find((item) => item.traceIds.includes(failedTrace.id));
+    const deliveries = journal.select("dispatches", "runId", current.id);
+    const original = failedTrace && deliveries.find((item) => item.traceIds.includes(failedTrace.id));
+    // The requested node/manager identifies the current error. Other workers may
+    // have failed while draining the same Run. Only replay their last failed turn.
+    const peers = deliveries.filter((item) => {
+      if (item.id === original?.id || item.status !== "cancelled" || !item.lastError ||
+          item.manualStopMessageId || item.interactionOnly || item.escalatedAt) return false;
+      const trace = journal.get("traces", item.traceIds.at(-1));
+      return trace?.status === "failed" && trace.type !== "inquiry";
+    });
     current.completedAt = null;
     current.failure = null;
     current.status = "running";
@@ -82,12 +90,7 @@ export function runCommands(
     // Resume the exact delivery so inbox references, consultation parents and the
     // member's native session survive. Other pending work remains in the queue.
     let dispatch = original;
-    if (dispatch) {
-      dispatch.status = "queued";
-      dispatch.nextRetryAt = null;
-      dispatch.updatedAt = now();
-      dispatch.routingCorrectionCount = 0;
-    } else if (failedTrace) {
+    if (!dispatch && failedTrace) {
       dispatch = enqueue(current.id, {
         recipientAgentId: failedTrace.agentId,
         workflowNodeId: nodeId,
@@ -95,8 +98,8 @@ export function runCommands(
         messageIds: current.pendingMessageIds || [],
         dedupeKey,
       });
-    } else {
-      dispatch = journal.select("dispatches", "runId", current.id).find((item) =>
+    } else if (!dispatch) {
+      dispatch = deliveries.find((item) =>
         item.status === "queued" && !item.interactionOnly
       ) ||
         enqueue(current.id, {
@@ -107,17 +110,26 @@ export function runCommands(
           dedupeKey,
         });
     }
-    dispatch.autoRetryCount = 0;
-    dispatch.nextRetryAt = null;
-    dispatch.continueRequested = true;
-    current.pendingRetryDispatchId = dispatch.id;
-    current.retryingDispatchId = dispatch.id;
+    const batch = [dispatch, ...peers];
+    const dispatchIds = batch.map(item => item.id);
+    for (const item of batch) {
+      item.status = "queued";
+      item.updatedAt = now();
+      item.routingCorrectionCount = 0;
+      item.autoRetryCount = 0;
+      item.nextRetryAt = null;
+      item.continueRequested = true;
+    }
+    // A previous recovery can still have an employee waiting for a consultation.
+    current.retryingDispatchIds = [...new Set([...(current.retryingDispatchIds || []), ...dispatchIds])];
     addEvent({
       ...event,
       runId: current.id,
       actor: humanMember,
       data: {
         ...event.data,
+        dispatchIds,
+        failedTraceIds: [...new Set([...event.data.failedTraceIds, ...peers.map(item => item.traceIds.at(-1))])],
         dispatchId: dispatch.id,
         recipientAgentId: dispatch.recipientAgentId,
         cancelledDispatchIds: [],
@@ -319,7 +331,7 @@ export function runCommands(
         const traceIds = failures.map((trace) => trace.id);
         return resumeFailedRun(current, task, nodeId, `manual-node-retry:${randomUUID()}`, {
           type: "run.retry_requested",
-          message: `人类请求原员工继续「${nodeId}」的失败投递；原会话与历史 Trace 已保留。`,
+          message: "已请求所有仍失败的员工继续原投递，保留原会话和历史 Trace。",
           data: { workflowNodeId: nodeId, failedTraceIds: traceIds },
         }, this.enqueueDispatch.bind(this));
       });

@@ -208,3 +208,7 @@ Baton 保留在菜单栏时可正常运行 tasks collaboration。CLIENT_UNAVAILA
 在 runtimes update 的 JSON 输入中使用 `{"environment":[{"name":"APP_REGION","value":"east"}]}`。员工使用 `{"runtime":{"environment":[{"name":"APP_REGION","value":"west"}]}}`。省略数组保持原配置，[] 清空本层；已保存项可以仅传 name 保留值。通过 --file 文件或 stdin 提交。
 
 `tasks file` 和 `tasks download` 的 `--path` 可直接使用任务报告里的本次 Run 的 Trace output 绝对路径。历史执行需用 `--run` 选中对应 Run。
+
+`tasks retry-failed-node` 和 `tasks retry-orchestration` 与客户端共用任务恢复逻辑，一次恢复同一 Run 中仍失败的所有投递。节点 ID 用于校验当前失败，成功结果和手动终止记录保留。
+
+`tasks timeline` 保留所有执行尝试和历史快照，文本标出当前文件不可见的路径，JSON 提供 `workspaceVisible`，与桌面泳道标记使用相同判断。

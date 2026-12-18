@@ -521,6 +521,22 @@ if(!existsSync(${JSON.stringify(marker)})){const error=()=>${channel==='stderr'?
 
 test("successful authentication diagnostics do not stop native startup",()=>{for(const text of ["authentication initialized", "authentication status: success", "using cached authentication"])assert.equal(runtimeAuthenticationFailure(text),false);});
 
+test('Claude JSONL retry replaces idle timeout and does not restart at the next retry frame',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'af-retry-deadline-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const executable=join(root,'fixture.mjs');
+  await writeFile(executable,`#!/usr/bin/env node
+for(const attempt of [1,2])console.log(JSON.stringify({type:'system',subtype:'api_retry',attempt,error_status:503}));
+setInterval(()=>{},1000);`,{mode:0o700});
+  t.mock.timers.enable({apis:['setTimeout']});
+  let frames=0;
+  await assert.rejects(runClaudeCodeCli({runtime:{executable},workspacePath:root,traceDirectory:root,
+    prompt:'check',runId:randomUUID(),onEvent:async e=>{
+      if(e.data?.subtype==='api_retry') t.mock.timers.tick(++frames===1 ? 3_599_999 : 1);
+    }}),/连续重试超过 3600 秒/);
+  assert.equal(frames,2);
+});
+
 test('Claude retry and stderr retain useful diagnostics without request bodies or credentials', async()=>{
  const root=await mkdtemp(join(tmpdir(),'af-retry-detail-'));
  try{

@@ -285,3 +285,30 @@ test('replacing a checkout uses the replacement origin; a missing recorded tree 
   assert.match((await files.listWorkingChanges(task)).repositories.find(repo=>repo.path==='checkout').error,/任务初始版本/);
   await assert.rejects(files.readWorkingDiff(task,'checkout/readme.md'),/无法读取任务初始版本/);
 });
+
+test('large workspaces stream Git paths beyond 2 MiB and discover repositories after 10,000 directories', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'baton-large-changes-'));
+  try {
+    await initializeWorkspaceGit(root);
+    const task = {runId:'run-many', workspacePath:root};
+    const files = createRunFiles({root:join(root,'.audit')});
+    const filename = '图'.repeat(70) + '.txt';
+    for (let start = 0; start < 10000; start += 50) {
+      await Promise.all(Array.from({length:50}, async (_, i) => {
+        const dir = join(root, String(start + i));
+        await mkdir(dir);
+        await writeFile(join(dir,filename),'first\n');
+      }));
+    }
+    await repo(join(root,'nested'));
+    await writeFile(join(root,'nested','readme.md'),'after\n');
+    for (const staged of [false,true]) {
+      if (staged) await git(root,['add','--', '[0-9]*']);
+      const {repositories} = await files.listWorkingChanges(task);
+      assert.equal(repositories[0].error, undefined);
+      assert.equal(repositories[0].changes.length,10000);
+      assert.equal(repositories[0].changes.at(-1).path,'9999/'+filename);
+      assert.ok(repositories.some(group=>group.changes.some(change=>change.path==='nested/readme.md')));
+    }
+  } finally { await rm(root, {recursive:true,force:true}); }
+});

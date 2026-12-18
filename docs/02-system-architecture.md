@@ -103,3 +103,5 @@ Run Files 提供受限的本地资源读取。Run Files 对 HTML 工作文件有
 环境变量值由 Store 写入私有 configuration.json。HTTP 的配置响应只返回名称，执行层在启动 Provider 时按员工和 Runtime 解析值。
 
 任务 Markdown 链接沿用已认证的文件内容接口。工作目录外仅接受记录根下当前 Run 已登记 Trace 的 output 文件。由 Store 校验归属，Run Files 限定读取根，见[任务文件访问](13-local-artifact-rendering.md)。
+
+时序接口先从 Store 读取固定页的历史事实，再由 Run Files 批量核对该页快照路径的当前可见性。可见性只影响界面投影，不参与游标定位、快照采集或调度。

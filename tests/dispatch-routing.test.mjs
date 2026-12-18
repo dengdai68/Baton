@@ -882,7 +882,7 @@ test('explicit recovery takes priority over an older queued manager and survives
     const work=store.enqueueDispatch(run.id,{recipientAgentId:'agent_analyst',workflowNodeId:'requirements',purpose:'node'});store.claimDispatch(run.id);
     const trace=store.createTrace(run.id,{agentId:'agent_analyst',workflowNodeId:'requirements',type:'node'});store.attachDispatchTrace(work.id,trace.id);store.completeTrace(trace.id,{status:'failed',error:'quota exceeded'});store.stopFailedDispatch(work.id,'quota exceeded',{kind:'provider'});
     store.retryFailedNode(run.id,'requirements');store.retryScheduledDispatches(run.id);store.close();store=createFixtureStore({databasePath});
-    assert.equal(store.claimDispatch(run.id).id,work.id);assert.equal(store.getDispatch(earlier.id).status,'queued');assert.equal(store.getRun(run.id).pendingRetryDispatchId,undefined);
+    assert.equal(store.claimDispatch(run.id).id,work.id);assert.equal(store.getDispatch(earlier.id).status,'queued');assert.deepEqual(store.getRun(run.id).retryingDispatchIds,[work.id]);
   }finally{store.close();}
 });
 

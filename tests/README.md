@@ -1,5 +1,7 @@
 # 测试
 
+`provider-retry.test.mjs` 用模拟时钟验证连续重试期限、恢复进展、长任务和取消。`runtime-configuration.test.mjs` 与 `native-skills.test.mjs` 另用隔离子进程检查 Claude JSONL 和 Codex app-server 的 3600 秒边界。
+
 `usage.test.mjs` 核对任务统计的精确值、落库重开、历史回填、重复回执和概要缩写。`communication.test.mjs` 覆盖加载历史后接收实时回复、历史滚动位置和已读边界。私聊和群聊还验证失败后继续发送、原消息单独重试及同成员串行回复。`provider-retry.test.mjs` 验证等待自动重试期间新消息可执行，重启后仍按原期限重试。打包测试通过隐藏窗口后的 CLI 查询与单次发送后的界面刷新验证这两条桌面路径。
 
 `ai-contract.test.mjs` 验证真实注册表、责任文档、源码匹配和缺失同步项。
@@ -189,3 +191,13 @@ automations.test.mjs 验证自动化轮次主动发言与员工禁止主动询�
 `runtime-profiles.test.mjs` 验证环境变量按 Runtime 和员工合并、清空覆盖、拒绝无效名称，以及重启后的持久性与读取脱敏。
 
 任务 Markdown 链接的路径解析覆盖见 `communication.test.mjs`，受认证的 Trace output 预览、分段播放、CLI 下载与拒绝路径覆盖见 `media-preview.test.mjs`。
+
+文件变更回归覆盖超过 2 MiB 的 Git 路径列表、一万多个目录、折叠子树和同级条目分批显示。
+
+`task-parallel.test.mjs` 覆盖多个员工同节点和跨节点失败、整批恢复、重复点击、部分再次失败、手动终止和普通队列隔离。
+
+任务中心在 settings.test.mjs 检查协作记录增量刷新与历史数据淘汰，安装包验收检查切换文件后返回协作、草稿、阅读位置及新消息到达时的历史节点复用。
+
+任务操作回执测试覆盖重复提交、失败回退、延迟详情、跨任务切换与单条 Trace 终止。
+
+`run-timeline.test.mjs` 覆盖跨页恢复、同毫秒重试、独立失败和泳道绘制范围。`run-files-security.test.mjs` 对比泳道和当前文件树的可见路径。

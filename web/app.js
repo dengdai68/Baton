@@ -127,6 +127,7 @@ const taskForm = createTaskForm({
   automationUI,
 });
 const taskActions = createTaskActions({
+  renderWorkspace: () => workspace.renderWorkspace(),
   refresh: data.refresh,
   newTaskModal: taskForm.newTaskModal,
   setView: (view, options) => navigation.setView(view, options),
@@ -142,6 +143,7 @@ const collaboration = createCollaboration({
   openCollaborationTurn: (traceId, messageId) => workspace.openCollaborationTurn(traceId, messageId),
 });
 const workspace = createWorkspace({
+  syncActionButtons: taskActions.syncActionButtons,
   lanes, ...details, ...collaboration,
   connectEvents: runId => events.connectEvents(runId),
   render: () => navigation.render(),

@@ -1,4 +1,4 @@
-import {writeStorageLocation} from '../server/storage-layout.mjs';
+import {storageDatabasePath,writeStorageLocation} from '../server/storage-layout.mjs';
 // Real Claude task, isolated Electron data, deliberate first worker process failure.
 import assert from 'node:assert/strict';
 import { _electron as electron } from 'playwright-core';
@@ -30,7 +30,8 @@ p.on('exit',code=>{if(worker&&code===0&&!existsSync(${JSON.stringify(join(root,'
 const quote=v=>"'"+v.replaceAll("'","'\\''")+"'";
 for(const name of ['.zprofile','.zshrc'])await writeFile(join(home,name),'export PATH='+quote(root)+':"$PATH"\n');
 const password=randomBytes(24).toString('hex'),auth=createAuth({databasePath:join(data,'auth.sqlite')});await auth.setAdministrator('retry-qa',password);auth.close();
-const seed=createStore({databasePath:join(root,'work','records','baton.sqlite'),configurationDirectory:data,workspaceRoot:join(root,'work')});seed.updateWorkspaceSettings({workspaceRoot:join(root,'work')});const profileId=seed.listRuntimeProfiles().find(p=>p.provider==='claude-code').id;seed.close();
+const seed=createStore({databasePath:storageDatabasePath(data),configurationDirectory:data,workspaceRoot:join(root,'work')});seed.updateWorkspaceSettings({workspaceRoot:join(root,'work')});const profileId=seed.listRuntimeProfiles().find(p=>p.provider==='claude-code').id;seed.close();
+await mkdir(join(root,'work','records'),{recursive:true});
 await writeStorageLocation(data,{version:1,workspaceRoot:join(root,'work'),previousRuntimeRoots:[]});
 const app=await electron.launch({args:['apps/electron/main.mjs'],env:{...process.env,HOME:home,CLAUDE_CONFIG_DIR:process.env.CLAUDE_CONFIG_DIR||join(homedir(),'.claude'),BATON_DESKTOP_DATA_ROOT:data,BATON_LOG_DIR:join(root,'logs')},timeout:180000});
 console.log('EVIDENCE '+root);const evidence={root,realModel:true,injectedFailure:'worker process exits 1 after first successful real turn'};
@@ -52,7 +53,7 @@ try{
  const failed=await wait('worker failure',async()=>{const w=await workspace();return w.run.status==='failed'?w:null;});
  const failure=failed.traces.at(-1);assert.equal(failure.agentId,worker.id);assert.match(failure.error,/token expired/);assert.ok(failure.providerSessionId);const dispatchId=failure.dispatchId;
  evidence.failedTraceId=failure.id;evidence.sessionId=failure.providerSessionId;
- await page.goto(origin+'/runs/'+run.id);const button=page.locator('[data-retry-failed-node]');await button.waitFor();
+ await page.goto(origin+'/runs/'+run.id);const button=page.locator('.workspace-failure [data-retry-failed-node]');await button.waitFor();
  for(const width of [1320,760]){await app.evaluate(({BrowserWindow},{origin,width})=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith(origin)).setContentSize(width,760),{origin,width});await page.waitForFunction(width=>innerWidth===width,width);assert.ok(await button.isVisible());assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:join(root,'failure-'+width+'.png')});}
  await button.click();
  const completed=await wait('resumed worker and manager acceptance',async()=>{const w=await workspace();if(w.run.status==='failed') {if(w.traces.length>failed.traces.length)throw Error(JSON.stringify(w.run.failure));return null;}return w.run.status==='awaiting_acceptance'?w:null;});

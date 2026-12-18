@@ -12,7 +12,7 @@ import { openModal, closeModal } from "./dialogs.mjs";
 import { advanceInbox, refreshInbox, renderInbox } from "./inbox.mjs";
 
 /** Wire task start, retry, pause, completion, deletion and operator instructions. */
-export function createTaskActions({ refresh, setView, confirmTaskOutgoing, renderCollaboration, loadCollaboration, loadWorkspace, newTaskModal }) {
+export function createTaskActions({ refresh, setView, confirmTaskOutgoing, renderCollaboration, loadCollaboration, loadWorkspace, renderWorkspace, newTaskModal }) {
   /** Start a task and preserve its identity if launch fails. */
   async function runTask(taskId, { taskCreated = false, taskUpdated = false } = {}) {
     try {
@@ -151,32 +151,126 @@ export function createTaskActions({ refresh, setView, confirmTaskOutgoing, rende
       }
     });
   }
-  /** Request the next scheduled retry immediately. */
+  // Pending controls are scoped to their Run. A live refresh may replace the
+  // buttons during a POST, so reapply the same state after a workspace repaint.
+  const busyButtons = new WeakMap();
+  function syncActionButtons(view) {
+    const host = $("#run-workspace");
+    const action = view.pendingRunAction;
+    const selector = [action, view.stoppingTraces?.size ? "[data-stop-execution]" : null].filter(Boolean).join(",");
+    const buttons = host.querySelectorAll(selector ? selector + ",[data-action-pending]" : "[data-action-pending]");
+    for (const button of buttons) {
+      const busy = button.dataset.stopExecution
+        ? view.stoppingTraces?.has(button.dataset.stopExecution)
+        : action && button.matches(action);
+      const saved = busyButtons.get(button);
+      if (busy && !saved) {
+        busyButtons.set(button, { disabled: button.disabled, nodes: [...button.childNodes] });
+        const spinner = document.createElement("span");
+        spinner.className = "directory-loading";
+        spinner.setAttribute("aria-hidden", "true");
+        button.disabled = true;
+        button.dataset.actionPending = "";
+        button.setAttribute("aria-busy", "true");
+        button.replaceChildren(spinner);
+        if (!button.dataset.stopExecution) button.append($t("正在处理"));
+      } else if (!busy && saved) {
+        button.disabled = saved.disabled;
+        button.replaceChildren(...saved.nodes);
+        button.removeAttribute("aria-busy");
+        delete button.dataset.actionPending;
+        busyButtons.delete(button);
+      }
+    }
+  }
+
+  // Command receipts carry the Run, not a complete workspace. Preserve the
+  // hydrated roster, task, counters and history until the compact read arrives.
+  function applyReceipt(workspace, result, previous) {
+    const {run} = workspace;
+    if (result.traceId && typeof result.stopped === "boolean") {
+      const trace = workspace.traces.find(item => item.id === result.traceId);
+      if (trace?.status === "running") trace.status = "cancelled";
+      return;
+    }
+    const updated = result.run;
+    if (updated?.id !== run.id) return;
+    // A newer snapshot (including a subsequent failure) can beat a slow POST.
+    if (run !== previous && (run.status !== previous.status || run.completedAt !== previous.completedAt)) return;
+    const resuming = run.status === "paused" && updated.status !== "paused";
+    if (!result.dispatchIds) {
+      run.status = updated.status;
+      run.task.status = updated.status;
+      for (const key of ["failure", "completedAt", "pausedFromStatus", "idlePatrolStopped", "retryingDispatchIds", "cancellationReason"]) {
+        if (key in updated) run[key] = updated[key];
+        else delete run[key];
+      }
+    }
+    const reset = new Set(result.dispatchIds || updated.retryingDispatchIds);
+    for (const item of workspace.dispatches || []) {
+      if (reset.has(item.id) || (resuming && !item.interactionOnly)) item.nextRetryAt = null;
+    }
+  }
+
+  /** Apply only acknowledged changes. Revalidate independently of the toast. */
+  async function runAction(runId, selector, submit, success, traceId = null) {
+    const current = () => state.currentView === "workspace" && state.selectedRunId === runId && state.workspace?.run.id === runId;
+    if (!current()) return false;
+    const view = workspaceView(runId), previous = state.workspace.run;
+    if (traceId) {
+      view.stoppingTraces ||= new Set();
+      if (view.stoppingTraces.has(traceId)) return false;
+      view.stoppingTraces.add(traceId);
+    } else {
+      if (view.pendingRunAction) return false;
+      view.pendingRunAction = selector;
+    }
+    syncActionButtons(view);
+    let result;
+    try {
+      result = await submit();
+    } catch (error) {
+      if (current()) toast(error.message, true);
+      return false;
+    } finally {
+      if (traceId) view.stoppingTraces.delete(traceId);
+      else delete view.pendingRunAction;
+      if (current()) syncActionButtons(view);
+    }
+    if (!current()) return false;
+    applyReceipt(state.workspace, result, previous);
+    renderWorkspace();
+    if (success) toast(success(result));
+    // loadWorkspace increments the request generation synchronously, invalidating
+    // older reads. Navigation badges already follow workspace-change events.
+    void loadWorkspace(runId, { quiet: true });
+    return true;
+  }
+
   async function retryScheduledWorkspace(runId) {
-    try {
-      const result = await api(`/api/runs/${runId}/retry-now`, { method: "POST", body: "{}" });
-      toast($t("已请求立即重试 {0} 项调用；失败 Trace 已保留。", [result.dispatchIds.length]));
-      if (state.selectedRunId === runId) await loadWorkspace(runId);
-    } catch (error) { toast(error.message, true); }
+    return runAction(runId, "[data-retry-scheduled]",
+      () => api(`/api/runs/${runId}/retry-now`, { method: "POST", body: "{}" }),
+      result => $t("已请求立即重试 {0} 项调用；失败 Trace 已保留。", [result.dispatchIds.length]));
   }
-  /** Request recovery for the failed workflow node. */
+
   async function retryFailedWorkspace(runId, workflowNodeId) {
-    try {
-      await api(`/api/runs/${runId}/retry-failed-node`, { method: "POST", body: JSON.stringify({ workflowNodeId }) });
-      toast($t("已请求原员工继续失败投递；原会话与历史证据已保留。"));
-      await refresh({ quiet: true });
-      if (state.selectedRunId === runId) await loadWorkspace(runId);
-    } catch (error) { toast(error.message, true); }
+    return runAction(runId, '[data-retry-failed-node], [data-lane-action="recover"]',
+      () => api(`/api/runs/${runId}/retry-failed-node`, { method: "POST", body: JSON.stringify({ workflowNodeId }) }),
+      () => $t("已请求恢复所有仍失败的执行。"));
   }
-  /** Request recovery for the failed orchestration step. */
+
   async function retryFailedOrchestration(runId) {
-    try {
-      await api(`/api/runs/${runId}/retry-orchestration`, { method: "POST", body: "{}" });
-      toast($t("已请求重新准备运行环境并继续原投递。"));
-      await refresh({ quiet: true });
-      if (state.selectedRunId === runId) await loadWorkspace(runId);
-    } catch (error) { toast(error.message, true); }
+    return runAction(runId, '[data-retry-orchestration], [data-lane-action="recover"]',
+      () => api(`/api/runs/${runId}/retry-orchestration`, { method: "POST", body: "{}" }),
+      () => $t("已请求重新准备运行环境并继续原投递。"));
   }
+
+  function stopWorkspaceTrace(runId, traceId) {
+    return runAction(runId, null,
+      () => api(`/api/runs/${runId}/stop-execution`, { method: "POST", body: JSON.stringify({ traceId }) }),
+      null, traceId);
+  }
+
   /** Confirm deletion using the recorded task and Run facts. */
   function openDeleteTaskModal(taskId) {
     const task = state.tasks.find((item) => item.id === taskId);
@@ -237,37 +331,36 @@ export function createTaskActions({ refresh, setView, confirmTaskOutgoing, rende
       button.disabled = !event.target.checked;
       button.style.opacity = event.target.checked ? "1" : ".5";
     });
-    $("#confirm-terminate").addEventListener("click", async () => {
-      try {
-        await api(`/api/runs/${runId}/terminate`, { method: "POST", body: JSON.stringify({ reason: "用户在任务空间终止" }) });
-        closeModal();
-        toast($t("Run 已终止；协作记录保留了终止事实，已接收的交付仍可查看。"));
-        await refresh({ quiet: true });
-        await loadWorkspace(runId);
-      } catch (error) { toast(error.message, true); }
+    const confirm = $("#confirm-terminate"), acknowledgment = $("#ack-terminate");
+    confirm.addEventListener("click", async () => {
+      confirm.disabled = acknowledgment.disabled = true;
+      confirm.setAttribute("aria-busy", "true");
+      confirm.textContent = $t("正在处理");
+      const done = await runAction(runId, "[data-terminate-run]",
+        () => api(`/api/runs/${runId}/terminate`, { method: "POST", body: JSON.stringify({ reason: "用户在任务空间终止" }) }),
+        () => $t("Run 已终止；协作记录保留了终止事实，已接收的交付仍可查看。"));
+      if (!confirm.isConnected) return;
+      if (done) closeModal();
+      else {
+        confirm.disabled = acknowledgment.disabled = false;
+        confirm.removeAttribute("aria-busy");
+        confirm.textContent = $t("确认终止");
+      }
     });
   }
 
-  /** Pause the selected Run and refresh its workspace. */
   async function pauseWorkspaceRun(runId) {
-    try {
-      await api(`/api/runs/${runId}/pause`, { method: "POST", body: JSON.stringify({ reason: "用户在任务空间暂停" }) });
-      toast($t("Run 已暂停；所有本机角色执行已停止，未完成节点可继续。"));
-      await refresh({ quiet: true });
-      await loadWorkspace(runId);
-    } catch (error) { toast(error.message, true); }
+    return runAction(runId, "[data-pause-run]",
+      () => api(`/api/runs/${runId}/pause`, { method: "POST", body: JSON.stringify({ reason: "用户在任务空间暂停" }) }),
+      () => $t("Run 已暂停；所有本机角色执行已停止，未完成节点可继续。"));
   }
 
-  /** Resume the selected Run and refresh its workspace. */
   async function resumeWorkspaceRun(runId) {
-    try {
-      await api(`/api/runs/${runId}/resume`, { method: "POST" });
-      toast($t("Run 已继续；项目经理正在依据当前状态重新评估。"));
-      await refresh({ quiet: true });
-      await loadWorkspace(runId);
-    } catch (error) { toast(error.message, true); }
+    return runAction(runId, "[data-resume-run]",
+      () => api(`/api/runs/${runId}/resume`, { method: "POST" }),
+      () => $t("Run 已继续；项目经理正在依据当前状态重新评估。"));
   }
 
   return { runTask, editTaskDraft, sendInstruction, openCompletionModal, retryScheduledWorkspace, retryFailedWorkspace, retryFailedOrchestration, openDeleteTaskModal, openTerminateModal,
-    pauseWorkspaceRun, resumeWorkspaceRun };
+    pauseWorkspaceRun, resumeWorkspaceRun, stopWorkspaceTrace, syncActionButtons };
 }

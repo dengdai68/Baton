@@ -38,6 +38,27 @@ const state = {
 };
 // Local interaction state is scoped to a Run; it never changes domain state.
 const workspaceViews = new Map();
+// Retain only three Runs' expensive pages. Keep lightweight reader state,
+// drafts, uploads and unconfirmed outgoing messages independently.
+const recentWorkspaces = new Set();
+function retainWorkspace(runId) {
+  recentWorkspaces.delete(runId);
+  recentWorkspaces.add(runId);
+  if (recentWorkspaces.size <= 3) return;
+  const oldest = recentWorkspaces.values().next().value;
+  recentWorkspaces.delete(oldest);
+  const view = workspaceViews.get(oldest);
+  ++view.directoryRequest; ++view.fileRequest; ++view.changesRequest; ++view.diffRequest;
+  view.collaborationRequest = (view.collaborationRequest || 0) + 1;
+  Object.assign(view, {
+    collaborationItems: null, collaborationLoaded: false, collaborationHasMore: false, collaborationBefore: null,
+    collaborationPending: null, collaborationLoading: false, collaborationError: null, collaborationRetryOlder: false,
+    collaborationScroll: null, collaborationPrependReading: null, collaborationRefreshQueued: false,
+    directory: null, directoryPages: null, filePreview: null, directoryLoading: false, pendingMediaPreview: null,
+    changes: null, changesLoading: false, diffPreview: null, diffTreeSource: null, diffDirectories: null,
+  });
+  for (const key of consolePages.keys()) if (key.startsWith(oldest + ":")) consolePages.delete(key);
+}
 const consolePages = new Map();
 
 /** Keep independent paging state for each Run and employee. */
@@ -51,6 +72,7 @@ function workspaceView(runId = state.selectedRunId) {
   if (!workspaceViews.has(runId)) workspaceViews.set(runId, { draft: "", disclosures: {}, consoleViews: new Map(), collaborationScroll: null, directory: null, directoryRequest: 0, fileRequest: 0,
     selectedPath: null, filePreview: null, directoryOpen: Object.create(null), directoryScroll: Object.create(null), changes: null, changesLoading: false, changesRequest: 0, diffRequest: 0,
     selectedDiffPath: null, diffPreview: null, diffScroll: Object.create(null), tab: "collaboration" });
+  if (runId && runId === state.selectedRunId && state.currentView === "workspace") retainWorkspace(runId);
   return workspaceViews.get(runId);
 }
 

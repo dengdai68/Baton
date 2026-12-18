@@ -1,6 +1,6 @@
 import * as templates from "../web/html.mjs";
 import { readRendererStyles } from "./helpers/renderer-styles.mjs";
-import { readRendererSource, readRendererModule, rendererSection } from "./helpers/renderer-source.mjs";
+import { readRendererSource, readRendererModule, rendererSection, recordFixtureDocument } from "./helpers/renderer-source.mjs";
 import { requestId as newRequestId } from '../web/workspace/request-id.mjs';
 import { autoRetryLabel, formatMessageTime, retainsConsoleEvent, retryEventText, workflowFocusRows } from '../client/console-projections.mjs';
 import { communicationDayLabel, selectMentionForDeletion, skipMentionWithArrow } from '../web/communication.js';
@@ -2112,7 +2112,7 @@ test("collaboration is chronological without pinned acceptance duplicates and un
   assert.match(source, /acceptance\?\.verified \? html`<button[^`]*data-open-completion-confirm/);
   assert.doesNotMatch(source, /acceptancePanel|collaboration-review|data-stop-inquiries|停止答疑/);
   assert.match(source, /confirm-completion.*disabled/);
-  const renderSource = "const session={},bindMessageFileReferences=()=>{},lanes={captureFocus(){}},laneIcon=()=>'',outgoingMessageFeedback=()=>'',outgoingAttachmentMarkup=()=>'';" + rendererSection("collaboration",
+  const renderSource = "const session={},markdownReady=()=>false,onHistoryStart=()=>{},bindMessageFileReferences=()=>{},lanes={captureFocus(){}},laneIcon=()=>'',outgoingMessageFeedback=()=>'',outgoingAttachmentMarkup=()=>'';" + rendererSection("collaboration",
     "function confirmTaskOutgoing(", "/* ---------- 任务空间数据与动作");
   const view = { draft: "", collaborationFilter: "all" };
   const elements = new Map();
@@ -2120,9 +2120,9 @@ test("collaboration is chronological without pinned acceptance duplicates and un
     if (!elements.has(id)) elements.set(id, { innerHTML: "", addEventListener() {}, querySelector(){return null;}, querySelectorAll(){return [];} });
     return elements.get(id);
   };
-  const render = new Function("$", "state", "workspaceView", "collaborationRecords", "collaborationMessageMarkup", "exactTime", "esc", "sendInstruction", "refreshCollaborationBodies",
+  const render = new Function("document", "$", "state", "workspaceView", "collaborationRecords", "collaborationMessageMarkup", "exactTime", "esc", "sendInstruction", "refreshCollaborationBodies",
     "messageAttachments", "bindTaskAttachments", "draftAttachments", "attachmentControls", "requestAnimationFrame", "roleColor", "initialsOf", "communicationDayLabel", "formatMessageTime",
-    `${renderSource}; return renderCollaboration;`)(select, { workspace }, () => view, collaborationRecords, text => templates.html`<p>${text}</p>`, String, esc, () => {}, () => {}, () => "",
+    `${renderSource}; return renderCollaboration;`)(recordFixtureDocument(select("#collaboration-panel")), select, { workspace }, () => view, collaborationRecords, text => templates.html`<p>${text}</p>`, String, esc, () => {}, () => {}, () => "",
     () => {}, () => "", () => "", callback=>callback(), agent => 'color-'+(agent.color || 'system'), agent => agent.name?.slice(0,1) || '?', communicationDayLabel, formatMessageTime);
   workspace.run.task.archivedAt = null;
   workspace.messages = [
@@ -2215,7 +2215,7 @@ test("clarification submission preserves another Run or a newly edited draft, in
 
 test('late task receipt owns an explicitly restored draft, but cannot clear a later edit',async()=>{
   const confirm=new Function(rendererSection("collaboration", "function confirmTaskOutgoing(", "function renderCollaboration(")+';return confirmTaskOutgoing;')();
-  const recovery=rendererSection("collaboration", "dock.querySelectorAll('[data-recover-task-message]')", "refreshCollaborationBodies(dock);");
+  const recovery=rendererSection("collaboration", "dock.querySelectorAll('[data-recover-task-message]')", "if (listFocused)");
   for(const edited of [false,true]){
     const attachment={file:{name:'saved.txt'},uploaded:{id:'file-id'}},entry={id:'request-id',content:'Original message',draft:'Original message',draftRevision:1,attachments:[attachment],signature:'signature',status:'unconfirmed'};
     const view={draft:'',draftRevision:2,attachments:[attachment],outbox:new Map([[entry.id,entry]])},button={dataset:{recoverTaskMessage:entry.id}};

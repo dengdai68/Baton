@@ -81,7 +81,9 @@ try{
     while(await p.locator('[data-load-more-directory="data/many"]').count()){await p.locator('[data-load-more-directory="data/many"]').click();await wait('next file page',async()=>!await p.locator('[data-load-more-directory="data/many"]:disabled').count(),30000)}
     assert.equal(await p.locator('[data-select-working-file^="data/many/"]').count(),1005);
     await p.locator('[data-refresh-directory]').click();await p.locator('[data-select-working-file="artifacts/preparation/assets/source.mp4"]').waitFor();
-    await p.locator('[data-ws-tab=diff]').click();await p.locator('[data-select-diff="artifacts/preparation/assets/source.mp4"]').waitFor();await p.locator('[data-select-diff="artifacts/preparation/assets/large-test.bin"]').click();await p.getByText(/文件较大/).waitFor();
+    await p.locator('[data-ws-tab=diff]').click();
+    for (const path of ['artifacts','artifacts/preparation','artifacts/preparation/assets']) await p.locator(`[data-diff-directory="${path}"] > summary`).click();
+    await p.locator('[data-select-diff="artifacts/preparation/assets/source.mp4"]').waitFor();await p.locator('[data-select-diff="artifacts/preparation/assets/large-test.bin"]').click();await p.getByText(/文件较大/).waitFor();
     await p.screenshot({path:join(root,surface+'-wide.png')});if(surface==='desktop')await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(760,600));else await p.setViewportSize({width:760,height:600});await p.waitForFunction(()=>innerWidth===760);assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await p.screenshot({path:join(root,surface+'-narrow.png')});
   }
   await page.locator('[data-open-completion-confirm]').click();assert.equal(await page.locator('#confirm-completion').isDisabled(),true);await page.locator('#ack-completion').check();await page.locator('#confirm-completion').click();const done=await wait('human confirmation',async()=>{const w=await state();return w.run.status==='completed'?w:null});assert.equal(done.run.confirmedBy,'human_operator');

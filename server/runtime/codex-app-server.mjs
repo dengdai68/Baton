@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { dirname, resolve } from 'node:path';
 import { readFile, writeFile } from 'node:fs/promises';
-import { registerExecution, hasActiveExecution } from './registry.mjs';
+import { registerExecution, hasActiveExecution, createInvocationWatchdog } from './registry.mjs';
 import { cliEnvironment } from './cli-environment.mjs';
 import { diagnostic } from '../diagnostics.mjs';
 
@@ -27,13 +27,15 @@ async function withCodexAppServer(input, {args,env,cancelledError,missingSession
   try {child=spawn(command,args,{cwd:workspacePath,env:env || cliEnvironment(command,{BATON_TRACE_OUTPUT_DIR:input.deliveryDirectory ?? `${traceDirectory}/output`}),stdio:['pipe','pipe','pipe'],detached:process.platform!=='win32'});}
   catch(error){throw formatError(error);}
   const pending=new Map();
-  let serial=0,closed=false,ending=false,failure,cancelled,timer,killTimer;
+  let serial=0,closed=false,ending=false,failure,cancelled,killTimer;
   const signal=name=>{try {process.platform==='win32'?child.kill(name):process.kill(-child.pid,name);}catch{}};
   const stop=()=>{if(closed || killTimer)return;signal('SIGTERM');killTimer=setTimeout(()=>{if(!closed)signal('SIGKILL');},3000);killTimer.unref();};
   const {promise:aborted,reject}=Promise.withResolvers();
   const abort=error=>{failure ||= error;reject(failure);for(const waiter of pending.values())waiter.reject(failure);pending.clear();stop();};
   const unregister=registerExecution(key,{terminate(reason){cancelled=cancelledError(reason);abort(cancelled);}},input.runId || key);
-  const touch=()=>{clearTimeout(timer);timer=setTimeout(()=>abort(new Error('Codex 原生调用超过等待时间，详见运行日志')),deadlineMs || input.idleTimeoutMs || 600000);timer.unref();};
+  const watchdog=createInvocationWatchdog(
+    {idleTimeoutMs:deadlineMs || input.idleTimeoutMs,apiRetryTimeoutMs:input.apiRetryTimeoutMs},
+    message=>abort(new Error(message)), 'Codex 原生调用超过等待时间，详见运行日志');
   const send=value=>child.stdin.write(JSON.stringify(value)+'\n');
   const request=(method,params)=>new Promise((resolve,reject)=>{
     if(failure)return reject(failure);
@@ -50,7 +52,7 @@ async function withCodexAppServer(input, {args,env,cancelledError,missingSession
     for await(const line of createInterface({input:child.stdout})){
       if(!line.trim())continue;
       const message=JSON.parse(line);
-      if(!deadlineMs){diagnostic('provider.stdout',{frame:message});if(!ending)touch();}
+      if(!deadlineMs){diagnostic('provider.stdout',{frame:message});if(!ending)watchdog.touch();}
       if(message.id!==undefined && !message.method){
         const waiter=pending.get(message.id);if(!waiter)continue;pending.delete(message.id);
         if(message.error)waiter.reject(Object.assign(new Error(`Codex ${waiter.method}: ${message.error.message}`),{rpcMethod:waiter.method,rpcCode:message.error.code}));
@@ -58,7 +60,7 @@ async function withCodexAppServer(input, {args,env,cancelledError,missingSession
       } else if(message.id!==undefined){
         send({id:message.id,error:{code:-32601,message:'Interactive server requests are not supported by this unattended Runtime'}});
         throw new Error(`Codex 需要交互式处理：${message.method}`);
-      } else await onNotification?.(message,abort);
+      } else if (!ending || deadlineMs) await onNotification?.(message,watchdog);
     }
   })().catch(abort);
   // Consume buffered responses and notifications before interpreting process exit.
@@ -67,7 +69,7 @@ async function withCodexAppServer(input, {args,env,cancelledError,missingSession
     else if(code!==0)abort(new Error(`Codex 原生进程退出 (${code ?? signal})`));
   });
   const end=async()=>{ending=true;child.stdin.end();await drained;if(failure)throw failure;};
-  diagnostic('provider.spawn',{command,cwd:workspacePath,childPid:child.pid,provider:'Codex app-server'});touch();
+  diagnostic('provider.spawn',{command,cwd:workspacePath,childPid:child.pid,provider:'Codex app-server'});watchdog.progress();
   try {
     const operation=async()=>{
       await request('initialize',{clientInfo:{name:'baton',title:'Baton',version:'1.0.0'},capabilities:{experimentalApi:true}});send({method:'initialized'});
@@ -79,7 +81,7 @@ async function withCodexAppServer(input, {args,env,cancelledError,missingSession
     if(cancelled)throw cancelled;
     if(error.rpcMethod==='thread/resume' && /no rollout|not found|does not exist|could not find/i.test(error.message))throw missingSessionError('Codex 未找到指定会话');
     throw formatError(error);
-  } finally {ending=true;clearTimeout(timer);stop();await drained;clearTimeout(killTimer);unregister();}
+  } finally {ending=true;watchdog.stop();stop();await drained;clearTimeout(killTimer);unregister();}
 }
 
 export function syncCodexDeveloperInstructions(input, options) {
@@ -99,7 +101,7 @@ export function syncCodexDeveloperInstructions(input, options) {
 export async function runCodexAppServer(input, options) {
   const {args,normalizeEvent,authenticationFailure=()=>false}=options;
   const {runtime,workspacePath,onEvent,session}=input;
-  let finalText='',threadId=null,turnId=null,retryTimer,startingTurn=false;
+  let finalText='',threadId=null,turnId=null,startingTurn=false;
   const earlyUsage = [];
   let reportedModel;
   // JSON-RPC permits notifications to race the turn/start reply on the same stream.
@@ -119,16 +121,16 @@ export async function runCodexAppServer(input, options) {
     if(/error|fail|retry|timeout|timed out|429|401|403|502|503|504|ECONN|ENOTFOUND/i.test(line))await emit({type:'stderr',message:line});
     if(!threadId && authenticationFailure(line))throw new Error(line);
   };
-  const onNotification=async(message,abort)=>{
+  const onNotification=async(message,watchdog)=>{
     const p=message.params || {};
+    if(message.method==='error' && p.willRetry)watchdog.retry();
     if(message.method==='error')await emit({type:'error',error:p.error,willRetry:p.willRetry});
     if(message.method==='error' && !threadId && authenticationFailure(p.error?.message))throw new Error(p.error.message);
-    if(message.method==='error' && p.willRetry && !retryTimer){retryTimer=setTimeout(()=>abort(new Error('Codex API 连续重试超过等待时间')),input.apiRetryTimeoutMs || 300000);retryTimer.unref();}
     if(message.method==='thread/started')await bind(p.thread.id);
     if (message.method === 'thread/tokenUsage/updated') observeUsage(p);
     if(['item/started','item/completed'].includes(message.method)) {
-      clearTimeout(retryTimer);retryTimer=null;
       if(p.threadId !== threadId || (turnId && p.turnId !== turnId))return;
+      watchdog.progress();
       const item=nativeItem(p.item);if(!item)return;
       if(message.method==='item/completed' && item.type==='agent_message')finalText=item.text || '';
       await emit({type:message.method==='item/started'?'item.started':'item.completed',item});
@@ -162,7 +164,7 @@ export async function runCodexAppServer(input, options) {
     startingTurn = false;
     earlyUsage.forEach(observeUsage);
     await completion;
-  }).finally(()=>clearTimeout(retryTimer));
+  });
   if(input.finalPath)await writeFile(input.finalPath,finalText,{mode:0o600});
   return {finalText};
 }

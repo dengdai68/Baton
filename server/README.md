@@ -79,7 +79,7 @@ Server 优先从实例目录 setting.json 的 env.BATON_RELAY_URL 读取 Relay �
 
 createTask 的 teamIds 只是创建时选人输入：Store 校验团队 active，展开其中 active 成员，与显式 memberAgentIds 合并去重；显式停用成员仍拒绝，显式从最终成员中选择一位经理。任务仅持久化独立成员及冻结快照，团队后续变化不联动任务。不再使用任务优先级；CLI --start 顺序调用既有创建/启动 HTTP，不新增调度规则。
 
-失败 Run 的人工恢复继续原 Dispatch/成员会话，保留消息和咨询依赖、累计 attempts 与失败 Trace，不取消其他排队工作。下次领取优先处理人类恢复的投递；已完成投递的旧错误不再成为恢复入口。没有执行投递的准备失败保留原队列，空队列才启动经理。
+失败 Run 的一次人工恢复覆盖所有尚未解决的失败 Dispatch，按员工并行继续原会话，保留消息和咨询依赖、累计 attempts 与失败 Trace，不取消其他排队工作。同一员工串行，恢复期间只领取本批及其咨询链。成功、手动终止、已升级与自动退避中的其他投递不会被重新排队。已完成投递的旧错误不再成为恢复入口。没有执行投递的准备失败保留原队列，空队列才启动经理。
 
 `store/tasks.mjs` 管理任务独立成员和唯一经理，`store/catalog.mjs` 负责员工逻辑删除。
 `communication-store.mjs` 管理独立群聊、编辑成员与公开定向投递；`index.mjs` 提供同一认证 HTTP 入口，包含 `PUT /api/communications/:id`。删除只改变当前目录/成员关系，运行中的冻结任务和历史证据保留。契约见 [领域模型](../docs/03-domain-model.md) 与 [长期沟通](../docs/17-communication.md)。
@@ -344,4 +344,8 @@ HTTP 工作文件路由在读取 HTML、Markdown 后生成静态 HTML 或流程�
 
 运行配置的环境变量独立保存在私有设置中，只在调用边界按源员工和 Runtime 合并，业务快照与 API 仅含名称。
 
+工作目录变更按 NUL 分隔流式解析 Git 路径列表。目录缓存仅限制缓存条数，单文件差异仍保留原有大小限制。
+
 任务文件读取在 `http/routes/files.mjs` 核对 Trace 归属。`run-files.mjs` 只允许本次 Run 的 Trace output 绝对文件路径作为工作目录相对路径以外的只读来源，详见 [文件访问](../docs/13-local-artifact-rendering.md)。
+
+任务时序 HTTP 路由通过 Run Files 的 `visibleWorkingFiles` 批量核对本页快照对应的当前文件，返回 `workspaceVisible`。无法访问时保留历史，标记为不可见。

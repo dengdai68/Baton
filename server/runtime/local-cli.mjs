@@ -13,7 +13,7 @@ import { instructionsSyncedMessage } from "./trace-event.mjs";
 import { runCodexAppServer, syncCodexDeveloperInstructions } from "./codex-app-server.mjs";
 import { constants } from "node:fs";
 import { createInterface } from "node:readline";
-import { registerExecution, hasActiveExecution } from "./registry.mjs";
+import { registerExecution, hasActiveExecution, createInvocationWatchdog } from "./registry.mjs";
 import { withExtensionValidation } from "./marketplace.mjs";
 import { selectedExtensions, codexMarketArgs, claudeUserConfiguration, nativePluginRuntime } from "./extensions.mjs";
 import {runtimeStorageReferences} from '../storage-layout.mjs';
@@ -304,7 +304,7 @@ async function verifyPaths(paths, label) {
   }
 }
 
-async function executeJsonl({ runId, executionKey = runId, command, args, cwd, env, stdin, lineReader, failEarlyAuthentication=false, onEvent, normalizeEvent, getFinal, getTerminalFailure = () => null, isBackgroundWaiting = () => false, provider, session, diagnosticPrompt = "", canStart = () => true, apiRetryTimeoutMs = 300000, idleTimeoutMs = 600000 }) {
+async function executeJsonl({ runId, executionKey = runId, command, args, cwd, env, stdin, lineReader, failEarlyAuthentication=false, onEvent, normalizeEvent, getFinal, getTerminalFailure = () => null, isBackgroundWaiting = () => false, provider, session, diagnosticPrompt = "", canStart = () => true, apiRetryTimeoutMs, idleTimeoutMs }) {
   let cancelled = false;
   let cancellationReason = null;
   let stderr = "";
@@ -325,9 +325,6 @@ async function executeJsonl({ runId, executionKey = runId, command, args, cwd, e
   const child = spawn(command, args, { cwd, env, stdio: [stdin===undefined?"ignore":"pipe", "pipe", "pipe"] });
   if(child.stdin){child.stdin.on('error',()=>{});child.stdin.end(stdin);}
   let watchdogError = null;
-  let apiRetryTimer = null;
-  let idleTimer = null;
-  const stopWatchdogs = () => { clearTimeout(apiRetryTimer); clearTimeout(idleTimer); apiRetryTimer = null; idleTimer = null; };
   const stopForWatchdog = (message) => {
     if (watchdogError || closed) return;
     watchdogError = new Error(message);
@@ -335,13 +332,12 @@ async function executeJsonl({ runId, executionKey = runId, command, args, cwd, e
     child.kill("SIGTERM");
     setTimeout(() => { if (!closed) child.kill("SIGKILL"); }, 3000).unref();
   };
+  const watchdog = createInvocationWatchdog({apiRetryTimeoutMs, idleTimeoutMs}, stopForWatchdog);
   const resetIdleWatchdog = () => {
-    clearTimeout(idleTimer);
     // A completed Claude turn may wait for native background work. The native
     // CLI owns that wait and its ceiling; silence here is not a stalled turn.
-    if (isBackgroundWaiting()) return;
-    idleTimer = setTimeout(() => stopForWatchdog(`Provider 超过 ${Math.round(idleTimeoutMs / 1000)} 秒未产生可审计进展事件`), idleTimeoutMs);
-    idleTimer.unref();
+    if (isBackgroundWaiting()) watchdog.stop();
+    else watchdog.progress();
   };
   let closed = false;
   const exitTask = new Promise((resolve) => child.once("close", (code, signal) => { closed = true; diagnostic("provider.exit", { code, signal, childPid: child.pid }); resolve({ code, signal }); }));
@@ -403,15 +399,8 @@ async function executeJsonl({ runId, executionKey = runId, command, args, cwd, e
             if (session && (!failEarlyAuthentication || session.resume) && providerEvent.session_id !== session.sessionId) stopForWatchdog("Provider 返回的会话 ID 与当前成员绑定不一致");
           }
           const isApiRetry = normalized.providerEventType === "system" && normalized.data?.subtype === "api_retry" || provider === "Codex" && providerEvent.type === "error";
-          if (isApiRetry && !apiRetryTimer) {
-            apiRetryTimer = setTimeout(() => stopForWatchdog(`Provider API 连续重试超过 ${Math.round(apiRetryTimeoutMs / 1000)} 秒，已停止本次调用，请处理错误后重试`), apiRetryTimeoutMs);
-            apiRetryTimer.unref();
-          }
-          if (!isApiRetry) {
-            clearTimeout(apiRetryTimer);
-            apiRetryTimer = null;
-            resetIdleWatchdog();
-          }
+          if (isApiRetry) watchdog.retry();
+          else resetIdleWatchdog();
           if (normalized.data?.toolUseId) pendingTools.set(normalized.data.toolUseId, { toolName: normalized.data.toolName });
           if (normalized.data?.toolResultId) {
             const tool = pendingTools.get(normalized.data.toolResultId);
@@ -449,7 +438,7 @@ async function executeJsonl({ runId, executionKey = runId, command, args, cwd, e
     if (!finalText?.trim()) throw new Error(`${provider} 未返回可验证的最终结构化结果`);
     return { finalText };
   } finally {
-    stopWatchdogs();
+    watchdog.stop();
     if(!closed){
       child.kill('SIGTERM');const force=setTimeout(()=>{if(!closed)child.kill('SIGKILL');},3000);force.unref();
       try{await exitTask;}finally{clearTimeout(force);}

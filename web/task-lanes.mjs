@@ -149,9 +149,80 @@ function membersFor(workspace) {
   return members;
 }
 
+// Keep the original facts and trace IDs for details and console jumps. A
+// continuation must consume a failure of the same delivery, never a previous
+// assignment to the same employee. Recompute across page boundaries.
+function laneFacts(items, pending = new Set()) {
+  const facts = items.slice(), attempts = new Map(), previous = new Map();
+  const runFailures = [];
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (item.kind === 'run_failed') runFailures.push(i);
+    if (item.kind === 'run_retry_requested' || item.kind === 'run_orchestration_retry_requested') {
+      for (const index of runFailures) facts[index] = {...items[index], recovered:true};
+      runFailures.length = 0;
+    }
+    if (!item.dispatchId || !item.actorId || !item.traceId) continue;
+    if (item.kind === 'trace_started') attempts.set(item.traceId, {start:i});
+    if (item.kind === 'trace_ended') {
+      const attempt = attempts.get(item.traceId) || {};
+      attempt.end = i;
+      attempts.set(item.traceId, attempt);
+      if (item.status === 'failed' && pending.has(item.traceId)) facts[i] = {...item, retryPending:true};
+    }
+  }
+  // At identical timestamps the timeline sorts starts before ends. Match
+  // attempts in start order so a same-millisecond retry still joins.
+  for (const attempt of attempts.values()) {
+    const item = items[attempt.start ?? attempt.end];
+    const key = item.actorId + ':' + item.dispatchId;
+    const end = previous.get(key);
+    if (attempt.start !== undefined && items[end]?.status === 'failed' && items[end].timestamp <= item.timestamp) {
+      facts[end] = {...items[end], recovered:true};
+      facts[attempt.start] = {...item, continuationOf:items[end].traceId};
+    }
+    previous.set(key, attempt.end);
+  }
+  return facts;
+}
+
+function pendingRetryIds(workspace) {
+  return new Set((workspace.dispatches || []).filter(d => d.status === 'queued' || d.status === 'claimed')
+    .flatMap(d => d.traceIds || []));
+}
+
+// Several executions can share a row after filtering or can actually overlap.
+// Union their painted extents per member before clipping to the viewport.
+function activationLayout(intervals, count, y, nowY) {
+  const spans = [], lastByMember = new Map();
+  for (const item of intervals) {
+    const open = item.end >= count;
+    const start = item.clipped ? 0 : y(item.trigger ?? item.start);
+    const end = open ? nowY : y(item.end);
+    const top = start - 9, bottom = Math.max(top + 16, open ? end : end + 9);
+    spans.push(item.waiting ? {...item, open, top:start, bottom:end} :
+      {...item, open, top, bottom, failures:item.failed ? [bottom] : []});
+  }
+  const result = [];
+  for (const span of spans.sort((a,b) => a.top - b.top)) {
+    const previous = lastByMember.get(span.member);
+    if (!span.waiting && previous && span.top <= previous.bottom) {
+      if (span.bottom >= previous.bottom) previous.failed = span.failed;
+      previous.bottom = Math.max(previous.bottom, span.bottom);
+      previous.open ||= span.open;
+      previous.failures.push(...span.failures);
+    } else {
+      if (!span.waiting) lastByMember.set(span.member, span);
+      result.push(span);
+    }
+  }
+  return result;
+}
+
 /** Which row a fact occupies; execution starts and ordinary ends are drawn only as bars. */
 function rowType(item, files) {
-  if (item.kind === 'artifact') return files ? 'file' : null;
+  if (item.recovered || item.retryPending || ['run_recovered','run_retry_requested','run_orchestration_retry_requested'].includes(item.kind)) return null;
+  if (item.kind === 'artifact') return files && item.workspaceVisible ? 'file' : null;
   if (item.kind === 'trace_started' || item.kind.startsWith('runtime_')) return null;
   if (item.kind === 'trace_ended') return item.status === 'failed' ? 'fail' : null;
   return 'msg';
@@ -183,23 +254,26 @@ function buildLayout(items, files, more) {
 
 /** Executions (activation bars) and questions waiting for the human, as fact indices. */
 function intervalsFor(items, humanIds, historical) {
-  const traces = new Map(), incoming = new Map(), outgoing = new Map(), waits = new Map(), intervals = [];
+  const joined = new Set(), traces = new Map(), incoming = new Map(), outgoing = new Map(), waits = new Map(), intervals = [];
   let kickoff = null, managerTraceId = null;
   for (let i = 0; i < items.length; i++) {
     const row = items[i];
     if (row.kind === 'run_started') kickoff = { index:i, recipient:row.recipientId };
     if (row.kind === 'trace_started') {
-      traces.set(row.traceId, { id:row.traceId, member:row.actorId, start:i });
+      const previous = traces.get(row.continuationOf);
+      if (previous) { traces.delete(row.continuationOf); joined.add(row.continuationOf); }
+      traces.set(row.traceId, previous || { id:row.traceId, member:row.actorId, start:i });
       if (kickoff?.recipient === row.actorId && !managerTraceId) managerTraceId = row.traceId;
     }
-    if (row.kind === 'trace_ended') {
+    if (row.kind === 'trace_ended' && !joined.has(row.traceId)) {
       const trace = traces.get(row.traceId) || { id:row.traceId, member:row.actorId, start:0, clipped:true };
-      trace.end = i;
-      trace.failed = row.status === 'failed';
+      if (!row.recovered) {
+        trace.end = i;
+        trace.failed = row.status === 'failed' && !row.retryPending;
+      }
       traces.set(row.traceId,trace);
     }
-    // The source message names the delivery; only its first actual execution
-    // reaches back to that arrow. Retries start at their own trace time.
+    // A resumed delivery retains its first incoming arrow.
     for (const delivery of row.deliveries || []) {
       const traceId = delivery.history?.[0]?.traceId;
       if (traceId && !incoming.has(traceId) && row.messageId === delivery.sourceMessageId && row.recipientId === delivery.recipientAgentId)
@@ -217,8 +291,8 @@ function intervalsFor(items, humanIds, historical) {
       waits.delete(row.replyToMessageId);
     }
   }
-  for (const trace of traces.values()) {
-    const source = incoming.get(trace.id), output = outgoing.get(trace.id);
+  for (const [lastId, trace] of traces) {
+    const source = incoming.get(trace.id), output = outgoing.get(lastId);
     const trigger = source?.member === trace.member ? source.index : trace.id === managerTraceId ? kickoff.index : trace.start;
     const end = trace.end === undefined ? items.length :
       Math.max(trace.end, !trace.failed && output?.member === trace.member ? output.index : trace.end);
@@ -243,7 +317,18 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
     current = null;
   }
 
-  function valid(s) { return current === s && isCurrent(s.id); }
+  // Keep a settled timeline and its scroll position across tabs. Never park
+  // a replay or an unfinished setup whose callbacks require an active tab.
+  function suspend() {
+    if (!current || current.suspended) return;
+    if (!current.ready || current.replay || current.loading || current.older) return dispose();
+    current.suspended = true;
+    current.observer.disconnect();
+    clearInterval(current.ticker);
+    document.removeEventListener('mousedown', current.outside, true);
+  }
+
+  function valid(s) { return current === s && !s.suspended && isCurrent(s.id); }
   // The surrounding workspace also rerenders on stream updates. Restore the
   // keyboard target only when that rebuild detached the original control.
   function captureFocus() {
@@ -258,9 +343,21 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
         container.querySelector(selector)?.focus({ preventScroll: true });
     };
   }
-  function page(s, query = {}) {
+  async function page(s, query = {}) {
     const params = new URLSearchParams({ limit: String(PAGE), ...query });
-    return api(`/api/runs/${encodeURIComponent(s.id)}/timeline?${params}`);
+    const read = () => api(`/api/runs/${encodeURIComponent(s.id)}/timeline?${params}`);
+    let chunk = await read();
+    // A whole page can consist of hidden snapshots. Keep raw cursors and
+    // facts so a refresh can still reconnect and the file toggle can reopen.
+    const last = !query.before && !s.replay && s.live.items.at(-1)?.id;
+    const pages = [chunk.items];
+    while (!query.at && chunk.hasMore && valid(s) &&
+      !chunk.items.some(item => item.id === last || rowType(item, s.files))) {
+      params.set('before', chunk.nextBefore);
+      chunk = await read();
+      pages.push(chunk.items);
+    }
+    return {...chunk, items:pages.reverse().flat()};
   }
   const range = s => s.history || s.live;
   const visible = s => s.replay ? s.replay.items.slice(0, s.replay.count) : range(s).items;
@@ -346,6 +443,7 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
         items = [...chunk.items, ...items];
       }
       if (!valid(s) || token !== s.playToken) return;
+      items = laneFacts(items, pendingRetryIds(s.workspace));
       s.replay = { items, count: 0, loading: false };
       s.scroll.scrollTop = 0;
       const tick = () => {
@@ -373,8 +471,8 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
       for (const item of s.items) {
         const state = states.get(item.actorId);
         if (!state) continue;
-        if (item.kind === 'trace_started') { state.runs++; state.running = item.timestamp; state.failed = false; }
-        if (item.kind === 'trace_ended') { state.running = null; state.failed = item.status === 'failed'; }
+        if (item.kind === 'trace_started') { if (!item.continuationOf) state.runs++; state.running = item.timestamp; state.failed = false; }
+        if (item.kind === 'trace_ended' && !item.recovered) { state.running = null; state.failed = item.status === 'failed' && !item.retryPending; }
       }
       for (const wait of s.intervals) {
         if (!wait.waiting || wait.end !== s.items.length) continue;
@@ -395,7 +493,7 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
         const state = states.get(id);
         if (!state) continue;
         state.running = trace.status === 'running' ? trace.startedAt : null;
-        state.failed = trace.status === 'failed';
+        state.failed = trace.status === 'failed' && !s.pendingRetries.has(trace.id);
       }
       for (const question of s.workspace.pendingQuestions || []) {
         if (question.recipient?.type !== 'human') continue;
@@ -642,7 +740,7 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
 
   /** Lifelines, milestones, executions, waits, events and the now line between winTop and winBottom. */
   function drawGraph(s, root, first, last, winTop, winBottom, withNow) {
-    const { rows, height } = s.layout, nowY = height + NOW_H / 2, factsEnd = s.items.length;
+    const { rows, height } = s.layout, nowY = height + NOW_H / 2;
     const lineTop = Math.max(0, winTop), lineBottom = Math.min(winBottom, nowY);
     for (const member of s.members) {
       const x = s.xs.get(member.id), group = svg('g', { class: 'tl-lifeline tl-c' + (s.focus === member.id ? ' is-focused' : ''), 'data-member': member.id });
@@ -657,22 +755,18 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
       if (style.milestone) root.append(svg('line', { class: 'tl-mile' + (style.attention ? ' is-attention' : ''), x1: 0, x2: s.graphW, y1: row.cy, y2: row.cy }));
     }
     const clipTop = winTop - 40, clipBottom = winBottom + 40;
-    for (const item of s.intervals) {
+    for (const item of s.layout.activations || []) {
       const x = s.xs.get(item.member), member = s.memberById.get(item.member);
       if (x == null || !member) continue;
-      const open = item.end >= factsEnd;
-      // The bar starts at the row that triggered the execution (run_started / dispatch),
-      // so the arrow lands inside the bar and the bar covers the trigger row.
-      const startIndex = item.trigger >= 0 ? item.trigger : item.start;
-      const startY = item.clipped ? 0 : anchorY(s, startIndex, 0), endY = open ? nowY : anchorY(s, item.end, nowY);
+      const {open, top, bottom} = item;
       const muted = s.focus && s.focus !== item.member ? ' is-muted' : '';
       if (item.waiting) {
-        const top = Math.max(startY, clipTop), bottom = Math.min(endY, clipBottom);
-        if (bottom <= top) continue;
+        const from = Math.max(top, clipTop), to = Math.min(bottom, clipBottom);
+        if (to <= from) continue;
         const wait = svg('g', { class: 'tl-wait' + (open ? ' is-open' : '') + muted, 'data-member': item.member });
-        wait.append(svg('line', { x1: x, x2: x, y1: top, y2: bottom }));
-        if (open && endY <= clipBottom) {
-          const mark = svg('g', { class: 'tl-wait__mark', transform: `translate(${x} ${endY})` });
+        wait.append(svg('line', { x1: x, x2: x, y1: from, y2: to }));
+        if (open && bottom <= clipBottom) {
+          const mark = svg('g', { class: 'tl-wait__mark', transform: `translate(${x} ${bottom})` });
           const text = svg('text', { y: 4 }); text.textContent = '?';
           mark.append(svg('circle', { class: 'tl-pulse', r: 8 }), svg('circle', { r: 8 }), text);
           wait.append(mark);
@@ -680,7 +774,6 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
         root.append(wait);
         continue;
       }
-      const top = startY - 9, bottom = Math.max(top + 16, open ? endY : endY + 9);
       const drawTop = Math.max(top, clipTop), drawBottom = Math.min(bottom, clipBottom);
       if (drawBottom - drawTop < 2) continue;
       const bar = svg('g', { class: 'tl-bar tl-c' + (open ? ' is-running' : '') + (item.failed ? ' is-failed' : '') + muted, 'data-member': item.member });
@@ -690,8 +783,9 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
         fillStyle: 'hachure', hachureGap: 5, fillWeight: .85, jiggle: .65,
       });
       if (open && bottom <= clipBottom) bar.append(svg('circle', { class: 'tl-bar__live tl-pulse', cx: x, cy: bottom + 1, r: 4 }), svg('circle', { class: 'tl-bar__live', cx: x, cy: bottom + 1, r: 4 }));
-      if (item.failed && bottom <= clipBottom) {
-        const fail = svg('g', { class: 'tl-bar__fail', transform: `translate(${x} ${bottom})` });
+      for (const failureY of item.failures) {
+        if (failureY < clipTop || failureY > clipBottom) continue;
+        const fail = svg('g', { class: 'tl-bar__fail', transform: `translate(${x} ${failureY})` });
         fail.append(svg('circle', { r: 8 }), svg('path', { d: 'M-2.8 -2.8L2.8 2.8M2.8 -2.8L-2.8 2.8' }));
         bar.append(fail);
       }
@@ -811,7 +905,9 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
     // For a manually started Run the operator hands the task to the manager.
     // Keep the stored milestone ID and use the same sender for ink, focus,
     // screen readers, details and the arrival animation.
-    s.items = visible(s).flatMap(item => item.recipients?.length
+    s.pendingRetries = pendingRetryIds(s.workspace);
+    const facts = s.replay ? visible(s) : laneFacts(visible(s), s.pendingRetries);
+    s.items = facts.flatMap(item => item.recipients?.length
       ? item.recipients.map((member, index) => ({...item, id:index ? item.id + ':' + member.id : item.id,
           recipientId:member.id, recipientName:member.name,
           ...(item.replyProgress && {answerMessageId:item.replyProgress.members.find(recipient => recipient.id === member.id)?.answerId || null}),
@@ -825,6 +921,7 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
     s.answered = new Set(s.items.map(item => item.replyToMessageId).filter(Boolean));
     measure(s);
     s.layout = buildLayout(s.items, s.files, Boolean(!s.replay && s.loaded && range(s).hasMore));
+    s.layout.activations = activationLayout(s.intervals, s.items.length, index => anchorY(s, index, 0), s.layout.height + NOW_H / 2);
     s.drawn = s.layout.rows.filter(row => row.item).map(row => row.item);
     memberStates(s, historical);
     renderHeads(s);
@@ -918,7 +1015,7 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
       row.traceId ? action('console', html`${laneIcon('terminal', 'is-sm')}${$t("本轮控制台")}`) : '',
       row.artifactId && !row.deleted ? action('snapshot', html`${laneIcon('file', 'is-sm')}${$t("查看历史快照")}`) : '',
       pending && row.canReply && !s.replay ? action('reply', html`${laneIcon('reply', 'is-sm')}${$t("回复此问题")}`, primary) : '',
-      recovery ? action('recover', html`${laneIcon('refresh', 'is-sm')}${recovery === 'orchestration' ? $t("修复后重新尝试") : $t("从失败节点恢复")}`, primary) : '',
+      recovery ? action('recover', html`${laneIcon('refresh', 'is-sm')}${recovery === 'orchestration' ? $t("修复后重新尝试") : $t("恢复任务")}`, primary) : '',
       row.kind === 'run_awaiting_acceptance' && s.workspace.run?.status === 'awaiting_acceptance' && !s.replay ? action('acceptance', html`${laneIcon('check', 'is-sm')}${$t("去验收")}`, primary) : '',
     ];
     return html`<div class="tl-detail__head">${tag}<time title="${formatExactTime(row.timestamp)}">${formatExactTime(row.timestamp)}</time><button type="button" class="tl-detail__close"
@@ -1186,7 +1283,11 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
           if (row && s.selection?.id === row.id && !s.detail.hidden) closeDetail(s);
           else if (row) showDetail(s, row);
         } else if (laneAction === 'clear') { s.focus = null; render(s); }
-        else if (laneAction === 'files') { s.files = !s.files; render(s, s.follow ? 'bottom' : readingAnchor(s)); }
+        else if (laneAction === 'files') {
+          s.files = !s.files;
+          render(s, s.follow ? 'bottom' : readingAnchor(s));
+          if (!s.drawn.length && range(s).hasMore) void earlier(s);
+        }
         else if (laneAction === 'earlier') await earlier(s);
         else if (laneAction === 'latest') { stopReplay(s); s.history = null; s.unseen = 0; closeDetail(s); render(s, 'bottom'); await refresh(s); }
         else if (laneAction === 'retry') {
@@ -1242,9 +1343,16 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
         void prepare(current);
       }
       const s = current; s.workspace = workspace;
+      if (s.suspended) {
+        s.suspended = false;
+        s.observer.observe(s.scroll);
+        s.ticker = setInterval(() => tick(s), 1000);
+        document.addEventListener('mousedown', s.outside, true);
+        void refresh(s);
+      }
       if (s.root.parentNode !== host) { host.append(s.root); s.scroll.scrollLeft = s.left; s.scroll.scrollTop = s.top; }
       if (s.toolbar.parentNode !== toolsHost) toolsHost.append(s.toolbar);
-      const signature = JSON.stringify([workspace.run.status, workspace.run.participants, workspace.run.failure, workspace.run.traceCounts,
+      const signature = JSON.stringify([workspace.run.status, workspace.run.participants, workspace.run.failure, workspace.run.traceCounts, [...pendingRetryIds(workspace)],
         (workspace.traces || []).map(trace => [trace.id, trace.status]), (workspace.pendingQuestions || []).map(item => item.id)]);
       if (signature !== s.workspaceSignature) {
         s.workspaceSignature = signature;
@@ -1254,6 +1362,7 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
     refresh() { if (current && valid(current) && current.ready) return refresh(current); },
     locate(id) { if (current) return locate(current, id); },
     captureFocus,
+    suspend,
     dispose,
   };
 }

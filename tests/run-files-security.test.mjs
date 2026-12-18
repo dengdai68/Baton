@@ -396,3 +396,31 @@ test('baseline reload filters newly excluded entries without rewriting or accept
   await writeFile(path,JSON.stringify(record));
   await assert.rejects(files.loadOrCreateWorkspaceBaseline(runId,workspace),/基线记录无效/);
 });
+
+test('timeline visibility matches Current Files across nested ignores, generated directories and changing paths',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'lane-files-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const files=createRunFiles({root:join(root,'records')}), task={workspacePath:join(root,'work')};
+  const paths=['.tools/a','src/.hidden/nested.md','src/.dot','src/build/report.txt','dist/a','src/a.tmp','src/a.md','src/b.md','v1.2/keep.md','nested/env/pyvenv.cfg','nested/env/x'];
+  for (const path of paths) {
+    const file=join(task.workspacePath,path);
+    await mkdir(dirname(file),{recursive:true});
+    await writeFile(file,'ok');
+  }
+  await writeFile(join(task.workspacePath,'src/.gitignore'),'b.md\n');
+  await symlink(join(task.workspacePath,'src'),join(task.workspacePath,'link'));
+  const candidates=[...paths,'link/a.md','src/a.md','../secret','src','removed.md'];
+  const tree=async(path='')=>{
+    const {entries}=await files.listWorkingDirectory(task,{path});
+    const flat=[];
+    for (const entry of entries) flat.push(...(entry.type==='directory'?await tree(entry.path):[entry.path]));
+    return flat;
+  };
+  const visible=async()=>[...await files.visibleWorkingFiles(task,candidates)].sort();
+  assert.deepEqual(await visible(),['src/a.md','v1.2/keep.md']);
+  assert.deepEqual(await visible(),(await tree()).sort());
+  await writeFile(join(task.workspacePath,'src/.gitignore'),'');
+  await rm(join(task.workspacePath,'src/a.md'));
+  assert.deepEqual(await visible(),['src/b.md','v1.2/keep.md']);
+  assert.deepEqual(await visible(),(await tree()).sort());
+});

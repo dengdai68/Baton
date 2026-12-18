@@ -196,3 +196,7 @@ tasks collaboration 的多人咨询记录包含 replyProgress（answered、total
 runtimes update 的 environment 与 agents create/update 的 runtime.environment 均为完整数组。省略保持、[] 清空，已有名称省略 value 可保留原值。查询返回 environmentKeys。
 
 读取报告中的录屏或图片时，`tasks file TASK_ID --run RUN_ID --path FILE` 和 `tasks download TASK_ID --run RUN_ID --path FILE --output LOCAL` 支持工作目录相对文件路径和所选 Run 的 Trace output 绝对文件路径。其他执行、未登记 Trace、符号链接和敏感文件均拒绝。下载不覆盖已有目的文件。
+
+任务恢复沿用原命令和输入。`retry-failed-node` 的 `workflowNodeId` 用于校验当前失败节点，协调失败使用 `retry-orchestration`。提交一次即恢复同一 Run 所有尚未解决的失败投递。已成功、已手动终止和自动退避中的其他投递不重发。仍有成员执行时拒绝恢复，可从 `tasks progress` 查看进度。
+
+`baton tasks timeline` 保留重试和文件历史。JSON 文件条目的 `workspaceVisible` 表示读取时该路径在当前文件树是否可见，文本会标出「当前文件不可见」。命令参数与分页游标不变。

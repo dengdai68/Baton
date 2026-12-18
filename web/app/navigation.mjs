@@ -56,6 +56,7 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
   function setView(view, { replace = false, taskArchiveView = state.taskArchiveView } = {}) {
     if (view === "workspace" && state.selectedRunId) {
       const reading = workspaceView();
+      if (state.currentView !== "workspace") reading.collaborationRestore = reading.collaborationScroll;
       reading.tab = "collaboration";
       reading.collabView = "records";
     }
@@ -63,6 +64,10 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
     closeFloatingLists(document);
     if(view!=='workspace' && state.currentView==='workspace'){
       const reading = workspaceView();
+      const list = $('#collaboration-panel .human-message-list');
+      if (list?.clientHeight) reading.collaborationScroll = {
+        top: list.scrollTop, following: list.scrollHeight - list.scrollTop - list.clientHeight < 48,
+      };
       const media = $('#working-directory-panel [data-media-preview]');
       media?.querySelector('audio, video').pause();
       rememberDirectoryReading(reading);

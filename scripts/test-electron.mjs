@@ -514,6 +514,7 @@ async function verifyTaskSearch(page, prefix) {
   assert.doesNotMatch(await page.locator('#workspace-directory-details').textContent(), /目录说明|文档与交付材料|\/Users\/|\/private\/|\/tmp\//);
   await page.locator('[data-toggle-task-details]').click();
   await page.locator('[data-ws-tab="diff"]').click();
+  for (const path of ['docs','docs/notes']) await page.locator(`[data-diff-directory="${path}"] > summary`).click();
   await page.locator('[data-select-diff="docs/notes/readme.md"]').waitFor();
   await page.locator('[data-select-diff="docs/notes/readme.md"]').click();
   await page.locator('.source-diff-add').first().waitFor();
@@ -578,7 +579,7 @@ async function verifyTaskSearch(page, prefix) {
   const presentationContext = vm.createContext({$t, editDiff, workingDirectoryIcon, esc: value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')});
   vm.runInContext(rendererSection("console-content", "function editDiffMarkup", "async function hydrateConsoleContent") + rendererSection("files", "function directoryNodeIcon",
     "function renderWorkingDirectory") + rendererSection("files", "function workingChangesTree", "function rememberDiffReading"), presentationContext);
-  const probeHtml = presentationContext.editDiffMarkup({filePath:'src/a.js',oldText:'a\n\nb',newText:'a\n\nc'}) + presentationContext.workingChangesTree({path:'repos/app',changes:[{path:'repos/app/src/a.js',status:'M'}]}, {}, 'vscode-light');
+  const probeHtml = presentationContext.editDiffMarkup({filePath:'src/a.js',oldText:'a\n\nb',newText:'a\n\nc'}) + presentationContext.workingChangesTree({path:'repos/app',changes:[{path:'repos/app/src/a.js',status:'M'}]}, {diffTreeOpen:{repos:true,'repos/app':true,'repos/app/src':true}}, 'vscode-light');
   await page.evaluate(html => { const probe = document.createElement('section'); probe.id='presentation-regression-probe'; probe.innerHTML=html; document.body.append(probe); }, probeHtml);
   const rowMetrics = await page.locator('#presentation-regression-probe .diff-line').evaluateAll(rows => rows.map(row => { const box=row.getBoundingClientRect();return {top:box.top,bottom:box.bottom}; }));
   for(let index=1;index<rowMetrics.length;index++) assert.ok(Math.abs(rowMetrics[index].top-rowMetrics[index-1].bottom)<1,'Edit rows have no extra blank line between blocks');

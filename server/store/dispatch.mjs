@@ -5,12 +5,10 @@ import { clone, humanMember, id, now, text } from "./shared.mjs";
 export function dispatchCommands(
   { addEvent, assertNode, dispatchView, getRun, getTask, getTrace, journal, runAgent, runAutoRetry, save, state },
 ) {
-  function releaseStoppedRetry(run, delivery) {
-    if (!delivery?.manualStopMessageId || delivery.status !== "cancelled" ||
-        delivery.runId !== run.id || run.retryingDispatchId !== delivery.id) return false;
-    delete run.retryingDispatchId;
-    if (run.pendingRetryDispatchId === delivery.id) delete run.pendingRetryDispatchId;
-    return true;
+  function releaseRetry(run, id) {
+    if (!run.retryingDispatchIds?.includes(id)) return;
+    run.retryingDispatchIds = run.retryingDispatchIds.filter(value => value !== id);
+    if (!run.retryingDispatchIds.length) delete run.retryingDispatchIds;
   }
 
   return {
@@ -320,7 +318,7 @@ export function dispatchCommands(
               recipientHuman:source?.sender?.type === "human" || (!source && getTask(getRun(runId).taskId).kind !== "automation")});
         delivery.manualStopMessageId = reply.id;
         const run = getRun(runId);
-        releaseStoppedRetry(run, delivery);
+        releaseRetry(run, delivery.id);
         if (!delivery.interactionOnly && ["running", "review", "awaiting_human", "planning"].includes(run.status) &&
             !journal.select("dispatches", "runId", runId).some(item => item.status === "claimed") &&
             !journal.select("traces", "runId", runId).some(item => item.status === "running")) {
@@ -362,17 +360,24 @@ export function dispatchCommands(
       const deliveries = journal.select("dispatches", "runId", runId);
       const busy = new Set(deliveries.filter((item) => item.status === "claimed").map((item) => item.recipientAgentId));
       for (const agentId of finishingAgents) busy.add(agentId);
-      // An interrupted older build may have persisted a manually stopped retry as the gate.
-      if (current.retryingDispatchId && releaseStoppedRetry(current, journal.get("dispatches", current.retryingDispatchId))) save();
+      const retries = new Set(current.retryingDispatchIds);
+      for (const id of retries) {
+        const delivery = journal.get("dispatches", id);
+        if (delivery?.status === "cancelled" && delivery.manualStopMessageId) {
+          retries.delete(id);
+          releaseRetry(current, id);
+          save();
+        }
+      }
       const belongsToRetry = (item) => {
-        if (!current.retryingDispatchId) return true;
+        if (!retries.size) return true;
         const seen = new Set();
         for (
           let parent = item;
           parent && !seen.has(parent.id);
           parent = journal.get("dispatches", parent.parentDispatchId)
         ) {
-          if (parent.id === current.retryingDispatchId) return true;
+          if (retries.has(parent.id)) return true;
           seen.add(parent.id);
         }
         return false;
@@ -380,23 +385,21 @@ export function dispatchCommands(
       const pendingWork = deliveries.some((item) =>
         !item.deferredRevisit && !["done", "cancelled"].includes(item.status)
       );
-      const deferredReady = (item) => !item.deferredRevisit || !pendingWork || current.retryingDispatchId === item.id;
+      const deferredReady = (item) => !item.deferredRevisit || !pendingWork || retries.has(item.id);
       const ready = (item) =>
         item.runId === runId && item.status === "queued" && !busy.has(item.recipientAgentId) &&
         belongsToRetry(item) &&
         deferredReady(item) &&
-        (current.pendingRetryDispatchId === item.id || !deliveries.some((earlier) =>
+        !deliveries.some((earlier) =>
           earlier.recipientAgentId === item.recipientAgentId && earlier.status === "queued" && deferredReady(earlier) &&
           belongsToRetry(earlier) &&
           (["planning", "running", "review"].includes(current.status) || earlier.interactionOnly) &&
           deliveries.indexOf(earlier) < deliveries.indexOf(item)
-        )) &&
+        ) &&
         (["planning", "running", "review"].includes(current.status) || item.interactionOnly) &&
         (!item.nextRetryAt || Date.parse(item.nextRetryAt) <= Date.now());
-      const requested = journal.get("dispatches", current.pendingRetryDispatchId);
-      const item = requested && ready(requested) ? requested : journal.select("dispatches", "runId", runId).find(ready);
+      const item = deliveries.find(ready);
       if (!item) return null;
-      if (current.pendingRetryDispatchId === item.id) delete current.pendingRetryDispatchId;
       item.status = "claimed";
       item.nextRetryAt = null;
       item.attempts += 1;
@@ -508,7 +511,7 @@ export function dispatchCommands(
           !item.interactionOnly &&
           ["planning", "running", "review", "awaiting_human", "failed"].includes(current.status)
         ) {
-          delete current.retryingDispatchId;
+          releaseRetry(current, item.id);
           this.failRun(item.runId, item.lastError, "runtime");
           current.failure.dispatchId = item.id;
         }
@@ -529,6 +532,7 @@ export function dispatchCommands(
         item.lastErrorSignature = signature;
         item.errorStreak = streak || 1;
         item.escalatedAt = now();
+        releaseRetry(current, item.id);
         item.updatedAt = now();
         const note = this.addMessage({
           runId: item.runId,
@@ -602,20 +606,8 @@ export function dispatchCommands(
         delete item.continueRequested;
         delete item.routingError;
         delete item.routingCorrectionCount;
+        releaseRetry(getRun(item.runId), item.id);
         save();
-        const current = getRun(item.runId);
-        if (current.retryingDispatchId === item.id) {
-          delete current.retryingDispatchId;
-          const other = journal.select("dispatches", "runId", item.runId).find((value) =>
-            value.status === "cancelled" && value.lastError && !value.interactionOnly && !value.escalatedAt &&
-            getTrace(value.traceIds.at(-1))?.status === "failed"
-          );
-          if (other) {
-            this.failRun(item.runId, other.lastError, "runtime");
-            current.failure.dispatchId = other.id;
-          }
-          save();
-        }
       });
     },
   };

@@ -42,6 +42,8 @@ JSON 输入模板（替换占位 ID 后保存到 FILE.json）
   {}
 
 行为、限制与更新语义
+  • 保留全部执行尝试与历史快照。文件快照的 workspaceVisible 表示该路径是否在当前文件中可见，泳道仅
+  显示可见路径。
   • artifacts 和 timeline 通过 hasMore、nextBefore 分页，泳道使用相同快照 ID。progress 的
   acceptanceReport 返回本次提交验收的经理报告。
   • timeline ID 按冻结 Run 读取协作、执行与文件快照，默认每页 20 条、最新在前。支持 --limit 1–100

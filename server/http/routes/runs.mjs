@@ -12,18 +12,21 @@ function updateRunMembers({ app, body, response, params }) {
 }
 
 /** Get timeline. */
-function getTimeline({ app, response, params, query }) {
-  sendJson(
-    response,
-    200,
-    app.store.getRunTimeline(params.runId, {
-      before: query.before,
-      at: query.at,
-      kind: query.kind,
-      limit: query.limit ?? 30,
-      runtime: query.runtime ?? false
-    })
-  );
+async function getTimeline({ app, response, params, query }) {
+  const page = app.store.getRunTimeline(params.runId, {
+    before: query.before,
+    at: query.at,
+    kind: query.kind,
+    limit: query.limit ?? 30,
+    runtime: query.runtime ?? false
+  });
+  const artifacts = page.items.filter(item => item.kind === 'artifact');
+  if (artifacts.length) {
+    const task = app.store.getRunTask(params.runId);
+    const visible = await app.runFiles.visibleWorkingFiles(task, artifacts.map(item => item.name));
+    for (const item of artifacts) item.workspaceVisible = visible.has(item.name);
+  }
+  sendJson(response, 200, page);
   return true;
 }
 

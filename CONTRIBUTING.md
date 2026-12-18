@@ -121,6 +121,8 @@ Release 工作流只在发布成功后删除本次构建输出 ID 对应的 Acti
 
 任务澄清的输入框回归用 `BATON_COLLABORATION_SCROLL_ONLY=1 node scripts/test-collaboration-flow.mjs` 验证，覆盖已保存回复先于摘要刷新和回复被拒绝两种情况。
 
+安装包验收还需检查「变更」默认折叠，展开超过两批的目录后能查看最后一个文件的差异。
+
 安装包的文件阅读器验收应实际打开 HTML 和带 Mermaid flowchart 的 Markdown，切换原文后再打开另一文件，验证默认阅读模式。
 
 构建带员工记忆的 macOS arm64 包需要本机可执行的 `uv`。构建阶段获取固定版本的 Python、Python 依赖及离线模型；已有校验一致的模型可通过 `BATON_MEMORY_MODEL_HOME` 复用。

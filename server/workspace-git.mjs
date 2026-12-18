@@ -1,14 +1,38 @@
 // Local source-control observations. These never decide whether work is accepted.
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { lstat, readFile, writeFile, readdir, realpath, open } from 'node:fs/promises';
 import { join, resolve, relative, isAbsolute } from 'node:path';
 const exec = promisify(execFile);
 const MAX_BYTES = 512 * 1024;
 const selectors = new Set(['GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE','GIT_COMMON_DIR','GIT_PREFIX','GIT_OBJECT_DIRECTORY','GIT_ALTERNATE_OBJECT_DIRECTORIES','GIT_IMPLICIT_WORK_TREE']);
-async function git(root, args, options = {}) {
+function gitInvocation(root, args) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !selectors.has(key)));
-  return exec('git', ['--no-optional-locks','-c','core.hooksPath=/dev/null','-c','core.fsmonitor=false','-C',root,...args], { env, timeout: 30000, maxBuffer: 4 * MAX_BYTES, ...options });
+  return {env, args: ['--no-optional-locks','-c','core.hooksPath=/dev/null','-c','core.fsmonitor=false','-C',root,...args]};
+}
+async function git(root, args, options = {}) {
+  const invocation = gitInvocation(root, args);
+  return exec('git', invocation.args, { env: invocation.env, timeout: 30000, maxBuffer: 4 * MAX_BYTES, ...options });
+}
+// NUL-separated paths can exceed the buffer used for a single file's diff.
+async function* gitRecords(root, args) {
+  const invocation = gitInvocation(root, args);
+  const child = spawn('git', invocation.args, { env: invocation.env, timeout: 30000, stdio: ['ignore', 'pipe', 'ignore'] });
+  const done = new Promise(resolve => {
+    child.once('error', () => resolve(false));
+    child.once('close', code => resolve(code === 0));
+  });
+  let tail = '';
+  try {
+    for await (const chunk of child.stdout.setEncoding('utf8')) {
+      const fields = (tail + chunk).split('\0');
+      tail = fields.pop();
+      for (const field of fields) yield field;
+    }
+    if (!await done || tail) throw new Error('Git 路径列表不完整');
+  } finally {
+    if (child.exitCode === null && !child.signalCode) child.kill();
+  }
 }
 async function exists(path) { try { await lstat(path); return true; } catch (e) { if (e.code === 'ENOENT') return false; throw e; } }
 // A linked checkout owns a private Git directory with a reciprocal gitdir link.
@@ -42,15 +66,13 @@ const directoryEntries=new Map();
 // Discover ordinary nested repositories without following filesystem links.
 export async function discoverWorkspaceRepositories(root, visible) {
   const found = [], excluded = new Set(['.git','.baton','node_modules','.data','.cache','.venv','__pycache__','coverage']);
-  let visited = 0;
   async function walk(directory, prefix = '') {
-    if (++visited > 10000) throw new Error('仓库发现目录过多，无法完整读取');
     const info=await lstat(directory,{bigint:true});if(!info.isDirectory()||info.isSymbolicLink())throw new Error('仓库目录发生变化，请刷新');
     const stamp=[info.dev,info.ino,info.mtimeNs,info.ctimeNs].join(':');
     let cached=directoryEntries.get(directory);
-    if(cached?.stamp!==stamp){cached={stamp,entries:await readdir(directory,{withFileTypes:true})};directoryEntries.set(directory,cached);while(directoryEntries.size>10000)directoryEntries.delete(directoryEntries.keys().next().value);}
+    if(cached?.stamp!==stamp){cached={stamp,entries:(await readdir(directory,{withFileTypes:true})).filter(entry=>entry.isDirectory())};directoryEntries.set(directory,cached);while(directoryEntries.size>10000)directoryEntries.delete(directoryEntries.keys().next().value);}
     for (const entry of cached.entries) {
-      if (!entry.isDirectory() || excluded.has(entry.name) || entry.name.startsWith('.env')) continue;
+      if (excluded.has(entry.name) || entry.name.startsWith('.env')) continue;
       const path = prefix ? `${prefix}/${entry.name}` : entry.name;
       if (visible && !await visible(path,true)) continue;
       await sourceControlPath(root,path);
@@ -152,15 +174,20 @@ export async function workspaceGitStatus(root, sources = [], visible = () => tru
       const hasBase = await git(cwd, ['rev-parse', '--verify', base.ref+'^{tree}']).then(() => true, () => false);
       if (!hasBase && item.baseRef) throw new Error('无法读取任务初始版本');
       if (hasBase) {
-        const result = await git(cwd, ['diff', '--no-ext-diff', '--no-textconv', '--name-status', '-z', '--no-renames', '--ignore-submodules=dirty', base.ref, '--']);
-        const entries = result.stdout.split('\0');
-        for (let i = 0; i < entries.length - 1; i += 2) await add(entries[i+1], entries[i] === 'A' ? 'A' : entries[i] === 'D' ? 'D' : 'M');
+        let status;
+        for await (const field of gitRecords(cwd, ['diff', '--no-ext-diff', '--no-textconv', '--name-status', '-z', '--no-renames', '--ignore-submodules=dirty', base.ref, '--'])) {
+          if (status === undefined) status = field;
+          else {
+            await add(field, status === 'A' ? 'A' : status === 'D' ? 'D' : 'M');
+            status = undefined;
+          }
+        }
+        if (status !== undefined) throw new Error('Git 变更记录不完整');
       } else {
-        const tracked = await git(cwd, ['ls-files', '-z']);
-        for (const path of tracked.stdout.split('\0').filter(Boolean)) await add(path, 'A');
+        for await (const path of gitRecords(cwd, ['ls-files', '-z'])) await add(path, 'A');
       }
-      const untracked = await git(cwd, ['ls-files', '--others', '--exclude-standard', ...excludes.map(pattern=>'--exclude='+pattern), '--exclude=.*', '-z']);
-      for (const path of untracked.stdout.split('\0').filter(Boolean)) await add(path, 'A');
+      const others = ['ls-files', '--others', '--exclude-standard', ...excludes.map(pattern=>'--exclude='+pattern), '--exclude=.*', '-z'];
+      for await (const path of gitRecords(cwd, others)) await add(path, 'A');
       groups.push({...item,initialized:true,baseRef:base.ref,baseLabel:base.label,...(base.ref === 'HEAD' ? {warning:'未记录仓库初始版本，仅显示未提交更改'} : {}),changes:[...changes.values()].sort((a,b)=>a.path.localeCompare(b.path))});
     } catch { groups.push({...item,initialized:true,changes:[],error:'无法读取 Git 差异或任务初始版本，请检查本机仓库后刷新。'}); }
   }

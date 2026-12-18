@@ -70,6 +70,9 @@ async function seedHistory(store, team, storage) {
   const revision = store.createTrace(run.id, { agentId:worker.id,workflowNodeId:'check',type:'node' });
   const second = await files.captureWorkspaceChanges({runId:run.id,traceId:revision.id,workspacePath:run.workspacePath,before:after});
   store.acceptNodeResult(run.id,'check',revision.id,{summary:'更新快照'},second.artifacts);
+  await mkdir(join(run.workspacePath,'work','.tools'), {recursive:true});
+  await writeFile(join(run.workspacePath,'work','.tools','binary.txt'),'hidden');
+  store.acceptNodeResult(run.id,'check',revision.id,{},[{name:'work/.tools/binary.txt',storagePath:'test/hidden',bytes:6,sha256:'abc'}]);
   store.completeTrace(revision.id);
   store.completeTrace(origin.id);
   store.completeDispatch(delivery.id);
@@ -94,7 +97,7 @@ function seedPendingQuestions(store, team) {
 
 // Both assignments arrive before either employee starts. The manager's
 // dispatches and one worker's handoff are recorded after their Trace ends.
-function seedArrowGeometry(store, team) {
+async function seedArrowGeometry(store, team) {
   const other=store.listAgents().find(agent=>agent.name==='成员 1');
   const {worker}=team;
   const task=store.createTask({title:'并行派工与回箭头',objective:'逐条检查执行和交接',managerAgentId:team.manager.id,
@@ -114,6 +117,16 @@ function seedArrowGeometry(store, team) {
   });
   for(const job of jobs){
     job.trace=start(job.member,'node');store.attachDispatchTrace(job.delivery.id,job.trace.id);
+  }
+  const interrupted = jobs[0];
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await delay(3);
+    store.completeTrace(interrupted.trace.id,{status:'failed',error:'temporary interruption'});
+    store.retryDispatch(interrupted.delivery.id,'retry',0);
+    await delay(3);
+    assert.equal(store.claimDispatch(run.id).id,interrupted.delivery.id);
+    interrupted.trace=start(worker,'node');
+    store.attachDispatchTrace(interrupted.delivery.id,interrupted.trace.id);
   }
   for(const job of jobs){
     store.completeTrace(job.trace.id);store.completeDispatch(job.delivery.id);
@@ -161,6 +174,8 @@ async function checkArrowGeometry(page, origin, fixture) {
       if(!paths(member).some(b=>points.every(p=>contains(p)(b))))violations.push(label+' does not meet the same activation bar');
     }
     const opening=arrow(startId,humanId,managerId);
+    if (document.querySelector('.tl-bar__fail, [data-lane-row^="trace_ended:"]')) violations.push('recovered interruption shown');
+    if (paths(jobs[0].memberId).length!==1) violations.push('retry split the activation');
     const sent=[];
     for(const job of jobs){
       const assigned=arrow(job.request,managerId,job.memberId),returned=arrow(job.handoff,job.memberId,managerId);
@@ -214,7 +229,7 @@ async function checkDesktop(root) {
     try {
       store.updateWorkspaceSettings({workspaceRoot:storage.BATON_WORKSPACE_ROOT});
       team=createTeam(store);
-      if (!real) {run=await seedHistory(store,team,storage);pending=seedPendingQuestions(store,team);geometry=seedArrowGeometry(store,team);}
+      if (!real) {run=await seedHistory(store,team,storage);pending=seedPendingQuestions(store,team);geometry=await seedArrowGeometry(store,team);}
     } finally {store.close();}
     const env={...process.env,HOME:home,TMPDIR:root,BATON_DESKTOP_DATA_ROOT:control,BATON_DESKTOP_RESIDENT:'0',BATON_LOG_DIR:join(root,'logs')};
     if (real) {
@@ -261,7 +276,8 @@ async function checkDesktop(root) {
     const assigned=rows.find(x=>x.kind==='dispatch'), snapshot=rows.find(x=>x.kind==='artifact');
     assert.equal(assigned?.actorId,run.manager.id);assert.equal(assigned.recipientId,team.worker.id);
     if (!real) {
-      const versions=rows.filter(r=>r.kind==='artifact').sort((a,b)=>a.version-b.version);
+      const versions=rows.filter(r=>r.kind==='artifact'&&r.workspaceVisible).sort((a,b)=>a.version-b.version);
+      assert.equal(rows.find(r=>r.name==='work/.tools/binary.txt').workspaceVisible,false);
       assert.equal(versions.length,2);
       assert.equal((await api(endpoint+'/artifacts/'+versions[0].artifactId+'/content')).diff,null);
       assert.deepEqual((await api(endpoint+'/artifacts/'+versions[1].artifactId+'/content')).diff,{fromVersion:1,toVersion:2,added:1,removed:0});
@@ -419,7 +435,9 @@ async function checkDesktop(root) {
     await page.locator('[data-turn-message-id="'+assigned.startMessageId+'"]').waitFor();
     await page.locator('#collaboration-mode').click();
     await page.locator('#lanes-mode').click();
-    await showRow(snapshot);await page.locator('[data-lane-action=snapshot]:visible').click();
+    await showRow(snapshot);
+    if (!real) assert.equal(await lane(rows.find(r=>r.name==='work/.tools/binary.txt').id).count(),0);
+    await page.locator('[data-lane-action=snapshot]:visible').click();
     await page.getByText('BATON_TRACE_OK',{exact:false}).last().waitFor();await page.keyboard.press('Escape');
     const tools=page.locator('.workspace-tools');
     const files=tools.locator('[data-lane-action=files]');
@@ -479,6 +497,13 @@ async function checkDesktop(root) {
       : await execute(process.execPath,[resolve('cli/main.mjs'),...args],{env});
     assert.equal(JSON.parse(cli.stdout).ok,true);assert.deepEqual(errors,[]);
     const executable=bundle ? join(resolve(bundle),'Contents/Resources/cli/baton') : process.execPath;
+    if (!real) {
+      const hidden=rows.find(r=>r.name==='work/.tools/binary.txt');
+      const lookup=[...(bundle?[]:[resolve('cli/main.mjs')]),...args,'--at',hidden.id];
+      const result=await execute(executable,lookup,{env});
+      assert.equal(JSON.parse(result.stdout).data.items.find(row=>row.id===hidden.id).workspaceVisible,false);
+      assert.match((await execute(executable,lookup.filter(arg=>arg!=='--json'),{env})).stdout,/当前文件不可见/);
+    }
     const artifactArgs=['tasks','artifacts',team.task.id,'--all','--endpoint-file',join(control,'desktop-endpoint.json')];
     const invoke=extra=>execute(executable,[...(bundle?[]:[resolve('cli/main.mjs')]),...artifactArgs,...extra],{env});
     const cliProducts=JSON.parse((await invoke(['--json'])).stdout).data;

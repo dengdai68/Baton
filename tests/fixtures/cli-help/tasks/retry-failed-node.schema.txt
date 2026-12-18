@@ -22,7 +22,7 @@ get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相�
   • --endpoint-file PATH：客户端开发/隔离测试：私有连接文件绝对路径，默认
   ~/.baton/desktop-endpoint.json；通常无需指定。安装版首次启动迁移旧 desktop 配置；CLI 不回退旧目录
   。不会从文件读取会话或凭据。
-  • --file PATH | -：必填，JSON 对象字段 workflowNodeId。
+  • --file PATH | -：必填，workflowNodeId 指定当前失败节点，恢复范围为整次运行。
   • --run RUN_ID：选择同任务执行；默认最新。
   • 认证会话与客户端独立。用法未列的专用参数不可混用。
 
@@ -39,6 +39,7 @@ JSON 输入模板（替换占位 ID 后保存到 FILE.json）
   }
 
 行为、限制与更新语义
+  • 恢复范围是同一 Run 全部尚未解决的失败投递。原员工继续原会话，已成功和手动终止的工作不会重跑。
   • artifacts 和 timeline 通过 hasMore、nextBefore 分页，泳道使用相同快照 ID。progress 的
   acceptanceReport 返回本次提交验收的经理报告。
   • timeline ID 按冻结 Run 读取协作、执行与文件快照，默认每页 20 条、最新在前。支持 --limit 1–100

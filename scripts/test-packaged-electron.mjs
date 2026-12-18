@@ -2,7 +2,7 @@ import { rendererStylePaths } from '../tests/helpers/renderer-styles.mjs';
 import {RUNTIME_IDS} from '../client/runtime-providers.mjs';
 // Packaged macOS Beta smoke test. It deliberately has no dependency on a globally installed Node runtime.
 import assert from "node:assert/strict";
-import { access, appendFile, chmod, cp, mkdtemp, mkdir, readFile, readdir, rmdir, stat, symlink, unlink, writeFile } from "node:fs/promises";
+import { access, appendFile, chmod, cp, mkdtemp, mkdir, readFile, readdir, rm, rmdir, stat, symlink, unlink, writeFile } from "node:fs/promises";
 import { constants } from "node:fs";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
@@ -439,6 +439,62 @@ async function checkRuntimeFieldLayout(page, editor) {
   await desktop.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1320,860));
   await page.evaluate(previous => { if (previous) document.documentElement.dataset.theme=previous; else delete document.documentElement.dataset.theme; },previousTheme);
 }
+// Controlled HTTP responses isolate the timing of the installed renderer.
+// The completed fixture task and its provider history stay untouched.
+async function checkRecoveryFeedback(page, runId) {
+  const base = '/api/runs/' + runId;
+  const snapshot = await api(page, base + '/workspace?view=compact');
+  const failed = snapshot.traces.find(t => t.type === 'node') || snapshot.traces[0];
+  const path = urlFor(page, '/runs/' + runId);
+  const reads = '**' + base + '/workspace?view=compact', writes = '**' + base + '/retry-failed-node';
+  const receipt = Promise.withResolvers(), details = Promise.withResolvers();
+  let accepted = false, posts = 0;
+  const running = {id:runId,status:'running',failure:null};
+  const read = async route => {
+    if (accepted) await details.promise;
+    const run = accepted ? {...snapshot.run,...running} : {...snapshot.run,status:'failed',failure:{message:'test timeout'}};
+    await route.fulfill({json:{...snapshot,run,dispatches:[],traces:[{...failed,type:'node',status:'failed'}]}});
+  };
+  const write = async route => {
+    posts++;
+    if (posts === 1) return route.fulfill({status:409,json:{error:'RECOVERY_REJECTED'}});
+    await receipt.promise;
+    accepted = true;
+    await route.fulfill({status:202,json:{run:running}});
+  };
+  await page.route(reads, read);
+  await page.route(writes, write);
+  try {
+    await page.goto(path);
+    const retry = page.locator('.workspace-failure [data-retry-failed-node]');
+    await retry.click();
+    await page.locator('#toast.error').filter({hasText:'RECOVERY_REJECTED'}).waitFor();
+    assert.ok(await retry.isEnabled());
+    assert.ok(await page.locator('#instruction-text').isDisabled());
+    await page.locator('.workspace-summary [data-retry-failed-node]').click();
+    await page.locator('.workspace-failure [data-retry-failed-node][aria-busy="true"]').waitFor();
+    assert.ok(await retry.isDisabled());
+    await retry.evaluate(button => button.click());
+    const refreshed = page.waitForRequest(reads);
+    receipt.resolve();
+    await refreshed;
+    await page.locator('#toast.show:not(.error)').waitFor();
+    assert.equal(await page.locator('.workspace-failure').count(),0,'remove the failure before the compact GET returns');
+    assert.ok(await page.locator('#instruction-text').isEnabled());
+    assert.ok(await page.locator('[data-pause-run]').isVisible());
+    assert.equal(posts,2,'the two recovery buttons share one in-flight request');
+    console.log('PASS recovery handles rejection and duplicate clicks, restores composer before workspace reread');
+  } finally {
+    details.resolve();
+    receipt.resolve();
+    await page.unroute(writes,write);
+    await page.unroute(reads,read);
+    await page.goto(path);
+    await page.locator('#collaboration-mode').waitFor();
+  }
+}
+
+
 async function runPackagedTask(page) {
   const workspaceRoot = join(evidenceRoot, "configured-workspaces");
   await mkdir(workspaceRoot, { recursive: true });
@@ -649,6 +705,7 @@ async function runPackagedTask(page) {
   assert.equal(completed.run.confirmedBy, "human_operator");
   await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1320, 860));
   await page.screenshot({ path: join(evidenceRoot, "packaged-task-completed.png"), animations: "disabled" });
+  await checkRecoveryFeedback(page, started.run.id);
   let currentFolders, currentRootSpacing;
   for (const tab of ["collaboration", "directory", "diff", "console"]) {
     await page.locator(tab === "directory" ? '#directory-mode' : `[data-ws-tab="${tab}"]`).click();
@@ -673,8 +730,11 @@ async function runPackagedTask(page) {
       assert.ok(titleBox.x - backBox.x - backBox.width >= 10, 'back icon and title have deliberate spacing');
     }
     if (tab === "diff") {
+      await page.locator('[data-diff-directory="docs"]').waitFor();
+      assert.equal(await page.locator('#working-diff-panel details[open]').count(), 0);
+      assert.equal(await page.locator('[data-select-diff="docs/packaged/report.md"]').count(), 0);
+      for (const path of ['docs','docs/packaged']) await page.locator(`[data-diff-directory="${path}"] > summary`).click();
       await page.locator('[data-select-diff="docs/packaged/report.md"]').waitFor();
-      assert.equal(await page.locator('#working-diff-panel details[data-diff-directory]:not([open])').count(), 0, 'all changed folders start expanded');
       assert.deepEqual((await page.locator('#working-diff-panel .explorer-folder > summary').allTextContents()).map(text=>text.replaceAll('›','').trim()), currentFolders);
       assert.equal(await page.locator('.source-control-group h4').count(), 0);
       assert.equal(await page.locator('#working-diff-panel .artifact-root').filter({ hasText: '没有更改' }).count(), 0, 'directory roots never repeat no-change messages');
@@ -816,12 +876,41 @@ async function runPackagedTask(page) {
       if (phase === 'staged') await execute('git',['-C',checkout,'add','proof.txt']);
       if (phase === 'committed') await execute('git',['-C',checkout,'-c','user.name=Fixture','-c','user.email=fixture@localhost','-c','commit.gpgsign=false','-c','core.hooksPath=/dev/null','commit','-m','fixture']);
       await page.locator('.file-source-switch [data-ws-tab="diff"]').click();
+      if (phase === 'unstaged') await page.locator('[data-diff-directory="linked-checkout"] > summary').click();
       await page.locator('[data-select-diff="linked-checkout/proof.txt"]').click();
       await page.locator('#working-diff-panel .source-diff-add').filter({hasText:'linked checkout proof'}).first().waitFor();
       await page.locator('.file-source-switch [data-ws-tab="directory"]').click();
     }
     console.log('PASS linked worktree unstaged, staged and committed changes in task center');
   } finally { await execute('git',['-C',work,'worktree','remove','--force',checkout]); }
+  const many = join(work,'many-changes');
+  await mkdir(many);
+  try {
+    await Promise.all(Array.from({length:205},(_,i)=>writeFile(join(many,`file-${100+i}.txt`),`page proof ${i}`)));
+    await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1000, 740));
+    await page.locator('.file-source-switch [data-ws-tab="diff"]').click();
+    const folder = page.locator('[data-diff-directory="many-changes"]');
+    await folder.waitFor();
+    assert.equal(await folder.locator('[data-select-diff]').count(),0);
+    await folder.locator('summary').press('Enter');
+    const more = folder.locator('[data-more-diff]');
+    await more.waitFor();
+    assert.equal(await folder.locator('[data-select-diff]').count(),100);
+    await more.click();
+    assert.equal(await folder.locator('[data-select-diff]').count(),200);
+    await more.click();
+    assert.equal(await folder.locator('[data-select-diff]').count(),205);
+    assert.equal(await more.count(),0);
+    await folder.locator('[data-select-diff="many-changes/file-304.txt"]').click();
+    await page.locator('#working-diff-panel .source-diff-add').filter({hasText:'page proof 204'}).first().waitFor();
+    await folder.locator('summary').click();
+    await folder.locator('[data-select-diff]').first().waitFor({state:'detached'});
+    await page.locator('.file-source-switch [data-ws-tab="directory"]').click();
+    console.log('PASS folded changes, keyboard expansion, 3 pages, last diff and collapse');
+  } finally {
+    await rm(many,{recursive:true,force:true});
+    await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1320, 860));
+  }
   await page.locator('.file-source-switch [data-ws-tab="diff"]').click();
   await page.locator('[data-select-diff="docs/packaged/report.md"]').click();
   await page.locator('#working-diff-panel .source-diff-add').first().waitFor();
@@ -1118,6 +1207,17 @@ async function runPackagedTask(page) {
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const retainedRow = await page.locator('[data-collaboration-record]').first().getAttribute('data-collaboration-record');
   assert.ok(await page.evaluate(() => {const el=document.querySelector('.human-message-list');el.scrollTop=0;return el.scrollHeight-el.clientHeight>48;}));
+  const savedRecord = await page.locator('[data-collaboration-record]').first().elementHandle();
+  await page.locator('#instruction-text').fill('cache-draft');
+  await page.locator('#directory-mode').click();
+  const reentryRead = page.waitForResponse(collaborationRoute);
+  await page.locator('#collaboration-mode').click();
+  await reentryRead;
+  await page.locator('.human-message-list[aria-busy="false"]').waitFor();
+  assert.equal(await savedRecord.evaluate(node => node.isConnected), true, 'same Run keeps rendered Markdown');
+  assert.equal(await page.locator('#instruction-text').inputValue(), 'cache-draft');
+  assert.equal(await page.locator('.human-message-list').evaluate(el => el.scrollTop), 0);
+  await page.locator('#instruction-text').fill('');
   const inquiry = await api(page, `/api/runs/${started.run.id}/messages`, {method:'POST', body:{
     content:'PACKAGED_GROUP_INQUIRY', recipientAgentIds:[workspace.run.manager.id,worker.agent.id]
   }});
@@ -1125,6 +1225,8 @@ async function runPackagedTask(page) {
   await row.waitFor();
   assert.equal(await page.locator(`[data-collaboration-record="${retainedRow}"]`).count(),1);
   assert.equal(await page.locator('.human-message-list').evaluate(el => el.scrollTop),0);
+  assert.equal(await savedRecord.evaluate(node => node.isConnected), true, 'new messages preserve previous rows');
+  await savedRecord.dispose();
   await page.unroute(collaborationRoute);
   await shortReader.evaluate(el => el.remove());
   console.log('PASS new task records arrive while reading history and preserve the scroll position');

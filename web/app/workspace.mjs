@@ -6,7 +6,7 @@ import { laneIcon } from "../task-lanes.mjs";
 import { $t } from "/client/i18n.mjs";
 import { captureConsoleReading, restoreConsoleReading, followConsoleLatest, onConsoleLatest, onHistoryStart, readConsoleTail, applyConsoleRead, appendConsoleLive } from "../console-stream.mjs";
 import { disposeWorkflowGraphs } from "../manual-graphs.mjs";
-import { autoRetryLabel, earliestAutoRetry, providerLabel, roleExecutionStatus, workflowDisplay, workspaceAgents, workflowFocus } from "/client/console-projections.mjs";
+import { autoRetryLabel, earliestAutoRetry, providerLabel, roleExecutionStatus, workspaceAgents, workflowFocus } from "/client/console-projections.mjs";
 import { state, consolePage, workspaceView, pendingHumanQuestions, session } from "./state.mjs";
 import { retryableDispatches, failedRunRecovery, failedRunMessage, acceptanceReview } from "./recovery.mjs";
 import { $, toast, $$, pill, roleColor, initialsOf, actionMenu } from "./components.mjs";
@@ -16,7 +16,7 @@ import { hydratePromptSnapshots } from "./console-content.mjs";
 import { releaseMediaPreview, workingRefreshMarkup, rememberDirectoryReading, renderWorkingDirectory, loadWorkingDirectory, rememberDiffReading, renderWorkingChanges, loadWorkingChanges } from "./files.mjs";
 
 /** Wire run workspace layout, tabs, console paging and workspace loading. */
-export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetailsMarkup, updateWorkspaceMarkup, detailsTab, renderCollaboration, loadCollaboration, connectEvents, render }) {
+export function createWorkspace({ lanes, syncActionButtons, latestExecutedAgentId, workspaceDetailsMarkup, updateWorkspaceMarkup, detailsTab, renderCollaboration, loadCollaboration, connectEvents, render }) {
   /** Paint the selected Run, preserve reading state and mount its active tab. */
   function renderWorkspace() {
     const box = $("#run-workspace");
@@ -24,6 +24,8 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
     const workspace = state.workspace?.run?.id === state.selectedRunId ? state.workspace : null;
     if (!workspace || box.dataset.runId !== workspace.run.id) releaseMediaPreview(box.querySelector("[data-media-preview]"));
     if (!workspace) {
+      delete box.dataset.runId;
+      lanes.dispose();
       disposeWorkflowGraphs("task");
       setHtml(box, html`${state.selectedRunId ? html`<div class="empty-state" role="status"><strong>${state.workspaceError ? $t("任务加载失败") : $t("正在加载任务…")}</strong>${state.workspaceError || $t(
         "正在读取协作记录与当前状态")}${state.workspaceError ? html`<button class="small-button" data-reload-workspace>${$t(
@@ -59,11 +61,15 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
     const humanScroll = box.dataset.runId === run.id ? box.querySelector(".human-message-list") : null;
     const humanScrollState = humanScroll?.clientHeight ? { top: humanScroll.scrollTop, following: humanScroll.scrollHeight - humanScroll.scrollTop - humanScroll.clientHeight < 48 } : null;
     if (humanScrollState) view.collaborationScroll = humanScrollState;
-    if (view.jumpLatest) { view.consoleViews.delete(state.selectedAgentId); view.collaborationScroll = null; }
+    if (view.jumpLatest && view.tab === "console") view.consoleViews.delete(state.selectedAgentId);
+    if (view.jumpLatest && view.tab === "collaboration") view.collaborationScroll = null;
     const focus = workflowFocus(run, traces);
     const agents = workspaceAgents(workspace, state.agents);
     const tab = view.tab;
-    if (tab !== "collaboration" || view.collabView !== "lanes") lanes.dispose();
+    const sameRun = box.dataset.runId === run.id;
+    const enteringConsole = tab === "console" && (!sameRun || box.dataset.fileView !== "console");
+    if (!sameRun) lanes.dispose();
+    else if (activeMode !== "lanes") lanes.suspend();
     const consoleAgents = tab === 'console' ? workspaceAgents(workspace, state.agents, { includeDeleted: true }) : agents;
     if (!consoleAgents.some((agent) => agent.id === state.selectedAgentId)) state.selectedAgentId = tab === 'console' ? latestExecutedAgentId(agents,traces) : null;
     const selected = consoleAgents.find((agent) => agent.id === state.selectedAgentId);
@@ -93,11 +99,8 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
           [scheduledRetries.length])}</button>` : ""}
         ${failedRecovery?.type === "orchestration" ? html`<button class="small-button amber" data-retry-orchestration="${run.id}" ${traces.some(trace=>trace.status==="running")
           ? "disabled" : ""} title="${$t("重新准备运行环境，继续原失败投递或待执行队列。")}">${$t("修复后重新尝试")}</button>` : ""}
-        ${failedRecovery?.type === "node" ? failedRecovery.nodeIds.map((nodeId) => {
-            const node = workflowDisplay(run.task.workflowSnapshot).nodes.find((item) => item.id === nodeId);
-            return html`<button class="small-button amber" data-retry-failed-node="${run.id}" ${traces.some(trace=>trace.status==="running") ? "disabled" : ""} data-workflow-node-id="${
-              nodeId}" title="${$t("由原员工继续失败投递；原会话、历史调用记录 与产物会保留。")}">${$t("从「{0}」恢复", [node?.title || nodeId])}</button>`;
-          }) : ""}
+        ${failedRecovery?.type === "node" ? html`<button class="small-button amber" data-retry-failed-node="${run.id}" ${traces.some(trace=>trace.status==="running")
+          ? "disabled" : ""} data-workflow-node-id="${failedRecovery.nodeIds[0]}" title="${$t("一次恢复所有仍失败的员工，保留原会话和历史记录。")}">${$t("恢复任务")}</button>` : ""}
         ${activeStatus ? html`<button class="ghost-button" data-pause-run="${run.id}"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="7" y="5"
           width="3.2" height="14" rx="1"/><rect x="13.8" y="5" width="3.2" height="14" rx="1"/></svg>${$t("暂停")}</button>` : run.status === "paused" ? html`<button class="primary-button"
           data-resume-run="${run.id}"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path
@@ -133,14 +136,14 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
     <div class="workspace-body ${view.detailsOpen ? "details-open" : ""}">
     <div class="workspace-main">
     ${failureMessage && tab === "collaboration" ? html`<div class="workspace-failure" role="alert"><strong>${$t("本轮未完成")}</strong><span>${failureMessage}</span><small>${run.failure?.phase ===
-      "workspace_baseline_missing" ? $t("历史执行、调用记录和交付文件 保留供核对；此 Run 无法安全重试。") : failedRecovery ? $t("修复原因后可重试原员工的失败投递；原会话、历史调用记录、产物和消息都会保留。") : $t("任务已归档，不能重新启动。")}</small>${run.failure?.phase ===
+      "workspace_baseline_missing" ? $t("历史执行、调用记录和交付文件 保留供核对；此 Run 无法安全重试。") : failedRecovery ? $t("一次恢复所有仍失败的员工，保留原会话和历史记录。") : $t("任务已归档，不能重新启动。")}</small>${run.failure?.phase ===
       "workspace_baseline_missing" ? (run.task.kind === 'automation' ? html`<button class="small-button" data-goto="automations">${$t(
         "查看自动化配置")}</button>` : html`<button class="small-button" data-action="new-task">${$t("新建任务")}</button>`) : ""}${failedRecovery ? html`<div class="workspace-failure-actions">${
           scheduledRetries.length
         ? html`<button class="small-button amber" data-retry-scheduled="${run.id}">${$t("重试")}</button>` : ""}${failedRecovery.type === "orchestration"
         ? html`<button class="small-button amber" data-retry-orchestration="${run.id}" ${traces.some(trace=>trace.status==="running")
         ? "disabled" : ""}>${$t("修复后重新尝试")}</button>` : ""}${failedRecovery.type === "node" ? html`<button class="small-button amber" data-retry-failed-node="${run.id}" ${traces.some(trace=>
-        trace.status==="running") ? "disabled" : ""} data-workflow-node-id="${failedRecovery.nodeIds[0]}">${$t("从失败节点恢复")}</button>` : ""}<button class="small-button" data-ws-tab="console">${$t(
+        trace.status==="running") ? "disabled" : ""} data-workflow-node-id="${failedRecovery.nodeIds[0]}">${$t("恢复任务")}</button>` : ""}<button class="small-button" data-ws-tab="console">${$t(
           "查看控制台日志")}</button></div>` : ""}</div>` : ""}
     <div class="workspace-grid" id="console-panel" role="tabpanel" aria-labelledby="console-mode" ${tab !== "console" ? "hidden" : ""}>
       <nav class="role-nav" aria-label="${$t("角色与执行")}">
@@ -173,7 +176,7 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
     </div>
     ${view.detailsOpen ? html`<button class="workspace-details-backdrop" data-close-task-details aria-label="${$t("关闭任务详情")}"></button>${workspaceDetailsMarkup(workspace, { agents, currentFocusNode,
       view })}` : ""}
-    </div>`, tab === "console" && box.dataset.runId === run.id && box.dataset.agentId === selected?.id && !box.querySelector("#console-panel")?.hidden);
+    </div>`, sameRun, box.dataset.agentId === (selected?.id || ""));
     if (view.detailsOpen) void upgradeTaskMarkdown(box.querySelector("#task-description-content"), run);
     const enteringDirectory = tab === 'directory' && (box.dataset.fileView !== 'directory' || box.dataset.runId !== run.id);
     const enteringChanges = tab === 'diff' && (box.dataset.fileView !== 'diff' || box.dataset.runId !== run.id);
@@ -182,16 +185,17 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
     box.dataset.agentId = selected?.id || "";
 
     if (tab === "console") renderConsolePage();
-    if (tab === "directory") renderWorkingDirectory(run.id);
-    if (tab === "diff") { renderWorkingChanges(run.id); if (enteringChanges || (!view.changes && !view.changesLoading && !view.changesError)) void loadWorkingChanges(run.id); }
-    if (tab === "collaboration") renderCollaboration(workspace, agents);
+    if (tab === "directory") renderWorkingDirectory(run.id, enteringDirectory);
+    if (tab === "diff") { renderWorkingChanges(run.id, enteringChanges); if (enteringChanges || (!view.changes && !view.changesLoading && !view.changesError)) void loadWorkingChanges(run.id); }
+    if (tab === "collaboration") renderCollaboration(workspace, agents, { readingCaptured: true });
+    if (view.pendingRunAction || view.stoppingTraces?.size) syncActionButtons(view);
     restoreLaneFocus?.();
     if (toolbarFocus && document.activeElement === document.body) {
       box.querySelector(`.workspace-toolbar ${toolbarFocus}`)?.focus({ preventScroll: true });
     }
     const stream = $("#trace-stream");
     const consoleView = view.consoleViews.get(selected?.id);
-    if (consoleView) {
+    if (tab === "console" && consoleView) {
       for (const details of stream.querySelectorAll("details[data-console-key]")) details.open = consoleView.open.includes(details.dataset.consoleKey) || (details.dataset.defaultOpen !== undefined
         && !(consoleView.closed || []).includes(details.dataset.consoleKey));
       restoreConsoleReading(stream, consoleView);
@@ -208,7 +212,7 @@ export function createWorkspace({ lanes, latestExecutedAgentId, workspaceDetails
     }
     disposeWorkflowGraphs("task");
     if (tab === "directory" && (enteringDirectory || (!view.directory && !view.directoryLoading && !view.directoryError))) loadWorkingDirectory(run.id);
-    if (tab === "console" && selected) { const page = consolePage(run.id, selected.id); if (!page.loaded && !page.loading && !page.error) loadConsolePage(run.id, selected.id); }
+    if (tab === "console" && selected) { const page = consolePage(run.id, selected.id); if (!page.loading && (enteringConsole || (!page.loaded && !page.error))) loadConsolePage(run.id, selected.id); }
   }
 
   /** Display the selected employee's loaded console window. */

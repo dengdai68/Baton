@@ -17,7 +17,12 @@
 .collaboration-kind,.collaboration-status { font-size:11px; color:var(--text-secondary); }
 .collaboration-status { margin-left:auto; white-space:nowrap; }
 .collaboration-row p { margin:7px 0; white-space:pre-wrap; overflow-wrap:anywhere; }
-.collaboration-body-content { line-height:1.7; max-height:var(--collaboration-collapse-height,17em); overflow:hidden; }
+/* Retain measured row heights for scrolling and native find-in-page while
+   Chromium skips layout and paint outside the reading window. */
+.human-message-list.long-history > .collaboration-row { content-visibility:auto; contain-intrinsic-block-size:auto 150px; }
+.human-message-list > [data-record-notices] { display:contents; }
+#run-workspace .collaboration-panel .human-message-list[hidden] { display:none; }
+.collaboration-body-content { line-height:1.7; max-height:10lh; overflow:hidden; }
 .collaboration-body.is-expanded > .collaboration-body-content { max-height:none; }
 .collaboration-body-content .collaboration-markdown > :first-child { margin-top:0; }
 .collaboration-body-content .collaboration-markdown > :last-child { margin-bottom:0; }

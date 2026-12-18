@@ -1,5 +1,7 @@
 # 本机 Runtime
 
+`registry.mjs` 的 `createInvocationWatchdog` 为 JSONL 和 Codex app-server 的每次调用维护一个计时器。收到明确重试后由 3600 秒连续重试期限接管 600 秒空闲期限。后续重试和无关的原生传输通知不续期，恢复进展后重新计算空闲时间。手动停止仍立即生效，连接探测可以传入独立的较短期限。
+
 任务调用传入 deliveryDirectory 作为 BATON_TRACE_OUTPUT_DIR。workspacePath 控制进程 cwd，traceDirectory 保存执行日志和响应。
 
 市场直接调用与 HTTP 共用插件来源、MCP 编辑及扩展选择的字段契约；Runtime 在读取已安装文件前检查版本 ID、重复项和兼容性。

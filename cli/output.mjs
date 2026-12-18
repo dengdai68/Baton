@@ -22,7 +22,7 @@ function paragraph(value, columns, indent = '') {
 }
 const groups = { notifications:'通知', communications:'沟通', storage:'数据存储', automations: '自动化', tasks: '任务', agents: '数字员工', roles: '角色', teams: '团队',
   workflows: '工作流', runtimes: 'Runtime', plugins: '插件', mcps: 'MCP' };
-const operations = {'stop-execution':'终止员工的本次执行',pause:'暂停当前执行',resume:'继续原执行','retry-now':'立即重试待恢复投递','retry-failed-node':'恢复原失败节点','retry-orchestration':'恢复原协调执行',pin:'置顶任务',unpin:'取消置顶',archive:'归档已完成任务',unarchive:'恢复归档任务',console:'读取脱敏控制台事件','console-content':'读取已保存执行正文',files:'浏览工作目录',file:'读取文件内容',download:'下载文件原始字节',changes:'读取工作区变更',diff:'读取文件差异',artifact:'读取交付快照',attachment:'下载附件',message:'发送消息与附件',read:'标记会话已读',retry:'重试原失败回复',tools:'查询 MCP 工具','check-compatibility':'刷新扩展兼容性', trigger: '立即执行自动化', triggers: '分页查询触发记录', list: '列出与搜索配置', get: '读取完整详情', create: '创建配置', update: '更新配置', delete: '删除允许删除的配置', test: '真实测试模型连接', import: '从公共目录、Git 或本地安装插件', models: '查询 Provider 可用模型与思考档位' };
+const operations = {'stop-execution':'终止员工的本次执行',pause:'暂停当前执行',resume:'继续原执行','retry-now':'立即重试待恢复投递','retry-failed-node':'从失败节点恢复任务全部失败项','retry-orchestration':'从协调错误恢复任务全部失败项',pin:'置顶任务',unpin:'取消置顶',archive:'归档已完成任务',unarchive:'恢复归档任务',console:'读取脱敏控制台事件','console-content':'读取已保存执行正文',files:'浏览工作目录',file:'读取文件内容',download:'下载文件原始字节',changes:'读取工作区变更',diff:'读取文件差异',artifact:'读取交付快照',attachment:'下载附件',message:'发送消息与附件',read:'标记会话已读',retry:'重试原失败回复',tools:'查询 MCP 工具','check-compatibility':'刷新扩展兼容性', trigger: '立即执行自动化', triggers: '分页查询触发记录', list: '列出与搜索配置', get: '读取完整详情', create: '创建配置', update: '更新配置', delete: '删除允许删除的配置', test: '真实测试模型连接', import: '从公共目录、Git 或本地安装插件', models: '查询 Provider 可用模型与思考档位' };
 operations.usage = '查询 Token 用量与已报告费用';
 Object.assign(operations, {updates:'查询插件更新状态','check-updates':'立即检查Git插件更新'});
 // Groups whose operations are not configuration records keep their own wording:
@@ -127,7 +127,7 @@ function applicableFlags(group, ops) {
       artifact:['--artifact ID：必填；--output LOCAL：选填，保存已校验的图片或音视频快照。'],
       attachment:['--attachment ID --output LOCAL：必填，下载该任务/会话附件。'],
       'stop-execution':['--file PATH | -：必填，JSON 对象字段 traceId，来自该成员的控制台。'],
-      'retry-failed-node':['--file PATH | -：必填，JSON 对象字段 workflowNodeId。'],
+      'retry-failed-node':['--file PATH | -：必填，workflowNodeId 指定当前失败节点，恢复范围为整次运行。'],
     }[ops[0]] || [];
     return [...guide.flags.filter(([flag])=>['--help','--json','--session-file PATH','--endpoint-file PATH'].includes(flag)).map(([flag,description])=>`${flag}：${description}`),...extra,...(group==='tasks'&&!['pin','unpin','archive','unarchive'].includes(ops[0])?['--run RUN_ID：选择同任务执行；默认最新。']:[])];
   }
@@ -294,11 +294,12 @@ export function formatOutput(args, data, { columns = 100, help: isHelp = false }
       const lines = data.items.map(item => {
         const parties = [item.actorName, item.recipientName].filter(Boolean).join(' → ');
         const summary = item.summary !== item.title ? String(item.summary || '').split('\n')[0] : '';
-        return text([item.timestamp, item.title, parties, summary, item.id].filter(Boolean).join('  '));
+        const visibility = item.kind === 'artifact' && item.workspaceVisible === false ? '当前文件不可见' : '';
+        return text([item.timestamp, item.title, parties, summary, visibility, item.id].filter(Boolean).join('  '));
       });
       return [`任务时序图（本页 ${data.items.length} 条，最新在前）`, ...lines].join('\n');
     }
-    const title = { pin:'任务已置顶', unpin:'已取消置顶', get: '任务详情', create: data.run ? '任务已创建并启动' : '任务草稿已保存（尚未启动）', update: data.run ? '任务修改已保存并启动' : '任务草稿修改已保存（尚未启动）', start: '任务执行已启动', terminate: '任务执行已终止（记录保留）', delete: '任务已删除', progress: '任务进度', collaboration: '协作记录（最新在前）', questions: '待答人类澄清', message: '协作指令已提交', reply: '澄清回答已提交', artifacts: '已接纳交付信息', pause:'任务已暂停',resume:'任务已继续', 'retry-now':'已请求立即重试','retry-failed-node':'已请求恢复失败节点','retry-orchestration':'已请求恢复协调执行',archive:'任务已归档',unarchive:'任务已恢复归档',console:'控制台事件','console-content':'执行正文',files:'工作目录',file:'文件内容',download:'文件已下载',changes:'工作区变更',diff:'文件差异',attachment:'附件已下载',artifact:'交付快照' }[operation];
+    const title = { pin:'任务已置顶', unpin:'已取消置顶', get: '任务详情', create: data.run ? '任务已创建并启动' : '任务草稿已保存（尚未启动）', update: data.run ? '任务修改已保存并启动' : '任务草稿修改已保存（尚未启动）', start: '任务执行已启动', terminate: '任务执行已终止（记录保留）', delete: '任务已删除', progress: '任务进度', collaboration: '协作记录（最新在前）', questions: '待答人类澄清', message: '协作指令已提交', reply: '澄清回答已提交', artifacts: '已接纳交付信息', pause:'任务已暂停',resume:'任务已继续', 'retry-now':'已请求立即重试','retry-failed-node':'已请求恢复所有仍失败的执行','retry-orchestration':'已请求恢复协调执行和所有仍失败的执行',archive:'任务已归档',unarchive:'任务已恢复归档',console:'控制台事件','console-content':'执行正文',files:'工作目录',file:'文件内容',download:'文件已下载',changes:'工作区变更',diff:'文件差异',attachment:'附件已下载',artifact:'交付快照' }[operation];
     const task = operation === 'get' ? data : data.task;
     const taskId = task?.id || data.taskId || data.run?.taskId || args[2];
     const commands = operation === 'delete' ? ['任务列表：baton tasks list'] : [

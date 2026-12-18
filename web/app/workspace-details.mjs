@@ -154,23 +154,52 @@ export function createWorkspaceDetails({ communicationUI }) {
     </aside>`;
   }
 
-  // Preserve the console subtree across summary updates; replacing its parent
-  // destroys selection and hydrated log bodies even when the events did not change.
-  function updateWorkspaceMarkup(box, markup, preserveConsole) {
-    if (!preserveConsole) { setHtml(box, markup); return; }
+  // Park the inactive file tree outside the document. Both trees own an
+  // identical source switch, and only the visible one should receive actions.
+  const filePanels = new WeakMap();
+  function showPanel(panel, hidden) {
+    if (hidden === panel.hidden) return;
+    if (panel.id === "working-directory-panel" || panel.id === "working-diff-panel") {
+      if (hidden) {
+        const parked = document.createDocumentFragment();
+        parked.append(...panel.childNodes);
+        filePanels.set(panel, parked);
+      } else if (filePanels.has(panel)) {
+        panel.append(filePanels.get(panel));
+        filePanels.delete(panel);
+      }
+    }
+    panel.hidden = hidden;
+  }
+
+  // Only the active Run owns live panels. Their renderers update the contents,
+  // while the shell owns visibility, navigation and the inspector.
+  function updateWorkspaceMarkup(box, markup, sameRun, sameAgent) {
+    if (!sameRun) { setHtml(box, markup); return; }
     const template = document.createElement("template"); setHtml(template, markup);
     const reconcile = (parent, incoming) => {
       let cursor = parent.firstChild;
       for (const fresh of [...incoming.childNodes]) {
         let kept = null;
-        if (fresh.nodeType === 1 && (fresh.id === "console-panel" || fresh.querySelector("#console-panel"))) {
-          kept = [...parent.children].find(child => fresh.id ? child.id === fresh.id : child.className === fresh.className);
+        if (fresh.nodeType === 1 && fresh.matches(".workspace-body, .workspace-main")) {
+          kept = [...parent.children].find(child => child.classList.contains(fresh.classList[0]));
+          if (kept) {
+            kept.className = fresh.className;
+            reconcile(kept, fresh);
+          }
+        } else if (fresh.nodeType === 1 && fresh.getAttribute("role") === "tabpanel" && fresh.id) {
+          kept = [...parent.children].find(child => child.id === fresh.id);
+          if (kept?.id === "console-panel" && !sameAgent) kept = null;
+          if (kept) {
+            showPanel(kept, fresh.hidden);
+            kept.setAttribute("aria-labelledby", fresh.getAttribute("aria-labelledby"));
+          }
           if (kept?.id === "console-panel") {
             for (const selector of [".role-nav", ".console-heading"]) {
               const old = kept.querySelector(selector), next = fresh.querySelector(selector);
               if (old && next && old.outerHTML !== next.outerHTML) old.replaceWith(next);
             }
-          } else if (kept) reconcile(kept, fresh);
+          }
         }
         const node = kept || (cursor?.nodeType === fresh.nodeType && cursor.isEqualNode(fresh) ? cursor : fresh);
         if (node !== cursor) parent.insertBefore(node, cursor);

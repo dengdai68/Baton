@@ -1,6 +1,7 @@
 import { identityColor, safeUrl, html, setHtml } from "../html.mjs";
 // Collaboration records, swimlanes, attachments, drafts and history paging.
 import { requestId as newRequestId } from "../workspace/request-id.mjs";
+import { ByteCache } from "/client/byte-cache.mjs";
 import { $t, $tm } from "/client/i18n.mjs";
 import { onHistoryStart } from "../console-stream.mjs";
 import { communicationDayLabel, imageAttachment, bindImagePaste, attachmentControls, draftAttachments, messageAttachments, outgoingMessageFeedback, outgoingAttachmentMarkup, attachmentImageError, openAttachmentImage,
@@ -16,7 +17,8 @@ import { showSnapshotMedia } from "./files.mjs";
 
 /** Wire collaboration records, swimlanes, attachments, drafts and history paging. */
 export function createCollaboration({ lanes, renderWorkspace, openCollaborationTurn, sendInstruction, openCompletionModal, retryFailedWorkspace, retryFailedOrchestration }) {
-  let collaborationBodyObserver;
+  const bodyObservers = new WeakMap();
+  const markdown = new ByteCache({maxEntries: 500, maxBytes: 4 * 1024 * 1024});
 
   /** Render message text with its recorded mentions. */
   function collaborationMessageMarkup(content, mentions = []) {
@@ -24,22 +26,33 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     // vendored Markdown runtime is not loaded yet the honest escaped text shows
     // first and is upgraded in place once loading finishes.
     if (!markdownReady()) { ensureMarkdownVendors(); return html`<p class="collaboration-plain">${plainMentions(content, mentions)}</p>`; }
-    return memberMentionMarkup(html`<div class="communication-markdown collaboration-markdown">${markdownContent(content, state.workspace?.run.task.workspacePath || null, state.workspace?.run.id)}</div>`, mentions);
+    const run = state.workspace.run;
+    const key = JSON.stringify([run.id, run.task.workspacePath, document.documentElement.lang, content, mentions]);
+    let body = markdown.get(key);
+    if (!body) {
+      body = memberMentionMarkup(html`<div class="communication-markdown collaboration-markdown">${markdownContent(content, run.task.workspacePath || null, run.id)}</div>`, mentions);
+      markdown.set(key, body);
+    }
+    return body;
   }
 
-  /** Upgrade displayed collaboration bodies when Markdown becomes available. */
-  function refreshCollaborationBodies(dock) {
-    collaborationBodyObserver?.disconnect();
-    const update = content => {
-      const body = content.parentElement, button = body.querySelector("[data-expand-collaboration-body]");
-      const height = parseFloat(getComputedStyle(content).lineHeight) * 10;
-      content.style.setProperty("--collaboration-collapse-height", `${height}px`);
-      button.hidden = content.scrollHeight <= height + 1;
-    };
-    collaborationBodyObserver = new ResizeObserver(entries => entries.forEach(entry => update(entry.target)));
-    for (const content of dock.querySelectorAll(".collaboration-body-content")) {
-      update(content); collaborationBodyObserver.observe(content);
+  // CSS clips at ten lines. Read all measurements before writing button
+  // visibility. Chromium skips ResizeObserver for offscreen, contained rows.
+  function refreshCollaborationBodies(list, added, removed) {
+    let collaborationBodyObserver = bodyObservers.get(list);
+    if (!collaborationBodyObserver) {
+      collaborationBodyObserver = new ResizeObserver(entries => {
+        if (!list.clientHeight) return;
+        const buttons = entries.filter(entry => entry.target.isConnected).map(({target}) => ({
+          button: target.parentElement.querySelector("[data-expand-collaboration-body]"),
+          hidden: target.scrollHeight <= parseFloat(getComputedStyle(target).lineHeight) * 10 + 1,
+        }));
+        for (const { button, hidden } of buttons) if (button.hidden !== hidden) button.hidden = hidden;
+      });
+      bodyObservers.set(list, collaborationBodyObserver);
     }
+    for (const row of removed) collaborationBodyObserver.unobserve(row.querySelector(".collaboration-body-content"));
+    for (const row of added) collaborationBodyObserver.observe(row.querySelector(".collaboration-body-content"));
   }
 
   /** Bind attachment selection, previews and removal to the Run draft. */
@@ -163,8 +176,52 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     }
   }
 
+  // The article itself caches sanitized Markdown, hydrated images and disclosure
+  // state. Keys belong to a single list, never to a global message ID.
+  const renderedLists = new WeakMap();
+  function updateRecords(list, records, renderRow, context, scope, notices) {
+    const previous = renderedLists.get(list);
+    const rows = new Map(), added = [], removed = [];
+    const template = document.createElement("template");
+    const header = list.querySelector("[data-record-notices]");
+    if (previous?.notices !== String(notices)) setHtml(header, notices);
+    let cursor = header.nextElementSibling;
+    let lastDay;
+    for (const item of records) {
+      const day = new Date(item.timestamp).toDateString();
+      const divider = day !== lastDay;
+      lastDay = day;
+      let entry = previous?.rows.get(item.id);
+      if (!entry || entry.item !== item || entry.divider !== divider || previous.context !== context || item.outgoing) {
+        setHtml(template, renderRow(item, divider));
+        const article = template.content.lastElementChild;
+        bindMessageFileReferences(article, scope);
+        entry = { item, divider, article, nodes: [...template.content.children] };
+        added.push(article);
+      }
+      rows.set(item.id, entry);
+    }
+    // Remove superseded nodes first so prepends and one-row updates do not
+    // detach the unchanged suffix (which may contain the keyboard focus).
+    for (const [key, old] of previous?.rows || []) {
+      if (rows.get(key) === old) continue;
+      if (cursor && old.nodes.includes(cursor)) cursor = old.article.nextElementSibling;
+      for (const node of old.nodes) node.remove();
+      removed.push(old.article);
+    }
+    for (const entry of rows.values()) {
+      for (const node of entry.nodes) {
+        if (node === cursor) cursor = cursor.nextElementSibling;
+        else list.insertBefore(node, cursor);
+      }
+    }
+    list.classList.toggle("long-history", rows.size > 90);
+    refreshCollaborationBodies(list, added, removed);
+    renderedLists.set(list, { context, rows, notices: String(notices) });
+  }
+
   /** Render the active collaboration lane or chronological records and composer. */
-  function renderCollaboration(workspace, agents) {
+  function renderCollaboration(workspace, agents, { readingCaptured = false } = {}) {
     const { run } = workspace, dock = $("#collaboration-panel"), view = workspaceView(run.id);
     const restoreLaneFocus = lanes.captureFocus();
     const previousInput = dock.querySelector('#instruction-text');
@@ -175,7 +232,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     const previousList = dock.querySelector('.human-message-list');
     const listFocused = previousList && document.activeElement === previousList;
     if(view.collaborationRestore){view.collaborationScroll=view.collaborationRestore;view.collaborationRestore=null;view.jumpLatest=false;}
-    else if (previousList?.clientHeight) view.collaborationScroll = {
+    else if (!readingCaptured && previousList?.clientHeight) view.collaborationScroll = {
       top: previousList.scrollTop,
       following: previousList.scrollHeight - previousList.scrollTop - previousList.clientHeight < 48,
     };
@@ -238,38 +295,37 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
         expanded)}" aria-controls="${id}" hidden>${expanded
           ? $t("收起") : $t("展开全文")}</button></div>`;
     };
-    setHtml(dock, html`
-    ${view.collabView === 'lanes' ? html`<div data-task-lane-mount></div>` : html`
-
-    <div class="human-message-list" tabindex="0" aria-label="${$t("协作记录")}" aria-busy="${String(Boolean(view.collaborationLoading))}">
+    const renderRow = (item, startsDay) => {
+      // Sender identity is saved with the Message. Frozen participants also
+      // cover historical members missing from the compact latest Trace page.
+      const sender = item.senderId && (run.participants?.find(agent => agent.id === item.senderId || agent.sourceAgentId === item.senderId)
+        || agents.find(agent => agent.id === item.senderId)) || { name: item.from };
+      const divider = startsDay ? html`<div class="communication-day-divider"><time datetime="${item.timestamp}">${
+        communicationDayLabel(item.timestamp)}</time></div>` : "";
+      return html`${divider}<article class="collaboration-row ${item.senderType === "human" ? "from-human" : ""} ${item.canReply ? "needs-answer" : ""}" data-collaboration-record="${item.id}"${
+        item.outgoing ? html` data-outgoing-state="${item.outgoing.status}"` : ''} data-tone="${item.tone}" data-sender-color="${sender.color
+        || 'system'}" data-record-status="${item.statusCode}">
+    ${item.senderType === "human" ? "" : html`<span class="agent-card-avatar collaboration-avatar ${roleColor(sender)}" aria-hidden="true">${initialsOf(
+      sender)}</span>`}<div class="collaboration-message-main">
+    <header><strong>${partyName(item.senderType, item.from)}</strong><span class="collaboration-kind">${$tm(item.title)}</span>${item.to ? html`<span class="collaboration-arrow" aria-label="${
+      $t("交给")}">→</span>${recipientMarkup(item)}` : ""}<time datetime="${item.timestamp}" title="${exactTime(item.timestamp)}">${formatMessageTime(item.timestamp)}</time>${consoleLinks(item)}${item.status && !item.replyProgress ?
+      html`<span class="collaboration-status">${$tm(item.status)}</span>` : ""}</header>
+    <div class="collaboration-content">
+      ${item.canReply ? html`<div class="collaboration-question-heading">${$t("需要你回答")}</div>` : ""}${body(item.content, item.id)}${item.outgoing
+        ? outgoingAttachmentMarkup(item.outgoing) : messageAttachments(item.attachments || [], run.id, "runs")}
+      ${item.reason ? html`<p>${$tm(item.reason)}</p>` : ""}
+      ${item.canReply ? html`<button class="small-button primary" data-answer-message="${item.replyId}">${$t("回复此问题")}</button>` : ""}
+      ${item.addressedRecipients?.length ? item.deliveries.filter(d=>!d.executionTraceId).map(d => html`<span class="collaboration-status">${d.recipientName} · ${$tm(d.currentStatus)}</span>`) : ''}
+    </div>${outgoingMessageFeedback(item.outgoing,'task')}</div></article>`;
+    };
+    const notices = html`
       ${view.collaborationLoading && view.collaborationLoadingOlder ? html`<div class="collaboration-history-loading" role="status"><span>${$t("正在加载更早记录…")}</span></div>` : ''}
       ${view.collaborationError ? html`<div class="collaboration-read-error" role="alert">${view.collaborationError}<button type="button" class="text-action" data-retry-collaboration ${
         view.collaborationLoading ? 'disabled' : ''}>${$t("重试")}</button></div>` : ''}
-      ${records.length ? visibleRecords.map((item, index) => {
-          // Sender identity is saved with the Message. Frozen participants also
-          // cover historical members missing from the compact latest Trace page.
-          const sender = item.senderId && (run.participants?.find(agent => agent.id === item.senderId || agent.sourceAgentId === item.senderId)
-            || agents.find(agent => agent.id === item.senderId)) || { name: item.from };
-          const day = new Date(item.timestamp).toDateString();
-          const divider = !index || new Date(visibleRecords[index - 1].timestamp).toDateString() !== day ? html`<div class="communication-day-divider"><time datetime="${item.timestamp}">${
-            communicationDayLabel(item.timestamp)}</time></div>` : "";
-          return html`${divider}<article class="collaboration-row ${item.senderType === "human" ? "from-human" : ""} ${item.canReply ? "needs-answer" : ""}" data-collaboration-record="${item.id}"${
-            item.outgoing ? html` data-outgoing-state="${item.outgoing.status}"` : ''} data-tone="${item.tone}" data-sender-color="${sender.color
-            || 'system'}" data-record-status="${item.statusCode}">
-        ${item.senderType === "human" ? "" : html`<span class="agent-card-avatar collaboration-avatar ${roleColor(sender)}" aria-hidden="true">${initialsOf(
-          sender)}</span>`}<div class="collaboration-message-main">
-        <header><strong>${partyName(item.senderType, item.from)}</strong><span class="collaboration-kind">${$tm(item.title)}</span>${item.to ? html`<span class="collaboration-arrow" aria-label="${
-          $t("交给")}">→</span>${recipientMarkup(item)}` : ""}<time datetime="${item.timestamp}" title="${exactTime(item.timestamp)}">${formatMessageTime(item.timestamp)}</time>${consoleLinks(item)}${item.status && !item.replyProgress ?
-          html`<span class="collaboration-status">${$tm(item.status)}</span>` : ""}</header>
-        <div class="collaboration-content">
-          ${item.canReply ? html`<div class="collaboration-question-heading">${$t("需要你回答")}</div>` : ""}${body(item.content, item.id)}${item.outgoing
-            ? outgoingAttachmentMarkup(item.outgoing) : messageAttachments(item.attachments || [], run.id, "runs")}
-          ${item.reason ? html`<p>${$tm(item.reason)}</p>` : ""}
-          ${item.canReply ? html`<button class="small-button primary" data-answer-message="${item.replyId}">${$t("回复此问题")}</button>` : ""}
-          ${item.addressedRecipients?.length ? item.deliveries.filter(d=>!d.executionTraceId).map(d => html`<span class="collaboration-status">${d.recipientName} · ${$tm(d.currentStatus)}</span>`) : ''}
-        </div>${outgoingMessageFeedback(item.outgoing,'task')}</div></article>`; }) : view.collaborationError ? '' : !view.collaborationItems || view.collaborationLoading
+      ${records.length || view.collaborationError ? '' : !view.collaborationItems || view.collaborationLoading
           ? html`<div class="human-empty" role="status">${$t("正在读取协作记录…")}</div>` : html`<div class="human-empty"><strong>${$t("暂无协作消息")}</strong><p>${$t("角色之间的沟通会按时间出现在这里；执行细节请查看控制台。")}</p></div>`}
-    </div>`}
+`;
+    const composer = html`
     <form class="instruction-form" id="instruction-form">
       <input type="hidden" name="replyToMessageId" value="${view.replyToMessageId || ''}">
       <label class="sr-only" for="instruction-text">${$t("消息内容")}</label><div class="message-composer-card">
@@ -284,7 +340,39 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
         class="primary-button" type="submit" data-send-instruction ${messagingBlocked || view.sending ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>${$t("发送")}</button></div></div>
 
-    </form>`);
+    </form>`;
+    const showLanes = view.collabView === "lanes";
+    const oldForm = dock.querySelector("#instruction-form");
+    if (oldForm) {
+      const template = document.createElement("template");
+      setHtml(template, composer);
+      oldForm.replaceWith(template.content);
+    } else setHtml(dock, composer);
+    let messageList = previousList;
+    if (messageList) messageList.hidden = showLanes;
+    if (showLanes) {
+      if (!dock.querySelector("[data-task-lane-mount]")) {
+        const mount = document.createElement("div");
+        mount.dataset.taskLaneMount = "";
+        dock.prepend(mount);
+      }
+      messageList = null;
+    } else {
+      dock.querySelector("[data-task-lane-mount]")?.remove();
+      if (!messageList) {
+        messageList = document.createElement("div");
+        messageList.className = "human-message-list";
+        messageList.tabIndex = 0;
+        setHtml(messageList, html`<div data-record-notices></div>`);
+        dock.prepend(messageList);
+      }
+      messageList.setAttribute("aria-label", $t("协作记录"));
+      messageList.setAttribute("aria-busy", String(Boolean(view.collaborationLoading)));
+      const identity = ({id, sourceAgentId, name, color}) => [id, sourceAgentId, name, color];
+      const context = JSON.stringify([run.id, run.task.workspacePath, document.documentElement.lang, new Date().toDateString(),
+        markdownReady(), session.presentationPreferences?.showRecordConsole, agents.map(identity), run.participants?.map(identity)]);
+      updateRecords(messageList, visibleRecords, renderRow, context, {runId:run.id, workspacePath:run.task.workspacePath}, notices);
+    }
     const laneMount = dock.querySelector('[data-task-lane-mount]');
     if (laneMount) lanes.mount(laneMount, {
       ...workspace,
@@ -295,7 +383,6 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     $("#reply-question")?.addEventListener("change", event => { view.replyToMessageId = event.target.value; });
     if ($("#instruction-text")) { $("#instruction-text").value = view.draft; $("#instruction-text").disabled = messagingBlocked; $("#instruction-text").addEventListener('input',()=>{
       view.draftRevision=(view.draftRevision || 0)+1;view.sendRequest=null;}); }
-    bindMessageFileReferences(dock, {runId:run.id, workspacePath:run.task.workspacePath});
     bindTaskAttachments(dock, view, workspace, agents, messagingBlocked);
     dock.querySelectorAll('[data-recover-task-message]').forEach(button=>button.onclick=()=>{
       const entry=view.outbox.get(button.dataset.recoverTaskMessage);if(!entry || view.sending)return;
@@ -307,15 +394,15 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
       view.attachments=[...entry.attachments];view.sendRequest={id:entry.id,signature:entry.signature};
       renderCollaboration(workspace,agents);$('#instruction-text')?.focus({preventScroll:true});
     });
-    refreshCollaborationBodies(dock);
     // Sending also renders this panel directly, outside renderWorkspace. Restore
     // reading state here so every replacement of the list follows the same rule.
-    const messageList = dock.querySelector('.human-message-list');
     if (listFocused) messageList?.focus({ preventScroll:true });
     const readingRevision=view.collaborationReadingRevision || 0;
     const readingIntent=()=>{view.collaborationReadingRevision=(view.collaborationReadingRevision || 0)+1;view.jumpLatest=false;};
-    for(const type of ['wheel','touchmove','pointerdown'])messageList?.addEventListener(type,readingIntent,{passive:true});
-    messageList?.addEventListener('keydown',event=>{if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(event.key))readingIntent();});
+    if (messageList && !previousList) {
+      for(const type of ['wheel','touchmove','pointerdown'])messageList?.addEventListener(type,readingIntent,{passive:true});
+      messageList?.addEventListener('keydown',event=>{if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(event.key))readingIntent();});
+    }
     const restoreReading = () => {
       if (!messageList?.isConnected || !messageList.clientHeight || (view.collaborationReadingRevision || 0)!==readingRevision) return;
       if (prepending) {
@@ -352,6 +439,8 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     const token=(view.collaborationRequest||0)+1;view.collaborationRequest=token;
     view.collaborationLoading=true;view.collaborationLoadingOlder=older;if(!view.collaborationRetryOlder)view.collaborationError=null;
     const current=()=>state.currentView==='workspace' && state.selectedRunId===runId && token===view.collaborationRequest;
+    const background = !older && !latest && view.collaborationLoaded && !view.collaborationError;
+    let unchanged = false;
     const pending=(async()=>{
       try {
         const result=await api(`/api/runs/${runId}/collaboration?${query}`);
@@ -390,7 +479,15 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
           }
           view.collaborationItems=[...new Map([...result.items,...(view.collaborationItems || [])].map(item=>[item.id,item])).values()];
         } else if (append) {
-          view.collaborationItems = [...new Map([...retained,...incoming].map(item => [item.id,item])).values()];
+          const merged = new Map(retained.map(item => [item.id, item]));
+          unchanged = background;
+          for (const item of incoming) {
+            const old = merged.get(item.id);
+            if (old && JSON.stringify(old) === JSON.stringify(item)) continue;
+            unchanged = false;
+            merged.set(item.id, item);
+          }
+          if (!unchanged) view.collaborationItems = [...merged.values()];
         } else view.collaborationItems = incoming;
         view.collaborationLoaded=true;
         if (!append || !view.collaborationRetryOlder) {
@@ -400,17 +497,21 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
         if (!append) {
           view.collaborationHasMore=result.hasMore;view.collaborationBefore=result.nextBefore;view.collaborationBrowsing=older;
         }
-      } catch(error) {if(current() && (older || !view.collaborationRetryOlder)){view.collaborationError=error.message;view.collaborationRetryOlder=older;}}
+      } catch(error) {unchanged=false;if(current() && (older || !view.collaborationRetryOlder)){view.collaborationError=error.message;view.collaborationRetryOlder=older;}}
       finally {
         if(token===view.collaborationRequest){
           view.collaborationLoading=false;view.collaborationPending=null;
-          if(current() && paint)renderWorkspace();
+          if (current() && paint && view.tab === "collaboration" && view.collabView !== "lanes") {
+            if (unchanged) $("#collaboration-panel .human-message-list")?.setAttribute("aria-busy", "false");
+            else renderWorkspace();
+          }
           if(view.collaborationRefreshQueued){view.collaborationRefreshQueued=false;if(current() && view.tab==='collaboration')void loadCollaboration(runId);}
         }
       }
     })();
     view.collaborationPending=pending;
-    if(paint)renderWorkspace();
+    if (paint && !background) renderWorkspace();
+    else if (paint) $("#collaboration-panel .human-message-list")?.setAttribute("aria-busy", "true");
     return pending;
   }
 

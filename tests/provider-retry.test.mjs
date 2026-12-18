@@ -8,6 +8,53 @@ import { executeRun, pauseRun, resumeRun, terminateRun } from '../server/orchest
 import { createCommunicationService } from '../server/communication.mjs';
 import { retryableRuntimeFailure } from '../server/runtime/local-cli.mjs';
 import { nextProviderRetry } from '../server/provider-retry.mjs';
+import { createInvocationWatchdog } from '../server/runtime/registry.mjs';
+
+test('one hour is measured from the first retry, independently of idle and transport activity', t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const errors=[];
+  const timer=createInvocationWatchdog({},message=>errors.push(message));
+  timer.progress();
+  t.mock.timers.tick(599_999);
+  timer.retry();
+  for (let minute=0;minute<59;minute++) {
+    t.mock.timers.tick(60_000);
+    timer.touch();
+    timer.retry();
+  }
+  t.mock.timers.tick(59_999);
+  assert.deepEqual(errors,[]);
+  t.mock.timers.tick(1);
+  assert.equal(errors.length,1);
+  assert.match(errors[0],/连续重试超过 3600 秒/);
+  assert.ok(retryableRuntimeFailure(new Error(errors[0])));
+});
+
+test('progress restarts idle and gives a later retry a fresh window; cancellation disarms both', t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const errors=[];
+  const timer=createInvocationWatchdog({},message=>errors.push(message));
+  for(let i=0;i<12;i++) {
+    timer.progress();
+    t.mock.timers.tick(500_000);
+  }
+  timer.retry();
+  t.mock.timers.tick(3_599_999);
+  timer.progress();
+  t.mock.timers.tick(500_000);
+  timer.retry();
+  t.mock.timers.tick(3_599_999);
+  timer.stop();
+  t.mock.timers.tick(3_600_000);
+  assert.deepEqual(errors,[]);
+  timer.retry();
+  timer.progress();
+  t.mock.timers.tick(599_999);
+  assert.deepEqual(errors,[]);
+  t.mock.timers.tick(1);
+  assert.equal(errors.length,1);
+  assert.match(errors[0],/600 秒未产生可审计进展/);
+});
 
 const delayMs = 25;
 const success = { finalText: JSON.stringify({ summary:'fixture done', managerDecision:{ nextNodeId:null } }) };

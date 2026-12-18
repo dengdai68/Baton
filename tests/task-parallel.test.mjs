@@ -102,10 +102,10 @@ test('manually stopping a retry releases its gate and honors the original queued
     store.retryFailedNode(run.id,'requirements');
     const retry = claimTrace(store,run);
     store.stopTaskExecution(run.id,retry.trace.id);
-    assert.equal(store.getRun(run.id).retryingDispatchId,undefined);
+    assert.equal(store.getRun(run.id).retryingDispatchIds,undefined);
     assert.equal(store.getRun(run.id).status,'paused');
     if (persistedGate) {
-      store.updateRun(run.id,{retryingDispatchId:retry.d.id,pendingRetryDispatchId:retry.d.id});
+      store.updateRun(run.id,{retryingDispatchIds:[retry.d.id]});
       store.resumeRun(run.id);
       assert.equal(store.prepareRunPatrol(run.id),true);
     }
@@ -119,21 +119,60 @@ test('manually stopping a retry releases its gate and honors the original queued
     const next = store.claimDispatch(run.id);
     assert.equal(next.sourceMessageId,instruction.message.id);
     assert.equal(next.attempts,1);
-    assert.equal(store.getRun(run.id).pendingRetryDispatchId,undefined);
-    assert.equal(store.getRun(run.id).retryingDispatchId,undefined);
+    assert.equal(store.getRun(run.id).retryingDispatchIds,undefined);
     assert.equal(store.getDispatch(retry.d.id).status,'cancelled');
     assert.equal(store.claimDispatch(run.id),null);
   }
 });
 
-test('multiple failed peers are retried individually before any queued followup', async t => {
- const {store,run}=await setup(t);
- scheduleManagerFollowup(store,run.id,{id:'batch',recipientAgentId:run.manager.id},{assignments:[assignment('agent_analyst'),assignment('agent_engineer','development')]});
- const a=claimTrace(store,run),b=claimTrace(store,run);
- for(const {d,trace} of [a,b]){store.completeTrace(trace.id,{status:'failed',error:'503'});store.stopFailedDispatch(d.id,'503',{kind:'provider'});}
- store.retryFailedNode(run.id,'development');assert.equal(store.claimDispatch(run.id).id,b.d.id);store.completeDispatch(b.d.id);
- assert.equal(store.getRun(run.id).status,'failed');assert.equal(store.getRun(run.id).failure.dispatchId,a.d.id);
- store.retryFailedNode(run.id,'requirements');assert.equal(store.claimDispatch(run.id).id,a.d.id);store.completeDispatch(a.d.id);assert.equal(store.getRun(run.id).status,'running');
+function failWorker(store, {d,trace}) {
+  store.completeTrace(trace.id,{status:'failed',error:'401'});
+  store.stopFailedDispatch(d.id,'401',{kind:'provider'});
+}
+
+test('one recovery resumes every failed peer and holds unrelated work until all settle', async t => {
+  const {store,run}=await setup(t);
+  scheduleManagerFollowup(store,run.id,{id:'batch',recipientAgentId:run.manager.id},{assignments:[assignment('agent_analyst'),assignment('agent_engineer','development'),assignment('agent_tester')]});
+  const a=claimTrace(store,run), b=claimTrace(store,run), stopped=claimTrace(store,run);
+  const queued=store.enqueueDispatch(run.id,{recipientAgentId:run.manager.id,workflowNodeId:'requirements',purpose:'manager'});
+  store.stopTaskExecution(run.id,stopped.trace.id);
+  failWorker(store,a);
+  assert.throws(()=>store.workspaceRetry(run.id),/活跃执行/);
+  failWorker(store,b);
+  store.retryFailedNode(run.id,'development');
+  assert.throws(()=>store.workspaceRetry(run.id),/失败 Run/);
+  const x=claimTrace(store,run), y=claimTrace(store,run);
+  for (const [original, retry] of [[a,x],[b,y]]) {
+    assert.equal(retry.d.id,original.d.id);
+    assert.equal(retry.d.attempts,2);
+    assert.equal(retry.d.continueRequested,true);
+    assert.deepEqual(retry.d.messageIds,original.d.messageIds);
+    assert.equal(store.getDispatch(original.d.id).traceIds[0],original.trace.id);
+  }
+  assert.equal(store.claimDispatch(run.id),null);
+  store.completeTrace(y.trace.id);store.completeDispatch(y.d.id);
+  assert.equal(store.getRun(run.id).status,'running');
+  assert.equal(store.claimDispatch(run.id),null);
+  store.completeTrace(x.trace.id);store.completeDispatch(x.d.id);
+  assert.equal(store.getDispatch(stopped.d.id).status,'cancelled');
+  assert.equal(store.claimDispatch(run.id).id,queued.id);
+});
+
+test('repeated failure in a same-node recovery retries only the unfinished employee', async t => {
+  const {store,run}=await setup(t);
+  scheduleManagerFollowup(store,run.id,{id:'batch',recipientAgentId:run.manager.id},{assignments:[assignment('agent_analyst'),assignment('agent_engineer')]});
+  const a=claimTrace(store,run),b=claimTrace(store,run);
+  failWorker(store,a);failWorker(store,b);
+  store.workspaceRetry(run.id);
+  const x=claimTrace(store,run),y=claimTrace(store,run);
+  failWorker(store,x);
+  store.completeTrace(y.trace.id);store.completeDispatch(y.d.id);
+  assert.equal(store.getRun(run.id).status,'failed');
+  store.workspaceRetry(run.id);
+  const last=claimTrace(store,run);
+  assert.equal(last.d.id,a.d.id);assert.equal(last.d.attempts,3);
+  assert.equal(store.getDispatch(b.d.id).status,'done');
+  assert.equal(store.claimDispatch(run.id),null);
 });
 
 test('runtime registry permits distinct members and terminates all calls in the Run', () => {
@@ -289,4 +328,31 @@ console.log(JSON.stringify({type:'result',is_error:false,result:'完成独立工
  await pending;assert.equal((await readFile(join(cwd,'release'),'utf8')),'C');
  const traces=store.getRunWorkspace(run.id).traces;assert.ok(traces.every(trace=>trace.status==='completed'));
  assert.ok(Date.parse(traces.find(t=>t.agentId==='agent_tester').startedAt)<Date.parse(traces.find(t=>t.agentId==='agent_analyst').endedAt));
+});
+test('manager and employee recovery survive restart without waking another automatic retry', async t => {
+  const root=await mkdtemp(join(tmpdir(),'af-parallel-'));
+  const options={databasePath:join(root,'state.sqlite'),workspaceRoot:join(root,'work')};
+  let store=createCatalogFixtureStore(options);
+  t.after(async()=>{store.close();await rm(root,{recursive:true,force:true});});
+  const task=store.createTask({managerAgentId:'system_project_manager',title:'恢复',objective:'保留原对话',memberAgentIds:store.listTeams()[0].memberAgentIds,workflowTemplateId:'software_delivery'});
+  const run=store.createRun(task.id);
+  store.updateRun(run.id,{status:'running'});store.setTaskStatus(task.id,'running');
+  const enqueue = (recipientAgentId,purpose) => store.enqueueDispatch(run.id,{recipientAgentId,workflowNodeId:'requirements',purpose});
+  enqueue('agent_engineer','node');enqueue('agent_analyst','node');enqueue(run.manager.id,'manager');
+  const deferred=claimTrace(store,run),a=claimTrace(store,run),manager=claimTrace(store,run);
+  store.completeTrace(deferred.trace.id,{status:'failed',error:'503'});
+  store.retryDispatch(deferred.d.id,'503',300000);
+  const deadline=store.getDispatch(deferred.d.id).nextRetryAt;
+  failWorker(store,a);failWorker(store,manager);
+  store.retryFailedOrchestration(run.id);
+  store.close();store=createCatalogFixtureStore(options);
+  const x=claimTrace(store,run),y=claimTrace(store,run);
+  assert.deepEqual(new Set([x.d.id,y.d.id]),new Set([a.d.id,manager.d.id]));
+  assert.equal(store.getDispatch(deferred.d.id).nextRetryAt,deadline);
+  store.stopTaskExecution(run.id,x.trace.id);
+  assert.deepEqual(store.getRun(run.id).retryingDispatchIds,[y.d.id]);
+  store.completeTrace(y.trace.id);store.completeDispatch(y.d.id);
+  assert.equal(store.getRun(run.id).retryingDispatchIds,undefined);
+  assert.equal(store.getRun(run.id).status,'running');
+  assert.equal(store.claimDispatch(run.id),null);
 });

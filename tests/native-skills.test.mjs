@@ -152,6 +152,19 @@ for(const [mode,pattern] of [['missing',/未被 Codex 原生发现/],['mismatch'
   });
 }
 
+test('Codex app-server retry replaces idle timeout until the one-hour boundary',async t=>{
+  const f=await fixture(t,'retry');
+  t.mock.timers.enable({apis:['setTimeout']});
+  let observed=false;
+  await assert.rejects(f.invoke({idleTimeoutMs:undefined,onEvent:async event=>{
+    if (!event.willRetry) return;
+    observed=true;
+    t.mock.timers.tick(3_600_000);
+  }}),/连续重试超过 3600 秒/);
+  assert.ok(observed);
+  assert.equal(hasActiveExecution(f.input.runId),false);
+});
+
 test('native cancellation and idle timeout stop the owned process and release its slot',async t=>{
   for(const cancel of [false,true]){
     const f=await fixture(t,'hang');const result=f.invoke({idleTimeoutMs:cancel?2000:70});

@@ -1,6 +1,6 @@
 import * as templates from "../web/html.mjs";
 import { readRendererStyles } from "./helpers/renderer-styles.mjs";
-import { readRendererSource, rendererSection } from "./helpers/renderer-source.mjs";
+import { readRendererSource, rendererSection, recordFixtureDocument } from "./helpers/renderer-source.mjs";
 import { formatMessageTime } from '../client/console-projections.mjs';
 import { communicationDayLabel } from '../web/communication.js';
 import {runtimeLabel,RUNTIME_IDS} from "../client/runtime-providers.mjs";
@@ -112,17 +112,110 @@ test('storage HTTP validates before its single restart request and refuses busy 
   t.diagnostic('Invalid inputs and busy saves produced no restart. The successful switch notified the host once on close.');
 });
 test('collaboration aligns by sender, never by the human recipient or human filter',async()=>{
-  const dock={querySelector(){return null;
-    },querySelectorAll(){return [];}};
+  const dock = {querySelector(){return null;},querySelectorAll(){return [];}};
+  const document = recordFixtureDocument(dock);
   const messages=[{id:'human',createdAt:'2026-01-01T00:00:00Z',sender:{type:'human',name:'操作者'},recipient:{type:'agent',name:'员工'},content:'HUMAN-CONTENT'},{id:'employee',createdAt:'2026-01-01T00:00:01Z',sender:{type:'agent',name:'员工'},recipient:{type:'human',name:'操作者'},content:'AGENT-TO-HUMAN'}];
-  const render=runWithCache(`${rendererSection("collaboration", "function confirmTaskOutgoing(", "/* ---------- 任务空间数据与动作")};renderCollaboration`,{session:{},lanes:{captureFocus(){}},laneIcon:()=>'',
+  const render=runWithCache(`${rendererSection("collaboration", "function confirmTaskOutgoing(", "/* ---------- 任务空间数据与动作")};renderCollaboration`,{document,markdownReady:()=>false,onHistoryStart(){},session:{},lanes:{captureFocus(){}},laneIcon:()=>'',
     $:selector=>selector==='#collaboration-panel'?dock:{addEventListener(){}},state:{workspace:{pendingQuestions:[]}},workspaceView:()=>({draft:'',collaborationItems:collaborationRecords({
     messages})}),collaborationRecords,communicationDayLabel,formatMessageTime,acceptanceReview:()=>null,esc:String,exactTime:String,roleColor:()=> 'color-system',initialsOf:agent=>agent.name?.slice(0,
     1)||'?',collaborationMessageMarkup:content=>content,sendInstruction(){},refreshCollaborationBodies(){},messageAttachments(){return "";},draftAttachments(){return "";},attachmentControls(){
     return "";},outgoingMessageFeedback(){return '';},outgoingAttachmentMarkup(){return '';},bindTaskAttachments(){},bindMessageFileReferences(){},pendingHumanQuestions,requestAnimationFrame:callback=>callback()});
   render({run:{id:'run',status:'paused',task:{}},messages},[]);
-  const articles=dock.innerHTML.match(/<article[\s\S]*?<\/article>/g);assert.equal(articles.length,2);assert.match(articles[0],/class="collaboration-row from-human/);assert.match(articles[1],/AGENT-TO-HUMAN/);assert.doesNotMatch(articles[1],/from-human/);
+  const articles=dock.innerHTML.match(/<article[\s\S]*?<\/article>/g);
+  assert.equal(articles.length,2);assert.match(articles[0],/class="collaboration-row from-human/);assert.match(articles[1],/AGENT-TO-HUMAN/);assert.doesNotMatch(articles[1],/from-human/);
 });
+test("Run commands apply the receipt before revalidation and ignore duplicate or late acknowledgements", async () => {
+  const view = {}, commands = [], reads = [], paints = [], notices = [];
+  const workspace = {run:{id:"a",status:"failed",failure:{message:"failed"},task:{status:"blocked",title:"A"},traceCount:17},
+    traces:[{id:"t",status:"running"},{id:"other",status:"running"}],dispatches:[{id:"d",nextRetryAt:"later"}]};
+  const state = {currentView:"workspace",selectedRunId:"a",workspace};
+  const actions = runWithCache(rendererSection("task-actions","const busyButtons =", "  return { runTask,") +
+    ";({retryFailedWorkspace,retryFailedOrchestration,pauseWorkspaceRun,resumeWorkspaceRun,retryScheduledWorkspace,stopWorkspaceTrace})", {
+    state,workspaceView:()=>view,$:()=>({querySelectorAll:()=>[]}),
+    api:path=>{const wait=Promise.withResolvers();commands.push({path,...wait});return wait.promise;},
+    renderWorkspace:()=>paints.push(state.workspace.run.status),
+    toast:message=>notices.push(message),
+    loadWorkspace:id=>{reads.push(id);return new Promise(()=>{});},
+  });
+  const retry = actions.retryFailedWorkspace("a","dev");
+  assert.equal(await actions.retryFailedWorkspace("a","dev"),false);
+  assert.equal(commands.length,1);
+  assert.equal(workspace.run.status,"failed");
+  commands[0].reject(Error("rejected"));
+  assert.equal(await retry,false);
+  assert.equal(view.pendingRunAction,undefined);
+  assert.equal(workspace.run.failure.message,"failed");
+  assert.equal(notices.at(-1),"rejected");
+  assert.equal(reads.length,0);
+  for (const [name,status] of [["retryFailedWorkspace","running"],["pauseWorkspaceRun","paused"],["resumeWorkspaceRun","awaiting_human"]]) {
+    const pending = actions[name]("a","dev");
+    commands.at(-1).resolve({run:{id:"a",status,failure:null}});
+    assert.ok(await pending);
+    assert.equal(paints.at(-1),status);
+    assert.equal(workspace.run.task.status,status);
+    assert.equal(workspace.run.task.title,"A");
+    assert.equal(workspace.run.traceCount,17);
+    assert.equal(workspace.run.failure,null);
+    assert.equal(reads.at(-1),"a");
+  }
+  assert.equal(workspace.dispatches[0].nextRetryAt,null);
+  workspace.dispatches[0].nextRetryAt="later";
+  const scheduled = actions.retryScheduledWorkspace("a");
+  commands.at(-1).resolve({run:{id:"a",status:"awaiting_human"},dispatchIds:["d"]});
+  await scheduled;
+  assert.equal(workspace.dispatches[0].nextRetryAt,null);
+  const stop = actions.stopWorkspaceTrace("a","t");
+  assert.equal(await actions.stopWorkspaceTrace("a","t"),false);
+  commands.at(-1).resolve({traceId:"t",stopped:true});
+  await stop;
+  assert.equal(workspace.traces[0].status,"cancelled");
+  assert.equal(workspace.traces[1].status,"running");
+  assert.equal(workspace.run.status,"awaiting_human");
+  workspace.run.status="failed";
+  const late = actions.retryFailedOrchestration("a");
+  const count = reads.length;
+  state.selectedRunId="b";state.workspace={run:{id:"b",status:"paused"}};
+  commands.at(-1).resolve({run:{id:"a",status:"running"}});
+  assert.equal(await late,false);
+  assert.equal(reads.length,count);
+  assert.equal(state.workspace.run.status,"paused");
+});
+
+test("collaboration revalidation keeps unchanged records and only repaints updated or appended messages", async () => {
+  const state = {currentView:"workspace", selectedRunId:"run"};
+  const first = {id:"a", content:"first"}, second = {id:"b", content:"second"};
+  const view = {tab:"collaboration",collaborationItems:[first,second],collaborationLoaded:true};
+  let incoming = [first,second], paints = 0;
+  const load = runWithCache(rendererSection("collaboration","async function loadCollaboration(","\n  return { confirmTaskOutgoing") + ";loadCollaboration", {
+    URLSearchParams,state,workspaceView:()=>view,$:()=>null,renderWorkspace(){paints++;},
+    api:async () => ({items:structuredClone(incoming),hasMore:false}),
+  });
+  await load();
+  assert.equal(paints,0);
+  assert.equal(view.collaborationItems[0],first);
+  incoming = [first,{...second,content:"updated"},{id:"c",content:"new"}];
+  await load();
+  assert.equal(paints,1);
+  assert.equal(view.collaborationItems[0],first);
+  assert.equal(view.collaborationItems[1].content,"updated");
+  assert.equal(view.collaborationItems[2].content,"new");
+});
+
+test("workspace cache evicts page data by recent access without losing drafts or outgoing messages", () => {
+  const state = {currentView:"workspace"};
+  const view = runWithCache(rendererSection("state","const workspaceViews =", "function pendingHumanQuestions(") + ";workspaceView", {state});
+  const open = id => { state.selectedRunId=id; return view(id); };
+  const a = open("a"), b = open("b");
+  a.collaborationItems = [{id:"a"}];
+  Object.assign(b,{draft:"unsent",outbox:new Map([["tmp",{}]]),collaborationItems:[{id:"b"}],filePreview:{content:"private"}});
+  open("c"); open("a"); open("d");
+  assert.equal(a.collaborationItems[0].id,"a");
+  assert.equal(b.collaborationItems,null);
+  assert.equal(b.filePreview,null);
+  assert.equal(b.draft,"unsent");
+  assert.ok(b.outbox.has("tmp"));
+});
+
 test('collaboration history accumulates pages, preserves failure state and rejects stale pages after latest',async()=>{
   const state={currentView:'workspace',selectedRunId:'run'},view={tab:'collaboration'},requests=[];
   const load=runWithCache(rendererSection("collaboration", "async function loadCollaboration(", "\n  return { confirmTaskOutgoing")+';loadCollaboration',{URLSearchParams,state,workspaceView:()=>view,
@@ -374,7 +467,7 @@ test("acceptance and deletion retain acknowledgement without file counts", async
   assert.doesNotMatch(collaboration, /acceptancePanel|acceptanceReview|collaboration-review|经理交接说明/);
   assert.doesNotMatch(source, /data-stop-inquiries|停止答疑/);
   for (const [start, end, invocation, ack, confirm] of [
-    ["function openCompletionModal(", "async function retryScheduledWorkspace(", "openCompletionModal('run')", "#ack-completion", "#confirm-completion"],
+    ["function openCompletionModal(", "const busyButtons =", "openCompletionModal('run')", "#ack-completion", "#confirm-completion"],
     ["function openDeleteTaskModal(", "function openTerminateModal(", "openDeleteTaskModal('task')", "#delete-task-acknowledged", "#confirm-delete-task"],
   ]) {
     runWithCache(`${slice(start, end)}; ${invocation};`, context);
@@ -389,7 +482,7 @@ test("acceptance and deletion retain acknowledgement without file counts", async
     assert.equal(button.disabled, true);
     assert.deepEqual(requests, []);
   }
-  runWithCache(`${slice("function openCompletionModal(", "async function retryScheduledWorkspace(")}; openCompletionModal('run');`, context);
+  runWithCache(`${slice("function openCompletionModal(", "const busyButtons =")}; openCompletionModal('run');`, context);
   assert.match(context.dialogMarkup, /checked/);
   assert.doesNotMatch(context.dialogMarkup, /任务验收标准|criteria/);
 });
@@ -431,6 +524,7 @@ test('CHANGE shares complete workspace hierarchy and retains deleted files and g
   const repo = { path: '', changes: [{ path: 'docs/content/nested/a.js', status: 'M' }, { path: 'docs/content/deleted.md', status: 'D' }] };
   const current = String(context.workingFileTree([{type:'directory',path:'docs',name:'docs',children:[{ type: 'directory', path: 'docs/content', name: 'content', children: [{ type: 'directory',
     path: 'docs/content/nested', name: 'nested', children: [{ type: 'file', path: 'docs/content/nested/a.js', name: 'a.js' }] }] }]}], view, 'vscode-light'));
+  view.diffTreeOpen = { docs:true, 'docs/content':true, 'docs/content/nested':true, repos:true };
   const change = String(context.workingChangesTree(repo, view, 'vscode-light'));
   assert.deepEqual([...current.matchAll(/<summary>(.*?)<\/summary>/g)].map(match => match[1]), [...change.matchAll(/<summary>(.*?)<\/summary>/g)].map(match => match[1]));
   assert.match(change, /data-diff-directory="docs\/content"/);
@@ -1002,13 +1096,30 @@ test('Diff explorer nests changed files, preserves collapsed directories and esc
   const changes = rendererSection("files", "function workingChangesTree", "function renderWorkingChanges");
   vm.runInContext(directory + changes, context);
   const repo = {path:'repos/app',changes:[{path:'repos/app/src/a.js',status:'M'},{path:'repos/app/src/nested/<b>.js',status:'A'},{path:'repos/app/tests/a.js',status:'D'}]};
-  const html = String(context.workingChangesTree(repo,{selectedDiffPath:'repos/app/src/a.js',diffTreeOpen:{'repos/app/src':false}},'vscode-light'));
-  assert.match(html,/data-diff-directory="repos\/app\/src" >/);
+  const view = {selectedDiffPath:'repos/app/src/a.js'};
+  const initial = String(context.workingChangesTree(repo,view,'vscode-light'));
+  assert.match(initial,/data-diff-directory="repos" >/);
+  assert.doesNotMatch(initial,/data-select-diff|repos\/app/);
+  Object.assign(view.diffTreeOpen, { repos:true, 'repos/app':true, 'repos/app/tests':true });
+  const partial = String(context.workingChangesTree(repo,view,'vscode-light'));
+  assert.match(partial,/data-diff-directory="repos\/app\/src" >/);
+  assert.doesNotMatch(partial,/src\/nested|src\/a.js/);
+  Object.assign(view.diffTreeOpen, {'repos/app/src':true,'repos/app/src/nested':true});
+  const html = String(context.workingChangesTree(repo,view,'vscode-light'));
   assert.match(html,/data-diff-directory="repos\/app\/src\/nested" open/);
   assert.match(html,/class="artifact-tree-file selected" data-select-diff="repos\/app\/src\/a.js"/);
   assert.match(html,/data-select-diff="repos\/app\/tests\/a.js"/);
   assert.match(html,/&lt;b&gt;.js/);
   assert.match(html,/icons\/vscode/);
+  const flat = {repositories:[{changes:Array.from({length:10100},(_,i)=>({path:`file-${String(i).padStart(5,'0')}.txt`,status:'A'}))}]};
+  const page = String(context.workingChangesTree(flat,view,'classic'));
+  assert.equal(page.match(/data-select-diff=/g).length,100);
+  assert.match(page,/data-more-diff=""/);
+  view.diffLimits.set("",200);
+  const more = String(context.workingChangesTree(flat,view,'classic'));
+  assert.equal(more.match(/data-select-diff=/g).length,200);
+  assert.match(more,/file-00199.txt/);
+  assert.doesNotMatch(more,/file-00200.txt/);
   assert.doesNotMatch(String(context.workingChangesTree(repo,{},'classic')), /<img/);
 });
 

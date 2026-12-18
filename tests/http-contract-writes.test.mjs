@@ -102,20 +102,8 @@ function writer(service, seen) {
   };
 }
 
-test('invalid standalone Skill is rejected on the App API and CLI without replacing existing bindings', async t => {
-  const service = await startHttpService(t, prepare, {fixtureBin});
-  const write = writer(service, new Set());
-  const route = '/api/runtime/marketplace';
-  const path = service.fixture.plugin;
-  const entry = {name:'contract-skill', description:'Local HTTP fixture', license:'MIT', kind:'skill', source:{type:'local', path:'.'}};
-  await writeFile(join(path,'marketplace.json'), JSON.stringify({schemaVersion:1,entries:[entry]}));
-  const {plugins:[installed]} = await write('POST', route, {path}, {}, 201);
-  const agentRoute = '/api/agents/' + member;
-  const {agent} = await (await service.request(agentRoute)).json();
-  const extensionSelection = {pluginIds:[installed.id], mcpIds:[]};
-  await write('PUT', '/api/agents/:id', {runtime:{profileId:agent.runtime.profileId,extensionSelection}}, {id:member});
-
-  const privateDirectory = join(dirname(path),'cli-check');
+async function connectFixtureCli(service) {
+  const privateDirectory = join(dirname(service.fixture.plugin),'cli-check');
   await mkdir(privateDirectory, {mode:0o700});
   const endpoint = join(privateDirectory,'endpoint.json'), session = join(privateDirectory,'session.json');
   const health = await service.request('/api/health');
@@ -130,6 +118,59 @@ test('invalid standalone Skill is rejected on the App API and CLI without replac
   };
   const {username,password} = service.credentials;
   assert.equal((await cli(['auth','login','--username',username,'--password-stdin'],password+'\n')).code,0);
+  return cli;
+}
+
+test('one authenticated CLI recovery requeues both original deliveries on the App API', async t => {
+  const service = await startHttpService(t, async paths => {
+    const fixture = await prepare(paths);
+    const store = createCatalogFixtureStore({databasePath:paths.databasePath,workspaceRoot:paths.workspaceRoot,configurationDirectory:paths.controlRoot});
+    try {
+      const task = store.createTask({...taskInput,memberAgentIds:[manager,member,'agent_engineer'],workflowTemplateId:'software_delivery'});
+      const run = store.createRun(task.id);
+      store.updateRun(run.id,{status:'running'});
+      store.setTaskStatus(task.id,'running');
+      const deliveries = [member,'agent_engineer'].map(agentId=>{
+        store.enqueueDispatch(run.id,{recipientAgentId:agentId,workflowNodeId:'requirements',purpose:'node'});
+        const delivery = store.claimDispatch(run.id);
+        const trace = store.createTrace(run.id,{workflowNodeId:'requirements',agentId,type:'node'});
+        store.attachDispatchTrace(delivery.id,trace.id);
+        return {id:delivery.id,traceId:trace.id};
+      });
+      for (const {id,traceId} of deliveries) {
+        store.completeTrace(traceId,{status:'failed',error:'fixture'});
+        store.stopFailedDispatch(id,'fixture',{kind:'provider'});
+      }
+      return {...fixture,taskId:task.id,runId:run.id,deliveries};
+    } finally { store.close(); }
+  }, {fixtureBin});
+  const cli = await connectFixtureCli(service);
+  const {taskId,runId,deliveries} = service.fixture;
+  const {code,result} = await cli(['tasks','retry-failed-node',taskId,'--run',runId,'--file','-'],JSON.stringify({workflowNodeId:'requirements'}));
+  assert.equal(code,0,result.error?.message);
+  assert.equal(result.data.run.status,'running');
+  const workspace = await (await service.request('/api/runs/'+runId+'/workspace')).json();
+  for (const {id,traceId} of deliveries) {
+    const item = workspace.dispatches.find(d=>d.id===id);
+    assert.equal(item.traceIds[0],traceId);
+    assert.ok(item.attempts >= 2 || item.status==='queued' && item.continueRequested);
+  }
+});
+
+test('invalid standalone Skill is rejected on the App API and CLI without replacing existing bindings', async t => {
+  const service = await startHttpService(t, prepare, {fixtureBin});
+  const write = writer(service, new Set());
+  const route = '/api/runtime/marketplace';
+  const path = service.fixture.plugin;
+  const entry = {name:'contract-skill', description:'Local HTTP fixture', license:'MIT', kind:'skill', source:{type:'local', path:'.'}};
+  await writeFile(join(path,'marketplace.json'), JSON.stringify({schemaVersion:1,entries:[entry]}));
+  const {plugins:[installed]} = await write('POST', route, {path}, {}, 201);
+  const agentRoute = '/api/agents/' + member;
+  const {agent} = await (await service.request(agentRoute)).json();
+  const extensionSelection = {pluginIds:[installed.id], mcpIds:[]};
+  await write('PUT', '/api/agents/:id', {runtime:{profileId:agent.runtime.profileId,extensionSelection}}, {id:member});
+
+  const cli = await connectFixtureCli(service);
   await writeFile(join(path,'SKILL.md'),'---\nname: contract-skill\ndescription: Invalid fixture\n');
   const response = await service.request(route, {method:'POST', body:JSON.stringify({path})});
   const {error} = await response.json();

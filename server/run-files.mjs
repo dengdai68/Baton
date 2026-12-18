@@ -949,6 +949,23 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
       catch (error) { diagnostic("workspace.git_init_failed", { error }); }
       return pinned;
     },
+    // Check only paths in this timeline page. Share directory rules across
+    // versions and siblings, just like a single Current Files listing.
+    async visibleWorkingFiles(task, paths) {
+      const visible = workspaceVisibility(task.workspacePath);
+      const result = new Set();
+      await Promise.all([...new Set(paths)].map(async path => {
+        try {
+          if (workspaceRelative(path).split('/').some(part => part.startsWith('.') || privateWorkspaceEntry(part))) return;
+          const file = await workspaceFile(task.workspacePath, path);
+          if ((await lstat(file)).isFile() && await visible(path)) result.add(path);
+        } catch {
+          // A missing, inaccessible or unsafe path cannot be shown. The
+          // historical snapshot remains readable through its original ID.
+        }
+      }));
+      return result;
+    },
     async listWorkingDirectory(task, {path='',offset=0}={}) {
       try { await workspaceRoot(task.workspacePath); }
       catch (error) {

@@ -187,3 +187,63 @@ test('acceptance report reads only the submitting manager message from the match
   assert.equal(persistence.acceptanceReport({...run,manager:{id:'peer'},acceptanceRequest:{traceId:'final',managerAgentId:'mgr'}}),'final report\nwith details');
   assert.equal(persistence.acceptanceReport({...run,acceptanceRequest:{traceId:'absent'}}),null);
 });
+
+// Exercise the same layout functions as the Electron renderer without importing
+// its DOM, browser-only URLs or sketch vendor bundle into the Store tests.
+async function laneProjection() {
+  const source = await (await import('node:fs/promises')).readFile(new URL('../web/task-lanes.mjs',import.meta.url),'utf8');
+  const code = source.slice(source.indexOf('function laneFacts('),source.indexOf('export function createTaskLanes'));
+  return Function(code+';return {laneFacts,intervalsFor,rowType,activationLayout,pendingRetryIds}')();
+}
+
+test('lanes join retries across pages, preserving the latest failure and independent work', async () => {
+  const {laneFacts,intervalsFor,rowType,pendingRetryIds} = await laneProjection();
+  const fact = (timestamp,traceId,status,dispatchId='d') => ({kind:status?'trace_ended':'trace_started',timestamp,actorId:'a',dispatchId,traceId,status});
+  const older = [fact(0,'one'),fact(1,'one','failed'),{kind:'run_failed'}];
+  const recent = [{kind:'run_retry_requested'},fact(3,'two'),fact(4,'three'),fact(4,'two','failed'),
+    {kind:'run_recovered'},fact(5,'three','failed'),{kind:'run_failed'}];
+  const raw = [...older,...recent];
+  const shown = rows => rows.filter(r=>rowType(r,true)).map(r=>r.kind);
+  const bars = rows => intervalsFor(rows,new Set(),false);
+  const result = laneFacts(raw);
+  assert.deepEqual(shown(result),['trace_ended','run_failed']);
+  assert.equal(bars(result).length,1);
+  assert.equal(bars(result)[0].failed,true);
+  assert.equal(bars(result)[0].start,0);
+  assert.equal(bars(laneFacts(raw.slice(1)))[0].clipped,true);
+  assert.equal(bars(laneFacts(recent)).length,1);
+  assert.equal(raw[1].recovered,undefined);
+  const recovered = laneFacts([...raw,{kind:'run_orchestration_retry_requested'},fact(7,'four'),fact(8,'four','completed')]);
+  assert.deepEqual(shown(recovered),[]);
+  assert.equal(bars(recovered).length,1);
+  assert.equal(bars(recovered)[0].failed,false);
+  assert.equal(bars(recovered.slice(0,3))[0].end,3,'replay keeps the activation open without revealing its eventual outcome');
+  for(const id of ['new',null]) {
+    const separate=laneFacts([fact(1,'one'),fact(2,'one','failed'),fact(3,'two',undefined,id)]);
+    assert.deepEqual(shown(separate),['trace_ended']);
+    assert.equal(bars(separate).length,2);
+  }
+  const pending = pendingRetryIds({dispatches:[{status:'queued',traceIds:['one']},{status:'failed',traceIds:['two']}]});
+  const waiting = laneFacts(older.slice(0,2),pending);
+  assert.deepEqual(shown(waiting),[]);
+  assert.equal(bars(waiting)[0].failed,false);
+  assert.equal(pending.has('two'),false);
+  assert.equal(rowType({kind:'artifact',workspaceVisible:false},true),null);
+  assert.equal(rowType({kind:'artifact',workspaceVisible:true},false),null);
+  assert.equal(rowType({kind:'artifact',workspaceVisible:true},true),'file');
+});
+
+test('painted bars are disjoint per employee even at coincident anchors, without merging waits or hiding failures',async()=>{
+  const {activationLayout}=await laneProjection();
+  const spans=activationLayout([
+    {member:'a',start:2,end:4,failed:true},{member:'b',start:0,end:2},
+    {member:'a',start:0,end:2},{member:'a',start:1,end:3,waiting:true},
+    {member:'a',start:4,end:4},{member:'a',start:7,end:8},
+  ],8,index=>index*30,300);
+  const bars=spans.filter(s=>s.member==='a'&&!s.waiting);
+  assert.equal(bars.length,2);
+  assert.equal(spans.length,4);
+  assert.ok(bars[0].bottom<bars[1].top);
+  assert.deepEqual(bars[0].failures,[129]);
+  assert.equal(bars[1].open,true);
+});

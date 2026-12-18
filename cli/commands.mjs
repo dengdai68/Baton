@@ -2,7 +2,7 @@ import { contracts } from '../client/contracts/index.mjs';
 import { notifications } from './commands/notifications.mjs';
 import { storage } from './commands/storage.mjs';
 import { automations } from './commands/automations.mjs';
-import { tasks } from './commands/tasks.mjs';
+import { tasks, recoveryNote } from './commands/tasks.mjs';
 import { runtimes } from './commands/runtimes.mjs';
 import { agents } from './commands/agents.mjs';
 import { roles } from './commands/roles.mjs';
@@ -33,6 +33,10 @@ export function documentation(group, operation) {
   const input = resource.operationInputs?.[operation] || resource;
   return {
     group, ...(operation ? { operation } : {}), ...resource,
+    ...(group === 'tasks' && ['retry-failed-node','retry-orchestration'].includes(operation)
+      ? { notes: [recoveryNote, ...resource.notes] } : {}),
+    ...(group === 'tasks' && operation === 'timeline'
+      ? { notes: ['保留全部执行尝试与历史快照。文件快照的 workspaceVisible 表示该路径是否在当前文件中可见，泳道仅显示可见路径。', ...resource.notes] } : {}),
     ...(input.path ? { path: input.path } : {}),
     ...(input.query ? { query: input.query } : {}),
     ...(input.usageOutput ? { usageOutput: input.usageOutput } : {}),
