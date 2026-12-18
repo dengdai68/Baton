@@ -177,6 +177,7 @@ export function directoryQueries(
     },
 
     queryDirectory(name, query = {}) {
+      if (name === "tasks" && query.project && query.project !== "none" && !journal.get("projects", query.project)) throw new Error("项目不存在");
       const page = persistence.queryEntities(name, query);
       page.items = page.items.map((id) => {
         if (name === "tasks") {
@@ -184,6 +185,7 @@ export function directoryQueries(
           return {
             id,
             title: task.title,
+            projectId: task.projectId ?? null,
             objective: task.objective.slice(0, 240),
             status: task.status,
             autoRetry: runAutoRetry(runs[0]),
@@ -212,6 +214,7 @@ export function directoryQueries(
       if (light) return { installationId: state.settings.installationId, ...this.getNavigationNotifications() };
       const tasks = state.tasks.filter((task) => task.kind !== "automation").map((task) => ({
         id: task.id,
+        projectId: task.projectId ?? null,
         title: task.title,
         objective: task.objective.slice(0, 240),
         status: task.status,

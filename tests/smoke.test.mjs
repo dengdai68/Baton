@@ -681,7 +681,7 @@ test("console subscription invalidates stale visits and preserves history during
   }
   const connect = new Function("state", "consolePages", "EventSource", "setTimeout", "clearTimeout", "workspaceView", "setLiveIndicator", "loadConsolePage", "loadWorkspace", "renderConsolePage", "$",
     "retainsConsoleEvent", "appendConsoleLive", `const session = {}; ${code}; return connectEvents;`)(state, pages, EventSource, (fn) => { timers.push(fn); return timers.length; }, () => {}, () => ({
-    tab: "console" }), () => {}, () => {}, () => {}, () => {}, () => null, retainsConsoleEvent, appendConsoleLive);
+    consoleOpen: true }), () => {}, () => {}, () => {}, () => {}, () => null, retainsConsoleEvent, appendConsoleLive);
   connect("run");
   const page = pages.get("run:agent"); assert.equal(page.loaded, false); assert.deepEqual(page.events, []);
   page.loaded = true; page.browsingHistory = true;
@@ -795,7 +795,7 @@ test("collaboration view projects routing and replies without runtime operation 
   data.dispatches.unshift({ id: "pm-dispatch", createdAt: "2026-01-01", recipientAgentId: "pm", workflowNodeId: "design", purpose: "manager", messageIds: [], traceIds: [], attempts: 1, status: "done" });
   data.dispatches[1].dedupeKey = "handoff:pm-dispatch"; data.dispatches[1].messageIds = ["q", "a"];
   assert.equal(project(data).some(item => item.id === "d"), false);
-  assert.ok(source.indexOf('id="collaboration-mode"') < source.indexOf('id="directory-mode"')); assert.ok(source.indexOf('id="directory-mode"') < source.indexOf('id="console-mode"'));
+  assert.ok(source.indexOf('id="collaboration-mode"') < source.indexOf('id="directory-mode"')); assert.doesNotMatch(source, /id="console-mode"|data-ws-tab="console"|data-expand-collaboration-body/);
   assert.match(source, /data-ws-tab="collaboration"/); assert.doesNotMatch(source, /id="clarification-launcher"/);
   assert.doesNotMatch(source, /<summary>关联记录<\/summary>|data-collaboration-id/);
   assert.match(source, /class="record-console-icon" data-open-collaboration-trace/);
@@ -820,7 +820,7 @@ test("composer lists real members once and supports selection, newline and IME-s
   new Function("document", "$", "state", "Event", "closeModal", "insertComposerLineBreak", "window", "taskMentionNames", "selectMentionForDeletion", "skipMentionWithArrow", "session", register)(
     { addEventListener: (_, fn) => handler = fn }, () => list, { workspace: { run: { task: {} } } }, class {}, () => {}, () => newlines++, { matchMedia: () => ({ addEventListener() {} }) },
     mentionNames, selectMentionForDeletion, skipMentionWithArrow, {searchShortcuts:{tasks:"⌘P",chats:"⌘K"}});
-  const input = { closest: selector => selector === "#task-form" ? null : true, id: "instruction-text", value: "", selectionStart: 0, selectionEnd: 0, setRangeText: () => newlines++,
+  const input = { closest: selector => selector === "#task-form" || selector === ".console-dialog[open]" ? null : true, id: "instruction-text", value: "", selectionStart: 0, selectionEnd: 0, setRangeText: () => newlines++,
     setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; }, dispatchEvent() {}, form: { requestSubmit: () => submits++ } };
   const press = (key, extra = {}) => handler({ key, target: input, preventDefault() {}, ...extra });
   press("Tab"); press("Enter"); assert.equal(selected, 2); assert.equal(submits, 0);
@@ -959,7 +959,7 @@ test("task center exposes deletion only when the Store says it is safe", async t
   state.directoryPages={tasks:{items:state.tasks,page:1,total:state.tasks.length,totalPages:1}};
   const render = new Function("state", "$", "TASK_FILTERS", "taskNeedsAttention", "taskMatchesFilter", "runOfTask", "taskActionLabel", "pill", "esc", "exactTime",
     "timeAgo", "workspaceSummary", "statusText", "paginate", "paginationMarkup", "window", "$$", "actionMenu", "autoRetryLabel",
-     `const closeFloatingLists=()=>{}, setTitleCount=()=>{}, statusTone=s=>s, statusShape=()=>"○", roleColor=()=>"", initialsOf=()=>"";
+     `const renderProjects=()=>{}, closeFloatingLists=()=>{}, setTitleCount=()=>{}, statusTone=s=>s, statusShape=()=>"○", roleColor=()=>"", initialsOf=()=>"";
      ${rendererSection("tasks", "function taskMemberAvatars(", "\nexport {")}; return renderTasks;`)(
     state,
     (selector) => hosts[selector],
@@ -1541,7 +1541,7 @@ test("task properties render safe recorded facts independently of the active tab
     `${source.slice(start, end)}; return (...args) => String(workspaceDetailsMarkup(...args));`)(esc, () => templates.html`<div class="workflow-diagram">职责图</div>`, () => "blue", () => "A",
     roleExecutionStatus, workflowFocus, {}, status => templates.html`<span class="status-pill">${status}</span>`, String, taskUsageMarkup, (await import("../web/communication.js")).stopExecutionButton);
   const workspace = { run: { id: "run_test", manager:{id:"manager_test"}, task: { objective: '<script>bad()</script>', workspacePath: '/tmp/" onclick="bad()', team: { name: "A&B" }, workflowSnapshot: { name: "审批流程" } } } };
-  for (const tab of ["collaboration", "artifacts", "directory", "console"]) {
+  for (const tab of ["collaboration", "diff", "directory"]) {
     const markup = String(details(workspace, { agents: [{ id: "a" }], currentFocusNode: { title: "核验交付" }, view: { tab, disclosures: { brief: true } }, artifactCount: 2 }));
     assert.match(markup, /^<aside[^>]+aria-label="任务详情"/);
     assert.doesNotMatch(markup, /A&amp;B|<dt>团队<\/dt>/);
@@ -2569,7 +2569,7 @@ test('task composite chips filter all HTTP pages before client pagination and pr
     return {...page,tasks:page.items};
   };
   const refresh = new Function('state','api','paginate','taskNeedsAttention', `${chipCode}
-const session = { directoryRequest: 0 };
+const session = { directoryRequest: 0 }, readProjects = async () => ({projects:[],unassigned:43});
 ${directoryCode}
 return refreshDirectory;`)(state,api,paginate,taskNeedsAttention);
   await refresh();

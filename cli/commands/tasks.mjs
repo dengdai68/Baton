@@ -17,6 +17,7 @@ export const tasks = {
   key: "tasks",
   operations: [
     "list",
+    "projects", "create-project", "update-project", "move",
     "get",
     "create",
     "update",
@@ -57,6 +58,10 @@ export const tasks = {
   disclosure: "get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相应配置用对应 get 命令查询。list/get 展示最新一次执行的当前成员（员工 ID、名称），草稿展示所选成员。list 含工作流 ID/冻结名称；--workflow 接受精确 ID 或唯一名称，先组合筛选再分页。" +
     "create/update/start/message/reply 为回执，progress 只引用成员和待答问题；正文按需查 questions/collaboration/artifacts。文本与 JSON 使用同一投影，不返回内部冻结快照。",
   operationInputs: {
+    projects: { schema: inputs.projects.body, example: {}, inputMode: "列出全部项目及任务数，支持 --search 名称。" },
+    "create-project": {schema: inputs["create-project"].body, example: {name:"内容运营"}, inputMode:"名称在当前工作空间内唯一，文件夹颜色由系统随机分配。"},
+    "update-project": {schema: inputs["update-project"].body, example: {archived:true}, inputMode:"--project 指定项目；可改名、归档或恢复。"},
+    move: {schema:inputs.move.body, example:{taskIds:["<任务ID>"],projectId:null},inputMode:"批量修改归属；项目 ID 可用 --project 名称代填；null 移出项目。"},
     "stop-execution": { schema: inputs["stop-execution"].body, example: { traceId: "<正在运行的 Trace ID>" } },
     timeline: {
       schema: inputs.timeline.body,

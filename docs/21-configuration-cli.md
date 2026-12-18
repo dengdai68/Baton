@@ -200,3 +200,13 @@ runtimes update 的 environment 与 agents create/update 的 runtime.environment
 任务恢复沿用原命令和输入。`retry-failed-node` 的 `workflowNodeId` 用于校验当前失败节点，协调失败使用 `retry-orchestration`。提交一次即恢复同一 Run 所有尚未解决的失败投递。已成功、已手动终止和自动退避中的其他投递不重发。仍有成员执行时拒绝恢复，可从 `tasks progress` 查看进度。
 
 `baton tasks timeline` 保留重试和文件历史。JSON 文件条目的 `workspaceVisible` 表示读取时该路径在当前文件树是否可见，文本会标出「当前文件不可见」。命令参数与分页游标不变。
+
+## 任务项目与桌面导航
+
+`baton tasks projects [--search 名称]` 列出项目、颜色、归档状态、未归档任务数和未加入项目的数量。项目表不分页。`tasks create-project --file project.json` 接受 `{"name":"桌面客户端"}`，文件夹颜色由系统随机分配，创建和修改时均不接受 `color`。`tasks update-project --project 桌面客户端 --file patch.json` 可修改名称，或提交 `{"archived":true}` 归档，传 false 恢复。项目不提供硬删除。
+
+`tasks list`、`tasks create`、`tasks update`、`tasks move` 的 `--project` 可用项目 ID 或名称，特殊值 `none` 表示未加入项目。也可在写入 JSON 里传 `projectId`，null 表示移出。创建和编辑草稿支持 `newProject` 对象现场新建，不能同时指定其他项目。创建默认独立，编辑省略时保留原值。成员、团队、工作流和 `--start` 语义不变。
+
+`baton tasks move --project 桌面客户端 --file tasks.json` 的文件内容为 `{"taskIds":["task_1","task_2"]}`。所有任务同时移动，返回 changes 中的 id、previous、projectId。无效目标、自动化或已归档任务使整批失败。项目归档后原任务可查，可移出，不能再移入。
+
+带项目的任务创建或编辑并启动成功，回执 task.projectId 和列表、详情使用同一项目 ID。

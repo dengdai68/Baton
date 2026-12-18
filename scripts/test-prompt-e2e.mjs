@@ -1,3 +1,4 @@
+import { assertSingleConsole } from '../tests/helpers/task-console.mjs';
 import {writeStorageLocation} from '../server/storage-layout.mjs';
 // Opt-in real Provider acceptance: native memory, system instruction updates,
 // clarification blocking, independently tested code and visible human sign-off.
@@ -188,7 +189,7 @@ try {
     const trace=answered.traces.find(item=>item.agentId===developer.id&&item.type==='node'&&item.status==='completed');
     await page.locator(`[data-open-collaboration-trace="${trace.id}"]`).first().click();
     await page.locator('.console-heading strong').filter({hasText:developer.name}).waitFor();
-    assert.equal(await page.locator(`[data-select-agent="${developer.id}"]`).count(),0,'deleted employee stays out of the employee tabs');
+    await assertSingleConsole(page);
     await page.locator('#trace-stream .log-row').first().waitFor();
     await page.screenshot({path:join(root,'deleted-employee-historical-console.png')});
     await page.locator('[data-ws-tab="collaboration"]').click();
@@ -214,7 +215,7 @@ try {
   assert.equal(failed.traces.length,1);assert.match(failed.traces[0].error,/not found|No such file|not-installed/);assert.ok(failed.traces[0].error.includes(absentCli));
   assert.equal(failed.dispatches[0].status,'cancelled');assert.equal(failed.dispatches[0].nextRetryAt,null);
   await assert.rejects(api('/api/runs/'+failureRunId+'/retry-now',{}),/没有等待退避/);
-  await page.goto(origin+'/runs/'+failureRunId);await page.locator('#console-mode').click();
+  await page.goto(origin+'/runs/'+failureRunId);await page.locator('#collaboration-mode').press('3');
   await page.locator('#trace-stream .log-row:visible').filter({hasText:/ENOENT|not-installed-claude/}).first().waitFor();
   await page.screenshot({path:join(root,'original-runtime-error-narrow.png')});
   if(app)await app.evaluate(({BrowserWindow},origin)=>BrowserWindow.getAllWindows().find(window=>window.webContents.getURL().startsWith(origin)).setContentSize(1400,950),origin);else await page.setViewportSize({width:1400,height:950});

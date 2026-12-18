@@ -48,7 +48,7 @@ test('task console defaults to the latest executed known member, not the last fi
   assert.equal(select(agents,[]),null);
   assert.equal(select(agents,[{agentId:'worker',startedAt:'2026-10-01',endedAt:'2026-10-05'},{agentId:'manager',startedAt:'2026-10-02',endedAt:'2026-10-03'},{agentId:'unknown',startedAt:'2026-10-06'}]),'manager');
   assert.equal(select(agents,[{agentId:'manager',startedAt:'2026-10-02'},{agentId:'worker',startedAt:'2026-10-03',status:'running'}]),'worker');
-  assert.match(source,/if \(!consoleAgents.some\(\(agent\) => agent.id === state.selectedAgentId\)\) state.selectedAgentId = tab === 'console' \? latestExecutedAgentId/);
+  assert.match(source,/if \(!consoleAgents.some\(\(agent\) => agent.id === state.selectedAgentId\)\) state.selectedAgentId = view.consoleOpen \? latestExecutedAgentId/);
 });
 test('storage HTTP validates before its single restart request and refuses busy writes', async t => {
   await mkdir('.data', { recursive: true });
@@ -379,20 +379,24 @@ test("sidebar counts only human attention and unread replies rather than invento
   const nodes = new Map();
   const headers = ['tasks','inbox','agents'].map(headerView => ({dataset:{headerView},hidden:true}));
   const context = { state: { currentView: "tasks", communicationUnreadCount: 3, runs: [{ taskId: "missing", status: "failed" }] },
-    $$: () => headers,
+    catalogTabs: [], $$: selector => selector === "[data-header-view]" ? headers : [], renderProjects() {},
     $: selector => { if (!nodes.has(selector)) nodes.set(selector, { style: {}, setAttribute() {} }); return nodes.get(selector); } };
   runWithCache(`${shell}; renderShell();`, context);
   assert.deepEqual(headers.map(host=>host.hidden),[false,true,true], 'only the active page exposes its header actions');
-  assert.equal(nodes.get("#nav-inbox-count").hidden, true, "historical runs never supply a fallback count");
-  assert.equal(nodes.has("#nav-task-count"), false, "任务中心 no longer duplicates the count");
+  assert.equal(nodes.get("#nav-task-count").hidden, true, "historical runs never supply a fallback count");
+  assert.equal(nodes.has("#nav-inbox-count"), false, "only task center owns the attention badge");
   assert.equal(nodes.get("#nav-communication-count").textContent, 3);
   for (const id of ["team", "workflow", "agent"]) assert.equal(nodes.has(`#nav-${id}-count`), false);
   context.state.navigationNotifications = { taskAttentionCount: 1, communicationUnreadCount: 3 };
   runWithCache("renderShell();", context);
-  assert.equal(nodes.get("#nav-inbox-count").textContent, 1, "the badge uses the latest task directory count");
+  assert.equal(nodes.get("#nav-task-count").textContent, 1, "the badge uses the latest task directory count");
+  context.state.navigationNotifications = { taskAttentionCount: 120, communicationUnreadCount: 12 };
+  runWithCache("renderShell();", context);
+  assert.equal(nodes.get("#nav-task-count").textContent, "99+");
+  assert.match(nodes.get("#nav-task-count").title, /120/);
   context.state.navigationNotifications = { taskAttentionCount: 0, communicationUnreadCount: 0 };
   runWithCache("renderShell();", context);
-  assert.equal(nodes.get("#nav-inbox-count").hidden, true);
+  assert.equal(nodes.get("#nav-task-count").hidden, true);
   assert.equal(nodes.get("#nav-communication-count").hidden, true);
 });
 
@@ -742,7 +746,7 @@ test("tool audit rows expand safe facts without rendering raw provider fields", 
   assert.match(structured, /^<div class="log-row/);
   assert.match(structured, /<div data-console-key="tool:safe-id"/);
   assert.doesNotMatch(structured, /class="tool-audit"/);
-  assert.doesNotMatch(source, /执行记录|class="chat-thinking"/);
+  assert.doesNotMatch(source, /["'`>]执行记录["'`<]|class="chat-thinking"/);
   assert.match(render({ event: { ...event, data: { ...event.data, status: "failed" } } }), /失败/);
   assert.doesNotMatch(render({ event: { ...event, data: { toolName: "SECRET_SENTINEL" } } }), /SECRET_SENTINEL/);
   // Real Edit records open by default and carry the tool name for the hydrate
@@ -894,7 +898,8 @@ test("hiding every optional entry leaves Settings reachable and empty groups hid
   assert.equal(groups.every((group) => group.hidden), true);
   assert.equal(document.documentElement.dataset.theme, "dark");
   applyPreferences(document, normalizePreferences(null));
-  assert.equal(items.find((item) => item.dataset.view === "inbox").hidden, false);
+  assert.equal(items.some(item => item.dataset.view === "inbox"), false);
+  assert.equal(items.find(item => item.dataset.view === "tasks").hidden, false);
   assert.equal(items.filter((item) => !["overview", "manual"].includes(item.dataset.view)).every((item) => !item.hidden), true);
   assert.equal(items.find(item => item.dataset.view === "manual").hidden, true);
   assert.deepEqual(groups.map(group => group.hidden), [false, false, false], "扩展 stays visible via 插件/MCP even though 开发手册 is hidden");
@@ -934,7 +939,7 @@ test("settings path copy falls back to a selection when browser clipboard permis
 });
 
 test("settings categories are refreshable routes and configuration leaves the employee shell", async () => {
-  assert.deepEqual(Object.keys(SETTINGS_PAGES), ["notifications", "general", "appearance", "workspaces", "workspace", "cli", "repositories", "runtime", "devices", "updates", "logs"]);
+  assert.deepEqual(Object.keys(SETTINGS_PAGES), ["notifications", "general", "appearance", "workspaces", "workspace", "cli", "runtime", "devices", "updates", "logs"]);
   const settings = await readFile(new URL("../web/settings.mjs", import.meta.url), "utf8");
   const panel = name => settings.split(`data-settings-panel="${name}"`)[1].split("</section>")[0];
   assert.match(panel("appearance"), /navigation-options/);
@@ -969,7 +974,7 @@ test("Console initializes Settings with ready validation helpers", async () => {
   let dependencies;
   runWithCache(initialization, {
     actionMenu() {}, session: {},
-    location: { pathname: "/settings/repositories", hash: "" },
+    location: { pathname: "/settings/general", hash: "" },
     document: { querySelector(){return {};} }, window: { addEventListener() {} },
     createToast: () => () => {},
     openMessageFilePreview() {}, createCommunicationUI: () => ({}), readPreferences: () => normalizePreferences(null), applyPreferences() {},
@@ -1185,7 +1190,7 @@ test('console session labels use the event Trace and never expose a provisional 
 test('console bodies defer closed disclosures and stop queued reads after leaving the task', async () => {
   const source = await readRendererSource();
 
-  const state = { currentView: 'workspace' }, view = { tab: 'console' };
+  const state = { currentView: 'workspace' }, view = { consoleOpen: true };
   const visible = runWithCache(`${rendererSection("console-content", "function consoleContentVisible(", "let consoleContentObserver")}; consoleContentVisible`, { state, workspaceView: () => view });
   const group = { tagName: 'DETAILS', open: false }, tool = { tagName: 'DETAILS', open: true, parentElement: group };
   const node = { isConnected: true, parentElement: tool };
@@ -1199,9 +1204,9 @@ test('console bodies defer closed disclosures and stop queued reads after leavin
   group.open = false; assert.equal(visible(header), false, 'closed outer groups still defer summaries');
   group.open = true;
   tool.open = true; node.isConnected = false; assert.equal(visible(node), false);
-  node.isConnected = true; view.tab = 'collaboration'; assert.equal(visible(node), false);
-  view.tab = 'console'; state.currentView = 'tasks'; assert.equal(visible(node), false);
-  assert.match(source, /if \(tab === "console" && selected\)/);
+  node.isConnected = true; view.consoleOpen = false; assert.equal(visible(node), false);
+  view.consoleOpen = true; state.currentView = 'tasks'; assert.equal(visible(node), false);
+  assert.match(source, /if \(view.consoleOpen && selected\)/);
   assert.doesNotMatch(source, /state.selectedAgentId = executing\?/);
   assert.match(source, /limit: "50"/);
 });

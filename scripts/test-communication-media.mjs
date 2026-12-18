@@ -45,7 +45,13 @@ try{
  const imageUrl=`/api/communications/${chat.id}/attachments/${attachments[0].id}`;assert.equal((await fetch(origin+imageUrl+'?preview=1')).status,401);const response=await page.request.get(origin+imageUrl+'?preview=1');assert.equal(response.status(),200);assert.deepEqual(await response.body(),images[0].bytes);assert.equal((await page.request.get(origin+`/api/communications/${chat.id}/attachments/${attachments[4].id}?preview=1`)).status(),415);
  for(const theme of ['light','dark'])for(const width of [1320,760]){
   console.log('CHECK',theme,width);await size(width);await page.goto(origin+'/settings/appearance');await page.locator(`[name=theme][value=${theme}]`).check();await page.goto(origin+'/inbox');await page.locator('.inbox-item').first().waitFor();
-  if(width>1000){await page.locator('#nav-inbox-count').waitFor();await page.locator('.sidebar-collapse').click();assert.equal(await page.locator('.sidebar .nav-count:visible').count(),0,'manual collapse hides every badge');await page.locator('.sidebar-collapse').click();assert.equal(await page.locator('#nav-inbox-count').isVisible(),true);}else assert.equal(await page.locator('.sidebar .nav-count:visible').count(),0,'automatic sidebar has no counts or dots');
+  await page.locator('#nav-task-count').waitFor();
+  if(width>1000){
+    await page.locator('.sidebar-collapse').click();
+    assert.equal(await page.locator('#nav-task-count').isVisible(),true,'attention remains visible after expansion');
+    await page.locator('.sidebar-collapse').click();
+  }
+  assert.equal(await page.locator('#nav-task-count').isVisible(),true,'attention remains visible on the rail');
   await page.goto(origin+'/communication/'+chat.id);const records=page.locator('.communication-message-attachments').first();await records.waitFor();await inline(records);await records.locator('img[alt="损坏图片.png"]').locator('..').locator('.communication-image-error').waitFor();
   let dialog=await preview(records.locator('[data-chat-image]').filter({has:page.locator('img[alt="横图.png"]')}));await page.screenshot({path:join(root,`preview-${theme}-${width}.png`)});await download(page.locator('[data-image-download]'),'横图.png',images[0].bytes);await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
   const tiny=records.locator('[data-chat-image]').filter({has:page.locator('img[alt="小图.png"]')});dialog=await preview(tiny);const small=await dialog.locator('img').boundingBox();assert.equal(small.width,32);assert.equal(small.height,20);await page.mouse.click(4,4);await dialog.waitFor({state:'detached'});assert.equal(await tiny.evaluate(el=>el===document.activeElement),true);await download(records.locator('[data-attachment-download]'),'说明文件.3mf',fileBytes);

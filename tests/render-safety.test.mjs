@@ -5,6 +5,15 @@ import vm from "node:vm";
 import { $t } from "../client/i18n.mjs";
 import { html, htmlSlots, insertHtml, safeUrl, setHtml } from "../web/html.mjs";
 
+test("a completed trace clears its stop button with a safe empty fragment", async () => {
+  const { stopExecutionButton } = await import("../web/communication.js");
+  const slot = {};
+  setHtml(slot, stopExecutionButton("trace_id", "A"));
+  assert.match(slot.innerHTML, /data-stop-execution/);
+  setHtml(slot, stopExecutionButton(null, "A"));
+  assert.equal(slot.innerHTML, "");
+});
+
 const web = new URL("../web/", import.meta.url);
 const forbidden = new RegExp([
   /(?:\.\s*(?:innerHTML|outerHTML)|\[\s*["'](?:innerHTML|outerHTML)["']\s*\])\s*(?:\+=|\|\|=|&&=|\?\?=|=(?!=))/.source,

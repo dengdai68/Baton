@@ -11,6 +11,7 @@ import { openModal, closeModal } from "./dialogs.mjs";
 import { refreshInbox, renderInbox } from "./inbox.mjs";
 import { renderOverview } from "./overview.mjs";
 import { STATUS_TEXT } from "/client/console-projections.mjs";
+import { renderProjects } from "./projects.mjs";
 import { renderTasks, taskGroupOrder } from "./tasks.mjs";
 import { renderManual } from "./manual.mjs";
 import { consoleContentCache, promptSnapshotCache } from "./console-content.mjs";
@@ -19,30 +20,49 @@ import { releaseMediaPreview, rememberDirectoryReading, rememberDiffReading } fr
 /** Wire navigation, page mounting, notification counts and keyboard command palette. */
 export function createNavigation({ lanes, refresh, communicationUI, mcpMarketplaceUI, marketplaceUI, settingsUI, renderTeams, renderWorkflows, renderAgents, renderRoles, renderWorkspace, newTaskModal,
   workflowModal, newAgentModal, newTeamModal, loadWorkspace, editTaskDraft, automationUI }) {
+  // Keep the same tab buttons when the extension directory remounts its toolbar.
+  const catalogTabs = $$(".catalog-tabs");
   /* ---------- 壳层 ---------- */
   /** Update the breadcrumb, page header actions and sidebar counts. */
   function renderShell() {
     $$('[data-header-view]').forEach(host => { host.hidden = host.dataset.headerView !== state.currentView; });
     const count = state.navigationNotifications?.taskAttentionCount ?? 0;
-    // The attention count appears once, on 待我处理; 任务中心 no longer duplicates it.
-    const inboxCount = $("#nav-inbox-count"); inboxCount.textContent = count; inboxCount.hidden = !count; inboxCount.setAttribute('aria-label', $t("{0} 项待你处理", [count]));
+    // The rail counts all projects. The directory filter counts just the current scope.
+    const badge = $("#nav-task-count");
+    badge.textContent = count > 99 ? "99+" : count;
+    badge.hidden = !count;
+    badge.title = $t("{0} 项待你处理", [count]);
+    badge.setAttribute("aria-label", badge.title);
     const unread = state.navigationNotifications?.communicationUnreadCount ?? state.communicationUnreadCount ?? 0;
-    $("#nav-communication-count").textContent = unread;
+    $("#nav-communication-count").textContent = unread > 99 ? "99+" : unread;
     $("#nav-communication-count").hidden = !unread;
     $("#nav-communication-count").setAttribute("aria-label", $t("{0} 条未读消息", [unread]));
     const names = { inbox: $t("待我处理"), overview: $t("总览"), tasks: $t("任务"), automations: $t("自动化"), teams: $t("团队"), workflows: $t("工作流"), agents: $t("数字员工"), roles: $t("角色"), manual: $t("开发手册"),
       workspace: $t("任务空间"), settings: $t("设置"), marketplace: $t("插件"), "mcp-marketplace": "MCP" };
     $("#breadcrumb-current").textContent = state.currentView === "communication" ? $t("沟通")
       : state.currentView === "tasks" && state.taskArchiveView ? $t("归档历史") : names[state.currentView];
+    const group = ["teams","roles","agents"].includes(state.currentView) ? "agents"
+      : ["marketplace","mcp-marketplace"].includes(state.currentView) ? "marketplace" : null;
+    for (const tabs of catalogTabs) {
+      tabs.hidden = tabs.dataset.tabs !== group;
+      for (const button of tabs.querySelectorAll("[data-goto]"))
+        button.setAttribute("aria-pressed", String(button.dataset.goto === state.currentView));
+    }
+    if (group) {
+      $("#breadcrumb-current").textContent = group === "agents" ? names.agents : $t("扩展中心");
+      const parent = document.querySelector(`.sidebar [data-view="${group}"]`);
+      parent?.classList.add("active");
+      parent?.setAttribute("aria-current", "page");
+    }
+    renderProjects();
     const icon = $("#topbar-icon");
-    if (icon?.dataset) icon.dataset.viewIcon = state.currentView;
+    if (icon?.dataset) icon.dataset.viewIcon = group || state.currentView;
     renderTitleCount();
   }
 
   let navigationRequest = null;
   /** Refresh attention counts while the window is visible. */
   async function refreshNavigation() {
-    if(document.visibilityState==='hidden')return;
     if (session.resetRequestActive || document.visibilityState === "hidden" || navigationRequest) return;
     const connectionOnly = !state.businessReady;
     navigationRequest = api(connectionOnly ? '/api/bootstrap?view=connection' : '/api/notifications');
@@ -54,9 +74,11 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
 
   /** Switch the active route and dispose resources owned by the previous page. */
   function setView(view, { replace = false, taskArchiveView = state.taskArchiveView } = {}) {
+    $("#console-panel[open]")?.close();
     if (view === "workspace" && state.selectedRunId) {
       const reading = workspaceView();
       if (state.currentView !== "workspace") reading.collaborationRestore = reading.collaborationScroll;
+      reading.consoleOpen = false;
       reading.tab = "collaboration";
       reading.collabView = "records";
     }
@@ -166,7 +188,7 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
     $('#modal-content').closest('.modal').classList.add('command-dialog');
     const input = $('#command-query'), results = $('#command-results');
     // Command labels are translated; key the shortcut hints by the same wording.
-    const hints = { [$t("搜索任务")]:session.searchShortcuts?.tasks, [$t("搜索会话")]:session.searchShortcuts?.chats, [$t("新建任务")]:'C', [$t("新建自动化")]:'⇧C', [$t("发起沟通")]:'M', [$t("待我处理")]:'G I', [$t("任务")]:'G T', [$t("数字员工")]:'G E', [$t("设置")]:'⌘,' };
+    const hints = { [$t("搜索任务")]:session.searchShortcuts?.tasks, [$t("搜索会话")]:session.searchShortcuts?.chats, [$t("新建任务")]:'C', [$t("新建自动化")]:'⇧C', [$t("发起沟通")]:'M', [$t("任务中心")]:'G T', [$t("数字员工")]:'G E', [$t("设置")]:'⌘,' };
     const hintMarkup = label => { const hint = hints[label]; return hint ? hint.split(' ').map(key => html`<kbd>${key}</kbd>`) : ''; };
     let matches = commands, index = 0, message = directory ? $t("加载中…") : "";
     function paint() { setHtml(results, html`${matches.length ? matches.map((item,
@@ -206,6 +228,9 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
     if (state.currentView === "mcp-marketplace") mcpMarketplaceUI.mount($("#mcp-marketplace-root"));
     if (state.currentView === "marketplace") marketplaceUI.mount($("#marketplace-root"));
     views[state.currentView]?.();
+    const tabs = catalogTabs.find(node => !node.hidden);
+    const toolbar = tabs && $(".view.active .directory-toolbar");
+    if (toolbar && tabs.parentNode !== toolbar) toolbar.prepend(tabs);
   }
 
   return { refreshNavigation, setView, openCommandPalette, toggleSidebar, render };

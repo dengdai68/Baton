@@ -62,8 +62,8 @@ function Shell() {
         <Stack.Screen name="scan" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
         <Stack.Screen name="pair" options={{ headerShown: false }} />
         <Stack.Screen name="(workspace)" options={{ headerShown: false }} />
-        <Stack.Screen name="task/console" options={{ headerShown: false }} />
-        <Stack.Screen name="chat/console" options={{ headerShown: false }} />
+        <Stack.Screen name="task/console" options={{ headerShown: false, presentation: 'modal' }} />
+        <Stack.Screen name="chat/console" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen name="task/compose" options={{ presentation: 'modal' }} />
         <Stack.Screen name="task/confirm" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.8, 1], sheetGrabberVisible: true }} />
         <Stack.Screen name="chat/new" options={{ presentation: 'modal' }} />

@@ -4,7 +4,7 @@
 function routeFromLocation() {
   const automation = location.pathname.match(/^\/automations(?:\/([^/]+))?$/);
   if (automation) return { view: "automations", automationId: automation[1] || null, runId: null };
-  const settings = location.pathname.match(/^\/settings(?:\/(general|appearance|workspaces|workspace|cli|repositories|runtime|devices|updates|logs|notifications))?$/);
+  const settings = location.pathname.match(/^\/settings(?:\/(general|appearance|workspaces|workspace|cli|runtime|devices|updates|logs|notifications))?$/);
   if (settings || location.pathname.startsWith("/settings/")) return { view: "settings", runId: null, settingsPage: settings?.[1] || "general" };
   const chat = location.pathname.match(/^\/communication(?:\/([^/]+))?$/);
   if (chat) return { view: "communication", runId: null, chatId: chat[1] || null };
@@ -13,7 +13,7 @@ function routeFromLocation() {
   const manualMatch = location.pathname.match(/^\/manual\/(data-model|system-architecture|task-flow)$/);
   if (manualMatch) return { view: "manual", runId: null, manualPage: manualMatch[1] };
   if (location.pathname === "/tasks/archive") return { view: "tasks", runId: null, taskArchiveView: true };
-  const view = location.pathname.replace(/^\//, "") || location.hash.slice(1) || "inbox";
+  const view = location.pathname.replace(/^\//, "") || location.hash.slice(1) || "tasks";
   return { view: ["inbox", "overview", "tasks", "teams", "workflows", "agents", "roles", "manual", "marketplace", "mcp-marketplace"].includes(view) ? view : "tasks", runId: null,
     manualPage: "data-model" };
 }
@@ -69,7 +69,7 @@ function consolePage(runId, agentId) {
 }
 /** Reuse the reader state and drafts when revisiting a Run. */
 function workspaceView(runId = state.selectedRunId) {
-  if (!workspaceViews.has(runId)) workspaceViews.set(runId, { draft: "", disclosures: {}, consoleViews: new Map(), collaborationScroll: null, directory: null, directoryRequest: 0, fileRequest: 0,
+  if (!workspaceViews.has(runId)) workspaceViews.set(runId, { draft: "", disclosures: {}, consoleOpen: false, consoleViews: new Map(), collaborationScroll: null, directory: null, directoryRequest: 0, fileRequest: 0,
     selectedPath: null, filePreview: null, directoryOpen: Object.create(null), directoryScroll: Object.create(null), changes: null, changesLoading: false, changesRequest: 0, diffRequest: 0,
     selectedDiffPath: null, diffPreview: null, diffScroll: Object.create(null), tab: "collaboration" });
   if (runId && runId === state.selectedRunId && state.currentView === "workspace") retainWorkspace(runId);

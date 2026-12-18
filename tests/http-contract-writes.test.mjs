@@ -224,6 +224,9 @@ async function taskWrites(write, f) {
   const tasks = '/api/tasks', runs = '/api/runs/:runId/';
   const {task} = await write('POST', tasks, taskInput, {}, 201);
   const draft = {taskId: task.id};
+  const {project} = await write('POST', '/api/projects', {name: 'Release'}, {}, 201);
+  await write('PUT', '/api/projects/:id', {name:'Renamed project'}, {id:project.id});
+  await write('POST', '/api/project-tasks', {projectId:project.id,taskIds:[task.id]}, {});
   await write('PUT', tasks + '/:taskId', {objective: 'Updated objective'}, draft);
   for (const op of ['pin', 'unpin']) await write('POST', tasks + '/:taskId/' + op, {}, draft);
   for (const op of ['archive', 'unarchive']) await write('POST', tasks + '/:taskId/' + op, {}, {taskId: f.done});
@@ -293,4 +296,46 @@ test('every contracted write accepts a valid example through the production HTTP
   const expected = routeManifest.filter(route => route.contract && !['GET', 'HEAD'].includes(route.method)).map(row => row.method + ' ' + row.path);
   assert.deepEqual([...seen].sort(), [...expected, 'POST /api/auth/login', 'POST /api/auth/logout'].sort());
   t.diagnostic('Successful writes matched ' + seen.size + ' routes including authentication and recovery');
+});
+
+test('project scope is shared by CLI, task form, persisted directory and batch moves', async t => {
+  const service = await startHttpService(t, prepare, {fixtureBin});
+  const cli = await connectFixtureCli(service);
+  async function task(args, body) {
+    const {code,result} = await cli(['tasks',...args,...(body ? ['--file','-'] : [])],JSON.stringify(body || {}));
+    assert.equal(code,0,result.error?.message);
+    return result.data;
+  }
+  const {project} = await task(['create-project'],{name:'Design'});
+  assert.ok(['blue','violet','green','orange','red','gray'].includes(project.color));
+  for (const args of [['create-project'],['update-project','--project',project.id]]) {
+    const invalid = await cli(['tasks',...args,'--file','-'],JSON.stringify({name:'Invalid',color:'violet'}));
+    assert.notEqual(invalid.code,0);
+  }
+  const {task:draft} = await task(['create','--project','Design'],taskInput);
+  assert.equal(draft.projectId,project.id);
+  assert.equal((await task(['get',draft.id])).projectId,project.id);
+  assert.deepEqual((await task(['projects','--search','desi'])).projects.map(p=>p.id),[project.id]);
+  const list = () => task(['list','--project',project.id]);
+  assert.deepEqual((await list()).items.map(t=>t.id),[draft.id]);
+  const {task:other} = await task(['create'],{...taskInput,newProject:{name:'Another'}});
+  assert.ok(other.projectId);
+  assert.notEqual(other.projectId,project.id);
+  assert.equal((await task(['projects','--search','esign'])).projects[0].count,1);
+  const rejected = await cli(['tasks','move','--project','Design','--file','-'], JSON.stringify({taskIds:[other.id,'unknown']}));
+  assert.notEqual(rejected.code,0);
+  assert.equal((await list()).items.length,1);
+  await task(['move','--project','Design'],{taskIds:[other.id]});
+  assert.equal((await list()).items.length,2);
+  await task(['update-project','--project',project.id],{name:'Web',archived:true});
+  await task(['update',draft.id],{title:'Edited'});
+  await task(['move','--project','none'],{taskIds:[draft.id,other.id]});
+  assert.equal((await list()).items.length,0);
+  const denied = await cli(['tasks','move','--project','Web','--file','-'],JSON.stringify({taskIds:[draft.id]}));
+  assert.notEqual(denied.code,0);
+  const restored = await task(['update-project','--project','Web'],{archived:false});
+  assert.equal(restored.project.color,project.color);
+  await task(['update',draft.id,'--project','Web'],{});
+  assert.equal((await list()).items[0].projectId,project.id);
+  assert.ok((await task(['list','--project','none','--all'])).items.some(t=>t.id === other.id));
 });

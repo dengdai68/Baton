@@ -24,7 +24,11 @@ import { Txt } from '@/ui/text';
 import { useToast } from '@/ui/toast';
 import { useClient } from '@/workspace/session';
 
+import { ProjectPicker, useProjects } from './project-picker';
+import { NONE, taskProject } from './projects';
+
 export type TaskSource = {
+  projectId?: string | null;
   id: string; title: string; objective: string; memberAgentIds?: string[]; managerAgentId?: string;
   workflowTemplateId?: string | null; workflowSnapshot?: { name?: string } | null; cron?: string; enabled?: boolean;
   memberSnapshots?: Array<{ id: string; name: string }>; managerSnapshot?: { id: string; name: string };
@@ -32,16 +36,20 @@ export type TaskSource = {
 
 type Errors = Partial<Record<'title' | 'objective' | 'members' | 'cron', string>>;
 
-export function TaskForm({ automation = false, existing, presetTeamId, onStart }: {
+type FormProps = {
+  presetProjectId?: string;
   automation?: boolean; existing?: TaskSource | null; presetTeamId?: string; onStart?: (taskId: string) => Promise<void>;
-}) {
+};
+export function TaskForm(props: FormProps) {
   const catalog = useCatalog();
   if (catalog.isPending) return <LoadingState screen label={$t('正在读取成员与工作流')} />;
   if (catalog.error) return <ErrorState title={$t('配置读取失败')} message={catalog.error.message} onRetry={() => void catalog.refetch()} />;
-  return <TaskFormBody catalog={catalog.data} automation={automation} existing={existing} presetTeamId={presetTeamId} onStart={onStart} />;
+  return <TaskFormBody catalog={catalog.data} {...props} />;
 }
 
-function TaskFormBody({ catalog, automation, existing, presetTeamId, onStart }: { catalog: Catalog; automation: boolean; existing?: TaskSource | null; presetTeamId?: string; onStart?: (taskId: string) => Promise<void> }) {
+function TaskFormBody({ catalog, automation = false, existing, presetTeamId, presetProjectId, onStart }: FormProps & { catalog: Catalog }) {
+  const projects = useProjects(!automation);
+  const [project, setProject] = useState<{ id: string; name?: string }>({ id: existing?.projectId || presetProjectId || NONE });
   const { colors, metrics } = useTheme();
   const client = useClient();
   const toast = useToast();
@@ -88,6 +96,7 @@ function TaskFormBody({ catalog, automation, existing, presetTeamId, onStart }: 
     else if (!manager || !members.includes(manager)) next.members = $t('点击已选员工，指定一位本次经理。');
     if (automation && !cron.trim()) next.cron = $t('请填写 Cron 表达式。');
     const input = {
+      ...(!automation && taskProject(project.id, project.name)),
       title: title.trim(), objective, workflowTemplateId: workflow, memberAgentIds: members, managerAgentId: manager ?? '',
     } satisfies TaskCreateInput & TaskUpdateInput;
     const enabled = existing ? existing.enabled : mode !== 'disabled';
@@ -138,6 +147,9 @@ function TaskFormBody({ catalog, automation, existing, presetTeamId, onStart }: 
           <Field label={automation ? $t('自动化名称') : $t('任务标题')} required error={errors.title}>
             <TextField value={title} onChangeText={setTitle} placeholder={$t('例如：订单结算页重构')} invalid={Boolean(errors.title)} accessibilityLabel={automation ? $t('自动化名称') : $t('任务标题')} />
           </Field>
+          {!automation && <Field label={$t('所属项目')}>
+            <ProjectPicker directory={projects} mode="form" value={project.id} newName={project.name} onSelect={(id, name) => setProject({ id, name })} />
+          </Field>}
           <Field label={$t('内容描述')} required error={errors.objective}>
             <TextField value={objective} onChangeText={setObjective} multiline placeholder={$t('描述要完成的事、背景和要求…')} invalid={Boolean(errors.objective)} accessibilityLabel={$t('内容描述')} style={{ minHeight: 140 }} />
           </Field>

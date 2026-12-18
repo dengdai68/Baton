@@ -9,11 +9,12 @@ get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相�
 。
 
 用法
-  baton tasks list [--search TEXT] [--status STATUS] [--workflow ID_OR_NAME] [--archived] [--page N | --all]
+  baton tasks list [--search TEXT] [--status STATUS] [--workflow ID_OR_NAME] [--project ID_OR_NAME] [--archived] [--page N | --all]
 
 参数与前置条件
   • CLI 专属于客户端；源码和安装版均通过私有连接文件发现运行中的客户端，校验实例 ID 后才发送凭据。
   不连接 Web、不自动启动或切换服务；help/schema 离线可用。
+  • --project ID_OR_NAME：项目 ID 或名称；任务操作用 none 表示未加入项目。
   • --help：查看根、分组或当前命令的详细说明；不需要服务或登录。
   • --json：显式机器输出；普通命令输出单个 JSON envelope，console --follow 每个增量一行；交互密码提
   示仅写 stderr。可放在命令前后，管道不会自动启用。
@@ -48,6 +49,12 @@ get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相�
     可选的团队 ID 数组，服务端展开 active 成员并与个人成员合并；只用于创建时选人，不保存团队绑定。
   workflowTemplateId  string | null · 可选
     可选工作流 ID；省略、null 或空字符串使用固定的默认协作提示，不自动选择已有模板。
+  projectId  string | null · 可选
+    项目 ID；null 表示不加入项目，编辑时省略保留原归属。
+  newProject  object · 可选
+    按类型提供；详见输入模板。
+  newProject.name  string · 父项提供时必填
+    工作空间内唯一的项目名称。创建时自动随机分配文件夹颜色；最多 100 字符
 
 JSON 输入模板（替换占位 ID 后保存到 FILE.json）
   {

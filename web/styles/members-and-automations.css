@@ -1,8 +1,6 @@
 /* Conversations own their roster; the execution console opens at the far right. */
 .communication-panes { position:relative; grid-template-columns:minmax(0,1fr); }
 .communication-panes.has-group { grid-template-columns:minmax(0,1fr) 260px; }
-.communication-panes.console-open { grid-template-columns:repeat(2,minmax(0,1fr)); }
-.communication-panes.has-group.console-open { grid-template-columns:minmax(220px,1fr) 240px minmax(280px,1fr); }
 .communication-header > div { flex:1; }
 .has-group .communication-heading { cursor:text; }
 .communication-name-input { box-sizing:border-box; width:100%; min-width:0; padding:5px 8px; border:1px solid var(--accent); border-radius:6px; font:inherit; color:var(--text);
@@ -25,18 +23,12 @@
 .communication-console-actions { flex:none; }
 [data-toggle-chat-members] { display:none; }
 @media(max-width:1200px) {
-  .communication-panes.has-group.console-open { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .console-open .communication-roster { display:none; }
   [data-toggle-chat-members] { display:inline-block; }
   .communication-panes.members-open .communication-roster { display:block; position:absolute; z-index:7; right:0; top:0; bottom:0; width:min(300px,calc(100% - 16px)); box-shadow:var(--shadow); }
 }
 @media(max-width:760px) {
   .communication-panes,.communication-panes.has-group { grid-template-columns:minmax(0,1fr); }
   .communication-roster { display:none; }
-  .communication-panes.console-open,.communication-panes.has-group.console-open { grid-template-columns:minmax(0,1fr); }
-  .communication-panes.console-open { grid-template-rows:auto minmax(0,1fr); }
-  .console-open .communication-chat { display:block; min-height:0; }
-  .console-open .communication-chat > :not(.communication-header) { display:none; }
 }
 
 /* Member rosters grow with their chips in task creation, live tasks and chats. */

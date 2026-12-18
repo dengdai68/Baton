@@ -13,6 +13,7 @@ import { $t, $tm } from '@/i18n';
 export type Member = { id: string; name: string; color?: string; initials?: string; status?: string; kind?: string; description?: string };
 export type RunSummary = { idlePatrolStopped?: boolean; id: string; taskId: string; status: string; failure?: { message?: string } | null };
 export type TaskSummary = {
+  projectId?: string | null;
   autoRetry?: AutoRetry | null;
   id: string; title: string; objective: string; status: string; kind?: string; workspaceKind?: string;
   memberAgentIds: string[]; memberSnapshots?: Member[]; managerAgentId?: string;

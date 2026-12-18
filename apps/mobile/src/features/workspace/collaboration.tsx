@@ -17,7 +17,7 @@ import { partyName, workspaceAgents } from '@shared/console-projections.mjs';
 import { useCatalog } from '@/features/catalog';
 import { LocalAttachments, type MessageAttachment, MessageAttachments } from '@/features/messages/attachment';
 import { dayLabel, sameDay } from '@/features/messages/day';
-import { AgentMessage, CollapsibleBody, DayDivider, HumanMessage, OutgoingMessageFeedback, type OutgoingMessageStatus } from '@/features/messages/views';
+import { AgentMessage, DayDivider, HumanMessage, OutgoingMessageFeedback, type OutgoingMessageStatus } from '@/features/messages/views';
 import { $t, $tm } from '@/i18n';
 import { type LocalAttachment, pickFiles, pickImages } from '@/lib/attachments';
 import { useTheme } from '@/theme';
@@ -172,7 +172,7 @@ export function Collaboration({ workspace, header, onOpenConsole, onSent }: {
         <View>
           {divider}
           <HumanMessage name={partyName(item.senderType, item.from)} kind={$tm(item.title)} to={item.to ? partyName(item.recipientType || 'agent', item.to) : null} time={item.timestamp}>
-            <CollapsibleBody content={item.content} mentions={agents.map((agent) => agent.name)} />
+            <Markdown size="body" content={item.content} mentions={agents.map((agent) => agent.name)} />
             <MessageAttachments items={item.attachments as MessageAttachment[]} scope="runs" ownerId={run.id} />
           </HumanMessage>
         </View>
@@ -188,7 +188,7 @@ export function Collaboration({ workspace, header, onOpenConsole, onSent }: {
             {canReply ? <IconButton icon={Reply} label={$t('回复此问题')} tone="attention" tinted size={30} onPress={() => { setReplyTo(item.replyId); following.current = true; list.current?.scrollToEnd({ animated: true }); }} /> : null}
             {consoleLink}
           </>}>
-          <CollapsibleBody content={item.content} mentions={agents.map((agent) => agent.name)} />
+          <Markdown size="body" content={item.content} mentions={agents.map((agent) => agent.name)} />
           <MessageAttachments items={item.attachments as MessageAttachment[]} scope="runs" ownerId={run.id} />
           {item.reason ? <Txt variant="small" tone="secondary">{$tm(item.reason)}</Txt> : null}
         </AgentMessage>

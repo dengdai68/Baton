@@ -137,14 +137,48 @@ html:root #settings-root {
 }
 
 /* Explicit sidebar collapse uses the same compact rail as a narrow window. */
-html:root[data-sidebar-collapsed] .sidebar { width:60px; padding-inline:6px; }
-html:root[data-sidebar-collapsed] .main-content { width:calc(100% - 60px); }
-html:root[data-sidebar-collapsed] .sidebar :is(.brand > div,.brand > img,.sidebar-create,.nav-label,.nav-text,.nav-count,.sidebar-search > span,.sidebar-search > kbd,.user-identity,.live-label) {
+:root { --rail-width:60px; }
+/* hiddenInset occupies x=16…76. Only the header needs the extra 32px. */
+html[data-mac-titlebar] { --mac-header-inset:calc(92px - var(--rail-width)); }
+@media (min-width:1001px) {
+  html[data-mac-titlebar]:not([data-sidebar-collapsed]) { --mac-header-inset:0px; }
+}
+html:root[data-sidebar-collapsed] .sidebar { width:var(--rail-width); padding-inline:6px; }
+html:root[data-sidebar-collapsed] .main-content { width:calc(100% - var(--rail-width)); }
+html:root[data-sidebar-collapsed] .sidebar :is(.brand > div,.nav-label,.nav-text,.sidebar-search > span,.sidebar-search > kbd,.user-identity,.live-label) {
   display:none; }
-html:root[data-sidebar-collapsed] .sidebar .nav-item .nav-count { display:none; }
-html:root[data-sidebar-collapsed] .sidebar-collapse { display:grid; top:48px; right:17px; }
-html:root[data-sidebar-collapsed] .brand { height:34px; padding:0 0 8px; }
-html:root[data-sidebar-collapsed] .sidebar-search { justify-content:center; border-color:transparent; background:transparent; }
+html:root[data-sidebar-collapsed] .sidebar :is(.nav-item,.sidebar-search) { width:100%; max-width:56px; margin-inline:auto; }
+@media (max-width:1000px) {
+  .app-shell > .sidebar { width:var(--rail-width); }
+  .app-shell > .sidebar .nav-item { width:100%; max-width:56px; position:relative; }
+  .app-shell .sidebar .nav-item .nav-count:not([hidden]) { display:grid; position:absolute; right:0; top:0; min-width:16px; height:16px; padding:0 3px; font-size:10px; }
+}
+/* Continue the active title bar across the rail, above the vertical divider. */
+html[data-mac-titlebar] .app-shell > .sidebar::before {
+  right:-1px;
+  box-sizing:border-box;
+  background:var(--bg-sidebar);
+  border-bottom:1px solid var(--border-subtle);
+}
+@media (min-width:1001px) {
+  html[data-mac-titlebar]:not([data-sidebar-collapsed]) .app-shell > .sidebar::before {
+    right:0;
+    background:transparent;
+    border-bottom:0;
+  }
+}
+html[data-mac-titlebar] #project-browser .project-head {
+  padding-left:max(16px, var(--mac-header-inset, 0px));
+}
+html[data-mac-titlebar] #project-browser[hidden] + .main-content :is(.topbar,.communication-page-header,#run-workspace .workspace-summary,#automations-root .automation-detail-header) {
+  padding-left:max(var(--pad-page), var(--mac-header-inset, 0px));
+  background:var(--bg-sidebar);
+}
+html:root[data-nav-counts=hide] #nav-task-count,
+html:root[data-nav-unread=hide] #nav-communication-count { display:none; }
+html:root[data-sidebar-collapsed] .app-shell > .sidebar button.sidebar-search {
+  justify-content:center; background:transparent; border-color:transparent; box-shadow:none;
+}
 html:root[data-sidebar-collapsed] .nav-item { justify-content:center; padding:0; }
 html:root[data-sidebar-collapsed] .user-card { flex-direction:column; align-items:center; gap:6px; padding-inline:0; }
 html:root[data-sidebar-collapsed] .live-indicator { margin:0; }
@@ -152,10 +186,7 @@ html:root[data-sidebar-collapsed] .live-indicator { margin:0; }
 html:root,html:root[data-theme] {
   :is(#run-workspace,.communication-console) .console-execution { margin-bottom:12px; border:1px solid var(--border-subtle); border-radius:var(--r-md); background:var(--bg-canvas); overflow:hidden; }
   :is(#run-workspace,.communication-console) .console-execution-heading { display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-height:38px; padding:8px 12px;
-    font-size:var(--fs-small); list-style:none; cursor:pointer; background:var(--bg-subtle); }
-  .console-execution-heading::-webkit-details-marker { display:none; }
-  .console-execution-heading:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
-  .console-execution[open] > summary .console-tool-chevron { transform:rotate(90deg); }
+    font-size:var(--fs-small); background:var(--bg-subtle); }
   .console-execution-heading :is(time,small) { color:var(--text-tertiary); font-size:var(--fs-caption); }
   .console-execution-node { color:var(--text-secondary); }
   .console-execution-status { margin-left:auto; white-space:nowrap; color:var(--text-secondary); }
@@ -238,4 +269,22 @@ html:root #settings-root .shortcut-binding input { width:40px; padding:0 4px; te
   min-width: 22px; padding: 1px 4px; box-sizing: border-box; text-align: center;
   background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--r-xs);
   font: var(--fs-small)/18px var(--font-sans); color: var(--text-secondary);
+}
+
+/* Native modals leave the current directory, draft and reading position in place. */
+html dialog.console-dialog:not([open]) { display:none; }
+html dialog.console-dialog[open] {
+  position:fixed; inset:0; margin:auto; padding:0; display:flex; flex-direction:column;
+  width:min(1000px,calc(100vw - 48px)); height:min(800px,calc(100dvh - 64px));
+  max-width:none; max-height:none; overflow:hidden; color:var(--text);
+  background:var(--bg-canvas); border:1px solid var(--border-subtle);
+  border-radius:var(--r-lg); box-shadow:var(--shadow-pop); -webkit-app-region:no-drag;
+}
+html dialog.communication-console[open] { width:min(840px,calc(100vw - 48px)); }
+.console-dialog::backdrop { background:rgb(15 23 42 / 28%); }
+.console-dialog-header { flex:none; display:flex; align-items:center; gap:8px; padding:0 14px;
+  height:48px; border-bottom:1px solid var(--border-subtle); }
+.console-dialog-header > strong { margin-right:auto; font-size:var(--fs-body); }
+.console-dialog button:is([data-close-task-console],[data-close-chat-console]) {
+  display:inline-grid; place-items:center; width:28px; height:28px; padding:0; font-size:18px; line-height:1;
 }

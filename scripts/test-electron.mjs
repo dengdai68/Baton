@@ -1,3 +1,4 @@
+import { openMemberConsole, assertSingleConsole } from '../tests/helpers/task-console.mjs';
 import { $t } from "../client/i18n.mjs";
 import { rendererSection } from "../tests/helpers/renderer-source.mjs";
 import { scrollEarlier } from '../tests/scroll-history.mjs';
@@ -267,7 +268,7 @@ async function verifyExtensionDeletion(page, kind, input, prefix) {
 }
 async function verifyTaskSearch(page, prefix) {
   const selectConsole = async ({ all = false } = {}) => {
-    await page.locator(`[data-select-agent="${fixtureRun.manager.id}"]`).click();
+    await openMemberConsole(page, fixtureRun.manager.id);
     await page.locator('.console-history-controls').waitFor();
     await page.waitForFunction(() => !document.querySelector('.console-history-controls')?.textContent.includes('正在加载'));
     await page.locator('.log-row').first().waitFor();
@@ -370,7 +371,7 @@ async function verifyTaskSearch(page, prefix) {
   assert.equal(await page.locator('#modal-content [data-edit-workflow]').count(), 0);
   await page.locator('[data-close-modal]').click();
   await page.locator('[data-toggle-task-details]').click();
-  await page.locator('[data-ws-tab="console"]').click();
+  await page.locator('#collaboration-mode').press('3');
   await selectConsole({ all: true });
   const failureRow = page.locator('.log-message.error').filter({ hasText: 'CLI 不可启动' });
   await failureRow.waitFor();
@@ -388,8 +389,7 @@ async function verifyTaskSearch(page, prefix) {
   await page.locator('.structured-output').scrollIntoViewIfNeeded();
   await page.screenshot({ path: `screenshots/${prefix}-console-json.png` });
   assert.equal(await page.locator('.role-responsibility').count(), 0);
-  assert.match(await page.locator('.console-members-heading').textContent(), /成员/);
-  assert.equal(await page.locator('.role-nav [data-select-agent]').count(), fixtureRun.participants.filter(member => member.type === 'agent').length);
+  await assertSingleConsole(page);
   await page.locator(`[data-console-key="tool:${fixtureContentEventId}"] > summary`).click();
   assert.equal(await page.locator('.console-tool-call[open]').count(), 1);
   await page.locator('.console-tool-call[open] [data-execution-kind="output"]').waitFor();
@@ -400,21 +400,21 @@ async function verifyTaskSearch(page, prefix) {
   try {
     await writeFile(contentPath, '{}');
     await page.reload();
-    await page.locator('#console-mode').click();
+    await page.locator('#collaboration-mode').press('3');
     await selectConsole();
     await page.locator(`[data-console-key="tool:${fixtureContentEventId}"] > summary`).click();
     await page.locator('.execution-content [role="alert"]').waitFor();
     assert.match(await page.locator('.execution-content [role="alert"]').textContent(), /不可读取|校验失败/);
   } finally { await writeFile(contentPath, savedContent); }
-  await page.reload(); await page.locator('#console-mode').click();
+  await page.reload(); await page.locator('#collaboration-mode').press('3');
   await selectConsole();
   await page.locator(`[data-console-key="tool:${fixtureContentEventId}"] > summary`).click();
   await page.locator('.console-tool-call[open] [data-execution-kind="output"]').waitFor();
   await page.locator('.console-tool-call[open] > summary').click();
   await page.locator('#trace-stream').evaluate(stream => { stream.scrollTop = 0; });
-  await page.locator('#collaboration-mode').click();
+  await page.locator('[data-close-task-console]').click();
   await page.waitForFunction(() => { const list = document.querySelector('.human-message-list'); return list && list.scrollHeight - list.scrollTop - list.clientHeight < 10; });
-  await page.locator('#console-mode').click();
+  await page.locator('#collaboration-mode').press('3');
   await page.waitForFunction(() => { const stream = document.querySelector('#trace-stream'); return stream && stream.scrollHeight - stream.scrollTop - stream.clientHeight < 10; });
   await page.screenshot({ path: `screenshots/${prefix}-console-diagnostic.png`, animations: "disabled" });
   // 2026-10-25: per-Trace prompt entries in the timeline — one per invocation,
@@ -465,7 +465,7 @@ async function verifyTaskSearch(page, prefix) {
   assert.equal(await shellCall.locator('.execution-json, .console-body-text, img').count(), 0, 'shell content is neither JSON-colored nor Markdown nor raw HTML');
   await shellCall.locator(':scope > summary').click();
   // Collaboration records render Markdown with the same sanitize boundary.
-  await page.locator('#collaboration-mode').click();
+  await page.locator('[data-close-task-console]').click();
   await page.locator('.collaboration-markdown').first().waitFor();
   assert.equal(await page.locator('.collaboration-markdown strong').first().textContent(), '重点');
   assert.equal(await page.locator('.collaboration-markdown li').count(), 2);
@@ -481,7 +481,8 @@ async function verifyTaskSearch(page, prefix) {
   assert.ok(layout.bubblePadding >= 12 && layout.bubblePadding <= 16, 'human bubble keeps comfortable compact padding: '+JSON.stringify(layout)); assert.ok(layout.metadataRight); assert.equal(layout.color, layout.nameColor); assert.equal(layout.weight,500,'member mentions use the Graphite medium weight');
   assert.equal(await page.locator('#collaboration-panel .collaboration-review, [data-stop-inquiries]').count(), 0);
   await page.screenshot({ path: `screenshots/${prefix}-human-collaboration.png`, animations: 'disabled' });
-  await page.locator('#console-mode').click();
+  await page.locator('#collaboration-mode').press('3');
+  await page.locator('[data-close-task-console]').click();
   await page.locator('#directory-mode').click();
   // Directory pages now load children lazily. Expand the real tree rather
   // than assuming an inherited docs-specific eager/default expansion.
@@ -609,7 +610,7 @@ try {
   await page.waitForFunction(() => document.querySelector("#password")?.value === "");
   await page.locator("#password").fill(password);
   await page.getByRole("button", { name: "登录", exact: true }).click();
-  await page.locator("#account-name").waitFor();
+  await page.locator(".sidebar .user-avatar").waitFor();
   await page.waitForFunction(() => document.querySelector("#account-name")?.textContent === "desktop-test");
   assert.equal(await page.locator("#account-name").textContent(), "desktop-test");
   assert.equal(await page.locator('head #baton-desktop-style').count(), 1);
@@ -654,6 +655,7 @@ try {
   await page.locator('[data-nav-visible="manual"]').check();
   assert.equal(await page.locator('[data-nav-visible="overview"]').count(),0,'reference overview is reachable by route and has no sidebar preference');
   for (const view of ["overview", "tasks", "communication", "teams", "workflows", "agents", "marketplace", "mcp-marketplace", "manual", "settings"]) {
+    if(view==="teams")await page.locator('[data-view="agents"]').click();
     if(view==="overview")await page.goto(desktopOrigin+"/overview");else await page.locator(`[data-view="${view}"]`).click();
     await page.locator(`#${view}-view.active`).waitFor();
     if (view === "tasks") {
@@ -936,7 +938,7 @@ try {
       await page.locator(".diagram-graph .x6-graph-svg").waitFor();
       await page.screenshot({ path: `screenshots/electron-manual-${chapter}.png`, animations: "disabled" });
     }
-    if (view === "settings") for (const category of ["general", "appearance", "workspace", "cli", "repositories", "runtime", "logs"]) {
+    if (view === "settings") for (const category of ["general", "appearance", "workspace", "cli", "runtime", "logs"]) {
       await page.locator(`[data-settings-page="${category}"]`).click();
       await page.locator(`[data-settings-panel="${category}"]:not([hidden])`).waitFor();
       assert.equal(await page.locator('[data-settings-page="navigation"], [data-settings-page="data"]').count(), 0);
@@ -1004,11 +1006,6 @@ try {
         assert.equal(allocated.matches, true);
         assert.equal(allocated.oldRunAccessible, false);
       }
-      if (category === "repositories") {
-        await page.locator('[data-git-provider="github"] input').waitFor();
-        await page.locator('[data-git-provider="github"] button[type="submit"]').click();
-        await page.getByText("请粘贴要保存的 Token。若要删除已有 Token，请使用移除操作。", { exact: true }).waitFor();
-      }
       await page.screenshot({ path: `screenshots/electron-settings-${category}.png`, animations: "disabled" });
     }
     await page.screenshot({ path: `screenshots/electron-${view}.png`, animations: "disabled" });
@@ -1074,12 +1071,13 @@ try {
     console.log("PASS app-styled About window replaces the system About panel");
   }
   await page.reload();
-  await page.locator("#account-name").waitFor();
+  await page.locator(".sidebar .user-avatar").waitFor();
   await page.waitForFunction(() => getComputedStyle(document.body).getPropertyValue("--desktop-density").trim() === "compact");
+  await page.locator('[data-view="agents"]').click();
   await page.locator('[data-view="teams"]').click();
   for (const width of [900, 1366, 1920]) {
     await desktop.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(size, 860), width);
-    await page.waitForFunction((size) => Math.round(document.querySelector(".sidebar").getBoundingClientRect().width) === (size <= 1000 ? 60 : 232), width);
+    await page.waitForFunction(() => Math.round(document.querySelector(".sidebar").getBoundingClientRect().width) === 60);
     await page.screenshot({ path: `screenshots/electron-compact-${width}.png`, animations: "disabled" });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `no overflow at ${width}`);
   }

@@ -34,7 +34,7 @@ function EditAutomation({ automationId }: { automationId: string }) {
 }
 
 export default function ComposeTask() {
-  const { taskId, teamId, automation, id } = useLocalSearchParams<{ taskId?: string; teamId?: string; automation?: string; id?: string }>();
+  const { taskId, teamId, projectId, automation, id } = useLocalSearchParams<{ taskId?: string; teamId?: string; projectId?: string; automation?: string; id?: string }>();
   const isAutomation = automation === '1';
   const client = useClient();
   const toast = useToast();
@@ -43,7 +43,7 @@ export default function ComposeTask() {
     <>
       <Stack.Screen options={{ title, ...compactLeadingOptions(X, $t('取消')) }} />
       {isAutomation && id ? <EditAutomation automationId={id} /> : taskId ? <EditDraft taskId={taskId} /> : (
-        <TaskForm automation={isAutomation} presetTeamId={teamId} onStart={(id) => startTask(client, id, toast)} />
+        <TaskForm automation={isAutomation} presetTeamId={teamId} presetProjectId={projectId} onStart={(id) => startTask(client, id, toast)} />
       )}
     </>
   );

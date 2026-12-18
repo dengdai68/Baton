@@ -109,7 +109,6 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
     const needle = query.trim().toLocaleLowerCase();
     const failureCount = usage === 'attention' ? attention.length : [...toolsState.values()].filter(state => state.error && state.search.includes(needle)).length;
     const counts = {...totals, attention:failureCount};
-    const view=root.closest?.('.view');if(view)view.dataset.titleCount=Number.isFinite(totals.all)?String(totals.all):'';
     const focusedFilter=root.querySelector('[data-market-chips]').contains?.(globalThis.document?.activeElement) ? globalThis.document.activeElement.dataset.marketFilter : null;
     setHtml(root.querySelector('[data-market-chips]'), html`${[['all',$t("全部")],...plugin?[]:[['attention',$t("读取失败")]],['unused',$t("未被使用")]].map(([key,
       text])=>html`<button type="button" class="directory-chip" data-market-filter="${key}" aria-pressed="${String(usage===key)}"${countErrors[key]?html` title="${countErrors[key]}"`:''}>${

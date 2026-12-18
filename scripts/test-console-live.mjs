@@ -1,3 +1,4 @@
+import { openMemberConsole } from '../tests/helpers/task-console.mjs';
 // Isolated presentation acceptance. Events/transport faults are fixtures, no Provider calls.
 import { rendererStylePaths } from '../tests/helpers/renderer-styles.mjs';
 import { scrollEarlier } from '../tests/scroll-history.mjs';
@@ -37,7 +38,7 @@ await writeFile(join(data,'desktop-preferences.json'),JSON.stringify({language:'
 const app=await electron.launch({...(bundle?{executablePath:resolve(bundle,'Contents/MacOS/Baton')}:{args:[resolve('apps/electron/main.mjs')]}),env:{...testEnvironment({...process.env,HOME:home}),BATON_DESKTOP_RESIDENT:'0',BATON_DESKTOP_DATA_ROOT:data,BATON_LOG_DIR:join(root,'logs')},timeout:120000});
 const evidence={root,bundle:bundle||'source',cases:[],rendererErrors:[]};console.log('EVIDENCE '+root);let page,releaseBody,releasePage,leaveOpen=false;
 try{
- page=await app.firstWindow({timeout:120000});page.setDefaultTimeout(20000);page.on('pageerror',error=>evidence.rendererErrors.push(error.message));await page.waitForURL(/^http:\/\/127\.0\.0\.1:/,{timeout:90000});const origin=new URL(page.url()).origin;await page.locator('#username').waitFor();await page.waitForLoadState('load');await page.locator('#username').fill('console-preview');await page.locator('#password').fill(password);await page.getByRole('button',{name:'登录',exact:true}).click();await page.locator('#account-name').waitFor();
+ page=await app.firstWindow({timeout:120000});page.setDefaultTimeout(20000);page.on('pageerror',error=>evidence.rendererErrors.push(error.message));await page.waitForURL(/^http:\/\/127\.0\.0\.1:/,{timeout:90000});const origin=new URL(page.url()).origin;await page.locator('#username').waitFor();await page.waitForLoadState('load');await page.locator('#username').fill('console-preview');await page.locator('#password').fill(password);await page.getByRole('button',{name:'登录',exact:true}).click();await page.waitForFunction(() => document.querySelector('#account-name')?.textContent === 'console-preview');
  if (process.env.BATON_CONSOLE_SOURCE === '1') {
   await page.route(origin+'/client/console-projections.mjs',route=>route.fulfill({contentType:'text/javascript',path:resolve('client/console-projections.mjs')}));
   const modules = (await readdir('web/app')).filter(name => name.endsWith('.mjs')).map(name => 'app/'+name);
@@ -50,7 +51,7 @@ try{
  // requests in this phase. The stored events are deterministic UI fixtures.
  for(const kind of ['task','chat']){
   await page.goto(origin+(kind==='task'?'/runs/'+run.id:'/communication/'+chat.id));
-  await page.locator(kind==='task'?'#console-mode':'[data-toggle-communication-console]').click();
+  if(kind==='task') await page.locator('#collaboration-mode').press('3'); else await page.locator('[data-toggle-communication-console]').click();
   const stream=page.locator(kind==='task'?'#trace-stream':'[data-communication-stream]');
   await stream.getByText('持久化控制台验收 59',{exact:true}).waitFor();
   await scrollEarlier(page,kind==='task'?'#trace-stream':'[data-communication-stream]');
@@ -91,7 +92,7 @@ try{
   body.set('preview-00120', literalBody);
   await app.evaluate(({BrowserWindow},{origin,width})=>{const w=BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith(origin));w.setContentSize(width,820);},{origin,width});
   await page.goto(origin+(kind==='task'?'/runs/'+run.id:'/communication/'+chat.id));await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
-  if(kind==='task')await page.locator('#console-mode').click();else await page.locator('[data-toggle-communication-console]').click();
+  if(kind==='task')await page.locator('#collaboration-mode').press('3');else await page.locator('[data-toggle-communication-console]').click();
   const stream=page.locator(kind==='task'?'#trace-stream':'[data-communication-stream]'),latest=page.locator(kind==='task'?'[data-console-latest]':'[data-communication-console-latest]');
   await stream.locator('[data-console-row="preview-00120"]').waitFor({timeout:10000});await page.waitForFunction(sel=>{const n=document.querySelector(sel);return n.scrollHeight-n.scrollTop-n.clientHeight<5;},kind==='task'?'#trace-stream':'[data-communication-stream]');
   const literalNode = stream.locator('[data-console-row="preview-00120"] .console-body-text');
@@ -159,10 +160,10 @@ try{
   await page.goto(origin+(kind==='task'?'/runs/'+run.id:'/communication/'+chat.id));
   const stream=page.locator(kind==='task'?'#trace-stream':'[data-communication-stream]');
   if(kind==='task'){
-   await page.locator('#console-mode').click();
+   await page.locator('#collaboration-mode').press('3');
    await stream.locator('.prompt-snapshot').first().waitFor();
    holdNext=true;
-   await page.locator(`[data-select-agent]:not([data-select-agent="${agent.id}"])`).first().click();
+   await openMemberConsole(page, run.manager.id);
   }else{
    holdNext=true;await page.locator('[data-toggle-communication-console]').click();
   }
@@ -177,7 +178,7 @@ try{
  assert.deepEqual(evidence.rendererErrors,[]);
  evidence.status='passed';console.log(JSON.stringify(evidence));
  if(process.env.BATON_CONSOLE_PREVIEW==='1'){
-  await app.evaluate(({BrowserWindow},origin)=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith(origin)).setContentSize(1320,820),origin);await page.goto(origin+'/runs/'+run.id);await page.locator('#console-mode').click();await page.evaluate(()=>document.documentElement.dataset.theme='light');leaveOpen=true;console.log('PREVIEW_READY '+root);await writeFile(join(root,'preview.json'),JSON.stringify({root,data,runId:run.id,bundle}));
+  await app.evaluate(({BrowserWindow},origin)=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith(origin)).setContentSize(1320,820),origin);await page.goto(origin+'/runs/'+run.id);await page.locator('#collaboration-mode').press('3');await page.evaluate(()=>document.documentElement.dataset.theme='light');leaveOpen=true;console.log('PREVIEW_READY '+root);await writeFile(join(root,'preview.json'),JSON.stringify({root,data,runId:run.id,bundle}));
  }
 }catch(error){evidence.status='failed';evidence.error=error.stack;if(page)await page.screenshot({path:join(root,'failed.png')}).catch(()=>{});throw error;}
 finally{releaseBody?.();releasePage?.();await writeFile(join(root,'evidence.json'),JSON.stringify(evidence,null,2));if(!leaveOpen)await app.close();}

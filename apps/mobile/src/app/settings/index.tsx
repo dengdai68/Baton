@@ -1,6 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import { router, Stack, useFocusEffect } from 'expo-router';
-import { Bell, Cpu, KeyRound, LogOut, ScrollText, SlidersHorizontal, SquareTerminal, SunMoon } from 'lucide-react-native';
+import { Bell, Cpu, LogOut, ScrollText, SlidersHorizontal, SquareTerminal, SunMoon } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Alert, AppState, Pressable, View } from 'react-native';
 
@@ -57,7 +57,6 @@ export default function Settings() {
         action={<Txt variant="small" tone="secondary" style={{ flexShrink: 1, textAlign: 'right' }}>{$t('在 Mac 管理')}</Txt>}>
         {row(Cpu, $t('运行时'), '/settings/runtime')}
         {row(SquareTerminal, 'CLI', '/settings/cli')}
-        {row(KeyRound, $t('仓库访问'), '/settings/repositories')}
         {row(ScrollText, $t('运行日志'), '/settings/logs')}
       </GroupedSection>
       <View style={{ marginHorizontal: 16, marginTop: 16, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 6 }}>

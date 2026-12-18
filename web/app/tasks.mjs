@@ -6,6 +6,7 @@ import { closeFloatingLists } from "../floating-list.mjs";
 import { autoRetryLabel, STATUS_TEXT as statusText, formatExactTime as exactTime, formatRelativeTime as timeAgo, taskActionLabel, taskNeedsAttention,
   workflowDisplay } from "/client/console-projections.mjs";
 import { state, runOfTask } from "./state.mjs";
+import { projectLabel, renderProjects } from "./projects.mjs";
 import { $, $$, statusTone, statusShape, pill, roleColor, initialsOf, setTitleCount, actionMenu } from "./components.mjs";
 import { inboxStatusIcon } from "./inbox.mjs";
 
@@ -50,6 +51,7 @@ function renderTasks() {
   const pageKey = archiveView ? "archive" : "tasks", loading = state.directoryStatus?.[pageKey];
   const directoryReady = Boolean(state.directoryPages?.[pageKey]);
   const candidates = state.taskCandidates || state.tasks.filter(task => !task.archivedAt);
+  renderProjects();
   setHtml($("#tasks-heading"), html`${archiveView
     ? html`<div><h2>${$t("归档历史")}</h2><p>${$t("归档的任务保留完整记录，可以恢复到任务中心或删除。")}</p></div>`
     : html`<div><h2>${$t("任务")}<span class="tb-count">${candidates.length}</span></h2><p>${$t("创建任务、跟进协作与交接，并在这里确认交付。需要你处理的事项始终排在最前。")}</p></div>`}`);
@@ -94,13 +96,17 @@ function renderTasks() {
     setHtml(workflowSelect, workflowOptions);
     workflowSelect.value = workflowNames.has(selection) ? selection : "all";
   }
-  const actionMarkup = html`<div class="task-layout-switch" role="group" aria-label="${$t("任务布局")}"><button type="button" class="small-button" data-task-layout="list" aria-label="${$t(
+  const actionMarkup = html`${!archiveView && state.projectDirectory?.projects.some(p=>p.id===state.taskProject && !p.archivedAt)
+    ? html`<button class="header-icon-action" data-add-existing title="${$t("添加已有任务")}" aria-label="${$t("添加已有任务")}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 12h14m-6-6 6 6-6 6m10-14v16"/></svg></button>` : ''}<div class="task-layout-switch" role="group" aria-label="${$t("任务布局")}"><button type="button" class="small-button" data-task-layout="list" aria-label="${$t(
     "列表")}" title="${$t("列表")}" aria-pressed="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
     aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg></button><button type="button" class="small-button" data-task-layout="board" aria-label="${$t(
     "看板")}" title="${$t("看板")}" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3"
     width="7" height="18" rx="1"/><rect x="14" y="3" width="7" height="12" rx="1"/></svg></button></div><button type="button" class="header-icon-action create-icon" data-action="new-task" title="${$t("新建任务")}" aria-label="${$t("新建任务")}"></button>`;
   const actionHost = $('#task-header-actions');
-  if (!actionHost.innerHTML) setHtml(actionHost, actionMarkup);
+  if (actionHost.taskActions !== String(actionMarkup)) {
+    setHtml(actionHost, actionMarkup);
+    actionHost.taskActions = String(actionMarkup);
+  }
   const page = state.directoryPages?.[pageKey] || paginate([],1);
   if(!directoryReady && loading) {
     setTitleCount('tasks',NaN);
@@ -150,7 +156,9 @@ function renderTasks() {
        "回答澄清、验收交付或处理中断")}</span>` : ''}</h3>${tasks.map(task => {
        const run = runOfTask(task.id), editable = task.status === 'backlog' && !run;
        const title = html`<button class="task-title-link" ${editable ? html`data-edit-task="${task.id}"` : html`data-open-task="${task.id}"`} title="${task.title}">${task.title}</button>`;
-       const menu = html`<button class="small-button" data-task-pin="${task.id}" data-pinned="${String(Boolean(task.pinnedAt))}">${task.pinnedAt ? $t("取消置顶") : $t("置顶")}</button>${editable ?
+       const workflow = workflowDisplay(task.workflowSnapshot)?.name || task.workflowTemplateId;
+       const project = !state.taskProject && task.projectId ? projectLabel(task.projectId) : null;
+       const menu = html`<button class="small-button" data-move-task="${task.id}">${$t("移动到项目")}</button><button class="small-button" data-task-pin="${task.id}" data-pinned="${String(Boolean(task.pinnedAt))}">${task.pinnedAt ? $t("取消置顶") : $t("置顶")}</button>${editable ?
          html`<button class="small-button" data-edit-task="${task.id}">${$t("编辑")}</button>` : ''}${task.status === 'done'
            ? html`<button class="small-button" data-archive-task="${task.id}">${$t("归档")}</button>` : ''}${task.deletionBlockedBy === null ? html`<button class="small-button danger"
              data-delete-task="${task.id}">${$t("删除任务")}</button>` : ''}`;
@@ -158,8 +166,7 @@ function renderTasks() {
          ? html`<button class="small-button" data-archive-task="${task.id}">${$t("归档")}</button>` : run ? html`<button class="small-button" data-open-task="${task.id}">${taskActionLabel(
          task.status)}</button>` : '';
        return html`<article class="task-row" data-task-id="${task.id}"><span class="task-state-icon" data-status-tone="${statusTone(task.status)}" title="${statusText[task.status] ||
-         task.status}" aria-hidden="true">${statusShape(task.status)}</span><div class="task-row-title">${title}<span class="task-workflow">${workflowDisplay(task.workflowSnapshot)?.name ||
-         task.workflowTemplateId || '—'}</span></div><div class="task-row-step" data-status-tone="${statusTone(task.status)}">${taskRowStatus(task,
+         task.status}" aria-hidden="true">${statusShape(task.status)}</span><div class="task-row-title">${title}<span class="task-workflow" title="${[project,workflow].filter(Boolean).join(" · ")}">${project || workflow || '—'}</span></div><div class="task-row-step" data-status-tone="${statusTone(task.status)}">${taskRowStatus(task,
          run)}</div><div class="task-row-members">${taskMemberAvatars(task.members, 5)}</div><time
          class="task-row-time" title="${exactTime(task.updatedAt)}">${timeAgo(task.updatedAt)}</time><div class="task-row-actions" data-status-tone="${statusTone(task.status)}">${next}${
          task.deletionBlockedBy === 'active_inquiries' ? html`<span class="task-deletion-notice" title="${$t(

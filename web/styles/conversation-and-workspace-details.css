@@ -85,7 +85,7 @@ html:root #run-workspace .collaboration-panel .instruction-form, html:root .comm
 #run-workspace .workspace-mode-tabs .ws-tab { justify-content:center; min-width:var(--control-h); padding-inline:6px; gap:3px; }
 #run-workspace .workspace-mode-tabs .ws-tab:focus-visible { outline:2px solid var(--focus); outline-offset:1px; }
 #run-workspace .workspace-tools { display:flex; min-width:0; align-items:center; justify-content:flex-end; gap:4px; }
-#run-workspace .workspace-tools [data-console-execution]:empty { display:none; }
+#run-workspace .console-dialog-header [data-console-execution]:empty { display:none; }
 @container (max-width: 540px) {
   #run-workspace .workspace-tools .collab-btn__label { display:none; }
 }

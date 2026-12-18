@@ -11,7 +11,7 @@ import { paginate } from "../pagination.mjs";
 import { closeFloatingLists } from "../floating-list.mjs";
 import { formatExactTime as exactTime, formatRelativeTime as timeAgo, providerLabel, workspaceAgents } from "/client/console-projections.mjs";
 import { state, session } from "./state.mjs";
-import { loadVendor, $, toast, roleColor, initialsOf, setTitleCount, actionMenu, renderListPager } from "./components.mjs";
+import { loadVendor, $, toast, roleColor, initialsOf, actionMenu, renderListPager } from "./components.mjs";
 import { api } from "./api.mjs";
 import { openModal, closeModal, clearInvalidField, setInvalid, clearInvalid } from "./dialogs.mjs";
 import { workflowDiagramCanvas, mountWorkflowDiagram } from "./manual.mjs";
@@ -25,7 +25,6 @@ export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, l
     const query = ($("#teams-search")?.value || "").trim().toLocaleLowerCase();
     const rows = state.teams.filter(team => `${team.name} ${team.mission || ""}`.toLocaleLowerCase().includes(query));
     const page = state.directoryPages?.teams || paginate([],1); state.listPages.teams = page.page;
-    setTitleCount('teams', page.total);
     setHtml($("#teams-grid"), html`${page.items.length ? page.items.map((team) => html`
     <article class="team-directory-row">
       <span class="agent-card-avatar ${roleColor({ color: extensionAvatarColor(team.name) })}" aria-hidden="true">${Array.from(team.name)[0] || ''}</span>
@@ -52,7 +51,6 @@ export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, l
     closeFloatingLists(host);
     const query = ($("#workflows-search")?.value || "").trim().toLocaleLowerCase();
     const page = state.directoryPages?.workflows || paginate([],1); state.listPages.workflows = page.page;
-    setTitleCount('workflows', page.total);
     setHtml(host, html`${page.items.length ? page.items.map((template) => {
       const referenceCount = template.referenceCount || 0;
       const connections = workflowConnections(template);
@@ -129,10 +127,6 @@ export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, l
       aria-hidden="true"><path d="M8 5h13M8 12h13M8 19h13M3 5h1m-1 7h1m-1 7h1"/></svg></button></div>`);
     header?.querySelectorAll('[data-employee-layout]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.employeeLayout===(state.employeeLayout || 'grid'))));
     $('#agents-grid').classList.toggle('employee-list-layout',state.employeeLayout==='list');
-    const toolbar=$('#agents-view .directory-toolbar');
-    if(toolbar && !toolbar.querySelector('.employee-directory-summary'))insertHtml(toolbar, 'beforeend', html`<span class="employee-directory-summary"></span>`);
-    if(toolbar){const employees=state.catalogReferences?.agents;toolbar.querySelector('.employee-directory-summary').textContent=employees?$t("{0} 位可用 · {1} 位已停用", [employees.filter(agent=>
-      agent.status==='active').length, employees.filter(agent=>agent.status==='inactive').length]):'';}
     const query = ($("#agents-search").value || "").trim().toLowerCase();
     const roleSelect = $("#agents-role-filter"), selectedRole = roleSelect.value;
     setHtml(roleSelect, html`<option value="">${$t("全部角色")}</option>${state.roles.map(role=>html`<option value="${role.id}">${role.name}</option>`)}`);
@@ -140,7 +134,6 @@ export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, l
     const filtered = state.agents.filter(agent => (!roleSelect.value || agent.roleIds?.includes(roleSelect.value)) && `${agent.name} ${agent.description || ""} ${(agent.capabilities
       || []).join(" ")}`.toLowerCase().includes(query));
     const page = state.directoryPages?.agents || paginate([],1); state.listPages.agents = page.page;
-    setTitleCount('agents', page.total);
     const cardIcon = paths => html`<svg class="employee-card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"
       aria-hidden="true">${paths}</svg>`;
     const listHead = state.employeeLayout === 'list' ? html`<div class="employee-list-head" aria-hidden="true"><span></span><span>${$t("姓名")}</span><span>${$t("角色")}</span><span>${$t(
@@ -183,7 +176,6 @@ export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, l
     const query = ($("#roles-search").value || "").trim().toLowerCase();
     const filtered = state.roles.filter(role => `${role.name} ${role.prompt || ""}`.toLowerCase().includes(query));
     const page = state.directoryPages?.roles || paginate([],1); state.listPages.roles = page.page;
-    setTitleCount('roles', page.total);
     setHtml($("#roles-grid"), html`${page.items.map(role => {
       const employees = (state.catalogReferences?.agents || []).filter(agent=>agent.roleIds?.includes(role.id));
       const timestamp = role.updatedAt || role.createdAt;

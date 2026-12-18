@@ -113,10 +113,6 @@ html:root, html:root[data-theme] {
   .reply-context > button { flex:none; min-width:22px; width:22px; min-height:22px; height:22px; padding:0; color:inherit; }
   .collaboration-row,.communication-message { border-bottom:1px solid var(--border-subtle); }
   .communication-message.from-human .communication-body,.collaboration-row.from-human > div { max-width:72%; }
-  .communication-layout.console-expanded { grid-template-columns:minmax(0,1fr); }
-  .communication-layout.console-expanded > .communication-sidebar { display:none; }
-  .communication-layout.console-expanded .communication-panes.has-group { grid-template-columns:minmax(240px,1fr) 176px minmax(280px,1.1fr); }
-  .communication-layout.console-expanded .communication-roster { display:block; }
   .inbox-chips { display:flex; justify-content:flex-end; gap:2px; margin:0; }
   .inbox-chip { height:var(--control-h-sm); padding:0 8px; border:1px solid transparent; border-radius:var(--r-sm); background:transparent; color:var(--text-secondary);
     font:500 var(--fs-small) var(--font-sans); }
@@ -196,10 +192,6 @@ html:root, html:root[data-theme] {
     .inbox-list { max-height:28vh; overflow:auto; border-right:0; border-bottom:1px solid var(--border-subtle); }
     #inbox-preview-content { padding:16px; }
     .inbox-answer textarea { min-height:44px; max-height:96px; }
-    .communication-layout.console-expanded .communication-panes.has-group { grid-template-columns:150px minmax(0,1fr); }
-    .communication-layout.console-expanded .communication-chat { grid-column:1/-1; }
-    .communication-layout.console-expanded .communication-roster { grid-column:1; grid-row:2; }
-    .communication-layout.console-expanded .communication-console { grid-column:2; grid-row:2; }
     .command-trigger { font-size:0; gap:0; } .command-trigger kbd { font-size:11px; }
   }
 }
@@ -271,7 +263,6 @@ html:root,html:root[data-theme] {
   #run-workspace .workspace-path { min-width:0; }
   #run-workspace .workspace-path > span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .conversation-list-toggle { display:none; }
-  .communication-layout.console-expanded .conversation-list-toggle { display:inline-flex; }
   .communication-layout { position:relative; }
   .communication-layout.conversation-list-open > .communication-sidebar { display:flex; position:absolute; z-index:30; top:54px; left:0; bottom:0; width:min(300px,90%);
     box-shadow:var(--shadow-pop); border-right:1px solid var(--border); }
@@ -287,20 +278,12 @@ html:root,html:root[data-theme] {
     .communication-composer { flex:none; padding:8px 16px; }
     .communication-composer textarea { min-height:50px; max-height:100px; }
     .communication-header { flex:none; }
-    .communication-layout.console-expanded .communication-panes { grid-template-rows:54px minmax(0,1fr); }
-    .communication-layout.console-expanded .communication-chat { grid-row:1; grid-column:1/-1; }
-    .communication-layout.console-expanded .communication-chat > :not(.communication-header) { display:none; }
-    .communication-layout.console-expanded .communication-console { min-height:0; height:100%; }
-    .communication-layout.console-expanded .communication-panes:not(.has-group) .communication-console { grid-row:2; }
   }
 }
 
 html:root .workspace-summary { -webkit-app-region:drag; }
 html:root .workspace-summary button,html:root .workspace-summary h3 { -webkit-app-region:no-drag; }
 html:root .modal-backdrop::backdrop { backdrop-filter:none; background:var(--bg-overlay); }
-html:root #run-workspace .role-console-affordance { display:flex; align-items:center; gap:6px; margin-left:auto; color:var(--text-secondary); }
-html:root #run-workspace .role-card { grid-template-columns:28px minmax(0,1fr) auto; }
-html:root #run-workspace .role-card .role-console-affordance { grid-column:3; grid-row:1/-1; }
 html:root .directory-toolbar select { max-width:150px; min-width:110px; }
 html:root .task-member-identity .role-avatar { position:relative; overflow:visible; }
 html:root .role-avatar .avatar-manager-mark { position:absolute; right:-4px; top:-5px; display:grid; place-items:center; width:13px; height:13px; margin:0; border-radius:50%;

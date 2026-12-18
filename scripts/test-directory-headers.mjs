@@ -104,9 +104,9 @@ try {
       }
       if (view==='mcp-marketplace' && !baseline) assert.equal(await p.locator('[data-market-filter=attention] span').textContent(),'0');
       if(view!=='communication') {
-        await p.waitForFunction(() => document.querySelector('.view.active').dataset.titleCount !== undefined);
+        if (view === 'tasks') await p.waitForFunction(() => document.querySelector('.view.active').dataset.titleCount !== undefined);
         const titlebar=await p.locator('.topbar').evaluate(node=>{const title=node.querySelector('#breadcrumb-current'),count=node.querySelector('#topbar-count'),active=document.querySelector('.view.active');return {title:title.textContent,size:getComputedStyle(title).fontSize,weight:getComputedStyle(title).fontWeight,count:count.textContent,expected:active.dataset.titleCount,countVisible:count.getBoundingClientRect().width>0,icon:node.querySelector('#topbar-icon').getBoundingClientRect().width};});
-        assert.equal(titlebar.title,{tasks:'任务',teams:'团队',workflows:'工作流',agents:'数字员工',roles:'角色',automations:'自动化',marketplace:'插件','mcp-marketplace':'MCP'}[view]);assert.equal(titlebar.size,'15px');assert.equal(titlebar.weight,'600');assert.equal(titlebar.icon,16);assert.equal(titlebar.count,titlebar.expected);assert.equal(titlebar.countVisible,true);
+        assert.equal(titlebar.title,{tasks:'全部任务',teams:'数字员工',workflows:'工作流',agents:'数字员工',roles:'数字员工',automations:'自动化',marketplace:'扩展中心','mcp-marketplace':'扩展中心'}[view]);assert.equal(titlebar.size,'15px');assert.equal(titlebar.weight,'600');assert.equal(titlebar.icon,view==='tasks'?0:16);assert.equal(titlebar.count,titlebar.expected ?? '');assert.equal(titlebar.countVisible,view==='tasks');
         const heading=p.locator(`#${view}-view .page-heading`).first();
         if(await heading.count())assert.deepEqual(await heading.evaluate(node=>{const r=node.getBoundingClientRect(),c=getComputedStyle(node);return [r.width,r.height,c.clipPath];}),[1,1,'inset(50%)']);
       }

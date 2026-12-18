@@ -617,7 +617,7 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
         AND ${directoryField('status')} IN (${placeholders})
       `).get(...statuses).total;
     },
-    queryEntities(collection, { search = '', status = '', role = '', workflow = '', archived = false, page = 1, pageSize = 20 } = {}) {
+    queryEntities(collection, { search = '', status = '', role = '', workflow = '', project = '', archived = false, page = 1, pageSize = 20 } = {}) {
       if (!['tasks','agents','roles','teams','workflowTemplates','communicationConversations','automations','automationTriggers'].includes(collection)) throw new Error('目录无效');
       page=Number(page);pageSize=Number(pageSize);
       if(!Number.isSafeInteger(page)||page<1||!Number.isSafeInteger(pageSize)||pageSize<1||pageSize>100)throw new Error('分页参数无效');
@@ -627,6 +627,8 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
       if(collection==='communicationConversations')clauses.push(`COALESCE(${field('status')},'')!='deleted'`,`(${field('kind')}!='agent' OR EXISTS(SELECT 1 FROM workspace_entities a WHERE a.collection='agents' AND a.id=json_extract(workspace_entities.value_json,'$.targetId') AND json_extract(a.value_json,'$.status')!='deleted'))`);
       if(collection==='tasks') {
         clauses.push(...taskDirectoryClauses(archived));
+        if (project === 'none') clauses.push(`${field('projectId')} IS NULL`);
+        else if (project) { clauses.push(`${field('projectId')}=?`); values.push(project); }
         if(workflow && workflow!=='all'){clauses.push(`${field('workflowTemplateId')}=?`);values.push(workflow);}
       }
       if(search.trim()) {

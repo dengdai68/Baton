@@ -78,6 +78,9 @@ const mcpToolsRead = /^\/api\/runtime\/mcp-marketplace\/[^/]+\/tools$/;
 export function deviceApiAllowed(method, path, scope = "mobile") {
   if (path === '/api/devices/current/push') return scope === 'mobile' && ['PUT','DELETE'].includes(method);
   if (path === '/api/settings/notifications') return method === 'GET';
+  if (path === "/api/projects") return ["GET", "POST"].includes(method);
+  if (/^\/api\/projects\/[^/]+$/.test(path)) return method === "PUT";
+  if (path === "/api/project-tasks") return method === "POST";
   if (path === "/api/usage") return method === "GET";
   if (path === "/api/settings/storage") return method === "GET";
   if (path.startsWith("/api/settings/workspace") && method !== "GET") return false;

@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query';
+import { useWorkspaceKey } from '@/api/queries';
 import { WorkspaceSwitcher } from '@/workspace/switcher';
 import { Redirect, router } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
@@ -8,7 +10,7 @@ import { $t, useLocale } from '@/i18n';
 import { useTheme } from '@/theme';
 import { Button } from '@/ui/button';
 import { Txt } from '@/ui/text';
-import { useSession } from '@/workspace/session';
+import { useClient, useSession } from '@/workspace/session';
 
 function Expired() {
   const { colors } = useTheme();
@@ -29,10 +31,21 @@ function Expired() {
 export default function WorkspaceLayout() {
   useLocale();
   const { active, expired } = useSession();
-  const { colors } = useTheme();
   if (!active) return <Redirect href="/connect" />;
+  return <WorkspaceTabs key={active.id} expired={expired} />;
+}
+
+function WorkspaceTabs({ expired }: { expired: boolean }) {
+  const { colors } = useTheme();
+  const client = useClient();
+  const counts = useQuery({
+    queryKey: [...useWorkspaceKey(), 'navigation-counts'],
+    queryFn: () => client.get<{ taskAttentionCount: number; communicationUnreadCount: number }>('/api/notifications'),
+    enabled: !expired, refetchInterval: 15000,
+  });
+  const badges = expired ? undefined : counts.data;
   return (
-    <Tabs key={active.id} screenLayout={({route,children})=>expired && route.name!=='more' ? <Expired /> : children} screenOptions={{
+    <Tabs screenLayout={({route,children})=>expired && route.name!=='more' ? <Expired /> : children} screenOptions={{
       headerShown: false,
       tabBarLabelPosition: 'below-icon',
       tabBarActiveTintColor: colors.accentText,
@@ -41,8 +54,8 @@ export default function WorkspaceLayout() {
       tabBarActiveBackgroundColor: 'transparent',
       tabBarStyle: {backgroundColor: colors.bgCanvas, borderTopColor: colors.borderSubtle},
     }}>
-      <Tabs.Screen name="tasks" options={{title:$t('任务'), tabBarIcon: ({color,size}) => <ListChecks color={color} size={size}/>}} />
-      <Tabs.Screen name="chats" options={{title:$t('沟通'), tabBarIcon: ({color,size}) => <MessagesSquare color={color} size={size}/>}} />
+      <Tabs.Screen name="tasks" options={{title:$t('任务'), tabBarBadge: badges?.taskAttentionCount || undefined, tabBarIcon: ({color,size}) => <ListChecks color={color} size={size}/>}} />
+      <Tabs.Screen name="chats" options={{title:$t('沟通'), tabBarBadge: badges?.communicationUnreadCount || undefined, tabBarIcon: ({color,size}) => <MessagesSquare color={color} size={size}/>}} />
       <Tabs.Screen name="automations" options={{title:$t('自动化'), tabBarIcon: ({color,size}) => <Clock color={color} size={size}/>}} />
       <Tabs.Screen name="more" options={{title:$t('更多'), tabBarIcon: ({color,size}) => <LayoutGrid color={color} size={size}/>}} />
     </Tabs>

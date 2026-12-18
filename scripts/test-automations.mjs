@@ -91,7 +91,7 @@ try {
     if(await page.locator('#workspace-details').isHidden())await page.locator('[data-toggle-task-details]').click();await page.locator('[data-task-member-detail]').first().click();await page.locator('.employee-profile').waitFor();await page.screenshot({path:join(root,`employee-${theme}-${width}.png`)});await page.locator('[data-close-modal]').last().click();
     await page.locator('#instruction-text:enabled').waitFor();assert.equal(await page.getByRole('button',{name:'涉及人类',exact:true}).count(),0);
     if(await page.locator('.workspace-details-backdrop').isVisible())await page.locator('.workspace-details-backdrop').click();
-    await page.getByRole('tab',{name:'控制台',exact:true}).click();await page.locator('#console-panel').waitFor();await page.getByRole('tab',{name:'协作',exact:true}).click();
+    await page.locator('#collaboration-mode').press('3');await page.locator('#console-panel:modal').waitFor();await page.locator('[data-close-task-console]').click();
     await page.getByRole('button',{name:'返回触发记录',exact:true}).click();await page.locator('[data-pagination=automation-triggers]').filter({hasText:/2\s*\/\s*2/}).waitFor();
     await page.screenshot({path:join(root,`records-${theme}-${width}.png`)});evidence.cases.push({theme,width,height});
   }

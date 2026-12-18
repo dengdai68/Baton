@@ -1,4 +1,5 @@
 import { scrollEarlier } from '../tests/scroll-history.mjs';
+import { desktopStoragePaths } from '../apps/electron/runtime-paths.mjs';
 import {writeStorageLocation} from '../server/storage-layout.mjs';
 // Isolated real UI/API acceptance. REAL=1 uses the operator's existing Claude
 // login read-only; it never modifies credentials, real instances or projects.
@@ -23,7 +24,10 @@ const data = packaged ? join(home, '.baton') : join(root, 'client');
 const password = randomBytes(24).toString('hex');
 const auth = createAuth({ databasePath: join(data, 'auth.sqlite') });
 await auth.setAdministrator('communication-qa', password); auth.close();
-const store = createStore({ databasePath:join(root,'work','records','baton.sqlite'),configurationDirectory:data, workspaceRoot: join(root, 'work') });
+const workspaceRoot = join(root, 'work');
+const storage = desktopStoragePaths(data, { home, workspaceRoot, instance: packaged ? 'desktop' : 'desktop-dev' });
+await mkdir(storage.dataRoot, { recursive: true });
+const store = createStore({ databasePath: storage.BATON_DB_PATH, configurationDirectory: data, workspaceRoot });
 store.updateWorkspaceSettings({ workspaceRoot: join(root, 'work') });
 const missing = store.listRuntimeProfiles().find(item => item.provider === 'codex');
 const failedAgent = store.createAgent({ name: '失败诊断验收', runtime: { profileId: missing.id } });
@@ -58,7 +62,7 @@ try {
   const page = await app.firstWindow({ timeout: 60000 }); await page.waitForURL(/^http:\/\/127\.0\.0\.1:/, { timeout: 60000 });
   const origin = new URL(page.url()).origin;
   const api = (path, body, method = body ? 'POST' : 'GET') => page.evaluate(async ({ path, body, method }) => { const response = await fetch(path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, ...(body ? { body: JSON.stringify(body) } : {}) }); const result = await response.json(); if (!response.ok) throw new Error(JSON.stringify(result)); return result; }, { path, body, method });
-  const login = async p => { await p.goto(origin + '/login'); await p.locator('#username').fill('communication-qa'); await p.locator('#password').fill(password); await p.getByRole('button', { name: '登录', exact: true }).click(); await p.locator('#account-name').waitFor(); };
+  const login = async p => { await p.goto(origin + '/login'); await p.locator('#username').fill('communication-qa'); await p.locator('#password').fill(password); await p.getByRole('button', { name: '登录', exact: true }).click(); await p.locator('.sidebar .user-avatar').waitFor(); };
   page.on('pageerror', error => errors.push(error.message)); await login(page);
   // Install actual local market entries; colors are presentation only.
   const market = join(root, 'market'); await mkdir(join(market, '.claude-plugin'), { recursive: true });
@@ -91,30 +95,28 @@ try {
   assert.equal(await page.locator('.communication-contact i').count(), 0);
   const draft = page.locator('#communication-input'); await draft.fill('切换控制台时保留的草稿');
   const toggle = page.locator('[data-toggle-communication-console]'); await toggle.click();
-  await page.locator('[data-communication-console]:not([hidden])').waitFor();
+  await page.locator('[data-communication-console]:modal').waitFor();
   assert.equal(await toggle.evaluate(el=>{const probe=document.createElement('span');probe.style.color='var(--text)';el.append(probe);const matches=getComputedStyle(el).color===getComputedStyle(probe).color;probe.remove();return matches;}),true);
-  const widths = await page.locator('.communication-chat, .communication-console').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().width));
-  assert.ok(Math.abs(widths[0] - widths[1]) < 2);
-  const assertSplitHeaders = async p => {
-    const geometry = await p.evaluate(() => {
-      const rect = selector => { const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect(); return { x, y, width, height }; };
-      return { left: rect('.communication-header'), toolbar: rect('.communication-console-toolbar'), chat: rect('.communication-chat'), console: rect('.communication-console'), toggle: rect('[data-toggle-communication-console]') };
+  const assertConsoleDialog = async p => {
+    const modal = p.locator('[data-communication-console]:modal');
+    await modal.waitFor();
+    const geometry = await modal.evaluate(dialog => {
+      const { x, y, width, height } = dialog.getBoundingClientRect();
+      return { x, y, width, height, dx: innerWidth - 2*x - width, dy: innerHeight - 2*y - height };
     });
+    assert.ok(geometry.x >= 16 && geometry.y >= 16);
+    assert.ok(Math.abs(geometry.dx)<2 && Math.abs(geometry.dy)<2);
+    assert.equal(await modal.locator('details.console-execution').count(),0);
     assert.equal(await p.locator('.communication-chat > .communication-header [data-toggle-communication-console]').count(), 1);
     assert.equal(await p.locator('.communication-console-header, [data-close-communication-console]').count(), 0);
     assert.deepEqual(await p.locator('.communication-console-toolbar button').allTextContents(), ['↓ 最新', '刷新', '×']);
     assert.equal(await p.locator('.communication-console-toolbar [data-communication-members], .communication-console-toolbar [data-communication-console-older]').count(), 0);
-    if(await p.evaluate(()=>innerWidth<=860)) { assert.equal(await p.locator('.communication-chat').isVisible(),false);assert.equal(await p.locator('.communication-messages').isVisible(),false);assert.equal(await p.locator('.communication-console-toolbar [data-chat-console-name]').isVisible(),true);assert.equal(await p.locator('[data-close-chat-console]').isVisible(),true);assert.ok(Math.abs(geometry.toolbar.y-geometry.console.y)<1,'narrow Console identity and actions stay at its top');return geometry; }
-    assert.ok(Math.abs(geometry.left.y - geometry.console.y) < 1);
-    assert.ok(Math.abs(geometry.toolbar.y - geometry.console.y) < 1);
-    assert.ok(Math.abs(geometry.left.width - geometry.chat.width) < 2);
-    if(await p.locator('[data-toggle-communication-console]').isVisible()) assert.ok(geometry.toggle.x + geometry.toggle.width <= geometry.left.x + geometry.left.width);
     return geometry;
   };
-  evidence.headers = await assertSplitHeaders(page);
-  await toggle.click(); assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+  evidence.headers = await assertConsoleDialog(page);
+  await page.keyboard.press('Escape'); assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
   assert.equal(await draft.inputValue(), '切换控制台时保留的草稿');
-  await toggle.click(); await toggle.click(); assert.equal(await draft.inputValue(), '切换控制台时保留的草稿');
+  await toggle.click(); await page.locator("[data-close-chat-console]").click(); assert.equal(await draft.inputValue(), '切换控制台时保留的草稿');
   const a = randomBytes(12).toString('hex'), b = randomBytes(12).toString('hex');
   const buffers = [Buffer.from('项目：知识库升级\n核对码：' + a + '\n'), Buffer.from('项目：内容审核\n核对码：' + b + '\n')];
   await page.locator('[data-chat-file]').setInputFiles([{ name: '待移除.md', mimeType: 'text/plain', buffer: Buffer.from('never uploaded') }]);
@@ -163,13 +165,13 @@ try {
     await prompt.locator('summary').click();
   }
   await page.locator('[data-communication-console-latest]').click();
-  await page.screenshot({ path: join(root, 'client-split-wide.png') });
+  await page.screenshot({ path: join(root, 'client-dialog-wide.png') });
   await app.evaluate(({ BrowserWindow },origin) => BrowserWindow.getAllWindows().find(window=>window.webContents.getURL().startsWith(origin)).setContentSize(760, 700),origin);
   await page.waitForFunction(() => innerWidth === 760);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-  await assertSplitHeaders(page);
+  await assertConsoleDialog(page);
   assert.equal(await page.locator('[data-close-chat-console]').isVisible(),true);
-  await page.screenshot({ path: join(root, 'client-split-narrow.png') });
+  await page.screenshot({ path: join(root, 'client-dialog-narrow.png') });
   await page.locator('[data-close-chat-console]').click();
   await page.locator('#communication-input').fill('独立保留的后续草稿');
   await page.locator('[data-toggle-communication-console]').click(); await page.locator('[data-close-chat-console]').click();
@@ -196,7 +198,7 @@ try {
   await page.locator(`[data-chat-member-console="${failedAgent.id}"]`).click();
   await page.locator('[data-chat-console-name]').filter({hasText:failedAgent.name}).waitFor();
   assert.equal(await page.locator('[data-communication-agent], [data-communication-members]').count(),0,'only the selected member has a Console');
-  await assertSplitHeaders(page);
+  await assertConsoleDialog(page);
   if (!real) {
     const older = page.locator('[data-communication-stream][data-history-before]');
     await older.waitFor(); assert.equal(await page.locator('.communication-console-toolbar [data-communication-console-older]').count(), 0);

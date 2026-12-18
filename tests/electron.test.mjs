@@ -485,7 +485,7 @@ test('Web confirmation flows use the in-app dialog, never native dialogs', async
   assert.match(app, /confirmDialog\(\{ title: "删除工作流"/);
   assert.match(app, /confirmDialog\(\{ title: "归档任务"/);
   const settings = sourceWording(await readFile(new URL('../web/settings.mjs', import.meta.url), 'utf8'));
-  assert.match(settings, /await confirmDialog\(\{ title: "移除拉取 Token"/);
+  assert.doesNotMatch(settings, /仓库访问|git-credentials/);
   const shared = await readRendererStyles();
   assert.match(shared, /\.modal\.confirm-dialog \{[^}]*overflow:hidden/);
   const desktop = await readPresentation();
@@ -497,7 +497,7 @@ test("Electron workbench stays host-only and preserves the narrow fallback", asy
   assert.match(css, /--desktop-density:compact/);
   assert.match(css, /--desktop-presentation:workbench/);
   assert.match(css, /\.table th \{[^}]*background:var\(--bg-canvas\)/);
-  assert.match(css, /#run-workspace \.workspace-grid \{ grid-template-columns:220px/);
+  assert.doesNotMatch(css, /#run-workspace \.(?:workspace-grid|role-nav)\b/);
   assert.match(css, /@media \(max-width:1000px\) \{[\s\S]*\.sidebar \{ width:60px/);
   assert.match(css, /Shared by every renderer/);
 });
@@ -531,7 +531,7 @@ test("Electron reduces chrome spacing without shrinking reading text or scaling 
   assert.match(css, /@media \(max-width:760px\), \(max-height:620px\) \{\s*\.collaboration-row \{ grid-template-columns:minmax\(0,1fr\); gap:4px/);
   const shared = await readRendererStyles();
   assert.match(shared, /#run-workspace \.markdown-preview \{ font-size:14px/);
-  assert.match(shared, /@media \(max-width:780px\), \(max-height:620px\)[\s\S]*#run-workspace \.workspace-grid \{ display:flex; flex-direction:column/);
+  assert.match(shared, /#run-workspace \.console-main \{ flex:1; min-height:0;/);
 });
 
 test('application branding preserves the master and separates UI, inset Dock and native menu-bar assets', async () => {

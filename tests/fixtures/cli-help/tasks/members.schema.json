@@ -8,6 +8,10 @@
     "key": "tasks",
     "operations": [
       "list",
+      "projects",
+      "create-project",
+      "update-project",
+      "move",
       "get",
       "create",
       "update",
@@ -69,6 +73,96 @@
     },
     "disclosure": "get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相应配置用对应 get 命令查询。list/get 展示最新一次执行的当前成员（员工 ID、名称），草稿展示所选成员。list 含工作流 ID/冻结名称；--workflow 接受精确 ID 或唯一名称，先组合筛选再分页。create/update/start/message/reply 为回执，progress 只引用成员和待答问题；正文按需查 questions/collaboration/artifacts。文本与 JSON 使用同一投影，不返回内部冻结快照。",
     "operationInputs": {
+      "projects": {
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {},
+          "required": []
+        },
+        "example": {},
+        "inputMode": "列出全部项目及任务数，支持 --search 名称。"
+      },
+      "create-project": {
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "工作空间内唯一的项目名称。创建时自动随机分配文件夹颜色。",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          "required": [
+            "name"
+          ]
+        },
+        "example": {
+          "name": "内容运营"
+        },
+        "inputMode": "名称在当前工作空间内唯一，文件夹颜色由系统随机分配。"
+      },
+      "update-project": {
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "工作空间内唯一的项目名称。创建时自动随机分配文件夹颜色。",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "archived": {
+              "type": "boolean",
+              "description": "归档或恢复项目。"
+            }
+          },
+          "required": [],
+          "minProperties": 1
+        },
+        "example": {
+          "archived": true
+        },
+        "inputMode": "--project 指定项目；可改名、归档或恢复。"
+      },
+      "move": {
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "taskIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "要更改归属的普通任务 ID。",
+              "uniqueItems": true,
+              "minItems": 1
+            },
+            "projectId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "项目 ID；null 表示不加入项目，编辑时省略保留原归属。"
+            }
+          },
+          "required": [
+            "taskIds",
+            "projectId"
+          ]
+        },
+        "example": {
+          "taskIds": [
+            "<任务ID>"
+          ],
+          "projectId": null
+        },
+        "inputMode": "批量修改归属；项目 ID 可用 --project 名称代填；null 移出项目。"
+      },
       "stop-execution": {
         "schema": {
           "type": "object",
@@ -146,6 +240,28 @@
                 "null"
               ],
               "description": "省略保留所选工作流 ID；null 或空字符串恢复默认协作。每次保存重新冻结当前所选工作流。"
+            },
+            "projectId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "项目 ID；null 表示不加入项目，编辑时省略保留原归属。"
+            },
+            "newProject": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "工作空间内唯一的项目名称。创建时自动随机分配文件夹颜色。",
+                  "minLength": 1,
+                  "maxLength": 100
+                }
+              },
+              "required": [
+                "name"
+              ]
             }
           },
           "required": [],

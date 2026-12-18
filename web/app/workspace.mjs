@@ -9,7 +9,7 @@ import { disposeWorkflowGraphs } from "../manual-graphs.mjs";
 import { autoRetryLabel, earliestAutoRetry, providerLabel, roleExecutionStatus, workspaceAgents, workflowFocus } from "/client/console-projections.mjs";
 import { state, consolePage, workspaceView, pendingHumanQuestions, session } from "./state.mjs";
 import { retryableDispatches, failedRunRecovery, failedRunMessage, acceptanceReview } from "./recovery.mjs";
-import { $, toast, $$, pill, roleColor, initialsOf, actionMenu } from "./components.mjs";
+import { $, toast, $$, pill, actionMenu } from "./components.mjs";
 import { api } from "./api.mjs";
 import { renderChatStream } from "./console-stream.mjs";
 import { hydratePromptSnapshots } from "./console-content.mjs";
@@ -35,7 +35,7 @@ export function createWorkspace({ lanes, syncActionButtons, latestExecutedAgentI
     const { run, artifacts, messages, events, traces = [] } = workspace;
     const view = workspaceView(run.id);
     const pendingReplyCount = pendingHumanQuestions(workspace, view).length;
-    const activeMode = view.tab === 'collaboration' ? (view.collabView === 'lanes' ? 'lanes' : 'records') : view.tab === 'console' ? 'console' : 'files';
+    const activeMode = view.tab === 'collaboration' ? (view.collabView === 'lanes' ? 'lanes' : 'records') : 'files';
     const focused = document.activeElement;
     const toolbarAttr = ['data-collaboration-latest', 'data-console-latest', 'data-stop-execution', 'data-refresh-directory', 'data-refresh-changes']
       .find(attr => focused?.hasAttribute(attr));
@@ -61,21 +61,19 @@ export function createWorkspace({ lanes, syncActionButtons, latestExecutedAgentI
     const humanScroll = box.dataset.runId === run.id ? box.querySelector(".human-message-list") : null;
     const humanScrollState = humanScroll?.clientHeight ? { top: humanScroll.scrollTop, following: humanScroll.scrollHeight - humanScroll.scrollTop - humanScroll.clientHeight < 48 } : null;
     if (humanScrollState) view.collaborationScroll = humanScrollState;
-    if (view.jumpLatest && view.tab === "console") view.consoleViews.delete(state.selectedAgentId);
+    if (view.consoleLatest) view.consoleViews.delete(state.selectedAgentId);
     if (view.jumpLatest && view.tab === "collaboration") view.collaborationScroll = null;
     const focus = workflowFocus(run, traces);
     const agents = workspaceAgents(workspace, state.agents);
     const tab = view.tab;
     const sameRun = box.dataset.runId === run.id;
-    const enteringConsole = tab === "console" && (!sameRun || box.dataset.fileView !== "console");
+    const enteringConsole = view.consoleOpen && (!sameRun || !box.querySelector("#console-panel[open]"));
     if (!sameRun) lanes.dispose();
     else if (activeMode !== "lanes") lanes.suspend();
-    const consoleAgents = tab === 'console' ? workspaceAgents(workspace, state.agents, { includeDeleted: true }) : agents;
-    if (!consoleAgents.some((agent) => agent.id === state.selectedAgentId)) state.selectedAgentId = tab === 'console' ? latestExecutedAgentId(agents,traces) : null;
+    const consoleAgents = view.consoleOpen ? workspaceAgents(workspace, state.agents, { includeDeleted: true }) : agents;
+    if (!consoleAgents.some((agent) => agent.id === state.selectedAgentId)) state.selectedAgentId = view.consoleOpen ? latestExecutedAgentId(agents,traces) : null;
     const selected = consoleAgents.find((agent) => agent.id === state.selectedAgentId);
-    const executions = new Map(consoleAgents.map(agent => [agent.id, roleExecutionStatus(run, traces, agent.id, workspace.dispatches)]));
     const viewedTraceId = selected && consolePage(run.id, selected.id).traceId;
-    const activeTrace = executions.get(selected?.id)?.activeTrace;
     const currentFocusNode = run.currentFocus?.nodeId ? run.task.workflowSnapshot.nodes.find((node) => node.id === run.currentFocus.nodeId) : null;
     const activeStatus = ["planning", "running", "awaiting_human", "review"].includes(run.status);
     const scheduledRetries = retryableDispatches(workspace);
@@ -85,6 +83,23 @@ export function createWorkspace({ lanes, syncActionButtons, latestExecutedAgentI
     const acceptance = acceptanceReview(workspace);
 
     updateWorkspaceMarkup(box, html`
+    <dialog class="console-dialog" id="console-panel" aria-labelledby="task-console-title">
+      <div class="console-dialog-header">
+        <strong id="task-console-title">${$t("控制台")}</strong>
+        <span data-console-execution></span>
+        <button type="button" class="collab-btn" data-console-latest>${laneIcon('arrow-down')}${$t("最新")}</button>
+        <button type="button" class="text-action" data-close-task-console autofocus aria-label="${$t("关闭控制台")}">×</button>
+      </div>
+      <div class="console-main">
+        ${selected ? html`<div class="console-heading"><div><strong>${selected.name}</strong><span>${$t("{0}{1} · {2} 次执行", [providerLabel(selected),
+          selected.runtime?.model ? ` · ${selected.runtime.model}` : "", traces.filter((trace) =>
+            trace.agentId === selected.id).length])}</span></div></div>
+        ` : html`<div class="chat-empty">${$t("暂无执行记录")}</div>`}
+        <div id="tab-console">
+          <div class="chat-stream" id="trace-stream" aria-live="polite" tabindex="0" aria-label="${$t("控制台")}"></div>
+        </div>
+      </div>
+    </dialog>
     <div class="workspace-summary">
       <div class="workspace-title">
         <button class="workspace-back" data-back-to-tasks aria-label="${run.task.kind === 'automation' ? $t("返回触发记录") : $t("返回任务列表")}" title="${run.task.kind === 'automation'
@@ -125,13 +140,9 @@ export function createWorkspace({ lanes, syncActionButtons, latestExecutedAgentI
         <button id="directory-mode" class="ws-tab ${activeMode === 'files' ? 'active' : ''}" data-ws-tab="directory" role="tab" aria-controls="${view.fileTab === 'diff' ? 'working-diff-panel'
           : 'working-directory-panel'}" aria-selected="${activeMode === 'files'}" tabindex="${activeMode === 'files' ? 0 : -1}" aria-keyshortcuts="2" title="${$t("文件")}"
           aria-label="${$t("文件")}">${laneIcon('folder')}</button>
-        <button id="console-mode" class="ws-tab ${activeMode === 'console' ? 'active' : ''}" data-ws-tab="console" role="tab" aria-controls="console-panel"
-          aria-selected="${activeMode === 'console'}" tabindex="${activeMode === 'console' ? 0 : -1}" aria-keyshortcuts="3" title="${$t("控制台")}"
-          aria-label="${$t("控制台")}">${laneIcon('terminal')}</button>
       </div>
       <div class="workspace-tools">${activeMode === 'records' ? html`<button type="button" class="collab-btn" data-collaboration-latest>${laneIcon('arrow-down')}${$t("最新")}</button>` :
-        activeMode === 'files' ? workingRefreshMarkup(view) : activeMode === 'console' && selected ? html`<span data-console-execution>${stopExecutionButton(!viewedTraceId || viewedTraceId === activeTrace?.id ? activeTrace?.id : null, selected.name)}</span><button type="button" class="collab-btn"
-          data-console-latest>${$t("↓ 回到最新")}</button>` : ''}</div>
+        activeMode === 'files' ? workingRefreshMarkup(view) : ''}</div>
     </div>
     <div class="workspace-body ${view.detailsOpen ? "details-open" : ""}">
     <div class="workspace-main">
@@ -143,33 +154,8 @@ export function createWorkspace({ lanes, syncActionButtons, latestExecutedAgentI
         ? html`<button class="small-button amber" data-retry-scheduled="${run.id}">${$t("重试")}</button>` : ""}${failedRecovery.type === "orchestration"
         ? html`<button class="small-button amber" data-retry-orchestration="${run.id}" ${traces.some(trace=>trace.status==="running")
         ? "disabled" : ""}>${$t("修复后重新尝试")}</button>` : ""}${failedRecovery.type === "node" ? html`<button class="small-button amber" data-retry-failed-node="${run.id}" ${traces.some(trace=>
-        trace.status==="running") ? "disabled" : ""} data-workflow-node-id="${failedRecovery.nodeIds[0]}">${$t("恢复任务")}</button>` : ""}<button class="small-button" data-ws-tab="console">${$t(
+        trace.status==="running") ? "disabled" : ""} data-workflow-node-id="${failedRecovery.nodeIds[0]}">${$t("恢复任务")}</button>` : ""}<button class="small-button" data-open-task-console aria-haspopup="dialog">${$t(
           "查看控制台日志")}</button></div>` : ""}</div>` : ""}
-    <div class="workspace-grid" id="console-panel" role="tabpanel" aria-labelledby="console-mode" ${tab !== "console" ? "hidden" : ""}>
-      <nav class="role-nav" aria-label="${$t("角色与执行")}">
-        <div class="console-members-heading">${$t("成员")} <span>${agents.length}</span></div><div class="role-list">
-          ${agents.map((agent) => {
-              const execution = executions.get(agent.id);
-              return html`<button class="role-card ${agent.id === selected?.id ? "selected" : ""}" data-execution-state="${execution.state}" data-select-agent="${agent.id}" aria-pressed="${String(
-              agent.id === selected?.id)}" aria-label="${$t("查看 {0} 的控制台，{1}", [agent.name, execution.label])}">
-              <span class="role-avatar ${roleColor(agent)}">${initialsOf(agent)}</span>
-              <span><strong title="${agent.name}">${agent.name}</strong><small><span>${providerLabel(agent)} ·</span> <span>${execution.label}</span></small></span>
-              <span class="role-console-affordance">${execution.active ? html`<span class="member-running-dot" aria-label="${$t("正在执行")}"></span>` : ""}<svg width="16" height="16"
-              viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg></span>
-            </button>`;
-            })}
-        </div>
-      </nav>
-      <div class="console-main">
-        ${selected ? html`<div class="console-heading"><div><strong>${selected.name}</strong><span>${$t("{0}{1} · {2} 次执行", [providerLabel(selected),
-          selected.runtime?.model ? ` · ${selected.runtime.model}` : "", traces.filter((trace) =>
-            trace.agentId === selected.id).length])}</span></div></div>
-        ` : html`<div class="chat-empty">${$t("请选择一位员工查看控制台。")}</div>`}
-        <div id="tab-console">
-          <div class="chat-stream" id="trace-stream" aria-live="polite" tabindex="0" aria-label="${$t("控制台")}"></div>
-        </div>
-      </div>
-    </div>
     <section id="working-directory-panel" class="working-directory-panel" role="tabpanel" aria-labelledby="directory-mode" ${tab !== "directory" ? "hidden" : ""}></section>
     <section id="working-diff-panel" class="working-diff-panel" role="tabpanel" aria-labelledby="directory-mode" ${tab !== "diff" ? "hidden" : ""}></section>
     <section class="collaboration-panel" id="collaboration-panel" role="tabpanel" aria-labelledby="${activeMode === 'lanes' ? 'lanes-mode' : 'collaboration-mode'}" ${tab !== "collaboration" ? "hidden" : ""}></section>
@@ -184,7 +170,16 @@ export function createWorkspace({ lanes, syncActionButtons, latestExecutedAgentI
     box.dataset.runId = run.id;
     box.dataset.agentId = selected?.id || "";
 
-    if (tab === "console") renderConsolePage();
+    const dialog = box.querySelector("#console-panel");
+    if (view.consoleOpen) {
+      dialog.oncancel = () => { view.consoleOpen = false; };
+      dialog.querySelector("[data-close-task-console]").onclick = () => {
+        view.consoleOpen = false;
+        dialog.close();
+      };
+      if (!dialog.open) dialog.showModal();
+      renderConsolePage();
+    }
     if (tab === "directory") renderWorkingDirectory(run.id, enteringDirectory);
     if (tab === "diff") { renderWorkingChanges(run.id, enteringChanges); if (enteringChanges || (!view.changes && !view.changesLoading && !view.changesError)) void loadWorkingChanges(run.id); }
     if (tab === "collaboration") renderCollaboration(workspace, agents, { readingCaptured: true });
@@ -195,15 +190,17 @@ export function createWorkspace({ lanes, syncActionButtons, latestExecutedAgentI
     }
     const stream = $("#trace-stream");
     const consoleView = view.consoleViews.get(selected?.id);
-    if (tab === "console" && consoleView) {
+    if (view.consoleOpen && consoleView) {
       for (const details of stream.querySelectorAll("details[data-console-key]")) details.open = consoleView.open.includes(details.dataset.consoleKey) || (details.dataset.defaultOpen !== undefined
         && !(consoleView.closed || []).includes(details.dataset.consoleKey));
       restoreConsoleReading(stream, consoleView);
     }
-    const followConsole = !consoleView || consoleView.following || view.jumpLatest;
+    const followConsole = !consoleView || consoleView.following || view.consoleLatest;
+    const resetConsole = view.consoleLatest && viewedTraceId;
+    view.consoleLatest = false;
     view.jumpLatest = false;
     requestAnimationFrame(() => {
-      if (stream.isConnected && tab === "console" && followConsole && captureConsoleReading(stream).following) followConsoleLatest(stream);
+      if (stream.isConnected && view.consoleOpen && followConsole && captureConsoleReading(stream).following) followConsoleLatest(stream);
     });
     if (draftFocused && $("#instruction-text")) {
       $("#instruction-text").focus({ preventScroll: true });
@@ -212,12 +209,13 @@ export function createWorkspace({ lanes, syncActionButtons, latestExecutedAgentI
     }
     disposeWorkflowGraphs("task");
     if (tab === "directory" && (enteringDirectory || (!view.directory && !view.directoryLoading && !view.directoryError))) loadWorkingDirectory(run.id);
-    if (tab === "console" && selected) { const page = consolePage(run.id, selected.id); if (!page.loading && (enteringConsole || (!page.loaded && !page.error))) loadConsolePage(run.id, selected.id); }
+    if (view.consoleOpen && selected) { const page = consolePage(run.id, selected.id); if (resetConsole) void loadConsolePage(run.id, selected.id, { reset: true, traceId: null });
+      else if (!page.loading && (enteringConsole || (!page.loaded && !page.error))) loadConsolePage(run.id, selected.id); }
   }
 
   /** Display the selected employee's loaded console window. */
   function renderConsolePage({ prepend = false } = {}) {
-    if (state.currentView !== "workspace" || workspaceView().tab !== "console") return;
+    if (state.currentView !== "workspace" || !workspaceView().consoleOpen) return;
     const stream = $("#trace-stream"), agent = workspaceAgents(state.workspace, state.agents, { includeDeleted: true }).find((item) => item.id === state.selectedAgentId);
     if (!stream || !agent) return;
     const page = consolePage(state.selectedRunId, agent.id);
@@ -259,16 +257,15 @@ export function createWorkspace({ lanes, syncActionButtons, latestExecutedAgentI
     if(trace&&!state.workspace.traces.some(item=>item.id===trace.id))state.workspace.traces.push(trace);
     if (!trace) return toast($t("来源 Trace 在当前 Run 中不可读取。"), true);
     state.selectedAgentId = trace.agentId;
-    workspaceView().jumpLatest = false; workspaceView().tab = "console";
+    workspaceView().consoleOpen = true;
     renderWorkspace();
     await loadConsolePage(runId, trace.agentId, { reset: true, traceId });
-    if (state.currentView !== "workspace" || state.selectedRunId !== runId || state.selectedAgentId !== trace.agentId || workspaceView(runId).tab !== "console" || consolePage(runId,
+    if (state.currentView !== "workspace" || state.selectedRunId !== runId || state.selectedAgentId !== trace.agentId || !workspaceView(runId).consoleOpen || consolePage(runId,
       trace.agentId).traceId !== traceId) return;
     const key = startMessageId || trace.inputMessageId || trace.id;
     const prompt = document.querySelector(`[data-turn-message-id="${CSS.escape(key)}"]`);
     if (!prompt) return toast($t("本轮提示词定位失败，请重试。"), true);
     prompt.open = true;
-    if (prompt.closest(".console-execution")) prompt.closest(".console-execution").open = true;
     consolePage(runId, trace.agentId).browsingHistory = true;
     await hydratePromptSnapshots([...prompt.querySelectorAll("[data-prompt-snapshot]")]);
     prompt.scrollIntoView({ block: "start" });
@@ -281,7 +278,7 @@ export function createWorkspace({ lanes, syncActionButtons, latestExecutedAgentI
 
   /** Merge history or a refreshed tail into the current employee console. */
   async function loadConsolePage(runId, agentId, { older = false, reset = false, traceId } = {}) {
-    if(state.currentView!=='workspace' || state.selectedRunId!==runId || workspaceView(runId).tab!=='console')return;
+    if(state.currentView!=='workspace' || state.selectedRunId!==runId || !workspaceView(runId).consoleOpen)return;
     const page = consolePage(runId, agentId);
     if (page.loading && !reset && !(older && page.silent)) return;
     if (older && (!page.hasMore || !page.nextBefore)) return;
@@ -299,7 +296,7 @@ export function createWorkspace({ lanes, syncActionButtons, latestExecutedAgentI
     try {
       const fetchPage = (before, limit) => { const params = new URLSearchParams(query); params.set("limit", String(limit)); if (before) params.set('before', before);
         return api(`/api/runs/${encodeURIComponent(runId)}/console?${params}`); };
-      const isCurrent = () => request === page.request && state.currentView === 'workspace' && state.selectedRunId === runId && workspaceView(runId).tab === 'console'
+      const isCurrent = () => request === page.request && state.currentView === 'workspace' && state.selectedRunId === runId && workspaceView(runId).consoleOpen
         && state.selectedAgentId === agentId;
       const result = await readConsoleTail(older || reset ? [] : page.liveEvents || page.events, fetchPage, {
         headId: !older && !reset ? page.headId : null, before: older ? page.nextBefore : undefined, isCurrent

@@ -8,10 +8,11 @@ import { FlatList, RefreshControl, View } from 'react-native';
 import { workflowDisplay } from '@shared/console-projections.mjs';
 import { useManualRefresh } from '@/api/queries';
 import { type DirectoryKind, type Extension, isDirectoryKind, type Member, type Role, type Team, useDirectory, type Workflow } from '@/features/directory/api';
-import { directoryIcons, directoryTitle, LetterTile, openDirectory, plainPreview } from '@/features/directory/views';
+import { directoryGroup, directoryIcons, directoryTab, LetterTile, openDirectory, plainPreview } from '@/features/directory/views';
 import { $t, useLocale } from '@/i18n';
 import { useDebounced } from '@/lib/store';
 import { useTheme } from '@/theme';
+import { Segmented } from '@/ui/form';
 import { Avatar, GroupAvatar } from '@/ui/avatar';
 import { IconTile } from '@/ui/grouped';
 import { ListRow } from '@/ui/layout';
@@ -43,17 +44,23 @@ function rowOf(kind: DirectoryKind, item: Entry) {
 export default function DirectoryList() {
   useLocale();
   const { kind: param } = useLocalSearchParams<{ kind: string }>();
-  const kind: DirectoryKind = isDirectoryKind(param) ? param : 'agents';
+  const initial = isDirectoryKind(param) ? param : 'agents';
+  const [kind, setKind] = useState<DirectoryKind>(initial);
+  return <DirectoryPage key={kind} kind={kind} onChange={setKind} />;
+}
+
+function DirectoryPage({ kind, onChange }: { kind: DirectoryKind; onChange: (value: DirectoryKind) => void }) {
+  const group = directoryGroup(kind);
   const { colors } = useTheme();
   const [query, setQuery] = useState('');
   const search = useDebounced(query.trim(), 250);
   const list = useDirectory<Entry>(kind, search);
   const pull = useManualRefresh(list.refetch);
   const items = list.data || [];
-  const title = directoryTitle(kind);
+  const title = directoryTab(kind);
   return (
     <>
-      <Stack.Screen options={{ title }} />
+      <Stack.Screen options={{ title: group.title }} />
       <FlatList
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="on-drag"
@@ -66,6 +73,9 @@ export default function DirectoryList() {
         onEndReached={() => { if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage(); }}
         ListHeaderComponent={(
           <View style={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: colors.borderSubtle }}>
+            {group.kinds.length > 1 && <View style={{ marginBottom: 10 }}>
+              <Segmented value={kind} onChange={onChange} options={group.kinds.map(value => ({ value, label: directoryTab(value) }))} />
+            </View>}
             <SearchField value={query} onChangeText={setQuery} placeholder={$t('搜索{0}', [title])} />
           </View>
         )}

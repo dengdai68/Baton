@@ -77,7 +77,7 @@ function migrate(loaded) {
   if (!loaded) return null;
   const state = clone(loaded), claudeRuntime = (value = {}) => runtime(value);
   for (
-    const key of ["agents", "teams", "tasks", "runs", "events", "artifacts", "messages", "decisions", "traces", "roles"]
+    const key of ["agents", "teams", "projects", "tasks", "runs", "events", "artifacts", "messages", "decisions", "traces", "roles"]
   ) state[key] ||= [];
   state.workflowTemplates = migrateWorkflowTemplates(state.workflowTemplates);
   state.agents = state.agents.filter((item) => item.id !== "system_reflection_agent");
@@ -185,6 +185,7 @@ export function initialWorkspaceState(loaded, persistence) {
   const initialState = (loaded?.settings?.installationId ? loaded : migrate(loaded)) || {
     agents: clone(agents),
     teams: [],
+    projects: [],
     tasks: [],
     workflowTemplates: [workflow(exampleWorkflow, { templateId: exampleWorkflow.id, current: true })],
     runs: [],
@@ -208,6 +209,7 @@ export function initialWorkspaceState(loaded, persistence) {
     initialState.settings = { ...values.settings, ...initialState.settings };
     for (const key of ["extensionCatalog", "extensionRemovals"]) if (values[key]) initialState[key] = values[key];
   }
+  initialState.projects ??= [];
   return initialState;
 }
 

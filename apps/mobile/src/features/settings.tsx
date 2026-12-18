@@ -1,4 +1,4 @@
-// Read-only Mac settings shown on the phone (runtime, repositories, paths, logs).
+// Read-only Mac settings shown on the phone (runtime, paths, logs).
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
 import { useWorkspaceKey } from '@/api/queries';

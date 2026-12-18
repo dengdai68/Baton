@@ -163,12 +163,8 @@ try {
   assert.equal(await page.locator('#collaboration-mode').count(), 1); release(delayed);
   await page.locator('[data-retry-collaboration]').waitFor(); await page.locator('[data-retry-collaboration]').click(); await page.locator('[data-collaboration-record]').first().waitFor();
   assert.equal(consoleReads().length, 0);
-  await page.waitForFunction(() => {
-    const button = document.querySelector('#console-mode');
-    return button?.getAttribute('aria-label') && !button.textContent.trim() &&
-      button.parentElement.getBoundingClientRect().right-button.getBoundingClientRect().right < 24;
-  });
-  await Promise.all([page.waitForRequest(request => /\/console\?/.test(request.url())), page.locator('#console-mode').click()]);
+  assert.equal(await page.locator('#console-mode').count(),0);
+  await Promise.all([page.waitForRequest(request => /\/console\?/.test(request.url())), page.locator('#collaboration-mode').press('3')]);
   check('collaboration failure preserves Meta and retries; console history loads only on explicit selection');
 
   delayed = hold(url => url.pathname === '/api/automations' && ['enabled', 'disabled'].includes(url.searchParams.get('status')), true);

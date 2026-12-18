@@ -22,11 +22,9 @@
 .human-message-list.long-history > .collaboration-row { content-visibility:auto; contain-intrinsic-block-size:auto 150px; }
 .human-message-list > [data-record-notices] { display:contents; }
 #run-workspace .collaboration-panel .human-message-list[hidden] { display:none; }
-.collaboration-body-content { line-height:1.7; max-height:10lh; overflow:hidden; }
-.collaboration-body.is-expanded > .collaboration-body-content { max-height:none; }
+.collaboration-body-content { line-height:1.7; overflow-wrap:anywhere; }
 .collaboration-body-content .collaboration-markdown > :first-child { margin-top:0; }
 .collaboration-body-content .collaboration-markdown > :last-child { margin-bottom:0; }
-.collaboration-expand { display:block; margin-top:5px; color:var(--text-secondary); font-size:12px; }
 .collaboration-row small { color:var(--text-secondary); overflow-wrap:anywhere; }
 .collaboration-row summary { font-size:12px; color:var(--text-secondary); cursor:pointer; }
 .collaboration-row pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:11px; }
@@ -83,7 +81,6 @@
 .communication-console-toggle { color:var(--text-secondary); font-size:12px; }
 .communication-header .communication-heading,.communication-header .communication-subtitle { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .communication-panes { display:grid; grid-template-columns:minmax(0,1fr); flex:1; min-height:0; min-width:0; }
-.communication-panes.console-open { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .communication-chat,.communication-console { display:flex; flex-direction:column; min-width:0; min-height:0; }
 .communication-console { border-left:1px solid var(--border); background:var(--bg-canvas); }
 .communication-console-toolbar { flex:none; padding:10px 12px; border-bottom:1px solid var(--border); }
@@ -105,12 +102,8 @@
 .communication-message.from-human .communication-message-attachments { justify-content:flex-end; }
 .communication-draft-attachments:empty,[data-chat-upload-status]:empty { display:none; }
 .communication-composer-actions > span { flex:1; min-width:0; }
-.console-open .communication-composer-actions > span { display:none; }
 .communication-trace-stream:focus-visible { outline:2px solid var(--record-info); outline-offset:-2px; }
 @media(max-width:760px) {
-  .console-open .communication-composer { padding:10px; }
-  .console-open .communication-composer-actions button { padding:7px; min-width:0; }
-  .console-open [data-chat-attach] > span { display:none; }
   .communication-console-toolbar,.communication-trace-stream { padding-left:8px; padding-right:8px; }
 }
 .communication-heading { font-size:19px;margin:0 0 8px; }.communication-subtitle { font-size:12px;margin:0;color:var(--text-secondary); }
@@ -155,12 +148,6 @@
   .communication-main { height:70dvh;min-height:480px; }
   .communication-header,.communication-messages,.communication-composer { padding:16px; }
   .communication-mentions { left:16px;width:min(300px,calc(100% - 32px)); }
-  .communication-layout:has(.console-open) { height:calc(100dvh - 132px); min-height:360px; grid-template-rows:108px minmax(0,1fr); }
-  .communication-layout:has(.console-open) .communication-sidebar { max-height:108px; }
-  .communication-layout:has(.console-open) .communication-main { height:auto; min-height:0; }
-  .console-open .communication-header { height:54px; gap:6px; padding:8px; }
-  .console-open .communication-heading { font-size:13px; margin:0; }
-  .console-open .communication-subtitle { display:none; }
 }
 
 .communication-markdown .message-file-image {

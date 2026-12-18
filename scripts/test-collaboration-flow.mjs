@@ -1,3 +1,4 @@
+import { openMemberConsole, assertSingleConsole } from '../tests/helpers/task-console.mjs';
 import { scrollEarlier } from '../tests/scroll-history.mjs';
 import {desktopStoragePaths} from '../apps/electron/runtime-paths.mjs';
 import {writeStorageLocation} from '../server/storage-layout.mjs';
@@ -133,7 +134,7 @@ try {
   await page.goto(origin + '/login');
   await page.locator('#username').fill('flow-qa'); await page.locator('#password').fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
-  await page.locator('#account-name').waitFor();
+  await page.locator('.sidebar .user-avatar').waitFor();
   assert.equal((await page.request.get(origin + '/api/runs/' + run.id + '/defects')).status(), 404);
   await page.goto(origin + '/runs/' + openingRun.id);
   for (let visit=0;visit<2;visit++) {
@@ -174,7 +175,7 @@ try {
     assert.equal(await page.locator('.collaboration-delivery').count(), 0, 'no delivery status block below messages');
     assert.equal(await page.locator('.human-message-list').getByText('FLOW_FAILURE_NOTICE：执行失败', { exact: true }).count(), 0, 'technical failures are confined to console');
     assert.equal(await row('FLOW_PLATFORM_FAILURE').count(), 0, 'platform failure messages stay out of collaboration');
-    assert.equal(await page.locator('#console-mode').getAttribute('aria-label'), '控制台', 'icon button has a stable accessible name');
+    assert.equal(await page.locator('#console-mode').count(), 0);
     assert.ok(!(await row('FLOW_HANDOFF').textContent()).includes('全流程协调'), 'execution metadata stays out of message body');
     await page.goto(origin+'/settings/appearance');
     await page.locator('[data-display-option=showRecordConsole]').uncheck();
@@ -192,17 +193,18 @@ try {
     await sourceLink.click();
     const startPrompt=page.locator(`[data-turn-message-id="${t0.inputMessageId}"]`);
     await startPrompt.waitFor();await page.waitForFunction(id=>document.querySelector(`[data-turn-message-id="${id}"]`)?.open,t0.inputMessageId);
-    assert.ok(await startPrompt.evaluate((node,id)=>{const card=node.closest('.console-execution');return card?.open && card.dataset.consoleExecution.startsWith(id+':');},t0.id),'precise reply opens the real Trace card as well as its prompt');
+    assert.ok(await startPrompt.evaluate((node,id)=>{const card=node.closest('.console-execution');return card?.matches('section') && card.dataset.consoleExecution.startsWith(id+':');},t0.id),'precise reply opens the real Trace card as well as its prompt');
     await startPrompt.locator('.prompt-snapshot-text').waitFor().catch(async error=>{console.error('Prompt fixture diagnostics:',await startPrompt.innerText());throw error;});
     await page.waitForFunction(id=>{const e=document.querySelector(`[data-turn-message-id="${id}"]`),stream=e?.closest('.chat-stream');return stream && e.getBoundingClientRect().top>=stream.getBoundingClientRect().top && e.getBoundingClientRect().top<stream.getBoundingClientRect().top+140;},t0.inputMessageId);
-    await page.locator('#collaboration-mode').click();
+    await page.locator('[data-close-task-console]').click();
     while(await page.locator('.human-message-list[data-history-before]').count()){const response=page.waitForResponse(r=>r.url().includes('/collaboration?')&&r.url().includes('before='));await scrollEarlier(page,'.human-message-list');await response;await page.waitForTimeout(150);}
 
     await sourceLink.click();
-    await page.locator('#console-mode[aria-selected="true"]').waitFor();
-    assert.equal(await page.locator('.role-card.selected').getAttribute('data-select-agent'), run.manager.id);
+    await page.locator('#console-panel:modal').waitFor();
+    await assertSingleConsole(page);
+    assert.equal(await page.locator('#run-workspace').getAttribute('data-agent-id'),run.manager.id);
     assert.equal(await page.locator('.console-failure').count(), 0, 'other employee failure does not leak into this console');
-    await page.locator('#collaboration-mode').click();
+    await page.locator('[data-close-task-console]').click();
     const executionLink = page.locator('[data-collaboration-record="' + workInstruction.id + '"]').getByRole('button', { name: '本轮控制台' });
     assert.equal(await executionLink.getAttribute('data-open-collaboration-trace'), recovered.id, 'records without source invocation open their real execution');
     await executionLink.click();
@@ -267,38 +269,44 @@ try {
     const errorLine = page.locator('.log-message.error', { hasText: 'FLOW_OLD_ERROR' });
     await errorLine.waitFor();
     assert.equal(await errorLine.evaluate(el => getComputedStyle(el).color), await page.locator('body').evaluate(el => { const probe=document.createElement('span');probe.style.color='var(--danger-ink)';el.append(probe);const color=getComputedStyle(probe).color;probe.remove();return color; }), 'historical failure stays red in the console log');
-    assert.equal(await page.locator('[data-select-agent="agent_engineer"]').getAttribute('data-execution-state'),'idle','successful retry clears employee error state');
-    assert.equal(await page.locator('[data-select-agent="agent_designer"]').getAttribute('data-execution-state'),'error');
-    assert.match(await page.locator('[data-select-agent="agent_designer"]').getAttribute('aria-label'),/错误/,'employee failure is exposed by the member control');
     await page.screenshot({ path: join(root, 'console-failure.png'), fullPage: true });
-    await page.locator('#collaboration-mode').click();
+    await page.locator('[data-close-task-console]').click();
+    const details = page.locator('#workspace-details');
+    const wasOpen = await details.isVisible();
+    if (!wasOpen) await page.locator('[data-toggle-task-details]').click();
+    const failureBadge = id => details.locator('.task-member-row').filter({has:page.locator(`[data-task-member-detail="${id}"]`)}).locator('.task-member-error');
+    assert.equal(await failureBadge('agent_engineer').count(),0,'successful retry clears employee error');
+    await failureBadge('agent_designer').waitFor();
+    if (!wasOpen) await page.locator('[data-toggle-task-details]').click();
     assert.equal(await page.locator('.collaboration-files, [data-collaboration-file], [data-collaboration-directory], [data-collaboration-jump], .collaboration-acceptance-detail').count(),0,'no automatic acceptance attachments or duplicate instructions');
-    await page.locator('[data-collaboration-latest]').click();
-    await row('FLOW_FINAL').waitFor();
+    const showLatest = async () => {
+      await Promise.all([
+        page.waitForResponse(r=>r.url().includes('/collaboration?') && !r.url().includes('before=')),
+        page.locator('[data-collaboration-latest]').click(),
+      ]);
+      await page.locator('.human-message-list[aria-busy=false]').waitFor();
+      await row('FLOW_FINAL').waitFor();
+    };
+    await showLatest();
     assert.equal(await row('FLOW_FINAL').count(),1);
     assert.equal(await row('FLOW_FINAL').locator('.collaboration-kind').innerText(),'提交验收');
     assert.equal(await row('FLOW_ACCEPTANCE').count(),0,'same-invocation platform acceptance explanation does not duplicate the manager report');
     while(!await row('FLOW_HANDOFF').count() && await page.locator('.human-message-list[data-history-before]').count()){const response=page.waitForResponse(r=>r.url().includes('/collaboration?')&&r.url().includes('before='));await scrollEarlier(page,'.human-message-list');await response;await page.waitForTimeout(150);}
     const reportBody=row('FLOW_HANDOFF').locator('.collaboration-body-content');
     await reportBody.locator('h1').waitFor();
-    assert.equal(await reportBody.locator('strong').count(),1,'collapsed message already renders Markdown');
+    assert.equal(await reportBody.locator('strong').count(),1,'full message renders Markdown');
     assert.equal(await reportBody.locator('li').count(),10,'full Markdown content is in the DOM');
     assert.doesNotMatch(await reportBody.textContent(),/rawResponse|"status"|\\n/);
-    const expand=row('FLOW_HANDOFF').getByRole('button',{name:'展开全文',exact:true});
-    await expand.waitFor();
-    assert.ok(await reportBody.evaluate(el=>el.scrollHeight>el.clientHeight && Math.abs(el.clientHeight-parseFloat(getComputedStyle(el).lineHeight)*10)<2),'body is clipped to ten lines');
-    await reportBody.evaluate(el=>window.flowReportNode=el);
     await row('FLOW_HANDOFF').scrollIntoViewIfNeeded();
-    await page.screenshot({path:join(root,'handoff-collapsed.png'),fullPage:true});
-    await expand.focus();await page.keyboard.press('Enter');
-    assert.ok(await reportBody.evaluate(el=>el===window.flowReportNode && el.clientHeight===el.scrollHeight),'expand keeps the same rendered DOM');
-    await page.screenshot({path:join(root,'handoff-expanded.png'),fullPage:true});
-    await page.locator('#console-mode').click();await page.locator('#collaboration-mode').click();
-    assert.equal(await row('FLOW_HANDOFF').getByRole('button',{name:'收起',exact:true}).getAttribute('aria-expanded'),'true','expanded reading state survives a tab round trip');
-    await row('FLOW_HANDOFF').getByRole('button',{name:'收起',exact:true}).click();
-    assert.equal(await row('FLOW_ASSIGN').locator('[data-expand-collaboration-body]').isVisible(),false,'short messages have no expand button');
+    assert.equal(await page.locator('[data-expand-collaboration-body]').count(),0);
+    assert.ok(await reportBody.evaluate(el=>el.clientHeight >= el.scrollHeight-1 && el.clientHeight > parseFloat(getComputedStyle(el).lineHeight)*10),'long handoff renders without clipping');
+    await page.screenshot({path:join(root,'handoff-full.png'),fullPage:true});
+    await page.locator('#collaboration-mode').press('3');
+    await page.locator('#console-panel:modal').waitFor();
+    await page.locator('[data-close-task-console]').click();
+    assert.ok(await reportBody.evaluate(el=>el.clientHeight >= el.scrollHeight-1),'closing the console keeps full content');
     assert.equal(await page.evaluate(() => Boolean(window.flowInjected)), false, 'record content remains safe');
-    await page.locator('[data-collaboration-latest]').click();await row('FLOW_FINAL').waitFor();
+    await showLatest();
     await row('FLOW_FINAL').scrollIntoViewIfNeeded();
     await page.screenshot({path:join(root,'acceptance-summary.png'),fullPage:true});
     const panel = page.locator('#working-directory-panel');
@@ -339,7 +347,7 @@ try {
       if(olderPage.items.length)await page.locator(`[data-collaboration-record="${olderPage.items[0].id}"]`).waitFor();else break;
     }
     await row('FLOW_HUMAN').waitFor();assert.equal(await row('FLOW_ASSIGN').count(),1,'employee and human records remain together');
-    await page.locator('[data-collaboration-latest]').click();await row('FLOW_FINAL').waitFor();
+    await showLatest();
   while (await page.locator('.human-message-list[data-history-before]').count()) { const response=page.waitForResponse(r=>r.url().includes('/collaboration?')&&r.url().includes('before=')); await scrollEarlier(page,'.human-message-list'); await response; await page.waitForTimeout(150); }
   await page.locator('.human-message-list').evaluate(el => { el.scrollTop = 0; });
   await page.screenshot({ path: join(root, 'flow-wide.png'), fullPage: true });
@@ -376,8 +384,7 @@ try {
     const humanLayout=await row('FLOW_HUMAN').evaluateAll(([row])=>({border:getComputedStyle(row).borderBottomWidth,width:row.getBoundingClientRect().width,container:row.parentElement.clientWidth-parseFloat(getComputedStyle(row.parentElement).paddingLeft)-parseFloat(getComputedStyle(row.parentElement).paddingRight),bubble:row.querySelector('.collaboration-content').getBoundingClientRect().width}));
     assert.equal(humanLayout.border,'1px','human messages also have full-width dividers');
     assert.ok(humanLayout.width>=humanLayout.container-12 && humanLayout.bubble<=humanLayout.width*.72+1,'only the human bubble is width-constrained');
-    await page.locator('#console-mode').click();
-    await page.locator('[data-select-agent="agent_engineer"]').click();
+    await openMemberConsole(page, 'agent_engineer');
     const prompt = page.locator(`[data-console-key="prompt:${recovered.id}"]`);
     await prompt.waitFor(); if (await prompt.getAttribute('open') === null) await prompt.locator('summary').click();
     const text = prompt.locator('.prompt-snapshot-text'); await text.waitFor();

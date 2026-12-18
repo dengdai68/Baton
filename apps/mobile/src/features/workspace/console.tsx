@@ -7,7 +7,7 @@
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { ChevronDown, ChevronLeft, ChevronRight, Square, SquareTerminal } from 'lucide-react-native';
+import { ChevronDown, X, ChevronRight, Square, SquareTerminal } from 'lucide-react-native';
 import { type ReactNode, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, Text, View } from 'react-native';
 
@@ -398,7 +398,6 @@ export function ConsoleStream({ title, agentId, traceId, runningTaskTraceId, bas
   const { colors, metrics } = useTheme();
   const list = useRef<FlatList<Item>>(null);
   const following = useRef(true);
-  const [closed, setClosed] = useState<Set<string>>(() => new Set());
   const pages = useInfiniteQuery({
     queryKey: [...scope, 'console', base, agentId, traceId ?? null],
     initialPageParam: null as string | null,
@@ -411,7 +410,7 @@ export function ConsoleStream({ title, agentId, traceId, runningTaskTraceId, bas
   const header = (
     <SafeAreaView edges={['top','left','right']} style={{backgroundColor:colors.bgCanvas}}>
       <View style={{minHeight:48, flexDirection:'row', alignItems:'center', paddingHorizontal:16, borderBottomWidth:1, borderColor:colors.borderSubtle}}>
-        <HeaderButton icon={ChevronLeft} label={$t('后退')} onPress={()=>router.canGoBack() ? router.back() : router.replace(base.startsWith('/api/runs/') ? '/tasks' : '/chats')}/>
+        <HeaderButton icon={X} label={$t('关闭')} onPress={()=>router.canGoBack() ? router.back() : router.replace(base.startsWith('/api/runs/') ? '/tasks' : '/chats')}/>
         <Txt accessibilityRole="header" variant="titleSm" weight="semibold" numberOfLines={1} style={{flex:1,textAlign:'center'}}>{title}</Txt>
         <View style={{width:44}}>{stopId && <StopExecutionButton base={base} traceId={stopId} size={44}/>}</View>
       </View>
@@ -426,9 +425,8 @@ export function ConsoleStream({ title, agentId, traceId, runningTaskTraceId, bas
   const groups = groupRows(consoleRows(loaded, agentId, traces, { traceId, hasMore: Boolean(pages.hasNextPage) }));
   const items: Item[] = groups.flatMap((group) => [
     { kind: 'card' as const, group, trace: group.traceId ? traceById.get(group.traceId) : undefined },
-    ...(closed.has(group.key) ? [] : group.rows.map((row, index) => ({ kind: 'row' as const, row, group: group.key, last: index === group.rows.length - 1 }))),
+    ...group.rows.map((row, index) => ({ kind: 'row' as const, row, group: group.key, last: index === group.rows.length - 1 })),
   ]);
-  const toggle = (key: string) => setClosed((current) => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next; });
 
   function render({ item }: { item: Item }) {
     const edge = { marginHorizontal: 12, backgroundColor: colors.bgRaised, borderColor: colors.border, borderLeftWidth: 1, borderRightWidth: 1 };
@@ -440,22 +438,19 @@ export function ConsoleStream({ title, agentId, traceId, runningTaskTraceId, bas
       );
     }
     const { group, trace } = item;
-    const open = !closed.has(group.key);
     const start = trace?.startedAt || trace?.createdAt;
     const status = trace?.status ? ({ running: $t('执行中'), completed: $t('已结束'), failed: $t('失败'), cancelled: $t('已取消') } as Record<string, string>)[trace.status] || trace.status : '';
     const records = group.rows.filter((row) => !row.prompt).length;
-    const Chevron = open ? ChevronDown : ChevronRight;
     return (
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => toggle(group.key)}
-        style={[edge, { borderTopWidth: 1, borderBottomWidth: open ? 0 : 1, borderTopLeftRadius: metrics.radius.md, borderTopRightRadius: metrics.radius.md, borderBottomLeftRadius: open ? 0 : metrics.radius.md, borderBottomRightRadius: open ? 0 : metrics.radius.md, marginBottom: open ? 0 : 12, paddingHorizontal: 12, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }]}>
-        <Chevron size={15} color={colors.textTertiary} />
+      <View accessibilityRole="header" style={[edge, { borderTopWidth: 1, borderTopLeftRadius: metrics.radius.md, borderTopRightRadius: metrics.radius.md,
+        paddingHorizontal: 12, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }]}>
         <Txt variant="small" weight="semibold">{group.traceId ? $t('执行') : $t('记录')}</Txt>
         {trace?.workflowNodeId ? <Txt variant="small" tone="secondary" numberOfLines={1} style={{ flexShrink: 1 }}>{context.nodeTitle(trace.workflowNodeId) || trace.workflowNodeId}</Txt> : null}
         <View style={{ flex: 1 }} />
         {start ? <Txt variant="caption" tone="tertiary" numeric>{formatExactTime(start)}</Txt> : null}
         <Txt variant="caption" tone="tertiary">{$t('{0} 条', [records])}</Txt>
         {status ? <Txt variant="caption" color={trace?.status === 'failed' ? colors.stFailed : trace?.status === 'running' ? colors.stRunning : colors.textTertiary}>{status}</Txt> : null}
-      </Pressable>
+      </View>
     );
   }
 

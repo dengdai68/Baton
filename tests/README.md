@@ -201,3 +201,11 @@ automations.test.mjs 验证自动化轮次主动发言与员工禁止主动询�
 任务操作回执测试覆盖重复提交、失败回退、延迟详情、跨任务切换与单条 Trace 终止。
 
 `run-timeline.test.mjs` 覆盖跨页恢复、同毫秒重试、独立失败和泳道绘制范围。`run-files-security.test.mjs` 对比泳道和当前文件树的可见路径。
+
+## 任务项目与桌面导航
+
+`http-contract-writes.test.mjs` 让已登录 CLI 经真实 HTTP 创建、筛选、移动任务，覆盖无效批次回滚、归档拒绝和恢复。桌面交互另用隔离 Electron 验证。
+
+`settings.test.mjs` 检查任务中心待处理角标在零值、普通计数和大于 99 时的显示，以及独立待处理入口已移除。
+
+桌面端用 `helpers/task-console.mjs` 从任务详情打开指定成员控制台，并断言弹窗只含单栏日志。运行和失败标记在任务详情验证。

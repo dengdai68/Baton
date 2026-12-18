@@ -33,6 +33,13 @@ export const directoryTitle = (kind: DirectoryKind) => ({
   agents: $t('数字员工'), teams: $t('团队'), workflows: $t('工作流'), roles: $t('角色'), plugins: $t('插件'), mcp: 'MCP',
 })[kind];
 
+export function directoryGroup(kind: DirectoryKind): { title: string; kinds: DirectoryKind[] } {
+  if (kind === 'workflows') return { title: directoryTitle(kind), kinds: [kind] };
+  if (kind === 'plugins' || kind === 'mcp') return { title: $t('扩展中心'), kinds: ['plugins', 'mcp'] };
+  return { title: $t('数字员工'), kinds: ['agents', 'roles', 'teams'] };
+}
+export const directoryTab = (kind: DirectoryKind) => kind === 'agents' ? $t('员工') : directoryTitle(kind);
+
 export const directoryIcons: Record<DirectoryKind, LucideIcon> = { agents: Bot, teams: Users, workflows: WorkflowIcon, roles: IdCard, plugins: Puzzle, mcp: Plug };
 
 export const openDirectory = (kind: DirectoryKind, id: string) => router.push({ pathname: '/directory/detail', params: { kind, id } });

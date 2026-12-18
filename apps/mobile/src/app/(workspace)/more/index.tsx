@@ -5,31 +5,25 @@ import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { DirectoryKind } from '@/features/directory/api';
-import { directoryIcons, directoryTitle } from '@/features/directory/views';
+import { directoryIcons, directoryGroup, directoryTab } from '@/features/directory/views';
 import { WorkspaceSwitcher } from '@/workspace/switcher';
 import { $t, useLocale } from '@/i18n';
 import { useTheme } from '@/theme';
 import { IconButton } from '@/ui/icon-button';
 import { Txt } from '@/ui/text';
 
-const ORGANIZATION: DirectoryKind[] = ['agents', 'teams', 'workflows', 'roles'];
-const EXTENSIONS: DirectoryKind[] = ['plugins', 'mcp'];
+const SECTIONS: DirectoryKind[] = ['agents', 'workflows', 'plugins'];
 const PAGE_GUTTER = 16;
 const CARD_GAP = 8;
-
-function directorySummary(kind: DirectoryKind) {
-  return {
-    agents: $t('成员与运行配置'), teams: $t('成员组成与职责'), workflows: $t('步骤与交接'),
-    roles: $t('职责与能力'), plugins: $t('已安装的扩展'), mcp: $t('已配置的工具服务'),
-  }[kind];
-}
 
 function DirectorySection({ title, kinds, columns }: { title: string; kinds: DirectoryKind[]; columns: 1 | 2 }) {
   const { colors, metrics } = useTheme();
   const card = (kind: DirectoryKind) => {
     const Icon = directoryIcons[kind];
+    const group = directoryGroup(kind);
+    const summary = kind === 'workflows' ? $t('步骤与交接') : group.kinds.map(directoryTab).join(' · ');
     return (
-      <Pressable key={kind} accessibilityRole="button" accessibilityLabel={directoryTitle(kind)} accessibilityHint={directorySummary(kind)}
+      <Pressable key={kind} accessibilityRole="button" accessibilityLabel={group.title} accessibilityHint={summary}
         onPress={() => router.push({ pathname: '/directory', params: { kind } })}
         style={({ pressed }) => ({
           flex: 1, minWidth: 0, minHeight: columns === 2 ? 100 : 84, padding: 11, borderRadius: metrics.radius.lg,
@@ -41,8 +35,8 @@ function DirectorySection({ title, kinds, columns }: { title: string; kinds: Dir
           </View>
           <ChevronRight size={15} color={colors.textSecondary} />
         </View>
-        <Txt weight="semibold">{directoryTitle(kind)}</Txt>
-        <Txt variant="small" tone="secondary" style={{ marginTop: 2 }}>{directorySummary(kind)}</Txt>
+        <Txt weight="semibold">{group.title}</Txt>
+        <Txt variant="small" tone="secondary" style={{ marginTop: 2 }}>{summary}</Txt>
       </Pressable>
     );
   };
@@ -71,8 +65,7 @@ export default function More() {
         <WorkspaceSwitcher compact />
         <IconButton icon={Settings} label={$t('设置')} tone="neutral" size={44} iconSize={Math.min(32, Math.round(type.body.size * fontScale * 1.2))} onPress={() => router.push('/settings')} />
       </View>
-      <DirectorySection title={$t('组织')} kinds={ORGANIZATION} columns={columns} />
-      <DirectorySection title={$t('扩展')} kinds={EXTENSIONS} columns={columns} />
+      <DirectorySection title={$t('组织')} kinds={SECTIONS} columns={columns} />
     </ScrollView>
   );
 }

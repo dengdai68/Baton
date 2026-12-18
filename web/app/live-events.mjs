@@ -75,7 +75,7 @@ export function createLiveEvents({ refreshDirectory, communicationUI, refreshNav
       refreshWorkspaceTopics(['tasks', 'chats', 'chat-console', 'automations']);
       if (connected && runId) {
         scheduleWorkspaceRefresh(runId);
-        if (workspaceView(runId).tab === "console" && state.selectedAgentId) loadConsolePage(runId, state.selectedAgentId);
+        if (workspaceView(runId).consoleOpen && state.selectedAgentId) loadConsolePage(runId, state.selectedAgentId);
       }
       connected = true;
     });
@@ -100,10 +100,10 @@ export function createLiveEvents({ refreshDirectory, communicationUI, refreshNav
         // A latest-page replacement buffers concurrent SSE until its response;
         // never attach a new tail to a stale historical window across a gap.
         if (page.loadingMode !== 'reset') {
-          const stream = event.actor.id === state.selectedAgentId && workspaceView(runId).tab === "console" && $("#trace-stream");
+          const stream = event.actor.id === state.selectedAgentId && workspaceView(runId).consoleOpen && $("#trace-stream");
           const holdReading = page.loadingMode === 'older' || (page.events.length >= 200 && stream && !captureConsoleReading(stream).following);
           appendConsoleLive(page, [event], holdReading);
-          if (event.actor?.id === state.selectedAgentId && workspaceView(runId).tab === "console" && !session.consoleRenderTimer) session.consoleRenderTimer = setTimeout(() => {
+          if (event.actor?.id === state.selectedAgentId && workspaceView(runId).consoleOpen && !session.consoleRenderTimer) session.consoleRenderTimer = setTimeout(() => {
             session.consoleRenderTimer = null; renderConsolePage(); }, 100);
         }
       }

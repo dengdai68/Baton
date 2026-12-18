@@ -212,3 +212,11 @@ Baton 保留在菜单栏时可正常运行 tasks collaboration。CLIENT_UNAVAILA
 `tasks retry-failed-node` 和 `tasks retry-orchestration` 与客户端共用任务恢复逻辑，一次恢复同一 Run 中仍失败的所有投递。节点 ID 用于校验当前失败，成功结果和手动终止记录保留。
 
 `tasks timeline` 保留所有执行尝试和历史快照，文本标出当前文件不可见的路径，JSON 提供 `workspaceVisible`，与桌面泳道标记使用相同判断。
+
+## 任务项目与桌面导航
+
+从 `baton tasks projects --help` 开始。项目操作为 create-project、update-project、move，列表和草稿读写复用 tasks 组，`--project none` 选择未加入项目的任务。
+
+项目文件夹颜色由 Store 创建时随机分配，改名、归档、恢复均保留原值。`tasks create-project`、`tasks update-project` 和任务内的 `newProject` 使用同一输入契约，`color` 仅在输出中提供。
+
+创建或编辑草稿时加 --start，成功回执中的 task 也保留已关联的 projectId。

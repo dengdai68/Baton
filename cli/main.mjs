@@ -17,7 +17,7 @@ import { collaborationRecords } from '../client/console-projections.mjs';
 function parse(argv) {
   const args = [], flags = {};
   const switches = new Set(['help', 'yes', 'online', 'all', 'password-stdin', 'json', 'archived', 'start', 'refresh', 'follow', 'full', 'runtime']);
-  const values = new Set(['file', 'session-file', 'username', 'page', 'search', 'endpoint-file', 'status', 'run', 'workflow', 'role', 'usage', 'client-request-id', 'agent', 'event', 'before', 'at', 'limit', 'kind', 'path', 'output', 'offset', 'attachment', 'artifact']);
+  const values = new Set(['file', 'session-file', 'username', 'page', 'search', 'endpoint-file', 'status', 'run', 'workflow', 'project', 'role', 'usage', 'client-request-id', 'agent', 'event', 'before', 'at', 'limit', 'kind', 'path', 'output', 'offset', 'attachment', 'artifact']);
   values.add('target'); values.add('older-than-days');
   for (const key of ['from','to','by']) values.add(key);
   for (let i = 0; i < argv.length; i++) {
@@ -88,6 +88,10 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
       if(operation==='get' && flags.before!==undefined)throw usage('communications get 已改用 --page 翻页', '默认读取最新 20 条、最新在前；--page N 读取更早的第 N 页，--all 读取全部。');
     }
     if (group === 'tasks') {
+      if (['create','update','list','move','update-project'].includes(operation)) allowed.push('project');
+      if (['move','create-project','update-project'].includes(operation)) allowed.push('file');
+      if (operation==='projects') allowed.push('search');
+      if (operation==='update-project' && !flags.project) throw usage('需要 --project ID_OR_NAME');
       if (['create','update'].includes(operation)) allowed.push('start', 'workflow');
       if (['retry-failed-node','stop-execution'].includes(operation))allowed.push('file');
       if(['files','file','download','diff'].includes(operation))allowed.push('path');
@@ -280,6 +284,7 @@ const newestFirst = (a, b) => String(b.createdAt || '').localeCompare(String(a.c
 function taskView(task, { summary = false } = {}) {
   const members = (task.members || [...(task.memberSnapshots || []), task.managerSnapshot].filter(Boolean)).map(({id,name}) => reference(id,name));
   const base = { id: task.id, title: task.title, status: task.status, workflow: {id: task.workflowTemplateId || null, name: task.workflowSnapshot?.name || "默认协作"}, members, memberCount: task.memberAgentIds?.length ?? members.length, updatedAt: task.updatedAt, archivedAt: task.archivedAt, pinnedAt: task.pinnedAt || null };
+  if (task.projectId) base.projectId = task.projectId;
   if (task.autoRetry) base.autoRetry = task.autoRetry;
   if (summary) return base;
   return { ...base, objective: task.objective,
@@ -310,6 +315,35 @@ function progressAction(task, workspace, questions) {
 }
 
 async function executeTaskCommand(client, operation, id, flags, page, stdin, options) {
+  let projectId;
+  if (flags.project) {
+    if (flags.project === 'none' && operation !== 'update-project') projectId = null;
+    else {
+      const { projects } = await client.request('/api/projects');
+      const found = projects.find(p=>p.id===flags.project) || projects.find(p=>p.name===flags.project);
+      if (!found) throw new CliError('NOT_FOUND','项目不存在','用 tasks projects 查询项目 ID。',4);
+      projectId = found.id;
+    }
+  }
+  function applyProject(input) {
+    if (projectId === undefined) return;
+    if (!input || typeof input !== 'object' || Array.isArray(input) || input.newProject ||
+        (Object.hasOwn(input, 'projectId') && input.projectId !== projectId)) throw usage('--project 与文件输入冲突');
+    input.projectId = projectId;
+  }
+  if (operation === 'projects') {
+    const result = await client.request('/api/projects');
+    if (flags.search) result.projects = result.projects.filter(p=>p.name.toLowerCase().includes(flags.search.trim().toLowerCase()));
+    return result;
+  }
+  if (['create-project','update-project','move'].includes(operation)) {
+    const input = await readInput(flags.file, stdin);
+    if (operation === 'move') applyProject(input);
+    validateInput(input, contracts.tasks[operation].input);
+    const edit = operation === 'update-project';
+    return client.request(edit ? '/api/projects/'+projectId : operation === 'move' ? '/api/project-tasks' : '/api/projects',
+      {method:edit?'PUT':'POST',body:input});
+  }
   if (['terminate', 'delete'].includes(operation) && !flags.yes) throw usage('此命令需要显式 --yes', 'terminate 停止执行并保留记录；delete 永久删除任务及运行记录、本地交付快照。');
   if (operation === 'delete') {
     const result = await client.request(`/api/tasks/${id}`, { method: 'DELETE', body: {} });
@@ -319,6 +353,7 @@ async function executeTaskCommand(client, operation, id, flags, page, stdin, opt
   const paginate = items => ({ items: flags.all ? items : items.slice((page - 1) * 20, page * 20), total: items.length, page: flags.all ? null : page, pageSize: flags.all ? null : 20, hasMore: !flags.all && page * 20 < items.length });
   if (['create','update'].includes(operation)) {
     const input = await readInput(flags.file, stdin);
+    applyProject(input);
     // --workflow supplies a patch field after its reference is resolved.
     const schema = contracts.tasks[operation].input;
     validateInput(input, operation === 'update' && flags.workflow ? { ...schema, minProperties: 0 } : schema);
@@ -333,10 +368,11 @@ async function executeTaskCommand(client, operation, id, flags, page, stdin, opt
       input.workflowTemplateId = workflowId;
     }
     const { task } = await client.request(operation==='update'?`/api/tasks/${id}`:'/api/tasks', { method: operation==='update'?'PUT':'POST', body: input });
-    if (!flags.start) return { task: keyFields(task, ['id', 'title', 'status']) };
+    const receipt = keyFields(task, ['id', 'title', 'status', ...(task.projectId ? ['projectId'] : [])]);
+    if (!flags.start) return { task: receipt };
     try {
       const { run } = await client.request(`/api/tasks/${task.id}/run`, { method: 'POST', body: {} });
-      return { task: { ...keyFields(task, ['id', 'title']), status: run.status }, run: runReceipt(run) };
+      return { task: { ...receipt, status: run.status }, run: runReceipt(run) };
     } catch (error) {
       if (operation === 'update') throw Object.assign(new CliError('TASK_UPDATED_START_FAILED', `任务修改已保存（${task.id}），启动未能确认`, `任务 ID：${task.id}。先用 tasks progress ${task.id} 核实状态；若尚未启动，再用 tasks start ${task.id}。不要重复提交修改。${error instanceof CliError ? ' ' + error.message : ''}`, error.exitCode || 5), { taskId: task.id });
       throw Object.assign(new CliError('TASK_CREATED_START_FAILED', `任务已创建（${task.id}），启动未能确认`, `任务 ID：${task.id}。先用 tasks progress ${task.id} 核实状态；若尚未启动，再用 tasks start ${task.id}。不要重复创建。${error instanceof CliError ? ' ' + error.message : ''}`, error.exitCode || 5), { taskId: task.id });
@@ -359,6 +395,7 @@ async function executeTaskCommand(client, operation, id, flags, page, stdin, opt
   if (operation === 'list') {
     validateInput(keyFields(flags, ['status']), contracts.tasks.list.query, 'query');
     const query=new URLSearchParams({page:String(page),search:flags.search||'',status:flags.status||'',archived:String(Boolean(flags.archived))});
+    if(projectId !== undefined) query.set('project', projectId ?? 'none');
     if(flags.workflow){
       const refs=await client.request('/api/catalog-references'), candidates=[...refs.workflowTemplates,...refs.taskWorkflows];
       const exact=candidates.find(item=>item.id===flags.workflow), matches=[...new Set(candidates.filter(item=>item.name===flags.workflow).map(item=>item.id))];

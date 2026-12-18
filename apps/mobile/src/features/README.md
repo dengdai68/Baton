@@ -5,3 +5,5 @@
 - `automations/` 处理自动化状态与触发记录行。
 - `directory/` 处理员工、团队、角色、工作流和扩展目录的请求与页面组件。
 - `catalog.ts` 汇总代码共用的目录信息，`settings.tsx` 提供共用设置界面。
+
+tasks/projects.ts 维护项目筛选及写入参数，tasks/project-picker.tsx 提供筛选、表单和批量移动共用的项目选择器。

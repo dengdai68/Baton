@@ -1,9 +1,11 @@
 import { tasks } from "../../client/contracts/tasks.mjs";
 import { assertContract, assertWorkflowBranches, runtime } from "./inputs.mjs";
 import { clone, humanMember, now, text } from "./shared.mjs";
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
+
+const projectColors = ['blue', 'violet', 'green', 'orange', 'red', 'gray'];
 
 // Record delivery reviews and resolve acceptance requests.
 export function acceptanceCommands({ addEvent, beginWait, getRun, getTask, journal, notify, save }) {
@@ -190,6 +192,21 @@ export function taskCommands(
     withRoleSnapshot,
   },
 ) {
+  function resolveProject(id, currentId) {
+    if (id === null) return null;
+    const project = journal.get("projects", id);
+    if (!project) throw new Error("项目不存在");
+    if (project.archivedAt && id !== currentId) throw new Error("项目已归档，请先恢复项目");
+    return id;
+  }
+
+  function projectName(value, except) {
+    const name = text(value, "项目名称");
+    if (state.projects.some(p => p.id !== except && p.name.toLowerCase() === name.toLowerCase()))
+      throw new Error("已有同名项目，请使用其他名称");
+    return name;
+  }
+
   // Validate node ownership against the selected team and repository bindings.
   function assignments(currentMembers, template, input = {}) {
     const result = {};
@@ -211,6 +228,50 @@ export function taskCommands(
     return result;
   }
   return {
+    listProjects() {
+      const totals = new Map();
+      for (const task of state.tasks) {
+        if (task.kind === "automation" || task.archivedAt) continue;
+        const id = task.projectId || null;
+        totals.set(id, (totals.get(id) || 0) + 1);
+      }
+      return { projects: state.projects.map(p => ({ ...p, count: totals.get(p.id) || 0 })),
+        unassigned: totals.get(null) || 0 };
+    },
+
+    createProject(input) {
+      assertContract(input, tasks["create-project"].body);
+      return this.transaction(() => {
+        const project = { id: "project_" + randomUUID(), name: projectName(input.name), color: projectColors[randomInt(projectColors.length)], archivedAt: null };
+        state.projects.push(project);
+        return clone(project);
+      });
+    },
+
+    updateProject(id, input) {
+      assertContract(input, tasks["update-project"].body);
+      return this.transaction(() => {
+        const project = journal.get("projects", id);
+        if (!project) throw new Error("项目不存在");
+        if (input.name !== undefined) project.name = projectName(input.name, id);
+        if (input.archived !== undefined) project.archivedAt = input.archived ? project.archivedAt || now() : null;
+        return clone(project);
+      });
+    },
+
+    moveTasks(input) {
+      assertContract(input, tasks.move.body);
+      return this.transaction(() => {
+        const changes = input.taskIds.map(id => {
+          const task = getTask(id);
+          if (!task || task.kind === "automation" || task.archivedAt) throw new Error("请选择未归档的普通任务");
+          return { id, previous: task.projectId ?? null, projectId: resolveProject(input.projectId, task.projectId) };
+        });
+        for (const change of changes) getTask(change.id).projectId = change.projectId;
+        return changes;
+      });
+    },
+
     buildTask(input = {}, previous = null) {
       if (Object.hasOwn(input, "acceptanceCriteria")) throw new Error("不支持的任务字段 acceptanceCriteria");
       if (Object.hasOwn(input, "teamId")) throw new Error("任务不再绑定团队，请将团队员工加入 memberAgentIds");
@@ -306,6 +367,7 @@ export function taskCommands(
         objective: text(input.objective, "任务目标"),
         workspacePath: resolve(workspacePath),
         kind: "manual",
+        projectId: resolveProject(input.projectId ?? null, previous?.projectId),
         workflowTemplateId: template.id,
         workflowSnapshot: effectiveTemplate,
         nodeAssignments,
@@ -321,11 +383,19 @@ export function taskCommands(
     },
 
     createTask(input = {}, access = null) {
-      const item = this.buildTask(input);
-      if (access) item.access = clone(access);
-      state.tasks.push(item);
-      save();
-      return clone(item);
+      return this.transaction(() => {
+        const item = this.buildTask(this.withNewProject(input));
+        if (access) item.access = clone(access);
+        state.tasks.push(item);
+        return clone(item);
+      });
+    },
+
+    withNewProject(input) {
+      if (!input.newProject) return input;
+      if (input.projectId != null) throw new Error("已有项目和新项目不可同时指定");
+      const { newProject, ...fields } = input;
+      return { ...fields, projectId: this.createProject(newProject).id };
     },
 
     updateTask(taskId, input = {}) {
@@ -340,8 +410,8 @@ export function taskCommands(
       // Providing either selector replaces the selection; teams remain only an
       // input convenience and are never retained as a live Task binding.
       if (Object.hasOwn(input, "memberAgentIds") || Object.hasOwn(input, "teamIds")) next.memberAgentIds = [];
-      const candidate = this.buildTask({ ...next, ...input }, current);
       return this.transaction(() => {
+        const candidate = this.buildTask({ ...next, ...this.withNewProject(input) }, current);
         Object.assign(current, candidate);
         save();
         return taskReadModel(current);

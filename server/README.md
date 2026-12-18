@@ -349,3 +349,9 @@ HTTP 工作文件路由在读取 HTML、Markdown 后生成静态 HTML 或流程�
 任务文件读取在 `http/routes/files.mjs` 核对 Trace 归属。`run-files.mjs` 只允许本次 Run 的 Trace output 绝对文件路径作为工作目录相对路径以外的只读来源，详见 [文件访问](../docs/13-local-artifact-rendering.md)。
 
 任务时序 HTTP 路由通过 Run Files 的 `visibleWorkingFiles` 批量核对本页快照对应的当前文件，返回 `workspaceVisible`。无法访问时保留历史，标记为不可见。
+
+## 任务项目与桌面导航
+
+`store/tasks.mjs` 负责项目名称去重、归档和批量调整归属，`store/queries.mjs` 负责任务目录投影。GET/POST /api/projects、PUT /api/projects/:id 和 POST /api/project-tasks 通过直连与 Relay 的设备接口按路径和方法放行，复用任务路由与删除互斥检查。
+
+项目文件夹颜色由 Store 创建时随机分配，改名、归档、恢复均保留原值。`tasks create-project`、`tasks update-project` 和任务内的 `newProject` 使用同一输入契约，`color` 仅在输出中提供。

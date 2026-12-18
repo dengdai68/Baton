@@ -208,22 +208,21 @@ function updateConsoleRows(stream, rows, identity, traceById, showEmpty) {
   for (const group of groups) {
     let card = existingGroups.get(group.key);
     if (!card) {
-      card = document.createElement('details'); card.className = 'console-execution';
-      card.dataset.consoleExecution = group.key; card.dataset.consoleKey = `execution:${group.key}`;
-      card.dataset.defaultOpen = ''; card.open = true;
-      setHtml(card, html`<summary class="console-execution-heading"></summary><div class="console-execution-rows"></div>`);
+      card = document.createElement('section'); card.className = 'console-execution';
+      card.dataset.consoleExecution = group.key;
+      setHtml(card, html`<div class="console-execution-heading"></div><div class="console-execution-rows"></div>`);
     }
     const trace = traceById.get(group.traceId), start = trace?.startedAt || trace?.createdAt;
     const status = trace?.status ? ({running:$t("执行中"),completed:$t("已结束"),failed:$t("失败"),cancelled:$t("已取消")}[trace.status] || trace.status) : '';
     const nodeId = trace?.workflowNodeId;
     const nodeTitle = nodeId && (workflowDisplay(state.workspace?.run?.task.workflowSnapshot)?.nodes?.find(node => node.id === nodeId)?.title || nodeId);
-    const header = html`<span class="console-tool-chevron">▶</span><strong>${group.traceId ? $t("执行") : $t("记录")}</strong>
+    const header = html`<strong>${group.traceId ? $t("执行") : $t("记录")}</strong>
       ${trace ? html`<small>${usageSummary(trace.usage,trace.sessionMode)}</small>` : ''}
       ${nodeTitle ? html`<span class="console-execution-node">${nodeTitle}</span>` : ''}
       ${start ? html`<time title="${exactTime(start)}">${exactTime(start)}</time>` : ''}
       <small>${$t("当前已加载 {0} 条", [group.rows.filter(row=>!row.prompt && row.key !== 'empty').length])}</small>
       ${status ? html`<span class="console-execution-status" data-status="${trace.status}">${status}</span>` : ''}`;
-    const heading = card.querySelector(':scope > summary');
+    const heading = card.querySelector(':scope > .console-execution-heading');
     if (heading.innerHTML !== String(header)) setHtml(heading, html`${header}`);
     if (card !== (previousGroup ? previousGroup.nextSibling : stream.firstChild)) stream.insertBefore(card, previousGroup ? previousGroup.nextSibling : stream.firstChild);
     previousGroup = card; existingGroups.delete(group.key);

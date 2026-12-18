@@ -7,7 +7,7 @@ import { ByteCache } from "../client/byte-cache.mjs";
 import { formatMessageTime, partyName } from "../client/console-projections.mjs";
 
 export function stopExecutionButton(traceId, name) {
-  if (!traceId) return '';
+  if (!traceId) return viewHtml``;
   const label = $t("终止 {0} 的本次执行", [name]);
   return viewHtml`<button type="button" class="text-action member-console-icon" data-stop-execution="${traceId}" aria-label="${label}" title="${label}"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="2" fill="currentColor"/></svg></button>`;
 }
@@ -646,9 +646,8 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
   function renderConsolePanel() {
     if (!currentId) return;
     const state = view(currentId), panel = query('[data-communication-console]');
-    panel.hidden = !state.consoleOpen; panel.dataset.open = String(state.consoleOpen);
-    query('.communication-panes').classList.toggle('console-open', state.consoleOpen);
-    query('.communication-layout').classList.toggle('console-expanded', state.consoleOpen);
+    if (state.consoleOpen && !panel.open) panel.showModal();
+    else if (!state.consoleOpen && panel.open) panel.close();
     query('[data-toggle-communication-console]').setAttribute('aria-expanded', String(state.consoleOpen));
     query('[data-chat-roster]').querySelectorAll('[data-chat-member-console]').forEach(button => { const selected = state.consoleOpen && button.dataset.chatMemberConsole === state.consoleAgentId; button.setAttribute('aria-pressed', String(selected)); button.closest('.communication-roster-member').classList.toggle('is-selected', selected); });
     if (!state.consoleOpen) return;
@@ -823,9 +822,9 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       </section>
       <aside class="communication-roster" aria-label="${$t("聊天成员")}" hidden><header><strong data-chat-member-count>${$t("成员")}</strong><button type="button" class="text-action" data-edit-chat-group aria-label="${$t("编辑群聊")}" title="${$t("编辑群聊")}">${settingsIcon}</button><button type="button" class="text-action" data-close-chat-members aria-label="${$t("关闭成员列表")}">×</button></header><div data-chat-roster></div></aside>
       <dialog class="communication-picker communication-member-detail" aria-label="${$t("员工详细信息")}"></dialog>
-      <aside id="communication-console-panel" class="communication-console" data-communication-console hidden>
-        <div class="communication-console-toolbar"><span class="communication-console-avatar" data-chat-console-avatar></span><div class="communication-console-identity"><strong data-chat-console-name></strong><small data-chat-console-runtime></small></div><div class="communication-console-actions"><span data-chat-stop></span><button type="button" class="text-action" data-communication-console-latest>${$t("↓ 最新")}</button><button type="button" class="text-action" data-communication-console-refresh>${$t("刷新")}</button><button type="button" class="text-action" data-close-chat-console aria-label="${$t("关闭控制台")}">×</button></div></div><p class="communication-console-error" data-communication-console-error role="alert"></p><div class="communication-trace-stream" data-communication-stream tabindex="0" role="log" aria-label="${$t("沟通控制台")}"></div>
-      </aside>
+      <dialog id="communication-console-panel" class="communication-console console-dialog" aria-label="${$t("沟通控制台")}" data-communication-console>
+        <div class="communication-console-toolbar"><span class="communication-console-avatar" data-chat-console-avatar></span><div class="communication-console-identity"><strong data-chat-console-name></strong><small data-chat-console-runtime></small></div><div class="communication-console-actions"><span data-chat-stop></span><button type="button" class="text-action" data-communication-console-latest>${$t("↓ 最新")}</button><button type="button" class="text-action" data-communication-console-refresh>${$t("刷新")}</button><button type="button" class="text-action" data-close-chat-console autofocus aria-label="${$t("关闭控制台")}">×</button></div></div><p class="communication-console-error" data-communication-console-error role="alert"></p><div class="communication-trace-stream" data-communication-stream tabindex="0" role="log" aria-label="${$t("沟通控制台")}"></div>
+      </dialog>
     </div>`);
     state.nameEditing = false; renderHeading();
     query('[data-chat-rename]').onclick = beginRename;
@@ -841,7 +840,9 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
     query('[data-toggle-conversation-list]').onclick = event => { const open=query('.communication-layout').classList.toggle('conversation-list-open');event.currentTarget.setAttribute('aria-expanded',String(open)); };
     query('.communication-roster').onkeydown = event => { if(event.key === 'Escape') { event.preventDefault(); setMembersOpen(false); query('[data-toggle-chat-members]').focus(); } };
     query('[data-edit-chat-group]').onclick = () => showGroupEditor(state.conversation);
-    query('[data-close-chat-console]').onclick = () => { state.consoleOpen = false; renderConsolePanel(); };
+    const closeConsole = () => { state.consoleOpen = false; state.consoleRequest = null; renderConsolePanel(); };
+    query('[data-close-chat-console]').onclick = closeConsole;
+    query('[data-communication-console]').oncancel = closeConsole;
     query('[data-toggle-communication-console]').onclick = () => { state.consoleOpen = !state.consoleOpen; state.consoleRequest = null; state.consoleRenderKey = null; renderConsolePanel(); if (state.consoleOpen) void loadConsole(); };
     query('[data-chat-stop]').onclick = async event => {
       const button = event.target.closest('[data-stop-execution]');
@@ -1115,7 +1116,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       renderList(); renderReadErrors();
       if (changed || !timer) { clearInterval(timer); timer = setInterval(update, 15000); update(); }
     },
-    unmount() { markdownCache.clear(); imageViewer?.close(); for(const state of views.values()){state.consoleOpen=false;state.consoleRequest=null;} clearInterval(timer); timer = null; closeFloatingLists(host); host = null; currentId = null; generation++; }
+    unmount() { if (host) query('[data-communication-console]')?.close(); markdownCache.clear(); imageViewer?.close(); for(const state of views.values()){state.consoleOpen=false;state.consoleRequest=null;} clearInterval(timer); timer = null; closeFloatingLists(host); host = null; currentId = null; generation++; }
   };
 }
 

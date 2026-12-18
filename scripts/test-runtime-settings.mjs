@@ -120,17 +120,10 @@ try {
     await page.waitForFunction(width=>innerWidth===width,width);
     await page.goto(origin+'/settings/appearance'); await page.locator(`[name="theme"][value="${theme}"]`).check();
     await page.goto(origin+'/settings/general');
+    assert.equal(await page.locator('[data-settings-panel="repositories"],[data-settings-page="repositories"]').count(),0);
     const closeOptions=page.locator('.settings-radio-option');await closeOptions.first().waitFor();
     assert.ok(await closeOptions.first().evaluate(node=>Math.abs(node.getBoundingClientRect().y-node.nextElementSibling.getBoundingClientRect().y)<1),'close choices share one row');
     await page.screenshot({path:join(root,`general-${theme}-${width}.png`)});
-    await page.goto(origin+'/settings/repositories'); await page.locator('.repository-access-card h4').first().waitFor();
-    assert.equal(await page.locator('.settings-section:not([hidden])').evaluate(section=>[...section.querySelectorAll('h4')].every(h=>parseFloat(getComputedStyle(h).fontSize)<parseFloat(getComputedStyle(section.querySelector('h3')).fontSize))),true);
-    assert.equal(await page.locator('.repository-access-card').first().evaluate(card=>getComputedStyle(card).paddingTop),'12px');
-    for(const card of await page.locator('.repository-access-card').all()) {
-      assert.ok(await card.evaluate(node=>{const input=node.querySelector('input'),button=node.querySelector('[type=submit]');return Math.abs(input.getBoundingClientRect().y-button.getBoundingClientRect().y)<1&&Math.abs(input.getBoundingClientRect().height-button.getBoundingClientRect().height)<1;}),'Token input and save share one row');
-    }
-    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-    await page.screenshot({path:join(root,`repositories-${theme}-${width}.png`)});
     await page.goto(origin+'/settings/runtime'); await codex.waitFor();
     assert.equal(await codex.evaluate(row=>getComputedStyle(row).paddingTop),'12px');
     assert.equal(await page.locator('.runtime-config[open]').count(),0);

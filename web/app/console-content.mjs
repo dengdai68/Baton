@@ -95,8 +95,8 @@ function editDiffMarkup(edit) {
 
 // Read heavy bodies only when visible and all enclosing disclosures are open.
 function consoleContentVisible(node) {
-  const communication = state.currentView === 'communication' && node.closest?.('[data-communication-console]')?.dataset.open === 'true';
-  if (!node.isConnected || (!communication && (state.currentView !== "workspace" || workspaceView().tab !== "console"))) return false;
+  const communication = state.currentView === 'communication' && node.closest?.('[data-communication-console]')?.open === true;
+  if (!node.isConnected || (!communication && (state.currentView !== "workspace" || !workspaceView().consoleOpen))) return false;
   for (let parent = node.parentElement; parent; parent = parent.parentElement) {
     // A summary is visible even when its own tool is closed. Outer groups
     // still gate their descendants; bodies and prompt snapshots remain lazy.
@@ -109,7 +109,7 @@ let consoleContentObserver;
 /** Observe visible console bodies for incremental hydration. */
 function observeConsoleContent(stream = $("#trace-stream")) {
   consoleContentObserver?.disconnect();
-  if (!stream || (state.currentView === 'workspace' && workspaceView().tab !== "console")) return;
+  if (!stream || (state.currentView === 'workspace' && !workspaceView().consoleOpen)) return;
   consoleContentObserver = new IntersectionObserver((entries) => {
     const visible = entries.filter(entry => entry.isIntersecting && consoleContentVisible(entry.target)).map(entry => entry.target);
     for (const node of visible) consoleContentObserver.unobserve(node);

@@ -2,6 +2,7 @@ import { html, setHtml } from "../html.mjs";
 // Task and automation configuration forms and submission.
 import { $t } from "/client/i18n.mjs";
 import { createEmployeeMultiSelect } from "../marketplace.mjs";
+import { projectOptions, readProjects } from "./projects.mjs";
 import { state } from "./state.mjs";
 import { $, toast } from "./components.mjs";
 import { api } from "./api.mjs";
@@ -16,8 +17,8 @@ export function createTaskForm({ loadCatalogReferences, refresh, setView, runTas
     openModal(html`<h2>${automation?$t("读取自动化配置"):$t("读取任务配置")}</h2><div data-task-catalog-loading class="directory-empty is-loading" role="status" aria-busy="true"><strong>${$t(
       "正在读取成员与工作流")}</strong>${$t("读取完成后可继续编辑。")}</div><div class="form-actions"><button type="button" class="ghost-button" data-close-modal>${$t("取消")}</button></div>`);
     const loading=$('[data-task-catalog-loading]');
-    let catalog;
-    try {catalog=await loadCatalogReferences();}
+    let catalog, directory;
+    try {[catalog,directory]=await Promise.all([loadCatalogReferences(),automation ? null : readProjects()]);}
     catch(error){if(loading.isConnected){loading.classList.remove('is-loading');loading.setAttribute('role','alert');loading.setAttribute('aria-busy','false');
       setHtml(loading, html`<strong>${$t("配置读取失败")}</strong>${error.message}<button type="button" class="small-button" data-retry-task-catalog>${$t("重试")}</button>`);
       loading.querySelector('[data-retry-task-catalog]').onclick=()=>newTaskModal({automation,existing,teamId,draft});}return;}
@@ -34,6 +35,10 @@ export function createTaskForm({ loadCatalogReferences, refresh, setView, runTas
       ${automation ? html`<section class="automation-schedule-fields" aria-labelledby="automation-schedule-title"><h3 id="automation-schedule-title">${$t("执行计划")}</h3><div class="form-field"><label
         for="automation-cron">${$t("Cron · 分 时 日 月 周")} <b>*</b></label><input id="automation-cron" name="cron" value="${source?.cron || '0 9 * * 1-5'}" placeholder="0 9 * * 1-5"><div
         class="field-error"></div></div></section>` : ''}
+        ${automation ? '' : html`<div class="form-field"><label for="task-project">${$t("所属项目")}</label>
+          <select id="task-project" name="projectId">${projectOptions(directory.projects,existing?.projectId)}
+            <option value="new">＋ ${$t("新建项目")}</option></select>
+          <input id="task-project-name" hidden maxlength="100" aria-label="${$t("项目名称")}" placeholder="${$t("项目名称")}" /></div>`}
         <div class="form-grid task-selectors">
           <div class="form-field"><div id="task-members-picker"></div><div class="field-error"></div></div>
           <div class="form-field"><label for="task-workflow">${$t("流程模板（选填）")}</label>
@@ -54,6 +59,16 @@ export function createTaskForm({ loadCatalogReferences, refresh, setView, runTas
     if(automation) $("#modal-content").closest(".modal").classList.add("automation-create-modal");
     const form = $("#task-form");
     const candidates = catalog.agents.filter(agent => agent.status === "active");
+    if (!automation) {
+      const select = $('#task-project'), name = $('#task-project-name');
+      const suggested = source ? source.projectId : state.currentView === 'tasks' && !state.taskArchiveView ? state.taskProject : null;
+      select.value = directory.projects.some(p => p.id === suggested && (!p.archivedAt || existing)) ? suggested : '';
+      select.onchange = () => {
+        name.hidden = select.value !== 'new';
+        name.required = !name.hidden;
+        if (!name.hidden) name.focus();
+      };
+    }
     const savedMembers = [...(source?.memberSnapshots || []),source?.managerSnapshot].filter(Boolean);
     const unavailable = (source?.memberAgentIds || []).filter(id=>!candidates.some(agent=>agent.id===id)).map(id=>({...catalog.agents.find(agent=>agent.id===id) || savedMembers.find(agent=>
       agent.id===id) || {id,name:$t("已删除员工 {0}", [id.slice(0,8)])},status:'inactive'}));
@@ -91,7 +106,16 @@ export function createTaskForm({ loadCatalogReferences, refresh, setView, runTas
           await api(existing ? `/api/automations/${existing.id}` : '/api/automations',{method:existing?'PUT':'POST',body:JSON.stringify(input)});
           closeModal(); toast(existing?$t("自动化已保存。"):$t("自动化已创建。")); await automationUI.refresh(); return;
         }
+        if (input.projectId === 'new') {
+          input.newProject = {name:$('#task-project-name').value.trim()};
+          delete input.projectId;
+        } else input.projectId ||= null;
         const created = await api(existing ? `/api/tasks/${existing.id}` : '/api/tasks', { method: existing ? 'PUT' : 'POST', body: JSON.stringify(input) });
+        if (state.taskProject || input.newProject) {
+          state.taskProject = created.task.projectId || "none";
+          if (state.directoryPages) delete state.directoryPages.tasks;
+          state.taskCandidates = [];
+        }
         closeModal();
         if (event.submitter?.value !== "start") {
           // Saving a Task does not create a Run; keep the saved draft visible

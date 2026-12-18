@@ -2,15 +2,14 @@ import { $t } from "../client/i18n.mjs";
 // Browser-container presentation only. Never put credentials or domain facts here.
 export const PREFERENCES_KEY = "baton.presentation.v1";
 export const NAVIGATION = [
-  { id: "inbox", label: $t("待我处理"), group: $t("工作") },
-  { id: "tasks", label: $t("任务"), group: $t("工作") },
+  { id: "tasks", label: $t("任务中心"), group: $t("工作") },
   { id: "automations", label: $t("自动化"), group: $t("工作") },
   { id: "communication", label: $t("沟通"), group: $t("工作") },
   { id: "teams", label: $t("团队"), group: $t("组织") },
   { id: "workflows", label: $t("工作流"), group: $t("组织") },
   { id: "agents", label: $t("数字员工"), group: $t("组织") },
   { id: "roles", label: $t("角色"), group: $t("组织") },
-  { id: "marketplace", label: $t("插件"), group: $t("扩展") },
+  { id: "marketplace", label: $t("扩展中心"), group: $t("扩展") },
   { id: "mcp-marketplace", label: "MCP", group: $t("扩展") },
   { id: "manual", label: $t("开发手册"), group: $t("扩展") },
 ];

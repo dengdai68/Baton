@@ -310,6 +310,7 @@ export type TaskListQuery = {
   page?: number;
   pageSize?: number;
   search?: string;
+  project?: string;
   status?: TaskListQueryStatus;
   archived?: boolean;
   workflow?: string;
@@ -326,9 +327,37 @@ export type TaskCreateInput = {
   memberAgentIds?: Array<string>;
   teamIds?: Array<string>;
   workflowTemplateId?: string | null;
+  projectId?: string | null;
+  newProject?: {
+    name: string;
+  };
 };
 
 export type TaskCreateQuery = Record<string, never>;
+
+export type TaskProjectsInput = Record<string, never>;
+
+export type TaskProjectsQuery = Record<string, never>;
+
+export type TaskCreateProjectInput = {
+  name: string;
+};
+
+export type TaskCreateProjectQuery = Record<string, never>;
+
+export type TaskUpdateProjectInput = {
+  name?: string;
+  archived?: boolean;
+};
+
+export type TaskUpdateProjectQuery = Record<string, never>;
+
+export type TaskMoveInput = {
+  taskIds: Array<string>;
+  projectId: string | null;
+};
+
+export type TaskMoveQuery = Record<string, never>;
 
 export type TaskUpdateInput = {
   managerAgentId?: string;
@@ -337,6 +366,10 @@ export type TaskUpdateInput = {
   memberAgentIds?: Array<string>;
   teamIds?: Array<string>;
   workflowTemplateId?: string | null;
+  projectId?: string | null;
+  newProject?: {
+    name: string;
+  };
 };
 
 export type TaskUpdateQuery = Record<string, never>;

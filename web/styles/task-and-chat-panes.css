@@ -81,19 +81,7 @@ html:root,html:root[data-theme] {
   #run-workspace .collaboration-panel .instruction-form { margin-inline:var(--sp-7); padding-top:8px; gap:4px; }
   .composer-hint { flex:1 1 auto; min-width:0; margin:0 8px 0 0; overflow:hidden; text-align:right; text-overflow:ellipsis; white-space:nowrap; font-size:var(--fs-small); color:var(--text-tertiary); }
   .communication-composer-actions > [type=submit] { height:var(--control-h-sm); min-height:var(--control-h-sm); padding:0 10px; gap:4px; font-size:var(--fs-small); }
-  #run-workspace .workspace-grid { display:grid; grid-template-columns:248px minmax(0,1fr); flex:1; min-height:0; overflow:hidden; }
-  #run-workspace .role-nav { min-height:0; padding:0; background:var(--bg-canvas); overflow:auto; }
-  .console-members-heading { display:flex; align-items:center; gap:8px; min-height:40px; padding:0 16px; border-bottom:1px solid var(--border-subtle); font-size:var(--fs-small); color:var(--text); }
-  .console-members-heading span { color:var(--text-tertiary); }
-  #run-workspace .role-list { display:flex; flex-direction:column; padding:4px 6px; gap:2px; }
-  #run-workspace .role-card { flex:none; min-width:0; padding:8px 10px; gap:10px; }
-  #run-workspace .role-card .role-avatar { flex:none; width:28px; height:28px; font-size:12px; font-weight:600; line-height:1; }
-  #run-workspace .role-card strong { font-size:var(--fs-body); font-weight:500; line-height:20px; }
-  #run-workspace .role-card small { font-size:var(--fs-small); line-height:18px; }
-  #run-workspace .role-card > span:nth-child(2) { min-width:0; }
-  #run-workspace .role-card small { overflow:hidden; text-overflow:ellipsis; white-space:normal; }
-  #run-workspace .role-card small > span { display:inline-block; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:top; }
-  #run-workspace .console-main { min-height:0; padding:0; gap:0; overflow:hidden; }
+  #run-workspace .console-main { flex:1; min-height:0; padding:0; gap:0; overflow:hidden; }
   #run-workspace .console-heading { flex:none; min-height:40px; padding:6px 16px; border-bottom:1px solid var(--border-subtle); }
   #run-workspace .console-heading > div { min-width:0; display:flex; align-items:baseline; flex-wrap:wrap; gap:8px; }
   button.member-console-icon[data-stop-execution] { color:var(--danger); }
@@ -186,18 +174,7 @@ html:root,html:root[data-theme] {
   .communication-console-identity { flex:1; min-width:0; }
   .communication-console-identity strong,.communication-console-identity small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .communication-console-identity small { font-size:var(--fs-caption); color:var(--text-tertiary); }
-  .communication-layout.console-expanded { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr); height:auto; }
-  .communication-layout.console-expanded .communication-panes { grid-template-columns:minmax(0,1fr) minmax(360px,50%); grid-template-rows:minmax(0,1fr); }
-  .communication-layout.console-expanded .communication-panes.has-group { grid-template-columns:minmax(0,1fr) 216px minmax(340px,40%); }
-  .communication-layout.console-expanded .communication-chat { grid-row:auto; grid-column:auto; }
-  .communication-layout.console-expanded .communication-chat > :not(.communication-header) { display:revert; }
-  .communication-layout.console-expanded .communication-chat > .communication-composer { display:block; }
-  .communication-layout.console-expanded .communication-roster { display:block; position:static; width:auto; grid-column:auto; grid-row:auto; box-shadow:none; }
-  .communication-layout.console-expanded .communication-console,.communication-layout.console-expanded .communication-panes:not(.has-group) .communication-console { grid-row:auto;
-    grid-column:auto; height:100%; }
-  .communication-layout.console-expanded .communication-sidebar { display:none; }
   .conversation-list-toggle { display:none; }
-  .communication-layout.console-expanded .conversation-list-toggle { display:inline-flex; }
   [data-toggle-chat-members],[data-close-chat-members] { display:none; }
   .communication-layout.conversation-list-open > .communication-sidebar { display:flex; top:0; max-height:none; }
   @media(max-width:1180px) {
@@ -207,12 +184,6 @@ html:root,html:root[data-theme] {
     .workspace-details-backdrop { display:block; position:fixed; z-index:calc(var(--z-drawer) - 1); inset:46px 0 0; padding:0; border:0; background:transparent; }
     .communication-layout { grid-template-columns:248px minmax(0,1fr); }
     .communication-panes.has-group { grid-template-columns:minmax(0,1fr) 224px; }
-    .communication-layout.console-expanded .communication-panes.has-group { grid-template-columns:minmax(0,1fr) 56px minmax(300px,46%); }
-    .communication-layout.console-expanded .communication-roster > header { display:none; }
-    .communication-layout.console-expanded .communication-roster-member { justify-content:center; padding:0; height:44px; margin:2px 6px; }
-    .communication-layout.console-expanded [data-chat-member-console] { width:38px; height:38px; padding:7px; }
-    .communication-layout.console-expanded [data-chat-member-console] > svg { display:none; }
-    .communication-layout.console-expanded .member-console-avatar { display:inline-flex; }
   }
   @media(max-width:860px) {
     #run-workspace .workspace-summary { padding-inline:12px; gap:8px; }
@@ -222,9 +193,6 @@ html:root,html:root[data-theme] {
     #run-workspace .collaboration-panel .human-message-list { padding-inline:var(--sp-6); }
     #run-workspace .collaboration-panel .instruction-form { margin-inline:var(--sp-6); }
     #run-workspace .workspace-failure { margin-inline:var(--sp-6); }
-    #run-workspace .workspace-grid { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(80px,auto) minmax(0,1fr); }
-    #run-workspace .role-nav { max-height:34vh; border-right:0; border-bottom:1px solid var(--border-subtle); }
-    #run-workspace .role-list { display:flex; flex-direction:column; }
     #run-workspace .artifact-layout { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(100px,30%) minmax(0,1fr); min-height:0; }
     #run-workspace .artifact-files { max-height:34vh; border-right:0; border-bottom:1px solid var(--border-subtle); }
     #run-workspace .artifact-viewer-head { padding:6px 12px; flex-wrap:wrap; }
@@ -237,10 +205,6 @@ html:root,html:root[data-theme] {
     .conversation-list-toggle,[data-toggle-chat-members] { display:inline-flex; }
     .communication-header,.communication-messages { padding-inline:var(--sp-5); }
     .communication-composer { padding:6px var(--sp-5) 12px; }
-    .communication-layout.console-expanded .communication-panes,.communication-layout.console-expanded .communication-panes.has-group { grid-template-columns:minmax(0,1fr);
-      grid-template-rows:minmax(0,1fr); }
-    .communication-layout.console-expanded .communication-chat,.communication-layout.console-expanded .communication-roster { display:none; }
-    .communication-layout.console-expanded .communication-console,.communication-layout.console-expanded .communication-panes:not(.has-group) .communication-console { grid-column:1; grid-row:1; }
     .communication-panes.members-open .communication-roster { display:block; position:fixed; z-index:45; top:54px; right:8px; bottom:8px; width:min(280px,calc(100vw - 16px));
       border:1px solid var(--border); border-radius:var(--r-lg); box-shadow:var(--shadow-pop); }
     .communication-panes.members-open [data-close-chat-members] { display:inline-flex; }

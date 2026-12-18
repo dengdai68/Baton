@@ -110,6 +110,19 @@ function startTaskRun({ app, response, params }) {
 export const taskRoutes = {
   routes: [
     { method: "GET", path: "/api/tasks", contract: tasks.list, handler: listTasks },
+    { method: "GET", path: "/api/projects", contract: tasks.projects, handler({ app, response }) {
+      sendJson(response, 200, app.store.listProjects()); return true;
+    } },
+    { method: "POST", path: "/api/projects", contract: tasks["create-project"], handler({ app, body, response }) {
+      sendJson(response, 201, { project: app.store.createProject(body) }); return true;
+    } },
+    { method: "PUT", path: "/api/projects/:id", contract: tasks["update-project"], handler({ app, body, params, response }) {
+      sendJson(response, 200, { project: app.store.updateProject(params.id, body) }); return true;
+    } },
+    { method: "POST", path: "/api/project-tasks", contract: tasks.move, handler({ app, body, response }) {
+      if (body.taskIds.some(id => app.taskDeletionLocks.has(id))) throw new Error("任务正在删除，请稍候");
+      sendJson(response, 200, { changes: app.store.moveTasks(body) }); return true;
+    } },
     { method: "POST", path: "/api/tasks", contract: tasks.create, handler: createTask },
     { method: "POST", path: "/api/tasks/:taskId/pin", defaults: { pinned: true }, contract: tasks.pin, handler: setTaskPin },
     { method: "POST", path: "/api/tasks/:taskId/unpin", defaults: { pinned: false }, contract: tasks.unpin, handler: setTaskPin },

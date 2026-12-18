@@ -109,7 +109,7 @@ const overflow = page => page.evaluate(() => [...document.querySelectorAll('.sid
   .map(node => node.textContent.trim().slice(0, 40)));
 
 const PAGES = ['/inbox', '/tasks', '/automations', '/teams', '/workflows', '/agents', '/roles', '/marketplace', '/mcp-marketplace', '/communication',
-  '/settings/general', '/settings/appearance', '/settings/workspace', '/settings/cli', '/settings/repositories', '/settings/runtime', '/settings/updates', '/settings/logs', '/manual/data-model', `/runs/${run.id}`,
+  '/settings/general', '/settings/appearance', '/settings/workspace', '/settings/cli', '/settings/runtime', '/settings/updates', '/settings/logs', '/manual/data-model', `/runs/${run.id}`,
   `/runs/${defaultRun.id}`, `/communication/${chat.id}`];
 
 /** The default workflow and the operator's own name are shown in the interface language. */

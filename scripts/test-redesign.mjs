@@ -33,7 +33,7 @@ for (const name of ['.zprofile', '.zshrc']) await writeFile(join(home, name), 'e
 const password = randomBytes(24).toString('hex');
 const auth = createAuth({ databasePath: join(data, 'auth.sqlite') });
 await auth.setAdministrator('design-audit', password); auth.close();
-const s = createCatalogFixtureStore({ databasePath: join(root, 'work', 'records', 'baton.sqlite'), configurationDirectory: data, workspaceRoot: join(root, 'work') });
+const s = createCatalogFixtureStore({ databasePath: join(data, 'sqlite', 'baton.sqlite'), configurationDirectory: data, workspaceRoot: join(root, 'work') });
 const files = createRunFiles({ root: join(root, 'work', 'records') });
 const seeded = { tasks: {}, chats: {}, notes: [] };
 const attempt = async (label, action) => { try { return await action(); } catch (error) { seeded.notes.push(`${label}: ${error.message}`); log('SEED WARN', label, error.message); return null; } };
@@ -149,6 +149,8 @@ await attempt('chat group', () => {
   const delivery = s.claimCommunication(group.id);
   s.completeCommunication(group.id, delivery.id, '建议改为单列：标签在上、输入在下，按钮通栏。错误提示紧贴字段下方，不要用 toast。');
 });
+const project = s.createProject({name:'Desktop'});
+s.moveTasks({taskIds:[seeded.tasks.draft],projectId:project.id});
 s.close();
 assert.deepEqual(seeded.notes,[], 'all required UI fixtures must be available');
 
@@ -184,18 +186,29 @@ try {
     });
     evidence.metrics[name]=frame;
     assert.equal(frame.header.height,48,`${path} titlebar follows the shared 48px frame`);
-    assert.equal(frame.sidebar.width,frame.width<=1000?60:232,`${path} sidebar width`);
+    assert.equal(frame.sidebar.width,60,`${path} sidebar width`);
     assert.equal(frame.title.fontSize,'15px',`${path} titlebar title size`);
     assert.equal(frame.title.fontWeight,'600',`${path} titlebar title weight`);
-    assert.ok(frame.titleText.trim() && frame.title.height>0 && frame.icon.width===16,`${path} visible title and icon`);
+    assert.ok(frame.titleText.trim() && frame.title.height>0 && frame.icon.width===(path==='/tasks'?0:16),`${path} title and contextual icon`);
     assert.equal(frame.count.fontSize,'12px',`${path} titlebar count size`);
-    assert.equal(frame.countText,frame.expectedCount,`${path} count follows the active directory`);
-    assert.ok(frame.count.width>0,`${path} directory count is visible`);
+    const grouped = ['/roles','/agents','/teams','/marketplace','/mcp-marketplace'].includes(path);
+    if (grouped || ['/workflows','/automations'].includes(path)) assert.equal(frame.count.width, 0);
+    if (grouped) {
+      const tabs = page.locator('.view.active .directory-toolbar .catalog-tabs:visible');
+      assert.equal(await tabs.count(),1);
+      if (['/agents','/roles','/teams'].includes(path)) assert.deepEqual(await tabs.locator('button').allTextContents(), ['员工','角色','团队']);
+      const bounds = await tabs.boundingBox();
+      assert.ok(bounds.y >= frame.header.bottom && bounds.x + bounds.width < frame.search.x, path + ' tabs precede search below the title');
+      assert.ok(frame.search.x >= frame.width / 2 - 8 && frame.search.x + frame.search.width <= frame.width, path + ' filters at right');
+    } else if (path === '/tasks' || path === '/inbox') {
+      assert.equal(frame.countText,frame.expectedCount,`${path} count follows the active directory`);
+      assert.ok(frame.count.width>0,`${path} directory count is visible`);
+    }
     if(frame.semanticHeading)assert.deepEqual([frame.semanticHeading.width,frame.semanticHeading.height,frame.semanticHeading.position,frame.semanticHeading.clipPath],[1,1,'absolute','inset(50%)'],`${path} document heading remains screen-reader only`);
     if(frame.toolbar)assert.equal(frame.toolbar.height,44,`${path} toolbar height`);
     assert.equal(frame.toolbarButtons,0,`${path} main actions belong to the titlebar`);
     assert.ok(frame.actions?.bottom<=48,`${path} titlebar action stays in its own row`);
-    if(frame.search)assert.equal(frame.search.width,frame.width<=860?150:220,`${path} search width`);
+    if(frame.search && !grouped)assert.equal(frame.search.width,frame.width<=860?150:220,`${path} search width`);
     if(path==='/inbox')assert.equal(frame.inboxScope,true,'pending/recent lives in the titlebar');
     if (path === '/inbox' || path === '/tasks') {
       const groups = await page.locator(path === '/inbox' ? '.inbox-list section' : '.task-list-group').evaluateAll(nodes => nodes.map(group => {
@@ -215,7 +228,7 @@ try {
   await resize(1440, 900);
   await page.goto(origin + '/login'); await page.locator('#username').waitFor(); await settle(); await shot('01-login-wide', '登录页');
   await page.locator('#username').fill('design-audit'); await page.locator('#password').fill(password);
-  await page.getByRole('button', { name: '登录', exact: true }).click(); await page.locator('#account-name').waitFor();
+  await page.getByRole('button', { name: '登录', exact: true }).click(); await page.locator(".sidebar .user-avatar").waitFor();
   const api = (path, body) => page.evaluate(async ({ path, body }) => { const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, data: await r.json() }; }, { path, body });
   await step('plugin import', async () => log('plugin', (await api('/api/runtime/marketplace', { path: pluginSource })).status));
   await step('mcp import', async () => log('mcp', (await api('/api/runtime/mcp-marketplace', { name: 'GitHub Issues MCP', description: '读取与创建 GitHub Issue（展示夹具，不连接服务）。', content: JSON.stringify({ mcpServers: { github: { command: 'node', args: ['--version'], cwd: root } } }) })).status));
@@ -295,22 +308,34 @@ try {
         assert.ok(bounds.x >= sidebar.x && bounds.x + bounds.width <= sidebar.x + sidebar.width + 1);
         assert.equal(await page.locator('html').evaluate(node => getComputedStyle(node).getPropertyValue('--pad-page').trim()), width <= 860 ? '16px' : '24px', 'narrow page padding must resolve on the actual root');
         assert.equal(await page.locator('[data-navigation-group=ext] [data-view=marketplace]').count(), 1);
-        assert.equal(await page.locator('[data-navigation-group=ext] [data-view=mcp-marketplace]').count(), 1);
+        assert.equal(await page.locator('[data-tabs=marketplace] [data-goto=mcp-marketplace]').count(), 1);
         await search.click(); await page.locator('#command-query').waitFor();
         assert.equal(await page.locator('.command-dialog').evaluate(node=>getComputedStyle(node).minHeight),'0px','palette has no artificial empty height');
         assert.equal(await page.locator('#command-results').evaluate(node=>node.matches(':popover-open')),false,'results remain inside the command panel');
         await page.keyboard.press('Escape');
         assert.equal(await search.evaluate(node => node === document.activeElement), true, 'closing search restores keyboard focus');
-        if(width>1000){await page.keyboard.press('Meta+Backslash');assert.equal(await page.locator('.sidebar').evaluate(node=>node.getBoundingClientRect().width),60,'sidebar shortcut collapses to the rail');await page.keyboard.press('Meta+Backslash');assert.equal(await page.locator('.sidebar').evaluate(node=>node.getBoundingClientRect().width),232,'sidebar shortcut restores the wide frame');}
+        if(width>1000){await page.keyboard.press('Meta+Backslash');assert.equal(await page.locator('.sidebar').evaluate(node=>node.getBoundingClientRect().width),232,'sidebar shortcut expands the rail');await page.keyboard.press('Meta+Backslash');assert.equal(await page.locator('.sidebar').evaluate(node=>node.getBoundingClientRect().width),60,'sidebar shortcut restores the rail');}
       });
       await visit('/tasks', '#tasks-table .task-list, #tasks-table .directory-empty', `02-tasks-${tag}`, '任务中心');
+      await step('project scope ' + tag, async () => {
+        assert.ok(await page.locator('#project-browser').isVisible());
+        await page.locator(`[data-project-id="${project.id}"]`).click();
+        await page.locator(`.task-row[data-task-id="${seeded.tasks.draft}"]`).waitFor();
+        assert.equal(await page.locator('.task-row').count(),1);
+        assert.equal(await page.locator('#workspace-view').isVisible(),false);
+        assert.ok(await page.locator('#tasks-table').evaluate(el=>el.offsetWidth >= el.closest('main').offsetWidth - 85));
+        assert.ok(await page.locator('#project-browser').evaluate(el=>el.getBoundingClientRect().right <= document.querySelector('main').getBoundingClientRect().left));
+        await shot(`02-project-${tag}`,'项目范围内的任务列表');
+        assert.ok(await page.locator('#project-browser').isVisible());
+        await page.locator('[data-project-id=""]').click();
+      });
       if (seeded.tasks.main) {
         await visit('/runs/' + seeded.tasks.main, '.collaboration-row', `03-workspace-collab-${tag}`, '任务工作区 · 协作记录');
         assert.equal(await page.locator('.workspace-summary .status-pill').evaluate(n=>n.scrollWidth<=n.clientWidth),true,'task status is fully readable');
         await step('details ' + tag, async () => { await page.locator('[data-toggle-task-details]').first().click(); await settle(); await shot(`04-workspace-details-${tag}`, '任务详情展开'); await page.locator('[data-toggle-task-details]').first().click(); });
         await step('directory ' + tag, async () => { await page.locator('#directory-mode').click(); await settle(1200); const file = page.locator('#working-directory-panel button, #working-directory-panel [role=treeitem]').filter({ hasText: 'docs' }).first(); if (await file.count()) { await file.click(); await settle(600); } await shot(`05-workspace-files-${tag}`, '任务工作区 · 工作目录'); });
         await step('diff ' + tag, async () => { await page.locator('[data-ws-tab="diff"]').first().click(); await settle(1200); await shot(`06-workspace-change-${tag}`, '任务工作区 · CHANGE'); });
-        await step('console ' + tag, async () => { await page.locator('#console-mode').click(); await settle(1500); assert.ok((await page.locator('#run-workspace .role-card').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().height))).every(height=>height<80),'console member rows retain compact height'); await shot(`07-workspace-console-${tag}`, '任务工作区 · 控制台'); await page.locator('[data-ws-tab="collaboration"]').first().click(); });
+        await step('console ' + tag, async () => { await page.locator('#collaboration-mode').press('3'); await settle(1500); assert.ok(await page.locator('#console-panel:modal').evaluate(el=>!el.querySelector('nav') && el.querySelector('.console-main').clientWidth === el.clientWidth),'single-column console'); await shot(`07-workspace-console-${tag}`, '任务工作区 · 控制台'); await page.locator('[data-close-task-console]').click(); await page.locator('[data-ws-tab="collaboration"]').first().click(); });
       }
       if (seeded.tasks.failed) await visit('/runs/' + seeded.tasks.failed, '.workspace-summary', `08-workspace-failed-${tag}`, '失败任务');
       await visit('/tasks', '#tasks-table .task-list', `09-tasks-again-${tag}`, '');
@@ -357,7 +382,7 @@ try {
       await visit('/marketplace', '[data-market-list] .agent-card, [data-market-empty]', `23-plugins-${tag}`, '插件市场');
       await step('plugin detail ' + tag, async () => { await page.locator('[data-extension-detail]').first().click(); await settle(800); await shot(`24-plugin-detail-${tag}`, '插件详情'); await page.locator('.directory-detail-header [data-close-modal]').click(); await settle(300); });
       await visit('/mcp-marketplace', '[data-market-list] .agent-card, [data-market-empty]', `25-mcp-${tag}`, 'MCP 市场');
-      for (const section of ['general', 'appearance', 'runtime', 'workspace', 'cli', 'repositories', 'updates', 'logs']) await visit('/settings/' + section, '#settings-root', `26-settings-${section}-${tag}`, '设置 · ' + section);
+      for (const section of ['general', 'appearance', 'runtime', 'workspace', 'cli', 'updates', 'logs']) await visit('/settings/' + section, '#settings-root', `26-settings-${section}-${tag}`, '设置 · ' + section);
       if (theme === 'light' && label === 'wide') {
         await visit('/tasks/archive', '#tasks-table', `27-archive-${tag}`, '归档历史');
         await step('task empty ' + tag, async () => { await page.goto(origin + '/tasks'); await page.locator('#task-search-form input[name=name]').fill('不存在的任务'); await settle(); await shot(`28-tasks-empty-${tag}`, '任务搜索空态'); });

@@ -143,7 +143,7 @@ async function checkArrowGeometry(page, origin, fixture) {
   await page.locator('[data-collaboration-record]').first().waitFor();
   assert.equal(await page.locator('[data-open-message-lane]').count(),0,'records have no per-message locate action');
   const tabs=page.locator('.workspace-toolbar [role=tablist]');
-  assert.deepEqual(await tabs.getByRole('tab').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))), ['记录','泳道','文件','控制台']);
+  assert.deepEqual(await tabs.getByRole('tab').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))), ['记录','泳道','文件']);
   assert.deepEqual(await tabs.getByRole('tab').allTextContents(), ['', '', '', '']);
   const records=page.getByRole('tab',{name:'记录',exact:true});
   await records.focus();

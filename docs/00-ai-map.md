@@ -14,9 +14,11 @@
 | 沟通与员工历史目录 | [server/communication.mjs](../server/communication.mjs)、[server/history/index.mjs](../server/history/index.mjs) | [长期沟通](17-communication.md)、[历史可见性](19-agent-history.md) | [communication](../tests/communication.test.mjs)、[history](../tests/history.test.mjs) |
 | 工作空间与身份 | [server/auth.mjs](../server/auth.mjs)、[server/workspace-http.mjs](../server/workspace-http.mjs)、[relay/server.mjs](../relay/server.mjs) | [控制台认证](14-console-authentication.md)、[工作空间](31-workspace-service.md) | [auth](../tests/auth.test.mjs)、[workspace-service](../tests/workspace-service.test.mjs)、[relay](../tests/relay.test.mjs) |
 | 桌面、手机与通知 | [apps/electron/main.mjs](../apps/electron/main.mjs)、[apps/mobile/src/](../apps/mobile/src/)、[server/attention.mjs](../server/attention.mjs) | [桌面宿主](18-electron-client.md)、[前台通知与可选设备推送](34-push-notifications.md) | [electron](../tests/electron.test.mjs)、[attention-http](../tests/attention-http.test.mjs) |
-| 页面与执行记录 | [web/app.js](../web/app.js)、[web/app/](../web/app/)、[web/styles/](../web/styles/)、[web/task-lanes.mjs](../web/task-lanes.mjs) | [设计](06-design-system.md)、[Baton Trace](33-baton-trace.md) | [renderer-startup](../tests/renderer-startup.test.mjs)、[run-timeline](../tests/run-timeline.test.mjs) |
+| 页面、[项目导航](../web/app/projects.mjs)与[控制台弹窗](../web/app/workspace.mjs) | [web/app.js](../web/app.js)、[web/app/](../web/app/)、[web/styles/](../web/styles/)、[web/task-lanes.mjs](../web/task-lanes.mjs) | [设计](06-design-system.md)、[Baton Trace](33-baton-trace.md) | [renderer-startup](../tests/renderer-startup.test.mjs)、[run-timeline](../tests/run-timeline.test.mjs) |
 | CLI | [cli/main.mjs](../cli/main.mjs)、[cli/commands.mjs](../cli/commands.mjs) | [命令与授权](21-configuration-cli.md) | [configuration-cli](../tests/configuration-cli.test.mjs)、[cli-help](../tests/cli-help.test.mjs) |
 
 [完整文档索引](README.md)按问题列出专项契约。
 
 员工长期记忆查阅[宿主绑定与工具](../server/memory/README.md)及[生命周期](development/employee-memory-lifecycle.md)。
+
+手机项目选择见 [项目选择器](../apps/mobile/src/features/tasks/project-picker.tsx) 和 [请求参数](../apps/mobile/src/features/tasks/projects.ts)。

@@ -27,9 +27,6 @@
 #run-workspace .collaboration-panel { padding:0 20px 14px; gap:6px; }
 #run-workspace .collaboration-row { display:block; max-width:none; margin:0; padding:14px 0; border-bottom:1px solid var(--border); font-size:13px; line-height:1.7; }
 #run-workspace .collaboration-row.needs-answer { padding-inline:12px; }
-#run-workspace .role-card[data-execution-state="running"] { background:var(--record-info-soft); box-shadow:inset 3px 0 var(--record-info); }
-#run-workspace .role-card[data-execution-state="running"].selected { outline:1px solid var(--record-info); outline-offset:-1px; }
-#run-workspace .role-card[data-execution-state="running"] :is(strong,em) { color:var(--record-info); }
 #run-workspace .collaboration-row > time { display:block; margin-bottom:5px; padding:0; font:11px/1.5 ui-monospace,monospace; }
 #run-workspace .collaboration-row header { gap:5px 10px; }
 #run-workspace .collaboration-row p { margin:7px 0; overflow-wrap:anywhere; }
@@ -49,7 +46,6 @@
   #run-workspace .workspace-details { overflow:visible; border-left:0; border-top:1px solid var(--border); }
   #run-workspace .collaboration-panel { flex:none; min-height:420px; }
   #run-workspace .collaboration-panel .human-message-list { flex:none; height:48dvh; min-height:180px; max-height:600px; }
-  #run-workspace .workspace-grid { min-height:400px; }
   #run-workspace .chat-stream { height:48dvh; flex:none; }
   #run-workspace .working-directory-panel { min-height:480px; overflow:visible; }
   #run-workspace .artifact-files,#run-workspace .artifact-preview,#run-workspace .markdown-preview { max-height:60dvh; overflow:auto; }

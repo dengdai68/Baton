@@ -31,7 +31,7 @@ Object.assign(operations, {updates:'查询插件更新状态','check-updates':'�
 const groupOperations = {
   notifications:{get:"查看通知偏好",update:"修改通知偏好"},
   storage: {usage:'查看存储用量与可回收空间', clean:'清理指定项目'},
-  tasks: { list: '搜索任务列表', get: '读取任务目标与要求', create: '创建待启动任务', update: '编辑尚未启动的任务草稿', start: '启动真实任务执行', terminate: '终止执行并保留记录', delete: '永久删除任务及本地记录', progress: '读取当前执行进度与下一步', timeline:'查看任务协作时序图记录', collaboration: '查看完整协作记录（消息、派工与状态）', questions: '查询未答人类澄清', message: '向一位指定成员发送指令', reply: '按问题 ID 精确回复澄清', artifacts: '查询已接纳交付信息', members: '查询或修改当前执行成员' },
+  tasks: { projects:'搜索项目', 'create-project':'创建项目', 'update-project':'修改、归档或恢复项目', move:'批量修改任务归属', list: '搜索任务列表', get: '读取任务目标与要求', create: '创建待启动任务', update: '编辑尚未启动的任务草稿', start: '启动真实任务执行', terminate: '终止执行并保留记录', delete: '永久删除任务及本地记录', progress: '读取当前执行进度与下一步', timeline:'查看任务协作时序图记录', collaboration: '查看完整协作记录（消息、派工与状态）', questions: '查询未答人类澄清', message: '向一位指定成员发送指令', reply: '按问题 ID 精确回复澄清', artifacts: '查询已接纳交付信息', members: '查询或修改当前执行成员' },
   communications: { list: '列出私聊与群聊', get: '读取会话消息与投递状态', create: '打开私聊或新建群聊', update: '修改群聊名称或成员', delete: '删除群聊' }
 };
 /** One-line summary of an operation: the group's own wording first, then the shared one. */
@@ -87,13 +87,15 @@ export function commandUsage(group, operation) {
     return 'baton '+group+' usage '+suffix+' [--json]';
   }
   if(group==='communications')return `baton communications ${operation}${['list','create'].includes(operation)?'':' CONVERSATION_ID'}${['create','update','message','read','retry','stop-execution'].includes(operation)?' --file FILE.json':''}${operation==='delete'?' --yes':''}${['get','list'].includes(operation)?' [--page N | --all]':''}${operation==='console'?' [--agent ID] [--before ID | --follow]':operation==='console-content'?' --event EVENT_ID':operation==='attachment'?' --attachment ID --output FILE':operation==='artifact'?' --artifact ID [--output FILE]':''}`;
+  if(group==='tasks' && ['projects','create-project','update-project','move'].includes(operation))
+    return 'baton tasks '+operation+({projects:' [--search TEXT]', 'create-project':' --file FILE.json','update-project':' --project ID_OR_NAME --file FILE.json',move:' --file FILE.json [--project ID_OR_NAME]'})[operation];
   if(group==='tasks' && ['stop-execution','pause','resume','retry-now','retry-failed-node','retry-orchestration','pin','unpin','archive','unarchive','console','console-content','files','file','download','changes','diff','attachment','artifact'].includes(operation))return `baton tasks ${operation} TASK_ID${['pin','unpin','archive','unarchive'].includes(operation)?'':' [--run RUN_ID]'}${['stop-execution','retry-failed-node'].includes(operation)?' --file FILE.json':operation==='console'?' --agent ID [--before ID | --follow]':operation==='console-content'?' --event ID':operation==='files'?' [--path DIR] [--offset N]':operation==='file'?' --path FILE':operation==='download'?' --path FILE --output FILE':operation==='diff'?' [--path FILE] [--full]':operation==='attachment'?' --attachment ID --output FILE':operation==='artifact'?' --artifact ID [--output FILE]':''}`;
 
   if(group==='storage' && operation==='clean')return 'baton storage clean --target database|extensions|hidden-artifacts|logs [--older-than-days N] --yes [--json]';
   if(group==='storage' && operation==='usage')return 'baton storage usage [--json]';
   if(group==='storage')return `baton storage ${operation}${operation==='update'?' --file FILE.json --yes':''}`;
   if (group === 'tasks' && operation === 'timeline') return 'baton tasks timeline TASK_ID [--run RUN_ID] [--page N | --all] [--limit N] [--at ROW_ID | --before ROW_ID] [--kind run_paused] [--runtime]';
-  if (group === 'tasks') return `baton tasks ${operation}${['list', 'create'].includes(operation) ? '' : ' TASK_ID'}${['create', 'update', 'message', 'reply'].includes(operation) ? ' --file FILE.json' : ''}${['create','update'].includes(operation) ? ' [--workflow ID_OR_NAME] [--start]' : operation === 'members' ? ' [--file FILE.json] [--run RUN_ID]' : ''}${operation === 'list' ? ' [--search TEXT] [--status STATUS] [--workflow ID_OR_NAME] [--archived] [--page N | --all]' : ['collaboration', 'questions', 'artifacts'].includes(operation) ? ' [--run RUN_ID] [--page N | --all]' : ['progress', 'message', 'reply', 'terminate'].includes(operation) ? ' [--run RUN_ID]' : ''}${['terminate', 'delete'].includes(operation) ? ' --yes' : ''}`;
+  if (group === 'tasks') return `baton tasks ${operation}${['list', 'create'].includes(operation) ? '' : ' TASK_ID'}${['create', 'update', 'message', 'reply'].includes(operation) ? ' --file FILE.json' : ''}${['create','update'].includes(operation) ? ' [--workflow ID_OR_NAME] [--project ID_OR_NAME] [--start]' : operation === 'members' ? ' [--file FILE.json] [--run RUN_ID]' : ''}${operation === 'list' ? ' [--search TEXT] [--status STATUS] [--workflow ID_OR_NAME] [--project ID_OR_NAME] [--archived] [--page N | --all]' : ['collaboration', 'questions', 'artifacts'].includes(operation) ? ' [--run RUN_ID] [--page N | --all]' : ['progress', 'message', 'reply', 'terminate'].includes(operation) ? ' [--run RUN_ID]' : ''}${['terminate', 'delete'].includes(operation) ? ' --yes' : ''}`;
   if (group === 'auth') return `baton auth ${operation}${operation === 'login' ? ' --username NAME [--password-stdin]' : ''}`;
   const id = ['get', 'update', 'delete', 'test', 'trigger', 'triggers', 'tools', 'check-compatibility'].includes(operation) ? ' ID' : operation === 'models' ? ' PROVIDER' : '';
   if (group === 'automations' && ['list', 'triggers'].includes(operation)) return `baton automations ${operation}${id}${operation === 'list' ? ' [--search TEXT]' : ''} [--status STATUS] [--page N | --all]`;
@@ -136,10 +138,12 @@ function applicableFlags(group, ops) {
   ];
   if(group==='communications')return ['--file PATH | -：create/update/message/read/retry 的 JSON 对象。','--page N | --all：list 与 get 默认每页 20 项、最新在前（会话按最近活动，消息按时间）；--page N 读取第 N 页，--all 读取全部，二者不可混用。','--yes：删除群聊必须显式指定。','--client-request-id ID：message 可用此选项提供发送去重标识。',...guide.flags.filter(([flag])=>['--help','--json','--session-file PATH','--endpoint-file PATH'].includes(flag)).map(([flag,description])=>`${flag}：${description}`)];
   if (group === 'tasks') return [
+    ...(ops.some(op=>['list','create','update','move','update-project'].includes(op))?['--project ID_OR_NAME：项目 ID 或名称；任务操作用 none 表示未加入项目。']:[]),
+    ...(ops.includes('projects')?['--search TEXT：按项目名称筛选，含已归档项目。']:[]),
     ...(ops.some(op=>['create','update'].includes(op)) ? ['--workflow ID_OR_NAME：选择当前工作流的精确 ID 或唯一名称。','--start：创建或修改保存成功后立即启动，与 App 保存并开始等价；失败保留任务 ID，请查询状态，勿重复提交。'] : []),
     ...(ops.some(op => ['terminate', 'delete'].includes(op)) ? ['--yes：显式确认终止执行或永久删除任务及本地交付记录；活跃任务须先 terminate。'] : []),
     ...guide.flags.filter(([flag]) => ['--help', '--json', '--session-file PATH', '--endpoint-file PATH'].includes(flag)).map(([flag, description]) => `${flag}：${description}`),
-    ...(ops.some(op => ['create', 'update', 'message', 'reply', 'members'].includes(op)) ? ['--file PATH | -：JSON 对象文件；- 从 stdin 读取，最多1MiB；字段与示例见下方。'] : []),
+    ...(ops.some(op => ['create', 'update', 'message', 'reply', 'members','move','create-project','update-project'].includes(op)) ? ['--file PATH | -：JSON 对象文件；- 从 stdin 读取，最多1MiB；字段与示例见下方。'] : []),
     ...(ops.includes('timeline') ? ['--limit N：每页 1–100 条，默认 20。','--at ROW_ID | --before ROW_ID：定位指定记录，或读取更早记录。','--kind TYPES：按运行里程碑代码筛选，可用逗号分隔。','--runtime：包括已归一化的成员运行时活动。'] : []),
     ...(ops.includes('list') ? ['--search TEXT：任务名称不区分大小写包含匹配。', '--status STATUS：分组 active（进行中）、interrupted（错误中断），或精确状态 backlog（草稿）/planning/running/awaiting_human/review/awaiting_acceptance/paused/blocked/failed/done/cancelled。', '--workflow ID_OR_NAME：按工作流精确 ID 或唯一名称筛选（含任务冻结名称），与名称、状态组合后分页。', '--archived：仅查询已归档任务，默认只显示未归档。'] : []),
     ...(ops.some(op => ['list', 'timeline', 'collaboration', 'questions', 'artifacts'].includes(op)) ? ['--page N | --all：默认每页20项、最新在前（任务按最近更新，协作记录、待答问题与交付记录按时间）；--all 显式读取全部，不可与 --page 混用。'] : []),
@@ -193,7 +197,7 @@ function help(data, columns, { schema = false } = {}) {
     section('安全边界', bullets(guide.limits, columns))
   ].join('\n\n');
   const ops = data.operation ? [data.operation] : data.operations;
-  const writing = schema || ['create', 'update', 'import', 'message', 'reply', 'members', 'read', 'retry', 'stop-execution', 'retry-failed-node'].includes(data.operation);
+  const writing = schema || ['move','create-project','update-project','create', 'update', 'import', 'message', 'reply', 'members', 'read', 'retry', 'stop-execution', 'retry-failed-node'].includes(data.operation);
   const notes = schema ? data.notes : writing
     ? data.notes.filter(note => !/^(delete |test )/.test(note))
     : data.notes.filter(note => note.startsWith(`${data.operation} `));
@@ -223,7 +227,7 @@ function list(group, data, columns) {
   const extra = {
     communications: [['类型',item=>item.kind],['未读',item=>item.unreadCount],['待回复',item=>item.pending]],
     automations: [['状态', item => item.enabled ? '已启用' : '已停用'], ['Cron', item => item.cron], ['时区', item => item.timeZone], ['下次执行', item => item.nextTriggerAt || '—']],
-    tasks: [['工作流', item => item.workflow ? `${item.workflow.name || '未命名'} (${item.workflow.id})` : '—'],
+    tasks: [...(data.items.some(item=>item.projectId)?[['项目 ID', item=>item.projectId||'未加入']]:[]), ['工作流', item => item.workflow ? `${item.workflow.name || '未命名'} (${item.workflow.id})` : '—'],
       ['状态', item => item.autoRetry ? `自动重试 ${item.autoRetry.attempt}/${item.autoRetry.limit} · ${item.autoRetry.nextRetryAt}` : item.status],
       ['成员数', item => item.memberCount], ['成员', item => item.members?.map(member => member.name || member.id).join('、') || '—']],
     agents: [['类型', item => item.kind], ['状态', item => item.status], ['角色', item => item.roleIds?.length ? item.roleIds.join('、') : '不绑定']],
@@ -289,6 +293,7 @@ export function formatOutput(args, data, { columns = 100, help: isHelp = false }
   if (operation === 'stop-execution') return '本次执行已手动终止。\n' + details(data, columns);
   if (operation === 'list') return list(group, data, columns);
   if (group === 'tasks') {
+    if (['projects','move','create-project','update-project'].includes(operation)) return details(data,columns);
     if (operation === 'artifacts') return details(data,columns);
     if (operation === 'timeline') {
       const lines = data.items.map(item => {

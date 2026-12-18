@@ -4,6 +4,10 @@ Baton CLI — 任务
 
 子命令
   list           搜索任务列表
+  projects       搜索项目
+  create-project 创建项目
+  update-project 修改、归档或恢复项目
+  move           批量修改任务归属
   get            读取任务目标与要求
   create         创建待启动任务
   update         编辑尚未启动的任务草稿

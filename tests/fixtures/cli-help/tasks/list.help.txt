@@ -9,11 +9,12 @@ get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相�
 。
 
 用法
-  baton tasks list [--search TEXT] [--status STATUS] [--workflow ID_OR_NAME] [--archived] [--page N | --all]
+  baton tasks list [--search TEXT] [--status STATUS] [--workflow ID_OR_NAME] [--project ID_OR_NAME] [--archived] [--page N | --all]
 
 参数与前置条件
   • CLI 专属于客户端；源码和安装版均通过私有连接文件发现运行中的客户端，校验实例 ID 后才发送凭据。
   不连接 Web、不自动启动或切换服务；help/schema 离线可用。
+  • --project ID_OR_NAME：项目 ID 或名称；任务操作用 none 表示未加入项目。
   • --help：查看根、分组或当前命令的详细说明；不需要服务或登录。
   • --json：显式机器输出；普通命令输出单个 JSON envelope，console --follow 每个增量一行；交互密码提
   示仅写 stderr。可放在命令前后，管道不会自动启用。

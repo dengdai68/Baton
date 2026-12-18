@@ -17,7 +17,6 @@ import { showSnapshotMedia } from "./files.mjs";
 
 /** Wire collaboration records, swimlanes, attachments, drafts and history paging. */
 export function createCollaboration({ lanes, renderWorkspace, openCollaborationTurn, sendInstruction, openCompletionModal, retryFailedWorkspace, retryFailedOrchestration }) {
-  const bodyObservers = new WeakMap();
   const markdown = new ByteCache({maxEntries: 500, maxBytes: 4 * 1024 * 1024});
 
   /** Render message text with its recorded mentions. */
@@ -34,25 +33,6 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
       markdown.set(key, body);
     }
     return body;
-  }
-
-  // CSS clips at ten lines. Read all measurements before writing button
-  // visibility. Chromium skips ResizeObserver for offscreen, contained rows.
-  function refreshCollaborationBodies(list, added, removed) {
-    let collaborationBodyObserver = bodyObservers.get(list);
-    if (!collaborationBodyObserver) {
-      collaborationBodyObserver = new ResizeObserver(entries => {
-        if (!list.clientHeight) return;
-        const buttons = entries.filter(entry => entry.target.isConnected).map(({target}) => ({
-          button: target.parentElement.querySelector("[data-expand-collaboration-body]"),
-          hidden: target.scrollHeight <= parseFloat(getComputedStyle(target).lineHeight) * 10 + 1,
-        }));
-        for (const { button, hidden } of buttons) if (button.hidden !== hidden) button.hidden = hidden;
-      });
-      bodyObservers.set(list, collaborationBodyObserver);
-    }
-    for (const row of removed) collaborationBodyObserver.unobserve(row.querySelector(".collaboration-body-content"));
-    for (const row of added) collaborationBodyObserver.observe(row.querySelector(".collaboration-body-content"));
   }
 
   /** Bind attachment selection, previews and removal to the Run draft. */
@@ -181,7 +161,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
   const renderedLists = new WeakMap();
   function updateRecords(list, records, renderRow, context, scope, notices) {
     const previous = renderedLists.get(list);
-    const rows = new Map(), added = [], removed = [];
+    const rows = new Map();
     const template = document.createElement("template");
     const header = list.querySelector("[data-record-notices]");
     if (previous?.notices !== String(notices)) setHtml(header, notices);
@@ -197,7 +177,6 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
         const article = template.content.lastElementChild;
         bindMessageFileReferences(article, scope);
         entry = { item, divider, article, nodes: [...template.content.children] };
-        added.push(article);
       }
       rows.set(item.id, entry);
     }
@@ -207,7 +186,6 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
       if (rows.get(key) === old) continue;
       if (cursor && old.nodes.includes(cursor)) cursor = old.article.nextElementSibling;
       for (const node of old.nodes) node.remove();
-      removed.push(old.article);
     }
     for (const entry of rows.values()) {
       for (const node of entry.nodes) {
@@ -216,7 +194,6 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
       }
     }
     list.classList.toggle("long-history", rows.size > 90);
-    refreshCollaborationBodies(list, added, removed);
     renderedLists.set(list, { context, rows, notices: String(notices) });
   }
 
@@ -288,13 +265,8 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
         title="${link.label}" aria-label="${link.label}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
         stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m6 9 3 3-3 3m6 0h5"/></svg></button>`);
     };
-    const body = (content, key) => {
-      const expanded = Boolean(view.disclosures["body:" + key]), id = "collaboration-body-" + encodeURIComponent(key);
-      return html`<div class="collaboration-body ${expanded ? "is-expanded" : ""}" data-collaboration-body="${key}"><div class="collaboration-body-content" id="${id}">${collaborationMessageMarkup(
-        content, agents.map(agent => agent.name))}</div><button type="button" class="text-action collaboration-expand" data-expand-collaboration-body aria-expanded="${String(
-        expanded)}" aria-controls="${id}" hidden>${expanded
-          ? $t("收起") : $t("展开全文")}</button></div>`;
-    };
+    const body = (content, key) => html`<div class="collaboration-body" data-collaboration-body="${key}">
+      <div class="collaboration-body-content">${collaborationMessageMarkup(content, agents.map(agent => agent.name))}</div></div>`;
     const renderRow = (item, startsDay) => {
       // Sender identity is saved with the Message. Frozen participants also
       // cover historical members missing from the compact latest Trace page.

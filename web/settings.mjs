@@ -6,7 +6,7 @@ import { DIRECTORY_THEMES, NAVIGATION, normalizePreferences, THEMES } from "./pr
 import { createFloatingList, closeFloatingLists } from './floating-list.mjs';
 
 export const SETTINGS_PAGES = { notifications:$t("通知"),
-  general: $t("常规"), appearance: $t("外观"), workspaces: $t("工作空间"), workspace: $t("工作目录"), cli: "CLI", repositories: $t("仓库访问"),
+  general: $t("常规"), appearance: $t("外观"), workspaces: $t("工作空间"), workspace: $t("工作目录"), cli: "CLI",
   runtime: $t("运行时"), devices: $t("手机连接"), updates: $t("更新"), logs: $t("运行日志") };
 
 const settingsIcon = id => {
@@ -15,7 +15,6 @@ const settingsIcon = id => {
     workspace: html`<path d="M3 7h7l2 2h9v11H3zM3 7V4h7l2 3"/>`,
       runtime: html`<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/>`,
     cli: html`<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/>`,
-      repositories: html`<circle cx="7" cy="6" r="2"/><circle cx="17" cy="6" r="2"/><circle cx="7" cy="18" r="2"/><path d="M7 8v8m10-8v2c0 4-10 0-10 6"/>`,
     updates: html`<path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 13-3l2 2M4 17l2 2a8 8 0 0 0 13-3"/>`, logs: html`<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7m-7 4h7"/>`,
     devices: html`<rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/>`
   };
@@ -650,7 +649,7 @@ export function mountStoragePanel(panel, {api,confirmDialog,readOnly}) {
 
 export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, setSearchShortcuts, getPreferences, updatePreferences, clearInvalid, setInvalid, onWorkspaceSaved = () => {}, openModal, closeModal, confirmDialog, onDataReset, onResetStarted = () => {}, onResetFailed = () => {} }) {
   let workspaceLocation = null;
-  let root = null, repositoriesLoaded = false, workspaceLoaded = false, runtimeLoaded = false;
+  let root = null, workspaceLoaded = false, runtimeLoaded = false;
   let deviceRefreshTimer = null;
   let logRequest = 0, currentPage = null;
   let closePreferenceUI = null, languagePreferenceUI = null, residentServiceUI = null, cliInstallationUI = null, appUpdateUI = null, remoteAccessUI = null;
@@ -872,70 +871,8 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
     syncPreferences();
   }
 
-  function renderProvider(card, provider) {
-    const label = provider.label, id = provider.id;
-    setHtml(card, html`<div class="repository-access-card-head"><span class="settings-provider-icon" aria-hidden="true">${id === 'github' ?
-      'GH' : 'GL'}</span><div class="settings-row-text"><h4>${label}<span class="settings-provider-count">${provider.configured ? $t("已配置") : $t("未配置")}</span></h4><small>HTTPS · ${
-      provider.host}</small></div>${provider.configured ? html`<div class="settings-row-controls"><button type="button" class="small-button" data-edit-git-token aria-expanded="false">${$t(
-      "替换")}</button><button type="button" class="ghost-button danger" data-remove-git-token="${id}">${$t("移除")}</button></div>` : ''}</div>
-      <form class="git-credential-form" novalidate ${provider.configured ? 'hidden' : ''}><div class="form-field"><label for="git-token-${id}">${
-        label} Token</label><div class="repository-token-row"><input id="git-token-${id}" name="token" type="password" autocomplete="new-password" spellcheck="false" placeholder="${$t(
-        "粘贴新的 Token")}" /><button type="submit" class="primary-button compact">${$t("保存 Token")}</button></div><div class="field-error" role="alert"></div><p class="field-hint">${$t(
-        "{0} 保存后不会显示原值。", [provider.id === 'github' ? $t("使用具有 Contents: Read 权限的 fine-grained personal access token。") : $t("使用具有 read_repository 权限的 personal access token。")])}</p></div></form>`);
-    const form = card.querySelector("form");
-    card.querySelector('[data-edit-git-token]')?.addEventListener('click', event => { form.hidden = !form.hidden; event.currentTarget.setAttribute('aria-expanded', String(!form.hidden)); if (!form.hidden) form.elements.token.focus(); else inputClear(form); });
-    const busy = (disabled) => card.querySelectorAll("button").forEach((button) => { button.disabled = disabled; });
-    const accept = (result) => {
-      if (!card.isConnected) return;
-      const updated = result.providers?.find((item) => item.id === provider.id);
-      if (updated) renderProvider(card, updated);
-    };
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault(); clearInvalid(form);
-      const input = form.elements.token;
-      if (!input.value.trim()) { setInvalid(input, $t("请粘贴要保存的 Token。若要删除已有 Token，请使用移除操作。")); return; }
-      busy(true);
-      try {
-        const result = await api(`/api/runtime/git-credentials/${encodeURIComponent(provider.id)}`, { method: "PUT", body: JSON.stringify({ token: input.value }) });
-        input.value = "";
-        accept(result);
-        notify($t("{0} Token 已保存；原值不会回显。", [provider.label]));
-      } catch (error) { busy(false); notify(error.message, true); }
-    });
-    card.querySelector("[data-remove-git-token]")?.addEventListener("click", async () => {
-      if (!await confirmDialog({ title: $t("移除拉取 Token"), message: $t("移除 {0} 的本机拉取 Token？之后私有 HTTPS 仓库将改用本机 Git 的其他认证方式或无法拉取。", [provider.label]), confirmLabel: $t("移除 Token"), danger: true })) return;
-      busy(true);
-      try {
-        const result = await api(`/api/runtime/git-credentials/${encodeURIComponent(provider.id)}`, { method: "DELETE", body: "{}" });
-        inputClear(form); accept(result); notify($t("{0} Token 已移除。", [provider.label]));
-      } catch (error) { busy(false); notify(error.message, true); }
-    });
-  }
-
   function inputClear(container) {
     container.querySelectorAll('input[type="password"]').forEach((input) => { input.value = ""; });
-  }
-
-  async function loadRepositories() {
-    const content = root.querySelector("#git-credential-config");
-    repositoriesLoaded = true;
-    setHtml(content, html`<div class="empty-state"><strong>${$t("正在读取本机配置")}</strong>${$t("不会回显已保存的 Token。")}</div>`);
-    try {
-      const configuration = await api("/api/runtime/git-credentials");
-      if (!content.isConnected) return;
-      content.replaceChildren();
-      for (const provider of configuration.providers || []) {
-        if (!["github", "gitlab"].includes(provider.id)) continue;
-        const card = content.ownerDocument.createElement("section");
-        card.className = "repository-access-card"; card.dataset.gitProvider = provider.id;
-        content.append(card); renderProvider(card, provider);
-      }
-      if (!content.children.length) setHtml(content, html`<div class="empty-state"><strong>${$t("没有可配置的代码托管平台")}</strong><button class="small-button" data-retry-repositories>${$t(
-        "重新读取")}</button></div>`);
-    } catch (error) {
-      if (content.isConnected) setHtml(content, html`<div class="empty-state"><strong>${$t("仓库访问配置读取失败")}</strong><p>${error.message}</p><button class="small-button" data-retry-repositories>${
-        $t("重新读取")}</button></div>`);
-    }
   }
 
   const remoteWorkspace = Boolean(globalThis.document?.querySelector('meta[name=baton-remote-workspace]'));
@@ -989,7 +926,7 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
       root = target;
       setHtml(root, html`<div class="settings-layout">
         <nav class="settings-nav" aria-label="${$t("设置分类")}">${[
-          [$t("通用"),['general','appearance','notifications','workspaces']],[$t("集成"),['runtime','cli','repositories']],[$t("系统"),['updates','logs']]
+          [$t("通用"),['general','appearance','notifications','workspaces']],[$t("集成"),['runtime','cli']],[$t("系统"),['updates','logs']]
         ].map(([group,ids]) => html`<div class="settings-nav-group"><span>${group}</span>${ids.map(id =>
           html`<button type="button" data-settings-page="${id}">${settingsIcon(id)}${SETTINGS_PAGES[id]}</button>`)}</div>`)}</nav>
         <div class="settings-content">
@@ -1015,7 +952,7 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
               "文件树图标与选中文件的内容配色；不影响协作和控制台。")}</small></span><select name="directoryTheme" aria-label="${$t("工作目录主题")}">${DIRECTORY_THEMES.map(theme => html`<option value="${theme.id}">${
               theme.label}</option>`)}</select></label><label class="settings-row settings-toggle"><span class="settings-row-text"><strong>${$t("协作记录控制台图标")}</strong></span><input type="checkbox" role="switch" data-display-option="showRecordConsole" /></label></div></div>
             <div class="settings-group"><div class="settings-section-heading"><h4 id="navigation-title">${$t("侧栏展示")}</h4><button type="button" class="ghost-button" data-reset-navigation>${$t(
-              "恢复默认")}</button></div><p class="settings-description">${$t("设置始终显示。隐藏入口不影响已有链接、任务执行或访问权限。")}</p><div class="navigation-options">${NAVIGATION.map(({id,
+              "恢复默认")}</button></div><p class="settings-description">${$t("设置始终显示。隐藏入口不影响已有链接、任务执行或访问权限。")}</p><div class="navigation-options">${NAVIGATION.filter(item=>!["teams","roles","mcp-marketplace"].includes(item.id)).map(({id,
               label}) => html`<label class="settings-toggle"><span>${label}</span><input type="checkbox" role="switch" data-nav-visible="${id}" aria-label="${$t("显示{0}",
               [label])}" /></label>`)}</div><div class="settings-box settings-navigation-details">${[['showGroups',$t("分组标题"),$t("工作 / 组织 / 扩展；空分组自动隐藏。")],['showIcons',$t("导航图标"),
               $t("窄窗口始终保留图标，方便识别入口。")]].map(([id,label,hint]) => html`<label class="settings-row settings-toggle"><span class="settings-row-text"><strong>${label}</strong><small>${
@@ -1045,9 +982,6 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
             <h3>CLI</h3><p class="settings-description">${$t("在终端中使用 baton 配置员工、团队、工作流、插件与 MCP，创建和查询任务。")}</p>
             <div class="settings-group"><div class="settings-box"><div class="settings-row"><span class="settings-provider-icon" aria-hidden="true">${settingsIcon('cli')}</span><div class="settings-row-text"><strong>baton</strong><small data-cli-status role="status">${$t("正在检查 CLI 安装…")}</small></div><div class="settings-row-controls"><button type="button" class="ghost-button" data-cli-refresh>${$t("刷新")}</button><button type="button" class="small-button" data-cli-install disabled>${$t("安装 CLI")}</button></div></div><pre class="settings-paths" data-cli-paths></pre></div></div>
             <div class="settings-group"><h4>${$t("快速开始")}</h4><pre class="settings-code">baton help\nbaton schema agents\nbaton tasks list --json</pre></div>
-          </section>
-          <section class="settings-section" data-settings-panel="repositories" aria-labelledby="repositories-title" hidden>
-            <h3 id="repositories-title">${$t("仓库访问")}</h3><p class="settings-description">${$t("Token 仅用于拉取私有仓库，保存后不回显。")}</p><div id="git-credential-config" class="repository-access-grid settings-box" aria-live="polite"></div>
           </section>
           <section class="settings-section" data-settings-panel="updates" hidden>
             <h3>${$t("更新")}</h3><p class="settings-description">${$t("按所选渠道检查更新；不会自动下载，也不会打断正在执行的任务。")}</p>
@@ -1090,7 +1024,6 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
         if (button?.hasAttribute("data-reset-all")) confirmDataReset();
         if (button?.dataset.settingsPage) navigate(button.dataset.settingsPage);
         if (button?.hasAttribute("data-logs-refresh")) loadLogs();
-        if (button?.hasAttribute("data-retry-repositories")) loadRepositories();
         if (button?.hasAttribute("data-retry-workspace")) loadWorkspace();
         if (button?.hasAttribute("data-retry-runtime")) loadRuntimes();
         if (button?.hasAttribute("data-reset-shortcuts")) void changeSearchShortcuts(host.searchShortcuts.defaults);
@@ -1144,7 +1077,6 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
       if (page === "notifications") void mountNotificationSettings(root.querySelector('[data-settings-panel="notifications"]'),{api,readOnly:remoteWorkspace});
       if (page === "logs") loadLogs();
     }
-    if (page === "repositories" && !repositoriesLoaded) loadRepositories();
     if (page === "workspaces" && !workspaceLoaded) loadWorkspace();
     if (page === "runtime" && !runtimeLoaded) loadRuntimes();
 
@@ -1161,7 +1093,7 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
     currentPage = null;
     if (root) { closeFloatingLists(root); inputClear(root); root.replaceChildren(); }
     clearInterval(deviceRefreshTimer);
-    root = null; repositoriesLoaded = false; workspaceLoaded = false; runtimeLoaded = false;
+    root = null; workspaceLoaded = false; runtimeLoaded = false;
   }
   return { mount, unmount, syncPreferences };
 }

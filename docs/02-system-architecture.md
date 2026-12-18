@@ -105,3 +105,9 @@ Run Files 提供受限的本地资源读取。Run Files 对 HTML 工作文件有
 任务 Markdown 链接沿用已认证的文件内容接口。工作目录外仅接受记录根下当前 Run 已登记 Trace 的 output 文件。由 Store 校验归属，Run Files 限定读取根，见[任务文件访问](13-local-artifact-rendering.md)。
 
 时序接口先从 Store 读取固定页的历史事实，再由 Run Files 批量核对该页快照路径的当前可见性。可见性只影响界面投影，不参与游标定位、快照采集或调度。
+
+## 任务项目与桌面导航
+
+项目是工作空间内的普通任务分组。桌面端和 CLI 走相同的 projects、project-tasks 和 tasks HTTP 契约。Store 在事务内分配归属，执行器只使用原有任务和 Run。项目不创建独立进程或文件目录。
+
+项目文件夹颜色由 Store 创建时随机分配，改名、归档、恢复均保留原值。`tasks create-project`、`tasks update-project` 和任务内的 `newProject` 使用同一输入契约，`color` 仅在输出中提供。

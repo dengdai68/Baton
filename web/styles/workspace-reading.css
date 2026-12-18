@@ -38,15 +38,6 @@
 #run-workspace .workflow-diagram { margin:0 0 12px; }
 #run-workspace .workflow-diagram-head { display:none; }
 #run-workspace .task-workflow-viewport { height:156px; }
-#run-workspace .workspace-grid { flex:1; min-height:0; grid-template-columns:208px minmax(0,1fr); align-items:stretch; }
-#run-workspace .role-nav { min-height:0; overflow:auto; padding:18px 12px; background:var(--bg-canvas); }
-#run-workspace .role-list { gap:8px; }
-#run-workspace .role-card { padding:12px 9px; border:0; border-radius:12px; background:transparent; box-shadow:none; }
-#run-workspace .role-card.selected { background:var(--bg-selected); box-shadow:inset 3px 0 var(--accent); }
-#run-workspace .role-card:hover { background:var(--bg-hover); }
-#run-workspace .role-card strong { font-size:12px; }
-#run-workspace .role-card small { font-size:var(--fs-caption); }
-#run-workspace .role-card em { font:var(--fs-caption)/1.5 'Space Grotesk',sans-serif; overflow-wrap:anywhere; }
 #run-workspace .console-main { display:flex; flex-direction:column; min-height:0; padding:18px 20px 0; gap:12px; overflow:hidden; }
 .console-heading { display:flex; justify-content:space-between; align-items:center; flex:none; gap:12px; }
 .console-heading > div { min-width:0; }
@@ -83,9 +74,6 @@
 #run-workspace .instruction-form textarea { min-height:80px; max-height:130px; resize:vertical; font-size:13px; border-radius:10px; }
 #run-workspace button:focus-visible,#run-workspace summary:focus-visible,#trace-stream:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 @media (max-width:1050px) {
-  #run-workspace .workspace-grid { grid-template-columns:170px minmax(0,1fr); }
-  #run-workspace .role-nav { padding:14px 8px; }
-  #run-workspace .role-card { grid-template-columns:22px minmax(0,1fr); gap:6px; }
   #run-workspace .role-avatar { width:22px; height:22px; }
   #run-workspace .console-main { padding:14px 14px 0; }
   #run-workspace .log-row { grid-template-columns:1fr; gap:5px; }
@@ -102,10 +90,6 @@
   .workspace-failure small { grid-column:1; }
   .workspace-context summary span { display:block; margin:4px 0 0 15px; }
   .workspace-brief { max-height:260px; overflow:auto; }
-  #run-workspace .workspace-grid { display:flex; flex-direction:column; }
-  #run-workspace .role-nav { padding:14px 12px 8px; border:0; }
-  #run-workspace .role-list { display:flex; overflow-x:auto; padding-bottom:6px; }
-  #run-workspace .role-card { flex:0 0 166px; }
   #run-workspace .console-main { padding:12px; }
   #run-workspace .chat-stream { flex:none; height:58dvh; min-height:250px; }
   #run-workspace .artifact-layout { flex:none; height:65dvh; min-height:360px; grid-template-columns:1fr; grid-template-rows:minmax(110px,30%) minmax(0,1fr); }
@@ -135,8 +119,6 @@
 #run-workspace .log-row { max-width:none; font-size:13px; }
 #run-workspace .log-meta { font-size:11px; color:var(--text-secondary); }
 #run-workspace .console-tool-preview,#run-workspace .console-tool-detail pre { font-size:13px; }
-#run-workspace .role-card strong { font-size:13px; }
-#run-workspace .role-card small,#run-workspace .role-card em { font-size:11px; }
 @media (max-width:760px) {
   #run-workspace .artifact-layout { grid-template-columns:1fr; }
 }

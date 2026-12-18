@@ -1,3 +1,4 @@
+import { openMemberConsole } from '../tests/helpers/task-console.mjs';
 // Real localhost HTTPS Git + manual update-all UI/API/CLI. Model calls are opt-in.
 import assert from 'node:assert/strict';
 import {spawn,execFileSync} from 'node:child_process';
@@ -65,10 +66,14 @@ try{
     const final=await wait('real updated Skill task',async()=>{const w=await state();if(['failed','awaiting_human'].includes(w.run.status))throw Error('unexpected '+w.run.status);return w.run.status==='awaiting_acceptance'?w:null},900000);
     const report=await readFile(join(final.run.task.workspacePath,'docs/facts/brief.md'),'utf8');assert.ok(report.includes(after));assert.ok(!report.includes(before));
     await page.goto(base+'/runs/'+run.id);await page.locator('[data-open-completion-confirm]').click();await page.locator('#ack-completion').check();await page.locator('#confirm-completion').click();const done=await wait('human confirmation',async()=>{const w=await state();return w.run.status==='completed'?w:null});assert.equal(done.run.confirmedBy,'human_operator');evidence.task={taskId:task.id,runId:run.id,traceCount:done.traces.length,humanConfirmation:done.run.confirmedBy};
-    await page.locator('[data-ws-tab=console]').click();
+    await page.locator('#collaboration-mode').press('3');
     const latest=[...done.traces].sort((a,b)=>Date.parse(b.startedAt)-Date.parse(a.startedAt))[0];
-    await page.locator(`[data-select-agent="${latest.agentId}"].selected`).waitFor();await page.locator(`[data-select-agent="${employee.id}"]`).click();
-    await page.locator('[data-console-latest]').click();assert.equal(await page.locator(`[data-select-agent="${employee.id}"].selected`).count(),1);evidence.consoleDefault=latest.agentId;
+    await page.locator('#console-panel:modal').waitFor();
+    assert.equal(await page.locator('#run-workspace').getAttribute('data-agent-id'),latest.agentId);
+    await openMemberConsole(page, employee.id);
+    await page.locator('[data-console-latest]').click();
+    assert.equal(await page.locator('#run-workspace').getAttribute('data-agent-id'),employee.id);
+    evidence.consoleDefault=latest.agentId;
   }
   await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1320,800));await page.waitForFunction(()=>innerWidth===1320);
   const second=(await api('/api/agents',{name:'备用会话',runtime:{profileId:profile.id}})).agent;

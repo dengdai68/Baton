@@ -159,3 +159,9 @@ plugins.list 查询的 online 字段选择公共目录。plugins.import 输入�
 Runtime 和员工写入契约共用 environmentEntries。配置返回 environmentKeys 名称数组，CLI 与 App 均可保留已有私密值、替换或删除。
 
 `contracts/tasks.mjs` 的 file 和 download 共用 path。任务可读取工作目录相对文件或该 Run 的 Trace output 绝对文件，目录浏览和差异仍使用相对路径。
+
+## 任务项目与桌面导航
+
+`contracts/tasks.mjs` 定义项目目录、归属变更和草稿输入。项目字段仅属于普通任务，自动化复用的基础任务契约保持独立。
+
+项目文件夹颜色由 Store 创建时随机分配，改名、归档、恢复均保留原值。`tasks create-project`、`tasks update-project` 和任务内的 `newProject` 使用同一输入契约，`color` 仅在输出中提供。

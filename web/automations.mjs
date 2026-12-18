@@ -31,8 +31,6 @@ export function createAutomationUI({ api, pill, exactTime, edit, navigate, openR
     setHtml(actionsTarget(), html`<button class="header-icon-action create-icon" type="button" data-auto-new aria-label="${$t("新建自动化")}" title="${$t("新建自动化")}"></button>`);
   }
   function paintCounts(target, counts) {
-    const view=target.closest?.('.view'),total=counts.find(([status])=>status==='all')?.[1];
-    if(view)view.dataset.titleCount=Number.isFinite(total)?String(total):'';
     const focusedStatus=document.activeElement?.dataset.autoStatus;
     setHtml(target.querySelector('.directory-chips'), html`${counts.map(([status,count])=>html`<button type="button" class="directory-chip" data-auto-status="${status}" aria-pressed="${String(
       query.status===status)}">${({all:$t("全部"),enabled:$t("启用中"),disabled:$t("已停用")})[status]} <span>${count ?? '—'}</span></button>`)}`);

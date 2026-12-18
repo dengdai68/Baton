@@ -12,12 +12,19 @@ export const task = object({
   workflowTemplateId: { type: ['string', 'null'], description: '可选工作流 ID；省略、null 或空字符串使用固定的默认协作提示，不自动选择已有模板。' },
 }, ['title', 'objective', 'managerAgentId']);
 
+// Projects group ordinary tasks. Automation keeps the original, independent form.
+const projectId = { type: ['string', 'null'], description: '项目 ID；null 表示不加入项目，编辑时省略保留原归属。' };
+const projectFields = {
+  name: { ...str('工作空间内唯一的项目名称。创建时自动随机分配文件夹颜色。'), minLength: 1, maxLength: 100 },
+};
+const ordinaryTask = {...task, properties:{...task.properties, projectId,
+  newProject: object(projectFields, ['name']) }};
 const taskUpdate = {
   ...task,
   required: [],
   minProperties: 1,
   properties: {
-    ...task.properties,
+    ...ordinaryTask.properties,
     managerAgentId: str('省略保持原经理；必须属于修改后的最终成员集合，移除原经理时须同时指定新经理。'),
     memberAgentIds: { ...task.properties.memberAgentIds, description: '与 teamIds 都省略时保留成员；提供其中任一字段时，用两者展开的并集替换全部成员。' },
     teamIds: { ...task.properties.teamIds, description: '可用团队 ID 数组，展开 active 成员并参与替换任务成员；不保存团队绑定。' },
@@ -89,12 +96,18 @@ const taskStatus = {
 export const tasks = {
   list: operation(undefined, object({
     ...directory.properties,
+    project: str('项目 ID；none 只查未加入项目的任务。'),
     status: taskStatus,
     archived: { type: 'boolean', description: '查询归档任务。' },
     workflow: str('工作流 ID。')
   })),
   get: operation(),
-  create: operation(task),
+  create: operation(ordinaryTask),
+  projects: operation(),
+  'create-project': operation(object(projectFields, ['name'])),
+  'update-project': operation({...object({...projectFields, archived:{type:'boolean',description:'归档或恢复项目。'}}),minProperties:1}),
+  move: operation(object({taskIds:{...strings('要更改归属的普通任务 ID。'), uniqueItems:true, minItems:1},
+    projectId},['taskIds','projectId'])),
   update: operation(taskUpdate),
   start: operation(),
   terminate: operation(reason),

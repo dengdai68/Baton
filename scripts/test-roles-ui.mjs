@@ -48,33 +48,34 @@ try {
   await page.locator('#username').fill('roles-ui');
   await page.locator('#password').fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
-  await page.locator('#account-name').waitFor();
+  await page.locator(".sidebar .user-avatar").waitFor();
 
-  // Roles participates in the same persisted visibility choices as every
-  // optional sidebar entry, including empty 组织 groups and default restore.
+  // The parent controls sidebar visibility. Child tabs keep their own deep links.
   await page.goto(origin + '/settings/appearance');
-  const roleVisibility = page.getByRole('switch', { name: '显示角色', exact: true });
+  const roleVisibility = page.getByRole('switch', { name: '显示数字员工', exact: true });
   await roleVisibility.waitFor();
   assert.ok(await roleVisibility.isChecked());
   await roleVisibility.uncheck();
-  assert.ok(await page.locator('.nav-item[data-view="roles"]').isHidden());
+  assert.ok(await page.locator('.nav-item[data-view="agents"]').isHidden());
   await page.reload();
   await roleVisibility.waitFor();
   assert.equal(await roleVisibility.isChecked(), false, 'role visibility survives reload');
-  assert.ok(await page.locator('.nav-item[data-view="roles"]').isHidden());
-  for (const id of ['teams', 'workflows', 'agents']) await page.locator(`[data-nav-visible="${id}"]`).uncheck();
+  assert.ok(await page.locator('.nav-item[data-view="agents"]').isHidden());
+  for (const id of ['workflows']) await page.locator(`[data-nav-visible="${id}"]`).uncheck();
   assert.ok(await page.locator('[data-navigation-group="org"]').isHidden(), 'empty 组织 group is hidden');
   assert.ok(await page.locator('[data-navigation-group=ext]').isVisible(),'extension navigation stays visible independently');
   await page.locator('[data-reset-navigation]').click();
   assert.ok(await roleVisibility.isChecked());
-  assert.ok(await page.locator('.nav-item[data-view="roles"]').isVisible());
+  assert.ok(await page.locator('.nav-item[data-view="agents"]').isVisible());
 
-  // Standalone 组织-group navigation entry next to 数字员工.
-  await page.locator('.nav-item[data-view="roles"]').click();
+  assert.equal(await page.locator('.nav-item[data-view="roles"]').count(),0);
+  // Enter the roles tab via its parent.
+  await page.locator('.nav-item[data-view="agents"]').click();
+  await page.locator('[data-tabs=agents] [data-goto=roles]').click();
   await page.waitForURL(/\/roles$/);
-  assert.equal(await page.locator('#breadcrumb-current').textContent(), '角色');
+  assert.equal(await page.locator('#breadcrumb-current').textContent(), '数字员工');
   await page.locator('#roles-empty').waitFor();
-  const roleIcon = page.locator('.nav-item[data-view="roles"] .nav-icon');
+  const roleIcon = page.locator('.nav-item[data-view="agents"] .nav-icon');
   assert.ok(await roleIcon.isVisible());
   const roleMask = await roleIcon.evaluate(node => getComputedStyle(node, '::before').maskImage);
   assert.match(roleMask, /data:image\/svg\+xml/, 'desktop role icon has an SVG mask rather than an unmasked solid square');
@@ -128,7 +129,8 @@ try {
   for (const candidate of [role, duplicate]) assert.ok(optionTexts.some(text => text.includes(candidate.name) && text.includes(candidate.id)), 'same-name roles are distinguishable by ID: ' + candidate.id);
   await page.locator('#agent-form [data-close-modal]').click();
   await api(`/api/roles/${duplicate.id}`, {}, 'DELETE');
-  await page.locator('.nav-item[data-view="roles"]').click();
+  await page.locator('.nav-item[data-view="agents"]').click();
+  await page.locator('[data-tabs=agents] [data-goto=roles]').click();
   await page.locator('#roles-grid .role-directory-row').first().waitFor();
 
   // Search filters by name/prompt and restores on clear.
@@ -221,7 +223,8 @@ try {
   await page.locator('#agent-form [data-close-modal]').click();
 
   // A bound role cannot be deleted; the referencing employee is listed in place.
-  await page.locator('.nav-item[data-view="roles"]').click();
+  await page.locator('.nav-item[data-view="agents"]').click();
+  await page.locator('[data-tabs=agents] [data-goto=roles]').click();
   await page.locator('#roles-search').fill('界面验收角色');
   await page.locator(`[data-delete-role="${role.id}"]`).locator('xpath=ancestor::details').locator('summary').click();
   await page.locator(`[data-delete-role="${role.id}"]`).click();
@@ -250,7 +253,8 @@ try {
   await page.locator('#agent-form [type=submit]').click();
   await page.locator('#agent-form').waitFor({ state: 'detached' });
   assert.deepEqual((await api('/api/agents', null, 'GET')).agents.find(item => item.id === employee.id).roleIds, []);
-  await page.locator('.nav-item[data-view="roles"]').click();
+  await page.locator('.nav-item[data-view="agents"]').click();
+  await page.locator('[data-tabs=agents] [data-goto=roles]').click();
   await page.locator('#roles-search').fill('界面验收角色');
   await page.locator(`[data-delete-role="${role.id}"]`).locator('xpath=ancestor::details').locator('summary').click();
   await page.locator(`[data-delete-role="${role.id}"]`).click();

@@ -304,6 +304,12 @@ test("local gateway forwards allowed desktop API routes for an explicit device t
   assert.deepEqual((await call("/api/tasks?status=all")).b, { forwarded: "/api/tasks" });
   assert.equal((await call("/api/tasks", { title: "手机任务" })).s, 200);
   assert.equal(calls.at(-1).body, JSON.stringify({ title: "手机任务" }), "the JSON body is forwarded unread");
+  assert.equal((await call("/api/projects")).s, 200);
+  assert.equal((await call("/api/projects", {name: "Design"})).s, 200);
+  assert.equal((await call("/api/projects/p1", {archived:true}, {method:"PUT"})).s, 200);
+  assert.equal((await call("/api/project-tasks", {taskIds:["task_x"], projectId:null})).s, 200);
+  assert.equal((await call("/api/projects/p1", undefined, {method:"DELETE"})).s, 403);
+  assert.equal((await call("/api/project-tasks")).s, 403);
   // Node's client sends DELETE bodies without framing unless Content-Length is explicit.
   assert.equal((await call("/api/tasks/task_x", {}, { method: "DELETE", "content-length": "2" })).s, 200);
   assert.equal((await call("/api/tasks/task_y", undefined, { method: "DELETE" })).s, 200, "DELETE without body");
@@ -322,7 +328,7 @@ test("local gateway forwards allowed desktop API routes for an explicit device t
     console.log("denied", method, path, denied.s, denied.b.error);
     assert.equal(denied.s, 403, method + " " + path);
   }
-  assert.equal(calls.length, 7, "denied routes never reach the desktop API");
+  assert.equal(calls.length, 11, "denied routes never reach the desktop API");
   assert.equal((await request("/api/tasks", undefined, "", native)).s, 401, "no credentials");
   assert.equal((await request("/api/tasks", undefined, "", { ...native, authorization: "Bearer short" })).s, 401, "malformed token");
   // Browser cookies are ambient: writes need the workspace Origin.

@@ -120,7 +120,7 @@ export function createWorkspaceDetails({ communicationUI }) {
       </span><span>${agent.name}</span></button>${badge}
       ${stopExecutionButton(execution.activeTrace?.id, agent.name)}
       <button class="text-action member-console-icon" data-task-member-console="${agent.id}"
-        aria-label="${$t("查看 {0} 的控制台", [agent.name])}" aria-pressed="${String(view.tab === 'console' && state.selectedAgentId === agent.id)}">
+        aria-label="${$t("查看 {0} 的控制台", [agent.name])}" aria-haspopup="dialog">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
           <rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg></button></div>`;
     });
@@ -189,16 +189,18 @@ export function createWorkspaceDetails({ communicationUI }) {
           }
         } else if (fresh.nodeType === 1 && fresh.getAttribute("role") === "tabpanel" && fresh.id) {
           kept = [...parent.children].find(child => child.id === fresh.id);
-          if (kept?.id === "console-panel" && !sameAgent) kept = null;
           if (kept) {
             showPanel(kept, fresh.hidden);
             kept.setAttribute("aria-labelledby", fresh.getAttribute("aria-labelledby"));
           }
-          if (kept?.id === "console-panel") {
-            for (const selector of [".role-nav", ".console-heading"]) {
-              const old = kept.querySelector(selector), next = fresh.querySelector(selector);
-              if (old && next && old.outerHTML !== next.outerHTML) old.replaceWith(next);
-            }
+        } else if (fresh.nodeType === 1 && fresh.id === "console-panel") {
+          // Keep the native modal in the top layer, including across member switches.
+          kept = parent.querySelector("#console-panel");
+          if (kept) {
+            // Preserve the log DOM and reading position when only the header changes.
+            const selector = sameAgent ? ".console-heading" : ".console-main";
+            const old = kept.querySelector(selector), next = fresh.querySelector(selector);
+            if (old && next && (!sameAgent || old.outerHTML !== next.outerHTML)) old.replaceWith(next);
           }
         }
         const node = kept || (cursor?.nodeType === fresh.nodeType && cursor.isEqualNode(fresh) ? cursor : fresh);

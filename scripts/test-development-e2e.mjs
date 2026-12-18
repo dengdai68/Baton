@@ -1,3 +1,4 @@
+import { openMemberConsole } from '../tests/helpers/task-console.mjs';
 // Opt-in real Claude code delivery; isolated metadata, public read-only source, no push.
 import { scrollEarlier } from '../tests/scroll-history.mjs';
 import assert from "node:assert/strict";
@@ -271,8 +272,7 @@ try {
   await page.locator(`[data-select-working-file="${source.name}"]`).click();
   await page.locator("#working-directory-panel .code-preview").waitFor();
   await page.screenshot({ path: "screenshots/development-directory-e2e.png" });
-  await page.locator('#console-mode').click();
-  await page.locator(`[data-select-agent="${developer.id}"]`).click();
+  await openMemberConsole(page, developer.id);
   // A single loaded page has an intentionally empty (hidden) controls block.
   // Wait for actual member events, not for pagination controls to be visible.
   await page.locator(".console-history-controls").waitFor({ state: 'attached' });
@@ -297,6 +297,7 @@ try {
   await failedTool.locator('[data-execution-kind="output"]').waitFor();
   assert.match(await failedTool.textContent(), /EXPECTED_FAILURE_PROBE/);
   await page.screenshot({ path: "screenshots/development-console-e2e.png" });
+  await page.locator('[data-close-task-console]').click();
   if (verifyMarketplace) await verifyMarketplace(workspace,executionEvidence);
   await page.locator("[data-open-completion-confirm]").click();
   assert.equal(await page.locator("#confirm-completion").isDisabled(), true);

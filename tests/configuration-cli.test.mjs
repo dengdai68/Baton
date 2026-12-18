@@ -818,11 +818,11 @@ test('CLI task creation supports teams, empty criteria and explicit create/start
   let rejectStart = false;
   const fetcher = async (url, options) => {
     writes.push({url,body:JSON.parse(options.body)});
-    return url.endsWith('/run') ? new Response(JSON.stringify(rejectStart ? {error:'Runtime 不可用'} : {run:{id:'run_one',taskId:'task_one',status:'running'}}),{status:rejectStart?409:202}) : new Response(JSON.stringify({task:{id:'task_one',title:'任务',status:'backlog'}}));
+    return url.endsWith('/run') ? new Response(JSON.stringify(rejectStart ? {error:'Runtime 不可用'} : {run:{id:'run_one',taskId:'task_one',status:'running'}}),{status:rejectStart?409:202}) : new Response(JSON.stringify({task:{id:'task_one',title:'任务',status:'backlog',projectId:'project_one'}}));
   };
   const invoke = (args, body=value) => execute(['tasks','create','--file','-',...args,'--session-file',f.sessionFile],{fetcher,stdin:input(body)});
   const created = await invoke([]); assert.equal(created.run,undefined); assert.equal(created.task.status,'backlog'); assert.match(formatOutput(['tasks','create'],created),/草稿已保存/); assert.equal(writes.length,1); assert.deepEqual(writes[0].body,value);
-  writes.length=0; const started = await invoke(['--start']); assert.equal(writes.length,2); assert.equal(started.run.id,'run_one'); assert.match(formatOutput(['tasks','create'],started),/已创建并启动/);
+  writes.length=0; const started = await invoke(['--start']); assert.equal(writes.length,2); assert.equal(started.run.id,'run_one'); assert.equal(started.task.projectId, 'project_one'); assert.match(formatOutput(['tasks','create'],started),/已创建并启动/);
   rejectStart=true; writes.length=0;
   await assert.rejects(invoke(['--start']),error=>error.code==='TASK_CREATED_START_FAILED' && error.taskId==='task_one' && /不要重复创建/.test(error.hint));
   assert.equal(writes.length,2,'no automatic create or start retry');
@@ -846,7 +846,7 @@ test('CLI draft updates preserve patch semantics, resolve workflows and retain s
   if(new URL(url).pathname==='/api/catalog-references')return new Response(JSON.stringify({workflowTemplates:[{id:'flow_one',name:'协作流程'}]}));
   writes.push({url,method:options.method,body:JSON.parse(options.body)});
   if(url.endsWith('/run'))return new Response(JSON.stringify(rejectStart?{error:'Runtime 不可用'}:{run:{id:'run_one',taskId:'task_one',status:'running'}}),{status:rejectStart?409:202});
-  return new Response(JSON.stringify(rejectSave?{error:'只有尚未启动的普通任务草稿可以编辑'}:{task:{id:'task_one',title:'新标题',status:'backlog'}}),{status:rejectSave?400:200});
+  return new Response(JSON.stringify(rejectSave?{error:'只有尚未启动的普通任务草稿可以编辑'}:{task:{id:'task_one',title:'新标题',status:'backlog',projectId:'project_one'}}),{status:rejectSave?400:200});
  };
  const invoke=(body,args=[])=>execute(['tasks','update','task_one','--file','-',...args,'--session-file',f.sessionFile],{fetcher,stdin:input(body)});
  const patch={title:'新标题',objective:'新目标',memberAgentIds:['worker'],teamIds:['team_one'],managerAgentId:'worker',workflowTemplateId:null};
@@ -854,7 +854,7 @@ test('CLI draft updates preserve patch semantics, resolve workflows and retain s
  writes.length=0;await invoke({objective:'仅改目标'});assert.deepEqual(writes[0].body,{objective:'仅改目标'});
  writes.length=0;await invoke({title:'流程修改'},['--workflow','协作流程']);assert.equal(writes[0].body.workflowTemplateId,'flow_one');
  writes.length=0;await invoke({},['--workflow','协作流程']);assert.deepEqual(writes[0].body,{workflowTemplateId:'flow_one'});
- writes.length=0;const started=await invoke({title:'启动前保存'},['--start']);assert.equal(started.run.id,'run_one');assert.deepEqual(writes.map(w=>w.method),['PUT','POST']);assert.match(formatOutput(['tasks','update','task_one'],started),/修改已保存并启动/);
+ writes.length=0;const started=await invoke({title:'启动前保存'},['--start']);assert.equal(started.run.id,'run_one'); assert.equal(started.task.projectId, 'project_one');assert.deepEqual(writes.map(w=>w.method),['PUT','POST']);assert.match(formatOutput(['tasks','update','task_one'],started),/修改已保存并启动/);
  rejectStart=true;writes.length=0;await assert.rejects(invoke({title:'保留修改'},['--start']),e=>e.code==='TASK_UPDATED_START_FAILED'&&e.taskId==='task_one'&&/不要重复提交修改/.test(e.hint));assert.equal(writes.length,2);
  const failedOutput=await captured(['tasks','update','task_one','--file','-','--start','--session-file',f.sessionFile,'--json'],{fetcher,stdin:input({title:'保留修改'})});assert.equal(JSON.parse(failedOutput.stdout).error.taskId,'task_one');assert.equal(JSON.parse(failedOutput.stdout).error.code,'TASK_UPDATED_START_FAILED');
  rejectSave=true;writes.length=0;await assert.rejects(invoke({title:'拒绝'},['--start']),/只有尚未启动/);assert.equal(writes.length,1);
@@ -978,7 +978,7 @@ test('task create selects saved canvas workflow by unique name or ID and rejects
     return new Response(JSON.stringify(new URL(url).pathname.endsWith('/run')?{run:{id:'run_one',status:'running'}}:{task:{id:'task_one',title:'流程验证',status:'backlog'}}));
   };
   const invoke=(workflow,value={},extra=[])=>execute(['tasks','create','--workflow',workflow,'--file','-',...extra,'--session-file',f.sessionFile],{fetcher,stdin:input({managerAgentId:'manager',title:'流程验证',objective:'完成所选分支',memberAgentIds:['manager'],...value})});
-  const started=await invoke('分支流程',{},['--start']);assert.equal(started.run.id,'run_one');assert.equal(posts[0].body.workflowTemplateId,'wf_one');assert.equal(posts[1].path,'/api/tasks/task_one/run');
+  const started=await invoke('分支流程',{},['--start']);assert.equal(started.run.id,'run_one'); assert.equal(started.task.projectId, undefined);assert.equal(posts[0].body.workflowTemplateId,'wf_one');assert.equal(posts[1].path,'/api/tasks/task_one/run');
   posts.length=0;await invoke('wf_one',{workflowTemplateId:'wf_one'});assert.equal(posts.length,1);assert.equal(posts[0].body.workflowTemplateId,'wf_one');
   for(const [value,body,code] of [['重名',{},'AMBIGUOUS_REFERENCE'],['不存在',{},'NOT_FOUND'],['wf_one',{workflowTemplateId:'wf_other'},'USAGE']]){posts.length=0;await assert.rejects(invoke(value,body),error=>error.code===code);assert.equal(posts.length,0);}
   assert.match(resources.tasks.notes.join(' '),/create --workflow ID_OR_NAME/);

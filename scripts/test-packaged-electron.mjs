@@ -1,3 +1,4 @@
+import { openMemberConsole, assertSingleConsole } from '../tests/helpers/task-console.mjs';
 import { rendererStylePaths } from '../tests/helpers/renderer-styles.mjs';
 import {RUNTIME_IDS} from '../client/runtime-providers.mjs';
 // Packaged macOS Beta smoke test. It deliberately has no dependency on a globally installed Node runtime.
@@ -618,24 +619,24 @@ async function runPackagedTask(page) {
     const run = bootstrap.runs.find((item) => item.taskId === task?.id);
     return task && run ? { task, run } : null;
   });
-  await page.locator('[data-ws-tab="console"]').click();
-  const activeRole = page.locator(`[data-select-agent="${worker.agent.id}"][data-execution-state="running"]`);
-  await activeRole.waitFor({timeout:20000});
-  await activeRole.click();
-  assert.notEqual(await activeRole.evaluate(el => getComputedStyle(el).backgroundColor), await page.locator('[data-execution-state="idle"]').first().evaluate(el => getComputedStyle(el).backgroundColor));
-  const semanticSurface = await activeRole.evaluate(el => {
-    const reference=document.createElement('i');reference.style.backgroundColor='var(--bg-active)';el.append(reference);
-    const color=getComputedStyle(reference).backgroundColor;reference.remove();return color;
-  });
-  assert.equal(await activeRole.evaluate(el=>getComputedStyle(el).backgroundColor), semanticSurface, 'selection uses the shared neutral active surface');
-  const runningDot=activeRole.locator('.member-running-dot[aria-label="正在执行"]');
-  assert.equal(await runningDot.isVisible(),true,'the selected employee retains a separate real running indicator');
+  await page.locator('#collaboration-mode').waitFor();
+  assert.equal(await page.locator('#console-mode').count(),0);
+  if (!await page.locator('#workspace-details').isVisible()) await page.locator('[data-toggle-task-details]').click();
+  const activeMember = page.locator('.task-member-row').filter({has:page.locator(`[data-task-member-detail="${worker.agent.id}"]`)});
+  const runningDot = activeMember.locator('.member-running-dot');
+  await runningDot.waitFor({timeout:20000});
   assert.equal(await runningDot.evaluate(el=>{const reference=document.createElement('i');reference.style.backgroundColor='var(--live)';el.append(reference);const matches=getComputedStyle(el).backgroundColor===getComputedStyle(reference).backgroundColor;reference.remove();return matches;}),true,'running is expressed by the live green token, independent of selection');
+  const activeTrace = await activeMember.locator('[data-stop-execution]').getAttribute('data-stop-execution');
+  await openMemberConsole(page, worker.agent.id);
+  await page.locator(`#console-panel [data-stop-execution="${activeTrace}"]`).waitFor();
   await page.screenshot({path:join(evidenceRoot,'packaged-running-role.png')});
   const workspace = await waitFor("打包 Agent 协作、Artifact 与经理复核", async () => {
     const current = await api(page, `/api/runs/${started.run.id}/workspace`);
     return current.run.status === "awaiting_acceptance" ? current : null;
   });
+  assert.equal(await page.locator('#console-panel:modal').count(),1);
+  await page.keyboard.press('Escape');
+  await page.locator('#console-panel').waitFor({state:'hidden'});
   const artifact = workspace.artifacts.find((item) => item.name === "docs/packaged/report.md");
   assert.equal(workspace.run.task.taskWorkspacePath, join(workspaceRoot, "tasks", started.task.id));
   assert.ok(artifact, "the worker must create a trace-bound Artifact");
@@ -708,7 +709,10 @@ async function runPackagedTask(page) {
   await checkRecoveryFeedback(page, started.run.id);
   let currentFolders, currentRootSpacing;
   for (const tab of ["collaboration", "directory", "diff", "console"]) {
-    await page.locator(tab === "directory" ? '#directory-mode' : `[data-ws-tab="${tab}"]`).click();
+    if (tab === "console") {
+      await page.locator('#directory-mode').press('3');
+      await page.locator('#console-panel:modal').waitFor();
+    } else await page.locator(tab === "directory" ? '#directory-mode' : `[data-ws-tab="${tab}"]`).click();
     if (tab === "directory") {
       for(const path of ['docs','docs/packaged','docs/other','docs/empty']){
         const folder=page.locator(`[data-directory-path="${path}"]`);await folder.waitFor();if(!await folder.evaluate(el=>el.open))await folder.locator(':scope > summary').click();
@@ -778,12 +782,14 @@ async function runPackagedTask(page) {
       const first = await rows[0].boundingBox(), second = await rows[1].boundingBox();
       assert.ok(second.y-first.y-first.height<=2,'collapsed CHANGE siblings have no reserved group space');
       await page.locator('#working-diff-panel [data-diff-directory="docs/packaged"] > summary').click();
+      await page.locator('[data-select-diff="docs/packaged/report.md"]').waitFor();
     }
     if (tab === "console") {
       const latestTrace=[...workspace.traces].sort((a,b)=>Date.parse(b.startedAt)-Date.parse(a.startedAt))[0];
-      await page.locator(`[data-select-agent="${latestTrace.agentId}"].selected`).waitFor();
+      await assertSingleConsole(page);
+      assert.equal(await page.locator('#run-workspace').getAttribute('data-agent-id'), latestTrace.agentId);
       await page.locator(".log-row .log-time").first().waitFor();
-      await page.locator(`[data-select-agent="${worker.agent.id}"]`).click();
+      await openMemberConsole(page, worker.agent.id);
       await page.locator(".log-row .log-time").first().waitFor();
       // The fixture emits 75 empty init notifications. Its visible history
       // fits on one page, including the prompt at the start of this call.
@@ -800,8 +806,8 @@ async function runPackagedTask(page) {
       await inputPrompt.locator('summary').click();
       assert.equal(await page.locator('#trace-stream .tool-audit').count(), 0);
       assert.doesNotMatch(await page.locator('#trace-stream').innerText(), /result: Provider 已返回结构化结果|tool_progress: 模型已更新执行进展/);
-      assert.equal(await page.locator('[data-execution-state="running"]').count(), 0, 'completed members return to neutral');
-      assert.equal(await page.locator('.role-nav .member-running-dot').count(),0,'completed members no longer expose a running dot');
+      assert.equal(await page.locator('#console-panel [data-stop-execution]').count(), 0, 'completed executions cannot be stopped');
+      assert.equal(await page.locator('#workspace-details .member-running-dot').count(),0,'completed members no longer expose a running dot');
       await page.locator(".log-row:not(:has(details)) [data-console-content]").first().scrollIntoViewIfNeeded();
       await page.locator('[data-execution-kind="text"]').first().waitFor();
       assert.match(await page.locator('[data-execution-kind="text"]').first().textContent(), /Packaged execution content fixture/);
@@ -834,10 +840,14 @@ async function runPackagedTask(page) {
       assert.equal(await write.locator('tag').count(), 0, 'Write content is escaped source text');
       await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(800, 600));
       await write.scrollIntoViewIfNeeded();
+      await assertSingleConsole(page);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       await page.screenshot({ path: join(evidenceRoot, 'packaged-console-tools-narrow.png') });
       await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1320, 860));
       console.log('PASS collapsed Bash/Read/Write summaries, grouped Read Done/error, literal Write content and narrow Console');
+      assert.equal(await page.locator('details.console-execution').count(),0);
+      await page.locator('[data-close-task-console]').click();
+      await page.locator('#working-diff-panel').waitFor();
       assert.equal(await page.locator('.workspace-summary [data-toggle-task-details]').count(), 1);
       const overview = page.locator('#workspace-details');
       const toggle = page.locator('.workspace-summary [data-toggle-task-details]');
@@ -854,7 +864,9 @@ async function runPackagedTask(page) {
       await usageRow.scrollIntoViewIfNeeded();
       assert.ok(await usageRow.locator('dd').evaluate(node => node.getBoundingClientRect().right <= innerWidth && node.scrollWidth <= node.clientWidth + 1));
       await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1320, 860));
-      await toggle.click();
+      if (!await overview.isVisible()) await toggle.click();
+      await overview.locator(`[data-task-member-console="${worker.agent.id}"]`).click();
+      await page.locator('#console-panel:modal .log-row').first().waitFor();
       assert.equal(await page.locator(".log-row:has(.log-time)").first().evaluate((row) => row.querySelector(".log-body").getBoundingClientRect().right <= row.querySelector(".log-time").getBoundingClientRect().left), true, "console timestamp remains right-aligned without overlapping the message");
       await page.locator('[data-console-latest]').click();
       await page.waitForFunction(() => !document.querySelector('.console-history-controls [role="status"]'));
@@ -864,7 +876,9 @@ async function runPackagedTask(page) {
     }
     await page.screenshot({ path: join(evidenceRoot, `packaged-workspace-${tab}.png`), animations: "disabled" });
   }
-  await page.locator('#directory-mode').click();
+  await page.locator('[data-close-task-console]').click();
+  if (await page.locator('#workspace-details').isVisible()) await page.locator('[data-toggle-task-details]').click();
+  await page.locator('#working-diff-panel').waitFor();
   await page.locator('#working-diff-panel [data-select-diff="docs/packaged/report.md"]').waitFor();
   await page.locator('.file-source-switch [data-ws-tab="directory"]').click();
   const work = completed.run.task.workspacePath;
@@ -1238,12 +1252,12 @@ async function runPackagedTask(page) {
     });
     assert.equal(await row.locator('details,summary,.collaboration-status').filter({hasText:/已回复|已回答|等待回复/}).count(),0);
     assert.doesNotMatch(await row.innerText(), /\d+\s*\/\s*\d+\s*已回复/);
-    await page.locator('#console-mode').click();
-    const activeCard = page.locator(`.role-card[data-select-agent="${pending.id}"][data-execution-state="running"]`);
-    await activeCard.click();
-    await page.locator(`.workspace-tools [data-stop-execution="${pending.traceId}"]`).waitFor();
-    assert.equal(await page.locator('.role-card[data-execution-state="running"]').count(), 1);
+    await openMemberConsole(page, pending.id);
+    await page.locator(`#console-panel [data-stop-execution="${pending.traceId}"]`).waitFor();
+    await page.locator('[data-close-task-console]').click();
     if (!(await page.locator('.workspace-details').isVisible())) await page.locator('[data-toggle-task-details]').click();
+    await waitFor('only the unanswered employee remains active in task details',
+      async () => await page.locator('#workspace-details .member-running-dot').count() === 1);
     const member = page.locator('.task-member-row').filter({has:page.locator(`[data-task-member-detail="${pending.id}"]`)});
     await member.locator('.member-running-dot').waitFor();
     await member.locator(`[data-stop-execution="${pending.traceId}"]`).waitFor();
@@ -1251,7 +1265,8 @@ async function runPackagedTask(page) {
   } finally { await writeFile(join(evidenceRoot, 'group-inquiry-release'), 'ready'); }
   await waitFor('both consultation replies visible', async () =>
     (await packagedCli(['tasks','collaboration',started.task.id])).items.filter(item => item.replyToMessageId === inquiry.message.id).length === 2);
-  assert.equal(await row.locator('[data-open-collaboration-trace]').count(),2);
+  await waitFor('both consultation console links rendered',
+    async () => await row.locator('[data-open-collaboration-trace]').count() === 2);
   for (const link of await row.locator('[data-open-collaboration-trace]').all()) {
     const traceId = await link.getAttribute('data-open-collaboration-trace');
     const file = await packagedCli(['tasks','file',started.task.id,'--path',traceId+'.html']);
@@ -1483,7 +1498,29 @@ try {
   await page.getByText("两次输入的密码不一致。", { exact: true }).waitFor();
   await page.locator("#confirmation").fill(password);
   await page.getByRole("button", { name: "创建管理员并进入工作区", exact: true }).click();
-  await page.locator("#account-name").waitFor({ timeout: 60000 });
+  await page.locator(".sidebar .user-avatar").waitFor({ timeout: 60000 });
+  await page.locator("#tasks-view.active").waitFor();
+  assert.equal(await page.locator(".sidebar [data-view=inbox]").count(),0);
+  await page.waitForURL(/\/tasks$/);
+  await page.locator("#project-browser #project-search").waitFor();
+  await page.locator("[data-new-project]").first().waitFor();
+  assert.equal(await page.locator("[data-new-project]").count(),1);
+  assert.equal(await page.locator(".sidebar").evaluate(el=>el.offsetWidth),60);
+  const lights = await desktop.evaluate(({BrowserWindow}, url) =>
+    BrowserWindow.getAllWindows().find(w => w.webContents.getURL() === url).getWindowButtonPosition(),page.url());
+  const title = await page.locator(".project-head strong").boundingBox();
+  assert.ok(title.x >= lights.x + 60 + 12, "keep the title clear of the three native window buttons");
+  assert.equal(await page.locator("#toggle-projects, [data-hide-projects], [data-sidebar-new-task], [data-project-id=''] svg").count(),0);
+  assert.equal(await page.locator("#topbar-icon").isVisible(),false);
+  const sidebarButton = page.locator(".brand [data-toggle-sidebar]");
+  await sidebarButton.press("Enter");
+  await page.locator(".sidebar .user-avatar").waitFor();
+  const brandText = await page.locator(".brand strong").boundingBox(), button = await sidebarButton.boundingBox();
+  assert.ok(button.x >= brandText.x + brandText.width);
+  assert.ok(Math.abs(button.y + button.height / 2 - brandText.y - brandText.height / 2) < 1);
+  assert.ok(await page.locator("#project-browser").isVisible());
+  await sidebarButton.click();
+  assert.ok(await page.locator("#project-browser").isVisible());
   await page.waitForFunction((expected) => document.querySelector("#account-name")?.textContent === expected, username);
   assert.equal(await page.locator("#account-name").textContent(), username);
   const cliLogin = await packagedCli(['auth', 'login', '--username', username, '--password-stdin'], password + '\n');
@@ -1741,7 +1778,7 @@ try {
   await page.waitForFunction(() => document.querySelector("#password")?.value === "");
   await page.locator("#password").fill(password);
   await page.getByRole("button", { name: "登录", exact: true }).click();
-  await page.locator("#account-name").waitFor();
+  await page.locator(".sidebar .user-avatar").waitFor();
   await page.waitForFunction((expected) => document.querySelector("#account-name")?.textContent === expected, username);
   assert.deepEqual(pageErrors, []);
   await runResetAndUnread(page, resetProof);
@@ -1762,7 +1799,7 @@ if (process.platform === "darwin") {
       await reopenedPage.locator('#username').fill(username);
       await reopenedPage.locator('#password').fill(password);
       await reopenedPage.getByRole("button", { name: "登录", exact: true }).click();
-      await reopenedPage.locator('#account-name').waitFor();
+      await reopenedPage.locator(".sidebar .user-avatar").waitFor();
       await reopenedPage.goto(urlFor(reopenedPage, "/settings/general"));
     }
     await reopenedPage.locator('input[name="closeMode"][value="tray"]:checked').waitFor();

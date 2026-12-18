@@ -151,7 +151,7 @@ function communicationReaderFixture(t, options = {}) {
   const pending = [], intervals = new Set();
   t.mock.method(globalThis, "setInterval", (callback) => { intervals.add(callback); return callback; });
   t.mock.method(globalThis, "clearInterval", (callback) => intervals.delete(callback));
-  const node = () => ({ innerHTML: "", textContent: "", hidden: false, disabled: false, value: "", dataset: {}, classList: { toggle() {}, remove() {} }, setAttribute() {}, addEventListener() {}, focus() {}, scrollTop: 0, scrollHeight: 100, clientHeight: 100, selectionStart: 0, getBoundingClientRect:()=>({top:0}), ownerDocument:{getSelection:()=>null,defaultView:{requestAnimationFrame:callback=>{callback();return 0;},cancelAnimationFrame(){}}}, querySelectorAll: () => [] });
+  const node = () => ({ innerHTML: "", textContent: "", hidden: false, open:false, showModal(){this.open=true;}, close(){this.open=false;}, disabled: false, value: "", dataset: {}, classList: { toggle() {}, remove() {} }, setAttribute() {}, addEventListener() {}, focus() {}, scrollTop: 0, scrollHeight: 100, clientHeight: 100, selectionStart: 0, getBoundingClientRect:()=>({top:0}), ownerDocument:{getSelection:()=>null,defaultView:{requestAnimationFrame:callback=>{callback();return 0;},cancelAnimationFrame(){}}}, querySelectorAll: () => [] });
   const nodes = new Map();
   const query = (selector) => { if (!nodes.has(selector)) nodes.set(selector, node()); return nodes.get(selector); };
   Object.defineProperty(query(".communication-messages"), "scrollHeight", { get() { return (this.innerHTML.match(/<article /g) || []).length * 100; } });
@@ -184,19 +184,19 @@ test('conversation Console has one chat-header toggle and closes without rebuild
   f.take('').resolve({ conversations: [] }); f.take('/a').resolve(f.result([])); await f.flush();
   const html = f.query('.communication-main').innerHTML;
   assert.match(html, /class="communication-chat">\s*<header class="communication-header">[\s\S]*?data-toggle-communication-console[\s\S]*?<\/header>/);
-  assert.match(html, /<aside[^>]*data-communication-console[^>]*>\s*<div class="communication-console-toolbar">/);
+  assert.match(html, /<dialog[^>]*data-communication-console[^>]*>\s*<div class="communication-console-toolbar">/);
   assert.doesNotMatch(html, /communication-console-header|data-close-communication-console/);
   const toggle = f.query('[data-toggle-communication-console]');
   const attributes = {}; toggle.setAttribute = (name, value) => { attributes[name] = value; };
   const input = f.query('textarea'); input.value = '不可丢失的草稿'; input.oninput();
   toggle.onclick(); assert.equal(attributes['aria-expanded'], 'true');
-  assert.equal(f.query('[data-communication-console]').hidden, false);
-  toggle.onclick();
+  assert.equal(f.query('[data-communication-console]').open, true);
+  f.query('[data-close-chat-console]').onclick();
   assert.equal(attributes['aria-expanded'], 'false');
-  assert.equal(f.query('[data-communication-console]').hidden, true);
+  assert.equal(f.query('[data-communication-console]').open, false);
   assert.equal(input.value, '不可丢失的草稿'); assert.equal(f.query('.communication-main').innerHTML, html);
   f.take('/a/console?limit=50').resolve({ agents: [], traces: [], events: [], hasMore: false, nextBefore: null }); await f.flush();
-  assert.equal(f.query('[data-communication-console]').hidden, true, 'late response cannot reopen closed Console');
+  assert.equal(f.query('[data-communication-console]').open, false, 'late response cannot reopen closed Console');
 });
 
 for (const count of [0, 1, 3]) test(`Console toolbar has only latest/refresh with ${count} members`, async t => {

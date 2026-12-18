@@ -25,6 +25,7 @@ import { createTaskActions } from "./app/task-actions.mjs";
 import { createTaskForm } from "./app/task-form.mjs";
 import { createPageData } from "./app/page-data.mjs";
 import { createNavigation } from "./app/navigation.mjs";
+import { bindProjects } from "./app/projects.mjs";
 import { bindPageEvents } from "./app/page-events.mjs";
 
 // macOS can deny native banners. Keep background notices until this window regains focus.
@@ -158,12 +159,16 @@ const navigation = createNavigation({
   communicationUI, mcpMarketplaceUI, marketplaceUI, settingsUI, automationUI,
 });
 onMarkdownReady(workspace.renderWorkspace);
+bindProjects(data.refreshDirectory);
 bindPageEvents({ ...data, ...details, ...catalog, ...taskForm, ...taskActions, ...collaboration, ...workspace, ...navigation, communicationUI });
 
 /* ---------- 初始化：骨架屏 → bootstrap → 渲染 ---------- */
 /** Initialize the shell, bootstrap the route and schedule visible-page refreshes. */
 async function init() {
   // The static shell is translated once; dynamic views translate at render time.
+  if (window.batonDesktop && window.navigator?.platform?.startsWith("Mac")) {
+    document.documentElement.setAttribute("data-mac-titlebar", "");
+  }
   localizeStatic(document.body);
   if (session.searchShortcuts) {
     const button = $('[data-command-palette]');
@@ -171,7 +176,7 @@ async function init() {
     button.title = button.getAttribute('aria-label') + ' ⌘⇧K';
   }
   if (location.pathname === "/settings") history.replaceState({}, "", "/settings/general");
-  if (location.pathname === "/") history.replaceState({}, "", "/inbox");
+  if (location.pathname === "/") history.replaceState({}, "", "/tasks");
   api("/api/auth/session").then(account => { $("#account-name").textContent = account.username; $(".user-card .user-avatar").textContent = initialsOf({ name: account.username }); }).catch(() => {});
   setInterval(() => { if (!session.resetRequestActive) api("/api/auth/session").catch(() => {}); }, 60000);
   window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
@@ -191,7 +196,7 @@ async function init() {
   setInterval(navigation.refreshNavigation, 5000);
   // Reconcile a bounded tail after sleeps or missed SSE records without clearing the reader.
   const reconcileConsole = () => {
-    if (document.visibilityState === 'hidden' || state.currentView !== 'workspace' || workspaceView().tab !== 'console' || !state.selectedAgentId) return;
+    if (document.visibilityState === 'hidden' || state.currentView !== 'workspace' || !workspaceView().consoleOpen || !state.selectedAgentId) return;
     const page = consolePage(state.selectedRunId, state.selectedAgentId);
     if (page.loaded && !page.loading && !page.retryOptions?.older && !page.retryOptions?.reset) void workspace.loadConsolePage(state.selectedRunId, state.selectedAgentId);
   };

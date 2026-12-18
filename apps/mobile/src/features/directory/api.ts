@@ -41,7 +41,7 @@ export const directorySpec: Record<DirectoryKind, { resource: string; list: stri
   plugins: { resource: 'runtime/marketplace', list: 'plugins', detail: null, extension: true },
   mcp: { resource: 'runtime/mcp-marketplace', list: 'entries', detail: null, extension: true },
 };
-export const isDirectoryKind = (value: unknown): value is DirectoryKind => typeof value === 'string' && value in directorySpec;
+export const isDirectoryKind = (value: unknown): value is DirectoryKind => typeof value === 'string' && Object.hasOwn(directorySpec, value);
 
 type Page = Record<string, unknown> & { page?: number; totalPages?: number };
 const PAGE_SIZE = 50;

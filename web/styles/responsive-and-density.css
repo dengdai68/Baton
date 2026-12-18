@@ -5,7 +5,6 @@
   .hero-row h1 { font-size:44px; }
 }
 @media (max-width:1180px) {
-  .workspace-grid { grid-template-columns:minmax(190px,.3fr) minmax(0,1fr); }
   .human-message-list { height:220px; }
   .chat-stream { height:380px; }
 }
@@ -34,8 +33,6 @@
   .page-heading { flex-direction:column; align-items:flex-start; }
   .page-heading h2 { font-size:27px; }
   .team-cards,.agent-grid { grid-template-columns:1fr; }
-  .workspace-grid { grid-template-columns:1fr; }
-  .role-nav { border-right:0; border-bottom:1px solid var(--border); }
   .workspace-summary { flex-direction:column; }
   .workspace-summary-meta { align-items:flex-start; }
   .artifact-layout { grid-template-columns:1fr; }
@@ -63,13 +60,12 @@
 .stat-card,.panel,.team-card,.agent-card { background:var(--bg-raised); }
 .panel,.team-card,.agent-card,.stat-card { border-radius:16px; }
 .modal { border-radius:18px; }
-.run-card,.role-card,.human-dock { border-radius:14px; }
+.run-card,.human-dock { border-radius:14px; }
 .primary-button { border-radius:12px; border-color:var(--accent); box-shadow:0 8px 20px rgba(140,180,60,.18); }
 .primary-button:hover { box-shadow:0 12px 26px rgba(140,180,60,.28); }
 .ghost-button,.danger-button { border-radius:12px; }
 .small-button { border-radius:8px; }
 .status-pill.awaiting_human { background:var(--st-attention-bg); color:var(--st-attention); }
-.role-nav { background:var(--bg-subtle); }
 .artifact-files { background:var(--bg-subtle); }
 .orbit { border-color:var(--border); }
 .orbit-two { border-color:var(--border); }
@@ -79,7 +75,7 @@
 /* ============ 风格重构：去线条化 · 大圆角 · 松弛排版 · 柔和分层 ============ */
 /* —— 表面分层：边框 → 阴影/底色 —— */
 .panel,.stat-card,.team-card,.agent-card,.run-card,.human-dock,
-.runtime-card,.workspace-card,.role-card,.artifact-layout,.mention-list,
+.runtime-card,.workspace-card,.artifact-layout,.mention-list,
 .check-option,.message-bubble,.artifact-file,.ack-row,.ws-tabs,
 .instruction-form select,.instruction-form textarea,
 .form-field input,.form-field textarea,.form-field select,
@@ -87,7 +83,7 @@
 .panel,.stat-card,.team-card,.agent-card { box-shadow:0 6px 24px rgba(44,50,41,.06); }
 .panel:hover,.stat-card:hover,.team-card:hover,.agent-card:hover { box-shadow:0 12px 32px rgba(44,50,41,.09); }
 .topbar { border-bottom:0; }
-.team-footer,.agent-footer,.form-actions,.agent-audit-panel,.workspace-summary,.role-nav { border-color:var(--border-subtle); }
+.team-footer,.agent-footer,.form-actions,.agent-audit-panel,.workspace-summary { border-color:var(--border-subtle); }
 .table th { border-bottom:0; }
 .table td { border-bottom:0; }
 .table tbody tr { border-radius:12px; }
@@ -98,7 +94,7 @@
 /* —— 圆角与形状：更大、更圆、更友好 —— */
 .panel,.team-card,.agent-card { border-radius:20px; }
 .stat-card,.run-card,.human-dock,.modal { border-radius:20px; }
-.role-card,.artifact-layout,.mention-list,.runtime-card,.workspace-card { border-radius:16px; }
+.artifact-layout,.mention-list,.runtime-card,.workspace-card { border-radius:16px; }
 .primary-button,.ghost-button,.danger-button { border-radius:999px; border-color:transparent; }
 .primary-button { padding:13px 20px; }
 .ghost-button { background:var(--bg-hover); padding:13px 19px; }
@@ -147,7 +143,6 @@
 .content-grid { gap:18px; }
 .console-main { padding:22px 24px 24px; }
 .workspace-summary { padding:22px 24px; }
-.role-nav { padding:22px 16px; }
 
 /* —— 交互元素：无边框输入与焦点 —— */
 .instruction-form select,.instruction-form textarea,
@@ -187,7 +182,6 @@
 .content-grid { gap:14px; }
 .console-main { padding:14px 18px 16px; gap:14px; }
 .workspace-summary { padding:16px 20px; }
-.role-nav { padding:14px 12px; }
 .human-message-list { margin-top:8px; }
 .page-heading { margin-bottom:16px; }
 .hero-row { padding:0 0 18px; }
@@ -239,7 +233,6 @@
 .agent-card > p { font-size:11px; min-height:36px; margin:12px 0 10px; }
 .task-row-title { font-size:12px; }
 .member-name { font-size:11px; }
-.role-card strong { font-size:11px; }
 .run-objective { font-size:12px; }
 .workspace-summary p { font-size:12px; }
 .instruction-form textarea,.instruction-form select { font-size:11px; }

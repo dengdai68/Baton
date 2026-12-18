@@ -169,7 +169,6 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
     }
     if ((target = el('[data-task-layout]'))) { state.taskLayout=target.dataset.taskLayout; renderTasks(); return; }
     if ((target = el('[data-command-palette]'))) return openCommandPalette();
-    if ((target = el('[data-sidebar-new-task]'))) return newTaskModal();
     if ((target = el('[data-toggle-sidebar]'))) return toggleSidebar();
     if ((target = el('[data-inbox-view]'))) { state.inboxReceipt = null; state.inboxView = target.dataset.inboxView; state.inboxSelection = null; void refreshInbox().then(renderInbox); return; }
     if ((target = el('[data-inbox-page]'))) { state.inboxPages ||= {}; state.inboxPages[target.dataset.inboxStatus] = Number(target.dataset.inboxPage); void refreshInbox().then(renderInbox); return; }
@@ -202,8 +201,12 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
       event.preventDefault();
       return sendInstruction({ preventDefault() {}, currentTarget: target.closest("form") });
     }
-    if ((target = el(".nav-item[data-view]"))) { if(target.dataset.view === "automations")state.automationId=null; return setView(target.dataset.view, {
-      taskArchiveView: target.dataset.view === "tasks" ? false : state.taskArchiveView }); }
+    if ((target = el(".nav-item[data-view]"))) {
+      if (target.dataset.view === "automations") state.automationId = null;
+      return setView(target.dataset.view, {
+        taskArchiveView: target.dataset.view === "tasks" ? false : state.taskArchiveView
+      });
+    }
     if ((target = el("[data-goto]"))) return setView(target.dataset.goto, { taskArchiveView: target.dataset.goto === "tasks" ? false : state.taskArchiveView });
     if ((target = el("[data-open-runtime-settings]"))) { state.settingsPage = "runtime"; return setView("settings"); }
     if ((target = el("[data-manual-page]"))) {
@@ -314,11 +317,17 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
     if ((target = el("#run-workspace [data-stop-execution]"))) {
       const runId = state.selectedRunId, traceId = target.dataset.stopExecution, agentId = state.selectedAgentId;
       return stopWorkspaceTrace(runId, traceId).then(stopped => {
-        if (stopped && agentId && state.selectedAgentId === agentId && state.selectedRunId === runId && workspaceView(runId).tab === "console")
+        if (stopped && agentId && state.selectedAgentId === agentId && state.selectedRunId === runId && workspaceView(runId).consoleOpen)
           return loadConsolePage(runId, agentId, { reset: true, traceId: consolePage(runId, agentId).traceId });
       });
     }
-    if ((target = el("[data-task-member-console]"))) { state.selectedAgentId=target.dataset.taskMemberConsole;workspaceView().tab='console';workspaceView().jumpLatest=true;return renderWorkspace(); }
+    if ((target = el("[data-task-member-console], [data-open-task-console]"))) {
+      state.selectedAgentId = target.dataset.taskMemberConsole || null;
+      const view = workspaceView();
+      view.consoleOpen = true;
+      view.consoleLatest = true;
+      return renderWorkspace();
+    }
     if ((target = el("[data-task-member-detail]"))) { const member=workspaceAgents(state.workspace,state.agents).find(a=>a.id===target.dataset.taskMemberDetail);if(member)void showEmployeeDetail({
       ...member,taskRole:member.id===state.workspace.run.manager.id ? "manager" : "member"});return; }
     if ((target = el("[data-task-workflow-details]"))) return workflowDetails(workflowDisplay(state.workspace.run.task.workflowSnapshot), { frozen: true });
@@ -368,13 +377,6 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
       view.selectedDiffPath) : renderWorkingChanges(state.selectedRunId); }
     if ((target = el("[data-refresh-changes]"))) return loadWorkingChanges(state.selectedRunId);
     if ((target = el("[data-refresh-directory]"))) return loadWorkingDirectory(state.selectedRunId);
-    if ((target = el("[data-expand-collaboration-body]"))) {
-      const body = target.closest("[data-collaboration-body]"), expanded = !body.classList.contains("is-expanded");
-      body.classList.toggle("is-expanded", expanded);
-      target.setAttribute("aria-expanded", String(expanded)); target.textContent = expanded ? $t("收起") : $t("展开全文");
-      workspaceView().disclosures["body:" + body.dataset.collaborationBody] = expanded;
-      return;
-    }
     if ((target = el("[data-collaboration-latest]"))) {
       const view = workspaceView();
       view.collaborationReadingRevision = (view.collaborationReadingRevision || 0) + 1;
@@ -386,10 +388,9 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
       preventScroll: true }); return; }
     if ((target = el("[data-open-collaboration-trace]"))) { void openCollaborationTurn(target.dataset.openCollaborationTrace, target.dataset.startMessageId); return; }
     if ((target = el("[data-open-acceptance-review]"))) { const trace = state.workspace?.traces.find((item) => item.id === target.dataset.openAcceptanceReview);
-      if (!trace) return toast($t("经理交接记录在当前 Run 中不可读取。"), true); state.selectedAgentId = trace.agentId; workspaceView().jumpLatest = true; workspaceView().tab = "console";
+      if (!trace) return toast($t("经理交接记录在当前 Run 中不可读取。"), true); state.selectedAgentId = trace.agentId; workspaceView().consoleOpen = true;
       loadConsolePage(state.selectedRunId, trace.agentId, { reset: true, traceId: trace.id }); renderWorkspace(); return; }
     if ((target = el("[data-console-latest]"))) return loadConsolePage(state.selectedRunId, state.selectedAgentId, { reset: true, traceId: null });
-    if ((target = el("[data-select-agent]"))) { state.selectedAgentId = target.dataset.selectAgent; workspaceView().jumpLatest = true; return renderWorkspace(); }
     if ((target = el("[data-mention-insert]"))) {
       const textarea = $("#instruction-text");
       if (!textarea || textarea.disabled) return;
@@ -480,6 +481,7 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
   });
   let navigationPrefixAt = 0;
   document.addEventListener("keydown", (event) => {
+    if (event.target.closest?.(".console-dialog[open]")) return;
     if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !event.isComposing && event.target.closest('#task-form')) { event.preventDefault();
       const button=$('#task-form button[value=start]');if(button && !button.disabled)button.click();return; }
     if (event.metaKey && !event.altKey && !event.ctrlKey && !event.isComposing && session.searchShortcuts) {
@@ -500,12 +502,20 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
     if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.isComposing && !event.target.closest('input,textarea,select,[contenteditable=true]') && !$('#modal-backdrop').open) {
       if(event.key==='/'){const input=$('.view.active input[type=search]');if(input){event.preventDefault();input.focus();}return;}
       if (event.key.toLowerCase() === 'g') { navigationPrefixAt = Date.now(); return; }
-      if (navigationPrefixAt && Date.now() - navigationPrefixAt < 1200) { navigationPrefixAt=0; const view = {i:'inbox',t:'tasks',e:'agents'}[event.key.toLowerCase()]; if(view){event.preventDefault();
+      if (navigationPrefixAt && Date.now() - navigationPrefixAt < 1200) { navigationPrefixAt=0; const view = {t:'tasks',e:'agents'}[event.key.toLowerCase()]; if(view){event.preventDefault();
         setView(view);return;} }
       if(event.key.toLowerCase()==='c'){event.preventDefault();newTaskModal(event.shiftKey?{automation:true}:{});return;}
       if(event.key.toLowerCase()==='m'){event.preventDefault();setView('communication');communicationUI.newConversation();return;}
       if (state.currentView === 'workspace') {
-        const shortcut = { 1: '#collaboration-mode', 2: '#directory-mode', 3: '#console-mode', 4: '#lanes-mode' }[event.key];
+        if (event.key === '3') {
+          event.preventDefault();
+          const view = workspaceView();
+          view.consoleOpen = true;
+          view.consoleLatest = true;
+          renderWorkspace();
+          return;
+        }
+        const shortcut = { 1: '#collaboration-mode', 2: '#directory-mode', 4: '#lanes-mode' }[event.key];
         if (shortcut) { event.preventDefault(); $(shortcut)?.click(); return; }
         const tabs = event.target.closest('#run-workspace [role="tablist"]');
         if (tabs && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {

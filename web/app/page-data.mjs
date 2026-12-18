@@ -6,6 +6,7 @@ import { state, session } from "./state.mjs";
 import { $, toast } from "./components.mjs";
 import { api } from "./api.mjs";
 import { refreshInbox } from "./inbox.mjs";
+import { readProjects } from "./projects.mjs";
 import { taskMatchesChip, taskGroupOrder, renderTasks } from "./tasks.mjs";
 
 /** Wire directory queries, reference data and view-aware bootstrap. */
@@ -25,6 +26,7 @@ export function createPageData({ connectEvents, automationUI, render }) {
       if (!state.taskArchiveView) {
         query.set('page','1');
         query.set('pageSize','100');
+        if (state.taskProject) query.set('project',state.taskProject);
       }
       query.set('search',state.taskSearch.name);
       query.set('status',state.taskSearch.status);
@@ -37,7 +39,10 @@ export function createPageData({ connectEvents, automationUI, render }) {
     const status=state.directoryStatus[key]={loading:true,error:null};
     if(paint)render();
     try {
-    let result=await api(`/api/${resource[0]}?${query}`);
+    let [result, directory] = await Promise.all([
+      api(`/api/${resource[0]}?${query}`),
+      key === 'tasks' ? readProjects() : null
+    ]);
     if (view === 'tasks' && !state.taskArchiveView) {
       // Read bounded pages of the selected directory filter before
       // applying composite client views, so counts and pagination never omit matches.
@@ -49,6 +54,7 @@ export function createPageData({ connectEvents, automationUI, render }) {
         candidates.push(...result.tasks);
       }
       if (request !== session.directoryRequest || view !== state.currentView) return;
+      state.projectDirectory = directory;
       state.taskCandidates = candidates;
       const page = paginate(candidates.filter(task => taskMatchesChip(task.status, state.taskChip || 'all')).sort((left,right) => taskGroupOrder(left.status) - taskGroupOrder(right.status)),
         requestedPage);
