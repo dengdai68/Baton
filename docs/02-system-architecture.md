@@ -111,3 +111,7 @@ Run Files 提供受限的本地资源读取。Run Files 对 HTML 工作文件有
 项目是工作空间内的普通任务分组。桌面端和 CLI 走相同的 projects、project-tasks 和 tasks HTTP 契约。Store 在事务内分配归属，执行器只使用原有任务和 Run。项目不创建独立进程或文件目录。
 
 项目文件夹颜色由 Store 创建时随机分配，改名、归档、恢复均保留原值。`tasks create-project`、`tasks update-project` 和任务内的 `newProject` 使用同一输入契约，`color` 仅在输出中提供。
+
+### 员工记忆管理
+
+已认证的目录接口 `GET /api/agents/:id/memories` 接受 page、pageSize、search。对同一路径下的 `/:memoryId` 使用 PUT 提交仅含 content 的对象，DELETE 只接受空对象。目录 Store 校验当前员工，Run Files 选择库路径，独立子进程处理数据库事务与离线向量，避免锁等待阻塞工作区。无库返回空列表，过期或已变更的 ID 返回 409，存储或模型不可用返回 503。接口不接收库路径或模型参数。

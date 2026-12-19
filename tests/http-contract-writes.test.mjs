@@ -1,6 +1,10 @@
 // Verify successful HTTP writes through the production handlers, with disposable files, state and executables.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
+import { createHash } from 'node:crypto';
+import { createRunFiles } from '../server/run-files.mjs';
+import { memoryStore } from '../server/memory/store.mjs';
 import { mkdir, writeFile, symlink } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
@@ -268,9 +272,24 @@ test('every contracted write accepts a valid example through the production HTTP
   const {workspaceRoot} = await (await idle.request('/api/settings/workspace')).json();
   await maintenance('PUT', '/api/settings/workspace', {workspaceRoot});
   await maintenance('POST', '/api/settings/storage/clean', {target: 'logs', olderThanDays: 30});
-  const service = await startHttpService(t, prepare, {fixtureBin});
+  const content = 'Weekly review';
+  const memoryId = createHash('sha256').update(content.toLowerCase()).digest('hex');
+  const service = await startHttpService(t, async paths => {
+    // Seed a live row for idempotent saves and removal even on machines without the offline model.
+    const files = createRunFiles({root: paths.runFilesRoot});
+    const path = join(await files.employeeMemoryDirectory(member), 'memory.db');
+    memoryStore(path).close();
+    const db = new DatabaseSync(path);
+    try {
+      db.prepare("INSERT INTO memories(content_hash,content,tags,metadata,created_at,updated_at) VALUES(?,?,'scope:employee','{}',unixepoch(),unixepoch())").run(memoryId, content);
+    } finally { db.close(); }
+    return prepare(paths);
+  }, {fixtureBin});
   const write = writer(service, seen);
   assert.equal((await (await service.request('/api/health')).json()).ok, true);
+  const memoryPath = '/api/agents/:id/memories/:memoryId';
+  assert.equal((await write('PUT', memoryPath, {content}, {id:member, memoryId})).unchanged, true);
+  assert.equal((await write('DELETE', memoryPath, {}, {id:member, memoryId})).forgotten, true);
   const f = service.fixture;
   assert.equal((await write('POST','/api/runs/:runId/stop-execution',{traceId:f.taskTrace},{runId:f.stoppedRun})).stopped,false);
   assert.equal((await write('POST','/api/communications/:chatId/stop-execution',{traceId:f.chatTrace},{chatId:f.stopChat})).stopped,false);

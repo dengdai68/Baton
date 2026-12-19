@@ -9,5 +9,8 @@ Baton CLI — 数字员工
   update         更新配置
   delete         删除允许删除的配置
   usage          查询 Token 用量与已报告费用
+  memories       undefined
+  update-memory  undefined
+  delete-memory  undefined
 
 查看具体操作参数：在命令后加 --help，例如 baton agents list --help。

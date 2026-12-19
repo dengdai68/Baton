@@ -19,6 +19,6 @@
 
 [完整文档索引](README.md)按问题列出专项契约。
 
-员工长期记忆查阅[宿主绑定与工具](../server/memory/README.md)及[生命周期](development/employee-memory-lifecycle.md)。
+[员工详情记忆](../web/app/employee-memory.mjs)由[目录接口](../server/http/routes/directory.mjs)调用[独立管理进程](../server/memory/management.mjs)。员工长期记忆查阅[宿主绑定与工具](../server/memory/README.md)及[生命周期](development/employee-memory-lifecycle.md)。
 
 手机项目选择见 [项目选择器](../apps/mobile/src/features/tasks/project-picker.tsx) 和 [请求参数](../apps/mobile/src/features/tasks/projects.ts)。

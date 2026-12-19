@@ -210,3 +210,21 @@ runtimes update 的 environment 与 agents create/update 的 runtime.environment
 `baton tasks move --project 桌面客户端 --file tasks.json` 的文件内容为 `{"taskIds":["task_1","task_2"]}`。所有任务同时移动，返回 changes 中的 id、previous、projectId。无效目标、自动化或已归档任务使整批失败。项目归档后原任务可查，可移出，不能再移入。
 
 带项目的任务创建或编辑并启动成功，回执 task.projectId 和列表、详情使用同一项目 ID。
+
+## 管理员工记忆
+
+在「数字员工 → 员工 → 员工详情 → 记忆」或通过以下命令维护同一份记忆。员工参数接受精确 ID 或唯一名称，重名时使用 ID。记忆参数只接受该员工列表返回的完整 ID。
+
+```bash
+baton agents memories "内容编辑" --search 周报 --page 1
+baton agents memories "内容编辑" --all --json
+printf '%s' '{"content":"周报先给出结论，再列出数据来源。"}' | baton agents update-memory "内容编辑" --memory "$MEMORY_ID" --file -
+baton agents delete-memory "内容编辑" --memory "$NEW_MEMORY_ID" --yes
+```
+
+`MEMORY_ID` 取自查询结果。更正后用返回的 `id` 更新 `NEW_MEMORY_ID`。删除命令是独立操作，仅在确实需要删除该条记忆时使用。
+
+- 默认每页 20 条，按最近更新时间倒序。搜索匹配正文子串。每条结果包含 ID、正文、范围、上下文 ID 和可用的名称、更新时间与到期时间。过期、已更正或已删除的版本不再列出。
+- 更新仅接收 `content`。去掉首尾空白后须为 1 到 2000 个字符，不能写入凭据。成功返回 `id` 和 `replaces`，正文未变时返回原 ID 和 `unchanged`。范围、来源和截止时间保留。
+- 删除要求 `--yes`，返回原 ID 和 `forgotten`。后续召回排除该记忆，不清除聊天、历史执行或已经送入模型的上下文。
+- 若员工或其他窗口已更改该条记忆，刷新列表后再决定是否重试。请求失败不会自动改写其他版本。可通过 `baton schema agents update-memory --json` 查看正文格式。

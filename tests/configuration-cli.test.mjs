@@ -1099,3 +1099,29 @@ test('CLI commands report the first HTTP contract violation before any resource 
     t.diagnostic(argv.slice(0, 2).join(' ') + ' → ' + message);
   }
 });
+
+test('employee memory CLI resolves exact names, scopes mutations and requires deletion consent',async t=>{
+  const f=await fixture();
+  t.after(()=>rm(f.root,{recursive:true,force:true}));
+  const id='a'.repeat(64), calls=[];
+  const fetcher=async (url,init)=>{
+    const path=url.slice(origin.length);
+    if(path==='/api/catalog-references')return new Response(JSON.stringify({agents:[{id:'a',name:'员工甲'},{id:'b',name:'同名'},{id:'c',name:'同名'}]}));
+    calls.push([init.method,path,init.body && JSON.parse(init.body)]);
+    return new Response(JSON.stringify(init.method==='GET'?{items:[{id,content:'周报',scope:'employee'}],page:1,total:1,totalPages:1}:{id}));
+  };
+  const invoke=(args,body)=>execute(['agents',...args,'--session-file',f.sessionFile],{fetcher,stdin:input(body||'')});
+  const list=await invoke(['memories','员工甲','--search','周报','--page','1']);
+  assert.equal(list.items[0].id,id);
+  assert.match(formatOutput(['agents','memories'],list),/周报/);
+  assert.equal(calls[0][1],'/api/agents/a/memories?page=1&search='+encodeURIComponent('周报'));
+  await assert.rejects(invoke(['memories','同名']),{code:'AMBIGUOUS_REFERENCE'});
+  await assert.rejects(invoke(['memories','未知']),{code:'NOT_FOUND'});
+  await assert.rejects(invoke(['delete-memory','a','--memory',id]),/--yes/);
+  await assert.rejects(invoke(['delete-memory','a','--memory','bad','--yes']),/--memory/);
+  await assert.rejects(invoke(['update-memory','a','--memory',id,'--file','-'],{content:'data',scope:'employee'}));
+  assert.equal(calls.length,1);
+  await invoke(['update-memory','员工甲','--memory',id,'--file','-'],{content:'周一发布'});
+  await invoke(['delete-memory','a','--memory',id,'--yes']);
+  assert.deepEqual(calls.slice(1),[['PUT','/api/agents/a/memories/'+id,{content:'周一发布'}],['DELETE','/api/agents/a/memories/'+id,{}]]);
+});

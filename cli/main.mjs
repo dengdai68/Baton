@@ -18,7 +18,7 @@ function parse(argv) {
   const args = [], flags = {};
   const switches = new Set(['help', 'yes', 'online', 'all', 'password-stdin', 'json', 'archived', 'start', 'refresh', 'follow', 'full', 'runtime']);
   const values = new Set(['file', 'session-file', 'username', 'page', 'search', 'endpoint-file', 'status', 'run', 'workflow', 'project', 'role', 'usage', 'client-request-id', 'agent', 'event', 'before', 'at', 'limit', 'kind', 'path', 'output', 'offset', 'attachment', 'artifact']);
-  values.add('target'); values.add('older-than-days');
+  values.add('memory'); values.add('target'); values.add('older-than-days');
   for (const key of ['from','to','by']) values.add(key);
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -56,6 +56,15 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
       if(operation==='update') allowed.push('yes');
       if(operation==='clean') allowed.push('target','older-than-days','yes');
       if(args.length!==2) throw usage('storage 不接受资源 ID');
+    }
+    else if (group === 'agents' && ['memories','update-memory','delete-memory'].includes(operation)) {
+      if (args.length!==3 || !id.trim()) throw usage('需要员工 ID 或唯一名称');
+      if (operation==='memories') allowed.push('search','page','all');
+      else {
+        allowed.push('memory',operation==='update-memory'?'file':'yes');
+        if (!/^[a-f0-9]{64}$/.test(flags.memory || '')) throw usage('请通过 --memory 指定 memories 返回的记忆 ID');
+        if (operation==='delete-memory' && !flags.yes) throw usage('删除记忆需要显式 --yes');
+      }
     }
     else if (operation === 'usage') {
       if (args.length !== 3 || !validResourceId(id)) throw usage('需要精确资源 ID');
@@ -172,6 +181,18 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
     if(!flags.yes)throw usage('切换工作目录并清除任务、运行历史和沟通会话需要 --yes');
     const input=await readInput(flags.file,stdin);validateInput(input, contracts.storage.update.input);
     return client.request(resources.storage.path,{method:'PUT',body:{...input,clearTaskHistory:true}});
+  }
+  if (group==='agents' && ['memories','update-memory','delete-memory'].includes(operation)) {
+    const body=operation==='update-memory'?await readInput(flags.file,stdin):{};
+    validateInput(body,contracts.agents[operation].body);
+    const {agents}=await client.request('/api/catalog-references');
+    const exact=agents.find(item=>item.id===id);
+    const matches=agents.filter(item=>item.name===id);
+    if(!exact && matches.length!==1) throw new CliError(matches.length?'AMBIGUOUS_REFERENCE':'NOT_FOUND',
+      matches.length?'员工名称不唯一':'员工不存在','使用 agents list 查询员工 ID。',4);
+    const path='/api/agents/'+encodeURIComponent((exact || matches[0]).id)+'/memories';
+    if(operation==='memories')return readDirectoryPages(client,path,'items',new URLSearchParams({page:String(page),search:flags.search || ''}),flags.all);
+    return client.request(path+'/'+flags.memory,{method:operation==='update-memory'?'PUT':'DELETE',body});
   }
   if (group === 'automations') return executeAutomationCommand(client, operation, id, flags, page, stdin);
   if (group === 'communications') return executeCommunication(client, operation, id, flags, page, stdin, {signal,pollMs});

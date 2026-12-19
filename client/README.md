@@ -165,3 +165,5 @@ Runtime 和员工写入契约共用 environmentEntries。配置返回 environmen
 `contracts/tasks.mjs` 定义项目目录、归属变更和草稿输入。项目字段仅属于普通任务，自动化复用的基础任务契约保持独立。
 
 项目文件夹颜色由 Store 创建时随机分配，改名、归档、恢复均保留原值。`tasks create-project`、`tasks update-project` 和任务内的 `newProject` 使用同一输入契约，`color` 仅在输出中提供。
+
+`contracts/agents.mjs` 中的 memories、update-memory、delete-memory 分别约束目录搜索分页、只改正文和空对象删除。记忆 ID 随路径传输。共享类型不授予手机访问权限。

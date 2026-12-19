@@ -150,8 +150,6 @@ html:root[data-sidebar-collapsed] .sidebar :is(.brand > div,.nav-label,.nav-text
 html:root[data-sidebar-collapsed] .sidebar :is(.nav-item,.sidebar-search) { width:100%; max-width:56px; margin-inline:auto; }
 @media (max-width:1000px) {
   .app-shell > .sidebar { width:var(--rail-width); }
-  .app-shell > .sidebar .nav-item { width:100%; max-width:56px; position:relative; }
-  .app-shell .sidebar .nav-item .nav-count:not([hidden]) { display:grid; position:absolute; right:0; top:0; min-width:16px; height:16px; padding:0 3px; font-size:10px; }
 }
 /* Continue the active title bar across the rail, above the vertical divider. */
 html[data-mac-titlebar] .app-shell > .sidebar::before {

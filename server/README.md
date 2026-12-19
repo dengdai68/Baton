@@ -355,3 +355,5 @@ HTTP 工作文件路由在读取 HTML、Markdown 后生成静态 HTML 或流程�
 `store/tasks.mjs` 负责项目名称去重、归档和批量调整归属，`store/queries.mjs` 负责任务目录投影。GET/POST /api/projects、PUT /api/projects/:id 和 POST /api/project-tasks 通过直连与 Relay 的设备接口按路径和方法放行，复用任务路由与删除互斥检查。
 
 项目文件夹颜色由 Store 创建时随机分配，改名、归档、恢复均保留原值。`tasks create-project`、`tasks update-project` 和任务内的 `newProject` 使用同一输入契约，`color` 仅在输出中提供。
+
+员工记忆列表和修订由 `http/routes/directory.mjs` 派发。Store 查找可见员工及关联任务或会话名称，独立[记忆进程](memory/README.md)访问该员工库。只在明确查询记忆时读取正文。

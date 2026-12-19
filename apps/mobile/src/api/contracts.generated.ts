@@ -140,6 +140,24 @@ export type AgentDeleteInput = Record<string, never>;
 
 export type AgentDeleteQuery = Record<string, never>;
 
+export type AgentMemoriesInput = Record<string, never>;
+
+export type AgentMemoriesQuery = {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+};
+
+export type AgentUpdateMemoryInput = {
+  content: string;
+};
+
+export type AgentUpdateMemoryQuery = Record<string, never>;
+
+export type AgentDeleteMemoryInput = Record<string, never>;
+
+export type AgentDeleteMemoryQuery = Record<string, never>;
+
 export type AgentUsageInput = Record<string, never>;
 
 export type AgentUsageQuery = {

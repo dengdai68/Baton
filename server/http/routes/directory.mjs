@@ -7,6 +7,7 @@ import { tasks } from "../../../client/contracts/tasks.mjs";
 import { teams } from "../../../client/contracts/teams.mjs";
 import { usage } from "../../../client/contracts/usage.mjs";
 import { workflows } from "../../../client/contracts/workflows.mjs";
+import { manageEmployeeMemory } from "../../memory/binding.mjs";
 import { queryHistory } from "../../history/bridge.mjs";
 import { readJson, sendJson } from "../json.mjs";
 
@@ -124,6 +125,17 @@ function getDirectoryPage({ app, response, params, query }) {
   const { collection } = params;
   const { items, ...pagination } = app.store.queryDirectory(collection, query);
   sendJson(response, 200, { [collection]: items, ...pagination });
+  return true;
+}
+
+async function employeeMemories({app, params, response, query, body, request}) {
+  const employee = app.store.getDirectoryItem('agents', params.id);
+  const action = {GET:'list', PUT:'correct', DELETE:'forget'}[request.method];
+  const result = await manageEmployeeMemory(app.runFiles, employee.id, action, {...query, ...body, id:params.memoryId});
+  if (result.body.items) {
+    for (const item of result.body.items) item.contextName=app.store.memoryContextName(item);
+  }
+  sendJson(response, result.status, result.body);
   return true;
 }
 
@@ -286,6 +298,9 @@ export const workflowAndRoleRoutes = {
 
 export const agentAndTeamRoutes = {
   routes: [
+    { method: "GET", path: "/api/agents/:id/memories", contract: agents.memories, handler: employeeMemories },
+    { method: "PUT", path: "/api/agents/:id/memories/:memoryId", contract: agents['update-memory'], handler: employeeMemories },
+    { method: "DELETE", path: "/api/agents/:id/memories/:memoryId", contract: agents['delete-memory'], handler: employeeMemories },
     { method: "POST", path: "/api/agents", contract: agents.create, handler: createAgent },
     { method: "PUT", path: "/api/agents/:id", contract: agents.update, handler: updateAgent },
     { method: "DELETE", path: "/api/agents/:id", contract: agents.delete, handler: deleteAgent },

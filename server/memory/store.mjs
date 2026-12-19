@@ -2,7 +2,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
 import {lstatSync} from 'node:fs';
 import {getLoadablePath} from 'sqlite-vec';
-import {embed} from './embedding.mjs';
+async function embed(text) { return (await import('./embedding.mjs')).embed(text); }
 
 const schema = `
   CREATE TABLE IF NOT EXISTS memories(
@@ -41,7 +41,12 @@ export function memoryStore(path, context, source) {
     catch(error) { db.exec('ROLLBACK'); throw error; }
   }
   function insert(content, vector, tag, metadata, parent=null) {
-    const id=hash(content), time=now();
+    const key=hash(content), time=now();
+    // Editing capitalization or restoring an older wording still needs a fresh
+    // revision ID. An old edit/delete request must never target the new text.
+    const id=parent && byId(key) ? hash(key+parent) : key;
+    if(id!==key) metadata.contentKey=key;
+    else delete metadata.contentKey;
     const row=db.prepare('INSERT INTO memories(content_hash,content,tags,metadata,created_at,updated_at,parent_id) VALUES(?,?,?,?,?,?,?)').run(id,content,tag,JSON.stringify(metadata),time,time,parent);
     db.prepare("INSERT INTO memory_embeddings(rowid,content_embedding,store) VALUES(?,?,'default')").run(BigInt(row.lastInsertRowid),vector);
     return id;
@@ -51,6 +56,23 @@ export function memoryStore(path, context, source) {
     const row=db.prepare('SELECT * FROM memories m WHERE content_hash=? AND tags IN (?,?) AND '+active).get(id,...scopes);
     if (!row) throw new Error('找不到有效记忆');
     return row;
+  }
+  function activeWithText(key,except='') {
+    return db.prepare(`SELECT content_hash FROM memories m WHERE ${active} AND content_hash<>?
+      AND (content_hash=? OR json_extract(metadata,'$.contentKey')=?)`).get(except,key,key);
+  }
+  function replace(old,content,vector,origin) {
+    if (content===old.content) return {id:old.content_hash,unchanged:true};
+    if (activeWithText(hash(content),old.content_hash)) throw new Error('已存在相同内容的记忆');
+    const metadata=JSON.parse(old.metadata || '{}');
+    const id=insert(content,vector,old.tags,{...metadata,source:origin ?? metadata.source},old.content_hash);
+    db.prepare('UPDATE memories SET superseded_by=?,updated_at=? WHERE content_hash=?').run(id,now(),old.content_hash);
+    return {id,replaces:old.content_hash};
+  }
+  function checkedContent(value) {
+    const content=checkedText(value,2000);
+    if (/-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:sk-proj-|gh[pousr]_)[A-Za-z0-9_-]{20,}|(?:authorization|api[_-]?key|password|密码|密钥)\s*[:=：]\s*\S+/i.test(content)) throw new Error('不能将凭据写入员工记忆');
+    return content;
   }
   async function execute(name,args) {
     if (name==='forget') return transaction(()=>{
@@ -75,23 +97,18 @@ export function memoryStore(path, context, source) {
       }
       return rows.map(({id,content,metadata,score})=>({id,content,score,source:JSON.parse(metadata || '{}').source}));
     }
-    const content=checkedText(args.content,2000);
-    if (/-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:sk-proj-|gh[pousr]_)[A-Za-z0-9_-]{20,}|(?:authorization|api[_-]?key|password|密码|密钥)\s*[:=：]\s*\S+/i.test(content)) throw new Error('不能将凭据写入员工记忆');
+    const content=checkedContent(args.content);
     const vector=await embed(content);
     return transaction(()=>{
-      if(name==='correct'){
-        const old=visible(args.id);
-        const id=insert(content,vector,old.tags,{...JSON.parse(old.metadata),source},args.id);
-        db.prepare('UPDATE memories SET superseded_by=?,updated_at=? WHERE content_hash=?').run(id,now(),args.id);
-        return {id,replaces:args.id};
-      }
+      if(name==='correct') return replace(visible(args.id),content,vector,source);
       const tag=args.scope==='context'?scopes[1]:scopes[0], id=hash(content);
       const deadline=args.expires_at==null?null:Date.parse(args.expires_at)/1000;
       if(deadline!==null && (!/(?:Z|[+-]\d\d:\d\d)$/i.test(args.expires_at) || !Number.isFinite(deadline) || deadline<=now())) throw new Error('有效期必须是包含时区的将来时间');
-      if(byId(id)){
-        const old=visible(id);
+      const existing=activeWithText(id);
+      if(existing || byId(id)){
+        const old=visible(existing?.content_hash ?? id);
         if(old.tags!==tag || (JSON.parse(old.metadata).expiresAt ?? null)!==deadline) throw new Error('相同内容已存在且适用范围或截止时间不同');
-        return {id,saved:true,alreadyExists:true};
+        return {id:old.content_hash,saved:true,alreadyExists:true};
       }
       const duplicate=db.prepare('SELECT 1 FROM memories m JOIN memory_embeddings v ON v.rowid=m.id WHERE '+active+' AND m.tags=? AND m.created_at>? AND vec_distance_cosine(v.content_embedding,?)<0.15 LIMIT 1').get(tag,now()-86400,vector);
       if(duplicate) throw new Error('已存在相似记忆，如需更正请使用 correct');
@@ -99,5 +116,44 @@ export function memoryStore(path, context, source) {
       return {id,saved:true};
     });
   }
-  return {execute,close:()=>db.close()};
+  // Only the administration process opens a store with no invocation context.
+  async function manage(action,{page=1,pageSize=20,search='',id,content}) {
+    if (context!==undefined || source!==undefined) throw new Error('记忆访问范围无效');
+    const current = active+" AND m.tags LIKE 'scope:%'";
+    if (action==='list') {
+      const term=search.trim();
+      const where=current+(term?' AND instr(lower(m.content),lower(?))>0':'');
+      const params=term?[term]:[];
+      const {total}=db.prepare('SELECT count(*) AS total FROM memories m WHERE '+where).get(...params);
+      const totalPages=Math.max(1,Math.ceil(total/pageSize));
+      const rows=page>totalPages ? [] : db.prepare(`SELECT content_hash AS id,content,tags,metadata,updated_at
+        FROM memories m WHERE ${where} ORDER BY updated_at DESC,m.id DESC LIMIT ? OFFSET ?`).all(...params,pageSize,(page-1)*pageSize);
+      const timestamp=value=>value==null?null:new Date(value*1000).toISOString();
+      const items=rows.map(row=>{
+        const {expiresAt,source}=JSON.parse(row.metadata || '{}');
+        const contextId=row.tags.slice('scope:'.length);
+        const scope=contextId==='employee'?'employee':source?.executionKey?.startsWith('communication:')?'communication':'task';
+        return {id:row.id,content:row.content,scope,contextId:scope==='employee'?null:contextId,
+          updatedAt:timestamp(row.updated_at),expiresAt:timestamp(expiresAt)};
+      });
+      return {items,total,page,pageSize,totalPages,hasMore:page<totalPages};
+    }
+    const find=()=>{
+      const row=db.prepare('SELECT * FROM memories m WHERE content_hash=? AND '+current).get(id);
+      if (!row) throw new Error('找不到有效记忆');
+      return row;
+    };
+    if(action==='forget')return transaction(()=>{
+      find();
+      db.prepare('UPDATE memories SET deleted_at=? WHERE content_hash=?').run(now(),id);
+      return {id,forgotten:true};
+    });
+    if(action!=='correct') throw new Error('无效操作');
+    const text=checkedContent(content);
+    const old=find();
+    if (old.content===text) return {id,unchanged:true};
+    const vector=await embed(text);
+    return transaction(()=>replace(find(),text,vector));
+  }
+  return {execute,manage,close:()=>db.close()};
 }

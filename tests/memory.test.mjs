@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 import {createRunFiles} from '../server/run-files.mjs';
-import {employeeMemoryBinding,recallForInvocation} from '../server/memory/binding.mjs';
+import {employeeMemoryBinding,recallForInvocation,manageEmployeeMemory} from '../server/memory/binding.mjs';
 
 test('employee paths belong to workspace records; traversal and linked owners are rejected',async t=>{
   const root=await mkdtemp(join(tmpdir(),'baton-memory-path-'));
@@ -111,4 +111,76 @@ test('offline Chinese model recalls an employee preference in a different task',
   assert.equal(hits[0]?.content,'每周五安排软件版本发布。',JSON.stringify(hits));
   assert.deepEqual(await recallForInvocation(await spec('b','two'),question),[]);
   assert.deepEqual(await recallForInvocation(await spec('a','two'),'火星上有液态水吗？'),[]);
+});
+
+test('directory memory management does not create empty databases or follow linked databases',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'baton-memory-admin-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const files=createRunFiles({root});
+  const list=()=>manageEmployeeMemory(files,'a','list',{page:1});
+  assert.equal((await list()).body.total,0);
+  const db=join(await files.employeeMemoryDirectory('a'),'memory.db');
+  await assert.rejects(stat(db),{code:'ENOENT'});
+  assert.equal((await manageEmployeeMemory(files,'a','forget',{id:'../b'})).status,400);
+  await symlink(join(root,'missing'),db);
+  assert.equal((await list()).status,503);
+});
+
+test('directory corrections and deletion affect the same MCP recall, retaining scopes and immutable revisions',{
+  skip: !process.env.BATON_MEMORY_MODEL_HOME,timeout:90000
+},async t=>{
+  const root=await mkdtemp(join(tmpdir(),'baton-memory-edits-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const files=createRunFiles({root});
+  const admin=(action,input={},employee='a')=>manageEmployeeMemory(files,employee,action,input);
+  const connection=async (taskId)=>{
+    const spec=await employeeMemoryBinding(files,'a',{taskId,runId:'fixture',executionKey:'execution'});
+    const client=new Client({name:'memory-admin-test',version:'1'});
+    await client.connect(new StdioClientTransport({...spec,stderr:'ignore'}));
+    t.after(()=>client.close());
+    assert.deepEqual((await client.listTools()).tools.map(tool=>tool.name).sort(),['correct','forget','recall','remember']);
+    return async(name,args)=>{
+      const raw=await client.callTool({name,arguments:args});
+      assert.ok(!raw.isError,raw.content[0]?.text);
+      return raw.structuredContent.result ?? raw.structuredContent;
+    };
+  };
+  const a=await connection('task_a'),b=await connection('task_b');
+  const expires=new Date(Date.now()+600000).toISOString();
+  const text='Project Baton uses JSON.';
+  const old=await a('remember',{content:text,scope:'context',expires_at:expires});
+  const general=await a('remember',{content:'每周一发出周报。'});
+  const first=await admin('list',{pageSize:1});
+  assert.equal(first.body.total,2);
+  assert.equal(first.body.items[0].id,general.id);
+  assert.equal(first.body.hasMore,true);
+  assert.equal((await admin('list',{pageSize:1,page:2})).body.items[0].id,old.id);
+  assert.equal((await admin('list',{},'b')).body.total,0);
+  assert.equal((await admin('forget',{id:old.id},'b')).status,409);
+  for(const content of ['   ','字'.repeat(2001),'password=mock-value']){
+    assert.equal((await admin('correct',{id:old.id,content})).status,400);
+  }
+  assert.equal((await admin('correct',{id:old.id,content:'每周一发出周报。'})).status,409);
+  const revision=await admin('correct',{id:old.id,content:'Project BATON uses JSON.'});
+  assert.equal(revision.status,200);
+  assert.notEqual(revision.body.id,old.id);
+  const restored=await admin('correct',{id:revision.body.id,content:text});
+  assert.notEqual(restored.body.id,old.id);
+  const changed=await admin('correct',{id:restored.body.id,content:'Project Baton uses Markdown.'});
+  assert.equal(changed.status,200);
+  assert.equal((await admin('forget',{id:old.id})).status,409);
+  assert.equal((await admin('correct',{id:old.id,content:'outdated'})).status,409);
+  const result=await admin('list',{search:'MARKDOWN'});
+  assert.equal(result.body.total,1);
+  const [item]=result.body.items;
+  assert.equal(item.scope,'task');
+  assert.equal(item.contextId,'task_a');
+  assert.equal(item.expiresAt,expires);
+  assert.equal(item.id,changed.body.id);
+  assert.deepEqual(await a('recall',{query:'JSON',mode:'exact'}),[]);
+  assert.equal((await a('recall',{query:'Markdown',mode:'exact'}))[0].id,item.id);
+  assert.deepEqual(await b('recall',{query:'Markdown',mode:'exact'}),[]);
+  assert.equal((await admin('forget',{id:item.id})).body.forgotten,true);
+  assert.deepEqual(await a('recall',{query:'Markdown',mode:'exact'}),[]);
+  assert.equal((await admin('list')).body.total,1);
 });

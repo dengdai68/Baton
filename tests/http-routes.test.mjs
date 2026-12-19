@@ -318,3 +318,11 @@ test('an invalid slow-request threshold is reported and the 500 ms default appli
     assert.ok(slow.elapsedMs >= 500);
   }
 });
+
+test('employee memory administration stays outside paired phones',()=>{
+  for(const method of ['GET','PUT','DELETE']){
+    const path='/api/agents/employee/memories'+(method==='GET'?'':'/'+'a'.repeat(64));
+    assert.equal(deviceApiAllowed(method,path,'mobile'),false);
+    assert.equal(deviceApiAllowed(method,path,'desktop'),true);
+  }
+});

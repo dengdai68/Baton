@@ -36,5 +36,8 @@ export const agents = {
   create: operation(agent),
   update: operation({ ...agent, required: [] }),
   delete: operation(),
+  memories: operation(undefined, directory),
+  'update-memory': operation(object({content: str('更正后的完整正文，去掉首尾空白后为 1–2000 个字符。')}, ['content'])),
+  'delete-memory': operation(),
   usage
 };

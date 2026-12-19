@@ -81,6 +81,9 @@ function details(value, columns, indent = '', key = '') {
 }
 export function commandUsage(group, operation) {
   if (group === 'notifications') return 'baton notifications '+operation+(operation === 'update' ? ' --file FILE.json' : '')+' [--json]';
+  if (group==='agents' && operation==='memories') return 'baton agents memories ID_OR_NAME [--search TEXT] [--page N | --all]';
+  if (group==='agents' && operation==='update-memory') return 'baton agents update-memory ID_OR_NAME --memory MEMORY_ID --file FILE.json';
+  if (group==='agents' && operation==='delete-memory') return 'baton agents delete-memory ID_OR_NAME --memory MEMORY_ID --yes';
   if (group === 'usage') return 'baton usage [--from ISO --to ISO] [--by agent|model|task|provider|round] [--json]';
   if (operation === 'usage' && group !== 'storage') {
     const suffix = {tasks:'TASK_ID [--run RUN_ID]',agents:'AGENT_ID [--from ISO --to ISO]',automations:'AUTOMATION_ID'}[group];
@@ -118,6 +121,11 @@ function fields(schema, columns, prefix = '', nested = false) {
 const section = (heading, content) => `${heading}\n${content}`;
 const bullets = (values, columns) => values.map(value => paragraph('• ' + value, columns, '  ')).join('\n');
 function applicableFlags(group, ops) {
+  if (group==='agents' && ops.length===1 && ['memories','update-memory','delete-memory'].includes(ops[0])) {
+    return ['ID_OR_NAME：精确员工 ID 或唯一名称。', ...(ops[0]==='memories'
+      ? ['--search TEXT：按正文搜索。','--page N 或 --all：指定页码或读取全部。']
+      : ['--memory MEMORY_ID：从该员工的 memories 结果读取完整 ID。',ops[0]==='update-memory'?'--file FILE.json 或 -：从文件或标准输入读取正文。':'--yes：确认删除。'])];
+  }
   if(ops.length===1 && ['tasks','communications'].includes(group) && ['console','console-content','files','file','download','changes','diff','artifact','attachment','stop-execution','pause','resume','retry-now','retry-failed-node','retry-orchestration','pin','unpin','archive','unarchive'].includes(ops[0])) {
     const extra = {
       console:['--agent ID：任务必填，沟通选填；按成员读取。','--before EVENT_ID：向前分页；与 --follow 互斥。','--follow：每2秒补齐增量；--json 为逐行 envelope，Ctrl+C 停止。'],
@@ -197,7 +205,7 @@ function help(data, columns, { schema = false } = {}) {
     section('安全边界', bullets(guide.limits, columns))
   ].join('\n\n');
   const ops = data.operation ? [data.operation] : data.operations;
-  const writing = schema || ['move','create-project','update-project','create', 'update', 'import', 'message', 'reply', 'members', 'read', 'retry', 'stop-execution', 'retry-failed-node'].includes(data.operation);
+  const writing = schema || ['update-memory','move','create-project','update-project','create', 'update', 'import', 'message', 'reply', 'members', 'read', 'retry', 'stop-execution', 'retry-failed-node'].includes(data.operation);
   const notes = schema ? data.notes : writing
     ? data.notes.filter(note => !/^(delete |test )/.test(note))
     : data.notes.filter(note => note.startsWith(`${data.operation} `));
@@ -257,6 +265,15 @@ export function formatOutput(args, data, { columns = 100, help: isHelp = false }
   columns = Math.max(40, Math.min(160, columns || 100));
   if (!args.length || ['help', 'schema'].includes(args[0]) || isHelp) return help(data, columns, { schema: args[0] === 'schema' });
   const [group, operation] = args;
+  if (group==='agents' && operation==='memories') {
+    const title='有效记忆 '+data.total+' 条'+(data.page?' · '+data.page+'/'+data.totalPages:'');
+    return [title,...data.items.map(row=>[
+      text(row.id),text([({employee:'员工通用',task:'仅任务',communication:'仅沟通'})[row.scope],row.contextName,row.contextId,row.updatedAt,row.expiresAt && '到期 '+row.expiresAt].filter(Boolean).join(' · ')),
+      paragraph(row.content,columns)
+    ].join('\n'))].join('\n\n');
+  }
+  if (group==='agents' && operation==='update-memory') return (data.unchanged?'记忆未改变 ':'记忆已更新 ')+text(data.id);
+  if (group==='agents' && operation==='delete-memory') return '记忆已删除 '+text(data.id);
   if (group === 'plugins' && operation === 'list' && data.catalogRevision) {
     const entries = data.items.map(item => [item.name + ' · ' + item.kind, item.description,
       item.source.url + ' · ' + item.source.path, item.source.sha + ' · ' + item.license].join('\n'));

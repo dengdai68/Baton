@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="zh-CN" data-style="graphite" data-mode="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baton · 桌面设置视觉稿</title>
+<link rel="stylesheet" href="../assets/tokens.css">
+<style>
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg-canvas); color:var(--text); font:var(--fs-body)/var(--lh-body) var(--font-sans); }
+button, input, select { font:inherit; color:inherit; }
+button { cursor:pointer; }
+button:disabled { cursor:default; opacity:.55; }
+:where(button,input,select,summary,a):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+h1,h2,h3,p { margin:0; }
+h1 { font-size:var(--fs-title-sm); font-weight:600; }
+h2 { font-size:var(--fs-title); line-height:var(--lh-title); }
+h3 { font-size:var(--fs-body); font-weight:600; }
+small,.hint { color:var(--text-secondary); font-size:var(--fs-small); line-height:var(--lh-small); }
+.hint { overflow-wrap:anywhere; }
+.top { min-height:48px; display:flex; gap:12px; align-items:center; padding:8px 20px; border-bottom:1px solid var(--border-subtle); }
+.top img { width:20px; height:20px; }
+.grow { flex:1; }
+.shell { display:grid; grid-template-columns:172px minmax(0,1fr); min-height:calc(100dvh - 48px); }
+.rail { background:var(--bg-sidebar); border-right:1px solid var(--border-subtle); padding:16px 10px; }
+.rail p { padding:0 8px 6px; }
+.rail a { display:block; padding:7px 8px; border-radius:var(--r-sm); color:var(--text-secondary); text-decoration:none; }
+.rail a[aria-current] { background:var(--bg-active); color:var(--text); font-weight:600; }
+main { min-width:0; padding:24px 28px; }
+.page { max-width:820px; margin-inline:auto; }
+.heading { margin-bottom:20px; }
+.heading .hint { margin-top:5px; }
+.section { margin-top:18px; }
+.section-title,.field-head,.provider-head,.actions { display:flex; align-items:center; gap:8px; min-width:0; }
+.section-title { justify-content:space-between; margin-bottom:8px; }
+.box,.employee-frame { border:1px solid var(--border); border-radius:var(--r-md); background:var(--bg-raised); min-width:0; }
+.btn,.control { height:30px; min-width:0; border:1px solid var(--border); border-radius:var(--r-sm); background:var(--bg-input); padding:0 8px; }
+.btn:hover:not(:disabled) { background:var(--bg-hover); }
+.btn.quiet { background:transparent; border-color:transparent; color:var(--text-secondary); }
+.btn.primary { background:var(--accent); border-color:var(--accent); color:var(--text-on-accent); }
+.btn.primary:hover { background:var(--accent-hover); }
+.provider { position:relative; }
+.provider+.provider { border-top:1px solid var(--border-subtle); }
+.provider summary { display:grid; grid-template-columns:29px minmax(0,1fr) auto 14px; align-items:center; gap:10px; list-style:none; cursor:pointer; min-height:46px; padding:7px 66px 7px 12px; }
+.provider summary::-webkit-details-marker { display:none; }
+.provider[open] summary { background:var(--bg-subtle); }
+.provider .glyph { display:grid; place-items:center; width:28px; height:28px; border-radius:var(--r-sm); background:var(--bg-hover); color:var(--text-secondary); font:600 11px var(--font-mono); }
+.provider-head { flex-wrap:wrap; column-gap:10px; }
+.provider-head small { flex-basis:100%; overflow-wrap:anywhere; }
+.chevron { color:var(--text-secondary); transition:transform 120ms; }
+.provider[open] .chevron { transform:rotate(180deg); }
+.toggle { position:absolute; top:14px; right:17px; }
+.toggle input { accent-color:var(--accent); margin:0; vertical-align:middle; }
+.editor { padding:14px 16px; }
+.fields { display:grid; grid-template-columns:minmax(0, 3fr) minmax(0, 2fr); gap:12px; }
+.field { display:grid; align-content:start; gap:5px; min-width:0; }
+.field>.control { width:100%; }
+.field-head label,.field>label { font-weight:600; }
+.model { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; }
+.model .control { width:100%; }
+.model .btn { width:30px; padding:0; font-size:16px; }
+.env-list { padding:0 10px; }
+.env-head,.env-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) 30px; gap:8px; align-items:center; }
+.env-head { min-height:28px; }
+.env-row { padding:6px 0; border-top:1px solid var(--border-subtle); }
+.env-row .control { width:100%; }
+.mono { font-family:var(--font-mono); }
+.env-row input[readonly] { background:var(--bg-subtle); }
+.env-row .btn { font-size:16px; padding:0; }
+.actions { flex-wrap:wrap; justify-content:flex-end; padding-top:10px; margin-top:14px; border-top:1px solid var(--border-subtle); }
+.notice { color:var(--text-secondary); font-size:var(--fs-small); }
+.notice:not(:empty) { margin-top:8px; }
+.error { color:var(--st-failed); }
+.employee-frame { overflow:hidden; }
+.employee-title { padding:12px 16px; border-bottom:1px solid var(--border-subtle); }
+.employee-layout { display:grid; grid-template-columns:140px minmax(0,1fr); }
+.employee-nav { padding:12px 8px; background:var(--bg-subtle); border-right:1px solid var(--border-subtle); }
+.employee-nav span { display:block; padding:5px 8px; color:var(--text-secondary); }
+.employee-nav span[aria-current] { background:var(--bg-active); color:var(--text); border-radius:var(--r-sm); font-weight:600; }
+.employee-footer { padding:10px 16px; margin-top:0; background:var(--bg-subtle); }
+.ordinary { margin-top:16px; }
+.settings-row { min-height:48px; padding:8px 12px; display:grid; gap:8px; grid-template-columns:minmax(0,1fr) auto; align-items:center; }
+.settings-row+.settings-row { border-top:1px solid var(--border-subtle); }
+.settings-row small { display:block; }
+.key-select { width:94px; font-family:var(--font-mono); }
+.preview-context { color:var(--text-secondary); }
+.preview-static { padding:3px 8px; border:1px solid var(--border); border-radius:var(--r-sm); }
+@media(max-width:900px) { .shell { grid-template-columns:138px minmax(0,1fr); } main { padding:18px; } .employee-layout { grid-template-columns:110px minmax(0,1fr); } .provider-count { display:none; } .provider summary { grid-template-columns:29px minmax(0,1fr) 14px; } }
+@media(max-width:680px) { .shell { display:block; } .rail { display:flex; gap:4px; flex-wrap:wrap; border-right:0; border-bottom:1px solid var(--border-subtle); padding:8px; } .rail p { display:none; } main { padding:12px; } .employee-layout { display:block; } .employee-nav { display:flex; flex-wrap:wrap; gap:4px; border-right:0; border-bottom:1px solid var(--border-subtle); } .fields { grid-template-columns:minmax(0,1fr); } }
+</style>
+</head>
+<body>
+<header class="top"><img src="../../../web/icons/application.png" alt=""><h1>Baton</h1><span class="grow"></span><small class="preview-context">仅视觉稿 · 示例数据</small><button type="button" class="btn" id="theme">深色</button></header>
+<div class="shell">
+  <nav class="rail" aria-label="查看页面样稿"><p class="hint">设计稿</p><a href="?view=runtime" data-view="runtime">设置 / 运行时</a><a href="?view=employee" data-view="employee">员工 / 运行配置</a><a href="?view=shortcuts" data-view="shortcuts">设置 / 常规</a></nav>
+  <main id="main"></main>
+</div>
+<script>
+const $ = (selector, root=document) => root.querySelector(selector);
+const escapeText = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch]);
+const requested = new URLSearchParams(location.search).get('view');
+const view = ['runtime','employee','shortcuts'].includes(requested) ? requested : 'runtime';
+$( `[data-view="${view}"]` ).setAttribute('aria-current','page');
+$('#theme').onclick = () => { const dark=document.documentElement.dataset.mode==='light'; document.documentElement.dataset.mode=dark?'dark':'light'; $('#theme').textContent=dark?'浅色':'深色'; };
+
+const profiles = [
+  {name:'Claude Code',icon:'CC',count:3,installed:true,enabled:true,model:'sonnet',effort:'',env:[]},
+  {name:'Codex',icon:'CX',count:1,installed:true,enabled:true,model:'gpt-5.4',effort:'medium',env:['REQUEST_TIMEOUT_MS','OPENAI_BASE_URL']},
+  ...[['DeepSeek Harness','DS'],['Cursor','CU'],['Gemini CLI','GE'],['Qwen Code','QW'],['Kimi Code','KM'],['Pi','PI'],['OpenCode','OC']].map(([name,icon])=>({name,icon,count:0,installed:false,enabled:false,model:'',effort:'',env:[]}))
+];
+const defaults = {...profiles[1]};
+const employee = {name:'研究助理',profile:'Codex',model:'',effort:'high',env:['REQUEST_TIMEOUT_MS']};
+const labels = {low:'低',medium:'中',high:'高',xhigh:'极高'};
+const envRow = name => `<div class="env-row"><input class="control mono" aria-label="变量名" placeholder="NAME" value="${escapeText(name)}" ${name?'readonly':''} autocomplete="off" spellcheck="false"><input class="control" type="password" aria-label="变量值" placeholder="${name?'已保存':'变量值'}" autocomplete="off"><button type="button" class="btn quiet" data-remove aria-label="移除变量" title="移除变量">−</button></div>`;
+function fields(data,{employeeMode=false,id='runtime',profile=defaults}={}) {
+  const modelHint=employeeMode?(profile.model?`默认 · ${profile.model}`:'默认'):'选择或输入模型';
+  const levelHint=employeeMode&&profile.effort?`默认 · ${labels[profile.effort]||profile.effort}`:'默认';
+  return `<div class="fields">
+    <div class="field"><div class="field-head"><label for="${id}-model">模型</label></div><div class="model"><input id="${id}-model" class="control mono" name="model" list="${id}-options" value="${escapeText(data.model)}" placeholder="${escapeText(modelHint)}" spellcheck="false"><datalist id="${id}-options">${(profile.name==='Codex'?['gpt-5.4','gpt-5.4-mini']:profile.name==='Claude Code'?['sonnet','opus']:[]).map(x=>`<option value="${x}"></option>`).join('')}</datalist><button type="button" class="btn quiet" data-refresh aria-label="刷新模型列表" title="刷新模型列表">↻</button></div>
+    <p class="hint" data-model-status>${profile.installed?'可选择已有模型，或直接输入模型 ID。':'未检测到本机 CLI。'}</p></div>
+    <div class="field"><label for="${id}-effort">思考等级</label><select class="control" id="${id}-effort" name="effort"><option value="">${escapeText(levelHint)}</option>${Object.entries(labels).map(([key,label])=>`<option value="${key}" ${data.effort===key?'selected':''}>${label}</option>`).join('')}</select></div>
+  </div>
+  <section class="section"><div class="section-title"><h3>环境变量</h3><button class="btn quiet" type="button" data-add>＋ 添加变量</button></div>
+    <div class="box env-list"><div class="env-head hint"><span>变量名</span><span>变量值</span><span></span></div><div data-env>${data.env.map(envRow).join('')}</div><p class="hint" data-empty ${data.env.length?'hidden':''} style="padding:6px 0 10px">尚未添加变量</p></div>
+  </section>`;
+}
+const actions = (employeeMode=false) => `<div class="actions">${employeeMode?'':'<button type="button" class="btn quiet" data-test>测试连接</button><span class="grow"></span>'}<button type="button" class="btn quiet" data-cancel>取消</button><button type="submit" class="btn primary">${employeeMode?'保存修改':'保存配置'}</button></div>`;
+const availability = p => p.installed ? p.enabled ? '可用' : '已停用' : '未安装';
+const profileForms = new Map();
+function showRuntime() {
+  $('#main').innerHTML=`<div class="page"><header class="heading"><h2>运行时</h2><p class="hint">模型与思考等级留空时，使用 CLI 默认配置。</p></header><div class="box">${profiles.map((p,i)=>`<div class="provider"><details ${i===1?'open':''}><summary><span class="glyph" aria-hidden="true">${p.icon}</span><span class="provider-head"><strong>${p.name}</strong><small data-summary="${i}"></small></span><small class="provider-count">${p.count} 位员工</small><span class="chevron" aria-hidden="true">⌄</span></summary><form class="editor" data-runtime="${i}" aria-label="${p.name} 配置"></form></details><label class="toggle"><input type="checkbox" role="switch" aria-label="启用 ${p.name}" ${p.enabled?'checked':''} ${p.installed?'':'disabled'} data-toggle="${i}"></label></div>`).join('')}</div></div>`;
+  profiles.forEach((profile,i)=>{ profileForms.set(i,$(`[data-runtime="${i}"]`)); renderProvider(profile,i); });
+}
+function renderProvider(p,i) {
+  const form=profileForms.get(i);
+  form.innerHTML=fields(p,{id:'runtime-'+i,profile:p})+actions()+`<p class="notice" role="status"></p>`;
+  if(!p.enabled) $('[data-test]',form).disabled=true;
+  $(`[data-summary="${i}"]`).textContent=[availability(p),p.model||'CLI 默认模型',labels[p.effort]||'默认思考等级'].join(' · ');
+}
+function showEmployee() {
+  const p=profiles.find(x=>x.name===employee.profile)||defaults;
+  $('#main').innerHTML=`<div class="page"><div class="employee-frame"><div class="employee-title"><h1>编辑数字员工</h1></div><form id="employee-form"><div class="employee-layout"><aside class="employee-nav" aria-label="编辑分区示意"><span>基本信息</span><span>职责与提示词</span><span aria-current="location">运行配置</span><span>工具</span></aside><div class="editor"><h3>运行配置</h3><div class="field ordinary"><label for="employee-profile">Runtime 配置</label><select class="control" id="employee-profile">${profiles.map(x=>`<option ${x.name===p.name?'selected':''} ${x.name!==p.name&&!x.enabled?'disabled':''}>${x.name}</option>`).join('')}</select></div><div class="ordinary">${fields(employee,{employeeMode:true,id:'employee',profile:p})}</div><p class="hint ordinary">Runtime 在设置中管理和测试。</p></div></div><div class="actions employee-footer"><p class="notice grow" role="status"></p><button type="button" class="btn quiet" data-cancel>取消</button><button type="submit" class="btn primary">保存修改</button></div></form></div></div>`;
+}
+const choices=['⌘P','⌘K','⌘J','⌘⇧P','⌘⇧J','⌘⇧L'];
+const shortcutDefaults={tasks:'⌘P',chats:'⌘K'};
+let shortcuts={...shortcutDefaults};
+function showGeneral() {
+  $('#main').innerHTML=`<div class="page"><header class="heading"><h2>常规</h2><p class="hint">常规设置即时生效，自动保存在当前客户端。</p></header>
+    <section class="section"><div class="section-title"><h3>语言</h3></div><div class="box settings-row"><div><strong>界面语言</strong><small>切换后界面立即重新加载；跟随系统使用 macOS 首选语言。</small></div><span class="preview-static">跟随系统</span></div></section>
+    <section class="section"><div class="section-title"><h3>快捷键</h3><button class="btn quiet" type="button" id="reset">恢复默认</button></div><div class="box">${[['tasks','搜索任务'],['chats','搜索会话']].map(([id,label])=>`<label class="settings-row"><strong>${label}</strong><select class="control key-select" data-shortcut="${id}">${choices.map(c=>`<option>${c}</option>`).join('')}</select></label>`).join('')}</div><p class="hint" style="margin-top:7px">单独按住 ⌘ 一秒，可查看当前可用的快捷键。</p></section>
+    <section class="section"><div class="section-title"><h3>窗口</h3></div><div class="box settings-row"><div><strong>关闭主窗口时</strong><small>Cmd+Q 始终退出程序。</small></div><span class="preview-static">保留在菜单栏</span></div></section>
+  </div>`;
+  syncShortcuts();
+  $('#reset').onclick=()=>{shortcuts={...shortcutDefaults};syncShortcuts();};
+}
+function syncShortcuts() { for(const x of document.querySelectorAll('[data-shortcut]')) x.value=shortcuts[x.dataset.shortcut]; }
+function readNames(form) { return Array.from(form.querySelectorAll('.env-row input:first-child'),el=>el.value.trim()).filter(Boolean); }
+function syncEnv(form) { $('[data-empty]',form).hidden=Boolean($('.env-row',form)); }
+let savedEmployee = {...employee,env:[...employee.env]};
+$('#main').addEventListener('click',event=>{
+  const button=event.target.closest('button'), form=button?.closest('form'); if(!form)return;
+  if(button.hasAttribute('data-add')) { $('[data-env]',form).insertAdjacentHTML('beforeend',envRow('')); $('.env-row:last-child input',form).focus(); syncEnv(form); }
+  if(button.hasAttribute('data-remove')) { button.closest('.env-row').remove(); $('[data-add]',form).focus(); syncEnv(form); }
+  if(button.hasAttribute('data-refresh')) $('[data-model-status]',form).textContent='示例：模型列表已刷新。';
+  if(button.hasAttribute('data-test')) { $('.notice',form).textContent='示例：测试连接不执行真实调用。'; }
+  if(button.hasAttribute('data-cancel')) {
+    if(form.id==='employee-form') { Object.assign(employee,savedEmployee,{env:[...savedEmployee.env]}); showEmployee(); $('#employee-profile').focus(); }
+    else { const i=Number(form.dataset.runtime), details=form.closest('details'); details.open=false; renderProvider(profiles[i],i); details.querySelector('summary').focus(); }
+  }
+});
+$('#main').addEventListener('change',event=>{
+  const input=event.target;
+  if(input.dataset.shortcut) { const key=input.dataset.shortcut, other=key==='tasks'?'chats':'tasks', before=shortcuts[key]; if(shortcuts[other]===input.value)shortcuts[other]=before;shortcuts[key]=input.value;syncShortcuts(); }
+  if(input.id==='employee-profile') { Object.assign(employee,{profile:input.value,model:'',effort:'',env:[]}); showEmployee(); $('#employee-profile').focus(); }
+  if(input.dataset.toggle!==undefined) { const i=Number(input.dataset.toggle),p=profiles[i];p.enabled=input.checked;$(`[data-summary="${i}"]`).textContent=[availability(p),p.model||'CLI 默认模型',labels[p.effort]||'默认思考等级'].join(' · ');$('[data-test]',profileForms.get(i)).disabled=!p.enabled; }
+});
+$('#main').addEventListener('submit',event=>{
+  event.preventDefault(); const form=event.target, data={model:form.elements.model.value.trim(),effort:form.elements.effort.value,env:readNames(form)};
+  if(form.id==='employee-form') { savedEmployee={...employee,...data}; Object.assign(employee,savedEmployee); showEmployee(); const next=$('#employee-form'); $('.notice',next).textContent='示例：修改已保存。'; $('button[type=submit]',next).focus(); }
+  else { const i=Number(form.dataset.runtime); Object.assign(profiles[i],data); renderProvider(profiles[i],i); $('.notice',form).textContent='示例：配置已保存。'; $('button[type=submit]',form).focus(); }
+});
+if(view==='runtime') showRuntime(); else if(view==='employee') showEmployee(); else showGeneral();
+</script>
+</body>
+</html>

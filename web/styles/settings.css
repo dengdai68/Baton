@@ -19,7 +19,7 @@
 .communication-unread { flex:none; min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:var(--accent); color:var(--text-on-accent); font:600 11px/18px var(--font-sans);
   text-align:center; }
 @media (min-width:1001px) {
-  :root[data-nav-icons="hide"] .sidebar .nav-icon { display:none; }
+  :root[data-nav-icons="hide"]:not([data-sidebar-collapsed]) .sidebar .nav-icon { display:none; }
 }
 .settings-layout { display:grid; grid-template-columns:156px minmax(0,1fr); gap:28px; max-width:1080px; padding-bottom:20px; }
 .settings-nav { display:flex; flex-direction:column; gap:4px; align-self:start; position:sticky; top:20px; }

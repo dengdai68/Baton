@@ -9,6 +9,7 @@ import { extensionAvatarColor } from "../marketplace.mjs";
 import { workflowFocusRows, formatExactTime as exactTime, roleExecutionStatus, workflowDisplay } from "/client/console-projections.mjs";
 import { state } from "./state.mjs";
 import { loadVendor, $, pill, roleColor, initialsOf } from "./components.mjs";
+import { attachEmployeeMemories } from "./employee-memory.mjs";
 import { api } from "./api.mjs";
 import { openModal, closeModal } from "./dialogs.mjs";
 import { markdownContent } from "./console-content.mjs";
@@ -56,6 +57,7 @@ export function createWorkspaceDetails({ communicationUI }) {
     setHtml(usageSection, html`<h4>${$t("近 30 天用量")}</h4><p role="status">${$t("正在读取…")}</p>`);
     const profileBody = $('#modal-content .directory-detail-body') || $('#modal-content');
     profileBody.append(usageSection);
+    attachEmployeeMemories(profileBody,member);
     const usageStatus = usageSection.querySelector('p');
     api('/api/agents/'+encodeURIComponent(member.sourceAgentId || member.id)+'/usage?period=30d')
       .then(report => { usageStatus.textContent = usageSummary(report.totals); })

@@ -288,3 +288,31 @@ html:root .directory-toolbar select { max-width:150px; min-width:110px; }
 html:root .task-member-identity .role-avatar { position:relative; overflow:visible; }
 html:root .role-avatar .avatar-manager-mark { position:absolute; right:-4px; top:-5px; display:grid; place-items:center; width:13px; height:13px; margin:0; border-radius:50%;
   color:var(--accent-text); background:var(--bg-canvas); font-size:10px; }
+
+/* Employee directory only. Keep the employee identity and search above the scrolling list. */
+html:root, html:root[data-theme] {
+  .employee-detail-tabs { display:flex; gap:4px; padding:8px 16px; border-bottom:1px solid var(--border-subtle); }
+  .employee-detail-tabs button { height:var(--control-h); padding:0 12px; border:0; border-radius:var(--r-sm); color:var(--text-secondary); background:transparent; }
+  .employee-detail-tabs button:hover { background:var(--bg-hover); }
+  .employee-detail-tabs button[aria-pressed=true] { color:var(--text); background:var(--bg-active); font-weight:600; }
+  .employee-memories:not([hidden]) { display:flex; flex:1; flex-direction:column; min-height:0; padding:16px 20px 0; }
+  .memory-search,.memory-summary,.memory-meta,.memory-actions,.memory-pages { display:flex; align-items:center; gap:8px; }
+  .memory-search input { flex:1; min-width:0; }
+  .memory-summary { justify-content:space-between; margin-top:16px; padding-bottom:12px; border-bottom:1px solid var(--border-subtle); }
+  .memory-summary strong { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+  .memory-summary span,.memory-meta,.memory-list small,.memory-pages { flex:none; font-size:var(--fs-small); color:var(--text-secondary); }
+  .memory-list { min-height:0; overflow:auto; overscroll-behavior:contain; overflow-wrap:anywhere; }
+  .memory-list article { padding:14px 0; border-bottom:1px solid var(--border-subtle); }
+  .memory-meta { flex-wrap:wrap; gap:6px; }
+  .memory-scope { padding:2px 6px; border-radius:var(--r-xs); background:var(--bg-subtle); }
+  .memory-meta time { margin-right:auto; }
+  .memory-meta button { font-size:inherit; min-height:var(--control-h-sm); padding-inline:4px; }
+  .memory-meta [data-memory-delete],.memory-list [role=alert] { color:var(--danger); }
+  .memory-list p { margin:6px 0 0; white-space:pre-wrap; line-height:1.6; }
+  .memory-list small { display:block; margin-top:6px; }
+  .memory-list .memory-context { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .memory-list textarea { width:100%; min-height:96px; max-height:40vh; resize:vertical; margin-top:8px; }
+  .memory-actions,.memory-pages { justify-content:flex-end; margin-top:10px; }
+  .memory-pages { justify-content:center; padding-bottom:16px; }
+  .memory-list .memory-empty { text-align:center; color:var(--text-secondary); padding:40px 0; }
+}

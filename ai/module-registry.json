@@ -617,6 +617,7 @@
     {
       "id": "server.memory",
       "paths": ["server/memory/"],
+      "description": "Employee-bound recall and isolated administrator memory management.",
       "localReadme": "server/memory/README.md",
       "ownerDoc": "docs/19-agent-history.md",
       "tests": ["tests/memory.test.mjs"],
@@ -1285,7 +1286,7 @@
     {
       "id": "web.renderer",
       "paths": ["web/app/"],
-      "description": "Desktop renderer, including project navigation, directory tabs and modal task and communication consoles.",
+      "description": "Desktop renderer, including employee memory management, project navigation, directory tabs and modal task and communication consoles.",
       "localReadme": "web/README.md",
       "ownerDoc": "docs/06-design-system.md",
       "tests": ["tests/renderer-startup.test.mjs", "tests/settings.test.mjs", "tests/smoke.test.mjs", "tests/communication.test.mjs", "scripts/test-collaboration-flow.mjs", "scripts/test-console-live.mjs"],

@@ -1,110 +1,114 @@
 <div align="center">
-  <img src="web/icons/application-ui.png" alt="Baton" width="88" />
+  <img src="web/icons/application-ui.png" alt="Baton" width="80" />
   <h1>Baton · AI Team OS</h1>
-  <p><strong>面向超级个体的 AI 团队操作系统：像定制虚拟员工一样配置 Agent，组织多 Agent 小组或团队，协作完成任务并交付真实文件。</strong></p>
-  <p>你负责目标与决策，让 AI 员工各司其职。</p>
-  <p>Claude Code · Codex · DeepSeek Harness · Cursor · Gemini CLI · Qwen Code · Kimi Code · Pi · OpenCode</p>
-  <p><a href="https://github.com/dengdai68/Baton/releases/latest">下载 macOS 版</a> · <a href="https://github.com/dengdai68/Baton/releases">手机测试包</a> · <a href="#快速上手">快速上手</a> · <a href="#cli">CLI</a> · <a href="docs/README.md">文档</a> · <a href="https://github.com/dengdai68/Baton/issues">反馈</a> · <a href="README.en.md">English</a></p>
+  <p><strong>让 Claude Code、Codex 等 AI 助手在你的 Mac 上分工、交接，一起交付文件。</strong></p>
+  <p><a href="https://github.com/dengdai68/Baton/releases/latest">下载 macOS 版</a> · <a href="#快速上手">快速上手</a> · <a href="#手机端">iOS 与 Android</a> · <a href="#cli">CLI</a> · <a href="docs/README.md">文档</a> · <a href="README.en.md">English</a></p>
 </div>
 
-从代码开发、调研分析到知识整理和内容生产，你可以为 Agent 定义职责、提示词、模型与工具，与单个虚拟员工交流，也可以组建团队共同执行任务。Baton 将成员、协作、执行记录和交付文件组织在同一个本机工作空间中。
+交给 Baton 一份产品素材，指定一位经理。资料分析师核对事实，编辑撰写发布说明，审校员检查有没有过度承诺。你可以随时加入讨论，最后打开两份 Markdown 文件，决定是否确认完成。
 
-[![任务工作空间：经理分工、资料分析、内容编辑与独立审校的交接记录](docs/media/workspace-collaboration.png)](docs/media/workspace-collaboration.png)
+[![Baton 桌面导览，从项目看板、数字员工和新建任务，到协作记录、泳道、文件预览和群聊](docs/media/quickstart.gif)](docs/media/quickstart.gif)
 
-*在任务工作空间跟进分工、交接与人类验收。点击截图可查看原图。*
-
-在 **插件市场 → 在线发现** 搜索并安装公共目录中的单个 Skill 或插件，然后在员工或角色的工具配置中分配。维护者可直接登记开源项目及固定版本。[Baton Marketplace](https://github.com/dengdai68/Baton-Marketplace)
-
-## 能做什么
-
-| 能力 | 用法 |
-| --- | --- |
-| 定制虚拟员工 | 配置职责、系统提示词、共享 Runtime 与工具；在 Runtime 设置中统一选择模型和思考等级，用角色复用提示词、插件与 MCP。 |
-| 组织 AI 团队 | 保存常用团队，也可跨团队挑选成员；经理协调分工，不同员工并行执行、独立保留会话。 |
-| 任务中心 | 创建草稿或直接启动，搜索与筛选进展，暂停、继续、恢复失败执行与归档，在同一任务里查看协作、控制台和文件。 |
-| 工作流 | 用流程图定义职责、条件分支、人员需求、交付要求和交接关系，为经理提供协作指引。 |
-| 私聊与群聊 | 与员工讨论需求，通过 @ 定向交流，上传图片和文件，在协作中补充指令或回答澄清；不再需要的群聊可在群聊设置中删除。 |
-| 定时自动化 | 用 Cron 安排重复任务，独立记录每轮执行、触发状态和成果。 |
-| 插件、Skill 与 MCP | 安装插件、加载 Skill，为员工选择 MCP；查看工具列表和输入输出 schema，核对 Runtime 兼容性。 |
-| 文件与控制台 | 预览、下载工作目录中的实际文件，查看累计变更与差异；控制台增量追加执行记录，按需展开正文。 |
-| 多语言界面 | 支持简体中文、繁體中文与 English；默认跟随 macOS 语言，可在「设置 → 常规 → 语言」切换。业务内容、提示词、CLI 输出与历史记录保持原文。 |
-
-| 数字员工 | 团队沟通 |
-| :---: | :---: |
-| [![数字员工卡片：职责、角色和 Runtime](docs/media/employees.png)](docs/media/employees.png) | [![团队群聊：通过 @ 向分析师、编辑和审校定向提问](docs/media/team-chat.png)](docs/media/team-chat.png) |
-| 为成员分配职责，复用角色与工具配置。 | 私聊或群聊讨论需求，通过 @ 指定回复成员。 |
-
-## 快速上手
-
-**定制员工 → 创建任务 → 在协作记录跟进分工与交接 → 检查文件并确认交付。**
-
-![界面导览：数字员工、任务创建、协作交接、文件预览与群聊](docs/media/quickstart.gif)
-
-*约 15 秒的循环界面导览；由实际客户端截图组成，用于说明操作入口。*
-
-1. 在「设置 → Runtime」检查已安装并授权的原生 CLI，再创建数字员工，填写职责并选择 Runtime。
-2. 在「任务 → 新建任务」填写目标，添加团队或员工，点击已选成员指定一位本次经理；工作流选填。
-3. 选择「保存草稿」暂存，或「保存并开始」调用模型。在「协作」跟进分工、回答澄清、@ 成员和补充指令，需要细查时打开相应消息的「本轮控制台」。
-4. 在「文件」检查工作目录中的实际成果。普通任务提交验收后，由你在客户端确认完成。
-
-| 创建任务 | 检查实际文件 |
-| :---: | :---: |
-| [![新建任务：目标、成员与本次经理](docs/media/task-create.png)](docs/media/task-create.png) | [![工作目录：文件列表与 Markdown 内容预览](docs/media/workspace-files.png)](docs/media/workspace-files.png) |
-
-可直接复制的员工提示词与任务素材见[第一次使用教程](docs/quickstart.md)。
-
-### 回放任务泳道
-
-打开任务的「协作 → 泳道」，点击「回放」。在这份社区活动周报里，可以看到主编派工、资料员和编辑分别写入文件并交接，最后由主编提交验收。
-
-[![泳道回放中，派工和交接箭头依次出现，文件图标标出活动清单和周报的写入位置](docs/media/task-lanes-replay.gif)](docs/media/task-lanes-replay.gif)
-
-## CLI
-
-`baton` 与桌面共用受认证的 HTTP 接口，可在终端、脚本或其他 Agent 中管理同一套配置、任务与沟通。支持逐级 `--help`、字段 `schema` 和显式 `--json` 输出。
-
-| 命令组 | 能力 |
-| --- | --- |
-| `tasks` | 创建与编辑草稿、启动与暂停、继续与失败恢复、协作与澄清、控制台、文件和变更、归档。 |
-| `communications` | 长期私聊与群聊、消息与附件、已读、失败重试和控制台。 |
-| `agents` / `roles` / `teams` | 管理员工、角色、团队及其关联配置。 |
-| `workflows` | 管理流程图节点、条件、连线、人员需求与交付要求。 |
-| `plugins` / `mcps` | 安装与管理插件和 MCP，查询兼容性、工具列表与 schema。 |
-| `automations` | 配置定时任务、手动触发、查询各轮触发结果。 |
-| `runtimes` / `storage` / `auth` | Runtime 配置与连接检查、存储位置和 CLI 登录状态。 |
-
-先启动并登录客户端，CLI 默认复用客户端授权。安装版自动安装 Shell 命令；找不到 `baton` 时，在「设置 → CLI」检查并修复安装。
-
-```bash
-baton --help
-baton agents list
-baton tasks create --help
-baton schema tasks
-baton tasks list --json
-baton communications list
-```
-
-创建任务默认保存草稿，加 `--start` 才会立即调用模型。CLI 可查询文件、恢复失败执行和参与沟通；普通任务最终验收保留在客户端。完整字段、用法与失败处理见 [CLI 指南](docs/21-configuration-cli.md)。
+*上图是「林间笔记」示例项目的 21 秒导览。截图和回放采自当前源码，使用隔离的示例数据，未调用模型。已发布版本的界面可能略有不同。*
 
 ## 安装
 
-当前安装包支持 **macOS 13+ / Apple Silicon（M 系列）**。
+1. 在 **Apple Silicon Mac（macOS 13 或更高版本）** 上，从 [GitHub Releases](https://github.com/dengdai68/Baton/releases/latest) 下载 DMG，把 Baton 拖到「应用程序」。正式版使用 Developer ID 签名并通过 Apple 公证。
+2. 首次启动时创建本机管理员，确认工作目录。桌面应用自带本机服务，单机使用无需另行部署。
+3. 在 Mac 上安装并登录至少一种支持的原生 CLI，打开 **设置 → 运行时** 检查连接。第一次使用可以让所有员工共用这一个运行时。
 
-1. 从 [GitHub Releases](https://github.com/dengdai68/Baton/releases/latest) 下载 DMG，将 **Baton** 拖入 **Applications**。
-2. 当前版本采用 ad-hoc 签名，尚无 Developer ID 签名和 Apple 公证。如果 macOS 提示无法验证或应用已损坏，确认下载来源可信后，在终端执行：
+支持 **Claude Code、Codex、DeepSeek Harness、Cursor、Gemini CLI、Qwen Code、Kimi Code、Pi 和 OpenCode**。不同运行时支持的模型、思考等级和扩展有所不同，详见[运行时接入](docs/29-runtime-providers.md)和[扩展兼容性](docs/26-runtime-plugin-compatibility.md)。
 
-   ```bash
-   sudo xattr -dr com.apple.quarantine "/Applications/Baton.app"
-   ```
+> 员工以你在 Mac 上的系统权限执行操作。项目用于整理任务，工作目录用于存放文件，两者都不提供沙箱隔离。模型调用可能将内容发送至对应服务，订阅、API 和第三方工具费用另计。
 
-   此命令只移除该应用的隔离属性，随后重新打开应用。
-3. 首次打开创建本机管理员，在设置中检查 Runtime 和工作目录。提前安装并授权至少一种支持的原生 CLI（如 **Claude Code、Codex、OpenCode**），即可配置员工并开始使用。
+## 快速上手
 
-应用自带本机服务，无需部署服务器。软件按 Apache-2.0 开源，模型订阅、API 和第三方工具费用另计。目前为本机单管理员应用，员工以当前系统用户权限执行，不提供 Agent 沙箱；模型调用仍会连接对应服务。尚无 Intel Mac、Windows 或 Linux 安装包。
+**1. 选人。** 在「数字员工 → 员工」检查名称、职责和运行时。第一次可以只选一位员工，由这位员工担任经理并完成工作。多人协作时，可在「角色」里复用提示词和工具，或在「团队」里保存常用组合。
+
+**2. 创建任务。** 在「任务中心」点右上角的 **＋**，输入标题和内容描述，添加员工或团队。点击一位已选员工指定本次经理，名字旁会出现星标。项目和工作流都可以留空。
+
+| 数字员工 | 新建任务 |
+| :---: | :---: |
+| [![员工目录中的角色、职责和运行时](docs/media/employees.png)](docs/media/employees.png) | [![新建任务时选择项目、成员、经理和可选工作流](docs/media/task-create.png)](docs/media/task-create.png) |
+
+把下面这段复制到「内容描述」，无需提供自己的仓库或文件。
+
+```text
+林间笔记是 macOS 上的本地 Markdown 笔记工具，支持全文搜索、双向链接和 Markdown 导出。
+目前为测试版，价格未定。
+
+请在任务工作目录写入两份文件。
+1. release-note.md 用表格介绍三项功能，注明平台、版本和价格状态。
+2. review.md 逐项对照原始素材，列出遗漏、夸大或仍需确认的内容。
+如有独立审校员，请交给审校员检查初稿。不要把「价格未定」写成「免费试用」。
+```
+
+**3. 开始协作。** 「保存草稿」只保存任务。「保存并开始」会调用模型。打开任务的「记录」查看派工和交接，直接回答澄清问题，或用 `@` 同时指定多位员工。需要了解某一步时，点击记录旁的控制台图标，或从任务详情的成员行打开该员工的日志。
+
+**4. 检查交付。** 打开「文件 → 当前文件」，对照 `release-note.md` 和 `review.md` 检查价格表述。要看改过哪些行，切到「变更」再展开对应文件。普通任务进入「待验收」后，由你在客户端确认完成。
+
+| 谁把工作交给了谁 | 最终写出了什么 |
+| :---: | :---: |
+| [![经理把任务交给分析师，收到核对结果后再派给编辑](docs/media/workspace-collaboration.png)](docs/media/workspace-collaboration.png) | [![当前文件中预览发布说明的功能表和定价说明](docs/media/workspace-files.png)](docs/media/workspace-files.png) |
+
+需要完整的四人示例和员工提示词？查看[第一次使用教程](docs/quickstart.md)。
+
+### 回放任务泳道
+
+在任务中点 **泳道 → 回放**。从左往右看参与者，从上往下看事件顺序。下图中，编辑写入 `release-note.md` 后交回经理，审校员接手并写入 `review.md`，最后由经理提交验收。
+
+[![泳道回放，展示经理派工、编辑和审校员分别写入文件并交接、经理提交验收](docs/media/task-lanes-replay.gif)](docs/media/task-lanes-replay.gif)
+
+## 日常使用
+
+### 用项目整理任务
+
+展开左上角的侧栏，在任务中心的「项目列表」旁点 **＋** 新建项目。选中项目后，右侧显示任务列表或看板。点任务才会进入详情。已有任务可批量调整归属，「全部任务」和「未加入项目」也能直接查看。
+
+| 按项目筛选任务 | 按状态查看看板 |
+| :---: | :---: |
+| [![展开的一级导航、项目列表与林间笔记的任务列表](docs/media/task-center.png)](docs/media/task-center.png) | [![同一项目的草稿、进行中、待我处理和已完成四列](docs/media/project-board.png)](docs/media/project-board.png) |
+
+### 在沟通中讨论，再把做法留给下次
+
+与员工私聊，或在群聊里用 `@` 让不同成员分别回答。可以粘贴图片、上传文件，点击消息里的相对文件链接预览和下载。HTTP 和 HTTPS 链接在浏览器打开。
+
+[![林间笔记群聊，资料分析师、内容编辑和独立审校分别回答素材、文案与价格问题](docs/media/team-chat.png)](docs/media/team-chat.png)
+
+| 你想做的事 | 在 Baton 里怎么做 |
+| --- | --- |
+| 换模型继续工作 | 在员工运行配置里修改运行时、模型或思考等级，下一轮生效。需要新会话时，员工可通过 Baton 回看自己的执行历史。[会话交接](docs/15-employee-runtime-configuration.md) |
+| 记住长期偏好 | 每位员工有独立记忆库。通用偏好可跨任务使用，限定在本次任务或沟通的记忆只在对应范围召回。[员工记忆](server/memory/README.md) |
+| 复用分工和工具 | 在「工作流」定义步骤与交接。在「扩展中心」管理插件和 MCP，也可从 [Baton Marketplace](https://github.com/dengdai68/Baton-Marketplace) 安装 Skill 或插件，分配给角色或员工。 |
+| 定时生成周报 | 在「自动化」配置计划、成员和工作流，查看每轮触发记录。下一轮如何处理上轮结果取决于[自动化设置](docs/27-automations.md)。 |
+| 处理执行中断 | 从控制台查看失败原因。排除问题后，使用任务恢复入口一次重试仍失败的成员，保留成功成员的结果。 |
+
+## 手机端
+
+[查看手机安装包](https://github.com/dengdai68/Baton/releases) · [iOS 和 Android 构建说明](apps/mobile/README.md) · [工作空间与 Relay 配置](docs/31-workspace-service.md)
+
+- **连接 Mac**。在手机登录页添加工作空间地址，也可以在 Mac 的「设置 → 工作空间 → 远程访问」配置 Relay，点「添加手机」生成配对码，再用手机扫码。
+- **切换工作空间**。点「更多」左上角的空间名称。多个空间可保持登录，切换前先验证目标连接。断线时仍停在当前空间。
+- **处理任务**。在手机上查看任务、回复澄清、检查文件、参与群聊或终止运行中的员工。「更多」用单列卡片进入数字员工、工作流和扩展中心。
+
+## CLI
+
+先启动并登录桌面客户端。安装版提供 `baton` 命令，找不到时可在「设置 → CLI」检查和修复。以下命令只查询信息，项目名请换成自己的。
+
+```bash
+baton agents list
+baton tasks projects
+baton tasks list --project "林间笔记" --json
+baton tasks list --project none
+baton communications list
+baton tasks create --help
+```
+
+拿到任务 ID 后，运行 `baton tasks collaboration TASK_ID` 看协作记录，或用 `baton tasks files TASK_ID` 列出文件。创建任务默认保存草稿，加 `--start` 才启动。更多命令、字段和脚本用法见 [CLI 指南](docs/21-configuration-cli.md)。
 
 ## 从源码启动
 
-需要 **Node.js 22.12+（推荐 Node 24）**、npm 和 Git：
+需要 Git、npm 和 Node.js 22.12 或更高版本，推荐 Node 24。
 
 ```bash
 git clone https://github.com/dengdai68/Baton.git
@@ -113,27 +117,15 @@ npm ci
 npm start
 ```
 
-`npm start` 启动 Electron 及其自有随机端口后台；`npm run dev` 使用相同入口。源码 CLI 使用 `node cli/main.mjs --help`。更多开发与构建说明见 [CONTRIBUTING](CONTRIBUTING.md)。
-
-界面文字的译文位于 `client/locales/`（`en.json`、`zh-TW.json`），以简体中文源文本为键；`npm test` 会检查每条界面文字都有英文和繁体译文，隔离实机验收见 `node scripts/test-i18n.mjs`。
+`npm start` 启动 Electron 和本机后台。源码 CLI 入口是 `node cli/main.mjs --help`。界面支持简体中文、繁體中文和 English，可在「设置 → 常规」切换。
 
 ## 仓库目录
 
-| 目录 | 职责 |
+| 入口 | 内容 |
 | --- | --- |
-| [apps/](apps/README.md) | Electron 桌面宿主与 React Native 手机客户端 |
-| [web/](web/README.md) | Electron 中显示的主界面，以及服务端工作空间网页 |
-| [client/](client/README.md) | 多语言、展示投影和跨端共用定义 |
-| [server/](server/README.md) | 登录和设备授权、业务存储、任务调度及 Runtime |
-| [cli/](cli/README.md) | Baton 命令行、认证 HTTP 客户端和输出格式 |
-| [scripts/](scripts/README.md) · [tests/](tests/README.md) | 构建、专项验收、自动回归和夹具 |
-| [docs/](docs/README.md) · [ai/](ai/README.md) | 文档导航、架构说明和模块注册表 |
-| [.github/](.github/AUTOMATION.md) · [.codex/](.codex/README.md) · [.interface-design/](.interface-design/README.md) | CI 与发布、仓库工作流程、界面规范及原型 |
+| [apps](apps/README.md) · [web](web/README.md) · [client](client/README.md) | 桌面宿主、手机应用、主界面和跨端共用逻辑 |
+| [server](server/README.md) · [cli](cli/README.md) | 工作空间服务、调度、运行时和命令行 |
+| [scripts](scripts/README.md) · [tests](tests/README.md) · [ai](ai/README.md) | 构建、验证、测试和模块注册表 |
+| [.github](.github/AUTOMATION.md) · [.codex](.codex/README.md) · [.interface-design](.interface-design/README.md) | CI、发布、仓库工作流程和设计稿 |
 
-依赖、原生工程、安装包、日志和测试产物的归属见 [Git 跟踪与本机文件](CONTRIBUTING.md#git-跟踪与本机文件)。
-
----
-
-[使用文档](docs/README.md) · [更新记录](CHANGELOG.md) · [Apache-2.0](LICENSE) · [第三方声明](NOTICE)
-
-iOS 与 Android 客户端（React Native + Expo 同一套代码，全量功能）见 [apps/mobile](apps/mobile/README.md)。手机地址登录、云端多人工作空间及本机服务设置见 [工作空间服务](docs/31-workspace-service.md)。
+[文档索引](docs/README.md) · [贡献指南](CONTRIBUTING.md) · [更新记录](CHANGELOG.md) · [反馈问题](https://github.com/dengdai68/Baton/issues) · [Apache-2.0](LICENSE) · [第三方声明](NOTICE)

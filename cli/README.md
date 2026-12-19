@@ -220,3 +220,5 @@ Baton 保留在菜单栏时可正常运行 tasks collaboration。CLIENT_UNAVAILA
 项目文件夹颜色由 Store 创建时随机分配，改名、归档、恢复均保留原值。`tasks create-project`、`tasks update-project` 和任务内的 `newProject` 使用同一输入契约，`color` 仅在输出中提供。
 
 创建或编辑草稿时加 --start，成功回执中的 task 也保留已关联的 projectId。
+
+员工记忆使用 `agents memories`、`agents update-memory` 和 `agents delete-memory`。通过目录引用解析员工，再由同一认证客户端调用[记忆接口](../docs/21-configuration-cli.md#管理员工记忆)。不直接打开员工数据库。

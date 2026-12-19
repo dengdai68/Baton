@@ -157,6 +157,12 @@ export function directoryQueries(
       };
     },
 
+    memoryContextName({scope,contextId}) {
+      if(scope==='task')return getTask(contextId)?.title ?? null;
+      if(scope==='communication')return journal.get('communicationConversations',contextId)?.name ?? null;
+      return null;
+    },
+
     getDirectoryItem(name, id) {
       const item = journal.get(name, id);
       if (!item || name === "agents" && item.status === "deleted") throw new Error(name === "tasks" ? "当前工作区找不到此任务，请核对任务 ID 和工作区" : "目录记录不存在");
