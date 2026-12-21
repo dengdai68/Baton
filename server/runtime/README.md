@@ -1,6 +1,6 @@
 # 本机 Runtime
 
-`registry.mjs` 的 `createInvocationWatchdog` 为 JSONL 和 Codex app-server 的每次调用维护一个计时器。收到明确重试后由 3600 秒连续重试期限接管 600 秒空闲期限。后续重试和无关的原生传输通知不续期，恢复进展后重新计算空闲时间。手动停止仍立即生效，连接探测可以传入独立的较短期限。
+`registry.mjs` 的 `createInvocationWatchdog` 为 JSONL 和 Codex app-server 的每次调用维护一个计时器。普通空闲期限与 DeepSeek Harness 共用 `DEFAULT_IDLE_TIMEOUT_MS`，默认 3600 秒。JSONL 和 Codex app-server 收到明确重试后改用独立的 3600 秒连续重试期限。后续重试和无关的原生传输通知不续期，恢复进展后重新计算空闲时间。手动停止仍立即生效，连接探测可以传入独立的较短期限。
 
 任务调用传入 deliveryDirectory 作为 BATON_TRACE_OUTPUT_DIR。workspacePath 控制进程 cwd，traceDirectory 保存执行日志和响应。
 

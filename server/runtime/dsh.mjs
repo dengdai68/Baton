@@ -8,7 +8,7 @@ import { homedir, tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { desktopServiceStoragePaths } from '../data-home.mjs';
 import { cliEnvironment } from './cli-environment.mjs';
-import { registerExecution, hasActiveExecution } from './registry.mjs';
+import { DEFAULT_IDLE_TIMEOUT_MS, registerExecution, hasActiveExecution } from './registry.mjs';
 import { diagnostic } from '../diagnostics.mjs';
 import { diagnoseLaunch } from './launch-diagnostics.mjs';
 import { selectedExtensions, nativePluginRuntime } from './extensions.mjs';
@@ -82,7 +82,13 @@ async function launch(input, { content = () => null, cancelledError = message =>
   const signal = name => { try { process.platform === 'win32' ? child.kill(name) : process.kill(-child.pid, name); } catch {} };
   const stop = () => { stopping = true; clearTimeout(idle); if (closed) return; signal('SIGTERM'); killTimer ||= setTimeout(() => { if (!closed) signal('SIGKILL'); }, 3000); killTimer.unref(); };
   const abort = error => { failure ||= error; rejectReady(failure); for (const waiter of pending.values()) waiter.reject(failure); pending.clear(); stop(); };
-  const touch = () => { clearTimeout(idle); if (!stopping && !graceful && !nativeWaiting) { idle = setTimeout(() => abort(new Error('DeepSeek Harness 超过等待时间未产生可审计进展事件')), input.idleTimeoutMs || (catalog ? 30000 : 600000)); idle.unref(); } };
+  const idleTimeoutMs = input.idleTimeoutMs || (catalog ? 30_000 : DEFAULT_IDLE_TIMEOUT_MS);
+  const touch = () => {
+    clearTimeout(idle);
+    if (stopping || graceful || nativeWaiting) return;
+    idle = setTimeout(() => abort(new Error(`DeepSeek Harness 超过 ${Math.round(idleTimeoutMs / 1000)} 秒未产生可审计进展事件`)), idleTimeoutMs);
+    idle.unref();
+  };
   const request = (method, params) => new Promise((resolve, reject) => {
     if (failure) return reject(failure);
     const id = ++serial; pending.set(id, { method, resolve, reject });

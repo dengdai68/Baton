@@ -49,11 +49,13 @@ test('progress restarts idle and gives a later retry a fresh window; cancellatio
   assert.deepEqual(errors,[]);
   timer.retry();
   timer.progress();
-  t.mock.timers.tick(599_999);
+  t.mock.timers.tick(600_000);
+  assert.deepEqual(errors,[]);
+  t.mock.timers.tick(2_999_999);
   assert.deepEqual(errors,[]);
   t.mock.timers.tick(1);
   assert.equal(errors.length,1);
-  assert.match(errors[0],/600 秒未产生可审计进展/);
+  assert.match(errors[0],/超过 3600 秒未产生可审计进展/);
 });
 
 const delayMs = 25;

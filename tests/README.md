@@ -1,6 +1,6 @@
 # 测试
 
-`provider-retry.test.mjs` 用模拟时钟验证连续重试期限、恢复进展、长任务和取消。`runtime-configuration.test.mjs` 与 `native-skills.test.mjs` 另用隔离子进程检查 Claude JSONL 和 Codex app-server 的 3600 秒边界。
+`provider-retry.test.mjs` 用模拟时钟验证 3600 秒空闲边界、连续重试期限、恢复进展、长任务和取消。`runtime-configuration.test.mjs` 与 `native-skills.test.mjs` 另用隔离子进程检查 Claude JSONL 和 Codex app-server 的 3600 秒边界。
 
 `usage.test.mjs` 核对任务统计的精确值、落库重开、历史回填、重复回执和概要缩写。`communication.test.mjs` 覆盖加载历史后接收实时回复、历史滚动位置和已读边界。私聊和群聊还验证失败后继续发送、原消息单独重试及同成员串行回复。`provider-retry.test.mjs` 验证等待自动重试期间新消息可执行，重启后仍按原期限重试。打包测试通过隐藏窗口后的 CLI 查询与单次发送后的界面刷新验证这两条桌面路径。
 

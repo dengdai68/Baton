@@ -1,8 +1,9 @@
 const active = new Map();
+export const DEFAULT_IDLE_TIMEOUT_MS = 3_600_000;
 
 // One deadline per invocation. Provider backoff is neither ordinary silence
 // nor progress: the first retry replaces the idle timer until work resumes.
-export function createInvocationWatchdog({ apiRetryTimeoutMs = 3_600_000, idleTimeoutMs = 600_000 }, expire, idleMessage) {
+export function createInvocationWatchdog({ apiRetryTimeoutMs = 3_600_000, idleTimeoutMs = DEFAULT_IDLE_TIMEOUT_MS }, expire, idleMessage) {
   let timer, retrying = false;
   const stop = () => {
     clearTimeout(timer);

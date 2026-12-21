@@ -29,9 +29,9 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
  const m=JSON.parse(line),reply=result=>send({id:m.id,result});
  if(m.method==='initialize'){fs.writeFileSync('handshake.json',JSON.stringify({...m.params,nativeHome:process.env.DSH_HOME}));reply({serverInfo:{name:mode==='identity'?'wrong-runtime':'deepseek-harness-sdk-runtime'}});}
  else if(m.method==='session/resume'){if(mode==='missing')send({id:m.id,error:{code:-1,message:'Session not found'}});else reply({});}
- else if(m.method==='session/prompt'){fs.writeFileSync('prompt.json',JSON.stringify(m.params));reply({messageId:'message'});event(m.params.sessionId,'assistant/message',{message:{content:[{type:'text',text:'{"phase":"first"}'}]}});event(m.params.sessionId,'turn/end',{reason:{kind:'completed'}});}
+ else if(m.method==='session/prompt'){fs.writeFileSync('prompt.json',JSON.stringify(m.params));reply({messageId:'message'});if(mode==='idle')return;event(m.params.sessionId,'assistant/message',{message:{content:[{type:'text',text:'{"phase":"first"}'}]}});event(m.params.sessionId,'turn/end',{reason:{kind:'completed'}});}
  else if(m.method==='session/wait'){
-  if(mode==='cancel')return;
+  if(mode==='cancel'||mode==='idle')return;
   setTimeout(()=>{event(m.params.sessionId,'assistant/message',{message:{content:[{type:'text',text:mode==='invalid'?'not JSON':'{"phase":"final"}'}]}});event(m.params.sessionId,'turn/end',{reason:{kind:mode==='max'?'max-tokens':'completed'}});reply({});},50);
  } else if(m.method==='shutdown'){reply({});process.exit(0);}
 });
@@ -209,6 +209,19 @@ test('DeepSeek Harness missing-session errors remain typed and never submit repl
   const { root, input } = await setup(t, 'missing'); input.session.resume = true;
   await assert.rejects(runDshCli(input), RuntimeSessionMissingError);
   await assert.rejects(readFile(join(root, 'prompt.json')), { code: 'ENOENT' });
+});
+
+test('DeepSeek Harness uses the one-hour idle default for a silent turn', { timeout: 10000 }, async t => {
+  const { input } = await setup(t, 'idle');
+  delete input.idleTimeoutMs;
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  input.onEvent = async event => {
+    if (event.providerEventType !== 'thread.started') return;
+    t.mock.timers.tick(3_599_999);
+    t.mock.timers.tick(1);
+  };
+  await assert.rejects(runDshCli(input), /DeepSeek Harness 超过 3600 秒未产生可审计进展事件/);
+  assert.equal(hasActiveExecution(input.runId), false);
 });
 
 test('DeepSeek Harness cancellation and launch fencing release only their own execution', async t => {
