@@ -652,9 +652,9 @@ test('employee persona and MCP edits preserve native memory; real Runtime connec
   store.updateAgent('agent_analyst', { runtime: { ...store.listAgents().find(item => item.id === 'agent_analyst').runtime, ...selected } });
   const third = next(); assert.equal(third.session.sessionId, first.session.sessionId); assert.equal(third.session.resume, true); assert.equal(third.item.agentSnapshot.runtime.extensionManifest[0].id, entry.id); store.completeCommunication(chat.id, third.item.id, 'updated extensions');
   store.updateAgent('agent_analyst', { runtime: { provider: 'claude-code', model: 'different-model' } });
-  const changed = next(); assert.notEqual(changed.session.sessionId, first.session.sessionId); assert.equal(changed.session.resume, false);
-  assert.equal(changed.session.handover.reason, 'runtime_changed'); assert.equal(changed.session.handover.from.model, '');
-  const resets = store.getCommunicationEvents(chat.id, changed.item.id).items.filter(item => item.type === 'session_reset'); assert.equal(resets.length, 1); assert.match(resets[0].content, /Runtime 连接变化/);
+  const changed = next(); assert.equal(changed.session.sessionId, first.session.sessionId); assert.equal(changed.session.resume, true);
+  assert.equal(changed.session.handover, undefined);
+  const resets = store.getCommunicationEvents(chat.id, changed.item.id).items.filter(item => item.type === 'session_reset'); assert.equal(resets.length, 0);
   store.confirmCommunicationInput(chat.id, changed.item.id, [], 'a'.repeat(64));
   assert.equal(store.getCommunication(chat.id).messages.length, 7, 'all chat messages remain stored'); store.close();
 });
@@ -1179,4 +1179,39 @@ test('manual stop targets one group attempt and suppresses its late reply', asyn
   }
   const messages = store.getCommunication(chat.id).messages.filter(message => message.sender.type === 'agent');
   assert.deepEqual(messages.map(message => message.content).sort(), ['本次执行已手动终止。', members[1]].sort());
+});
+
+test('Markdown single newlines are visible in chat and collaboration, without changing code or paths', async () => {
+  const {marked} = await import('marked');
+  for (const workspacePath of [undefined, '/work']) {
+    const output = String(formatCommunicationContent('甲\n乙\n\n`foo\\nbar`\n\nC:\\new\\notes\n\n```js\na\nb\n```',
+      {parse:marked.parse, sanitize:html=>html, workspacePath}));
+    assert.match(output,/甲<br\s*\/?>(?:\n)?乙/);
+    assert.ok(output.includes('foo\\nbar') && output.includes('C:\\new\\notes') && output.includes('a\nb'));
+    assert.equal(output.match(/<br/g).length,1);
+  }
+});
+
+test('a chat provider switch includes previous agent replies, not future messages or other chats', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'baton-chat-history-'));
+  const store = createStore();
+  t.after(async()=>{ store.close(); await rm(root,{recursive:true,force:true}); });
+  const key = store.openCommunication({kind:'agent',targetId:'agent_analyst'}).id;
+  const other = store.openCommunication({kind:'agent',targetId:'agent_designer'}).id;
+  send(store,other,'foreign-secret');
+  send(store,key,'old-question');
+  const first = store.claimCommunication(key);
+  const session = store.prepareCommunicationSession(key,first.id,root);
+  store.confirmCommunicationSession(key,first.id,session.sessionId);
+  store.completeCommunication(key,first.id,'old-reply');
+  store.updateAgent('agent_analyst',{runtime:{provider:'codex'}});
+  send(store,key,'current-question');
+  send(store,key,'future-message');
+  const next = store.claimCommunication(key);
+  const switched = store.prepareCommunicationSession(key,next.id,root);
+  assert.equal(switched.handover.from.provider,'claude-code');
+  assert.equal(switched.resume,false);
+  const {history,message} = store.communicationContext(key,next.id,{includeHistory:true});
+  assert.deepEqual(history.map(m=>m.content),['old-question','old-reply']);
+  assert.equal(message.content,'current-question');
 });

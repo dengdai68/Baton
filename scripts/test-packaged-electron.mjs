@@ -938,6 +938,7 @@ async function runPackagedTask(page) {
   await page.locator('[data-select-working-file="docs/packaged/report.md"]').click();
   await page.locator("#working-directory-panel .markdown-preview").waitFor();
   await page.waitForFunction(() => document.querySelector('.working-flowchart')?.naturalWidth > 0);
+  assert.equal(await page.locator('#working-directory-panel .markdown-preview p br').count(), 120, 'single newlines in the report stay visible');
   const illustration = page.locator('.markdown-preview img[alt="relative image"]');
   assert.equal(await illustration.evaluate(img => new URL(img.src).searchParams.get('path')), 'docs/other/示例 图.png');
   await illustration.evaluate(img => img.decode());

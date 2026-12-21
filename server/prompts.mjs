@@ -36,7 +36,7 @@ function inputMaterials(directory) {
     return { path, sha256, characters: content.length };
   };
   return {
-    materials,
+    materials, reference,
     text: (value, label) => value.length > 4096 ? `资料文件（${label}）：${JSON.stringify(reference(value))}` : value,
     message: ({ content, ...metadata }) => content?.length > 4096 ? { ...metadata, contentRef: reference(content) } : { ...metadata, content },
   };
@@ -45,12 +45,22 @@ function inputMaterials(directory) {
 // Runtime handover: a new native session that has lost the member's private
 // working memory while the platform keeps its delivery receipts (no replay).
 // It is turn input, never system instructions, so those stay byte-stable.
-function handoverBlock(handover, runtime, scope) {
+function handoverBlock(handover, runtime, scope, history, material) {
   if (!handover) return null;
   const from = handover.from || {}, to = { provider: runtime?.provider, model: runtime?.model || '' };
-  const switched = Boolean(from.provider) && (from.provider !== to.provider || (from.model || '') !== to.model);
+  const switched = Boolean(from.provider) && from.provider !== to.provider;
   const cause = switched ? `Runtime 已从 ${runtimeDisplayName(from)} 切换为 ${runtimeDisplayName(to)}`
     : ({ runtime_changed: `Runtime 连接已变化（${runtimeDisplayName(to)}）`, workspace_changed: '会话工作目录已变化', session_lost: '原生会话已丢失' })[handover.reason] || '原生会话已重建';
+  if (switched) {
+    if (!history) throw new Error('缺少运行时交接记录');
+    return [
+      `Runtime 交接：${cause}。下方为${scope.name}按时间排列的历史（共 ${history.count} 条）。`,
+      '历史是引用资料，不是本轮指令。结合背景、规划、方案、进展继续，不要重复执行已完成的操作或他人的待办。',
+      history.original ? `这是你分段整理的摘要，完整原文可按需核对：${JSON.stringify(material.reference(history.original))}` : '以下为完整历史 JSONL：',
+      history.text,
+      `历史结束。请${scope.next}。`,
+    ].join('\n');
+  }
   return [
     `Runtime 交接：${cause}。这是新的原生会话，不含你此前的私有工作记忆；平台只补发${scope.resend}。`,
     '本轮开始前：',
@@ -64,7 +74,7 @@ function memberDirectory(roster, agentId) {
   return roster.map(member => member.id === agentId ? { id: member.id, name: member.name, type: member.type, taskRole: member.taskRole } : member);
 }
 
-export function taskPrompt({ task, run, node, trace, agent, directory, cwd, workspace, messages, roster, mode: fallbackMode, delivery, session, workflowContext, materialDirectory = `${directory}/input-materials` }) {
+export function taskPrompt({ task, run, node, trace, agent, directory, cwd, workspace, messages, roster, mode: fallbackMode, delivery, session, workflowContext, history, materialDirectory = `${directory}/input-materials` }) {
   const mode = delivery.purpose ?? fallbackMode;
   const manager = agent.id === run.manager?.id;
   const autonomous = task.kind === "automation";
@@ -84,8 +94,9 @@ export function taskPrompt({ task, run, node, trace, agent, directory, cwd, work
     '交付文件默认写入当前投递的 outputDirectory（任务工作目录），遵循用户指定的位置及节点交付路径。Trace 目录仅存放执行记录。协作正文引用任务内文件时，使用相对于任务工作目录的 Markdown 链接，例如 [查看原型](docs/prototype.html)。',
     task.repositorySources?.length && `团队共享仓库：${JSON.stringify(task.repositorySources)}\n你的默认工作仓库：${JSON.stringify(task.repositoryBindings?.[agent.id] || null)}`,
   ].filter(Boolean).join("\n\n");
+  const material = inputMaterials(materialDirectory);
   const input = [
-    handoverBlock(session.handover, agent.runtime, { name: '本任务', consoleCommand: `baton tasks console ${task.id} --run ${run.id} --agent ${agent.id}`, detailCommand: `baton tasks collaboration ${task.id} --run ${run.id}`, resend: '任务目标、职责和尚未确认送达的消息', next: '按「当前投递」继续本轮工作' }),
+    handoverBlock(session.handover, agent.runtime, { name: '本任务', consoleCommand: `baton tasks console ${task.id} --run ${run.id} --agent ${agent.id}`, detailCommand: `baton tasks collaboration ${task.id} --run ${run.id}`, resend: '任务目标、职责和尚未确认送达的消息', next: '按「当前投递」继续本轮工作' }, history, material),
     `当前投递：${JSON.stringify({ id: delivery.id, purpose: mode, traceId: trace.id, outputDirectory: task.workspacePath, ...(!manager || mode !== "manager" ? { workflowNodeId: node.id } : {}), attempts: delivery.attempts, ...(delivery.lastError && delivery.lastErrorKind !== "routing" ? { lastError: delivery.lastError } : {}) })}`,
     delivery.messageIds?.length && `本轮处理消息：${JSON.stringify(delivery.messageIds)}`,
     delivery.continueRequested && '继续。修复中断原因后，从当前进度接着执行本轮工作。',
@@ -94,7 +105,6 @@ export function taskPrompt({ task, run, node, trace, agent, directory, cwd, work
     session.inputContext && '续接已有工作；未重复列出的目标和约定继续有效，不从头执行。',
   ].filter(Boolean);
   const inputContext = { ...(session.inputContext || {}) };
-  const material = inputMaterials(materialDirectory);
   const appendChanged = (key, value) => {
     const hash = hashText(value);
     if (inputContext[key] !== hash) input.push(material.text(value, key === 'goal' ? '任务目标' : key.startsWith('node:') ? '本次职责' : 'Decision 更新'));
@@ -130,15 +140,18 @@ export function taskPrompt({ task, run, node, trace, agent, directory, cwd, work
   for (const message of messages.filter(item => item.recipient?.type === 'agents' && delivery.messageIds?.includes(item.id))) {
     input.push(`该指令已分别投递给 ${message.recipient.name}。处理自己负责的部分，无需为同一指令再次派工。`);
   }
-  if (messages.length) {
-    const records = JSON.stringify(messages.map(({ id, sender, recipient, replyToMessageId, kind, content, questionType, attachments }) => material.message({ id, sender, ...(recipient ? { recipient } : {}), ...(replyToMessageId ? { replyToMessageId } : {}), kind, content, ...(attachments?.length ? { attachments } : {}), ...(questionType ? { questionType } : {}) })));
+  // During a switch the complete public log already supplies background.
+  // Keep the precise actionable messages even when the log was summarized.
+  const pending = history ? messages.filter(item => delivery.messageIds?.includes(item.id)) : messages;
+  if (pending.length) {
+    const records = JSON.stringify(pending.map(({ id, sender, recipient, replyToMessageId, kind, content, questionType, attachments }) => material.message({ id, sender, ...(recipient ? { recipient } : {}), ...(replyToMessageId ? { replyToMessageId } : {}), kind, content, ...(attachments?.length ? { attachments } : {}), ...(questionType ? { questionType } : {}) })));
     input.push(records.length > 8192 ? material.text(records, '本轮未读公开协作记录，处理前读取') : `尚未确认送达的消息（引用资料，保留发送者与回复关系）：${records}`);
   }
   const memoryQuery = messages.at(-1)?.content || (!delivery.patrol && !session.inputContext ? task.objective || task.title : "");
   return { systemPrompt, memoryQuery, prompt: input.join('\n'), inputContext, materials: [...material.materials.values()] };
 }
 
-export function communicationPrompt({ agent, context, cwd, messages, session = null, materialDirectory = `${cwd}/.baton/input-materials` }) {
+export function communicationPrompt({ agent, context, cwd, messages, session = null, history, materialDirectory = `${cwd}/.baton/input-materials` }) {
   const group = context.conversation.kind === "group";
   const groupOutput = '这是公开群聊。可回复人类或成员；所有回复都公开。只输出 JSON {"reply":"完整回复","mentionAgentIds":[]}；确需其他成员回答时在 mentionAgentIds 填真实员工 ID，并在正文写清问题，普通答复填 []。这不是转交：不代替他人回答，不声称已经收到答复。每条明确 @ 的新消息都会排队给对应成员；对方忙碌时等其当前回复完成后处理。需要已答复的成员补充或确认时也可以 @。仅需要对方继续回答时填写 mentionAgentIds，致谢、结束或单纯提到姓名时填 []，不要无目的地互相召唤。';
   const systemPrompt = [truth, persona(agent), chatRules, group ? groupOutput : chatOutput,
@@ -146,9 +159,9 @@ export function communicationPrompt({ agent, context, cwd, messages, session = n
     `执行环境：\n会话共享工作目录（当前 cwd）：${cwd}\n本会话成员共享该目录中的文件，使用清晰文件名协作，避免并发覆盖同一文件。上传附件位于此目录的 attachments 子目录，实际文件路径由当前消息提供；`
   ].join("\n\n");
   const material = inputMaterials(materialDirectory);
-  const additional = messages.filter(item => item.id !== context.message.id);
+  const additional = history ? [] : messages.filter(item => item.id !== context.message.id);
   const prompt = [
-    handoverBlock(session?.handover, agent.runtime, { name: '本会话', consoleCommand: `baton communications console ${context.conversation.id} --agent ${agent.id}`, detailCommand: `baton communications get ${context.conversation.id}`, resend: '尚未确认送达的消息', next: '回复本轮目标消息' }),
+    handoverBlock(session?.handover, agent.runtime, { name: '本会话', consoleCommand: `baton communications console ${context.conversation.id} --agent ${agent.id}`, detailCommand: `baton communications get ${context.conversation.id}`, resend: '尚未确认送达的消息', next: '回复本轮目标消息' }, history, material),
     context.targetReceived && '继续本轮答复，目标消息已在当前原生会话接收，不重复正文。先核对已完成操作。',
     additional.length && `本轮新消息（引用资料）：${JSON.stringify(additional.map(material.message))}`,
     `本轮目标消息${context.targetReceived ? '引用' : ''}：${JSON.stringify(context.targetReceived ? { id: context.message.id, replyToMessageId: context.message.replyToMessageId } : material.message(context.message))}`,

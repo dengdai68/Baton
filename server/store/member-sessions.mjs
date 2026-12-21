@@ -39,7 +39,7 @@ export function memberSessionCommands(
           connectionKey: runtimeConnectionKey(frozen),
         });
       }
-      if (session && session.connectionKey !== connectionKey) {
+      if (session && session.connectionKey !== runtimeConnectionKey(runtime, session.model)) {
         // Another Provider cannot resume this native conversation. Keep the
         // platform receipts (no replay); ask the new session to review first.
         const from = { provider: session.provider, model: session.model || "" },
@@ -55,7 +55,7 @@ export function memberSessionCommands(
           actor,
           message: `员工 Runtime 已从 ${runtimeDisplayName(from)} 切换为 ${
             runtimeDisplayName(to)
-          }；已建立新会话，先回顾控制台历史再继续，已确认的平台消息不重放。`,
+          }；已建立新会话，已确认的平台消息不会重新派发。`,
           data: { traceId, dispatchId, from, to, previousSessionId: session.handover.previousSessionId },
         });
       }

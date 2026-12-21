@@ -745,6 +745,15 @@ test("a running task follows the employee runtime; the next turn gets a new sess
     const first = store.prepareMemberSession(delivery.id, trace.id, root, store.getRunAgent(run.id, delivery.recipientAgentId).runtime);
     assert.equal(first.resume, false); assert.equal(first.handover, undefined);
     store.completeTrace(trace.id); store.completeDispatch(delivery.id);
+    const same = store.enqueueDispatch(run.id, { recipientAgentId: worker.id, workflowNodeId: delivery.workflowNodeId, purpose: "node" });
+    store.claimDispatch(run.id);
+    const sameTrace = store.createTrace(run.id, { workflowNodeId: delivery.workflowNodeId, agentId: worker.id });
+    store.attachDispatchTrace(same.id, sameTrace.id);
+    const modelOnly = store.prepareMemberSession(same.id, sameTrace.id, root, {...worker.runtime, model:"new-model"});
+    assert.equal(modelOnly.resume, true);
+    assert.equal(modelOnly.sessionId, first.sessionId);
+    assert.equal(modelOnly.handover, undefined);
+    store.completeTrace(sameTrace.id); store.completeDispatch(same.id);
     // The employee switches only the runtime; the next turn follows Codex.
     const employeeId = worker.sourceAgentId || worker.id;
     store.updateAgent(employeeId, { runtime: { provider: "codex", model: "gpt-5.5" } });

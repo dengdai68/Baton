@@ -167,27 +167,28 @@ export function nativeUsageCollector(runtime, publish, session) {
   };
 }
 
+export function combineUsage(base, receipt) {
+  if (!base) return receipt;
+  const merged = {...receipt};
+  for (const key of [...tokenFields,'totalTokens','costUsd']) {
+    if (base[key] != null || receipt[key] != null) merged[key] = (base[key] ?? 0) + (receipt[key] ?? 0);
+  }
+  if (base.modelUsage || receipt.modelUsage) {
+    merged.modelUsage = {...base.modelUsage};
+    for (const [id,row] of Object.entries(receipt.modelUsage || {})) merged.modelUsage[id] = combineUsage(merged.modelUsage[id],row);
+  }
+  return merged;
+}
+
 // Cursor and Gemini report per-process totals. Separate format-correction
 // processes belong to one trace; later receipts must not overwrite earlier ones.
 export function continuationUsage(runtime, publish) {
   let previous;
   let latest;
-  function combine(base, receipt) {
-    if (!base) return receipt;
-    const merged = {...receipt};
-    for (const key of [...tokenFields,'totalTokens']) {
-      if (base[key] != null || receipt[key] != null) merged[key] = (base[key] ?? 0) + (receipt[key] ?? 0);
-    }
-    if (base.modelUsage || receipt.modelUsage) {
-      merged.modelUsage = {...base.modelUsage};
-      for (const [id,row] of Object.entries(receipt.modelUsage || {})) merged.modelUsage[id] = combine(merged.modelUsage[id],row);
-    }
-    return merged;
-  }
   return () => {
     previous = latest;
     return nativeUsageCollector(runtime, usage => {
-      latest = combine(previous,usage);
+      latest = combineUsage(previous,usage);
       return publish(latest);
     });
   };

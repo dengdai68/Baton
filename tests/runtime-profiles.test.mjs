@@ -124,7 +124,7 @@ test('runtime probe checks structured response, isolates extensions, and exposes
   assert.match(await readFile(codexMissing.logPath, 'utf8'), /provider.configuration_probe_failed/);
 });
 
-test('new communication uses changed profile and resets the model session, queued delivery keeps its snapshot', () => {
+test('new communication uses changed model and retains the session, queued delivery keeps its snapshot', () => {
   const store = createStore();
   const employee = store.listAgents().find(item => item.id === 'agent_analyst');
   const thread = store.openCommunication({ kind: 'agent', targetId: employee.id });
@@ -146,7 +146,7 @@ test('new communication uses changed profile and resets the model session, queue
   const next = store.claimCommunication(thread.id);
   assert.equal(next.agentSnapshot.runtime.model, 'changed-model');
   const fresh = store.prepareCommunicationSession(thread.id, next.id, '/tmp/probe-chat');
-  assert.equal(fresh.resume, false); assert.notEqual(fresh.sessionId, session.sessionId);
+  assert.equal(fresh.resume, true); assert.equal(fresh.sessionId, session.sessionId);
 });
 
 test('runtime probe deadline terminates only its own invocation and never reports late success', async () => {

@@ -133,3 +133,5 @@ structured-result.mjs 在 Runtime 边界校验本轮应用提供的 Schema。无
 portable-stop-hook.mjs 绑定本次调用的私有 socket 和原生扩展，portable-stop-client.mjs 在对应 Provider 进程或命令 Hook 内运行。正文在内存中校验，计数归一次调用所有，进程退出后回收挂载。无输出约束的员工普通交接沿用文本路径。
 
 调用参数 configuredEnvironment 仅传给本次子进程，避免并行员工互相影响。受保护的宿主变量及扩展控制项沿用 CLI 环境策略。
+
+`usage.mjs` 的 `combineUsage` 合并同一次执行内多个独立调用的用量。交接摘要的原生 ID、累计基线与事件均不绑定到主会话。

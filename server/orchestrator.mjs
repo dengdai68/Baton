@@ -1,3 +1,4 @@
+import { prepareHandover, switchedProvider } from './runtime-handover.mjs';
 import { executionBudget } from "./execution-budget.mjs";
 import { withWorkspaceHooks } from './workspace-hooks.mjs';
 import { join, resolve, dirname } from "node:path";
@@ -141,20 +142,26 @@ export function failureSignature(kind, message) {
   return `${kind}:${line.replace(/(?:\/[\w.@+-]+)+\/?/g, "<path>").replace(/\b[a-z]+_[a-z0-9]+_[a-z0-9]+\b/gi, "<id>").replace(/\b[0-9a-f]{8,64}\b/gi, "<hex>").replace(/\d+/g, "<n>")}`;
 }
 // Only failures thrown by the provider itself can consume the automatic retry budget.
+async function callProvider(store, agent, input, invoke) {
+  store.assertRuntimeEnabled(agent.runtime);
+  const configuredEnvironment = store.runtimeEnvironment(agent.runtime.profileId || `runtime_${agent.runtime.provider}`, agent.sourceAgentId || agent.id);
+  try { return await invoke({ ...input, configuredEnvironment }); }
+  catch (error) {
+    if (error instanceof RuntimeCancelledError || error instanceof RuntimeSessionMissingError || error.name === 'AbortError') throw error;
+    throw new RuntimeInvocationError(error, input, retryableRuntimeFailure(error));
+  }
+}
+
 async function invokeRuntime(store, agent, input, files, invoke) {
-  let providerError;
-  const provider = async prepared => {
-    try { return await invoke({...prepared, configuredEnvironment:store.runtimeEnvironment(agent.runtime.profileId || `runtime_${agent.runtime.provider}`, agent.sourceAgentId || agent.id)}); }
-    catch (error) { providerError = error; throw error; }
-  };
+  const provider = prepared => callProvider(store, agent, prepared, invoke);
   try {
-    store.assertRuntimeEnabled(agent.runtime);
     const task = { ...store.getRunTask(input.runId), runId:input.runId };
     return await withDiagnosticContext({ traceId:input.traceId }, () => withWorkspaceHooks(files, task, input, prepared => withHistoryTools(store, agent, {...prepared, taskId:task.id}, provider, files)));
   } catch (error) {
     if (error instanceof RuntimeCancelledError || error instanceof RuntimeSessionMissingError || error.name === 'AbortError') throw error;
     diagnostic("task.runtime_error", { error });
-    throw new RuntimeInvocationError(error, input, error === providerError && retryableRuntimeFailure(error));
+    if (error instanceof RuntimeInvocationError) throw error;
+    throw new RuntimeInvocationError(error, input);
   }
 }
 function traceFailureSummary(error) {
@@ -311,6 +318,8 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
     const session = store.prepareMemberSession(delivery.id, trace.id, cwd, agent.runtime);
     const inputThroughMessageId = store.latestRunMessageId(runId);
     const messages = store.memberInputMessages(delivery.id);
+    const records = switchedProvider(session, agent.runtime) ? store.runHandoverRecords(runId) : null;
+    for (const record of records || []) for (const file of record.attachments || []) file.path = files.runAttachmentPath(runId, file);
     for (const message of messages) for (const attachment of message.attachments || []) {
       await files.readRunAttachment(runId, attachment);
       attachment.path = files.runAttachmentPath(runId, attachment);
@@ -336,7 +345,12 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
     };
     const effectiveNode = delivery.purpose === "node" && task.repositoryMode === "agent" ? { ...node, repositoryPath: task.repositoryBindings?.[agent.id]?.path || null } : node;
     const workflowContext = agent.id === run.manager.id ? await files.writeWorkflowContext(runId, trace.id, task.workflowSnapshot) : null;
-    input = taskPrompt({ task, run, node: effectiveNode, trace, agent, directory, cwd, workspace, messages, roster, delivery, session, workflowContext, materialDirectory: files.taskInputDirectory(runId) });
+    const { history, onUsage } = await prepareHandover(records, {
+      runtime: agent.runtime, runId, executionKey: trace.id, canStart: () => store.canExecuteDispatch(delivery.id),
+      onUsage: (usage, cumulative) => store.recordTraceUsage(trace.id, usage, cumulative),
+      invoke: input => callProvider(store, agent, input, invoke),
+    });
+    input = taskPrompt({ history, task, run, node: effectiveNode, trace, agent, directory, cwd, workspace, messages, roster, delivery, session, workflowContext, materialDirectory: files.taskInputDirectory(runId) });
     await files.writeTaskInputMaterials(runId, input.materials);
     const onPrompt = async value => {
       instructionsSha = value.instructionsSha;
@@ -350,7 +364,7 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
       ? managerOutputSchema({ automation: task.kind === "automation" }) : null;
     const schemaPath = managerSchema ? await files.writeInternalTraceFile(runId, trace.id, "provider-schema.json", JSON.stringify(managerSchema)) : undefined;
     const runtimeResult = await invokeRuntime(store, agent, {
-      onUsage: (usage,cumulative) => store.recordTraceUsage(trace.id,usage,cumulative),
+      onUsage,
       ...input, contextDirectories, onPrompt, traceId: trace.id, session, executionKey: trace.id,
       canStart: () => store.canExecuteDispatch(delivery.id), runtime: agent.runtime, workspacePath: cwd, deliveryDirectory: task.workspacePath, traceDirectory: directory, finalPath, runId, onEvent,
       ...(managerSchema ? { outputSchema: managerSchema, schemaPath } : {})

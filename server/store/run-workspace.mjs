@@ -219,6 +219,19 @@ export function runWorkspaceCommands(
       });
     },
 
+    // Same public record set and journal ordering as collaborationPage, without
+    // UI paging, related trace hydration or a member's unread watermark.
+    runHandoverRecords(runId) {
+      const run = getRun(runId);
+      const creation = taskCreationRecord({manager:run.manager, task:getTask(run.taskId)});
+      const records = journal.select("messages", "runId", runId)
+        .filter(message => ["human", "agent"].includes(message.sender?.type))
+        .map(({id, createdAt, kind, sender, recipient, replyToMessageId, content, attachments, questionType, routingReason}) =>
+          ({id, createdAt, kind, sender, recipient, replyToMessageId, content, attachments, questionType, routingReason}));
+      if (creation) records.unshift({id:creation.id, createdAt:creation.timestamp, kind:"task_created", from:creation.from, to:creation.to, content:creation.content});
+      return clone(records);
+    },
+
     getRunCollaboration(runId, { before = null, limit = 30, human = false } = {}) {
       const current = getRun(runId);
       if (!current) throw new Error("Run 不存在");

@@ -177,7 +177,7 @@ html:root[data-nav-unread=hide] #nav-communication-count { display:none; }
 html:root[data-sidebar-collapsed] .app-shell > .sidebar button.sidebar-search {
   justify-content:center; background:transparent; border-color:transparent; box-shadow:none;
 }
-html:root[data-sidebar-collapsed] .nav-item { justify-content:center; padding:0; }
+html:root[data-sidebar-collapsed] .nav-item { justify-content:center; padding:0; margin-bottom:5px; }
 html:root[data-sidebar-collapsed] .user-card { flex-direction:column; align-items:center; gap:6px; padding-inline:0; }
 html:root[data-sidebar-collapsed] .live-indicator { margin:0; }
 

@@ -15,10 +15,11 @@ const id = (prefix) => prefix + "_" + randomUUID();
 
 /**
  * One definition of "the same native conversation" for chats and task members:
- * Provider, executable, model and provider profile. Persona, effort and
+ * Provider, executable and provider profile. Model, persona, effort and
  * extensions are reapplied per invocation and keep the native memory.
  */
-export const runtimeConnectionKey = runtime => createHash('sha256').update(JSON.stringify([runtime.provider, runtime.executable || null, runtime.model || '', runtime.profile || ''])).digest('hex');
+// Compare the saved fingerprint using its original model, then refresh it on each turn.
+export const runtimeConnectionKey = (runtime, model = runtime.model) => createHash('sha256').update(JSON.stringify([runtime.provider, runtime.executable || null, model || '', runtime.profile || ''])).digest('hex');
 /**
  * A fresh native session that keeps the platform delivery watermarks has lost
  * the member's private working memory. The marker survives failed attempts and
@@ -243,7 +244,7 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       item.status = "running"; item.nextAttemptAt = null; item.attempts++; item.updatedAt = now(); event(item, "started", "开始回复"); save();
       return copy({ ...item, available: members(thread).some((member) => member.id === item.agentId && member.status === "active") });
     },
-    communicationContext(key, deliveryId) {
+    communicationContext(key, deliveryId, { includeHistory = false } = {}) {
       const thread = conversation(key), item = delivery(key, deliveryId);
       const all = journal.select("communicationMessages", "conversationId", key, {idsOnly:true});
       const cutoff = all.indexOf(item.messageId), current=journal.get('communicationMessages',item.messageId);
@@ -259,7 +260,11 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       }
       const messages = [...selected].map(id=>journal.get('communicationMessages',id)).filter(row=>row?.conversationId===key&&communicationVisibility(state,thread,row).includes(item.agentId)&&
         !received.has(row.id) && row.sender.id!==item.agentId).sort((a,b)=>journal.entry('communicationMessages',a.id).position-journal.entry('communicationMessages',b.id).position);
-      return { conversation: summary(thread, true), messages: copy(messages), message: copy(current), targetReceived: received.has(current.id) };
+      // A handover is reference material only. It must never advance receipts
+      // for pending deliveries or include messages after this target.
+      const history = includeHistory ? all.slice(0, cutoff).map(id => journal.get('communicationMessages', id))
+        .filter(row => row?.conversationId === key && communicationVisibility(state, thread, row).includes(item.agentId)) : null;
+      return { ...(history && { history: copy(history) }), conversation: summary(thread, true), messages: copy(messages), message: copy(current), targetReceived: received.has(current.id) };
     },
     getCommunicationWorkspace(key) { return conversation(key).workspacePath || null; },
     prepareCommunicationWorkspace(key, workspaceRoot) {
@@ -282,9 +287,9 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       let handover = session?.handover || null;
       // Persona and selected extensions are reapplied to each invocation. They
       // do not change native conversation identity or erase its memory.
-      if (session && (session.provider !== provider || session.cwd !== cwd || session.connectionKey !== connectionKey)) {
+      if (session && (session.provider !== provider || session.cwd !== cwd || session.connectionKey !== runtimeConnectionKey(runtime, session.model))) {
         const moved = session.cwd !== cwd;
-        event(item, "session_reset", moved ? "启动目录变化，重建模型上下文；先回顾控制台历史再回复，聊天记录保留" : `Runtime 连接变化（${runtimeDisplayName(session)} → ${runtimeDisplayName(runtime)}），重建模型上下文；先回顾控制台历史再回复，聊天记录保留`);
+        event(item, "session_reset", moved ? "启动目录变化，重建模型上下文；先回顾控制台历史再回复，聊天记录保留" : `Runtime 连接变化（${runtimeDisplayName(session)} → ${runtimeDisplayName(runtime)}），重建模型上下文；聊天记录保留`);
         handover ||= sessionHandover(moved ? 'workspace_changed' : 'runtime_changed', session, session.sessionId);
         session = null;
       }

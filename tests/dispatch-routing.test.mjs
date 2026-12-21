@@ -138,7 +138,8 @@ process.stdout.write(JSON.stringify({type:'turn.completed'})+String.fromCharCode
   const codexInputs=inputs.filter(row=>row.runtime==='codex');
   assert.equal(codexInputs.length,1,'one codex turn');
   assert.match(codexInputs[0].input,/^Runtime 交接：Runtime 已从 Claude Code 切换为 Codex/,'the new session starts with the handover block');
-  assert.match(codexInputs[0].input,/baton tasks console /);
+  assert.doesNotMatch(codexInputs[0].input,/baton tasks console /);
+  assert.match(codexInputs[0].input,/task_created.*OBJECTIVE_SWITCH[\s\S]*HANDOFF_MARKER/);
   assert.equal(codexInputs[0].system,inputs[0].system,'system instructions are byte-identical across the switch');
   assert.equal(store.getRun(run.id).memberSessions.agent_analyst.handover,undefined,'the receipt cleared the marker');
   const workspace=store.getRunWorkspace(run.id);
@@ -1323,4 +1324,33 @@ test("structured result correction resumes the observed session and never wraps 
     return {finalText:'{"reply":"ok","unknown":true}'};
   }),error=>error.retryable===false);
   assert.equal(attempts,3);
+});
+
+test('handover covers every collaboration page, including the employee’s own replies and peer instructions', t => {
+  const root = mkdtempSync(join(tmpdir(), "baton-history-pages-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const store = createCatalogFixtureStore({workspaceRoot:join(root,"work")});
+  t.after(()=>store.close());
+  const task = store.createTask({managerAgentId:'system_project_manager',title:'所有协作',objective:'start-here',memberAgentIds:store.listTeams()[0].memberAgentIds,workflowTemplateId:'software_delivery'});
+  const run = store.createRun(task.id);
+  const other = store.createTask({managerAgentId:'system_project_manager',title:'其他任务',objective:'private',memberAgentIds:store.listTeams()[0].memberAgentIds,workflowTemplateId:'software_delivery'});
+  store.addMessage({runId:store.createRun(other.id).id,content:'foreign-secret'});
+  store.transaction(()=>{
+    for (let i=0; i<105; i++) store.addMessage({runId:run.id,content:'question-'+i,recipientAgentId:'agent_designer'});
+  });
+  const from = {type:'agent',id:'agent_analyst',name:'分析'};
+  store.addMessage({runId:run.id,sender:from,content:'own-reply',kind:'handoff'});
+  const records = store.runHandoverRecords(run.id);
+  const ids = [];
+  let before;
+  do {
+    const page = store.getRunCollaboration(run.id,{before, limit:30});
+    ids.unshift(...page.selected);
+    before = page.hasMore ? page.nextBefore : null;
+  } while (before);
+  assert.deepEqual(records.map(record=>record.id),ids);
+  assert.equal(records.length,107);
+  assert.equal(records[0].content,'start-here');
+  assert.equal(records.at(-1).content,'own-reply');
+  assert.ok(!JSON.stringify(records).includes('foreign-secret'));
 });

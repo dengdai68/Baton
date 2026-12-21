@@ -129,3 +129,5 @@ Cursor、Gemini、Qwen 和 Pi 的成员配置投影包含普通用户偏好。Ki
 Cursor、Kimi、Pi 和 OpenCode 按调用注册私有结束 Hook。Cursor 的 stop 可返回后续指令；无界面 CLI 只发 sessionEnd 时，Baton 取同一会话的最终结果，在原会话续接纠正。Kimi 的 Stop 交回校验错误；若打印进程已退出，仍可续接。Pi 在 agent_before_settle 追加校验反馈。OpenCode 在支持 experimental.idle 的版本于主会话空闲前检查最后一个助手消息。有后台工作时不提前判定完成。Hook 与适配器共用两次纠正预算，并在 Trace 标出反馈来源。
 
 九种 Runtime 的实际子进程接收环境变量。设置中的连接测试和模型目录使用 Runtime 默认值；任务与沟通调用另外应用员工覆盖。
+
+同一连接只修改模型或思考等级时沿用原生会话。跨 Provider 交接使用目标 Runtime 的现有结构化输出能力分段总结长历史。汇总用量时区分摘要调用与业务会话的累计基线，详见 [提示词组装](22-prompt-assembly.md)。

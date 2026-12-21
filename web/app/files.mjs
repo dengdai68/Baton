@@ -25,7 +25,7 @@ export async function openMessageFilePreview(base, path) {
     } else if (typeof file.htmlPreview === 'string') setHtml(host, html`<iframe sandbox="" class="working-html-preview" title="${path}" srcdoc="${file.htmlPreview}"></iframe>`);
     else if (file.content != null && /\.(md|markdown)$/i.test(path)) {
       await Promise.all([loadVendor("marked"), loadVendor("dompurify")]);
-      setHtml(host, html`<article class="markdown-preview">${trustedHtml.fromSanitized(window.DOMPurify.sanitize(window.marked.parse(file.content), {FORBID_TAGS:['img','iframe','video','audio','source','style','form']}))}</article>`);
+      setHtml(host, html`<article class="markdown-preview">${trustedHtml.fromSanitized(window.DOMPurify.sanitize(window.marked.parse(file.content, { breaks: true }), {FORBID_TAGS:['img','iframe','video','audio','source','style','form']}))}</article>`);
     } else if (file.content != null) setHtml(host, html`<pre class="artifact-preview">${file.content}</pre>`);
     else host.textContent = $t("二进制文件不支持文本预览");
   } catch (error) { host.textContent = error.message; }
@@ -168,7 +168,7 @@ function workingFileSources(view) {
 function workingMarkdown(content, runId, file) {
   const workspacePath = state.workspace.run.task.workspacePath;
   const scope = { runId, documentPath: file };
-  const parsed = window.marked.parse(content, { walkTokens(token) {
+  const parsed = window.marked.parse(content, { breaks: true, walkTokens(token) {
     if (token.type === 'link') fileToken(token, workspacePath, scope);
     if (token.type === 'image' && /^file:\/\/\//i.test(token.href)) token.href = token.href.slice(7);
   } });

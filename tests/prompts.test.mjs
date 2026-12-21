@@ -58,17 +58,17 @@ test('runtime handover is turn input, never system instructions, and only with a
   assert.doesNotMatch(plain.systemPrompt, /Runtime 交接|read_console/);
   const handover = { reason: 'runtime_changed', from: { provider: 'claude-code', model: '' }, previousSessionId: 'old', at: 'now' };
   const agent = { ...input.agent, runtime: { provider: 'codex', model: 'gpt-5.5' } };
-  const switched = taskPrompt({ ...input, agent, session: { ...input.session, handover } });
+  const switched = taskPrompt({ ...input, agent, history: {text:"history", count:1}, session: { ...input.session, handover } });
   assert.match(switched.prompt, /^Runtime 交接：Runtime 已从 Claude Code 切换为 Codex · gpt-5\.5/, 'the block leads the turn input');
-  assert.match(switched.prompt, /baton tasks console .* --run run-one --agent/);
+  assert.doesNotMatch(switched.prompt, /baton tasks console/);
   assert.match(switched.prompt, /背景、规划、方案、进展/);
   assert.equal(switched.systemPrompt, plain.systemPrompt, 'system instructions stay byte-identical');
   const lost = taskPrompt({ ...input, agent, session: { ...input.session, handover: { reason: 'session_lost', from: { provider: 'codex', model: 'gpt-5.5' }, at: 'now' } } });
   assert.match(lost.prompt, /原生会话已丢失/); assert.match(lost.prompt, /背景、规划、方案、进展/);
   const chatContext = { conversation: { id: 'chat_one', kind: 'agent' }, message: { id: 'm1', sender: { id: 'human_operator' }, content: '继续' } };
-  const chat = communicationPrompt({ agent, context: chatContext, cwd: '/work', messages: [], session: { handover } });
+  const chat = communicationPrompt({ agent, context: chatContext, cwd: '/work', messages: [], history: {text:"chat-history", count:1}, session: { handover } });
   assert.match(chat.prompt, /Runtime 交接：Runtime 已从 Claude Code 切换为 Codex · gpt-5\.5/);
-  assert.match(chat.prompt, /baton communications console chat_one/);
+  assert.match(chat.prompt, /chat-history/); assert.doesNotMatch(chat.prompt, /baton communications console/);
   assert.equal(chat.systemPrompt, communicationPrompt({ agent, context: chatContext, cwd: '/work', messages: [] }).systemPrompt);
 });
 
@@ -425,4 +425,40 @@ test('a large shared inbox is lossless file context with explicit current work r
   const input=taskInput();input.messages=Array.from({length:60},(_,i)=>({id:'public_'+i,sender:{id:'peer'},recipient:{id:'another'},content:'共享背景。'.repeat(60)}));input.delivery.messageIds=['public_59'];
   const output=taskPrompt(input);assert.match(output.prompt,/本轮处理消息：\["public_59"\]/);assert.match(output.prompt,/资料文件（本轮未读公开协作记录/);assert.doesNotMatch(output.prompt,/共享背景/);
   const records=JSON.parse(output.materials.at(-1).content);assert.equal(records.length,60);assert.equal(records.at(-1).content,input.messages.at(-1).content);
+});
+
+test('large handover sends every byte to the new runtime, aggregates usage and retains the original material', async () => {
+  const { prepareHandover } = await import('../server/runtime-handover.mjs');
+  const records = [{content:'第一条'}, {content:'长文😀'.repeat(15000)}, {content:'最后一条'}];
+  const calls = [], usage = [];
+  const options = {
+    runtime: {provider:'codex', model:'chosen'}, runId:'isolated', executionKey:'turn', canStart:()=>true,
+    onUsage:(sample, baseline)=>usage.push([sample,baseline]),
+    invoke: async input => {
+      assert.equal(input.runtime.model, 'chosen');
+      assert.equal(input.session, undefined);
+      const {previousSummary, nextRecords} = JSON.parse(input.prompt);
+      assert.equal(previousSummary, calls.length ? 'summary-' + calls.length : '');
+      assert.ok(Buffer.byteLength(nextRecords) <= 48*1024);
+      calls.push(nextRecords);
+      input.onUsage({inputTokens:1}, {ignored:true});
+      input.onUsage({inputTokens:2}, {ignored:true});
+      return {finalText:JSON.stringify({summary:'summary-' + calls.length})};
+    }
+  };
+  const {history,onUsage} = await prepareHandover(records, options);
+  const original = records.map(item=>JSON.stringify(item)).join('\n');
+  assert.equal(calls.join(''),original);
+  assert.equal(history.original,original);
+  assert.equal(history.text,'summary-' + calls.length);
+  assert.equal(usage.at(-1)[1],undefined);
+  onUsage({inputTokens:10},{main:true});
+  assert.deepEqual(usage.at(-1),[{inputTokens:calls.length*2+10},{main:true}]);
+  const base = taskInput();
+  const input = taskPrompt({...base, agent:{...base.agent,runtime:options.runtime},history,
+    session:{handover:{reason:'runtime_changed',from:{provider:'claude-code'}}}});
+  assert.ok(input.materials.some(item => item.content === original && input.prompt.includes(item.path)));
+  assert.ok(input.prompt.includes(history.text) && !input.prompt.includes('长文'));
+  await assert.rejects(prepareHandover(records,{...options,invoke:async()=>({finalText:'{}'})}),/有效的交接摘要/);
+  await assert.rejects(prepareHandover(records,{...options,canStart:()=>false}),/已中止/);
 });

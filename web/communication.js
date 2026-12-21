@@ -372,7 +372,7 @@ export function formatCommunicationContent(content, { parse, sanitize, mentions 
   const fallback = viewHtml`<span class="communication-plain">${plainMentions(content, mentions)}</span>`;
   if (typeof parse !== "function" || typeof sanitize !== "function") return fallback;
   try {
-    const html = parse(String(content), workspacePath === undefined ? undefined : { walkTokens: token => fileToken(token, workspacePath, {runId}) });
+    const html = parse(String(content), { breaks: true, ...(workspacePath !== undefined && { walkTokens: token => fileToken(token, workspacePath, {runId}) }) });
     if (typeof html !== "string") return fallback;
     return memberMentionMarkup(trustedHtml.fromSanitized(sanitize(html, messagePolicy)), mentions);
   } catch { return fallback; }

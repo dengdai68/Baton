@@ -211,3 +211,5 @@ automations.test.mjs 验证自动化轮次主动发言与员工禁止主动询�
 桌面端用 `helpers/task-console.mjs` 从任务详情打开指定成员控制台，并断言弹窗只含单栏日志。运行和失败标记在任务详情验证。
 
 `memory.test.mjs` 用隔离员工库核对目录改写后的原生 MCP 召回、范围、版本冲突和删除。`configuration-cli.test.mjs` 覆盖名称解析、搜索和删除确认，`http-routes.test.mjs` 核对手机凭据拒绝访问。运行含离线模型的用例时设置 BATON_MEMORY_MODEL_HOME。
+
+Runtime 交接回归覆盖同 Provider 换模型、跨 Provider 的历史范围、长记录切分与用量，以及失败重试。Markdown 以实际 Marked 检查段内换行及代码原样保留。
