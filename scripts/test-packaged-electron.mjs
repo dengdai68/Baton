@@ -604,7 +604,14 @@ async function runPackagedTask(page) {
   );
   assert.ok(members.y + members.height <= project.y, 'task members are above the project');
   assert.ok(Math.abs(project.y - template.y) < 1 && project.x < template.x, 'project and workflow share a row');
-  assert.ok(Math.abs(members.width - (template.x + template.width - project.x)) < 1, 'members span both columns');
+  assert.equal(await form.locator('#task-project option[value="new"], #task-project-name').count(), 0);
+  const projectLabel = await form.locator('label[for="task-project"]').boundingBox();
+  assert.ok(Math.abs(members.x - projectLabel.x) < 1 && Math.abs(members.x + members.width - template.x - template.width) < 1, 'members span both columns');
+  for (const id of ['task-members', 'task-project', 'task-workflow']) {
+    const label = await form.locator(`label[for="${id}"]`).boundingBox();
+    const field = await form.locator(id === 'task-members' ? '#task-members-picker .extension-picker-control' : '#' + id).boundingBox();
+    assert.ok(label.x + label.width < field.x && Math.abs(label.y + label.height / 2 - field.y - field.height / 2) < 1, id + ' follows its label on the same line');
+  }
   await form.locator('[name="title"]').fill(title);
   await form.locator('[name="objective"]').fill("验证已打包客户端能真实编排一个本地 Agent 交付、保留 Artifact，并由人类确认完成。");
   await form.locator('[name="workflowTemplateId"]').selectOption(workflow.workflowTemplate.id);

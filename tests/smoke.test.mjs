@@ -658,6 +658,8 @@ test("task form combines employee selections and workflow without expanded staff
   const modal = rendererSection("task-form", "function newTaskModal(", "\n  return { newTaskModal");
   assert.match(modal, /name="workflowTemplateId"/);
   assert.match(modal, /id: 'task-members'/);
+  assert.match(modal, /projectOptions\(directory.projects/);
+  assert.doesNotMatch(modal, /task-project-name|input\.newProject|option value="new"/);
   assert.doesNotMatch(modal, /name="teamId"/);
   assert.doesNotMatch(modal, /node-assignment-panel|staffingGuidance|nodeAssignment_/);
   assert.doesNotMatch(source, /input.nodeAssignments =/);

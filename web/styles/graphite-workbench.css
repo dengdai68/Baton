@@ -905,6 +905,15 @@ html:root, html:root[data-theme] {
 .task-create-modal .task-description-field #task-objective { height:clamp(96px,18vh,150px); min-height:96px; max-height:220px; padding:4px 0; border:0; background:transparent;
   line-height:22px; resize:vertical; box-shadow:none; }
 .task-create-modal #task-form :is(#task-title,#task-objective):focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+.task-create-modal:not(.automation-create-modal) .task-selectors {
+  align-items:start;
+  & > .form-field { margin:0; min-width:0; }
+  & > .form-field:not(.full), & #task-members-picker {
+    display:grid; grid-template-columns:max-content minmax(0,1fr); gap:8px; align-items:center;
+  }
+  & label { margin:0; }
+  & :is(select,.extension-picker-search) { min-width:0; }
+}
 .task-create-modal .task-form-footer { flex-direction:row; justify-content:flex-end; flex-wrap:wrap; gap:8px; margin:0; padding:12px 20px; border-top:1px solid var(--border-subtle);
   background:var(--bg-subtle); }
 .automation-create-modal .task-description-field #task-objective { height:96px; min-height:76px; }
@@ -1030,7 +1039,6 @@ html:root .paper-filter-toolbar:has(.catalog-tabs) input[type=search] { margin-l
 #project-form .project-choices { max-height:46vh; overflow:auto; margin:10px 0; }
 .project-choices label:not([hidden]) { display:flex; align-items:center; gap:10px; padding:8px 0; }
 .project-choices label small { color:var(--text-secondary); margin-left:auto; }
-#task-project-name:not([hidden]) { margin-top:6px; }
 /* Project navigation stays beside the directory. Fit columns to the space left by both sidebars. */
 #project-browser:not([hidden]) + .main-content :is(#task-filter-bar, #tasks-table) { container:task-directory / inline-size; }
 @container task-directory (max-width:820px) {

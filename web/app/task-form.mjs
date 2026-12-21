@@ -38,9 +38,7 @@ export function createTaskForm({ loadCatalogReferences, refresh, setView, runTas
         <div class="form-grid task-selectors">
           <div class="form-field${automation ? '' : ' full'}"><div id="task-members-picker"></div><div class="field-error"></div></div>
           ${automation ? '' : html`<div class="form-field"><label for="task-project">${$t("所属项目")}</label>
-            <select id="task-project" name="projectId">${projectOptions(directory.projects,existing?.projectId)}
-              <option value="new">＋ ${$t("新建项目")}</option></select>
-            <input id="task-project-name" hidden maxlength="100" aria-label="${$t("项目名称")}" placeholder="${$t("项目名称")}" /></div>`}
+            <select id="task-project" name="projectId">${projectOptions(directory.projects,existing?.projectId)}</select></div>`}
           <div class="form-field"><label for="task-workflow">${$t("流程模板（选填）")}</label>
             <select id="task-workflow" name="workflowTemplateId"><option value="">${$t("默认协作")}</option>${source?.workflowTemplateId && !catalog.workflowTemplates.some(template=>template.id===
               source.workflowTemplateId) ? html`<option value="${source.workflowTemplateId}">${$t(
@@ -60,14 +58,9 @@ export function createTaskForm({ loadCatalogReferences, refresh, setView, runTas
     const form = $("#task-form");
     const candidates = catalog.agents.filter(agent => agent.status === "active");
     if (!automation) {
-      const select = $('#task-project'), name = $('#task-project-name');
+      const select = $('#task-project');
       const suggested = source ? source.projectId : state.currentView === 'tasks' && !state.taskArchiveView ? state.taskProject : null;
       select.value = directory.projects.some(p => p.id === suggested && (!p.archivedAt || existing)) ? suggested : '';
-      select.onchange = () => {
-        name.hidden = select.value !== 'new';
-        name.required = !name.hidden;
-        if (!name.hidden) name.focus();
-      };
     }
     const savedMembers = [...(source?.memberSnapshots || []),source?.managerSnapshot].filter(Boolean);
     const unavailable = (source?.memberAgentIds || []).filter(id=>!candidates.some(agent=>agent.id===id)).map(id=>({...catalog.agents.find(agent=>agent.id===id) || savedMembers.find(agent=>
@@ -106,12 +99,9 @@ export function createTaskForm({ loadCatalogReferences, refresh, setView, runTas
           await api(existing ? `/api/automations/${existing.id}` : '/api/automations',{method:existing?'PUT':'POST',body:JSON.stringify(input)});
           closeModal(); toast(existing?$t("自动化已保存。"):$t("自动化已创建。")); await automationUI.refresh(); return;
         }
-        if (input.projectId === 'new') {
-          input.newProject = {name:$('#task-project-name').value.trim()};
-          delete input.projectId;
-        } else input.projectId ||= null;
+        input.projectId ||= null;
         const created = await api(existing ? `/api/tasks/${existing.id}` : '/api/tasks', { method: existing ? 'PUT' : 'POST', body: JSON.stringify(input) });
-        if (state.taskProject || input.newProject) {
+        if (state.taskProject) {
           state.taskProject = created.task.projectId || "none";
           if (state.directoryPages) delete state.directoryPages.tasks;
           state.taskCandidates = [];
