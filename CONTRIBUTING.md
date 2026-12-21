@@ -119,6 +119,8 @@ Release 工作流只在发布成功后删除本次构建输出 ID 对应的 Acti
 
 控制台正文显示验收可用 `BATON_CONSOLE_LAYOUT_APP=/Applications/Baton.app node scripts/test-console-layout.mjs` 检查宽窄窗口下的原文和换行。
 
+修改新建任务表单后，在宽窗口检查成员框横跨两列、项目与流程模板对齐，再缩窄窗口确认三项依次可用。
+
 本机安装包的 `npm run package:mac:check` 会在窗口保留于菜单栏时用内置 CLI 读取任务协作，也会验证查看更早消息后收到员工回复。
 
 任务澄清的输入框回归用 `BATON_COLLABORATION_SCROLL_ONLY=1 node scripts/test-collaboration-flow.mjs` 验证，覆盖已保存回复先于摘要刷新和回复被拒绝两种情况。

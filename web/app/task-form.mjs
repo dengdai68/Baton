@@ -35,12 +35,12 @@ export function createTaskForm({ loadCatalogReferences, refresh, setView, runTas
       ${automation ? html`<section class="automation-schedule-fields" aria-labelledby="automation-schedule-title"><h3 id="automation-schedule-title">${$t("执行计划")}</h3><div class="form-field"><label
         for="automation-cron">${$t("Cron · 分 时 日 月 周")} <b>*</b></label><input id="automation-cron" name="cron" value="${source?.cron || '0 9 * * 1-5'}" placeholder="0 9 * * 1-5"><div
         class="field-error"></div></div></section>` : ''}
-        ${automation ? '' : html`<div class="form-field"><label for="task-project">${$t("所属项目")}</label>
-          <select id="task-project" name="projectId">${projectOptions(directory.projects,existing?.projectId)}
-            <option value="new">＋ ${$t("新建项目")}</option></select>
-          <input id="task-project-name" hidden maxlength="100" aria-label="${$t("项目名称")}" placeholder="${$t("项目名称")}" /></div>`}
         <div class="form-grid task-selectors">
-          <div class="form-field"><div id="task-members-picker"></div><div class="field-error"></div></div>
+          <div class="form-field${automation ? '' : ' full'}"><div id="task-members-picker"></div><div class="field-error"></div></div>
+          ${automation ? '' : html`<div class="form-field"><label for="task-project">${$t("所属项目")}</label>
+            <select id="task-project" name="projectId">${projectOptions(directory.projects,existing?.projectId)}
+              <option value="new">＋ ${$t("新建项目")}</option></select>
+            <input id="task-project-name" hidden maxlength="100" aria-label="${$t("项目名称")}" placeholder="${$t("项目名称")}" /></div>`}
           <div class="form-field"><label for="task-workflow">${$t("流程模板（选填）")}</label>
             <select id="task-workflow" name="workflowTemplateId"><option value="">${$t("默认协作")}</option>${source?.workflowTemplateId && !catalog.workflowTemplates.some(template=>template.id===
               source.workflowTemplateId) ? html`<option value="${source.workflowTemplateId}">${$t(

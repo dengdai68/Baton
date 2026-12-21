@@ -599,6 +599,12 @@ async function runPackagedTask(page) {
   assert.equal(await form.locator('[name="acceptanceCriteria"]').count(), 0);
   assert.ok(await form.evaluate(f => getComputedStyle(f.elements.title, '::placeholder').fontSize === getComputedStyle(f.elements.workflowTemplateId).fontSize));
   await form.waitFor();
+  const [members, project, template] = await Promise.all(
+    ['#task-members-picker', '#task-project', '#task-workflow'].map(selector => form.locator(selector).boundingBox())
+  );
+  assert.ok(members.y + members.height <= project.y, 'task members are above the project');
+  assert.ok(Math.abs(project.y - template.y) < 1 && project.x < template.x, 'project and workflow share a row');
+  assert.ok(Math.abs(members.width - (template.x + template.width - project.x)) < 1, 'members span both columns');
   await form.locator('[name="title"]').fill(title);
   await form.locator('[name="objective"]').fill("验证已打包客户端能真实编排一个本地 Agent 交付、保留 Artifact，并由人类确认完成。");
   await form.locator('[name="workflowTemplateId"]').selectOption(workflow.workflowTemplate.id);
