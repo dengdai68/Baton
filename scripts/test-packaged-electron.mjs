@@ -21,6 +21,9 @@ import { runCodexCli } from '../server/runtime/local-cli.mjs';
 const appBundle = resolve(process.env.BATON_PACKAGED_APP || "release/mac-arm64/Baton.app");
 const executable = join(appBundle, "Contents", "MacOS", "Baton");
 await access(executable);
+const updateConfig = await readFile(join(appBundle, 'Contents/Resources/app-update.yml'), 'utf8');
+assert.match(updateConfig, /^updaterCacheDirName: .+/m, 'native update download needs a cache directory');
+console.log('PASS packaged Mac updater configuration');
 // launchd refuses LaunchAgent definitions stored on some data volumes (bootstrap
 // error 5), so BATON_PACKAGED_EVIDENCE_PARENT can move the isolated instance.
 const evidenceParent = resolve(process.env.BATON_PACKAGED_EVIDENCE_PARENT || ".data");
@@ -1639,7 +1642,7 @@ try {
   if (process.platform === "darwin") {
     await page.goto(urlFor(page, "/settings/general"));
     await page.getByText("尚未设置；首次关闭窗口时会询问，取消不会保存选择。", { exact: true }).waitFor();
-    assert.deepEqual(await page.evaluate(() => Object.keys(window.batonDesktop).sort()), ["checkAppUpdate", "copyWorkspacePath", "downloadAppUpdate", "getAppUpdateState", "getCliInstallation", "getPreferences", "getServiceStatus", "installAppUpdate", "installCli", "locale", "onAppUpdate", "onNoticeFallback", "openExternalWorkspace", "openNotice", "openNotificationSettings", "openWorkspaceDirectory", "searchShortcuts", "setAppUpdateChannel", "setAppearance", "setCloseMode", "setLanguage", "setResidentService", "setSearchShortcuts", "workspaceChoices", "workspaceHealth"]);
+    assert.deepEqual(await page.evaluate(() => Object.keys(window.batonDesktop).sort()), ["checkAppUpdate", "copyWorkspacePath", "downloadAppUpdate", "getAppUpdateState", "getCliInstallation", "getPreferences", "getServiceStatus", "installAppUpdate", "installCli", "locale", "onAppUpdate", "onNoticeFallback", "openExternalWorkspace", "openNotice", "openNotificationSettings", "openWorkspaceDirectory", "respondToAppUpdate", "searchShortcuts", "setAppUpdateChannel", "setAppearance", "setCloseMode", "setLanguage", "setResidentService", "setSearchShortcuts", "workspaceChoices", "workspaceHealth"]);
     // The read-only language handoff is plain data for the console main frame, never a function.
     assert.deepEqual(await page.evaluate(() => { const value = window.batonDesktop.locale; return { type: typeof value, locale: value?.locale, language: value?.language }; }), { type: "object", locale: "zh-CN", language: "system" });
     await page.locator('[data-settings-page="cli"]').click();

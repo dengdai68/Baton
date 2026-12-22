@@ -41,7 +41,7 @@ Chromium userData 和 sessionData 位于该认证实例的 browser/。数据盘�
 
 ## 命令行与安装包
 
-`npm run package:mac` 输出 Apple Silicon DMG/ZIP。当前要求 macOS 13+，采用 ad-hoc 签名，未经过 Developer ID 签名或 Apple 公证；发布上传 SHA-256 清单。构建和验证不得包含操作者的账户、凭据或业务数据。
+macOS 使用 Developer ID 签名。本机安装构建保留更新器所需配置，GitHub 发布另行公证。安装版始终自动检查更新，主窗口通过版本绑定的「忽略」「重启更新」操作响应侧栏提醒，下载路径和安装策略由宿主决定。
 
 Mac 安装版从持久位置启动时默认执行用户级 CLI 安装，复用现有受管安装器：`~/.local/bin/baton` 与 zsh/bash 的 PATH 标记块。不使用 sudo，不覆盖其他命令、链接或并发修改；不支持的 Shell/位置及安装失败保留设置页的状态与重试。源码模式及临时卷不自动安装。默认安装无需额外确认弹窗；用户在设置中仍可修复安装。
 

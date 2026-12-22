@@ -51,6 +51,7 @@ if (process.isMainFrame && /^http:\/\/127\.0\.0\.1:\d+$/.test(location.origin)) 
     checkAppUpdate: () => ipcRenderer.invoke("desktop:updates:check"),
     downloadAppUpdate: () => ipcRenderer.invoke("desktop:updates:download"),
     installAppUpdate: () => ipcRenderer.invoke("desktop:updates:install"),
+    respondToAppUpdate: (action, version) => ipcRenderer.invoke("desktop:updates:respond", action, version),
     setAppUpdateChannel: (channel) => ipcRenderer.invoke("desktop:updates:channel", channel),
     onNoticeFallback: listener => {
       const handler = (_event,notice) => listener(notice);

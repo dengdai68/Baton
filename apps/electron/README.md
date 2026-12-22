@@ -77,7 +77,7 @@ runtime-paths.mjs 与 server/data-home.mjs 共用存储布局，默认根 ~/.bat
 
 应用更新由 updates.mjs 管理：默认稳定版渠道只检查公开仓库 latest 正式 Release；Beta 渠道读取最近 Release 列表，另接受标记为 prerelease 的 `vX.Y.Z-beta.N`，按 SemVer 取最高、禁止降级；draft 与其他标签始终排除。启动20秒及每6小时检查，用户点击才下载。渠道由 preferences.mjs 保存为 `desktop-preferences.json` 的 `updateChannel`（与其他偏好合并写入），控制器 `setChannel` 先保存再重新检查，下载/安装中拒绝。主进程限定 settings/updates 的检查/下载/安装/渠道 IPC，状态订阅只发主窗口。Developer ID 安装版使用 electron-updater/Squirrel.Mac，临时签名版流式下载并校验 DMG 后手动安装。原生重启需自有服务的原子空闲锁，繁忙/未知拒绝，失败或30秒超时释放；普通退出不自动安装。详见 docs/24-desktop-updates.md。
 
-更新信息仅在设置/updates 区域展示，不创建全局通知卡；主进程继续检查并保存进程内状态，用户打开该区域时读取最新值，区域内订阅状态和进度。HTTP/CLI、下载及重启安装协议不变。
+安装版始终自动检查更新。设置页管理渠道和手动操作。主窗口的侧栏提醒只允许对当前候选版本执行忽略或一次性下载安装并重启。忽略的版本由宿主保存。
 
 任务问题与处理反馈统一阅读协作消息；宿主紧凑样式移除独立问题清单/风险面板覆盖，客户端不再提供该面板或问题计数。
 

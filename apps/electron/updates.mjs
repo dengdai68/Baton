@@ -109,6 +109,7 @@ const FOUND_TEXT = {
 // The controller owns update state only. Domain activity, native installation and
 // the saved channel remain behind injected host adapters, never renderer paths or URLs.
 export function createApplicationUpdates({ currentVersion, packaged, arch, nativeInstall = false, cacheRoot, channel = 'stable',
+  ignoredUpdate = null, saveIgnored = async () => {},
   readLatest = fetchLatestRelease, readAll = fetchReleases, saveChannel = async () => {}, downloadInstaller = downloadReleaseInstaller, createNativeUpdater,
   openInstaller, prepareRestart, releaseRestart = () => {}, onDiagnostic = () => {},
   intervalMs = 6 * 60 * 60 * 1000, startupMs = 20000 } = {}) {
@@ -120,9 +121,11 @@ export function createApplicationUpdates({ currentVersion, packaged, arch, nativ
   let candidate, nativeUpdater, installerPath, installerCache, operation, timer, stopped = false, installing = false;
   const currentCacheRoot = () => typeof cacheRoot === 'function' ? cacheRoot() : cacheRoot;
   const downloadAbort = new AbortController();
-  const snapshot = () => ({ ...state, canDownload: packaged && Boolean(candidate?.installer) && ['available', 'error'].includes(state.phase), canInstall: packaged && state.phase === 'downloaded' && !installing });
+  const snapshot = () => ({ ...state, installing,
+    showReminder: packaged && !!candidate?.installer && candidate.version !== ignoredUpdate,
+    canDownload: packaged && Boolean(candidate?.installer) && ['available', 'error'].includes(state.phase), canInstall: packaged && state.phase === 'downloaded' && !installing });
   const publish = patch => { if (stopped) return; state = { ...state, ...patch }; events.emit('change', snapshot()); };
-  const failure = (error, phase = 'error') => { onDiagnostic(error); publish({ phase, message: String(error.message || '更新操作失败，请重试').slice(0, 350) }); };
+  const failure = (error, phase = 'error') => { onDiagnostic(error); publish({ phase, failed: true, message: String(error.message || '更新操作失败，请重试').slice(0, 350) }); };
   function schedule(delay = intervalMs) {
     clearTimeout(timer); if (!packaged || stopped) return;
     timer = setTimeout(() => { void check().finally(() => schedule()); }, delay); timer.unref?.();
@@ -130,9 +133,9 @@ export function createApplicationUpdates({ currentVersion, packaged, arch, nativ
   async function check() {
     if (stopped) return snapshot();
     if (operation) return operation;
-    if (state.phase === 'downloaded' || installing) return snapshot();
+    if (installing || (state.phase === 'downloaded' && state.version !== ignoredUpdate)) return snapshot();
     const previous = candidate, selected = state.channel, text = CHANNEL_TEXT[selected];
-    publish({ phase: 'checking', message: text.checking });
+    publish({ phase: 'checking', failed: false, message: text.checking });
     operation = Promise.resolve().then(async () => {
       try {
         // Stable reads GitHub's latest release; beta compares recent releases by version.
@@ -153,15 +156,17 @@ export function createApplicationUpdates({ currentVersion, packaged, arch, nativ
   async function download() {
     if (operation) return operation;
     if (!snapshot().canDownload) throw new Error('请先检查适合本机的更新');
-    publish({ phase: 'downloading', percent: 0, message: '正在下载安装包…' });
+    publish({ phase: 'downloading', failed: false, percent: 0, message: '正在下载安装包…' });
     operation = Promise.resolve().then(async () => {
       try {
         const progress = value => publish({ percent: Math.max(0, Math.min(100, Number(value.percent) || 0)) });
         if (state.installMode === 'native') {
-          nativeUpdater = createNativeUpdater(candidate, progress, error => {
+          const updater = createNativeUpdater(candidate, progress, error => {
+            if (nativeUpdater !== updater) return;
             installing = false; releaseRestart(); failure(error, state.phase === 'downloaded' ? 'downloaded' : 'error');
           });
-          await nativeUpdater.download(candidate.version);
+          nativeUpdater = updater;
+          await updater.download(candidate.version);
         } else {installerCache=currentCacheRoot();installerPath = await downloadInstaller(candidate, installerCache, progress, { signal: downloadAbort.signal });}
         publish({ phase: 'downloaded', percent: 100, message: state.installMode === 'native' ? '下载完成，可在任务结束后重启安装。' : '下载完成。打开安装包后，将 Baton 拖入“应用程序”安装。' });
       } catch (error) { nativeUpdater = null; installerPath = null; failure(error); }
@@ -173,6 +178,7 @@ export function createApplicationUpdates({ currentVersion, packaged, arch, nativ
   async function install() {
     if (!snapshot().canInstall || installing) throw new Error('更新尚未下载完成');
     installing = true;
+    publish({failed: false});
     let restarting = false;
     try {
       if (state.installMode === 'manual') {
@@ -185,8 +191,8 @@ export function createApplicationUpdates({ currentVersion, packaged, arch, nativ
         restarting = true;
         publish({message:'正在重启安装…'});
       }
-    } catch (error) { releaseRestart(); failure(error, 'downloaded'); }
-    finally { if (!restarting) installing = false; }
+    } catch (error) { installing = false; releaseRestart(); failure(error, 'downloaded'); }
+    finally { if (!restarting && installing) { installing = false; publish({}); } }
     return snapshot();
   }
   /**
@@ -205,6 +211,22 @@ export function createApplicationUpdates({ currentVersion, packaged, arch, nativ
     publish({ channel: next, phase: 'idle', version: null, releaseChannel: null, releaseUrl: RELEASE_ROOT, percent: 0, installMode: 'manual', message: idleMessage(next) });
     return check();
   }
-  return { snapshot, check, download, install, setChannel, subscribe(listener) { events.on('change', listener); return () => events.off('change', listener); },
+  // Only act on the exact release the person saw. Never accept a URL or a file path.
+  async function respond(action, version) {
+    if (stopped || !snapshot().showReminder || version !== candidate?.version || operation || installing)
+      throw new Error('更新状态已变化，请重试');
+    if (action === 'ignore') {
+      await saveIgnored(version);
+      ignoredUpdate = version;
+      publish({});
+      return snapshot();
+    }
+    if (action !== 'restart' || state.installMode !== 'native') throw new Error('更新操作不可用');
+    const selected = candidate;
+    if (snapshot().canDownload) await download();
+    if (!stopped && selected === candidate && snapshot().showReminder && snapshot().canInstall) return install();
+    return snapshot();
+  }
+  return { snapshot, check, download, install, setChannel, respond, subscribe(listener) { events.on('change', listener); return () => events.off('change', listener); },
     start() { schedule(startupMs); }, stop() { stopped = true; clearTimeout(timer); downloadAbort.abort(); events.removeAllListeners(); } };
 }

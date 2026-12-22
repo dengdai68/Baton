@@ -40,7 +40,9 @@ function main() {
   // half-written Electron.app in mac-arm64/; electron-builder then fails with
   // "corrupted Electron dist". Build into a fresh directory and rename the result.
   rmSync(output, { recursive: true, force: true });
-  const builder = spawnSync("npx", ["electron-builder", "--mac", "--arm64", "--dir", "--publish", "never", `-c.mac.identity=${identity.hash}`, "-c.mac.notarize=false", "-c.forceCodeSigning=true", "-c.directories.output=" + output], { stdio: "inherit" });
+  // The directory-only target omits app-update.yml. MacUpdater needs it even for a fixed feed.
+  // Build the ZIP target and keep only the signed application after verification.
+  const builder = spawnSync("npx", ["electron-builder", "--mac", "zip", "--arm64", "--publish", "never", `-c.mac.identity=${identity.hash}`, "-c.mac.notarize=false", "-c.forceCodeSigning=true", "-c.directories.output=" + output], { stdio: "inherit" });
   if (builder.status !== 0) throw new Error(`electron-builder 失败（退出码 ${builder.status}）`);
   const app = join(output, "mac-arm64", "Baton.app");
   const details = spawnSync("/usr/bin/codesign", ["-dv", "--verbose=2", app], { encoding: "utf8" }).stderr;

@@ -217,6 +217,57 @@ async function copyBrowserText(value) {
 }
 const hostErrorText = error => $tm(String(error?.message || '').replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, ''));
 
+export function createAppUpdateReminder(desktop, openUpdates) {
+  if (!desktop?.respondToAppUpdate) return;
+  const card = document.createElement('section');
+  card.className = 'app-update-notice';
+  card.hidden = true;
+  setHtml(card, html`<div class="update-summary">
+    <img src="/icons/application-ui.png" width="28" height="28" alt="">
+    <div role="status"><strong></strong><small></small></div>
+  </div>
+  <progress max="100" hidden aria-label="${$t("安装包下载进度")}"></progress>
+  <p role="alert" hidden></p>
+  <div class="update-actions">
+    <button type="button" class="small-button" data-ignore>${$t("忽略")}</button>
+    <button type="button" class="primary-button compact" data-apply></button>
+  </div>`);
+  const ignore = card.querySelector('[data-ignore]'), apply = card.querySelector('[data-apply]');
+  const progress = card.querySelector('progress'), error = card.querySelector('p');
+  let current, pending = false;
+  function render(value) {
+    current = value;
+    card.hidden = !value.showReminder;
+    if (card.hidden) return;
+    const downloading = value.phase === 'downloading';
+    const native = value.installMode === 'native';
+    card.querySelector('strong').textContent = value.installing ? $t("正在重启安装…")
+      : downloading ? $t("正在下载 {0}%", [Math.floor(value.percent)])
+      : value.canInstall ? $t("更新已就绪") : $t("发现新版本");
+    card.querySelector('small').textContent = 'Baton ' + value.version;
+    progress.hidden = !downloading;
+    progress.value = value.percent;
+    error.hidden = !value.failed;
+    error.textContent = value.failed ? $tm(value.message) : '';
+    apply.textContent = native ? $t("重启更新") : $t("查看更新");
+    ignore.disabled = apply.disabled = pending || value.installing || downloading || value.phase === 'checking';
+    if (!card.isConnected) document.querySelector('.sidebar .settings-entry').before(card);
+  }
+  async function respond(action) {
+    if (pending || card.hidden) return;
+    if (action === 'restart' && current.installMode !== 'native') return openUpdates();
+    pending = true;
+    render(current);
+    try { render(await desktop.respondToAppUpdate(action, current.version)); }
+    catch (e) { render({ ...current, failed: true, message: hostErrorText(e) }); }
+    finally { pending = false; render(current); }
+  }
+  ignore.onclick = () => respond('ignore');
+  apply.onclick = () => respond('restart');
+  desktop.onAppUpdate(render);
+  void desktop.getAppUpdateState().then(value => { if (!current) render(value); }).catch(() => {});
+}
+
 export function createAppUpdateUI(panel, desktop) {
   const status = panel.querySelector('[data-app-update-status]'), version = panel.querySelector('[data-app-version]');
   const check = panel.querySelector('[data-app-update-check]'), download = panel.querySelector('[data-app-update-download]');
@@ -229,7 +280,7 @@ export function createAppUpdateUI(panel, desktop) {
     const latest = value.version ? ` · ${value.releaseChannel === 'beta' ? $t("最新测试版 {0}", [value.version]) : $t("最新正式版 {0}", [value.version])}` : '';
     version.textContent = $t("当前版本 {0}{1}", [value.currentVersion || '—', latest]);
     status.textContent = $tm(value.message) || $t("正在读取更新状态…");
-    const busy = ['checking','downloading'].includes(value.phase);
+    const busy = value.installing || ['checking','downloading'].includes(value.phase);
     check.disabled = busy; check.textContent = value.phase === 'checking' ? $t("正在检查…") : $t("检查更新");
     // Older hosts report no channel and cannot switch; they only ever check stable releases.
     channel.value = value.channel === 'beta' ? 'beta' : 'stable'; channel.disabled = busy || !desktop?.setAppUpdateChannel;
@@ -239,7 +290,7 @@ export function createAppUpdateUI(panel, desktop) {
     percent.textContent = `${Math.floor(value.percent || 0)}%`;
     note.hidden = value.phase === 'downloading';
     note.textContent = value.version && value.installMode === 'manual' ? $t("当前版本或发布包不满足原生自动安装条件；下载后手动安装。")
-      : value.channel === 'beta' ? $t("启动后及运行期间自动检查正式版和测试版；不会自动下载或打断任务重启。") : $t("启动后及运行期间自动检查正式版；不会自动下载或打断任务重启。");
+      : value.channel === 'beta' ? $t("接收正式版和测试版。") : $t("仅接收正式版。");
   }
   async function run(method, ...args) {
     if (disposed) return;
@@ -984,7 +1035,7 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
             <div class="settings-group"><h4>${$t("快速开始")}</h4><pre class="settings-code">baton help\nbaton schema agents\nbaton tasks list --json</pre></div>
           </section>
           <section class="settings-section" data-settings-panel="updates" hidden>
-            <h3>${$t("更新")}</h3><p class="settings-description">${$t("按所选渠道检查更新；不会自动下载，也不会打断正在执行的任务。")}</p>
+            <h3>${$t("更新")}</h3><p class="settings-description">${$t("选择更新渠道，管理版本提醒和安装。")}</p>
             <section class="settings-group settings-update-module" aria-labelledby="app-update-title"><h4 id="app-update-title">${$t("应用")}</h4><div class="settings-box"><div class="settings-row"><img src="/icons/application-ui.png" alt="" width="28" height="28"><div class="settings-row-text"><strong>Baton</strong><small><span data-app-version>${$t("正在读取当前版本…")}</span> · <a data-app-github href="https://github.com/dengdai68/Baton" target="_blank" rel="noopener noreferrer">GitHub</a></small></div><button type="button" class="small-button" data-app-update-check>${$t("检查更新")}</button></div><form class="settings-row" data-app-update-channel-form><div class="settings-row-text"><strong><label for="settings-update-channel">${$t("更新渠道")}</label></strong><small>${$t("稳定版只接收正式版；Beta 版同时接收测试版。切换后立即检查，不会降级。")}</small></div><select id="settings-update-channel" name="updateChannel" data-app-update-channel disabled><option value="stable">${$t("稳定版（正式版）")}</option><option value="beta">${$t("Beta 版（测试版）")}</option></select></form><div class="settings-row"><div class="settings-row-text"><small data-app-update-status role="status" aria-live="polite">${$t("正在读取更新状态…")}</small></div><div class="settings-row-controls"><button type="button" class="primary-button compact" data-app-update-download hidden>${$t("下载更新")}</button><button type="button" class="primary-button compact" data-app-update-install hidden>${$t("重启并安装")}</button></div></div><div class="app-update-progress-row" data-app-update-progress hidden><progress class="app-update-progress" max="100" value="0" aria-label="${$t("安装包下载进度")}"></progress><span data-app-update-percent aria-hidden="true">0%</span></div></div><p class="field-hint" data-app-update-note></p></section>
           </section>
           <section class="settings-section" data-settings-panel="notifications" hidden></section>

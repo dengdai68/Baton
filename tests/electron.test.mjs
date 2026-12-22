@@ -159,7 +159,7 @@ test("tray restore suppresses only navigation focus until the next interaction",
     return document;
   };
   const document = fixture();
-  assert.deepEqual(Object.keys(exposed).sort(), ["checkAppUpdate", "copyWorkspacePath", "downloadAppUpdate", "getAppUpdateState", "getCliInstallation", "getPreferences", "getServiceStatus", "installAppUpdate", "installCli", "locale", "onAppUpdate", "onNoticeFallback", "openExternalWorkspace", "openNotice", "openNotificationSettings", "openWorkspaceDirectory", "searchShortcuts", "setAppUpdateChannel", "setAppearance", "setCloseMode", "setLanguage", "setResidentService", "setSearchShortcuts", "workspaceChoices", "workspaceHealth"]);
+  assert.deepEqual(Object.keys(exposed).sort(), ["checkAppUpdate", "copyWorkspacePath", "downloadAppUpdate", "getAppUpdateState", "getCliInstallation", "getPreferences", "getServiceStatus", "installAppUpdate", "installCli", "locale", "onAppUpdate", "onNoticeFallback", "openExternalWorkspace", "openNotice", "openNotificationSettings", "openWorkspaceDirectory", "respondToAppUpdate", "searchShortcuts", "setAppUpdateChannel", "setAppearance", "setCloseMode", "setLanguage", "setResidentService", "setSearchShortcuts", "workspaceChoices", "workspaceHealth"]);
   const attributes = new Map(), navigation = { matches: selector => selector === ".nav-item", setAttribute: (key, value) => attributes.set(key, value), removeAttribute: key => attributes.delete(key), blur: () => assert.fail("must not move focus") };
   const restore = handlers.get("desktop:tray-restore"), marked = () => attributes.has("data-desktop-restored-focus");
   document.activeElement = navigation;
@@ -267,7 +267,7 @@ test("Electron renderer has no Node and only closed preference/CLI/workspace/upd
   const source = await readFile(new URL("../apps/electron/main.mjs", import.meta.url), "utf8");
   assert.match(source, /nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true/);
   assert.doesNotMatch(source, /createStore/);
-  assert.equal((source.match(/ipcMain\.handle\(/g) || []).length, 19);
+  assert.equal((source.match(/ipcMain\.handle\(/g) || []).length, 20);
   // The update channel is settings → updates only, like the other update commands.
   assert.match(source, /ipcMain\.handle\('desktop:updates:channel', \(event, \.\.\.args\) => \{\n\s+if \(args\.length !== 1 \|\| connecting \|\| !isUpdateSender\(event,contents,controlOrigin\)/);
   assert.equal((source.match(/ipcMain\.on\(/g) || []).length, 2, "locale and shortcut snapshots are read synchronously");
@@ -280,7 +280,7 @@ test("Electron renderer has no Node and only closed preference/CLI/workspace/upd
   assert.match(preload, /process.isMainFrame && \/\^http:/);
   assert.match(preload, /getPreferences: \(\) => ipcRenderer.invoke\("desktop:preferences:get"\)/);
   assert.match(preload, /setCloseMode: \(mode\) => ipcRenderer.invoke\("desktop:preferences:set", mode\)/);
-  assert.equal((preload.match(/ipcRenderer\.invoke\(/g) || []).length, 21);
+  assert.equal((preload.match(/ipcRenderer\.invoke\(/g) || []).length, 22);
   assert.match(source, /isSettingsSender\(event,contents,controlOrigin,'\/settings\/notifications'\)/);
   assert.match(source, /requireLoginPage\(event\)/);
   assert.match(preload, /getServiceStatus: \(\) => ipcRenderer.invoke\("desktop:service:status"\)/);

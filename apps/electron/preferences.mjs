@@ -39,7 +39,7 @@ let pendingWrite = Promise.resolve();
 function writePreference(path, patch) {
   const write = pendingWrite.then(async () => {
     const current = await readPreferenceFile(path);
-    const next = { searchShortcuts: current.searchShortcuts, workspaceChoices: current.workspaceChoices, closeMode: normalizeCloseMode(current.closeMode) ?? undefined, appearance: normalizeAppearance(current.appearance) ?? undefined, language: normalizeLanguage(current.language) ?? undefined, updateChannel: normalizeUpdateChannel(current.updateChannel) ?? undefined, residentService: typeof current.residentService === "boolean" ? current.residentService : undefined, ...(typeof patch === "function" ? patch(current) : patch) };
+    const next = { ...updatePreferences(current), searchShortcuts: current.searchShortcuts, workspaceChoices: current.workspaceChoices, closeMode: normalizeCloseMode(current.closeMode) ?? undefined, appearance: normalizeAppearance(current.appearance) ?? undefined, language: normalizeLanguage(current.language) ?? undefined, updateChannel: normalizeUpdateChannel(current.updateChannel) ?? undefined, residentService: typeof current.residentService === "boolean" ? current.residentService : undefined, ...(typeof patch === "function" ? patch(current) : patch) };
     await mkdir(dirname(path), { recursive: true, mode: 0o700 });
     const pending = `${path}.tmp`;
     await writeFile(pending, JSON.stringify(next), { mode: 0o600 });
@@ -73,6 +73,18 @@ export async function saveResidentService(path, resident) {
   if (typeof resident !== "boolean") throw new Error($t("后台服务设置无效"));
   await writePreference(path, { residentService: resident });
 }
+function updatePreferences(value) {
+  return {
+    ignoredUpdate: typeof value.ignoredUpdate === 'string' ? value.ignoredUpdate : null
+  };
+}
+export async function readUpdatePreferences(path) {
+  return updatePreferences(await readPreferenceFile(path));
+}
+export function saveIgnoredUpdate(path, ignoredUpdate) {
+  return writePreference(path, { ignoredUpdate });
+}
+
 export async function readUpdateChannel(path) { return normalizeUpdateChannel((await readPreferenceFile(path)).updateChannel) || "stable"; }
 export async function saveUpdateChannel(path, channel) {
   if (!normalizeUpdateChannel(channel)) throw new Error($t("更新渠道无效"));

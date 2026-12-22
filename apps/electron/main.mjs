@@ -1,6 +1,6 @@
 import { $t, $tm, setLocale, resolveLocale, normalizeLanguage, currentLocale } from "../../client/i18n.mjs";
 import { createDesktopNotifications } from './notifications.mjs';
-import { app, BrowserWindow, Menu, Tray, nativeImage, nativeTheme, shell, session, screen, ipcMain, clipboard, net, Notification } from "electron";
+import { app, autoUpdater, BrowserWindow, Menu, Tray, nativeImage, nativeTheme, shell, session, screen, ipcMain, clipboard, net, Notification } from "electron";
 import { get as getHttp } from 'node:http';
 import { get as getHttps } from 'node:https';
 import { workspaceOrigin } from '../../server/workspace-config.mjs';
@@ -19,7 +19,7 @@ import {configDirs,readStorageLocation,writeStorageLocation} from '../../server/
 import { diagnostic, diagnostics, installProcessDiagnostics } from "../../server/diagnostics.mjs";
 import { legacyDataRequiresMigration, migrationGuidance } from "../../server/data-home.mjs";
 import { createInterface } from "node:readline";
-import { readSearchShortcuts, saveSearchShortcuts, defaultSearchShortcuts, searchShortcutChoices, closeModes, normalizeAppearance, readAppearance, readCloseMode, saveAppearance, saveCloseMode, readLanguage, saveLanguage, readUpdateChannel, saveUpdateChannel, readResidentService, saveResidentService } from "./preferences.mjs";
+import { readSearchShortcuts, saveSearchShortcuts, defaultSearchShortcuts, searchShortcutChoices, closeModes, normalizeAppearance, readAppearance, readCloseMode, saveAppearance, saveCloseMode, readLanguage, saveLanguage, readUpdateChannel, saveUpdateChannel, readUpdatePreferences, saveIgnoredUpdate, readResidentService, saveResidentService } from "./preferences.mjs";
 import { buildIdentity, canonicalPath, createDaemonService, daemonLabel, daemonRequest, daemonSubscribe, waitForDaemon } from "./daemon-service.mjs";
 import { loadLoginShellEnvironment } from "./login-shell-env.mjs";
 import { confirmCliInstallation } from "./cli-confirmation.mjs";
@@ -527,10 +527,15 @@ async function startApplicationUpdates() {
   const currentVersion = app.isPackaged ? app.getVersion() : JSON.parse(await readFile(join(sourceRoot,'package.json'),'utf8')).version;
   // An unreadable preference file keeps the default stable channel rather than blocking updates.
   const channel = await readUpdateChannel(preferencesFile).catch(error => { diagnostic('desktop.update_channel_read_failed',{error}); return 'stable'; });
-  applicationUpdates = createApplicationUpdates({ currentVersion, packaged: app.isPackaged && process.platform === 'darwin',
+  const preferences = await readUpdatePreferences(preferencesFile).catch(error => {
+    diagnostic('desktop.update_preferences_read_failed',{error});
+    return {};
+  });
+  applicationUpdates = createApplicationUpdates({ ...preferences, currentVersion, packaged: app.isPackaged && process.platform === 'darwin',
     nativeInstall, channel, cacheRoot: () => join(controlRoot,configDirs.updates), prepareRestart: prepareUpdateRestart, releaseRestart: releaseUpdateRestart,
     readLatest: () => fetchLatestRelease((url, options) => net.fetch(url, options)),
     readAll: () => fetchReleases((url, options) => net.fetch(url, options)),
+    saveIgnored: version => saveIgnoredUpdate(preferencesFile, version),
     saveChannel: value => saveUpdateChannel(preferencesFile, value),
     downloadInstaller: (release, cache, progress, options) => downloadReleaseInstaller(release, cache, progress, { ...options, fetcher: (url, init) => net.fetch(url, init) }),
     openInstaller: path => shell.openPath(path), onDiagnostic: error => diagnostic('desktop.update_failed',{error}),
@@ -542,7 +547,7 @@ async function startApplicationUpdates() {
           updater = new module.MacUpdater({provider:'generic',url:release.feedUrl});
           // Every Release (beta included) ships latest-mac.yml under its own fixed tag URL.
           updater.channel = 'latest'; updater.allowPrerelease = release.channel === 'beta'; updater.allowDowngrade = false;
-          updater.autoDownload = false; updater.autoInstallOnAppQuit = false;
+          updater.autoDownload = false; updater.autoInstallOnAppQuit = false; updater.autoRunAppAfterInstall = true;
           updater.on('error', onFailure);
           updater.on('download-progress', onProgress);
           const result = await updater.checkForUpdates();
@@ -744,6 +749,12 @@ async function start() {
       return applicationUpdates[method]();
     });
   }
+  ipcMain.handle('desktop:updates:respond', (event, ...args) => {
+    if (args.length !== 2 || connecting || !applicationUpdates || event.sender !== contents || event.senderFrame !== contents.mainFrame
+      || !isConsoleURL(event.senderFrame?.url, controlOrigin) || !/^\/(tasks|runs|agents|roles|teams|workflows|communication|automations|marketplace|mcp-marketplace|manual|settings)(?:\/|$)/.test(new URL(event.senderFrame.url).pathname))
+      throw new Error($t("更新操作不可用"));
+    return applicationUpdates.respond(...args);
+  });
   // Channel choice: settings → updates only; the controller validates, saves and re-checks.
   ipcMain.handle('desktop:updates:channel', (event, ...args) => {
     if (args.length !== 1 || connecting || !isUpdateSender(event,contents,controlOrigin) || !applicationUpdates) throw new Error($t("请在设置 → 更新中操作"));
@@ -911,6 +922,9 @@ async function start() {
   await startApplicationUpdates();
 }
 
+// Squirrel closes the windows before Electron sends app.before-quit. Let the
+// updater close the window even when normal closes hide Baton in the tray.
+autoUpdater.on("before-quit-for-update", () => { quitting = true; });
 app.on("window-all-closed", () => app.quit());
 app.on("activate", showWindow);
 app.on("before-quit", () => { quitting = true; clearTimeout(residentUpgradeTimer); daemonEvents?.close(); desktopNotifications.stop(); applicationUpdates?.stop(); shellEnvironmentAbort.abort(); tray?.destroy(); tray = null; child?.kill(); });

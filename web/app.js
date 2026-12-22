@@ -6,7 +6,7 @@ import { createTaskLanes } from "./task-lanes.mjs";
 import { createAutomationUI } from "./automations.mjs";
 import { createCommunicationUI, formatCommunicationContent } from "./communication.js";
 import { applyPreferences, normalizePreferences, PREFERENCES_KEY, readPreferences, savePreferences } from "./preferences.mjs";
-import { createSettingsUI } from "./settings.mjs";
+import { createAppUpdateReminder, createSettingsUI } from "./settings.mjs";
 import { createMarketplaceUI, createMcpMarketplaceUI } from "./marketplace.mjs";
 import { formatExactTime as exactTime } from "/client/console-projections.mjs";
 import { state, consolePage, workspaceView, session } from "./app/state.mjs";
@@ -177,7 +177,11 @@ async function init() {
   }
   if (location.pathname === "/settings") history.replaceState({}, "", "/settings/general");
   if (location.pathname === "/") history.replaceState({}, "", "/tasks");
-  api("/api/auth/session").then(account => { $("#account-name").textContent = account.username; $(".user-card .user-avatar").textContent = initialsOf({ name: account.username }); }).catch(() => {});
+  api("/api/auth/session").then(account => {
+    createAppUpdateReminder(window.batonDesktop, () => { state.settingsPage = "updates"; navigation.setView("settings"); });
+    $("#account-name").textContent = account.username;
+    $(".user-card .user-avatar").textContent = initialsOf({ name: account.username });
+  }).catch(() => {});
   setInterval(() => { if (!session.resetRequestActive) api("/api/auth/session").catch(() => {}); }, 60000);
   window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
   const days = ["日", "一", "二", "三", "四", "五", "六"];

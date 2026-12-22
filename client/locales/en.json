@@ -3805,5 +3805,16 @@
  "切换到「{0}」后打开这条通知？": "Switch to {0} and open this notification?",
  "切换": "Switch",
  "此通知的工作空间尚未登录": "This notification belongs to a signed-out workspace",
- "请在对应账号中打开这条通知": "Open this notification in its account"
+ "请在对应账号中打开这条通知": "Open this notification in its account",
+  "忽略": "Ignore",
+  "正在下载 {0}%": "Downloading {0}%",
+  "更新已就绪": "Update ready",
+  "发现新版本": "Update available",
+  "重启更新": "Restart to update",
+  "查看更新": "View update",
+  "接收正式版和测试版。": "Includes stable and beta releases.",
+  "仅接收正式版。": "Stable releases only.",
+  "选择更新渠道，管理版本提醒和安装。": "Choose a release channel and manage updates.",
+  "更新操作不可用": "Update action unavailable",
+  "更新状态已变化，请重试": "Update status changed. Try again."
 }

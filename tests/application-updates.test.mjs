@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID, randomBytes } from 'node:crypto';
 import { fork } from 'node:child_process';
 import { request as httpRequest } from 'node:http';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApplicationUpdates, selectRelease, pickRelease, normalizeUpdateChannel, fetchLatestRelease, fetchReleases, downloadReleaseInstaller, RELEASE_ROOT } from '../apps/electron/updates.mjs';
@@ -207,4 +207,72 @@ test('stable default never reads betas; switching saves first, re-checks and ref
   const restored = createApplicationUpdates(options({channel:'beta',readAll:async()=>[]}));
   assert.deepEqual({channel:restored.snapshot().channel,message:restored.snapshot().message},{channel:'beta',message:'启动后自动检查正式版和测试版。'});
   assert.equal((await restored.check()).message,'尚未发布可用版本。');restored.stop();
+});
+
+test('installed app checks on startup and periodically without downloading until stopped', async t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  let reads=0;
+  const service=createApplicationUpdates(options({startupMs:10,intervalMs:100,readLatest:async()=>{reads++;return release();}}));
+  t.after(()=>service.stop());
+  service.start();
+  t.mock.timers.tick(10);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(reads,1);
+  assert.equal(service.snapshot().showReminder,true);
+  t.mock.timers.tick(100);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(reads,2);
+  assert.equal(service.snapshot().canDownload,true);
+  service.stop();
+  t.mock.timers.tick(100);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(reads,2);
+});
+
+test('ignore survives relaunch and unrelated desktop preferences, not a newer release',async t=>{
+  const {readUpdatePreferences,saveIgnoredUpdate,saveUpdateChannel}=await import('../apps/electron/preferences.mjs');
+  const root=await mkdtemp(join(tmpdir(),'reminder-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const file=join(root,'desktop-preferences.json');
+  await writeFile(file, JSON.stringify({automaticUpdates:false}));
+  assert.deepEqual(await readUpdatePreferences(file),{ignoredUpdate:null});
+  let version='1.2.3';
+  const start=async()=>createApplicationUpdates(options({...await readUpdatePreferences(file),readLatest:async()=>release(version),
+    saveIgnored:v=>saveIgnoredUpdate(file,v)}));
+  const initial=await start();
+  assert.equal((await initial.check()).showReminder,true);
+  await assert.rejects(initial.respond('ignore','1.2.2'));
+  await assert.rejects(initial.respond('restart',version),'manual installers cannot restart');
+  await initial.respond('ignore',version);
+  await saveUpdateChannel(file,'beta');
+  initial.stop();
+  assert.deepEqual(await readUpdatePreferences(file),{ignoredUpdate:version});
+  const next=await start();
+  assert.equal((await next.check()).showReminder,false);
+  assert.equal(next.snapshot().canDownload,true);
+  version='1.2.4';
+  assert.equal((await next.check()).showReminder,true);
+  next.stop();
+});
+
+test('one explicit restart downloads, retries errors and refuses stale or concurrent commands',async()=>{
+  let downloads=0,installs=0,busy=true;
+  const service=createApplicationUpdates(options({nativeInstall:true,createNativeUpdater:()=>({
+    async download(){if(++downloads===1)throw Error('offline');},install(){installs++;}
+  }),prepareRestart:async()=>{if(busy)throw Error('busy');}}));
+  await service.check();
+  const restart=()=>service.respond('restart','1.2.3');
+  await assert.rejects(service.respond('restart','1.2.4'));
+  await assert.rejects(service.respond('unknown','1.2.3'));
+  assert.equal((await restart()).message,'offline');
+  const attempt=restart();
+  await assert.rejects(restart());
+  assert.equal((await attempt).message,'busy');
+  assert.equal(installs,0);
+  busy=false;
+  assert.equal((await restart()).installing,true);
+  await assert.rejects(restart());
+  assert.equal(downloads,2);
+  assert.equal(installs,1);
+  service.stop();
 });
