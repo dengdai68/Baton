@@ -147,6 +147,18 @@ test('attachment upload failure keeps a recoverable outbox without sending a par
   await retry; assert.equal(input.value, '');
 });
 
+test('chat list shows the first four group members in order without trimming the roster', async t => {
+  const f = communicationReaderFixture(t, {renderAvatar: member => viewHtml`<i>${member.name}</i>`});
+  const members = Array.from('ABCDE', name => ({id:name,name}));
+  f.mount();
+  f.take('').resolve({conversations:[{id:'group',kind:'group',name:'评审',members,updatedAt:'2026-01-01T00:00:00Z'}]});
+  await f.flush();
+  const list = f.query('.communication-list').innerHTML;
+  assert.ok(list.includes('<i>A</i><i>B</i><i>C</i><i>D</i>'));
+  assert.ok(!list.includes('<i>E</i>'));
+  assert.equal(members.length,5);
+});
+
 function communicationReaderFixture(t, options = {}) {
   const pending = [], intervals = new Set();
   t.mock.method(globalThis, "setInterval", (callback) => { intervals.add(callback); return callback; });

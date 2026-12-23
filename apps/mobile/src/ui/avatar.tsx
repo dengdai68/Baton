@@ -3,6 +3,7 @@
 import { Star } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 
+import { $t } from '@/i18n';
 import { identityColor, useTheme } from '@/theme';
 
 type Member = { id?: string | null; name?: string | null; initials?: string | null; color?: string | null; status?: string | null };
@@ -12,7 +13,7 @@ export function initialOf(member: Member): string {
   return (Array.from(text)[0] || '?').toLocaleUpperCase();
 }
 
-export function Avatar({ member, size = 36, live, manager }: { member: Member; size?: number; live?: boolean; manager?: boolean }) {
+export function Avatar({ member, size = 36, live, manager, compact }: { member: Member; size?: number; live?: boolean; manager?: boolean; compact?: boolean }) {
   const { colors, metrics } = useTheme();
   const inactive = member.status === 'inactive' || member.status === 'deleted';
   return (
@@ -24,7 +25,7 @@ export function Avatar({ member, size = 36, live, manager }: { member: Member; s
           alignItems: 'center', justifyContent: 'center', opacity: inactive ? 0.55 : 1,
         }}
       >
-        <Text style={{ color: colors.onSolid, fontSize: Math.round(size * 0.42), fontWeight: '600' }}>{initialOf(member)}</Text>
+        <Text numberOfLines={compact ? 1 : undefined} maxFontSizeMultiplier={compact ? 1 : undefined} style={{ color: colors.onSolid, fontSize: Math.round(size * (compact ? 0.68 : 0.42)), fontWeight: '600' }}>{initialOf(member)}</Text>
       </View>
       {live ? (
         <View
@@ -43,7 +44,24 @@ export function Avatar({ member, size = 36, live, manager }: { member: Member; s
   );
 }
 
-/** Two overlapping avatars for group conversations and teams. */
+export function ChatGroupAvatar({ members, size }: { members: Member[]; size: number }) {
+  const { colors, metrics } = useTheme();
+  const visible: Member[] = members.length ? members.slice(0, 4) : [{ name: $t('群') }];
+  const tile = Math.round(size * (visible.length > 1 ? 0.38 : 0.78));
+  return (
+    <View style={{
+      width: size, height: size, borderRadius: size * metrics.avatarRadius, borderCurve: 'continuous',
+      backgroundColor: colors.bgActive, flexDirection: 'row', flexWrap: 'wrap',
+      alignContent: 'center', alignItems: 'center', justifyContent: 'center', gap: Math.round(size / 18),
+    }}>
+      {visible.map((member, index) => (
+        <Avatar key={member.id ?? index} member={member} size={tile} compact={visible.length > 1} />
+      ))}
+    </View>
+  );
+}
+
+/** Overlapping avatars for teams and task selection. */
 export function GroupAvatar({ members, size = 36 }: { members: Member[]; size?: number }) {
   const { colors } = useTheme();
   const [first, second] = members;

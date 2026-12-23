@@ -446,7 +446,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
     const html = viewHtml`${page.items.length ? page.items.map(item => {
       const employee = item.members?.find(member => member.id === item.targetId) || contacts.find(member => member.id === item.targetId) || {name:item.name};
       const initials = ([...(employee.name || employee.initials || '?')][0] || '?').toLocaleUpperCase();
-      const groupMembers = (item.members || []).slice(0, 2);
+      const groupMembers = (item.members || []).slice(0, 4);
       const avatar = item.kind !== 'agent' ? viewHtml`<span class="communication-group-avatar" aria-hidden="true">${groupMembers.length ? groupMembers.map(member => renderAvatar(
         member)) : viewHtml`<span class="agent-card-avatar color-${extensionAvatarColor(item.id)}">${$t("群")}</span>`}</span>` : renderAvatar({...employee,initials},
         'communication-avatar') || viewHtml`<span class="communication-avatar color-${identityColor(employee.color)}" aria-hidden="true">${initials}</span>`;

@@ -15,7 +15,7 @@ import { MemberPicker } from '@/features/chats/member-picker';
 import { useConversation } from '@/features/chats/model';
 import { $t, useLocale } from '@/i18n';
 import { useTheme } from '@/theme';
-import { Avatar, GroupAvatar } from '@/ui/avatar';
+import { Avatar, ChatGroupAvatar } from '@/ui/avatar';
 import { Button } from '@/ui/button';
 import { PromptDialog } from '@/ui/form';
 import { DetailHeader, GroupedRow, GroupedSection } from '@/ui/grouped';
@@ -106,7 +106,7 @@ export default function ConversationInfo() {
       <PromptDialog visible={renaming} title={$t('重命名群聊')} label={$t('群聊名称')} value={chat.name} confirmLabel={$t('保存')}
         onCancel={() => setRenaming(false)} onSubmit={(name) => { setRenaming(false); applyName(name); }} />
       <DetailHeader
-        visual={group ? <GroupAvatar members={chat.members} size={56} /> : <Avatar member={member || { name: chat.name }} size={56} live={member?.running} />}
+        visual={group ? <ChatGroupAvatar members={chat.members} size={56} /> : <Avatar member={member || { name: chat.name }} size={56} live={member?.running} />}
         title={chat.name}
         subtitle={group ? $t('群聊 · {0} 位成员', [chat.members.length]) : member?.description || $t('长期私聊')}
         badges={!group && member ? <Tag label={providerLabel(member)} /> : undefined}

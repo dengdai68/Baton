@@ -151,10 +151,17 @@ html:root,html:root[data-theme] {
   .communication-contact-top strong { font-weight:600; }
   .communication-unread { position:static; flex:none; }
   .communication-avatar { width:36px; height:36px; }
-  .communication-group-avatar { position:relative; display:block; width:36px; height:36px; }
-  .communication-group-avatar .agent-card-avatar { position:absolute; width:24px; height:24px; font-size:var(--fs-caption); border:2px solid var(--bg-canvas); box-sizing:content-box; }
-  .communication-group-avatar .agent-card-avatar:first-child { left:0; top:0; }
-  .communication-group-avatar .agent-card-avatar:nth-child(2) { right:0; bottom:0; }
+  .communication-group-avatar {
+    display:flex; flex-wrap:wrap; align-content:center; justify-content:center; gap:2px;
+    width:36px; height:36px; border-radius:30%; background:var(--bg-active);
+  }
+  .communication-contact.selected .communication-group-avatar { background:var(--bg-canvas); }
+  .communication-group-avatar .agent-card-avatar {
+    flex:none; width:14px; height:14px; border-radius:4px; font-size:10px; line-height:1;
+  }
+  .communication-group-avatar .agent-card-avatar:only-child {
+    width:28px; height:28px; border-radius:30%; font-size:13px;
+  }
   .communication-messages { flex:1; min-height:0; padding:8px var(--sp-7) 32px; overflow:auto; }
   .communication-message { padding-block:16px; }
   .communication-typing { display:flex; align-items:center; gap:8px; padding:12px 0; border-top:1px solid var(--border-subtle); color:var(--text-tertiary); font-size:var(--fs-small); }

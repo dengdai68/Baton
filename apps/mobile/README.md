@@ -1,5 +1,7 @@
 # Baton for iPhone 与 Android
 
+会话列表与群聊详情共用 ChatGroupAvatar，按成员顺序展示最多四个首字。团队和任务选择继续使用 GroupAvatar。
+
 任务协作记录与桌面端共用 Run 内消息序号，分页和过滤不重新编号。
 
 消息发送人旁显示会话序号，分页不重新编号。

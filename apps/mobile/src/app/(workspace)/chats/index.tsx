@@ -9,7 +9,7 @@ import { useManualRefresh } from '@/api/queries';
 import { type Conversation, useConversations } from '@/features/chats/model';
 import { $t, useLocale } from '@/i18n';
 import { useTheme } from '@/theme';
-import { Avatar, GroupAvatar } from '@/ui/avatar';
+import { Avatar, ChatGroupAvatar } from '@/ui/avatar';
 import { IconButton } from '@/ui/icon-button';
 import { TabToolbar } from '@/ui/toolbar';
 import { EmptyState, ErrorState, LoadingState } from '@/ui/states';
@@ -30,7 +30,7 @@ export default function Chats() {
       <Pressable accessibilityRole="button" accessibilityLabel={item.name + (item.unreadCount ? '，' + $t('{0} 条未读', [item.unreadCount]) : '')}
         onPress={() => router.push({ pathname: '/chat/[chatId]', params: { chatId: item.id } })}
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: pressed ? colors.bgHover : colors.bgCanvas, borderBottomWidth: 1, borderBottomColor: colors.borderSubtle })}>
-        {item.kind === 'group' ? <GroupAvatar members={item.members} size={40} /> : <Avatar member={item.members[0] || { name: item.name }} size={40} live={running} />}
+        {item.kind === 'group' ? <ChatGroupAvatar members={item.members} size={40} /> : <Avatar member={item.members[0] || { name: item.name }} size={40} live={running} />}
         <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Txt weight={item.unreadCount ? 'semibold' : 'medium'} numberOfLines={1} style={{ flex: 1 }}>{item.name}</Txt>
