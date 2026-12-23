@@ -20,6 +20,7 @@
   {"method": "HEAD", "path": "/api/communications/:chatId/attachments/:attachmentId", "status": 400},
   {"method": "GET", "path": "/api/runs/:runId/attachments/:attachmentId", "status": 400, "error": "附件不属于当前任务或不存在"},
   {"method": "HEAD", "path": "/api/runs/:runId/attachments/:attachmentId", "status": 400},
+  {"method": "POST", "path": "/api/communications/:chatId/stop-discussion", "status": 400, "error": "input.messageId 必填"},
   {"method": "POST", "path": "/api/communications/:chatId/stop-execution", "status": 400, "error": "input.traceId 必填"},
   {"method": "GET", "path": "/api/communications/:chatId/console", "status": 400, "error": "沟通会话不存在"},
   {"method": "GET", "path": "/api/communications/:chatId/console-content/:contentId", "status": 400, "error": "沟通会话不存在"},

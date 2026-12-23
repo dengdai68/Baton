@@ -31,7 +31,7 @@ try {
     systemPrompt: '你在 Baton 任务中工作。严格按当前投递要求执行；根据本轮提供的历史直接继续。如实报告，不编造。',
     runtime: { profileId: profiles['claude-code'] },
   });
-  const manager = store.listAgents().find(a => a.kind === 'manager');
+  const manager = store.createAgent({name:'交接验证经理',kind:'manager',systemPrompt:'按要求组织任务，员工提交后交给用户验收。',runtime:{profileId:profiles.codex}});
   store.updateAgent(manager.id, {runtime:{provider:'codex',executable:codex}});
   const code = randomUUID().slice(0,10);
   const task = store.createTask({

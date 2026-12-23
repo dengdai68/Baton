@@ -40,6 +40,11 @@ test('communications share create/update/history/read/retry/delete routes withou
   const conversation={id:'c',name:'群聊',kind:'group',members:[{id:'a',name:'A',systemPrompt:'PRIVATE_PROMPT',roles:[{prompt:'PRIVATE_ROLE'}]}]};
   const f=await fixture(t,(path,init)=>path.includes('before=')?Response.json({conversation,messages:[{id:'older'}],deliveries:[],hasMore:false,nextBefore:'older'}):path.split('?')[0]==='/api/communications/c'?Response.json(init.method==='GET'?{conversation,messages:[{id:'latest'}],deliveries:[],hasMore:true,nextBefore:'latest'}:{conversation}):Response.json({conversation}));
   assert.equal((await f.invoke(['communications','create','--file','-'],{kind:'group',memberAgentIds:['a']})).conversation.id,'c');
+  await f.invoke(['communications','create','--file','-'],{kind:'group',parentId:'c',name:'topic'});
+  assert.equal(f.calls.at(-1).path,'/api/communications');
+  await f.invoke(['communications','update','c','--file','-'],{name:'group'});
+  await f.invoke(['communications','stop-discussion','c','--file','-'],{messageId:'latest'});
+  assert.equal(f.calls.at(-1).path,'/api/communications/c/stop-discussion');
   await f.invoke(['communications','update','c','--file','-'],{name:'改名',memberAgentIds:[]});assert.equal(f.calls.at(-1).method,'PUT');
   const history=await f.invoke(['communications','get','c','--all']);assert.deepEqual(history.messages.map(m=>m.id),['latest','older']);assert.doesNotMatch(JSON.stringify(history),/PRIVATE/);
   await f.invoke(['communications','read','c','--file','-'],{messageId:'latest'});assert.equal(f.calls.at(-1).path,'/api/communications/c/read');

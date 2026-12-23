@@ -22,6 +22,8 @@ function replaceEnvironment(previous = {}, entries) {
 }
 
 // Read and update the workspace and fixed Runtime settings.
+import { runtimeCapabilities } from "../../client/runtime-providers.mjs";
+
 export function settingsCommands(
   {
     addEvent,
@@ -49,6 +51,7 @@ export function settingsCommands(
           return {
             id: item.id,
             provider: item.provider,
+            capabilities: runtimeCapabilities(item.provider, item.model),
             installed,
             enabled: installed && item.enabled !== false,
             model: item.model || "",

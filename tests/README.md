@@ -213,3 +213,5 @@ automations.test.mjs 验证自动化轮次主动发言与员工禁止主动询�
 `memory.test.mjs` 用隔离员工库核对目录改写后的原生 MCP 召回、范围、版本冲突和删除。`configuration-cli.test.mjs` 覆盖名称解析、搜索和删除确认，`http-routes.test.mjs` 核对手机凭据拒绝访问。运行含离线模型的用例时设置 BATON_MEMORY_MODEL_HOME。
 
 Runtime 交接回归覆盖同 Provider 换模型、跨 Provider 的历史范围、长记录切分与用量，以及失败重试。Markdown 以实际 Marked 检查段内换行及代码原样保留。
+
+communication.test 覆盖群聊策略、独立话题、停止、接力上限和任务来源。runtime-trace-event.test 验证九种适配器共用的安全事件投影。test-handover-chat-real 在隔离工作区验证 Claude Code → Codex → Claude Code 的随机码和文件连续编辑。

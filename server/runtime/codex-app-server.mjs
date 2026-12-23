@@ -102,7 +102,8 @@ export async function runCodexAppServer(input, options) {
   const {args,normalizeEvent,authenticationFailure=()=>false}=options;
   const {runtime,workspacePath,onEvent,session}=input;
   let finalText='',threadId=null,turnId=null,startingTurn=false;
-  const earlyUsage = [];
+  const earlyUsage = [], earlyEvents = [];
+  let settled = false;
   let reportedModel;
   // JSON-RPC permits notifications to race the turn/start reply on the same stream.
   const observeUsage = p => {
@@ -123,6 +124,19 @@ export async function runCodexAppServer(input, options) {
   };
   const onNotification=async(message,watchdog)=>{
     const p=message.params || {};
+    if (settled || (threadId && p.threadId && p.threadId !== threadId)) return;
+    const scoped = ['item/started','item/completed','turn/completed'].includes(message.method);
+    if (scoped || (message.method === 'error' && p.turnId)) {
+      if (!turnId) {
+        if (startingTurn) {
+          if (earlyEvents.length >= 2048) throw new Error('Codex 轮次确认前事件过多');
+          earlyEvents.push([message, watchdog]);
+        }
+        return;
+      }
+      if ((p.turnId && p.turnId !== turnId) || (p.turn?.id && p.turn.id !== turnId)) return;
+      if (message.method === 'turn/completed' && p.turn?.id !== turnId) return;
+    }
     if(message.method==='error' && p.willRetry)watchdog.retry();
     if(message.method==='error')await emit({type:'error',error:p.error,willRetry:p.willRetry});
     if(message.method==='error' && !threadId && authenticationFailure(p.error?.message))throw new Error(p.error.message);
@@ -139,6 +153,7 @@ export async function runCodexAppServer(input, options) {
     if(message.method==='turn/completed' && p.threadId===threadId) {
       if(p.turn.status!=='completed')throw new Error(p.turn.error?.message || `Codex turn ${p.turn.status}`);
       if(!finalText.trim())throw new Error('Codex 未返回可验证的最终结构化结果');
+      settled = true;
       complete();
     }
   };
@@ -162,7 +177,9 @@ export async function runCodexAppServer(input, options) {
     startingTurn = true;
     const turn=await request('turn/start',{threadId,input:[{type:'text',text:input.prompt}],...(runtime.effort?{effort:runtime.effort}:{}),...(outputSchema?{outputSchema}:{})});turnId=turn.turn.id;
     startingTurn = false;
+    if (!turnId) throw new Error('Codex 未返回本轮 ID');
     earlyUsage.forEach(observeUsage);
+    for (const pair of earlyEvents) await onNotification(...pair);
     await completion;
   });
   if(input.finalPath)await writeFile(input.finalPath,finalText,{mode:0o600});

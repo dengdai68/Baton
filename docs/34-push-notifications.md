@@ -57,3 +57,5 @@ Expo 在 iOS 上从 APNs 自定义 `body` 字典读取点击数据，在 Android
 - FCM 用 RS256 服务账号断言和 firebase.messaging scope 换取 OAuth access token，到期前五分钟刷新。v1 messages:send 发送高优先级消息，使用 attention 渠道。UNREGISTERED 或明确指向 registration token 的 INVALID_ARGUMENT 清除注册，其余参数错误保留注册。
 - 网络异常、429 和 5xx 各次投递最多再试两次，间隔 30 秒、120 秒。每台设备独立异步投递，业务请求不等待平台响应。传输测试向构造函数注入 HTTP/2、OAuth 和 FCM 的回环地址。
 - 冷启动或运行中点击时，手机通过认证连接核对 installationId，再打开对应任务或会话。其他工作空间的通知只显示提示。同一事件同时通过实时连接和系统推送抵达前台时，按工作空间和通知 ID 去重。
+
+群聊的咨询与答复作为真实员工消息通知。任务状态卡片为读取结果，不产生额外消息通知。通知夹具遵循包含 action 的群聊协议。

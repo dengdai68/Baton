@@ -1,3 +1,5 @@
+import { resolveAddresses } from '../client/contracts/addresses.mjs';
+import { STATUS_TEXT } from '../client/console-projections.mjs';
 import { identityColor, trustedHtml, safeUrl, setHtml, html as viewHtml } from "./html.mjs";
 import { requestId as newRequestId } from './workspace/request-id.mjs';
 import { $t, $tm, currentLocale, intlLocale } from "../client/i18n.mjs";
@@ -350,7 +352,7 @@ export function bindMessageFileReferences(host, scope) {
     const url = (base || '/api/runs/' + encodeURIComponent(runId) + '/working-directory/content') + '?path=' + encodeURIComponent(path);
     if (runId) {
       link.setAttribute('href', referencePrefix + encodeURIComponent(path));
-      link.dataset.taskFile = path;
+      link.dataset.taskFilePath = path;
       link.dataset.taskRun = runId;
     } else {
       link.href = url;
@@ -506,13 +508,24 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       const recovery = failed.map(item => viewHtml`<div class="communication-recovery"><span>${$t("{0} 回复失败",
         [state.conversation.members.find(member=>member.id===item.agentId)?.name || $t("员工")])}</span><button type="button" class="text-action" data-chat-failure-console="${item.agentId}">${$t(
         "查看控制台")}</button><button type="button" class="text-action" data-retry-chat-delivery="${item.id}">${$t("重试")}</button></div>`);
+      const room = state.conversation;
+      const linked = room?.linkedTasks?.find(task => task.messageId === message.id);
+      const actionLabel = {ask:'咨询',answer:'答复',tell:'告知',delegate:'派工',report:'汇报'}[message.action];
+      const controls = room?.kind === 'group' && !message.outgoing && (linked || message.limitReached) ? viewHtml`<div class="chat-actions">
+        ${message.limitReached ? $t("接力已达上限，请发送新消息继续。") : ''}
+        ${linked ? viewHtml`<div class="chat-linked-task"><strong>${linked.title}</strong><span>${STATUS_TEXT[linked.status] || linked.status}</span>
+          ${linked.questions?.map(text=>viewHtml`<p>${text}</p>`) || ''}
+          ${linked.summary ? viewHtml`<p>${linked.summary}</p>` : ''}
+          ${linked.runId ? viewHtml`<button class="text-action" data-open-run="${linked.runId}">${$t("查看任务")}</button>
+          <button class="text-action" data-chat-files="${linked.runId}">${$t("文件")}</button>` : viewHtml`<button class="text-action" data-edit-task="${linked.id}">${$t("查看草稿")}</button>`}</div>` : ''}
+      </div>` : '';
       const retryStatus = viewHtml`${waiting}${recovery}`;
       return viewHtml`${dayDivider}<article class="communication-message ${human ? "from-human" : ""}" data-chat-message="${message.id}"
         ${message.outgoing ? viewHtml`data-outgoing-state="${message.outgoing.status}"` : ''} data-tone="${communicationSenderTone(message.sender)}"
         data-sender-color="${identityColor(member.color)}"><header>${avatar}<strong>${partyName(message.sender.type, message.sender.name)}</strong>
-        <time title="${date(message.createdAt)}" datetime="${message.createdAt}">${formatMessageTime(message.createdAt)}</time></header>
+        <time title="${date(message.createdAt)}" datetime="${message.createdAt}">${formatMessageTime(message.createdAt)}</time>${actionLabel ? viewHtml`<small>${$t(actionLabel)}</small>` : ''}</header>
         <div class="communication-body communication-markdown">${content}</div>${attachments ? viewHtml`<div class="communication-message-attachments">${attachments}</div>` : ''}
-        ${outgoingMessageFeedback(message.outgoing, 'chat')}${retryStatus}</article>`;
+        ${outgoingMessageFeedback(message.outgoing, 'chat')}${retryStatus}${controls}</article>`;
     }) : viewHtml`<div class="communication-empty" role="${state.latestError ? 'alert' : 'status'}">${state.latestError ? $t("聊天记录读取失败，正在重连。") : state.loaded ? $t("从一句话开始沟通。消息将持续保留。") : $t(
       "正在读取聊天记录…")}</div>`;
     const running = (state.conversation?.members || []).filter(member => member.running);
@@ -766,9 +779,10 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
     query('[data-chat-heading-avatar]').hidden = group || !member;
     query('[data-chat-heading-avatar]').setAttribute('aria-label', $t("员工详情") + ' · ' + (member?.name || ''));
     query('[data-chat-heading-avatar]').onclick = () => { if (member) renderMemberDetail(member.id, true); };
+    query('[data-chat-topics]').hidden = !group;
     query('[data-chat-rename]').hidden = !group;
     query('[data-chat-mention]').hidden = !group;
-    query('.communication-subtitle').textContent = conversation ? (group ? $t("群聊 · {0} 位成员 · @ 指定成员回复，不 @ 时全员回复", [conversation.members.length]) : [member?.runtime?.provider ? runtimeLabel(member.runtime.provider) : null, member?.runtime?.model].filter(Boolean).join(' · ') || $t("长期私聊")) : '';
+    query('.communication-subtitle').textContent = conversation ? (group ? [conversation.parentName || $t("群聊"), $t("{0} 位成员",[conversation.members.length])].join(' · ') : [member?.runtime?.provider ? runtimeLabel(member.runtime.provider) : null, member?.runtime?.model].filter(Boolean).join(' · ') || $t("长期私聊")) : '';
     query('textarea').placeholder = group ? $t("输入消息，@ 提及成员…") : $t("输入消息…");
   }
   function beginRename() {
@@ -810,7 +824,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
           class="communication-name-input" data-chat-name-input aria-label="${$t("群聊名称")}" maxlength="100" required hidden><p class="communication-subtitle"></p></div><button type="button"
           class="text-action" data-toggle-chat-members aria-expanded="false" hidden>${$t("成员")}</button><button type="button" class="text-action communication-console-toggle"
           data-toggle-communication-console aria-label="${$t("控制台")}" title="${$t("控制台")}" aria-controls="communication-console-panel" aria-expanded="${String(state.consoleOpen)}" hidden>${
-          consoleIcon}</button><button type="button" class="text-action" data-chat-rename aria-label="${$t("编辑群名")}" title="${$t("编辑群名")}" hidden>⋯</button></header>
+          consoleIcon}</button><button type="button" class="text-action" data-chat-topics hidden>${$t("话题")}</button><button type="button" class="text-action" data-chat-rename aria-label="${$t("编辑群名")}" title="${$t("编辑群名")}" hidden>⋯</button></header>
         <div><button class="small-button communication-older" hidden>${$t("加载更早消息")}</button><button class="small-button communication-latest" hidden>${$t("回到最新")}</button></div><div class="communication-messages" aria-label="${$t("聊天记录")}"></div>
         <form class="communication-composer"><div class="communication-mentions" role="listbox" aria-label="${$t("@ 成员")}" hidden></div><div class="message-composer-card"><div
           class="message-composer-input"><div class="communication-draft-attachments" data-chat-attachments></div><textarea id="communication-input" aria-label="${$t("输入消息")}" placeholder="${$t(
@@ -827,6 +841,29 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       </dialog>
     </div>`);
     state.nameEditing = false; renderHeading();
+    query('[data-chat-topics]').onclick = () => {
+      const room = state.conversation, parentId = room.parentId || room.id;
+      const dialog = document.createElement('dialog');
+      dialog.className = 'communication-picker';
+      setHtml(dialog,viewHtml`<header><h2>${$t("群聊话题")}</h2><button class="text-action" data-close>${$t("关闭")}</button></header>
+        <div class="chat-topics">${[{id:parentId,name:room.parentName||room.name},...(room.topics||[])].map(row=>viewHtml`<button class="small-button" data-topic="${row.id}">${row.name}${row.id===room.id?' ✓':''}</button>`)}</div>
+        <form><label>${$t("新话题")}<input name="topic" maxlength="100" required></label><p role="alert"></p>
+        <button class="primary-button" type="submit">${$t("创建话题")}</button></form>`);
+      host.append(dialog);
+      dialog.onclose = () => dialog.remove();
+      dialog.querySelector('[data-close]').onclick = () => dialog.close();
+      for (const button of dialog.querySelectorAll('[data-topic]')) button.onclick = () => { dialog.close(); navigate(button.dataset.topic); };
+      dialog.querySelector('form').onsubmit = async e => {
+        e.preventDefault();
+        const button = e.submitter; button.disabled = true;
+        try {
+          const name = new FormData(e.target).get('topic');
+          const result = await api('/api/communications',{method:'POST',body:JSON.stringify({kind:'group',name,parentId})});
+          dialog.close(); navigate(result.conversation.id);
+        } catch(error) {dialog.querySelector('[role=alert]').textContent=error.message;button.disabled=false;}
+      };
+      dialog.showModal();
+    };
     query('[data-chat-rename]').onclick = beginRename;
     query('[data-chat-mention]').onclick = () => { const input = query('textarea'); input.focus(); input.setRangeText('@', input.selectionStart, input.selectionEnd, 'end'); state.draft = input.value; mentionMenu(); };
     query('.communication-header').ondblclick = event => { if (!event.target.closest('button,input')) beginRename(); };
@@ -922,7 +959,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
     const form = query("form"), input = query("textarea"), submit = form.querySelector('[type="submit"]');
     submit.disabled = state.sending;
     input.oninput = () => { state.draft = input.value; state.draftRevision=(state.draftRevision || 0)+1; state.requestId = null; mentionMenu(); };
-    // Only members picked from the menu are mentions (mentionAgentIds); they edit as one unit.
+    // Menu selections edit as one unit. Typed names use the same recipient parser.
     const mentionNames = () => view(currentId).mentions.map(member => member.name);
     input.onclick = () => { keepCaretOutsideMention(input, mentionNames()); mentionMenu(); };
     input.onselectionchange = () => { if (input === input.ownerDocument.activeElement && !query(".communication-mentions").hidden) mentionMenu(); };
@@ -948,7 +985,10 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       event.preventDefault(); const key = currentId, token = generation, content = input.value;
       if (state.sending || (!content.trim() && !state.attachments.length)) return;
       if (content.length > 32000) { notify($t("消息最多 32000 字符。"), true); return; }
-      const mentionAgentIds = state.mentions.filter((member) => content.includes("@" + member.name)).map((member) => member.id);
+      const room = state.conversation;
+      const {ids:mentionAgentIds,issue} = room.kind === 'group' ? resolveAddresses(content,room.members,state.mentions) : {ids:[]};
+      if (issue) return notify($t("请核对 @ 的成员，或从列表中选择。"),true);
+      const audienceRevision = room.audienceRevision;
       const attachments = [...state.attachments];
       const signature=JSON.stringify({content,mentionAgentIds,attachments:attachments.map(item=>item.id)});
       if(state.requestSignature!==signature)state.requestId=null;
@@ -973,7 +1013,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
           const result = await api(`/api/communications/${key}/attachments?name=${encodeURIComponent(item.file.name)}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: item.file });
           item.uploaded = result.attachment;
         }
-        const { message } = await api(`/api/communications/${key}/messages`, { method: "POST", body: JSON.stringify({ content, mentionAgentIds, attachmentIds: attachments.map(item => item.uploaded.id), clientRequestId: requestId }) });
+        const { message } = await api(`/api/communications/${key}/messages`, { method: "POST", body: JSON.stringify({ content, mentionAgentIds, audienceRevision, attachmentIds: attachments.map(item => item.uploaded.id), clientRequestId: requestId }) });
         accept(message);
       } catch (error) {
         // A concurrent GET can confirm this exact idempotency key even when
@@ -1054,6 +1094,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       ...employees], selectedIds:existing?.members.map(member=>member.id) || [], detail:item=>viewHtml`<small>${item.contactKind === 'team' ? $t("团队 · {0} 位员工",
       [item.memberAgentIds.length]) : item.description || $t("数字员工@@item")}</small>`, expand:item=>item.contactKind === 'team' ? item.memberAgentIds.filter(id=>employees.some(member=>member.id===
       id)) : [item.id] });
+    dialog.querySelector('[data-group-member-picker]').hidden = !!existing?.parentId;
     dialog.querySelector('[data-close-group]').onclick = () => dialog.close();
     const remove = dialog.querySelector('[data-delete-group]');
     if (remove) remove.onclick = async () => {
@@ -1074,7 +1115,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       try {
         if (existing) {
           const name = dialog.querySelector('[name=name]').value;
-          await api(`/api/communications/${key}`,{method:'PUT',body:JSON.stringify({memberAgentIds:selection.value(),...(name !== existing.name ? {name} : {})})});
+          await api(`/api/communications/${key}`,{method:'PUT',body:JSON.stringify({...(!existing.parentId && {memberAgentIds:selection.value()}),...(name !== existing.name ? {name} : {})})});
           dialog.close(); if (key === currentId) await loadMessages();
         } else { const result = await startConversation(selection.value()); dialog.close(); navigate(result.conversation.id); }
         void poll();

@@ -67,7 +67,7 @@ function seedHistories(paths) {
     const attempt = store.claimCommunication(stopChat);
     const chatTrace = attempt.id + '_' + attempt.attempts;
     assert.equal(store.stopCommunicationExecution(stopChat,chatTrace).stopped,true);
-    return {stopChat, stoppedRun, taskTrace:trace.id, chatTrace, done, paused, orchestration, backoff, node, chat, delivery};
+    return {stopChat, stopMessage:attempt.messageId, stoppedRun, taskTrace:trace.id, chatTrace, done, paused, orchestration, backoff, node, chat, delivery};
   } finally { store.close(); }
 }
 
@@ -292,6 +292,7 @@ test('every contracted write accepts a valid example through the production HTTP
   assert.equal((await write('DELETE', memoryPath, {}, {id:member, memoryId})).forgotten, true);
   const f = service.fixture;
   assert.equal((await write('POST','/api/runs/:runId/stop-execution',{traceId:f.taskTrace},{runId:f.stoppedRun})).stopped,false);
+  assert.equal((await write('POST','/api/communications/:chatId/stop-discussion',{messageId:f.stopMessage},{chatId:f.stopChat})).rootMessageId,f.stopMessage);
   assert.equal((await write('POST','/api/communications/:chatId/stop-execution',{traceId:f.chatTrace},{chatId:f.stopChat})).stopped,false);
   await directoryWrites(write);
   await extensionWrites(write, service.fixture);
@@ -357,4 +358,20 @@ test('project scope is shared by CLI, task form, persisted directory and batch m
   await task(['update',draft.id,'--project','Web'],{});
   assert.equal((await list()).items[0].projectId,project.id);
   assert.ok((await task(['list','--project','none','--all'])).items.some(t=>t.id === other.id));
+});
+
+test('authenticated CLI resolves group addresses over HTTP and rejects an unknown name instead of broadcasting', async t => {
+  const service = await startHttpService(t, prepare, {fixtureBin});
+  const cli = await connectFixtureCli(service);
+  const {result} = await cli(['communications','create','--file','-'], JSON.stringify({kind:'group',memberAgentIds:[member,'agent_engineer']}));
+  const chat = result.data.conversation;
+  const name = chat.members.find(row => row.id === member).name;
+  const send = (content, clientRequestId, mentionAgentIds) => cli(['communications','message',chat.id,'--file','-'],
+    JSON.stringify({content,clientRequestId,mentionAgentIds}));
+  const text = '请@' + name + ' 核对';
+  const first = await send(text,'typed-address');
+  assert.deepEqual(first.result.data.message.mentionAgentIds,[member]);
+  assert.equal((await send(text,'typed-address')).result.data.message.id,first.result.data.message.id);
+  assert.notEqual((await send('@未知群员 核对','unknown-address')).code,0);
+  assert.deepEqual((await send(text,'broadcast-address',[])).result.data.message.mentionAgentIds,[]);
 });

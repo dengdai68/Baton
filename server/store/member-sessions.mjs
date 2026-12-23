@@ -41,10 +41,12 @@ export function memberSessionCommands(
       }
       if (session && session.connectionKey !== runtimeConnectionKey(runtime, session.model)) {
         // Another Provider cannot resume this native conversation. Keep the
-        // platform receipts (no replay); ask the new session to review first.
+        // platform receipts. The new provider receives the ordered history as reference.
         const from = { provider: session.provider, model: session.model || "" },
           to = { provider: runtime.provider, model: runtime.model || "" };
-        session.handover ||= sessionHandover("runtime_changed", session, session.sessionId);
+        if (session.provider !== runtime.provider || !session.handover) {
+          session.handover = sessionHandover("runtime_changed", session, session.sessionId);
+        }
         session.sessionId = null;
         session.nativeConfirmed = false;
         delete session.inputContext;
@@ -110,17 +112,26 @@ export function memberSessionCommands(
       save();
     },
 
-    memberInputMessages(dispatchId) {
+    memberInputMessages(dispatchId, { includeCurrent = false } = {}) {
       const delivery = this.getDispatch(dispatchId), current = getRun(delivery.runId);
       const messages = journal.select("messages", "runId", current.id);
       const received = new Set(current.memberSessions?.[delivery.recipientAgentId]?.inputMessageIds || []);
+      // Seeing another member's message as background does not consume a
+      // subsequent assignment. A retry of the same assignment must not replay it.
+      const currentIds = new Set(includeCurrent ? delivery.messageIds : []);
+      for (const id of delivery.acceptedMessageIds || []) currentIds.delete(id);
       // An older global watermark is not proof that this member read a message
       // addressed to somebody else. Per-message receipts are authoritative.
       return clone(
         messages.filter((item) =>
-          !received.has(item.id) && ["agent", "human"].includes(item.sender.type) &&
+          (!received.has(item.id) || currentIds.has(item.id)) && ["agent", "human"].includes(item.sender.type) &&
           item.sender.id !== delivery.recipientAgentId
-        ),
+        ).map(item => {
+          if (!currentIds.has(item.id) || !['consultation_answer','clarification_answer'].includes(item.kind)) return item;
+          const question = journal.get('messages', item.replyToMessageId);
+          return question?.runId === current.id && question.sender.id === delivery.recipientAgentId
+            ? { ...item, originalRequest: question.content } : item;
+        }),
       );
     },
 
@@ -135,6 +146,12 @@ export function memberSessionCommands(
       const delivered = messageIds || this.memberInputMessages(trace.dispatchId).map((item) => item.id);
       if (delivered.some((id) => !journal.select("messages", "runId", current.id).some((item) => item.id === id))) {
         throw new Error("输入消息不属于 Run");
+      }
+      const delivery = journal.get("dispatches", trace.dispatchId);
+      if (delivery) {
+        const accepted = new Set(delivered);
+        delivery.acceptedMessageIds = [...new Set([...(delivery.acceptedMessageIds || []),
+          ...delivery.messageIds.filter(id => accepted.has(id))])];
       }
       session.inputMessageIds = [...new Set([...(session.inputMessageIds || []), ...delivered])];
       session.inputThroughMessageId = messageId;

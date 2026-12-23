@@ -123,6 +123,8 @@ Release 工作流只在发布成功后删除本次构建输出 ID 对应的 Acti
 
 本机安装包的 `npm run package:mac:check` 会在窗口保留于菜单栏时用内置 CLI 读取任务协作，也会验证查看更早消息后收到员工回复。
 
+任务附件回归用 `node scripts/test-task-attachments.mjs`，通过真实按钮唤起选择器，核对协作记录中的文件链接仍能独立打开预览。可通过 BATON_ATTACHMENTS_APP 指定签名包。
+
 任务澄清的输入框回归用 `BATON_COLLABORATION_SCROLL_ONLY=1 node scripts/test-collaboration-flow.mjs` 验证，覆盖已保存回复先于摘要刷新和回复被拒绝两种情况。
 
 安装包验收还需检查「变更」默认折叠，展开超过两批的目录后能查看最后一个文件的差异。

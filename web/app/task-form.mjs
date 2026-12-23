@@ -39,7 +39,7 @@ export function createTaskForm({ loadCatalogReferences, refresh, setView, runTas
           <div class="form-field${automation ? '' : ' full'}"><div id="task-members-picker"></div><div class="field-error"></div></div>
           ${automation ? '' : html`<div class="form-field"><label for="task-project">${$t("所属项目")}</label>
             <select id="task-project" name="projectId">${projectOptions(directory.projects,existing?.projectId)}</select></div>`}
-          <div class="form-field"><label for="task-workflow">${$t("流程模板（选填）")}</label>
+          <div class="form-field"><label for="task-workflow">${$t("流程模板")}</label>
             <select id="task-workflow" name="workflowTemplateId"><option value="">${$t("默认协作")}</option>${source?.workflowTemplateId && !catalog.workflowTemplates.some(template=>template.id===
               source.workflowTemplateId) ? html`<option value="${source.workflowTemplateId}">${$t(
         "{0}（已删除，请重新选择）", [source.workflowSnapshot?.name || $t("原流程模板")])}</option>` : ''}${catalog.workflowTemplates.map((template) => html`<option value="${template.id}">${
@@ -70,7 +70,7 @@ export function createTaskForm({ loadCatalogReferences, refresh, setView, runTas
     const presetTeam = teamId ? teams.find(team => team.id === teamId) : null;
     let selectedMembers = source?.memberAgentIds || (presetTeam ? expandMembers(presetTeam) : []);
     const memberSelection = createEmployeeMultiSelect($('#task-members-picker'), { selectedIds:selectedMembers, managerId:source?.managerAgentId || null, onManagerChange:()=>clearInvalidField($(
-      '#task-members')), id: 'task-members', label:$t("任务成员 *"), placeholder:$t("添加团队或数字员工"), items:[...teams,...candidates,...unavailable], available:item=>item.selectionKind==='team'
+      '#task-members')), id: 'task-members', label:$t("任务成员"), placeholder:$t("添加团队或数字员工"), items:[...teams,...candidates,...unavailable], available:item=>item.selectionKind==='team'
       ||item.status==='active', hideUnavailable:true, unavailableLabel:$t("不可用"), detail:item=>html`<small>${item.description || $t("数字员工@@item")}</small>`, expand:expandMembers, onChange:values=>{
       selectedMembers=values;clearInvalidField($('#task-members'));} });
     if (source) { form.elements.title.value=source.title; form.elements.objective.value=source.objective;
@@ -99,6 +99,7 @@ export function createTaskForm({ loadCatalogReferences, refresh, setView, runTas
           await api(existing ? `/api/automations/${existing.id}` : '/api/automations',{method:existing?'PUT':'POST',body:JSON.stringify(input)});
           closeModal(); toast(existing?$t("自动化已保存。"):$t("自动化已创建。")); await automationUI.refresh(); return;
         }
+        if (!existing && draft?.sourceChat) input.sourceChat = draft.sourceChat;
         input.projectId ||= null;
         const created = await api(existing ? `/api/tasks/${existing.id}` : '/api/tasks', { method: existing ? 'PUT' : 'POST', body: JSON.stringify(input) });
         if (state.taskProject) {

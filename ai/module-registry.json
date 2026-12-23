@@ -193,7 +193,7 @@
       "paths": ["client/contracts/"],
       "localReadme": "client/README.md",
       "ownerDoc": "docs/02-system-architecture.md",
-      "tests": ["tests/api-contracts.test.mjs", "tests/cli-help.test.mjs"],
+      "tests": ["tests/api-contracts.test.mjs", "tests/cli-help.test.mjs", "tests/communication.test.mjs"],
       "whenChanged": {
         "mustUpdate": ["docs/02-system-architecture.md", "client/README.md"]
       }

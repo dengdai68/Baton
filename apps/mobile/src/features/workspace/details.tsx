@@ -39,6 +39,7 @@ export function Details({ workspace, taskId }: { workspace: Workspace; taskId: s
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bgSubtle }} contentContainerStyle={{ paddingBottom: 48 }}>
       <GroupedSection title={$t('概要')}>
+        {run.task.sourceChat && <GroupedRow title={$t('返回群聊')} onPress={()=>router.push({pathname:'/chat/[chatId]',params:{chatId:run.task.sourceChat!.conversationId}})}/>}
         <GroupedRow title={$t('状态')} trailing={<StatusPill status={run.status} label={run.status === 'paused' && run.idlePatrolStopped ? $t('已挂起 · 等待新指令') : undefined} />} />
         <GroupedRow title={$t('经理')} value={run.manager?.name || '—'} />
         <GroupedRow title={$t('开始')} value={run.startedAt ? formatExactTime(run.startedAt) : '—'} />

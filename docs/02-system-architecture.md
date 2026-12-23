@@ -117,3 +117,7 @@ Run Files 提供受限的本地资源读取。Run Files 对 HTML 工作文件有
 ### 员工记忆管理
 
 已认证的目录接口 `GET /api/agents/:id/memories` 接受 page、pageSize、search。对同一路径下的 `/:memoryId` 使用 PUT 提交仅含 content 的对象，DELETE 只接受空对象。目录 Store 校验当前员工，Run Files 选择库路径，独立子进程处理数据库事务与离线向量，避免锁等待阻塞工作区。无库返回空列表，过期或已变更的 ID 返回 409，存储或模型不可用返回 503。接口不接收库路径或模型参数。
+
+群与话题分别持有会话和工作目录，根群成员变更在一个 Store 事务中同步。任务归属仍由 Task/Run 管理，来源消息不承担调度职责。群内任务卡片读取最新执行，不回写自动消息。
+
+人类群聊输入由客户端和 Store 共用 addresses.mjs 解析，显式 ID 数组优先。员工动作由 Store 按原消息关系路由，提示词不负责维护队列。

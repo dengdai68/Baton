@@ -569,7 +569,7 @@ test('A to B to A preserves reply links without copying A own native output back
   const service=createCommunicationService(store,{root:join(root,'communications'),invoke:async input=>{
     calls.push(input.prompt);
     if(calls.length===3){assert.doesNotMatch(input.prompt,/A_OWN_OUTPUT/);assert.match(input.prompt,/B_NEW_QUESTION|replyToMessageId/);}
-    return {finalText:JSON.stringify({reply:calls.length===1?'A_OWN_OUTPUT':calls.length===2?'B_NEW_QUESTION':'DONE',mentionAgentIds:calls.length===1?['agent_designer']:calls.length===2?['agent_analyst']:[]})};
+    return {finalText:JSON.stringify({reply:calls.length===1?'A_OWN_OUTPUT':calls.length===2?'B_NEW_QUESTION':'DONE',action:(calls.length===1?['agent_designer']:calls.length===2?['agent_analyst']:[]).length?'ask':'reply',mentionAgentIds:calls.length===1?['agent_designer']:calls.length===2?['agent_analyst']:[]})};
   }});
   send(store,chat.id,'start',['agent_analyst']);await service.kick(chat.id);assert.equal(calls.length,3);
 });
@@ -609,7 +609,7 @@ for(const provider of ['codex','claude-code']) for(const kind of ['agent','group
     if(provider==='codex' && input.session.resume && input.session.instructionsSha!==input.instructionsSha)await input.onEvent({providerEventType:'instructions.synced',data:{auditVersion:2,presentation:'system'}});
     await input.onEvent({providerEventType:'thread.started',data:{presentation:'system',sessionId:input.session.sessionId}});
     if(failBeforeProgress)throw new Error('fixture stop before model progress');
-    return {finalText:JSON.stringify({reply:'ok',...(kind==='group'?{mentionAgentIds:[]}:{})})};
+    return {finalText:JSON.stringify({reply:'ok',...(kind==='group'?{action:([]).length?'ask':'reply',mentionAgentIds:[]}:{})})};
   }});
   const post=async content=>{send(store,chat.id,content,kind==='group'?[agentId]:[]);await service.kick(chat.id);};
   const retry=async()=>{store.retryCommunication(chat.id,store.getCommunication(chat.id).deliveries.at(-1).id);await service.kick(chat.id);};
@@ -712,7 +712,7 @@ test("group members execute in parallel but a member keeps FIFO", async () => {
   const service = createCommunicationService(store, { root:join(root,'communications'), invoke: async (input) => {
     assert.ok(input.traceDirectory.startsWith(root+'/'));started.push(input.workspacePath);
     await new Promise((resolve) => releases.push(resolve));
-    return { finalText: JSON.stringify({ reply: "done", mentionAgentIds: [] }) };
+    return { finalText: JSON.stringify({ reply: "done", action:([] ).length?'ask':'reply',mentionAgentIds: [] }) };
   } });
   try {
     send(store, group.id, "first", ["agent_analyst", "agent_designer"]);
@@ -789,10 +789,10 @@ test("private and group communication schemas across all runtimes exclude handof
       store.updateAgent('agent_analyst',{runtime:{provider}});const chat=store.openCommunication(kind==='agent'?{kind,targetId:'agent_analyst'}:{kind,name:'Schema group',memberAgentIds:['agent_analyst','agent_designer']});
       send(store,chat.id,'普通回复',kind==='group'?['agent_analyst']:[]);
       const service=createCommunicationService(store,{root:join(root,'communications'),invoke:async input=>{
-        assert.deepEqual(input.outputSchema.required,kind==='group'?['reply','mentionAgentIds']:['reply']);assert.equal(input.outputSchema.additionalProperties,false);
+        assert.deepEqual(input.outputSchema.required,kind==='group'?['reply','mentionAgentIds','action']:['reply']);assert.equal(input.outputSchema.additionalProperties,false);
         assert.deepEqual(JSON.parse(await readFile(input.schemaPath,'utf8')),input.outputSchema);
         assert.doesNotMatch(input.systemPrompt,/handoffToAgentId|本轮可转交成员/);
-        return {finalText:JSON.stringify({reply:'只有答复正文',...(kind==='group'?{mentionAgentIds:[]}: {})})};
+        return {finalText:JSON.stringify({reply:'只有答复正文',...(kind==='group'?{action:([]).length?'ask':'reply',mentionAgentIds:[]}: {})})};
       }});await service.kick(chat.id);const saved=store.getCommunication(chat.id);assert.equal(saved.deliveries.at(-1).status,'done');assert.equal(saved.messages.at(-1).content,'只有答复正文');assert.equal(saved.conversation.pending,0);
     }
   }finally{store.close();await rm(root,{recursive:true,force:true});}
@@ -804,7 +804,7 @@ test("retired routing outputs reject without waking anyone; retry finishes the o
     for(const output of [{},{reply:''},{reply:42},{reply:'bad',handoffToAgentId:null},{reply:'bad',handoffToAgentId:'agent_designer'},{reply:'bad',recipient:'agent_designer'}]){
       send(store,chat.id,'普通消息',['agent_analyst']);const service=createCommunicationService(store,{root:join(root,'communications'),invoke:async()=>({finalText:JSON.stringify(output)})});await service.kick(chat.id);
       const saved=store.getCommunication(chat.id),item=saved.deliveries.at(-1);assert.equal(item.status,'failed');assert.ok(saved.deliveries.every(d=>d.agentId==='agent_analyst' && !d.parentDeliveryId));
-      store.retryCommunication(chat.id,item.id);await createCommunicationService(store,{root:join(root,'communications'),invoke:async()=>({finalText:JSON.stringify({reply:'修正后的直接答复',mentionAgentIds:[]})})}).kick(chat.id);
+      store.retryCommunication(chat.id,item.id);await createCommunicationService(store,{root:join(root,'communications'),invoke:async()=>({finalText:JSON.stringify({reply:'修正后的直接答复',action:([]).length?'ask':'reply',mentionAgentIds:[]})})}).kick(chat.id);
       assert.equal(store.getCommunication(chat.id).deliveries.at(-1).status,'done');
     }
   }finally{store.close();await rm(root,{recursive:true,force:true});}
@@ -818,7 +818,8 @@ test("communication UI keeps searchable selection, private message boundaries an
   assert.ok(!ui.includes('data-chat-events'));
   assert.ok(!ui.includes('communication-delivery'));
   assert.ok(!ui.includes('已回复'));
-  assert.ok(!ui.includes('<select'));
+  assert.doesNotMatch(ui,/replyMode|data-chat-task|data-stop-discussion/);
+  assert.doesNotMatch(ui,/select name="memberAgentIds"/);
   assert.ok(ui.includes('state.messages.set(message.id, message)'));
   assert.doesNotMatch(ui,/message\.handoffTo|communication-handoff/);
   assert.ok(!ui.includes('await loadMessages(); const list'));
@@ -913,7 +914,7 @@ test("communication execution queues replies, resumes exact sessions, separates 
       calls.push(input);
       await input.onEvent({ providerEventType: "system", message: "init", data: { sessionId: input.session.sessionId } });
       await input.onEvent({ providerEventType: "assistant", message: "已收到", data: {} });
-      return { finalText: JSON.stringify({ reply: "真实协议测试回复", ...(input.outputSchema.properties.mentionAgentIds ? {mentionAgentIds:[]} : {}) }) };
+      return { finalText: JSON.stringify({ reply: "真实协议测试回复", ...(input.outputSchema.properties.mentionAgentIds ? {action:([]).length?'ask':'reply',mentionAgentIds:[]} : {}) }) };
     };
     const service = createCommunicationService(store, { root:join(root,'communications'), invoke });
     send(store, chat.id, "first"); send(store, chat.id, "second");
@@ -922,8 +923,8 @@ test("communication execution queues replies, resumes exact sessions, separates 
     assert.equal(calls[0].session.resume, false); assert.equal(calls[1].session.resume, true);
     assert.equal(calls[0].session.sessionId, calls[1].session.sessionId);
     assert.ok(!calls[1].prompt.includes("真实协议测试回复"), "native assistant replies are not replayed");
-    assert.ok(!calls[1].prompt.includes('"content":"first"'), "previous user messages are not replayed");
-    assert.ok(calls[1].prompt.includes('"content":"second"'));
+    assert.ok(!calls[1].prompt.includes('first'), "previous user messages are not replayed");
+    assert.equal(calls[1].prompt,'【用户消息】\nsecond');
     assert.match(calls[1].systemPrompt, /根据用户要求直接执行操作/);
     assert.match(calls[1].systemPrompt, /是否创建由用户决定，不作为继续处理的前提/);
     const group = store.openCommunication({kind:"group",name:"测试群聊",memberAgentIds:store.listTeams().find(team=>team.id===("team_product_delivery")).memberAgentIds});
@@ -1008,7 +1009,7 @@ test('public group peer replies wake an idle previous participant and concurrent
       const analyst=input.traceDirectory.includes('/agent_analyst/');calls.push(analyst?'A':'B');
       assert.match(input.systemPrompt,/公开群聊|当前群聊成员/);assert.doesNotMatch(input.systemPrompt,/最多被唤醒一次/);
       if(calls.length===3)assert.match(input.prompt,/请分析师确认/);
-      return{finalText:JSON.stringify({reply:calls.length===1?'请设计师补充':calls.length===2?'请分析师确认':'确认收到，讨论结束',mentionAgentIds:calls.length===3?[]:[analyst?'agent_designer':'agent_analyst']})};
+      return{finalText:JSON.stringify({reply:calls.length===1?'请设计师补充':calls.length===2?'请分析师确认':'确认收到，讨论结束',action:(calls.length===3?[]:[analyst?'agent_designer':'agent_analyst']).length?'ask':'reply',mentionAgentIds:calls.length===3?[]:[analyst?'agent_designer':'agent_analyst']})};
     }});
     send(store,chat.id,'两位交流',['agent_analyst']);await Promise.all([service.kick(chat.id),service.kick(chat.id)]);
     const result=store.getCommunication(chat.id);assert.deepEqual(calls,['A','B','A']);assert.equal(result.messages.length,4);assert.equal(result.conversation.pending,0);
@@ -1127,8 +1128,8 @@ test('group peers share files and cwd but retain distinct native sessions and pr
  const invoke=async input=>{
   calls.push(input);await input.onEvent({providerEventType:'system',message:'init',data:{sessionId:input.session.sessionId}});
   assert.equal(input.workspacePath,join(work,group.id));assert.ok(input.traceDirectory.startsWith(join(audit,group.id)));assert.equal(input.traceDirectory.startsWith(input.workspacePath+'/'),false);
-  if(input.traceDirectory.includes('/agent_analyst/')){await writeFile(join(input.workspacePath,'peer.txt'),'written by A');return {finalText:JSON.stringify({reply:'请读取 peer.txt',mentionAgentIds:calls.length===1?['agent_designer']:[]})};}
-  assert.equal(await readFile(join(input.workspacePath,'peer.txt'),'utf8'),'written by A');return {finalText:JSON.stringify({reply:'已读取共享文件',mentionAgentIds:[]})};
+  if(input.traceDirectory.includes('/agent_analyst/')){await writeFile(join(input.workspacePath,'peer.txt'),'written by A');return {finalText:JSON.stringify({reply:'请读取 peer.txt',action:(calls.length===1?['agent_designer']:[]).length?'ask':'reply',mentionAgentIds:calls.length===1?['agent_designer']:[]})};}
+  assert.equal(await readFile(join(input.workspacePath,'peer.txt'),'utf8'),'written by A');return {finalText:JSON.stringify({reply:'已读取共享文件',action:([]).length?'ask':'reply',mentionAgentIds:[]})};
  };
  const service=createCommunicationService(store,{root:work,files,invoke});send(store,group.id,'共享文件验收',['agent_analyst']);await service.kick(group.id);
  assert.equal(calls.length,2);assert.equal(calls[0].workspacePath,calls[1].workspacePath);assert.notEqual(calls[0].session.sessionId,calls[1].session.sessionId);
@@ -1160,7 +1161,7 @@ test('manual stop targets one group attempt and suppresses its late reply', asyn
     const agent = members.find(id => input.traceDirectory.includes('/' + id + '/'));
     started.get(agent).resolve();
     await replies.get(agent).promise;
-    return {finalText:JSON.stringify({reply:agent, mentionAgentIds:[]})};
+    return {finalText:JSON.stringify({reply:agent, action:([]).length?'ask':'reply',mentionAgentIds:[]})};
   }});
   send(store, chat.id, '同时回复', members);
   const work = service.kick(chat.id);
@@ -1214,4 +1215,129 @@ test('a chat provider switch includes previous agent replies, not future message
   const {history,message} = store.communicationContext(key,next.id,{includeHistory:true});
   assert.deepEqual(history.map(m=>m.content),['old-question','old-reply']);
   assert.equal(message.content,'current-question');
+});
+
+import { resolveAddresses } from '../client/contracts/addresses.mjs';
+
+test('typed addresses distinguish names and do not wake quoted members',()=>{
+  const people = [{id:'1',name:'Kai'},{id:'2',name:'Kai Lee'}];
+  assert.deepEqual(resolveAddresses('> @Kai\n@Kai Lee，看看 `@Kai` 或 a@Kai.com',people).ids,['2']);
+  assert.equal(resolveAddresses('@Kai',people.concat({id:'3',name:'Kai'})).issue,'ambiguous');
+  const chinese = [{name:'小王',id:'w'}];
+  assert.deepEqual(resolveAddresses('请@小王 核对',chinese).ids,['w']);
+  assert.equal(resolveAddresses('@小王子 核对',chinese).issue,'unknown');
+  assert.equal(resolveAddresses('@Kaito',people).issue,'unknown');
+});
+
+test('group policies, topics, delegation and bounded stops are independent',async t=>{
+  const workspaceRoot=await mkdtemp(join(tmpdir(),'topics-'));
+  const store=createStore({workspaceRoot});t.after(async()=>{store.close();await rm(workspaceRoot,{recursive:true,force:true});});
+  const [a,b]=['agent_analyst','agent_designer'];
+  const group=store.openCommunication({kind:'group',memberAgentIds:[a,b]});
+  const topic=store.openCommunication({kind:'group',parentId:group.id,name:'QA'});
+  const send=(key,body={})=>store.sendCommunication(key,{content:'test',clientRequestId:randomUUID(),...body});
+  const root=send(topic.id,{mentionAgentIds:[a]});
+  const item=store.claimCommunication(topic.id);
+  assert.equal(item.agentId,a);
+  assert.equal(store.claimCommunication(topic.id),null);
+  store.completeCommunication(topic.id,item.id,'work',[b],'delegate');
+  const next=store.claimCommunication(topic.id);
+  assert.equal(next.agentId,b);
+  store.completeCommunication(topic.id,next.id,'done',[],'report');
+  const returned=store.claimCommunication(topic.id);
+  assert.equal(returned.agentId,a);
+  const report=store.getCommunication(topic.id).messages.at(-1);
+  assert.equal(returned.messageId,report.id);
+  store.completeCommunication(topic.id,returned.id,'summary',[],'reply');
+  assert.equal(store.claimCommunication(topic.id),null);
+  assert.equal(report.rootMessageId,root.id);assert.equal(report.recipientId,a);
+  assert.equal(store.getCommunication(group.id).messages.length,0);
+  assert.throws(()=>store.updateCommunication(group.id,{replyMode:'mentions'}));
+  assert.throws(()=>send(group.id,{audienceRevision:'outdated'}),/变化/);
+  const other=send(group.id);
+  assert.deepEqual(store.getCommunication(group.id).deliveries.map(d=>d.agentId).sort(),[a,b].sort());
+  const one=store.claimCommunication(group.id);
+  assert.deepEqual(store.stopDiscussion(group.id,other.id).traces,[one.id+'_1']);
+  assert.throws(()=>store.completeCommunication(group.id,one.id,'too late',[b]));
+  assert.equal(store.claimCommunication(group.id),null);
+  assert.throws(()=>store.stopDiscussion(group.id,root.id));
+  send(group.id,{mentionAgentIds:[b]});assert.equal(store.claimCommunication(group.id).agentId,b);
+  const input={title:'QA',objective:'work',managerAgentId:'system_project_manager',memberAgentIds:[a,'system_project_manager'],
+    sourceChat:{conversationId:topic.id,messageId:root.id}};
+  const task=store.createTask(input);
+  assert.deepEqual(task.sourceChat,input.sourceChat);
+  assert.throws(()=>store.createTask(input),/关联/);
+  assert.throws(()=>store.createTask({...input,sourceChat:{...input.sourceChat,conversationId:group.id}}),/来源/);
+  const run=store.createRun(task.id);
+  assert.equal(store.getCommunication(topic.id).conversation.linkedTasks[0].runId,run.id);
+  store.addMessage({runId:run.id, traceId:'trace_report', sender:{type:'agent',id:run.manager.id,name:run.manager.name},
+    kind:'manager_decision',content:'验收报告正文'});
+  store.requestHumanAcceptance(run.id,{traceId:'trace_report',summary:'决策理由'});
+  assert.equal(store.getCommunication(topic.id).conversation.linkedTasks[0].summary,'验收报告正文');
+  assert.equal(store.getCommunication(group.id).conversation.linkedTasks.length,0);
+  assert.equal(store.claimCommunication(topic.id),null);
+});
+
+test('one discussion cannot loop indefinitely or reactivate a stopped peer',t=>{
+  const store=createStore();t.after(()=>store.close());
+  const [a,b]=['agent_analyst','agent_designer'];
+  const {id}=store.openCommunication({kind:'group',memberAgentIds:[a,b]});
+  store.sendCommunication(id,{content:'test',clientRequestId:randomUUID(),mentionAgentIds:[a]});
+  for(let i=0;i<13;i++) {
+    const item=store.claimCommunication(id);
+    store.completeCommunication(id,item.id,'more',[item.agentId===a?b:a],'ask');
+  }
+  assert.equal(store.claimCommunication(id),null);
+  assert.equal(store.getCommunication(id).messages.at(-1).limitReached,true);
+  store.sendCommunication(id,{content:'test',clientRequestId:randomUUID()});
+  const left=store.claimCommunication(id),right=store.claimCommunication(id);
+  store.stopCommunicationExecution(id,left.id+'_1');
+  store.completeCommunication(id,right.id,'more',[left.agentId],'ask');
+  assert.equal(store.claimCommunication(id),null);
+});
+
+test('implicit group addresses and exact answers return only to the requester', t => {
+  const store=createStore(); t.after(()=>store.close());
+  const [a,b]=['agent_analyst','agent_designer'];
+  const chat=store.openCommunication({kind:'group',memberAgentIds:[a,b]});
+  const name=chat.members.find(m=>m.id===a).name;
+  const input={content:'请@'+name+' 核对',clientRequestId:randomUUID()};
+  const first=store.sendCommunication(chat.id,input);
+  assert.deepEqual(first.mentionAgentIds,[a]);
+  assert.equal(store.sendCommunication(chat.id,input).id,first.id);
+  assert.throws(()=>store.sendCommunication(chat.id,{content:'@'+name+'子 核对',clientRequestId:randomUUID()}),/点名/);
+  const claim=()=>store.claimCommunication(chat.id);
+  const requester=claim(); assert.equal(claim(),null);
+  store.completeCommunication(chat.id,requester.id,'question',[b],'ask');
+  const worker=claim();
+  assert.throws(()=>store.completeCommunication(chat.id,worker.id,'wrong',[],'report'),/关联/);
+  store.completeCommunication(chat.id,worker.id,'result',[],'answer');
+  store.completeCommunication(chat.id,worker.id,'duplicate',[],'answer');
+  const back=claim(); assert.equal(back.agentId,a);
+  assert.equal(back.rootMessageId,first.id);
+  assert.equal(store.communicationContext(chat.id,back.id).message.action,'answer');
+  const context=store.communicationContext(chat.id,back.id);
+  assert.equal(context.originalRequest,undefined);
+  assert.ok(!context.messages.some(m=>m.content==='question'));
+  store.completeCommunication(chat.id,back.id,'thanks',[b],'tell');
+  assert.equal(claim(),null);
+});
+
+test('group history is chronological on first contact and advances only for that employee', t=>{
+  const store=createStore(); t.after(()=>store.close());
+  const [a,b]=['agent_analyst','agent_designer'];
+  const chat=store.openCommunication({kind:'group',memberAgentIds:[a,b]});
+  send(store,chat.id,'背景需求',[a]);
+  store.completeCommunication(chat.id,store.claimCommunication(chat.id).id,'需求说明');
+  send(store,chat.id,'第一轮',[b]);
+  const first=store.claimCommunication(chat.id);
+  store.prepareCommunicationSession(chat.id,first.id,tmpdir());
+  const {messages}=store.communicationContext(chat.id,first.id);
+  assert.deepEqual(messages.map(m=>m.content),['背景需求','需求说明','第一轮']);
+  store.confirmCommunicationInput(chat.id,first.id,messages.map(m=>m.id));
+  assert.deepEqual(store.communicationContext(chat.id,first.id).messages,[]);
+  store.completeCommunication(chat.id,first.id,'我的答复');
+  send(store,chat.id,'第二轮',[b]);
+  const next=store.claimCommunication(chat.id);
+  assert.deepEqual(store.communicationContext(chat.id,next.id).messages.map(m=>m.content),['第二轮']);
 });

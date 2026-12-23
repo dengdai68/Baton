@@ -49,3 +49,29 @@ test('older audited events project the same execution kinds without rewriting st
   assert.equal(runtimeTraceKind({ data: { auditVersion: 2, presentation: 'invented' } }), null);
   assert.equal(runtimeTraceKind({ data: { batonTrace: { version: 2, kind: 'runtime_error' }, presentation: 'tool', auditVersion: 2 } }), null);
 });
+
+import { RUNTIME_IDS, runtimeCapabilities } from '../client/runtime-providers.mjs';
+import { recordRuntimeProtocol, replayRuntimeProtocol } from '../server/runtime/trace-event.mjs';
+
+for (const provider of RUNTIME_IDS) test(provider + ' adapter contract: isolated replay across task and chat', () => {
+  const settings = runtimeCapabilities(provider);
+  assert.ok(settings.resume && settings.interrupt && settings.handover);
+  assert.equal(!!settings.stopHook,settings.output==='hook');
+  for (const status of ['completed','failed','stopped']) {
+    const frames = [], tape = recordRuntimeProtocol(provider, frame=>frames.push(frame));
+    tape.event({providerEventType:'thread.started',data:{sessionId:'secret-session',presentation:'system'}});
+    tape.event({providerEventType:'tool.started',data:{toolUseId:'secret-id',presentation:'tool',toolName:'private'}});
+    tape.event({providerEventType:'tool.completed',data:{toolResultId:'secret-id',presentation:'tool_result'},content:'secret'});
+    tape.event({providerEventType:'private',message:'secret',data:{presentation:'text', arbitrary:'secret'}});
+    tape.finish(status);
+    tape.event({providerEventType:'error'}); tape.finish('failed');
+    assert.doesNotMatch(JSON.stringify(frames),/secret|private/);
+    const chat = replayRuntimeProtocol(frames,'communicationEvent'), task = replayRuntimeProtocol(frames);
+    assert.equal(chat.status,status);
+    assert.equal(task.events.length,4);
+    assert.equal(task.events[1].data.toolUseId,task.events[2].data.toolResultId);
+    assert.deepEqual(chat.events.map(runtimeTraceKind),task.events.map(runtimeTraceKind));
+    assert.throws(()=>replayRuntimeProtocol(frames.slice(0,-1)));
+    assert.throws(()=>replayRuntimeProtocol([...frames,frames[1]]));
+  }
+});

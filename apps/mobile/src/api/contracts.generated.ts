@@ -349,6 +349,10 @@ export type TaskCreateInput = {
   newProject?: {
     name: string;
   };
+  sourceChat?: {
+    conversationId: string;
+    messageId: string;
+  };
 };
 
 export type TaskCreateQuery = Record<string, never>;
@@ -675,6 +679,7 @@ export type ChatGetQuery = {
 
 export type ChatCreateInput = {
   kind: ChatCreateInputKind;
+  parentId?: string;
   targetId?: string;
   name?: string;
   memberAgentIds?: Array<string>;
@@ -697,6 +702,7 @@ export type ChatMessageInput = {
   attachmentIds?: Array<string>;
   clientRequestId: string;
   content?: string;
+  audienceRevision?: string;
   mentionAgentIds?: Array<string>;
 };
 
@@ -719,6 +725,12 @@ export type ChatConsoleQuery = {
   before?: string;
   limit?: number;
 };
+
+export type ChatStopDiscussionInput = {
+  messageId: string;
+};
+
+export type ChatStopDiscussionQuery = Record<string, never>;
 
 export type ChatStopExecutionInput = {
   traceId: string;

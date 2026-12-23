@@ -135,6 +135,7 @@ export function createWorkspaceDetails({ communicationUI }) {
         || run.createdAt) : "—"}</time></dd></div>
         <div><dt>${$t("工作流@@field")}</dt><dd><button class="text-action task-workflow-link" data-task-workflow-details>${workflowDisplay(run.task.workflowSnapshot).name || $t(
           "当前工作流")} ↗</button></dd></div>
+        ${run.task.sourceChat ? html`<div><dt>${$t("任务来源")}</dt><dd><button class="text-action" data-source-chat="${run.task.sourceChat.conversationId}">${$t("返回群聊")}</button></dd></div>` : ''}
         ${taskUsageMarkup(workspace.taskUsage)}
         <div><dt>${$t("当前执行")}</dt><dd>${(workspace.traces || []).filter(trace=>trace.status==="running").map(trace=>agents.find(agent=>agent.id===trace.agentId)?.name || trace.agentId).join("、") ||
           $t("暂无执行成员")}</dd></div>

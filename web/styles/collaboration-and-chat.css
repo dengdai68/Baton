@@ -161,3 +161,11 @@
 
 #run-workspace .record-console-icon { display:inline-grid; place-items:center; flex:none; width:24px; height:24px; padding:0; border:0; background:transparent; color:var(--text-secondary); cursor:pointer; }
 #run-workspace .record-console-icon:hover { color:var(--accent); }
+
+.chat-actions,.chat-topics,.chat-linked-task { display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin-top:6px;font-size:12px;color:var(--text-secondary); }
+.chat-actions:empty { display:none; }
+.chat-linked-task { background:var(--bg-subtle);border:1px solid var(--border);padding:12px;border-radius:12px;max-width:min(460px,100%);overflow-wrap:anywhere; }
+.chat-linked-task strong { color:var(--text); }
+.chat-linked-task p { margin:0;flex-basis:100%;white-space:pre-wrap; }
+.communication-picker select { display:block;width:100%;background:var(--bg-subtle);color:var(--text);padding:8px;border:1px solid var(--border);border-radius:8px;margin-top:6px; }
+.communication-picker [hidden] { display:none; }

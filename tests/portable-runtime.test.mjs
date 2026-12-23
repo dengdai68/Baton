@@ -308,3 +308,15 @@ test('Cursor headless sessionEnd checks the observed final answer without schedu
   assert.deepEqual(checked,['bad']);
   await assert.rejects(readFile(join(directory,'native.mjs')),{code:'ENOENT'});
 });
+
+test('OpenCode ignores terminal frames and nested text owned by a different session',()=>{
+  const id='ses_current_12345', other='ses_different_23456';
+  const pipeline=portableEvents('opencode',{session:{sessionId:id,resume:true},content:fields=>executionContent(fields)});
+  pipeline.normalize({type:'step_start',sessionID:id});
+  assert.deepEqual(pipeline.normalize({type:'step_finish',sessionID:other,part:{reason:'stop'}}),[]);
+  assert.deepEqual(pipeline.normalize({type:'text',sessionID:id,part:{sessionID:other,text:'foreign'}}),[]);
+  assert.throws(()=>pipeline.getFinal(),/完成/);
+  pipeline.normalize({type:'text',sessionID:id,part:{sessionID:id,text:'own'}});
+  pipeline.normalize({type:'step_finish',sessionID:id,part:{reason:'stop'}});
+  assert.equal(pipeline.getFinal(),'own');
+});

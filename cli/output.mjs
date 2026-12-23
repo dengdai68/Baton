@@ -22,7 +22,7 @@ function paragraph(value, columns, indent = '') {
 }
 const groups = { notifications:'通知', communications:'沟通', storage:'数据存储', automations: '自动化', tasks: '任务', agents: '数字员工', roles: '角色', teams: '团队',
   workflows: '工作流', runtimes: 'Runtime', plugins: '插件', mcps: 'MCP' };
-const operations = {'stop-execution':'终止员工的本次执行',pause:'暂停当前执行',resume:'继续原执行','retry-now':'立即重试待恢复投递','retry-failed-node':'从失败节点恢复任务全部失败项','retry-orchestration':'从协调错误恢复任务全部失败项',pin:'置顶任务',unpin:'取消置顶',archive:'归档已完成任务',unarchive:'恢复归档任务',console:'读取脱敏控制台事件','console-content':'读取已保存执行正文',files:'浏览工作目录',file:'读取文件内容',download:'下载文件原始字节',changes:'读取工作区变更',diff:'读取文件差异',artifact:'读取交付快照',attachment:'下载附件',message:'发送消息与附件',read:'标记会话已读',retry:'重试原失败回复',tools:'查询 MCP 工具','check-compatibility':'刷新扩展兼容性', trigger: '立即执行自动化', triggers: '分页查询触发记录', list: '列出与搜索配置', get: '读取完整详情', create: '创建配置', update: '更新配置', delete: '删除允许删除的配置', test: '真实测试模型连接', import: '从公共目录、Git 或本地安装插件', models: '查询 Provider 可用模型与思考档位' };
+const operations = {'stop-discussion':'停止同一轮群聊讨论','stop-execution':'终止员工的本次执行',pause:'暂停当前执行',resume:'继续原执行','retry-now':'立即重试待恢复投递','retry-failed-node':'从失败节点恢复任务全部失败项','retry-orchestration':'从协调错误恢复任务全部失败项',pin:'置顶任务',unpin:'取消置顶',archive:'归档已完成任务',unarchive:'恢复归档任务',console:'读取脱敏控制台事件','console-content':'读取已保存执行正文',files:'浏览工作目录',file:'读取文件内容',download:'下载文件原始字节',changes:'读取工作区变更',diff:'读取文件差异',artifact:'读取交付快照',attachment:'下载附件',message:'发送消息与附件',read:'标记会话已读',retry:'重试原失败回复',tools:'查询 MCP 工具','check-compatibility':'刷新扩展兼容性', trigger: '立即执行自动化', triggers: '分页查询触发记录', list: '列出与搜索配置', get: '读取完整详情', create: '创建配置', update: '更新配置', delete: '删除允许删除的配置', test: '真实测试模型连接', import: '从公共目录、Git 或本地安装插件', models: '查询 Provider 可用模型与思考档位' };
 operations.usage = '查询 Token 用量与已报告费用';
 Object.assign(operations, {updates:'查询插件更新状态','check-updates':'立即检查Git插件更新'});
 // Groups whose operations are not configuration records keep their own wording:
@@ -89,7 +89,7 @@ export function commandUsage(group, operation) {
     const suffix = {tasks:'TASK_ID [--run RUN_ID]',agents:'AGENT_ID [--from ISO --to ISO]',automations:'AUTOMATION_ID'}[group];
     return 'baton '+group+' usage '+suffix+' [--json]';
   }
-  if(group==='communications')return `baton communications ${operation}${['list','create'].includes(operation)?'':' CONVERSATION_ID'}${['create','update','message','read','retry','stop-execution'].includes(operation)?' --file FILE.json':''}${operation==='delete'?' --yes':''}${['get','list'].includes(operation)?' [--page N | --all]':''}${operation==='console'?' [--agent ID] [--before ID | --follow]':operation==='console-content'?' --event EVENT_ID':operation==='attachment'?' --attachment ID --output FILE':operation==='artifact'?' --artifact ID [--output FILE]':''}`;
+  if(group==='communications')return `baton communications ${operation}${['list','create'].includes(operation)?'':' CONVERSATION_ID'}${['create','update','message','read','retry','stop-discussion','stop-execution'].includes(operation)?' --file FILE.json':''}${operation==='delete'?' --yes':''}${['get','list'].includes(operation)?' [--page N | --all]':''}${operation==='console'?' [--agent ID] [--before ID | --follow]':operation==='console-content'?' --event EVENT_ID':operation==='attachment'?' --attachment ID --output FILE':operation==='artifact'?' --artifact ID [--output FILE]':''}`;
   if(group==='tasks' && ['projects','create-project','update-project','move'].includes(operation))
     return 'baton tasks '+operation+({projects:' [--search TEXT]', 'create-project':' --file FILE.json','update-project':' --project ID_OR_NAME --file FILE.json',move:' --file FILE.json [--project ID_OR_NAME]'})[operation];
   if(group==='tasks' && ['stop-execution','pause','resume','retry-now','retry-failed-node','retry-orchestration','pin','unpin','archive','unarchive','console','console-content','files','file','download','changes','diff','attachment','artifact'].includes(operation))return `baton tasks ${operation} TASK_ID${['pin','unpin','archive','unarchive'].includes(operation)?'':' [--run RUN_ID]'}${['stop-execution','retry-failed-node'].includes(operation)?' --file FILE.json':operation==='console'?' --agent ID [--before ID | --follow]':operation==='console-content'?' --event ID':operation==='files'?' [--path DIR] [--offset N]':operation==='file'?' --path FILE':operation==='download'?' --path FILE --output FILE':operation==='diff'?' [--path FILE] [--full]':operation==='attachment'?' --attachment ID --output FILE':operation==='artifact'?' --artifact ID [--output FILE]':''}`;
@@ -126,7 +126,7 @@ function applicableFlags(group, ops) {
       ? ['--search TEXT：按正文搜索。','--page N 或 --all：指定页码或读取全部。']
       : ['--memory MEMORY_ID：从该员工的 memories 结果读取完整 ID。',ops[0]==='update-memory'?'--file FILE.json 或 -：从文件或标准输入读取正文。':'--yes：确认删除。'])];
   }
-  if(ops.length===1 && ['tasks','communications'].includes(group) && ['console','console-content','files','file','download','changes','diff','artifact','attachment','stop-execution','pause','resume','retry-now','retry-failed-node','retry-orchestration','pin','unpin','archive','unarchive'].includes(ops[0])) {
+  if(ops.length===1 && ['tasks','communications'].includes(group) && ['console','console-content','files','file','download','changes','diff','artifact','attachment','stop-discussion','stop-execution','pause','resume','retry-now','retry-failed-node','retry-orchestration','pin','unpin','archive','unarchive'].includes(ops[0])) {
     const extra = {
       console:['--agent ID：任务必填，沟通选填；按成员读取。','--before EVENT_ID：向前分页；与 --follow 互斥。','--follow：每2秒补齐增量；--json 为逐行 envelope，Ctrl+C 停止。'],
       'console-content':['--event EVENT_ID：必填，读取已保存脱敏正文。'],
@@ -136,6 +136,7 @@ function applicableFlags(group, ops) {
       diff:['--path FILE：相对文件路径；--full：读取完整差异。'],
       artifact:['--artifact ID：必填；--output LOCAL：选填，保存已校验的图片或音视频快照。'],
       attachment:['--attachment ID --output LOCAL：必填，下载该任务/会话附件。'],
+      'stop-discussion':['--file PATH | -：必填，JSON 对象字段 messageId，来自该群的消息。'],
       'stop-execution':['--file PATH | -：必填，JSON 对象字段 traceId，来自该成员的控制台。'],
       'retry-failed-node':['--file PATH | -：必填，workflowNodeId 指定当前失败节点，恢复范围为整次运行。'],
     }[ops[0]] || [];
@@ -144,7 +145,7 @@ function applicableFlags(group, ops) {
   if(group==='storage' && ops.length===1 && ops[0]==='clean')return [
     '--target：database、extensions、hidden-artifacts 或 logs。','--older-than-days N：仅 logs，默认 7 天。','--yes：确认清理。','--json：输出机器可读回执。'
   ];
-  if(group==='communications')return ['--file PATH | -：create/update/message/read/retry 的 JSON 对象。','--page N | --all：list 与 get 默认每页 20 项、最新在前（会话按最近活动，消息按时间）；--page N 读取第 N 页，--all 读取全部，二者不可混用。','--yes：删除群聊必须显式指定。','--client-request-id ID：message 可用此选项提供发送去重标识。',...guide.flags.filter(([flag])=>['--help','--json','--session-file PATH','--endpoint-file PATH'].includes(flag)).map(([flag,description])=>`${flag}：${description}`)];
+  if(group==='communications')return ['--file PATH | -：create/update/message/read/retry/stop-discussion/stop-execution 的 JSON 对象。','--page N | --all：list 与 get 默认每页 20 项、最新在前（会话按最近活动，消息按时间）；--page N 读取第 N 页，--all 读取全部，二者不可混用。','--yes：删除群聊必须显式指定。','--client-request-id ID：message 可用此选项提供发送去重标识。',...guide.flags.filter(([flag])=>['--help','--json','--session-file PATH','--endpoint-file PATH'].includes(flag)).map(([flag,description])=>`${flag}：${description}`)];
   if (group === 'tasks') return [
     ...(ops.some(op=>['list','create','update','move','update-project'].includes(op))?['--project ID_OR_NAME：项目 ID 或名称；任务操作用 none 表示未加入项目。']:[]),
     ...(ops.includes('projects')?['--search TEXT：按项目名称筛选，含已归档项目。']:[]),
@@ -205,7 +206,7 @@ function help(data, columns, { schema = false } = {}) {
     section('安全边界', bullets(guide.limits, columns))
   ].join('\n\n');
   const ops = data.operation ? [data.operation] : data.operations;
-  const writing = schema || ['update-memory','move','create-project','update-project','create', 'update', 'import', 'message', 'reply', 'members', 'read', 'retry', 'stop-execution', 'retry-failed-node'].includes(data.operation);
+  const writing = schema || ['update-memory','move','create-project','update-project','create', 'update', 'import', 'message', 'reply', 'members', 'read', 'retry', 'stop-discussion', 'stop-execution', 'retry-failed-node'].includes(data.operation);
   const notes = schema ? data.notes : writing
     ? data.notes.filter(note => !/^(delete |test )/.test(note))
     : data.notes.filter(note => note.startsWith(`${data.operation} `));
@@ -307,6 +308,7 @@ export function formatOutput(args, data, { columns = 100, help: isHelp = false }
     })].join('\n');
   }
   if (group === 'storage' && operation === 'clean') return [`已释放 ${data.freedBytes} 字节（${data.target}）`, details(data.details, columns)].join('\n');
+  if (operation === 'stop-discussion') return '已停止本轮讨论。\n' + details(data,columns);
   if (operation === 'stop-execution') return '本次执行已手动终止。\n' + details(data, columns);
   if (operation === 'list') return list(group, data, columns);
   if (group === 'tasks') {

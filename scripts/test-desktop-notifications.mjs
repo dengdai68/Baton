@@ -25,7 +25,7 @@ const schemaArg=process.argv.indexOf('--json-schema');
 const fields=schemaArg<0?{}:JSON.parse(process.argv[schemaArg+1]).properties;
 const consultation={audience:'human',recipientAgentId:null,question:'请确认验收范围',questionType:'scope',routingReason:'需要人类决定'};
 const result=fields.reply
-  ? {reply:'PRIVATE_REPLY_NOT_FOR_NOTIFICATION',...(fields.mentionAgentIds?{mentionAgentIds:[]}:{})}
+  ? {reply:'PRIVATE_REPLY_NOT_FOR_NOTIFICATION',...(fields.mentionAgentIds?{mentionAgentIds:[],action:'reply'}:{})}
   : {summary:'隔离通知验收已完成',coordination:require('node:fs').existsSync(process.argv[1]+'.ask')
     ? {consultation}
     : {managerDecision:{nextNodeId:null,nextAgentId:null,rationale:null}}};

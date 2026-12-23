@@ -8,7 +8,7 @@ Baton CLI — 沟通 / list
 参数与前置条件
   • CLI 专属于客户端；源码和安装版均通过私有连接文件发现运行中的客户端，校验实例 ID 后才发送凭据。
   不连接 Web、不自动启动或切换服务；help/schema 离线可用。
-  • --file PATH | -：create/update/message/read/retry 的 JSON 对象。
+  • --file PATH | -：create/update/message/read/retry/stop-discussion/stop-execution 的 JSON 对象。
   • --page N | --all：list 与 get 默认每页 20 项、最新在前（会话按最近活动，消息按时间）；--page N
   读取第 N 页，--all 读取全部，二者不可混用。
   • --yes：删除群聊必须显式指定。

@@ -342,13 +342,14 @@ if (process.env.ELECTRON_RUN_AS_NODE || process.env.BATON_BOOTSTRAP_TOKEN) throw
 if (process.env.AF_SHELL_PROOF !== ${JSON.stringify(shellProof)} || process.env.AF_PROFILE_LOADED !== 'yes') throw new Error('shell environment did not reach the Provider');
 if (prompt.includes("任务级项目经理") && !responseSchema?.properties?.reply && process.env.QA_INHERITED !== "runtime-fixture-value") throw Error("manager environment inheritance missing");
 let result = { kind: "node_result", summary: "Packaged execution content fixture", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "fixture input is sufficient", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
-if (responseSchema?.properties?.reply) result = { reply: "Packaged unread fixture reply", ...(responseSchema?.properties?.mentionAgentIds ? { mentionAgentIds: [] } : {}) };
+if (responseSchema?.properties?.reply) result = { reply: "Packaged unread fixture reply", ...(responseSchema?.properties?.mentionAgentIds ? { mentionAgentIds: [],action:'reply' } : {}) };
 else if (prompt.includes('PACKAGED_GROUP_INQUIRY')) {
   const fs = await import('node:fs');
-  const delivery = JSON.parse(userPrompt.split('当前投递：')[1].split(String.fromCharCode(10))[0]);
-  if (delivery.outputDirectory !== workspace || process.env.BATON_TRACE_OUTPUT_DIR !== workspace) throw Error('Incorrect task delivery directory');
-  fs.writeFileSync(join(delivery.outputDirectory, delivery.traceId + '.html'), '<p>Workspace inquiry</p>');
-  result.summary = '[查看原型](' + delivery.traceId + '.html)';
+  const delivery = userPrompt.split('【当前投递】')[1].split(String.fromCharCode(10))[1];
+  if (!delivery.includes('（inquiry）') || process.env.BATON_TRACE_OUTPUT_DIR !== workspace) throw Error('Incorrect task delivery directory');
+  const responder = roster.find(member => systemPrompt.includes('（' + member.id + '）')).id;
+  fs.writeFileSync(join(workspace, responder + '.html'), '<p>Workspace inquiry</p>');
+  result.summary = '[查看原型](' + responder + '.html)';
   let second = false;
   try { fs.writeFileSync(${JSON.stringify(join(evidenceRoot, 'first-group-responder'))}, '', {flag:'wx'}); }
   catch (error) { if (error.code !== 'EEXIST') throw error; second = true; }
@@ -602,11 +603,17 @@ async function runPackagedTask(page) {
   assert.equal(await form.locator('[name="acceptanceCriteria"]').count(), 0);
   assert.ok(await form.evaluate(f => getComputedStyle(f.elements.title, '::placeholder').fontSize === getComputedStyle(f.elements.workflowTemplateId).fontSize));
   await form.waitFor();
+  // modalIn translates the whole form. Measure after it settles so separate
+  // boundingBox calls cannot compare coordinates from different frames.
+  await form.evaluate(f => Promise.all(f.closest('.modal').getAnimations().map(a => a.finished)));
   const [members, project, template] = await Promise.all(
     ['#task-members-picker', '#task-project', '#task-workflow'].map(selector => form.locator(selector).boundingBox())
   );
   assert.ok(members.y + members.height <= project.y, 'task members are above the project');
   assert.ok(Math.abs(project.y - template.y) < 1 && project.x < template.x, 'project and workflow share a row');
+  assert.ok(Math.abs(project.width - template.width) < 1, 'project and workflow selectors have equal widths');
+  assert.deepEqual(await form.locator('.task-selectors label').evaluateAll(rows => rows.map(row => row.textContent.trim())),
+    ['任务成员', '所属项目', '流程模板']);
   assert.equal(await form.locator('#task-project option[value="new"], #task-project-name').count(), 0);
   const projectLabel = await form.locator('label[for="task-project"]').boundingBox();
   assert.ok(Math.abs(members.x - projectLabel.x) < 1 && Math.abs(members.x + members.width - template.x - template.width) < 1, 'members span both columns');
@@ -1284,9 +1291,8 @@ async function runPackagedTask(page) {
     (await packagedCli(['tasks','collaboration',started.task.id])).items.filter(item => item.replyToMessageId === inquiry.message.id).length === 2);
   await waitFor('both consultation console links rendered',
     async () => await row.locator('[data-open-collaboration-trace]').count() === 2);
-  for (const link of await row.locator('[data-open-collaboration-trace]').all()) {
-    const traceId = await link.getAttribute('data-open-collaboration-trace');
-    const file = await packagedCli(['tasks','file',started.task.id,'--path',traceId+'.html']);
+  for (const responder of [workspace.run.manager.id,worker.agent.id]) {
+    const file = await packagedCli(['tasks','file',started.task.id,'--path',responder+'.html']);
     assert.equal(file.content,'<p>Workspace inquiry</p>');
   }
   console.log('PASS group consultation keeps separate replies and console links without a reply counter');
@@ -1372,6 +1378,19 @@ async function runResetAndUnread(page, proof) {
   await waitFor('group fixture reply', async () => (await api(page, `/api/communications/${group.id}`)).messages.some(message=>message.sender.type==='agent'));
   await page.goto(urlFor(page, `/communication/${group.id}`));
   await page.locator('.communication-message:not(.from-human)').waitFor();
+  assert.equal(await page.locator('[data-chat-task], [data-stop-discussion]').count(), 0);
+  await page.locator('[data-new-chat]').click();
+  await page.locator('#chat-group-members').waitFor();
+  assert.equal(await page.locator('[name="replyMode"], [name="defaultAgentId"]').count(), 0);
+  await page.locator('[data-close-group]').click();
+  const editGroup = page.locator('[data-edit-chat-group]');
+  const openMembers = !await editGroup.isVisible();
+  if (openMembers) await page.locator('[data-toggle-chat-members]').click();
+  await editGroup.click();
+  await page.locator('[data-close-group]').waitFor();
+  assert.equal(await page.locator('[name="replyMode"], [name="defaultAgentId"]').count(), 0);
+  await page.locator('[data-close-group]').click();
+  if (openMembers && await editGroup.isVisible()) await page.locator('[data-toggle-chat-members]').click();
   await page.locator(`[data-chat-member-detail="${proof.worker.id}"]`).click();
   await page.locator('dialog[open] [data-member-runtime]').getByText('Claude Code',{exact:true}).waitFor();
   await page.locator('[data-close-member-detail]').click();

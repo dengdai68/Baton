@@ -8,14 +8,19 @@ import { useClient } from '@/workspace/session';
 
 export type ChatMember = { id: string; name: string; color?: string; initials?: string; description?: string; status?: string; running?: boolean; runtime?: any; roles?: Array<{ name: string }> };
 export type Conversation = {
+  audienceRevision?:string;
+  parentId?:string; parentName?:string; topics?:{id:string;name:string}[];
+  linkedTasks?:{id:string;messageId:string;title:string;summary?:string;status:string;questions?:string[]}[];
   id: string; kind: 'agent' | 'group'; name: string; targetId?: string; unreadCount: number; pending?: number;
   createdAt: string; updatedAt: string; preview?: string; members: ChatMember[];
 };
 export type ChatMessage = {
+  action?:'ask'|'answer'|'delegate'|'report'|'tell'|'reply'; limitReached?:boolean;
   id: string; clientRequestId?: string; sender: { type: string; id: string; name: string }; content: string;
   attachments?: MessageAttachment[]; mentionAgentIds?: string[]; createdAt: string;
 };
 export type Delivery = {
+  rootMessageId?:string;
   autoRetry?: import('@shared/console-projections.mjs').AutoRetry;
   id: string; messageId: string; agentId: string; status: string; attempts?: number; error?: string | null;
 };

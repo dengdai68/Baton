@@ -208,7 +208,7 @@ export function scheduleManagerFollowup(store, runId, delivery, decision, source
     if (!store.listDispatches(runId).some(item => item.id !== delivery.id && !['done', 'cancelled'].includes(item.status))) throw new Error('没有未完成工作可等待，请明确派工或提交验收');
     return { scheduled: 'waiting' };
   }
-  if (Object.keys(decision).some(key => !['nextNodeId', 'nextAgentId', 'instruction', 'rationale'].includes(key))) throw new Error('managerDecision 仅接受 nextNodeId、nextAgentId、instruction、rationale，或 assignments / wait；咨询必须使用顶层 consultation');
+  if (Object.keys(decision).some(key => !['nextNodeId', 'nextAgentId', 'instruction', 'rationale'].includes(key))) throw new Error('managerDecision 仅接受 nextNodeId、nextAgentId、instruction、rationale，或 assignments / wait；咨询必须使用coordination.consultation');
   const next = decision.nextNodeId;
   if (next !== null) {
     const source = sourceMessageId ? store.getRunMessage(runId, sourceMessageId) : null;
@@ -269,7 +269,7 @@ function acceptDelivery(store, delivery, trace, agent, output, artifacts) {
       managerDispatch(store, runId, "followup:" + delivery.id, [], resultMessage?.id);
     } else {
       try {
-        if (!decision) throw new Error('本轮缺少 managerDecision，正文报告不能建立派工或提交验收。请返回 managerDecision（单人 nextNodeId/nextAgentId、批量 assignments 或 wait:true）；提交人类验收时前两项为 null，需要咨询则使用顶层 consultation');
+        if (!decision) throw new Error('本轮缺少 managerDecision，正文报告不能建立派工或提交验收。请返回 managerDecision（单人 nextNodeId/nextAgentId、批量 assignments 或 wait:true）；提交人类验收时前两项为 null，需要咨询则使用coordination.consultation');
         scheduleManagerFollowup(store, runId, { ...delivery, traceIds: [trace.id] }, decision, resultMessage?.id);
       } catch (error) {
         if (error.code !== 'COORDINATION_PENDING') throw new RoutingError(error);
@@ -307,7 +307,7 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
     if(!store.canExecuteDispatch(delivery.id))throw new RuntimeCancelledError('执行等待已取消');
     const directory = await files.prepareTrace(runId, trace.id);
     const finalPath = await files.writeInternalTraceFile(runId, trace.id, "provider-final.json", "");
-    const workspace = store.getRunExecutionContext(runId);
+    const workspace = store.getRunExecutionContext(runId, { forPrompt: true });
     const before = ["node", "instruction"].includes(delivery.purpose)
       ? acceptedWorkspaceBaseline(runBaseline, workspace.artifacts)
       : await files.snapshotWorkspace(task.workspacePath, { excludeRunFiles: true }).catch(() => new Map());
@@ -317,7 +317,7 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
     if (!store.canExecuteDispatch(delivery.id)) return;
     const session = store.prepareMemberSession(delivery.id, trace.id, cwd, agent.runtime);
     const inputThroughMessageId = store.latestRunMessageId(runId);
-    const messages = store.memberInputMessages(delivery.id);
+    const messages = store.memberInputMessages(delivery.id, { includeCurrent: true });
     const records = switchedProvider(session, agent.runtime) ? store.runHandoverRecords(runId) : null;
     for (const record of records || []) for (const file of record.attachments || []) file.path = files.runAttachmentPath(runId, file);
     for (const message of messages) for (const attachment of message.attachments || []) {

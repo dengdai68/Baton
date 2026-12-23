@@ -45,7 +45,10 @@ if(args.includes('exec')){
       injected=true;return reply({});
     }
     if(r.method==='turn/start'){
+      send({method:'turn/completed',params:{threadId:id,turn:{id:'turn-0',status:'failed'}}});
       reply({turn:{id:'turn-1'}});
+      send({method:'turn/completed',params:{threadId:'another-thread',turn:{id:'turn-1',status:'failed'}}});
+      send({method:'turn/completed',params:{threadId:id,turn:{id:'turn-0',status:'failed'}}});
       if(mode==='hang')return;
       if(mode==='retry')return send({method:'error',params:{willRetry:true,error:{message:'retry'}}});
       if(mode==='request')return send({id:900,method:'item/tool/requestUserInput',params:{}});

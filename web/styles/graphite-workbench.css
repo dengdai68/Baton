@@ -930,6 +930,8 @@ html:root, html:root[data-theme] {
     display:grid; grid-template-columns:max-content minmax(0,1fr); gap:8px; align-items:center;
   }
   & label { margin:0; }
+  & > .form-field:not(.full) { grid-template-columns:4em minmax(0,1fr); }
+  &:lang(en) > .form-field:not(.full) { grid-template-columns:9em minmax(0,1fr); }
   & :is(select,.extension-picker-search) { min-width:0; }
 }
 .task-create-modal .task-form-footer { flex-direction:row; justify-content:flex-end; flex-wrap:wrap; gap:8px; margin:0; padding:12px 20px; border-top:1px solid var(--border-subtle);

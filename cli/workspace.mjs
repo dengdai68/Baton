@@ -5,7 +5,7 @@ import {usage, readInput, validateInput, CliError} from './client.mjs';
 import { communications } from '../client/contracts/communications.mjs';
 
 const fields=(value,keys)=>Object.fromEntries(keys.filter(key=>Object.hasOwn(value,key)).map(key=>[key,value[key]]));
-const conversationView=value=>({...fields(value,['id','kind','targetId','name','workspacePath','unreadCount','createdAt','updatedAt','preview','pending']),members:value.members?.map(member=>fields(member,['id','name','status','running'])) || []});
+const conversationView=value=>({...fields(value,['id','kind','targetId','name','workspacePath','unreadCount','createdAt','updatedAt','preview','pending','parentId','parentName','topics','audienceRevision','linkedTasks']),members:value.members?.map(member=>fields(member,['id','name','status','running'])) || []});
 const chatView=value=>({...value,...(value.conversation?{conversation:conversationView(value.conversation)}:{})});
 export const resourceId=value=>typeof value==='string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 // communications get pages match other CLI record pages; --all reads larger windows.
@@ -71,8 +71,8 @@ export async function executeCommunication(client,operation,id,flags,page,stdin,
   if(operation==='message' && flags['client-request-id']!==undefined){if(input.clientRequestId && input.clientRequestId!==flags['client-request-id'])throw usage('clientRequestId 两处输入不一致');input.clientRequestId=flags['client-request-id'];}
   validateInput(input,communications[operation].input);
   if(operation==='create') {
-    if(input.kind==='agent' && (!resourceId(input.targetId) || Object.hasOwn(input,'name') || Object.hasOwn(input,'memberAgentIds')))throw usage('私聊仅接受 kind=agent 和 targetId');
-    if(input.kind==='group' && (input.targetId!==undefined || !input.memberAgentIds?.length))throw usage('群聊需要 memberAgentIds，不接受 targetId');
+    if(input.kind==='agent' && (!resourceId(input.targetId) || Object.hasOwn(input,'name') || Object.hasOwn(input,'memberAgentIds') || input.parentId))throw usage('私聊仅接受 kind=agent 和 targetId');
+    if(input.kind==='group' && (input.targetId!==undefined || (input.parentId ? !input.name?.trim() || input.memberAgentIds !== undefined : !input.memberAgentIds?.length)))throw usage('群聊需要 memberAgentIds；话题需要 parentId 和 name，成员跟随根群');
   }
   if(operation==='message') {
     if(flags['client-request-id']!==undefined){if(input.clientRequestId && input.clientRequestId!==flags['client-request-id'])throw usage('clientRequestId 两处输入不一致');input.clientRequestId=flags['client-request-id'];}
@@ -89,6 +89,7 @@ export async function executeCommunication(client,operation,id,flags,page,stdin,
     if(!resourceId(input.deliveryId))throw usage('deliveryId 需要精确 ID');
     return client.request(`${base}/deliveries/${input.deliveryId}/retry`,{method:'POST',body:{}});
   }
+  if(operation==='stop-discussion')return client.request(base+'/stop-discussion',{method:'POST',body:input});
   if(operation==='stop-execution')return client.request(base+'/stop-execution',{method:'POST',body:input});
   if(operation==='read')return client.request(base+'/read',{method:'POST',body:input});
   const result=await client.request(base,{method:operation==='create'?'POST':'PUT',body:input});

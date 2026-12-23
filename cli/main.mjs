@@ -70,7 +70,7 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
       if (args.length !== 3 || !validResourceId(id)) throw usage('需要精确资源 ID');
       allowed.push(...Object.keys(resources[group].operationInputs.usage.query));
     }
-    else if (['get', 'update', 'delete', 'test', 'start', 'terminate', 'stop-execution', 'progress', 'timeline', 'collaboration', 'questions', 'message', 'reply', 'artifacts', 'trigger', 'triggers', 'members', 'tools', 'check-compatibility', 'pause', 'resume', 'retry-now', 'retry-failed-node', 'retry-orchestration', 'pin', 'unpin', 'archive', 'unarchive', 'console', 'console-content', 'files', 'file', 'download', 'changes', 'diff', 'attachment', 'artifact', 'read', 'retry'].includes(operation)) { if (args.length !== 3 || !(group === 'runtimes' && Object.values(RUNTIME_PROVIDERS).some(item=>item.label===id)) && !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw usage('需要精确资源ID，不能使用名称或路径'); }
+    else if (['get', 'update', 'delete', 'test', 'start', 'terminate', 'stop-execution', 'stop-discussion', 'progress', 'timeline', 'collaboration', 'questions', 'message', 'reply', 'artifacts', 'trigger', 'triggers', 'members', 'tools', 'check-compatibility', 'pause', 'resume', 'retry-now', 'retry-failed-node', 'retry-orchestration', 'pin', 'unpin', 'archive', 'unarchive', 'console', 'console-content', 'files', 'file', 'download', 'changes', 'diff', 'attachment', 'artifact', 'read', 'retry'].includes(operation)) { if (args.length !== 3 || !(group === 'runtimes' && Object.values(RUNTIME_PROVIDERS).some(item=>item.label===id)) && !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw usage('需要精确资源ID，不能使用名称或路径'); }
     else if (operation === 'models') {
       if (args.length !== 3) throw usage('models 需要已支持的 Provider ID');
       validateInput({ provider: id }, contracts.runtimes.models.query, 'query');
@@ -91,7 +91,7 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
       if(operation==='attachment')allowed.push('attachment','output');
     }
     if(group==='communications') {
-      if(['message','read','retry','stop-execution'].includes(operation))allowed.push('file');
+      if(['message','read','retry','stop-execution','stop-discussion'].includes(operation))allowed.push('file');
       if(operation==='message')allowed.push('client-request-id');
       if(operation==='get')allowed.push('page','all');
       if(operation==='get' && flags.before!==undefined)throw usage('communications get 已改用 --page 翻页', '默认读取最新 20 条、最新在前；--page N 读取更早的第 N 页，--all 读取全部。');
@@ -259,7 +259,7 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
       if (!exact && matches.length !== 1) throw new CliError(matches.length ? 'AMBIGUOUS_REFERENCE' : 'NOT_FOUND', matches.length ? '角色名称不唯一，请使用 ID' : '角色不存在', '用 roles list 查询角色 ID。', 4);
       roleId = exact?.id || matches[0].id;
     }
-    const items = result[resource.key].filter(item => (!roleId || item.roleIds?.includes(roleId)) && (!flags.search || `${item.name || item.provider || ''} ${item.description || ''} ${item.mission || ''} ${item.prompt || ''} ${(item.capabilities || []).join(' ')}`.toLocaleLowerCase().includes(flags.search.trim().toLocaleLowerCase())));
+    const items = result[resource.key].filter(item => (!roleId || item.roleIds?.includes(roleId)) && (!flags.search || `${item.name || item.provider || ''} ${item.description || ''} ${item.mission || ''} ${item.prompt || ''} ${(Array.isArray(item.capabilities)?item.capabilities:[]).join(' ')}`.toLocaleLowerCase().includes(flags.search.trim().toLocaleLowerCase())));
     const selected = flags.all ? items : items.slice((page - 1) * 20, page * 20);
     return { items: selected, total: items.length, page: flags.all ? null : page, pageSize: flags.all ? null : 20, hasMore: !flags.all && page * 20 < items.length };
   }
@@ -308,7 +308,7 @@ function taskView(task, { summary = false } = {}) {
   if (task.projectId) base.projectId = task.projectId;
   if (task.autoRetry) base.autoRetry = task.autoRetry;
   if (summary) return base;
-  return { ...base, objective: task.objective,
+  return { ...base, ...(task.sourceChat && {sourceChat:task.sourceChat}), objective: task.objective,
     workspacePath: task.workspacePath,
     manager: reference(task.managerAgentId, task.managerSnapshot?.name), createdAt: task.createdAt };
 }
@@ -389,7 +389,7 @@ async function executeTaskCommand(client, operation, id, flags, page, stdin, opt
       input.workflowTemplateId = workflowId;
     }
     const { task } = await client.request(operation==='update'?`/api/tasks/${id}`:'/api/tasks', { method: operation==='update'?'PUT':'POST', body: input });
-    const receipt = keyFields(task, ['id', 'title', 'status', ...(task.projectId ? ['projectId'] : [])]);
+    const receipt = keyFields(task, ['id', 'title', 'status', ...(task.sourceChat ? ['sourceChat'] : []), ...(task.projectId ? ['projectId'] : [])]);
     if (!flags.start) return { task: receipt };
     try {
       const { run } = await client.request(`/api/tasks/${task.id}/run`, { method: 'POST', body: {} });

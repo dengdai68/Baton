@@ -32,6 +32,16 @@ export const historyTools = [
   }}
 }));
 
+export const currentTaskTools = [
+  {name:'current_task',description:'查询当前任务状态、进度、成员和执行中的工作。claimed 表示正在执行，统计包含本次调用。',properties:{}},
+  {name:'current_collaboration',description:'查看本次运行的公开协作记录。默认最近 10 条，按时间正序返回。用 nextBefore 作为 before 取更早记录。',properties:{
+    before:{type:'string',minLength:1},limit:{type:'integer',minimum:1,maximum:20,default:10}
+  }}
+].map(({name,description,properties})=>({
+  name,description,annotations:historyTools[0].annotations,_meta:historyTools[0]._meta,
+  inputSchema:{type:'object',additionalProperties:false,properties}
+}));
+
 const fields = {
   list_employees: ["query", "status", "page", "limit"],
   read_employee: ["agentId"],

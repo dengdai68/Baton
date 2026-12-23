@@ -462,3 +462,37 @@ test("employee directories isolate stable manager and participant identities, de
     assert.throws(()=>h.employeeHistoryList("manager","list_tasks",{page:0}),/分页/);
   } finally {h.closeHistory();}
 });
+
+test('task MCP binds the current run, reads live work and pages only public messages',async t=>{
+  const store=createStore(); t.after(()=>store.close());
+  const task=store.listTasks()[0], run=store.createRun(task.id);
+  store.updateRun(run.id,{status:'running'});
+  const delivery=store.enqueueDispatch(run.id,{recipientAgentId:run.manager.id,workflowNodeId:'requirements',purpose:'manager'});
+  store.claimDispatch(run.id);
+  const trace=store.createTrace(run.id,{agentId:run.manager.id,workflowNodeId:'requirements'});
+  store.attachDispatchTrace(delivery.id,trace.id);
+  const add=content=>store.addMessage({runId:run.id,sender:{type:'human',id:'human_operator',name:'用户'},content});
+  add('older');
+  await withHistoryTools(store,run.manager,{taskId:task.id,runId:run.id,traceId:trace.id,runtime:{},prompt:'test'},async input=>{
+    assert.match(input.systemPrompt,/current_task.*current_collaboration/);
+    const client=new Client({name:'current-test',version:'1'});
+    try{
+      const {command,args,env}=input.historyMcp;
+      await client.connect(new StdioClientTransport({command,args,env,stderr:'pipe'}));
+      assert.deepEqual((await client.listTools()).tools.map(x=>x.name).sort(),['current_collaboration','current_task','list_sessions','list_tasks']);
+      const query=async(name,args={})=>JSON.parse((await client.callTool({name,arguments:args})).content[0].text);
+      const status=await query('current_task');
+      assert.equal(status.members.find(m=>m.id===run.manager.id).status,'running');
+      assert.doesNotMatch(JSON.stringify(status),/systemPrompt|runtime|credential|environment/);
+      assert.equal((await client.callTool({name:'current_task',arguments:{runId:'other'}})).isError,true);
+      add('newer');
+      const page=await query('current_collaboration',{limit:1});
+      assert.equal(page.items[0].content,'newer');assert.ok(page.hasMore);
+      const previous=await query('current_collaboration',{before:page.nextBefore,limit:1});
+      assert.equal(previous.items[0].content,'older');
+      assert.equal((await client.callTool({name:'current_collaboration',arguments:{limit:21}})).isError,true);
+      store.completeTrace(trace.id);store.completeDispatch(delivery.id);
+      assert.equal((await query('current_task')).members.find(m=>m.id===run.manager.id).status,'idle');
+    }finally{await client.close()}
+  });
+});

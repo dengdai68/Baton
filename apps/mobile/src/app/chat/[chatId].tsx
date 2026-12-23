@@ -1,3 +1,5 @@
+import { resolveAddresses } from '@shared/contracts/addresses.mjs';
+import { statusLabel } from '@/ui/status';
 import { useMessageDraft, useWorkspaceDraft } from '@/api/queries';
 import { communications } from '@shared/contracts/communications.mjs';
 import { validateInput } from '@shared/contracts/validate.mjs';
@@ -29,7 +31,7 @@ import { Txt } from '@/ui/text';
 import { useToast } from '@/ui/toast';
 import { useClient } from '@/workspace/session';
 
-type Outgoing = { id: string; content: string; createdAt: string; status: OutgoingMessageStatus; error?: string; attachments: LocalAttachment[]; mentionAgentIds: string[] };
+type Outgoing = { audienceRevision?:string; id: string; content: string; createdAt: string; status: OutgoingMessageStatus; error?: string; attachments: LocalAttachment[]; mentionAgentIds: string[] };
 const requestId = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
 
 export default function Conversation() {
@@ -91,9 +93,11 @@ export default function Conversation() {
       toast(issue.rule === 'maxLength' ? $t('消息最多 {0} 字符。', [contentSchema.maxLength]) : $tm(issue.message), true);
       return;
     }
+    const parsed = group && !retry ? resolveAddresses(content,members) : {ids:[],issue:null};
+    if (parsed.issue) {toast($t('请核对 @ 的成员，或从列表中选择。'),true);return;}
     const entry: Outgoing = retry ? { ...retry, status: 'sending', error: undefined } : {
       id: requestId(), content, createdAt: new Date().toISOString(), status: 'sending', attachments: files,
-      mentionAgentIds: members.filter((member) => content.includes('@' + member.name)).map((member) => member.id),
+      mentionAgentIds:parsed.ids, audienceRevision:chat?.audienceRevision,
     };
     sendInProgress.current = true;
     setOutbox((current) => [...current.filter((item) => item.id !== entry.id), entry]);
@@ -103,7 +107,7 @@ export default function Conversation() {
     try {
       const base = `/api/communications/${encodeURIComponent(chatId)}`;
       const input: ChatMessageInput = {
-        content: entry.content, mentionAgentIds: entry.mentionAgentIds, clientRequestId: entry.id,
+        content: entry.content, ...(entry.audienceRevision && {audienceRevision:entry.audienceRevision}), mentionAgentIds: entry.mentionAgentIds, clientRequestId: entry.id,
         attachmentIds: await uploadAttachmentIds(client, base + '/attachments', entry.attachments),
       };
       const issue = validateInput(input, communications.message.body);
@@ -168,6 +172,16 @@ export default function Conversation() {
       const member = members.find(member => member.id === delivery.agentId)?.name || $t("员工");
       recovery.push(<Txt key={delivery.id} variant="small" tone="secondary">{$t("{0} 等待自动重试（{1}/{2}）", [member, delivery.autoRetry.attempt, delivery.autoRetry.limit])}</Txt>);
     }
+    if (group) {
+      const linked = chat?.linkedTasks?.find(item=>item.messageId===message.id);
+      const action = message.action && {ask:'咨询',answer:'答复',delegate:'派工',report:'汇报',tell:'告知',reply:''}[message.action];
+      if (linked || action || message.limitReached) recovery.push(<View key="actions" style={{gap:5}}>
+        {action ? <Txt variant="small" tone="secondary">{$t(action)}</Txt> : null}
+        {message.limitReached ? <Txt variant="small">{$t('接力已达上限，请发送新消息继续。')}</Txt>:null}
+        {linked ? <View><Txt accessibilityRole="button" onPress={()=>router.push({pathname:'/task/[taskId]',params:{taskId:linked.id}})}>{linked.title} · {statusLabel(linked.status)}</Txt>
+          <Txt variant="small" tone="secondary">{linked.summary || linked.questions?.join('\n')}</Txt></View> : null}
+      </View>);
+    }
     if (message.sender.type === 'human') {
       return (
         <View>
@@ -187,6 +201,7 @@ export default function Conversation() {
           <CollapsibleBody content={message.content} mentions={mentionNames} />
           <MessageAttachments items={message.attachments} scope="communications" ownerId={chatId} />
         </AgentMessage>
+        {recovery}
       </View>
     );
   }

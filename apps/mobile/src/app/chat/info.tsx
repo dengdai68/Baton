@@ -36,6 +36,7 @@ export default function ConversationInfo() {
   const catalog = useCatalog();
   const conversation = useConversation(chatId);
   const chat = conversation.data?.pages[0]?.conversation;
+  const [newTopic,setNewTopic]=useState(false);
   const [editing, setEditing] = useState<string[] | null>(null);
   const [saving, setSaving] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -110,6 +111,21 @@ export default function ConversationInfo() {
         subtitle={group ? $t('群聊 · {0} 位成员', [chat.members.length]) : member?.description || $t('长期私聊')}
         badges={!group && member ? <Tag label={providerLabel(member)} /> : undefined}
       />
+      {group && <>
+        <GroupedSection title={$t('群聊话题')}>
+          {[{id:chat.parentId||chat.id,name:chat.parentName||chat.name},...chat.topics||[]].map(row=>
+            <GroupedRow key={row.id} title={row.name} value={row.id===chatId?'✓':''} onPress={()=>router.replace({pathname:'/chat/[chatId]',params:{chatId:row.id}})}/>)}
+          <GroupedRow title={$t('创建话题')} onPress={()=>setNewTopic(true)}/>
+        </GroupedSection>
+        <PromptDialog visible={newTopic} title={$t('创建话题')} label={$t('新话题')} value="" confirmLabel={$t('创建')} onCancel={()=>setNewTopic(false)} onSubmit={async(name)=>{
+          setNewTopic(false);
+          try {
+            const result=await client.post<{conversation:{id:string}}>('/api/communications',{kind:'group',name,parentId:chat.parentId||chat.id});
+            await queryClient.invalidateQueries({queryKey:scope});
+            router.replace({pathname:'/chat/[chatId]',params:{chatId:result.conversation.id}});
+          } catch(error){toast((error as Error).message,true);}
+        }}/>
+      </>}
       <GroupedSection title={group ? $t('成员') : $t('员工')}>
         {chat.members.map((item) => (
           <GroupedRow key={item.id}
@@ -118,7 +134,7 @@ export default function ConversationInfo() {
             subtitle={item.running ? $t('正在回复…') : [providerLabel(item), item.runtime?.model].filter(Boolean).join(' · ') || item.description}
             trailing={<IconButton icon={SquareTerminal} label={$t('查看 {0} 的控制台', [item.name])} tone="neutral" onPress={() => openConsole(item.id)} />} />
         ))}
-        {group ? <GroupedRow icon={UserPlus} title={$t('添加或移除成员')} onPress={() => setEditing(chat.members.map((item) => item.id))} /> : null}
+        {group && !chat.parentId ? <GroupedRow icon={UserPlus} title={$t('添加或移除成员')} onPress={() => setEditing(chat.members.map((item) => item.id))} /> : null}
       </GroupedSection>
       {group ? (
         <GroupedSection footer={$t('删除后无法恢复；员工本身不受影响。')}>

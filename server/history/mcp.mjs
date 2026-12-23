@@ -2,15 +2,16 @@ import http from "node:http";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { ListToolsRequestSchema, CallToolRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { historyTools, historyToolInstructions } from "./index.mjs";
+import { historyTools, currentTaskTools, historyToolInstructions } from "./index.mjs";
 
 const socketPath = process.env.BATON_HISTORY_SOCKET;
 if (!socketPath) throw new Error("历史查询桥未配置");
+const tools = process.argv.includes('--task') ? [...historyTools,...currentTaskTools] : historyTools;
 const server = new Server({name:"baton-history",version:"1.0.0"},{capabilities:{tools:{}},instructions:historyToolInstructions});
-server.setRequestHandler(ListToolsRequestSchema,async () => ({tools:historyTools}));
+server.setRequestHandler(ListToolsRequestSchema,async () => ({tools}));
 server.setRequestHandler(CallToolRequestSchema,async request => {
   try {
-    if (!historyTools.some(t => t.name === request.params.name)) throw new Error("未知历史工具");
+    if (!tools.some(t => t.name === request.params.name)) throw new Error("未知历史工具");
     const result = await new Promise((resolve,reject) => {
       const req = http.request({socketPath,path:"/query",method:"POST",headers:{"Content-Type":"application/json"}},res => {
         let body=""; res.setEncoding("utf8");

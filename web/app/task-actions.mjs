@@ -1,3 +1,4 @@
+import { resolveAddresses } from '../../client/contracts/addresses.mjs';
 import { upgradeTaskMarkdown } from "./console-content.mjs";
 import { html } from "../html.mjs";
 // Task start, retry, pause, completion, deletion and operator instructions.
@@ -64,8 +65,9 @@ export function createTaskActions({ refresh, setView, confirmTaskOutgoing, rende
     const runId = state.selectedRunId;
     const view = workspaceView(runId);
     if (!replyToMessageId && pendingHumanQuestions(state.workspace, view).length) { toast($t("请在待答问题上点击「回复此问题」，再发送回答。"), true); return; }
-    const targets = agents.filter((agent) => new RegExp(`@${agent.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|\\s|[，,。.!！?？:：;；])`).test(content));
-    if (!replyToMessageId && new Set(targets.map(agent => agent.name)).size < targets.length) { toast($t("同名成员无法通过 @ 名称区分，请使用成员 ID 发送。"), true); return; }
+    const parsed = replyToMessageId ? {ids:[]} : resolveAddresses(content,agents);
+    if (parsed.issue) { toast($t("请核对 @ 的成员，或从列表中选择。"),true); return; }
+    const targets = agents.filter(agent => parsed.ids.includes(agent.id));
     const address = replyToMessageId || !targets.length ? {} : targets.length === 1
       ? { recipientAgentId: targets[0].id } : { recipientAgentIds: targets.map(agent => agent.id) };
     if (view.sending || state.workspace?.run.task.archivedAt) return;

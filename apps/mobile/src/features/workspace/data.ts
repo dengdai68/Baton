@@ -18,6 +18,7 @@ export type Dispatch = {
 };
 export type WorkflowNode = { id: string; title?: string; name?: string; description?: string; type?: string; deliverable?: string };
 export type RunTask = TaskSummary & {
+  sourceChat?:{conversationId:string;messageId:string};
   workflowSnapshot?: { name?: string; nodes?: WorkflowNode[]; edges?: unknown[] } | null;
   automationId?: string; workspacePath?: string; managerAgentId?: string;
 };

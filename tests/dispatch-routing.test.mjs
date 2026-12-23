@@ -137,7 +137,7 @@ process.stdout.write(JSON.stringify({type:'turn.completed'})+String.fromCharCode
   const inputs=(await readFile(capture,'utf8')).trim().split('\n').map(JSON.parse);
   const codexInputs=inputs.filter(row=>row.runtime==='codex');
   assert.equal(codexInputs.length,1,'one codex turn');
-  assert.match(codexInputs[0].input,/^Runtime 交接：Runtime 已从 Claude Code 切换为 Codex/,'the new session starts with the handover block');
+  assert.match(codexInputs[0].input,/^【Runtime 交接】\nRuntime 已从 Claude Code 切换为 Codex/,'the new session starts with the handover block');
   assert.doesNotMatch(codexInputs[0].input,/baton tasks console /);
   assert.match(codexInputs[0].input,/task_created.*OBJECTIVE_SWITCH[\s\S]*HANDOFF_MARKER/);
   assert.equal(codexInputs[0].system,inputs[0].system,'system instructions are byte-identical across the switch');
@@ -206,7 +206,7 @@ test('a malformed consultation inside managerDecision cannot request human accep
   const store=createFixtureStore();
   try {
     const run=store.createRun(store.listTasks()[0].id);store.updateRun(run.id,{status:'running'});
-    assert.throws(()=>scheduleManagerFollowup(store,run.id,{traceIds:[]},{nextNodeId:null,nextAgentId:null,type:'consultation',question:'请确认',audience:'human'}),/顶层 consultation/);
+    assert.throws(()=>scheduleManagerFollowup(store,run.id,{traceIds:[]},{nextNodeId:null,nextAgentId:null,type:'consultation',question:'请确认',audience:'human'}),/coordination\.consultation/);
     assert.equal(store.getRun(run.id).status,'running');
     assert.equal(store.getRun(run.id).acceptanceRequest ?? null,null);
   } finally {store.close();}
@@ -581,9 +581,9 @@ const systemPrompt = instructionFlag < 0 ? "" : (await import("node:fs")).readFi
 const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt + String.fromCharCode(10,10) + "[本轮输入]" + String.fromCharCode(10) + userPrompt;
 const promptHash = createHash("sha256").update(prompt, "utf8").digest("hex");
 const out = { kind: "node_result", summary: "fixture 交付", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "输入充分", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
-if (prompt.includes("任务：失败重试代码")) {
+if (existsSync(${JSON.stringify(join(root,"retry-scenario"))})) {
   if (prompt.includes('"purpose":"delivery_review"')) out.deliveryReview = { verdict: "pass", restartFromNodeId: "", findings: ["源码、测试和报告均已接纳"] };
-  else if (prompt.includes("任务级项目经理")) out.managerDecision = { nextNodeId: prompt.includes('"type":"node"') ? null : "development", nextAgentId: "agent_engineer", rationale: "核对代码交付" };
+  else if (prompt.includes("任务级项目经理")) out.managerDecision = { nextNodeId: prompt.includes("fixture 交付") ? null : "development", nextAgentId: prompt.includes("fixture 交付") ? null : "agent_engineer", rationale: "核对代码交付" };
   else if (!existsSync("../../retry-marker")) {
     writeFileSync("../../retry-marker", "failed");
     writeFileSync("SOURCE.js", "export const value = 1;\\n");
@@ -596,8 +596,8 @@ if (prompt.includes("任务：失败重试代码")) {
 } else if (prompt.includes("任务级项目经理")) {
   out.managerDecision = prompt.includes("独立测试已完成") ? { nextNodeId: null, nextAgentId: null, rationale: "交付已接纳，进入复核" } : prompt.includes("已在绑定仓库完成研发交付") ? { nextNodeId: "testing", nextAgentId: "agent_tester", rationale: "交独立成员测试" } : { nextNodeId: "development", nextAgentId: "agent_engineer", rationale: "正式派发研发" };
 } else {
-  if (prompt.includes('"purpose":"instruction"')) { mkdirSync("../../docs/requirements", { recursive: true }); writeFileSync("../../docs/requirements/brief.md", "越界写入\\n"); }
-  else if (prompt.includes('"workflowNodeId":"testing"')) { mkdirSync("docs/testing", { recursive: true }); writeFileSync("docs/testing/review.md", "# 独立测试报告\\n"); out.summary = "独立测试已完成"; }
+  if (prompt.includes('本轮职责：处理指令（instruction）')) { mkdirSync("../../docs/requirements", { recursive: true }); writeFileSync("../../docs/requirements/brief.md", "越界写入\\n"); }
+  else if (prompt.includes('工作流节点：testing')) { mkdirSync("docs/testing", { recursive: true }); writeFileSync("docs/testing/review.md", "# 独立测试报告\\n"); out.summary = "独立测试已完成"; }
   else { writeFileSync("FEATURE.md", "# 真实研发交付\\nPROMPT_SHA256:" + promptHash + "\\n"); out.summary = "已在绑定仓库完成研发交付"; }
 }
 if(out.managerDecision?.nextNodeId === null) out.managerDecision.nextAgentId = null;
@@ -655,7 +655,7 @@ console.log(JSON.stringify({ type: "result", result: JSON.stringify(out) }));
   assert.equal(snapshot.prompt.redacted, false, "fixture prompt contains no credential shapes");
   assert.equal(snapshot.prompt.truncated, false);
   assert.match(snapshot.prompt.text, /真实链路/);
-  assert.match(snapshot.prompt.text, /当前投递：/);
+  assert.match(snapshot.prompt.text, /【当前投递】\n/);
   const received = snapshot.prompt.text;
   const receivedHash = createHash("sha256").update(received, "utf8").digest("hex");
   const delivered = await readFile(join(workspace.run.task.workspacePath, "repos/app/FEATURE.md"), "utf8");
@@ -689,6 +689,7 @@ console.log(JSON.stringify({ type: "result", result: JSON.stringify(out) }));
   // Run 3: a failed developer subprocess writes repository source/tests; its
   // retry writes only a report. The original code files must still be captured.
   const task3 = store.createTask({managerAgentId:'system_project_manager', title: "失败重试代码", objective: "失败后源码和测试仍应接纳", memberAgentIds: store.listTeams()[0].memberAgentIds, workflowTemplateId: "software_delivery", nodeAssignments: { requirements: "agent_analyst", design: "agent_designer", development: "agent_engineer", testing: "agent_tester", bug_fix: "agent_engineer", regression: "agent_tester" }, managerRuntime: { provider: "claude-code", executable } });
+  await writeFile(join(root,"retry-scenario"),"enabled");
   store=freezeHistoricalRepository(store,task3.id);
   const run3 = store.createRun(task3.id);
   await executeRun(store, run3.id, { runFilesRoot: join(root, "audit") });
@@ -772,7 +773,7 @@ if (prompt.includes('"purpose":"delivery_review"')) {
   out.needsHuman = true;
   out.inputAssessment = { sufficient: false, sourceNodeIds: [], rationale: "需要人类决策", missingEvidence: ["人类判断"] };
   out.consultation = { audience: "human", recipientAgentId: "", question: "确定性失败已升级，请人类决策", questionType: "escalation", routingReason: "团队无法修复的确定性失败", consideredMemberIds: ["agent_tester"] };
-} else if (prompt.includes('"workflowNodeId":"testing"')) {
+} else if (prompt.includes('工作流节点：testing')) {
   if (prompt.includes("变动错误") && prompt.includes('"lastErrorKind":"workspace_artifact"')) {
     console.log(JSON.stringify({ type: "result", result: "这不是合法JSON" }));
     process.exit(0);
@@ -786,9 +787,9 @@ if (prompt.includes('"purpose":"delivery_review"')) {
     mkdirSync("docs/requirements", { recursive: true });
     writeFileSync("docs/requirements/brief.md", "越界写入\\n");
   }
-} else if (prompt.includes('"workflowNodeId":"requirements"')) {
+} else if (prompt.includes('工作流节点：requirements')) {
   process.exit(1);
-} else if (prompt.includes('"workflowNodeId":"design"')) {
+} else if (prompt.includes('工作流节点：design')) {
   console.log(JSON.stringify({ type: "result", result: "这不是合法JSON" }));
   process.exit(0);
 }
@@ -912,6 +913,8 @@ test('employee consultation waits for B and queues the original A delivery with 
   assert.throws(()=>store.answerQuestion(run.id,question.id,'不属于我的问题',{type:'agent',id:'agent_tester'}),/待回答问题/);
   const answer=store.answerQuestion(run.id,question.id,'字段为 name',{type:'agent',id:'agent_engineer',name:'B'});store.completeDispatch(b.id);
   assert.equal(answer.replyToMessageId,question.id);assert.equal(answer.recipient.id,'agent_analyst');
+  assert.equal(store.memberInputMessages(a.id,{includeCurrent:true}).find(row=>row.id===answer.id).originalRequest,'请澄清接口字段');
+  assert.equal(store.memberInputMessages(a.id).find(row=>row.id===answer.id).originalRequest,undefined);
   assert.equal(store.getDispatch(a.id).status,'queued');assert.ok(store.getDispatch(a.id).messageIds.includes(answer.id));
   assert.equal(store.claimDispatch(run.id).id,a.id);
  }finally{store.close();}

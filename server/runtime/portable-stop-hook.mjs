@@ -6,11 +6,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const providers = new Set(['cursor', 'kimi', 'pi', 'opencode']);
+import { runtimeCapabilities } from '../../client/runtime-providers.mjs';
 const shellQuote = (value) => "'" + value.replaceAll("'", "'\\''") + "'";
 
 export async function withPortableStopHook(input, invoke) {
-  if (!input.requestFormatCorrection || input.formatCorrection || !providers.has(input.runtime.provider))
+  if (!input.requestFormatCorrection || input.formatCorrection || runtimeCapabilities(input.runtime.provider).correction !== 'hook-or-resume')
     return invoke(input);
   const prefix = join(tmpdir(), 'baton-stop-');
   const dir = await mkdtemp(Buffer.byteLength(prefix) < 85 ? prefix : '/tmp/baton-stop-');

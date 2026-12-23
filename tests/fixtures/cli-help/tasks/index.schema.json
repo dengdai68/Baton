@@ -106,6 +106,24 @@
           "required": [
             "name"
           ]
+        },
+        "sourceChat": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "conversationId": {
+              "type": "string",
+              "description": "来源群或话题的会话 ID。"
+            },
+            "messageId": {
+              "type": "string",
+              "description": "转为任务的公开消息 ID，同一条消息只关联一项任务。"
+            }
+          },
+          "required": [
+            "conversationId",
+            "messageId"
+          ]
         }
       },
       "required": [

@@ -74,9 +74,10 @@ async function prepareGeminiHome(input,environment){
 
 // Only the primary chat request gets a response schema. Other Gemini model
 // requests (routing, summarization, and named subagents) use their own contracts.
+import { runtimeCapabilities } from '../../client/runtime-providers.mjs';
 async function runWithGeminiSchema(input,environment,execute){
   const model=input.runtime.model;
-  const supportsToolsAndSchema=/^gemini-[34](?:[.-]|$)/.test(model || '');
+  const supportsToolsAndSchema=runtimeCapabilities('gemini', model).output === 'model-schema';
   // Gemini CLI retains tools:[{functionDeclarations:[]}] even with a deny-all
   // policy. Earlier models don't support tools plus responseJsonSchema.
   if(!input.outputSchema || !supportsToolsAndSchema)return execute();
@@ -161,7 +162,16 @@ export function portableEvents(provider,{session,content,outputSchema}) {
   const returned=(id,value,isError=false)=>output('tool.completed','tool_result',{output:value},{toolResultId:id,status:isError?'failed':'completed'});
   const answer=(value,append=false)=>{const text=textOf(value);if(append)finalText+=text;else finalText=text;return output('assistant.message','output',{text});};
   const failed=value=>{failure=typeof value==='string'?value:value?.message || 'Provider 执行失败';complete=false;return output('error','error',{text:failure});};
+  // Filter before usage, auditing and terminal processing, including nested parts.
+  const belongs = event => {
+    if (provider !== 'opencode') return true;
+    const expected = observed || (session?.resume && session.sessionId);
+    if (!observed && event.sessionID && expected && event.sessionID !== expected) throw new Error('Provider 返回的会话 ID 与当前成员绑定不一致');
+    return !(event.sessionID && expected && event.sessionID !== expected ||
+      event.part?.sessionID && (expected || event.sessionID) && event.part.sessionID !== (expected || event.sessionID));
+  };
   const normalize=event=>{
+    if (!belongs(event)) return [];
     const events=[];
     if(provider==='gemini') {
       if(event.type==='init')return connected(event.session_id);
@@ -241,7 +251,7 @@ export function portableEvents(provider,{session,content,outputSchema}) {
     }
     return output(event.type || 'provider.event','system');
   };
-  return {normalize,getTerminalFailure:()=>failure,getFinal:()=>{if(!complete)throw new Error('Provider 未返回明确的完成事件');if(!observed)throw new Error('Provider 未确认成员会话 ID');return finalText;}};
+  return {normalize,belongs,getTerminalFailure:()=>failure,getFinal:()=>{if(!complete)throw new Error('Provider 未返回明确的完成事件');if(!observed)throw new Error('Provider 未确认成员会话 ID');return finalText;}};
 }
 
 export function nativeModelWithEffort({provider,model,effort}) {
@@ -404,6 +414,7 @@ async function invokePortableCli(input,api,privateHome) {
   const events=portableEvents(provider,{session,outputSchema:input.outputSchema,content:fields=>api.content(fields,diagnosticPrompt)});
   // Account for native usage even when content normalization returns no public event.
   const normalizeEvent = frame => {
+    if (!events.belongs(frame)) return [];
     input.observeUsage?.(frame);
     const normalized=events.normalize(frame);
     if(provider==='cursor' && input.stopHook && frame.type==='result' && frame.subtype==='success' && !frame.is_error){

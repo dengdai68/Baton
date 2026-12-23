@@ -57,6 +57,15 @@ export async function prepareHandover(records, { runtime, runId, executionKey, c
       summary = parsed.summary;
     } finally { await rm(root, {recursive:true, force:true}); }
   }
-  return { history: { text: summary, original: text, count: records.length },
+  // Retain the exact recent decisions as well as the model's rolling summary.
+  const recent = [];
+  let remaining = 12 * 1024;
+  for (let i = records.length - 1; i >= 0; --i) {
+    const line = JSON.stringify(records[i]);
+    remaining -= Buffer.byteLength(line) + 1;
+    if (remaining < 0) break;
+    recent.unshift(line);
+  }
+  return { history: { text: summary, recent: recent.join('\n'), original: text, count: records.length },
     onUsage: (usage, baseline) => onUsage(combineUsage(total, usage), baseline) };
 }

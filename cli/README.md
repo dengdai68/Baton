@@ -222,3 +222,7 @@ Baton 保留在菜单栏时可正常运行 tasks collaboration。CLIENT_UNAVAILA
 创建或编辑草稿时加 --start，成功回执中的 task 也保留已关联的 projectId。
 
 员工记忆使用 `agents memories`、`agents update-memory` 和 `agents delete-memory`。通过目录引用解析员工，再由同一认证客户端调用[记忆接口](../docs/21-configuration-cli.md#管理员工记忆)。不直接打开员工数据库。
+
+`communications` 支持群成员编辑、话题和 stop-discussion。转任务使用 `tasks create` 的 sourceChat，查询用 `tasks get` 和 `communications get`。运行时能力见 `runtimes get`。
+
+communications message 省略 mentionAgentIds 时解析正文 @姓名，姓名后用空格或标点。显式数组优先，[] 广播。咨询答复和委派汇报回传原发起人。

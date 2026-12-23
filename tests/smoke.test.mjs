@@ -1,3 +1,4 @@
+import { resolveAddresses } from '../client/contracts/addresses.mjs';
 import * as templates from "../web/html.mjs";
 import { readRendererStyles } from "./helpers/renderer-styles.mjs";
 import { readRendererSource, readRendererModule, rendererSection, recordFixtureDocument } from "./helpers/renderer-source.mjs";
@@ -585,7 +586,7 @@ const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt +
 const reviewEvidence = [...prompt.matchAll(/"id":"(artifact_[^"]+)"/g)].map((match) => match[1]).slice(0, 1);
 const out = { kind: "node_result", summary: "恢复后的本地交付", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "恢复后可继续", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
 if (prompt.includes('"purpose":"delivery_review"')) out.deliveryReview = { verdict: "pass", restartFromNodeId: "requirements", findings: ["恢复后的 Trace 已复核"] };
-else if (prompt.includes("任务级项目经理")) out.managerDecision = { nextNodeId: prompt.includes('"type":"node"') ? null : "requirements", rationale: "恢复后先完成需求职责" };
+else if (prompt.includes("任务级项目经理")) out.managerDecision = { nextNodeId: prompt.includes("恢复后的本地交付") ? null : "requirements", rationale: "恢复后先完成需求职责" };
 else { mkdirSync("docs/requirements", { recursive: true }); writeFileSync("docs/requirements/recovery.md", "# Recovery\\nverified after checkout."); }
 if(out.managerDecision?.nextNodeId && !out.managerDecision.nextAgentId) {
   const staff = JSON.parse((prompt.split("可咨询角色：")[1] || "[]").split(String.fromCharCode(10))[0]).filter(row=>row.type==="agent" && row.taskRole!=="manager");
@@ -1737,13 +1738,13 @@ const userPrompt = process.argv.at(-1) || "";
 const instructionFlag = process.argv.indexOf("--append-system-prompt-file");
 const systemPrompt = instructionFlag < 0 ? "" : (await import("node:fs")).readFileSync(process.argv[instructionFlag+1],"utf8");
 const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt + String.fromCharCode(10,10) + "[本轮输入]" + String.fromCharCode(10) + userPrompt;
-const isTesting = prompt.includes('"purpose":"node"') && prompt.includes('"workflowNodeId":"testing"');
+const isTesting = prompt.includes('本轮职责：执行节点（node）') && prompt.includes('工作流节点：testing');
 if (!isTesting) writeFileSync("provider-cwd.txt", process.cwd());
 const args = process.argv.slice(2), sessionFlag = args.findIndex((item) => item === "--session-id" || item === "--resume"), sessionId = sessionFlag >= 0 ? args[sessionFlag + 1] : null;
 const reviewEvidence = [...prompt.matchAll(/"id":"(artifact_[^"]+)"/g)].map((match) => match[1]).slice(0, 1);
 const out = { kind: "node_result", summary: "真实交付", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "输入足够", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
 if (prompt.includes('"purpose":"delivery_review"')) out.deliveryReview = { verdict: "pass", restartFromNodeId: "verify", findings: ["真实 Trace 已验收"] };
-else if (prompt.includes("任务级项目经理")) { out.managerDecision = { nextNodeId: prompt.includes("独立验证完成") ? null : prompt.includes('"type":"node"') ? "testing" : "verify", rationale: "依据 Trace 决定" }; out.decisions = [{ summary: "保留追加验收标准", impact: "amendment", affectedNodeIds: ["verify"], rationale: "人类消息" }]; }
+else if (prompt.includes("任务级项目经理")) { out.managerDecision = { nextNodeId: prompt.includes("独立验证完成") ? null : prompt.includes("真实交付") ? "testing" : "verify", rationale: "依据 Trace 决定" }; out.decisions = [{ summary: "保留追加验收标准", impact: "amendment", affectedNodeIds: ["verify"], rationale: "人类消息" }]; }
 else { if (!prompt.includes("purpose 为 node 或 instruction：") || !prompt.includes("最终完成须由人类确认")) throw new Error("普通职责提示缺少成员职责规则或人类确认边界"); if (isTesting) { mkdirSync("docs/testing", { recursive: true }); writeFileSync("docs/testing/review.md", "# Fixture independent testing report"); out.summary = "独立验证完成"; } }
 if (sessionId) console.log(JSON.stringify({ type: "system", subtype: "init", session_id: sessionId }));
 console.log(JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "RUNTIME_AUDIT_SENTINEL /private/model-output" }] } }));
@@ -1806,8 +1807,8 @@ const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt +
 const reviewEvidence = [...prompt.matchAll(/"id":"(artifact_[^"]+)"/g)].map((match) => match[1]).slice(0, 1);
 const out = { kind: "node_result", summary: "真实交付", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "输入足够", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
 if (prompt.includes('"purpose":"delivery_review"')) out.deliveryReview = { verdict: "pass", restartFromNodeId: "architecture", findings: ["咨询答复已纳入复核"] };
-else if (userPrompt.split(String.fromCharCode(10))[0].includes('"purpose":"consultation"')) { out.summary = "需求口径确认：token 仅内存，成功后停留当前页。"; }
-else if (prompt.includes("任务级项目经理")) out.managerDecision = { nextNodeId: prompt.includes('"type":"node"') ? null : "architecture", rationale: "按咨询事实路由" };
+else if (userPrompt.includes('本轮职责：回答成员咨询（consultation）')) { out.summary = "需求口径确认：token 仅内存，成功后停留当前页。"; }
+else if (prompt.includes("任务级项目经理")) out.managerDecision = { nextNodeId: prompt.includes("架构师已将咨询结论落实到交付") ? null : "architecture", rationale: "按咨询事实路由" };
 else if (prompt.includes("token 仅内存，成功后停留当前页")) { mkdirSync("docs/architecture", { recursive: true }); mkdirSync("docs/testing", { recursive: true }); writeFileSync("docs/architecture/token-policy.md", "# Token policy\\n仅内存保存。"); writeFileSync("docs/testing/review.md", "# Fixture testing report"); out.summary = "架构师已将咨询结论落实到交付。"; }
 else out.consultation = { audience: "agent", recipientAgentId: "${analyst.id}", question: "请确认 token 与成功页口径", questionType: "业务口径", routingReason: "该成员负责需求定义", consideredMemberIds: ["${analyst.id}"] };
 if(out.managerDecision?.nextNodeId && !out.managerDecision.nextAgentId) {
@@ -1841,7 +1842,7 @@ const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt +
 const reviewEvidence = [...prompt.matchAll(/"id":"(artifact_[^"]+)"/g)].map((match) => match[1]).slice(0, 1);
 const out = { kind: "node_result", summary: "重试后的真实交付", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "输入足够", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
 if (prompt.includes('"purpose":"delivery_review"')) out.deliveryReview = { verdict: "pass", restartFromNodeId: "verify", findings: ["重试后的 Trace 已验收"] };
-else if (prompt.includes("任务级项目经理")) out.managerDecision = { nextNodeId: prompt.includes('"type":"node"') ? null : "verify", rationale: "失败事实已保留，现可进入复核" };
+else if (prompt.includes("任务级项目经理")) out.managerDecision = { nextNodeId: prompt.includes("重试后的真实交付") ? null : "verify", rationale: "失败事实已保留，现可进入复核" };
 else { mkdirSync("docs/verify", { recursive: true }); mkdirSync("docs/testing", { recursive: true }); writeFileSync("docs/verify/retry.md", "# Retry evidence"); writeFileSync("docs/testing/review.md", "# Fixture testing report"); }
 if(out.managerDecision?.nextNodeId && !out.managerDecision.nextAgentId) {
   const staff = JSON.parse((prompt.split("可咨询角色：")[1] || "[]").split(String.fromCharCode(10))[0]).filter(row=>row.type==="agent" && row.taskRole!=="manager");
@@ -1890,7 +1891,7 @@ const systemPrompt = instructionFlag < 0 ? "" : (await import("node:fs")).readFi
 const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt + String.fromCharCode(10,10) + "[本轮输入]" + String.fromCharCode(10) + userPrompt;
 const out = { kind: "node_result", summary: "fixture", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "fixture", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
 if (prompt.includes('"purpose":"delivery_review"')) out.deliveryReview = { verdict: "pass", restartFromNodeId: "", findings: ["源码和测试已接纳"] };
-else if (prompt.includes("任务级项目经理")) out.managerDecision = { nextNodeId: prompt.includes('"type":"node"') ? null : "develop", nextAgentId: null, rationale: "按交付事实路由" };
+else if (prompt.includes("任务级项目经理")) out.managerDecision = { nextNodeId: prompt.includes("重试已写入业务文件") ? null : "develop", nextAgentId: null, rationale: "按交付事实路由" };
 else if (!existsSync(".baton/first-attempt-marker")) {
   writeFileSync(".baton/first-attempt-marker", "failed");
   mkdirSync("docs/development/src", { recursive: true }); mkdirSync("docs/development/test", { recursive: true });
@@ -1899,7 +1900,7 @@ else if (!existsSync(".baton/first-attempt-marker")) {
   rmSync("docs/development/obsolete.md");
   console.error('API Error: 503 temporarily unavailable');
   process.exit(1);
-} else { mkdirSync("docs/development", { recursive: true }); writeFileSync("docs/development/src/main.js", "export const answer = 43;\\n"); writeFileSync("docs/development/report.md", "# Retried delivery\\n"); }
+} else { out.summary = "重试已写入业务文件"; mkdirSync("docs/development", { recursive: true }); writeFileSync("docs/development/src/main.js", "export const answer = 43;\\n"); writeFileSync("docs/development/report.md", "# Retried delivery\\n"); }
 if(out.managerDecision?.nextNodeId && !out.managerDecision.nextAgentId) {
   const staff = JSON.parse((prompt.split("可咨询角色：")[1] || "[]").split(String.fromCharCode(10))[0]).filter(row=>row.type==="agent" && row.taskRole!=="manager");
   const node = out.managerDecision.nextNodeId, known = ({development:"agent_engineer",develop:"agent_engineer",testing:"agent_tester",regression:"agent_tester",architecture:"agent_designer"})[node] || "agent_analyst";
@@ -2029,7 +2030,7 @@ test("console and diagrams render the PM-owned current focus, not node lifecycle
   assert.doesNotMatch(app, /run\.nodeStates/); });
 test("termination confirmation describes Run audit facts rather than invented node lifecycle", async () => { const app = await readRendererSource(); assert.match(app, /将本次 Run 标记为已终止，并取消尚未完成的协作投递/);
   assert.match(app, /Trace、Artifact、消息与终止审计记录会保留/); assert.doesNotMatch(app, /所有未完成节点标记为已跳过/); });
-test("collaboration responsibilities come from configured prompts, not role-name branches", async () => { const source = await readFile(new URL("../server/prompts.mjs", import.meta.url), "utf8"); assert.match(source, /agent.systemPrompt/); assert.match(source, /agent.capabilities/); assert.match(source, /按能力选择其他参与者，不按名称推断权限/); assert.match(source, /consultationMode/); assert.doesNotMatch(source, /function roleGuidance|role === "需求分析师"/); });
+test("collaboration responsibilities come from configured prompts, not role-name branches", async () => { const source = await readFile(new URL("../server/prompts.mjs", import.meta.url), "utf8"); assert.match(source, /agent.systemPrompt/); assert.match(source, /agent.capabilities/); assert.match(source, /按能力选择其他参与者，不按名称推断权限/); assert.match(source, /purpose 为 consultation、inquiry 仅答复/); assert.doesNotMatch(source, /function roleGuidance|role === "需求分析师"/); });
 test("workspace Artifact counts do not filter custom business paths by docs/repos prefixes", async () => { const app = await readRendererSource(); assert.ok(!app.includes("/^(docs|repos)\\//"));
   assert.doesNotMatch(app, /历史兼容/); });
 test("workspace shows current files and CHANGE while retaining documented Artifact history", async () => {
@@ -2199,8 +2200,8 @@ test("clarification submission preserves another Run or a newly edited draft, in
     const refreshed = [], requests = [], notices = [];
     let resolveRequest, rejectRequest;
     const pending = new Promise((resolve, reject) => { resolveRequest = resolve; rejectRequest = reject; });
-    const submit = new Function("newRequestId", "state", "workspaceView", "FormData", "api", "toast", "loadWorkspace", "workspaceAgents", "renderCollaboration", "loadCollaboration", `${submitSource}; return sendInstruction;`)(
-      newRequestId, state, (id = state.selectedRunId) => views[id], class { get(key) { return key === "replyToMessageId" ? "question-1" : "原草稿"; } },
+    const submit = new Function("resolveAddresses","newRequestId", "state", "workspaceView", "FormData", "api", "toast", "loadWorkspace", "workspaceAgents", "renderCollaboration", "loadCollaboration", `${submitSource}; return sendInstruction;`)(
+      resolveAddresses,newRequestId, state, (id = state.selectedRunId) => views[id], class { get(key) { return key === "replyToMessageId" ? "question-1" : "原草稿"; } },
       (url) => { requests.push(url); return pending; }, (message) => notices.push(message),
       async (id) => refreshed.push(id), () => [], () => {}, async()=>{},
     );
@@ -2250,8 +2251,8 @@ test("task composer sends unmentioned messages to the manager, preserves explici
     const calls = [], notices = [];
     const state = { selectedRunId: "run-1", workspace: { run: { task: { archivedAt: null } } }, agents: [] };
     const view = { draft: content };
-    const submit = new Function("newRequestId", "state", "workspaceView", "FormData", "api", "toast", "loadWorkspace", "workspaceAgents", "renderCollaboration", "loadCollaboration", `${submitSource}; return sendInstruction;`)(
-      newRequestId, state, () => view, class { get(key) { return key === "content" ? content : replyToMessageId; } },
+    const submit = new Function("resolveAddresses","newRequestId", "state", "workspaceView", "FormData", "api", "toast", "loadWorkspace", "workspaceAgents", "renderCollaboration", "loadCollaboration", `${submitSource}; return sendInstruction;`)(
+      resolveAddresses,newRequestId, state, () => view, class { get(key) { return key === "content" ? content : replyToMessageId; } },
       async (_path, options) => { const payload=JSON.parse(options.body);calls.push(payload);return {message:{id:'saved',clientRequestId:payload.clientRequestId}}; },
       (message) => notices.push(message), async () => {}, () => [{ id: "manager", name: "经理" }, { id: "developer", name: "研发" }], () => {}, async()=>{},
     );

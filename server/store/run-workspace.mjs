@@ -126,10 +126,52 @@ export function runWorkspaceCommands(
       return clone(item?.runId === runId ? item : null);
     },
 
-    getRunExecutionContext(runId) {
+    // The invocation binds the run and the participant. No caller-selected scope.
+    currentTaskQuery(runId, taskId, memberId, tool, args) {
+      const run = getRun(runId);
+      if (!run || run.taskId !== taskId || !run.participants.some(p => p.id === memberId && p.type === 'agent') ||
+          run.removedParticipantIds?.includes(memberId)) throw Error('历史记录不存在或不可访问');
+      const task = getTask(taskId);
+      if (!args || typeof args !== 'object' || Array.isArray(args)) throw Error('历史查询参数无效');
+      if (tool === 'current_task' && !Object.keys(args).length) {
+        const work = journal.select('dispatches','runId',runId);
+        const counts = {done:0,claimed:0,queued:0,waiting:0,failed:0,cancelled:0};
+        const active = new Map();
+        for (const row of work) {
+          counts[row.status] = (counts[row.status] || 0) + 1;
+          if (['done','cancelled'].includes(row.status)) continue;
+          if (!active.has(row.recipientAgentId)) active.set(row.recipientAgentId,[]);
+          active.get(row.recipientAgentId).push({node:row.workflowNodeId, purpose:row.purpose, status:row.status});
+        }
+        const members = run.participants.filter(p => p.type === 'agent' && !run.removedParticipantIds?.includes(p.id))
+          .map(({id,name}) => {
+            const jobs = active.get(id) || [];
+            const status = ['claimed','waiting','queued','failed'].find(s => jobs.some(j=>j.status === s));
+            return {id,name,role:id === run.manager.id ? 'manager' : 'member',
+              status:status === 'claimed' ? 'running' : status || 'idle', jobs};
+          });
+        return {taskId,runId,title:task.title,status:run.status,focus:run.currentFocus,
+          progress:{dispatches:counts,latestReport:persistence.acceptanceReport(run)?.slice(0,1000)},members};
+      }
+      if (tool !== 'current_collaboration' || Object.keys(args).some(k=>!['before','limit'].includes(k)) ||
+          ('before' in args && (typeof args.before !== 'string' || !args.before)) ||
+          ('limit' in args && (!Number.isInteger(args.limit) || args.limit<1 || args.limit>20))) throw Error('历史查询参数无效');
+      const page = this.getRunCollaboration(runId,{before:args.before,limit:args.limit ?? 10});
+      const rows = new Map(page.workspace.messages.map(row=>[row.id,row]));
+      const creation = taskCreationRecord({manager:run.manager,task});
+      const items = page.selected.map(id => {
+        if (creation && id === creation.id) return {id,at:creation.timestamp,kind:'task_created',from:'用户',to:creation.to,content:creation.content};
+        const row = rows.get(id);
+        return {id,at:row.createdAt,kind:row.kind,from:row.sender.name,to:row.recipient?.name,
+          replyTo:row.replyToMessageId,content:row.content,attachments:row.attachments?.map(file=>file.name)};
+      });
+      return {runId,items,hasMore:page.hasMore,nextBefore:page.hasMore ? page.nextBefore : null};
+    },
+
+    getRunExecutionContext(runId, { forPrompt = false } = {}) {
       if (!getRun(runId)) throw new Error("Run 不存在");
       return {
-        traces: journal.select("traces", "runId", runId, { last: 18 }).map((
+        ...(forPrompt ? {} : { traces: journal.select("traces", "runId", runId, { last: 18 }).map((
           { id, workflowNodeId, agentId, type, status, error },
         ) => ({ id, workflowNodeId, agentId, type, status, error })),
         dispatches: journal.select("dispatches", "runId", runId).filter((item) =>
@@ -140,11 +182,10 @@ export function runWorkspaceCommands(
           workflowNodeId,
           purpose,
           status,
-        })),
+        })), pendingQuestions: this.pendingQuestions(runId) }),
         artifacts: persistence.visibleArtifactIds(runId).map((id) => journal.get("artifacts", id)).map((
           { name, deleted, sha256, bytes },
         ) => ({ name, deleted, sha256, bytes })),
-        pendingQuestions: this.pendingQuestions(runId),
         decisions: journal.select("decisions", "runId", runId).map((item) => clone(item)),
       };
     },

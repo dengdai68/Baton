@@ -1,5 +1,7 @@
 # 工程脚本
 
+打包验证从【当前投递】标题下一行读取本轮职责及用途代码，区分本轮输入与系统指令。
+
 在仓库根目录运行 `npm run generate:contracts` 可更新手机端请求类型。`npm run check:contracts` 检查生成文件，根测试也会执行此检查。
 
 ## 文档与模块检查
@@ -213,7 +215,7 @@ test-automations.mjs 同步验证任务标题列、当地时分秒格式、App/C
 
 `node scripts/test-market-catalog.mjs`：隔离 Electron/HTTP/CLI 导入45插件、450 Skill、45 MCP，验证数据库分页/搜索、两主题宽窄界面、插件文件暂不可读时列表仍可读且详情报错、App/CLI软删除全员工解绑、历史冻结及文件保留；证据在忽略的 .data/market-catalog-*。
 
-test-task-attachments.mjs：隔离 Electron 宽窄主题下上传图片/文件、无文字精确澄清、有界图片预览、下载和 CLI 二进制回读。BATON_ATTACHMENTS_REAL=1 使用现有 Claude 账号执行真实索取附件→读取随机验证串与图片→人类确认任务，产出仅在 .data。
+test-task-attachments.mjs：隔离 Electron 宽窄主题下，在已有 Markdown 文件链接的任务中点击回形针和图片按钮，检查取消、添加、跳转预览（BATON_ATTACHMENTS_APP 可指定安装包）、无文字精确澄清、有界图片预览、下载和 CLI 二进制回读。BATON_ATTACHMENTS_REAL=1 使用现有 Claude 账号执行真实索取附件→读取随机验证串与图片→人类确认任务，产出在脚本打印的临时目录。
 
 附件输入呈现验收：`test-task-attachments.mjs` 与 `test-communication-media.mjs` 在两主题宽窄窗口实际上传，核对图片包含在输入框内、文件卡片与图片同排置于文字区上方，图片 hover 无边框、纯图标入口、预览关闭及文本草稿保留；任务脚本继续验证空正文附件澄清发送，沟通脚本检查分别移除图片与文件。
 
@@ -337,3 +339,7 @@ MCP 详情编辑验收：test-market-catalog.mjs 同时核对共享抽屉标题�
 安装包测试检查任务中心首屏、唯一的新建项目加号、60px 图标栏和 macOS 原生窗口按钮相对标题的水平间距，并验证一级导航按钮与 Baton 名称对齐、切换一级导航时项目栏保持可见。
 
 任务控制台回归从任务详情选择员工，检查单栏日志、执行切换及终止入口。协作记录和泳道的控制台链接仍定位原 Trace。
+
+`BATON_HANDOVER_REAL=1 node scripts/test-handover-chat-real.mjs` 验证三轮跨 Provider 私聊。`test-handover-real.mjs` 验证任务内成员切换和经理验收。两者使用隔离工作目录和真实 CLI。
+
+打包群体询问夹具通过员工 ID 区分交付文件，核对任务目录和 BATON_TRACE_OUTPUT_DIR，不依赖输入附带 Trace ID。

@@ -46,6 +46,12 @@ get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相�
     按类型提供；详见输入模板。
   newProject.name  string · 父项提供时必填
     工作空间内唯一的项目名称。创建时自动随机分配文件夹颜色；最多 100 字符
+  sourceChat  object · 可选
+    按类型提供；详见输入模板。
+  sourceChat.conversationId  string · 父项提供时必填
+    来源群或话题的会话 ID。
+  sourceChat.messageId  string · 父项提供时必填
+    转为任务的公开消息 ID，同一条消息只关联一项任务。
 
 JSON 输入模板（替换占位 ID 后保存到 FILE.json）
   {

@@ -35,7 +35,7 @@ export default function RuntimeSettings() {
                       <Text style={{ fontSize: 12, fontWeight: '700', color: available ? colors.accentText : colors.textTertiary }}>{runtimeMark(profile.provider, label)}</Text>
                     </View>
                   )}
-                  subtitle={[profile.model ? optionLabel(profile.model) : $t('CLI 默认模型'), profile.effort ? optionLabel(profile.effort) : $t('默认思考等级')].join(' · ')}
+                  subtitle={[profile.model ? profile.model : $t('CLI 默认模型'), profile.effort ? optionLabel(profile.effort) : $t('默认思考等级')].join(' · ')}
                   trailing={(
                     <View style={{ alignItems: 'flex-end', gap: 2 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>

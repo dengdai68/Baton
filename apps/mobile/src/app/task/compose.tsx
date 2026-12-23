@@ -1,3 +1,4 @@
+import { useConversation, chatMessages } from '@/features/chats/model';
 import { compactLeadingOptions } from '@/ui/header';
 // New task, edit a draft (?taskId=), or new/edit an automation (?automation=1&id=).
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -33,8 +34,17 @@ function EditAutomation({ automationId }: { automationId: string }) {
   return <TaskForm automation existing={automation.data as unknown as TaskSource} />;
 }
 
+function FromChat({chatId,messageId}:{chatId:string;messageId:string}) {
+  const conversation=useConversation(chatId), client=useClient(), toast=useToast();
+  const message=chatMessages(conversation.data?.pages).find(row=>row.id===messageId);
+  if (conversation.isPending) return <LoadingState screen/>;
+  if (!message) return <ErrorState message={$t('未找到来源消息')} onRetry={()=>void conversation.refetch()}/>;
+  return <TaskForm fromChat={{source:{conversationId:chatId,messageId},content:message.content,
+    members:conversation.data?.pages[0]?.conversation.members.map(m=>m.id)||[]}} onStart={id=>startTask(client,id,toast)}/>;
+}
+
 export default function ComposeTask() {
-  const { taskId, teamId, projectId, automation, id } = useLocalSearchParams<{ taskId?: string; teamId?: string; projectId?: string; automation?: string; id?: string }>();
+  const { chatId,messageId,taskId, teamId, projectId, automation, id } = useLocalSearchParams<{ chatId?:string;messageId?:string;taskId?: string; teamId?: string; projectId?: string; automation?: string; id?: string }>();
   const isAutomation = automation === '1';
   const client = useClient();
   const toast = useToast();
@@ -42,7 +52,7 @@ export default function ComposeTask() {
   return (
     <>
       <Stack.Screen options={{ title, ...compactLeadingOptions(X, $t('取消')) }} />
-      {isAutomation && id ? <EditAutomation automationId={id} /> : taskId ? <EditDraft taskId={taskId} /> : (
+      {chatId && messageId && !isAutomation ? <FromChat chatId={chatId} messageId={messageId}/> : isAutomation && id ? <EditAutomation automationId={id} /> : taskId ? <EditDraft taskId={taskId} /> : (
         <TaskForm automation={isAutomation} presetTeamId={teamId} presetProjectId={projectId} onStart={(id) => startTask(client, id, toast)} />
       )}
     </>

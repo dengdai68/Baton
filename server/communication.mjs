@@ -11,6 +11,7 @@ import { communicationPrompt } from "./prompts.mjs";
 import { runRuntime, retryableRuntimeFailure, RuntimeSessionMissingError, redactExternalText, separateRuntimeSession, promptSnapshot } from "./runtime/local-cli.mjs";
 
 // Private replies have one body; groups may explicitly address peer members.
+const actions = ['reply','ask','answer','tell','delegate','report'];
 const replySchema = {type:"object",additionalProperties:false,properties:{reply:{type:"string"}},required:["reply"]};
 
 export function createCommunicationService(store, options = {}) {
@@ -27,7 +28,7 @@ export function createCommunicationService(store, options = {}) {
         unregister();
         if (!item.available) throw new Error("被 @ 的成员已离开群聊、停用或删除");
         const group = store.getCommunication(key, { limit: 1 }).conversation.kind === "group";
-        const schema = group ? { ...replySchema, properties: { ...replySchema.properties, mentionAgentIds: { type: "array", items: { type: "string" } } }, required: ["reply", "mentionAgentIds"] } : replySchema;
+        const schema = group ? { ...replySchema, properties: { ...replySchema.properties, action:{type:"string",enum:actions}, mentionAgentIds: { type: "array", items: { type: "string" } } }, required: ["reply", "mentionAgentIds", "action"] } : replySchema;
         const agent = item.agentSnapshot, cwd = store.prepareCommunicationWorkspace(key,root);
         store.assertRuntimeEnabled(agent.runtime);
         if(files.communicationPath(key)!==cwd)throw new Error('沟通资料与共享工作目录不一致');
@@ -38,7 +39,7 @@ export function createCommunicationService(store, options = {}) {
         const session = store.prepareCommunicationSession(key, item.id, cwd);
         store.appendCommunicationEvent(key, item.id, { providerEventType: session.resume ? 'session.resumed' : 'session.created', message: session.resume ? '继续该成员的独立会话。' : '为该成员建立独立会话。' });
         const context = store.communicationContext(key, item.id, { includeHistory: switchedProvider(session, agent.runtime) });
-        const message = ({ id, sender, content, attachments = [], replyToMessageId, createdAt }) => ({ id, sender, content, replyToMessageId, createdAt, attachments: attachments.map(file => ({ name: file.name, bytes: file.bytes, sha256: file.sha256, path: resolve(cwd, file.path) })) });
+        const message = ({ id, sender, content, attachments = [], replyToMessageId, action, rootMessageId, recipientId, mentionAgentIds, createdAt }) => ({ id, sender, content, replyToMessageId, action, rootMessageId, recipientId, mentionAgentIds, createdAt, attachments: attachments.map(file => ({ name: file.name, bytes: file.bytes, sha256: file.sha256, path: resolve(cwd, file.path) })) });
         // Classify at the Provider boundary so a file, parsing or Store failure stops immediately.
         const provider = async input => {
           store.assertRuntimeEnabled(agent.runtime);
@@ -63,7 +64,7 @@ export function createCommunicationService(store, options = {}) {
           if (!files?.writeCommunicationContent) return;
           try {
             const contentRef = await files.writeCommunicationContent(key, item.id, item.attempts, promptSnapshot(value));
-            store.appendCommunicationEvent(key, item.id, { providerEventType: 'prompt.snapshot', data: { contentRef } });
+            if (running()) store.appendCommunicationEvent(key, item.id, { providerEventType: 'prompt.snapshot', data: { contentRef } });
           } catch (error) { diagnostic('communication.prompt_snapshot_failed', { error }); }
         };
         const contextDirectories=[...new Set([...context.messages.flatMap(item=>(item.attachments || []).map(file=>dirname(resolve(cwd,file.path)))), ...input.materials.map(file=>dirname(file.path))])];
@@ -73,6 +74,7 @@ export function createCommunicationService(store, options = {}) {
           canStart: running,
           onUsage,
           onEvent: async (event) => {
+            if (!running()) return;
             const { sessionId, auditEvent, content } = separateRuntimeSession(event, { source: 'communicationEvent' });
             if (content && files) auditEvent.data.contentRef = await files.writeCommunicationContent(key, item.id, item.attempts, content);
             if (!running()) return;
@@ -87,10 +89,11 @@ export function createCommunicationService(store, options = {}) {
         let parsed;
         try { parsed = JSON.parse(result.finalText); } catch (error) { diagnostic("communication.result_parse_error", { error }); throw new Error("Agent 未返回有效的沟通回复 JSON"); }
         if (!parsed || typeof parsed.reply !== "string" || !parsed.reply.trim()) throw new Error("Agent 沟通回复为空");
-        if(Array.isArray(parsed) || Object.keys(parsed).some(key=>key!=="reply" && !(group && key==="mentionAgentIds")))throw new Error(group ? "群聊回复只接受 reply 和 mentionAgentIds" : "沟通回复只接受 reply");
+        if(Array.isArray(parsed) || Object.keys(parsed).some(key=>key!=="reply" && !(group && ["mentionAgentIds","action"].includes(key))))throw new Error(group ? "群聊回复只接受 reply、action 和 mentionAgentIds" : "沟通回复只接受 reply");
         if (group && !Array.isArray(parsed.mentionAgentIds)) throw new Error("群聊回复须提供 mentionAgentIds，普通答复用 []");
         const reply = redactExternalText(parsed.reply);
-        store.completeCommunication(key, item.id, reply, group ? parsed.mentionAgentIds : []);
+        if (group && !actions.includes(parsed.action)) throw Error('群聊回复缺少有效 action');
+        if (running()) store.completeCommunication(key, item.id, reply, group ? parsed.mentionAgentIds : [], group ? parsed.action : 'reply');
         diagnostic("communication.completed");
       } catch (error) {
         // Shutdown leaves admitted work recoverable; it is not a Provider failure.

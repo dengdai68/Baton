@@ -135,3 +135,5 @@ portable-stop-hook.mjs 绑定本次调用的私有 socket 和原生扩展，port
 调用参数 configuredEnvironment 仅传给本次子进程，避免并行员工互相影响。受保护的宿主变量及扩展控制项沿用 CLI 环境策略。
 
 `usage.mjs` 的 `combineUsage` 合并同一次执行内多个独立调用的用量。交接摘要的原生 ID、累计基线与事件均不绑定到主会话。
+
+集成测试可向 runRuntime 传 recordProtocol 回调收集单次调用的白名单事件。用 replayRuntimeProtocol 校验顺序并分别投影任务及沟通事件。默认不采集、不落盘，不能从这些记录恢复原生会话。

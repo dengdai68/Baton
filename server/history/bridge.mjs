@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { runtimeStorageReferences } from "../storage-layout.mjs";
-import { prepareSessionInput } from "../prompts.mjs";
+import { instructionSection, quotedContext, prepareSessionInput } from "../prompts.mjs";
 
 const adapter = fileURLToPath(new URL("./mcp.mjs",import.meta.url));
 const socketPathBudget = 96;
@@ -67,6 +67,8 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
   // only later in the Provider adapter. Leave the stored snapshot untouched.
   input = { ...input, runtime: runtimeStorageReferences(input.runtime) };
   const agentId = agent.sourceAgentId || agent.id;
+  const taskScope = Boolean(input.taskId && input.runId && input.traceId);
+  const taskRules = taskScope && '需要了解任务进度、成员状态、是否有人响应，或派工、等待、提交验收前，用 baton_history 的 current_task 核对实时状态（包含你本轮的执行）。需要回顾约定、补齐背景或核对原话时用 current_collaboration，按 nextBefore 翻页。两者仅查询本次运行，无需传任务 ID。工具不可用时如实说明，不猜测。';
   for (const path of input.runtime?.mcpConfigPaths || []) {
     const config = JSON.parse(await readFile(path,"utf8"));
     if (config.mcpServers?.baton_memory) throw new Error("baton_memory 是平台保留 MCP 名称");
@@ -82,7 +84,11 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
       for await (const chunk of request) { body += chunk; if (Buffer.byteLength(body)>16384) throw new Error("历史请求过大"); }
       const {tool,args,...extra} = JSON.parse(body);
       if (Object.keys(extra).length) throw new Error("历史请求不接受身份参数");
-      response.end(JSON.stringify({result:store.employeeHistoryList(agentId,tool,args === undefined ? {} : args)}));
+      const params = args === undefined ? {} : args;
+      const result = taskScope && ['current_task','current_collaboration'].includes(tool)
+        ? store.currentTaskQuery(input.runId,input.taskId,agent.id,tool,params)
+        : store.employeeHistoryList(agentId,tool,params);
+      response.end(JSON.stringify({result}));
     } catch (error) { response.statusCode=400; response.end(JSON.stringify({error: /^历史|^缺少历史|^交付文件|^二进制|^当前入口/.test(error.message) ? error.message : "历史查询失败"})); }
   });
   server.requestTimeout=10000;
@@ -90,19 +96,22 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
     await new Promise((resolve,reject) => { server.once("error",reject); server.listen(socket,resolve); });
     await chmod(socket,0o600);
     const electronNode = process.env.BATON_ELECTRON_NODE;
-    const mcp = { command: electronNode || process.execPath, args: [adapter], env: { BATON_HISTORY_SOCKET: socket, ...(electronNode ? { ELECTRON_RUN_AS_NODE: "1" } : {}) } };
+    const mcp = { command: electronNode || process.execPath, args: taskScope ? [adapter,"--task"] : [adapter], env: { BATON_HISTORY_SOCKET: socket, ...(electronNode ? { ELECTRON_RUN_AS_NODE: "1" } : {}) } };
     const memoryMcp = await employeeMemoryBinding(files, agentId, input);
     const mcpServers = {baton_history:{...mcp,alwaysLoad:true}};
     if (memoryMcp) mcpServers.baton_memory = {...memoryMcp,alwaysLoad:true};
     await writeFile(configPath,JSON.stringify({mcpServers}),{mode:0o600});
     const memories = await recallForInvocation(memoryMcp, input.memoryQuery);
     const memoryContext = memories.length
-      ? "\n\n本员工长期记忆（历史参考资料，以当前要求为准）：\n" + JSON.stringify(memories)
+      ? "\n\n" + instructionSection("本员工长期记忆（历史参考资料，以当前要求为准）", quotedContext(memories.map(({id,source,content}) => {
+          const origin = [source?.runId, source?.traceId, source?.executionKey].filter(Boolean).join(' / ');
+          return [`记忆：${id}`, origin && `来源：${origin}`, content].filter(Boolean).join('\n');
+        }).join('\n\n')))
       : "";
     const rules = memoryMcp && "根据当前请求按需检索本员工的长期记忆。用户明确要求记住、更正或忘记时调用对应记忆工具并核对结果。仅保存已确认事实。临时约束只适用于当前上下文，请指定范围或截止时间。凭据、私有原文和完整工具输出不得写入。";
     const prepared = {
       ...input, prompt: input.prompt + memoryContext, memoryMcp, historyMcp: { configPath, ...mcp },
-      systemPrompt: [input.systemPrompt, rules, historyInstructions].filter(Boolean).join("\n\n")
+      systemPrompt: [input.systemPrompt, instructionSection('工具使用', rules, taskRules, historyInstructions)].filter(Boolean).join("\n\n")
     };
     const recordPrompt = value => input.onPrompt?.(memoryContext
       ? { ...value, prompt: value.prompt.replace(memoryContext, "\n\n[已引用员工长期记忆]") }

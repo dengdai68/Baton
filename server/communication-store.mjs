@@ -1,4 +1,5 @@
 import { communications } from "../client/contracts/communications.mjs";
+import { resolveAddresses } from "../client/contracts/addresses.mjs";
 import { assertContract } from "./store/inputs.mjs";
 import {openingUsage} from './runtime/usage.mjs';
 import { nextProviderRetry, pendingProviderRetry, providerRetryMessage, providerRetriesExhausted } from './provider-retry.mjs';
@@ -89,11 +90,30 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
     let count=0;for(let i=readIndex+1;i<rows.length;i++)if(rows[i].sender.type==='agent')count++;
     return count;
   };
+  const topics = key => state.communicationConversations.filter(row => row.parentId === key && listed(row));
+  const audienceRevision = thread => createHash('sha256').update(JSON.stringify([rosterIds(thread).map(id => { const member = journal.get('agents',id); return [id,member?.name,member?.status]; })])).digest('hex');
+  const groupDetails = (thread, details) => {
+    if (thread.kind === 'agent') return {};
+    const parent = thread.parentId && conversation(thread.parentId);
+    const fields = {audienceRevision:audienceRevision(thread), ...(parent && {parentId:parent.id,parentName:parent.name})};
+    if (!details) return fields;
+    const linkedTasks = (thread.linkedTaskIds || []).flatMap(id => {
+      const task = journal.get('tasks',id);
+      if (!task || task.sourceChat?.conversationId !== thread.id) return [];
+      const run = journal.select('runs','taskId',id,{last:1})[0];
+      return [{id,title:task.title,messageId:task.sourceChat.messageId,status:run?.status || task.status,
+        runId:run?.id,questions:run?.status==='awaiting_human' ? journal.select('dispatches','status','waiting')
+          .filter(row=>row.runId===run.id).map(row=>journal.get('messages',row.waitingMessageId))
+          .filter(m=>m?.recipient?.type==='human').map(m=>m.content.slice(0,240)) : [],
+        summary:run?.acceptanceRequest ? (persistence.acceptanceReport(run) || run.acceptanceRequest.summary)?.slice(0,600) : undefined}];
+    });
+    return {...fields,linkedTasks,topics:topics(parent?.id || thread.id).map(({id,name})=>({id,name}))};
+  };
   const summary = (thread, details = false) => {
     const target = thread.kind === "agent" ? journal.get("agents", thread.targetId) : null;
     const last = journal.select("communicationMessages", "conversationId", thread.id,{last:1})[0];
     const unreadCount=unread(thread),pendingRows=['queued','claimed','running','failed'].flatMap(status=>journal.select('communicationDeliveries','status',status)).filter(row=>row.conversationId===thread.id);
-    return { ...(thread.access ? {access:copy(thread.access)} : {}), id: thread.id, kind: thread.kind === "agent" ? "agent" : "group", ...(thread.kind === "agent" ? { targetId: thread.targetId } : {}), name: target?.name || thread.name, ...(details?{workspacePath:thread.workspacePath || null}:{}), unreadCount, createdAt: thread.createdAt, updatedAt: thread.updatedAt, members: members(thread).map(({systemPrompt,roles,...member}) => ({ ...(details ? { ...member, systemPrompt, roles } : member), running: pendingRows.some(row => row.agentId === member.id && row.status === "running") })), preview: last?.content.slice(0, 100) || last?.attachments?.map(row => row.name).join('、').slice(0, 100) || "", pending: pendingRows.length };
+    return { ...groupDetails(thread, details), ...(thread.access ? {access:copy(thread.access)} : {}), id: thread.id, kind: thread.kind === "agent" ? "agent" : "group", ...(thread.kind === "agent" ? { targetId: thread.targetId } : {}), name: target?.name || thread.name, ...(details?{workspacePath:thread.workspacePath || null}:{}), unreadCount, createdAt: thread.createdAt, updatedAt: thread.updatedAt, members: members(thread).map(({systemPrompt,roles,...member}) => ({ ...(details ? { ...member, systemPrompt, roles } : member), running: pendingRows.some(row => row.agentId === member.id && row.status === "running") })), preview: last?.content.slice(0, 100) || last?.attachments?.map(row => row.name).join('、').slice(0, 100) || "", pending: pendingRows.length };
   };
   const event = (item, type, content, data = {}, recordId = id("chat_event")) => {
     state.communicationEvents.push({ id: recordId, conversationId: item.conversationId, deliveryId: item.id, agentId: item.agentId, attempt: item.attempts, type, content, data: copy(data), createdAt: now() });
@@ -128,6 +148,7 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
     openCommunication(input = {}, access = null) {
       const { kind, targetId } = input;
       if (kind === "agent") {
+        if (input.parentId || input.memberAgentIds || input.name) throw Error('私聊不支持话题或群成员设置');
         const target = state.agents.find(row => row.id === targetId && row.status !== "deleted");
         if (!target) throw new Error("沟通对象不存在或已删除");
         let thread = state.communicationConversations.find(row => row.kind === "agent" && row.targetId === targetId && (row.access?.ownerId || "human_operator") === (access?.ownerId || "human_operator"));
@@ -135,10 +156,13 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
         return summary(thread);
       }
       if (kind !== "group" || Object.hasOwn(input, "targetId")) throw new Error("群聊独立创建，请提交 kind=group、name 和 memberAgentIds，不再绑定团队");
-      const memberAgentIds = validateMembers(input.memberAgentIds);
+      const parent = input.parentId && conversation(input.parentId);
+      if (parent && (parent.kind !== 'group' || parent.parentId || input.memberAgentIds || !input.name ||
+          (parent.access?.ownerId || 'human_operator') !== (access?.ownerId || 'human_operator'))) throw Error('话题须指定本人的根群和话题名，成员随群同步');
+      const memberAgentIds = validateMembers(parent ? rosterIds(parent) : input.memberAgentIds);
       if (!memberAgentIds.length) throw new Error("新群聊至少选择一位数字员工");
       const name = input.name === undefined ? memberAgentIds.map(value => journal.get("agents", value).name).join("，") : groupName(input.name);
-      const thread = { id: id("chat"), ...(access ? {access:copy(access)} : {}), kind: "group", name, memberAgentIds, createdAt: now(), updatedAt: now(), sessions: {}, humanReadThroughMessageId: null };
+      const thread = { id: id("chat"), ...(access ? {access:copy(access)} : {}), kind: "group", name, memberAgentIds, ...(parent && {parentId:parent.id}), createdAt: now(), updatedAt: now(), sessions: {}, humanReadThroughMessageId: null };
       state.communicationConversations.push(thread); save(); return summary(thread);
     },
     updateCommunication(key, input = {}) {
@@ -147,9 +171,18 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       assertContract(input, communications.update.body);
       const name = input.name === undefined ? thread.name : groupName(input.name), ids = input.memberAgentIds === undefined ? rosterIds(thread) : validateMembers(input.memberAgentIds);
       return this.transaction(() => {
-        thread.kind = "group"; delete thread.targetId; thread.name = name; thread.memberAgentIds = ids; thread.updatedAt = now();
-        for (const item of journal.select("communicationDeliveries", "conversationId", key).filter(row => !ids.includes(row.agentId) && ["queued", "failed"].includes(row.status))) {
-          item.status = "cancelled"; item.nextAttemptAt = null; item.updatedAt = now(); event(item, "cancelled", "成员已离开群聊，待回复取消；历史保留");
+        if (thread.parentId && input.memberAgentIds) throw Error('请在根群编辑成员');
+        thread.name = name;
+        for (const room of [thread, ...topics(key)]) {
+          const removed = rosterIds(room).filter(id => !ids.includes(id));
+          if (room !== thread && !input.memberAgentIds) continue;
+          Object.assign(room,{kind:'group',memberAgentIds:[...ids],updatedAt:now()});
+          delete room.targetId;
+          for (const id of removed) delete room.sessions[id];
+          for (const item of journal.select("communicationDeliveries", "conversationId", room.id).filter(row => !ids.includes(row.agentId) && pending(row))) {
+            if (['running','claimed'].includes(item.status)) throw Error('移除的成员正在回复，请先终止');
+            item.status = "cancelled"; item.nextAttemptAt = null; item.updatedAt = now(); event(item, "cancelled", "成员已离开群聊，待回复取消；历史保留");
+          }
         }
         save(); return summary(thread);
       });
@@ -157,6 +190,7 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
     // Only group chats can be deleted. Messages, attachments, sessions and
     // events stay as history; unstarted replies are cancelled with an audit.
     deleteCommunication(key) {
+      if (topics(key).length) throw Error('请先删除群内话题');
       const thread = conversation(key);
       if (thread.kind === "agent") throw new Error("私聊不能删除，仅可删除群聊");
       if (["claimed", "running"].some(status => journal.select("communicationDeliveries", "status", status).some(row => row.conversationId === key))) throw new Error("群聊成员正在回复，请等待回复结束后再删除");
@@ -189,7 +223,8 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       return summary(thread);
     },
     getCommunication(key, { before = null, limit = 100, since = null } = {}) {
-      const revision=['communicationConversations','communicationMessages','communicationDeliveries','agents','roles'].map(name=>journal.version(name)).join(':');
+      const related = conversation(key).linkedTaskIds?.length ? ['tasks','runs','dispatches'] : [];
+      const revision=['communicationConversations','communicationMessages','communicationDeliveries','agents','roles',...related].map(name=>journal.version(name)).join(':');
       if(since===revision&&!before){conversation(key);return {unchanged:true,revision};}
       assertContract(limit, communications.get.query.properties.limit, 'query.limit');
       const thread=conversation(key),window=journal.select('communicationMessages','conversationId',key,{before,last:limit+1}),items=window.slice(-limit);
@@ -205,17 +240,26 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
     },
     sendCommunication(key, input = {}, actor = { type:"human", id:"human_operator", name:"你" }) {
       assertContract(input, communications.message.body);
-      const { content = '', mentionAgentIds = [], attachmentIds = [], clientRequestId } = input;
+      const { content = '', attachmentIds = [], clientRequestId } = input;
       const thread = conversation(key);
       const attachments = attachmentIds.map(value => copy(attachment(key, value)));
       if (!content.trim() && !attachments.length) throw new Error("消息需为 1–32000 字符，或包含附件");
       const previous = journal.select("communicationMessages", "clientRequestId", clientRequestId).find(row => row.conversationId === key && row.sender.id === actor.id);
+      // An explicit list (including broadcast []) is authoritative. A retry keeps its original audience.
+      let mentionAgentIds = input.mentionAgentIds ?? previous?.mentionAgentIds;
+      if (!mentionAgentIds && thread.kind === 'group') {
+        const parsed = resolveAddresses(content, members(thread));
+        if (parsed.issue) throw Error('群聊点名不明确，请核对成员名称或提供 mentionAgentIds');
+        mentionAgentIds = parsed.ids;
+      }
+      mentionAgentIds ??= [];
       if (previous) {
         const previousAttachments = (previous.attachments || []).map(row => row.id);
         if (previous.content !== content || JSON.stringify(previous.mentionAgentIds) !== JSON.stringify(mentionAgentIds) ||
             JSON.stringify(previousAttachments) !== JSON.stringify(attachmentIds)) throw new Error("发送标识已用于另一条消息");
         return copy(previous);
       }
+      if (input.audienceRevision && audienceRevision(thread) !== input.audienceRevision) throw Error('群成员已变化，请核对后再发送');
       const mentioned = [...mentionAgentIds], roster = members(thread);
       if (mentioned.some((key) => !roster.some((member) => member.id === key && member.status === "active"))) throw new Error("@ 成员不在当前群聊或已停用");
       const recipients = thread.kind === "agent" ? [thread.targetId] : mentioned.length ? mentioned : roster.filter((member) => member.status === "active").map((member) => member.id);
@@ -250,9 +294,9 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       const cutoff = all.indexOf(item.messageId), current=journal.get('communicationMessages',item.messageId);
       const through = thread.sessions[item.agentId]?.inputThroughMessageId;
       const received = new Set(thread.sessions[item.agentId]?.inputMessageIds || []);
-      const previous = through ? all.indexOf(through) : cutoff - 1;
+      const previous = through ? all.indexOf(through) : -1;
       // A skipped delivery must not be acknowledged as background on the new turn.
-      const selected = new Set([item.messageId, current.replyToMessageId].filter(Boolean));
+      const selected = new Set([item.messageId]);
       for (const messageId of all.slice(previous + 1, cutoff)) {
         const deferred = journal.select("communicationDeliveries", "messageId", messageId)
           .some(row => row.agentId === item.agentId && pending(row));
@@ -290,7 +334,7 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       if (session && (session.provider !== provider || session.cwd !== cwd || session.connectionKey !== runtimeConnectionKey(runtime, session.model))) {
         const moved = session.cwd !== cwd;
         event(item, "session_reset", moved ? "启动目录变化，重建模型上下文；先回顾控制台历史再回复，聊天记录保留" : `Runtime 连接变化（${runtimeDisplayName(session)} → ${runtimeDisplayName(runtime)}），重建模型上下文；聊天记录保留`);
-        handover ||= sessionHandover(moved ? 'workspace_changed' : 'runtime_changed', session, session.sessionId);
+        if (session.provider !== provider || !handover) handover = sessionHandover(moved ? 'workspace_changed' : 'runtime_changed', session, session.sessionId);
         session = null;
       }
       const resume = Boolean(session?.confirmed);
@@ -341,22 +385,34 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
     appendCommunicationEvent(key, deliveryId, input) {
       const item = delivery(key, deliveryId); event(item, input.providerEventType || "output", input.message || "", input.data || {}, input.data?.batonTrace?.ref?.id); save();
     },
-    completeCommunication(key, deliveryId, content, mentionAgentIds = []) {
+    completeCommunication(key, deliveryId, content, mentionAgentIds = [], action = mentionAgentIds.length ? 'ask' : 'reply') {
       if (!Array.isArray(mentionAgentIds) || mentionAgentIds.some(value => typeof value !== "string") || new Set(mentionAgentIds).size !== mentionAgentIds.length) throw new Error("群聊 @ 必须是不重复的员工 ID 数组，不支持转交参数");
       return this.transaction(() => {
         const item = delivery(key, deliveryId), thread = conversation(key);
         if (item.status === "done") return;
         if (item.status !== "running" || typeof content !== "string" || !content.trim() || content.length > 128000) throw new Error("沟通回复无效");
         const roster = members(thread), rootMessageId = item.rootMessageId || item.messageId;
+        const source = journal.get('communicationMessages',item.messageId);
+        const responseTo = {answer:'ask',report:'delegate'}[action];
+        if (responseTo && source.action !== responseTo) throw Error('答复必须关联对应的咨询或派工');
+        if (!['ask','delegate','tell','answer','report','reply'].includes(action) ||
+          (['ask','delegate'].includes(action) && !mentionAgentIds.length) ||
+          (['reply','answer','report'].includes(action) && mentionAgentIds.length)) throw Error('动作与点名对象不匹配');
         if (mentionAgentIds.length && thread.kind === "agent") throw new Error("私聊不能 @ 其他员工");
         if (mentionAgentIds.some(value => value === item.agentId || !roster.some(member => member.id === value && member.status === "active"))) throw new Error("@ 对象必须是群聊中其他可用员工");
-        const message = { id: id("chat_message"), conversationId: key, sender: { type: "agent", id: item.agentId, name: item.agentSnapshot.name }, content, mentionAgentIds, visibleToAgentIds: [...new Set([...roster.map(member => member.id), item.agentId])], createdAt: now(), replyToMessageId: item.messageId, deliveryId, rootMessageId };
+        const message = { id: id("chat_message"), conversationId: key, sender: { type: "agent", id: item.agentId, name: item.agentSnapshot.name }, content, mentionAgentIds, ...(thread.kind !== 'agent' && {action,...(responseTo && {recipientId:source.sender.id})}), visibleToAgentIds: [...new Set([...roster.map(member => member.id), item.agentId])], createdAt: now(), replyToMessageId: item.messageId, deliveryId, rootMessageId };
         if (thread.sessions[item.agentId]) this.confirmCommunicationInput(key, deliveryId, [...this.communicationContext(key, deliveryId).messages.map(message => message.id), item.messageId]);
         state.communicationMessages.push(message); item.status = "done"; item.autoRetryCount = 0; item.error = null; item.nextAttemptAt = null; item.updatedAt = now(); thread.updatedAt = now();
         const senderPresent = roster.some(member => member.id === item.agentId && member.status === "active");
-        // Each new addressed message queues a reply, even for a busy or previously
-        // participating member. Completion is idempotent; claim owns per-member FIFO.
-        for (const agentId of senderPresent ? mentionAgentIds : []) {
+        // Responses return only to the author of the exact request, never the root audience.
+        const recipients = responseTo ? [source.sender.id] : ['ask','delegate'].includes(action) ? mentionAgentIds : [];
+        const followups = senderPresent ? recipients.filter(id =>
+          roster.some(member => member.id === id && member.status === 'active') &&
+          !thread.stoppedMembers?.[rootMessageId]?.includes(id)) : [];
+        const used = followups.length && journal.select('communicationDeliveries','conversationId',key)
+          .filter(row => row.rootMessageId === rootMessageId && row.messageId !== rootMessageId).length;
+        if (used + followups.length > 12) message.limitReached = true;
+        else for (const agentId of followups) {
           state.communicationDeliveries.push(newDelivery(key, message.id, rootMessageId, agentId));
         }
         event(item, "completed", "回复已保存"); save();
@@ -406,6 +462,32 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       const item = delivery(key, deliveryId);
       return item.status === "running" && item.attempts === attempt;
     },
+    linkCommunicationTask(source, task) {
+      const thread = conversation(source.conversationId);
+      const message = journal.get('communicationMessages',source.messageId);
+      if (thread.kind !== 'group' || message?.conversationId !== thread.id ||
+          (thread.access?.ownerId || 'human_operator') !== (task.access?.ownerId || 'human_operator')) throw Error('任务来源必须是本群消息');
+      thread.linkedTaskIds ||= [];
+      if (thread.linkedTaskIds.some(id => journal.get('tasks',id)?.sourceChat?.messageId === message.id)) throw Error('这条消息已关联任务');
+      task.sourceChat = copy(source);
+      thread.linkedTaskIds.push(task.id);
+      thread.updatedAt = now();
+    },
+    stopDiscussion(key, messageId) {
+      return this.transaction(() => {
+        const thread = conversation(key), message = journal.get('communicationMessages', messageId);
+        if (thread.kind !== 'group' || message?.conversationId !== key) throw Error('请选择本群消息');
+        const rootMessageId = message.rootMessageId || message.id, traces = [];
+        for (const row of journal.select('communicationDeliveries','conversationId',key)) {
+          if (row.rootMessageId !== rootMessageId || !pending(row)) continue;
+          if (row.status === 'running') traces.push(row.id + '_' + row.attempts);
+          row.status = 'cancelled'; row.nextAttemptAt = null; row.updatedAt = now();
+          event(row,'cancelled','本轮讨论已手动终止');
+        }
+        thread.updatedAt = now(); save();
+        return {rootMessageId,traces};
+      });
+    },
     stopCommunicationExecution(key, traceId) {
       return this.transaction(() => {
         const item = delivery(key, traceId.slice(0, traceId.lastIndexOf("_")));
@@ -417,6 +499,15 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
           content,createdAt:time,mentionAgentIds:[],visibleToAgentIds:[...new Set([...members(thread).map(agent=>agent.id),item.agentId])],
           replyToMessageId:item.messageId,deliveryId:item.id,rootMessageId:item.rootMessageId || item.messageId};
         state.communicationMessages.push(message);
+        if (thread.kind === 'group') {
+          thread.stoppedMembers ||= {};
+          (thread.stoppedMembers[message.rootMessageId] ||= []).push(item.agentId);
+          for (const other of journal.select('communicationDeliveries','conversationId',key)) {
+            if (other.rootMessageId === message.rootMessageId && other.agentId === item.agentId && ['queued','failed'].includes(other.status)) {
+              other.status = 'cancelled'; other.nextAttemptAt = null; event(other,'cancelled',content);
+            }
+          }
+        }
         item.status = "cancelled"; item.manualStopMessageId = message.id; item.nextAttemptAt = null;
         thread.updatedAt = item.updatedAt = time;
         event(item,"cancelled",content); save();

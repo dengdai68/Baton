@@ -1,3 +1,4 @@
+import { resolveAddresses } from '@shared/contracts/addresses.mjs';
 import { useMessageDraft, useWorkspaceDraft } from '@/api/queries';
 import { tasks } from '@shared/contracts/tasks.mjs';
 import { validateInput } from '@shared/contracts/validate.mjs';
@@ -35,7 +36,6 @@ type Outgoing = {
   replyToMessageId: string | null; recipientAgentIds: string[]; recipientName?: string; attachments: LocalAttachment[]; error?: string;
 };
 const requestId = () => 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export function Collaboration({ workspace, header, onOpenConsole, onSent }: {
   workspace: Workspace; header?: React.ReactNode; onOpenConsole: (agentId: string, traceId: string) => void; onSent: () => void;
@@ -87,8 +87,9 @@ export function Collaboration({ workspace, header, onOpenConsole, onSent }: {
     if (!content && !files.length) return;
     const reply = retry ? retry.replyToMessageId : effectiveReply || null;
     if (!reply && questions.length) { toast($t('请在待答问题上点击「回复此问题」，再发送回答。'), true); return; }
-    const targets = retry || reply ? [] : agents.filter((agent) => new RegExp('@' + escapeRegExp(agent.name) + '(?=$|\\s|[，,。.!！?？:：;；])').test(content));
-    if (new Set(targets.map(agent => agent.name)).size < targets.length) { toast($t("同名成员无法通过 @ 名称区分，请使用成员 ID 发送。"), true); return; }
+    const parsed: {ids:string[];issue?:string} = retry || reply ? {ids:[]} : resolveAddresses(content,agents);
+    if (parsed.issue) {toast($t('请核对 @ 的成员，或从列表中选择。'),true);return;}
+    const targets = agents.filter(agent=>parsed.ids.includes(agent.id));
     const entry: Outgoing = retry ? { ...retry, status: 'sending', error: undefined } : {
       id: requestId(), content, createdAt: new Date().toISOString(), status: 'sending', replyToMessageId: reply,
       recipientAgentIds: targets.map(agent => agent.id), recipientName: reply ? replyQuestion?.sender.name : (targets.map(agent => agent.name).join("、") || run.manager?.name), attachments: files,

@@ -611,6 +611,24 @@
               "required": [
                 "name"
               ]
+            },
+            "sourceChat": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "conversationId": {
+                  "type": "string",
+                  "description": "来源群或话题的会话 ID。"
+                },
+                "messageId": {
+                  "type": "string",
+                  "description": "转为任务的公开消息 ID，同一条消息只关联一项任务。"
+                }
+              },
+              "required": [
+                "conversationId",
+                "messageId"
+              ]
             }
           },
           "required": [
@@ -1131,7 +1149,7 @@
           "effort": ""
         },
         "notes": [
-          "每种 Provider 仅一项，不能 create/delete/命名；按 ID、完整展示名称或 claude-code/codex/dsh/cursor/gemini/qwen/kimi/pi/opencode 引用。list/get 返回只读 installed 与实际 enabled；未安装（或当前客户端 PATH 找不到可执行文件）时 enabled 固定为 false，拒绝修改 enabled；安装不等于授权或调用成功。",
+          "每种 Provider 仅一项，不能 create/delete/命名；按 ID、完整展示名称或 claude-code/codex/dsh/cursor/gemini/qwen/kimi/pi/opencode 引用。list/get 返回只读 capabilities（结构化输出、Hook、会话和控制能力）、installed 与实际 enabled；未安装（或当前客户端 PATH 找不到可执行文件）时 enabled 固定为 false，拒绝修改 enabled；安装不等于授权或调用成功。",
           "update 是 environment/model/effort/enabled 非空部分更新；名称、Provider、CLI 路径和 Codex profile 不可写。停用阻止新任务、沟通和后续调用，不中断已执行调用；重新启用后按原恢复入口继续。",
           "test ID --yes 会实际调用模型，最长约90秒且可能消耗额度；停用时拒绝测试。",
           "models PROVIDER [--refresh] 查询本机真实目录；默认缓存30秒，--refresh 强制重新查询，并发请求合并。查询来源（Codex 用 codex debug models，DeepSeek Harness 用原生 SDK），不支持 --executable；Cursor/Gemini/Kimi/Pi/OpenCode 查询原生目录，Qwen 投影本机模型配置与官方 OAuth 别名；失败明确报错，不编造目录，保留手工输入；目录可见不代表账号实际可用。",
@@ -1971,6 +1989,7 @@
           "message",
           "read",
           "retry",
+          "stop-discussion",
           "stop-execution",
           "console",
           "console-content",
@@ -1986,6 +2005,10 @@
                 "agent",
                 "group"
               ]
+            },
+            "parentId": {
+              "type": "string",
+              "description": "创建话题时指定根群 ID，沿用群成员，另提供话题 name。"
             },
             "targetId": {
               "type": "string",
@@ -2016,6 +2039,24 @@
           ]
         },
         "operationInputs": {
+          "stop-discussion": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "messageId": {
+                  "type": "string",
+                  "description": "本群要停止的讨论中任意一条消息 ID。"
+                }
+              },
+              "required": [
+                "messageId"
+              ]
+            },
+            "example": {
+              "messageId": "<群聊消息 ID>"
+            }
+          },
           "stop-execution": {
             "schema": {
               "type": "object",
@@ -2093,12 +2134,16 @@
                   "description": "消息正文；有附件时可空。",
                   "maxLength": 32000
                 },
+                "audienceRevision": {
+                  "type": "string",
+                  "description": "发送时已确认的群成员版本。"
+                },
                 "mentionAgentIds": {
                   "type": "array",
                   "items": {
                     "type": "string"
                   },
-                  "description": "群聊明确 @ 的成员 ID；省略或 [] 发给全部可用成员。私聊交给唯一员工。",
+                  "description": "群聊成员 ID；省略时解析正文 @姓名（姓名后用空格或标点），无点名或显式 [] 时全员回复。私聊交给唯一员工。",
                   "uniqueItems": true
                 }
               },
@@ -2152,7 +2197,7 @@
         },
         "notes": [
           "list [--page N | --all] 与桌面会话列表同一分页，最近活动在前；get ID [--page N | --all] 每页 20 条消息及投递状态、最新在前，--page 向更早翻页，不自动标记已读。成员仅返回 ID/名称/状态，不展开职责提示词。",
-          "create --file：kind=agent 配 targetId，复用该员工长期私聊；kind=group 配 memberAgentIds，可选 name，每次新建独立群聊。update 仅群聊名称和完整成员集合，省略保持；delete ID --yes 仅删除群聊，正在回复时拒绝，历史保留。",
+          "create --file：kind=agent 配 targetId，复用该员工长期私聊；kind=group 配 memberAgentIds，可选 name，每次新建独立群聊。parentId 创建独立话题。update 可修改群名称和成员。群聊省略 mentionAgentIds 时解析正文 @姓名，无点名或显式 [] 时全员回复。咨询和委派的答复自动回传发起人。stop-discussion 只停止消息所属讨论；delete ID --yes 仅删除群聊，正在回复时拒绝，历史保留。",
           "message ID --file 使用客户端生成并持久保存的 clientRequestId；重试原输入沿用同 ID，服务返回原消息，不重复唤醒。附件字段与任务相同；成功回执为已保存/入队，不表示员工已回复。retry ID --file 指定失败 deliveryId，沿用原消息及会话。也可用新的 clientRequestId 直接发送新消息，无需先重试。",
           "read ID --file 指定 messageId 标记已读；不隐式修改读取状态。",
           "console ID [--agent AGENT_ID] [--before EVENT_ID] [--follow] 与任务控制台同一分页/持续读取语义；console-content ID --event EVENT_ID 读取已保存脱敏正文；attachment ID --attachment ID --output LOCAL 下载本会话附件，不覆盖本机文件。",

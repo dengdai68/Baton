@@ -102,7 +102,13 @@ export const tasks = {
     workflow: str('工作流 ID。')
   })),
   get: operation(),
-  create: operation(ordinaryTask),
+  create: operation(object({
+    ...ordinaryTask.properties,
+    sourceChat: object({
+      conversationId: str('来源群或话题的会话 ID。'),
+      messageId: str('转为任务的公开消息 ID，同一条消息只关联一项任务。')
+    }, ['conversationId','messageId'])
+  }, ordinaryTask.required)),
   projects: operation(),
   'create-project': operation(object(projectFields, ['name'])),
   'update-project': operation({...object({...projectFields, archived:{type:'boolean',description:'归档或恢复项目。'}}),minProperties:1}),

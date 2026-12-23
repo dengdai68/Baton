@@ -44,7 +44,7 @@ CLI 只调用桌面现有的受认证 HTTP 接口；Store、Orchestrator、Run F
 
 沟通 create 输入：私聊 `{kind:"agent",targetId:"员工ID"}` 复用长期私聊；群聊 `{kind:"group",memberAgentIds:["员工ID"],name:"可选名称"}` 每次新建独立会话。update 部分更新群名称或完整成员数组，`[]` 清空；私聊不能编辑/删除，群聊正在回复时不能删除，均由 Store 拒绝。get 默认读取最新 20 条消息及其投递状态、最新在前，`--page N` 向更早翻页，`--all` 读取全部，输出含 `page`/`pageSize`/`hasMore`；`--before` 已移除，传入时提示改用 `--page`。list 支持 `--page/--all`，最近活动在前，与桌面一样不提供搜索。读操作不自动标记已读，read 输入 `{messageId}` 显式确认。旧回复失败不阻塞新消息。retry 输入 `{deliveryId}` 继续原失败回复。
 
-沟通 message 输入 `{content,clientRequestId,mentionAgentIds?,attachmentPaths?,attachmentIds?}`；`clientRequestId` 必填，可用 `--client-request-id` 替代输入字段，原请求重试沿用，变更内容使用新 ID。群聊空 @ 列表表示全部可用成员；私聊发送给唯一员工。成功表示消息已保存/入队，不代表员工已回复；附件通过同一 HTTP 上传，有键重试核对原文件摘要并复用已保存附件。成员关联只输出 ID/名称/状态，不展开职责和角色提示词。
+沟通 message 输入 `{content,clientRequestId,mentionAgentIds?,attachmentPaths?,attachmentIds?}`；`clientRequestId` 必填，可用 `--client-request-id` 替代输入字段，原请求重试沿用，变更内容使用新 ID。群聊显式 [] 广播，省略 mentionAgentIds 时按正文 @姓名 解析，姓名后用空格或标点，无点名广播，歧义或未知成员拒绝发送；私聊发送给唯一员工。成功表示消息已保存/入队，不代表员工已回复；附件通过同一 HTTP 上传，有键重试核对原文件摘要并复用已保存附件。成员关联只输出 ID/名称/状态，不展开职责和角色提示词。
 
 流程图桌面“协作与交付设置”可编辑节点类型、人员需求、交付要求、建议交付路径，以及连线的前置依赖/读取交接上下文。值与 workflows create/update/get 的同名字段一致，保存仍由同一 Store 校验。MCP 工具列表在桌面和 CLI 共用 `client/mcp-tool-page.mjs`，先搜索名称/说明再每页20条，桌面支持查看 inputSchema/outputSchema；刷新仍用原发现接口，不调用工具。
 
@@ -228,3 +228,5 @@ baton agents delete-memory "内容编辑" --memory "$NEW_MEMORY_ID" --yes
 - 更新仅接收 `content`。去掉首尾空白后须为 1 到 2000 个字符，不能写入凭据。成功返回 `id` 和 `replaces`，正文未变时返回原 ID 和 `unchanged`。范围、来源和截止时间保留。
 - 删除要求 `--yes`，返回原 ID 和 `forgotten`。后续召回排除该记忆，不清除聊天、历史执行或已经送入模型的上下文。
 - 若员工或其他窗口已更改该条记忆，刷新列表后再决定是否重试。请求失败不会自动改写其他版本。可通过 `baton schema agents update-memory --json` 查看正文格式。
+
+`communications create --file` 可提交 `{"kind":"group","parentId":"群ID","name":"话题"}`。`update` 可改群名与成员。创建及更新均拒绝 `replyMode` 和 `defaultAgentId`。未点名时全员回复，@ 时仅点名成员回复。`communications stop-discussion 会话ID --file` 输入 messageId。`tasks create` 的 sourceChat 含 conversationId、messageId，沿用普通任务成员和启动参数。`communications get` 返回 linkedTasks；`tasks get` 返回来源。`runtimes get` 的 capabilities 声明当前适配能力。

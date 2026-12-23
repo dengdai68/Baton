@@ -1,3 +1,4 @@
+import { RUNTIME_IDS } from '../../client/runtime-providers.mjs';
 import { randomUUID } from 'node:crypto';
 import { RUNTIME_TRACE_PRESENTATIONS, runtimeTraceKind, traceMetadata } from '../../client/baton-trace.mjs';
 
@@ -51,4 +52,53 @@ export function separateRuntimeSession(event, { source = 'event' } = {}) {
     content,
     auditEvent: { providerEventType, message: providerEventType === 'instructions.synced' ? instructionsSyncedMessage : summaries[kind], data },
   };
+}
+
+// Optional protocol test stream at the adapter boundary. Never copy arbitrary
+// keys, native IDs, text, tool arguments, paths, or secrets into a fixture.
+export function recordRuntimeProtocol(provider, sink) {
+  if (!RUNTIME_IDS.includes(provider)) throw Error('未知 Runtime');
+  const handles = new Map();
+  let seq = 0, closed = false;
+  const write = frame => sink({v:1, provider, seq:seq++, ...frame});
+  write({phase:'start'});
+  return {
+    event(event) {
+      if (closed) return;
+      const {auditEvent,sessionId} = separateRuntimeSession(event);
+      const {presentation,status,subtype} = auditEvent.data;
+      const data = {presentation,...(status && {status}),...(subtype && {subtype})};
+      for (const field of ['sessionId','toolUseId','toolResultId','subagentId']) {
+        const id = field === 'sessionId' ? sessionId : auditEvent.data[field];
+        if (!id) continue;
+        if (!handles.has(id)) handles.set(id,'handle_' + (handles.size + 1));
+        data[field] = handles.get(id);
+      }
+      write({phase:'event',providerEventType:auditEvent.providerEventType,data});
+    },
+    finish(phase) {
+      if (closed) return;
+      if (!['completed','failed','stopped'].includes(phase)) throw Error('无效结束状态');
+      closed = true; write({phase});
+    }
+  };
+}
+
+// Replay into the very same projection used by chats and task consoles.
+// Reject a partial capture, mixed providers, reordered frames or late events.
+export function replayRuntimeProtocol(frames, source = 'event') {
+  const provider = frames[0]?.provider, events = [];
+  if (!RUNTIME_IDS.includes(provider) || frames.length < 2) throw Error('记录不完整');
+  for (const [i, frame] of frames.entries()) {
+    if (frame.v !== 1 || frame.seq !== i || frame.provider !== provider ||
+        !(i === 0 ? frame.phase === 'start' : i === frames.length-1 ?
+          ['completed','failed','stopped'].includes(frame.phase) : frame.phase === 'event')) throw Error('事件归属或顺序无效');
+    if (frame.phase !== 'event') continue;
+    const {providerEventType,data} = frame;
+    if (!eventTypes.has(providerEventType) || Object.entries(data).some(([key,value]) =>
+      !['presentation','status','subtype'].includes(key) && (!['sessionId','toolUseId','toolResultId','subagentId'].includes(key) ||
+      !/^handle_[1-9]\d*$/.test(value)))) throw Error('非法协议字段');
+    events.push(separateRuntimeSession({providerEventType,data},{source}).auditEvent);
+  }
+  return {provider,events,status:frames.at(-1).phase};
 }

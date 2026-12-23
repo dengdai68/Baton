@@ -386,6 +386,7 @@ export function taskCommands(
       return this.transaction(() => {
         const item = this.buildTask(this.withNewProject(input));
         if (access) item.access = clone(access);
+        if (input.sourceChat) this.linkCommunicationTask(input.sourceChat, item);
         state.tasks.push(item);
         return clone(item);
       });

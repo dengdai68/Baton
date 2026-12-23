@@ -8,7 +8,7 @@ Baton CLI — 沟通 / retry
 参数与前置条件
   • CLI 专属于客户端；源码和安装版均通过私有连接文件发现运行中的客户端，校验实例 ID 后才发送凭据。
   不连接 Web、不自动启动或切换服务；help/schema 离线可用。
-  • --file PATH | -：create/update/message/read/retry 的 JSON 对象。
+  • --file PATH | -：create/update/message/read/retry/stop-discussion/stop-execution 的 JSON 对象。
   • --page N | --all：list 与 get 默认每页 20 项、最新在前（会话按最近活动，消息按时间）；--page N
   读取第 N 页，--all 读取全部，二者不可混用。
   • --yes：删除群聊必须显式指定。
@@ -40,8 +40,9 @@ JSON 输入模板（替换占位 ID 后保存到 FILE.json）
   条消息及投递状态、最新在前，--page 向更早翻页，不自动标记已读。成员仅返回 ID/名称/状态，不展开职责
   提示词。
   • create --file：kind=agent 配 targetId，复用该员工长期私聊；kind=group 配 memberAgentIds，可选
-  name，每次新建独立群聊。update 仅群聊名称和完整成员集合，省略保持；delete ID --yes 仅删除群聊，正
-  在回复时拒绝，历史保留。
+  name，每次新建独立群聊。parentId 创建独立话题。update 可修改群名称和成员。群聊省略 mentionAgentIds
+  时解析正文 @姓名，无点名或显式 [] 时全员回复。咨询和委派的答复自动回传发起人。stop-discussion 只停
+  止消息所属讨论；delete ID --yes 仅删除群聊，正在回复时拒绝，历史保留。
   • message ID --file 使用客户端生成并持久保存的 clientRequestId；重试原输入沿用同 ID，服务返回原消
   息，不重复唤醒。附件字段与任务相同；成功回执为已保存/入队，不表示员工已回复。retry ID --file 指定
   失败 deliveryId，沿用原消息及会话。也可用新的 clientRequestId 直接发送新消息，无需先重试。

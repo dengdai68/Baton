@@ -37,10 +37,12 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
 
   /** Bind attachment selection, previews and removal to the Run draft. */
   function bindTaskAttachments(dock, view, workspace, agents, messagingBlocked) {
-    const filesInput = dock.querySelector('[data-task-file]'), imagesInput = dock.querySelector('[data-task-image-file]');
-    if (filesInput) {
-      dock.querySelector('[data-task-attach]').onclick = () => filesInput.click();
-      dock.querySelector('[data-task-attach-image]').onclick = () => imagesInput.click();
+    const form = dock.querySelector('#instruction-form');
+    if (form) {
+      const filesInput = form.querySelector('input[type="file"][data-task-file]');
+      const imagesInput = form.querySelector('input[type="file"][data-task-image-file]');
+      form.querySelector('[data-task-attach]').onclick = () => filesInput.click();
+      form.querySelector('[data-task-attach-image]').onclick = () => imagesInput.click();
       const addFiles = files => {
         if (view.sending || messagingBlocked) return;
         for (const file of files) {
@@ -51,7 +53,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
         renderCollaboration(workspace, agents);
       };
       filesInput.onchange = imagesInput.onchange = event => addFiles(event.currentTarget.files);
-      bindImagePaste(dock.querySelector('#instruction-text'), addFiles);
+      bindImagePaste(form.querySelector('#instruction-text'), addFiles);
     }
     dock.addEventListener('error', attachmentImageError, true);
     dock.onclick = async event => {

@@ -124,9 +124,9 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
   document.addEventListener("click", (event) => {
     const el = (selector) => event.target.closest(selector);
     let target;
-    if ((target = el('a[data-task-file]'))) {
+    if ((target = el('a[data-task-file-path]'))) {
       event.preventDefault();
-      const { taskFile:path, taskRun:runId } = target.dataset;
+      const { taskFilePath:path, taskRun:runId } = target.dataset;
       if (target.closest('.completion-review')) closeModal();
       const entering = state.currentView !== 'workspace' || state.workspace?.run.id !== runId;
       if (entering) {
@@ -276,6 +276,13 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
     if (event.target.id === "modal-backdrop" && modalAllowsLightDismiss()) return closeModal();
     if (event.target.id === "notify-button") return toast($t("通知中心即将支持。"));
     if ((target = el("#live-indicator"))) return toast(state.eventSource ? $t("当前任务已连接实时同步。") : $t("尚未连接任务实时同步。"));
+    if ((target = el("[data-source-chat]"))) { state.selectedChatId=target.dataset.sourceChat; return setView("communication"); }
+    if ((target = el("[data-chat-files]"))) {
+      state.selectedRunId=target.dataset.chatFiles;
+      setView("workspace");
+      workspaceView(state.selectedRunId).tab="directory";
+      return loadWorkspace(state.selectedRunId);
+    }
     if ((target = el("[data-open-run]"))) {
       state.selectedAgentId = null;
       state.selectedRunId = target.dataset.openRun;

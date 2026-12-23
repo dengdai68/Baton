@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { runDshSdk } from "./dsh.mjs";
 import {runPortableCli} from './portable-cli.mjs';
 import {PORTABLE_RUNTIME_IDS} from '../../client/runtime-providers.mjs';
-import { instructionsSyncedMessage } from "./trace-event.mjs";
+import { instructionsSyncedMessage, recordRuntimeProtocol } from "./trace-event.mjs";
 import { runCodexAppServer, syncCodexDeveloperInstructions } from "./codex-app-server.mjs";
 import { constants } from "node:fs";
 import { createInterface } from "node:readline";
@@ -639,6 +639,11 @@ async function invokeCodexCli(input) {
 
 async function loggedInvocation(input, invoke) {
   input={...input,runtime:runtimeStorageReferences(input.runtime)};
+  const recorder = input.recordProtocol && recordRuntimeProtocol(input.runtime.provider,input.recordProtocol);
+  if (recorder) {
+    const forward = input.onEvent;
+    input.onEvent = event => { recorder.event(event); return forward(event); };
+  }
   input.observeUsage = nativeUsageCollector(input.runtime,input.onUsage,input.session);
   const secrets = [...Object.values(input.configuredEnvironment || {}), input.prompt, input.systemPrompt, input.session?.sessionId].filter(Boolean);
   for (const path of input.runtime.mcpConfigPaths || []) {
@@ -655,9 +660,11 @@ async function loggedInvocation(input, invoke) {
     try {
       const values = Object.values(input.configuredEnvironment || {}).filter(Boolean).sort((a,b) => b.length - a.length);
       const result = await configuredValues.run(values, () => withExtensionValidation(()=>invoke(input)));
+      recorder?.finish('completed');
       diagnostic("provider.invocation_completed");
       return result;
     } catch (error) {
+      recorder?.finish(error instanceof RuntimeCancelledError ? 'stopped' : 'failed');
       diagnostic("provider.invocation_failed", { error });
       error.retryable = retryableRuntimeFailure(error);
       error.message = diagnosticRedactor({ secrets, prompt: [input.systemPrompt, input.prompt].filter(Boolean).join('\n') })(error.message);

@@ -37,6 +37,7 @@ export type TaskSource = {
 type Errors = Partial<Record<'title' | 'objective' | 'members' | 'cron', string>>;
 
 type FormProps = {
+  fromChat?: {source:NonNullable<TaskCreateInput['sourceChat']>;content:string;members:string[]};
   presetProjectId?: string;
   automation?: boolean; existing?: TaskSource | null; presetTeamId?: string; onStart?: (taskId: string) => Promise<void>;
 };
@@ -47,7 +48,7 @@ export function TaskForm(props: FormProps) {
   return <TaskFormBody catalog={catalog.data} {...props} />;
 }
 
-function TaskFormBody({ catalog, automation = false, existing, presetTeamId, presetProjectId, onStart }: FormProps & { catalog: Catalog }) {
+function TaskFormBody({ catalog, fromChat, automation = false, existing, presetTeamId, presetProjectId, onStart }: FormProps & { catalog: Catalog }) {
   const projects = useProjects(!automation);
   const [project, setProject] = useState<{ id: string; name?: string }>({ id: existing?.projectId || presetProjectId || NONE });
   const { colors, metrics } = useTheme();
@@ -59,10 +60,10 @@ function TaskFormBody({ catalog, automation = false, existing, presetTeamId, pre
   const teams = catalog.teams.filter((team) => team.status === 'active');
   const expand = (memberIds: string[]) => memberIds.filter((id) => candidates.some((agent) => agent.id === id));
   const presetTeam = presetTeamId ? teams.find((team) => team.id === presetTeamId) : null;
-  const [title, setTitle] = useState(existing?.title || '');
-  const [objective, setObjective] = useState(existing?.objective || '');
+  const [title, setTitle] = useState(existing?.title || fromChat?.content.trim().split('\n')[0].slice(0,70) || '');
+  const [objective, setObjective] = useState(existing?.objective || fromChat?.content || '');
   const [cron, setCron] = useState(existing?.cron || '0 9 * * 1-5');
-  const [members, setMembers] = useState<string[]>(existing?.memberAgentIds || (presetTeam ? expand(presetTeam.memberAgentIds) : []));
+  const [members, setMembers] = useState<string[]>(existing?.memberAgentIds || (fromChat && expand(fromChat.members)) || (presetTeam ? expand(presetTeam.memberAgentIds) : []));
   const [manager, setManager] = useState<string | null>(existing?.managerAgentId || null);
   const [workflow, setWorkflow] = useState(existing?.workflowTemplateId || '');
   const [query, setQuery] = useState('');
@@ -97,7 +98,7 @@ function TaskFormBody({ catalog, automation = false, existing, presetTeamId, pre
     if (automation && !cron.trim()) next.cron = $t('请填写 Cron 表达式。');
     const input = {
       ...(!automation && taskProject(project.id, project.name)),
-      title: title.trim(), objective, workflowTemplateId: workflow, memberAgentIds: members, managerAgentId: manager ?? '',
+      ...(fromChat && {sourceChat:fromChat.source}), title: title.trim(), objective, workflowTemplateId: workflow, memberAgentIds: members, managerAgentId: manager ?? '',
     } satisfies TaskCreateInput & TaskUpdateInput;
     const enabled = existing ? existing.enabled : mode !== 'disabled';
     const schedule = automation ? {
@@ -160,7 +161,7 @@ function TaskFormBody({ catalog, automation = false, existing, presetTeamId, pre
           ) : null}
         </View>
 
-        <SectionTitle title={$t('流程模板（选填）')} />
+        <SectionTitle title={$t('流程模板')} />
         <View style={{ marginHorizontal: 16, borderRadius: metrics.radius.md, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' }}>
           {[{ id: '', name: $t('默认协作') }, ...(!knownWorkflow ? [{ id: workflow, name: $t('{0}（已删除，请重新选择）', [existing?.workflowSnapshot?.name || $t('原流程模板')]) }] : []), ...catalog.workflowTemplates].map((template, index) => (
             <ChoiceRow key={template.id || 'default'} selected={workflow === template.id} onPress={() => setWorkflow(template.id)}>

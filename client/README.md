@@ -167,3 +167,9 @@ Runtime 和员工写入契约共用 environmentEntries。配置返回 environmen
 项目文件夹颜色由 Store 创建时随机分配，改名、归档、恢复均保留原值。`tasks create-project`、`tasks update-project` 和任务内的 `newProject` 使用同一输入契约，`color` 仅在输出中提供。
 
 `contracts/agents.mjs` 中的 memories、update-memory、delete-memory 分别约束目录搜索分页、只改正文和空对象删除。记忆 ID 随路径传输。共享类型不授予手机访问权限。
+
+`contracts/addresses.mjs` 统一桌面与手机的点名解析。`runtime-providers.mjs` 公开适配器能力，调用端可据此区分原生 Schema、Hook 与结果校验。
+
+群聊默认全员回复，显式点名时仅投递给指定成员。创建与更新不接受答复策略字段。
+
+群聊正文点名复用 contracts/addresses.mjs。中文前缀可紧邻 @，姓名后以空白、标点或结尾分隔，未知或重名需先消歧。

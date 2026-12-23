@@ -103,6 +103,15 @@ function sendCommunication({ app, body, response, params }) {
 
 export const communicationConsole = {
   routes: [
+    { method: "POST", path: "/api/communications/:chatId/stop-discussion", contract: communications["stop-discussion"], handler: ({app,body,params,response}) => {
+      const { rootMessageId, traces } = app.store.stopDiscussion(params.chatId, body.messageId);
+      for (const traceId of traces) {
+        terminateExecution(`communication:${traceId}:admission`, '讨论已结束');
+        terminateExecution(`communication:${traceId}`, '讨论已结束');
+      }
+      app.wakeCommunication(params.chatId);
+      sendJson(response, 200, { rootMessageId, stopped: true });
+    } },
     { method: "POST", path: "/api/communications/:chatId/stop-execution", contract: communications["stop-execution"], handler: ({app,body,params,response}) => {
       const result = app.store.stopCommunicationExecution(params.chatId,body.traceId);
       if (result.stopped) {
