@@ -1,6 +1,6 @@
 # 员工历史查询
 
-当前群成员可查入群前的本群消息。使用 read_conversation 按 sequence 定位消息，传 limit=20 和上一页的 nextBefore 作为 before。
+当前群成员可查入群前的本群消息。群聊删除后，按保留的成员名单检查读取资格，名单外的员工不能凭会话 ID 读取消息。使用 read_conversation 按 sequence 定位消息，传 limit=20 和上一页的 nextBefore 作为 before。
 
 交接记录和长期记忆以带边界的参考文字呈现，记忆保留编号及可用的运行、执行记录和执行键。引用不会变成本轮待办。
 

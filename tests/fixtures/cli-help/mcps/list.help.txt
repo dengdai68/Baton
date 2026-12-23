@@ -8,6 +8,7 @@ MCP 市场：安装、查询与编辑独立服务，员工可选择多个。
 参数与前置条件
   • CLI 专属于客户端；源码和安装版均通过私有连接文件发现运行中的客户端，校验实例 ID 后才发送凭据。
   不连接 Web、不自动启动或切换服务；help/schema 离线可用。
+  • --online：查询公共市场。与 --search、--page 或 --all 组合使用。
   • --usage all|unused：默认 all；unused 为未被当前员工或角色使用，与搜索组合后分页。
   • --help：查看根、分组或当前命令的详细说明；不需要服务或登录。
   • --json：显式机器输出；普通命令输出单个 JSON envelope，console --follow 每个增量一行；交互密码提
@@ -24,6 +25,8 @@ MCP 市场：安装、查询与编辑独立服务，员工可选择多个。
   • 认证会话与客户端独立。用法未列的专用参数不可混用。
 
 行为、限制与更新语义
+  • list --online 查询公共 MCP 目录，可搜索和分页。import --file source.json 按 catalogId 安装，建
+  议附上列表中的 catalogRevision。同名覆盖及连接行为与 create 一致。
   • list 在配置清单缓存搜索并分页，--all 逐页收集摘要；get ID 按需返回 JSON 详情，鉴权值隐藏。原值
   仅保存在私有文件供Runtime使用。
 

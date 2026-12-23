@@ -323,10 +323,30 @@ test("real MCP SDK handshake/tool calls bind identity, paginate and clean up aft
       assert.ok((await client.callTool({name:'read_conversation',arguments:{conversationId:other.id}})).isError);
       const group=groupChat(s);
       for(let i=1;i<=21;i++)send(s,group.id,'消息'+i);
-      const page=async args=>JSON.parse((await client.callTool({name:'read_conversation',arguments:{conversationId:group.id,limit:20,...args}})).content[0].text);
+      const page=async args=>{
+        const response=await client.callTool({name:'read_conversation',arguments:{conversationId:group.id,limit:20,...args}});
+        assert.ok(!response.isError,'成员应可读取群聊历史');
+        return JSON.parse(response.content[0].text);
+      };
       const recent=await page({});
       assert.deepEqual(recent.items.map(row=>row.sequence),Array.from({length:20},(_,i)=>i+2));
-      assert.equal((await page({before:recent.nextBefore})).items[0].content,'消息1');
+      const first=await page({before:recent.nextBefore});
+      assert.equal(first.items[0].content,'消息1');
+      s.deleteCommunication(group.id);
+      const after=await client.callTool({name:'list_sessions',arguments:{}});
+      assert.ok(JSON.parse(after.content[0].text).items.some(row=>row.conversationId===group.id));
+      const archived=await page({});
+      assert.deepEqual(archived,recent);
+      assert.deepEqual(await page({before:archived.nextBefore}),first);
+      assert.throws(()=>s.getCommunication(group.id),/群聊已删除/);
+      assert.throws(()=>send(s,group.id,'不能继续发送'),/群聊已删除/);
+
+      const outside=s.openCommunication({kind:'group',name:'其他群',memberAgentIds:s.listAgents().filter(a=>a.id!==employee).slice(0,2).map(a=>a.id)});
+      send(s,outside.id,'其他成员的消息');
+      s.deleteCommunication(outside.id);
+      const hidden=await client.callTool({name:'read_conversation',arguments:{conversationId:outside.id}});
+      assert.equal(hidden.isError,true);
+      assert.match(hidden.content[0].text,/不可访问/);
       const read=await client.callTool({name:result.detailTool,arguments:{conversationId:c.id}});
       assert.equal(JSON.parse(read.content[0].text).items[0].content,'MCP真实协议中文');
       assert.ok((await client.callTool({name:'read_conversation',arguments:{conversationId:'unknown'}})).isError);

@@ -807,7 +807,7 @@
     },
     {
       "id": "server.runtime.mcp-tools",
-      "paths": ["server/runtime/mcp-tools.mjs", "server/runtime/mcp-oauth.mjs"],
+      "paths": ["server/runtime/mcp-tools.mjs", "server/runtime/mcp-oauth.mjs", "server/runtime/mcp-callback.html", "server/runtime/mcp-github.mjs"],
       "localReadme": "server/runtime/README.md",
       "ownerDoc": "docs/15-employee-runtime-configuration.md",
       "tests": ["tests/mcp-tools.test.mjs"],

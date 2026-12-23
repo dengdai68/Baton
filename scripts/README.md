@@ -276,7 +276,7 @@ test-portable-runtimes 支持 BATON_PORTABLE_EFFORT，真实模式先经 CLI 查
 
 共享协作真实验收可用 `BATON_SHARED_COLLABORATION_RESUME=/absolute/.data/shared-collaboration-XXX` 重新核对同一隔离实例并完成客户端验收；只允许本脚本证据目录且 Run 须已待验收，不重新派工、不覆盖首次失败记录。
 
-`node scripts/test-composer-caret.mjs` 在隔离 Electron 中验证私聊、群聊与任务协作长草稿的光标跟随，覆盖四种修饰键换行、末尾/中间编辑、软换行、撤销、选区替换、输入法按键守卫、@/发送优先级及编辑中收到新协作记录的草稿保持；两主题、1280/760px。发送由测试捕获，不调用 Provider、不修改操作者实例；`BATON_COMPOSER_APP=/absolute/Baton.app` 检查实际安装包。
+`node scripts/test-composer-caret.mjs` 在隔离 Electron 中验证私聊、群聊与任务协作长草稿的光标跟随，覆盖四种修饰键换行、末尾/中间编辑、软换行、撤销、选区替换、输入法按键守卫、@ 长名单上下循环滚动、重开后首行可见、任务收到新记录时保持选中项、@/发送优先级及编辑中收到新协作记录的草稿保持；两主题、1280/760px。发送由测试捕获，不调用 Provider、不修改操作者实例；`BATON_COMPOSER_APP=/absolute/Baton.app` 检查实际安装包。
 
 `BATON_PACKAGED_APP=/path/Baton.app node scripts/test-startup-loading.mjs` 在临时 HOME 验证首次设置前无业务库、设置/市场只发连接与配置查询、偏好身份保留，以及进入任务中心后业务就绪。独立于操作者资料，不调用真实模型。
 

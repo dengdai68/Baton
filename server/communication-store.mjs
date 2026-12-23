@@ -8,7 +8,7 @@ import { runtimeTraceMetadata } from '../client/baton-trace.mjs';
 import { copyState } from "./state-journal.mjs";
 import { randomUUID, createHash } from "node:crypto";
 import {isAbsolute,resolve,basename} from "node:path";
-import { communicationVisibility } from "./history/index.mjs";
+import { communicationMessagePage, communicationVisibility } from "./history/index.mjs";
 
 const copy = copyState;
 const now = () => new Date().toISOString();
@@ -230,25 +230,20 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       return summary(thread);
     },
     getCommunication(key, { before = null, limit = 100, since = null } = {}) {
-      const related = conversation(key).linkedTaskIds?.length ? ['tasks','runs','dispatches'] : [];
+      const thread = conversation(key);
+      const related = thread.linkedTaskIds?.length ? ['tasks','runs','dispatches'] : [];
       const revision=['communicationConversations','communicationMessages','communicationDeliveries','agents','roles',...related].map(name=>journal.version(name)).join(':');
-      if(since===revision&&!before){conversation(key);return {unchanged:true,revision};}
+      if(since===revision&&!before) return {unchanged:true,revision};
       assertContract(limit, communications.get.query.properties.limit, 'query.limit');
-      const thread=conversation(key),window=journal.select('communicationMessages','conversationId',key,{before,last:limit+1}),items=window.slice(-limit);
-      const result={items:copy(items),hasMore:window.length>limit,nextBefore:items[0]?.id||null};
-      if (result.items.some(row => !row.sequence)) {
-        const ids = messageIdsFor(key);
-        const start = ids.indexOf(result.items[0].id);
-        result.items.forEach((row, i) => { row.sequence = start + i + 1; });
-      }
-      const messageIds = new Set(result.items.map((row) => row.id));
+      const page = communicationMessagePage(journal, key, {before, limit});
+      const messageIds = new Set(page.messages.map(row => row.id));
       const active = ['queued','claimed','running','failed'].flatMap(status=>journal.select('communicationDeliveries','status',status)).filter(row=>row.conversationId===key);
       const rows = [...messageIds].flatMap(id=>journal.select('communicationDeliveries','messageId',id)).concat(active);
       const deliveries = [...new Map(rows.map(row=>[row.id,row])).values()].map(({ agentSnapshot, invocations, ...row }) => {
         const autoRetry = pendingProviderRetry(row);
         return autoRetry ? { ...row, autoRetry } : row;
       });
-      return { revision, conversation: summary(thread, true), messages: result.items, hasMore: result.hasMore, nextBefore: result.nextBefore, deliveries:copy(deliveries) };
+      return { revision, conversation: summary(thread, true), ...page, deliveries:copy(deliveries) };
     },
     sendCommunication(key, input = {}, actor = { type:"human", id:"human_operator", name:"你" }) {
       assertContract(input, communications.message.body);

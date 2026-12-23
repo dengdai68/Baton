@@ -11,8 +11,8 @@
 .mention-list.show { display:block; }
 .mention-item { display:flex; align-items:center; gap:8px; width:100%; padding:8px 9px; border:0; border-radius:var(--r-xs); background:transparent; color:var(--text); text-align:left;
   font-size:var(--fs-small); }
-.mention-item:hover, .mention-item.selected { background:var(--bg-hover); }
-.mention-item.selected { outline:2px solid var(--accent); outline-offset:-2px; }
+.mention-item:hover, .mention-item[aria-selected="true"] { background:var(--bg-hover); }
+.mention-item[aria-selected="true"] { outline:2px solid var(--accent); outline-offset:-2px; }
 .mention-item .check-avatar { width:20px; height:20px; }
 /* Fixed-width picker (MENTION_LIST_WIDTH): the name keeps priority, both truncate with an ellipsis. */
 .mention-item { min-width:0; }

@@ -138,4 +138,10 @@ portable-stop-hook.mjs 绑定本次调用的私有 socket 和原生扩展，port
 
 集成测试可向 runRuntime 传 recordProtocol 回调收集单次调用的白名单事件。用 replayRuntimeProtocol 校验顺序并分别投影任务及沟通事件。默认不采集、不落盘，不能从这些记录恢复原生会话。
 
-mcp-oauth.mjs 为 MCP 启动器提供 OAuth。Bearer 401 后可静默刷新；仅本机交互发现可拉起系统浏览器。回环监听使用随机端口和 state，SDK 处理 PKCE。凭据以 0600 独立保存，退出或删除时清理。
+mcp-oauth.mjs 为 MCP 启动器提供 OAuth。Bearer 401 或未提供认证方案的 401 后可静默刷新；仅本机读取工具可按需拉起系统浏览器。回环监听使用随机端口和 state，SDK 处理 PKCE。凭据以 0600 独立保存，退出或删除时清理。
+
+公共市场在同一仓库中分别读取 marketplace.json 和 mcps.json，按类型缓存 60 秒。MCP 仅接受名称、说明和 HTTPS 地址。安装时重新读取清单并核对指定提交。
+
+mcp-callback.html 是本机授权回执，内联共享设计变量和 Baton 标识。仅在校验回调后显示固定文案，不加载外部资源，不插入请求参数。
+
+mcp-github.mjs 只识别 GitHub 官方 HTTPS MCP 根端点。Client ID 与 GitHub 登录地址由客户端固定。市场 oauthProviders 仅声明受支持的绑定，不能指定登录地址或权限。设备码页通过随机回环地址短暂显示 user_code，私有 device_code 仅用于轮询。沿用安装级凭据和登出清理。

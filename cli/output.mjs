@@ -29,6 +29,7 @@ Object.assign(operations, {updates:'查询插件更新状态','check-updates':'�
 // tasks have a run lifecycle, and conversations page like the desktop list
 // without search.
 const groupOperations = {
+  mcps:{import:"从公共目录安装 HTTPS MCP 服务"},
   notifications:{get:"查看通知偏好",update:"修改通知偏好"},
   storage: {usage:'查看存储用量与可回收空间', clean:'清理指定项目'},
   tasks: { projects:'搜索项目', 'create-project':'创建项目', 'update-project':'修改、归档或恢复项目', move:'批量修改任务归属', list: '搜索任务列表', get: '读取任务目标与要求', create: '创建待启动任务', update: '编辑尚未启动的任务草稿', start: '启动真实任务执行', terminate: '终止执行并保留记录', delete: '永久删除任务及本地记录', progress: '读取当前执行进度与下一步', timeline:'查看任务协作时序图记录', collaboration: '查看完整协作记录（消息、派工与状态）', questions: '查询未答人类澄清', message: '向一位指定成员发送指令', reply: '按问题 ID 精确回复澄清', artifacts: '查询已接纳交付信息', members: '查询或修改当前执行成员' },
@@ -162,7 +163,7 @@ function applicableFlags(group, ops) {
     ...(ops.some(op => ['list', 'timeline', 'collaboration', 'questions', 'artifacts'].includes(op)) ? ['--page N | --all：默认每页20项、最新在前（任务按最近更新，协作记录、待答问题与交付记录按时间）；--all 显式读取全部，不可与 --page 混用。'] : []),
     ...(ops.some(op => ['progress', 'timeline', 'collaboration', 'questions', 'artifacts', 'message', 'reply', 'terminate', 'members'].includes(op)) ? ['--run RUN_ID：可选，选择同一任务的指定执行；默认最新执行，输出回显所选 runId。'] : [])
   ];
-  if(['plugins','mcps'].includes(group) && ops.includes('list')) return [...(group==='plugins'?['--online：查询公共市场。与 --search、--page 或 --all 组合使用。']:[]), '--usage all|unused：默认 all；unused 为未被当前员工或角色使用，与搜索组合后分页。', ...guide.flags.filter(([flag])=>['--help','--json','--search TEXT','--page N | --all','--session-file PATH','--endpoint-file PATH'].includes(flag)).map(([flag,description])=>`${flag}：${description}`)];
+  if(['plugins','mcps'].includes(group) && ops.includes('list')) return ['--online：查询公共市场。与 --search、--page 或 --all 组合使用。', '--usage all|unused：默认 all；unused 为未被当前员工或角色使用，与搜索组合后分页。', ...guide.flags.filter(([flag])=>['--help','--json','--search TEXT','--page N | --all','--session-file PATH','--endpoint-file PATH'].includes(flag)).map(([flag,description])=>`${flag}：${description}`)];
   return guide.flags.filter(([flag]) => {
     if(group==='notifications')return ['--help','--json','--session-file PATH','--endpoint-file PATH'].includes(flag) || flag.startsWith('--file') && ops.some(op => ['test','update'].includes(op));
     if(group==='storage')return flag==='--yes'&&ops.includes('update')||['--help','--json'].includes(flag)||flag.startsWith('--file')&&ops.includes('update')||flag.startsWith('--session-file')||flag.startsWith('--endpoint-file');
@@ -279,12 +280,12 @@ export function formatOutput(args, data, { columns = 100, help: isHelp = false }
   }
   if (group==='agents' && operation==='update-memory') return (data.unchanged?'记忆未改变 ':'记忆已更新 ')+text(data.id);
   if (group==='agents' && operation==='delete-memory') return '记忆已删除 '+text(data.id);
-  if (group === 'plugins' && operation === 'list' && data.catalogRevision) {
+  if (['plugins','mcps'].includes(group) && operation === 'list' && data.catalogRevision) {
     const entries = data.items.map(item => [item.name + ' · ' + item.kind, item.description,
-      item.source.url + ' · ' + item.source.path, item.source.sha + ' · ' + item.license].join('\n'));
+      ...(group==='mcps'?[item.source.url]:[item.source.url + ' · ' + item.source.path, item.source.sha + ' · ' + item.license])].join('\n'));
     return [`公共市场 · 共 ${data.total} 项` + (data.page ? ` · 第 ${data.page}/${data.totalPages} 页` : ''),
       ...entries, `目录版本 ${data.catalogRevision}`,
-      '使用 baton plugins import --file source.json 安装，文件填写 {"catalogId":"条目名"}。'].join('\n\n');
+      '使用 baton '+group+' import --file source.json 安装，文件填写 {"catalogId":"条目名"}。'].join('\n\n');
   }
   if (group === 'notifications') {
     return ['提醒间隔：'+(data.reminderHours ? data.reminderHours+' 小时' : '关闭'),'推送显示名称：'+(data.showNames ? '开启' : '关闭'),
@@ -341,10 +342,10 @@ export function formatOutput(args, data, { columns = 100, help: isHelp = false }
   }
   if(group==='communications')return ['沟通 · '+operation,details(data,columns)].join('\n\n');
   const title = group === 'auth' ? { login: 'CLI 登录成功', status: 'CLI 会话有效', logout: 'CLI 独立会话退出结果' }[operation]
-    : { get: `${groups[group]}详情`, create: `已创建${groups[group]}配置`, update: `已更新${groups[group]}配置`, delete: `已删除${groups[group]}配置`, import: '插件安装结果', test: 'Runtime 连接测试通过', models: 'Provider 模型目录' }[operation];
+    : { get: `${groups[group]}详情`, create: `已创建${groups[group]}配置`, update: `已更新${groups[group]}配置`, delete: `已删除${groups[group]}配置`, import: group==='mcps'?'MCP 安装结果':'插件安装结果', test: 'Runtime 连接测试通过', models: 'Provider 模型目录' }[operation];
   const next = group === 'auth' ? operation === 'logout' ? '仅撤销本 CLI 会话，不退出客户端、不停止任务。' : '默认复用客户端登录，未登录时使用独立 CLI 会话；私有会话文件切勿分享。下一步：baton runtimes list。'
     : `下一步：baton ${group} list / get ID 回读；详细行为见 baton help ${group}。配置操作不代表 Task 已完成；连接与工具可用性须另外验证。`;
-  const imported = (group === 'plugins' && operation === 'import') || (group === 'mcps' && operation === 'create');
+  const imported = (group === 'plugins' && operation === 'import') || (group === 'mcps' && ['create','import'].includes(operation));
   const warnings=imported && data.warnings?.length?`⚠️ ${data.warnings.length} 项组件未安装：\n`+data.warnings.map(item=>`${item.plugin} · ${item.component} · ${item.path}：${item.message}`).join('\n'):'';
   const receipt = imported && data.replacements ? `覆盖 ${data.replacements.length} 个已有版本；更新 ${data.employees?.length || 0} 位员工；历史配置保留。` : '';
   return [title, receipt, warnings, details(imported?Object.fromEntries(Object.entries(data).filter(([key])=>key!=='warnings')):data, columns), paragraph(next, columns)].filter(Boolean).join('\n\n');

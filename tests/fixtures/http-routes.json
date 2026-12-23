@@ -85,6 +85,7 @@
   {"method": "*", "path": "/api/runtime/marketplace/updates/settings", "status": 410, "error": "插件自动更新设置已移除；请在插件页手动更新全部"},
   {"method": "GET", "path": "/api/runtime/mcp-marketplace", "status": 200},
   {"method": "POST", "path": "/api/runtime/mcp-marketplace", "status": 400, "error": "input.name 必填"},
+  {"method": "POST", "path": "/api/runtime/mcp-marketplace/import", "status": 400, "error": "input.catalogId 必填"},
   {"method": "GET", "path": "/api/runtime/marketplace", "status": 200},
   {"method": "POST", "path": "/api/runtime/marketplace", "status": 400, "error": "安装参数需要且仅接受一个 url、path 或 catalogId"},
   {"method": "POST", "path": "/api/runtime/marketplace/:id/compatibility", "status": 404, "error": "扩展未安装或已删除"},

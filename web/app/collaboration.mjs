@@ -4,9 +4,10 @@ import { requestId as newRequestId } from "../workspace/request-id.mjs";
 import { ByteCache } from "/client/byte-cache.mjs";
 import { $t, $tm } from "/client/i18n.mjs";
 import { onHistoryStart } from "../console-stream.mjs";
-import { communicationDayLabel, imageAttachment, bindImagePaste, attachmentControls, draftAttachments, messageAttachments, outgoingMessageFeedback, outgoingAttachmentMarkup, attachmentImageError, openAttachmentImage,
+import { createFloatingList, closeFloatingList } from "../floating-list.mjs";
+import { composerCaretRect, MENTION_LIST_WIDTH, revealMention, communicationDayLabel, imageAttachment, bindImagePaste, attachmentControls, draftAttachments, messageAttachments, outgoingMessageFeedback, outgoingAttachmentMarkup, attachmentImageError, openAttachmentImage,
   downloadAttachment, bindMessageFileReferences, plainMentions, memberMentionMarkup } from "../communication.js";
-import { collaborationRecords, formatExactTime as exactTime, formatMessageTime, partyName } from "/client/console-projections.mjs";
+import { mentionables, workspaceAgents, collaborationRecords, formatExactTime as exactTime, formatMessageTime, partyName } from "/client/console-projections.mjs";
 import { state, session, workspaceView, pendingHumanQuestions } from "./state.mjs";
 import { failedRunRecovery, laneRecovery } from "./recovery.mjs";
 import { $, toast, roleColor, initialsOf } from "./components.mjs";
@@ -14,6 +15,27 @@ import { api } from "./api.mjs";
 import { openModal } from "./dialogs.mjs";
 import { markdownReady, ensureMarkdownVendors, markdownContent } from "./console-content.mjs";
 import { showSnapshotMedia } from "./files.mjs";
+
+export function showTaskMentions(input, selectedId) {
+  /* @ 提及：光标前文本以 @xxx 结尾时弹出角色建议 */
+  const list = $("#mention-list");
+  if (!list || !state.workspace) return;
+  const upto = input.value.slice(0, input.selectionStart);
+  const match = upto.match(/@([^\s@]{0,12})$/);
+  if (!match || input.selectionStart !== input.selectionEnd) { list.classList.remove("show"); closeFloatingList(list); return; }
+  const items = mentionables(workspaceAgents(state.workspace, state.agents)).filter((item) => item.name.includes(match[1]));
+  const active = Math.max(0, items.findIndex(item => item.id === selectedId));
+  setHtml(list, html`${items.length ? items.map((item, index) => html`
+  <button type="button" class="mention-item" aria-selected="${String(index === active)}" data-mention-id="${item.id}" data-mention-insert="${item.name}" title="${
+    item.description ? `${item.name} · ${item.description}` : item.name}">
+    <span class="check-avatar color-${identityColor(item.color)}">${item.name.slice(0, 1)}</span>
+    <span class="mention-name">${item.name}</span>${item.description ? html`<small>${item.description}</small>` : ""}
+  </button>`) : html`<div class="mention-empty">${$t("没有匹配的角色")}</div>`}`);
+  list.classList.add("show");
+  createFloatingList(input,list,{width:MENTION_LIST_WIDTH,anchorRect:composerCaretRect,onClose:()=>list.classList.remove('show')}).open();
+  if (active === 0) list.scrollTop = 0;
+  else revealMention(list.querySelector('[aria-selected="true"]'));
+}
 
 /** Wire collaboration records, swimlanes, attachments, drafts and history paging. */
 export function createCollaboration({ lanes, renderWorkspace, openCollaborationTurn, sendInstruction, openCompletionModal, retryFailedWorkspace, retryFailedOrchestration }) {
@@ -200,12 +222,12 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
   }
 
   /** Render the active collaboration lane or chronological records and composer. */
-  function renderCollaboration(workspace, agents, { readingCaptured = false } = {}) {
+  function renderCollaboration(workspace, agents, { readingCaptured = false, draftFocused = false } = {}) {
     const { run } = workspace, dock = $("#collaboration-panel"), view = workspaceView(run.id);
     const restoreLaneFocus = lanes.captureFocus();
     const previousInput = dock.querySelector('#instruction-text');
     const draftReading = previousInput && previousInput.value === view.draft ? {
-      focused: document.activeElement === previousInput, top: previousInput.scrollTop,
+      focused: draftFocused || document.activeElement === previousInput, top: previousInput.scrollTop,
       selection: [previousInput.selectionStart, previousInput.selectionEnd, previousInput.selectionDirection],
     } : null;
     const previousList = dock.querySelector('.human-message-list');
@@ -317,6 +339,11 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     </form>`;
     const showLanes = view.collabView === "lanes";
     const oldForm = dock.querySelector("#instruction-form");
+    // Live record updates replace the form. Keep the chosen member, not their
+    // list index, since the roster may have changed with the update.
+    const openList = oldForm?.querySelector("#mention-list.show");
+    const selectedId = openList?.querySelector('[aria-selected="true"]')?.dataset.mentionId;
+    if (openList) closeFloatingList(openList);
     if (oldForm) {
       const template = document.createElement("template");
       setHtml(template, composer);
@@ -396,6 +423,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
       if (draftReading.focused && !input.disabled) input.focus({ preventScroll: true });
       input.setSelectionRange(...draftReading.selection);
       input.scrollTop = draftReading.top;
+      if (openList && draftReading.focused && !input.disabled) showTaskMentions(input, selectedId);
     }
   }
 

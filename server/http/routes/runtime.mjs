@@ -12,9 +12,10 @@ import { readJson, sendJson } from "../json.mjs";
 
 // Serialize manual imports through preparation and commit, so simultaneous
 // first imports cannot both miss the existing catalog entry.
-function importExtensions(app, prepare) {
+function importExtensions(app, prepare, expectedStore=app.store) {
   const { marketplace } = app;
   const operation = app.extensionImportTail.then(async () => {
+    if(app.store!==expectedStore || app.resettingData) throw new Error("实例正在重置，本次导入未应用");
     const targetStore = app.store,
       result = await prepare();
     const candidates = result.plugins ? [...result.plugins, ...result.mcps] : [result];
@@ -170,12 +171,14 @@ async function pluginUpdateStatus({ app, request, response }) {
 async function mcpCatalog({ app, request, body: input, response, query }) {
   const { marketplace } = app;
   response.setHeader("Cache-Control", "no-store");
-  const result =
-    request.method === "GET"
-      ? extensionPage(app, "mcp", query)
-      : await importExtensions(app, () => marketplace.add({ ...input, kind: "mcp", visibility: "market" }));
-
-  if(request.method==='POST') {
+  let result;
+  if(request.method==="GET") {
+    const {online,...filters}=query;
+    result=online ? await marketplace.onlineCatalog(filters,"mcp") : extensionPage(app,"mcp",filters);
+  } else {
+    const store=app.store;
+    const config=input.catalogId ? await marketplace.onlineMcp(input) : input;
+    result=await importExtensions(app,()=>marketplace.add({...config,kind:"mcp",visibility:"market"}),store);
     for(const prior of result.replacements || []) await marketplace.forgetOAuth(prior.previousId);
     const {oauth}=await marketplace.detail(result.id,'mcp');
     if(oauth)result.oauth=oauth;
@@ -192,6 +195,10 @@ async function pluginCatalog({ app, request, body: input, response, query }) {
   if (request.method === "GET") {
     const {online, ...filters}=query;
     result = online ? await marketplace.onlineCatalog(filters) : extensionPage(app, "plugin", filters);
+  }
+  else if(input.catalogId) {
+    const store=app.store;
+    result=await marketplace.import(input,{},prepare=>importExtensions(app,prepare,store));
   }
   else result = await importExtensions(app, () => marketplace.import(input));
 
@@ -225,7 +232,7 @@ async function getMcpTools({ app, body, response, params, context }) {
     sendJson(response, 404, { error: "此 MCP 未安装或已删除" });
     return true;
   }
-  sendJson(response, 200, await marketplace.tools(params.id, body));
+  sendJson(response, 200, await marketplace.tools(params.id, { ...body, interactive: !context?.remote }));
   return true;
 }
 
@@ -329,6 +336,7 @@ export const runtimeRoutes = {
     { method: "*", path: "/api/runtime/marketplace/updates/settings", handler: removedUpdateSettings },
     { method: "GET", path: "/api/runtime/mcp-marketplace", contract: mcps.list, handler: mcpCatalog },
     { method: "POST", path: "/api/runtime/mcp-marketplace", contract: mcps.create, handler: mcpCatalog },
+    { method: "POST", path: "/api/runtime/mcp-marketplace/import", contract: mcps.import, handler: mcpCatalog },
     { method: "GET", path: "/api/runtime/marketplace", contract: plugins.list, handler: pluginCatalog },
     { method: "POST", path: "/api/runtime/marketplace", contract: plugins.import, handler: pluginCatalog },
     { method: "POST", path: "/api/runtime/marketplace/:id/compatibility", defaults: { kind: "plugin" }, contract: plugins["check-compatibility"], handler: checkCompatibility },

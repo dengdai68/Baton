@@ -1,4 +1,5 @@
 // Credentials live next to, never inside, the immutable installation configuration.
+import { githubGrant, isGitHubMcp } from './mcp-github.mjs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile, rename, rm, open as openFile, readdir } from 'node:fs/promises';
@@ -35,7 +36,28 @@ export async function oauthSecrets(path) {
   return [tokens?.access_token,tokens?.refresh_token,client?.client_secret].filter(Boolean);
 }
 
-async function callback() {
+// The browser can leave as soon as the code arrives. Token exchange happens afterwards.
+async function callbackPage(deviceCode) {
+  const asset = path => readFile(new URL(path, import.meta.url));
+  const [template, tokens, mark] = await Promise.all([
+    asset('./mcp-callback.html'), asset('../../web/tokens.css'), asset('../../web/icons/trayTemplate@2x.png')
+  ]);
+  const page = template.toString().replace('/* tokens */', () => tokens.toString())
+    .replace('{{mark}}', mark.toString('base64'));
+  if (deviceCode) {
+    // githubGrant validates the user-facing code. Never render the private device_code.
+    return () => page.replaceAll('{{title}}','连接 GitHub')
+      .replace('{{status}}','device').replace('{{message}}','复制设备码，再到 GitHub 输入。')
+      .replace('{{action}}','<code>'+deviceCode+'</code><a href="https://github.com/login/device" rel="noreferrer">前往 GitHub 授权 ↗</a>')
+      .replace('{{footer}}','仅限本人使用，请勿分享设备码。');
+  }
+  return received => page.replace('{{action}}','').replace('{{footer}}','现在可以关闭此标签页').replaceAll('{{title}}', received ? '已收到授权' : '授权已取消')
+    .replace('{{message}}', received ? '请返回 Baton 查看连接结果。' : '如需重新授权，请返回 Baton 重试。')
+    .replace('{{status}}', received ? 'received' : 'cancelled');
+}
+
+async function callback(deviceCode) {
+  const render = await callbackPage(deviceCode);
   const state = randomBytes(32).toString('hex');
   const result = Promise.withResolvers();
   const server = createServer((req, res) => {
@@ -43,23 +65,31 @@ async function callback() {
     try { url = new URL(req.url, 'http://127.0.0.1'); }
     catch { res.writeHead(400).end(); return; }
     res.setHeader('Cache-Control','no-store');
-    if (req.method !== 'GET' || req.headers.host !== host || url.pathname !== '/callback' || url.searchParams.get('state') !== state) {
+    const valid = deviceCode ? url.pathname === '/device/'+state :
+      url.pathname === '/callback' && url.searchParams.get('state') === state;
+    if (req.method !== 'GET' || req.headers.host !== host || !valid) {
       res.writeHead(400).end('Invalid callback'); return;
     }
     const code = url.searchParams.get('code');
-    res.setHeader('Content-Type','text/plain; charset=utf-8');
-    res.end(code ? '已收到授权响应，请返回 Baton 查看连接结果。' : '授权已取消，请返回 Baton。');
+    res.setHeader('Content-Type','text/html; charset=utf-8');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+    res.setHeader('Referrer-Policy','no-referrer');
+    res.end(render(Boolean(code)));
     result.resolve(code);
   });
   await new Promise((resolve,reject) => server.once('error',reject).listen(0,'127.0.0.1',resolve));
   const host = '127.0.0.1:' + server.address().port;
+  if (deviceCode) return {
+    url:new URL('http://'+host+'/device/'+state),
+    close(){ server.close(); server.closeAllConnections(); }
+  };
   const timer = setTimeout(() => result.resolve(null), 90000);
   return {state, url:'http://' + host + '/callback', code:result.promise,
     close(){ clearTimeout(timer); server.close(); server.closeAllConnections(); }};
 }
 
 const openBrowser = url => promisify(execFile)(process.platform === 'darwin' ? '/usr/bin/open' : 'xdg-open', [url.href]);
-const required = 'MCP 需要授权，请在 MCP 详情中授权';
+const required = 'MCP 需要授权，请在本机重新读取工具';
 export function oauthFetch(path, endpoint, send, {interactive=false, open=openBrowser}={}) {
   let pending;
   async function authorize(response, previous) {
@@ -72,6 +102,24 @@ export function oauthFetch(path, endpoint, send, {interactive=false, open=openBr
     const current = await load(path);
     if (current.tokens && current.tokens.access_token !== previous) return current.tokens;
     if (!interactive && !current.tokens?.refresh_token) throw Error(required);
+    async function saveTokens(tokens,client,redirectUrl) {
+      if (!tokens.access_token) throw Error(required);
+      const expires = tokens.expires_in ? Date.now()+tokens.expires_in*1000 : null;
+      await handle.writeFile(JSON.stringify({tokens,client,redirectUrl,expires}));
+      await rename(tmp,file(path));
+    }
+    if (isGitHubMcp(endpoint)) {
+      let page;
+      try {
+        const show = interactive ? async code => {
+          page = await callback(code);
+          try { await open(page.url); } catch { throw Error('无法打开 GitHub 授权页'); }
+        } : undefined;
+        const tokens = await githubGrant({show,refreshToken:current.tokens?.refresh_token});
+        await saveTokens(tokens);
+        return tokens;
+      } finally { page?.close(); }
+    }
     const {resourceMetadataUrl,scope} = extractWWWAuthenticateParams(response);
     const local = loopback(endpoint);
     function check(url) {
@@ -101,13 +149,7 @@ export function oauthFetch(path, endpoint, send, {interactive=false, open=openBr
         check(url);
         await open(url);
       },
-      async saveTokens(tokens) {
-        if (!tokens.access_token) throw Error(required);
-
-        const expires = tokens.expires_in ? Date.now()+tokens.expires_in*1000 : null;
-        await handle.writeFile(JSON.stringify({tokens,client,redirectUrl,expires}));
-        await rename(tmp,file(path));
-      }
+      saveTokens:tokens=>saveTokens(tokens,client,redirectUrl)
     };
     const options = {serverUrl:endpoint,resourceMetadataUrl,scope,fetchFn:(input,init)=>{
       const url=new URL(input instanceof Request ? input.url : input);
@@ -138,7 +180,10 @@ export function oauthFetch(path, endpoint, send, {interactive=false, open=openBr
     if(target.origin!==endpoint.origin)throw Error('MCP 拒绝跨来源请求');
     const token = (await load(path)).tokens?.access_token;
     const response = await request(token);
-    if (response.status !== 401 || !/^Bearer\b/i.test(response.headers.get('www-authenticate') || '')) return response;
+    const challenge = response.headers.get('www-authenticate');
+    // Some MCP servers omit the challenge. Let the SDK discover OAuth metadata
+    // on a bare 401, but never override an explicit non-Bearer scheme.
+    if (response.status !== 401 || (challenge && !/^Bearer\b/i.test(challenge))) return response;
     await response.body?.cancel();
     pending ||= authorize(response,token).finally(()=>{pending=undefined;});
     const tokens = await pending;

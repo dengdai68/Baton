@@ -27,7 +27,7 @@
 | `store/inputs.mjs` | 工作流写入的根、节点及连线字段 | 初始目录和冻结快照的规范化，图引用、分支与依赖环，以及只在内部流转的运行配置 |
 | `routes/tasks.mjs`、`routes/runs.mjs`、`store/tasks.mjs`、`store/collaboration.mjs` | 草稿字段、成员数组、指令、回复、重试和空命令 | 成员展开、经理别名、冻结、忙碌检查、归档、删锁、幂等、提问归属及状态迁移 |
 | `routes/automations.mjs`、`automations.mjs` | 创建、部分更新和列表查询 | Cron 计算、并发触发、停用删除和清理顺序。独立的 Cron 预览保留原协议 |
-| `routes/communications.mjs`、`communication-store.mjs` | 会话、群编辑、消息、已读、重试和历史查询 | 私聊/群聊约束、成员及附件归属、投递重试资格和幂等 |
+| `routes/communications.mjs`、`communication-store.mjs` | 会话、群编辑、消息、已读和重试。活跃会话与员工历史只共享消息分页，分别校验删除状态和成员资格 | 私聊/群聊约束、成员及附件归属、投递重试资格和幂等 |
 | `routes/runtime.mjs`、`store/extensions.mjs`、`runtime/marketplace.mjs` | 配置编辑、插件导入字段、MCP 创建/编辑、工具刷新、扩展筛选 | 已安装版本、来源二选一、MCP 内容与隐藏值、兼容性及 Provider 档位 |
 | `routes/account.mjs`、`attention.mjs` | 通知事件、渠道和提醒间隔 | 局部补丁合并、设备注册与投递。凭据和设备令牌使用专用边界 |
 | `routes/settings.mjs`、`storage-maintenance.mjs` | 目录切换参数与清理目标 | 日志天数仅用于日志、目标路径、写入确认、维护锁及真实文件可达性 |
@@ -378,4 +378,4 @@ HTTP 工作文件路由在读取 HTML、Markdown 后生成静态 HTML 或流程�
 
 群聊请求和回传均受根消息接力额度与停止状态约束。任务投递仅保留模式、必要节点和错误，经理协调使用 summary 与 coordination。详见 docs/17、22。
 
-MCP 的 tools 路由仅在本机允许 oauth 操作。安装与连接分开返回，删除和覆盖安装会清除原版本的本机授权。
+MCP 的 tools 路由仅为本机请求开启交互式授权，远程请求仍可按权限读取工具或静默刷新。安装与连接分开返回，删除和覆盖安装会清除原版本的本机授权。

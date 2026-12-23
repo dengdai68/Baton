@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{title}} · Baton</title>
+  <style>
+    /* tokens */
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; min-height: 100svh; padding: var(--sp-6);
+      display: grid; place-items: center; background: var(--bg-subtle);
+      font: var(--fs-read)/var(--lh-read) var(--font-sans); color: var(--text-secondary);
+    }
+    main {
+      width: min(100%, 424px); text-align: center; background: var(--bg-raised);
+      border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-xs);
+      --ink: var(--st-done); --wash: var(--st-done-bg); --edge: var(--st-done-border);
+    }
+    .cancelled { --ink: var(--st-attention); --wash: var(--st-attention-bg); --edge: var(--st-attention-border); }
+    header { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-7) var(--sp-8); }
+    header::before {
+      content: ""; width: 23px; height: 23px; background: var(--accent);
+      mask: url(data:image/png;base64,{{mark}}) center / contain no-repeat;
+    }
+    strong { color: var(--text); font-size: 17px; letter-spacing: -.4px; }
+    small { margin-left: auto; font-size: var(--fs-small); }
+    .symbol {
+      display: grid; place-items: center; margin: var(--sp-9) auto var(--sp-8);
+      width: 64px; height: 64px; border-radius: var(--r-full);
+      color: var(--ink); background: var(--wash); border: 1px solid var(--edge);
+      box-shadow: 0 0 0 7px var(--bg-raised), 0 0 0 8px var(--wash);
+    }
+    .received .cross, .cancelled .check { display: none; }
+    h1 { color: var(--text); margin: 0; font-size: 24px; line-height: 32px; font-weight: var(--fw-semibold); }
+    p { margin: var(--sp-4) var(--sp-6) var(--sp-11); }
+    .device .symbol { display:none; }
+    .device h1 { margin-top:var(--sp-8); }
+    .device p { margin-bottom:var(--sp-7); }
+    code { display:block; font:600 28px/40px var(--font-mono); letter-spacing:2px; color:var(--text); user-select:all; }
+    a { display:inline-block; margin:var(--sp-8) 0; padding:10px 20px; border-radius:var(--r-md); background:var(--accent); color:var(--text-on-accent); text-decoration:none; }
+    a:hover { background:var(--accent-hover); }
+    footer { margin: 0 var(--sp-8); padding: var(--sp-6) 0; border-top: 1px solid var(--border-subtle); font-size: var(--fs-small); }
+  </style>
+</head>
+<body>
+  <main class="{{status}}">
+    <header><strong>Baton</strong><small>MCP 授权</small></header>
+    <div class="symbol" aria-hidden="true">
+      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+        <path class="check" d="m6 16 7 7 13-14"/>
+        <path class="cross" d="m8 8 16 16M24 8 8 24"/>
+      </svg>
+    </div>
+    <h1>{{title}}</h1>
+    <p>{{message}}</p>
+    {{action}}
+    <footer>{{footer}}</footer>
+  </main>
+</body>
+</html>

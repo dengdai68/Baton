@@ -182,7 +182,7 @@ export function createWorkspace({ lanes, syncActionButtons, latestExecutedAgentI
     }
     if (tab === "directory") renderWorkingDirectory(run.id, enteringDirectory);
     if (tab === "diff") { renderWorkingChanges(run.id, enteringChanges); if (enteringChanges || (!view.changes && !view.changesLoading && !view.changesError)) void loadWorkingChanges(run.id); }
-    if (tab === "collaboration") renderCollaboration(workspace, agents, { readingCaptured: true });
+    if (tab === "collaboration") renderCollaboration(workspace, agents, { readingCaptured: true, draftFocused });
     if (view.pendingRunAction || view.stoppingTraces?.size) syncActionButtons(view);
     restoreLaneFocus?.();
     if (toolbarFocus && document.activeElement === document.body) {

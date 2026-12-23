@@ -9,7 +9,7 @@ import { diagnosticRedactor } from '../diagnostics.mjs';
 // Only initialize and tools/list are sent; discovery never calls a tool.
 export function createMcpToolDiscovery({timeoutMs=45000,ttlMs=60000,clock=Date.now}={}) {
   const cache=new Map(),pending=new Map();let cacheBytes=0;
-  return async function discover(reference,serviceName,{secrets=[],refresh=false,oauth,remoteOAuth}={}) {
+  return async function discover(reference,serviceName,{secrets=[],refresh=false,oauth,remoteOAuth,interactive=false}={}) {
     for(const [id,item] of cache)if(item.expires<=clock()){cache.delete(id);cacheBytes-=item.bytes;}
     const key=reference.id+':'+reference.sha256,previous=cache.get(key);
     if(oauth && previous){cache.delete(key);cacheBytes-=previous.bytes;}
@@ -21,21 +21,21 @@ export function createMcpToolDiscovery({timeoutMs=45000,ttlMs=60000,clock=Date.n
     if(!oauth && !refresh && previous && previous.expires>clock())return structuredClone(previous.value);
     const active=pending.get(key);
     if(active) {
-      if(!oauth || active.oauth)return structuredClone(await active.work);
+      if(!interactive || active.interactive)return structuredClone(await active.work);
       await active.work.catch(()=>{});
-      return discover(reference,serviceName,{secrets,refresh,oauth,remoteOAuth});
+      return discover(reference,serviceName,{secrets,refresh,oauth,remoteOAuth,interactive});
     }
     if(pending.size>=4)throw new Error('已有多个 MCP 正在读取工具，请稍后重试');
     const controller=new AbortController();
     const work=(async()=>{
       let redact=diagnosticRedactor({secrets:secrets.flatMap(value=>typeof value==='string' ? [value,value.replace(/^(?:Bearer|Basic)\s+/i,'')] : [])});
       const definition=value=>typeof value==='string' ? redact(value) : Array.isArray(value) ? value.map(definition) : value && typeof value==='object' ? Object.fromEntries(Object.entries(value).map(([key,item])=>[key,definition(item)])) : value;
-      const limit=oauth ? 115000 : timeoutMs;
+      const limit=interactive ? 115000 : timeoutMs;
       const timer=setTimeout(()=>controller.abort(new Error('MCP 工具读取超时，请检查服务与登录状态后重试')),limit);
       // A packaged backend runs inside Electron Helper. The host supplies the
       // main executable for Node children, as it does for the history bridge.
       const nodeExecutable=process.env.BATON_ELECTRON_NODE || process.execPath;
-      const transport=new StdioClientTransport({command:nodeExecutable,args:[fileURLToPath(new URL('./mcp-launcher.mjs',import.meta.url)),reference.path,reference.sha256,serviceName,...(oauth?['authorize']:[])],env:{...cliEnvironment(nodeExecutable),ELECTRON_RUN_AS_NODE:'1'},stderr:'pipe',maxBufferSize:4*1024*1024});
+      const transport=new StdioClientTransport({command:nodeExecutable,args:[fileURLToPath(new URL('./mcp-launcher.mjs',import.meta.url)),reference.path,reference.sha256,serviceName,...(interactive?['authorize']:[])],env:{...cliEnvironment(nodeExecutable),ELECTRON_RUN_AS_NODE:'1'},stderr:'pipe',maxBufferSize:4*1024*1024});
       transport.stderr?.resume();
       const client=new Client({name:'baton-tool-discovery',version:'1.0.0'},{capabilities:{}});
       try {
@@ -63,7 +63,7 @@ export function createMcpToolDiscovery({timeoutMs=45000,ttlMs=60000,clock=Date.n
         throw new Error(redact({message:controller.signal.aborted ? controller.signal.reason.message : `无法读取 MCP 工具：${error.message}`}).message);
       }finally{clearTimeout(timer);await client.close().catch(()=>{});await transport.close().catch(()=>{});}
     })();
-    pending.set(key,{work,controller,oauth});
+    pending.set(key,{work,controller,interactive});
     try{return structuredClone(await work);}finally{if(pending.get(key)?.work===work)pending.delete(key);}
   };
 }

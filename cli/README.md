@@ -229,4 +229,8 @@ Baton 保留在菜单栏时可正常运行 tasks collaboration。CLIENT_UNAVAILA
 
 communications message 省略 mentionAgentIds 时解析正文 @姓名，姓名后用空格或标点。显式数组优先，[] 广播。员工回复仅唤醒明确点名的成员。
 
-baton mcps tools ID --oauth authorize|reauthorize|logout 分别发起本机浏览器授权、清除后重新授权或仅清除本机凭据。普通工具读取不会开浏览器。创建或更新支持授权的远程 MCP 后自动尝试连接，connection.connected 为 false 表示安装已保存但连接失败，使用同一 ID 重试。
+baton mcps tools ID --oauth authorize|reauthorize|logout 分别发起本机浏览器授权、清除后重新授权或仅清除本机凭据。本机执行 baton mcps tools ID 或 --refresh 时，若服务需要 OAuth 且静默刷新不可用，会自动打开浏览器。创建或更新支持授权的远程 MCP 后自动尝试连接，connection.connected 为 false 表示安装已保存但连接失败，使用同一 ID 重试。
+
+`mcps list --online` 搜索公共 HTTPS 服务，`mcps import --file -` 从标准输入读取 catalogId 和可选 catalogRevision。连接失败会保留安装结果。
+
+GitHub 官方 MCP 在本机读取工具时自动打开设备码页，默认申请 read:user。登录使用本机浏览器，设备码与令牌不进入 CLI 输出。

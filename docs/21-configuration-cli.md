@@ -235,4 +235,8 @@ baton agents delete-memory "内容编辑" --memory "$NEW_MEMORY_ID" --yes
 
 `communications create --file` 可提交 `{"kind":"group","parentId":"群ID","name":"话题"}`。`update` 可改群名与成员。创建及更新均拒绝 `replyMode` 和 `defaultAgentId`。未点名时全员回复，@ 时仅点名成员回复。`communications stop-discussion 会话ID --file` 输入 messageId。`tasks create` 的 sourceChat 含 conversationId、messageId，沿用普通任务成员和启动参数。`communications get` 返回 linkedTasks；`tasks get` 返回来源。`runtimes get` 的 capabilities 声明当前适配能力。
 
-baton mcps tools ID --oauth authorize|reauthorize|logout 分别发起本机浏览器授权、清除后重新授权或仅清除本机凭据。普通工具读取不会开浏览器。创建或更新支持授权的远程 MCP 后自动尝试连接，connection.connected 为 false 表示安装已保存但连接失败，使用同一 ID 重试。 授权请求最长 115 秒，logout 返回空工具列表与 disconnected。远程工作区禁止此参数。
+baton mcps tools ID --oauth authorize|reauthorize|logout 分别发起本机浏览器授权、清除后重新授权或仅清除本机凭据。本机执行 baton mcps tools ID 或 --refresh 时，若服务需要 OAuth 且静默刷新不可用，会自动打开浏览器。创建或更新支持授权的远程 MCP 后自动尝试连接，connection.connected 为 false 表示安装已保存但连接失败，使用同一 ID 重试。 授权请求最长 115 秒，logout 返回空工具列表与 disconnected。远程工作区禁止此参数。
+
+用 `baton mcps list --online --search pixso --all` 搜索公共目录，也可用 `--page N` 分页。列表返回 name、description、source.url 以及目录 catalogRevision。将 `{"catalogId":"pixso-oauth-mcp"}` 保存到 source.json，运行 `baton mcps import --file source.json`。可附加 catalogRevision 固定所见版本。版本变化时刷新再选。同名替换、员工关联和连接结果与 create 一致，connection.connected 为 false 时仍可用 tools 重试。线上列表不能按 unused 筛选。
+
+GitHub 官方 MCP 的 mcps import、create、update 和 tools 复用桌面端设备码流程。首次授权需要本机浏览器，默认申请 read:user。tools ID --oauth logout 清除本机授权。CLI 参数、JSON 回执和连接失败时保留配置的语义不变。

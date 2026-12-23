@@ -195,3 +195,5 @@ iOS 和 Android 在任务控制台、任务成员列表和沟通控制台用红�
 已配对的本机移动端通过原有认证路径使用群聊话题、成员点名和任务来源。云端共享接口仍按资源授权，不因来源关联自动共享任务或话题。
 
 共享工具发现契约包含本机 OAuth 操作，远程工作区请求不得触发或清除宿主浏览器授权。手机端仅可按权限读取工具。
+
+公共 MCP 目录使用 `GET /api/runtime/mcp-marketplace?online=true`。安装使用本机管理接口 `POST /api/runtime/mcp-marketplace/import`，移动工作区不新增写权限。

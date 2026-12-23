@@ -223,3 +223,11 @@ Runtime 交接回归覆盖同 Provider 换模型、跨 Provider 的历史范围�
 communication.test 覆盖群聊策略、独立话题、停止、接力上限和任务来源。runtime-trace-event.test 验证九种适配器共用的安全事件投影。test-handover-chat-real 在隔离工作区验证 Claude Code → Codex → Claude Code 的随机码和文件连续编辑。
 
 mcp-tools.test.mjs 用隔离回环服务检验 MCP OAuth 客户端注册、回调 state、PKCE、静默刷新与退出；configuration-cli.test.mjs 核对授权参数。
+
+输入框键盘回归在 smoke.test.mjs 中检查 @ 高亮、滚动目标与确认操作；实际行边界通过隔离的 test-composer-caret.mjs 检查。
+
+MCP 工具发现验证本机与远程的交互边界、无认证头的 401 和显式 Basic 认证，避免后台弹出浏览器。
+
+公共市场测试使用隔离 Git 目录覆盖 MCP 清单校验、目录变更、HTTP 安装与清理，不访问第三方账号。
+
+GitHub MCP 测试隔离模拟设备授权和轮询，验证拒绝、降速、过期、静默刷新、回环页、令牌复用、退出和市场地址校验。

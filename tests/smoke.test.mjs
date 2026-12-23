@@ -4,7 +4,7 @@ import { readRendererStyles } from "./helpers/renderer-styles.mjs";
 import { readRendererSource, readRendererModule, rendererSection, recordFixtureDocument } from "./helpers/renderer-source.mjs";
 import { requestId as newRequestId } from '../web/workspace/request-id.mjs';
 import { autoRetryLabel, formatMessageTime, retainsConsoleEvent, retryEventText, workflowFocusRows } from '../client/console-projections.mjs';
-import { communicationDayLabel, selectMentionForDeletion, skipMentionWithArrow } from '../web/communication.js';
+import { communicationDayLabel, handleMentionKey, selectMentionForDeletion, skipMentionWithArrow } from '../web/communication.js';
 import { appendConsoleLive } from "../web/console-stream.mjs";
 import test from "node:test";
 import { Readable } from "node:stream";
@@ -823,19 +823,27 @@ test("composer lists real members once and supports selection, newline and IME-s
   const members = mentionables;
   assert.equal(members([{ id: "pm", name: "经理" }, { id: "pm", name: "经理" }, { id: "worker", name: "成员" }]).length, 2);
   let handler, submits = 0, newlines = 0, selected = 0;
-  const option = { classList: { contains: () => true }, click: () => selected++ };
-  let options = [option];
+  const scrolled = [];
+  let options = [0, 1].map(index => ({
+    active: String(index === 0),
+    getAttribute() { return this.active; },
+    setAttribute(key, value) { assert.equal(key, "aria-selected"); this.active = value; },
+    scrollIntoView({block, container}) { scrolled.push([index, block, container]); },
+    click() { selected++; assert.equal(this.active, "true"); }
+  }));
   const list = { classList: { contains: () => true, remove() {} }, querySelectorAll: () => options };
   const register = rendererSection("page-events", "document.addEventListener(\"keydown\",", "window.addEventListener(\"popstate\",");
   // The composer resolves mentions through the shared helpers; inject the real ones.
   const mentionNames = () => ["经理", "成员"];
-  new Function("document", "$", "state", "Event", "closeModal", "insertComposerLineBreak", "window", "taskMentionNames", "selectMentionForDeletion", "skipMentionWithArrow", "session", register)(
+  new Function("document", "$", "state", "Event", "closeModal", "insertComposerLineBreak", "window", "taskMentionNames", "selectMentionForDeletion", "skipMentionWithArrow", "handleMentionKey", "session", register)(
     { addEventListener: (_, fn) => handler = fn }, () => list, { workspace: { run: { task: {} } } }, class {}, () => {}, () => newlines++, { matchMedia: () => ({ addEventListener() {} }) },
-    mentionNames, selectMentionForDeletion, skipMentionWithArrow, {searchShortcuts:{tasks:"⌘P",chats:"⌘K"}});
+    mentionNames, selectMentionForDeletion, skipMentionWithArrow, handleMentionKey, {searchShortcuts:{tasks:"⌘P",chats:"⌘K"}});
   const input = { closest: selector => selector === "#task-form" || selector === ".console-dialog[open]" ? null : true, id: "instruction-text", value: "", selectionStart: 0, selectionEnd: 0, setRangeText: () => newlines++,
     setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; }, dispatchEvent() {}, form: { requestSubmit: () => submits++ } };
   const press = (key, extra = {}) => handler({ key, target: input, preventDefault() {}, ...extra });
-  press("Tab"); press("Enter"); assert.equal(selected, 2); assert.equal(submits, 0);
+  press("ArrowUp"); press("Tab"); press("ArrowDown"); press("Enter");
+  assert.deepEqual(scrolled, [[1, "nearest", "nearest"], [0, "nearest", "nearest"]]);
+  assert.equal(selected, 2); assert.equal(submits, 0);
   options = [];
   press("Enter", { isComposing: true }); press("Enter", { keyCode: 229 }); assert.equal(submits, 0);
   for (const modifier of ["shiftKey", "metaKey", "altKey", "ctrlKey"]) press("Enter", { [modifier]: true });

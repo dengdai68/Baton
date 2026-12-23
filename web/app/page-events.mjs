@@ -1,9 +1,10 @@
-import { identityColor, html, setHtml } from "../html.mjs";
+import { html, setHtml } from "../html.mjs";
 // Delegated renderer interactions, keyboard shortcuts and history navigation.
 import { observeConsoleContent } from "./console-content.mjs";
 import { $t } from "/client/i18n.mjs";
 import { fitManualGraph, fitWorkflowGraph, formatWorkflowGraph, resetWorkflowGraph, zoomWorkflowGraph, zoomManualGraph } from "../manual-graphs.mjs";
-import { composerCaretRect, MENTION_LIST_WIDTH, insertComposerLineBreak, keepCaretOutsideMention, selectMentionForDeletion, skipMentionWithArrow } from "../communication.js";
+import { showTaskMentions } from "./collaboration.mjs";
+import { handleMentionKey, insertComposerLineBreak, keepCaretOutsideMention, selectMentionForDeletion, skipMentionWithArrow } from "../communication.js";
 import { createFloatingList, closeFloatingList, closeFloatingLists } from "../floating-list.mjs";
 import { mentionables, workflowDisplay, workspaceAgents } from "/client/console-projections.mjs";
 import { routeFromLocation, state, session, consolePage, workspaceView, runOfTask } from "./state.mjs";
@@ -462,26 +463,10 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
     showTaskMentions(event.target);
   });
   document.addEventListener("selectionchange", event => {
-    if (event.target.id === "instruction-text" && document.activeElement === event.target && $("#mention-list")?.classList.contains("show")) showTaskMentions(event.target);
+    if (event.target.id !== "instruction-text" || document.activeElement !== event.target) return;
+    const list = $("#mention-list.show");
+    if (list) showTaskMentions(event.target, list.querySelector('[aria-selected="true"]')?.dataset.mentionId);
   });
-  function showTaskMentions(input) {
-    /* @ 提及：光标前文本以 @xxx 结尾时弹出角色建议 */
-    const list = $("#mention-list");
-    if (!list || !state.workspace) return;
-    const upto = input.value.slice(0, input.selectionStart);
-    const match = upto.match(/@([^\s@]{0,12})$/);
-    if (!match || input.selectionStart !== input.selectionEnd) { list.classList.remove("show"); closeFloatingList(list); return; }
-    const items = mentionables(workspaceAgents(state.workspace, state.agents)).filter((item) => item.name.includes(match[1]));
-    setHtml(list, html`${items.length ? items.map((item, index) => html`
-    <button type="button" class="mention-item ${index === 0 ? "selected" : ""}" aria-selected="${String(index === 0)}" data-mention-insert="${item.name}" title="${
-      item.description ? `${item.name} · ${item.description}` : item.name}">
-      <span class="check-avatar color-${identityColor(item.color)}">${item.name.slice(0, 1)}</span>
-      <span class="mention-name">${item.name}</span>${item.description ? html`<small>${item.description}</small>` : ""}
-    </button>`) : html`<div class="mention-empty">${$t("没有匹配的角色")}</div>`}`);
-    list.classList.add("show");
-    createFloatingList(input,list,{width:MENTION_LIST_WIDTH,anchorRect:composerCaretRect,onClose:()=>list.classList.remove('show')}).open();
-  }
-
   $("#modal-backdrop").addEventListener('cancel', event => {
     event.preventDefault();
     if (modalAllowsLightDismiss()) closeModal();
@@ -540,16 +525,8 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
       const mentionNames = taskMentionNames();
       if (selectMentionForDeletion(event, mentionNames) || skipMentionWithArrow(event, mentionNames)) return;
       const list = $("#mention-list");
-      const items = list?.classList.contains("show") ? [...list.querySelectorAll("[data-mention-insert]")] : [];
       const modified = event.shiftKey || event.metaKey || event.altKey || event.ctrlKey;
-      if (items.length && !modified && ["Enter", "Tab", "ArrowDown", "ArrowUp"].includes(event.key)) {
-        event.preventDefault();
-        let index = Math.max(0, items.findIndex((item) => item.classList.contains("selected")));
-        if (["Enter", "Tab"].includes(event.key)) items[index].click();
-        else { index = (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length; items.forEach((item, i) => { item.classList.toggle("selected", i === index);
-          item.setAttribute("aria-selected", String(i === index)); }); items[index].scrollIntoView({ block: "nearest" }); }
-        return;
-      }
+      if (!modified && list?.classList.contains("show") && handleMentionKey(event, list)) return;
       if (event.key === "Enter") {
         if (modified) insertComposerLineBreak(event);
         else { event.preventDefault(); if (!state.workspace?.run.task.archivedAt) event.target.form.requestSubmit(); }

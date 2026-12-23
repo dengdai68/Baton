@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import {diagnostic} from '../diagnostics.mjs';
+import { isGitHubMcp } from './mcp-github.mjs';
 import {parsePluginMarkdown} from './plugin-compatibility.mjs';
 
 const exec = promisify(execFile);
@@ -90,7 +91,7 @@ export async function readStandaloneSkill(file, path = 'SKILL.md') {
   return attributes;
 }
 
-export async function readPluginCatalog(directory, {requireBaton = false} = {}) {
+export async function readPluginCatalog(directory, {requireBaton = false, mcpOnly = false} = {}) {
   const canonicalRoot = await realpath(directory);
   const readManifest = async (name) => {
     const path = await realpath(join(directory, name));
@@ -99,6 +100,30 @@ export async function readPluginCatalog(directory, {requireBaton = false} = {}) 
     if (Buffer.byteLength(content) > 1024 * 1024) throw new Error("插件清单过大");
     return JSON.parse(content);
   };
+  if (mcpOnly) {
+    const manifest = await readManifest('mcps.json').catch(error=>{
+      if(error.code==='ENOENT') throw Error('公共市场尚未发布 MCP 目录');
+      throw error;
+    });
+    if (manifest?.schemaVersion !== 1 || !Array.isArray(manifest.entries)) throw Error('公共 MCP 清单格式错误');
+    const providers = manifest.oauthProviders === undefined ? {} : manifest.oauthProviders;
+    if (!object(providers)) throw Error('公共 MCP 授权配置无效');
+    const names = new Set();
+    const entries = manifest.entries.map(item => {
+      const {name,description,url} = item || {};
+      if (typeof name !== 'string' || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(name) || names.has(name) ||
+          typeof description !== 'string' || description.length > 500 || typeof url !== 'string' ||
+          !/^https:\/\/[^/?#@\s]+(?:\/[^?#\s]*)?$/.test(url) || !URL.canParse(url) ||
+          new URL(url).username || new URL(url).password || Object.keys(item).some(key=>!['name','description','url'].includes(key)))
+        throw Error('公共 MCP 条目无效或名称重复');
+      names.add(name);
+      if (Object.hasOwn(providers,name) && (providers[name] !== 'github-device' || !isGitHubMcp(new URL(url))))
+        throw Error('公共 MCP 授权方式与服务地址不匹配');
+      return {name,description,kind:'mcp',source:{url}};
+    });
+    if (Object.keys(providers).some(name=>!names.has(name))) throw Error('公共 MCP 授权条目不存在');
+    return entries;
+  }
   let catalog, batonCatalog = false, marketplace = true;
   try {
     const rootCatalog = await readManifest('marketplace.json');
@@ -281,7 +306,7 @@ export function createRuntimeConfiguration(root,{credentialsRoot=process.env.BAT
       const token = (await readGitCredentials())[host.id];
       return token ? { provider: host.id, host: host.host, username: host.username, token } : null;
     },
-    async importPlugins(source,{signal,transient=false,previewOnly=false,pluginNames,catalogRevision,publicRegistry=false}={}) {
+    async importPlugins(source,{signal,transient=false,previewOnly=false,pluginNames,catalogRevision,publicRegistry=false,mcpOnly=false}={}) {
       const { url, path: localPath } = typeof source === 'string' ? { url: source } : source || {};
       await ensureManagedRoot();
       await mkdir(pluginRoot, { recursive: true, mode: 0o700 });
@@ -316,6 +341,11 @@ export function createRuntimeConfiguration(root,{credentialsRoot=process.env.BAT
       if(catalogRevision && repository.revision!==catalogRevision) {
         const error=new Error('公共市场已更新，请刷新目录后安装');
         error.code='CATALOG_CHANGED';throw error;
+      }
+      if (mcpOnly) {
+        const entries = await readPluginCatalog(repository.directory,{mcpOnly:true});
+        await dispose();
+        return {entries,revision:repository.revision};
       }
       const catalogEntries=(await readPluginCatalog(repository.directory,{requireBaton:publicRegistry})).plugins;
       const names=new Set(catalogEntries.map(plugin=>plugin.name));

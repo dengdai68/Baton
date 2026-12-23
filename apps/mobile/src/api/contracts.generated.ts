@@ -830,7 +830,15 @@ export type McpListQuery = {
   page?: number;
   search?: string;
   usage?: PluginListQueryUsage;
+  online?: boolean;
 };
+
+export type McpImportInput = {
+  catalogId: string;
+  catalogRevision?: string;
+};
+
+export type McpImportQuery = Record<string, never>;
 
 export type McpGetInput = Record<string, never>;
 

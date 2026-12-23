@@ -284,7 +284,16 @@ async function verifyPluginExecutionPlan(ref) {
 }
 export function createMarketplace(root) {
   let toolDiscovery;
-  let catalogCache, catalogRequest;
+  const catalogs = {plugin:{},mcp:{}};
+  async function fetchCatalog(kind,catalogRevision) {
+    try {
+      return await createRuntimeConfiguration(managedRoot).importPlugins({url:publicRegistryUrl},
+        {previewOnly:true,transient:true,publicRegistry:true,mcpOnly:kind==='mcp',catalogRevision});
+    } catch(error) {
+      if(error.code==='CATALOG_CHANGED') catalogs[kind].cache=null;
+      throw error;
+    }
+  }
   const configuredRoot=resolve(root);
   let managedRoot=configuredRoot, directory=join(managedRoot,'marketplace'), pluginDirectory=join(managedRoot,'installed-plugins'), canonicalRoot=null;
   let locationStamp=null,locations=new Map(),locationWork;
@@ -372,20 +381,27 @@ export function createMarketplace(root) {
   return {
     // A mixed batch may shrink without changing its parent directory timestamp.
     invalidateLocations() { locationStamp = null; },
-    async onlineCatalog({search='',page=1,usage}={}) {
-      if(usage==='unused') throw new Error('使用情况筛选仅适用于已安装的插件');
-      if(!catalogCache || Date.now()>=catalogCache.expires){
-        catalogRequest ??= createRuntimeConfiguration(managedRoot).importPlugins({url:publicRegistryUrl},
-          {previewOnly:true,transient:true,publicRegistry:true}).then(result=>{
-            catalogCache={...result,expires:Date.now()+60000};
-          }).finally(()=>{catalogRequest=null;});
-        await catalogRequest;
+    async onlineMcp({catalogId,catalogRevision}) {
+      const {entries}=await fetchCatalog('mcp',catalogRevision);
+      const item=entries.find(entry=>entry.name===catalogId);
+      if(!item) throw Error('公共市场没有该条目');
+      return {name:item.name,description:item.description,content:JSON.stringify({mcpServers:{[item.name]:item.source}})};
+    },
+    async onlineCatalog({search='',page=1,usage}={},kind='plugin') {
+      const state=catalogs[kind];
+      if(usage==='unused') throw new Error('使用情况筛选仅适用于已安装的扩展');
+      if(!state.cache || Date.now()>=state.cache.expires){
+        state.request ??= fetchCatalog(kind).then(result=>{
+          state.cache={...result,expires:Date.now()+60000};
+        }).finally(()=>{state.request=null;});
+        await state.request;
       }
+      const catalogCache=state.cache;
       const query=search.trim().toLowerCase(),pageSize=20;
-      const rows=catalogCache.entries.filter(({name,description,source})=>[name,description,source.url,source.path].some(value=>value.toLowerCase().includes(query)));
+      const rows=catalogCache.entries.filter(({name,description,source})=>[name,description,source.url,source.path || ""].some(value=>value.toLowerCase().includes(query)));
       const totalPages=Math.max(1,Math.ceil(rows.length/pageSize));
       page=Math.min(page,totalPages);
-      return {plugins:rows.slice((page-1)*pageSize,page*pageSize),catalogRevision:catalogCache.revision,total:rows.length,page,pageSize,totalPages,hasMore:page<totalPages};
+      return {[kind==="plugin"?"plugins":"entries"]:rows.slice((page-1)*pageSize,page*pageSize),catalogRevision:catalogCache.revision,total:rows.length,page,pageSize,totalPages,hasMore:page<totalPages};
     },
     async catalog() {
       await ensure(); const plugins=[];
@@ -422,8 +438,11 @@ export function createMarketplace(root) {
       if(['logout','reauthorize'].includes(options.oauth)) await forgetOAuth(ref.path);
       const secrets=[...Object.values(service.env || {}),...Object.values(service.headers || {}),...(service.env_vars || []).map(key=>process.env[key]).filter(Boolean)];
       const discover=await (toolDiscovery ||= import('./mcp-tools.mjs').then(({createMcpToolDiscovery})=>createMcpToolDiscovery()));
-      const result=await discover(ref,name,{...options,secrets,remoteOAuth:supportsOAuth(service)});
-      if(supportsOAuth(service)) result.oauth=await oauthStatus(ref.path);
+      const remoteOAuth=supportsOAuth(service);
+      const interactive=remoteOAuth && (options.interactive || Boolean(options.oauth));
+      const refresh=options.refresh || (interactive && await oauthStatus(ref.path)==='expired');
+      const result=await discover(ref,name,{...options,secrets,remoteOAuth,interactive,refresh});
+      if(remoteOAuth) result.oauth=await oauthStatus(ref.path);
       return result;
     },
     async detail(id,kind) {
@@ -435,7 +454,7 @@ export function createMarketplace(root) {
       const oauth=supportsOAuth(Object.values(configuration.mcpServers)[0]) ? await oauthStatus(reference(entry).path) : undefined;
       return {...summary(entry),...(oauth?{oauth}:{}),configuration:redact(configuration),redacted:secrets.length>0};
     },
-    async import(input,options={}) {
+    async import(input,options={},commit=prepare=>prepare()) {
       const issue = validateInput(input, plugins.import.body);
       if (issue) throw Error(issue.message);
       const sourceIssue=pluginSourceIssue(input);
@@ -447,10 +466,10 @@ export function createMarketplace(root) {
       }
       await ensure();
       const catalog=await createRuntimeConfiguration(managedRoot).importPlugins(source,options).catch(error=>{
-        if(error.code==='CATALOG_CHANGED') catalogCache=null;
+        if(error.code==='CATALOG_CHANGED') catalogs.plugin.cache=null;
         throw error;
       });
-      try{return await this.importCatalog(catalog,options);}
+      try{return await commit(()=>this.importCatalog(catalog,options));}
       finally{try{await catalog.dispose?.()}catch(error){diagnostic('plugins.source_cleanup_failed',{error})}}
     },
     async mcpEditInput(id,input) {

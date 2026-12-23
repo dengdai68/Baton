@@ -110,7 +110,16 @@ test('OAuth: browser callback verifies state and PKCE, shares credentials, refre
    callback.searchParams.set('code','one-time');
    assert.equal((await fetch(callback)).status,400);
    callback.searchParams.set('state',url.searchParams.get('state'));
-   assert.equal((await fetch(callback)).status,200);
+   const page=await fetch(callback);
+   assert.equal(page.status,200);
+   assert.match(page.headers.get('content-type'),/^text\/html/);
+   assert.equal(page.headers.get('cache-control'),'no-store');
+   assert.equal(page.headers.get('referrer-policy'),'no-referrer');
+   assert.match(page.headers.get('content-security-policy'),/default-src 'none'/);
+   const html=await page.text();
+   assert.match(html,/<h1>已收到授权<\/h1>/);
+   assert.ok(!html.includes(url.searchParams.get('state')));
+   assert.doesNotMatch(html,/one-time|连接成功|{{|<script/);
  };
  const use=(interactive=false)=>oauthFetch(path,endpoint,fetch,{interactive,open})(endpoint);
  await assert.rejects(use(),/需要授权/);
@@ -127,7 +136,9 @@ test('OAuth: browser callback verifies state and PKCE, shares credentials, refre
    const callback=new URL(url.searchParams.get('redirect_uri'));
    callback.searchParams.set('state',url.searchParams.get('state'));
    callback.searchParams.set('error','access_denied');
-   await fetch(callback);
+   const html=await (await fetch(callback)).text();
+   assert.match(html,/<h1>授权已取消<\/h1>/);
+   assert.doesNotMatch(html,/已收到授权|access_denied/);
  }});
  await assert.rejects(cancel(endpoint),/取消/);
  await assert.rejects(cancel(new URL('https://example.com/')),/跨来源/);
@@ -138,4 +149,91 @@ test('OAuth: browser callback verifies state and PKCE, shares credentials, refre
  }});
  await assert.rejects(interrupted(endpoint),/授权失败/);
  assert.equal(await oauthStatus(path),'disconnected');
+});
+
+test('only local MCP tool reads can start browser authorization, including refresh',async()=>{
+ const {runtimeRoutes}=await import('../server/http/routes/runtime.mjs');
+ const {jsonResponse}=await import('./fixtures/http-service.mjs');
+ const {handler}=runtimeRoutes.routes.find(route=>route.path==='/api/runtime/mcp-marketplace/:id/tools');
+ const calls=[];
+ const app={store:{getExtension:()=>true},marketplace:{tools:async(id,options)=>{calls.push(options);return {tools:[]};}}};
+ const read=async(remote,body)=>{
+   const response=jsonResponse();response.setHeader=()=>{};
+   await handler({app,body,response,params:{id:'fixture'},context:{remote}});
+   return response.status;
+ };
+ assert.equal(await read(false,{}),200);
+ assert.equal(await read(false,{refresh:true}),200);
+ assert.equal(await read(true,{refresh:true}),200);
+ assert.equal(await read(true,{oauth:'authorize'}),403);
+ assert.deepEqual(calls.map(call=>call.interactive),[true,true,false]);
+});
+
+test('MCP discovery treats a bare 401 as requiring authorization but leaves Basic alone',async t=>{
+ const {oauthFetch}=await import('../server/runtime/mcp-oauth.mjs');
+ const endpoint=new URL('https://example.com/mcp'),path=join(await fixture(t),'mcp.json');
+ const use=headers=>oauthFetch(path,endpoint,async()=>new Response(null,{status:401,headers}))(endpoint);
+ await assert.rejects(use({}),/需要授权/);
+ assert.equal((await use({'WWW-Authenticate':'Basic realm="private"'})).status,401);
+});
+
+test('GitHub device grant respects polling, slow_down, denial and refresh without client secrets',async()=>{
+  const {githubGrant,isGitHubMcp}=await import('../server/runtime/mcp-github.mjs');
+  for(const url of ['https://api.githubcopilot.com.evil.example/mcp/','https://api.githubcopilot.com/other','http://api.githubcopilot.com/mcp/','https://api.githubcopilot.com/mcp/?x=1'])
+    assert.equal(isGitHubMcp(new URL(url)),false);
+  const device={verification_uri:'https://github.com/login/device',user_code:'ABCD-1234',device_code:'private-device',interval:5,expires_in:900};
+  const replies=[device,{error:'authorization_pending'},{error:'slow_down'},{access_token:'ok'}];
+  const delays=[],shown=[];
+  const opts={show:code=>shown.push(code),wait:ms=>delays.push(ms),request:async (url,{body,redirect})=>{
+    assert.equal(redirect,'error');
+    assert.equal(body.has('client_secret'),false);
+    assert.ok(body.get('client_id'));
+    assert.equal(url,replies.length===4?'https://github.com/login/device/code':'https://github.com/login/oauth/access_token');
+    return Response.json(replies.shift());
+  }};
+  assert.equal((await githubGrant(opts)).access_token,'ok');
+  assert.deepEqual(delays,[5000,5000,10000]);
+  assert.deepEqual(shown,['ABCD-1234']);
+  const request=async (url,{body})=>Response.json(body.has('device_code')?{error:'access_denied'}:device);
+  await assert.rejects(githubGrant({...opts,request}),/已取消/);
+  await assert.rejects(githubGrant({...opts,request:async()=>Response.json({...device,user_code:'<script>'})}),/设备码请求失败/);
+  await assert.rejects(githubGrant({...opts,request:async()=>Response.json({...device,expires_in:1})}),/超时/);
+  const result=await githubGrant({refreshToken:'old',request:async (url,{body})=>{
+    assert.equal(body.get('grant_type'),'refresh_token');
+    return Response.json({access_token:'new'});
+  }});
+  assert.equal(result.access_token,'new');
+});
+
+test('GitHub MCP uses a private local device page only for interactive tool discovery',async t=>{
+  const {oauthFetch,forgetOAuth,oauthStatus}=await import('../server/runtime/mcp-oauth.mjs');
+  const path=join(await fixture(t),'mcp.json'),endpoint=new URL('https://api.githubcopilot.com/mcp/');
+  const original=globalThis.fetch;
+  const request=t.mock.method(globalThis,'fetch',async url=>{
+    if(url==='https://github.com/login/device/code')return Response.json({
+      verification_uri:'https://github.com/login/device',user_code:'ABCD-1234',device_code:'private-device',interval:5,expires_in:900
+    });
+    assert.equal(url,'https://github.com/login/oauth/access_token');
+    return Response.json({access_token:'test-token',expires_in:3600});
+  });
+  const send=async (url,{headers})=>new Response(null,{status:headers.get('authorization')==='Bearer test-token'?200:401});
+  const open=async url=>{
+    assert.equal(url.hostname,'127.0.0.1');
+    assert.equal((await original(new URL('/device/wrong',url))).status,400);
+    const page=await original(url);
+    assert.equal(page.headers.get('cache-control'),'no-store');
+    const html=await page.text();
+    assert.match(html,/<code>ABCD-1234<\/code>/);
+    assert.match(html,/href="https:\/\/github.com\/login\/device"/);
+    assert.doesNotMatch(html,/private-device|test-token|{{/);
+  };
+  const silent=oauthFetch(path,endpoint,send);
+  await assert.rejects(silent(endpoint),/需要授权/);
+  assert.equal(request.mock.callCount(),0);
+  assert.equal((await oauthFetch(path,endpoint,send,{interactive:true,open})(endpoint)).status,200);
+  assert.equal(await oauthStatus(path),'authorized');
+  assert.equal((await silent(endpoint)).status,200);
+  assert.equal(request.mock.callCount(),2);
+  await forgetOAuth(path);
+  assert.equal(await oauthStatus(path),'disconnected');
 });

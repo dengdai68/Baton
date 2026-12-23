@@ -75,6 +75,15 @@ function seedHistories(paths) {
 async function prepare(paths) {
   const bin = join(paths.controlRoot, fixtureBin);
   await mkdir(bin, {recursive: true});
+  await writeFile(join(bin,'git'), `#!${process.execPath}
+import fs from 'node:fs';
+if(process.argv.includes('clone')){
+  const dir=process.argv.at(-1);
+  fs.mkdirSync(dir,{recursive:true});
+  fs.writeFileSync(dir+'/mcps.json',JSON.stringify({schemaVersion:1,entries:[{name:'demo',description:'Example',url:'https://example.org/mcp'}]}));
+}
+if(process.argv.includes('rev-parse'))console.log('a'.repeat(40));
+`,{mode:0o700});
   const executable = join(bin, 'claude');
   const reply = JSON.stringify({type: 'result', subtype: 'success', structured_output: {status: 'ok'}});
   await writeFile(executable, "#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' '" + reply + "'\n", {mode: 0o700});
@@ -215,6 +224,9 @@ async function extensionWrites(write, fixture) {
   await write('DELETE', plugins + '/:id', {}, plugin);
   const args = [resolve('scripts/marketplace-probe-mcp.mjs'), fixture.log, 'contract'];
   const content = JSON.stringify({mcpServers: {fixture: {command: process.execPath, args}}});
+  const remote = await write('POST', mcps+'/import', {catalogId:'demo',catalogRevision:'a'.repeat(40)}, {}, 201);
+  assert.equal(remote.name,'demo');
+  await write('DELETE',mcps+'/:id',{},remote);
   const mcp = await write('POST', mcps, {name: 'Contract MCP', description: '', content}, {}, 201);
   await write('POST', mcps + '/:id/compatibility', {}, mcp);
   const discovery = await write('POST', mcps + '/:id/tools', {refresh: true}, mcp);

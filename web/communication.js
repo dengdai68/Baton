@@ -182,6 +182,29 @@ function mentionPattern(names) {
 
 // Task and chat mention pickers keep one width; long names/descriptions are truncated.
 export const MENTION_LIST_WIDTH = 280;
+
+export function revealMention(item) {
+  item.scrollIntoView({ block: "nearest", inline: "nearest", container: "nearest", behavior: "instant" });
+}
+
+export function handleMentionKey(event, list) {
+  if (!["ArrowDown", "ArrowUp", "Enter", "Tab"].includes(event.key)) return false;
+  const items = [...list.querySelectorAll("button[aria-selected]")];
+  if (!items.length) return false;
+  event.preventDefault();
+  const index = Math.max(0, items.findIndex(item => item.getAttribute("aria-selected") === "true"));
+  if (event.key === "Enter" || event.key === "Tab") {
+    items[index].click();
+  } else {
+    const step = event.key === "ArrowDown" ? 1 : -1;
+    const next = items[(index + step + items.length) % items.length];
+    items[index].setAttribute("aria-selected", "false");
+    next.setAttribute("aria-selected", "true");
+    revealMention(next);
+  }
+  return true;
+}
+
 // A mention ends where the task composer's recipient rule ends it.
 const MENTION_BOUNDARY = /[\s，,。.!！?？:：;；]/;
 
@@ -759,6 +782,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
     setHtml(menu, viewHtml`${members.length ? members.map((member, index) => viewHtml`<button type="button" role="option" aria-selected="${String(index === 0)}" data-chat-mention="${member.id}" title="${
       member.name}"><span class="check-avatar color-${identityColor(member.color)}">${(Array.from(member.name)[0] || "?").toLocaleUpperCase()}</span><span class="mention-name">${member.name}</span></button>`) : viewHtml`<p>${$t("没有匹配成员")}</p>`}`);
     createFloatingList(input,menu,{width:MENTION_LIST_WIDTH,anchorRect:composerCaretRect}).open();
+    menu.scrollTop = 0;
     menu.querySelectorAll("button").forEach((button) => button.onclick = () => {
       const member = members.find((item) => item.id === button.dataset.chatMention);
       input.setRangeText("@" + member.name + " ", input.selectionStart - match[0].length, input.selectionStart, "end");
@@ -967,14 +991,8 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       if (event.isComposing || event.keyCode === 229) return;
       if (selectMentionForDeletion(event, mentionNames()) || skipMentionWithArrow(event, mentionNames())) return;
       const modified = event.shiftKey || event.metaKey || event.altKey || event.ctrlKey;
-      const menu = query(".communication-mentions"), buttons = [...menu.querySelectorAll("button")];
-      if (!menu.hidden && buttons.length && !modified && ["Tab", "Enter", "ArrowDown", "ArrowUp"].includes(event.key)) {
-        event.preventDefault();
-        let index = Math.max(0, buttons.findIndex((button) => button.getAttribute("aria-selected") === "true"));
-        if (["Tab", "Enter"].includes(event.key)) buttons[index].click();
-        else { index = (index + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length; buttons.forEach((button, i) => button.setAttribute("aria-selected", String(i === index))); }
-        return;
-      }
+      const menu = query(".communication-mentions");
+      if (!modified && !menu.hidden && handleMentionKey(event, menu)) return;
       if (event.key === "Escape") closeFloatingList(menu);
       if (event.key === "Enter") {
         if (modified) insertComposerLineBreak(event);

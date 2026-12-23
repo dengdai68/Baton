@@ -387,6 +387,8 @@ Markdown 保留本地 marked、DOMPurify 流程。工作文件高亮仅保留 sp
 
 任务协作按 Run 保存已确认答复对应的问题 ID。提交回执或已保存的澄清记录到达后，输入框和协作待答数立即更新，旧摘要或分页记录不会重新打开已答问题。
 
+沟通和任务中心的 @ 候选共用 `handleMentionKey`，以 `aria-selected` 同步高亮和确认目标。上下键只滚动最近的候选列表，新查询滚回首行。任务协作刷新输入框时按成员 ID 恢复已打开的列表和选中行。
+
 @ 提及与协作记录标题：`communication.js` 导出 `MENTION_LIST_WIDTH`、`mentionTokens`、`mentionDeletionRange`、`selectMentionForDeletion`、`skipMentionWithArrow`、`keepCaretOutsideMention`，任务协作（`app/page-events.mjs`）与沟通输入共用；候选列表宽 280px，通过 `composerCaretRect` 获取 textarea 内的光标视口坐标；软换行和文本滚动参与定位。`app/collaboration.mjs` 把动作渲染为独立标签，接收者按保存的 ID/姓名解析冻结成员后以头像+同色加粗名字显示。样式与边界见 docs/06。
 
 插件市场标题栏的「在线发现」提供按名称、说明、仓库或路径搜索、分页和单项安装。未打开目录时不访问 GitHub。
@@ -449,4 +451,6 @@ Mac 主窗口单独按住 ⌘ 一秒可查看当前快捷键，松开关闭；�
 
 群聊在标题栏打开话题。未点名时全员回复，点名时只投递给指定成员。任务概要支持回到群聊。
 
-安装支持授权的远程 MCP 后单独发起工具发现。连接失败保留配置，详情可管理本机授权。浏览列表不打开浏览器。
+安装支持授权的远程 MCP 后单独发起工具发现。详情打开、刷新或重试时按需自动授权，失败保留配置，已授权服务可从更多菜单退出。浏览列表不打开浏览器。
+
+插件与 MCP 在线发现按条目同步列表、详情的安装状态。下载期间可以搜索、翻页和继续安装其他条目，失败后可单独重试。

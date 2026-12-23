@@ -81,7 +81,7 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
     if (group === 'mcps' && operation === 'tools') allowed.push('oauth','refresh','search','page','all');
     if (operation === 'list') allowed.push('page', 'all', 'search');
     if (['plugins','mcps'].includes(group) && operation === 'list') allowed.push('usage');
-    if (group === 'plugins' && operation === 'list') allowed.push('online');
+    if (['plugins','mcps'].includes(group) && operation === 'list') allowed.push('online');
     if (group === 'agents' && operation === 'list') allowed.push('role');
     if (group !== 'notifications' && ['delete', 'terminate', 'test'].includes(operation)) allowed.push('yes');
     if (group === 'automations' && ['list','triggers'].includes(operation)) allowed.push('status', 'page', 'all');
@@ -236,7 +236,7 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
     validateInput(keyFields(flags, ['search', 'usage']), contracts[group].list.query, 'query');
     const query = new URLSearchParams({page:String(page),search:flags.search || '',usage:flags.usage || 'all'});
     if(flags.online){
-      if(flags.usage==='unused') throw usage('使用情况筛选仅适用于已安装的插件');
+      if(flags.usage==='unused') throw usage('使用情况筛选仅适用于已安装的扩展');
       query.set('online','true');
     }
     const readPage = async () => {
@@ -287,10 +287,10 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
     input = { ...input, runtime: { ...keyFields(item.runtime, ['profileId', 'extensionSelection']), ...input.runtime } };
   }
   if (group === 'runtimes' && operation === 'update') await get();
-  const saved=await client.request(`${path}${operation === 'update' ? '/' + resourceId : ''}`, { method: operation === 'update' ? 'PUT' : 'POST', body: input });
+  const saved=await client.request(`${path}${operation === 'update' ? '/' + resourceId : group==='mcps' && operation==='import' ? '/import' : ''}`, { method: operation === 'update' ? 'PUT' : 'POST', body: input });
   if(group==='mcps' && saved.oauth){
     try {
-      const result=await client.request(`${path}/${saved.id}/tools`,{method:'POST',body:{oauth:'authorize'}});
+      const result=await client.request(`${path}/${saved.id}/tools`,{method:'POST',body:{refresh:true}});
       saved.oauth=result.oauth;
       saved.connection={connected:true,total:result.total};
     } catch(error) { saved.connection={connected:false,error:error.message}; }

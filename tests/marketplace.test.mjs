@@ -729,6 +729,20 @@ if(args.includes('rev-parse')) console.log('${revision}');
   assert.equal(selected.name,'example-7');
   assert.equal(selected.kind,'skill');
   assert.equal((await readFile(calls,'utf8')).trim().split('\n').length,1);
+  const service={name:'demo',description:'Demo',url:'https://example.org/mcp'};
+  const publish=entries=>writeFile(join(registry,'mcps.json'),JSON.stringify({schemaVersion:1,entries}));
+  await publish([service]);
+  const online=await market.onlineCatalog({search:'example.org'},'mcp');
+  assert.equal(online.entries[0].source.url,service.url);
+  assert.equal((await market.onlineCatalog()).total,21);
+  const input={catalogId:'demo',catalogRevision:revision};
+  assert.deepEqual(JSON.parse((await market.onlineMcp(input)).content),{mcpServers:{demo:{url:service.url}}});
+  await assert.rejects(market.onlineMcp({...input,catalogRevision:'b'.repeat(40)}),/公共市场已更新/);
+  await assert.rejects(market.onlineMcp({catalogId:'unknown'}),/没有该条目/);
+  for(const list of [[service,service],[{...service,command:'node'}],[{...service,url:'https://example.org/?key=x'}]]){
+    await publish(list);
+    await assert.rejects(market.onlineMcp(input),/无效/);
+  }
   await assert.rejects(market.import({catalogId:'example-7',catalogRevision:'b'.repeat(40)}),/公共市场已更新/);
   await assert.rejects(market.import({catalogId:'missing'}),/没有该条目/);
   await assert.rejects(market.import({catalogId:'example-7',path:upstream}),/仅接受一个/);
@@ -850,4 +864,18 @@ test('Baton packages only count available output styles and valid native configu
   const {plugins:[lsp]}=await market.import({path:source});
   assert.deepEqual(lsp.providers,['claude-code']);
   assert.equal((await market.detail(lsp.id,'plugin')).manifest.lspServers,'./servers.json');
+});
+
+test('public MCP provider hints cannot bind GitHub authorization to a different server',async t=>{
+  const {readPluginCatalog}=await import('../server/runtime/configuration.mjs');
+  const {root}=await fixture(t);
+  async function check(url,oauthProviders) {
+    await writeFile(join(root,'mcps.json'),JSON.stringify({schemaVersion:1,oauthProviders,entries:[{name:'github',description:'',url}]}));
+    return readPluginCatalog(root,{mcpOnly:true});
+  }
+  const url='https://api.githubcopilot.com/mcp/';
+  assert.equal((await check(url,{github:'github-device'}))[0].source.url,url);
+  await assert.rejects(check('https://example.org/mcp',{github:'github-device'}),/不匹配/);
+  await assert.rejects(check(url,{github:'untrusted'}),/不匹配/);
+  await assert.rejects(check(url,{missing:'github-device'}),/不存在/);
 });

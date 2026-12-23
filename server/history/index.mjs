@@ -1,7 +1,20 @@
+import { copyState } from '../state-journal.mjs';
 import { compactStorageDatabase } from '../persistence.mjs';
 import { DatabaseSync } from "node:sqlite";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { chmodSync } from "node:fs";
+
+// Callers check active status or employee membership before reading the retained messages.
+export function communicationMessagePage(journal, conversationId, {before = null, limit}) {
+  const window = journal.select('communicationMessages', 'conversationId', conversationId, {before, last:limit+1});
+  const messages = copyState(window.slice(-limit));
+  if (messages.some(row => !row.sequence)) {
+    const ids = journal.select('communicationMessages', 'conversationId', conversationId, {idsOnly:true});
+    const start = ids.indexOf(messages[0].id);
+    messages.forEach((row, i) => { row.sequence = start + i + 1; });
+  }
+  return {messages, hasMore:window.length > limit, nextBefore:messages[0]?.id || null};
+}
 
 export function communicationVisibility(state, thread, message) {
   if (thread.kind === "agent") return [thread.targetId];
@@ -289,7 +302,7 @@ export function historyCommands(state, { databasePath = ":memory:", journal, per
       if (tool === 'read_conversation') {
         const thread = byId('communicationConversations',args.conversationId);
         if (!thread || (thread.kind === 'agent' ? thread.targetId !== agentId : !thread.memberAgentIds?.includes(agentId))) denied();
-        const {messages,hasMore,nextBefore} = this.getCommunication(thread.id,page);
+        const {messages,hasMore,nextBefore} = communicationMessagePage(journal,thread.id,page);
         return {conversationId:thread.id,hasMore,nextBefore:hasMore ? nextBefore : null,
           items:messages.map(row => ({...pick(row,['id','sequence','createdAt','content','replyToMessageId']),sender:actor(row.sender)}))};
       }

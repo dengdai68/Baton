@@ -179,3 +179,5 @@ Runtime 和员工写入契约共用 environmentEntries。配置返回 environmen
 群聊正文点名复用 contracts/addresses.mjs。中文前缀可紧邻 @，姓名后以空白、标点或结尾分隔，未知或重名需先消歧。
 
 contracts/mcps.mjs 声明 tools 请求的 oauth 可选枚举，App 与 CLI 使用同一工具发现端点。
+
+MCP 的 list.online 与 import 契约由 `contracts/mcps.mjs` 定义。公共目录条目以 catalogId 标识，安装后使用返回的本机 id。

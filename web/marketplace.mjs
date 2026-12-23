@@ -73,7 +73,9 @@ const components = (plugin,key) => html`<section class="plugin-detail-section">$
 
 function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,actionMenu=(content,
   label)=>html`<details class="action-menu"><summary aria-label="${label}" title="${label}">⋯</summary><div class="action-menu-list" role="menu">${content}</div></details>`},kind) {
-  let updateAction=null,onlineInstallPending=false;
+  let updateAction=null;
+  const pending=new Map();
+  let syncInstalls=()=>{};
   let root=null,items=[],allItems=[],employees=null,query='',usage='all',pageNumber=1,loaded=false,readError='',ticket=0,searchTimer;
   let pagination=null,totals={all:null,unused:null},countErrors={},employeesError='';
   const mcpMetadata=new Map(),toolsState=new Map();
@@ -205,12 +207,12 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
         if(!accepted)return;
         await api(`${path}/${encodeURIComponent(id)}`,{method:'DELETE',body:'{}'});toolsState.delete(id);toast($t("{0}已删除。", [label]));
       }else if(button.dataset.extensionCheck){await api(`${path}/${encodeURIComponent(id)}/compatibility`,{method:'POST',body:'{}'});toast($t("兼容性已更新。"));}
-      else {await discoverTools(id,true,mcpMetadata.get(id)?.oauth?'authorize':undefined);}
+      else {await discoverTools(id,true);}
       await load();
     }catch(error){toast(error.message,true);}finally{if(button.isConnected)button.disabled=false;}
   }
   async function discoverTools(id,refresh=false,oauth) {
-    if(oauth){
+    if(!oauth && mcpMetadata.get(id)?.oauth){
       toolsState.set(id,{pending:true});
       if(root?.isConnected && loaded)rows();
     }
@@ -304,23 +306,16 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
           const search=tools.querySelector('[data-tool-search]');search.oninput=()=>{toolSearch=search.value;const start=search.selectionStart,end=search.selectionEnd;toolPage=1;renderTools();const next=tools.querySelector('[data-tool-search]');next.focus({preventScroll:true});next.setSelectionRange(start,end);};
           tools.querySelector('[data-tool-prev]').onclick=()=>{toolPage--;renderTools();};tools.querySelector('[data-tool-next]').onclick=()=>{toolPage++;renderTools();};
         };
-        const actions=document.createElement('div');
-        actions.hidden=true;
-        actions.className='form-actions';
-        tools.before(actions);
-        const authActions=(status)=>{
-          if(!status || document.querySelector('meta[name="baton-remote-workspace"]'))return;
-          actions.hidden=false;
-          const linked=status==='authorized'||status==='expired';
-          setHtml(actions,html`<button type="button" class="small-button" data-authorize>${linked?$t("重新授权"):$t("浏览器授权")}</button>${linked?html`<button type="button" class="small-button" data-logout>${$t("退出授权")}</button>`:''}`);
-          actions.querySelector('[data-authorize]').onclick=()=>loadTools(true,linked?'reauthorize':'authorize');
-          const logout=actions.querySelector('[data-logout]');
-          if(logout)logout.onclick=()=>loadTools(true,'logout');
-        };
+        const logout=document.createElement('button');
+        logout.type='button';
+        logout.className='small-button';
+        logout.setAttribute('role','menuitem');
+        logout.textContent=$t("退出授权");
+        const local=!document.querySelector('meta[name="baton-remote-workspace"]');
         let status=item.oauth;
         const loadTools=async(refresh=false,oauth)=>{
-          actions.hidden=true;actions.replaceChildren();
-          button.disabled=true;tools.setAttribute('role','status');tools.textContent=oauth?$t("正在连接，若需授权请在浏览器确认"):$t("正在读取工具…");
+          logout.remove();
+          button.disabled=true;tools.setAttribute('role','status');tools.textContent=local && status && !oauth?$t("正在连接，若需授权请在浏览器确认"):$t("正在读取工具…");
           try{
             const result=await discoverTools(id,refresh,oauth);if(!tools.isConnected)return;
             status=result.oauth;
@@ -331,8 +326,14 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
             16)}<div><strong>${$t("无法读取工具列表")}</strong><p>${error.message}</p><div><button type="button" class="small-button" data-mcp-retry>${$t("重试")}</button><button type="button"
             class="small-button" data-mcp-edit>${$t("编辑配置")}</button></div></div></div>`);tools.querySelector('[data-mcp-retry]').onclick=()=>loadTools(true);
             tools.querySelector('[data-mcp-edit]').onclick=()=>installMcp(item);}}
-          finally{if(button.isConnected){button.disabled=false;authActions(status);}}
+          finally{
+            if(button.isConnected){
+              button.disabled=false;
+              if(local && ['authorized','expired'].includes(status))rediscover.after(logout);
+            }
+          }
         };
+        logout.onclick=()=>loadTools(false,'logout');
         button.onclick=()=>loadTools(true);void loadTools();
       }
       if(plugin){
@@ -364,7 +365,7 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
     form.onsubmit=async event=>{event.preventDefault();const button=form.querySelector('[type=submit]');button.disabled=true;
       try {const result=await api(editing?`${path}/${encodeURIComponent(item.id)}`:path,{method:editing?'PUT':'POST',body:JSON.stringify({name:form.elements.name.value,description:form.elements.description.value,content:form.elements.content.value})});if(form.isConnected)closeModal();toast(editing?$t("MCP 已更新，历史任务配置保持不变。"):result.replacements?.length?$t("MCP 已覆盖，已更新 {0} 位员工；历史配置保留。", [result.employees.length]):$t("MCP 已安装，尚未绑定员工。"));await load();
         if(result.oauth && !document.querySelector('meta[name="baton-remote-workspace"]')){
-          try{await discoverTools(result.id,true,'authorize');}
+          try{await discoverTools(result.id,true);}
           catch(error){toast(error.message,true);}
         }}
       catch(error) {if(form.isConnected){form.querySelector('[data-market-error]').textContent=error.message;button.disabled=false;}}
@@ -377,7 +378,8 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
         if(dialogWasOpen && root?.isConnected && result.warnings?.length)openModal(html`<h2>${$t("⚠️ 插件安装存在错误")}</h2><p>${$t("已安装 {0} 个插件。以下组件已跳过，其他组件可正常使用。",
         [result.plugins.length])}</p>${warningMarkup(result.warnings)}<div class="form-actions"><button type="button" class="primary-button" data-close-modal>${$t("知道了")}</button></div>`);
   }
-  function discoverPlugins() {
+  function discoverOnline() {
+    const completed=new Map();
     openModal(html`<section class="online-market" data-online-market>
       <header class="online-market-header"><h2>${icon('compass')}${$t("在线发现")}</h2>
         <button type="button" class="ghost-button" data-online-back hidden>${icon('back')}${$t("返回结果@@marketplace")}</button>
@@ -385,7 +387,7 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
       <div class="online-market-search" data-online-search>
         <label for="online-market-query">${$t("搜索公共市场")}</label>
         <div>${icon('search')}<input id="online-market-query" type="search" maxlength="200" autocomplete="off"
-          placeholder="${$t("搜索插件、Skill 或仓库")}"></div>
+          placeholder="${plugin?$t("搜索插件、Skill 或仓库"):$t("搜索 MCP 或服务地址")}"></div>
       </div>
       <div class="online-market-scroll" data-online-list>
         <p data-online-status role="status"></p>
@@ -402,13 +404,28 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
     const detail=dialog.querySelector('[data-online-detail]'),detailFooter=dialog.querySelector('[data-online-detail-footer]');
     const heading=dialog.querySelector('h2'),back=dialog.querySelector('[data-online-back]');
     const modal=dialog.closest('dialog');
-    let page=1,listing,request=0,timer,installing=false,returnFocus,listScroll=0;
+    let page=1,listing,request=0,timer,returnFocus,listScroll=0;
     const type=item=>item.kind==='skill'?'Skill':label;
-    const cardSource=item=>item.source.url.replace(/^https:\/\/[^/]+\//,'').replace(/\.git$/,'');
+    const cardSource=item=>!plugin?new URL(item.source.url).host:item.source.url.replace(/^https:\/\/[^/]+\//,'').replace(/\.git$/,'');
     const installButton=(item,primary=false)=>html`<button type="button" class="${primary?'primary-button':'small-button online-market-install'}"
       aria-label="${$t("安装 {0}",[item.name])}" data-online-install="${item.name}">${$t("安装")}</button>`;
     const errorBox=html`<div class="online-market-error" data-online-install-error hidden><p role="alert"></p>
       <button type="button" class="small-button" data-online-refresh>${$t("刷新目录")}</button></div>`;
+    syncInstalls=()=>{
+      if(!dialog.isConnected)return;
+      for(const button of dialog.querySelectorAll('[data-online-install]')) {
+        const name=button.dataset.onlineInstall,busy=pending.has(name),result=completed.get(name);
+        const done=result && !result.error;
+        button.disabled=busy || Boolean(done);
+        button.textContent=busy?$t("正在安装…"):done?$t("已安装"):$t("安装");
+        button.setAttribute('aria-label',busy || done?button.textContent+' '+name:$t("安装 {0}",[name]));
+        button.setAttribute('aria-busy',String(busy));
+        const box=(button.closest('article') || detail).querySelector('[data-online-install-error]');
+        box.hidden=busy || !(result?.error || result?.warnings?.length);
+        box.querySelector('button').hidden=!result?.error;
+        setHtml(box.querySelector('p'),result?.error?html`${result.error}`:html`${warningMarkup(result?.warnings)}`);
+      }
+    };
     function card(item) {
       const source=cardSource(item);
       return html`<article class="agent-card installed-extension-card online-market-card">
@@ -449,12 +466,13 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
           <span class="extension-source">${type(item)} · ${cardSource(item)}</span></div></div>
         </div><section class="extension-detail-section"><h4>${$t("简介")}</h4><p>${item.description || $t("未填写说明")}</p></section>
         <section class="extension-detail-section"><h4>${$t("来源信息")}</h4><dl>
-          <dt>${$t("许可证")}</dt><dd>${item.license || '—'}</dd>
+          ${plugin?html`<dt>${$t("许可证")}</dt><dd>${item.license || '—'}</dd>
           <dt>${$t("仓库地址")}</dt><dd>${href?html`<a href="${href}" target="_blank" rel="noopener noreferrer">${repository}</a>`:repository}</dd>
           <dt>${$t("仓库内路径")}</dt><dd><code>${item.source.path}</code></dd>
-          <dt>${$t("固定提交")}</dt><dd><code>${item.source.sha}</code></dd>
+          <dt>${$t("固定提交")}</dt><dd><code>${item.source.sha}</code></dd>`:html`<dt>URL</dt><dd><code>${repository}</code></dd>`}
         </dl></section>${errorBox}`);
       setHtml(detailFooter,installButton(item,true));
+      syncInstalls();
       const title=detail.querySelector('h3');
       modal.setAttribute('aria-labelledby',title.id);
       detail.scrollTop=0;
@@ -474,11 +492,12 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
         const params=new URLSearchParams({online:'true',search:search.value,page:String(page)});
         const found=await api(path+'?'+params);
         if(!dialog.isConnected || current!==request)return;
-        listing=found;
+        listing={items:plugin?found.plugins:found.entries,catalogRevision:found.catalogRevision};
         page=found.page;
-        status.textContent=found.plugins.length?'':$t("没有匹配的条目");
-        setHtml(results,found.plugins.length?html`${found.plugins.map(card)}`:search.value.trim()?html`<div class="online-market-state">
+        status.textContent=listing.items.length?'':$t("没有匹配的条目");
+        setHtml(results,listing.items.length?html`${listing.items.map(card)}`:search.value.trim()?html`<div class="online-market-state">
           <button type="button" class="small-button" data-online-clear>${$t("清空搜索")}</button></div>`:html``);
+        syncInstalls();
         setHtml(pager,html`${paginationMarkup(found,'online-plugins')}`);
         pager.hidden=!pager.childElementCount;
         if(focusResults && document.activeElement===search) (results.querySelector('[data-online-open]') || search).focus({preventScroll:true});
@@ -506,7 +525,7 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
     back.onclick=()=>showList(true);
     dialog.onclick=async event=>{
       const button=event.target.closest('button');
-      if(!button || installing)return;
+      if(!button)return;
       if(button.matches('[data-online-retry],[data-online-refresh],[data-online-clear]')) {
         if(button.hasAttribute('data-online-clear')) {search.value='';page=1;}
         if(!detail.hidden)showList();
@@ -520,33 +539,29 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
         void render({focusResults:true});
         return;
       }
-      const entry=listing?.plugins.find(item=>item.name===(button.dataset.onlineOpen || button.dataset.onlineInstall));
+      const entry=listing?.items.find(item=>item.name===(button.dataset.onlineOpen || button.dataset.onlineInstall));
       if(!entry)return;
       if(button.hasAttribute('data-online-open')) {showDetail(entry,button);return;}
-      if(onlineInstallPending) {toast($t("正在安装…"));return;}
-      const feedback=(button.closest('article') || detail).querySelector('[data-online-install-error]');
-      const enabled=[...dialog.querySelectorAll('button:not(:disabled),input:not(:disabled)')];
-      installing=onlineInstallPending=true;
-      feedback.hidden=true;
-      enabled.forEach(control=>{control.disabled=true;});
-      button.textContent=$t("正在安装…");
-      button.setAttribute('aria-label',$t("正在安装…"));
-      button.setAttribute('aria-busy','true');
+      const name=entry.name;
+      if(pending.has(name))return;
+      const revision=listing.catalogRevision;
+      const operation=api(plugin?path:path+'/import',{method:'POST',body:JSON.stringify({catalogId:name,catalogRevision:revision})});
+      pending.set(name,operation);
+      syncInstalls();
       try {
-        const result=await api(path,{method:'POST',body:JSON.stringify({catalogId:entry.name,catalogRevision:listing.catalogRevision})});
-        await installed(result,dialog);
+        const result=await operation;
+        completed.set(name,result);
+        if(result.replacements?.length)toast(name+$t("；覆盖 {0} 个已有版本，更新 {1} 位员工；历史配置保留。",[result.replacements.length,result.employees.length]));
+        else if(!dialog.isConnected)toast($t("已安装")+' '+name);
+        if(root?.isConnected)void load();
+        if(result.oauth && !document.querySelector('meta[name="baton-remote-workspace"]'))
+          void discoverTools(result.id,true).catch(error=>toast(name+' · '+error.message,true));
       } catch(error) {
-        if(dialog.isConnected) {
-          feedback.querySelector('p').textContent=error.message;
-          feedback.hidden=false;
-        }
+        completed.set(name,{error:error.message});
+        if(!dialog.isConnected)toast(name+' · '+error.message,true);
       } finally {
-        installing=onlineInstallPending=false;
-        enabled.forEach(control=>{control.disabled=false;});
-        button.textContent=$t("安装");
-        button.setAttribute('aria-label',$t("安装 {0}",[entry.name]));
-        button.removeAttribute('aria-busy');
-        if(dialog.isConnected) button.focus({preventScroll:true});
+        pending.delete(name);
+        syncInstalls();
       }
     };
     search.focus({preventScroll:true});
@@ -580,14 +595,15 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
       if(headerActions){
         const installLabel = plugin ? $t("安装插件") : $t("安装 MCP");
         setHtml(headerActions, html`
-          ${plugin ? html`
           <button type="button" class="small-button marketplace-toolbar-icon" data-online-discover data-tooltip="${$t("在线发现")}" aria-label="${$t("在线发现")}">${icon('compass')}</button>
+          ${plugin ? html`
           <button type="button" class="small-button marketplace-toolbar-icon" data-extension-update="all" data-tooltip="${$t("更新全部")}" aria-label="${$t("更新全部")}">${icon('refresh')}</button>
           ` : ""}
           <button type="button" class="primary-button marketplace-toolbar-icon" ${plugin ? html`data-install-plugin` : html`data-add-mcp`}
             data-tooltip="${installLabel}" aria-label="${installLabel}">${icon('download')}</button>`);
-        headerActions.querySelector(plugin?'[data-install-plugin]':'[data-add-mcp]').onclick=plugin?installPlugin:installMcp;if(plugin){const target=root;
-        headerActions.querySelector('[data-online-discover]').onclick=discoverPlugins;
+        headerActions.querySelector(plugin?'[data-install-plugin]':'[data-add-mcp]').onclick=plugin?installPlugin:installMcp;
+        headerActions.querySelector('[data-online-discover]').onclick=discoverOnline;
+        if(plugin){const target=root;
         updateAction=createPluginUpdateAction(headerActions.querySelector('[data-extension-update]'),{api,notify:toast,onUpdated:load,isActive:()=>root===target && target.isConnected});
         void updateAction.refresh();}}
       root.querySelector('[data-market-chips]').onclick=event=>{const button=event.target.closest('[data-market-filter]');if(!button)return;usage=button.dataset.marketFilter;pageNumber=1;clearTimeout(searchTimer);searchTimer=null;void load();};

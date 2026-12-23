@@ -19,9 +19,11 @@ await auth.setAdministrator('caret-qa', password); auth.close();
 const store = createFixtureStore({ databasePath: storageDatabasePath(data), configurationDirectory: data, workspaceRoot: workspace });
 
 const agents = store.listAgents().filter(row => row.status === 'active');
+const memberAgentIds = Array.from({length: 14}, (_, i) => store.createAgent({name: '成员' + (i + 1)}).id);
+const task = store.createTask({title:'长名单', objective:'检查键盘选择', managerAgentId:memberAgentIds[0], memberAgentIds});
 const privateChat = store.openCommunication({ kind: 'agent', targetId: agents[0].id });
-const group = store.openCommunication({ kind: 'group', name: '光标回归夹具', memberAgentIds: agents.slice(0, 2).map(row => row.id) });
-const run = store.createRun(store.listTasks()[0].id); store.pauseRun(run.id); store.close();
+const group = store.openCommunication({ kind: 'group', name: '光标回归夹具', memberAgentIds });
+const run = store.createRun(task.id); store.pauseRun(run.id); store.close();
 await writeStorageLocation(data, { version: 1, workspaceRoot: workspace, previousRuntimeRoots: [] });
 const bundle = process.env.BATON_COMPOSER_APP;
 const app = await electron.launch({ ...(bundle ? { executablePath: join(resolve(bundle), 'Contents/MacOS/Baton') } : {}), args: bundle ? [] : ['apps/electron/main.mjs'], env: { ...process.env, HOME: home, BATON_DESKTOP_DATA_ROOT: data, BATON_LOG_DIR: join(root, 'logs') }, timeout: 60000 });
@@ -31,7 +33,15 @@ try {
   await page.waitForURL(/^http:\/\/127\.0\.0\.1:/);
   const origin = new URL(page.url()).origin;
   await page.goto(origin + '/login'); await page.locator('#username').fill('caret-qa'); await page.locator('#password').fill(password);
-  await page.getByRole('button', { name: '登录', exact: true }).click(); await page.locator('#account-name').waitFor();
+  await page.getByRole('button', { name: '登录', exact: true }).click(); await page.waitForFunction(() => document.querySelector('#account-name')?.textContent === 'caret-qa');
+  const receiveRecord = async () => {
+    const message = await page.evaluate(async runId => {
+      const response = await fetch(`/api/runs/${runId}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: '隔离夹具：编辑长草稿时收到新记录，任务保持暂停。' }) });
+      if (!response.ok) throw new Error(`Fixture message HTTP ${response.status}`);
+      return (await response.json()).message;
+    }, run.id);
+    await page.locator(`[data-collaboration-record="${message.id}"]`).waitFor();
+  };
   for (const [theme, width] of [['minimal', 1280], ['warm', 760]]) {
     await app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setSize(width, 850), width);
     for (const [name, path, selector] of [['private', `/communication/${privateChat.id}`, '#communication-input'], ['group', `/communication/${group.id}`, '#communication-input'], ['task', `/runs/${run.id}`, '#instruction-text']]) {
@@ -66,11 +76,54 @@ try {
       assert.equal(await input.evaluate(() => document.body.dataset.submits), '0', 'IME Enter must not send');
       if (name !== 'private') {
         const popup = page.locator('.floating-list:popover-open').last();
+        await input.fill('@');
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await popup.waitFor();
+        const options = popup.locator('button[aria-selected]');
+        const count = await options.count();
+        assert.ok(count >= 14);
+        const checkSelected = async index => {
+          const row = await options.nth(index).evaluate(button => {
+            const list = button.parentElement, box = button.getBoundingClientRect();
+            const top = list.getBoundingClientRect().top + list.clientTop;
+            return {selected:button.getAttribute('aria-selected'), top:box.top - top, bottom:box.bottom - top, height:list.clientHeight, scroll:list.scrollTop};
+          });
+          assert.equal(row.selected, 'true');
+          assert.ok(row.top >= -1 && row.bottom <= row.height + 1, JSON.stringify({name,width,index,...row}));
+        };
+        await checkSelected(0);
+        await input.press('ArrowUp');
+        await checkSelected(count - 1);
+        await input.press('ArrowDown');
+        await checkSelected(0);
+        for (let i = 1; i < count; i++) {
+          await input.press('ArrowDown');
+          await checkSelected(i);
+        }
+        if (name === 'task') {
+          await receiveRecord();
+          await checkSelected(count - 1);
+        }
+        const last = await options.last().locator('.mention-name').textContent();
+        await input.press('Enter');
+        assert.equal((await input.inputValue()).trim(), '@' + last);
+        assert.equal(await input.evaluate(el => document.activeElement === el), true);
+        await input.fill('@');
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await checkSelected(0);
+        for (let i = count - 1; i >= 0; i--) {
+          await input.press('ArrowUp');
+          await checkSelected(i);
+        }
+        const firstName = await options.first().locator('.mention-name').textContent();
+        await input.press('Tab');
+        assert.equal((await input.inputValue()).trim(), '@' + firstName);
+        await popup.waitFor({state:'hidden'});
         await input.fill('@\n一二三四五六七八 @');
         await input.evaluate(el => { el.setSelectionRange(1,1); el.dispatchEvent(new Event('input',{bubbles:true})); });
         const anchorEdge = () => popup.evaluate(el => { const r = el.getBoundingClientRect(); return {x:r.x, y:el.dataset.placement === 'top' ? r.bottom : r.top}; });
         const first = await anchorEdge();
-        await input.evaluate(el => { el.setSelectionRange(el.value.length,el.value.length); });
+        await input.press('Meta+ArrowDown');
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         const second = await anchorEdge();
         assert.ok(second.x > first.x + 30 && second.y > first.y, JSON.stringify({name,width,first,second}));
@@ -92,12 +145,7 @@ try {
       await input.fill(draft); await input.press('Meta+ArrowDown'); await input.press('Shift+Enter');
       if (name === 'task') {
         const before = await metrics();
-        const message = await page.evaluate(async runId => {
-          const response = await fetch(`/api/runs/${runId}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: '隔离夹具：编辑长草稿时收到新记录，任务保持暂停。' }) });
-          if (!response.ok) throw new Error(`Fixture message HTTP ${response.status}`);
-          return (await response.json()).message;
-        }, run.id);
-        await page.locator(`[data-collaboration-record="${message.id}"]`).waitFor();
+        await receiveRecord();
         const after = await metrics(); assert.equal(after.selection, before.selection); assert.ok(Math.abs(after.top - before.top) <= 2, 'incoming collaboration must preserve the draft viewport');
         assert.equal(await input.evaluate(el => document.activeElement === el), true, 'incoming collaboration must preserve typing focus');
       }
