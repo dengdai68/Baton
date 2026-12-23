@@ -159,7 +159,7 @@ test-marketplace-edit.mjs 同时验收角色宽窄空态与 MCP 一致、重复�
 
 `test-collaboration-flow.mjs` 另验证控制台 SSE 追加与工作区摘要刷新保留日志 DOM、正文选择和阅读位置；其事件是隔离呈现夹具，不代替真实 Provider 长任务验证。
 
-test-application-updates.mjs 用隔离 HOME 和临时数据启动真实 Electron（BATON_UPDATES_APP 可指定安装包）。注入控制器适配器覆盖正式版、Beta、离线、手动安装、侧栏提醒、忽略、下载进度与重启。测试不替换使用中的应用。
+test-application-updates.mjs 用隔离 HOME 和临时数据启动真实 Electron（BATON_UPDATES_APP 可指定安装包）。注入控制器适配器覆盖正式版、Beta、离线、手动安装、展开版本卡、折叠和窄屏更新图标、键盘打开更新页、忽略、下载进度与重启。测试不替换使用中的应用。
 
 test-dsh-real.mjs（BATON_DSH_REAL=1）使用隔离 Electron、真实 DeepSeek Harness/模型；Runtime 列表/员工表单按包含关系核对 Provider（不锁定总数），主任务使用自建经理（经理必须是所选成员），并验证单人经理自办的协作记录不显示“→ 同一员工”，核验 Runtime/CLI、原生 Skill/MCP/平台历史、角色冻结和完整任务到可见人类确认；仅为测试实例创建数据，不碰操作者实例。DeepSeek Harness 命令可由 BATON_DSH_COMMAND 指定，模型可由 BATON_DSH_MODEL 指定；原 DSH_HOME 仅交给原生凭据服务读取。
 

@@ -149,4 +149,4 @@ macOS 先检查折叠栏能完整容纳原生窗口按钮。验收默认折叠�
 
 验证跨 Runtime 交接时，使用隔离工作区与临时随机约束。分别检查单独换模型的原生会话标识、跨 Provider 新会话的首轮输入、长历史摘要与当前投递回执。
 
-本机签名构建使用 ZIP 目标以嵌入原生更新所需的 app-update.yml，构建脚本只保留 .app。修改应用更新时运行 node scripts/test-application-updates.mjs，安装包检查同时核对缓存配置。
+本机签名构建使用 ZIP 目标以嵌入原生更新所需的 app-update.yml，构建脚本只保留 .app。修改应用更新时运行 node scripts/test-application-updates.mjs，核对展开版本卡、折叠图标与下载期间隐藏提醒，安装包检查同时核对缓存配置。

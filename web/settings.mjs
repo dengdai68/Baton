@@ -15,7 +15,7 @@ const settingsIcon = id => {
     workspace: html`<path d="M3 7h7l2 2h9v11H3zM3 7V4h7l2 3"/>`,
       runtime: html`<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/>`,
     cli: html`<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/>`,
-    updates: html`<path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 13-3l2 2M4 17l2 2a8 8 0 0 0 13-3"/>`, logs: html`<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7m-7 4h7"/>`,
+    updates: html`<circle cx="12" cy="12" r="9.25"/><path d="M12 16.5v-9m-3.75 3.75L12 7.5l3.75 3.75"/>`, logs: html`<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7m-7 4h7"/>`,
     devices: html`<rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/>`
   };
   return html`<svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[id ===
@@ -220,6 +220,11 @@ const hostErrorText = error => $tm(String(error?.message || '').replace(/^Error 
 export function createAppUpdateReminder(desktop, openUpdates) {
   if (!desktop?.respondToAppUpdate) return;
   const card = document.createElement('section');
+  const entry = document.createElement('button');
+  entry.type = 'button';
+  entry.className = 'nav-item app-update-entry';
+  entry.onclick = openUpdates;
+  setHtml(entry, settingsIcon('updates'));
   card.className = 'app-update-notice';
   card.hidden = true;
   setHtml(card, html`<div class="update-summary">
@@ -237,7 +242,7 @@ export function createAppUpdateReminder(desktop, openUpdates) {
   let current, pending = false;
   function render(value) {
     current = value;
-    card.hidden = !value.showReminder;
+    entry.hidden = card.hidden = !value.showReminder;
     if (card.hidden) return;
     const downloading = value.phase === 'downloading';
     const native = value.installMode === 'native';
@@ -251,7 +256,9 @@ export function createAppUpdateReminder(desktop, openUpdates) {
     error.textContent = value.failed ? $tm(value.message) : '';
     apply.textContent = native ? $t("重启更新") : $t("查看更新");
     ignore.disabled = apply.disabled = pending || value.installing || downloading || value.phase === 'checking';
-    if (!card.isConnected) document.querySelector('.sidebar .settings-entry').before(card);
+    entry.title = [$t("查看更新"), 'Baton ' + value.version].join(' · ');
+    entry.setAttribute('aria-label', entry.title);
+    if (!card.isConnected) document.querySelector('.sidebar .settings-entry').before(card, entry);
   }
   async function respond(action) {
     if (pending || card.hidden) return;

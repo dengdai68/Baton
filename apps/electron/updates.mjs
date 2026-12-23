@@ -168,7 +168,7 @@ export function createApplicationUpdates({ currentVersion, packaged, arch, nativ
           nativeUpdater = updater;
           await updater.download(candidate.version);
         } else {installerCache=currentCacheRoot();installerPath = await downloadInstaller(candidate, installerCache, progress, { signal: downloadAbort.signal });}
-        publish({ phase: 'downloaded', percent: 100, message: state.installMode === 'native' ? '下载完成，可在任务结束后重启安装。' : '下载完成。打开安装包后，将 Baton 拖入“应用程序”安装。' });
+        publish({ phase: 'downloaded', percent: 100, message: state.installMode === 'native' ? '下载完成，可重启安装。正在执行的任务可能中断。' : '下载完成。打开安装包后，将 Baton 拖入“应用程序”安装。' });
       } catch (error) { nativeUpdater = null; installerPath = null; failure(error); }
       finally { operation = null; }
       return snapshot();

@@ -70,9 +70,9 @@ test('manual download is explicit, coalesced, progress is public and opening nev
 
 test('native installation waits for idle lease and retains downloaded update on busy rejection',async()=>{
   let install=0,releaseLease=0,busy=true;
-  const service=createApplicationUpdates(options({nativeInstall:true,createNativeUpdater:()=>({download:async version=>assert.equal(version,'1.2.3'),install(){install++;}}),prepareRestart:async()=>{if(busy)throw new Error('仍有任务执行');},releaseRestart(){releaseLease++;}}));
+  const service=createApplicationUpdates(options({nativeInstall:true,createNativeUpdater:()=>({download:async version=>assert.equal(version,'1.2.3'),install(){install++;}}),prepareRestart:async()=>{if(busy)throw new Error('后台仍在保存');},releaseRestart(){releaseLease++;}}));
   await service.check();await service.download();await service.install();assert.equal(install,0);assert.equal(releaseLease,1);
-  assert.equal(service.snapshot().phase,'downloaded');assert.match(service.snapshot().message,/任务/);
+  assert.equal(service.snapshot().phase,'downloaded');assert.match(service.snapshot().message,/保存/);
   busy=false;await service.install();assert.equal(install,1);assert.equal(service.snapshot().canInstall,false);
   await assert.rejects(service.install(),/下载完成/);assert.equal(install,1,'duplicate install cannot release the pending restart lease');service.stop();
 });
@@ -118,6 +118,13 @@ test('update mutations accept only the owned settings main frame',()=>{
   assert.equal(isUpdateSender({sender:contents,senderFrame:mainFrame},contents,origin),true);
   assert.equal(isUpdateSender({sender:contents,senderFrame:{...mainFrame}},contents,origin),false);
   for(const url of [origin+'/settings/general','https://evil.test/settings/updates',origin+'/settings/updates/extra']){mainFrame.url=url;assert.equal(isUpdateSender({sender:contents,senderFrame:mainFrame},contents,origin),false);}
+});
+
+test('update restart does not consult task patrol, recovery or execution state',async()=>{
+  const source=await readFile(new URL('../server/index.mjs',import.meta.url),'utf8');
+  const handler=source.split("if (message.type !== 'baton-update-prepare') return;")[1].split('if (!busy)')[0];
+  assert.doesNotMatch(handler,/listPatrolRunIds|listRecoveryRunIds|hasActiveExecution|isRunExecuting/);
+  assert.match(handler,/app.writeRequests/);
 });
 
 test('owned service restart lease atomically blocks writes, rejects busy writes and releases on matching ID',async()=>{

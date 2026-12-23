@@ -75,7 +75,7 @@ try{
         },
         openInstaller:async path=>{state.opened=path;return '';},
         createNativeUpdater:(_release,progress)=>({download:async()=>{progress({percent:50});await new Promise(resolve=>{state.finish=resolve;});},install(){state.installed++;}}),
-        prepareRestart:async()=>{if(state.busy)throw Error('仍有任务执行，请结束后再重启安装');}
+        prepareRestart:async()=>{if(state.busy)throw Error('后台仍在处理其他操作，请稍后再重启安装');}
       });
       state.controller=controller;controller.subscribe(value=>contents.send('desktop:updates:changed',value));
       return controller;
@@ -132,7 +132,14 @@ try{
   assert.deepEqual(await desktop.evaluate(()=>globalThis.batonUpdateFixture.saved),['beta','stable']);evidence.cases.push('channel stable → beta → stable, saved in order');
   await desktop.evaluate(()=>{globalThis.batonUpdateFixture.mode='stable';});await check();
   await page.locator('[data-app-update-status]').filter({hasText:'发现正式版 1.0.0'}).waitFor();
+  async function expandSidebar(){
+    await desktop.evaluate(({BrowserWindow},origin)=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith(origin)).setContentSize(1320,760),origin);
+    await page.waitForFunction(()=>innerWidth===1320);
+    if(await page.evaluate(()=>document.documentElement.hasAttribute('data-sidebar-collapsed')))await page.locator('[data-toggle-sidebar]').click();
+  }
+  await expandSidebar();
   const reminder=page.locator('.app-update-notice');
+  const entry=page.locator('.app-update-entry');
   assert.equal(await reminder.isVisible(),false);
   await page.locator('[data-view=tasks]').click();
   await desktop.evaluate(()=>globalThis.batonUpdateFixture.controller.check());
@@ -160,12 +167,17 @@ try{
   await check();
   await page.locator('[data-app-update-status]').filter({hasText:'发现正式版'}).waitFor();
   await page.locator('[data-view=tasks]').click();
+  await expandSidebar();
   await reminder.getByText('重启更新').waitFor();
   for(const collapsed of [true,false]){
     if(await page.evaluate(()=>document.documentElement.hasAttribute('data-sidebar-collapsed'))!==collapsed)await page.locator('[data-toggle-sidebar]').click();
     await page.waitForTimeout(250);
-    const bounds=await reminder.boundingBox();
-    assert.ok(bounds.x>=0 && bounds.x<100 && bounds.width>=170 && bounds.y+bounds.height<=await page.evaluate(()=>innerHeight));
+    assert.equal(await reminder.isVisible(),!collapsed);
+    assert.equal(await entry.isVisible(),collapsed);
+    const bounds=await (collapsed?entry:reminder).boundingBox();
+    const sidebar=await page.locator('.sidebar').boundingBox();
+    assert.ok(bounds.x>=0 && bounds.x+bounds.width<=sidebar.width+1);
+    if(collapsed) assert.equal(await entry.evaluate(el=>getComputedStyle(el,'::after').width),'7px');
     await page.screenshot({path:join(root,collapsed?'rail.png':'expanded.png'),clip:{x:0,y:Math.max(0,Math.floor(bounds.y)-60),width:360,height:Math.ceil(bounds.height)+188}});
   }
   await page.goto(origin+'/settings/appearance');
@@ -173,11 +185,17 @@ try{
   await desktop.evaluate(({BrowserWindow},origin)=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith(origin)).setContentSize(760,580),origin);
   await page.locator('[data-view=tasks]').click();
   await page.waitForFunction(()=>innerWidth===760 && document.documentElement.dataset.theme==='dark');
-  await reminder.getByText('重启更新').waitFor();
-  const compact=await reminder.boundingBox();
-  assert.ok(compact.x>=0 && compact.y>0 && compact.y+compact.height<=580);
-  assert.equal(await reminder.evaluate(el=>el.scrollWidth>el.clientWidth),false);
-  await page.screenshot({path:join(root,'narrow-dark.png'),clip:{x:0,y:Math.floor(compact.y)-45,width:360,height:Math.ceil(compact.height)+155}});
+  await entry.waitFor();
+  assert.equal(await reminder.isVisible(),false);
+  const compact=await entry.boundingBox();
+  assert.ok(compact.x>=0 && compact.x+compact.width<=60 && compact.y>0 && compact.y+compact.height<=580);
+  await page.screenshot({path:join(root,'narrow-dark.png'),clip:{x:0,y:Math.floor(compact.y)-45,width:240,height:Math.ceil(compact.height)+155}});
+  await entry.focus();
+  await entry.press('Enter');
+  await page.locator('[data-app-update-channel]').waitFor();
+  assert.equal(await entry.isVisible(),false);
+  await expandSidebar();
+  await page.locator('[data-view=tasks]').click();
   await reminder.getByText('忽略').click();
   await reminder.waitFor({state:'hidden'});
   await desktop.evaluate(()=>globalThis.batonUpdateFixture.controller.check());
@@ -186,10 +204,12 @@ try{
   await channel.selectOption('beta');
   await page.locator('[data-app-update-status]').filter({hasText:'发现测试版'}).waitFor();
   await page.locator('[data-view=tasks]').click();
+  await expandSidebar();
   await reminder.getByText('重启更新').click();
-  await reminder.getByText('正在下载 50%').waitFor();
+  await reminder.waitFor({state:'hidden'});
+  assert.equal(await entry.evaluate(el=>el.hidden),true);
   await desktop.evaluate(()=>globalThis.batonUpdateFixture.finish());
-  await reminder.getByText(/仍有任务/).waitFor();
+  await reminder.getByText(/后台仍在处理其他操作/).waitFor();
   assert.equal(await desktop.evaluate(()=>globalThis.batonUpdateFixture.installed),0);
   await desktop.evaluate(()=>{globalThis.batonUpdateFixture.busy=false;});
   await reminder.getByText('重启更新').click();
@@ -201,7 +221,7 @@ try{
   await page.getByRole('button',{name:'下载更新',exact:true}).click({noWaitAfter:true});await page.locator('progress:visible').waitFor();
   assert.equal(await page.locator('[data-app-update-percent]').innerText(),'50%');
   await desktop.evaluate(()=>globalThis.batonUpdateFixture.finish());await page.getByRole('button',{name:'重启并安装',exact:true}).waitFor();
-  await page.getByRole('button',{name:'重启并安装',exact:true}).click();await page.locator('[data-app-update-status]').filter({hasText:'仍有任务'}).waitFor();
+  await page.getByRole('button',{name:'重启并安装',exact:true}).click();await page.locator('[data-app-update-status]').filter({hasText:'后台仍在处理其他操作'}).waitFor();
   assert.equal(await desktop.evaluate(()=>globalThis.batonUpdateFixture.installed),0);
   await desktop.evaluate(()=>{globalThis.batonUpdateFixture.busy=false;});await page.getByRole('button',{name:'重启并安装',exact:true}).click();
   assert.equal(await desktop.evaluate(()=>globalThis.batonUpdateFixture.installed),1);evidence.cases.push('native adapter busy/idle');

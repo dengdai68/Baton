@@ -1,5 +1,7 @@
 # 控制面
 
+处理 baton-update-prepare 时不读取巡检、恢复队列或任务执行状态。保留写入和维护操作互斥。
+
 任务与沟通的系统提示词在【执行环境】显示当前任务及执行 ID 或会话 ID。投递与 Trace 标识不加入该段。
 
 员工提示词中的平台查询统一指向 baton_history MCP。工具注册、调用身份与只读范围见 history/README.md。

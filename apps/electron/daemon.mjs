@@ -138,7 +138,7 @@ export async function startDaemon({
     const lease = randomBytes(18).toString("hex");
     return new Promise((resolve) => {
       const timer = setTimeout(() => { pendingLeases.delete(lease); if (owned.connected) owned.send({ type: "baton-update-release", id: lease }, () => {}); resolve({ ok: false, error: "无法确认后台已空闲" }); }, 5000);
-      pendingLeases.set(lease, (message) => { clearTimeout(timer); pendingLeases.delete(lease); resolve(message.ready === true ? { ok: true, lease } : { ok: false, busy: true, error: "仍有任务、沟通或保存操作正在执行" }); });
+      pendingLeases.set(lease, (message) => { clearTimeout(timer); pendingLeases.delete(lease); resolve(message.ready === true ? { ok: true, lease } : { ok: false, busy: true, error: "后台仍在处理其他操作" }); });
       owned.send({ type: "baton-update-prepare", id: lease }, (error) => { if (error) { clearTimeout(timer); pendingLeases.delete(lease); resolve({ ok: false, error: "后台连接已断开" }); } });
     });
   }

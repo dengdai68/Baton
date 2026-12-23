@@ -198,7 +198,7 @@ function currentRoute() {
 async function connectResidentService() {
   const running = (await daemon.state()).running;
   const redefine = await daemon.definitionChanged();
-  // A running agent is replaced only once it is idle (upgradeResidentService); otherwise install or start it.
+  // A running agent is replaced only once the restart lease is available (upgradeResidentService); otherwise install or start it.
   if (!running || !redefine) await daemon.ensure(resident);
   let status = await waitForDaemon(daemonSocket(), { timeoutMs: 300000 });
   // Local reinstalls keep the version number, so compare the build identity.
@@ -209,7 +209,7 @@ async function connectResidentService() {
 }
 /**
  * The resident service runs an older build or definition (app updated or moved): restart
- * it on this build once it is idle. Returns the new status, or null while it is busy (the
+ * it on this build once the restart lease is available. Returns the new status, or null while it is busy (the
  * running service keeps serving and another attempt is scheduled).
  */
 async function upgradeResidentService(status, { redefine = false } = {}) {
@@ -217,7 +217,7 @@ async function upgradeResidentService(status, { redefine = false } = {}) {
   const lease = await daemonRequest(daemonSocket(), { type: "update-prepare" }).catch(() => ({ ok: false }));
   if (!lease.ok) {
     diagnostic("desktop.daemon_upgrade_deferred", { running: status.build ?? status.version, app: currentBuild() });
-    // Busy: keep serving; try again later instead of interrupting tasks or chats.
+    // Busy: keep serving; try again later while other protected operations finish.
     residentUpgradeTimer = setTimeout(() => void retryResidentUpgrade(redefine), 15 * 60000);
     return null;
   }
@@ -487,11 +487,11 @@ function showAboutDialog() {
 
 async function prepareUpdateRestart() {
   if (installingCli || savingCloseMode || closingPrompt || connecting) throw new Error($t("客户端仍在保存或连接，请稍后再重启安装"));
-  // The resident service keeps running across the app update and restarts on the new code once idle.
+  // The resident service keeps running across the app update and restarts on the new code when the restart lease is available.
   if (resident) return;
   if (managedService) {
     const result = await daemonRequest(daemonSocket(), {type:'update-prepare'});
-    if (!result.ok) throw Error($t("仍有任务、沟通或保存操作正在执行，请结束后再重启安装"));
+    if (!result.ok) throw Error($t("后台仍在处理其他操作，请稍后再重启安装"));
     restartReservation = {lease:result.lease};
     return;
   }
@@ -503,7 +503,7 @@ async function prepareUpdateRestart() {
     const receive = message => {
       if (message?.type !== 'baton-update-readiness' || message.id !== id || owned !== child) return;
       if (message.ready === true) { restartReservation = { child: owned, id }; finish(); }
-      else finish(new Error($t("仍有任务、沟通或保存操作正在执行，请结束后再重启安装")));
+      else finish(new Error($t("后台仍在处理其他操作，请稍后再重启安装")));
     };
     const timer = setTimeout(() => { if (owned.connected) owned.send({type:'baton-update-release',id},()=>{}); finish(new Error($t("无法确认后台已空闲，未重启，请稍后重试"))); }, 5000);
     owned.on('message', receive);

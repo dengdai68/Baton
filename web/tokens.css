@@ -32,6 +32,7 @@ html:root, html:root[data-theme] {
   /* Surfaces, borders and text: cool neutral greys. */
   --bg-window:light-dark(#fff,#111215);
   --bg-canvas:light-dark(#fff,#111215);
+  --update-dot:light-dark(#e9b008,#ffd24b);
   --bg-sidebar:light-dark(#f7f7f8,#0d0e10);
   --bg-subtle:light-dark(#f8f8f9,#15161a);
   --bg-raised:light-dark(#fff,#18191d);

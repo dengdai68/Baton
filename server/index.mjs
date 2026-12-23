@@ -410,9 +410,9 @@ process.on('message', async message => {
   if (message.type !== 'baton-update-prepare') return;
   try { await ensureBusiness(); }
   catch { process.send?.({ type: 'baton-update-readiness', id: message.id, ready: false }); return; }
+  // An explicit update may interrupt a task. Keep non-task operations protected.
   const busy = Boolean(app.updateRestartLease || app.resettingData || app.writeRequests || app.runtimeTestActive || taskDeletionLocks.size
-    || pluginUpdates.status().running || app.communications.isActive()
-    || app.store.listPatrolRunIds().length || app.store.listRecoveryRunIds().some(hasActiveExecution));
+    || pluginUpdates.status().running || app.communications.isActive());
   if (!busy) {
     const timer = setTimeout(() => { app.updateRestartLease = null; }, 30000); timer.unref();
     app.updateRestartLease = { id: message.id, timer };
