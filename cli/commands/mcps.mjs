@@ -8,6 +8,7 @@ export const mcps = {
   operations: ["check-compatibility", "list", "get", "create", "update", "delete", "tools"],
   schema: inputs.create.input,
   operationInputs: {
+    tools: {schema:inputs.tools.body,example:{oauth:'authorize'},inputMode:'--oauth authorize|reauthorize|logout 或 --refresh'},
     "check-compatibility": {
       schema: inputs['check-compatibility'].body,
       example: {},
@@ -27,6 +28,7 @@ export const mcps = {
   notes: [
     "check-compatibility ID 重新核验不可变安装并更新当前目录的 Runtime 兼容性摘要；不调用模型、不改写安装、员工选择、角色或历史快照。六个新增 Runtime 现支持基础 Skill/可适配 Command、" +
       "独立子代理及 stdio/HTTP/SSE MCP；Cursor 拒绝带 tools/disallowedTools 的源子代理，Pi 要求显式基础工具清单；Hook、未映射工具/模型及专用 Skill 字段整插件明确拒绝。",
+    "安装或编辑未配置 Authorization 的 HTTPS 或回环 MCP 后尝试连接，按需打开本机浏览器。connection.connected 为 false 时配置仍已保存。tools ID --oauth authorize 授权，reauthorize 清除后重连，logout 清除本机授权。交互最多 115 秒。",
     "tools ID 按需连接已安装 MCP，真实查询工具名称、说明和输入/输出 schema；--search 按名称/说明筛选后分页，默认每页20条，--page N / --all 与App等价，--refresh " +
       "忽略60秒成功缓存。支持stdio/SSE/HTTP，45秒总超时，不调用工具；离线、超时、鉴权失败明确报错，失败不缓存。",
     "create --file mcp.json 安装独立服务；首次安装不自动绑定员工、不安装依赖。同一安装名称（去首尾空格、区分大小写）再次导入覆盖当前版本，更新当前员工选择；冻结任务、排队调用和历史文件保留，失败保留原配置。返回 " +

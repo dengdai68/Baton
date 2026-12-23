@@ -228,3 +228,5 @@ Baton 保留在菜单栏时可正常运行 tasks collaboration。CLIENT_UNAVAILA
 `communications` 支持群成员编辑、话题和 stop-discussion。转任务使用 `tasks create` 的 sourceChat，查询用 `tasks get` 和 `communications get`。运行时能力见 `runtimes get`。
 
 communications message 省略 mentionAgentIds 时解析正文 @姓名，姓名后用空格或标点。显式数组优先，[] 广播。员工回复仅唤醒明确点名的成员。
+
+baton mcps tools ID --oauth authorize|reauthorize|logout 分别发起本机浏览器授权、清除后重新授权或仅清除本机凭据。普通工具读取不会开浏览器。创建或更新支持授权的远程 MCP 后自动尝试连接，connection.connected 为 false 表示安装已保存但连接失败，使用同一 ID 重试。

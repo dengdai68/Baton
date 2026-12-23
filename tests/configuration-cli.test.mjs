@@ -988,6 +988,10 @@ test('MCP tools CLI uses the authenticated discovery endpoint and explicit refre
  const f=await fixture(),calls=[];const fetcher=async(url,init)=>{calls.push({path:new URL(url).pathname,method:init.method,body:JSON.parse(init.body)});return new Response(JSON.stringify({tools:[{name:'lookup',description:'查找',inputSchema:{type:'object'}}],total:1,checkedAt:'2026-11-07T00:00:00Z'}));};
  const args=['mcps','tools','mcp_one','--session-file',f.sessionFile];const result=await execute(args,{fetcher});assert.equal(result.tools[0].name,'lookup');assert.deepEqual(calls[0],{path:'/api/runtime/mcp-marketplace/mcp_one/tools',method:'POST',body:{refresh:false}});
  await execute([...args,'--refresh'],{fetcher});assert.equal(calls[1].body.refresh,true);assert.match(resources.mcps.notes.join(' '),/不调用工具/);
+ for(const oauth of ['authorize','reauthorize','logout']){
+   await execute([...args,'--oauth',oauth],{fetcher});assert.equal(calls.at(-1).body.oauth,oauth);
+ }
+ await assert.rejects(execute([...args,'--oauth','invalid'],{fetcher}),/oauth/);
  const help=await captured(['mcps','tools','mcp_one','--help']);assert.match(help.stdout.replace(/\s+/g,''),/45秒总超时/);
 });
 

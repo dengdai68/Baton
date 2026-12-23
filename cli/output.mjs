@@ -121,6 +121,10 @@ function fields(schema, columns, prefix = '', nested = false) {
 const section = (heading, content) => `${heading}\n${content}`;
 const bullets = (values, columns) => values.map(value => paragraph('• ' + value, columns, '  ')).join('\n');
 function applicableFlags(group, ops) {
+  if(group==='mcps' && ops.length===1 && ops[0]==='tools')return [
+    '--oauth authorize|reauthorize|logout：本机授权、重新授权或退出授权。',
+    ...guide.flags.filter(([flag])=>['--help','--json','--search TEXT','--page N | --all','--refresh','--session-file PATH','--endpoint-file PATH'].includes(flag)).map(([flag,description])=>flag+'：'+description)
+  ];
   if (group==='agents' && ops.length===1 && ['memories','update-memory','delete-memory'].includes(ops[0])) {
     return ['ID_OR_NAME：精确员工 ID 或唯一名称。', ...(ops[0]==='memories'
       ? ['--search TEXT：按正文搜索。','--page N 或 --all：指定页码或读取全部。']

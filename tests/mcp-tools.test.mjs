@@ -70,3 +70,72 @@ test('default MCP discovery allows a slow service to initialize beyond fifteen s
  const ref=await reference(root,{type:'http',url:`http://127.0.0.1:${server.address().port}/mcp`});
  const found=await createMcpToolDiscovery()(ref,'test');assert.equal(found.tools[0].name,'slow_tool');assert.equal(called,0);
 });
+
+test('OAuth: browser callback verifies state and PKCE, shares credentials, refreshes silently and logs out',async t=>{
+ const {oauthFetch,forgetOAuth,oauthStatus}=await import('../server/runtime/mcp-oauth.mjs');
+ const root=await fixture(t),path=join(root,'mcp.json');
+ let origin,challenge,opens=0,access='first-token',refreshes=0;
+ const server=createServer(async(req,res)=>{
+   const send=(data,status=200,headers={})=>{
+     res.writeHead(status,{'Content-Type':'application/json',...headers});res.end(JSON.stringify(data));
+   };
+   if(req.url==='/mcp'){
+     if(req.headers.authorization==='Bearer '+access)return send({ok:true});
+     return send({},401,{'WWW-Authenticate':'Bearer resource_metadata="'+origin+'/.well-known/oauth-protected-resource"'});
+   }
+   if(req.url==='/.well-known/oauth-protected-resource')return send({resource:origin+'/mcp',authorization_servers:[origin]});
+   if(req.url==='/.well-known/oauth-authorization-server')return send({issuer:origin,authorization_endpoint:origin+'/authorize',token_endpoint:origin+'/token',registration_endpoint:origin+'/register',response_types_supported:['code'],code_challenge_methods_supported:['S256'],token_endpoint_auth_methods_supported:['none']});
+   let body='';for await(const chunk of req)body+=chunk;
+   if(req.url==='/register')return send({...JSON.parse(body),client_id:'public'},201);
+   if(req.url==='/token'){
+     const params=new URLSearchParams(body);
+     if(params.get('grant_type')==='refresh_token'){
+       assert.equal(params.get('refresh_token'),'refresh-secret');refreshes++;
+     }else{
+       assert.equal(params.get('code'),'one-time');
+       assert.equal(createHash('sha256').update(params.get('code_verifier')).digest('base64url'),challenge);
+     }
+     return send({access_token:access,refresh_token:'refresh-secret',token_type:'Bearer',expires_in:3600});
+   }
+   send({},404);
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
+ origin='http://127.0.0.1:'+server.address().port;
+ const endpoint=new URL(origin+'/mcp');
+ const open=async url=>{
+   opens++;
+   challenge=url.searchParams.get('code_challenge');
+   const callback=new URL(url.searchParams.get('redirect_uri'));
+   callback.searchParams.set('state','wrong');
+   callback.searchParams.set('code','one-time');
+   assert.equal((await fetch(callback)).status,400);
+   callback.searchParams.set('state',url.searchParams.get('state'));
+   assert.equal((await fetch(callback)).status,200);
+ };
+ const use=(interactive=false)=>oauthFetch(path,endpoint,fetch,{interactive,open})(endpoint);
+ await assert.rejects(use(),/需要授权/);
+ assert.equal((await use(true)).status,200);
+ assert.equal(await oauthStatus(path),'authorized');
+ assert.equal((await use()).status,200);
+ access='second-token';
+ assert.equal((await use()).status,200);
+ assert.equal(opens,1);assert.equal(refreshes,1);
+ await forgetOAuth(path);
+ await assert.rejects(use(),/需要授权/);
+ assert.equal(await oauthStatus(path),'disconnected');
+ const cancel=oauthFetch(path,endpoint,fetch,{interactive:true,open:async url=>{
+   const callback=new URL(url.searchParams.get('redirect_uri'));
+   callback.searchParams.set('state',url.searchParams.get('state'));
+   callback.searchParams.set('error','access_denied');
+   await fetch(callback);
+ }});
+ await assert.rejects(cancel(endpoint),/取消/);
+ await assert.rejects(cancel(new URL('https://example.com/')),/跨来源/);
+ assert.equal(await oauthStatus(path),'disconnected');
+ const interrupted=oauthFetch(path,endpoint,fetch,{interactive:true,open:async url=>{
+   await forgetOAuth(path);
+   await open(url);
+ }});
+ await assert.rejects(interrupted(endpoint),/授权失败/);
+ assert.equal(await oauthStatus(path),'disconnected');
+});

@@ -28,6 +28,7 @@ export const mcps = {
   update: operation({ ...mcpBody(updateInput, []), minProperties: 1 }, undefined, updateInput),
   delete: operation(),
   tools: operation(object({
+    oauth: {type:'string',enum:['authorize','reauthorize','logout'],description:'本机浏览器授权、重新授权或清除本机凭据。'},
     refresh: { type: 'boolean', description: '刷新已保存的工具发现结果。' }
   }))
 };

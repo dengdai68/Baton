@@ -1,3 +1,4 @@
+import { supportsOAuth, forgetOAuth, oauthStatus } from './mcp-oauth.mjs';
 import { selection } from '../../client/contracts/extensions.mjs';
 import { mcps } from '../../client/contracts/mcps.mjs';
 import { plugins, pluginSourceIssue } from '../../client/contracts/plugins.mjs';
@@ -409,12 +410,21 @@ export function createMarketplace(root) {
       return {entries:entries.sort((a,b)=>b.createdAt.localeCompare(a.createdAt))};
     },
     async list() {return [...(await this.catalog()).plugins,...(await this.mcpCatalog()).entries];},
+    async forgetOAuth(id) {
+      const ref=reference(await read(id,'mcp'));
+      if(toolDiscovery)await (await toolDiscovery)(ref,null,{oauth:'logout'});
+      await forgetOAuth(ref.path);
+    },
     async tools(id,options={}) {
       const entry=await read(id,'mcp'),ref=reference(entry),configuration=parseMcpJson(await readExtensionFile(ref));
       const [name,service]=Object.entries(configuration.mcpServers)[0];
+      if(options.oauth && !supportsOAuth(service)) throw Error('此服务不支持浏览器授权');
+      if(['logout','reauthorize'].includes(options.oauth)) await forgetOAuth(ref.path);
       const secrets=[...Object.values(service.env || {}),...Object.values(service.headers || {}),...(service.env_vars || []).map(key=>process.env[key]).filter(Boolean)];
       const discover=await (toolDiscovery ||= import('./mcp-tools.mjs').then(({createMcpToolDiscovery})=>createMcpToolDiscovery()));
-      return discover(ref,name,{...options,secrets});
+      const result=await discover(ref,name,{...options,secrets,remoteOAuth:supportsOAuth(service)});
+      if(supportsOAuth(service)) result.oauth=await oauthStatus(ref.path);
+      return result;
     },
     async detail(id,kind) {
       const raw=await read(id,kind),entry=kind==='plugin'?await catalogCompatibility(raw):await currentCompatibility(raw), content=await readExtensionFile(reference(entry));
@@ -422,7 +432,8 @@ export function createMarketplace(root) {
       const configuration=parseMcpJson(content), secrets=Object.values(configuration.mcpServers).flatMap(server=>[...Object.values(server.env||{}),...Object.values(server.headers||{})]);
       const redact=diagnosticRedactor({secrets});
       for(const server of Object.values(configuration.mcpServers)) for(const key of ['env','headers']) if(server[key]) server[key]=Object.fromEntries(Object.keys(server[key]).map(name=>[name,'[已隐藏]']));
-      return {...summary(entry),configuration:redact(configuration),redacted:secrets.length>0};
+      const oauth=supportsOAuth(Object.values(configuration.mcpServers)[0]) ? await oauthStatus(reference(entry).path) : undefined;
+      return {...summary(entry),...(oauth?{oauth}:{}),configuration:redact(configuration),redacted:secrets.length>0};
     },
     async import(input,options={}) {
       const issue = validateInput(input, plugins.import.body);

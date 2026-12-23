@@ -120,7 +120,7 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
     setHtml(list, html`${items.map(item=>{
       const count=employeeCount(item),tools=toolsState.get(item.id),type=mcpMetadata.get(item.id)?.type;
       const componentText=['skills','agents','hooks'].map((key,index)=>{const count=Array.isArray(item.components?.[key])?item.components[key].length:item.components?.[key];return count?`${count} ${['Skill','Subagent','Hook'][index]}`:'';}).filter(Boolean).join(' · ') || $t("未包含组件");
-      const toolsText=tools?.error?$t("工具读取失败"):typeof tools?.total==='number'?$t("{0} 个工具", [tools.total]):$t("工具尚未读取");
+      const toolsText=tools?.pending?$t("正在连接，若需授权请在浏览器确认"):tools?.signedOut?$t("已退出授权"):tools?.error?$t("工具读取失败"):typeof tools?.total==='number'?$t("已连接")+' · '+$t("{0} 个工具", [tools.total]):mcpMetadata.get(item.id)?.oauth==='expired'?$t("需要重新授权"):$t("工具尚未读取");
       const useText=count ? $t("{0} 位员工", [count]) : usage==='unused' ? $t("未被使用") : count===0 ? $t("0 位员工") : employeesError ? $t("使用情况读取失败") : $t("使用情况未读取");
       const source=plugin?sourceLabel(item):installedDate(item);
       const menu=html`${plugin?'':html`<button class="small-button" data-extension-edit="${item.id}">${$t("编辑")}</button><button class="small-button" data-extension-retry="${item.id}">${
@@ -189,7 +189,7 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
         if(request!==ticket || root!==target)return;
         const server=Object.values(detail.configuration?.mcpServers || {})[0];
         const type=server?.command?'stdio':server?.type==='sse'?'SSE':server?.url?'HTTP':null;
-        mcpMetadata.set(item.id,{type});
+        mcpMetadata.set(item.id,{type,oauth:detail.oauth});
       }catch{/* Keep the truthful unread label; the detail action exposes errors. */}
     }));
     if(request===ticket && root===target)rows();
@@ -205,12 +205,18 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
         if(!accepted)return;
         await api(`${path}/${encodeURIComponent(id)}`,{method:'DELETE',body:'{}'});toolsState.delete(id);toast($t("{0}已删除。", [label]));
       }else if(button.dataset.extensionCheck){await api(`${path}/${encodeURIComponent(id)}/compatibility`,{method:'POST',body:'{}'});toast($t("兼容性已更新。"));}
-      else {await discoverTools(id,true);}
+      else {await discoverTools(id,true,mcpMetadata.get(id)?.oauth?'authorize':undefined);}
       await load();
     }catch(error){toast(error.message,true);}finally{if(button.isConnected)button.disabled=false;}
   }
-  async function discoverTools(id,refresh=false) {
-    try{const result=await api(`${path}/${encodeURIComponent(id)}/tools`,{method:'POST',body:JSON.stringify({refresh})});toolsState.set(id,{total:result.total});return result;}
+  async function discoverTools(id,refresh=false,oauth) {
+    if(oauth){
+      toolsState.set(id,{pending:true});
+      if(root?.isConnected && loaded)rows();
+    }
+    try{const result=await api(`${path}/${encodeURIComponent(id)}/tools`,{method:'POST',body:JSON.stringify({refresh,oauth})});
+      toolsState.set(id,oauth==='logout'?{signedOut:true}:{total:result.total});
+      if(result.oauth && mcpMetadata.has(id))mcpMetadata.get(id).oauth=result.oauth;return result;}
     catch(error){
       const entry=allItems.find(item=>item.id===id);
       const search=entry ? (entry.name+' '+(entry.description || '')).toLocaleLowerCase() : toolsState.get(id)?.search || '';
@@ -298,17 +304,34 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
           const search=tools.querySelector('[data-tool-search]');search.oninput=()=>{toolSearch=search.value;const start=search.selectionStart,end=search.selectionEnd;toolPage=1;renderTools();const next=tools.querySelector('[data-tool-search]');next.focus({preventScroll:true});next.setSelectionRange(start,end);};
           tools.querySelector('[data-tool-prev]').onclick=()=>{toolPage--;renderTools();};tools.querySelector('[data-tool-next]').onclick=()=>{toolPage++;renderTools();};
         };
-        const loadTools=async(refresh=false)=>{
-          button.disabled=true;tools.setAttribute('role','status');tools.textContent=$t("正在读取工具…");
+        const actions=document.createElement('div');
+        actions.hidden=true;
+        actions.className='form-actions';
+        tools.before(actions);
+        const authActions=(status)=>{
+          if(!status || document.querySelector('meta[name="baton-remote-workspace"]'))return;
+          actions.hidden=false;
+          const linked=status==='authorized'||status==='expired';
+          setHtml(actions,html`<button type="button" class="small-button" data-authorize>${linked?$t("重新授权"):$t("浏览器授权")}</button>${linked?html`<button type="button" class="small-button" data-logout>${$t("退出授权")}</button>`:''}`);
+          actions.querySelector('[data-authorize]').onclick=()=>loadTools(true,linked?'reauthorize':'authorize');
+          const logout=actions.querySelector('[data-logout]');
+          if(logout)logout.onclick=()=>loadTools(true,'logout');
+        };
+        let status=item.oauth;
+        const loadTools=async(refresh=false,oauth)=>{
+          actions.hidden=true;actions.replaceChildren();
+          button.disabled=true;tools.setAttribute('role','status');tools.textContent=oauth?$t("正在连接，若需授权请在浏览器确认"):$t("正在读取工具…");
           try{
-            const result=await discoverTools(id,refresh);if(!tools.isConnected)return;
+            const result=await discoverTools(id,refresh,oauth);if(!tools.isConnected)return;
+            status=result.oauth;
+            if(oauth==='logout'){heading.hidden=true;tools.textContent=$t("已退出授权");return;}
             heading.hidden=false;heading.textContent=result.total;tools.removeAttribute('role');
             discovered=result;renderTools();
           }catch(error){if(tools.isConnected){heading.hidden=true;tools.setAttribute('role','alert');setHtml(tools, html`<div class="mcp-tools-error">${icon('xcircle',
             16)}<div><strong>${$t("无法读取工具列表")}</strong><p>${error.message}</p><div><button type="button" class="small-button" data-mcp-retry>${$t("重试")}</button><button type="button"
             class="small-button" data-mcp-edit>${$t("编辑配置")}</button></div></div></div>`);tools.querySelector('[data-mcp-retry]').onclick=()=>loadTools(true);
             tools.querySelector('[data-mcp-edit]').onclick=()=>installMcp(item);}}
-          finally{if(button.isConnected)button.disabled=false;}
+          finally{if(button.isConnected){button.disabled=false;authActions(status);}}
         };
         button.onclick=()=>loadTools(true);void loadTools();
       }
@@ -339,7 +362,11 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
     const fields=[...form.querySelectorAll('.form-field')];fields[0].before(identity);identity.append(...fields.slice(0,2));
     if(editing){form.elements.name.value=item.name;form.elements.description.value=item.description || '';form.elements.content.value=JSON.stringify(item.configuration,null,2);}
     form.onsubmit=async event=>{event.preventDefault();const button=form.querySelector('[type=submit]');button.disabled=true;
-      try {const result=await api(editing?`${path}/${encodeURIComponent(item.id)}`:path,{method:editing?'PUT':'POST',body:JSON.stringify({name:form.elements.name.value,description:form.elements.description.value,content:form.elements.content.value})});if(form.isConnected)closeModal();toast(editing?$t("MCP 已更新，历史任务配置保持不变。"):result.replacements?.length?$t("MCP 已覆盖，已更新 {0} 位员工；历史配置保留。", [result.employees.length]):$t("MCP 已安装，尚未绑定员工。"));await load();}
+      try {const result=await api(editing?`${path}/${encodeURIComponent(item.id)}`:path,{method:editing?'PUT':'POST',body:JSON.stringify({name:form.elements.name.value,description:form.elements.description.value,content:form.elements.content.value})});if(form.isConnected)closeModal();toast(editing?$t("MCP 已更新，历史任务配置保持不变。"):result.replacements?.length?$t("MCP 已覆盖，已更新 {0} 位员工；历史配置保留。", [result.employees.length]):$t("MCP 已安装，尚未绑定员工。"));await load();
+        if(result.oauth && !document.querySelector('meta[name="baton-remote-workspace"]')){
+          try{await discoverTools(result.id,true,'authorize');}
+          catch(error){toast(error.message,true);}
+        }}
       catch(error) {if(form.isConnected){form.querySelector('[data-market-error]').textContent=error.message;button.disabled=false;}}
     };
   }

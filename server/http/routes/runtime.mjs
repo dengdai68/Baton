@@ -175,6 +175,11 @@ async function mcpCatalog({ app, request, body: input, response, query }) {
       ? extensionPage(app, "mcp", query)
       : await importExtensions(app, () => marketplace.add({ ...input, kind: "mcp", visibility: "market" }));
 
+  if(request.method==='POST') {
+    for(const prior of result.replacements || []) await marketplace.forgetOAuth(prior.previousId);
+    const {oauth}=await marketplace.detail(result.id,'mcp');
+    if(oauth)result.oauth=oauth;
+  }
   sendJson(response, request.method === "GET" ? 200 : 201, result);
   return true;
 }
@@ -209,7 +214,11 @@ async function checkCompatibility({ app, response, params }) {
 }
 
 /** Get mcp tools. */
-async function getMcpTools({ app, body, response, params }) {
+async function getMcpTools({ app, body, response, params, context }) {
+  if (body.oauth && context?.remote) {
+    sendJson(response,403,{error:'请在运行 Baton 的本机管理 MCP 授权'});
+    return true;
+  }
   const { marketplace } = app;
   response.setHeader("Cache-Control", "no-store");
   if (!app.store.getExtension("mcp", params.id)) {
@@ -230,6 +239,7 @@ async function updateMcp({ app, body, response, params }) {
   }
   const input = await marketplace.mcpEditInput(previousId, body);
   const replacement = await marketplace.add(input);
+  let updated;
   try {
     const users = app.store.listAgents().filter((item) => item.runtime?.extensionSelection?.mcpIds?.includes(previousId));
     const bindings = await Promise.all(
@@ -249,14 +259,11 @@ async function updateMcp({ app, body, response, params }) {
       }))
     );
     const roleBindings = await marketplace.resolveRoleReplacements(app.store.listRoles(), [{ kind: "mcp", previousId, id: replacement.id }]);
-    sendJson(
-      response,
-      200,
-      app.store.transaction(() => {
+    updated=app.store.transaction(() => {
         app.store.registerExtensions([replacement]);
         return app.store.replaceMcpExtension(previousId, replacement, bindings, roleBindings);
-      })
-    );
+      });
+
   } catch (error) {
     if (error.committed) throw error;
     // Failed candidates are hidden, not used to rewrite any frozen files.
@@ -267,6 +274,9 @@ async function updateMcp({ app, body, response, params }) {
     }
     throw error;
   }
+  await marketplace.forgetOAuth(previousId);
+  const {oauth}=await marketplace.detail(updated.id,'mcp');
+  sendJson(response,200,oauth ? {...updated,oauth} : updated);
   return true;
 }
 
@@ -292,15 +302,13 @@ async function extensionDetail({ app, request, response, params }) {
           ...(await marketplace.resolveRole({ ...role.extensionSelection, [key]: role.extensionSelection[key].filter((id) => id !== entry.id) }))
         }))
     );
-    sendJson(
-      response,
-      200,
-      app.store.transaction(() => {
+    const removed=app.store.transaction(() => {
         const result = app.store.removeExtension({ kind, id: entry.id, name: entry.name });
         for (const role of roles) app.store.updateRole(role.roleId, role);
         return result;
-      })
-    );
+      });
+    if(kind==='mcp')await marketplace.forgetOAuth(extensionId);
+    sendJson(response,200,removed);
   } else sendJson(response, 200, await marketplace.detail(extensionId, kind));
   return true;
 }

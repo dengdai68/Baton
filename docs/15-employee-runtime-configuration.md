@@ -110,7 +110,7 @@ configuration.json 的 extensionCatalog 保存当前目录摘要，extensionRemo
 
 扩展详情通过安装批次目录指纹维护版本 ID→路径索引；绑定/执行准备在单次操作内共享解析与完整性检查，后续操作按文件指纹重新判断。元数据或内容发生变化仍拒绝使用冻结版本，不跳过篡改检测。Runtime 模型目录使用 30 秒短缓存与在途请求合并，账号配置、环境和可执行文件变更使缓存失效，App/CLI 显式刷新可绕过已完成缓存。完整资源边界见 [docs/28](28-performance-architecture.md)。
 
-MCP工具发现：POST /api/runtime/mcp-marketplace/:id/tools，空对象或{refresh?:boolean}；只允许当前已安装项，读取不可变配置，使用与真实调用相同的mcp-launcher进行initialize/tools/list，支持stdio/SSE/HTTP，不调用业务工具。返回{tools:[{name,title?,description,inputSchema,outputSchema?,annotations?}],total,checkedAt}，名称/参数结构保留，真实凭据值脱敏。45秒总超时，成功缓存60秒且同配置请求合并，刷新绕过缓存，失败不缓存；进程与连接总会关闭，最多4个并发发现，每项最多2000工具/2MiB并限制分页。列表页仍只查询配置元数据缓存，不连接全部MCP。详情在静态展示的连接配置下独立加载并完整显示工具名称和说明，保留刷新；不显示搜索、分页和参数定义，失败不伪装成空列表。HTTP/CLI保留完整参数结构与既有查询能力，CLI mcps tools ID --all [--refresh]读取全部工具。
+MCP工具发现：POST /api/runtime/mcp-marketplace/:id/tools，空对象或{refresh?:boolean,oauth?:"authorize"|"reauthorize"|"logout"}；只允许当前已安装项，读取不可变配置，使用与真实调用相同的mcp-launcher进行initialize/tools/list，支持stdio/SSE/HTTP，不调用业务工具。返回{tools:[{name,title?,description,inputSchema,outputSchema?,annotations?}],total,checkedAt}，名称/参数结构保留，真实凭据值脱敏。普通读取45秒、交互授权115秒总超时，成功缓存60秒且同配置请求合并，刷新绕过缓存，失败不缓存；进程与连接总会关闭，最多4个并发发现，每项最多2000工具/2MiB并限制分页。列表页仍只查询配置元数据缓存，不连接全部MCP。详情在静态展示的连接配置下独立加载并完整显示工具名称和说明，保留刷新；不显示搜索、分页和参数定义，失败不伪装成空列表。HTTP/CLI保留完整参数结构与既有查询能力，CLI mcps tools ID --all [--refresh]读取全部工具。
 
 MCP 工具搜索、分页和强制刷新参数见[CLI 资源查询](21-configuration-cli.md#资源列表与关联引用)。
 
@@ -133,3 +133,9 @@ MCP 工具搜索、分页和强制刷新参数见[CLI 资源查询](21-configura
 员工记忆按来源员工归属，baton_memory 为宿主保留名称，市场配置不得覆盖。
 
 员工运行配置里的环境变量覆盖对应 Runtime 的同名变量；删除覆盖后，下一次调用重新继承 Runtime 设置。已保存的值只在本机私有配置中保存。编辑页和查询接口仅返回变量名。
+
+### 远程 MCP 授权
+
+远程 MCP 安装后可通过系统浏览器完成 OAuth 授权，同一安装的员工共享授权，详情支持重新授权和退出授权。 未配置 Authorization 的 HTTPS 和回环服务支持此流程。App 与 CLI 保存后发起 authorize，收到 Bearer 401 才按 SDK 的资源发现与动态客户端注册流程授权。浏览器回调只接受 127.0.0.1 随机端口和匹配的 state，等待 90 秒。需要预注册客户端或私有登录协议的服务不保证支持。网络失败、拒绝授权和超时保留已安装项，支持重试。
+
+详情和工具回执的 oauth 值为 disconnected、authorized 或 expired，表示本机凭据状态。重新授权先清除凭据，退出授权只清除本机副本，不代表远端撤销。删除和覆盖安装同样清除旧凭据；冻结配置文件不变。员工遇到 401 可使用刷新令牌，不能主动打开浏览器。

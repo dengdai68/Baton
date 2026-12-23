@@ -1,4 +1,12 @@
 {
+  "正在连接，若需授权请在浏览器确认": "Connecting. Approve access in your browser if prompted.",
+  "已退出授权": "Signed out",
+  "浏览器授权": "Authorize in browser",
+  "重新授权": "Reauthorize",
+  "退出授权": "Sign out",
+  "MCP 需要授权，请在 MCP 详情中授权": "Authorize this server in MCP details.",
+  "MCP 授权已取消或超时": "MCP authorization was canceled or timed out.",
+  "MCP 授权失败，请检查网络和服务的 OAuth 客户端注册支持": "Check the network and OAuth client registration support.",
   "员工通用": "All work",
   "仅限任务": "Task only",
   "仅限会话": "Chat only",

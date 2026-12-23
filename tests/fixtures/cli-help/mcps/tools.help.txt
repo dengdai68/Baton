@@ -9,22 +9,16 @@ MCP 市场：安装、查询与编辑独立服务，员工可选择多个。
   • CLI 专属于客户端；源码和安装版均通过私有连接文件发现运行中的客户端，校验实例 ID 后才发送凭据。
   不连接 Web、不自动启动或切换服务；help/schema 离线可用。
   • ID：必填精确资源ID，从本组 list/get 返回值获取；不能使用名称或路径。
-  • --agent ID / --event ID / --before ID：console 的成员筛选、正文事件与向前分页游标；tasks
-  console 必填 --agent，console-content 必填 --event。
-  • --follow：仅 console：持续读取新事件；--json 改为每个增量一行 JSON envelope，Ctrl+C 退出。不能
-  与 --before 混用。
-  • --path PATH / --offset N / --output PATH / --attachment ID：工作目录相对路径、目录偏移、显式下
-  载目的文件及附件 ID；download/attachment 不覆盖已有文件。
+  • --oauth authorize|reauthorize|logout：本机授权、重新授权或退出授权。
   • --help：查看根、分组或当前命令的详细说明；不需要服务或登录。
   • --json：显式机器输出；普通命令输出单个 JSON envelope，console --follow 每个增量一行；交互密码提
   示仅写 stderr。可放在命令前后，管道不会自动启用。
+  • --page N | --all：list / mcps tools：默认每页 20 项、最新在前（Runtime 与 MCP 工具没有时间字段
+  ，保持固定顺序），N 为正整数；--all 返回所有匹配项，不可与 --page 混用。
   • --refresh：runtimes models 忽略30秒模型缓存；mcps tools 忽略60秒工具缓存；均复用正在执行的同一
   查询。
-  • --workflow ID_OR_NAME：tasks create：选择当前工作流并冻结节点/分支说明；配合 --start 立即执行。
-  tasks list：按工作流过滤。名称必须唯一。
-  • --role ID_OR_NAME：仅 agents list：按绑定角色精确 ID 或唯一名称过滤，再分页；重名需使用 ID。
-  • --client-request-id ID：tasks message/reply 和 communications message：8–100 位字母、数字、下
-  划线或连字符；同一 Run 内重试原命令沿用，已保存时返回原消息与 replayed=true，不重复派工。
+  • --search TEXT：list / mcps tools：按名称/说明不区分大小写包含匹配（角色另含提示词）；与分页组合
+  ，不改变服务端数据。
   • --session-file PATH：显式指定时只用独立 CLI 会话，不复用客户端；默认独立会话
   ~/.baton/cli-session.json；目录0700/文件0600，不要共享或提交。
   • --endpoint-file PATH：客户端开发/隔离测试：私有连接文件绝对路径，默认

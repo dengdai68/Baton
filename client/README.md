@@ -177,3 +177,5 @@ Runtime 和员工写入契约共用 environmentEntries。配置返回 environmen
 群聊默认全员回复，显式点名时仅投递给指定成员。创建与更新不接受答复策略字段。
 
 群聊正文点名复用 contracts/addresses.mjs。中文前缀可紧邻 @，姓名后以空白、标点或结尾分隔，未知或重名需先消歧。
+
+contracts/mcps.mjs 声明 tools 请求的 oauth 可选枚举，App 与 CLI 使用同一工具发现端点。

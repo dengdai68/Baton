@@ -18,7 +18,7 @@ function parse(argv) {
   const args = [], flags = {};
   const switches = new Set(['help', 'yes', 'online', 'all', 'password-stdin', 'json', 'archived', 'start', 'refresh', 'follow', 'full', 'runtime']);
   const values = new Set(['file', 'session-file', 'username', 'page', 'search', 'endpoint-file', 'status', 'run', 'workflow', 'project', 'role', 'usage', 'client-request-id', 'agent', 'event', 'before', 'at', 'limit', 'kind', 'path', 'output', 'offset', 'attachment', 'artifact']);
-  values.add('memory'); values.add('target'); values.add('older-than-days');
+  values.add('oauth'); values.add('memory'); values.add('target'); values.add('older-than-days');
   for (const key of ['from','to','by']) values.add(key);
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -78,7 +78,7 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
     else if (args.length !== 2) throw usage('此命令不接受额外参数');
     if (['create', 'update', 'import'].includes(operation)) allowed.push('file');
     if (group === 'runtimes' && operation === 'models') allowed.push('refresh');
-    if (group === 'mcps' && operation === 'tools') allowed.push('refresh','search','page','all');
+    if (group === 'mcps' && operation === 'tools') allowed.push('oauth','refresh','search','page','all');
     if (operation === 'list') allowed.push('page', 'all', 'search');
     if (['plugins','mcps'].includes(group) && operation === 'list') allowed.push('usage');
     if (group === 'plugins' && operation === 'list') allowed.push('online');
@@ -155,7 +155,9 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
     return client.login(flags.username, password);
   }
   if(group==='mcps' && operation==='tools') {
-    const result=await client.request(`/api/runtime/mcp-marketplace/${id}/tools`,{method:'POST',body:{refresh:Boolean(flags.refresh)}});
+    const body={refresh:Boolean(flags.refresh),...keyFields(flags,['oauth'])};
+    validateInput(body,contracts.mcps.tools.body);
+    const result=await client.request(`/api/runtime/mcp-marketplace/${id}/tools`,{method:'POST',body});
     return mcpToolPage(result,{search:flags.search,page,all:flags.all});
   }
   if (group === 'notifications') {
@@ -285,7 +287,15 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
     input = { ...input, runtime: { ...keyFields(item.runtime, ['profileId', 'extensionSelection']), ...input.runtime } };
   }
   if (group === 'runtimes' && operation === 'update') await get();
-  return client.request(`${path}${operation === 'update' ? '/' + resourceId : ''}`, { method: operation === 'update' ? 'PUT' : 'POST', body: input });
+  const saved=await client.request(`${path}${operation === 'update' ? '/' + resourceId : ''}`, { method: operation === 'update' ? 'PUT' : 'POST', body: input });
+  if(group==='mcps' && saved.oauth){
+    try {
+      const result=await client.request(`${path}/${saved.id}/tools`,{method:'POST',body:{oauth:'authorize'}});
+      saved.oauth=result.oauth;
+      saved.connection={connected:true,total:result.total};
+    } catch(error) { saved.connection={connected:false,error:error.message}; }
+  }
+  return saved;
 }
 
 function employeeRuntimeFields(runtime) {

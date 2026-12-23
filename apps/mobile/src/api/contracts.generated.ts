@@ -68,6 +68,8 @@ export type RuntimeModelsQueryRefresh = true;
 
 export type PluginListQueryUsage = "all" | "unused";
 
+export type McpToolsInputOauth = "authorize" | "reauthorize" | "logout";
+
 export type StorageCleanInputTarget = "database" | "extensions" | "hidden-artifacts" | "logs";
 
 export type NotificationUpdateInputReminderHours = 0 | 4 | 12 | 24;
@@ -855,6 +857,7 @@ export type McpDeleteInput = Record<string, never>;
 export type McpDeleteQuery = Record<string, never>;
 
 export type McpToolsInput = {
+  oauth?: McpToolsInputOauth;
   refresh?: boolean;
 };
 

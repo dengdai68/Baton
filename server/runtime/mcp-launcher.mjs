@@ -1,4 +1,5 @@
 // Private-file stdio handoff: secrets never become Codex's -c arguments.
+import { oauthFetch, supportsOAuth } from './mcp-oauth.mjs';
 import { spawn } from 'node:child_process';
 import { readExtensionFile } from './marketplace.mjs';
 import { parseMcpJson } from './configuration.mjs';
@@ -20,11 +21,14 @@ try {
     const safeFetch=async(input,options={})=>{
       const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
       if(url.origin!==endpoint.origin) throw new Error('MCP 拒绝跨来源请求');
-      const result=await fetch(input,{...options,redirect:'manual'});
+      let result;
+      try { result=await fetch(input,{...options,redirect:'manual'}); }
+      catch { throw Error('MCP 网络连接失败，请检查服务地址和网络'); }
       if(result.status>=300 && result.status<400) throw new Error('MCP 不跟随重定向；请填写最终服务地址');
       return result;
     };
-    const options={fetch:safeFetch,requestInit:{headers:service.headers || {}},eventSourceInit:{fetch:safeFetch}};
+    const transportFetch=supportsOAuth(service) ? oauthFetch(path,endpoint,safeFetch,{interactive:process.argv[5]==='authorize'}) : safeFetch;
+    const options={fetch:transportFetch,requestInit:{headers:service.headers || {}},eventSourceInit:{fetch:transportFetch}};
     const remote=service.type==='sse'?new SSEClientTransport(endpoint,options):new StreamableHTTPClientTransport(endpoint,options);
     const stdio=new StdioServerTransport();
     let closing=false;
