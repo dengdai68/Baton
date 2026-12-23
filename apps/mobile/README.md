@@ -79,7 +79,7 @@ Android 只申请相机与网络权限（`app.json` 屏蔽模板带入的悬浮�
 
 图标源稿是 `assets/icon.png`（1024×1024，白底蓝色 B 字形加播放三角）。`assets/` 下由它派生平台图标，构建时按平台与系统外观自动选择：
 
-- **Android 自适应图标**（`android.adaptiveIcon`）：`android-icon-foreground.png` 把 B 字形收进安全区，配 `backgroundColor #FCFDFE`；Android 16/17 及以上启动器据此裁成圆形、圆角或异形，不再拉伸或留白。`android-icon-monochrome.png` 是单层剪影，供 Android 13+ 主题图标（Material You）按壁纸取色。
+- **Android 自适应图标**（`android.adaptiveIcon`）：`android-icon-foreground.png` 把 B 字形收进安全区。Android 预构建时对普通和圆形图标的彩色、单色前景统一在四边各内收 2%，B 的宽高为原来的 96%，背景不变，配 `backgroundColor #FCFDFE`；Android 16/17 及以上启动器据此裁成圆形、圆角或异形，不再拉伸或留白。`android-icon-monochrome.png` 是单层剪影，供 Android 13+ 主题图标（Material You）按壁纸取色。
 - **iOS 图标**（`ios.icon` 三态）：浅色和深色外观都用 `icon.png` 原稿——显式提供深色项是为了阻止 iOS 18 自动压暗图标产生黑边；`ios-icon-tinted.png` 是 iOS 18 着色外观的剪影，系统按用户选择的着色取色。
 - **启动页**：浅色、深色共用 `splash-icon.png`（仅 B 字形、透明底），白底或深色底上都不会出现卡片边框或色块痕迹。
 
