@@ -71,7 +71,7 @@ export function collaborationCommands(
               type: "agent",
               id: sender.id,
               name: sender.name,
-            }, traceId);
+            }, traceId, [], { resumeRequester:true });
             this.completeDispatch(dispatchId);
             return message;
           }
@@ -157,7 +157,7 @@ export function collaborationCommands(
       });
     },
 
-    answerQuestion(runId, questionId, content, sender, traceId = null, attachmentIds = []) {
+    answerQuestion(runId, questionId, content, sender, traceId = null, attachmentIds = [], {resumeRequester = false} = {}) {
       return this.transaction(() => {
         const current = getRun(runId), question = journal.get("messages", questionId);
         const waiting = journal.select("dispatches", "runId", runId).find((item) =>
@@ -179,6 +179,17 @@ export function collaborationCommands(
           content,
           attachmentIds,
         });
+        if (sender.type === 'agent' && !resumeRequester) {
+          // A plain answer ends the exchange. Close nested waits without waking their authors.
+          let parent = waiting;
+          while (parent?.status === 'waiting') {
+            this.completeDispatch(parent.id,{answeredQuestionId:parent.waitingMessageId});
+            const ancestor = parent.parentDispatchId && journal.get('dispatches',parent.parentDispatchId);
+            parent = ancestor?.waitingMessageId === parent.sourceMessageId ? ancestor : null;
+          }
+          this.syncWaiting(runId);
+          return message;
+        }
         waiting.status = "queued";
         waiting.waitingMessageId = null;
         waiting.nextRetryAt = null;
@@ -416,8 +427,10 @@ export function messageCommands({ addEvent, assertNode, getRun, getTask, getTrac
       const content = attachments.length && (input.content === undefined || input.content === "")
         ? ""
         : text(input.content, "消息内容");
+      const last = journal.select('messages','runId',current.id,{last:1})[0];
       const item = {
         id: id("message"),
+        sequence: last ? (last.sequence ?? journal.select('messages','runId',current.id,{idsOnly:true}).length) + 1 : 1,
         runId: current.id,
         conversationId: input.conversationId || `conversation_${current.id}_${input.workflowNodeId || "general"}`,
         workflowNodeId: input.workflowNodeId || null,

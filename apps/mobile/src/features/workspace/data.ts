@@ -37,6 +37,7 @@ export type Workspace = {
 };
 export type Attachment = { id: string; name: string; bytes?: number; mediaType?: string; sha256?: string };
 export type CollaborationRecord = {
+  sequence?: number;
   id: string; clientRequestId?: string; timestamp: string; category: string; interactionKind?: string; senderType: string; senderId: string | null;
   from: string; to: string | null; recipientType?: string | null; title: string; content: string; attachments?: Attachment[];
   status: string; statusCode: string; tone: string; canReply: boolean; replyId: string; traceId?: string | null;

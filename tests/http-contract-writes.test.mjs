@@ -374,4 +374,8 @@ test('authenticated CLI resolves group addresses over HTTP and rejects an unknow
   assert.equal((await send(text,'typed-address')).result.data.message.id,first.result.data.message.id);
   assert.notEqual((await send('@未知群员 核对','unknown-address')).code,0);
   assert.deepEqual((await send(text,'broadcast-address',[])).result.data.message.mentionAgentIds,[]);
+  const history=(await cli(["communications","get",chat.id,"--page","1"],"")).result.data;
+  assert.ok(history.messages.length >= 2 && history.messages.every(m=>Number.isInteger(m.sequence)));
+  const broadcast=history.messages.find(m=>m.clientRequestId==="broadcast-address");
+  assert.equal(history.deliveries.filter(d=>d.messageId===broadcast.id).length,2);
 });

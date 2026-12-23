@@ -1,5 +1,7 @@
 # Contributing
 
+验证群聊接力时显式点名接收员工，并检查员工未点名的回复没有新增投递。
+
 仓库目录及各模块入口见 [根 README](README.md#仓库目录)。
 
 本仓库是 Baton 客户端的独立源码，默认 `npm start` 启动 Electron。`web/` 和 `server/` 均是应用的本机组成部分；不要求检出 Baton 原仓库。抽取边界见 [docs/23](docs/23-desktop-extraction.md)。测试与包构建使用隔离数据，不覆盖现有安装。

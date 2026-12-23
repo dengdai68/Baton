@@ -122,7 +122,7 @@ export function createApplicationUpdates({ currentVersion, packaged, arch, nativ
   const currentCacheRoot = () => typeof cacheRoot === 'function' ? cacheRoot() : cacheRoot;
   const downloadAbort = new AbortController();
   const snapshot = () => ({ ...state, installing,
-    showReminder: packaged && !!candidate?.installer && candidate.version !== ignoredUpdate,
+    showReminder: state.phase !== 'downloading' && packaged && !!candidate?.installer && candidate.version !== ignoredUpdate,
     canDownload: packaged && Boolean(candidate?.installer) && ['available', 'error'].includes(state.phase), canInstall: packaged && state.phase === 'downloaded' && !installing });
   const publish = patch => { if (stopped) return; state = { ...state, ...patch }; events.emit('change', snapshot()); };
   const failure = (error, phase = 'error') => { onDiagnostic(error); publish({ phase, failed: true, message: String(error.message || '更新操作失败，请重试').slice(0, 350) }); };

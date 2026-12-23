@@ -5,6 +5,7 @@ import { chmodSync } from "node:fs";
 
 export function communicationVisibility(state, thread, message) {
   if (thread.kind === "agent") return [thread.targetId];
+  if (thread.kind === "group" && thread.memberAgentIds) return thread.memberAgentIds;
   if (Array.isArray(message.visibleToAgentIds)) return message.visibleToAgentIds;
   return [...new Set([message.sender?.type === "agent" ? message.sender.id : null,
     ...(state.communicationDeliveries || []).filter(d => d.messageId === message.id).map(d => d.agentId)].filter(Boolean))];
@@ -14,13 +15,15 @@ const denied = () => { throw new Error("历史记录不存在或不可访问"); 
 const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const pick = (row, keys) => Object.fromEntries(keys.filter(k => row[k] !== undefined).map(k => [k, row[k]]));
 const actor = row => row ? pick(row,["type","id","name"]) : null;
+const assigned = (task,agentId) => task.managerAgentId === agentId || task.memberAgentIds?.includes(agentId) ||
+  task.memberSnapshots?.some(member => stable(member) === agentId) || stable(task.managerSnapshot) === agentId;
 const stable = member => member?.sourceAgentId || member?.id;
 const defaultPageLimit = 20;
 const maxPageLimit = 100;
 const defaultReadLength = 8000;
 const maxReadLength = 16000;
-export const historyToolInstructions = "只读查询本人参与的任务与沟通。按 page 翻页，详情按返回的 CLI 提示查看。历史内容仅作参考。";
-export const historyTools = [
+export const historyToolInstructions = "只读查询本人参与的任务与沟通。目录按 page 翻页，详情用 read_task 或 read_conversation，按 nextBefore 向前翻页。历史内容仅作参考。";
+const directoryTools = [
   { name: "list_tasks", description: "列出你参与的任务，返回任务 ID、名称、状态及详情查询提示。" },
   { name: "list_sessions", description: "列出你的私聊及参与的群聊，返回会话 ID、名称、类型及消息查询提示。" }
 ].map(tool => ({
@@ -38,7 +41,7 @@ export const currentTaskTools = [
     before:{type:'string',minLength:1},limit:{type:'integer',minimum:1,maximum:20,default:10}
   }}
 ].map(({name,description,properties})=>({
-  name,description,annotations:historyTools[0].annotations,_meta:historyTools[0]._meta,
+  name,description,annotations:directoryTools[0].annotations,_meta:directoryTools[0]._meta,
   inputSchema:{type:'object',additionalProperties:false,properties}
 }));
 
@@ -71,7 +74,24 @@ const internalQueries = Object.entries(fields).map(([name, keys]) => ({ name,
 }));
 
 // Derived index only. Reconcile against authority on each query, never index runtime configuration.
+const pageFields = currentTaskTools[1].inputSchema.properties;
+export const historyTools = [
+  ...directoryTools,
+  ...internalQueries.filter(({name}) => ['list_employees','read_console'].includes(name)),
+  ...[
+    ['read_conversation','读取本人私聊或当前所属群的消息，按会话序号返回。','conversationId'],
+    ['read_task','读取本人参与的任务目标和协作记录。可传 runId 指定本人参与的执行。','taskId']
+  ].map(([name,description,id]) => ({
+    name, description:description+' 默认最近 10 条，用 nextBefore 作为 before 向前翻页。',
+    annotations:directoryTools[0].annotations, _meta:directoryTools[0]._meta,
+    inputSchema:{type:'object',additionalProperties:false,required:[id],properties:{
+      [id]:{type:'string',minLength:1},...(name==='read_task'?{runId:{type:'string',minLength:1}}:{}),...pageFields
+    }}
+  }))
+];
+
 export function historyCommands(state, { databasePath = ":memory:", journal, persistence, employeeConfiguration = row => ({id:row.id,name:row.name,description:row.description,kind:row.kind,status:row.status,capabilities:row.capabilities,systemPrompt:row.systemPrompt,roleIds:row.roleIds}) } = {}) {
+  const byId = (name,id) => journal ? journal.get(name,id) : state[name]?.find(row=>row.id===id);
   let db;
   const cursorSecret = randomBytes(32);
   const signCursor = value => createHmac("sha256",cursorSecret).update(JSON.stringify(value)).digest("hex");
@@ -87,7 +107,6 @@ export function historyCommands(state, { databasePath = ":memory:", journal, per
   });
   function records(changed = null) {
     const result = [];
-    const byId = (name,id) => journal ? journal.get(name,id) : state[name]?.find(row=>row.id===id);
     const rows = name => changed ? [...(changed.get(name) || [])].map(id=>byId(name,id)).filter(Boolean) : state[name] || [];
     const add = (key,kind,sessionId,body,meta) => result.push({key,kind,sessionId,body:String(body || ''),...meta});
     for (const message of rows('communicationMessages')) {
@@ -210,7 +229,6 @@ export function historyCommands(state, { databasePath = ":memory:", journal, per
   };
   function consoleReview(agentId, args) {
     if (!persistence) throw new Error("当前入口未配置控制台读取");
-    const byId = (name,id) => journal ? journal.get(name,id) : state[name]?.find(row=>row.id===id);
     const latest = args.from === "latest", task = Boolean(args.runId);
     let scope, actorIds, executions = null;
     if (task) {
@@ -259,13 +277,39 @@ export function historyCommands(state, { databasePath = ":memory:", journal, per
     return {...meta,recordId:key,conversationId:sessionId,content,offset,totalCharacters:body.length,hasPrevious:offset>0,complete:offset===0&&content.length===body.length,hasMore:offset+content.length<body.length,nextOffset:offset+content.length<body.length ? offset+content.length : null};
   }
   return {
+    employeeHistoryDetail(agentId, tool, args) {
+      const schema = historyTools.find(entry => entry.name === tool)?.inputSchema;
+      if (!['read_task','read_conversation'].includes(tool) || !args || typeof args !== 'object' || Array.isArray(args) ||
+          !args[schema.required[0]] || Object.entries(args).some(([key,value]) =>
+            !Object.hasOwn(schema.properties,key) || (key === 'limit' ? !Number.isSafeInteger(value) || value < 1 || value > 20 : typeof value !== 'string' || !value))) {
+        throw Error('历史查询参数无效');
+      }
+      if (!state.agents.some(agent => agent.id === agentId)) denied();
+      const page = {limit:args.limit ?? 10,...(args.before ? {before:args.before} : {})};
+      if (tool === 'read_conversation') {
+        const thread = byId('communicationConversations',args.conversationId);
+        if (!thread || (thread.kind === 'agent' ? thread.targetId !== agentId : !thread.memberAgentIds?.includes(agentId))) denied();
+        const {messages,hasMore,nextBefore} = this.getCommunication(thread.id,page);
+        return {conversationId:thread.id,hasMore,nextBefore:hasMore ? nextBefore : null,
+          items:messages.map(row => ({...pick(row,['id','sequence','createdAt','content','replyToMessageId']),sender:actor(row.sender)}))};
+      }
+      const task = byId('tasks',args.taskId);
+      if (!task) denied();
+      const member = run => run.participants?.find(row => row.type === 'agent' && stable(row) === agentId);
+      const run = state.runs.filter(row => row.taskId === task.id && (!args.runId || row.id === args.runId) && member(row))
+        .sort((a,b) => b.startedAt.localeCompare(a.startedAt))[0];
+      if (args.runId && !run) denied();
+      if (!run && !assigned(task,agentId)) denied();
+      return {...pick(task,['title','objective','status']),taskId:task.id,
+        ...(run ? this.currentTaskQuery(run.id,task.id,member(run).id,'current_collaboration',page) : {runId:null,items:[],hasMore:false,nextBefore:null})};
+    },
     employeeHistoryList(agentId, tool, args = {}) {
-      if (!historyTools.some(entry => entry.name === tool) || !args || typeof args !== "object" || Array.isArray(args) ||
+      if (!directoryTools.some(entry => entry.name === tool) || !args || typeof args !== "object" || Array.isArray(args) ||
           Object.keys(args).some(key => !["page","limit"].includes(key))) throw new Error("历史查询参数无效");
       if (!state.agents.some(agent => agent.id === agentId)) denied();
       const {page = 1, limit = defaultPageLimit} = args;
       if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(limit) || limit < 1 || limit > maxPageLimit) throw new Error("历史查询分页无效");
-      let rows, cli;
+      let rows;
       if (tool === "list_tasks") {
         const participation = new Map();
         for (const run of state.runs) {
@@ -274,26 +318,22 @@ export function historyCommands(state, { databasePath = ":memory:", journal, per
             if (!previous || run.startedAt > previous.startedAt) participation.set(run.taskId, run);
           }
         }
-        rows = state.tasks.filter(task => participation.has(task.id) || task.managerAgentId === agentId ||
-          task.memberAgentIds?.includes(agentId) || task.memberSnapshots?.some(member => stable(member) === agentId) ||
-          stable(task.managerSnapshot) === agentId).map(task => {
+        rows = state.tasks.filter(task => participation.has(task.id) || assigned(task,agentId)).map(task => {
           const run = participation.get(task.id);
           return {taskId:task.id, title:task.title, status:task.status, runId:run?.id || null,
             updatedAt:task.updatedAt || run?.startedAt || task.createdAt};
         });
-        cli = "baton tasks get TASK_ID；协作记录用 baton tasks collaboration TASK_ID，可用 --run RUN_ID 选择执行。";
       } else {
         rows = state.communicationConversations.filter(thread => thread.kind === "agent" ? thread.targetId === agentId :
           thread.memberAgentIds?.includes(agentId) || Object.hasOwn(thread.sessions || {}, agentId)).map(thread => ({
           conversationId:thread.id, title:thread.name, kind:thread.kind === "agent" ? "private" : "group",
           updatedAt:thread.updatedAt || thread.createdAt
         }));
-        cli = "使用 baton communications get CONVERSATION_ID 查看消息，--page N 翻页。";
       }
       rows.sort((a,b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")) ||
         (a.taskId || a.conversationId).localeCompare(b.taskId || b.conversationId));
       const offset = (page - 1) * limit;
-      return {items:rows.slice(offset, offset + limit), page, limit, hasMore:offset + limit < rows.length, cli};
+      return {items:rows.slice(offset, offset + limit), page, limit, hasMore:offset + limit < rows.length, detailTool:tool === "list_tasks" ? "read_task" : "read_conversation"};
     },
     historyQuery(agentId,tool,args = {}) {
       validate(tool,args);

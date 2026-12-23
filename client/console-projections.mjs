@@ -715,7 +715,7 @@ export function collaborationRecords(workspace = {}, { includeCreation = true } 
     // redundant self target.
     const selfAddressed = item.recipient?.type === "agent" && item.recipient?.id && item.recipient.id === item.sender?.id;
     return {
-      id: item.id, ...(item.clientRequestId ? { clientRequestId: item.clientRequestId } : {}), timestamp: item.createdAt, category: "message", senderType: item.sender?.type, senderId: item.sender?.id || null,
+      id: item.id, ...(item.sequence && {sequence:item.sequence}), ...(item.clientRequestId ? { clientRequestId: item.clientRequestId } : {}), timestamp: item.createdAt, category: "message", senderType: item.sender?.type, senderId: item.sender?.id || null,
       interactionKind: Object.hasOwn(interactionKinds, item.kind) ? interactionKinds[item.kind] : 'message',
       ...(item.recipient?.type === 'agents' && { addressedRecipients: item.recipient.members }),
       addressedRecipientId: item.recipient?.id || null, replyToMessageId: item.replyToMessageId || null, answerMessageId: answer?.id || null,

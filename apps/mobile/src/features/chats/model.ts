@@ -15,6 +15,7 @@ export type Conversation = {
   createdAt: string; updatedAt: string; preview?: string; members: ChatMember[];
 };
 export type ChatMessage = {
+  sequence?: number;
   action?:'ask'|'answer'|'delegate'|'report'|'tell'|'reply'; limitReached?:boolean;
   id: string; clientRequestId?: string; sender: { type: string; id: string; name: string }; content: string;
   attachments?: MessageAttachment[]; mentionAgentIds?: string[]; createdAt: string;

@@ -1,5 +1,9 @@
 # CLI 指南
 
+任务协作查询中的消息带有 Run 内从 1 开始的 sequence。用户发送指令的命令和默认接收者保持不变。
+
+communications get 返回会话内稳定的 sequence，从 1 开始。每页 20 条，由新到旧，--page 2 读取上一页。员工点名仅按结构化成员 ID 投递。
+
 CLI 命令和 HTTP 路由按同一资源契约定位非法输入。HTTP 400 的 `error` 等于 CLI 中文错误消息，`field` 是 `input` 或 `query` 开头的路径。CLI 的退出码、恢复提示和 JSON 错误封装仍可用于脚本。
 
 字段说明、请求体与查询参数的来源是 `client/contracts/`。使用 `baton schema <资源> [操作]` 查看字段和模板，加 `--json` 可读取机器目录。

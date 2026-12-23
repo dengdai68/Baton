@@ -595,10 +595,13 @@ export function dispatchCommands(
       });
     },
 
-    completeDispatch(dispatchId) {
+    completeDispatch(dispatchId, { answeredQuestionId } = {}) {
       return this.transaction(() => {
         const item = journal.get("dispatches", dispatchId);
-        if (!item || item.status !== "claimed") throw new Error("投递未领取，不能确认");
+        if (answeredQuestionId) {
+          if (item?.status !== 'waiting' || item.waitingMessageId !== answeredQuestionId) throw Error('咨询等待已变化');
+          item.waitingMessageId = null;
+        } else if (!item || item.status !== "claimed") throw new Error("投递未领取，不能确认");
         item.status = "done";
         item.autoRetryCount = 0;
         item.updatedAt = now();

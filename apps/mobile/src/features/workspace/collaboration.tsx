@@ -172,7 +172,7 @@ export function Collaboration({ workspace, header, onOpenConsole, onSent }: {
       return (
         <View>
           {divider}
-          <HumanMessage name={partyName(item.senderType, item.from)} kind={$tm(item.title)} to={item.to ? partyName(item.recipientType || 'agent', item.to) : null} time={item.timestamp}>
+          <HumanMessage name={partyName(item.senderType, item.from) + (item.sequence ? ` #${item.sequence}` : '')} kind={$tm(item.title)} to={item.to ? partyName(item.recipientType || 'agent', item.to) : null} time={item.timestamp}>
             <Markdown size="body" content={item.content} mentions={agents.map((agent) => agent.name)} />
             <MessageAttachments items={item.attachments as MessageAttachment[]} scope="runs" ownerId={run.id} />
           </HumanMessage>
@@ -183,7 +183,7 @@ export function Collaboration({ workspace, header, onOpenConsole, onSent }: {
     return (
       <View>
         {divider}
-        <AgentMessage sender={senderOf(item)} name={partyName(item.senderType, item.from)} kind={$tm(item.title)}
+        <AgentMessage sender={senderOf(item)} name={partyName(item.senderType, item.from) + (item.sequence ? ` #${item.sequence}` : '')} kind={$tm(item.title)}
           to={item.to ? partyName(item.recipientType || 'agent', item.to) : null} time={item.timestamp} status={item.status} attention={canReply}
           accessory={<>
             {canReply ? <IconButton icon={Reply} label={$t('回复此问题')} tone="attention" tinted size={30} onPress={() => { setReplyTo(item.replyId); following.current = true; list.current?.scrollToEnd({ animated: true }); }} /> : null}

@@ -1,5 +1,7 @@
 # CLI
 
+communications get 的 sequence 为会话内从 1 开始的序号。--page 2 向前翻页，--all 读取全部。
+
 输入不符合资源契约时，CLI 与 HTTP 400 的 `error` 使用同一中文路径诊断。例如非法嵌套字段只显示其父对象。CLI 使用自身的错误码、退出码和恢复提示。
 
 `baton notifications get` 和 `baton notifications update --file FILE.json` 管理通知偏好。
@@ -225,4 +227,4 @@ Baton 保留在菜单栏时可正常运行 tasks collaboration。CLIENT_UNAVAILA
 
 `communications` 支持群成员编辑、话题和 stop-discussion。转任务使用 `tasks create` 的 sourceChat，查询用 `tasks get` 和 `communications get`。运行时能力见 `runtimes get`。
 
-communications message 省略 mentionAgentIds 时解析正文 @姓名，姓名后用空格或标点。显式数组优先，[] 广播。咨询答复和委派汇报回传原发起人。
+communications message 省略 mentionAgentIds 时解析正文 @姓名，姓名后用空格或标点。显式数组优先，[] 广播。员工回复仅唤醒明确点名的成员。

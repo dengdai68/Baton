@@ -1,5 +1,7 @@
 # Electron
 
+更新控制器在 downloading 阶段关闭 showReminder，保留设置页进度，下载结束后按版本忽略状态决定是否提醒。
+
 宿主的浏览器资料、日志、崩溃转储、更新缓存和开发实例目录名取自 `server/storage-layout.mjs`。存储面板分别显示浏览器用量及桌面日志与崩溃转储的合计用量。
 
 `main.mjs` 装配桌面窗口、菜单和 IPC，`preload.cjs` 提供受限的宿主接口。后台服务管理见 `daemon.mjs`、`daemon-service.mjs`，启动路径和进程环境见 `runtime-paths.mjs`。应用窗口加载 [web/](../../web/README.md)，服务端业务由 [server/](../../server/README.md) 实现。

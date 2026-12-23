@@ -31,6 +31,12 @@ export function runWorkspaceCommands(
       }
     }
     for (const id of persistence.collaborationAnswers(runId, selected)) included.set(id, journal.get("messages", id));
+    if ([...included.values()].some(message => !message.sequence)) {
+      const ids = journal.select('messages','runId',runId,{idsOnly:true});
+      ids.forEach((id,index) => {
+        if (included.has(id)) included.set(id,{...included.get(id),sequence:index+1});
+      });
+    }
     const context = persistence.collaborationContext(
       runId,
       [...included.keys()],
@@ -162,7 +168,7 @@ export function runWorkspaceCommands(
       const items = page.selected.map(id => {
         if (creation && id === creation.id) return {id,at:creation.timestamp,kind:'task_created',from:'用户',to:creation.to,content:creation.content};
         const row = rows.get(id);
-        return {id,at:row.createdAt,kind:row.kind,from:row.sender.name,to:row.recipient?.name,
+        return {id,sequence:row.sequence,at:row.createdAt,kind:row.kind,from:row.sender.name,to:row.recipient?.name,
           replyTo:row.replyToMessageId,content:row.content,attachments:row.attachments?.map(file=>file.name)};
       });
       return {runId,items,hasMore:page.hasMore,nextBefore:page.hasMore ? page.nextBefore : null};
@@ -267,8 +273,8 @@ export function runWorkspaceCommands(
       const creation = taskCreationRecord({manager:run.manager, task:getTask(run.taskId)});
       const records = journal.select("messages", "runId", runId)
         .filter(message => ["human", "agent"].includes(message.sender?.type))
-        .map(({id, createdAt, kind, sender, recipient, replyToMessageId, content, attachments, questionType, routingReason}) =>
-          ({id, createdAt, kind, sender, recipient, replyToMessageId, content, attachments, questionType, routingReason}));
+        .map(({id, createdAt, kind, sender, recipient, replyToMessageId, content, attachments, questionType, routingReason},i) =>
+          ({id, sequence:i+1, createdAt, kind, sender, recipient, replyToMessageId, content, attachments, questionType, routingReason}));
       if (creation) records.unshift({id:creation.id, createdAt:creation.timestamp, kind:"task_created", from:creation.from, to:creation.to, content:creation.content});
       return clone(records);
     },
@@ -358,7 +364,7 @@ export function runWorkspaceCommands(
         },
         traces,
         artifacts,
-        messages: journal.select("messages", "runId", runId),
+        messages: journal.select("messages", "runId", runId).map((row,i)=>({...row,sequence:i+1})),
         decisions: journal.select("decisions", "runId", runId),
         events: journal.select("events", "runId", runId).filter(
           (item) => (!summary ||

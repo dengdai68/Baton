@@ -1,25 +1,27 @@
 # 员工历史查询
 
+当前群成员可读取入群前的会话历史，成员名单变动不改写消息的发送时快照。
+
 注入的长期记忆标记为历史参考资料，按条保留记忆编号与可用来源，使用与交接记录相同的引用边界。
 
 动态记忆附在本轮输入末尾，使用与其他章节相同的纯文本标题。
 
 历史桥把可用的记忆、任务和历史工具说明合并在末尾的【工具使用】段。
 
-每次 Runtime 调用自动注册只读的 `baton_history`。身份由调用桥绑定，任务中的冻结成员映射回来源员工。两个通用入口只返回目录元数据。
+每次 Runtime 调用自动注册只读的 `baton_history`。身份由调用桥绑定，任务中的冻结成员映射回来源员工。共六个通用工具。
 
 | 工具 | 返回范围 | 查看详情 |
 | --- | --- | --- |
-| `list_tasks` | 本人担任经理或成员的任务，包含草稿、历史执行；每个任务一行 | `baton tasks get TASK_ID`，`baton tasks collaboration TASK_ID --run RUN_ID` |
-| `list_sessions` | 本人私聊、当前所属群聊及保留本人会话记录的群聊 | `baton communications get CONVERSATION_ID` |
+| `list_tasks` | 本人担任经理或成员的任务，包含草稿、历史执行；每个任务一行 | `read_task` 传 taskId，可选 runId，返回目标及本人参与的执行记录 |
+| `list_sessions` | 本人私聊、当前所属群聊及保留本人会话记录的群聊 | `read_conversation` 传 conversationId，限本人私聊与当前所属群 |
 
-结果含 CLI 用法，按最近更新时间排序。传入 `page`（从 1 开始）和 `limit`（默认 20，最多 100），依据 `hasMore` 翻页。CLI 使用现有客户端认证。员工长期记忆通过独立的 `baton_memory` 管理。
+目录返回 detailTool，按最近更新时间排序。传入 `page`（从 1 开始）和 `limit`（默认 20，最多 100），依据 `hasMore` 翻页。两个详情工具默认最近 10 条，最多 20 条，使用 nextBefore 作为 before 回查。list_employees 按 query 查询员工目录。read_console 传 runId 或 conversationId，只能回顾本人执行，使用 nextCursor 作为 cursor 翻页。员工长期记忆通过独立的 `baton_memory` 管理。
 
 调用桥创建私有 socket 和配置，调用结束后清理。打包版以 Electron 的 Node 模式启动 MCP；Codex 仅向 MCP 子进程转发其启动环境。历史 MCP 为软依赖。
 
 ## 任务内查询
 
-只有任务执行调用额外注册以下只读工具。桥接进程绑定当前任务、Run 和员工，调用方不能改传其他任务或成员。私聊、群聊仍只提供上面的两个通用入口。
+只有任务执行调用额外注册以下只读工具。桥接进程绑定当前任务、Run 和员工，调用方不能改传其他任务或成员。私聊、群聊仍只提供上面的六个通用工具。
 
 - `current_task` 不传参数。询问进度、派工、等待或提交验收前，查询运行状态、焦点、各状态投递数、最近验收报告和各成员的当前工作。执行数包含调用者自己，不能据此认定还有其他人在执行。
 - `current_collaboration` 在核对原话、回复关系或补齐背景时读取当前运行的公开协作记录。默认最近 10 条，`limit` 为 1–20。每页按时间正序返回，`hasMore` 为真时将 `nextBefore` 作为下一次的 `before`。不返回私聊、控制台或原生会话内容。

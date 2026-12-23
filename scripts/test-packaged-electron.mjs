@@ -235,7 +235,7 @@ assert.equal(config.required,false); assert.equal(config.env.ELECTRON_RUN_AS_NOD
 const client=new Client({name:'packaged-history-check',version:'1.0.0'});
 try {
   await client.connect(new StdioClientTransport({command:config.command,args:config.args,env:config.env,stderr:'pipe'}));
-  const tools=await client.listTools(); assert.deepEqual(tools.tools.map(tool=>tool.name).sort(),["list_sessions","list_tasks"]);
+  const tools=await client.listTools(); assert.deepEqual(tools.tools.map(tool=>tool.name).sort(),["list_employees","list_sessions","list_tasks","read_console","read_conversation","read_task"]);
   const sessions=await client.callTool({name:'list_sessions',arguments:{}});
   assert.ok(!sessions.isError); assert.equal(JSON.parse(sessions.content[0].text).items.length,1);
   assert.ok(JSON.parse(sessions.content[0].text).items.some(row=>row.title===${JSON.stringify(mcpProof)}));
@@ -255,7 +255,7 @@ try {
   if(previousElectronNode===undefined) delete process.env.BATON_ELECTRON_NODE; else process.env.BATON_ELECTRON_NODE=previousElectronNode;
   historyStore.close();
 }
-console.log('PASS Codex adapter registers packaged history MCP: two real tools and a stored random record, Node mode only in the MCP child');
+console.log('PASS Codex adapter registers packaged history MCP: six registered tools and a stored random record, Node mode only in the MCP child');
 // Native Skill transport must also run from ASAR under bundled Electron Node.
 // This is an explicit protocol fixture, not a real-model activation claim.
 const nativeProvider=join(evidenceRoot,'native-provider.mjs'),nativeSkill=join(evidenceRoot,'SKILL.md');
@@ -1396,9 +1396,12 @@ async function runResetAndUnread(page, proof) {
   await page.locator('[data-close-member-detail]').click();
   assert.ok((await page.locator('.communication-message header strong').evaluateAll(nodes=>new Set(nodes.map(node=>getComputedStyle(node).color)).size)) >= 2);
   await desktop.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(800,650));
+  const sequenceLabels = () => page.locator('.communication-message header small').allTextContents();
+  assert.deepEqual((await sequenceLabels()).filter(t=>t.startsWith('#')), ['#1','#2']);
   await page.screenshot({path:join(evidenceRoot,'packaged-group-colors-narrow.png')});
   assert.equal(await page.locator('.communication-main').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
   await desktop.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1320,860));
+  assert.deepEqual((await sequenceLabels()).filter(t=>t.startsWith('#')), ['#1','#2']);
   const before = await api(page, "/api/bootstrap");
   await page.goto(urlFor(page, "/settings/workspace"));
   await page.getByRole("button", { name: "清除所有数据", exact: true }).click();

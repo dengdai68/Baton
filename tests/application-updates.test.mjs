@@ -202,6 +202,8 @@ test('stable default never reads betas; switching saves first, re-checks and ref
   // A running download keeps its channel until it finishes.
   let finish;const downloading = createApplicationUpdates(options({downloadInstaller:()=>new Promise(resolve=>{finish=resolve;})}));
   await downloading.check();const pending = downloading.download();
+  assert.equal(downloading.snapshot().phase,'downloading');
+  assert.equal(downloading.snapshot().showReminder,false);
   await assert.rejects(downloading.setChannel('beta'),/下载或安装进行中/);finish('/isolated/verified.dmg');assert.equal((await pending).phase,'downloaded');downloading.stop();
   // A saved beta choice starts on beta and reports an empty list truthfully.
   const restored = createApplicationUpdates(options({channel:'beta',readAll:async()=>[]}));

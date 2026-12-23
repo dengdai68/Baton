@@ -1,5 +1,7 @@
 # 界面约定
 
+聊天记录在发送人旁显示 #序号，翻页保持原号，尚未保存的消息不预分配序号。
+
 本页规定交互、可访问性和内容呈现。视觉取值以[石墨设计规范](../.interface-design/system.md)为准；逐页结构对照 `.interface-design/redesign/pages/` 的 graphite 模式。
 
 ## 样式文件与加载顺序

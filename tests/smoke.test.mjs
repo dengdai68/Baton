@@ -1361,7 +1361,7 @@ test("nested consultation routes any role to human, rejects self mentions, and r
   assert.equal(store.claimDispatch(run.id), null);
   store.resumeRun(run.id); store.syncWaiting(run.id);
   assert.equal(store.claimDispatch(run.id).id, b.id);
-  store.transaction(() => { store.answerQuestion(run.id, first.id, "策略 A", { type: "agent", id: "agent_designer" }); store.completeDispatch(b.id); });
+  store.handoffDispatch(b.id,a.recipientAgentId,"策略 A");
   assert.equal(store.claimDispatch(run.id).id, a.id);
   assert.equal(store.pendingQuestions(run.id).length, 0);
   assert.equal(store.canCompleteRun(run.id), false);
@@ -1534,7 +1534,7 @@ test("paused inquiry resumes its own nested consultation without claiming busine
   const inquiry = store.claimDispatch(run.id); assert.equal(inquiry.purpose, "inquiry");
   const q = store.askQuestion(inquiry.id, { audience: "agent", recipientAgentId: "agent_analyst", question: "口径？", questionType: "需求", routingReason: "负责口径", consideredMemberIds: ["agent_analyst"] }, null);
   const child = store.claimDispatch(run.id); assert.equal(child.interactionOnly, true);
-  store.answerQuestion(run.id, q.id, "口径明确", { type: "agent", id: "agent_analyst", name: "分析师" }); store.completeDispatch(child.id);
+  store.handoffDispatch(child.id,inquiry.recipientAgentId,"口径明确");
   assert.equal(store.claimDispatch(run.id).id, inquiry.id); store.completeDispatch(inquiry.id);
   assert.equal(store.claimDispatch(run.id), null); assert.equal(store.getRun(run.id).status, "paused");
   store.submitHumanMessage(run.id, { content: "停止答疑测试", recipientAgentId: run.manager.id });
@@ -1807,7 +1807,7 @@ const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt +
 const reviewEvidence = [...prompt.matchAll(/"id":"(artifact_[^"]+)"/g)].map((match) => match[1]).slice(0, 1);
 const out = { kind: "node_result", summary: "真实交付", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "输入足够", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
 if (prompt.includes('"purpose":"delivery_review"')) out.deliveryReview = { verdict: "pass", restartFromNodeId: "architecture", findings: ["咨询答复已纳入复核"] };
-else if (userPrompt.includes('本轮职责：回答成员咨询（consultation）')) { out.summary = "需求口径确认：token 仅内存，成功后停留当前页。"; }
+else if (userPrompt.includes('本轮职责：回答成员咨询（consultation）')) { out.summary = "需求口径确认：token 仅内存，成功后停留当前页。"; out.handoff = {recipientAgentId:"${architect.id}"}; }
 else if (prompt.includes("任务级项目经理")) out.managerDecision = { nextNodeId: prompt.includes("架构师已将咨询结论落实到交付") ? null : "architecture", rationale: "按咨询事实路由" };
 else if (prompt.includes("token 仅内存，成功后停留当前页")) { mkdirSync("docs/architecture", { recursive: true }); mkdirSync("docs/testing", { recursive: true }); writeFileSync("docs/architecture/token-policy.md", "# Token policy\\n仅内存保存。"); writeFileSync("docs/testing/review.md", "# Fixture testing report"); out.summary = "架构师已将咨询结论落实到交付。"; }
 else out.consultation = { audience: "agent", recipientAgentId: "${analyst.id}", question: "请确认 token 与成功页口径", questionType: "业务口径", routingReason: "该成员负责需求定义", consideredMemberIds: ["${analyst.id}"] };
@@ -2030,7 +2030,7 @@ test("console and diagrams render the PM-owned current focus, not node lifecycle
   assert.doesNotMatch(app, /run\.nodeStates/); });
 test("termination confirmation describes Run audit facts rather than invented node lifecycle", async () => { const app = await readRendererSource(); assert.match(app, /将本次 Run 标记为已终止，并取消尚未完成的协作投递/);
   assert.match(app, /Trace、Artifact、消息与终止审计记录会保留/); assert.doesNotMatch(app, /所有未完成节点标记为已跳过/); });
-test("collaboration responsibilities come from configured prompts, not role-name branches", async () => { const source = await readFile(new URL("../server/prompts.mjs", import.meta.url), "utf8"); assert.match(source, /agent.systemPrompt/); assert.match(source, /agent.capabilities/); assert.match(source, /按能力选择其他参与者，不按名称推断权限/); assert.match(source, /purpose 为 consultation、inquiry 仅答复/); assert.doesNotMatch(source, /function roleGuidance|role === "需求分析师"/); });
+test("collaboration responsibilities come from configured prompts, not role-name branches", async () => { const source = await readFile(new URL("../server/prompts.mjs", import.meta.url), "utf8"); assert.match(source, /agent.systemPrompt/); assert.match(source, /agent.capabilities/); assert.match(source, /按能力选择其他参与者，不按名称推断权限/); assert.match(source, /consultation 直接答复不会唤醒提问人/); assert.doesNotMatch(source, /function roleGuidance|role === "需求分析师"/); });
 test("workspace Artifact counts do not filter custom business paths by docs/repos prefixes", async () => { const app = await readRendererSource(); assert.ok(!app.includes("/^(docs|repos)\\//"));
   assert.doesNotMatch(app, /历史兼容/); });
 test("workspace shows current files and CHANGE while retaining documented Artifact history", async () => {

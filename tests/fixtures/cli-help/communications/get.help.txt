@@ -25,6 +25,7 @@ Baton CLI — 沟通 / get
   • 认证会话与客户端独立。用法未列的专用参数不可混用。
 
 行为、限制与更新语义
+  • get 的 sequence 是会话内从 1 开始的消息序号，翻页不重置。
   • get 返回等待投递的 autoRetry（attempt、limit、nextRetryAt）。瞬时故障每 3 分钟重试，最多 3 次。
 
 回读与下一步

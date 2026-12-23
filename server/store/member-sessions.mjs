@@ -115,6 +115,7 @@ export function memberSessionCommands(
     memberInputMessages(dispatchId, { includeCurrent = false } = {}) {
       const delivery = this.getDispatch(dispatchId), current = getRun(delivery.runId);
       const messages = journal.select("messages", "runId", current.id);
+      const positions = new Map(messages.map((row,i)=>[row.id,i+1]));
       const received = new Set(current.memberSessions?.[delivery.recipientAgentId]?.inputMessageIds || []);
       // Seeing another member's message as background does not consume a
       // subsequent assignment. A retry of the same assignment must not replay it.
@@ -126,7 +127,8 @@ export function memberSessionCommands(
         messages.filter((item) =>
           (!received.has(item.id) || currentIds.has(item.id)) && ["agent", "human"].includes(item.sender.type) &&
           item.sender.id !== delivery.recipientAgentId
-        ).map(item => {
+        ).map(row => {
+          const item = {...row, sequence:positions.get(row.id), replyToSequence:positions.get(row.replyToMessageId)};
           if (!currentIds.has(item.id) || !['consultation_answer','clarification_answer'].includes(item.kind)) return item;
           const question = journal.get('messages', item.replyToMessageId);
           return question?.runId === current.id && question.sender.id === delivery.recipientAgentId

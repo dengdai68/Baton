@@ -281,7 +281,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
         || 'system'}" data-record-status="${item.statusCode}">
     ${item.senderType === "human" ? "" : html`<span class="agent-card-avatar collaboration-avatar ${roleColor(sender)}" aria-hidden="true">${initialsOf(
       sender)}</span>`}<div class="collaboration-message-main">
-    <header><strong>${partyName(item.senderType, item.from)}</strong><span class="collaboration-kind">${$tm(item.title)}</span>${item.to ? html`<span class="collaboration-arrow" aria-label="${
+    <header><strong>${partyName(item.senderType, item.from)}</strong>${item.sequence ? html`<small>#${item.sequence}</small>` : ''}<span class="collaboration-kind">${$tm(item.title)}</span>${item.to ? html`<span class="collaboration-arrow" aria-label="${
       $t("交给")}">→</span>${recipientMarkup(item)}` : ""}<time datetime="${item.timestamp}" title="${exactTime(item.timestamp)}">${formatMessageTime(item.timestamp)}</time>${consoleLinks(item)}${item.status && !item.replyProgress ?
       html`<span class="collaboration-status">${$tm(item.status)}</span>` : ""}</header>
     <div class="collaboration-content">

@@ -39,7 +39,7 @@ export function createCommunicationService(store, options = {}) {
         const session = store.prepareCommunicationSession(key, item.id, cwd);
         store.appendCommunicationEvent(key, item.id, { providerEventType: session.resume ? 'session.resumed' : 'session.created', message: session.resume ? '继续该成员的独立会话。' : '为该成员建立独立会话。' });
         const context = store.communicationContext(key, item.id, { includeHistory: switchedProvider(session, agent.runtime) });
-        const message = ({ id, sender, content, attachments = [], replyToMessageId, action, rootMessageId, recipientId, mentionAgentIds, createdAt }) => ({ id, sender, content, replyToMessageId, action, rootMessageId, recipientId, mentionAgentIds, createdAt, attachments: attachments.map(file => ({ name: file.name, bytes: file.bytes, sha256: file.sha256, path: resolve(cwd, file.path) })) });
+        const message = ({ id, sequence, replyToSequence, sender, content, attachments = [], replyToMessageId, action, rootMessageId, recipientId, mentionAgentIds, createdAt }) => ({ id, sequence, replyToSequence, sender, content, replyToMessageId, action, rootMessageId, recipientId, mentionAgentIds, createdAt, attachments: attachments.map(file => ({ name: file.name, bytes: file.bytes, sha256: file.sha256, path: resolve(cwd, file.path) })) });
         // Classify at the Provider boundary so a file, parsing or Store failure stops immediately.
         const provider = async input => {
           store.assertRuntimeEnabled(agent.runtime);

@@ -8,7 +8,7 @@ import { createRunFiles } from "./run-files.mjs";
 import { runRuntime, retryableRuntimeFailure, promptSnapshot, RuntimeCancelledError, RuntimeSessionMissingError, runtimeFailureDetail, separateRuntimeSession } from "./runtime/local-cli.mjs";
 import { diagnostic, withDiagnosticContext } from "./diagnostics.mjs";
 import { terminateExecution, registerExecution } from "./runtime/registry.mjs";
-import { taskPrompt } from "./prompts.mjs";
+import { taskMessageWindow, taskPrompt } from "./prompts.mjs";
 
 const nullableString = { type: ["string", "null"] };
 const closed = (properties, description) => ({ type: "object", ...(description ? { description } : {}), additionalProperties: false, properties, required: Object.keys(properties) });
@@ -283,8 +283,8 @@ function acceptDelivery(store, delivery, trace, agent, output, artifacts) {
   } else if (!["consultation", "inquiry"].includes(delivery.purpose) || output.consultation) {
     store.addEvent({ type: "trace.accepted", runId, actor: sender, message: "已记录员工交接。", data: { traceId: trace.id, workflowNodeId: delivery.workflowNodeId } });
     const source = store.getRunMessage(runId, delivery.sourceMessageId);
-    if (source?.sender?.type === "agent" && source.sender.id !== agent.id) {
-      store.enqueueDispatch(runId, { recipientAgentId: source.sender.id, workflowNodeId: delivery.workflowNodeId, purpose: source.sender.id === run.manager.id ? "manager" : "instruction", messageIds: resultMessage ? [resultMessage.id] : [], sourceMessageId: resultMessage?.id, dedupeKey: "delivery:" + delivery.id, coordinationFollowup: source.sender.id === run.manager.id });
+    if (delivery.purpose === "node" && source?.sender?.id === run.manager.id && source.sender.id !== agent.id) {
+      store.enqueueDispatch(runId, { recipientAgentId: run.manager.id, workflowNodeId: delivery.workflowNodeId, purpose: "manager", messageIds: resultMessage ? [resultMessage.id] : [], sourceMessageId: resultMessage?.id, dedupeKey: "delivery:" + delivery.id, coordinationFollowup: true });
     }
   }
   store.syncWaiting(runId);
@@ -317,7 +317,7 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
     if (!store.canExecuteDispatch(delivery.id)) return;
     const session = store.prepareMemberSession(delivery.id, trace.id, cwd, agent.runtime);
     const inputThroughMessageId = store.latestRunMessageId(runId);
-    const messages = store.memberInputMessages(delivery.id, { includeCurrent: true });
+    const {messages,hasEarlierUnread} = taskMessageWindow(store.memberInputMessages(delivery.id, { includeCurrent: true }),delivery);
     const records = switchedProvider(session, agent.runtime) ? store.runHandoverRecords(runId) : null;
     for (const record of records || []) for (const file of record.attachments || []) file.path = files.runAttachmentPath(runId, file);
     for (const message of messages) for (const attachment of message.attachments || []) {
@@ -350,7 +350,7 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
       onUsage: (usage, cumulative) => store.recordTraceUsage(trace.id, usage, cumulative),
       invoke: input => callProvider(store, agent, input, invoke),
     });
-    input = taskPrompt({ history, task, run, node: effectiveNode, trace, agent, directory, cwd, workspace, messages, roster, delivery, session, workflowContext, materialDirectory: files.taskInputDirectory(runId) });
+    input = taskPrompt({ hasEarlierUnread, history, task, run, node: effectiveNode, trace, agent, directory, cwd, workspace, messages, roster, delivery, session, workflowContext, materialDirectory: files.taskInputDirectory(runId) });
     await files.writeTaskInputMaterials(runId, input.materials);
     const onPrompt = async value => {
       instructionsSha = value.instructionsSha;

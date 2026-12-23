@@ -182,11 +182,12 @@ export default function Conversation() {
           <Txt variant="small" tone="secondary">{linked.summary || linked.questions?.join('\n')}</Txt></View> : null}
       </View>);
     }
+    const ordinal = message.sequence ? ` #${message.sequence}` : '';
     if (message.sender.type === 'human') {
       return (
         <View>
           {divider}
-          <HumanMessage testID={message.id} name={$t('你')} time={message.createdAt} footer={recovery.length ? <View style={{ gap: 6, alignItems: 'flex-end' }}>{recovery}</View> : null}>
+          <HumanMessage testID={message.id} name={$t('你') + ordinal} time={message.createdAt} footer={recovery.length ? <View style={{ gap: 6, alignItems: 'flex-end' }}>{recovery}</View> : null}>
             <CollapsibleBody content={message.content} mentions={mentionNames} />
             <MessageAttachments items={message.attachments} scope="communications" ownerId={chatId} />
           </HumanMessage>
@@ -197,7 +198,7 @@ export default function Conversation() {
     return (
       <View>
         {divider}
-        <AgentMessage sender={member} name={message.sender.name} time={message.createdAt}>
+        <AgentMessage sender={member} name={message.sender.name + ordinal} time={message.createdAt}>
           <CollapsibleBody content={message.content} mentions={mentionNames} />
           <MessageAttachments items={message.attachments} scope="communications" ownerId={chatId} />
         </AgentMessage>

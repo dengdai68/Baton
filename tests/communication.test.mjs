@@ -924,7 +924,7 @@ test("communication execution queues replies, resumes exact sessions, separates 
     assert.equal(calls[0].session.sessionId, calls[1].session.sessionId);
     assert.ok(!calls[1].prompt.includes("真实协议测试回复"), "native assistant replies are not replayed");
     assert.ok(!calls[1].prompt.includes('first'), "previous user messages are not replayed");
-    assert.equal(calls[1].prompt,'【用户消息】\nsecond');
+    assert.equal(calls[1].prompt,'【用户消息】\n#2\nsecond');
     assert.match(calls[1].systemPrompt, /根据用户要求直接执行操作/);
     assert.match(calls[1].systemPrompt, /是否创建由用户决定，不作为继续处理的前提/);
     const group = store.openCommunication({kind:"group",name:"测试群聊",memberAgentIds:store.listTeams().find(team=>team.id===("team_product_delivery")).memberAgentIds});
@@ -1243,7 +1243,7 @@ test('group policies, topics, delegation and bounded stops are independent',asyn
   store.completeCommunication(topic.id,item.id,'work',[b],'delegate');
   const next=store.claimCommunication(topic.id);
   assert.equal(next.agentId,b);
-  store.completeCommunication(topic.id,next.id,'done',[],'report');
+  store.completeCommunication(topic.id,next.id,'done',[a],'report');
   const returned=store.claimCommunication(topic.id);
   assert.equal(returned.agentId,a);
   const report=store.getCommunication(topic.id).messages.at(-1);
@@ -1311,7 +1311,7 @@ test('implicit group addresses and exact answers return only to the requester', 
   store.completeCommunication(chat.id,requester.id,'question',[b],'ask');
   const worker=claim();
   assert.throws(()=>store.completeCommunication(chat.id,worker.id,'wrong',[],'report'),/关联/);
-  store.completeCommunication(chat.id,worker.id,'result',[],'answer');
+  store.completeCommunication(chat.id,worker.id,'result',[a],'answer');
   store.completeCommunication(chat.id,worker.id,'duplicate',[],'answer');
   const back=claim(); assert.equal(back.agentId,a);
   assert.equal(back.rootMessageId,first.id);
@@ -1319,7 +1319,7 @@ test('implicit group addresses and exact answers return only to the requester', 
   const context=store.communicationContext(chat.id,back.id);
   assert.equal(context.originalRequest,undefined);
   assert.ok(!context.messages.some(m=>m.content==='question'));
-  store.completeCommunication(chat.id,back.id,'thanks',[b],'tell');
+  store.completeCommunication(chat.id,back.id,'thanks',[],'tell');
   assert.equal(claim(),null);
 });
 
@@ -1340,4 +1340,44 @@ test('group history is chronological on first contact and advances only for that
   send(store,chat.id,'第二轮',[b]);
   const next=store.claimCommunication(chat.id);
   assert.deepEqual(store.communicationContext(chat.id,next.id).messages.map(m=>m.content),['第二轮']);
+});
+
+for(const count of [10,20,21,45]) test('new group member gets the latest unseen history before the target: '+count,async t=>{
+  const {communicationPrompt}=await import('../server/prompts.mjs');
+  const store=createStore();t.after(()=>store.close());
+  const [a,b]=['agent_analyst','agent_designer'];
+  const {id}=store.openCommunication({kind:'group',memberAgentIds:[a]});
+  for(let n=1;n<=count;n++) send(store,id,'记录'+n,[a]);
+  store.updateCommunication(id,{memberAgentIds:[a,b]});
+  send(store,id,'请核对',[b]);
+  send(store,id,'未来消息',[a]);
+  const pending=store.claimCommunication(id);
+  assert.equal(pending.agentId,a);
+  const item=store.claimCommunication(id);
+  assert.equal(item.agentId,b);
+  store.prepareCommunicationSession(id,item.id,tmpdir());
+  const context=store.communicationContext(id,item.id);
+  const {prompt}=communicationPrompt({context,agent:item.agentSnapshot,messages:context.messages,cwd:tmpdir()});
+  const expected=Array.from({length:Math.min(count,20)+1},(_,i)=>Math.max(1,count-19)+i);
+  assert.deepEqual(context.messages.map(m=>m.sequence),expected);
+  assert.deepEqual([...prompt.matchAll(/^#(\d+)/gm)].map(m=>Number(m[1])),expected);
+  assert.equal(prompt.includes('read_conversation（conversationId='+id+'，limit=20）'),count>20);
+  assert.doesNotMatch(prompt,/未来消息/);
+  const page=store.getCommunication(id,{limit:5});
+  assert.equal(store.getCommunication(id,{limit:5,before:page.nextBefore}).messages.at(-1).sequence,count-3);
+  store.confirmCommunicationInput(id,item.id,context.messages.map(m=>m.id));
+  assert.equal(store.communicationContext(id,item.id).messages.length,0);
+});
+
+for(const [ask,answer] of [['ask','answer'],['delegate','report']]) test(answer+' without an explicit mention never wakes the requester', t=>{
+  const store=createStore();t.after(()=>store.close());
+  const [a,b]=['agent_analyst','agent_designer'];
+  const {id}=store.openCommunication({kind:'group',memberAgentIds:[a,b]});
+  send(store,id,'开始',[a]);
+  store.completeCommunication(id,store.claimCommunication(id).id,'请核对',[b],ask);
+  store.completeCommunication(id,store.claimCommunication(id).id,'已经完成',[],answer);
+  assert.equal(store.claimCommunication(id),null);
+  const {messages,deliveries}=store.getCommunication(id);
+  assert.equal(messages[2].replyToMessageId,messages[1].id);
+  assert.equal(deliveries.length,2);
 });

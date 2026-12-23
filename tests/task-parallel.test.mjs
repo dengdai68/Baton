@@ -304,7 +304,7 @@ test('a retried member can consult a busy recipient queue without releasing unre
  const unrelated=store.enqueueDispatch(run.id,{recipientAgentId:'agent_engineer',workflowNodeId:'development',purpose:'node'});
  const question=store.askQuestion(a.d.id,{audience:'agent',recipientAgentId:'agent_engineer',question:'请确认接口'});
  const consult=store.claimDispatch(run.id);assert.equal(consult.purpose,'consultation');assert.equal(store.claimDispatch(run.id),null);
- store.answerQuestion(run.id,question.id,'接口确认',{type:'agent',id:'agent_engineer',name:'B'});store.completeDispatch(consult.id);
+ store.handoffDispatch(consult.id,a.d.recipientAgentId,'接口确认');
  assert.equal(store.claimDispatch(run.id).id,a.d.id);store.completeDispatch(a.d.id);assert.equal(store.claimDispatch(run.id).id,unrelated.id);
 });
 

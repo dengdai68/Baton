@@ -1,5 +1,9 @@
 # Baton for iPhone 与 Android
 
+任务协作记录与桌面端共用 Run 内消息序号，分页和过滤不重新编号。
+
+消息发送人旁显示会话序号，分页不重新编号。
+
 iOS 设备打包脚本在 Xcode 编译前执行 `pod install`，把当前 JavaScript 依赖使用的原生模块链接到安装包。
 
 ## 请求类型维护

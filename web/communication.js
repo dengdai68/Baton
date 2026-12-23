@@ -523,7 +523,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       return viewHtml`${dayDivider}<article class="communication-message ${human ? "from-human" : ""}" data-chat-message="${message.id}"
         ${message.outgoing ? viewHtml`data-outgoing-state="${message.outgoing.status}"` : ''} data-tone="${communicationSenderTone(message.sender)}"
         data-sender-color="${identityColor(member.color)}"><header>${avatar}<strong>${partyName(message.sender.type, message.sender.name)}</strong>
-        <time title="${date(message.createdAt)}" datetime="${message.createdAt}">${formatMessageTime(message.createdAt)}</time>${actionLabel ? viewHtml`<small>${$t(actionLabel)}</small>` : ''}</header>
+        ${message.sequence ? viewHtml`<small>#${message.sequence}</small>` : ''}<time title="${date(message.createdAt)}" datetime="${message.createdAt}">${formatMessageTime(message.createdAt)}</time>${actionLabel ? viewHtml`<small>${$t(actionLabel)}</small>` : ''}</header>
         <div class="communication-body communication-markdown">${content}</div>${attachments ? viewHtml`<div class="communication-message-attachments">${attachments}</div>` : ''}
         ${outgoingMessageFeedback(message.outgoing, 'chat')}${retryStatus}${controls}</article>`;
     }) : viewHtml`<div class="communication-empty" role="${state.latestError ? 'alert' : 'status'}">${state.latestError ? $t("聊天记录读取失败，正在重连。") : state.loaded ? $t("从一句话开始沟通。消息将持续保留。") : $t(

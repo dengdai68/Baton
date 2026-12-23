@@ -83,6 +83,13 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
     id:id("chat_delivery"), conversationId:key, messageId, rootMessageId, agentId, agentSnapshot:withRole(journal.get("agents", agentId)),
     status:"queued", attempts:0, autoRetryCount:0, createdAt:now(), updatedAt:now(), nextAttemptAt:null, error:null
   });
+  // Messages are append-only. Derive a missing ordinal from the conversation index.
+  const messageIdsFor = key => journal.select('communicationMessages','conversationId',key,{idsOnly:true});
+  const appendMessage = message => {
+    const last = journal.select('communicationMessages','conversationId',message.conversationId,{last:1})[0];
+    message.sequence = last ? (last.sequence ?? messageIdsFor(message.conversationId).length) + 1 : 1;
+    state.communicationMessages.push(message);
+  };
   const unread = thread => {
     if(!journal.changes.has('communicationMessages'))return persistence.communicationUnread(thread);
     const rows=journal.select('communicationMessages','conversationId',thread.id);
@@ -229,6 +236,11 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       assertContract(limit, communications.get.query.properties.limit, 'query.limit');
       const thread=conversation(key),window=journal.select('communicationMessages','conversationId',key,{before,last:limit+1}),items=window.slice(-limit);
       const result={items:copy(items),hasMore:window.length>limit,nextBefore:items[0]?.id||null};
+      if (result.items.some(row => !row.sequence)) {
+        const ids = messageIdsFor(key);
+        const start = ids.indexOf(result.items[0].id);
+        result.items.forEach((row, i) => { row.sequence = start + i + 1; });
+      }
       const messageIds = new Set(result.items.map((row) => row.id));
       const active = ['queued','claimed','running','failed'].flatMap(status=>journal.select('communicationDeliveries','status',status)).filter(row=>row.conversationId===key);
       const rows = [...messageIds].flatMap(id=>journal.select('communicationDeliveries','messageId',id)).concat(active);
@@ -268,7 +280,7 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       for (const agentId of recipients) this.assertRuntimeEnabled(journal.get("agents", agentId).runtime);
       const message = { id: id("chat_message"), conversationId: key, clientRequestId, sender: copy(actor), content, attachments, mentionAgentIds: mentioned, visibleToAgentIds: roster.map(member => member.id), createdAt: now(), replyToMessageId: null };
       const deliveries = recipients.map(agentId => newDelivery(key, message.id, message.id, agentId));
-      state.communicationMessages.push(message); state.communicationDeliveries.push(...deliveries); thread.updatedAt = now(); save();
+      appendMessage(message); state.communicationDeliveries.push(...deliveries); thread.updatedAt = now(); save();
       return copy(message);
     },
     claimCommunication(key, finishingAgents = []) {
@@ -290,25 +302,37 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
     },
     communicationContext(key, deliveryId, { includeHistory = false } = {}) {
       const thread = conversation(key), item = delivery(key, deliveryId);
-      const all = journal.select("communicationMessages", "conversationId", key, {idsOnly:true});
-      const cutoff = all.indexOf(item.messageId), current=journal.get('communicationMessages',item.messageId);
-      const through = thread.sessions[item.agentId]?.inputThroughMessageId;
-      const received = new Set(thread.sessions[item.agentId]?.inputMessageIds || []);
-      const previous = through ? all.indexOf(through) : -1;
-      // A skipped delivery must not be acknowledged as background on the new turn.
-      const selected = new Set([item.messageId]);
-      for (const messageId of all.slice(previous + 1, cutoff)) {
-        const deferred = journal.select("communicationDeliveries", "messageId", messageId)
-          .some(row => row.agentId === item.agentId && pending(row));
-        if (!deferred) selected.add(messageId);
+      const all = messageIdsFor(key), cutoff = all.indexOf(item.messageId);
+      const session = thread.sessions[item.agentId];
+      const received = new Set(session?.inputMessageIds || []);
+      const targetReceived = received.has(item.messageId);
+      const positions = new Map(all.map((id,i) => [id,i+1]));
+      const project = i => {
+        const row = journal.get('communicationMessages',all[i]);
+        return { ...row, sequence:i+1, ...(row.replyToMessageId && {replyToSequence:positions.get(row.replyToMessageId)}) };
+      };
+      const current = project(cutoff);
+      if (!communicationVisibility(state,thread,current).includes(item.agentId)) throw Error('当前员工不在会话中');
+      const messages = [];
+      let hasEarlierUnread = false;
+      // Scan backwards so own replies and independent pending requests never consume a slot.
+      // Older overflow is available on demand, never injected as a later turn's new activity.
+      const previous = session?.inputThroughMessageId ? all.indexOf(session.inputThroughMessageId) : -1;
+      for (let i=cutoff-1; !targetReceived && i>previous; i--) {
+        if (received.has(all[i])) continue;
+        const row = journal.get('communicationMessages',all[i]);
+        if (row.sender.id===item.agentId || !communicationVisibility(state,thread,row).includes(item.agentId)) continue;
+        if (journal.select('communicationDeliveries','messageId',row.id)
+          .some(d => d.agentId===item.agentId && pending(d))) continue;
+        if (messages.length===20) { hasEarlierUnread=true; break; }
+        messages.push(project(i));
       }
-      const messages = [...selected].map(id=>journal.get('communicationMessages',id)).filter(row=>row?.conversationId===key&&communicationVisibility(state,thread,row).includes(item.agentId)&&
-        !received.has(row.id) && row.sender.id!==item.agentId).sort((a,b)=>journal.entry('communicationMessages',a.id).position-journal.entry('communicationMessages',b.id).position);
-      // A handover is reference material only. It must never advance receipts
-      // for pending deliveries or include messages after this target.
-      const history = includeHistory ? all.slice(0, cutoff).map(id => journal.get('communicationMessages', id))
-        .filter(row => row?.conversationId === key && communicationVisibility(state, thread, row).includes(item.agentId)) : null;
-      return { ...(history && { history: copy(history) }), conversation: summary(thread, true), messages: copy(messages), message: copy(current), targetReceived: received.has(current.id) };
+      messages.reverse();
+      if (!targetReceived) messages.push(current);
+      // Provider handover rebuilds the native session separately from normal unread input.
+      const history = includeHistory ? all.slice(0,cutoff).map((_,i)=>project(i))
+        .filter(row => communicationVisibility(state,thread,row).includes(item.agentId)) : null;
+      return copy({ ...(history && {history}), conversation: summary(thread,true), messages, message:current, targetReceived, hasEarlierUnread });
     },
     getCommunicationWorkspace(key) { return conversation(key).workspacePath || null; },
     prepareCommunicationWorkspace(key, workspaceRoot) {
@@ -396,17 +420,15 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
         const responseTo = {answer:'ask',report:'delegate'}[action];
         if (responseTo && source.action !== responseTo) throw Error('答复必须关联对应的咨询或派工');
         if (!['ask','delegate','tell','answer','report','reply'].includes(action) ||
-          (['ask','delegate'].includes(action) && !mentionAgentIds.length) ||
-          (['reply','answer','report'].includes(action) && mentionAgentIds.length)) throw Error('动作与点名对象不匹配');
+          (['ask','delegate'].includes(action) && !mentionAgentIds.length)) throw Error('动作与点名对象不匹配');
         if (mentionAgentIds.length && thread.kind === "agent") throw new Error("私聊不能 @ 其他员工");
         if (mentionAgentIds.some(value => value === item.agentId || !roster.some(member => member.id === value && member.status === "active"))) throw new Error("@ 对象必须是群聊中其他可用员工");
         const message = { id: id("chat_message"), conversationId: key, sender: { type: "agent", id: item.agentId, name: item.agentSnapshot.name }, content, mentionAgentIds, ...(thread.kind !== 'agent' && {action,...(responseTo && {recipientId:source.sender.id})}), visibleToAgentIds: [...new Set([...roster.map(member => member.id), item.agentId])], createdAt: now(), replyToMessageId: item.messageId, deliveryId, rootMessageId };
         if (thread.sessions[item.agentId]) this.confirmCommunicationInput(key, deliveryId, [...this.communicationContext(key, deliveryId).messages.map(message => message.id), item.messageId]);
-        state.communicationMessages.push(message); item.status = "done"; item.autoRetryCount = 0; item.error = null; item.nextAttemptAt = null; item.updatedAt = now(); thread.updatedAt = now();
+        appendMessage(message); item.status = "done"; item.autoRetryCount = 0; item.error = null; item.nextAttemptAt = null; item.updatedAt = now(); thread.updatedAt = now();
         const senderPresent = roster.some(member => member.id === item.agentId && member.status === "active");
-        // Responses return only to the author of the exact request, never the root audience.
-        const recipients = responseTo ? [source.sender.id] : ['ask','delegate'].includes(action) ? mentionAgentIds : [];
-        const followups = senderPresent ? recipients.filter(id =>
+        // Threading records a relationship. Only explicit mentions enqueue a new turn.
+        const followups = senderPresent ? mentionAgentIds.filter(id =>
           roster.some(member => member.id === id && member.status === 'active') &&
           !thread.stoppedMembers?.[rootMessageId]?.includes(id)) : [];
         const used = followups.length && journal.select('communicationDeliveries','conversationId',key)
@@ -498,7 +520,7 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
         const message = {id:id("chat_message"),conversationId:key,sender:{type:"agent",id:item.agentId,name:item.agentSnapshot.name},
           content,createdAt:time,mentionAgentIds:[],visibleToAgentIds:[...new Set([...members(thread).map(agent=>agent.id),item.agentId])],
           replyToMessageId:item.messageId,deliveryId:item.id,rootMessageId:item.rootMessageId || item.messageId};
-        state.communicationMessages.push(message);
+        appendMessage(message);
         if (thread.kind === 'group') {
           thread.stoppedMembers ||= {};
           (thread.stoppedMembers[message.rootMessageId] ||= []).push(item.agentId);

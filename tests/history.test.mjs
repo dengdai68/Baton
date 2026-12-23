@@ -155,7 +155,7 @@ test("all conversation history traverses stable pages, new records don't enter o
   for(const args of [{agentId:peer},{limit:101},{limit:0},{after:"bad"},{query:"x".repeat(201)},{cursor:"bad"}]) assert.throws(()=>query(s,"search_private_chat",args));
 });
 
-test("group visibility is frozen independently from mentions, new membership does not disclose old messages",()=>{
+test("current group members can read earlier conversation records after joining",()=>{
   const s=createStore(),c=groupChat(s), team=s.listTeams()[0];
   const m=send(s,c.id,"定向但全群可见",[employee]);
   assert.equal(query(s,"search_group_chat",{query:"全群"},peer).items[0].recordId,m.id);
@@ -167,7 +167,7 @@ test("group visibility is frozen independently from mentions, new membership doe
   send(s,c.id,"重新加入后提问",[peer]);
   let delivery;
   while((delivery=s.claimCommunication(c.id))) {
-    if(delivery.agentId===peer) assert.ok(!s.communicationContext(c.id,delivery.id).messages.some(r=>r.id===hidden.id));
+    if(delivery.agentId===peer) assert.ok(s.communicationContext(c.id,delivery.id).messages.some(r=>r.id===hidden.id));
     s.completeCommunication(c.id,delivery.id,"答复");
   }
   assert.equal(query(s,"search_group_chat",{query:"保密"},peer).items[0].recordId,hidden.id);
@@ -313,13 +313,26 @@ test("real MCP SDK handshake/tool calls bind identity, paginate and clean up aft
     try{
       await client.connect(transport);
       const tools=(await client.listTools()).tools;
-      assert.deepEqual(tools.map(tool=>tool.name).sort(),["list_sessions","list_tasks"]);
+      assert.deepEqual(tools.map(tool=>tool.name).sort(),["list_employees","list_sessions","list_tasks","read_console","read_conversation","read_task"]);
       const sessions=await client.callTool({name:"list_sessions",arguments:{}});
       const result=JSON.parse(sessions.content[0].text);
       assert.ok(result.items.some(row=>row.conversationId===c.id));
-      assert.match(result.cli,/baton communications get/);
+      assert.equal(result.detailTool,'read_conversation');
+      assert.ok(!('cli' in result));
+      const other=s.openCommunication({kind:'agent',targetId:peer});
+      assert.ok((await client.callTool({name:'read_conversation',arguments:{conversationId:other.id}})).isError);
+      const group=groupChat(s);
+      for(let i=1;i<=21;i++)send(s,group.id,'消息'+i);
+      const page=async args=>JSON.parse((await client.callTool({name:'read_conversation',arguments:{conversationId:group.id,limit:20,...args}})).content[0].text);
+      const recent=await page({});
+      assert.deepEqual(recent.items.map(row=>row.sequence),Array.from({length:20},(_,i)=>i+2));
+      assert.equal((await page({before:recent.nextBefore})).items[0].content,'消息1');
+      const read=await client.callTool({name:result.detailTool,arguments:{conversationId:c.id}});
+      assert.equal(JSON.parse(read.content[0].text).items[0].content,'MCP真实协议中文');
+      assert.ok((await client.callTool({name:'read_conversation',arguments:{conversationId:'unknown'}})).isError);
+      assert.ok(!(await client.callTool({name:'list_employees',arguments:{}})).isError);
       const tasks=await client.callTool({name:"list_tasks",arguments:{}});
-      assert.match(JSON.parse(tasks.content[0].text).cli,/baton tasks collaboration/);
+      assert.equal(JSON.parse(tasks.content[0].text).detailTool,'read_task');
       const old=await client.callTool({name:"search_private_chat",arguments:{}});
       assert.equal(old.isError,true);
       const denied=await client.callTool({name:"list_tasks",arguments:{agentId:peer}});
@@ -479,8 +492,11 @@ test('task MCP binds the current run, reads live work and pages only public mess
     try{
       const {command,args,env}=input.historyMcp;
       await client.connect(new StdioClientTransport({command,args,env,stderr:'pipe'}));
-      assert.deepEqual((await client.listTools()).tools.map(x=>x.name).sort(),['current_collaboration','current_task','list_sessions','list_tasks']);
+      assert.deepEqual((await client.listTools()).tools.map(x=>x.name).sort(),['current_collaboration','current_task','list_employees','list_sessions','list_tasks','read_console','read_conversation','read_task']);
       const query=async(name,args={})=>JSON.parse((await client.callTool({name,arguments:args})).content[0].text);
+      const detail=await query('read_task',{taskId:task.id,runId:run.id});
+      assert.equal(detail.items.at(-1).content,'older');
+      assert.ok((await client.callTool({name:'read_task',arguments:{taskId:task.id,runId:'unknown'}})).isError);
       const status=await query('current_task');
       assert.equal(status.members.find(m=>m.id===run.manager.id).status,'running');
       assert.doesNotMatch(JSON.stringify(status),/systemPrompt|runtime|credential|environment/);
@@ -490,6 +506,7 @@ test('task MCP binds the current run, reads live work and pages only public mess
       assert.equal(page.items[0].content,'newer');assert.ok(page.hasMore);
       const previous=await query('current_collaboration',{before:page.nextBefore,limit:1});
       assert.equal(previous.items[0].content,'older');
+      assert.equal(page.items[0].sequence, previous.items[0].sequence+1);
       assert.equal((await client.callTool({name:'current_collaboration',arguments:{limit:21}})).isError,true);
       store.completeTrace(trace.id);store.completeDispatch(delivery.id);
       assert.equal((await query('current_task')).members.find(m=>m.id===run.manager.id).status,'idle');

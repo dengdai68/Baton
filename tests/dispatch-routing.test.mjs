@@ -898,12 +898,12 @@ test('retrying a failed consulted employee preserves the suspended parent and re
     const child=store.claimDispatch(run.id),ct=store.createTrace(run.id,{agentId:'agent_tester',workflowNodeId:child.workflowNodeId,type:'consultation'});store.attachDispatchTrace(child.id,ct.id);store.completeTrace(ct.id,{status:'failed',error:'401 expired'});store.stopFailedDispatch(child.id,'401 expired',{kind:'provider'});
     store.retryFailedNode(run.id,child.workflowNodeId);assert.equal(store.getDispatch(parent.id).status,'waiting');assert.equal(store.claimDispatch(run.id).id,child.id);
     const next=store.createTrace(run.id,{agentId:'agent_tester',workflowNodeId:child.workflowNodeId,type:'consultation'});store.attachDispatchTrace(child.id,next.id);
-    store.answerQuestion(run.id,question.id,'Verified',{type:'agent',id:'agent_tester',name:'Tester'},next.id);store.completeTrace(next.id);store.completeDispatch(child.id);
+    store.handoffDispatch(child.id,'agent_engineer','Verified',next.id);store.completeTrace(next.id);
     assert.equal(store.claimDispatch(run.id).id,parent.id);
   }finally{store.close();}
 });
 
-test('employee consultation waits for B and queues the original A delivery with the linked answer',()=>{
+test('explicit handoff from B resumes A with the linked answer',()=>{
  const store=createFixtureStore();try{
   const run=store.createRun(store.listTasks()[0].id);
   const a=store.enqueueDispatch(run.id,{recipientAgentId:'agent_analyst',workflowNodeId:'requirements',purpose:'node'});store.claimDispatch(run.id);
@@ -911,7 +911,7 @@ test('employee consultation waits for B and queues the original A delivery with 
   assert.equal(store.getDispatch(a.id).status,'waiting');assert.equal(store.getRun(run.id).status,'running');
   const b=store.claimDispatch(run.id);assert.equal(b.recipientAgentId,'agent_engineer');assert.equal(b.parentDispatchId,a.id);
   assert.throws(()=>store.answerQuestion(run.id,question.id,'不属于我的问题',{type:'agent',id:'agent_tester'}),/待回答问题/);
-  const answer=store.answerQuestion(run.id,question.id,'字段为 name',{type:'agent',id:'agent_engineer',name:'B'});store.completeDispatch(b.id);
+  const answer=store.handoffDispatch(b.id,'agent_analyst','字段为 name');
   assert.equal(answer.replyToMessageId,question.id);assert.equal(answer.recipient.id,'agent_analyst');
   assert.equal(store.memberInputMessages(a.id,{includeCurrent:true}).find(row=>row.id===answer.id).originalRequest,'请澄清接口字段');
   assert.equal(store.memberInputMessages(a.id).find(row=>row.id===answer.id).originalRequest,undefined);
@@ -1356,4 +1356,21 @@ test('handover covers every collaboration page, including the employee’s own r
   assert.equal(records[0].content,'start-here');
   assert.equal(records.at(-1).content,'own-reply');
   assert.ok(!JSON.stringify(records).includes('foreign-secret'));
+});
+
+test('plain consultation answers close nested waits without scheduling the requesters',t=>{
+  const store=createFixtureStore();t.after(()=>store.close());
+  const run=store.createRun(store.listTasks()[0].id);
+  const a=store.enqueueDispatch(run.id,{recipientAgentId:'agent_analyst',workflowNodeId:'requirements',purpose:'node'});
+  store.claimDispatch(run.id);
+  store.askQuestion(a.id,{audience:'agent',recipientAgentId:'agent_engineer',question:'接口？'});
+  const b=store.claimDispatch(run.id);
+  const q=store.askQuestion(b.id,{audience:'agent',recipientAgentId:'agent_tester',question:'已验证？'});
+  const c=store.claimDispatch(run.id);
+  const reply=store.answerQuestion(run.id,q.id,'已验证',{type:'agent',id:c.recipientAgentId,name:'C'});
+  store.completeDispatch(c.id);
+  assert.equal(reply.replyToMessageId,q.id);
+  assert.deepEqual([a,b,c].map(d=>store.getDispatch(d.id).status),['done','done','done']);
+  assert.deepEqual(store.pendingQuestions(run.id),[]);
+  assert.equal(store.claimDispatch(run.id),null);
 });
