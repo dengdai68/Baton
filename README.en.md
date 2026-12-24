@@ -1,15 +1,43 @@
 <div align="center">
   <img src="web/icons/application-ui.png" alt="Baton" width="80" />
   <h1>Baton · AI Team OS</h1>
-  <p><strong>Put Claude Code, Codex and other AI assistants on the same team to deliver files on your Mac.</strong></p>
-  <p><a href="https://github.com/dengdai68/Baton/releases/latest">Download for macOS</a> · <a href="#quick-start">Quick start</a> · <a href="#mobile">iOS and Android</a> · <a href="#cli">CLI</a> · <a href="docs/README.md">Docs</a> · <a href="README.md">简体中文</a></p>
+  <p><strong>Give AI teammates a shared task and a memory of their own.</strong></p>
+  <p><a href="https://github.com/dengdai68/Baton/releases/latest">Download for macOS</a> · <a href="#teamwork">Teamwork</a> · <a href="#memory">Memory</a> · <a href="#quick-start">Quick start</a> · <a href="#mobile">iOS and Android</a> · <a href="#cli">CLI</a> · <a href="docs/README.md">Docs</a> · <a href="README.md">简体中文</a></p>
 </div>
 
-Give Baton a product brief and pick a project lead. A researcher checks the facts, an editor drafts release notes, and a reviewer looks for unsupported claims. You can join the conversation at any point, open both Markdown files, and decide whether the work is done.
+Baton brings Claude Code, Codex and other AI assistants together on your Mac. Discuss a brief in a group chat, then pick a lead to coordinate delivery. Each employee can carry preferences they’ve saved into the next assignment.
 
 [![Baton desktop tour showing the project board, employees, task creation, handoffs, lanes, file preview and team chat](docs/media/quickstart.en.gif)](docs/media/quickstart.en.gif)
 
 *This 21-second tour shows the Grove Notes example. Screenshots and replays use an isolated workspace with sample data and no model calls. The interface in a published release may differ from the source shown here.*
+
+## Teamwork
+
+Suppose the brief for Grove Notes says “pricing undecided,” but the draft promises a free trial. Here’s how the team can catch and fix that mistake.
+
+**Ask the right people in chat.** Try “@Researcher Check the original pricing statement. @Editor Find every sentence about pricing in the draft.” Both can respond. A message from you without a mention goes to everyone in the group. Employees must explicitly mention a teammate to prompt another response. A reply alone won’t start a loop.
+
+**Hand off the work.** Choose a lead and describe the files you need. The lead can ask the researcher to verify the facts, pass the findings to the editor and have a reviewer check the revised draft against the brief. Employees can use different models or share a single runtime.
+
+**Check the result.** Follow the handoffs in **Record**. Open **Files → Changes** to verify that the editor replaced “free trial” with “pricing undecided.” Ask follow-up questions at any point. You decide when to accept an ordinary task.
+
+## Memory
+
+The price might change. The habit of checking it is worth keeping. Try telling the editor in a private chat:
+
+> Please remember this for future release notes. Cite a source for every price and launch date. Flag anything the brief leaves open.
+
+| What matters | Where it belongs | How it helps later |
+| --- | --- | --- |
+| “Always cite a source for pricing.” | The editor’s general memory | The same editor can recall the preference when writing about another product. |
+| “Pricing for this Grove Notes beta is undecided.” | Memory scoped to the task or chat | Only that task or chat can bring this fact back into context. |
+| “Who checked the price, and what did they say?” | Task or chat history | Employees can look up the original wording in records they’re allowed to read. |
+
+**Each employee has a separate memory store.** A preference the editor saves won’t automatically reach the reviewer. Put team-wide requirements in the task brief or a shared role instruction.
+
+**Recall happens on your Mac.** Before each model call, Baton combines semantic and keyword search to select up to three relevant memories. Those excerpts travel with the current input to the chosen model.
+
+**You control what stays.** Open an employee’s **Memory** tab to search, correct or delete entries. Changes affect future searches and can’t retract content already sent to a model. See [Employee memory](server/memory/README.md) and [History queries](docs/19-agent-history.md).
 
 ## Installation
 
@@ -72,7 +100,7 @@ Expand the sidebar at the top left. In **Task center**, click **＋** beside **P
 | :---: | :---: |
 | [![Expanded sidebar, project list and tasks for Grove Notes](docs/media/task-center.en.png)](docs/media/task-center.en.png) | [![Board view with drafts, work in progress, items awaiting attention and completed tasks](docs/media/project-board.en.png)](docs/media/project-board.en.png) |
 
-### Discuss work and reuse what you learn
+### Share files in group chat
 
 Chat privately or use `@` to invite separate answers in a group. Paste images, upload files, or click a relative file link to preview and download it. HTTP and HTTPS links open in your browser.
 
@@ -81,7 +109,6 @@ Chat privately or use `@` to invite separate answers in a group. Paste images, u
 | Goal | How it works |
 | --- | --- |
 | Continue with a different model | Changes to an employee's runtime, model or reasoning level take effect on the next turn. If a new session is needed, the employee can consult their prior execution history. [Session handoff](docs/15-employee-runtime-configuration.md) |
-| Remember preferences | Each employee has a separate memory store. General preferences can carry across tasks. Context-specific memories stay within the corresponding task or chat. [Employee memory](server/memory/README.md) |
 | Reuse a process or tool | Define steps and handoffs in **Workflows**. Manage plugins and MCP servers in **Extensions**. Install skills or plugins from [Baton Marketplace](https://github.com/dengdai68/Baton-Marketplace) and assign them to employees or roles. |
 | Schedule a weekly report | Choose a schedule, team and workflow in **Automations**. Each run has its own record. [Automation settings](docs/27-automations.md) determine how the next trigger handles the previous result. |
 | Recover interrupted work | Inspect the failure in the console, address the cause, then recover the task to retry members who are still in a failed state. Completed work is preserved. |
