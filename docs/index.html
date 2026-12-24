@@ -12,84 +12,121 @@ const english = new URLSearchParams(location.search).get('lang') === 'en'
 if (english) document.documentElement.lang = 'en'
 </script>
 <style>
+:root{color-scheme:dark;--ink:#f2f6ff;--sub:#adbcd4;--line:#26344c;--blue:#7ddaff;--bg:#060a13;--mono:ui-monospace,SFMono-Regular,Menlo,monospace}
 *{box-sizing:border-box}
-body{margin:0;color:#0a1936;font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 html:lang(en) [lang=zh],html:lang(zh) [lang=en]{display:none}
+body{margin:0;color:var(--ink);font:16px/1.72 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg)}
 a{color:inherit;text-decoration:none}
-a:hover{color:#115bea;text-decoration:underline}
-nav,footer,.row,.brand{display:flex;align-items:center;gap:24px}
-nav,footer,section{width:min(1100px,92%);margin:auto}
-nav,footer{min-height:84px;font-size:15px;font-weight:550}
-.brand{margin-right:auto;gap:10px;font-size:24px;letter-spacing:-1px}
-.brand img{border-radius:24%;box-shadow:0 2px 9px #13295019}
-.hero{text-align:center;padding:65px 0 0;background:radial-gradient(ellipse at 50% 100%,#b1e4ff,transparent 60%),linear-gradient(white 15%,#edf5ff 72%,white 98%)}
-h1,h2,p{margin:0}
-h1{font-size:clamp(42px,6vw,82px);letter-spacing:-.055em;line-height:1.14}
-strong{color:#125bdf}
-.hero p{margin:24px auto;max-width:650px;font-size:clamp(17px,2vw,21px);color:#415371;text-wrap:balance}
-.row{justify-content:center;gap:12px}
-.row a{border:1px solid #cbdaef;border-radius:12px;padding:12px 22px;background:white;font-weight:600}
-.row a:first-child{background:#105be7;color:white;border-color:transparent;box-shadow:0 5px 14px #105be72b}
-small{display:block;margin:14px auto 42px;color:#536581}
-.screen{width:100%;display:block;border-radius:14px;box-shadow:0 24px 60px #12305f21,0 0 0 1px #13295015}
-.hero .screen{max-width:980px;margin:auto}
-section{padding-top:116px}
-h2{font-size:clamp(30px,4vw,50px);line-height:1.16;letter-spacing:-.04em;margin:14px 0 22px;text-wrap:balance}
-section p{color:#42536e;margin-bottom:20px}
-details{border-top:1px solid #d2deed;padding:16px 0}
-summary{font-weight:650;font-size:20px;cursor:pointer}
-details[open] summary{color:#105be7}
-details p{margin:10px 0 0}
-.split{display:grid;grid-template-columns:4fr 6fr;gap:5%;align-items:center}
-.memory{background:#091c40;color:white;border-radius:24px;padding:6%;margin:96px auto 0}
-.memory p{color:#c5d9f8}
-.memory strong{color:#71d7ff}
-blockquote{margin:0 0 22px;padding-left:22px;border-left:3px solid #55caff;font-size:22px}
-footer{padding:34px 0;flex-wrap:wrap}
-@media(max-width:760px){
- nav,footer{gap:10px;font-size:14px;min-height:66px}
- .wide{display:none}
- .hero{padding-top:40px}
- .row a{padding:11px 13px;font-size:14px}
- .split{display:block}
- .screen{margin-top:24px;border-radius:8px}
- section{padding-top:70px}
- .memory{margin-top:64px;padding:28px 22px}
- blockquote{font-size:18px}
- h1:lang(zh){font-size:9vw}
+a:hover,summary:hover{color:var(--blue)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:4px}
+nav,footer,.hero,section{width:min(1180px,90%);margin:auto}
+nav,footer,.row,.brand,.views{display:flex;align-items:center;gap:26px}
+nav,footer{min-height:78px;color:#c3cee1;font-size:14px;font-weight:550;border-bottom:1px solid var(--line)}
+.brand{margin-right:auto;gap:10px;font-size:25px;letter-spacing:-1px;color:white}
+.brand img{border-radius:24%}
+nav a,footer a{display:inline-flex;align-items:center;min-height:44px}
+nav [hreflang]{border-left:1px solid var(--line);padding-left:22px}
+main{overflow:clip}
+.hero{position:relative;isolation:isolate}
+.hero:before{content:"";position:absolute;inset:0 -50vw 0;z-index:-2;background:radial-gradient(ellipse 620px 480px at calc(50% + 300px) 280px,#12337785,transparent),radial-gradient(ellipse 560px 420px at calc(50% - 450px) 520px,#0f409129,transparent)}
+.intro{position:relative;display:grid;align-items:center;grid-template-columns:1fr 1fr;min-height:560px;padding:62px 0}
+.eyebrow,section strong,.tour-title{font:600 13px/1.6 var(--mono);color:var(--blue);letter-spacing:.09em;text-transform:uppercase}
+.eyebrow,.tour-title{display:flex;gap:12px;align-items:center}
+.eyebrow:before,.tour-title:before{content:"";width:28px;height:2px;background:var(--blue);box-shadow:0 0 14px #55cfff99}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(38px,4.75vw,64px);letter-spacing:-.055em;line-height:1.22;margin:22px 0}
+h1:lang(en){font-size:clamp(46px,5vw,72px);line-height:1.04}
+h1 strong{font-weight:inherit;background:linear-gradient(105deg,#7eeaff,#609fff 60%,#ba9cff);background-clip:text;color:transparent}
+.intro p{color:var(--sub);font-size:18px;max-width:490px}
+.row{gap:14px;flex-wrap:wrap;margin:30px 0 15px}
+.row a{min-height:44px;display:flex;align-items:center;gap:10px;border:1px solid #384662;border-radius:11px;padding:12px 21px;background:#111b2e;font-weight:600}
+.row a:first-child{background:linear-gradient(115deg,#2873fc,#4853e8);border-color:#668bff;box-shadow:0 6px 32px #205df335;color:white}
+.row a:hover{border-color:#94d8ff;filter:brightness(1.12)}
+small{color:#9cadc7;font:12px/1.6 var(--mono)}
+.orbit{position:relative;aspect-ratio:1.25;margin:0 -8% 0 -5%;pointer-events:none}
+.orbit:before{content:"";position:absolute;inset:-10%;background-image:radial-gradient(#7dbbff55 1px,transparent 1px);background-size:21px 21px;mask-image:radial-gradient(ellipse,black,transparent 71%)}
+.orbit svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.orbit .tag{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:8px;padding:7px 13px;border:1px solid #5688ba80;background:#0b1831f5;border-radius:8px;color:#dcf4ff;font-size:14px;font-weight:550;box-shadow:0 6px 24px #01061370;white-space:nowrap}
+.tag:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--tone);box-shadow:0 0 12px var(--tone)}
+@media(prefers-reduced-motion:no-preference){
+.spark{animation:relay 4.8s ease-in-out 1}
+@keyframes relay{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+a,button{transition:background-color .2s,color .2s,border-color .2s}
 }
-
-.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px;margin-top:32px}
-article{display:flex;flex-direction:column;border-top:1px solid #cad7e9;padding-top:22px}
-h3{margin:0 0 10px;font-size:21px;line-height:1.35}
-article details{margin-top:auto;border:0;padding:8px 0 0}
-article summary{font-size:16px;color:#105be7}
-.memory article{border-color:#385578}
-.memory article p{margin-bottom:0}
-.views{display:flex;justify-content:center;gap:5px;flex-wrap:wrap}
-button{font:inherit;cursor:pointer;background:transparent;color:#244477;padding:8px 16px;border-radius:24px;border:0;font-weight:550}
-button[aria-pressed=true]{background:#102952;color:white}
-button:hover{box-shadow:0 0 0 1px #5288d3}
-.hero .caption{font-size:15px;min-height:2em;margin:12px auto 18px}
-small{margin-bottom:32px}
-.providers{color:#254c8c;font-weight:600;display:flex;gap:14px 30px;flex-wrap:wrap;margin:26px 0 20px}
-.start{background:#eff6ff;padding:56px 6%;border-radius:22px;margin-top:92px}
-.start .row{justify-content:flex-start;flex-wrap:wrap}
-#faq{max-width:880px;padding-bottom:84px}
-#faq summary{font-size:18px}
-footer{border-top:1px solid #d2deed}
-.more{font-weight:600;color:#105be7}
-section{scroll-margin-top:24px}
-@media(max-width:850px){
-.grid{grid-template-columns:1fr;gap:20px}
+.tour{padding:20px;border-radius:22px;background:linear-gradient(140deg,#13243e,#0a1020 60%);border:1px solid #354867;box-shadow:0 26px 80px #0004}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 6px 18px}
+.views{gap:3px}
+button{font:inherit;cursor:pointer;background:transparent;color:var(--sub);min-height:44px;padding:8px 18px;border-radius:9px;border:1px solid transparent;font-size:14px;font-weight:550}
+button[aria-pressed=true]{background:#203e6b;border-color:#42659d;color:white}
+button:hover{color:white;background-color:#233350}
+.caption{text-align:center;color:#bbcde5;font-size:15px;padding-top:16px}
+.screen{width:100%;display:block;border-radius:10px}
+#zoom,#full{display:block;cursor:zoom-in}
+#full{padding:9px;border:1px solid #3b506e;background:#18243c;border-radius:18px;box-shadow:0 0 80px #15419630}
+section{padding-top:112px}
+h2{font-size:clamp(32px,3.5vw,48px);line-height:1.22;letter-spacing:-.04em;margin:14px 0 24px;text-wrap:balance}
+section p{color:var(--sub);margin-bottom:20px}
+.split{display:grid;grid-template-columns:4fr 6fr;gap:6%;align-items:center}
+details{border-top:1px solid var(--line);padding:12px 0}
+summary{display:flex;align-items:center;justify-content:space-between;gap:15px;min-height:44px;font-weight:600;font-size:18px;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"+";font:22px var(--mono);color:#82adf8}
+details[open] summary,.more{color:var(--blue)}
+details[open] summary:after{content:"−"}
+details p{margin:6px 0 0}
+.memory,.start{padding:5%;margin-top:104px;border:1px solid #30496c;border-radius:24px;background:radial-gradient(ellipse at top right,#16366b,#0c182c 68%)}
+.memory{background:radial-gradient(ellipse at top right,#2f235d,transparent 66%),linear-gradient(125deg,#102d46,#0c1326)}
+blockquote{margin:0 0 28px;padding-left:20px;border-left:2px solid #79daff;font-size:20px;color:#c9dbfc}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:30px}
+article{display:flex;flex-direction:column;padding-top:22px;border-top:1px solid #354563}
 article p{margin:0}
-nav .wide{display:none}
-.start{padding:32px 20px;margin-top:64px}
-.providers{gap:10px 20px}
-button{font-size:14px;padding:8px 10px}
-nav .brand{gap:4px;font-size:20px}
-nav .brand img{height:30px;width:30px}
-.hero .caption{min-height:3.4em;margin-bottom:0}
+h3{margin:0 0 10px;font-size:21px;line-height:1.4}
+#uses article{padding:26px;background:linear-gradient(145deg,#111e34,#0b1221);border:1px solid var(--line);border-radius:16px}
+#uses svg{color:var(--blue);margin-bottom:26px}
+article details{margin-top:auto;border:0;padding:20px 0 0}
+article summary{font-size:16px;color:#83bcff}
+.providers{display:flex;gap:10px;flex-wrap:wrap;margin:26px 0 38px}
+.providers span{font:14px var(--mono);color:#ccddff;background:#101b2f;border:1px solid #293956;padding:10px 14px;border-radius:7px}
+#tools .more{display:inline-block;margin-top:28px}
+#faq{max-width:880px;padding-bottom:90px}
+footer{border-top:1px solid var(--line);border-bottom:0;flex-wrap:wrap}
+@media(max-width:960px){
+.wide,.tour-title{display:none}
+.bar{justify-content:center}
+.grid{gap:15px}
+#uses article{padding:18px}
+.row a{padding:12px 14px;font-size:14px}
+}
+@media(max-width:800px){
+.intro,.split,.grid{grid-template-columns:1fr}
+.intro{text-align:center;padding:48px 0 0}
+.intro p{margin:auto;font-size:16px;text-wrap:balance}
+.eyebrow,.intro .row{justify-content:center}
+h1{font-size:min(9vw,54px);margin:16px 0}
+h1:lang(en){font-size:min(11vw,58px)}
+.orbit{width:min(100%,490px);margin:0 auto 14px}
+.orbit .tag{font-size:12px;padding:4px 8px}
+.split{gap:24px}
+.grid{gap:24px}
+nav,footer{gap:14px;font-size:14px;min-height:66px}
+nav [hreflang]{padding-left:10px}
+.brand{font-size:20px;gap:6px}
+.brand img{width:30px;height:30px}
+.row{gap:8px;margin:22px 0 12px}
+small{font-size:11px}
+.tour{padding:9px;border-radius:15px}
+.bar{padding:0 0 9px}
+button{padding:5px 10px;font-size:13px}
+.caption{padding:12px 6px 4px;font-size:14px}
+section{padding-top:72px}
+.memory,.start{margin-top:68px;padding:28px 20px}
+blockquote{font-size:17px}
+#faq{padding-bottom:52px}
+}
+@media(max-width:380px){
+button{padding:4px 6px;min-width:44px}
+.row a{gap:4px;padding:10px;font-size:13px}
+nav{gap:8px;font-size:13px}
 }
 </style>
 </head>
@@ -105,7 +142,8 @@ nav .brand img{height:30px;width:30px}
 <a lang="zh" href="?lang=en" hreflang="en">English</a><a lang="en" href="./" hreflang="zh">简体中文</a>
 </nav>
 <main>
-<div class="hero"><div style="width:92%;margin:auto">
+<div class="hero"><div class="intro"><div>
+<div class="eyebrow">Baton &nbsp;/&nbsp; AI Team OS</div>
 <h1 lang="zh">AI 员工一起协作，<br><strong>各自拥有长期记忆。</strong></h1>
 <h1 lang="en">One AI team.<br><strong>A memory for each agent.</strong></h1>
 <p lang="zh">在 Mac 上，让 Claude Code、Codex 等助手一起工作。<br class="wide">从群聊讨论到文件交付，每次交接都能回看。</p>
@@ -115,14 +153,40 @@ nav .brand img{height:30px;width:30px}
 <a href="#team"><span lang="zh">看协作示例</span><span lang="en">See teamwork</span> ↓</a>
 </div>
 <small>Apple Silicon &nbsp; · &nbsp; macOS 13+ &nbsp; · &nbsp; Apache 2.0</small>
+</div>
+<div class="orbit" aria-hidden="true">
+<svg viewBox="0 0 600 480" fill="none">
+  <defs>
+    <linearGradient id="spectrum" x1="0" y1="0" x2="1" y2=".25">
+      <stop stop-color="#44fff6"/><stop offset=".46" stop-color="#328bff"/><stop offset=".76" stop-color="#7162ff"/><stop offset="1" stop-color="#dc96ff"/>
+    </linearGradient>
+    <filter id="haze" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="17"/></filter>
+    <path id="relay" pathLength="100" d="M300 240 C165 34 38 161 72 290 S222 388 300 240 S479 28 532 171 S410 442 300 240Z"/>
+  </defs>
+  <g stroke="#5db5ff" opacity=".27" transform="rotate(-24 300 240)">
+    <ellipse cx="300" cy="240" rx="285" ry="155" stroke-dasharray="2 7"/>
+    <ellipse cx="300" cy="240" rx="274" ry="145"/>
+  </g>
+  <use href="#relay" stroke="url(#spectrum)" stroke-width="36" opacity=".7" filter="url(#haze)"/>
+  <g id="threads" stroke="url(#spectrum)" stroke-width="1.1"></g>
+  <use href="#relay" class="spark" stroke="#edfcff" stroke-width="4" stroke-linecap="round" stroke-dasharray=".15 33.183"/>
+</svg>
+<div class="tag" style="left:19%;top:32%;--tone:#52f4ed"><span lang="zh">资料分析师</span><span lang="en">Researcher</span></div>
+<div class="tag" style="left:48%;top:69%;--tone:#5faaff"><span lang="zh">内容编辑</span><span lang="en">Editor</span></div>
+<div class="tag" style="left:77%;top:22%;--tone:#c59bff"><span lang="zh">审校员</span><span lang="en">Reviewer</span></div>
+</div>
+</div>
+<div class="tour">
+<div class="bar"><div class="tour-title">Baton &nbsp;/&nbsp; Workspace</div>
 <div class="views">
 <button data-shot="team-chat" aria-pressed="true"><span lang="zh">群聊</span><span lang="en">Chat</span></button>
 <button data-shot="employees" aria-pressed="false"><span lang="zh">员工</span><span lang="en">Agents</span></button>
 <button data-shot="project-board" aria-pressed="false"><span lang="zh">项目看板</span><span lang="en">Board</span></button>
 <button data-shot="workspace-files" aria-pressed="false"><span lang="zh">交付文件</span><span lang="en">Files</span></button>
 </div>
-<div aria-live="polite"><p class="caption" data-caption="team-chat"><span lang="zh">在群里 @ 资料分析师和编辑，让他们分别核对原文和初稿。</span><span lang="en">Mention the researcher and editor to check the source and the draft separately.</span></p><p class="caption" data-caption="employees" hidden><span lang="zh">为每位员工配置职责和运行时，保存常用的团队组合。</span><span lang="en">Give each agent a role and a runtime, then save a team you can reuse.</span></p><p class="caption" data-caption="project-board" hidden><span lang="zh">按项目整理任务，查看哪些工作还在进行、哪些等你验收。</span><span lang="en">See work in progress and tasks waiting for your review, grouped by project.</span></p><p class="caption" data-caption="workspace-files" hidden><span lang="zh">打开交付文件，对照原文检查价格、日期和修改记录。</span><span lang="en">Inspect the final file and check prices and dates against the source.</span></p></div>
+</div>
 <a id="zoom" href="media/team-chat.png"><img class="screen" id="chat" src="media/team-chat.png" alt="林间笔记项目群聊" width="1280" height="800" style="height:auto"></a>
+<div aria-live="polite"><p class="caption" data-caption="team-chat"><span lang="zh">在群里 @ 资料分析师和编辑，让他们分别核对原文和初稿。</span><span lang="en">Mention the researcher and editor to check the source and the draft separately.</span></p><p class="caption" data-caption="employees" hidden><span lang="zh">为每位员工配置职责和运行时，保存常用的团队组合。</span><span lang="en">Give each agent a role and a runtime, then save a team you can reuse.</span></p><p class="caption" data-caption="project-board" hidden><span lang="zh">按项目整理任务，查看哪些工作还在进行、哪些等你验收。</span><span lang="en">See work in progress and tasks waiting for your review, grouped by project.</span></p><p class="caption" data-caption="workspace-files" hidden><span lang="zh">打开交付文件，对照原文检查价格、日期和修改记录。</span><span lang="en">Inspect the final file and check prices and dates against the source.</span></p></div>
 </div></div>
 <section class="split" id="team">
 <div>
@@ -166,9 +230,9 @@ nav .brand img{height:30px;width:30px}
 <strong><span lang="zh">使用场景</span><span lang="en">Use cases</span></strong>
 <h2><span lang="zh">下一次，可以把什么交给团队？</span><span lang="en">What could your team take on next?</span></h2>
 <div class="grid">
-<article><h3><span lang="zh">每周整理项目进展</span><span lang="en">Weekly project update</span></h3><p><span lang="zh">在自动化里设置每周计划。让分析师从指定的周报素材提取进展，编辑按“已完成、风险、下周计划”整理，保留原始文件链接。</span><span lang="en">Schedule a weekly task. Have a researcher extract updates from your notes and an editor organize them into progress, risks and next steps, with links to the originals.</span></p><details><summary><span lang="zh">查看任务示例</span><span lang="en">Example brief</span></summary><p><span lang="zh">请读取本周的项目记录，按已完成、风险、下周计划整理成 weekly.md。每条进展注明源文件，负责人和截止日期缺失时写“待确认”。</span><span lang="en">Turn this week’s project notes into weekly.md. Group updates by progress, risks and next steps. Cite each source file and flag missing owners or deadlines.</span></p></details></article>
-<article><h3><span lang="zh">对比候选方案</span><span lang="en">Compare proposals</span></h3><p><span lang="zh">把几份报价交给不同员工，统一按总价、交付日和服务范围整理。请审校员把缺失项列成一份追问清单。</span><span lang="en">Give each agent a quote to summarize by price, date and scope. Ask a reviewer to collect missing details into follow-up questions.</span></p><details><summary><span lang="zh">查看任务示例</span><span lang="en">Example brief</span></summary><p><span lang="zh">请对照目录里的报价单生成 comparison.md。逐项列出币种、含税总价、交付日和服务范围。保留原始计价单位，不推算缺失价格，最后列出要向供应商确认的问题。</span><span lang="en">Compare the quotes in this folder in comparison.md. Include currency, total with tax, delivery date and scope. Preserve original units, flag missing prices and list questions for suppliers.</span></p></details></article>
-<article><h3><span lang="zh">审查代码变更</span><span lang="en">Review a code change</span></h3><p><span lang="zh">一位员工解释变更影响，另一位根据改动补测试。要求交付测试结果和未覆盖的风险，再由你看差异、决定是否采用。</span><span lang="en">Ask one agent to explain a diff and another to add tests. Review the test output, remaining risks and patch before deciding what to keep.</span></p><details><summary><span lang="zh">查看任务示例</span><span lang="en">Example brief</span></summary><p><span lang="zh">请检查当前未提交的改动，说明受影响的功能和最可能出错的边界条件。为其中一项补充测试并运行，列出测试命令、结果和未验证项。不要提交改动。</span><span lang="en">Review the uncommitted diff. Identify affected features and likely edge cases. Add and run a test for one of them. Report commands, outcomes and remaining gaps. Leave the changes uncommitted.</span></p></details></article>
+<article><svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16h16 M8 15l4-5 3 2 5-7"/></svg><h3><span lang="zh">每周整理项目进展</span><span lang="en">Weekly project update</span></h3><p><span lang="zh">在自动化里设置每周计划。让分析师从指定的周报素材提取进展，编辑按“已完成、风险、下周计划”整理，保留原始文件链接。</span><span lang="en">Schedule a weekly task. Have a researcher extract updates from your notes and an editor organize them into progress, risks and next steps, with links to the originals.</span></p><details><summary><span lang="zh">查看任务示例</span><span lang="en">Example brief</span></summary><p><span lang="zh">请读取本周的项目记录，按已完成、风险、下周计划整理成 weekly.md。每条进展注明源文件，负责人和截止日期缺失时写“待确认”。</span><span lang="en">Turn this week’s project notes into weekly.md. Group updates by progress, risks and next steps. Cite each source file and flag missing owners or deadlines.</span></p></details></article>
+<article><svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h7v13H3z M14 3h7v16h-7z"/></svg><h3><span lang="zh">对比候选方案</span><span lang="en">Compare proposals</span></h3><p><span lang="zh">把几份报价交给不同员工，统一按总价、交付日和服务范围整理。请审校员把缺失项列成一份追问清单。</span><span lang="en">Give each agent a quote to summarize by price, date and scope. Ask a reviewer to collect missing details into follow-up questions.</span></p><details><summary><span lang="zh">查看任务示例</span><span lang="en">Example brief</span></summary><p><span lang="zh">请对照目录里的报价单生成 comparison.md。逐项列出币种、含税总价、交付日和服务范围。保留原始计价单位，不推算缺失价格，最后列出要向供应商确认的问题。</span><span lang="en">Compare the quotes in this folder in comparison.md. Include currency, total with tax, delivery date and scope. Preserve original units, flag missing prices and list questions for suppliers.</span></p></details></article>
+<article><svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 6l-5 6 5 6 M17 6l5 6-5 6 M14 3l-4 18"/></svg><h3><span lang="zh">审查代码变更</span><span lang="en">Review a code change</span></h3><p><span lang="zh">一位员工解释变更影响，另一位根据改动补测试。要求交付测试结果和未覆盖的风险，再由你看差异、决定是否采用。</span><span lang="en">Ask one agent to explain a diff and another to add tests. Review the test output, remaining risks and patch before deciding what to keep.</span></p><details><summary><span lang="zh">查看任务示例</span><span lang="en">Example brief</span></summary><p><span lang="zh">请检查当前未提交的改动，说明受影响的功能和最可能出错的边界条件。为其中一项补充测试并运行，列出测试命令、结果和未验证项。不要提交改动。</span><span lang="en">Review the uncommitted diff. Identify affected features and likely edge cases. Add and run a test for one of them. Report commands, outcomes and remaining gaps. Leave the changes uncommitted.</span></p></details></article>
 </div>
 
 </section>
@@ -209,6 +273,20 @@ nav .brand img{height:30px;width:30px}
 </main>
 <footer><b style="margin-right:auto">Baton</b><a href="https://github.com/dengdai68/Baton/blob/main/docs/README.md"><span lang="zh">文档</span><span lang="en">Docs (中文)</span></a><a href="https://github.com/dengdai68/Baton/issues">GitHub Issues ↗</a></footer>
 <script>
+// Offset the control points in opposite directions to twist the two ribbons.
+const threads = document.querySelector('#threads')
+for (let i = -32; i <= 32; i++) {
+  const strand = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+  const x = i * 0.75
+  const y = 13 * Math.sin(i / 12)
+  strand.setAttribute('d', `M300 ${240+y}
+    C${165+x} ${34-i*2.3} ${38-x} ${161+i*2} ${72-x} ${290+y}
+    S${222+x} ${388-i*2.8} 300 ${240+y}
+    S${479-x} ${28+i*3} ${532+x} ${171-y}
+    S${410+x} ${442+i*2.6} 300 ${240+y}Z`)
+  strand.setAttribute('opacity', 0.45 + Math.abs(i) / 82)
+  threads.append(strand)
+}
 const media = name => 'media/' + name + (english ? '.en' : '') + '.png'
 const chat = document.querySelector('#chat')
 if (english) {
