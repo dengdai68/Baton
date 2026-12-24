@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baton · AI Team OS for macOS</title>
+<meta name="description" content="在 Mac 上让 Claude Code、Codex 等 AI 助手分工交接，保留各自的长期记忆。Coordinate AI agents on your Mac, with a memory for each teammate.">
+<meta property="og:image" content="https://repository-images.githubusercontent.com/1457429957/1f7c685e-722c-4a7a-a768-79f93610e417">
+<link rel="icon" href="media/baton-icon.png">
+<script>
+const english = new URLSearchParams(location.search).get('lang') === 'en'
+if (english) document.documentElement.lang = 'en'
+</script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#0a1936;font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+html:lang(en) [lang=zh],html:lang(zh) [lang=en]{display:none}
+a{color:inherit;text-decoration:none}
+a:hover{color:#115bea;text-decoration:underline}
+nav,footer,.row,.brand{display:flex;align-items:center;gap:24px}
+nav,footer,section{width:min(1100px,92%);margin:auto}
+nav,footer{min-height:84px;font-size:15px;font-weight:550}
+.brand{margin-right:auto;gap:10px;font-size:24px;letter-spacing:-1px}
+.brand img{border-radius:24%;box-shadow:0 2px 9px #13295019}
+.hero{text-align:center;padding:65px 0 0;background:radial-gradient(ellipse at 50% 100%,#b1e4ff,transparent 60%),linear-gradient(white 15%,#edf5ff 72%,white 98%)}
+h1,h2,p{margin:0}
+h1{font-size:clamp(42px,6vw,82px);letter-spacing:-.055em;line-height:1.14}
+strong{color:#125bdf}
+.hero p{margin:24px auto;max-width:650px;font-size:clamp(17px,2vw,21px);color:#415371;text-wrap:balance}
+.row{justify-content:center;gap:12px}
+.row a{border:1px solid #cbdaef;border-radius:12px;padding:12px 22px;background:white;font-weight:600}
+.row a:first-child{background:#105be7;color:white;border-color:transparent;box-shadow:0 5px 14px #105be72b}
+small{display:block;margin:14px auto 42px;color:#536581}
+.screen{width:100%;display:block;border-radius:14px;box-shadow:0 24px 60px #12305f21,0 0 0 1px #13295015}
+.hero .screen{max-width:980px;margin:auto}
+section{padding-top:116px}
+h2{font-size:clamp(30px,4vw,50px);line-height:1.16;letter-spacing:-.04em;margin:14px 0 22px;text-wrap:balance}
+section p{color:#42536e;margin-bottom:20px}
+details{border-top:1px solid #d2deed;padding:16px 0}
+summary{font-weight:650;font-size:20px;cursor:pointer}
+details[open] summary{color:#105be7}
+details p{margin:10px 0 0}
+.split{display:grid;grid-template-columns:4fr 6fr;gap:5%;align-items:center}
+.memory{background:#091c40;color:white;border-radius:24px;padding:6%;margin:96px auto 0}
+.memory p{color:#c5d9f8}
+.memory strong{color:#71d7ff}
+blockquote{margin:0 0 22px;padding-left:22px;border-left:3px solid #55caff;font-size:22px}
+footer{padding:34px 0;flex-wrap:wrap}
+@media(max-width:760px){
+ nav,footer{gap:14px;font-size:14px;min-height:66px}
+ .wide{display:none}
+ .hero{padding-top:40px}
+ .row a{padding:11px 13px;font-size:14px}
+ .split{display:block}
+ .screen{margin-top:24px;border-radius:8px}
+ section{padding-top:70px}
+ .memory{margin-top:64px;padding:28px 22px}
+ blockquote{font-size:18px}
+ h1:lang(zh){font-size:9vw}
+}
+</style>
+</head>
+<body>
+<nav>
+<a class="brand" href="#"><img width="38" height="38" src="media/baton-icon.png" alt="">Baton</a>
+<a class="wide" href="#team"><span lang="zh">团队协作</span><span lang="en">Teamwork</span></a>
+<a class="wide" href="#memory"><span lang="zh">长期记忆</span><span lang="en">Memory</span></a>
+<a href="https://github.com/dengdai68/Baton">GitHub ↗</a>
+<a lang="zh" href="?lang=en" hreflang="en">English</a><a lang="en" href="./" hreflang="zh">简体中文</a>
+</nav>
+<main>
+<div class="hero"><div style="width:92%;margin:auto">
+<h1 lang="zh">AI 员工一起协作，<br><strong>各自拥有长期记忆。</strong></h1>
+<h1 lang="en">One AI team.<br><strong>A memory for each agent.</strong></h1>
+<p lang="zh">在 Mac 上，让 Claude Code、Codex 等助手一起工作。<br class="wide">从群聊讨论到文件交付，每次交接都能回看。</p>
+<p lang="en">Bring Claude Code, Codex and other agents together on your Mac. Follow every handoff from group chat to the final file.</p>
+<div class="row">
+<a href="https://github.com/dengdai68/Baton/releases/latest"><span lang="zh">下载 macOS 版</span><span lang="en">Download for macOS</span> ↓</a>
+<a href="#team"><span lang="zh">看协作示例</span><span lang="en">See teamwork</span> ↓</a>
+</div>
+<small>Apple Silicon &nbsp; · &nbsp; macOS 13+ &nbsp; · &nbsp; Apache 2.0</small>
+<a id="zoom" href="media/team-chat.png"><img class="screen" id="chat" src="media/team-chat.png" alt="林间笔记项目群聊" width="1280" height="800" style="height:auto"></a>
+</div></div>
+<section class="split" id="team">
+<div>
+<strong lang="zh">协作示例 / 林间笔记</strong><strong lang="en">Example / Grove Notes</strong>
+<h2 lang="zh">谁把“价格未定”写成了“免费试用”？</h2>
+<h2 lang="en">Who promised a free trial?</h2>
+<p lang="zh">一份发布说明，三个步骤。展开步骤查看对应界面。截图使用示例数据，未调用模型。</p>
+<p lang="en">Follow a release note through three steps. Open each step to see the app with sample data and no model calls.</p>
+<details name="steps" open data-image="task-create">
+<summary><span lang="zh">01　分配任务</span><span lang="en">01　Assign the work</span></summary>
+<p lang="zh">选一位经理，让分析师核对定价原文，编辑修稿，审校员检查最后一版。</p>
+<p lang="en">Choose a lead, a researcher to check pricing, an editor to revise the draft and a reviewer to verify it.</p>
+</details>
+<details name="steps" data-image="workspace-collaboration">
+<summary><span lang="zh">02　追踪交接</span><span lang="en">02　Trace the handoff</span></summary>
+<p lang="zh">沿着协作记录，查看分析师找到的原文，以及经理转交给编辑的修改意见。</p>
+<p lang="en">Follow the source text from the researcher to the lead, then read the instructions sent to the editor.</p>
+</details>
+<details name="steps" data-image="workspace-files">
+<summary><span lang="zh">03　验收文件</span><span lang="en">03　Review the file</span></summary>
+<p lang="zh">打开发布说明，确认“免费试用”已改回“价格未定”。对照原文检查后，由你确认完成。</p>
+<p lang="en">Open the file and check that “free trial” is gone. Confirm completion once the draft matches the brief.</p>
+</details>
+</div>
+<a id="full" href="media/task-create.png"><img class="screen" id="step" src="media/task-create.png" alt="分配任务"></a>
+</section>
+<section class="memory" id="memory">
+<strong lang="zh">员工记忆</strong><strong lang="en">Agent memory</strong>
+<h2 lang="zh">记住核对方法，别记错下一次的价格。</h2>
+<h2 lang="en">Keep the rule. Leave the price with the project.</h2>
+<blockquote lang="zh">“以后写发布说明，价格和日期都要有来源。没写的标成待确认。”</blockquote>
+<blockquote lang="en">“Always cite prices and dates in release notes. Flag anything missing for review.”</blockquote>
+<p lang="zh">把这条偏好存进编辑的通用记忆，把这次的定价留在当前任务。每位员工的记忆独立，你可以搜索、修改或删除。Baton 在本机检索，每轮最多把三条相关记忆发给所用模型。</p>
+<p lang="en">Save this preference for the editor and keep pricing in the task. You can search, edit or delete each agent’s memories. Baton retrieves them locally and sends up to three relevant entries to the model per turn.</p>
+<a lang="zh" href="https://github.com/dengdai68/Baton/blob/main/docs/quickstart.md">跟着教程完成第一次交付 →</a>
+<a lang="en" href="https://github.com/dengdai68/Baton/blob/main/README.en.md#quick-start">Try your first task →</a>
+</section>
+</main>
+<footer><b style="margin-right:auto">Baton</b><a href="https://github.com/dengdai68/Baton/blob/main/docs/README.md"><span lang="zh">文档</span><span lang="en">Docs (中文)</span></a><a href="https://github.com/dengdai68/Baton/issues">GitHub Issues ↗</a></footer>
+<script>
+const media = name => 'media/' + name + (english ? '.en' : '') + '.png'
+const chat = document.querySelector('#chat')
+if (english) {
+  chat.src = document.querySelector('#zoom').href = media('team-chat')
+  chat.alt = 'Grove Notes team chat'
+}
+const steps = document.querySelectorAll('details')
+function showStep(item) {
+  if (!item.open) return
+  for (const other of steps) if (other !== item) other.open = false
+  const image = document.querySelector('#step')
+  image.src = document.querySelector('#full').href = media(item.dataset.image)
+  image.alt = item.querySelector('summary').innerText
+}
+steps.forEach(item => item.addEventListener('toggle', () => showStep(item)))
+showStep(steps[0])
+</script>
+</body>
+</html>

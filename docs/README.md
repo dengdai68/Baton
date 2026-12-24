@@ -1,5 +1,7 @@
 # 文档索引
 
+[官网首页](index.html)展示中英文协作示例与员工记忆。GitHub Pages 从 main 的 docs 目录直接发布静态文件。
+
 [首次使用](quickstart.md)从安装走到第一次文件交付。[产品规格](01-product-requirements.md)按模块介绍用户能完成的工作。
 开发时用[模块地图](00-ai-map.md)定位代码与测试。下表按问题列出负责契约的文档，版本变化查[变更记录](../CHANGELOG.md)。
 
