@@ -47,7 +47,7 @@ details p{margin:10px 0 0}
 blockquote{margin:0 0 22px;padding-left:22px;border-left:3px solid #55caff;font-size:22px}
 footer{padding:34px 0;flex-wrap:wrap}
 @media(max-width:760px){
- nav,footer{gap:14px;font-size:14px;min-height:66px}
+ nav,footer{gap:10px;font-size:14px;min-height:66px}
  .wide{display:none}
  .hero{padding-top:40px}
  .row a{padding:11px 13px;font-size:14px}
@@ -58,6 +58,39 @@ footer{padding:34px 0;flex-wrap:wrap}
  blockquote{font-size:18px}
  h1:lang(zh){font-size:9vw}
 }
+
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px;margin-top:32px}
+article{display:flex;flex-direction:column;border-top:1px solid #cad7e9;padding-top:22px}
+h3{margin:0 0 10px;font-size:21px;line-height:1.35}
+article details{margin-top:auto;border:0;padding:8px 0 0}
+article summary{font-size:16px;color:#105be7}
+.memory article{border-color:#385578}
+.memory article p{margin-bottom:0}
+.views{display:flex;justify-content:center;gap:5px;flex-wrap:wrap}
+button{font:inherit;cursor:pointer;background:transparent;color:#244477;padding:8px 16px;border-radius:24px;border:0;font-weight:550}
+button[aria-pressed=true]{background:#102952;color:white}
+button:hover{box-shadow:0 0 0 1px #5288d3}
+.hero .caption{font-size:15px;min-height:2em;margin:12px auto 18px}
+small{margin-bottom:32px}
+.providers{color:#254c8c;font-weight:600;display:flex;gap:14px 30px;flex-wrap:wrap;margin:26px 0 20px}
+.start{background:#eff6ff;padding:56px 6%;border-radius:22px;margin-top:92px}
+.start .row{justify-content:flex-start;flex-wrap:wrap}
+#faq{max-width:880px;padding-bottom:84px}
+#faq summary{font-size:18px}
+footer{border-top:1px solid #d2deed}
+.more{font-weight:600;color:#105be7}
+section{scroll-margin-top:24px}
+@media(max-width:850px){
+.grid{grid-template-columns:1fr;gap:20px}
+article p{margin:0}
+nav .wide{display:none}
+.start{padding:32px 20px;margin-top:64px}
+.providers{gap:10px 20px}
+button{font-size:14px;padding:8px 10px}
+nav .brand{gap:4px;font-size:20px}
+nav .brand img{height:30px;width:30px}
+.hero .caption{min-height:3.4em;margin-bottom:0}
+}
 </style>
 </head>
 <body>
@@ -65,6 +98,9 @@ footer{padding:34px 0;flex-wrap:wrap}
 <a class="brand" href="#"><img width="38" height="38" src="media/baton-icon.png" alt="">Baton</a>
 <a class="wide" href="#team"><span lang="zh">团队协作</span><span lang="en">Teamwork</span></a>
 <a class="wide" href="#memory"><span lang="zh">长期记忆</span><span lang="en">Memory</span></a>
+<a class="wide" href="#uses"><span lang="zh">使用场景</span><span lang="en">Use cases</span></a>
+<a href="#start"><span lang="zh">上手</span><span lang="en">Start</span></a>
+<a class="wide" href="#faq">FAQ</a>
 <a href="https://github.com/dengdai68/Baton">GitHub ↗</a>
 <a lang="zh" href="?lang=en" hreflang="en">English</a><a lang="en" href="./" hreflang="zh">简体中文</a>
 </nav>
@@ -79,6 +115,13 @@ footer{padding:34px 0;flex-wrap:wrap}
 <a href="#team"><span lang="zh">看协作示例</span><span lang="en">See teamwork</span> ↓</a>
 </div>
 <small>Apple Silicon &nbsp; · &nbsp; macOS 13+ &nbsp; · &nbsp; Apache 2.0</small>
+<div class="views">
+<button data-shot="team-chat" aria-pressed="true"><span lang="zh">群聊</span><span lang="en">Chat</span></button>
+<button data-shot="employees" aria-pressed="false"><span lang="zh">员工</span><span lang="en">Agents</span></button>
+<button data-shot="project-board" aria-pressed="false"><span lang="zh">项目看板</span><span lang="en">Board</span></button>
+<button data-shot="workspace-files" aria-pressed="false"><span lang="zh">交付文件</span><span lang="en">Files</span></button>
+</div>
+<div aria-live="polite"><p class="caption" data-caption="team-chat"><span lang="zh">在群里 @ 资料分析师和编辑，让他们分别核对原文和初稿。</span><span lang="en">Mention the researcher and editor to check the source and the draft separately.</span></p><p class="caption" data-caption="employees" hidden><span lang="zh">为每位员工配置职责和运行时，保存常用的团队组合。</span><span lang="en">Give each agent a role and a runtime, then save a team you can reuse.</span></p><p class="caption" data-caption="project-board" hidden><span lang="zh">按项目整理任务，查看哪些工作还在进行、哪些等你验收。</span><span lang="en">See work in progress and tasks waiting for your review, grouped by project.</span></p><p class="caption" data-caption="workspace-files" hidden><span lang="zh">打开交付文件，对照原文检查价格、日期和修改记录。</span><span lang="en">Inspect the final file and check prices and dates against the source.</span></p></div>
 <a id="zoom" href="media/team-chat.png"><img class="screen" id="chat" src="media/team-chat.png" alt="林间笔记项目群聊" width="1280" height="800" style="height:auto"></a>
 </div></div>
 <section class="split" id="team">
@@ -103,6 +146,7 @@ footer{padding:34px 0;flex-wrap:wrap}
 <p lang="zh">打开发布说明，确认“免费试用”已改回“价格未定”。对照原文检查后，由你确认完成。</p>
 <p lang="en">Open the file and check that “free trial” is gone. Confirm completion once the draft matches the brief.</p>
 </details>
+<p><a class="more" lang="zh" href="media/task-lanes-replay.gif">回放交接过程 ↗</a><a class="more" lang="en" href="media/task-lanes-replay.en.gif">Replay the handoffs ↗</a></p>
 </div>
 <a id="full" href="media/task-create.png"><img class="screen" id="step" src="media/task-create.png" alt="分配任务"></a>
 </section>
@@ -112,10 +156,55 @@ footer{padding:34px 0;flex-wrap:wrap}
 <h2 lang="en">Keep the rule. Leave the price with the project.</h2>
 <blockquote lang="zh">“以后写发布说明，价格和日期都要有来源。没写的标成待确认。”</blockquote>
 <blockquote lang="en">“Always cite prices and dates in release notes. Flag anything missing for review.”</blockquote>
-<p lang="zh">把这条偏好存进编辑的通用记忆，把这次的定价留在当前任务。每位员工的记忆独立，你可以搜索、修改或删除。Baton 在本机检索，每轮最多把三条相关记忆发给所用模型。</p>
-<p lang="en">Save this preference for the editor and keep pricing in the task. You can search, edit or delete each agent’s memories. Baton retrieves them locally and sends up to three relevant entries to the model per turn.</p>
-<a lang="zh" href="https://github.com/dengdai68/Baton/blob/main/docs/quickstart.md">跟着教程完成第一次交付 →</a>
-<a lang="en" href="https://github.com/dengdai68/Baton/blob/main/README.en.md#quick-start">Try your first task →</a>
+<div class="grid">
+<article><h3><span lang="zh">员工通用记忆</span><span lang="en">Agent memory</span></h3><p><span lang="zh">“价格要附来源”是编辑的工作习惯。换一个项目，同一位编辑仍能找回这条偏好。</span><span lang="en">“Cite the source for every price” follows the editor to the next project.</span></p></article>
+<article><h3><span lang="zh">任务或会话记忆</span><span lang="en">Task or chat memory</span></h3><p><span lang="zh">“林间笔记这版价格未定”只留在当前任务里。换到别的产品，就不会从这条记忆里取定价。</span><span lang="en">“Grove Notes pricing is undecided” stays in this task. It won’t be recalled for another product.</span></p></article>
+<article><h3><span lang="zh">团队共同要求</span><span lang="en">Team instructions</span></h3><p><span lang="zh">如果审校员也要核对价格，把要求写进任务说明。每位员工的记忆独立，彼此不会自动共享。</span><span lang="en">If the reviewer also needs to verify prices, put the rule in the brief. Agents do not automatically share memories.</span></p></article>
+</div>
+</section>
+<section id="uses">
+<strong><span lang="zh">使用场景</span><span lang="en">Use cases</span></strong>
+<h2><span lang="zh">下一次，可以把什么交给团队？</span><span lang="en">What could your team take on next?</span></h2>
+<div class="grid">
+<article><h3><span lang="zh">每周整理项目进展</span><span lang="en">Weekly project update</span></h3><p><span lang="zh">在自动化里设置每周计划。让分析师从指定的周报素材提取进展，编辑按“已完成、风险、下周计划”整理，保留原始文件链接。</span><span lang="en">Schedule a weekly task. Have a researcher extract updates from your notes and an editor organize them into progress, risks and next steps, with links to the originals.</span></p><details><summary><span lang="zh">查看任务示例</span><span lang="en">Example brief</span></summary><p><span lang="zh">请读取本周的项目记录，按已完成、风险、下周计划整理成 weekly.md。每条进展注明源文件，负责人和截止日期缺失时写“待确认”。</span><span lang="en">Turn this week’s project notes into weekly.md. Group updates by progress, risks and next steps. Cite each source file and flag missing owners or deadlines.</span></p></details></article>
+<article><h3><span lang="zh">对比候选方案</span><span lang="en">Compare proposals</span></h3><p><span lang="zh">把几份报价交给不同员工，统一按总价、交付日和服务范围整理。请审校员把缺失项列成一份追问清单。</span><span lang="en">Give each agent a quote to summarize by price, date and scope. Ask a reviewer to collect missing details into follow-up questions.</span></p><details><summary><span lang="zh">查看任务示例</span><span lang="en">Example brief</span></summary><p><span lang="zh">请对照目录里的报价单生成 comparison.md。逐项列出币种、含税总价、交付日和服务范围。保留原始计价单位，不推算缺失价格，最后列出要向供应商确认的问题。</span><span lang="en">Compare the quotes in this folder in comparison.md. Include currency, total with tax, delivery date and scope. Preserve original units, flag missing prices and list questions for suppliers.</span></p></details></article>
+<article><h3><span lang="zh">审查代码变更</span><span lang="en">Review a code change</span></h3><p><span lang="zh">一位员工解释变更影响，另一位根据改动补测试。要求交付测试结果和未覆盖的风险，再由你看差异、决定是否采用。</span><span lang="en">Ask one agent to explain a diff and another to add tests. Review the test output, remaining risks and patch before deciding what to keep.</span></p><details><summary><span lang="zh">查看任务示例</span><span lang="en">Example brief</span></summary><p><span lang="zh">请检查当前未提交的改动，说明受影响的功能和最可能出错的边界条件。为其中一项补充测试并运行，列出测试命令、结果和未验证项。不要提交改动。</span><span lang="en">Review the uncommitted diff. Identify affected features and likely edge cases. Add and run a test for one of them. Report commands, outcomes and remaining gaps. Leave the changes uncommitted.</span></p></details></article>
+</div>
+
+</section>
+<section id="tools">
+<strong><span lang="zh">运行时与扩展</span><span lang="en">Runtimes and tools</span></strong>
+<h2><span lang="zh">从你已经在用的助手开始</span><span lang="en">Start with a CLI you already use</span></h2>
+<p><span lang="zh">只需登录一种受支持的命令行工具。员工可以共用它，也可以各自选择不同的运行时。可用模型、思考等级和扩展支持因工具而异。</span><span lang="en">Sign in to one supported command-line tool. Agents can share it or use different runtimes. Models, reasoning settings and extension support vary by runtime.</span></p>
+<div class="providers"><span>Claude Code</span><span>Codex</span><span>DeepSeek Harness</span><span>Cursor</span><span>Gemini CLI</span><span>Qwen Code</span><span>Kimi Code</span><span>Pi</span><span>OpenCode</span></div>
+<div class="grid">
+<article><h3><span lang="zh">复用工作流</span><span lang="en">Reusable workflows</span></h3><p><span lang="zh">把反复出现的步骤和交接关系存成工作流。下次创建任务，选择团队和工作流，再补充本次目标。</span><span lang="en">Save recurring steps and handoffs as a workflow. Choose it with a team when creating the next task, then add the new brief.</span></p></article>
+<article><h3><span lang="zh">接入 Skill 和 MCP</span><span lang="en">Skills and MCP</span></h3><p><span lang="zh">在扩展中心管理插件和 MCP 服务。把常用的写作规范或工具分给需要它们的角色或员工。</span><span lang="en">Manage plugins and MCP servers in the extension center. Assign writing guidelines and tools to the roles or agents that need them.</span></p></article>
+<article><h3><span lang="zh">手机接续工作</span><span lang="en">Mobile access</span></h3><p><span lang="zh">在 Mac 上配置远程访问，用 iOS 或 Android 扫码配对。离开电脑后，仍可回复澄清、参与群聊、检查交付文件。</span><span lang="en">Configure remote access on your Mac and pair an iOS or Android device. Answer questions, join group chats and inspect files away from your desk.</span></p></article>
+</div>
+<a class="more" href="https://github.com/dengdai68/Baton-Marketplace">Baton Marketplace ↗</a>
+</section>
+<section class="start" id="start">
+<strong><span lang="zh">快速上手</span><span lang="en">Quick start</span></strong>
+<h2><span lang="zh">给团队一份练习稿</span><span lang="en">Try a small editing task</span></h2>
+<div class="grid">
+<article><h3><span lang="zh">01　安装 Baton</span><span lang="en">01　Install Baton</span></h3><p><span lang="zh">在 Apple Silicon Mac 上下载 DMG，拖入「应用程序」。首次启动时创建本机管理员，选一个空目录做练习。</span><span lang="en">On an Apple Silicon Mac, open the DMG and drag Baton into Applications. Create a local admin account and choose an empty practice folder.</span></p></article>
+<article><h3><span lang="zh">02　连接助手</span><span lang="en">02　Connect a CLI</span></h3><p><span lang="zh">安装并登录一种 CLI，在「设置 → 运行时」检查连接。创建编辑和审校员，先让他们共用这一种运行时。</span><span lang="en">Install and sign in to a supported CLI. Check Settings → Runtimes, then create an editor and a reviewer using that runtime.</span></p></article>
+<article><h3><span lang="zh">03　验收第一份文件</span><span lang="en">03　Check the result</span></h3><p><span lang="zh">准备一份素材和一份初稿，新建任务并指定负责人。让团队找出没有依据的说法，交付修订稿和核对清单。</span><span lang="en">Start a task with a brief and a draft. Pick a lead and ask for a revised file and a checklist of claims the source doesn’t support.</span></p></article>
+</div>
+<div class="row">
+<a href="https://github.com/dengdai68/Baton/releases/latest"><span lang="zh">下载 macOS 版</span><span lang="en">Download for macOS</span> ↓</a>
+<a lang="zh" href="https://github.com/dengdai68/Baton/blob/main/docs/quickstart.md">获取练习素材 →</a>
+<a lang="en" href="https://github.com/dengdai68/Baton/blob/main/README.en.md#quick-start">Follow the tutorial →</a>
+</div>
+</section>
+<section id="faq">
+<h2><span lang="zh">常见问题</span><span lang="en">Frequently asked questions</span></h2>
+<details><summary><span lang="zh">需要为每位员工买订阅吗？</span><span lang="en">Do I need a subscription per agent?</span></summary><p><span lang="zh">多位员工可以共用已登录的运行时。Baton 按 Apache 2.0 开源，模型调用、订阅和第三方工具由对应服务计费。多人接力可能产生多次调用。</span><span lang="en">Agents can share a signed-in runtime. Baton is open source under Apache 2.0. Provider subscriptions, model usage and third-party tools are billed separately. Handoffs can involve multiple calls.</span></p></details>
+<details><summary><span lang="zh">我的资料会离开 Mac 吗？</span><span lang="en">Can my data leave my Mac?</span></summary><p><span lang="zh">记忆检索在本机完成，每轮最多选出三条相关记忆。使用远程模型时，选中的内容会和本轮输入一起发送给模型服务。请先用脱敏材料试用。</span><span lang="en">Memory retrieval runs locally. Up to three matching entries per turn can be sent with the prompt to a remote model. Start with non-sensitive sample files.</span></p></details>
+<details><summary><span lang="zh">记错了怎么办？</span><span lang="en">How do I fix an incorrect memory?</span></summary><p><span lang="zh">进入「数字员工」，选中员工，打开「记忆」搜索、修改或删除记录。更正影响以后召回的内容，无法撤回之前已经发给模型的信息。</span><span lang="en">Select the agent and open Memory to search, edit or delete entries. Changes affect future retrieval and cannot retract information already sent to a model.</span></p></details>
+<details><summary><span lang="zh">员工只能操作工作目录吗？</span><span lang="en">Are agents confined to the project folder?</span></summary><p><span lang="zh">员工以你的 Mac 用户权限执行操作。项目和工作目录用于整理任务和文件，不提供沙箱隔离。请先检查所用工具的权限设置。</span><span lang="en">Agents run with your Mac user permissions. Project folders organize work but do not sandbox it. Review tool permissions before starting.</span></p></details>
+<details><summary><span lang="zh">需要自己部署服务器吗？</span><span lang="en">Do I need to host a server?</span></summary><p><span lang="zh">单机使用时，桌面应用自带本机服务。手机连接的是 Mac 上的工作空间，远程使用时请确保该服务在线且可访问。</span><span lang="en">The Mac app includes its own local service. Mobile clients connect to that workspace, so keep the service running and reachable for remote use.</span></p></details>
 </section>
 </main>
 <footer><b style="margin-right:auto">Baton</b><a href="https://github.com/dengdai68/Baton/blob/main/docs/README.md"><span lang="zh">文档</span><span lang="en">Docs (中文)</span></a><a href="https://github.com/dengdai68/Baton/issues">GitHub Issues ↗</a></footer>
@@ -126,7 +215,19 @@ if (english) {
   chat.src = document.querySelector('#zoom').href = media('team-chat')
   chat.alt = 'Grove Notes team chat'
 }
-const steps = document.querySelectorAll('details')
+const views = document.querySelectorAll('[data-shot]')
+for (const view of views) {
+  view.addEventListener('click', () => {
+    for (const button of views) button.setAttribute('aria-pressed', String(button === view))
+    const name = view.dataset.shot
+    for (const caption of document.querySelectorAll('[data-caption]')) {
+      caption.hidden = caption.dataset.caption !== name
+    }
+    chat.src = document.querySelector('#zoom').href = media(name)
+    chat.alt = view.innerText
+  })
+}
+const steps = document.querySelectorAll('#team details')
 function showStep(item) {
   if (!item.open) return
   for (const other of steps) if (other !== item) other.open = false
