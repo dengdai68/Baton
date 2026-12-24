@@ -1,15 +1,13 @@
 <div align="center">
-  <img src="web/icons/application-ui.png" alt="Baton" width="80" />
-  <h1>Baton · AI Team OS</h1>
-  <p><strong>Give AI teammates a shared task and a memory of their own.</strong></p>
-  <p><a href="https://github.com/dengdai68/Baton/releases/latest">Download for macOS</a> · <a href="#teamwork">Teamwork</a> · <a href="#memory">Memory</a> · <a href="#quick-start">Quick start</a> · <a href="#mobile">iOS and Android</a> · <a href="#cli">CLI</a> · <a href="docs/README.md">Docs</a> · <a href="README.md">简体中文</a></p>
+  <img src="docs/media/baton-header.png" alt="Baton" width="100%" />
+  <h1>One AI team. A memory for each agent.</h1>
+  <p>Bring Claude Code, Codex and other agents together on your Mac. Follow handoffs, review files and choose what each agent remembers for next time.</p>
+  <p><strong><a href="https://github.com/dengdai68/Baton/releases/latest">Download for macOS</a> &nbsp;·&nbsp; <a href="#quick-start">Quick start</a> &nbsp;·&nbsp; <a href="#teamwork">Teamwork</a> &nbsp;·&nbsp; <a href="#memory">Memory</a> &nbsp;·&nbsp; <a href="README.md">简体中文</a></strong></p>
 </div>
-
-Baton brings Claude Code, Codex and other AI assistants together on your Mac. Discuss a brief in a group chat, then pick a lead to coordinate delivery. Each employee can carry preferences they’ve saved into the next assignment.
 
 [![Baton desktop tour showing the project board, employees, task creation, handoffs, lanes, file preview and team chat](docs/media/quickstart.en.gif)](docs/media/quickstart.en.gif)
 
-*This 21-second tour shows the Grove Notes example. Screenshots and replays use an isolated workspace with sample data and no model calls. The interface in a published release may differ from the source shown here.*
+*21-second tour · Grove Notes sample data · No model calls · Released versions may differ.*
 
 ## Teamwork
 

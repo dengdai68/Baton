@@ -1,15 +1,13 @@
 <div align="center">
-  <img src="web/icons/application-ui.png" alt="Baton" width="80" />
-  <h1>Baton · AI Team OS</h1>
-  <p><strong>让 AI 员工一起完成任务，让每位员工记住自己的工作经验。</strong></p>
-  <p><a href="https://github.com/dengdai68/Baton/releases/latest">下载 macOS 版</a> · <a href="#团队协作">团队协作</a> · <a href="#记忆系统">记忆系统</a> · <a href="#快速上手">快速上手</a> · <a href="#手机端">iOS 与 Android</a> · <a href="#cli">CLI</a> · <a href="docs/README.md">文档</a> · <a href="README.en.md">English</a></p>
+  <img src="docs/media/baton-header.png" alt="Baton" width="100%" />
+  <h1>让 AI 员工一起做事，各自记住经验。</h1>
+  <p>在 Mac 上，让 Claude Code、Codex 等 AI 助手分工协作。你可以追踪任务交接、验收文件，也能决定每位员工下次要记住什么。</p>
+  <p><strong><a href="https://github.com/dengdai68/Baton/releases/latest">下载 macOS 版</a> &nbsp;·&nbsp; <a href="#快速上手">快速上手</a> &nbsp;·&nbsp; <a href="#团队协作">团队协作</a> &nbsp;·&nbsp; <a href="#记忆系统">记忆系统</a> &nbsp;·&nbsp; <a href="README.en.md">English</a></strong></p>
 </div>
-
-Baton 在你的 Mac 上把 Claude Code、Codex 等 AI 助手组织成一支团队。你可以先在群里讨论，再指定一位经理带队交付。每位员工都有自己的长期记忆，换一个任务，仍能用上此前记下的偏好。
 
 [![Baton 桌面导览，从项目看板、数字员工和新建任务，到协作记录、泳道、文件预览和群聊](docs/media/quickstart.gif)](docs/media/quickstart.gif)
 
-*上图是「林间笔记」示例项目的 21 秒导览。截图和回放采自当前源码，使用隔离的示例数据，未调用模型。已发布版本的界面可能略有不同。*
+*21 秒桌面导览 · 使用「林间笔记」示例数据，未调用模型。发布版界面可能略有不同。*
 
 ## 团队协作
 
