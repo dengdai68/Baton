@@ -2,7 +2,8 @@
 // agents left with a 28pt avatar, humans right in a soft accent bubble, day
 // dividers, collapsible long bodies and amber question cards.
 import type { ReactNode } from 'react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { messageListProps } from './history';
 import { RotateCcw, Undo2 } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
 
@@ -13,6 +14,11 @@ import { Avatar } from '@/ui/avatar';
 import { IconButton } from '@/ui/icon-button';
 import { Markdown } from '@/ui/markdown';
 import { Txt } from '@/ui/text';
+
+export function useMessageList(page: Parameters<typeof messageListProps>[0]) {
+  const drag = useRef<number | null>(null);
+  return messageListProps(page, drag);
+}
 
 export type OutgoingMessageStatus = 'sending' | 'accepted' | 'unconfirmed';
 

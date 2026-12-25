@@ -1393,3 +1393,18 @@ for(const [ask,answer] of [['ask','answer'],['delegate','report']]) test(answer+
   assert.equal(messages[2].replyToMessageId,messages[1].id);
   assert.equal(deliveries.length,2);
 });
+
+test('a completed conversation remount shows recent messages without another page request',async t=>{
+  const f=communicationReaderFixture(t);
+  f.mount();
+  f.take('').resolve({conversations:[]});
+  f.take('/a').resolve(f.result(['1','2']));
+  await f.flush();
+  f.ui.unmount();
+  f.mount();
+  assert.match(f.query('.communication-messages').innerHTML,/message-2/);
+  assert.equal(f.pending.length,0);
+  f.ui.refreshLive();
+  assert.ok(f.take('/a'));
+  assert.ok(f.take(''));
+});

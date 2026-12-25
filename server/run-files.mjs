@@ -70,14 +70,12 @@ function workspaceVisibility(root, { capture = false } = {}) {
       const parent = dirname(folder);
       inherited = await rules(parent === '.' ? '' : parent);
       if (!inherited || !matches(inherited,folder,true)) return null;
-      if (capture) {
-        // A baseline can outlive a directory that has become a file or symlink.
-        const info = await lstat(join(root,folder)).catch(error => {
-          if (error.code !== 'ENOENT') throw error;
-        });
-        if (info && !info.isDirectory()) return null;
-      }
-      await sourceControlPath(root,folder);
+      // The parent scope already validated its ancestors for this request.
+      const info = await lstat(join(root,folder)).catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+      if (!capture && info?.isSymbolicLink()) throw new Error('Diff 不读取符号链接');
+      if (info && !info.isDirectory()) return null;
       if (await pythonEnvironment(join(root,folder))) return null;
       const marker = await lstat(join(root,folder,'.git')).catch(error => {
         if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
@@ -561,7 +559,7 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
     const before=stamp(await lstat(folder,{bigint:true})),old=directoryCache.get(folder);
     if(old?.stamp===before && old.expires>Date.now()){directoryCache.delete(folder);directoryCache.set(folder,old);return old.entries;}
     if(old){directoryCache.delete(folder);directoryCacheBytes-=old.bytes;}
-    const entries=(await readdir(folder,{withFileTypes:true})).filter(child=>!privateWorkspaceEntry(child.name)&&!child.isSymbolicLink()&&(child.isDirectory()||child.isFile())).sort((a,b)=>Number(b.isDirectory())-Number(a.isDirectory())||a.name.localeCompare(b.name));
+    const entries=(await readdir(folder,{withFileTypes:true})).filter(child=>!child.name.includes('\\')&&!privateWorkspaceEntry(child.name)&&!child.isSymbolicLink()&&(child.isDirectory()||child.isFile())).sort((a,b)=>Number(b.isDirectory())-Number(a.isDirectory())||a.name.localeCompare(b.name));
     const bytes=entries.reduce((total,entry)=>total+Buffer.byteLength(entry.name)+96,0);
     if(bytes<=4*1024*1024 && stamp(await lstat(folder,{bigint:true}))===before){
       directoryCache.set(folder,{stamp:before,entries,bytes,expires:Date.now()+1000});directoryCacheBytes+=bytes;
@@ -575,14 +573,14 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
     if (typeof runId !== "string" || !runId || runId === "." || runId === ".." || runId.includes("/") || runId.includes("\\") || runId.includes("\0")) throw new Error("Run ID 不合法");
     return runId;
   };
-  async function registeredRepositories(task, visible, start = false) {
+  async function registeredRepositories(task, visible, start = false, target) {
     const key = resolve(task.workspacePath), storage = pathForRun(task.runId);
     const scanKey = storage;
     const running = repositoryScans.get(scanKey);
     if (running) {
-      if (running.start === start && running.browsing === Boolean(visible)) return running.pending;
+      if (running.target === target && running.start === start && running.browsing === Boolean(visible)) return running.pending;
       await running.pending;
-      return registeredRepositories(task,visible,start);
+      return registeredRepositories(task,visible,start,target);
     }
     const pending = (async () => {
       await workspaceRoot(key);
@@ -603,35 +601,47 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
       const opening = start && !record.startedAt;
       if (opening) record.startedAt = Date.now();
       const frozen = workspaceRepositories(task);
-      const discovered = [{path:''}, ...await discoverWorkspaceRepositories(key,visible)];
-      const result = [...frozen];
+      const discovered = [{path:''}, ...await discoverWorkspaceRepositories(key,visible,target)];
+      const result = new Map(frozen.map(entry=>[entry.path,entry]));
       let changed = opening;
-      for (const {path} of discovered) {
-        if (frozen.some(entry => entry.path === path)) continue;
+      const previousByPath = new Map(record.entries.map(entry=>[entry.path,entry]));
+      for (const {path,repo:checkout,error} of discovered) {
+        if (error) {
+          result.set(path,{path,error});
+          continue;
+        }
+        if (result.has(path)) continue;
         const cwd = join(key,path);
-        const repo = await repositoryIdentity(cwd);
+        const repo = checkout ?? await repositoryIdentity(cwd);
         if (!repo) continue;
-        const previous = record.entries.find(entry => entry.path === path);
+        const previous = previousByPath.get(path);
         let entry = previous;
         if (opening || !previous || (previous.identity && previous.identity !== repo.identity)) {
           const base = await observedBase(cwd,repo,{opening,startedAt:record.startedAt});
           entry = base ? {path,identity:repo.identity,...base} : null;
           if (previous || entry) {
-            record.entries = record.entries.filter(old => old.path !== path);
-            if (entry) record.entries.push(entry);
+            if (entry) previousByPath.set(path,entry);
+            else previousByPath.delete(path);
             changed = true;
           }
         }
-        result.push({path,dynamic:Boolean(path),...(entry ? {baseRef:entry.baseRef,baseLabel:entry.baseLabel} : {})});
+        result.set(path,{path,dynamic:Boolean(path),...(entry ? {baseRef:entry.baseRef,baseLabel:entry.baseLabel} : {})});
       }
       if (changed) {
+        record.entries = [...previousByPath.values()];
         const temporary = join(storage,`${name}.${randomUUID()}.tmp`);
         try { await writeFile(temporary,JSON.stringify(record),{mode:0o600,flag:'wx'}); await rename(temporary,join(storage,name)); }
         finally { await rm(temporary,{force:true}); }
       }
-      return result.sort((a,b)=>a.path.localeCompare(b.path));
+      const failures = discovered.filter(entry=>entry.error);
+      for (const {path} of record.entries) {
+        if (!path || result.has(path) || (target && !target.startsWith(path+'/'))) continue;
+        if (failures.some(entry=>path.startsWith(entry.path+'/'))) continue;
+        result.set(path,{path,dynamic:true,error:'子仓库已移除或不可用，无法完整计算差异。'});
+      }
+      return [...result.values()].sort((a,b)=>a.path.localeCompare(b.path));
     })();
-    repositoryScans.set(scanKey,{start,browsing:Boolean(visible),pending});
+    repositoryScans.set(scanKey,{start,target,browsing:Boolean(visible),pending});
     try { return await pending; } finally { repositoryScans.delete(scanKey); }
   }
   const pathForRun = (runId) => assertInside(runRoot, join(runRoot, "runs", runIdSegment(runId)));
@@ -989,7 +999,11 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
       if (path && !await visible(path,true)) throw new Error('该目录已从任务文件列表隐藏');
       const children = [];
       for (const child of await directoryEntries(folder)) {
-        if (await visible(path ? path+'/'+child.name : child.name,child.isDirectory())) children.push(child);
+        try {
+          if (await visible(path ? path+'/'+child.name : child.name,child.isDirectory())) children.push(child);
+        } catch (error) {
+          if (!['EACCES','EPERM','ENOENT','ENAMETOOLONG','EIO'].includes(error.code)) throw error;
+        }
       }
       const entries=[];
       for(const child of children.slice(offset,offset+DIRECTORY_PAGE_SIZE)){
@@ -1009,6 +1023,10 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
       const repositories = [];
       for (const entry of await registeredRepositories(task,visible)) {
         if (!entry.path) { repositories.push(entry); continue; }
+        if (entry.error) {
+          if (!entry.dynamic || await visible(entry.path,true)) repositories.push(entry);
+          continue;
+        }
         if (!await visible(entry.path,true)) continue;
         repositories.push(entry);
         try { await workspaceFile(task.workspacePath, entry.path); }
@@ -1021,8 +1039,9 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
       if (path.split("/").some(privateWorkspaceEntry)) throw new Error("不能读取内部或敏感文件");
       await workspaceRoot(task.workspacePath);
       const visible = workspaceVisibility(task.workspacePath);
-      const repository = (await registeredRepositories(task,await visible(path) ? visible : undefined)).sort((a,b)=>b.path.length-a.path.length).find(entry => !entry.path || path.startsWith(`${entry.path}/`) || path === entry.path);
       await sourceControlPath(task.workspacePath, path);
+      const repository = (await registeredRepositories(task,await visible(path) ? visible : undefined,false,path)).sort((a,b)=>b.path.length-a.path.length).find(entry => !entry.path || path.startsWith(`${entry.path}/`) || path === entry.path);
+      if (repository?.error) throw new Error(repository.error);
       const submodule = Boolean(repository && !repository.dynamic && path === repository.path);
       return workspaceGitDiff(task.workspacePath, repository && !submodule ? repository.path : "", path, { submodule, full, registered: repository });
     },

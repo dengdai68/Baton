@@ -13,16 +13,28 @@ export function useWorkspaceKey(): QueryKey {
   return ['ws', active?.id ?? 'none'];
 }
 
-/** Retain an unsent composer and in-flight results under their original login and resource. */
-export function useWorkspaceDraft<T>(resource:string, id:string, field:string, initial:T) {
-  const queryClient=useQueryClient();
-  const key=[...useWorkspaceKey(),'draft',resource,id,field];
-  const {data}=useQuery<T>({queryKey:key,enabled:false,initialData:()=>initial,gcTime:Infinity,staleTime:Infinity});
-  const set=(update:T|((previous:T)=>T))=>{
-    queryClient.setQueryData<T>(key,previous=>typeof update==='function'
-      ? (update as (previous:T)=>T)(previous ?? initial) : update);
-  };
-  return [data ?? initial,set] as const;
+/** Navigation can reuse current data. Hidden screens only receive invalidations. */
+export function usePageQuery(staleTime: number, interval: number | false = false, enabled = true) {
+  const focused = useIsFocused();
+  return { enabled: enabled && focused, staleTime, refetchInterval: focused ? interval : false as const };
+}
+
+function useLocalValue<T>(suffix: QueryKey, initial: T, gcTime: number) {
+  const cache = useQueryClient();
+  const key = [...useWorkspaceKey(), ...suffix];
+  const { data } = useQuery<T>({ queryKey: key, enabled: false, initialData: () => initial, gcTime, staleTime: Infinity });
+  return [data ?? initial, (update: T | ((old: T) => T)) => {
+    cache.setQueryData<T>(key, old => typeof update === 'function' ? (update as (value: T) => T)(old ?? initial) : update);
+  }] as const;
+}
+
+/** Reading state expires after leaving the screen. Drafts live until logout. */
+export function useReaderState<T>(runId: string, field: string, initial: T) {
+  return useLocalValue(['reader', runId, field], initial, 5 * 60_000);
+}
+
+export function useWorkspaceDraft<T>(resource: string, id: string, field: string, initial: T) {
+  return useLocalValue(['draft', resource, id, field], initial, Infinity);
 }
 
 /** TextInput must see each native edit in the same update, including mid-string edits. */

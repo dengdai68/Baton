@@ -782,6 +782,8 @@ async function runPackagedTask(page) {
       };
       page.on('request', observe);
       await appendFile(join(completed.run.task.workspacePath,'docs/other/context.md'),'\nFILE_REENTRY_FRESH\n');
+      // Both file tabs revalidate on entry once the five-second cache window expires.
+      await new Promise(resolve => setTimeout(resolve, 5100));
       const fileReload = page.waitForResponse(r=>r.url().includes('/working-directory/content?path=') && r.ok());
       await page.locator('.file-source-switch [data-ws-tab="directory"]').click();
       await page.locator('[data-select-working-file="docs/packaged/report.md"]').waitFor();
@@ -916,6 +918,7 @@ async function runPackagedTask(page) {
       if (phase === 'staged') await execute('git',['-C',checkout,'add','proof.txt']);
       if (phase === 'committed') await execute('git',['-C',checkout,'-c','user.name=Fixture','-c','user.email=fixture@localhost','-c','commit.gpgsign=false','-c','core.hooksPath=/dev/null','commit','-m','fixture']);
       await page.locator('.file-source-switch [data-ws-tab="diff"]').click();
+      await page.locator("[data-refresh-changes]:enabled").click();
       if (phase === 'unstaged') {
         const summary = page.locator('[data-diff-directory="linked-checkout"] > summary');
         const head = (await execute('git', ['-C', checkout, 'rev-parse', 'HEAD'])).stdout.trim().slice(0, 8);
@@ -934,6 +937,7 @@ async function runPackagedTask(page) {
     await Promise.all(Array.from({length:205},(_,i)=>writeFile(join(many,`file-${100+i}.txt`),`page proof ${i}`)));
     await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1000, 740));
     await page.locator('.file-source-switch [data-ws-tab="diff"]').click();
+    await page.locator("[data-refresh-changes]:enabled").click();
     const folder = page.locator('[data-diff-directory="many-changes"]');
     await folder.waitFor();
     assert.equal(await folder.locator('[data-select-diff]').count(),0);
@@ -1051,6 +1055,8 @@ async function runPackagedTask(page) {
     const path = url.pathname;
     if (path.includes('/working-directory')) reads.push(path.split('/working-directory')[1]);
   };
+  // Exercise switching tabs during stale revalidation, outside the warm window.
+  await new Promise(resolve => setTimeout(resolve, 5100));
   page.on('request', observe);
   await page.route(changesRoute, async route => { await gate.promise; await route.continue(); });
   try {

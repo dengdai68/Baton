@@ -1,7 +1,7 @@
 // Project selection scopes the existing directory. Only an explicit task click opens a Run.
 import { $t } from "/client/i18n.mjs";
 import { withProjectColors } from "/client/console-projections.mjs";
-import { html, setHtml } from "../html.mjs";
+import { skeleton, html, setHtml } from "../html.mjs";
 import { state } from "./state.mjs";
 import { api } from "./api.mjs";
 import { $, toast } from "./components.mjs";
@@ -13,7 +13,7 @@ const folder = project => html`<svg class="project-folder" ${tint(project)} view
 const data = () => state.projectDirectory || {projects:[], unassigned:0};
 const current = () => data().projects.find(p => p.id === state.taskProject);
 export async function readProjects() {
-  const result = await api("/api/projects");
+  const result = await api("/api/projects",{pageRead:true});
   return {...result, projects:withProjectColors(result.projects)};
 }
 export function projectName(id) {
@@ -77,6 +77,10 @@ export function renderProjects() {
   const active = projects.filter(p => !p.archivedAt && p.name.toLowerCase().includes(filter));
   const archived = projects.filter(p => p.archivedAt && p.name.toLowerCase().includes(filter));
   const tree = $("#project-tree");
+  if (!state.projectDirectory) {
+    setHtml(tree,state.projectError ? html`<p role="alert">${state.projectError}</p>` : skeleton($t("正在加载…")));
+    return;
+  }
   const markup = html`${visible.all ? projectRow({id:"",name:projectLabel(""),count:projects.reduce((n,p)=>n+p.count,unassigned)}) : ""}
     ${visible.none ? projectRow({id:"none",name:projectLabel("none"),count:unassigned}) : ""}
     ${visible.active ? html`<div class="project-heading">${sections.active} <small>${active.length}</small>

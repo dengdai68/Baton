@@ -137,7 +137,7 @@ data-home.mjs 为客户端子服务提供统一的默认数据根 ~/.baton/works
 | `orchestrator.mjs` | 派工、协作、会话续接及执行 |
 | `persistence.mjs` | SQLite 元数据 |
 | `run-files.mjs` | 工作目录、执行内容、提示词和 Artifact 快照 |
-| `workspace-git.mjs` | Git 状态、任务初始版本与 Diff |
+| `workspace-git.mjs` | 按仓库隔离 Git 状态错误，按目标路径查找 Diff 基线 |
 | `auth.mjs` | 管理员、持久会话和登录限流 |
 | `communication*.mjs` | 私聊、群聊、消息投递 |
 | `history/` | 员工历史工具和派生查询索引 |

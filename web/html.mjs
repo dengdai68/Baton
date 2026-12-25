@@ -70,3 +70,10 @@ export function htmlSlots(sentence, ...values) {
 export function identityColor(value, fallback = "system") {
   return ["blue", "green", "violet", "cyan", "amber", "orange", "system"].includes(value) ? value : fallback;
 }
+
+/** Reserve space inside a region while its first response is pending. */
+export function skeleton(label, rows = 4) {
+  return html`<div class="region-skeleton" role="status" aria-label="${label}" aria-busy="true">${Array.from({length:rows}, () =>
+    html`<div><span class="skeleton"></span><span class="skeleton"></span></div>`)}
+  </div>`;
+}

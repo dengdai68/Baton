@@ -1,4 +1,4 @@
-import { safeUrl, setHtml, html } from "./html.mjs";
+import { skeleton, safeUrl, setHtml, html } from "./html.mjs";
 import {mountNotificationSettings} from './notification-settings.mjs';
 import { $t, $tm, LANGUAGE_PREFERENCES, LOCALE_NAMES } from "../client/i18n.mjs";
 import {runtimeLabel,RUNTIME_EFFORT_LEVELS} from "../client/runtime-providers.mjs";
@@ -854,7 +854,7 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
   async function loadWorkspace() {
     const container = root.querySelector("[data-workspace-config]");
     workspaceLoaded = true;
-    setHtml(container, html`<p role="status">${$t("正在读取配置…")}</p>`);
+    setHtml(container, skeleton($t("正在读取配置…")));
     try {
       const result = await api("/api/settings/workspace");
       if (!container.isConnected) return;

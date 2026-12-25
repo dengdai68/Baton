@@ -36,6 +36,9 @@ export function createLiveEvents({ refreshDirectory, communicationUI, refreshNav
   }
   /** Forward changed topics to the currently visible page. */
   function refreshWorkspaceTopics(topics) {
+    if (topics.includes('tasks')) session.taskVersion++;
+    if (topics.includes('chats')) session.chatVersion++;
+    if (topics.includes('automations')) session.automationVersion++;
     if (document.visibilityState === 'hidden' || session.resetRequestActive) return;
     const tasks = topics.includes('tasks');
     const chats = topics.includes('chats');
@@ -72,7 +75,7 @@ export function createLiveEvents({ refreshDirectory, communicationUI, refreshNav
     source.addEventListener("open", () => {
       if (state.eventSource !== source) return;
       setLiveIndicator(true);
-      refreshWorkspaceTopics(['tasks', 'chats', 'chat-console', 'automations']);
+      if (connected) refreshWorkspaceTopics(['tasks', 'chats', 'chat-console', 'automations']);
       if (connected && runId) {
         scheduleWorkspaceRefresh(runId);
         if (workspaceView(runId).consoleOpen && state.selectedAgentId) loadConsolePage(runId, state.selectedAgentId);

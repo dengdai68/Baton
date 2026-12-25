@@ -248,7 +248,10 @@ test('plugin and MCP empty/error states are outside their card grid, and search 
     assert.equal(query('[data-market-list]').innerHTML,'');assert.equal(query('[data-market-list]').hidden,true);assert.match(query('[data-market-empty]').innerHTML,/<strong>尚未安装/);
     assert.equal(query('[data-market-empty]')['aria-busy'],'false');assert.match(root.innerHTML,/<div class="directory-content"><div data-market-list/);
     query('input').oninput({target:{value:'missing'}});await new Promise(done=>setTimeout(done,250));assert.match(query('[data-market-empty]').innerHTML,/<strong>没有匹配的/);
-    ui.unmount();fail=true;ui.mount(root);await new Promise(done=>setImmediate(done));assert.equal(query('[data-market-empty]').textContent,'read failed');assert.equal(query('[data-market-empty]').role,'alert');
+    ui.unmount();fail=true;ui.mount(root);await new Promise(done=>setImmediate(done));
+    assert.match(query('[data-market-empty]').innerHTML,/<strong>没有匹配的/,'fresh remount keeps confirmed search results');
+    query('input').oninput({target:{value:'new search'}});await new Promise(done=>setTimeout(done,250));
+    assert.equal(query('[data-market-empty]').textContent,'read failed');assert.equal(query('[data-market-empty]').role,'alert');
     query('input').oninput({target:{value:'another search'}});assert.equal(query('[data-market-empty]').textContent,'read failed','typing after a failed read must not imply an empty catalog');
   }
 });

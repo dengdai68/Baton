@@ -1,5 +1,5 @@
 import { upgradeTaskMarkdown } from "./console-content.mjs";
-import { html, setHtml } from "../html.mjs";
+import { skeleton, html, setHtml } from "../html.mjs";
 import { stopExecutionButton } from "../communication.js";
 import { laneIcon } from "../task-lanes.mjs";
 // Run workspace layout, tabs, console paging and workspace loading.
@@ -7,7 +7,7 @@ import { $t } from "/client/i18n.mjs";
 import { captureConsoleReading, restoreConsoleReading, followConsoleLatest, onConsoleLatest, onHistoryStart, readConsoleTail, applyConsoleRead, appendConsoleLive } from "../console-stream.mjs";
 import { disposeWorkflowGraphs } from "../manual-graphs.mjs";
 import { autoRetryLabel, earliestAutoRetry, providerLabel, roleExecutionStatus, workspaceAgents, workflowFocus } from "/client/console-projections.mjs";
-import { state, consolePage, workspaceView, pendingHumanQuestions, session } from "./state.mjs";
+import { rememberCollaboration, state, consolePage, workspaceView, pendingHumanQuestions, session } from "./state.mjs";
 import { retryableDispatches, failedRunRecovery, failedRunMessage, acceptanceReview } from "./recovery.mjs";
 import { $, toast, $$, pill, actionMenu } from "./components.mjs";
 import { api } from "./api.mjs";
@@ -27,9 +27,20 @@ export function createWorkspace({ lanes, syncActionButtons, latestExecutedAgentI
       delete box.dataset.runId;
       lanes.dispose();
       disposeWorkflowGraphs("task");
-      setHtml(box, html`${state.selectedRunId ? html`<div class="empty-state" role="status"><strong>${state.workspaceError ? $t("任务加载失败") : $t("正在加载任务…")}</strong>${state.workspaceError || $t(
-        "正在读取协作记录与当前状态")}${state.workspaceError ? html`<button class="small-button" data-reload-workspace>${$t(
-          "重试")}</button>` : ""}</div>` : html`<div class="empty-state"><strong>${$t("还没有选择任务")}</strong>${$t("请从任务中心进入一个任务。")}</div>`}`);
+      if (state.selectedRunId && !state.workspaceError) {
+        const title=state.tasks.find(task=>task.runs?.some(run=>run.id===state.selectedRunId))?.title;
+        setHtml(box,html`<div class="workspace-summary"><div class="workspace-title">
+          <button class="workspace-back" data-back-to-tasks aria-label="${$t("返回任务列表")}">‹</button>
+          <span class="workspace-crumb">${$t("任务")} /</span><h3>${title || $t("任务")}</h3></div>
+          ${skeleton($t("正在加载任务…"),1)}</div>
+          <div class="workspace-toolbar">${skeleton($t("正在加载…"),1)}</div>
+          <div class="workspace-body"><div class="workspace-main">${skeleton($t("正在读取协作记录与当前状态"),5)}</div></div>`);
+        return;
+      }
+      setHtml(box, state.selectedRunId
+        ? html`<div class="empty-state" role="alert"><strong>${$t("任务加载失败")}</strong>${state.workspaceError}
+          <button class="small-button" data-reload-workspace>${$t("重试")}</button></div>`
+        : html`<div class="empty-state"><strong>${$t("还没有选择任务")}</strong>${$t("请从任务中心进入一个任务。")}</div>`);
       return;
     }
     const { run, artifacts, messages, events, traces = [] } = workspace;
@@ -59,8 +70,7 @@ export function createWorkspace({ lanes, syncActionButtons, latestExecutedAgentI
     const draftSelection = draftFocused ? [document.activeElement.selectionStart, document.activeElement.selectionEnd, document.activeElement.selectionDirection] : null;
     const draftScrollTop = draftFocused ? document.activeElement.scrollTop : 0;
     const humanScroll = box.dataset.runId === run.id ? box.querySelector(".human-message-list") : null;
-    const humanScrollState = humanScroll?.clientHeight ? { top: humanScroll.scrollTop, following: humanScroll.scrollHeight - humanScroll.scrollTop - humanScroll.clientHeight < 48 } : null;
-    if (humanScrollState) view.collaborationScroll = humanScrollState;
+    rememberCollaboration(view,humanScroll);
     if (view.consoleLatest) view.consoleViews.delete(state.selectedAgentId);
     if (view.jumpLatest && view.tab === "collaboration") view.collaborationScroll = null;
     const focus = workflowFocus(run, traces);
@@ -181,7 +191,7 @@ export function createWorkspace({ lanes, syncActionButtons, latestExecutedAgentI
       renderConsolePage();
     }
     if (tab === "directory") renderWorkingDirectory(run.id, enteringDirectory);
-    if (tab === "diff") { renderWorkingChanges(run.id, enteringChanges); if (enteringChanges || (!view.changes && !view.changesLoading && !view.changesError)) void loadWorkingChanges(run.id); }
+    if (tab === "diff") { renderWorkingChanges(run.id, enteringChanges); if (!view.changesLoading && (enteringChanges ? !view.changes || view.changesError || Date.now()-(view.changesAt||0)>=5000 : !view.changes && !view.changesError)) void loadWorkingChanges(run.id); }
     if (tab === "collaboration") renderCollaboration(workspace, agents, { readingCaptured: true, draftFocused });
     if (view.pendingRunAction || view.stoppingTraces?.size) syncActionButtons(view);
     restoreLaneFocus?.();
@@ -195,6 +205,7 @@ export function createWorkspace({ lanes, syncActionButtons, latestExecutedAgentI
         && !(consoleView.closed || []).includes(details.dataset.consoleKey));
       restoreConsoleReading(stream, consoleView);
     }
+    if (view.consoleOpen && view.consoleLatest) followConsoleLatest(stream);
     const followConsole = !consoleView || consoleView.following || view.consoleLatest;
     const resetConsole = view.consoleLatest && viewedTraceId;
     view.consoleLatest = false;
@@ -208,7 +219,7 @@ export function createWorkspace({ lanes, syncActionButtons, latestExecutedAgentI
       $("#instruction-text").scrollTop = draftScrollTop;
     }
     disposeWorkflowGraphs("task");
-    if (tab === "directory" && (enteringDirectory || (!view.directory && !view.directoryLoading && !view.directoryError))) loadWorkingDirectory(run.id);
+    if (tab === "directory" && !view.directoryLoading && (enteringDirectory ? !view.directory || view.directoryError || Date.now()-(view.directoryAt||0)>=5000 : !view.directory && !view.directoryError)) loadWorkingDirectory(run.id);
     if (view.consoleOpen && selected) { const page = consolePage(run.id, selected.id); if (resetConsole) void loadConsolePage(run.id, selected.id, { reset: true, traceId: null });
       else if (!page.loading && (enteringConsole || (!page.loaded && !page.error))) loadConsolePage(run.id, selected.id); }
   }
@@ -321,16 +332,27 @@ export function createWorkspace({ lanes, syncActionButtons, latestExecutedAgentI
   }
 
   /** Load the active Run summary and refresh its selected tab. */
-  async function loadWorkspace(runId = state.selectedRunId, { quiet = false } = {}) {
+  async function loadWorkspace(runId = state.selectedRunId, { quiet = false, entering = false } = {}) {
     if (!runId) { renderWorkspace(); return; }
     const request = ++session.workspaceRequest;
     state.selectedRunId = runId;
     state.workspaceError = null;
     if (state.currentView === "workspace" && state.workspace?.run.id !== runId) renderWorkspace();
     connectEvents(runId);
+    const reader=workspaceView(runId);
+    const version=session.taskVersion+session.dataVersion;
+    if (entering && reader.snapshot && reader.version===version && Date.now()-reader.loadedAt<15000) {
+      if (state.workspace!==reader.snapshot) {
+        state.workspace=reader.snapshot;
+        renderWorkspace();
+      }
+      if (reader.tab==='collaboration' && !reader.collaborationLoaded && reader.collabView!=='lanes') void loadCollaboration(runId);
+      return;
+    }
     try {
-      const workspace = await api(`/api/runs/${runId}/workspace?view=compact`);
+      const workspace = await api(`/api/runs/${runId}/workspace?view=compact`,{pageRead:true});
       if (request !== session.workspaceRequest || state.selectedRunId !== runId || state.currentView !== "workspace") return;
+      Object.assign(reader,{snapshot:workspace,version,loadedAt:Date.now()});
       state.workspace = workspace;
       if(workspace.run.task.kind === "automation") state.automationId=workspace.run.task.automationId;
       $$(".nav-item").forEach(item=>item.classList.toggle("active", item.dataset.view === (workspace.run.task.kind === "automation" ? "automations" : "tasks")));

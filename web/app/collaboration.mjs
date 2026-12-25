@@ -1,4 +1,4 @@
-import { identityColor, safeUrl, html, setHtml } from "../html.mjs";
+import { skeleton, identityColor, safeUrl, html, setHtml } from "../html.mjs";
 // Collaboration records, swimlanes, attachments, drafts and history paging.
 import { requestId as newRequestId } from "../workspace/request-id.mjs";
 import { ByteCache } from "/client/byte-cache.mjs";
@@ -8,7 +8,7 @@ import { createFloatingList, closeFloatingList } from "../floating-list.mjs";
 import { composerCaretRect, MENTION_LIST_WIDTH, revealMention, communicationDayLabel, imageAttachment, bindImagePaste, attachmentControls, draftAttachments, messageAttachments, outgoingMessageFeedback, outgoingAttachmentMarkup, attachmentImageError, openAttachmentImage,
   downloadAttachment, bindMessageFileReferences, plainMentions, memberMentionMarkup } from "../communication.js";
 import { mentionables, workspaceAgents, collaborationRecords, formatExactTime as exactTime, formatMessageTime, partyName } from "/client/console-projections.mjs";
-import { state, session, workspaceView, pendingHumanQuestions } from "./state.mjs";
+import { rememberCollaboration, state, session, workspaceView, pendingHumanQuestions } from "./state.mjs";
 import { failedRunRecovery, laneRecovery } from "./recovery.mjs";
 import { $, toast, roleColor, initialsOf } from "./components.mjs";
 import { api } from "./api.mjs";
@@ -233,10 +233,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     const previousList = dock.querySelector('.human-message-list');
     const listFocused = previousList && document.activeElement === previousList;
     if(view.collaborationRestore){view.collaborationScroll=view.collaborationRestore;view.collaborationRestore=null;view.jumpLatest=false;}
-    else if (!readingCaptured && previousList?.clientHeight) view.collaborationScroll = {
-      top: previousList.scrollTop,
-      following: previousList.scrollHeight - previousList.scrollTop - previousList.clientHeight < 48,
-    };
+    else if (!readingCaptured && previousList) rememberCollaboration(view,previousList);
     const reading = view.jumpLatest ? null : view.collaborationScroll;
     const prepending = view.collaborationPrependReading;
     view.collaborationPrependReading = null;
@@ -318,8 +315,8 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
       ${view.collaborationLoading && view.collaborationLoadingOlder ? html`<div class="collaboration-history-loading" role="status"><span>${$t("正在加载更早记录…")}</span></div>` : ''}
       ${view.collaborationError ? html`<div class="collaboration-read-error" role="alert">${view.collaborationError}<button type="button" class="text-action" data-retry-collaboration ${
         view.collaborationLoading ? 'disabled' : ''}>${$t("重试")}</button></div>` : ''}
-      ${records.length || view.collaborationError ? '' : !view.collaborationItems || view.collaborationLoading
-          ? html`<div class="human-empty" role="status">${$t("正在读取协作记录…")}</div>` : html`<div class="human-empty"><strong>${$t("暂无协作消息")}</strong><p>${$t("角色之间的沟通会按时间出现在这里；执行细节请查看控制台。")}</p></div>`}
+      ${records.length || view.collaborationError ? '' : !view.collaborationItems
+          ? skeleton($t("正在读取协作记录…")) : html`<div class="human-empty"><strong>${$t("暂无协作消息")}</strong><p>${$t("角色之间的沟通会按时间出现在这里；执行细节请查看控制台。")}</p></div>`}
 `;
     const composer = html`
     <form class="instruction-form" id="instruction-form">

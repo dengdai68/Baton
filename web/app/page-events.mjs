@@ -137,7 +137,6 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
       if (entering) {
         state.selectedRunId = runId;
         state.workspace = null;
-        setView('workspace');
       }
       const view = workspaceView(runId);
       const alreadyOpen = view.tab === 'directory';
@@ -153,7 +152,11 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
       view.selectedPath = path;
       view.sourcePath = null;
       view.filePreview = {loading:true};
-      if (entering) return loadWorkspace(runId);
+      if (entering || !alreadyOpen) view.directoryAt=0;
+      if (entering) {
+        setView('workspace');
+        return loadWorkspace(runId,{entering:true});
+      }
       renderWorkspace();
       if (alreadyOpen) return loadWorkingFile(runId, path);
       return;
@@ -290,22 +293,22 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
     if ((target = el("[data-source-chat]"))) { state.selectedChatId=target.dataset.sourceChat; return setView("communication"); }
     if ((target = el("[data-chat-files]"))) {
       state.selectedRunId=target.dataset.chatFiles;
-      setView("workspace");
       workspaceView(state.selectedRunId).tab="directory";
-      return loadWorkspace(state.selectedRunId);
+      setView("workspace");
+      return loadWorkspace(state.selectedRunId,{entering:true});
     }
     if ((target = el("[data-open-run]"))) {
       state.selectedAgentId = null;
       state.selectedRunId = target.dataset.openRun;
       setView("workspace");
-      return loadWorkspace(target.dataset.openRun);
+      return loadWorkspace(target.dataset.openRun,{entering:true});
     }
     if ((target = el("[data-open-task]"))) {
       const run = runOfTask(target.dataset.openTask);
       state.selectedAgentId = null;
       state.selectedRunId = run?.id || null;
       setView("workspace");
-      return run ? loadWorkspace(run.id) : renderWorkspace();
+      return run ? loadWorkspace(run.id,{entering:true}) : renderWorkspace();
     }
     if ((target = el("[data-run-task]"))) return runTask(target.dataset.runTask);
     if ((target = el('[data-edit-task]'))) return editTaskDraft(target.dataset.editTask);

@@ -100,6 +100,7 @@
       "ownerDoc": "docs/31-workspace-service.md",
       "tests": [
         "apps/mobile/tests/projects.test.ts",
+        "apps/mobile/tests/history.test.ts",
         "apps/mobile/tests/media-preview.test.ts",
         "apps/mobile/tests/link.test.ts",
         "apps/mobile/tests/workspace-store.test.ts",

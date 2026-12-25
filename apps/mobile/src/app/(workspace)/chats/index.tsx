@@ -54,6 +54,7 @@ export default function Chats() {
         <IconButton icon={Plus} label={$t('发起沟通')} onPress={() => router.push('/chat/new')} />
       </TabToolbar>
       <FlatList
+        ListHeaderComponent={list.isRefetchError && list.data ? <Txt tone="tertiary">{list.error?.message}</Txt> : undefined}
         style={{ backgroundColor: colors.bgCanvas, borderTopWidth: 1, borderTopColor: colors.borderSubtle }}
         data={conversations}
         keyExtractor={(item) => item.id}

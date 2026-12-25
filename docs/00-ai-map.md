@@ -22,4 +22,6 @@
 
 [员工详情记忆](../web/app/employee-memory.mjs)由[目录接口](../server/http/routes/directory.mjs)调用[独立管理进程](../server/memory/management.mjs)。员工长期记忆查阅[宿主绑定与工具](../server/memory/README.md)及[生命周期](development/employee-memory-lifecycle.md)。
 
+手机沟通与任务协作共用[历史翻页逻辑](../apps/mobile/src/features/messages/history.ts)，验证见[历史翻页测试](../apps/mobile/tests/history.test.ts)。
+
 手机项目选择见 [项目选择器](../apps/mobile/src/features/tasks/project-picker.tsx) 和 [请求参数](../apps/mobile/src/features/tasks/projects.ts)。

@@ -37,6 +37,7 @@ export default function Automations() {
         ]}/>
       </View>
       <FlatList
+        ListHeaderComponent={list.isRefetchError && list.data ? <Txt tone="tertiary">{list.error?.message}</Txt> : undefined}
         data={items}
         keyExtractor={(item) => item.id}
         keyboardDismissMode="on-drag"

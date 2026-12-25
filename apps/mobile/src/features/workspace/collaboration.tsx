@@ -18,7 +18,7 @@ import { partyName, workspaceAgents } from '@shared/console-projections.mjs';
 import { useCatalog } from '@/features/catalog';
 import { LocalAttachments, type MessageAttachment, MessageAttachments } from '@/features/messages/attachment';
 import { dayLabel, sameDay } from '@/features/messages/day';
-import { AgentMessage, DayDivider, HumanMessage, OutgoingMessageFeedback, type OutgoingMessageStatus } from '@/features/messages/views';
+import { useMessageList, AgentMessage, DayDivider, HumanMessage, OutgoingMessageFeedback, type OutgoingMessageStatus } from '@/features/messages/views';
 import { $t, $tm } from '@/i18n';
 import { type LocalAttachment, pickFiles, pickImages } from '@/lib/attachments';
 import { useTheme } from '@/theme';
@@ -29,7 +29,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/ui/states';
 import { Txt } from '@/ui/text';
 import { useToast } from '@/ui/toast';
 import { useClient } from '@/workspace/session';
-import { type CollaborationRecord, collaborationItems, useCollaboration, type Workspace } from './data';
+import { type CollaborationRecord, collaborationItems, type useCollaboration, type Workspace } from './data';
 
 type Outgoing = {
   id: string; content: string; createdAt: string; status: OutgoingMessageStatus;
@@ -37,7 +37,8 @@ type Outgoing = {
 };
 const requestId = () => 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
 
-export function Collaboration({ workspace, header, onOpenConsole, onSent }: {
+export function Collaboration({ workspace, collaboration, header, onOpenConsole, onSent }: {
+  collaboration: ReturnType<typeof useCollaboration>;
   workspace: Workspace; header?: React.ReactNode; onOpenConsole: (agentId: string, traceId: string) => void; onSent: () => void;
 }) {
   const { colors } = useTheme();
@@ -45,7 +46,6 @@ export function Collaboration({ workspace, header, onOpenConsole, onSent }: {
   const toast = useToast();
   const catalog = useCatalog();
   const { run } = workspace;
-  const collaboration = useCollaboration(run.id);
   const records = collaborationItems(collaboration.data?.pages);
   const [draft, setDraft] = useMessageDraft('run', run.id);
   const [attachments, setAttachments] = useWorkspaceDraft<LocalAttachment[]>('run',run.id,'attachments',[]);
@@ -61,7 +61,7 @@ export function Collaboration({ workspace, header, onOpenConsole, onSent }: {
   const agents = workspaceAgents(workspace, catalog.data?.agents || []) as Array<{ id: string; name: string; color?: string; sourceAgentId?: string }>;
   const blocked = Boolean(run.task.archivedAt || run.status === 'failed');
   const list = useRef<FlatList>(null);
-  const following = useRef(true);
+  const history = useMessageList(collaboration);
 
   // Confirmed records replace local entries with the same clientRequestId.
   const confirmed = new Set(records.map((item) => item.clientRequestId).filter(Boolean));
@@ -97,7 +97,7 @@ export function Collaboration({ workspace, header, onOpenConsole, onSent }: {
     sendInProgress.current = true;
     setOutbox((current) => [...current.filter((item) => item.id !== entry.id), entry]);
     if (!retry) { setDraft(''); setAttachments([]); }
-    following.current = true;
+    list.current?.scrollToOffset({ offset: 0, animated: false });
     setSending(true);
     try {
       const base = `/api/runs/${encodeURIComponent(run.id)}`;
@@ -145,10 +145,12 @@ export function Collaboration({ workspace, header, onOpenConsole, onSent }: {
     ...records.map((item) => ({ kind: 'record' as const, item })),
     ...pending.map((item) => ({ kind: 'outgoing' as const, item })),
   ];
+  rows.reverse();
   const timeOf = (row: Row) => (row.kind === 'record' ? row.item.timestamp : row.item.createdAt);
 
   function renderRow({ item: row, index }: { item: Row; index: number }) {
-    const divider = !index || !sameDay(timeOf(rows[index - 1]), timeOf(row)) ? <DayDivider label={dayLabel(timeOf(row))} /> : null;
+    const older = rows[index + 1];
+    const divider = !older || !sameDay(timeOf(older), timeOf(row)) ? <DayDivider label={dayLabel(timeOf(row))} /> : null;
     if (row.kind === 'outgoing') {
       const entry = row.item;
       return (
@@ -186,7 +188,7 @@ export function Collaboration({ workspace, header, onOpenConsole, onSent }: {
         <AgentMessage sender={senderOf(item)} name={partyName(item.senderType, item.from) + (item.sequence ? ` #${item.sequence}` : '')} kind={$tm(item.title)}
           to={item.to ? partyName(item.recipientType || 'agent', item.to) : null} time={item.timestamp} status={item.status} attention={canReply}
           accessory={<>
-            {canReply ? <IconButton icon={Reply} label={$t('回复此问题')} tone="attention" tinted size={30} onPress={() => { setReplyTo(item.replyId); following.current = true; list.current?.scrollToEnd({ animated: true }); }} /> : null}
+            {canReply ? <IconButton icon={Reply} label={$t('回复此问题')} tone="attention" tinted size={30} onPress={() => { setReplyTo(item.replyId); list.current?.scrollToOffset({ offset: 0, animated: true }); }} /> : null}
             {consoleLink}
           </>}>
           <Markdown size="body" content={item.content} mentions={agents.map((agent) => agent.name)} />
@@ -207,16 +209,8 @@ export function Collaboration({ workspace, header, onOpenConsole, onSent }: {
         renderItem={renderRow}
         keyboardDismissMode={listKeyboardDismissMode}
         keyboardShouldPersistTaps="handled"
-        initialNumToRender={80}
-        onContentSizeChange={() => { if (following.current) requestAnimationFrame(() => list.current?.scrollToEnd({ animated: false })); }}
-        onLayout={() => { if (following.current) list.current?.scrollToEnd({ animated: false }); }}
-        onScroll={({ nativeEvent }) => {
-          following.current = nativeEvent.contentSize.height - nativeEvent.contentOffset.y - nativeEvent.layoutMeasurement.height < 64;
-        }}
-        scrollEventThrottle={64}
-        onStartReachedThreshold={0.3}
-        onStartReached={() => { if (collaboration.hasNextPage && !collaboration.isFetchingNextPage) { following.current = false; void collaboration.fetchNextPage(); } }}
-        ListHeaderComponent={
+        {...history}
+        ListFooterComponent={
           <View>
             {header}
             {collaboration.hasNextPage || collaboration.isFetchingNextPage ? (
@@ -231,7 +225,7 @@ export function Collaboration({ workspace, header, onOpenConsole, onSent }: {
             : collaboration.error ? <ErrorState message={collaboration.error.message} onRetry={() => void collaboration.refetch()} />
               : <EmptyState icon={MessagesSquare} title={$t('暂无协作消息')} description={$t('角色之间的沟通会按时间出现在这里；执行细节请查看控制台。')} />
         }
-        contentContainerStyle={{ paddingBottom: 12, backgroundColor: colors.bgCanvas }}
+        contentContainerStyle={{ paddingTop: 12, backgroundColor: colors.bgCanvas }}
       />
       <Composer
         value={draft}

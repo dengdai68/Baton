@@ -3,7 +3,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
 import type { TaskProgressQuery, TaskCollaborationQuery } from '@/api/contracts.generated';
-import { useFocusedInterval, useWorkspaceKey } from '@/api/queries';
+import { usePageQuery, useWorkspaceKey } from '@/api/queries';
 import type { TaskSummary } from '@/features/tasks/model';
 import { $t } from '@/i18n';
 import { useClient, useSession } from '@/workspace/session';
@@ -49,6 +49,7 @@ export function useTaskDetail(taskId: string) {
   const client = useClient();
   const scope = useWorkspaceKey();
   return useQuery({
+    ...usePageQuery(15_000),
     queryKey: [...scope, 'task', taskId],
     queryFn: () => client.get<{ task: RunTask }>(`/api/tasks/${encodeURIComponent(taskId)}`).then((result) => result.task),
   });
@@ -59,12 +60,10 @@ export function useRunWorkspace(runId: string | undefined) {
   const client = useClient();
   const scope = useWorkspaceKey();
   const { live } = useSession();
-  const interval = useFocusedInterval(live ? 60_000 : 10_000);
   const query = useQuery({
+    ...usePageQuery(15_000, live ? 60_000 : 10_000, Boolean(runId)),
     queryKey: [...scope, 'run', runId],
     queryFn: () => client.get<Workspace>(`/api/runs/${encodeURIComponent(runId as string)}/workspace`, { view: 'compact' } satisfies TaskProgressQuery),
-    enabled: Boolean(runId),
-    refetchInterval: interval,
   });
 
   return { ...query, live };
@@ -74,15 +73,13 @@ export function useRunWorkspace(runId: string | undefined) {
 export function useCollaboration(runId: string | undefined) {
   const client = useClient();
   const scope = useWorkspaceKey();
-  const interval = useFocusedInterval(15_000);
   return useInfiniteQuery({
+    ...usePageQuery(15_000, 15_000, Boolean(runId)),
     queryKey: [...scope, 'collaboration', runId],
-    enabled: Boolean(runId),
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
       client.get<CollaborationPage>(`/api/runs/${encodeURIComponent(runId as string)}/collaboration`, { limit: 30, human: false, before: pageParam ?? undefined } satisfies TaskCollaborationQuery),
     getNextPageParam: (page) => (page.hasMore ? page.nextBefore : undefined),
-    refetchInterval: interval,
   });
 }
 

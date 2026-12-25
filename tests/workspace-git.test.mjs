@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,writeFile,readFile,rm,symlink,open} from 'node:fs/promises';
+import {chmod,rename,mkdtemp,mkdir,writeFile,readFile,rm,symlink,open} from 'node:fs/promises';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {join} from 'node:path';
@@ -334,4 +334,45 @@ test('directory Git labels follow branch changes and respect folder boundaries',
   await assert.rejects(lookup('link'));
   await writeFile(join(work, '.gitignore'), 'lib/\n');
   await assert.rejects(lookup('lib'));
+});
+
+test('a moved or removed dynamic checkout cannot silently fall back to the parent diff', async t => {
+  const root = await mkdtemp(join(tmpdir(),'af-moved-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const work=join(root,'work'), source=join(root,'source');
+  await repo(source); await repo(work);
+  const task={runId:'move',workspacePath:work}, files=createRunFiles({root:join(root,'audit')});
+  await git(work,['clone',source,'project']);
+  await writeFile(join(work,'project/new.txt'),'new\n');
+  assert.match((await files.readWorkingDiff(task,'project/new.txt')).patch,/\+new/);
+  await rename(join(work,'project'),join(work,'moved'));
+  const groups=(await files.listWorkingChanges(task)).repositories;
+  assert.ok(groups.find(g=>g.path==='moved').changes.some(c=>c.path==='moved/new.txt'));
+  assert.match(groups.find(g=>g.path==='project')?.error || '',/仓库/);
+  await assert.rejects(files.readWorkingDiff(task,'project/new.txt'),/仓库/);
+  await rm(join(work,'moved'),{recursive:true});
+  assert.match((await files.listWorkingChanges(task)).repositories.find(g=>g.path==='moved').error,/仓库/);
+  await git(work,['clone',source,'project']);
+  assert.equal((await files.listWorkingChanges(task)).repositories.find(g=>g.path==='project').error,undefined);
+});
+
+test('an inaccessible sibling does not block a healthy checkout or its diff', async t => {
+  const root=await mkdtemp(join(tmpdir(),'af-denied-')), work=join(root,'work'), bad=join(work,'denied');
+  t.after(async()=>{await chmod(bad,0o700);await rm(root,{recursive:true,force:true});});
+  await repo(work); await mkdir(bad); await chmod(bad,0);
+  const files=createRunFiles({root:join(root,'audit')}), task={runId:'denied',workspacePath:work};
+  await writeFile(join(work,'ok.txt'),'ok\n');
+  assert.ok((await files.listWorkingDirectory(task)).entries.some(e=>e.name==='ok.txt'));
+  assert.match((await files.readWorkingDiff(task,'ok.txt')).patch,/\+ok/);
+  const groups=(await files.listWorkingChanges(task)).repositories;
+  assert.ok(groups[0].changes.some(c=>c.path==='ok.txt'));
+  if (process.getuid()!==0) assert.ok(groups.find(g=>g.path==='denied')?.error);
+});
+
+test('a filename outside the relative path grammar does not break directory paging', async t=>{
+  const root=await mkdtemp(join(tmpdir(),'af-name-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  await writeFile(join(root,'valid\\name.txt'),'x');await writeFile(join(root,'ok.txt'),'y');
+  const files=createRunFiles({root:join(root,'.audit')});
+  assert.deepEqual((await files.listWorkingDirectory({workspacePath:root})).entries.map(e=>e.name),['ok.txt']);
 });

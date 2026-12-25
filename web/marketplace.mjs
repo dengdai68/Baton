@@ -101,6 +101,8 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
   };
   const installedDate=item=>{const date=new Date(item.createdAt);if(Number.isNaN(+date))return $t("安装日期未记录");const days=Math.floor((Date.now()-+date)/86400000);return days<1?$t("今天安装"):days<30?$t("{0} 天前安装", [days]):$t("{0}月{1}日安装", [date.getMonth()+1, date.getDate()]);};
   const plugin=kind==='plugin', path=plugin?'/api/runtime/marketplace':'/api/runtime/mcp-marketplace', label=plugin?$t("插件@@item"):'MCP';
+  const onlinePages=new Map();
+  let savedKey, savedAt=0;
   function rows() {
     if(!root?.isConnected) return;
     const list=root.querySelector('[data-market-list]'),empty=root.querySelector('[data-market-empty]');
@@ -143,7 +145,8 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
     if(!root?.isConnected)return;
     const target=root,request=++ticket,search=query,filter=usage,requestedPage=pageNumber;
     const current=()=>request===ticket && root===target && target.isConnected;
-    loaded=false;readError='';totals={all:null,unused:null};countErrors={};employees=null;employeesError='';rows();
+    const samePage = savedKey===JSON.stringify([search,filter,requestedPage]);
+    loaded=loaded && samePage;readError='';totals={all:null,unused:null};countErrors={};employees=null;employeesError='';rows();
     async function collect(endpoint,key,params={}) {
       const found=[];
       for(let page=1;;page++){
@@ -179,9 +182,9 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
         pagination={page:result.page || 1,pageSize:result.pageSize || 20,total:result.total ?? allItems.length,totalPages:result.totalPages || 1};
         totals[serverFilter]=pagination.total;
       }
-      loaded=true;rows();
+      loaded=true;savedKey=JSON.stringify([search,filter,requestedPage]);savedAt=Date.now();rows();
       if(!plugin)void loadMcpMetadata(request,target);
-    } catch(error) {if(current()){readError=error.message;rows();}}
+    } catch(error) {if(current()){readError=error.message;if(loaded)toast(error.message,true);rows();}}
   }
   async function loadMcpMetadata(request,target) {
     // Only read configuration for the visible page. Never launch a tool server
@@ -490,7 +493,13 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
       list.setAttribute('aria-busy','true');
       try {
         const params=new URLSearchParams({online:'true',search:search.value,page:String(page)});
-        const found=await api(path+'?'+params);
+        const url=path+'?'+params;
+        const saved=onlinePages.get(url);
+        const found=saved && Date.now()-saved.at<600000 ? saved.page : await api(url,{pageRead:true});
+        if(found!==saved?.page){
+          onlinePages.set(url,{page:found,at:Date.now()});
+          if(onlinePages.size>10)onlinePages.delete(onlinePages.keys().next().value);
+        }
         if(!dialog.isConnected || current!==request)return;
         listing={items:plugin?found.plugins:found.entries,catalogRevision:found.catalogRevision};
         page=found.page;
@@ -609,7 +618,9 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
       root.querySelector('[data-market-chips]').onclick=event=>{const button=event.target.closest('[data-market-filter]');if(!button)return;usage=button.dataset.marketFilter;pageNumber=1;clearTimeout(searchTimer);searchTimer=null;void load();};
       root.querySelector('input').value=query;root.querySelector('input').oninput=event=>{query=event.target.value;pageNumber=1;++ticket;clearTimeout(searchTimer);searchTimer=setTimeout(()=>{searchTimer=null;void load();},200);};
       root.querySelector('[data-market-pager]').onclick=event=>{const button=event.target.closest('[data-page]');if(button){pageNumber=Number(button.dataset.page);if(usage==='attention'){rows();if(!plugin)void loadMcpMetadata(ticket,root);}else void load();}};
-      root.querySelector('[data-market-list]').onclick=event=>{const button=event.target.closest('[data-extension-detail]'),edit=event.target.closest('[data-extension-edit]'),copy=event.target.closest('[data-extension-copy]');if(button)void detail(button.dataset.extensionDetail);else if(copy)void copyExtension(copy.dataset.extensionCopy);else if(edit){edit.disabled=true;void api(`${path}/${encodeURIComponent(edit.dataset.extensionEdit)}`).then(installMcp).catch(error=>toast(error.message,true)).finally(()=>{if(edit.isConnected)edit.disabled=false;});}else{const action=event.target.closest('[data-extension-check],[data-extension-update],[data-extension-retry],[data-extension-delete]');if(action)void cardAction(action);}};void load();
+      root.querySelector('[data-market-list]').onclick=event=>{const button=event.target.closest('[data-extension-detail]'),edit=event.target.closest('[data-extension-edit]'),copy=event.target.closest('[data-extension-copy]');if(button)void detail(button.dataset.extensionDetail);else if(copy)void copyExtension(copy.dataset.extensionCopy);else if(edit){edit.disabled=true;void api(`${path}/${encodeURIComponent(edit.dataset.extensionEdit)}`).then(installMcp).catch(error=>toast(error.message,true)).finally(()=>{if(edit.isConnected)edit.disabled=false;});}else{const action=event.target.closest('[data-extension-check],[data-extension-update],[data-extension-retry],[data-extension-delete]');if(action)void cardAction(action);}};
+      if (loaded && savedKey===JSON.stringify([query,usage,pageNumber])) rows();
+      if (!loaded || readError || savedKey!==JSON.stringify([query,usage,pageNumber]) || Date.now()-savedAt>=30000) void load();
     },
     unmount(){updateAction?.dispose();updateAction=null;root=null;++ticket;clearTimeout(searchTimer);}
   };

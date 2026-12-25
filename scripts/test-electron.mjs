@@ -1,3 +1,4 @@
+import { html, safeUrl } from "../web/html.mjs";
 import { openMemberConsole, assertSingleConsole } from '../tests/helpers/task-console.mjs';
 import { $t } from "../client/i18n.mjs";
 import { rendererSection } from "../tests/helpers/renderer-source.mjs";
@@ -95,6 +96,9 @@ const fixtureChatEmployee=fixtureStore.listAgents().find(agent=>agent.id==='agen
 fixtureStore.close();
 await mkdir(storage.dataRoot,{recursive:true,mode:0o700});
 await writeStorageLocation(storage.BATON_DESKTOP_CONTROL_ROOT,{version:1,workspaceRoot:storage.BATON_WORKSPACE_ROOT,previousRuntimeRoots:[]});
+// The isolated directory exercises employee configuration, never model execution.
+await mkdir(join(directory,'.local/bin'),{recursive:true});
+for (const runtime of ['claude','codex']) await writeFile(join(directory,'.local/bin',runtime),'#!/bin/sh\nexit 1\n',{mode:0o700});
 const desktop = await electron.launch({ args: ["apps/electron/main.mjs", `--user-data-dir=${join(directory, "profile")}`], env: {
   ...process.env,
   // Isolate the whole data home: the child control plane drops inherited
@@ -111,7 +115,7 @@ async function verifyDirectorySearch(page, prefix, view) {
   await cards.first().waitFor();
   const count=await cards.count(),name=await cards.first().locator(view==='agents'?'h3':'.extension-name').textContent();
   const row=await page.evaluate(view=>{
-    const toolbar=document.querySelector(`#${view}-view .directory-toolbar`),input=toolbar.querySelector('input'),action=document.querySelector(`#${view}-header-actions .primary-button`);
+    const toolbar=document.querySelector(`#${view}-view .directory-toolbar`),input=toolbar.querySelector('input'),action=document.querySelector(`#${view}-header-actions :is(.primary-button,.create-icon)`);
     const search=input.getBoundingClientRect(),button=action.getBoundingClientRect(),bar=toolbar.getBoundingClientRect();
     return {headerAction:Boolean(action.closest('.topbar')),separate:button.bottom<=bar.top,searchFits:search.left>=bar.left && search.right<=bar.right,searchWidth:search.width,actionFits:button.right<=innerWidth};
   },view);
@@ -129,11 +133,12 @@ async function verifyDirectorySearch(page, prefix, view) {
     const ids=await page.evaluate(async()=>{
       const ids=[];for(let i=0;i<21;i++) {
         const response=await fetch('/api/agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:`Directory-66-${String(i).padStart(2,'0')}`,description:i===0?'':i===1?'Short description':'Long description for stable card layout. '.repeat(15),capabilities:i===2?['Node.js','测试','很长的能力标签用于检查卡片裁切']:[]})});
-        if(!response.ok)throw new Error('Could not create isolated search fixture');ids.push((await response.json()).agent.id);
+        if(!response.ok)throw new Error('Could not create isolated search fixture: '+(await response.json()).error);ids.push((await response.json()).agent.id);
       }return ids;
     });
     await page.reload();await search.fill('Directory-66');await cards.first().waitFor();await verifyCardGeometry(cards,'employee varying descriptions');
     await page.locator('[data-pagination=agents] [data-page="2"]').click();
+    await page.waitForFunction(()=>document.querySelectorAll("#agents-view .agent-card").length===1);
     await search.fill('Directory-66-20');await page.getByRole('heading',{name:'Directory-66-20',exact:true}).waitFor();
     assert.equal(await cards.count(),1,'search covers all pages and returns to page one');
     await page.evaluate(async ids=>{for(const id of ids){const response=await fetch(`/api/agents/${id}`,{method:'DELETE',headers:{'Content-Type':'application/json'},body:'{}'});if(!response.ok)throw new Error('Could not remove own search fixture');}},ids);
@@ -269,7 +274,7 @@ async function verifyExtensionDeletion(page, kind, input, prefix) {
 async function verifyTaskSearch(page, prefix) {
   const selectConsole = async ({ all = false } = {}) => {
     await openMemberConsole(page, fixtureRun.manager.id);
-    await page.locator('.console-history-controls').waitFor();
+    await page.locator('.console-history-controls').waitFor({state:'attached'});
     await page.waitForFunction(() => !document.querySelector('.console-history-controls')?.textContent.includes('正在加载'));
     await page.locator('.log-row').first().waitFor();
     while (all && await page.locator('#trace-stream[data-history-before]').count()) {
@@ -283,7 +288,7 @@ async function verifyTaskSearch(page, prefix) {
   assert.equal(await page.locator('#tasks-table .task-row').count(),1);
   assert.equal(await page.locator('.task-list-group[data-task-group=paused]').count(),1);
   assert.equal(await page.locator('.topbar').isVisible(),true);
-  assert.equal(await page.locator('#breadcrumb-current').textContent(),'任务');
+  assert.equal(await page.locator('#breadcrumb-current').textContent(),'全部任务');
   await page.waitForFunction(()=>document.querySelector('#topbar-count').textContent==='1');
   assert.equal(await form.locator('[type=submit],[type=reset]').count(),0,'task filters apply without submit/reset buttons');
   const title=await page.locator('#tasks-table .task-title-link').first().textContent();
@@ -303,7 +308,7 @@ async function verifyTaskSearch(page, prefix) {
   await name.fill('无匹配归档');await page.getByText('没有匹配的任务',{exact:true}).waitFor();
   await page.locator('[data-task-center-page=current]').click();await name.clear();
   await page.waitForFunction(()=>document.querySelectorAll('#tasks-table .task-row').length===1);
-  assert.equal(await page.locator('#breadcrumb-current').textContent(),'任务');
+  assert.equal(await page.locator('#breadcrumb-current').textContent(),'全部任务');
   await page.screenshot({ path: `screenshots/${prefix}-task-search.png`, animations: "disabled" });
   await page.locator("#tasks-table [data-open-task]").first().click();
   await page.locator("#run-workspace .workspace-title h3").waitFor();
@@ -323,7 +328,7 @@ async function verifyTaskSearch(page, prefix) {
   let accepted;
   const acceptMessage = async route => {
     const input = route.request().postDataJSON();
-    assert.equal(input.recipientAgentId, null, 'UI leaves default-manager routing to Store');
+    assert.equal(input.recipientAgentId, undefined, 'UI leaves default-manager routing to Store');
     accepted = routingStore.submitHumanMessage(routingRun.id, input);
     await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ ...accepted, replanRequested: false }) });
   };
@@ -346,6 +351,7 @@ async function verifyTaskSearch(page, prefix) {
     await page.locator('#instruction-text').fill('请求失败保留草稿');
     await page.locator('[data-send-instruction]').click();
     await page.getByText('Fixture temporarily unavailable', { exact: true }).waitFor();
+    await page.locator("[data-recover-task-message]").first().click();
     assert.equal(await page.locator('#instruction-text').inputValue(), '请求失败保留草稿');
   } finally { await page.unroute(messageUrl, rejectMessage); }
   await page.locator('#instruction-text').fill('');
@@ -474,7 +480,7 @@ async function verifyTaskSearch(page, prefix) {
   assert.equal(await human.locator('.collaboration-content header').count(), 0, 'metadata is outside the bubble');
   assert.equal(await human.locator('.member-mention').innerText(), '@' + fixtureRun.manager.name);
   const layout = await page.evaluate(() => {
-    const row=document.querySelector('.collaboration-row.from-human');
+    const row=document.querySelector('.collaboration-row.from-human:has(.member-mention)');
     const bubble = row.querySelector('.collaboration-content'), header = row.querySelector('header'), mention = row.querySelector('.member-mention');
     return { bubblePadding: parseFloat(getComputedStyle(bubble).paddingLeft), metadataRight: Math.abs(header.getBoundingClientRect().right - bubble.getBoundingClientRect().right) < 2, color: getComputedStyle(mention).color, nameColor: getComputedStyle(header.querySelector('strong')).color, weight: Number(getComputedStyle(mention).fontWeight) };
   });
@@ -577,7 +583,7 @@ async function verifyTaskSearch(page, prefix) {
   await page.locator('[data-settings-page="appearance"]').click();
   await page.locator('select[name="directoryTheme"]').selectOption('vscode-light');
 
-  const presentationContext = vm.createContext({$t, editDiff, workingDirectoryIcon, esc: value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')});
+  const presentationContext = vm.createContext({$t, editDiff, workingDirectoryIcon, html, viewHtml:html, safeUrl});
   vm.runInContext(rendererSection("console-content", "function editDiffMarkup", "async function hydrateConsoleContent") + rendererSection("files", "function directoryNodeIcon",
     "function renderWorkingDirectory") + rendererSection("files", "function workingChangesTree", "function rememberDiffReading"), presentationContext);
   const probeHtml = presentationContext.editDiffMarkup({filePath:'src/a.js',oldText:'a\n\nb',newText:'a\n\nc'}) + presentationContext.workingChangesTree({path:'repos/app',changes:[{path:'repos/app/src/a.js',status:'M'}]}, {diffTreeOpen:{repos:true,'repos/app':true,'repos/app/src':true}}, 'vscode-light');
@@ -661,6 +667,7 @@ try {
     if (view === "tasks") {
       await verifyTaskSearch(page, "electron");
       await page.getByRole("button", { name: "新建任务", exact: true }).click();
+      await page.locator(".task-create-modal .task-form-footer").waitFor();
       assert.equal(await page.locator('[data-task-execution-boundary]').count(), 0);
       assert.equal(await page.locator('[name="acceptanceCriteria"]').count(), 0);
       await verifyModalActions();
@@ -746,7 +753,7 @@ try {
         assert.equal(await page.locator('#agent-form [name=status]').inputValue(),'inactive');
         const pickers=await page.locator('#employee-market-selection .extension-picker').evaluateAll(items=>items.map(item=>({left:item.getBoundingClientRect().left,top:item.getBoundingClientRect().top})));
         assert.ok(pickers[0].left===pickers[1].left && pickers[1].top>pickers[0].top,'plugin and MCP selectors are separate vertical rows');
-        await page.getByRole('button',{name:'创建数字员工',exact:true}).click();
+        await page.locator('#agent-form').getByRole('button',{name:'创建数字员工',exact:true}).click();
         await page.locator('#agent-form').waitFor({state:'detached'});
         const created=page.locator('.agent-card').filter({hasText:'创建即停用验收'});await created.waitFor();
         assert.match(await created.textContent(),/停用/);
@@ -767,7 +774,7 @@ try {
         assert.equal(await managerForm.isVisible(),true,'invalid input keeps the employee editor open');
         await managerForm.locator('[name=name]').fill(originalName);
         const invalidStatus=await page.evaluate(async()=>{const response=await fetch('/api/agents/system_project_manager',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'unavailable'})});return {status:response.status,body:await response.json()};});
-        assert.equal(invalidStatus.status,400);assert.match(invalidStatus.body.error,/状态无效/);
+        assert.equal(invalidStatus.status,400);assert.equal(invalidStatus.body.error,"input.status 必须是 active / inactive");
         await managerForm.locator('[data-enabled-toggle]').uncheck();
         await managerForm.getByRole('button', { name: '保存修改', exact: true }).click();
         await managerForm.waitFor({ state: 'detached' });
@@ -851,7 +858,7 @@ try {
       await page.locator('[name=runtimeProfileId]').selectOption(profiles['Claude Code']);
       await page.locator(`[data-add-extension="${incompatible.id}"]`).click();await page.locator('[name=runtimeProfileId]').selectOption(profiles.Codex);
       assert.match(await page.locator('.extension-chip[data-incompatible=true]').textContent(),/Runtime 不兼容/);
-      await page.locator('#agent-form [name=name]').fill('Must not save incompatible plugin');await page.getByRole('button',{name:'创建数字员工',exact:true}).click();
+      await page.locator('#agent-form [name=name]').fill('Must not save incompatible plugin');await page.locator('#agent-form').getByRole('button',{name:'创建数字员工',exact:true}).click();
       await page.getByText(/ui-claude-only.*Codex.*settings/).waitFor();assert.equal(await page.locator('#agent-form').count(),1);
       const rejected=await page.evaluate(async({id,profileId})=>{const response=await fetch('/api/agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'API incompatible selection probe',runtime:{profileId,extensionSelection:{pluginIds:[id],mcpIds:[]}}})});return {status:response.status,body:await response.json()};},{id:incompatible.id,profileId:profiles.Codex});
       assert.equal(rejected.status,400);assert.match(rejected.body.error,/ui-claude-only.*Codex.*settings/);
@@ -861,7 +868,7 @@ try {
     }
     if (view === "mcp-marketplace") {
       await verifyMarketEmptyState(page,view);
-      assert.notEqual(await page.locator('[data-view="mcp-marketplace"] .nav-icon').evaluate(node=>getComputedStyle(node,'::before').maskImage),'none');
+      assert.equal(await page.locator('[data-tabs="marketplace"] [data-view="mcp-marketplace"]').innerText(), "MCP");
       assert.equal((await fetch(`${desktopOrigin}/api/runtime/mcp-marketplace`)).status,401);
       // The real 添加 MCP modal fits the 760x560 minimum window and 1320x860 with
       // neither modal nor backdrop scrolling — including with a validation error.
@@ -938,12 +945,12 @@ try {
       await page.locator(".diagram-graph .x6-graph-svg").waitFor();
       await page.screenshot({ path: `screenshots/electron-manual-${chapter}.png`, animations: "disabled" });
     }
-    if (view === "settings") for (const category of ["general", "appearance", "workspace", "cli", "runtime", "logs"]) {
+    if (view === "settings") for (const category of ["general", "appearance", "workspaces", "cli", "runtime", "logs"]) {
       await page.locator(`[data-settings-page="${category}"]`).click();
       await page.locator(`[data-settings-panel="${category}"]:not([hidden])`).waitFor();
       assert.equal(await page.locator('[data-settings-page="navigation"], [data-settings-page="data"]').count(), 0);
       if (category === "appearance") assert.equal(await page.locator('[data-nav-visible="tasks"]').isVisible(), true);
-      if (category === "workspace") {
+      if (category === "workspaces") {
         await page.locator('[data-reset-all]').click();
         assert.equal(await page.locator('#reset-data-form button[type="submit"]').isDisabled(), true);
         await page.locator('[data-cancel-reset]').click();
@@ -971,7 +978,7 @@ try {
         assert.equal(await modelInput.inputValue(),'manual-model');
         await form.locator('..').locator('summary').click();
       }
-      if (category === "workspace") {
+      if (category === "workspaces") {
         const input = page.locator("#default-workspace-root");
         await input.waitFor();
         const blocker=join(directory,'workspace-file');await writeFile(blocker,'not a directory');
@@ -983,7 +990,7 @@ try {
         assert.equal(await page.evaluate(async()=>(await(await fetch('/api/settings/workspace')).json()).workspaceRoot),storage.BATON_WORKSPACE_ROOT,'invalid destination preserves the current root');
         const nextRoot=join(directory,'new-workspaces','新目录'),previousOrigin=desktopOrigin;
         await input.fill(nextRoot);await saveWorkspace.click();await page.locator('[data-confirm-dialog-accept]').click();
-        await page.waitForURL(url=>url.origin!==previousOrigin&&url.pathname==='/settings/workspace',{timeout:60000});
+        await page.waitForURL(url=>url.origin!==previousOrigin&&url.pathname==='/settings/workspaces',{timeout:60000});
         desktopOrigin=new URL(page.url()).origin;await input.waitFor();
         assert.equal(await input.inputValue(),nextRoot);
         const result=await page.evaluate(async()=>(await fetch('/api/settings/workspace')).json());
@@ -1086,6 +1093,7 @@ try {
   await page.locator('[data-view="settings"]').click();
   await page.locator('[data-settings-page="general"]').click();
   await page.locator("#logout-button").click();
+  await page.locator('dialog[open]').getByRole('button', { name: '退出登录', exact: true }).click();
   await page.locator("#username").waitFor();
   console.log("PASS cold-start, rejected login, successful login, session reload, renderer isolation and logout");
 } finally { await desktop.close(); }

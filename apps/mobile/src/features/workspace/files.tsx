@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AppState, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { createGitLabelScanner, formatExactTime, formatRelativeTime } from '@shared/console-projections.mjs';
-import { useWorkspaceKey } from '@/api/queries';
+import { useManualRefresh, useReaderState, useWorkspaceKey } from '@/api/queries';
 import { $t } from '@/i18n';
 import { formatBytes } from '@/lib/attachments';
 import { fileTreeRows } from '@/lib/file-tree';
@@ -96,20 +96,22 @@ export function DirectoryList({ taskId, runId, path, inset, visible = true }: { 
   const focused = useIsFocused();
   const listing = useQuery({
     enabled: focused && visible,
-    staleTime: 0,
+    staleTime: 5_000,
     queryKey: [...scope, 'directory', runId, path],
     queryFn: () => client.get<Listing>(`/api/runs/${encodeURIComponent(runId)}/working-directory`, { path }),
   });
   const git = useGitLabels(runId, (listing.data?.entries ?? []).filter(entry => entry.type === 'directory').map(entry => entry.path), visible && focused);
+  const pull = useManualRefresh(listing.refetch);
   if (listing.isPending) return <LoadingState label={$t('正在读取工作目录…')} />;
-  if (listing.error) return <ErrorState message={listing.error.message} onRetry={() => void listing.refetch()} />;
+  if (!listing.data && listing.error) return <ErrorState message={listing.error.message} onRetry={() => void listing.refetch()} />;
   return (
     <FlatList
       contentInsetAdjustmentBehavior={inset ? 'automatic' : 'never'}
       data={listing.data.entries}
       keyExtractor={(entry) => entry.path}
-      onRefresh={() => { git.refresh(); void listing.refetch(); }}
-      refreshing={listing.isRefetching}
+      onRefresh={() => { git.refresh(); pull.onRefresh(); }}
+      refreshing={pull.refreshing}
+      ListHeaderComponent={listing.error ? <Txt tone="tertiary">{listing.error.message}</Txt> : undefined}
       renderItem={({ item }) => item.type === 'directory' ? (
         <Row icon={<Folder size={20} color={colors.accentText} strokeWidth={1.6} />} title={item.name} branch={git.labels.get(item.path)}
           onPress={() => router.push({ pathname: '/task/browse', params: { taskId, runId, path: item.path } })} />
@@ -130,7 +132,7 @@ function FileTree<T>({ runId, visible, isRepositoryRow, items, pathOf, keyOf, fi
   onRefresh: () => void; refreshing: boolean;
 }) {
   const { colors } = useTheme();
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [expanded, setExpanded] = useReaderState<Set<string>>(runId, 'expandedChanges', new Set());
   const rows = fileTreeRows(items, pathOf, keyOf, expanded);
   const git = useGitLabels(runId, rows.filter(row => row.kind === 'directory' || isRepositoryRow(row.item)).map(row => row.path), visible);
   const toggle = (path: string) => setExpanded((current) => { const next = new Set(current); if (next.has(path)) next.delete(path); else next.add(path); return next; });
@@ -188,21 +190,23 @@ function Changes({ taskId, runId, visible }: { taskId: string; runId: string; vi
   const changes = useQuery({
     enabled: visible && focused,
     refetchInterval: visible && focused ? 5000 : false,
-    staleTime: 0,
+    staleTime: 5_000,
     queryKey: [...scope, 'changes', runId],
     queryFn: () => client.get<{ repositories: Repository[] }>(`/api/runs/${encodeURIComponent(runId)}/working-directory/changes`),
   });
+  const pull = useManualRefresh(changes.refetch);
   if (changes.isPending) return <LoadingState />;
-  if (changes.error) return <ErrorState message={changes.error.message} onRetry={() => void changes.refetch()} />;
+  if (!changes.data && changes.error) return <ErrorState message={changes.error.message} onRetry={() => void changes.refetch()} />;
   const rows = changes.data.repositories.flatMap((repo) => repo.changes.map((change) => ({ repo, change })));
   const uninitialized = changes.data.repositories.every((repo) => !repo.initialized);
   const statusOf = (row: (typeof rows)[number]) => row.change.status || row.change.workingTree || row.change.index || 'M';
   return (
     <View style={{flex: 1}}>
+      {changes.error ? <Txt tone="tertiary">{changes.error.message}</Txt> : null}
       {changes.data.repositories.filter(repo => repo.error || repo.warning).map(repo =>
         <Txt key={repo.path} variant="small">{repo.path || $t('工作目录')} · {$t(repo.error || repo.warning || '')}</Txt>)}
     <FileTree runId={runId} visible={visible && focused} isRepositoryRow={row => !!row.change.submodule} items={rows} pathOf={(row) => row.change.path} keyOf={(row) => row.repo.path + ':' + row.change.path}
-      onRefresh={() => void changes.refetch()} refreshing={changes.isRefetching}
+      onRefresh={pull.onRefresh} refreshing={pull.refreshing}
       fileIcon={(row) => <ChangeBadge status={statusOf(row)} />}
       meta={changes.data.repositories.length > 1 ? (row) => row.repo.label : undefined}
       onOpen={(row) => router.push({ pathname: '/task/file', params: { taskId, runId, path: row.change.path, source: 'diff' } })}
@@ -212,8 +216,8 @@ function Changes({ taskId, runId, visible }: { taskId: string; runId: string; vi
 
 export function FilesPanel({ taskId, runId }: { taskId: string; runId: string }) {
   type Source = 'directory' | 'changes';
-  const [view, setView] = useState<Source>('directory');
-  const [visited, setVisited] = useState<Source[]>(['directory']);
+  const [view, setView] = useReaderState<Source>(runId, 'fileTab', 'directory');
+  const [visited, setVisited] = useState<Source[]>([view]);
   const select = (source: Source) => {
     setVisited(previous => previous.includes(source) ? previous : [...previous, source]);
     setView(source);

@@ -1,4 +1,4 @@
-import { htmlSlots, html, setHtml } from "../html.mjs";
+import { skeleton, htmlSlots, html, setHtml } from "../html.mjs";
 // Overview counts, recent activity and current tasks.
 import { $t } from "/client/i18n.mjs";
 import { EVENT_KIND_LABEL as KIND_LABEL, STATUS_TEXT as statusText, classifyEvent, formatRelativeTime as timeAgo, partyName, providerLabel, taskActionLabel, taskMatchesFilter,
@@ -10,6 +10,12 @@ import { runtimeAuditText } from "./console-stream.mjs";
 /* ---------- 总览 ---------- */
 /** Paint activity, workspace counts and active Run summaries. */
 function renderOverview() {
+  if (!state.overviewCounts) {
+    for (const id of ['stats-grid','active-run-panel','activity-panel','team-panel','task-panel']) {
+      setHtml($('#'+id),state.overviewError ? html`<p role="alert">${state.overviewError}</p>` : skeleton($t("正在加载…"),id==='stats-grid'?1:3));
+    }
+    return;
+  }
   const active = state.runs.filter((run) => taskMatchesFilter(run.status, "active"));
   const attention = state.runs.filter((run) => taskNeedsAttention(run.status));
   const counts=state.overviewCounts || {runs:{},tasks:{}};

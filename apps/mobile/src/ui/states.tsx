@@ -1,25 +1,27 @@
 // Loading, empty and error are three distinct states; errors offer an in-place retry.
 import { CircleAlert, type LucideIcon } from 'lucide-react-native';
-import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 import { $t } from '@/i18n';
 import { useTheme } from '@/theme';
 import { Button } from './button';
 import { Txt } from './text';
 
-export function LoadingState({ label, screen = false }: { label?: string; screen?: boolean }) {
+/** Keep the toolbar, filters and populated siblings interactive while one region loads. */
+export function LoadingState({ label, screen = false, rows = 4 }: { label?: string; screen?: boolean; rows?: number }) {
   const { colors } = useTheme();
-  const indicator = (
-    <View accessibilityRole="progressbar" accessibilityLabel={label || $t('正在加载…')} style={{ padding: 40, alignItems: 'center', gap: 10 }}>
-      <ActivityIndicator color={colors.textTertiary} />
-      {label ? <Txt variant="small" tone="tertiary">{label}</Txt> : null}
+  const content = (
+    <View accessibilityRole="progressbar" accessibilityLabel={label || $t('正在加载…')} accessibilityState={{ busy: true }}
+      style={{ padding: 16, gap: 22, width: '100%' }}>
+      {Array.from({ length: rows }, (_, i) => (
+        <View key={i} style={{ gap: 8 }}>
+          <View style={{ width: i % 2 ? '46%' : '62%', height: 12, borderRadius: 5, backgroundColor: colors.bgActive }} />
+          <View style={{ width: i % 2 ? '72%' : '88%', height: 9, borderRadius: 4, backgroundColor: colors.bgActive }} />
+        </View>
+      ))}
     </View>
   );
-  return screen ? (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{flexGrow:1, justifyContent:'center'}}>
-      {indicator}
-    </ScrollView>
-  ) : indicator;
+  return screen ? <ScrollView contentInsetAdjustmentBehavior="automatic">{content}</ScrollView> : content;
 }
 
 export function EmptyState({ icon: Icon, title, description, action }: { icon: LucideIcon; title: string; description?: string; action?: React.ReactNode }) {

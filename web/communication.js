@@ -1,6 +1,6 @@
 import { resolveAddresses } from '../client/contracts/addresses.mjs';
 import { STATUS_TEXT } from '../client/console-projections.mjs';
-import { identityColor, trustedHtml, safeUrl, setHtml, html as viewHtml } from "./html.mjs";
+import { skeleton, identityColor, trustedHtml, safeUrl, setHtml, html as viewHtml } from "./html.mjs";
 import { requestId as newRequestId } from './workspace/request-id.mjs';
 import { $t, $tm, currentLocale, intlLocale } from "../client/i18n.mjs";
 import { captureConsoleReading, restoreConsoleReading, followConsoleLatest, onConsoleLatest, onHistoryStart, readConsoleTail, applyConsoleRead } from './console-stream.mjs';
@@ -436,6 +436,27 @@ export function outgoingAttachmentMarkup(entry) {
 export function createCommunicationUI({ api, openFilePreview, navigate, notify, confirmDialog = async () => false, prepareContent = async () => {}, renderContent = String, renderConsole = () => {},
   renderAvatar = () => '', onRead = () => {} }) {
   let host, currentId = null, generation = 0, timer, contacts = [], conversations = [];
+  let listAt = 0, liveVersion = 0;
+  const recentChats = new Set();
+  function rememberChat() {
+    if (!currentId) return;
+    const state = view(currentId), list = query('.communication-messages');
+    if (list?.clientHeight) state.reading = list.scrollHeight-list.scrollTop-list.clientHeight<80 ? null : list.scrollTop;
+    state.messageList = null;
+    state.renderedMessages = null;
+    state.consoleOpen = false;
+    state.consoleRequest = null;
+    state.consolePages.clear();
+    recentChats.delete(currentId);
+    recentChats.add(currentId);
+    if (recentChats.size > 3) {
+      const oldest = recentChats.values().next().value;
+      recentChats.delete(oldest);
+      const old = view(oldest);
+      old.messages.clear();old.deliveries.clear();old.readMessageIds.clear();
+      old.loaded=false;old.revision=null;old.browsingHistory=false;old.pendingLatest=null;old.reading=null;
+    }
+  }
   let listLoaded = false, listError = "", listRequest = null, listPage = 1, listPagination = {page:1,totalPages:1,total:0};
   const views = new Map(), markdownCache=new ByteCache({maxBytes:4*1024*1024,maxEntries:300});
   let imageViewer = null;
@@ -484,7 +505,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
         class="communication-contact-top"><strong>${item.name}</strong><time title="${date(item.updatedAt)}">${shortTime(item.updatedAt)}</time></span><span class="communication-contact-bottom">\
 <small>${preview}</small>${unread}</span></span></button>`;
     }) : viewHtml`<div class="directory-empty" role="${listError ? "alert" : "status"}">${listError ? $t("会话列表读取失败，正在重连。") : listLoaded ? viewHtml`<strong>${$t("还没有会话")}</strong>${$t(
-      "点击右上角的加号，选择数字员工开始沟通。")}` : $t("正在读取会话…")}</div>`}`;
+      "点击右上角的加号，选择数字员工开始沟通。")}` : skeleton($t("正在读取会话…"))}</div>`}`;
     if (query('.communication-list').innerHTML !== String(html)) setHtml(query('.communication-list'), html);
     setHtml(query(".communication-pager"), viewHtml`${paginationMarkup(page, "communications")}`);
     queryAll("[data-chat-id]").forEach((button) => button.onclick = () => navigate(button.dataset.chatId));
@@ -554,8 +575,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
         ${message.sequence ? viewHtml`<small>#${message.sequence}</small>` : ''}<time title="${date(message.createdAt)}" datetime="${message.createdAt}">${formatMessageTime(message.createdAt)}</time>${actionLabel ? viewHtml`<small>${$t(actionLabel)}</small>` : ''}</header>
         <div class="communication-body communication-markdown">${content}</div>${attachments ? viewHtml`<div class="communication-message-attachments">${attachments}</div>` : ''}
         ${outgoingMessageFeedback(message.outgoing, 'chat')}${retryStatus}${controls}</article>`;
-    }) : viewHtml`<div class="communication-empty" role="${state.latestError ? 'alert' : 'status'}">${state.latestError ? $t("聊天记录读取失败，正在重连。") : state.loaded ? $t("从一句话开始沟通。消息将持续保留。") : $t(
-      "正在读取聊天记录…")}</div>`;
+    }) : viewHtml`<div class="communication-empty" role="${state.latestError ? 'alert' : 'status'}">${state.latestError ? $t("聊天记录读取失败，正在重连。") : state.loaded ? $t("从一句话开始沟通。消息将持续保留。") : skeleton($t("正在读取聊天记录…"))}</div>`;
     const running = (state.conversation?.members || []).filter(member => member.running);
     const rendered = viewHtml`${html}${running.length ? viewHtml`<div class="communication-typing" role="status"><span class="communication-member-avatar">${renderAvatar(running[
       0])}<span class="member-running-dot" aria-hidden="true"></span></span><span>${$t("{0}正在回复…", [running.map(member => member.name).join('、')])}</span></div>` : ''}`;
@@ -637,6 +657,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
         prepareContent().catch(() => {}) // A missing display dependency must not hide messages.
       ]);
       if (!isCurrent(key, token) || state[slot] !== request || (older && request.epoch !== state.historyEpoch)) return;
+      if (!older) state.loadedAt=Date.now();
       if(result.unchanged)return;
       if (!older) {
         state.revision = result.revision;
@@ -675,7 +696,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
     try {
       const result = await api(`/api/communications?page=${listPage}`);
       if (!host || token !== generation) return;
-      listPagination=result;conversations = result.conversations; listLoaded = true; listError = ""; renderList(); renderReadErrors();
+      listAt=Date.now();listPagination=result;conversations = result.conversations; listLoaded = true; listError = ""; renderList(); renderReadErrors();
       if(!currentId){const latest=latestConversationId(conversations);if(latest)navigate(latest);}
     } catch (error) { if (host && token === generation) { listError = $t("会话列表读取失败：{0}（历史和草稿保留，正在重连）", [error.message]); renderList(); renderReadErrors(); } }
     finally { if (listRequest === request) listRequest = null; }
@@ -900,6 +921,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
     query('[data-chat-name-input]').onkeydown = event => { if (event.isComposing || event.keyCode === 229) return; if(event.key === 'Enter') { event.preventDefault(); void saveName(); } else if(event.key === 'Escape') { event.preventDefault(); cancelRename(); query('.communication-heading').focus(); } };
     query('[data-chat-name-input]').onblur = cancelRename;
     renderMessages();
+    if (state.reading != null) query('.communication-messages').scrollTop=state.reading;
     renderAttachments(); renderRoster(); renderConsolePanel();
     query('[data-toggle-chat-members]').onclick = () => setMembersOpen(!query('.communication-panes').classList.contains('members-open'));
     query('[data-close-chat-members]').onclick = () => { setMembersOpen(false); query('[data-toggle-chat-members]').focus(); };
@@ -1163,7 +1185,11 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       try { const result = await api("/api/communications", { method: "POST", body: JSON.stringify({ kind, targetId }) }); navigate(result.conversation.id); }
       catch (error) { notify(error.message, true); }
     },
-    mount(element, state, selectedId) {
+    mount(element, state, selectedId, version=0) {
+      if (liveVersion!==version) {
+        liveVersion=version;listAt=0;
+        for(const chat of views.values()) chat.loadedAt=0;
+      }
       const fresh = host !== element; host = element;
       contacts = [...state.agents.map((item) => ({ ...item, contactKind: "agent" })), ...state.teams.map((item) => ({ ...item, contactKind: "team" }))];
       if (fresh) {
@@ -1177,11 +1203,17 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
         query(".communication-pager").onclick = (event) => { const button = event.target.closest("[data-page]"); if (button) { listPage = Number(button.dataset.page); poll(); } };
       }
       const changed = fresh || currentId !== selectedId;
-      if (changed) { query('.communication-layout').classList.remove('conversation-list-open'); imageViewer?.close(); if(currentId){const old=view(currentId);old.consoleOpen=false;old.consoleRequest=null;old.consolePages.clear();old.messages.clear();old.deliveries.clear();old.readMessageIds.clear();old.loaded=false;old.revision=null;old.browsingHistory=false;old.pendingLatest=null;} generation++; currentId = selectedId; if(currentId){view(currentId).consoleOpen=false;view(currentId).consoleRequest=null;} setupConversation(); }
+      if (changed) { query('.communication-layout').classList.remove('conversation-list-open'); imageViewer?.close(); rememberChat(); generation++; currentId = selectedId; if(currentId){view(currentId).consoleOpen=false;view(currentId).consoleRequest=null;} setupConversation(); }
       renderList(); renderReadErrors();
-      if (changed || !timer) { clearInterval(timer); timer = setInterval(update, 15000); update(); }
+      if (changed || !timer) { clearInterval(timer); timer = setInterval(update, 15000);
+        if (listRequest || !listLoaded || listError || Date.now()-listAt>=30000) void poll();
+        else if (!currentId && latestConversationId(conversations)) navigate(latestConversationId(conversations));
+        if (currentId) {
+          const chat=view(currentId);
+          if (chat.latestRequest || !chat.loaded || chat.latestError || Date.now()-(chat.loadedAt||0)>=30000) void loadMessages();
+        } }
     },
-    unmount() { if (host) query('[data-communication-console]')?.close(); markdownCache.clear(); imageViewer?.close(); for(const state of views.values()){state.consoleOpen=false;state.consoleRequest=null;} clearInterval(timer); timer = null; closeFloatingLists(host); host = null; currentId = null; generation++; }
+    unmount() { if (!host) return; rememberChat();query('[data-communication-console]')?.close(); markdownCache.clear(); imageViewer?.close(); for(const state of views.values()){state.consoleOpen=false;state.consoleRequest=null;} clearInterval(timer); timer = null; closeFloatingLists(host); host = null; currentId = null; generation++; }
   };
 }
 

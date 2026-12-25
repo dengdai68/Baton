@@ -99,7 +99,7 @@ const automationUI = createAutomationUI({ api, pill, exactTime, toast, catalog: 
   headerActions:$('#automations-header-actions'),
   edit: (existing, { draft } = {}) => taskForm.newTaskModal({ automation: true, existing, draft }),
   navigate: id => { state.automationId=id; navigation.setView("automations"); },
-  openRun: runId => { state.selectedRunId=runId; state.workspace=null; navigation.setView("workspace"); void workspace.loadWorkspace(runId); },
+  openRun: runId => { state.selectedRunId=runId; state.workspace=null; navigation.setView("workspace"); void workspace.loadWorkspace(runId,{entering:true}); },
   confirmDelete: (item, remove) => { openModal(html`<h2>${$t("删除自动化")}</h2><p>${$t("永久删除「{0}」及全部触发记录和对应任务？正在执行的任务会先终止，此操作无法撤销。",
     [item.title])}</p><div class="form-actions"><button class="ghost-button" data-close-modal>${$t("取消")}</button><button class="danger-button" id="confirm-auto-delete">${$t("删除")}</button></div>`);
     $('#confirm-auto-delete').onclick=async event=>{event.currentTarget.disabled=true;try{await remove();closeModal();}catch(error){toast(error.message,true);

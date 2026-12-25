@@ -2,7 +2,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 
 import type { ChatCreateInput, ChatGetQuery, ChatListQuery } from '@/api/contracts.generated';
-import { useFocusedInterval, useWorkspaceKey } from '@/api/queries';
+import { usePageQuery, useWorkspaceKey } from '@/api/queries';
 import type { MessageAttachment } from '@/features/messages/attachment';
 import { useClient } from '@/workspace/session';
 
@@ -36,7 +36,7 @@ export function useConversations() {
     initialPageParam: 1,
     queryFn: ({ pageParam }) => client.get<ListPage>('/api/communications', { page: pageParam } satisfies ChatListQuery),
     getNextPageParam: (page) => (page.page < page.totalPages ? page.page + 1 : undefined),
-    refetchInterval: useFocusedInterval(8_000),
+    ...usePageQuery(30_000, 8_000),
   });
 }
 
@@ -49,7 +49,7 @@ export function useConversation(chatId: string) {
     queryFn: ({ pageParam }) => client.get<ConversationPage>(`/api/communications/${encodeURIComponent(chatId)}`, { before: pageParam ?? undefined } satisfies ChatGetQuery),
     getNextPageParam: (page) => (page.hasMore ? page.nextBefore : undefined),
     // Replies stream in while an employee works; poll faster while a reply is pending.
-    refetchInterval: useFocusedInterval(3_000),
+    ...usePageQuery(30_000, 3_000),
   });
 }
 

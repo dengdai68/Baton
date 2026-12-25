@@ -1,10 +1,11 @@
+import { Txt } from '@/ui/text';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, Stack } from 'expo-router';
 import { ArrowDownFromLine, ArrowUpToLine, FolderInput, ListChecks, Plus, X } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { FlatList, RefreshControl, View } from 'react-native';
 
-import { useFocusedInterval, useManualRefresh, useWorkspaceKey } from '@/api/queries';
+import { usePageQuery, useManualRefresh, useWorkspaceKey } from '@/api/queries';
 import { archiveTask, setTaskPinned } from '@/features/tasks/actions';
 import { byNeed, type Chip, chipOptions, readTaskDirectory, rowAction, statusFilters, type TaskSummary, taskMatchesChip } from '@/features/tasks/model';
 import { ProjectPicker, useProjects } from '@/features/tasks/project-picker';
@@ -41,10 +42,9 @@ export default function Tasks() {
   const [busy, setBusy] = useState<string | null>(null);
   const term = useDebounced(search.trim(), 300);
   const directory = useQuery({
-    enabled: status !== 'archived',
     queryKey: [...scope, 'tasks', term],
     queryFn: () => readTaskDirectory(client, term),
-    refetchInterval: useFocusedInterval(10_000),
+    ...usePageQuery(30_000, 10_000, status !== 'archived'),
   });
   const pull = useManualRefresh(directory.refetch);
   const filters = statusFilters();
@@ -137,6 +137,7 @@ export default function Tasks() {
       {moving && <ProjectPicker directory={projects} mode="move" value={project} onSelect={move} onDismiss={() => setMoving(false)} />}
       {status==='archived' ? <ArchivedTasks embedded project={project} search={term}/> :
       <FlatList
+        ListHeaderComponent={directory.isRefetchError && directory.data ? <Txt tone="tertiary">{directory.error?.message}</Txt> : undefined}
         data={tasks}
         keyExtractor={(task) => task.id}
         renderItem={({ item }) => (

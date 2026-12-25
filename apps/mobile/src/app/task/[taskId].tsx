@@ -13,7 +13,7 @@ import { useWorkspaceKey } from '@/api/queries';
 import { archiveTask, confirmDeleteTask, deleteTask, startTask } from '@/features/tasks/actions';
 import { editable, type TaskSummary } from '@/features/tasks/model';
 import { Collaboration, confirm, openConsole } from '@/features/workspace/collaboration';
-import { acceptanceReview, failedRunRecovery, retryableDispatches, useRunWorkspace, useTaskDetail, type Workspace } from '@/features/workspace/data';
+import { acceptanceReview, failedRunRecovery, retryableDispatches, useCollaboration, useRunWorkspace, useTaskDetail, type Workspace } from '@/features/workspace/data';
 import { $t, $tm, useLocale } from '@/i18n';
 import { useTheme } from '@/theme';
 import { Button } from '@/ui/button';
@@ -58,6 +58,7 @@ export default function TaskWorkspace() {
   const task = useTaskDetail(taskId);
   const runId = runParam || task.data?.runs?.[0]?.id;
   const workspace = useRunWorkspace(runId);
+  const collaboration = useCollaboration(runId);
   const data = workspace.data;
   const run = data?.run;
 
@@ -118,7 +119,14 @@ export default function TaskWorkspace() {
     />
   );
 
-  if (task.isPending || (runId && workspace.isPending)) return <>{screen}<LoadingState screen label={$t('正在读取协作记录与当前状态')} /></>;
+  if (task.isPending || (runId && workspace.isPending)) return (
+    <View style={{ flex: 1, paddingTop: topInset, backgroundColor: colors.bgCanvas }}>
+      {screen}
+      {current ? <View style={{ paddingHorizontal: 16 }}><StatusPill centered status={current.status} /></View>
+        : <LoadingState rows={1} label={$t('正在读取任务')} />}
+      <LoadingState rows={5} label={$t('正在读取协作记录与当前状态')} />
+    </View>
+  );
   if (!current) return <>{screen}<ErrorState title={$t('任务加载失败')} message={task.error?.message || ''} onRetry={() => void task.refetch()} /></>;
 
   if (!runId) {
@@ -190,7 +198,7 @@ export default function TaskWorkspace() {
         ) : null}
       </View>
       <View style={{ flex: 1 }}>
-        <Collaboration key={run.id} workspace={data} onOpenConsole={(agentId, traceId) => openConsole(taskId, run.id, agentId, traceId)} onSent={() => void workspace.refetch()} />
+        <Collaboration key={run.id} collaboration={collaboration} workspace={data} onOpenConsole={(agentId, traceId) => openConsole(taskId, run.id, agentId, traceId)} onSent={() => void workspace.refetch()} />
       </View>
     </ComposerLayout>
   );

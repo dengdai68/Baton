@@ -20,6 +20,7 @@ function routeFromLocation() {
 const initialRoute = routeFromLocation();
 // Keep transient requests, timers and modal callbacks outside server bootstrap data.
 const session = {
+  dataVersion: 0, taskVersion: 0, chatVersion: 0, automationVersion: 0,
   workspaceRequest: 0, refreshRequest: 0, directoryRequest: 0,
   workspaceRefreshTimer: undefined, consoleRenderTimer: undefined, directoryTimer: undefined,
   searchShortcuts: globalThis.window?.batonDesktop?.searchShortcuts?.current,
@@ -51,7 +52,7 @@ function retainWorkspace(runId) {
   ++view.directoryRequest; ++view.fileRequest; ++view.changesRequest; ++view.diffRequest;
   view.collaborationRequest = (view.collaborationRequest || 0) + 1;
   Object.assign(view, {
-    collaborationItems: null, collaborationLoaded: false, collaborationHasMore: false, collaborationBefore: null,
+    snapshot: null, collaborationItems: null, collaborationLoaded: false, collaborationHasMore: false, collaborationBefore: null,
     collaborationPending: null, collaborationLoading: false, collaborationError: null, collaborationRetryOlder: false,
     collaborationScroll: null, collaborationPrependReading: null, collaborationRefreshQueued: false,
     directory: null, directoryPages: null, filePreview: null, directoryLoading: false, pendingMediaPreview: null,
@@ -84,3 +85,12 @@ function pendingHumanQuestions(workspace, view) {
 const runOfTask = (taskId) => state.runs.find((run) => run.taskId === taskId || run.task?.id === taskId);
 
 export { routeFromLocation, state, consolePages, consolePage, workspaceView, pendingHumanQuestions, runOfTask, session };
+
+/** A resize can temporarily fit the entire history. Retain its previous anchor in that case. */
+export function rememberCollaboration(view, list) {
+  if (!list?.clientHeight || list.scrollHeight <= list.clientHeight) return;
+  view.collaborationScroll = {
+    top: list.scrollTop,
+    following: list.scrollTop > 0 && list.scrollHeight - list.scrollTop - list.clientHeight < 48,
+  };
+}

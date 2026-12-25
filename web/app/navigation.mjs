@@ -4,7 +4,7 @@ import { $t } from "/client/i18n.mjs";
 import { disposeManualGraphs, disposeWorkflowGraphs } from "../manual-graphs.mjs";
 import { NAVIGATION } from "../preferences.mjs";
 import { closeFloatingLists } from "../floating-list.mjs";
-import { state, consolePages, workspaceView, session } from "./state.mjs";
+import { rememberCollaboration, state, consolePages, workspaceView, session } from "./state.mjs";
 import { $, $$, statusTone, renderTitleCount } from "./components.mjs";
 import { api } from "./api.mjs";
 import { openModal, closeModal } from "./dialogs.mjs";
@@ -79,17 +79,17 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
       const reading = workspaceView();
       if (state.currentView !== "workspace") reading.collaborationRestore = reading.collaborationScroll;
       reading.consoleOpen = false;
-      reading.tab = "collaboration";
-      reading.collabView = "records";
+      state.workspaceError = null;
+      state.workspace = reading.snapshot || null;
     }
+    const previous = document.querySelector('.view.active');
+    if (previous) previous.readingTop = window.scrollY;
     ++session.refreshRequest;++session.directoryRequest;clearTimeout(session.directoryTimer);
     closeFloatingLists(document);
     if(view!=='workspace' && state.currentView==='workspace'){
       const reading = workspaceView();
       const list = $('#collaboration-panel .human-message-list');
-      if (list?.clientHeight) reading.collaborationScroll = {
-        top: list.scrollTop, following: list.scrollHeight - list.scrollTop - list.clientHeight < 48,
-      };
+      rememberCollaboration(reading,list);
       const media = $('#working-directory-panel [data-media-preview]');
       media?.querySelector('audio, video').pause();
       rememberDirectoryReading(reading);
@@ -116,7 +116,17 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
     if(view!=='workspace'){consolePages.clear();consoleContentCache.clear();promptSnapshotCache.clear();}
     state.currentView = view;
     if (view === "tasks") state.taskArchiveView = Boolean(taskArchiveView);
-    if(view==='tasks'){const key=state.taskArchiveView?'archive':'tasks';state.directoryStatus ||= {};state.directoryStatus[key]={loading:true,error:null};}
+    if (view==='tasks') {
+      const key=state.taskArchiveView?'archive':'tasks';
+      const items=state.directoryPages?.[key]?.items;
+      if (items) {
+        // Keep row actions bound to the same projection even before a refresh resolves.
+        state.tasks=items;
+        state.runs=items.flatMap(task=>task.runs||[]);
+      }
+      state.directoryStatus ||= {};
+      state.directoryStatus[key]={loading:true,error:null};
+    }
     const path = view === "workspace" && state.selectedRunId ? `/runs/${encodeURIComponent(state.selectedRunId)}`
       : view === "automations" ? "/automations" + (state.automationId ? "/" + encodeURIComponent(state.automationId) : "")
       : view === "communication" ? "/communication" + (state.selectedChatId ? "/" + encodeURIComponent(state.selectedChatId) : "")
@@ -133,8 +143,8 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
     });
     $$(".view").forEach((item) => item.classList.toggle("active", item.id === `${view}-view`));
     render();
-    if (view !== "workspace" && view !== "communication") refresh({ quiet: true });
-    window.scrollTo({ top: 0 });
+    if (view !== "workspace" && view !== "communication") refresh({ quiet: true, entering: true });
+    window.scrollTo({ top: document.querySelector('.view.active')?.readingTop || 0 });
   }
 
   async function searchDirectoryEntries(mode, current) {
@@ -162,7 +172,7 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
           state.workspace = null;
           state.selectedRunId = run.id;
           setView('workspace');
-          return loadWorkspace(run.id);
+          return loadWorkspace(run.id,{entering:true});
         }
       }));
   }
@@ -227,8 +237,8 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
     renderShell();
     const views = { inbox: renderInbox, overview: renderOverview, tasks: renderTasks, teams: renderTeams, workflows: renderWorkflows, agents: renderAgents, roles: renderRoles, manual: renderManual,
       workspace: renderWorkspace };
-    if (state.currentView === "automations") automationUI.mount($("#automations-root"),state.automationId);
-    if (state.currentView === "communication") communicationUI.mount($("#communication-root"), state, state.selectedChatId);
+    if (state.currentView === "automations") automationUI.mount($("#automations-root"),state.automationId,session.automationVersion+session.taskVersion+session.dataVersion);
+    if (state.currentView === "communication") communicationUI.mount($("#communication-root"), state, state.selectedChatId, session.chatVersion);
     if (state.currentView === "settings") settingsUI.mount($("#settings-root"), state.settingsPage);
     if (state.currentView === "mcp-marketplace") mcpMarketplaceUI.mount($("#mcp-marketplace-root"));
     if (state.currentView === "marketplace") marketplaceUI.mount($("#marketplace-root"));

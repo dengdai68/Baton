@@ -1,4 +1,4 @@
-import { html, setHtml } from "../html.mjs";
+import { skeleton, html, setHtml } from "../html.mjs";
 // Task filters, status groups and results for current and archived tasks.
 import { $t, $tm } from "/client/i18n.mjs";
 import { paginate, paginationMarkup } from "../pagination.mjs";
@@ -111,8 +111,7 @@ function renderTasks() {
   if(!directoryReady && loading) {
     setTitleCount('tasks',NaN);
     setHtml($('#tasks-table'), html`${loading.error ? html`<div class="directory-empty" role="alert"><strong>${$t("任务读取失败")}</strong>${loading.error}<button class="small-button"
-      data-retry-directory>${$t("重试")}</button></div>` : html`<div class="directory-empty is-loading" role="status" aria-busy="true"><strong>${$t("正在读取任务")}</strong>${$t(
-        "任务状态与列表正在加载。")}</div>`}`);
+      data-retry-directory>${$t("重试")}</button></div>` : skeleton($t("正在读取任务"),6)}`);
     return;
   }
   state.listPages[pageKey] = page.page;

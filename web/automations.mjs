@@ -6,6 +6,7 @@ export { automationScheduleLabel };
 
 
 export function createAutomationUI({ api, pill, exactTime, edit, navigate, openRun, toast, confirmDelete, catalog, showWorkflow, headerActions = null }) {
+  let savedKey, savedAt = 0, version;
   let root, selectedId, request = 0, timer, searchTimer, loading = false, query = { search: '', status: 'all', page: 1 }, records = { status: 'all', page: 1 }, mountedKey, recordOwner, loadedItems = new Map();
   const format = (value, timeZone, compact = false) => value ? timeZone ? new Intl.DateTimeFormat('zh-CN',{timeZone,...(compact ? {} : {year:'numeric'}),month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',...(!compact && {second:'2-digit'}),hour12:false}).format(new Date(value)) : exactTime(value) : '—';
   const stateLabel = record => record?.status === 'skipped' ? html`<span class="status-pill">${$t("已跳过")}</span>` : record ? pill(record.status) : html`<span class="automation-muted">${$t(
@@ -48,6 +49,8 @@ export function createAutomationUI({ api, pill, exactTime, edit, navigate, openR
       const data = id ? await api(`/api/automations/${encodeURIComponent(id)}`) : await api('/api/automations?' + new URLSearchParams(listQuery));
       if (!current()) return;
       if (quiet && (target.querySelector('details[open]') || target.querySelector('input[type=search]:focus'))) return;
+      savedKey=JSON.stringify([id,listQuery,historyQuery]);
+      savedAt=Date.now();
       if (!id) {
         query.page = data.page; loadedItems = new Map(data.items.map(item=>[item.id,item]));
         listShell(target);
@@ -162,17 +165,21 @@ export function createAutomationUI({ api, pill, exactTime, edit, navigate, openR
     void action(input,async()=>{try {await api(`/api/automations/${encodeURIComponent(input.dataset.autoEnable)}`,{method:'PUT',body:JSON.stringify({enabled:input.checked})});}catch(error){input.checked=!input.checked;throw error;}await load();});
   }
   return {
-    mount(target, id = null) {
+    mount(target, id = null, revision = 0) {
       root = target; const key = id || 'list'; if (mountedKey === key) return;
       if (id && recordOwner !== id) { records = {status:'all',page:1};  recordOwner=id; }
-      clearTimeout(searchTimer); searchTimer = null; selectedId = id; mountedKey = key; loadedItems=new Map();target.textContent = "";
+      clearTimeout(searchTimer); searchTimer = null; selectedId = id; mountedKey = key;
+      const resume = savedKey===JSON.stringify([id,query,records]) && target.childElementCount>0;
+      if(!resume){ savedKey=null;loadedItems=new Map();target.textContent = ""; }
       if(headerActions){headerActions.textContent = "";headerActions.onclick=click;headerActions.onchange=change;}
       target.onclick = click; target.onchange = change;
-      if(!id){listShell(target);paintCounts(target,['all','enabled','disabled'].map(status=>[status,null]));}
-      else setHtml(target, html`<section data-auto-detail><div class="directory-empty is-loading" role="status" aria-busy="true"><strong>${$t("正在读取自动化")}</strong>${$t("计划信息正在加载。")}</div></section>`);
+      if(!id){listShell(target);if(!resume)paintCounts(target,['all','enabled','disabled'].map(status=>[status,null]));}
+      else if(!resume) setHtml(target, html`<section data-auto-detail><div class="directory-empty is-loading" role="status" aria-busy="true"><strong>${$t("正在读取自动化")}</strong>${$t("计划信息正在加载。")}</div></section>`);
       target.oninput = event => {if(id || event.target.name!=='search')return;query.search=event.target.value;query.page=1;++request;clearTimeout(searchTimer);searchTimer=setTimeout(()=>{searchTimer=null;void load();},250);};
       target.onsubmit = event => { event.preventDefault(); clearTimeout(searchTimer); searchTimer = null; void load(); };
-      void load(); clearInterval(timer); timer=setInterval(()=>{if(document.visibilityState==='visible' && !searchTimer)void load({quiet:true});},15000);
+      if (!resume || version!==revision || Date.now()-savedAt>=30000) void load();
+      version=revision;
+      clearInterval(timer); timer=setInterval(()=>{if(document.visibilityState==='visible' && !searchTimer)void load({quiet:true});},15000);
     },
     refreshQuietly() { return load({quiet:true}); },
     refresh() { return load(); },

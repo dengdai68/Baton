@@ -3,7 +3,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
 import type { AutomationListQuery, AutomationListQueryStatus, AutomationTriggersQuery } from '@/api/contracts.generated';
-import { useFocusedInterval, useWorkspaceKey } from '@/api/queries';
+import { usePageQuery, useWorkspaceKey } from '@/api/queries';
 import { $t, $tm } from '@/i18n';
 import { useClient } from '@/workspace/session';
 
@@ -31,7 +31,7 @@ export function useAutomations(status: AutomationFilter, search: string) {
     initialPageParam: 1,
     queryFn: ({ pageParam }) => client.get<List>('/api/automations', { page: pageParam, status, search } satisfies AutomationListQuery),
     getNextPageParam: (page) => (page.page < page.totalPages ? page.page + 1 : undefined),
-    refetchInterval: useFocusedInterval(8_000),
+    ...usePageQuery(30_000, 8_000),
   });
 }
 
@@ -41,7 +41,7 @@ export function useAutomation(id: string) {
   return useQuery({
     queryKey: [...scope, 'automation', id],
     queryFn: () => client.get<{ automation: Automation }>(`/api/automations/${encodeURIComponent(id)}`).then((result) => result.automation),
-    refetchInterval: useFocusedInterval(8_000),
+    ...usePageQuery(30_000, 8_000),
   });
 }
 
@@ -51,8 +51,7 @@ export function useAutomationTriggers(id: string, enabled: boolean) {
   return useQuery({
     queryKey: [...scope, 'automation-triggers', id],
     queryFn: () => client.get<{ items: Trigger[] }>(`/api/automations/${encodeURIComponent(id)}/triggers`, { pageSize: 50 } satisfies AutomationTriggersQuery),
-    enabled,
-    refetchInterval: useFocusedInterval(8_000),
+    ...usePageQuery(30_000, 8_000, enabled),
   });
 }
 

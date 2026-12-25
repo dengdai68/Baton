@@ -90,7 +90,7 @@ export default function AutomationDetail() {
     />
   );
   if (automation.isPending) return <>{screen}<LoadingState screen /></>;
-  if (automation.error || !item) return <>{screen}<ErrorState message={automation.error?.message || ''} onRetry={() => void automation.refetch()} /></>;
+  if (!item) return <>{screen}<ErrorState message={automation.error?.message || ''} onRetry={() => void automation.refetch()} /></>;
   const recent = (triggers.data?.items || []).slice(0, RECENT_ROUNDS);
   const openTask = (taskId?: string) => (taskId ? () => router.push({ pathname: '/task/[taskId]', params: { taskId } }) : undefined);
   return (

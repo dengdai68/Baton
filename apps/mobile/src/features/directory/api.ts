@@ -3,7 +3,7 @@
 import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query';
 
 import type { McpToolsInput } from '@/api/contracts.generated';
-import { useFocusedInterval, useWorkspaceKey } from '@/api/queries';
+import { usePageQuery, useWorkspaceKey } from '@/api/queries';
 import { useClient } from '@/workspace/session';
 
 export type Selection = { pluginIds?: string[]; mcpIds?: string[] };
@@ -56,7 +56,7 @@ export function useDirectory<T>(kind: DirectoryKind, search = '') {
     initialPageParam: 1,
     queryFn: ({ pageParam }) => client.get<Page>(`/api/${spec.resource}`, { page: pageParam, pageSize: spec.extension ? undefined : PAGE_SIZE, search: search || undefined }),
     getNextPageParam: (page) => (page.page && page.totalPages && page.page < page.totalPages ? page.page + 1 : undefined),
-    refetchInterval: useFocusedInterval(30_000),
+    ...usePageQuery(300_000, 300_000),
     select: (data) => data.pages.flatMap((page) => (Array.isArray(page[spec.list]) ? (page[spec.list] as T[]) : [])),
   });
 }
@@ -71,7 +71,7 @@ async function detailOf<T>(client: ReturnType<typeof useClient>, kind: Directory
 export function useDirectoryDetail<T>(kind: DirectoryKind, id: string) {
   const client = useClient();
   const scope = useWorkspaceKey();
-  return useQuery({ queryKey: [...scope, 'directory-detail', kind, id], queryFn: () => detailOf<T>(client, kind, id), enabled: Boolean(id) });
+  return useQuery({ staleTime: 300_000, queryKey: [...scope, 'directory-detail', kind, id], queryFn: () => detailOf<T>(client, kind, id), enabled: Boolean(id) });
 }
 
 /** Several entries of one section by id (role prompts, selected plugins and MCP). */
@@ -98,7 +98,6 @@ export function useAllAgents() {
       }
       return agents;
     },
-    staleTime: 30_000,
   });
 }
 

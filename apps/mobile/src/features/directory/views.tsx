@@ -91,13 +91,13 @@ export function plainPreview(markdown?: string | null) {
     .trim();
 }
 
-type Loadable = { isPending: boolean; error: Error | null; refetch: () => unknown };
+type Loadable = { data?: unknown; isPending: boolean; error: Error | null; refetch: () => unknown };
 
 /** Page frame: native title + header icons, loading/error, grouped scroll body. */
 function DetailPage({ title, actions, state, children }: { title: string; actions?: ReactNode; state: Loadable; children: () => ReactNode }) {
   const screen = <Stack.Screen options={{ title, ...(actions ? headerRightOptions(<HeaderButtons>{actions}</HeaderButtons>) : {}) }} />;
   if (state.isPending) return <>{screen}<LoadingState screen /></>;
-  if (state.error) return <>{screen}<ErrorState message={state.error.message} onRetry={() => void state.refetch()} /></>;
+  if (!state.data && state.error) return <>{screen}<ErrorState message={state.error.message} onRetry={() => void state.refetch()} /></>;
   return <GroupedPage>{screen}{children()}</GroupedPage>;
 }
 

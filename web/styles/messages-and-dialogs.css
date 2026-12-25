@@ -73,3 +73,16 @@
 .skeleton::after { content:''; position:absolute; inset:0; background:linear-gradient(90deg,transparent,var(--bg-hover),transparent); animation:shimmer 1.4s infinite; }
 @keyframes shimmer { from { transform:translateX(-100%); } to { transform:translateX(100%); } }
 .modal-backdrop.form-modal-open:has(.team-config-modal,.role-config-modal) { align-items:center; padding-block:16px; }
+
+
+.region-skeleton { display:grid; gap:20px; padding:16px; width:100%; min-width:0; box-sizing:border-box; align-self:start; }
+.region-skeleton > div { display:grid; gap:7px; }
+.region-skeleton span { height:10px; width:66%; max-width:30rem; }
+.region-skeleton span + span { height:8px; width:88%; max-width:42rem; }
+.region-skeleton > div:nth-child(even) span { width:48%; }
+.region-skeleton > div:nth-child(even) span + span { width:73%; }
+.workspace-summary .region-skeleton { flex:1; padding:0 12px; }
+.workspace-toolbar .region-skeleton { padding:0 16px; width:180px; }
+.workspace-toolbar .region-skeleton span + span { display:none; }
+.directory-empty.is-loading::before { height:10px; border-radius:5px; box-shadow:0 18px var(--bg-active),0 48px var(--bg-active); margin-bottom:48px; }
+@media (prefers-reduced-motion: reduce) { .region-skeleton .skeleton::after { animation:none; } }

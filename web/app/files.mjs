@@ -1,4 +1,4 @@
-import { safeUrl, trustedHtml, html, setHtml, insertHtml } from "../html.mjs";
+import { skeleton, safeUrl, trustedHtml, html, setHtml, insertHtml } from "../html.mjs";
 // Working directory, Git changes, downloads and native media previews.
 import { $t, $tm } from "/client/i18n.mjs";
 import { attachmentSize, messageFilePath, fileToken, bindMessageFileReferences } from "../communication.js";
@@ -177,6 +177,7 @@ function workingFileTree(entries = [], view, theme, changes = false, parent = ""
 function directoryPageMarkup(path,view,theme) {
   const page=path?view.directoryPages?.[path]:view.directory;
   const entries=page?.entries || [];
+  if (!path && !page?.error && (!page || (page.loading && page.generation==null))) return skeleton($t("正在读取目录"));
   return html`${workingFileTree(entries,view,theme)}${page?.loading && (!entries.length || page.nextOffset != null)?html`<span class="directory-loading" role="status" aria-label="${$t("正在读取目录")}"></span>`:page?.error
     ?html`<button class="text-action" data-load-directory="${path}">${$t("重试")}</button>`:''}${page?.nextOffset!=null?html`<button class="text-action" data-load-more-directory="${path}" ${
       page.loading?'disabled':''}>${$t("加载更多")}</button>`:''}`;
@@ -359,6 +360,7 @@ async function loadWorkingDirectory(runId,{path='',more=false}={}) {
     if(request!==view.directoryRequest)return;
     page.entries=more?[...new Map([...page.entries,...data.entries].map(entry=>[entry.path,entry])).values()]:data.entries;page.nextOffset=data.nextOffset;
     page.generation = request;
+    if(!path)view.directoryAt=Date.now();
     for (const entry of page.entries) {
       if (entry.type === 'directory' && view.directoryOpen[entry.path] && view.directoryPages[entry.path]?.generation !== request)
         void loadWorkingDirectory(runId, {path:entry.path});
@@ -529,8 +531,7 @@ function renderWorkingChanges(runId, entering = false) {
   const repositories = view.changes?.repositories || [];
   updateFilePanel(host, html`${view.changesError ? html`<p role="alert">${view.changesError}</p>` : ""}${repositories.filter(repo=>repo.error || repo.warning).map(repo=>html`<p role="${repo.error ? 'alert' : 'status'}">${repo.path
     || $t("工作目录")}：${$tm(repo.error || repo.warning)}</p>`)}<div class="artifact-layout"><div class="artifact-files source-control-files">${workingFileSources(view)}<section class="artifact-root">${workingChangesTree(
-      view.changes,view,theme) || html`<div class="directory-empty" role="status">${view.changesLoading
-      ?$t("正在读取文件变更…"):view.changesError || repositories.some(repo=>repo.error)?$t("读取失败，请使用上方刷新重试。"):$t("暂无文件变更")}</div>`}</section></div><div class="artifact-viewer document"><div class="artifact-viewer-head"><div
+      view.changes,view,theme) || (!view.changes && !view.changesError ? skeleton($t("正在读取文件变更…")) : html`<div class="directory-empty" role="status">${view.changesError || repositories.some(repo=>repo.error)?$t("读取失败，请使用上方刷新重试。"):$t("暂无文件变更")}</div>`)}</section></div><div class="artifact-viewer document"><div class="artifact-viewer-head"><div
         class="working-file-identity"><strong>${view.selectedDiffPath || $t("修改内容")}</strong><small>${view.diffPreview?.submodule ? $t("HEAD → 当前子模块提交") : $t("{0} → 当前文件",
         [$tm(view.diffPreview?.baseLabel || "比较版本")])}</small></div><div class="diff-view-controls"><div role="group" aria-label="${$t("CHANGE 布局")}"><button class="diff-icon-button"
         data-diff-layout="unified" aria-pressed="${String(view.diffLayout !== 'split')}" aria-label="${$t("行内")}" title="${$t("行内")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -556,7 +557,7 @@ async function loadWorkingChanges(runId) {
   try {
     const data = await api(`/api/runs/${encodeURIComponent(runId)}/working-directory/changes`);
     if (request !== view.changesRequest) return;
-    view.changes = data;
+    view.changes = data;view.changesAt=Date.now();
     if (view.selectedDiffPath && !data.repositories.some(repo => repo.changes.some(change => change.path === view.selectedDiffPath))) { ++view.diffRequest; view.selectedDiffPath = null; view.diffPreview = null; }
   } catch (error) { if (request === view.changesRequest) view.changesError = error.message; }
   finally { if (request === view.changesRequest) { view.changesLoading = false; renderWorkingChanges(runId); } }

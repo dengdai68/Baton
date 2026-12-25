@@ -13,6 +13,9 @@ const evidenceParent = resolve(process.env.BATON_PACKAGED_EVIDENCE_PARENT || '.d
 await mkdir(evidenceParent, { recursive: true });
 const root = await mkdtemp(join(evidenceParent,'progressive-loading-')), home = join(root, 'home');
 await mkdir(home);
+// Membership edits check executable presence. This UI fixture must never run a provider.
+await mkdir(join(home,'.local/bin'),{recursive:true});
+await writeFile(join(home,'.local/bin/claude'),'#!/bin/sh\nexit 1\n',{mode:0o700});
 const bundle = process.env.BATON_PACKAGED_APP;
 const data = bundle ? join(home, '.baton') : join(root, 'client'), work = join(root, 'work');
 const password = randomBytes(24).toString('hex'), auth = createAuth({ databasePath: join(data, 'auth.sqlite') });
@@ -63,7 +66,7 @@ try {
   await page.locator('.workspace-add-row').waitFor();
   await page.keyboard.press('Escape');
   await page.locator('.workspace-add-row').waitFor({state:'detached'});
-  await page.locator('#username').fill('loading-qa'); await page.locator('#password').fill(password); await page.getByRole('button', { name: '登录', exact: true }).click(); await page.locator('#account-name').waitFor();
+  await page.locator('#username').fill('loading-qa'); await page.locator('#password').fill(password); await page.getByRole('button', { name: '登录', exact: true }).click(); await page.waitForFunction(() => document.querySelector('#account-name')?.textContent === 'loading-qa');
   const currentWorkspace = await page.evaluate(async () => (await fetch('/api/settings/current-workspace')).json());
   assert.equal(currentWorkspace.local, true);
   assert.equal(currentWorkspace.origin, workspaceOrigin);
@@ -90,8 +93,7 @@ try {
   const taskRequestStart = evidence.requests.length;
   await page.goto(origin + '/tasks'); await waitHit(delayed); await rowCount(20);
   const scans = evidence.requests.slice(taskRequestStart).filter(item => item.path.startsWith('/api/tasks?') && item.path.includes('pageSize=100'));
-  // Opening the live connection reconciles the same page after the initial read.
-  assert.ok(scans.length >= 1 && scans.length <= 2);
+  assert.equal(scans.length,1,'initial SSE connection must not reload the list');
   assert.equal(new Set(scans.map(request => request.path)).size, 1); assert.match(await page.locator('[data-task-chip="all"]').innerText(), /44/);
   await page.locator('[data-pagination="tasks"] [data-page="2"]').click();
   await page.waitForFunction(() => document.querySelector('[data-pagination="tasks"] .list-pagination-page')?.textContent === '2 / 3');
@@ -132,8 +134,19 @@ try {
   release(delayed); await page.waitForTimeout(100); assert.match(await page.locator('#tasks-table').innerText(), /目录加载 41/);
   check('late task search cannot overwrite current query');
 
+  const beforeReturn=evidence.requests.length;
+  await page.locator('[data-view="agents"]').click();
+  await page.locator('[data-view="tasks"]').click();
+  await rowCount(1);
+  assert.equal(await search.inputValue(),'目录加载 41');
+  assert.equal(evidence.requests.slice(beforeReturn).filter(r=>r.path.startsWith('/api/tasks?')).length,0);
+  check('a fresh directory returns immediately with its filter and rows');
+
   delayed = hold(url => url.pathname === '/api/tasks', true); await page.goto(origin + '/tasks'); await waitHit(delayed);
-  assert.equal(await page.locator('#tasks-table .task-row').count(), 0); assert.match(await page.locator('#tasks-table').innerText(), /正在读取/);
+  assert.equal(await page.locator('#tasks-table .task-row').count(), 0);
+  await page.locator('#tasks-table .region-skeleton[aria-busy=true]').waitFor();
+  await page.locator('#project-tree button').first().waitFor();
+  assert.equal(await page.locator('#task-search-form').isVisible(),true);
   release(delayed); await page.locator('[data-retry-directory]').waitFor(); await page.locator('[data-retry-directory]').click(); await rowCount(20);
   check('initial task query failure has retry and never claims an empty completed list');
 
@@ -155,7 +168,10 @@ try {
   }
   check('workspace file explorer shows source and filters ignored entries');
 
-  delayed = hold(url => url.pathname === `/api/runs/${run.id}/workspace`, true); await page.goto(origin + '/runs/' + run.id); await waitHit(delayed); release(delayed);
+  delayed = hold(url => url.pathname === `/api/runs/${run.id}/workspace`, true); await page.goto(origin + '/runs/' + run.id); await waitHit(delayed);
+  await page.locator('.workspace-summary [data-back-to-tasks]').waitFor();
+  await page.locator('.workspace-main .region-skeleton').waitFor();
+  release(delayed);
   await page.locator('[data-reload-workspace]').waitFor(); await page.locator('[data-reload-workspace]').click(); await page.locator('#collaboration-mode').waitFor();
   check('Meta failure recovers through existing workspace retry');
 
@@ -227,6 +243,8 @@ try {
   await page.locator('[data-add-extension="agent_designer"]').click();
   await page.locator('[data-remove-extension="agent_analyst"]').click();
   await page.locator('#task-members-form [type="submit"]').click();
+  await page.waitForFunction(()=>!document.querySelector('#task-members-form') || document.querySelector('[data-member-error]')?.textContent);
+  assert.equal(await page.locator('[data-member-error]').allTextContents().then(items=>items.join('')), '');
   await page.locator('#task-members-form').waitFor({ state: 'detached' });
   await page.locator('[data-back-to-tasks]').click();
   await page.locator('#task-search-form [name=name]').fill(second.title);

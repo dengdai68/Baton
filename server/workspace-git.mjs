@@ -89,7 +89,7 @@ export async function directoryGitInfo(root) {
 const repository = async root => Boolean(await repositoryIdentity(root));
 const directoryEntries=new Map();
 // Discover ordinary nested repositories without following filesystem links.
-export async function discoverWorkspaceRepositories(root, visible) {
+export async function discoverWorkspaceRepositories(root, visible, target) {
   const found = [], excluded = new Set(['.git','.baton','node_modules','.data','.cache','.venv','__pycache__','coverage']);
   async function walk(directory, prefix = '') {
     const info=await lstat(directory,{bigint:true});if(!info.isDirectory()||info.isSymbolicLink())throw new Error('仓库目录发生变化，请刷新');
@@ -99,13 +99,33 @@ export async function discoverWorkspaceRepositories(root, visible) {
     for (const entry of cached.entries) {
       if (excluded.has(entry.name) || entry.name.startsWith('.env')) continue;
       const path = prefix ? `${prefix}/${entry.name}` : entry.name;
-      if (visible && !await visible(path,true)) continue;
-      await sourceControlPath(root,path);
-      if (await repository(join(root,path))) found.push({path});
-      await walk(join(root,path),path);
+      if (entry.name.includes('\\')) continue;
+      await visit(path);
     }
   }
-  await walk(root);
+  async function visit(path) {
+    try {
+      if (visible && !await visible(path,true)) return false;
+      const directory = join(root,path);
+      if (!visible) await sourceControlPath(root,path);
+      const repo = await repositoryIdentity(directory);
+      if (!target) await walk(directory,path);
+      if (repo) found.push({path,repo});
+      return true;
+    } catch (error) {
+      if (['ENOENT','ENOTDIR'].includes(error.code)) return false;
+      if (!['EACCES','EPERM','EIO','ENAMETOOLONG'].includes(error.code)) throw error;
+      found.push({path,error:'无法读取目录，请检查访问权限或路径。'});
+      return false;
+    }
+  }
+  if (target) {
+    let path = '';
+    for (const part of target.split('/').slice(0,-1)) {
+      path = path ? path+'/'+part : part;
+      if (excluded.has(part) || part.startsWith('.env') || !await visit(path)) break;
+    }
+  } else await walk(root);
   return found;
 }
 // The creation entry must start at zero. An expired/truncated reflog with an
@@ -183,17 +203,19 @@ async function comparisonBase(root,repositoryPath,registered){
   return { ref: 'HEAD', label: repositoryPath ? 'HEAD（未记录任务初始版本）' : 'HEAD（工作目录）' };
 }
 export async function workspaceGitStatus(root, sources = [], visible = () => true, excludes = []) {
-  const groups = [];
-  for (const item of [{...sources.find(s=>s.path===''),path:'',label:'工作目录'},...sources.filter(s=>s.path).map(s=>({...s,label:s.path.split('/').at(-1)}))]) {
+  const items = [{...sources.find(s=>s.path===''),path:'',label:'工作目录'},...sources.filter(s=>s.path).map(s=>({...s,label:s.path.split('/').at(-1)}))];
+  async function statusFor(item) {
     const cwd = join(root,item.path);
-    if (!await repository(cwd)) { groups.push({...item, initialized:false,changes:[]}); continue; }
+    if (item.error) return {...item,initialized:false,changes:[]};
     try {
+      if (!await repository(cwd)) return {...item,initialized:false,changes:[]};
       const base = await comparisonBase(root, item.path, item);
       const changes = new Map();
       const add = async (path, status) => {
         const full = item.path ? `${item.path}/${path}` : path;
+        if (path.includes('\\')) return;
         const submodule = !item.path && sources.some(source => source.path === full);
-        if (!await visible(full,submodule) || sources.some(source=>source.path!==item.path && (!item.path || source.path.startsWith(item.path+'/')) && (full===source.path && source.dynamic || full.startsWith(source.path+'/')))) return;
+        if (sources.some(source=>source.path!==item.path && (!item.path || source.path.startsWith(item.path+'/')) && (full===source.path && (source.dynamic || source.error) || full.startsWith(source.path+'/'))) || !await visible(full,submodule)) return;
         changes.set(full, {path:full, repositoryPath:item.path, ...(submodule ? {submodule:true} : {}), status});
       };
       const hasBase = await git(cwd, ['rev-parse', '--verify', base.ref+'^{tree}']).then(() => true, () => false);
@@ -213,8 +235,12 @@ export async function workspaceGitStatus(root, sources = [], visible = () => tru
       }
       const others = ['ls-files', '--others', '--exclude-standard', ...excludes.map(pattern=>'--exclude='+pattern), '--exclude=.*', '-z'];
       for await (const path of gitRecords(cwd, others)) await add(path, 'A');
-      groups.push({...item,initialized:true,baseRef:base.ref,baseLabel:base.label,...(base.ref === 'HEAD' ? {warning:'未记录仓库初始版本，仅显示未提交更改'} : {}),changes:[...changes.values()].sort((a,b)=>a.path.localeCompare(b.path))});
-    } catch { groups.push({...item,initialized:true,changes:[],error:'无法读取 Git 差异或任务初始版本，请检查本机仓库后刷新。'}); }
+      return {...item,initialized:true,baseRef:base.ref,baseLabel:base.label,...(base.ref === 'HEAD' ? {warning:'未记录仓库初始版本，仅显示未提交更改'} : {}),changes:[...changes.values()].sort((a,b)=>a.path.localeCompare(b.path))};
+    } catch { return {...item,initialized:true,changes:[],error:'无法读取 Git 差异或任务初始版本，请检查本机仓库后刷新。'}; }
+  }
+  const groups = [];
+  for (let i=0; i<items.length; i+=4) {
+    groups.push(...await Promise.all(items.slice(i,i+4).map(statusFor)));
   }
   return {repositories:groups,readAt:new Date().toISOString()};
 }

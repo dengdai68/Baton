@@ -1,4 +1,4 @@
-import { html, setHtml } from "../html.mjs";
+import { skeleton, html, setHtml } from "../html.mjs";
 // Attention queues, progressive previews, exact replies and recent answers.
 import { $t, $tm } from "/client/i18n.mjs";
 import { STATUS_TEXT as statusText, TASK_ATTENTION_STATUSES, formatExactTime as exactTime, formatRelativeTime as timeAgo, workflowDisplay } from "/client/console-projections.mjs";
@@ -127,7 +127,7 @@ function renderInbox() {
     label]) => html`<button class="inbox-chip" data-inbox-view="${id}" aria-pressed="${String((state.inboxView || 'pending') === id)}">${label}</button>`)}</div>`;
   const header = $('#inbox-header-actions');
   if (header.innerHTML !== String(chips)) setHtml(header, html`${chips}`);
-  if (state.inboxLoading || !state.inboxResults) { setHtml(host, html`<div class="directory-empty" role="status">${$t("正在读取事项…")}</div>`); return; }
+  if (state.inboxLoading || !state.inboxResults) { setHtml(host, skeleton($t("正在读取事项…"))); return; }
   const tasks = inboxTasks();
   const total = Object.values(state.inboxResults).reduce((sum, group) => sum + group.total, 0);
   const totalCount = $('#inbox-total-count');
@@ -173,7 +173,7 @@ async function renderInboxPreview(task) {
   const valid = () => request === inboxPreviewRequest && target.isConnected && state.currentView === 'inbox';
   if (target.dataset.taskId !== task.id) {
     target.dataset.taskId = task.id;
-    setHtml(target, html`<div class="directory-empty" role="status" aria-busy="true">${$t("正在读取事项详情…")}</div>`);
+    setHtml(target, skeleton($t("正在读取事项详情…")));
   }
   try {
     const cached = state.inboxDetails?.[task.id];

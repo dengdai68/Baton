@@ -19,7 +19,7 @@ import { useWorkspaceKey } from '@/api/queries';
 import { type ChatMessage, chatMessages, useConversation } from '@/features/chats/model';
 import { LocalAttachments, MessageAttachments } from '@/features/messages/attachment';
 import { dayLabel, sameDay } from '@/features/messages/day';
-import { AgentMessage, CollapsibleBody, DayDivider, HumanMessage, OutgoingMessageFeedback, type OutgoingMessageStatus } from '@/features/messages/views';
+import { useMessageList, AgentMessage, CollapsibleBody, DayDivider, HumanMessage, OutgoingMessageFeedback, type OutgoingMessageStatus } from '@/features/messages/views';
 import { $t, $tm, useLocale } from '@/i18n';
 import { type LocalAttachment, pickFiles, pickImages } from '@/lib/attachments';
 import { useTheme } from '@/theme';
@@ -55,7 +55,7 @@ export default function Conversation() {
   const [sending, setSending] = useState(false);
   const sendInProgress = useRef(false);
   const list = useRef<FlatList>(null);
-  const following = useRef(true);
+  const history = useMessageList(conversation);
   const lastRead = useRef<string | null>(null);
   const group = chat?.kind === 'group';
   const members = chat?.members || [];
@@ -102,7 +102,7 @@ export default function Conversation() {
     sendInProgress.current = true;
     setOutbox((current) => [...current.filter((item) => item.id !== entry.id), entry]);
     if (!retry) { setDraft(''); setAttachments([]); }
-    following.current = true;
+    list.current?.scrollToOffset({ offset: 0, animated: false });
     setSending(true);
     try {
       const base = `/api/communications/${encodeURIComponent(chatId)}`;
@@ -139,11 +139,13 @@ export default function Conversation() {
 
   type Row = { kind: 'message'; item: ChatMessage } | { kind: 'outgoing'; item: Outgoing };
   const rows: Row[] = [...messages.map((item) => ({ kind: 'message' as const, item })), ...pending.map((item) => ({ kind: 'outgoing' as const, item }))];
+  rows.reverse();
   const timeOf = (row: Row) => row.item.createdAt;
   const mentionNames = members.map((member) => member.name);
 
   function renderRow({ item: row, index }: { item: Row; index: number }) {
-    const divider = !index || !sameDay(timeOf(rows[index - 1]), timeOf(row)) ? <DayDivider label={dayLabel(timeOf(row))} /> : null;
+    const older = rows[index + 1];
+    const divider = !older || !sameDay(timeOf(older), timeOf(row)) ? <DayDivider label={dayLabel(timeOf(row))} /> : null;
     if (row.kind === 'outgoing') {
       const entry = row.item;
       return (
@@ -209,7 +211,13 @@ export default function Conversation() {
 
   const running = members.filter((member) => member.running);
   const screen = <Stack.Screen options={{ title: chat?.name || $t('沟通'), ...headerRightOptions(<IconButton icon={Ellipsis} label={$t('会话信息')} disabled={!chat} onPress={() => router.push({ pathname: '/chat/info', params: { chatId } })} />) }} />;
-  if (conversation.isPending) return <>{screen}<LoadingState screen label={$t('正在读取聊天记录…')} /></>;
+  if (conversation.isPending) return (
+    <View style={{ flex: 1, paddingTop: topInset, backgroundColor: colors.bgCanvas }}>
+      {screen}
+      <View style={{ flex: 1 }}><LoadingState label={$t('正在读取聊天记录…')} /></View>
+      <LoadingState rows={1} />
+    </View>
+  );
   if (conversation.error && !first) return <>{screen}<ErrorState message={conversation.error.message} onRetry={() => void conversation.refetch()} /></>;
 
   return (
@@ -221,21 +229,15 @@ export default function Conversation() {
         data={rows}
         keyExtractor={(row) => row.kind + ':' + row.item.id}
         renderItem={renderRow}
-        initialNumToRender={80}
+        {...history}
         keyboardDismissMode={listKeyboardDismissMode}
         keyboardShouldPersistTaps="handled"
-        onContentSizeChange={() => { if (following.current) requestAnimationFrame(() => list.current?.scrollToEnd({ animated: false })); }}
-        onLayout={() => { if (following.current) list.current?.scrollToEnd({ animated: false }); }}
-        onScroll={({ nativeEvent }) => { following.current = nativeEvent.contentSize.height - nativeEvent.contentOffset.y - nativeEvent.layoutMeasurement.height < 64; }}
-        scrollEventThrottle={64}
-        onStartReachedThreshold={0.3}
-        onStartReached={() => { if (conversation.hasNextPage && !conversation.isFetchingNextPage) { following.current = false; void conversation.fetchNextPage(); } }}
-        ListHeaderComponent={conversation.hasNextPage || conversation.isFetchingNextPage ? (
+        ListFooterComponent={conversation.hasNextPage || conversation.isFetchingNextPage ? (
           <View accessibilityRole="text" style={{ alignItems: 'center', paddingVertical: 10 }}>
             <Txt variant="small" tone="tertiary">{conversation.isFetchingNextPage ? $t('正在加载更早消息…') : $t('上滑加载更早消息')}</Txt>
           </View>
         ) : undefined}
-        ListFooterComponent={running.length ? (
+        ListHeaderComponent={running.length ? (
           <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
             {running.map(member => (
               <View key={member.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

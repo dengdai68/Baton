@@ -1,4 +1,4 @@
-import { htmlSlots, html, insertHtml, setHtml } from "../html.mjs";
+import { skeleton, htmlSlots, html, insertHtml, setHtml } from "../html.mjs";
 // Employee, team, role and workflow directories and editors.
 import { $t, intlLocale } from "/client/i18n.mjs";
 import { runtimeLabel } from "/client/runtime-providers.mjs";
@@ -43,6 +43,12 @@ export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, l
     closeFloatingLists($("#teams-grid"));
     const query = ($("#teams-search")?.value || "").trim().toLocaleLowerCase();
     const rows = state.teams.filter(team => `${team.name} ${team.mission || ""}`.toLocaleLowerCase().includes(query));
+    if (!state.directoryPages?.teams) {
+      const error = state.directoryStatus?.teams?.error;
+      $("#teams-grid").hidden=false;
+      setHtml($("#teams-grid"),error ? html`<div role="alert">${error}<button data-retry-directory>${$t("重试")}</button></div>` : skeleton($t("正在加载…")));
+      return;
+    }
     const page = state.directoryPages?.teams || paginate([],1); state.listPages.teams = page.page;
     setHtml($("#teams-grid"), html`${page.items.length ? page.items.map((team) => html`
     <article class="role-directory-row team-directory-row">
@@ -70,6 +76,12 @@ export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, l
     const host = $("#workflows-grid");
     closeFloatingLists(host);
     const query = ($("#workflows-search")?.value || "").trim().toLocaleLowerCase();
+    if (!state.directoryPages?.workflows) {
+      const error = state.directoryStatus?.workflows?.error;
+      host.hidden=false;
+      setHtml(host,error ? html`<div role="alert">${error}<button data-retry-directory>${$t("重试")}</button></div>` : skeleton($t("正在加载…")));
+      return;
+    }
     const page = state.directoryPages?.workflows || paginate([],1); state.listPages.workflows = page.page;
     setHtml(host, html`${page.items.length ? page.items.map((template) => {
       const referenceCount = template.referenceCount || 0;
@@ -153,6 +165,12 @@ export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, l
     roleSelect.value = state.roles.some(role=>role.id===selectedRole) ? selectedRole : '';
     const filtered = state.agents.filter(agent => (!roleSelect.value || agent.roleIds?.includes(roleSelect.value)) && `${agent.name} ${agent.description || ""} ${(agent.capabilities
       || []).join(" ")}`.toLowerCase().includes(query));
+    if (!state.directoryPages?.agents) {
+      const error = state.directoryStatus?.agents?.error;
+      $("#agents-grid").hidden=false;
+      setHtml($("#agents-grid"),error ? html`<div role="alert">${error}<button data-retry-directory>${$t("重试")}</button></div>` : skeleton($t("正在加载…")));
+      return;
+    }
     const page = state.directoryPages?.agents || paginate([],1); state.listPages.agents = page.page;
     const cardIcon = paths => html`<svg class="employee-card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"
       aria-hidden="true">${paths}</svg>`;
@@ -195,6 +213,13 @@ export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, l
   function renderRoles() {
     const query = ($("#roles-search").value || "").trim().toLowerCase();
     const filtered = state.roles.filter(role => `${role.name} ${role.prompt || ""}`.toLowerCase().includes(query));
+    if (!state.directoryPages?.roles) {
+      const error = state.directoryStatus?.roles?.error;
+      $("#roles-empty").hidden=true;
+      $("#roles-grid").hidden=false;
+      setHtml($("#roles-grid"),error ? html`<div role="alert">${error}<button data-retry-directory>${$t("重试")}</button></div>` : skeleton($t("正在加载…")));
+      return;
+    }
     const page = state.directoryPages?.roles || paginate([],1); state.listPages.roles = page.page;
     setHtml($("#roles-grid"), html`${page.items.map(role => {
       const employees = (state.catalogReferences?.agents || []).filter(agent=>agent.roleIds?.includes(role.id));
