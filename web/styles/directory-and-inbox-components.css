@@ -33,6 +33,12 @@ html:root, html:root[data-theme] {
   #command-results button { display:flex; align-items:center; gap:8px; width:100%; min-height:38px; padding:0 10px; border:0; border-radius:var(--r-sm); background:transparent;
     color:var(--text); font-size:var(--fs-body); text-align:left; }
   #command-results button > small { margin-left:auto; color:var(--text-tertiary); font-size:var(--fs-caption); }
+  .command-title,#command-results .command-preview { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .command-status { margin-left:auto; flex:none; font-size:var(--fs-small); }
+  #command-results button:has(.command-preview) { min-height:48px; gap:10px; }
+  #command-results button:has(.command-preview) > .command-title { max-width:45%; flex:none; }
+  #command-results button > .command-preview { flex:1; margin:0; font-size:var(--fs-small); }
+  #command-results :is(.communication-group-avatar,.communication-unread) { flex:none; }
   .command-group { margin:0; padding:6px 10px; color:var(--text-tertiary); font-size:var(--fs-caption); font-weight:500; }
   .command-icon { display:inline-flex; align-items:center; flex:none; color:var(--text-tertiary); }
   #command-results button[aria-selected=true],#command-results button:hover { background:var(--bg-active); }
@@ -45,11 +51,11 @@ html:root, html:root[data-theme] {
   .detail-drawer.employee-detail-modal .employee-profile { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; }
   .detail-drawer .form-actions { flex:none; }
   .detail-drawer.extension-detail-modal #modal-content { overflow:hidden; }
-  .detail-drawer:is(.employee-detail-modal,.role-config-modal,.extension-detail-modal) { padding:0; }
+  .detail-drawer:is(.employee-detail-modal,.catalog-detail-modal,.extension-detail-modal) { padding:0; }
   .detail-drawer.employee-detail-modal { width:min(460px,calc(100vw - 16px)); }
-  .detail-drawer.role-config-modal { width:min(560px,calc(100vw - 16px)); }
-  .detail-drawer:is(.employee-detail-modal,.role-config-modal,.extension-detail-modal) > .modal-close { display:none; }
-  .detail-drawer:is(.employee-detail-modal,.role-config-modal,.extension-detail-modal) #modal-content { display:flex; flex-direction:column; min-height:0; overflow:hidden; }
+  .detail-drawer.catalog-detail-modal { width:min(560px,calc(100vw - 16px)); }
+  .detail-drawer:is(.employee-detail-modal,.catalog-detail-modal,.extension-detail-modal) > .modal-close { display:none; }
+  .detail-drawer:is(.employee-detail-modal,.catalog-detail-modal,.extension-detail-modal) #modal-content { display:flex; flex-direction:column; min-height:0; overflow:hidden; }
   .directory-detail-header { display:flex; align-items:center; flex:none; gap:8px; min-height:52px; padding:0 16px 0 20px; border-bottom:1px solid var(--border-subtle); -webkit-app-region:no-drag; }
   .directory-detail-header h2 { flex:1; min-width:0; margin:0; padding:0; font-size:var(--fs-title-sm); font-weight:600; line-height:22px; }
   .directory-detail-header > button[data-close-modal] { width:var(--control-h-sm); min-height:var(--control-h-sm); padding:0; font-size:20px; }
@@ -72,6 +78,13 @@ html:root, html:root[data-theme] {
   .directory-person-chips small { color:var(--text-tertiary); font-size:var(--fs-caption); }
   .extension-picker .extension-chip .agent-card-avatar { width:16px; height:16px; flex:none; font-size:var(--fs-caption); }
   .directory-person-chips small { color:var(--text-tertiary); font-size:var(--fs-caption); }
+  .catalog-profile { overflow-wrap:anywhere; }
+  .catalog-profile > div { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+  .catalog-profile .agent-card-avatar { flex:none; width:28px; height:28px; }
+  .catalog-profile h3 { margin:24px 0 8px; font-size:var(--fs-small); color:var(--text-secondary); }
+  .catalog-profile p { white-space:pre-wrap; line-height:1.6; margin:0; user-select:text; }
+  .modal.role-config-modal { padding:0; width:min(680px,calc(100vw - 32px)); }
+  .role-config-modal > .modal-close { display:none; }
   .role-config-modal #role-form { display:flex; flex:1; min-height:0; flex-direction:column; }
   .role-config-modal .modal-scroll { flex:1; min-height:0; padding:20px; overflow:auto; }
   .role-config-modal textarea[name=prompt] { min-height:260px; font:13px/20px var(--font-mono); }

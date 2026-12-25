@@ -7,7 +7,7 @@ export default function TasksStack() {
   const { colors } = useTheme();
   return (
     <Stack screenOptions={{ headerTintColor: colors.accentText, headerTitleStyle: { color: colors.text }, headerShadowVisible: false, headerBackButtonDisplayMode: 'minimal', ...compactLeadingOptions(), contentStyle: { backgroundColor: colors.bgCanvas } }}>
-      <Stack.Screen name="index" options={{ headerShown: false }} />
+      <Stack.Screen name="index" options={{ headerShown: true }} />
     </Stack>
   );
 }

@@ -10,16 +10,17 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {createStore} from '../server/store.mjs';
 import {createAuth} from '../server/auth.mjs';
-import {writeStorageLocation} from '../server/storage-layout.mjs';
+import {storageDatabasePath,writeStorageLocation} from '../server/storage-layout.mjs';
 import {testEnvironment} from './run-tests.mjs';
 const real=process.env.BATON_PARITY_REAL==='1',bundle=process.env.BATON_PARITY_APP;
 const root=await mkdtemp(join(tmpdir(),'baton-app-cli-parity-')),home=join(root,'home'),data=bundle?join(home,'.baton'):join(home,'.baton','desktop-dev'),work=join(root,'work');
 await mkdir(home,{recursive:true,mode:0o700});
 const password=randomBytes(24).toString('hex'),auth=createAuth({databasePath:join(data,'auth.sqlite')});await auth.setAdministrator('parity-qa',password);auth.close();
-const seed=createStore({databasePath:join(work,'records/baton.sqlite'),workspaceRoot:work,configurationDirectory:data});
+const seed=createStore({databasePath:storageDatabasePath(data),workspaceRoot:work,configurationDirectory:data});
 const agent=seed.createAgent({name:'对齐验证员',runtime:{profileId:'runtime_codex'},systemPrompt:'作为本次任务经理，自行使用工具完成简单文件操作，读取核对，然后提交人类验收。不要派工或咨询。沟通时简洁回复。'});
 const task=seed.createTask({title:'文件与控制台读取',objective:'隔离测试资料',managerAgentId:agent.id,memberAgentIds:[agent.id]});const run=seed.createRun(task.id);seed.pauseRun(run.id);seed.close();
 await mkdir(run.workspacePath,{recursive:true});await writeFile(join(run.workspacePath,'readme.txt'),'CLI 与桌面同一文件\n');
+await mkdir(join(work,'records'),{recursive:true});
 await writeStorageLocation(data,{version:1,workspaceRoot:work,previousRuntimeRoots:[]});
 const env={...testEnvironment(process.env),HOME:home,BATON_DESKTOP_DATA_ROOT:data,BATON_LOG_DIR:join(root,'logs'),CODEX_HOME:process.env.CODEX_HOME || join(homedir(),'.codex'),CLAUDE_CONFIG_DIR:process.env.CLAUDE_CONFIG_DIR || join(homedir(),'.claude')};
 const app=await electron.launch({...(bundle?{executablePath:resolve(bundle,'Contents/MacOS/Baton')}:{}),args:[...(bundle?[]:[resolve('apps/electron/main.mjs')]),'--user-data-dir='+join(root,'browser')],env,timeout:120000});
@@ -61,7 +62,7 @@ try {
   await cli(['communications','delete',chat.id,'--yes']);assert.equal((await api('/api/communications/'+chat.id)).status,400);console.log('CHECKPOINT '+evidence.cases.length);evidence.cases.push('CLI group create/edit/delete reflected in real desktop; history retained');
   // Directory order: App pages and CLI lists share one server order, newest created first.
   const newest={agents:(await cli(['agents','create'],{name:'顺序员工乙'})).agent.id,roles:(await cli(['roles','create'],{name:'顺序角色甲',prompt:'隔离验证'}),await cli(['roles','create'],{name:'顺序角色乙',prompt:'隔离验证'})).role.id,teams:(await cli(['teams','create'],{name:'顺序团队乙',memberAgentIds:[agent.id]})).team.id,workflows:flow.id};
-  for(const [group,[route,row,target,attribute]] of Object.entries({agents:['/agents','.employee-card','[data-agent-detail]','data-agent-detail'],roles:['/roles','.role-directory-row','[data-edit-role]','data-edit-role'],teams:['/teams','.team-directory-row','[data-edit-team]','data-edit-team'],workflows:['/workflows','.workflow-title-button','','data-edit-workflow']})) {
+  for(const [group,[route,row,target,attribute]] of Object.entries({agents:['/agents','.employee-card','[data-agent-detail]','data-agent-detail'],roles:['/roles','.role-directory-row','[data-role-detail]','data-role-detail'],teams:['/teams','.team-directory-row','[data-team-detail]','data-team-detail'],workflows:['/workflows','.workflow-title-button','','data-edit-workflow']})) {
     const listed=(await cli([group,'list'])).items;
     await page.goto(origin+route);await page.locator(row).first().waitFor();
     const shown=await page.locator(row).evaluateAll((rows,{target,attribute})=>rows.map(row=>(target?row.querySelector(target):row)?.getAttribute(attribute)),{target,attribute});

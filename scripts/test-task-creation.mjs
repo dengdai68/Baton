@@ -1,4 +1,4 @@
-import {writeStorageLocation} from '../server/storage-layout.mjs';
+import {storageDatabasePath,writeStorageLocation} from '../server/storage-layout.mjs';
 // Isolated UI/HTTP task-creation acceptance. Run launch is deliberately rejected;
 // this script does not claim Provider execution or human acceptance.
 import assert from 'node:assert/strict';
@@ -18,7 +18,7 @@ const data=bundle?join(home,'.baton'):join(root,'client');
 await mkdir(home,{recursive:true,mode:0o700});
 const password=randomBytes(24).toString('hex');
 const auth=createAuth({databasePath:join(data,'auth.sqlite')});await auth.setAdministrator('task-form-qa',password);auth.close();
-const store=createStore({databasePath:join(root,'work','records','baton.sqlite'),configurationDirectory:data,workspaceRoot:join(root,'work')});
+const store=createStore({databasePath:storageDatabasePath(data),configurationDirectory:data,workspaceRoot:join(root,'work')});
 const manager=store.createAgent({name:'创建界面经理',kind:'manager'}),worker=store.createAgent({name:'创建界面成员'});
 const extra=store.createAgent({name:'其他团队成员'}),secondManager=store.createAgent({name:'第二位经理',kind:'manager'});
 const inactive=store.createAgent({name:'停用团队成员',status:'inactive'});
@@ -32,6 +32,7 @@ await writeFile(mcpServer,`import {createInterface} from 'node:readline';for awa
 const toolMarket=createMarketplace(join(data,'runtime-configs'));const toolEntry=await toolMarket.add({kind:'mcp',name:'工具列表验收',description:'真实stdio工具发现',content:JSON.stringify({mcpServers:{ui_tools:{command:process.execPath,args:[mcpServer]}}})});store.registerExtensions([toolEntry]);
 const memberTask=store.createTask({title:'成员身份验收',objective:'仅验收暂停任务的成员编辑',memberAgentIds:[worker.id,extra.id],managerAgentId:worker.id}),memberRun=store.createRun(memberTask.id);store.pauseRun(memberRun.id);
 store.close();
+await mkdir(join(root,'work','records'),{recursive:true});
 await writeStorageLocation(data,{version:1,workspaceRoot:join(root,'work'),previousRuntimeRoots:[]});
 const app=await electron.launch({...(bundle?{executablePath:resolve(bundle,'Contents/MacOS/Baton')} :{}),args:[...(bundle?[]:['apps/electron/main.mjs']),'--user-data-dir='+join(root,'browser-profile')],env:{...process.env,HOME:home,BATON_DESKTOP_DATA_ROOT:data,BATON_LOG_DIR:join(root,'logs')},timeout:90000});
 const evidence={root,bundle:bundle||'source',cases:[],geometry:[]},errors=[];
@@ -145,12 +146,12 @@ try{
  const teamCreated=page.waitForResponse(response=>response.url().endsWith('/api/teams')&&response.request().method()==='POST');
  await page.locator('#team-form [type=submit]').click();const {team:uiTeam}=await(await teamCreated).json();await page.locator('#team-form').waitFor({state:'detached'});
  assert.deepEqual(uiTeam.memberAgentIds,[]);
- await page.locator(`.team-row-open[data-edit-team="${uiTeam.id}"]`).click();
+ await page.locator(`.team-row-open[data-team-detail="${uiTeam.id}"]`).click();await page.locator('.detail-drawer [data-edit-team]').click();
  for(const member of [worker,inactive]){await page.locator('#team-members').fill(member.name);await page.locator(`[data-add-extension="${member.id}"]`).click();}
  await page.locator('#team-members').press('Escape');await page.screenshot({path:join(root,'manager-free-team-edit.png')});
  await page.locator('#team-form [type=submit]').click();await page.locator('#team-form').waitFor({state:'detached'});
  assert.deepEqual((await api('/api/teams')).teams.find(team=>team.id===uiTeam.id).memberAgentIds,[worker.id,inactive.id]);
- await page.locator(`.team-row-open[data-edit-team="${uiTeam.id}"]`).click();await page.locator('#team-form [name=name]').fill('重命名保留停用成员');await page.locator('#team-form [type=submit]').click();await page.locator('#team-form').waitFor({state:'detached'});
+ await page.locator(`.team-row-open[data-team-detail="${uiTeam.id}"]`).click();await page.locator('.detail-drawer [data-edit-team]').click();await page.locator('#team-form [name=name]').fill('重命名保留停用成员');await page.locator('#team-form [type=submit]').click();await page.locator('#team-form').waitFor({state:'detached'});
  assert.deepEqual((await api('/api/teams')).teams.find(team=>team.id===uiTeam.id).memberAgentIds,[worker.id,inactive.id]);
  evidence.cases.push('actual team form creates an empty manager-free team and preserves inactive employee chips through name-only edits');
  const cli=async(args,value,expected=0)=>{
@@ -191,7 +192,7 @@ try{
   assert.equal(await page.locator('#agent-form [name=description]').inputValue(),'独立简介');assert.equal(await page.locator('#agent-form [name=capabilities]').inputValue(),'独立审片');
   await page.screenshot({path:join(root,`parity-agent-${theme}.png`)});await page.locator('#agent-form [type=submit]').click();await page.locator('#agent-form').waitFor({state:'detached'});
   const agent=await cli(['agents','get',worker.id]);assert.deepEqual(agent.capabilities,['独立审片']);assert.deepEqual(agent.roleIds,[role.id]);assert.equal((await cli(['agents','list','--search','独立审片'])).total,1);
-  await page.goto(origin+'/teams');await page.locator(`.team-row-open[data-edit-team="${uiTeam.id}"]`).click();await page.locator('#team-form [data-enabled-toggle]').uncheck();assert.equal(await page.locator('#team-form [name=status]').inputValue(),'inactive');await page.screenshot({path:join(root,`parity-team-${theme}.png`)});await page.locator('#team-form [type=submit]').click();await page.locator('#team-form').waitFor({state:'detached'});
+  await page.goto(origin+'/teams');await page.locator(`.team-row-open[data-team-detail="${uiTeam.id}"]`).click();await page.locator('.detail-drawer [data-edit-team]').click();await page.locator('#team-form [data-enabled-toggle]').uncheck();assert.equal(await page.locator('#team-form [name=status]').inputValue(),'inactive');await page.screenshot({path:join(root,`parity-team-${theme}.png`)});await page.locator('#team-form [type=submit]').click();await page.locator('#team-form').waitFor({state:'detached'});
   assert.equal((await cli(['teams','get',uiTeam.id])).status,'inactive');await cli(['tasks','create','--file','-'],{...cliInput,teamIds:[uiTeam.id]},4);
   await cli(['teams','update',uiTeam.id,'--file','-'],{status:'active'});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);

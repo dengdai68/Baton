@@ -181,3 +181,7 @@ Runtime 和员工写入契约共用 environmentEntries。配置返回 environmen
 contracts/mcps.mjs 声明 tools 请求的 oauth 可选枚举，App 与 CLI 使用同一工具发现端点。
 
 MCP 的 list.online 与 import 契约由 `contracts/mcps.mjs` 定义。公共目录条目以 catalogId 标识，安装后使用返回的本机 id。
+
+withProjectColors 在筛选前按完整项目目录分配浅色与深色显示值。相同存储色首次出现时使用原色，后续同色项目使用补充色，不写回配置。
+
+文件树使用 createGitLabelScanner 按当前目录路径集合逐项发布分支名，最多并行查询四个目录，已收起路径的迟到响应会被忽略。

@@ -157,6 +157,7 @@ export function runWorkspaceCommands(
               status:status === 'claimed' ? 'running' : status || 'idle', jobs};
           });
         return {taskId,runId,title:task.title,status:run.status,focus:run.currentFocus,
+          nodes:task.workflowSnapshot.nodes.map(({id,title})=>({id,title})),
           progress:{dispatches:counts,latestReport:persistence.acceptanceReport(run)?.slice(0,1000)},members};
       }
       if (tool !== 'current_collaboration' || Object.keys(args).some(k=>!['before','limit'].includes(k)) ||

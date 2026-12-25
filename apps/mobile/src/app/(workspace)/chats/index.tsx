@@ -49,7 +49,7 @@ export default function Chats() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bgCanvas }}>
-      <Stack.Screen options={{ headerShown: false }} />
+      <Stack.Screen options={{ headerShown: true, title: $t('沟通') }} />
       <TabToolbar search={query} onSearchChange={setQuery} placeholder={$t('搜索会话或成员')}>
         <IconButton icon={Plus} label={$t('发起沟通')} onPress={() => router.push('/chat/new')} />
       </TabToolbar>

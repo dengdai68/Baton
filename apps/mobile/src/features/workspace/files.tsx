@@ -5,11 +5,11 @@ import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router, useIsFocused } from 'expo-router';
 import * as Sharing from 'expo-sharing';
-import { ChevronDown, ChevronRight, Code, Eye, FileText, Folder, FolderOpen, GitCompareArrows, Share } from 'lucide-react-native';
-import { useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ChevronDown, ChevronRight, Code, Eye, FileText, Folder, FolderOpen, GitBranch, GitCompareArrows, Share } from 'lucide-react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { AppState, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { formatExactTime, formatRelativeTime } from '@shared/console-projections.mjs';
+import { createGitLabelScanner, formatExactTime, formatRelativeTime } from '@shared/console-projections.mjs';
 import { useWorkspaceKey } from '@/api/queries';
 import { $t } from '@/i18n';
 import { formatBytes } from '@/lib/attachments';
@@ -26,20 +26,61 @@ import { Txt } from '@/ui/text';
 import { useToast } from '@/ui/toast';
 import { useClient } from '@/workspace/session';
 
+function useGitLabels(runId: string, paths: string[], visible: boolean) {
+  const client = useClient();
+  const [labels, setLabels] = useState(new Map<string, string>());
+  const scan = useMemo(() => createGitLabelScanner(
+    path => client.get(`/api/runs/${encodeURIComponent(runId)}/working-directory/git`, { path }),
+    (path, label) => setLabels(previous => {
+      const next = new Map(previous);
+      if (label) next.set(path, label);
+      else next.delete(path);
+      return next;
+    }),
+  ), [client, runId]);
+  const key = JSON.stringify(visible ? paths : []);
+  useEffect(() => () => scan([]), [scan]);
+  useEffect(() => {
+    const active: string[] = JSON.parse(key);
+    const wanted = new Set(active);
+    setLabels(previous => new Map([...previous].filter(([path]) => wanted.has(path))));
+    const sync = () => scan(AppState.currentState === 'active' ? active : []);
+    sync();
+    if (!active.length) return;
+    const timer = setInterval(sync, 5000);
+    const subscription = AppState.addEventListener('change', sync);
+    return () => { clearInterval(timer); subscription.remove(); };
+  }, [scan, key]);
+  return { labels, refresh: () => scan(paths, true) };
+}
+
+function TreeName({ name, branch }: { name: string; branch?: string }) {
+  const { colors } = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 }}>
+      <Txt numberOfLines={1} style={{ flexShrink: 1 }}>{name}</Txt>
+      {branch && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, maxWidth: '46%', backgroundColor: colors.stAttentionBg, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 5 }}>
+        <GitBranch size={12} color={colors.stAttention} />
+        <Txt variant="caption" color={colors.stAttention} numberOfLines={1} ellipsizeMode="middle" style={{ flexShrink: 1 }}>{branch}</Txt>
+      </View>}
+    </View>
+  );
+}
+
 type Entry = { name: string; path: string; type: 'file' | 'directory'; bytes?: number; modifiedAt?: string; mediaType?: string };
 type Listing = { path: string; entries: Entry[]; nextOffset: number | null; workspacePath?: string };
-type Repository = { path: string; label: string; initialized: boolean; warning?: string; error?: string; changes: Array<{ path: string; status?: string; index?: string; workingTree?: string }> };
+type Repository = { path: string; label: string; initialized: boolean; warning?: string; error?: string; changes: Array<{ path: string; submodule?: boolean; status?: string; index?: string; workingTree?: string }> };
 
 const encodePath = (path: string) => encodeURIComponent(path);
 
-function Row({ icon, title, meta, onPress }: { icon: React.ReactNode; title: string; meta?: string; onPress: () => void }) {
+function Row({ icon, title, branch, meta, onPress }: { branch?: string; icon: React.ReactNode; title: string; meta?: string; onPress: () => void }) {
   const { colors } = useTheme();
   return (
     <Pressable accessibilityRole="button" onPress={onPress}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 52, backgroundColor: pressed ? colors.bgHover : colors.bgCanvas, borderBottomWidth: 1, borderBottomColor: colors.borderSubtle })}>
       {icon}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Txt numberOfLines={1}>{title}</Txt>
+        <TreeName name={title} branch={branch} />
         {meta ? <Txt variant="caption" tone="tertiary" numberOfLines={1}>{meta}</Txt> : null}
       </View>
       <ChevronRight size={16} color={colors.textTertiary} />
@@ -48,14 +89,18 @@ function Row({ icon, title, meta, onPress }: { icon: React.ReactNode; title: str
 }
 
 /** One folder of the working directory; folders push another level. */
-export function DirectoryList({ taskId, runId, path, inset }: { taskId: string; runId: string; path: string; inset?: boolean }) {
+export function DirectoryList({ taskId, runId, path, inset, visible = true }: { visible?: boolean; taskId: string; runId: string; path: string; inset?: boolean }) {
   const client = useClient();
   const scope = useWorkspaceKey();
   const { colors } = useTheme();
+  const focused = useIsFocused();
   const listing = useQuery({
+    enabled: focused && visible,
+    staleTime: 0,
     queryKey: [...scope, 'directory', runId, path],
     queryFn: () => client.get<Listing>(`/api/runs/${encodeURIComponent(runId)}/working-directory`, { path }),
   });
+  const git = useGitLabels(runId, (listing.data?.entries ?? []).filter(entry => entry.type === 'directory').map(entry => entry.path), visible && focused);
   if (listing.isPending) return <LoadingState label={$t('正在读取工作目录…')} />;
   if (listing.error) return <ErrorState message={listing.error.message} onRetry={() => void listing.refetch()} />;
   return (
@@ -63,10 +108,10 @@ export function DirectoryList({ taskId, runId, path, inset }: { taskId: string; 
       contentInsetAdjustmentBehavior={inset ? 'automatic' : 'never'}
       data={listing.data.entries}
       keyExtractor={(entry) => entry.path}
-      onRefresh={() => void listing.refetch()}
+      onRefresh={() => { git.refresh(); void listing.refetch(); }}
       refreshing={listing.isRefetching}
       renderItem={({ item }) => item.type === 'directory' ? (
-        <Row icon={<Folder size={20} color={colors.accentText} strokeWidth={1.6} />} title={item.name}
+        <Row icon={<Folder size={20} color={colors.accentText} strokeWidth={1.6} />} title={item.name} branch={git.labels.get(item.path)}
           onPress={() => router.push({ pathname: '/task/browse', params: { taskId, runId, path: item.path } })} />
       ) : (
         <Row icon={<FileText size={20} color={colors.textTertiary} strokeWidth={1.6} />} title={item.name}
@@ -78,43 +123,45 @@ export function DirectoryList({ taskId, runId, path, inset }: { taskId: string; 
   );
 }
 
-/** Collapsible Git change tree. Folders start open. */
-function FileTree<T>({ items, pathOf, keyOf, fileIcon, meta, onOpen, empty, onRefresh, refreshing }: {
-  items: T[]; pathOf: (item: T) => string; keyOf: (item: T) => string; fileIcon: (item: T) => React.ReactNode;
+/** Collapsible Git change tree. Only manually expanded folders show their contents. */
+function FileTree<T>({ runId, visible, isRepositoryRow, items, pathOf, keyOf, fileIcon, meta, onOpen, empty, onRefresh, refreshing }: {
+  runId: string; visible: boolean; isRepositoryRow: (item: T) => boolean; items: T[]; pathOf: (item: T) => string; keyOf: (item: T) => string; fileIcon: (item: T) => React.ReactNode;
   meta?: (item: T) => string; onOpen: (item: T) => void; empty: React.ReactElement;
   onRefresh: () => void; refreshing: boolean;
 }) {
   const { colors } = useTheme();
-  const [closed, setClosed] = useState<Set<string>>(() => new Set());
-  const rows = fileTreeRows(items, pathOf, keyOf, closed);
-  const toggle = (path: string) => setClosed((current) => { const next = new Set(current); if (next.has(path)) next.delete(path); else next.add(path); return next; });
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const rows = fileTreeRows(items, pathOf, keyOf, expanded);
+  const git = useGitLabels(runId, rows.filter(row => row.kind === 'directory' || isRepositoryRow(row.item)).map(row => row.path), visible);
+  const toggle = (path: string) => setExpanded((current) => { const next = new Set(current); if (next.has(path)) next.delete(path); else next.add(path); return next; });
   return (
     <FlatList
       data={rows}
-      onRefresh={onRefresh}
+      onRefresh={() => { git.refresh(); onRefresh(); }}
       refreshing={refreshing}
       keyExtractor={(row) => (row.kind === 'directory' ? 'd:' + row.path : 'f:' + row.key)}
       renderItem={({ item: row }) => {
         const indent = 12 + row.depth * 18;
+        const branch = git.labels.get(row.path);
         if (row.kind === 'directory') {
-          const open = !closed.has(row.path);
+          const open = expanded.has(row.path);
           const Chevron = open ? ChevronDown : ChevronRight;
           return (
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={row.name} onPress={() => toggle(row.path)}
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={branch ? row.name + ', Git ' + branch : row.name} onPress={() => toggle(row.path)}
               style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: indent, paddingRight: 16, minHeight: 44, backgroundColor: pressed ? colors.bgHover : colors.bgCanvas })}>
               <Chevron size={15} color={colors.textTertiary} />
               {open ? <FolderOpen size={18} color={colors.accentText} strokeWidth={1.6} /> : <Folder size={18} color={colors.accentText} strokeWidth={1.6} />}
-              <Txt numberOfLines={1} style={{ flex: 1 }}>{row.name}</Txt>
+              <View style={{ flex: 1 }}><TreeName name={row.name} branch={branch} /></View>
             </Pressable>
           );
         }
         const detail = meta?.(row.item);
         return (
-          <Pressable accessibilityRole="button" accessibilityLabel={row.path} onPress={() => onOpen(row.item)}
+          <Pressable accessibilityRole="button" accessibilityLabel={branch ? row.path + ', Git ' + branch : row.path} onPress={() => onOpen(row.item)}
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: indent + 21, paddingRight: 16, minHeight: detail ? 52 : 44, backgroundColor: pressed ? colors.bgHover : colors.bgCanvas })}>
             {fileIcon(row.item)}
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Txt numberOfLines={1}>{row.name}</Txt>
+              <TreeName name={row.name} branch={branch} />
               {detail ? <Txt variant="caption" tone="tertiary" numberOfLines={1}>{detail}</Txt> : null}
             </View>
           </Pressable>
@@ -141,6 +188,7 @@ function Changes({ taskId, runId, visible }: { taskId: string; runId: string; vi
   const changes = useQuery({
     enabled: visible && focused,
     refetchInterval: visible && focused ? 5000 : false,
+    staleTime: 0,
     queryKey: [...scope, 'changes', runId],
     queryFn: () => client.get<{ repositories: Repository[] }>(`/api/runs/${encodeURIComponent(runId)}/working-directory/changes`),
   });
@@ -153,7 +201,7 @@ function Changes({ taskId, runId, visible }: { taskId: string; runId: string; vi
     <View style={{flex: 1}}>
       {changes.data.repositories.filter(repo => repo.error || repo.warning).map(repo =>
         <Txt key={repo.path} variant="small">{repo.path || $t('工作目录')} · {$t(repo.error || repo.warning || '')}</Txt>)}
-    <FileTree items={rows} pathOf={(row) => row.change.path} keyOf={(row) => row.repo.path + ':' + row.change.path}
+    <FileTree runId={runId} visible={visible && focused} isRepositoryRow={row => !!row.change.submodule} items={rows} pathOf={(row) => row.change.path} keyOf={(row) => row.repo.path + ':' + row.change.path}
       onRefresh={() => void changes.refetch()} refreshing={changes.isRefetching}
       fileIcon={(row) => <ChangeBadge status={statusOf(row)} />}
       meta={changes.data.repositories.length > 1 ? (row) => row.repo.label : undefined}
@@ -183,7 +231,7 @@ export function FilesPanel({ taskId, runId }: { taskId: string; runId: string })
           <View key={source} style={[StyleSheet.absoluteFill, { opacity: source === view ? 1 : 0 }]}
             pointerEvents={source === view ? 'auto' : 'none'} accessibilityElementsHidden={source !== view}
             importantForAccessibility={source === view ? 'auto' : 'no-hide-descendants'}>
-            {source === 'directory' ? <DirectoryList taskId={taskId} runId={runId} path="" />
+            {source === 'directory' ? <DirectoryList taskId={taskId} runId={runId} path="" visible={view === source} />
               : <Changes taskId={taskId} runId={runId} visible={view === source} />}
           </View>
         ))}

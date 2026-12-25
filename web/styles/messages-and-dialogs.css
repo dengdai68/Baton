@@ -72,3 +72,4 @@
 .skeleton { position:relative; overflow:hidden; background:var(--bg-active); border-radius:5px; color:transparent !important; }
 .skeleton::after { content:''; position:absolute; inset:0; background:linear-gradient(90deg,transparent,var(--bg-hover),transparent); animation:shimmer 1.4s infinite; }
 @keyframes shimmer { from { transform:translateX(-100%); } to { transform:translateX(100%); } }
+.modal-backdrop.form-modal-open:has(.team-config-modal,.role-config-modal) { align-items:center; padding-block:16px; }

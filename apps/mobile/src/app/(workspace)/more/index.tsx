@@ -9,6 +9,7 @@ import { directoryIcons, directoryGroup, directoryTab } from '@/features/directo
 import { WorkspaceSwitcher } from '@/workspace/switcher';
 import { $t, useLocale } from '@/i18n';
 import { useTheme } from '@/theme';
+import { tabHeaderGap } from '@/ui/header';
 import { IconTile } from '@/ui/grouped';
 import { IconButton } from '@/ui/icon-button';
 import { Txt } from '@/ui/text';
@@ -45,11 +46,11 @@ export default function More() {
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
   return (
-    <ScrollView style={{ backgroundColor: colors.bgSubtle }} contentContainerStyle={{
-      paddingTop: insets.top + 12, paddingBottom: 20, paddingLeft: insets.left + PAGE_GUTTER,
+    <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: colors.bgSubtle }} contentContainerStyle={{
+      paddingTop: tabHeaderGap + 6, paddingBottom: 20, paddingLeft: insets.left + PAGE_GUTTER,
       paddingRight: insets.right + PAGE_GUTTER, gap: 18,
     }}>
-      <Stack.Screen options={{ headerShown: false }} />
+      <Stack.Screen options={{ headerShown: true, title: $t('更多') }} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: colors.border }}>
         <WorkspaceSwitcher compact />
         <IconButton icon={Settings} label={$t('设置')} tone="neutral" size={44} iconSize={Math.min(32, Math.round(type.body.size * fontScale * 1.2))} onPress={() => router.push('/settings')} />

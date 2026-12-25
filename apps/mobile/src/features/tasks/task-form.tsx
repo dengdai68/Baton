@@ -2,9 +2,9 @@
 // into members and validates its request against the corresponding HTTP contract.
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { Search, Star } from 'lucide-react-native';
+import { ChevronDown, Search, Star } from 'lucide-react-native';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, View } from 'react-native';
 
 import { automations } from '@shared/contracts/automations.mjs';
 import { tasks } from '@shared/contracts/tasks.mjs';
@@ -17,7 +17,6 @@ import { monoFont, useTheme } from '@/theme';
 import { Avatar, GroupAvatar } from '@/ui/avatar';
 import { Button } from '@/ui/button';
 import { ChoiceRow, Field, TextField } from '@/ui/form';
-import { SectionTitle } from '@/ui/layout';
 import { ErrorState, LoadingState, Notice } from '@/ui/states';
 import { Tag } from '@/ui/status';
 import { Txt } from '@/ui/text';
@@ -66,6 +65,8 @@ function TaskFormBody({ catalog, fromChat, automation = false, existing, presetT
   const [members, setMembers] = useState<string[]>(existing?.memberAgentIds || (fromChat && expand(fromChat.members)) || (presetTeam ? expand(presetTeam.memberAgentIds) : []));
   const [manager, setManager] = useState<string | null>(existing?.managerAgentId || null);
   const [workflow, setWorkflow] = useState(existing?.workflowTemplateId || '');
+  const [sheet,setSheet] = useState<'members'|'workflow'>();
+  function dismiss() { setSheet(undefined); setQuery(''); }
   const [query, setQuery] = useState('');
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState<string | null>(null);
@@ -161,16 +162,11 @@ function TaskFormBody({ catalog, fromChat, automation = false, existing, presetT
           ) : null}
         </View>
 
-        <SectionTitle title={$t('流程模板')} />
-        <View style={{ marginHorizontal: 16, borderRadius: metrics.radius.md, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' }}>
-          {[{ id: '', name: $t('默认协作') }, ...(!knownWorkflow ? [{ id: workflow, name: $t('{0}（已删除，请重新选择）', [existing?.workflowSnapshot?.name || $t('原流程模板')]) }] : []), ...catalog.workflowTemplates].map((template, index) => (
-            <ChoiceRow key={template.id || 'default'} selected={workflow === template.id} onPress={() => setWorkflow(template.id)}>
-              <Txt style={{ flex: 1 }} numberOfLines={1}>{template.name}</Txt>
-            </ChoiceRow>
-          ))}
-        </View>
-
-        <SectionTitle title={$t('任务成员') + (members.length ? ' · ' + members.length : '')} />
+        <Pressable accessibilityRole="button" onPress={()=>setSheet('members')} style={{flexDirection:'row',alignItems:'center',paddingHorizontal:16,minHeight:52,gap:8}}>
+          <Txt weight="semibold">{$t('任务成员')}</Txt>
+          <Txt tone="secondary" numberOfLines={1} style={{flex:1,textAlign:'right'}}>{members.length ? members.map(nameOf).join('、') : $t('添加团队或数字员工')}</Txt>
+          <ChevronDown size={16} color={colors.textSecondary}/>
+        </Pressable>
         {errors.members ? <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}><Notice tone="failed" text={errors.members} /></View> : null}
         {members.length ? (
           <View style={{ marginHorizontal: 16, marginBottom: 12, padding: 12, gap: 8, borderRadius: metrics.radius.md, backgroundColor: colors.bgSubtle, borderWidth: 1, borderColor: colors.borderSubtle }}>
@@ -189,6 +185,22 @@ function TaskFormBody({ catalog, fromChat, automation = false, existing, presetT
             </View>
           </View>
         ) : null}
+        <Pressable accessibilityRole="button" onPress={()=>setSheet('workflow')} style={{flexDirection:'row',alignItems:'center',paddingHorizontal:16,minHeight:52,gap:8}}>
+          <Txt weight="semibold">{$t('流程模板')}</Txt>
+          <Txt tone="secondary" numberOfLines={1} style={{flex:1,textAlign:'right'}}>{catalog.workflowTemplates.find(t=>t.id===workflow)?.name || (knownWorkflow?$t('默认协作'):$t('{0}（已删除，请重新选择）',[existing?.workflowSnapshot?.name || $t('原流程模板')]))}</Txt>
+          <ChevronDown size={16} color={colors.textSecondary}/>
+        </Pressable>
+      </ScrollView>
+      {sheet && <Modal transparent animationType="slide" visible onRequestClose={dismiss}>
+        <KeyboardAvoidingView behavior="padding" style={{flex:1,justifyContent:'flex-end'}}>
+          <Pressable accessibilityLabel={$t('关闭')} onPress={dismiss} style={{position:'absolute',inset:0,backgroundColor:'rgba(0,0,0,0.32)'}}/>
+          <View style={{maxHeight:'75%',backgroundColor:colors.bgCanvas,borderTopLeftRadius:20,borderTopRightRadius:20,paddingBottom:28}}>
+            <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',padding:16}}>
+              <Txt variant="titleSm" weight="semibold">{sheet==='members'?$t('任务成员')+' · '+members.length:$t('流程模板')}</Txt>
+              <Button size="sm" label={sheet==='members'?$t('确认'):$t('关闭')} onPress={dismiss}/>
+            </View>
+            <ScrollView style={{flexShrink:1}} keyboardShouldPersistTaps="handled">
+              {sheet==='members' ? <>
         <View style={{ marginHorizontal: 16, marginBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, borderRadius: metrics.radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bgInput }}>
           <Search size={16} color={colors.textTertiary} />
           <TextField value={query} onChangeText={setQuery} placeholder={$t('添加团队或数字员工')} style={{ flex: 1, borderWidth: 0, paddingHorizontal: 0 }} accessibilityLabel={$t('搜索团队或数字员工')} />
@@ -224,7 +236,20 @@ function TaskFormBody({ catalog, fromChat, automation = false, existing, presetT
             </ChoiceRow>
           ))}
         </View>
-      </ScrollView>
+              </> :
+        <View style={{ marginHorizontal: 16, borderRadius: metrics.radius.md, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' }}>
+          {[{ id: '', name: $t('默认协作') }, ...(!knownWorkflow ? [{ id: workflow, name: $t('{0}（已删除，请重新选择）', [existing?.workflowSnapshot?.name || $t('原流程模板')]) }] : []), ...catalog.workflowTemplates].map((template, index) => (
+            <ChoiceRow key={template.id || 'default'} selected={workflow === template.id} onPress={() => {setWorkflow(template.id); dismiss();}}>
+              <Txt style={{ flex: 1 }} numberOfLines={1}>{template.name}</Txt>
+            </ChoiceRow>
+          ))}
+        </View>
+
+              }
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>}
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 8, padding: 12, paddingBottom: 28, backgroundColor: colors.bgSubtle, borderTopWidth: 1, borderTopColor: colors.borderSubtle }}>
         {automation ? (
           <>

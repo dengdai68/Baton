@@ -1,4 +1,4 @@
-import {writeStorageLocation} from '../server/storage-layout.mjs';
+import {storageDatabasePath,writeStorageLocation} from '../server/storage-layout.mjs';
 // Isolated real Electron UI acceptance for role management: directory CRUD,
 // search/pagination, employee inline multi-select binding and reference-rejected
 // deletion. No Provider calls; never touches the operator's data or session.
@@ -21,11 +21,12 @@ const password = randomBytes(24).toString('hex');
 const auth = createAuth({ databasePath: join(data, 'auth.sqlite') });
 await auth.setAdministrator('roles-ui', password);
 auth.close();
-const seeded = createStore({ databasePath:join(root,'work','records','baton.sqlite'),configurationDirectory:data, workspaceRoot: join(root, 'work') });
+const seeded = createStore({ databasePath:storageDatabasePath(data),configurationDirectory:data, workspaceRoot: join(root, 'work') });
 const employee = seeded.listAgents().find(item => item.kind === 'business');
 assert.ok(employee, 'default catalog provides a business employee');
 seeded.close();
 
+await mkdir(join(root,'work','records'),{recursive:true});
 await writeStorageLocation(data,{version:1,workspaceRoot:join(root,'work'),previousRuntimeRoots:[]});
 const app = await electron.launch({ ...(bundle?{executablePath:resolve(bundle,'Contents/MacOS/Baton')}:{args:['apps/electron/main.mjs']}), env: { ...process.env, HOME: home, BATON_DESKTOP_DATA_ROOT: data, BATON_LOG_DIR: join(root, 'logs') }, timeout: 180000 });
 try {
@@ -96,13 +97,13 @@ try {
     await page.goto(origin + '/settings/appearance');
     await page.locator(`[name="theme"][value="${theme}"]`).check();
     await page.goto(origin + '/roles');
-    await page.locator(`.role-row-open[data-edit-role="${role.id}"]`).waitFor();
+    await page.locator(`.role-row-open[data-role-detail="${role.id}"]`).waitFor();
     assert.ok(await roleIcon.isVisible(), `role icon is visible in ${theme} theme`);
     await page.screenshot({ path: join(root, `roles-${theme}-wide.png`) });
   }
 
   // Edit the prompt in place.
-  await page.locator(`.role-row-open[data-edit-role="${role.id}"]`).click();
+  await page.locator(`.role-row-open[data-role-detail="${role.id}"]`).click();await page.locator('.detail-drawer [data-edit-role]').click();
   await assertPromptRows('#role-form [name=prompt]',12);
   await page.locator('#role-form [name=prompt]').fill('UI_ROLE_MARK_V2 更新后的角色提示词。');
   await page.locator('#role-form [type=submit]').click();
@@ -162,7 +163,7 @@ try {
   }
   const inherited={pluginIds:[pickerPlugins[0].id],mcpIds:[pickerMcps[0].id]};
   assert.equal((await api('/api/roles/'+role.id,{extensionSelection:inherited},'PUT')).status,200);
-  await page.goto(origin+'/roles');await page.locator('.role-row-open[data-edit-role="'+role.id+'"]').click();
+  await page.goto(origin+'/roles');await page.locator('#roles-search').fill('UI_ROLE_MARK_V2');await page.locator('.role-row-open[data-role-detail="'+role.id+'"]').click();await page.locator('.detail-drawer [data-edit-role]').click();
   await page.locator('#role-market-selection [data-selection-state]').filter({hasText:'绑定此角色'}).waitFor();
   assert.equal(await page.locator('#role-market-selection .extension-chip').count(),2);
   await page.locator('#role-form [type=submit]').click();await page.locator('#role-form').waitFor({state:'detached'});
@@ -291,7 +292,7 @@ try {
 
   const old=await page.evaluate(async id=>{const r=await fetch('/api/agents/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({roleId:null})});return r.status;},employee.id);assert.equal(old,400);
 
-  await page.goto(origin+'/agents');await page.locator('[data-action="new-agent"]').click();
+  await page.goto(origin+'/agents');await page.locator('[data-agent-detail]').first().waitFor();await page.locator('[data-action="new-agent"]').click();
   await assertPromptRows('#agent-form [name=systemPrompt]');
   assert.equal(await page.locator('#agent-form [name=kind]').count(),0,'manager is selected per task, not an employee type field');
   assert.equal(await page.locator('#agent-form [name=repositoryUrl],#employee-repository-fields').count(),0);

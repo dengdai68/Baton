@@ -256,6 +256,10 @@ test('sibling linked worktrees retain different content for the same filename; a
   await mkdir(copy); await writeFile(join(copy,'.git'),await readFile(join(work,'left','.git')));
   const groups=(await files.listWorkingChanges(task)).repositories;
   assert.deepEqual(groups.map(g=>g.path),['','left','right']);
+  assert.deepEqual(await files.workingDirectoryGitInfo(task, 'copy'), {isGitRepository:false});
+  const detached = await files.workingDirectoryGitInfo(task, 'left');
+  assert.equal(detached.gitBranch, null);
+  assert.equal(detached.gitShortCommit, (await git(source,['rev-parse','HEAD'])).stdout.slice(0,8));
   for (const name of ['left','right']) {
     const path=name+'/readme.md';
     assert.deepEqual(groups.find(g=>g.path===name).changes.map(c=>c.path),[path]);
@@ -311,4 +315,23 @@ test('large workspaces stream Git paths beyond 2 MiB and discover repositories a
       assert.ok(repositories.some(group=>group.changes.some(change=>change.path==='nested/readme.md')));
     }
   } finally { await rm(root, {recursive:true,force:true}); }
+});
+
+test('directory Git labels follow branch changes and respect folder boundaries', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'baton-branch-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const work = join(root, 'work'), source = join(root, 'source');
+  await repo(work);
+  await repo(source);
+  const files = createRunFiles({root: join(root, 'audit')}), task = { workspacePath: work };
+  const lookup = path => files.workingDirectoryGitInfo(task, path);
+  await git(work, ['-c', 'protocol.file.allow=always', 'submodule', 'add', source, 'lib']);
+  await git(join(work, 'lib'), ['switch', '-c', 'feature/live']);
+  assert.equal((await lookup('lib')).gitBranch, 'feature/live');
+  await mkdir(join(work, 'lib', 'src'));
+  assert.deepEqual(await lookup('lib/src'), {isGitRepository:false});
+  await symlink(source, join(work, 'link'));
+  await assert.rejects(lookup('link'));
+  await writeFile(join(work, '.gitignore'), 'lib/\n');
+  await assert.rejects(lookup('lib'));
 });

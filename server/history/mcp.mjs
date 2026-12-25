@@ -2,12 +2,14 @@ import http from "node:http";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { ListToolsRequestSchema, CallToolRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { historyTools, currentTaskTools, historyToolInstructions } from "./index.mjs";
+import { historyTools, currentTaskTools, workflowFocusTool, historyToolInstructions } from "./index.mjs";
 
 const socketPath = process.env.BATON_HISTORY_SOCKET;
 if (!socketPath) throw new Error("历史查询桥未配置");
 const tools = process.argv.includes('--task') ? [...historyTools,...currentTaskTools] : historyTools;
-const server = new Server({name:"baton-history",version:"1.0.0"},{capabilities:{tools:{}},instructions:historyToolInstructions});
+const leader = process.argv.includes('--task') && process.argv.includes('--leader');
+if (leader) tools.push(workflowFocusTool);
+const server = new Server({name:"baton-history",version:"1.0.0"},{capabilities:{tools:{}},instructions:leader ? historyToolInstructions + " 负责人另可用 update_workflow_node 更新当前节点。" : historyToolInstructions});
 server.setRequestHandler(ListToolsRequestSchema,async () => ({tools}));
 server.setRequestHandler(CallToolRequestSchema,async request => {
   try {

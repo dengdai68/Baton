@@ -107,6 +107,17 @@ test('authenticated HTTP and CLI enforce working HTML limits, media ranges and f
     assert.equal(login.status, 200);
     const cookie = login.headers.getSetCookie()[0].split(';')[0];
     const api = (url, range, method = 'GET') => fetch(url, { method, headers: { Cookie: cookie, ...(range ? { Range: range } : {}) } });
+    const branchUrl = base + '/working-directory/git?path=project';
+    await mkdir(join(workspace, 'project'));
+    await promisify(execFile)('git', ['init', '-b', 'feature/ui', join(workspace, 'project')]);
+    assert.equal((await fetch(branchUrl)).status, 401);
+    assert.deepEqual(await (await api(branchUrl)).json(), {isGitRepository:true,gitBranch:'feature/ui',gitShortCommit:null});
+    await promisify(execFile)('git', ['-C', join(workspace, 'project'), 'symbolic-ref', 'HEAD', 'refs/heads/next']);
+    assert.equal((await (await api(branchUrl)).json()).gitBranch, 'next');
+    assert.equal((await api(base + '/working-directory/git')).status, 400);
+    for (const path of ['..', 'project/.git', '.env']) {
+      assert.equal((await api(base + '/working-directory/git?path=' + encodeURIComponent(path))).ok, false);
+    }
     const endpoint = join(home, 'endpoint.json'), session = join(home, 'session.json');
     await writeFile(endpoint, JSON.stringify({ origin, instanceId: ready.instanceId }), { mode: 0o600 });
     await writeFile(session, JSON.stringify({ origin, instanceId: ready.instanceId, cookie, expiresAt: Date.now() + 60000 }), { mode: 0o600 });

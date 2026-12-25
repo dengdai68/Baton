@@ -1498,11 +1498,11 @@ test('role rows expose the editor from the row and menu while capping bound avat
   const role={id:'role',name:'规范',prompt:'One long prompt',createdAt:'2026-11-01'};
   const render=runWithCache(rendererSection("catalog", "function renderRoles()", "function roleModal(")+';renderRoles',{
     $:selector=>nodes[selector],state:{roles:[role],listPages:{},directoryPages:{roles:{items:[role],page:1}},catalogReferences:{agents:employees}},paginate:()=>({}),esc:String,
-      roleColor:()=> 'color-blue',initialsOf:()=> 'E',exactTime:String,timeAgo:()=> '昨天',renderListPager(){},setTitleCount(){},
+      extensionAvatarColor:()=> 'blue',roleColor:()=> 'color-blue',initialsOf:()=> 'E',exactTime:String,timeAgo:()=> '昨天',renderListPager(){},setTitleCount(){},
       actionMenu:content=>templates.html`<details class="action-menu">${content}</details>`
   });render();
   const html=nodes['#roles-grid'].innerHTML;
-  assert.equal((html.match(/data-edit-role=/g)||[]).length,2);assert.equal((html.match(/title="Employee/g)||[]).length,5);assert.match(html,/directory-avatar-overflow">\+2/);
+  assert.match(html,/data-role-detail="role"/);assert.equal((html.match(/data-edit-role=/g)||[]).length,1);assert.equal((html.match(/title="Employee/g)||[]).length,5);assert.match(html,/directory-avatar-overflow">\+2/);
   assert.match(html,/<details class="action-menu"><button[^>]*data-edit-role=[\s\S]*data-delete-role=/);assert.match(html,/创建于 2026-11-01/);assert.match(html,/role-row-prompt/);
 });
 

@@ -22,9 +22,8 @@ export async function archiveTask(client: ApiClient, taskId: string, toast: Toas
 }
 
 /** Pin or unpin a task-center task (Mac: web/app/tasks.mjs data-task-pin; server: POST /api/tasks/:id/pin|unpin). */
-export async function setTaskPinned(client: ApiClient, taskId: string, pinned: boolean, toast: Toast) {
+export async function setTaskPinned(client: ApiClient, taskId: string, pinned: boolean) {
   await client.post(`/api/tasks/${taskId}/${pinned ? 'pin' : 'unpin'}`, {} satisfies TaskPinInput & TaskUnpinInput);
-  toast(pinned ? $t('任务已置顶') : $t('已取消置顶'));
 }
 
 /** Explicit destructive confirmation mirroring the Mac dialog's consequences. */

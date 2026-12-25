@@ -4,7 +4,7 @@
 
 任务与沟通的系统提示词在【执行环境】显示当前任务及执行 ID 或会话 ID。投递与 Trace 标识不加入该段。
 
-员工提示词中的平台查询统一指向 baton_history MCP。工具注册、调用身份与只读范围见 history/README.md。
+员工提示词中的平台查询统一指向 baton_history MCP。任务负责人通过 update_workflow_node 显式设置焦点，派工和等待均保留焦点。工具注册、调用身份与读写范围见 history/README.md。
 
 任务普通答复只结清咨询等待，显式 handoff 点名提问者才续接。正式节点完成后仍通知派工经理。每轮按序号展示最近 20 条未读背景和全部本轮待办，只有实际输入产生回执。
 
@@ -379,3 +379,5 @@ HTTP 工作文件路由在读取 HTML、Markdown 后生成静态 HTML 或流程�
 群聊请求和回传均受根消息接力额度与停止状态约束。任务投递仅保留模式、必要节点和错误，经理协调使用 summary 与 coordination。详见 docs/17、22。
 
 MCP 的 tools 路由仅为本机请求开启交互式授权，远程请求仍可按权限读取工具或静默刷新。安装与连接分开返回，删除和覆盖安装会清除原版本的本机授权。
+
+GET /api/runs/:runId/working-directory/git?path=DIR 只读查询一个可见目录。Run Files 检查路径、忽略规则和符号链接，Workspace Git 校验仓库根并读取当前 HEAD。普通目录返回 isGitRepository=false，仓库返回 gitBranch 和 gitShortCommit，未适用的值为 null。

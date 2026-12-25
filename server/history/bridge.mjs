@@ -68,6 +68,8 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
   input = { ...input, runtime: runtimeStorageReferences(input.runtime) };
   const agentId = agent.sourceAgentId || agent.id;
   const taskScope = Boolean(input.taskId && input.runId && input.traceId);
+  const leader = taskScope && store.canUpdateWorkflowNode(input.runId, input.taskId, agent.id, input.traceId);
+  const focusRules = leader && '首次确定或切换当前工作流节点时，调用 baton_history 的 update_workflow_node，传 nodeId（取自 current_task.nodes），可附 reason。派工不会切换节点，焦点不变时无需调用。';
   const taskRules = taskScope && '需要了解任务进度、成员状态、是否有人响应，或派工、等待、提交验收前，用 baton_history 的 current_task 核对实时状态（包含你本轮的执行）。需要回顾约定、补齐背景或核对原话时用 current_collaboration，按 nextBefore 翻页。两者仅查询本次运行，无需传任务 ID。工具不可用时如实说明，不猜测。';
   for (const path of input.runtime?.mcpConfigPaths || []) {
     const config = JSON.parse(await readFile(path,"utf8"));
@@ -85,7 +87,9 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
       const {tool,args,...extra} = JSON.parse(body);
       if (Object.keys(extra).length) throw new Error("历史请求不接受身份参数");
       const params = args === undefined ? {} : args;
-      const result = taskScope && ['current_task','current_collaboration'].includes(tool)
+      const result = leader && tool === 'update_workflow_node'
+        ? store.updateWorkflowNode(input.runId, input.taskId, agent.id, input.traceId, params)
+        : taskScope && ['current_task','current_collaboration'].includes(tool)
         ? store.currentTaskQuery(input.runId,input.taskId,agent.id,tool,params)
         : ['list_employees','read_console'].includes(tool)
           ? await queryHistory(store,agentId,tool,params,files)
@@ -100,7 +104,7 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
     await new Promise((resolve,reject) => { server.once("error",reject); server.listen(socket,resolve); });
     await chmod(socket,0o600);
     const electronNode = process.env.BATON_ELECTRON_NODE;
-    const mcp = { command: electronNode || process.execPath, args: taskScope ? [adapter,"--task"] : [adapter], env: { BATON_HISTORY_SOCKET: socket, ...(electronNode ? { ELECTRON_RUN_AS_NODE: "1" } : {}) } };
+    const mcp = { command: electronNode || process.execPath, args: taskScope ? [adapter,"--task",...(leader ? ["--leader"] : [])] : [adapter], env: { BATON_HISTORY_SOCKET: socket, ...(electronNode ? { ELECTRON_RUN_AS_NODE: "1" } : {}) } };
     const memoryMcp = await employeeMemoryBinding(files, agentId, input);
     const mcpServers = {baton_history:{...mcp,alwaysLoad:true}};
     if (memoryMcp) mcpServers.baton_memory = {...memoryMcp,alwaysLoad:true};
@@ -115,7 +119,7 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
     const rules = memoryMcp && "根据当前请求按需检索本员工的长期记忆。用户明确要求记住、更正或忘记时调用对应记忆工具并核对结果。仅保存已确认事实。临时约束只适用于当前上下文，请指定范围或截止时间。凭据、私有原文和完整工具输出不得写入。";
     const prepared = {
       ...input, prompt: input.prompt + memoryContext, memoryMcp, historyMcp: { configPath, ...mcp },
-      systemPrompt: [input.systemPrompt, instructionSection('工具使用', rules, taskRules, historyInstructions)].filter(Boolean).join("\n\n")
+      systemPrompt: [input.systemPrompt, instructionSection('工具使用', rules, taskRules, focusRules, historyInstructions)].filter(Boolean).join("\n\n")
     };
     const recordPrompt = value => input.onPrompt?.(memoryContext
       ? { ...value, prompt: value.prompt.replace(memoryContext, "\n\n[已引用员工长期记忆]") }

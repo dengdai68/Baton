@@ -466,7 +466,6 @@ export function messageCommands({ addEvent, assertNode, getRun, getTask, getTrac
       current.waitingNodeId = nodeId;
       current.waitingAgentId = null;
       current.waitingConversationId = conversationId;
-      current.currentFocus = { nodeId, reason: "等待人类澄清", updatedAt: now() };
       current.status = "awaiting_human";
       getTask(current.taskId).status = "awaiting_human";
       save();
@@ -492,7 +491,6 @@ export function messageCommands({ addEvent, assertNode, getRun, getTask, getTrac
       current.waitingNodeId = nodeId;
       current.waitingAgentId = agentId;
       current.waitingConversationId = conversationId;
-      current.currentFocus = { nodeId, reason: "等待角色协作答复", updatedAt: now() };
       save();
     },
 

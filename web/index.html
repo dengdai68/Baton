@@ -43,7 +43,7 @@
         <nav aria-label="主导航">
           <div data-navigation-group="operations">
           <p class="nav-label">工作</p>
-          <button class="nav-item active" data-view="tasks" aria-label="任务中心"><span class="nav-icon">✓</span><span class="nav-text">任务中心</span><span class="nav-count" id="nav-task-count" hidden></span></button>
+          <button class="nav-item active" data-view="tasks" aria-label="任务"><span class="nav-icon">✓</span><span class="nav-text">任务</span><span class="nav-count" id="nav-task-count" hidden></span></button>
           <button class="nav-item" data-view="automations" aria-label="自动化"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="nav-text">自动化</span></button>
           <button class="nav-item" data-view="communication" aria-label="沟通"><span class="nav-icon">☏</span><span class="nav-text">沟通</span><span class="nav-count nav-unread" id="nav-communication-count" hidden></span></button>
           </div><div data-navigation-group="org">
@@ -54,7 +54,7 @@
 
           </div><div data-navigation-group="ext">
           <p class="nav-label nav-label-spaced">扩展</p>
-          <button class="nav-item" data-view="marketplace" aria-label="扩展中心"><span class="nav-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v5M16 3v5M6 8h12v3a6 6 0 0 1-6 6v4M6 8v3a6 6 0 0 0 6 6"/></svg></span><span class="nav-text">扩展中心</span></button>
+          <button class="nav-item" data-view="marketplace" aria-label="扩展"><span class="nav-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v5M16 3v5M6 8h12v3a6 6 0 0 1-6 6v4M6 8v3a6 6 0 0 0 6 6"/></svg></span><span class="nav-text">扩展</span></button>
 
           <button class="nav-item" data-view="manual" aria-label="开发手册"><span class="nav-icon">◇</span><span class="nav-text">开发手册</span></button>
           </div>
@@ -125,7 +125,7 @@
           </div>
         </section>
 
-        <!-- 任务中心 -->
+        <!-- 任务 -->
         <section class="view" id="automations-view"><div id="automations-root"></div></section>
         <section class="view active" id="tasks-view">
           <div class="page-heading" id="tasks-heading"></div>
@@ -187,7 +187,7 @@
           <div id="manual-content"></div>
         </section>
 
-        <!-- 任务空间（从任务中心进入，无独立导航入口） -->
+        <!-- 任务空间（从任务进入，无独立导航入口） -->
         <section class="view" id="workspace-view">
           <div class="panel" style="padding:0" id="run-workspace"></div>
         </section>

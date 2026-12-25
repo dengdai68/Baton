@@ -55,6 +55,9 @@ export function headerLeftOptions(element: React.ReactElement) {
     : { headerLeft: () => element };
 }
 
+// The native iOS title already includes the gap above tab content.
+export const tabHeaderGap = Platform.OS === 'ios' ? 0 : 6;
+
 /**
  * Top padding for non-scrolling pages under a native header: iOS draws them beneath its
  * translucent bar, while Android already lays the page out below the toolbar.

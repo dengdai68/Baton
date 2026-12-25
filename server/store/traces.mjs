@@ -1,14 +1,42 @@
 import { clone, id, now, text } from "./shared.mjs";
 
 // Record the focus, inputs, outputs and results of each execution trace.
-export function traceCommands({ assertNode, getRun, getTask, getTrace, journal, persistence, runAgent, currentRunAgent, save, state }) {
+export function traceCommands({ addEvent, assertNode, getRun, getTask, getTrace, journal, persistence, runAgent, currentRunAgent, save, state }) {
   return {
     collaborationCandidates(runId) {
       const current = getRun(runId);
       return clone(getTask(current.taskId).workflowSnapshot.nodes);
     },
 
-    setCurrentFocus(runId, nodeId, reason = "项目经理已选择下一次协作") {
+    canUpdateWorkflowNode(runId, taskId, agentId, traceId) {
+      const run = getRun(runId), trace = getTrace(traceId);
+      return Boolean(run && run.taskId === taskId && run.manager?.id === agentId &&
+        !run.removedParticipantIds?.includes(agentId) && !getTask(taskId)?.archivedAt &&
+        ['running', 'planning', 'review'].includes(run.status) &&
+        trace?.runId === runId && trace.agentId === agentId && trace.status === 'running');
+    },
+
+    updateWorkflowNode(runId, taskId, agentId, traceId, args) {
+      if (!this.canUpdateWorkflowNode(runId, taskId, agentId, traceId))
+        throw Error('当前入口仅允许执行中的任务负责人更新节点');
+      if (!args || typeof args !== 'object' || Array.isArray(args) ||
+          Object.keys(args).some(k => !['nodeId', 'reason'].includes(k)) ||
+          typeof args.nodeId !== 'string' || !args.nodeId.trim() ||
+          ('reason' in args && (typeof args.reason !== 'string' || !args.reason.trim() || args.reason.length > 500)))
+        throw Error('当前入口只接受 nodeId 和可选的 reason（1–500 字）');
+      const run = getRun(runId);
+      if (!getTask(taskId).workflowSnapshot.nodes.some(node => node.id === args.nodeId))
+        throw Error('当前入口的工作流节点不存在，请用 current_task 查看 nodes');
+      return this.transaction(() => {
+        const previousNodeId = run.currentFocus?.nodeId ?? null;
+        const focus = this.setCurrentFocus(runId, args.nodeId, args.reason);
+        addEvent({ type: 'workflow.focus_changed', runId, actor: { type: 'agent', id: agentId, name: run.manager.name },
+          message: '负责人更新了当前工作流节点', data: { traceId, previousNodeId, workflowNodeId: focus.nodeId } });
+        return { focus };
+      });
+    },
+
+    setCurrentFocus(runId, nodeId, reason = "负责人更新了当前工作流节点") {
       const current = getRun(runId);
       assertNode(current, nodeId);
       current.currentFocus = { nodeId, reason: text(reason, "当前工作重心说明"), updatedAt: now() };

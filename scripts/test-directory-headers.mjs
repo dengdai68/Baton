@@ -38,6 +38,7 @@ for (let i=0;i<2;i++) {
 }
 const chatFixture=store.getCommunication(chat.id);
 chatFixture.messages.forEach((message,index)=>{const date=new Date();date.setDate(date.getDate()-(index<2?1:0));date.setHours(10,index,0,0);message.createdAt=date.toISOString();});
+store.updateProject(store.createProject({name:'归档展示验证'}).id,{archived:true});
 store.close();
 await mkdir(join(root,'work','records'),{recursive:true});
 await writeStorageLocation(data,{version:1,workspaceRoot:join(root,'work'),previousRuntimeRoots:[]});
@@ -48,7 +49,7 @@ try {
   const origin = new URL(page.url()).origin;
   await app.evaluate(({ BrowserWindow }, origin) => BrowserWindow.getAllWindows().find(window => window.webContents.getURL().startsWith(origin)).setContentSize(1440, 900), origin);
   await page.waitForFunction(() => innerWidth === 1440);
-  const login = async p => { p.on('pageerror', e => errors.push(e.message)); await p.goto(origin + '/login'); await p.locator('#username').fill('directory-qa'); await p.locator('#password').fill(password); await p.getByRole('button', { name: '登录', exact: true }).click(); await p.locator('#account-name').waitFor(); };
+  const login = async p => { p.on('pageerror', e => errors.push(e.message)); await p.goto(origin + '/login'); await p.locator('#username').fill('directory-qa'); await p.locator('#password').fill(password); await p.getByRole('button', { name: '登录', exact: true }).click(); await p.locator('.sidebar .user-avatar').waitFor(); };
   await login(page);
   await page.route(`**/api/communications/${chat.id}*`,route=>{
     if(route.request().method()==='GET' && new URL(route.request().url()).pathname===`/api/communications/${chat.id}`)return route.fulfill({json:chatFixture});
@@ -106,7 +107,7 @@ try {
       if(view!=='communication') {
         if (view === 'tasks') await p.waitForFunction(() => document.querySelector('.view.active').dataset.titleCount !== undefined);
         const titlebar=await p.locator('.topbar').evaluate(node=>{const title=node.querySelector('#breadcrumb-current'),count=node.querySelector('#topbar-count'),active=document.querySelector('.view.active');return {title:title.textContent,size:getComputedStyle(title).fontSize,weight:getComputedStyle(title).fontWeight,count:count.textContent,expected:active.dataset.titleCount,countVisible:count.getBoundingClientRect().width>0,icon:node.querySelector('#topbar-icon').getBoundingClientRect().width};});
-        assert.equal(titlebar.title,{tasks:'全部任务',teams:'数字员工',workflows:'工作流',agents:'数字员工',roles:'数字员工',automations:'自动化',marketplace:'扩展中心','mcp-marketplace':'扩展中心'}[view]);assert.equal(titlebar.size,'15px');assert.equal(titlebar.weight,'600');assert.equal(titlebar.icon,view==='tasks'?0:16);assert.equal(titlebar.count,titlebar.expected ?? '');assert.equal(titlebar.countVisible,view==='tasks');
+        assert.equal(titlebar.title,{tasks:'全部任务',teams:'数字员工',workflows:'工作流',agents:'数字员工',roles:'数字员工',automations:'自动化',marketplace:'扩展','mcp-marketplace':'扩展'}[view]);assert.equal(titlebar.size,'15px');assert.equal(titlebar.weight,'600');assert.equal(titlebar.icon,view==='tasks'?0:16);assert.equal(titlebar.count,titlebar.expected ?? '');assert.equal(titlebar.countVisible,view==='tasks');
         const heading=p.locator(`#${view}-view .page-heading`).first();
         if(await heading.count())assert.deepEqual(await heading.evaluate(node=>{const r=node.getBoundingClientRect(),c=getComputedStyle(node);return [r.width,r.height,c.clipPath];}),[1,1,'inset(50%)']);
       }
@@ -128,7 +129,7 @@ try {
           assert.equal(geometry.list.y-geometry.top,employeeGeometry.list.y-employeeGeometry.top,'role rows keep the shared toolbar-to-list spacing');
           assert.ok(Math.abs(geometry.firstItem.width-geometry.listClientWidth)<1,'role row spans the directory');
           assert.equal(await p.locator('#roles-grid .role-row-prompt').first().evaluate(el=>getComputedStyle(el).whiteSpace),'nowrap');
-          await p.locator('#roles-grid .role-row-prompt').first().click();await p.locator('#role-form').waitFor();await p.locator('#modal-close:visible, #modal-content [data-close-modal]:visible').first().click();
+          await p.locator('#roles-grid .role-row-prompt').first().click();await p.locator('.detail-drawer [data-edit-role]').click();await p.locator('.modal:not(.detail-drawer) #role-form').waitFor();await p.locator('#modal-close:visible, #modal-content [data-close-modal]:visible').first().click();
         }
         if(view==='automations'){
           assert.equal(await p.locator('#automation-search select').count(),0);
@@ -186,14 +187,13 @@ try {
             await p.locator('#communication-view.active').waitFor();
             assert.equal(await p.locator('#team-form').count(),0,'chat does not open the team editor');
             await p.goto(origin+'/teams');await p.locator('.team-directory-row').first().waitFor();
-            // The row opens the existing editor; the explicit chat button is separate.
+            // The row opens details before editing; the explicit chat button is separate.
             const teamRow=p.locator('.team-directory-row').first(),rowButton=teamRow.locator('.team-row-open');
-            const teamId=await rowButton.getAttribute('data-edit-team');
+            const teamId=await rowButton.getAttribute('data-team-detail');
             const original=await p.evaluate(async id=>(await(await fetch('/api/teams/'+id)).json()).team,teamId);
-            assert.equal(await rowButton.getAttribute('aria-label'),'编辑团队 '+original.name);
-            const mission=await teamRow.locator('.team-row-copy p').boundingBox();
-            await p.mouse.click(mission.x+mission.width/2,mission.y+mission.height/2);
-            const form=p.locator('#team-form');await form.waitFor();
+            assert.equal(await rowButton.getAttribute('aria-label'),'查看团队 · '+original.name);
+            await rowButton.click();
+            const form=p.locator('.modal:not(.detail-drawer) #team-form');await p.locator('.detail-drawer [data-edit-team]').click();await form.waitFor();
             assert.equal(new URL(p.url()).pathname,'/teams','row click keeps the directory route');
             assert.equal(await form.locator('[name=name]').inputValue(),original.name);
             assert.equal(await form.locator('[name=mission]').inputValue(),original.mission);
@@ -201,7 +201,7 @@ try {
             assert.deepEqual((await form.locator('#team-members-picker [data-remove-extension]').evaluateAll(nodes=>nodes.map(node=>node.dataset.removeExtension))).sort(),[...original.memberAgentIds].sort());
             await p.locator('#modal-close:visible, #modal-content [data-close-modal]:visible').first().click();
             for(const key of ['Enter','Space']) {
-              await rowButton.focus();await p.keyboard.press(key);await form.waitFor();
+              await rowButton.focus();await p.keyboard.press(key);await p.locator('.detail-drawer [data-edit-team]').click();await form.waitFor();
               assert.equal(await form.locator('[name=name]').inputValue(),original.name,'native row button supports '+key);
               await p.locator('#modal-close:visible, #modal-content [data-close-modal]:visible').first().click();
             }
@@ -215,12 +215,22 @@ try {
             assert.equal(conversation.kind,'group');
             assert.deepEqual(conversation.members.map(member=>member.id).sort(),[...original.memberAgentIds].sort(),'explicit chat uses the current team members');
             await p.goto(origin+'/teams');await p.locator('.team-directory-row').first().waitFor();
-            evidence[mode+'-team-actions']={row:'edit',keyboard:['Enter','Space'],chat:'explicit button',independentGroup:true,members:original.memberAgentIds.length,status:original.status};
+            evidence[mode+'-team-actions']={row:'detail',keyboard:['Enter','Space'],chat:'explicit button',independentGroup:true,members:original.memberAgentIds.length,status:original.status};
           }
           await search.clear();
           evidence[mode + '-' + view + '-search'] = 'PASS';
         }
         if (view === 'tasks') {
+          const archivedProject=p.locator('#project-tree [title="归档展示验证"]');
+          assert.equal(await archivedProject.count(),0);
+          await p.locator('#project-options').click();
+          const showArchive=p.locator('#project-sections [value="archived"]');
+          await showArchive.check();
+          await archivedProject.waitFor({state:'visible'});
+          await showArchive.uncheck();
+          await p.keyboard.press('Escape');
+          assert.equal(await archivedProject.count(),0);
+
           assert.deepEqual(await p.locator('#task-search-form [data-task-chip]').evaluateAll(nodes=>nodes.map(node=>node.dataset.taskChip)), ['all','attention','active','backlog','done']);
           assert.equal(await p.locator('#task-search-form [type=submit], #task-search-form [type=reset]').count(), 0);
           assert.equal(await p.locator('#task-header-actions [data-action=new-task]').count(), 1);

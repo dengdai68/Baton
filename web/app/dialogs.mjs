@@ -14,7 +14,7 @@ function openModal(content, {drawer = false} = {}) {
   session.modalCancel?.(); session.modalCancel = null;
   disposeWorkflowGraphs("details");
   closeFloatingLists($("#modal-content"));
-  $("#modal-content").closest(".modal")?.classList.remove("workflow-detail-modal", "workflow-editor-modal", "team-config-modal", "role-config-modal", "employee-config-modal", "employee-detail-modal",
+  $("#modal-content").closest(".modal")?.classList.remove("workflow-detail-modal", "workflow-editor-modal", "team-config-modal", "role-config-modal", "catalog-detail-modal", "employee-config-modal", "employee-detail-modal",
     "extension-detail-modal", "task-create-modal", "automation-create-modal", "confirm-dialog", "detail-drawer", "command-dialog");
   setHtml($("#modal-content"), content);
   // Shared semantic grouping; Web keeps display:contents, desktop bounds body scrolling.
@@ -51,7 +51,7 @@ function closeModal() {
   if (session.resetRequestActive) return;
   disposeWorkflowGraphs("details");
   closeFloatingLists($("#modal-content"));
-  $("#modal-content").closest(".modal")?.classList.remove("workflow-detail-modal", "workflow-editor-modal", "team-config-modal", "role-config-modal", "employee-config-modal", "employee-detail-modal",
+  $("#modal-content").closest(".modal")?.classList.remove("workflow-detail-modal", "workflow-editor-modal", "team-config-modal", "role-config-modal", "catalog-detail-modal", "employee-config-modal", "employee-detail-modal",
     "extension-detail-modal", "task-create-modal", "automation-create-modal", "confirm-dialog", "detail-drawer", "command-dialog");
   $("#modal-backdrop").classList.remove("open");
   $("#modal-backdrop").classList.remove('form-modal-open');

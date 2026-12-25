@@ -9,7 +9,7 @@ const nodes = new Map();
 const requests = [], streams = [], redirects = [], intervals = [];
 const expired = process.argv.includes("--expired");
 
-const window = { clearTimeout() {}, setTimeout() {}, addEventListener() {}, matchMedia: () => ({ addEventListener() {} }) };
+const window = { setInterval: (_, delay) => intervals.push(delay), clearTimeout() {}, setTimeout() {}, addEventListener() {}, matchMedia: () => ({ addEventListener() {} }) };
 const document = {
   documentElement: { dataset: {} }, defaultView: window, addEventListener() {}, querySelectorAll: () => [],
   querySelector(selector) {
@@ -60,7 +60,7 @@ await new Promise(resolve => setImmediate(resolve));
 for (const name of await readdir(new URL("app/", web))) {
   if (name.endsWith(".mjs")) assert.ok(modules.has(origin + "/app/" + name), `Unreachable page module: ${name}`);
 }
-assert.deepEqual(intervals, [60000, 5000, 5000]);
+assert.deepEqual(intervals, [5000, 60000, 5000, 5000]);
 assert.deepEqual(requests.slice(0, 2), ["/api/auth/session", "/api/bootstrap?view=shell"]);
 if (expired) {
   assert.deepEqual(redirects, ["/login?next=%2Finbox", "/login?next=%2Finbox"]);

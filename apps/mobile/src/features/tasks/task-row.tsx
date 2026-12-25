@@ -1,6 +1,6 @@
 // Two-line task card: title (one line, ellipsis); then time · status and the
 // row's single next step as an icon on the right. Pinned tasks show a pin mark.
-import { CheckCircle2, Circle, Pin } from 'lucide-react-native';
+import { ArrowUpToLine, CheckCircle2, Circle } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
 
 import { formatRelativeTime } from '@shared/console-projections.mjs';
@@ -9,10 +9,11 @@ import { useTheme } from '@/theme';
 import { IconButton } from '@/ui/icon-button';
 import { StatusIcon } from '@/ui/status';
 import { Txt } from '@/ui/text';
+import type { Project } from './projects';
 import { rowAction, type TaskSummary, taskRowStatus } from './model';
 
-export function TaskRow({ task, onPress, onAction, busy, selected }: { selected?: boolean; task: TaskSummary; onPress: () => void; onAction: () => void; busy?: boolean }) {
-  const { colors } = useTheme();
+export function TaskRow({ task, project, onPress, onLongPress, onAction, busy, selected }: { project?: Project; selected?: boolean; onLongPress?: () => void; task: TaskSummary; onPress: () => void; onAction: () => void; busy?: boolean }) {
+  const { colors, scheme } = useTheme();
   const status = taskRowStatus(task);
   const action = selected === undefined ? rowAction(task) : null;
   const Selection = selected ? CheckCircle2 : Circle;
@@ -24,15 +25,21 @@ export function TaskRow({ task, onPress, onAction, busy, selected }: { selected?
       accessibilityState={{ checked: selected }}
       accessibilityLabel={task.title + '，' + (task.pinnedAt ? $t('已置顶') + '，' : '') + status.label}
       // The row is one accessibility element, so its icon action is offered as a VoiceOver action.
-      accessibilityActions={action ? [{ name: 'activate' }, { name: 'rowAction', label: action.label }] : undefined}
-      onAccessibilityAction={({ nativeEvent }) => { if (nativeEvent.actionName === 'rowAction') onAction(); else onPress(); }}
+      accessibilityActions={[
+        {name:'activate'},
+        ...(action ? [{name:'rowAction', label:action.label}] : []),
+        ...(onLongPress ? [{name:'select', label:$t('移动到项目') + ' / ' + (task.pinnedAt ? $t('取消置顶') : $t('置顶'))}] : []),
+      ]}
+      onAccessibilityAction={({ nativeEvent }) => { if (nativeEvent.actionName === 'select') onLongPress?.(); else if (nativeEvent.actionName === 'rowAction') onAction(); else onPress(); }}
+      onLongPress={onLongPress}
       onPress={onPress}
       style={({ pressed }) => ({ paddingLeft: 16, paddingRight: 10, paddingTop: 12, paddingBottom: 10, gap: 4, backgroundColor: pressed ? colors.bgHover : colors.bgCanvas, borderBottomWidth: 1, borderBottomColor: colors.borderSubtle })}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingRight: 6 }}>
         {selected !== undefined && <Selection size={18} color={selected ? colors.accentText : colors.textTertiary} />}
-        {task.pinnedAt ? <Pin size={13} color={colors.textTertiary} accessibilityLabel={$t('已置顶')} /> : null}
+        {task.pinnedAt ? <ArrowUpToLine size={13} color={colors.textTertiary} accessibilityLabel={$t('已置顶')} /> : null}
         <Txt weight="medium" numberOfLines={1} ellipsizeMode="tail" style={{ flex: 1 }}>{task.title}</Txt>
+        {project && <Txt variant="small" weight="medium" numberOfLines={1} color={project.tint?.[scheme]} style={{maxWidth:'36%'}}>{project.name}</Txt>}
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32 }}>
         <Txt variant="small" tone="tertiary" numeric>{formatRelativeTime(task.updatedAt)}</Txt>

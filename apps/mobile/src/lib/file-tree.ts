@@ -3,8 +3,8 @@
 
 export type TreeRow<T> = { kind: 'directory'; path: string; name: string; depth: number } | { kind: 'file'; key: string; path: string; name: string; depth: number; item: T };
 
-/** Nest flat paths into folders (folders first, then names), skipping closed folders. */
-export function fileTreeRows<T>(items: T[], pathOf: (item: T) => string, keyOf: (item: T) => string, closed: Set<string>): TreeRow<T>[] {
+/** Nest flat paths into folders (folders first, then names), descending only into expanded folders. */
+export function fileTreeRows<T>(items: T[], pathOf: (item: T) => string, keyOf: (item: T) => string, expanded: Set<string>): TreeRow<T>[] {
   type Node = { name: string; path: string; directories: Map<string, Node>; files: Array<{ name: string; item: T }> };
   const root: Node = { name: '', path: '', directories: new Map(), files: [] };
   for (const item of items) {
@@ -21,7 +21,7 @@ export function fileTreeRows<T>(items: T[], pathOf: (item: T) => string, keyOf: 
   const visit = (node: Node, depth: number) => {
     for (const child of [...node.directories.values()].sort((a, b) => a.name.localeCompare(b.name))) {
       rows.push({ kind: 'directory', path: child.path, name: child.name, depth });
-      if (!closed.has(child.path)) visit(child, depth + 1);
+      if (expanded.has(child.path)) visit(child, depth + 1);
     }
     for (const file of [...node.files].sort((a, b) => a.name.localeCompare(b.name))) rows.push({ kind: 'file', key: keyOf(file.item), path: pathOf(file.item), name: file.name, depth, item: file.item });
   };

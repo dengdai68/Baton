@@ -1,13 +1,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronDown, Ellipsis, Folder, ListChecks, Plus, X } from 'lucide-react-native';
+import { Check, ChevronDown, ChevronRight, Ellipsis, Folder, ListChecks, Plus, X } from 'lucide-react-native';
 import { useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Modal, Pressable, View } from 'react-native';
+import { SectionList, KeyboardAvoidingView, Modal, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { withProjectColors } from '@shared/console-projections.mjs';
 import type { TaskCreateProjectInput, TaskUpdateProjectInput } from '@/api/contracts.generated';
 import { useFocusedInterval, useWorkspaceKey } from '@/api/queries';
 import { $t } from '@/i18n';
-import { identityColor, useTheme } from '@/theme';
+import { useTheme } from '@/theme';
 import { Button } from '@/ui/button';
 import { Field, TextField } from '@/ui/form';
 import { IconButton } from '@/ui/icon-button';
@@ -15,13 +16,18 @@ import { Txt } from '@/ui/text';
 import { SearchField } from '@/ui/toolbar';
 import { ErrorState, LoadingState } from '@/ui/states';
 import { useClient } from '@/workspace/session';
-import { ALL, NONE, type Project, type ProjectDirectory, visibleProjects } from './projects';
+import { ALL, NONE, type Project, type ProjectDirectory, projectSections } from './projects';
+
+function coloredDirectory(data: ProjectDirectory) {
+  return {...data, projects:withProjectColors(data.projects)};
+}
 
 export function useProjects(enabled = true) {
   const client = useClient();
   return useQuery({
     queryKey: [...useWorkspaceKey(), 'projects'],
     queryFn: () => client.get<ProjectDirectory>('/api/projects'),
+    select: coloredDirectory,
     refetchInterval: useFocusedInterval(30000),
     enabled,
     staleTime: 10000,
@@ -36,15 +42,14 @@ type Props = {
 };
 
 function FolderIcon({ project }: { project?: Project }) {
-  const { colors } = useTheme();
-  const color = project?.color;
-  const tint = !project || color === 'gray' ? colors.textSecondary : color === 'red' ? colors.stFailed : identityColor(colors, color, project.id);
-  return <Folder size={17} color={tint} />;
+  const { colors, scheme } = useTheme();
+  const tint = project?.tint?.[scheme] || colors.textSecondary;
+  return <Folder size={17} color={tint} fill={tint} fillOpacity={0.24} />;
 }
 
 export function ProjectPicker(props: Props) {
   const { value, mode, newName, directory } = props;
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const [open, setOpen] = useState(false);
   const selected = directory.data?.projects.find(item => item.id === value);
   const label = newName || selected?.name || (value === ALL && mode === 'filter' ? $t('全部任务') :
@@ -53,8 +58,8 @@ export function ProjectPicker(props: Props) {
   return <>
     {mode !== 'move' && <Pressable accessibilityRole="button" accessibilityLabel={$t('所属项目') + ' ' + label}
       onPress={() => setOpen(true)} style={{ minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-      <FolderIcon project={selected} />
-      <Txt weight="medium" style={{ flexShrink: 1 }} numberOfLines={1}>{label}</Txt>
+       {mode==='filter' && value===ALL ? <ListChecks size={17} color={colors.textSecondary}/> : <FolderIcon project={selected} />}
+      <Txt color={selected?.tint?.[scheme]} weight="medium" style={{ flexShrink: 1 }} numberOfLines={1}>{label}</Txt>
       <ChevronDown size={15} color={colors.textSecondary} />
     </Pressable>}
     {(open || mode === 'move') && <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
@@ -67,7 +72,7 @@ function ProjectList({ mode, value, newName, directory, onSelect, close }: Props
   const client = useClient();
   const cache = useQueryClient();
   const scope = useWorkspaceKey();
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const [editing, setEditing] = useState<Project | 'new'>();
   const [name, setName] = useState('');
   const [search, setSearch] = useState('');
@@ -75,7 +80,8 @@ function ProjectList({ mode, value, newName, directory, onSelect, close }: Props
   const [error, setError] = useState('');
   const current = editing && editing !== 'new' ? editing : undefined;
   const filter = mode === 'filter';
-  const projects = visibleProjects(directory.data?.projects || [], search, filter);
+  const [showArchived,setShowArchived] = useState(false);
+  const {sections, expanded, archivedCount, empty} = projectSections(directory.data?.projects || [], search, filter, showArchived);
   function edit(project?: Project) {
     setName(project?.name || newName || ''); setEditing(project ?? 'new'); setError('');
   }
@@ -106,7 +112,7 @@ function ProjectList({ mode, value, newName, directory, onSelect, close }: Props
       <Pressable accessibilityRole="button" accessibilityState={{ selected: checked }} disabled={busy}
         onPress={() => void run(() => select(id))} style={{ flex: 1, minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         {id === ALL ? <ListChecks size={17} color={colors.textSecondary} /> : <FolderIcon project={project} />}
-        <Txt numberOfLines={2} style={{ flex: 1 }} tone={project?.archivedAt ? 'secondary' : 'primary'}>{label}</Txt>
+        <Txt numberOfLines={2} style={{ flex: 1 }} color={project?.tint?.[scheme]}>{label}</Txt>
         {project?.archivedAt && <Txt variant="small" tone="secondary">{$t('已归档')}</Txt>}
         {checked && <Check size={18} color={colors.accentText} />}
       </Pressable>
@@ -117,6 +123,7 @@ function ProjectList({ mode, value, newName, directory, onSelect, close }: Props
   return <SafeAreaView style={{ flex: 1, backgroundColor: colors.bgCanvas, paddingHorizontal: 16 }}>
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, gap: 12 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingTop: 8, minHeight: 52 }}>
+        {current && <FolderIcon project={current}/>}
         <Txt variant="titleSm" weight="semibold" style={{ flex: 1 }}>{title}</Txt>
         {!editing && mode !== 'move' && <IconButton icon={Plus} label={$t('新建项目')} onPress={() => edit()} />}
         <IconButton icon={X} label={$t('关闭')} disabled={busy} onPress={close} />
@@ -130,10 +137,17 @@ function ProjectList({ mode, value, newName, directory, onSelect, close }: Props
       </> : <>
         <SearchField value={search} onChangeText={setSearch} placeholder={$t('搜索项目')} />
         {directory.isPending ? <LoadingState /> : directory.error ? <ErrorState message={directory.error.message} onRetry={() => void directory.refetch()} /> :
-          <FlatList keyboardShouldPersistTaps="handled" data={projects} keyExtractor={p => p.id}
+          <SectionList keyboardShouldPersistTaps="handled" sections={sections} stickySectionHeadersEnabled={false}
+            renderSectionHeader={({section})=>section.archived ?
+              <Pressable disabled={!!search.trim()} accessibilityRole="button" accessibilityState={{expanded}}
+                onPress={()=>setShowArchived(!showArchived)} style={{minHeight:46,flexDirection:'row',alignItems:'center',gap:6}}>
+                {expanded ? <ChevronDown color={colors.textSecondary} size={16}/> : <ChevronRight color={colors.textSecondary} size={16}/>}
+                <Txt tone="secondary" weight="medium">{$t('已归档项目')} · {archivedCount}</Txt>
+              </Pressable> : <Txt style={{paddingVertical:12}} weight="medium" tone="secondary">{$t('项目列表')} · {section.data.length}</Txt>}
+            keyExtractor={p => p.id}
             ListHeaderComponent={<>{filter && row(ALL, $t('全部任务'))}{row(NONE, $t('未加入项目'))}</>}
             renderItem={({ item }) => row(item.id, item.name, item)}
-            ListEmptyComponent={search ? <Txt tone="secondary" style={{ paddingVertical: 14 }}>{$t('未找到项目')}</Txt> : undefined} />}
+            ListFooterComponent={search && empty ? <Txt tone="secondary" style={{ paddingVertical: 14 }}>{$t('未找到项目')}</Txt> : undefined} />}
       </>}
     </KeyboardAvoidingView>
   </SafeAreaView>;

@@ -2,7 +2,7 @@
 import { markdownFlowcharts } from "../markdown-flowcharts.mjs";
 import { workingHtmlPreview } from "../html-preview.mjs";
 import { communications } from "../../../client/contracts/communications.mjs";
-import { object } from "../../../client/contracts/schema.mjs";
+import { object, operation } from "../../../client/contracts/schema.mjs";
 import { tasks } from "../../../client/contracts/tasks.mjs";
 import { attachmentThumbnail } from "../../attachment-thumbnails.mjs";
 import { pipeline } from "node:stream/promises";
@@ -126,6 +126,13 @@ async function getWorkingChanges({ app, response, params, query }) {
       ? await app.runFiles.listWorkingChanges(task)
       : await app.runFiles.readWorkingDiff(task, query.path || "", { full: query.full === true })
   );
+  return true;
+}
+
+// One visible folder per request so an unrelated slow checkout cannot block the tree.
+async function getDirectoryGitInfo({ app, response, params, query }) {
+  const task = app.store.getRunTask(params.runId);
+  sendJson(response, 200, await app.runFiles.workingDirectoryGitInfo(task, query.path));
   return true;
 }
 
@@ -258,6 +265,7 @@ const directoryHead = { ...tasks.files, query: object({ ...tasks.files.query.pro
 
 export const runFilesRoutes = {
   routes: [
+    { method: "GET", path: "/api/runs/:runId/working-directory/git", contract: operation(undefined, object({path: tasks.files.query.properties.path}, ['path'])), handler: getDirectoryGitInfo },
     { method: "GET", path: "/api/runs/:runId/working-directory/changes", defaults: { view: "changes" }, contract: tasks.changes, handler: getWorkingChanges },
     { method: "GET", path: "/api/runs/:runId/working-directory/diff", defaults: { view: "diff" }, contract: tasks.diff, handler: getWorkingChanges },
     { method: "GET", path: "/api/runs/:runId/working-directory", contract: tasks.files, handler: listWorkingDirectory },

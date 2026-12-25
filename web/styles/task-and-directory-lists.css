@@ -30,12 +30,13 @@ html #tasks-view .task-filter-panel select { font-size:var(--fs-body); }
 .task-list-group > .task-row { padding-left:calc(var(--pad-page) + var(--sp-8)); }
 .task-row:hover { background:var(--bg-hover); }
 .task-row:focus-within { background:var(--bg-selected); }
+.command-status { color:var(--st-neutral); }
 .task-state-icon { display:inline-grid; place-items:center; width:16px; height:16px; font:var(--fs-read) var(--font-sans); color:var(--st-neutral); }
 .task-group-heading .task-state-icon,.task-board h3 .task-state-icon { width:14px; height:14px; }
-.task-state-icon[data-status-tone=attention],.task-row-step[data-status-tone=attention] { color:var(--st-attention); }
-.task-state-icon[data-status-tone=running],.task-state-icon[data-status-tone=planning] { color:var(--st-running); }
-.task-state-icon[data-status-tone=done] { color:var(--st-done); }
-.task-state-icon[data-status-tone=failed],.task-row-step[data-status-tone=failed] { color:var(--st-failed); }
+:is(.task-state-icon,.command-status)[data-status-tone=attention],.task-row-step[data-status-tone=attention] { color:var(--st-attention); }
+:is(.task-state-icon,.command-status)[data-status-tone=running],:is(.task-state-icon,.command-status)[data-status-tone=planning] { color:var(--st-running); }
+:is(.task-state-icon,.command-status)[data-status-tone=done] { color:var(--st-done); }
+:is(.task-state-icon,.command-status)[data-status-tone=failed],.task-row-step[data-status-tone=failed] { color:var(--st-failed); }
 .task-row-title { display:flex; align-items:center; gap:8px; min-width:0; }
 .task-row .task-title-link { display:block; min-width:0; overflow:hidden; padding:0; border:0; background:transparent; color:var(--text); font:500 var(--fs-body) var(--font-sans);
   text-align:left; text-overflow:ellipsis; white-space:nowrap; cursor:pointer; }

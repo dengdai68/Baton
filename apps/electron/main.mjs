@@ -449,9 +449,7 @@ function cliInstallation() {
 const cliUnavailable = () => ({ supported: false, canInstall: false, installed: false, message: $t("请先将 Mac 安装包移到持久位置（建议应用程序），从打包客户端打开；Web/源码模式不安装 Shell 命令。") });
 function openSettings() { showWindow(); if (controlOrigin) void window.loadURL(`${controlOrigin}/settings/general`); else void connect(); }
 function applyCloseMode() {
-  if(existsSync(join(controlRoot,'workspace-service.json'))){ensureTray();window.hide();app.dock?.hide();return;}
   if (closeMode === "quit") { app.quit(); return; }
-  if (closeMode !== "tray") return;
   try { ensureTray(); window.hide(); app.dock?.hide(); diagnostic("desktop.window_hidden"); }
   catch (error) { diagnostic("desktop.tray_failed", { error }); showWindow(); }
 }

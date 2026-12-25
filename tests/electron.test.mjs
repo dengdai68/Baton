@@ -506,7 +506,7 @@ test("directory cards and chat identities share Graphite tokens and bounded resp
   assert.match(css, /#workflows-grid \{ display:grid; grid-template-columns:repeat\(auto-fill,minmax\(min\(360px,100%\),1fr\)\)/);
   assert.match(css, /\.workflow-directory-card:hover \{ border-color:var\(--border-strong\)/);
   assert.match(css, /\.flow-mini-node\[data-type="condition"\] \{[^}]*background:var\(--st-planning-bg\)/);
-  assert.match(css, /\.team-directory-row:hover \{ background:var\(--bg-hover\)/);
+  assert.match(css, /\.role-directory-row:hover \{ background:var\(--bg-hover\)/);
   assert.match(css, /\.team-row-status\[data-status="active"\]::before \{ background:var\(--st-done\)/);
   assert.match(css, /\.communication-message-avatar \{[^}]*width:28px; height:28px/);
   assert.match(css, /\.communication-day-divider::before,\.communication-day-divider::after \{[^}]*background:var\(--border-subtle\)/);
@@ -522,7 +522,7 @@ test("Electron reduces chrome spacing without shrinking reading text or scaling 
   assert.match(css, /\.table \{ min-width:820px/);
   assert.match(css, /\.table \.col-actions \{ width:14%/);
   assert.match(css, /\.table-actions \{ flex-wrap:wrap; gap:4px/);
-  assert.match(css, /\.team-directory-row \{[^}]*padding:8px 16px 8px var\(--pad-page\)/);
+  assert.match(css, /\.role-directory-row \{[^}]*padding:0 16px 0 var\(--pad-page\)/);
   assert.match(css, /body \{[^}]*font:var\(--fs-body\)\/var\(--lh-body\)/);
   assert.match(css, /\.communication-body \{[^}]*font-size:var\(--fs-body\); line-height:var\(--lh-body\)/, "chat records use the 13/20 body size, one step under the old 14/22");
   assert.match(css, /#run-workspace \.collaboration-row \.collaboration-content \{[^}]*font-size:var\(--fs-body\); line-height:var\(--lh-body\)/, "task collaboration records match the chat body size");

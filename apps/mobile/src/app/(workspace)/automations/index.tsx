@@ -2,10 +2,9 @@
 import { router, Stack } from 'expo-router';
 import { CalendarClock, Plus } from 'lucide-react-native';
 import { useState } from 'react';
-import { FlatList, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 
 import { useManualRefresh } from '@/api/queries';
-import { Chips } from '@/ui/form';
 import { useDebounced } from '@/lib/store';
 import { useAutomations, type AutomationFilter } from '@/features/automations/model';
 import { $t, useLocale } from '@/i18n';
@@ -13,7 +12,7 @@ import { useTheme } from '@/theme';
 import { IconButton } from '@/ui/icon-button';
 import { EmptyState, ErrorState, LoadingState } from '@/ui/states';
 import { Txt } from '@/ui/text';
-import { TabToolbar } from '@/ui/toolbar';
+import { StatusFilter, TabToolbar } from '@/ui/toolbar';
 
 export default function Automations() {
   useLocale();
@@ -28,16 +27,14 @@ export default function Automations() {
     .sort((a, b) => Number(b.enabled) - Number(a.enabled) || a.title.localeCompare(b.title));
   return (
     <View style={{ flex: 1, backgroundColor: colors.bgCanvas }}>
-      <Stack.Screen options={{ headerShown: false }} />
+      <Stack.Screen options={{ headerShown: true, title: $t('自动化') }} />
       <TabToolbar search={query} onSearchChange={setQuery} placeholder={$t('搜索自动化')}>
         <IconButton icon={Plus} label={$t('新建自动化')} onPress={() => router.push({ pathname: '/task/compose', params: { automation: '1' } })} />
       </TabToolbar>
-      <View style={{borderBottomWidth:1,borderBottomColor:colors.borderSubtle,paddingBottom:8}}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{paddingHorizontal:12,gap:4}}>
-          <Chips<AutomationFilter> value={status} onChange={setStatus} options={[
-            {value:'all', label:$t('全部')}, {value:'enabled', label:$t('启用中')}, {value:'disabled', label:$t('已停用')},
-          ]}/>
-        </ScrollView>
+      <View style={{paddingHorizontal:16,alignItems:'flex-start',borderBottomWidth:1,borderBottomColor:colors.borderSubtle}}>
+        <StatusFilter<AutomationFilter> value={status} onChange={setStatus} options={[
+          {id:'all',label:$t('全部')},{id:'enabled',label:$t('启用中')},{id:'disabled',label:$t('已停用')},
+        ]}/>
       </View>
       <FlatList
         data={items}

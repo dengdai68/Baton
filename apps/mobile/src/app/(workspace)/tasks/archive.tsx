@@ -18,14 +18,14 @@ import { StatusIcon } from '@/ui/status';
 import { useToast } from '@/ui/toast';
 import { useClient } from '@/workspace/session';
 
-export default function ArchivedTasks() {
+export default function ArchivedTasks({ embedded=false, project='', search='' }: {embedded?:boolean;project?:string;search?:string}) {
   const client = useClient();
   const toast = useToast();
   const scope = useWorkspaceKey();
   const pages = useInfiniteQuery({
-    queryKey: [...scope, 'tasks-archive'],
+    queryKey: [...scope, 'tasks-archive', project, search],
     initialPageParam: 1,
-    queryFn: ({ pageParam }) => client.get<TaskPage>('/api/tasks', { page: pageParam, pageSize: 20, archived: true, status: 'all' } satisfies TaskListQuery),
+    queryFn: ({ pageParam }) => client.get<TaskPage>('/api/tasks', { page: pageParam, pageSize: 20, archived: true, search, ...(project && {project}), status: 'all' } satisfies TaskListQuery),
     getNextPageParam: (page) => (page.page < page.totalPages ? page.page + 1 : undefined),
   });
   const tasks = (pages.data?.pages || []).flatMap((page) => page.tasks);
@@ -43,7 +43,7 @@ export default function ArchivedTasks() {
   }
   return (
     <>
-      <Stack.Screen options={{ title: $t('归档历史') }} />
+      {!embedded && <Stack.Screen options={{ title: $t('归档历史') }} />}
       <FlatList
         contentInsetAdjustmentBehavior="automatic"
         data={tasks}

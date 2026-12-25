@@ -48,6 +48,15 @@ const directoryTools = [
   }}
 }));
 
+export const workflowFocusTool = {
+  name:'update_workflow_node', description:'负责人更新当前任务的工作流焦点。nodeId 取自 current_task.nodes，不派工、不结束节点。',
+  annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false},
+  _meta:{"anthropic/alwaysLoad":true},
+  inputSchema:{type:'object',additionalProperties:false,required:['nodeId'],properties:{
+    nodeId:{type:'string',minLength:1},reason:{type:'string',minLength:1,maxLength:500}
+  }}
+};
+
 export const currentTaskTools = [
   {name:'current_task',description:'查询当前任务状态、进度、成员和执行中的工作。claimed 表示正在执行，统计包含本次调用。',properties:{}},
   {name:'current_collaboration',description:'查看本次运行的公开协作记录。默认最近 10 条，按时间正序返回。用 nextBefore 作为 before 取更早记录。',properties:{

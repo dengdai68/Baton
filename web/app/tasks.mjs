@@ -6,7 +6,7 @@ import { closeFloatingLists } from "../floating-list.mjs";
 import { autoRetryLabel, STATUS_TEXT as statusText, formatExactTime as exactTime, formatRelativeTime as timeAgo, taskActionLabel, taskNeedsAttention,
   workflowDisplay } from "/client/console-projections.mjs";
 import { state, runOfTask } from "./state.mjs";
-import { projectLabel, renderProjects } from "./projects.mjs";
+import { projectLabel, projectName, renderProjects } from "./projects.mjs";
 import { $, $$, statusTone, statusShape, pill, roleColor, initialsOf, setTitleCount, actionMenu } from "./components.mjs";
 import { inboxStatusIcon } from "./inbox.mjs";
 
@@ -133,7 +133,7 @@ function renderTasks() {
      const avatars = taskMemberAvatars(task.members, 4);
      const status = ['backlog','done','completed'].includes(task.status) ? html`<span class="task-row-members">${avatars}</span>`
        : html`<span class="board-task-status" data-status-tone="${statusTone(task.status)}">${inboxStatusIcon(task.status)}${boardStatus}</span>`;
-     return html`<article class="board-task" data-board-task="${task.id}"><span class="task-workflow">${workflowDisplay(task.workflowSnapshot)?.name || $t("默认协作")}</span>
+     return html`<article class="board-task" data-board-task="${task.id}">${!state.taskProject && task.projectId ? html`<span class="task-workflow">${projectName(task.projectId)}</span> ` : ""}<span class="task-workflow">${workflowDisplay(task.workflowSnapshot)?.name || $t("默认协作")}</span>
        <h4><button class="text-action" ${action}="${task.id}">${task.title}</button></h4>
        <div class="board-task-footer">${status}<time title="${exactTime(task.updatedAt)}">${timeAgo(task.updatedAt)}</time></div></article>`;
    }) : html`<p class="field-hint">${$t("本页暂无任务")}</p>`}</section>`)}</div>${paginationMarkup(page,pageKey)}`);
@@ -166,7 +166,7 @@ function renderTasks() {
          ? html`<button class="small-button" data-archive-task="${task.id}">${$t("归档")}</button>` : run ? html`<button class="small-button" data-open-task="${task.id}">${taskActionLabel(
          task.status)}</button>` : '';
        return html`<article class="task-row" data-task-id="${task.id}"><span class="task-state-icon" data-status-tone="${statusTone(task.status)}" title="${statusText[task.status] ||
-         task.status}" aria-hidden="true">${statusShape(task.status)}</span><div class="task-row-title">${title}<span class="task-workflow" title="${[project,workflow].filter(Boolean).join(" · ")}">${project || workflow || '—'}</span></div><div class="task-row-step" data-status-tone="${statusTone(task.status)}">${taskRowStatus(task,
+         task.status}" aria-hidden="true">${statusShape(task.status)}</span><div class="task-row-title">${title}<span class="task-workflow" title="${[project,workflow].filter(Boolean).join(" · ")}">${project ? projectName(task.projectId) : workflow || '—'}</span></div><div class="task-row-step" data-status-tone="${statusTone(task.status)}">${taskRowStatus(task,
          run)}</div><div class="task-row-members">${taskMemberAvatars(task.members, 5)}</div><time
          class="task-row-time" title="${exactTime(task.updatedAt)}">${timeAgo(task.updatedAt)}</time><div class="task-row-actions" data-status-tone="${statusTone(task.status)}">${next}${
          task.deletionBlockedBy === 'active_inquiries' ? html`<span class="task-deletion-notice" title="${$t(

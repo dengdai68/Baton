@@ -1,4 +1,4 @@
-import { initializeWorkspaceGit, workspaceGitStatus, workspaceGitDiff, sourceControlPath, discoverWorkspaceRepositories, observedBase, repositoryIdentity } from "./workspace-git.mjs";
+import { directoryGitInfo, initializeWorkspaceGit, workspaceGitStatus, workspaceGitDiff, sourceControlPath, discoverWorkspaceRepositories, observedBase, repositoryIdentity } from "./workspace-git.mjs";
 import ignore from "ignore";
 import { TOOL_CACHE_DIRECTORIES } from "./tool-cache-directories.mjs";
 import { createHash, randomUUID } from "node:crypto";
@@ -965,6 +965,15 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
         }
       }));
       return result;
+    },
+    async workingDirectoryGitInfo(task, path) {
+      workspaceRelative(path);
+      if (path.split('/').some(privateWorkspaceEntry)) throw new Error('不能读取内部或敏感文件');
+      const target = await workspaceFile(task.workspacePath, path);
+      if (!(await lstat(target)).isDirectory()) return { isGitRepository: false };
+      const visible = workspaceVisibility(task.workspacePath);
+      if (!await visible(path, true)) throw new Error('该目录已从任务文件列表隐藏');
+      return directoryGitInfo(target);
     },
     async listWorkingDirectory(task, {path='',offset=0}={}) {
       try { await workspaceRoot(task.workspacePath); }

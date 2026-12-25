@@ -1155,9 +1155,36 @@ async function runPackagedTask(page) {
     const labels = page.locator('#command-results [role=option] > span:nth-child(2)');
     await labels.nth(3).waitFor();
     assert.deepEqual(await labels.allTextContents(), ['Answer','Newer running','Running','Finished']);
+    const tones = await page.locator('#command-results .command-status').evaluateAll(nodes => nodes.map(node => {
+      const icon = document.createElement('span');
+      icon.className = 'task-state-icon';
+      icon.dataset.statusTone = node.dataset.statusTone;
+      document.body.append(icon);
+      const matches = getComputedStyle(icon).color === getComputedStyle(node).color;
+      icon.remove();
+      return matches ? node.dataset.statusTone : 'mismatch';
+    }));
+    assert.deepEqual(tones, ['attention','running','running','done']);
     await page.locator('#command-query').fill('absent-title');
     await page.locator('#command-results').getByText('没有匹配结果').waitFor();
     await page.keyboard.press('Escape');
+    const chatsPage = '**/api/communications?page=1';
+    const member = {id:'a', name:'A', color:'blue'};
+    const preview = '最新消息 <b>文本</b>'.repeat(30);
+    await page.route(chatsPage, route => route.fulfill({json:{totalPages:1,conversations:[
+      {id:'g',kind:'group',name:'项目组',members:[member],preview,unreadCount:3},
+      {id:'a',kind:'agent',targetId:'a',name:'A',members:[{...member,running:true}]}
+    ]}}));
+    try {
+      await page.keyboard.press('Meta+k');
+      const options = page.locator('#command-results [role=option]');
+      await options.first().locator('.communication-group-avatar').waitFor();
+      await options.nth(1).locator('.communication-avatar').waitFor();
+      assert.deepEqual(await options.locator('.command-preview').allTextContents(),[preview,'A正在回复']);
+      assert.equal(await options.first().locator('.communication-unread').textContent(),'3');
+      assert.ok(await options.evaluateAll(rows=>rows.every(row=>row.scrollWidth<=row.clientWidth)));
+      await page.keyboard.press('Escape');
+    } finally { await page.unroute(chatsPage); }
   } finally {
     await page.unroute(searchPage);
     await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1320, 860));
@@ -1322,7 +1349,9 @@ async function runResetAndUnread(page, proof) {
   const firstMatch = page.getByRole('option').first();
   await firstMatch.waitFor();
   assert.ok((await firstMatch.textContent()).includes(conversation.name));
-  assert.ok((await firstMatch.textContent()).includes('1 条未读'));
+  assert.equal(await firstMatch.locator('.communication-unread').getAttribute('aria-label'),'1 条未读');
+  assert.equal(await firstMatch.locator('.communication-unread').textContent(),'1');
+  assert.match(await firstMatch.locator('.command-preview').textContent(), /Packaged unread fixture reply/);
   await page.locator('#command-query').fill(conversation.name);
   await firstMatch.click();
   await page.waitForURL(url => url.pathname === '/communication/' + conversation.id);
@@ -1847,7 +1876,8 @@ if (process.platform === "darwin") {
     await reopenedPage.locator('input[name="closeMode"][value="quit"]').check();
     await reopenedPage.getByText("✓ 已保存；后续关闭窗口按此设置执行。", { exact: true }).waitFor();
     await waitFor("saved quit preference", async () => JSON.parse(await readFile(join(controlRoot, "desktop-preferences.json"), "utf8")).closeMode === "quit");
-    await unlink(join(controlRoot, 'workspace-service.json')).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    // A configured workspace must not override the user's explicit quit preference.
+    await writeFile(join(controlRoot, 'workspace-service.json'), '{}');
     const exited = new Promise(resolve => reopenedProcess.once("exit", resolve));
     await reopened.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close()).catch(error => { if (!/closed/i.test(error.message)) throw error; });
     await Promise.race([exited, new Promise((_, reject) => setTimeout(() => reject(new Error("close in quit mode did not exit")), 10000).unref())]);

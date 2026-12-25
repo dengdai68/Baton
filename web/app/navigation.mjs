@@ -5,7 +5,7 @@ import { disposeManualGraphs, disposeWorkflowGraphs } from "../manual-graphs.mjs
 import { NAVIGATION } from "../preferences.mjs";
 import { closeFloatingLists } from "../floating-list.mjs";
 import { state, consolePages, workspaceView, session } from "./state.mjs";
-import { $, $$, renderTitleCount } from "./components.mjs";
+import { $, $$, statusTone, renderTitleCount } from "./components.mjs";
 import { api } from "./api.mjs";
 import { openModal, closeModal } from "./dialogs.mjs";
 import { refreshInbox, renderInbox } from "./inbox.mjs";
@@ -49,7 +49,7 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
         button.setAttribute("aria-pressed", String(button.dataset.goto === state.currentView));
     }
     if (group) {
-      $("#breadcrumb-current").textContent = group === "agents" ? names.agents : $t("扩展中心");
+      $("#breadcrumb-current").textContent = group === "agents" ? names.agents : $t("扩展");
       const parent = document.querySelector(`.sidebar [data-view="${group}"]`);
       parent?.classList.add("active");
       parent?.setAttribute("aria-current", "page");
@@ -124,7 +124,7 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
       : view === "settings" ? `/settings/${state.settingsPage}`
       : view === "manual" ? `/manual/${state.manualPage}` : `/${view}`;
     if (location.pathname !== path) history[replace ? "replaceState" : "pushState"]({}, "", path);
-    const navFor = view === "workspace" ? (state.workspace?.run.task.kind === "automation" ? "automations" : "tasks") : view; /* 任务空间从任务中心进入，高亮任务中心 */
+    const navFor = view === "workspace" ? (state.workspace?.run.task.kind === "automation" ? "automations" : "tasks") : view; /* 任务空间从任务进入，高亮任务 */
     $$(".nav-item").forEach((item) => {
       const active = item.dataset.view === navFor;
       item.classList.toggle("active", active);
@@ -152,7 +152,8 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
       .map(item => ({
         label: tasks ? item.title : item.name,
         view: tasks ? 'tasks' : 'communication',
-        detail: tasks ? STATUS_TEXT[item.status] || item.status : item.unreadCount ? $t("{0} 条未读", [item.unreadCount]) : '',
+        chat: tasks ? null : communicationUI.conversationSummary(item),
+        status: tasks ? item.status : null,
         run: () => {
           if (!tasks) { state.selectedChatId = item.id; setView('communication'); return; }
           const run = item.runs?.[0];
@@ -188,14 +189,18 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
     $('#modal-content').closest('.modal').classList.add('command-dialog');
     const input = $('#command-query'), results = $('#command-results');
     // Command labels are translated; key the shortcut hints by the same wording.
-    const hints = { [$t("搜索任务")]:session.searchShortcuts?.tasks, [$t("搜索会话")]:session.searchShortcuts?.chats, [$t("新建任务")]:'C', [$t("新建自动化")]:'⇧C', [$t("发起沟通")]:'M', [$t("任务中心")]:'G T', [$t("数字员工")]:'G E', [$t("设置")]:'⌘,' };
+    const hints = { [$t("搜索任务")]:session.searchShortcuts?.tasks, [$t("搜索会话")]:session.searchShortcuts?.chats, [$t("新建任务")]:'C', [$t("新建自动化")]:'⇧C', [$t("发起沟通")]:'M', [$t("任务")]:'G T', [$t("数字员工")]:'G E', [$t("设置")]:'⌘,' };
     const hintMarkup = label => { const hint = hints[label]; return hint ? hint.split(' ').map(key => html`<kbd>${key}</kbd>`) : ''; };
     let matches = commands, index = 0, message = directory ? $t("加载中…") : "";
     function paint() { setHtml(results, html`${matches.length ? matches.map((item,
       i)=>html`${!directory && (i === 0 || matches[i-1].group !== item.group) ? html`<p class="command-group">${item.group}</p>` : ''}<button type="button" role="option" aria-selected="${String(i===
-      index)}" data-command-index="${i}"><span class="command-icon ${item.view ? 'nav-icon' : ''}" ${item.view ? html`data-view="${item.view}"` : ''} aria-hidden="true">${item.view
-        ? '' : html`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 5v14M5 12h14"/></svg>`}</span><span>${
-          item.label}</span><small>${directory ? item.detail : hintMarkup(item.label) || item.group}</small></button>`) : html`<p class="field-hint">${message || (directory ? $t("没有匹配结果") : $t("没有匹配的命令"))}</p>`}`); }
+      index)}" data-command-index="${i}">
+        ${item.chat ? item.chat.avatar : html`<span class="command-icon ${item.view ? 'nav-icon' : ''}" ${item.view ? html`data-view="${item.view}"` : ''} aria-hidden="true">${item.view
+        ? '' : html`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 5v14M5 12h14"/></svg>`}</span>`}
+        <span class="command-title">${item.label}</span>
+        ${item.chat ? html`<small class="command-preview">${item.chat.preview}</small>${item.chat.unread}`
+          : directory ? html`<span class="command-status" data-status-tone="${statusTone(item.status)}">${STATUS_TEXT[item.status] || item.status}</span>`
+          : html`<small>${hintMarkup(item.label) || item.group}</small>`}</button>`) : html`<p class="field-hint">${message || (directory ? $t("没有匹配结果") : $t("没有匹配的命令"))}</p>`}`); }
     const run = i => {const command=matches[i]; if(command){closeModal();command.run();}};
     input.oninput=()=>{matches=commands.filter(item=>item.label.toLowerCase().includes(input.value.trim().toLowerCase())); index=0; paint();};
     input.onkeydown=event=>{if(event.isComposing || event.keyCode === 229)return; if(['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();index=(index+(event.key==='ArrowDown'?1:-1)+matches.length)%Math.max(matches.length,1);paint();

@@ -4,6 +4,28 @@ import { runtimeTraceKind, traceMetadata } from './baton-trace.mjs';
 // Browser-safe view models shared by Web and desktop hosts. These functions only
 // project already-authoritative API payloads; they never own domain state.
 
+// Resolve collisions in creation order, before searching, grouping or hiding archived projects.
+// Retain the first occurrence of every saved hue. Extra colors never depend on the visible rows.
+const projectPalette = new Map([
+  ['blue', ['#2558d9','#80a4ff']], ['violet', ['#7851c7','#ba9bff']],
+  ['green', ['#0d7a68','#4cc4ac']], ['orange', ['#a85f0a','#f0b25a']],
+  ['red', ['#c53b36','#f08079']], ['gray', ['#5c5f6a','#a3a6b0']],
+]);
+export function withProjectColors(projects) {
+  const seen = new Set();
+  let extra = 0;
+  return projects.map(project => {
+    let pair = projectPalette.get(project.color);
+    if (!pair || seen.has(project.color)) {
+      const hue = (330 + extra++ * 137.508) % 360;
+      const lightness = hue >= 45 && hue <= 185 ? 29 : 37;
+      pair = [`hsl(${hue.toFixed(3)}, 65%, ${lightness}%)`, `hsl(${hue.toFixed(3)}, 65%, 70%)`];
+    }
+    seen.add(project.color);
+    return {...project, tint: {light:pair[0], dark:pair[1]}};
+  });
+}
+
 // Server pages are in stable archive order. Keep adjacent pages together up to
 // a fixed window; a missed live page must not silently bridge a history gap.
 export function consoleEventWindow(current, incoming, { older = false, joined = false, limit = 200 } = {}) {
@@ -875,4 +897,62 @@ export function collaborationRecords(workspace = {}, { includeCreation = true } 
     batonTrace: traceMetadata(record.interactionKind, 'message', record.id),
     startMessageId: byMessage.get(record.id)?.startMessageId || byTrace.get(record.traceId || record.executionTraceId)?.inputMessageId || record.traceId || record.executionTraceId || null,
   })).sort(chronological));
+}
+
+// Only the displayed level of a file tree is eligible. Each lookup publishes independently.
+export function createGitLabelScanner(read, publish) {
+  const entries = new Map();
+  const queue = new Set();
+  let running = 0;
+  function pump() {
+    while (running < 4 && queue.size) {
+      const [entry] = queue;
+      queue.delete(entry);
+      entry.busy = true;
+      entry.next = Date.now() + 5000;
+      running++;
+      void scan(entry);
+    }
+  }
+  async function scan(entry) {
+    const {path} = entry;
+    try {
+      const info = await read(path);
+      if (entries.get(path) !== entry) return;
+      const label = info.isGitRepository ? info.gitBranch || info.gitShortCommit || 'Git' : '';
+      if (entry.label !== label) {
+        entry.label = label;
+        publish(path, label);
+      }
+    } catch {
+      // A vanished directory or a transient failure must not hide siblings.
+      if (entries.get(path) === entry && entry.label) {
+        entry.label = '';
+        publish(path, '');
+      }
+    } finally {
+      running--;
+      entry.busy = false;
+      pump();
+    }
+  }
+  return function sync(paths, refresh = false) {
+    const wanted = new Set(paths);
+    for (const [path, entry] of entries) {
+      if (wanted.has(path)) continue;
+      queue.delete(entry);
+      entries.delete(path);
+    }
+    for (const path of wanted) {
+      let entry = entries.get(path);
+      if (!entry) {
+        entry = { path, label: '', busy: false };
+        entries.set(path, entry);
+        queue.add(entry);
+      } else if (!entry.busy && (refresh || (entry.label && Date.now() >= entry.next))) {
+        queue.add(entry);
+      }
+    }
+    pump();
+  };
 }

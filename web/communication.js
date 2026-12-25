@@ -464,20 +464,25 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
     const state = currentId && view(currentId);
     query(".communication-error").textContent = [listError, state?.latestError, state?.olderError].filter(Boolean).join(" · ");
   }
+  function conversationSummary(item) {
+    const employee = item.members?.find(member => member.id === item.targetId) || contacts.find(member => member.id === item.targetId) || {name:item.name};
+    const initials = ([...(employee.name || employee.initials || '?')][0] || '?').toLocaleUpperCase();
+    const groupMembers = (item.members || []).slice(0, 4);
+    const avatar = item.kind !== 'agent' ? viewHtml`<span class="communication-group-avatar" aria-hidden="true">${groupMembers.length ? groupMembers.map(member => renderAvatar(
+      member)) : viewHtml`<span class="agent-card-avatar color-${extensionAvatarColor(item.id)}">${$t("群")}</span>`}</span>` : renderAvatar({...employee,initials},
+      'communication-avatar') || viewHtml`<span class="communication-avatar color-${identityColor(employee.color)}" aria-hidden="true">${initials}</span>`;
+    const running = (item.members || []).filter(member => member.running).map(member => member.name);
+    const preview = running.length ? $t("{0}正在回复", [running.join('、')]) : item.preview || (item.kind !== "agent" ? $t("群聊") : $t("数字员工私聊"));
+    const unread = item.unreadCount ? viewHtml`<span class="communication-unread" aria-label="${$t("{0} 条未读", [item.unreadCount])}">${item.unreadCount}</span>` : "";
+    return {avatar, preview, unread};
+  }
   function renderList() {
     const page = {...listPagination,items:conversations}; listPage = page.page;
     const html = viewHtml`${page.items.length ? page.items.map(item => {
-      const employee = item.members?.find(member => member.id === item.targetId) || contacts.find(member => member.id === item.targetId) || {name:item.name};
-      const initials = ([...(employee.name || employee.initials || '?')][0] || '?').toLocaleUpperCase();
-      const groupMembers = (item.members || []).slice(0, 4);
-      const avatar = item.kind !== 'agent' ? viewHtml`<span class="communication-group-avatar" aria-hidden="true">${groupMembers.length ? groupMembers.map(member => renderAvatar(
-        member)) : viewHtml`<span class="agent-card-avatar color-${extensionAvatarColor(item.id)}">${$t("群")}</span>`}</span>` : renderAvatar({...employee,initials},
-        'communication-avatar') || viewHtml`<span class="communication-avatar color-${identityColor(employee.color)}" aria-hidden="true">${initials}</span>`;
-      const running = (item.members || []).filter(member => member.running).map(member => member.name);
-      const preview = running.length ? $t("{0}正在回复", [running.join('、')]) : item.preview || (item.kind !== "agent" ? $t("群聊") : $t("数字员工私聊"));
+      const {avatar, preview, unread} = conversationSummary(item);
       return viewHtml`<button class="communication-contact ${item.id === currentId ? "selected" : ""}" data-chat-id="${item.id}">${avatar}<span class="communication-contact-content"><span
         class="communication-contact-top"><strong>${item.name}</strong><time title="${date(item.updatedAt)}">${shortTime(item.updatedAt)}</time></span><span class="communication-contact-bottom">\
-<small>${preview}</small>${item.unreadCount ? viewHtml`<span class="communication-unread" aria-label="${$t("{0} 条未读", [item.unreadCount])}">${item.unreadCount}</span>` : ""}</span></span></button>`;
+<small>${preview}</small>${unread}</span></span></button>`;
     }) : viewHtml`<div class="directory-empty" role="${listError ? "alert" : "status"}">${listError ? $t("会话列表读取失败，正在重连。") : listLoaded ? viewHtml`<strong>${$t("还没有会话")}</strong>${$t(
       "点击右上角的加号，选择数字员工开始沟通。")}` : $t("正在读取会话…")}</div>`}`;
     if (query('.communication-list').innerHTML !== String(html)) setHtml(query('.communication-list'), html);
@@ -1146,6 +1151,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
         if (!retry?.older && !retry?.latest) void loadConsole();
       } };
   return {
+    conversationSummary,
     refreshLive: () => update(true),
     newConversation() { if (!host) return false; showGroupEditor(); return true; },
     async open(kind, targetId) {

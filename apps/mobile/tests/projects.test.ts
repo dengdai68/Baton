@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ALL, NONE, moveInput, projectMatches, taskProject, visibleProjects } from '../src/features/tasks/projects.ts';
+import { ALL, NONE, moveInput, pinSelection, projectMatches, taskProject, projectSections, visibleProjects } from '../src/features/tasks/projects.ts';
 
 const projects = [
   { id: 'a', name: 'Alpha', color: 'blue', archivedAt: '2026-12-01', count: 1 },
@@ -30,4 +30,23 @@ test('one batch moves selected tasks, none removes membership, all is never an a
   assert.deepEqual(moveInput(['1'], NONE), {taskIds:['1'], projectId:null});
   assert.throws(() => moveInput(['1'], ALL));
   assert.throws(() => moveInput([], 'b'));
+});
+
+test('archive is collapsed by default, searchable, and excluded from move destinations', () => {
+  const collapsed = projectSections(projects, '', true, false);
+  assert.equal(collapsed.archivedCount, 1);
+  assert.deepEqual(collapsed.sections.map(group=>group.data), [[projects[1]], []]);
+  assert.deepEqual(projectSections(projects, '', true, true).sections[1].data, [projects[0]]);
+  assert.deepEqual(projectSections(projects, 'alp', true, false).sections[1].data, [projects[0]]);
+  assert.equal(projectSections(projects, '', false, true).sections.length, 1);
+  assert.equal(projectSections(projects, 'alp', false, true).empty, true);
+});
+
+test('task selection pins only missing pins and unpins only fully pinned selections', () => {
+  const pinned = {id:'p',pinnedAt:'2026-01-01'};
+  const regular = {id:'r',pinnedAt:null};
+  assert.deepEqual(pinSelection([regular]), {pinned:true,ids:['r']});
+  assert.deepEqual(pinSelection([pinned,regular]), {pinned:true,ids:['r']});
+  assert.deepEqual(pinSelection([pinned,{...pinned,id:'q'}]), {pinned:false,ids:['p','q']});
+  assert.deepEqual(pinSelection([{id:'a',kind:'automation'},{id:'b',archivedAt:'2026-01-01'}]).ids, []);
 });

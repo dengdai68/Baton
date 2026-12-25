@@ -2,7 +2,7 @@ import { safeUrl, trustedHtml, html, setHtml, insertHtml } from "../html.mjs";
 // Working directory, Git changes, downloads and native media previews.
 import { $t, $tm } from "/client/i18n.mjs";
 import { attachmentSize, messageFilePath, fileToken, bindMessageFileReferences } from "../communication.js";
-import { workingDirectoryIcon } from "/client/console-projections.mjs";
+import { createGitLabelScanner, workingDirectoryIcon } from "/client/console-projections.mjs";
 import { state, workspaceView, session } from "./state.mjs";
 import { loadVendor, $, toast } from "./components.mjs";
 import { openModal } from "./dialogs.mjs";
@@ -104,6 +104,49 @@ function directoryNodeIcon(entry, theme) {
       : html`<img class="file-icon-svg" src="${safeUrl(`/icons/vscode/${icon.closed}.svg`)}" alt="" aria-hidden="true" loading="lazy" />`;
 }
 
+function gitBadge(label) {
+  return html`<span class="file-git-label" title="${label}" aria-label="Git ${label}">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+      <path d="M6 3v12M18 9a9 9 0 0 1-9 9"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/>
+    </svg><bdi>${label}</bdi></span>`;
+}
+
+// Patch only the directory label. Never replace a focused summary or a running preview.
+let activeScan;
+function refreshGitLabels(force = false) {
+  const runId = state.selectedRunId;
+  const tab = runId && state.currentView === 'workspace' && !document.hidden && workspaceView(runId).tab;
+  const panel = tab === 'diff' ? $('#working-diff-panel') : tab === 'directory' ? $('#working-directory-panel') : null;
+  if (activeScan?.panel !== panel || activeScan?.runId !== runId) {
+    activeScan?.sync([]);
+    activeScan = null;
+  }
+  if (!panel) return;
+  if (!activeScan) {
+    const slots = new Map(), labels = new Map();
+    const sync = createGitLabelScanner(
+      path => api(`/api/runs/${encodeURIComponent(runId)}/working-directory/git?path=${encodeURIComponent(path)}`),
+      (path, label) => {
+        const slot = slots.get(path);
+        if (!slot?.isConnected) return;
+        if (label) labels.set(path, label);
+        else labels.delete(path);
+        setHtml(slot, label ? gitBadge(label) : html``);
+      });
+    activeScan = {runId, panel, slots, labels, sync};
+  }
+  const {slots, labels, sync} = activeScan;
+  slots.clear();
+  for (const slot of panel.querySelectorAll('[data-git-directory]')) {
+    if (!slot.parentElement.getClientRects().length) continue;
+    const path = slot.dataset.gitDirectory;
+    slots.set(path, slot);
+    if (labels.has(path) && !slot.firstChild) setHtml(slot, gitBadge(labels.get(path)));
+  }
+  for (const path of labels.keys()) if (!slots.has(path)) labels.delete(path);
+  sync(slots.keys(), force === true);
+}
+
 // One explorer for both current files and CHANGE. Only selection, disclosure
 // state and the optional change badge differ; hierarchy and icons stay shared.
 function workingFileTree(entries = [], view, theme, changes = false, parent = "", offset = 0) {
@@ -118,7 +161,7 @@ function workingFileTree(entries = [], view, theme, changes = false, parent = ""
   const rows = sorted.slice(offset, limit).map(entry =>
     entry.type === "directory"
     ? html`<li><details class="explorer-folder" ${folderAttribute}="${entry.path}" ${open[entry.path] === true ? "open" : ""}><summary><span
-      class="folder-chevron" aria-hidden="true">›</span>${directoryNodeIcon(entry, theme)}${entry.name}${changes && entry.change ? html`<button class="text-action source-change-marker" data-select-diff="${
+      class="folder-chevron" aria-hidden="true">›</span>${directoryNodeIcon(entry, theme)}${entry.name}<span data-git-directory="${entry.path}"></span>${changes && entry.change ? html`<button class="text-action source-change-marker" data-select-diff="${
       entry.path}" aria-label="${$t(
         "查看 {0} 的仓库提交变化", [entry.path])}" title="${$t("查看仓库提交变化")}">${badge(entry)}</button>` : ""}</summary>${changes
           ? (open[entry.path] === true ? workingFileTree(entry.children.values(), view, theme, true, entry.path) : "")
@@ -194,6 +237,7 @@ function workingMarkdown(content, runId, file) {
 // refreshing a tab returns identical markup. Media has its own player lifecycle.
 const panelMarkup = new WeakMap();
 function updateFilePanel(host, markup, media = false) {
+  if (host.isConnected) queueMicrotask(refreshGitLabels);
   if (!media && panelMarkup.get(host) === String(markup)) return false;
   setHtml(host, markup);
   if (media) panelMarkup.delete(host);
@@ -310,7 +354,8 @@ async function loadWorkingDirectory(runId,{path='',more=false}={}) {
   if (!more && page.entries.length) syncWorkingRefresh(view);
   else renderWorkingDirectory(runId);
   try{
-    const data=await api(`/api/runs/${encodeURIComponent(runId)}/working-directory?path=${encodeURIComponent(path)}&offset=${more?page.nextOffset || 0:0}`);
+    const offset = more ? page.nextOffset || 0 : 0;
+    const data=await api(`/api/runs/${encodeURIComponent(runId)}/working-directory?path=${encodeURIComponent(path)}&offset=${offset}`);
     if(request!==view.directoryRequest)return;
     page.entries=more?[...new Map([...page.entries,...data.entries].map(entry=>[entry.path,entry])).values()]:data.entries;page.nextOffset=data.nextOffset;
     page.generation = request;
@@ -455,6 +500,7 @@ function loadMoreWorkingChanges(button) {
   insertHtml(list, "beforeend", workingFileTree(entries.values(), view, theme, true, parent, limit));
   const next = list.children[limit];
   if (entries.size <= limit + 100) button.remove();
+  refreshGitLabels();
   next?.querySelector("summary,button")?.focus({ preventScroll: true });
 }
 
@@ -533,4 +579,4 @@ async function loadWorkingDiff(runId, path) {
 export { releaseMediaPreview, workingRefreshMarkup, showSnapshotMedia, rememberDirectoryReading, renderWorkingDirectory, loadWorkingDirectory, downloadWorkingFile, loadWorkingFile, rememberDiffReading,
   renderWorkingChanges, loadWorkingChanges, loadWorkingDiff };
 
-export { toggleWorkingChanges, loadMoreWorkingChanges };
+export { refreshGitLabels, toggleWorkingChanges, loadMoreWorkingChanges };

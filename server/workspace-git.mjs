@@ -41,7 +41,7 @@ async function markerText(path) {
   if (!info.isFile() || info.size > 8192) return '';
   return (await readFile(path, 'utf8')).trim();
 }
-export async function repositoryIdentity(root) {
+export async function repositoryIdentity(root, { display = false } = {}) {
   const marker = join(root, '.git');
   const info = await lstat(marker, {bigint:true}).catch(e => { if (!['ENOENT','ENOTDIR'].includes(e.code)) throw e; });
   if (!info || (!info.isDirectory() && !info.isFile())) return null;
@@ -51,8 +51,14 @@ export async function repositoryIdentity(root) {
     if (!match) return null;
     gitDir = resolve(root, match[1]);
     try {
-      const backlink = await markerText(join(gitDir, 'gitdir'));
-      if (!backlink || await realpath(resolve(gitDir, backlink)) !== await realpath(marker)) return null;
+      if (display && !await exists(join(gitDir, 'gitdir'))) {
+        // An absorbed submodule links back through core.worktree, not gitdir.
+        const { stdout } = await git(root, ['config', '--local', '--get', 'core.worktree']);
+        if (await realpath(resolve(gitDir, stdout.trimEnd())) !== await realpath(root)) return null;
+      } else {
+        const backlink = await markerText(join(gitDir, 'gitdir'));
+        if (!backlink || await realpath(resolve(gitDir, backlink)) !== await realpath(marker)) return null;
+      }
     } catch (error) { if (['ENOENT','ENOTDIR'].includes(error.code)) return null; throw error; }
   }
   const top = await git(root, ['rev-parse','--show-toplevel']).catch(() => null);
@@ -61,6 +67,25 @@ export async function repositoryIdentity(root) {
   if (!admin.isDirectory()) return null;
   return { identity:[admin.dev,admin.ino,admin.birthtimeNs].join(':'), gitDir, linked:info.isFile(), born:Number(admin.birthtimeNs)/1e6 };
 }
+// Display-only checkout metadata. Never persist HEAD in the task's comparison baseline.
+async function checkoutLabel(gitDir) {
+  const head = await markerText(join(gitDir, 'HEAD')).catch(() => '');
+  const branch = /^ref: refs\/heads\/(.+)$/.exec(head)?.[1];
+  return {
+    isGitRepository: true,
+    gitBranch: branch || null,
+    gitShortCommit: /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(head) ? head.slice(0, 8) : null,
+  };
+}
+
+export async function directoryGitInfo(root) {
+  try {
+    const checkout = await repositoryIdentity(root, { display: true });
+    if (checkout) return checkoutLabel(checkout.gitDir);
+  } catch { /* Missing, invalid and inaccessible metadata must not break directory browsing. */ }
+  return { isGitRepository: false };
+}
+
 const repository = async root => Boolean(await repositoryIdentity(root));
 const directoryEntries=new Map();
 // Discover ordinary nested repositories without following filesystem links.

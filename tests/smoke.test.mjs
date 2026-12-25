@@ -937,14 +937,14 @@ test("team rows retain chat and management actions with bounded avatar stacks an
     {teams, listPages:{}, directoryPages:{teams:{page:1,items:teams}}}, () => host, () => {}, () => ({}), String,
     agent => 'color-'+agent.color, extensionAvatarColor, agent => agent.name.slice(0,1), content => templates.html`<details class="action-menu">${content}</details>`, () => {});
   render();
-  assert.equal((host.innerHTML.match(/class="team-directory-row"/g) || []).length, 2);
-  assert.equal((host.innerHTML.match(/class="stack-avatar color-blue"/g) || []).length, 5);
-  assert.match(host.innerHTML, /team-member-overflow">\+2/);
+  assert.equal((host.innerHTML.match(/class="role-directory-row team-directory-row"/g) || []).length, 2);
+  assert.equal((host.innerHTML.match(/class="agent-card-avatar color-blue"/g) || []).length, 5);
+  assert.match(host.innerHTML, /directory-avatar-overflow">\+2/);
   assert.match(host.innerHTML, new RegExp('agent-card-avatar color-'+extensionAvatarColor('交付团队')));
   assert.match(host.innerHTML, /成员0, 成员1, 成员2, 成员3, 成员4, 成员5, 成员6/);
   assert.match(host.innerHTML, /data-status="active">启用/);
   assert.match(host.innerHTML, /data-status="disabled">停用/);
-  assert.match(host.innerHTML, /team-row-open"[^>]*data-edit-team="active"[^>]*aria-label="编辑团队 交付团队"/);
+  assert.match(host.innerHTML, /team-row-open"[^>]*data-team-detail="active"[^>]*aria-label="查看团队 · 交付团队"/);
   assert.equal((host.innerHTML.match(/data-chat-team="active"/g) || []).length, 1, 'only the explicit chat button opens the team conversation');
   assert.match(host.innerHTML, /class="team-row-actions"><button[^>]*data-chat-team="active"[\s\S]*class="action-menu"[\s\S]*data-edit-team="active"[\s\S]*data-delete-team="active"/);
   assert.match(host.innerHTML, /暂无成员/);

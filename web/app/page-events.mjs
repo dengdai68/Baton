@@ -13,7 +13,7 @@ import { api } from "./api.mjs";
 import { closeModal, modalAllowsLightDismiss, confirmDialog } from "./dialogs.mjs";
 import { refreshInbox, renderInbox } from "./inbox.mjs";
 import { renderTasks } from "./tasks.mjs";
-import { toggleWorkingChanges, loadMoreWorkingChanges, renderWorkingDirectory, loadWorkingDirectory, downloadWorkingFile, loadWorkingFile, renderWorkingChanges, loadWorkingChanges, loadWorkingDiff } from "./files.mjs";
+import { refreshGitLabels, toggleWorkingChanges, loadMoreWorkingChanges, renderWorkingDirectory, loadWorkingDirectory, downloadWorkingFile, loadWorkingFile, renderWorkingChanges, loadWorkingChanges, loadWorkingDiff } from "./files.mjs";
 
 // A passive reference card: keep focus and every combination with the original handler.
 function bindCommandHints() {
@@ -63,11 +63,14 @@ function bindCommandHints() {
 
 /** Wire delegated renderer interactions, keyboard shortcuts and history navigation. */
 export function bindPageEvents({ directoryResources, refreshDirectory, queryDirectorySoon, refresh, communicationUI, setView, openCommandPalette, toggleSidebar, renderTeams, renderWorkflows,
-  workflowDetails, renderAgents, renderRoles, roleModal, newRoleModal, showEmployeeDetail, renderWorkspace, openCollaborationTurn, loadConsolePage, detailsTab, loadCollaboration, loadWorkspace,
+  workflowDetails, renderAgents, renderRoles, directoryDetail, roleModal, newRoleModal, showEmployeeDetail, renderWorkspace, openCollaborationTurn, loadConsolePage, detailsTab, loadCollaboration, loadWorkspace,
   runTask, editTaskDraft, sendInstruction, openCompletionModal, retryScheduledWorkspace, retryFailedWorkspace, retryFailedOrchestration, openDeleteTaskModal, openTerminateModal, pauseWorkspaceRun,
   resumeWorkspaceRun, stopWorkspaceTrace, newTaskModal, workflowModal, agentModal, newAgentModal, configurationDeletionModal, editTaskMembers, teamModal, newTeamModal }) {
   /* ---------- 全局交互 ---------- */
   bindCommandHints();
+  window.setInterval(refreshGitLabels, 5000);
+  window.addEventListener("focus", () => refreshGitLabels(true));
+  document.addEventListener("visibilitychange", refreshGitLabels);
   document.addEventListener("toggle", event => {
     const folder=event.target;
     if (folder.isConnected && folder.hasAttribute?.('data-diff-directory')) toggleWorkingChanges(folder);
@@ -75,6 +78,7 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
       const path=folder.dataset.directoryPath,view=workspaceView();view.directoryOpen[path]=folder.open;
       if(folder.open && !view.directoryPages?.[path])void loadWorkingDirectory(state.selectedRunId,{path});
     }
+    if (folder.matches?.('[data-diff-directory], [data-directory-path]')) refreshGitLabels();
     const stream = event.target.closest?.('#trace-stream, [data-communication-stream]');
     if (stream) observeConsoleContent(stream);
   }, true);
@@ -238,6 +242,12 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
     if ((target = el('[data-action="new-workflow"]'))) return workflowModal();
     if ((target = el('[data-action="new-agent"]'))) return newAgentModal();
     if ((target = el('[data-action="new-role"]'))) return newRoleModal();
+    if ((target = el('[data-role-detail],[data-team-detail]'))) {
+      const role = target.dataset.roleDetail;
+      const kind = role ? 'roles' : 'teams';
+      const item = state.directoryPages?.[kind]?.items.find(row=>row.id===(role || target.dataset.teamDetail));
+      return item ? directoryDetail(kind,item) : toast(role?$t("角色不存在，请刷新列表。"):$t("团队不存在。"),true);
+    }
     if ((target = el("[data-edit-role]"))) {
       const role = state.directoryPages?.roles?.items.find((item) => item.id === target.dataset.editRole);
       return role ? roleModal(role) : toast($t("角色不存在，请刷新列表。"), true);
@@ -383,6 +393,7 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
     if ((target = el("[data-diff-layout]"))) { workspaceView().diffLayout = target.dataset.diffLayout; return renderWorkingChanges(state.selectedRunId); }
     if ((target = el("[data-diff-scope]"))) { const view = workspaceView(); view.diffFull = target.dataset.diffScope === 'full'; return view.selectedDiffPath ? loadWorkingDiff(state.selectedRunId,
       view.selectedDiffPath) : renderWorkingChanges(state.selectedRunId); }
+    if (el("[data-refresh-changes], [data-refresh-directory]")) refreshGitLabels(true);
     if ((target = el("[data-refresh-changes]"))) return loadWorkingChanges(state.selectedRunId);
     if ((target = el("[data-refresh-directory]"))) return loadWorkingDirectory(state.selectedRunId);
     if ((target = el("[data-collaboration-latest]"))) {

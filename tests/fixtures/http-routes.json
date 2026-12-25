@@ -137,6 +137,7 @@
   {"method": "GET", "path": "/api/runs/:runId/console-content/:contentId", "status": 400, "error": "执行内容不存在或当时未保存"},
   {"method": "GET", "path": "/api/runs/:runId/traces/:traceId/prompt", "status": 400, "error": "提示词快照不存在或当时未保存"},
   {"method": "GET", "path": "/api/runs/:runId/console", "status": 400, "error": "Run 成员不存在"},
+  {"method": "GET", "path": "/api/runs/:runId/working-directory/git", "status": 400, "error": "query.path 必填"},
   {"method": "GET", "path": "/api/runs/:runId/working-directory/changes", "status": 400},
   {"method": "GET", "path": "/api/runs/:runId/working-directory/diff", "status": 400, "error": "工作目录路径必须是规范的相对路径"},
   {"method": "GET", "path": "/api/runs/:runId/working-directory", "status": 400},

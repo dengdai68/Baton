@@ -1,4 +1,9 @@
 declare module '@shared/console-projections.mjs' {
+  export function createGitLabelScanner(
+    read: (path: string) => Promise<{ isGitRepository: boolean; gitBranch?: string | null; gitShortCommit?: string | null }>,
+    publish: (path: string, label: string) => void,
+  ): (paths: string[], refresh?: boolean) => void;
+  export function withProjectColors<T extends {color:string}>(projects:T[]): Array<T & {tint:{light:string; dark:string}}>;
   export const STATUS_TEXT: Record<string, string>;
   export const EVENT_KIND_LABEL: Record<string, string>;
   export const TASK_FILTERS: ReadonlyArray<{ id: string; label: string }>;

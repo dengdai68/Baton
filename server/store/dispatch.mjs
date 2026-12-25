@@ -40,7 +40,6 @@ export function dispatchCommands(
           text(assignment.instruction, "派工指令");
           recipients.add(assignment.nextAgentId);
         }
-        if (assignments.length === 1) this.setCurrentFocus(runId, assignments[0].nextNodeId);
         return assignments.map((assignment, index) => {
           const dedupeKey = `assignment:${delivery.id}:${index}`;
           const existing = journal.select("dispatches", "runId", runId).find((item) => item.dedupeKey === dedupeKey);

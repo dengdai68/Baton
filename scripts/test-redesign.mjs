@@ -259,21 +259,23 @@ try {
         await page.locator('.detail-drawer').waitFor();
         await page.locator('.detail-drawer h2').click();
         assert.equal(await page.locator('#modal-backdrop').evaluate(node => node.open), true, `${path}: inside click preserves drawer`);
-        let savedRoleName;
         if (path === 'roles') {
-          savedRoleName = await page.locator('#role-form [name=name]').inputValue();
-          await page.locator('#role-form [name=name]').fill('关闭抽屉时不自动保存');
-          await page.locator('#employee-plugin-search').click();
+          assert.equal(await page.locator('#role-form').count(),0);
+          await page.locator('.detail-drawer [data-edit-role]').click();
+          const name = page.locator('.modal:not(.detail-drawer) #role-form [name=name]');
+          const savedRoleName = await name.inputValue();
+          await name.fill('取消时不自动保存');
           await page.locator('#employee-plugin-search').fill('code-review');
           await page.locator('#employee-plugin-search-options button').first().click();
-          assert.equal(await page.locator('#modal-backdrop').evaluate(node => node.open), true, 'role popover selection stays inside the drawer');
           assert.match(await page.locator('#role-market-selection .extension-picked').allTextContents().then(items => items.join(' ')), /code-review-kit/);
+          await page.locator('#role-form [data-close-modal]').click();
+          await page.locator(trigger).first().click();
+          await page.locator('.detail-drawer').getByText(savedRoleName,{exact:true}).first().waitFor();
         }
         await page.locator('#breadcrumb-current').click();
         assert.equal(await page.locator('#modal-backdrop').evaluate(node => node.open), false, `${path} ${theme} ${width}: outside click closes drawer`);
         await page.locator(trigger).first().click();
         await page.locator('.detail-drawer').waitFor();
-        if (path === 'roles') assert.equal(await page.locator('#role-form [name=name]').inputValue(), savedRoleName, 'dismissal does not persist a role draft');
         await page.keyboard.press('Escape');
         assert.equal(await page.locator('#modal-backdrop').evaluate(node => node.open), false, `${path}: Escape closes drawer`);
       }
@@ -316,7 +318,7 @@ try {
         assert.equal(await search.evaluate(node => node === document.activeElement), true, 'closing search restores keyboard focus');
         if(width>1000){await page.keyboard.press('Meta+Backslash');assert.equal(await page.locator('.sidebar').evaluate(node=>node.getBoundingClientRect().width),232,'sidebar shortcut expands the rail');await page.keyboard.press('Meta+Backslash');assert.equal(await page.locator('.sidebar').evaluate(node=>node.getBoundingClientRect().width),60,'sidebar shortcut restores the rail');}
       });
-      await visit('/tasks', '#tasks-table .task-list, #tasks-table .directory-empty', `02-tasks-${tag}`, '任务中心');
+      await visit('/tasks', '#tasks-table .task-list, #tasks-table .directory-empty', `02-tasks-${tag}`, '全部任务');
       await step('project scope ' + tag, async () => {
         assert.ok(await page.locator('#project-browser').isVisible());
         await page.locator(`[data-project-id="${project.id}"]`).click();

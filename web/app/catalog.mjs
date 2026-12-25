@@ -18,6 +18,25 @@ import { workflowDiagramCanvas, mountWorkflowDiagram } from "./manual.mjs";
 
 /** Wire employee, team, role and workflow directories and editors. */
 export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, loadWorkspace }) {
+  function directoryDetail(kind, item) {
+    const team = kind === 'teams';
+    const members = team ? item.members : (state.catalogReferences?.agents || []).filter(agent=>agent.roleIds?.includes(item.id));
+    const tools = item.extensionSelection || {};
+    openModal(html`<header class="directory-detail-header"><h2>${team?$t("查看团队"):$t("查看角色")}</h2>
+      ${team?html`<button class="small-button" data-edit-team="${item.id}">${$t("编辑")}</button>`:html`<button class="small-button" data-edit-role="${item.id}">${$t("编辑")}</button>`}
+      <button class="ghost-button" data-close-modal aria-label="${$t("关闭")}">×</button></header>
+      <div class="directory-detail-body catalog-profile">
+        <div><span class="agent-card-avatar ${roleColor({color:extensionAvatarColor(item.name)})}">${initialsOf(item)}</span><strong>${item.name}</strong>
+        ${team?(item.status==='active'?$t("启用@@status"):$t("停用@@status")):''}</div>
+        <h3>${team?$t("团队使命"):$t("共用系统提示词")}</h3><p>${team?(item.mission || $t("（未填写使命）")):item.prompt}</p>
+        ${team?'':html`<h3>${$t("插件")} · MCP</h3><p>${[...(tools.pluginIds||[]),...(tools.mcpIds||[])].join('、') || '—'}</p>`}
+        <h3>${team?$t("团队员工"):(members.length?$t("{0} 位员工绑定此角色",[members.length]):$t("尚无员工绑定此角色"))}</h3>
+        ${members.map(agent=>html`<div><span class="agent-card-avatar ${roleColor(agent)}">${initialsOf(agent)}</span>${agent.name}</div>`)}
+        ${team&&!members.length?$t("暂无成员"):''}
+      </div>`,{drawer:true});
+    $('#modal-content').closest('.modal').classList.add('catalog-detail-modal');
+  }
+
   /* ---------- 团队 ---------- */
   /** Show the team directory and its member references. */
   function renderTeams() {
@@ -26,15 +45,16 @@ export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, l
     const rows = state.teams.filter(team => `${team.name} ${team.mission || ""}`.toLocaleLowerCase().includes(query));
     const page = state.directoryPages?.teams || paginate([],1); state.listPages.teams = page.page;
     setHtml($("#teams-grid"), html`${page.items.length ? page.items.map((team) => html`
-    <article class="team-directory-row">
-      <span class="agent-card-avatar ${roleColor({ color: extensionAvatarColor(team.name) })}" aria-hidden="true">${Array.from(team.name)[0] || ''}</span>
-      <div class="team-row-copy"><h3><button type="button" class="team-row-open" title="${team.name}" data-edit-team="${team.id}" aria-label="${$t("编辑团队 {0}",
-        [team.name])}">${team.name}</button></h3><p title="${team.mission || ''}">${team.mission || $t("（未填写使命）")}</p></div>
-      <div class="team-row-members"><div class="team-member-stack" aria-hidden="true">${team.members.slice(0,
-        5).map((agent) => html`<span class="stack-avatar ${roleColor(agent)}" title="${agent.name}">${initialsOf(
-        agent)}</span>`)}${team.members.length > 5 ? html`<span class="stack-avatar team-member-overflow">+${team.members.length - 5}</span>` : ''}</div><p title="${team.members.map(agent =>
-          agent.name).join(', ')}">${team.members.map(agent => agent.name).join(', ') || $t("暂无成员")}</p></div>
-      <span class="team-row-status" data-status="${team.status === 'active' ? 'active' : 'disabled'}">${team.status === 'active' ? $t("启用@@status") : $t("停用@@status")}</span>
+    <article class="role-directory-row team-directory-row">
+      <button type="button" class="role-row-open team-row-open" data-team-detail="${team.id}" aria-label="${$t("查看团队")} · ${team.name}">
+        <span class="agent-card-avatar ${roleColor({color:extensionAvatarColor(team.name)})}" aria-hidden="true">${initialsOf(team)}</span>
+        <span class="agent-card-identity" title="${team.name}"><strong>${team.name}</strong></span>
+        <span class="role-row-prompt" title="${team.mission || ''}">${team.mission || $t("（未填写使命）")}</span>
+        <span class="directory-avatar-stack" aria-label="${team.members.map(agent=>agent.name).join(', ') || $t("暂无成员")}">
+          ${team.members.slice(0,5).map(agent=>html`<span class="agent-card-avatar ${roleColor(agent)}" title="${agent.name}">${initialsOf(agent)}</span>`)}
+          ${team.members.length>5?html`<span class="directory-avatar-overflow">+${team.members.length-5}</span>`:''}</span>
+        <span class="team-row-status" data-status="${team.status === 'active' ? 'active' : 'disabled'}">${team.status === 'active' ? $t("启用@@status") : $t("停用@@status")}</span>
+      </button>
       <div class="team-row-actions"><button class="small-button" data-chat-team="${team.id}">${$t("群聊")}</button>${actionMenu(html`<button class="small-button" data-edit-team="${team.id}">${$t(
         "编辑团队")}</button><button class="small-button" data-new-team-task="${team.id}"${team.status==='active'?'':html` disabled title="${$t("请先启用团队")}"`}>${$t("用此团队新建任务")}</button><button
         class="small-button danger" data-delete-team="${team.id}">${$t("删除团队")}</button>`, $t("团队更多操作"))}</div>
@@ -179,9 +199,8 @@ export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, l
     setHtml($("#roles-grid"), html`${page.items.map(role => {
       const employees = (state.catalogReferences?.agents || []).filter(agent=>agent.roleIds?.includes(role.id));
       const timestamp = role.updatedAt || role.createdAt;
-      return html`<article class="role-directory-row"><button type="button" class="role-row-open" data-edit-role="${role.id}" aria-label="${$t("编辑角色 {0}", [role.name])}">
-      <span class="agent-card-avatar color-system" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5"
-        width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M6 16v-1a3 3 0 0 1 6 0v1m3-7h3m-3 4h3"/></svg></span>
+      return html`<article class="role-directory-row"><button type="button" class="role-row-open" data-role-detail="${role.id}" aria-label="${$t("查看角色")} · ${role.name}">
+      <span class="agent-card-avatar ${roleColor({color:extensionAvatarColor(role.name)})}" aria-hidden="true">${initialsOf(role)}</span>
       <span class="agent-card-identity" title="${role.name}"><strong>${role.name}</strong></span>
       <span class="role-row-prompt" title="${role.prompt}">${role.prompt}</span>
       <span class="directory-avatar-stack" aria-label="${employees.length ? $t("绑定员工：{0}", [employees.map(agent=>agent.name).join('、')]) : $t("未绑定员工")}">${employees.slice(0,
@@ -218,9 +237,9 @@ export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, l
         <button type="button" class="ghost-button" data-close-modal>${$t("取消")}</button>
         <button type="submit" class="primary-button">${existing ? $t("保存修改") : $t("创建角色")}</button>
       </div>
-    </form>`, {drawer:true});
+    </form>`);
     const form = $("#role-form");
-    form.closest('.modal').classList.add('role-config-modal','detail-drawer');
+    form.closest('.modal').classList.add('role-config-modal');
     const updateCount=()=>{form.querySelector('.role-prompt-count').textContent=$t("{0} 字", [Array.from(form.prompt.value).length]);};
     form.prompt.addEventListener('input',updateCount);updateCount();
     const extensions=marketplaceUI.select($("#role-market-selection"),initial || {},null);
@@ -531,6 +550,6 @@ export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, l
 
   const newTeamModal = () => teamModal();
 
-  return { renderTeams, renderWorkflows, workflowDetails, renderAgents, renderRoles, roleModal, newRoleModal, workflowModal, agentModal, newAgentModal, configurationDeletionModal, editTaskMembers,
+  return { directoryDetail, renderTeams, renderWorkflows, workflowDetails, renderAgents, renderRoles, roleModal, newRoleModal, workflowModal, agentModal, newAgentModal, configurationDeletionModal, editTaskMembers,
     teamModal, newTeamModal };
 }

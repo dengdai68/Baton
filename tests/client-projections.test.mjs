@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { consoleContentTokens, consoleEventWindow, editDiff, isShellTool, shellCommandText, shellTokens, toolCommandSummary, toolEditInput, toolFileInput, workingDirectoryIcon } from "../client/console-projections.mjs";
-import { autoRetryLabel, formatMessageTime } from '../client/console-projections.mjs';
+import { autoRetryLabel, formatMessageTime, withProjectColors } from '../client/console-projections.mjs';
 import { setLocale } from '../client/i18n.mjs';
 
 test('message times include local seconds and identify other years', () => {
@@ -683,4 +683,34 @@ test("collaboration badges name the action and preserve the sender's text", () =
   const rows = collaborationRecords({ messages });
   assert.deepEqual(rows.map(row => row.title), ["咨询", "请求澄清", "答复"]);
   assert.ok(rows.every(row => row.content === content));
+});
+
+test('project hues remain distinct across both themes, renames, archival and appended projects', () => {
+  const rows = ['red','red','blue','blue','green','gray','orange','violet','red'].map((color,id)=>({id,color}));
+  const initial = withProjectColors(rows);
+  const updated = withProjectColors([...rows.map(row=>({...row,name:'renamed',archivedAt:'2026-01-01'})), {id:10,color:'red'}]);
+  assert.deepEqual(updated.slice(0,rows.length).map(p=>p.tint), initial.map(p=>p.tint));
+  for (const scheme of ['light','dark']) assert.equal(new Set(updated.map(p=>p.tint[scheme])).size, updated.length);
+  assert.equal(initial[0].tint.light,'#c53b36');
+  assert.ok(rows.every(row=>!('tint' in row)));
+});
+
+test('Git badges publish independently, bound parallel reads and discard collapsed paths', async () => {
+  const {createGitLabelScanner} = await import('../client/console-projections.mjs');
+  const pending = new Map(), results = [];
+  const sync = createGitLabelScanner(path => new Promise(resolve => pending.set(path, resolve)),
+    (path, label) => results.push([path, label]));
+  sync(['slow', 'fast', 'a', 'b', 'queued']);
+  assert.equal(pending.size, 4);
+  pending.get('fast')({isGitRepository:true, gitBranch:'one'});
+  await new Promise(setImmediate);
+  assert.deepEqual(results, [['fast', 'one']]);
+  assert.ok(pending.has('queued'));
+  sync(['fast'], true);
+  pending.get('slow')({isGitRepository:true, gitBranch:'gone'});
+  await new Promise(setImmediate);
+  pending.get('fast')({isGitRepository:true, gitShortCommit:'abcdef01'});
+  await new Promise(setImmediate);
+  assert.deepEqual(results, [['fast','one'], ['fast','abcdef01']]);
+  sync([]);
 });
