@@ -798,7 +798,8 @@ async function runPackagedTask(page) {
       await page.locator('#working-diff-panel .source-diff-add').first().waitFor();
       assert.equal(await page.locator('#working-diff-panel .working-file-identity strong').innerText(), 'docs/packaged/report.md');
       assert.equal(await page.locator('.source-diff-reader').evaluate(el => el.scrollTop), 257);
-      assert.deepEqual(reads.map(path=>path.split('/').at(-1)), ['changes','diff'], 're-entering changes refreshes only the list and selected patch');
+      assert.deepEqual(reads.filter(path => !path.endsWith('/working-directory/git')).map(path => path.split('/').at(-1)),
+        ['changes','diff'], 'apart from Git labels, re-entry reads only changes and the selected patch');
       page.off('request', observe);
       assert.equal(await page.locator('[data-select-diff="docs/packaged/report.md"]').isVisible(), false, 'CHANGE collapse survives switching views');
       const folders=page.locator('#working-diff-panel [data-diff-directory="docs"] > .artifact-tree-list > li > details');
@@ -915,7 +916,12 @@ async function runPackagedTask(page) {
       if (phase === 'staged') await execute('git',['-C',checkout,'add','proof.txt']);
       if (phase === 'committed') await execute('git',['-C',checkout,'-c','user.name=Fixture','-c','user.email=fixture@localhost','-c','commit.gpgsign=false','-c','core.hooksPath=/dev/null','commit','-m','fixture']);
       await page.locator('.file-source-switch [data-ws-tab="diff"]').click();
-      if (phase === 'unstaged') await page.locator('[data-diff-directory="linked-checkout"] > summary').click();
+      if (phase === 'unstaged') {
+        const summary = page.locator('[data-diff-directory="linked-checkout"] > summary');
+        const head = (await execute('git', ['-C', checkout, 'rev-parse', 'HEAD'])).stdout.trim().slice(0, 8);
+        await summary.locator('.file-git-label').filter({hasText: head}).waitFor();
+        await summary.click();
+      }
       await page.locator('[data-select-diff="linked-checkout/proof.txt"]').click();
       await page.locator('#working-diff-panel .source-diff-add').filter({hasText:'linked checkout proof'}).first().waitFor();
       await page.locator('.file-source-switch [data-ws-tab="directory"]').click();
@@ -1062,7 +1068,7 @@ async function runPackagedTask(page) {
     await Promise.all([page.waitForResponse('**/working-directory/content?*'), page.locator('[data-refresh-directory]').click()]);
     await page.locator('#working-directory-panel .markdown-preview').waitFor();
     assert.ok(reads.includes('') && reads.includes('/content'));
-    assert.ok(reads.every(path => path === '' || path === '/content'));
+    assert.ok(reads.every(path => path === '' || path === '/content' || path === '/git'));
   } finally {
     gate.resolve();
     await page.unroute(changesRoute);

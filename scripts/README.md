@@ -343,3 +343,5 @@ MCP 详情编辑验收：test-market-catalog.mjs 同时核对共享抽屉标题�
 `BATON_HANDOVER_REAL=1 node scripts/test-handover-chat-real.mjs` 验证三轮跨 Provider 私聊。`test-handover-real.mjs` 验证任务内成员切换和经理验收。两者使用隔离工作目录和真实 CLI。
 
 打包群体询问夹具通过员工 ID 区分交付文件，核对任务目录和 BATON_TRACE_OUTPUT_DIR，不依赖输入附带 Trace ID。
+
+打包验收单独检查目录 Git 标签。文件与变更切换时，标签查询不计入列表和预览的请求次数，其他额外读取仍会使验收失败。
