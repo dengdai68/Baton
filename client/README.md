@@ -36,7 +36,7 @@ Mac 的 [web/](../web/README.md)、[手机端](../apps/mobile/README.md) 和 [CL
 
 沟通标题使用共享的「沟通」译文。读取进度和错误在内容区域使用各自的状态文案。
 
-协作的 summary/handoff 信封由 `collaborationContent` 提取报告正文，包含历史中边界完整但正文引号未转义的两字段信封；未知或不完整内容保留原文。HTTP 与 CLI 共享此投影，不改写 Message，不执行或修正交接。`formatMessageTime` 为任务协作和沟通消息显示本地月日、时分，非当年包含年份。
+协作的 summary/handoff 信封由 `collaborationContent` 提取报告正文，包含历史中边界完整但正文引号未转义的两字段信封；未知或不完整内容保留原文。HTTP 与 CLI 共享此投影，不改写 Message，不执行或修正交接。`formatMessageTime` 为任务协作和沟通消息显示本地月日、时分秒，非当年包含年份。
 
 mcp-tool-page.mjs 是桌面与 CLI 共用的纯 MCP 工具搜索/20条分页投影，不发请求、不调用工具；schema 保留完整返回。
 

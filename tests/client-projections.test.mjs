@@ -6,12 +6,23 @@ import { consoleContentTokens, consoleEventWindow, editDiff, isShellTool, shellC
 import { autoRetryLabel, formatMessageTime } from '../client/console-projections.mjs';
 import { setLocale } from '../client/i18n.mjs';
 
-test('message times always identify the local date and identify other years', () => {
+test('message times include local seconds and identify other years', () => {
   const now=new Date(2026,0,1,0,5);
-  assert.equal(formatMessageTime(new Date(2026,0,1,0,1),now),'1月1日 00:01');
-  assert.equal(formatMessageTime(new Date(2025,11,31,23,59),now),'2025年12月31日 23:59');
-  assert.equal(formatMessageTime(new Date(2027,0,1,12,30),now),'2027年1月1日 12:30');
+  assert.equal(formatMessageTime(new Date(2026,0,1,0,1),now),'1月1日 00:01:00');
+  assert.equal(formatMessageTime(new Date(2025,11,31,23,59,59),now),'2025年12月31日 23:59:59');
+  assert.equal(formatMessageTime(new Date(2027,0,1,12,30,7),now),'2027年1月1日 12:30:07');
   assert.equal(formatMessageTime('bad',now),'');assert.equal(formatMessageTime(null,now),'');
+});
+
+test('message seconds distinguish events in the same minute across locales', () => {
+  try {
+    for (const locale of ['zh-CN', 'zh-TW', 'en']) {
+      setLocale(locale, {});
+      for (const seconds of [7, 8]) {
+        assert.ok(formatMessageTime(new Date(2026, 0, 2, 0, 1, seconds)).endsWith(`00:01:0${seconds}`));
+      }
+    }
+  } finally { setLocale('zh-CN', {}); }
 });
 
 test('task and chat retry events use the viewer clock and calendar from structured event data', async t => {

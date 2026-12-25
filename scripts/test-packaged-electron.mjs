@@ -609,6 +609,8 @@ async function runPackagedTask(page) {
   const [members, project, template] = await Promise.all(
     ['#task-members-picker', '#task-project', '#task-workflow'].map(selector => form.locator(selector).boundingBox())
   );
+  const memberControl = await form.locator('#task-members-picker .extension-picker-control').boundingBox();
+  assert.ok(Math.abs(memberControl.x - project.x) < 1, 'task member and project inputs share a left edge');
   assert.ok(members.y + members.height <= project.y, 'task members are above the project');
   assert.ok(Math.abs(project.y - template.y) < 1 && project.x < template.x, 'project and workflow share a row');
   assert.ok(Math.abs(project.width - template.width) < 1, 'project and workflow selectors have equal widths');

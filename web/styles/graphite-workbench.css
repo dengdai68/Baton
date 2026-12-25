@@ -936,12 +936,12 @@ html:root, html:root[data-theme] {
 .task-create-modal:not(.automation-create-modal) .task-selectors {
   align-items:start;
   & > .form-field { margin:0; min-width:0; }
+  --task-label-width:4em;
+  &:lang(en) { --task-label-width:9em; }
   & > .form-field:not(.full), & #task-members-picker {
-    display:grid; grid-template-columns:max-content minmax(0,1fr); gap:8px; align-items:center;
+    display:grid; grid-template-columns:var(--task-label-width) minmax(0,1fr); gap:8px; align-items:center;
   }
   & label { margin:0; }
-  & > .form-field:not(.full) { grid-template-columns:4em minmax(0,1fr); }
-  &:lang(en) > .form-field:not(.full) { grid-template-columns:9em minmax(0,1fr); }
   & :is(select,.extension-picker-search) { min-width:0; }
 }
 .task-create-modal .task-form-footer { flex-direction:row; justify-content:flex-end; flex-wrap:wrap; gap:8px; margin:0; padding:12px 20px; border-top:1px solid var(--border-subtle);

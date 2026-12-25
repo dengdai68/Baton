@@ -372,9 +372,9 @@ export function formatMessageTime(iso, now = new Date()) {
   const day = new Date(iso);
   if (!Number.isFinite(day.getTime())) return '';
   const sameYear = day.getFullYear() === now.getFullYear();
-  // zh-CN keeps the established "11月17日 14:05" wording; other locales use Intl.
-  if (currentLocale() === 'zh-CN') return `${sameYear ? '' : `${day.getFullYear()}年`}${day.getMonth() + 1}月${day.getDate()}日 ${day.toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit', hour12:false})}`;
-  return day.toLocaleString(intlLocale(), { ...(sameYear ? {} : { year: 'numeric' }), month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  const clock = { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' };
+  if (currentLocale() === 'zh-CN') return `${sameYear ? '' : `${day.getFullYear()}年`}${day.getMonth() + 1}月${day.getDate()}日 ${day.toLocaleTimeString('zh-CN', clock)}`;
+  return day.toLocaleString(intlLocale(), { ...(sameYear ? {} : { year: 'numeric' }), month: 'short', day: 'numeric', ...clock });
 }
 
 export function classifyEvent(event = {}) {
