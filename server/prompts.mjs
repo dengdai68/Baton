@@ -47,6 +47,18 @@ function messageText(row, label, material, { privateChat = false, referenced = f
   ].filter(Boolean).join('\n');
 }
 
+function clarificationAnswerText(row, material) {
+  const pairs = row.clarificationAnswer?.answers?.map((answer,i) => ({
+    originalRequest:row.originalQuestions[i].question, content:answer.content,
+    attachments:answer.attachmentIndices.map(index => row.attachments[index]),
+  })) || [row];
+  return pairs.map((row,index) => [
+    `问题${index+1}. ${material.text(row.originalRequest, `问题 ${index+1}`)}`,
+    `回答：${material.text(row.content, `回答 ${index+1}`)}`,
+    ...(row.attachments || []).map(file => file.path ? `附件：${file.name}（${file.path}）` : `附件：${file.name}`),
+  ].join('\n')).join('\n\n');
+}
+
 function messageBatch(rows, title, render, material) {
   const text = rows.map(render).join('\n\n');
   return text.length > 8192 ? material.text(text, title + '，处理前读取') : text;
@@ -150,11 +162,11 @@ export function taskPrompt({ hasEarlierUnread = false, task, run, node, trace, a
     instructionSection('当前指令',
       manager ? `purpose 为 manager：${managerRules}` : `purpose 为 node 或 instruction：${nodeRules}`,
       'inquiry 直接答复用户。consultation 直接答复不会唤醒提问人，需其继续时用 handoff 点名。',
-      autonomous ? '全自动任务，仅咨询成员（audience=agent），不主动询问或等待人类。无法继续用 automationFailure 说明原因。下一轮前自动确认。' : '最终完成须由人类确认。咨询对象 audience 为 agent 或 human，向人类提问后等待精确回复。'),
+      autonomous ? '全自动任务，仅咨询成员（audience=agent），不主动询问或等待人类。无法继续用 automationFailure 说明原因。下一轮前自动确认。' : '最终完成须由人类确认。'),
     instructionSection('协议规范',
       manager ? managerOutput : nodeOutput,
       'summary 写完整正文。',
-      '需要答案用 consultation（audience、recipientAgentId、question），交由他人继续用 handoff（recipientAgentId）。'),
+      autonomous ? '成员咨询用 consultation（audience=agent、recipientAgentId、question）；交给其他成员用 handoff（recipientAgentId）。' : '成员咨询用 consultation（recipientAgentId、question）；交给其他成员用 handoff（recipientAgentId）。'),
     instructionSection('协作成员',
       '按能力选择其他参与者，不按名称推断权限。',
       `可咨询角色：${JSON.stringify(memberDirectory(roster, agent.id))}\n陌生同事用 baton_history 的 list_employees 查询平台内有的员工。不可向目录外人员直接派工、交接或咨询。`),
@@ -217,10 +229,12 @@ export function taskPrompt({ hasEarlierUnread = false, task, run, node, trace, a
     delivery.patrol && (autonomous ? '当前自动化已没有执行中的成员，请根据协作记录推进，交接其他员工或提交交付，不询问人类。' : '当前任务仍在进行，但已没有执行中的角色或待执行交接。请根据当前状态与协作记录继续推进，派工、咨询或提交验收；不要只报告已完成。'),
   ];
   if (targets.size && !work.length) request.push('本轮消息已在同一投递中接收，按现有进度继续，勿重复操作。');
-  if (work.length) request.push(messageBatch(work, '本轮消息', row => [
-    row.originalRequest && instructionSection('原始问题（仅供参考）', quotedContext(material.text(row.originalRequest, '原始问题'))),
-    render(row)
-  ].filter(Boolean).join('\n\n'), material));
+  if (work.length) request.push(messageBatch(work, '本轮消息', row => row.kind === 'clarification_answer' && row.originalRequest
+    ? clarificationAnswerText(row, material)
+    : [
+      row.originalRequest && instructionSection('原始问题（仅供参考）', quotedContext(material.text(row.originalRequest, '原始问题'))),
+      render(row)
+    ].filter(Boolean).join('\n\n'), material));
   if (!request.some(Boolean) && !delivery.routingError) request.push('根据任务目标和当前进展协调下一步。');
   input.push(instructionSection('本轮请求', ...request));
   const memoryQuery = work.at(-1)?.content || (!delivery.patrol && !session.inputContext ? task.objective || task.title : "");

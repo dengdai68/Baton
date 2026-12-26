@@ -35,6 +35,7 @@ declare module '@shared/console-projections.mjs' {
   export function buildConsoleEntries(events: any[]): any[];
   export function mentionables(agents: any[]): Array<{ id: string; name: string; color?: string }>;
   export function collaborationRecords(workspace: any): any[];
+  export function clarificationConversationRecords(records: import("../features/workspace/data").CollaborationRecord[]): import("../features/workspace/data").CollaborationRecord[];
   export function automationScheduleLabel(cron: string): string;
   export function providerLabel(agent: any): string;
   export function toolCommandSummary(toolName: string, inputText: string | undefined): string | null;

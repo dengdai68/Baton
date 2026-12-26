@@ -58,9 +58,9 @@ s.acceptNodeResult(run.id, 'requirements', t1.id, { summary: 'Fixture file evide
 const question = s.askQuestion(work.id, { audience: 'agent', recipientAgentId: tester.id, question: 'FLOW_QUESTION：请确认需要覆盖的失败路径。' }, t1.id);
 s.completeTrace(t1.id);
 const consult = s.claimDispatch(run.id); const tB = trace(consult, tester);
-s.answerQuestion(run.id, question.id, 'FLOW_ANSWER：请覆盖非法绑定和引用删除拒绝。', actor(tester), tB.id);
+s.answerQuestion(run.id, question.id, 'FLOW_ANSWER：请覆盖非法绑定和引用删除拒绝。', actor(tester), tB.id, [], {resumeRequester:true});
 s.completeTrace(tB.id); s.completeDispatch(consult.id);
-s.claimDispatch(run.id); const t2 = trace(work, analyst);
+const continued = s.claimDispatch(run.id); assert.equal(continued.id,work.id); const t2 = trace(continued, analyst);
 const handoffResult = {status:'completed',node:'requirements',handoff:'docs/handoff.json'};
 const handoffReport = '# FLOW_HANDOFF\n\n**需求分析和验收标准已经交付。**\n\n' + Array.from({length:10},(_,i)=>`- 第 ${i+1} 条验收要求`).join('\n');
 const handoff = s.addMessage({ runId: run.id, traceId: t2.id, sender: actor(analyst), kind: 'handoff', content: JSON.stringify({...handoffResult,rawResponse:handoffReport+'\n\n```json\n'+JSON.stringify(handoffResult)+'\n```'}) });
@@ -109,10 +109,15 @@ for (const theme of ['light','dark']) for (const width of [1320, 760]) {
   const peer = s.claimDispatch(current.id);
   for (let index=0;index<65;index++) s.addMessage({runId:current.id,sender:actor(analyst),recipientAgentId:current.manager.id,kind:'handoff',content:`SCROLL_HISTORY_${width}_${index}\n\n${'历史记录内容。'.repeat(20)}`});
   const report=s.addMessage({runId:current.id,sender:actor(analyst),recipientAgentId:current.manager.id,kind:'handoff',content:'```json\n'+JSON.stringify({summary:malformedReport,handoff:{recipientAgentId:current.manager.id}}).replace('\\"0.3s 到 60°\\"','"0.3s 到 60°"')+'\n```'});
-  const question = s.askQuestion(dispatch.id,{audience:'human',question:`SCROLL_QUESTION_${width}：请确认回复内容。`},null);
+  const trace = s.createTrace(current.id,{agentId:dispatch.recipientAgentId,workflowNodeId:dispatch.workflowNodeId,type:dispatch.purpose});
+  s.attachDispatchTrace(dispatch.id,trace.id);
+  const question = s.askUser({runId:current.id,taskId:task.id,agentId:dispatch.recipientAgentId,dispatchId:dispatch.id,traceId:trace.id},
+    {questions:[{question:`1. SCROLL_QUESTION_${width}：请确认回复内容。`,reason:'内容'},
+      {question:'请选择范围',reason:'范围',multiSelect:theme==='light',allowInput:false,options:[{label:'全部'},{label:'部分'}]}]});
+  s.completeTrace(trace.id);
   const secondQuestion = s.askQuestion(peer.id,{audience:'human',question:`SCROLL_SECOND_QUESTION_${width}：请再确认一次。`},null);
   s.pauseRun(current.id,'隔离界面回归；回复不能启动 Provider');
-  scrollRuns.push({runId:current.id,taskId:task.id,width,questionId:question.id,secondQuestionId:secondQuestion.id,theme,reportId:report.id});
+  scrollRuns.push({runId:current.id,taskId:task.id,width,questionId:question.questionId,secondQuestionId:secondQuestion.id,theme,reportId:report.id});
 }
 const timeChat=s.openCommunication({kind:'agent',targetId:analyst.id});s.sendCommunication(timeChat.id,{content:'沟通日期显示回归',clientRequestId:'message-time-fixture'});s.completeCommunication(timeChat.id,s.claimCommunication(timeChat.id).id,'消息保留月日和时分。');
 s.close();
@@ -400,11 +405,13 @@ try {
     await app.evaluate(({BrowserWindow},{origin,width})=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith(origin)).setContentSize(width,800),{origin,width});
     await page.waitForFunction(width=>innerWidth===width,width);
     await page.goto(origin+'/runs/'+runId);
-    await page.locator('[data-answer-message="'+questionId+'"]').waitFor();
-    const replyContext=page.locator('.message-composer-card > .reply-context');
-    await replyContext.waitFor();
-    assert.ok(await replyContext.locator('span[title]').getAttribute('title'),'truncated reply context retains the complete question');
-    assert.ok((await replyContext.boundingBox()).height<=30,'reply context uses one compact line');
+    const questionSection=page.locator(`[data-clarification-question="${questionId}"]`);
+    await questionSection.waitFor();
+    const cardColor = await questionSection.evaluate(el=>getComputedStyle(el).backgroundColor);
+    assert.equal(cardColor,theme==='dark'?'rgb(24, 25, 29)':'rgb(255, 255, 255)');
+    assert.equal(await questionSection.locator('.clarification-question-content').innerText(),`SCROLL_QUESTION_${width}：请确认回复内容。`);
+    assert.equal(await page.locator('#instruction-text').isDisabled(),true,'pending answers disable the ordinary composer');
+    assert.equal(await page.locator('[data-send-instruction]').isDisabled(),true);
     assert.ok((await page.locator('#instruction-text').boundingBox()).height<=50,'composer starts with two readable lines');
     assert.equal(await page.locator('label[for="instruction-text"]').getAttribute('class'),'sr-only','composer keeps its accessible name');
     await page.locator('.collaboration-markdown').first().waitFor();
@@ -443,27 +450,35 @@ try {
     const failSend=Promise.withResolvers();
     const rejectMessage = async route=>{await failSend.promise;return route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({error:'SCROLL_EXPECTED_FAILURE'})});};
     await page.route('**/api/runs/'+runId+'/messages',rejectMessage);
-    await page.locator('#instruction-text').fill(reply);
-    await page.locator('[data-send-instruction]').click();
-    try { await replyContext.waitFor({state:'hidden'}); } finally {failSend.resolve();}
+    const pending = await cli(['tasks','questions',taskId,'--endpoint-file',join(data,'desktop-endpoint.json')],{home});
+    assert.equal(pending.items.find(q=>q.id===questionId).clarification.questions[1].allowInput,false);
+    const answer = questionSection.locator('input[type=text][name=content]');
+    await answer.fill(reply);
+    const form = questionSection.locator('xpath=ancestor::form[1]');
+    assert.equal(await form.locator('[type=submit]').isDisabled(),true);
+    assert.equal(await form.locator('[data-clarification-question]').nth(1).locator('[name=content]').count(),0);
+    await form.locator('[data-clarification-option]').first().check();
+    assert.deepEqual(await answer.evaluate(input => {
+      const frame = getComputedStyle(input.closest('.message-composer-input'));
+      const field = getComputedStyle(input);
+      const outer = getComputedStyle(input.closest('.collaboration-content'));
+      return [outer.borderTopWidth,outer.paddingLeft,frame.borderTopWidth,frame.outlineStyle,frame.boxShadow,
+        field.borderTopWidth,field.outlineStyle,field.boxShadow];
+    }), ['0px','0px','1px','none','none','0px','none','none'], 'only the focused input frame has a border');
+    await questionSection.locator('xpath=ancestor::form[1]').locator('[type=submit]').click();
+    // Clicking the card scrolls it into view. Read earlier messages during the pending request.
+    await page.locator('.human-message-list').evaluate((el,top)=>el.scrollTop=top,historyTop);
+    failSend.resolve();
     await page.getByText('SCROLL_EXPECTED_FAILURE',{exact:true}).waitFor();
-    await page.waitForFunction(()=>!document.querySelector('[data-send-instruction]')?.disabled);
-    // The composer clears on send; a failed reply reports under its own record
-    // and the draft returns only through the explicit recovery action.
-    assert.equal(await page.locator('#instruction-text').inputValue(),'','send clears the composer immediately');
-    const unconfirmed=page.locator('[data-outgoing-feedback=unconfirmed]').filter({hasText:'发送未确认'});
-    await unconfirmed.waitFor();
-    await unconfirmed.getByText('SCROLL_EXPECTED_FAILURE').waitFor();
-    assert.equal(await page.locator('[name="replyToMessageId"]').inputValue(),questionId,'a rejected reply leaves the question open');
+    assert.equal(await questionSection.locator('[name=content]').inputValue(),reply,'a rejected card reply preserves its draft');
+    assert.equal(await page.locator('#instruction-text').isDisabled(),true,'the ordinary composer stays disabled while a question remains');
     await page.screenshot({path:join(root,`reply-failure-${theme}-${width}.png`)});
     assert.equal(await page.locator('.collaboration-row').first().getAttribute('data-collaboration-record'),firstRecord,'failed reply keeps the historical page');
     const failureTop = await page.locator('.human-message-list').evaluate(el=>el.scrollTop);
     assert.ok(Math.abs(failureTop-historyTop)<2,`failed reply preserves the reading position (${width}: ${historyTop} → ${failureTop})`);
-    await unconfirmed.getByRole('button',{name:'恢复草稿',exact:true}).click();
-    assert.equal(await page.locator('#instruction-text').inputValue(),reply,'recovery restores the exact draft');
     await page.unroute('**/api/runs/'+runId+'/messages',rejectMessage);
     // Keep the original workspace summary and collaboration page stale until
-    // the composer has processed the real, persisted POST receipt.
+    // the card has processed the real, persisted POST receipt.
     const workspaceUrl = '**/api/runs/'+runId+'/workspace?*';
     const collaborationUrl = '**/api/runs/'+runId+'/collaboration?*';
     const staleWorkspace = await page.request.get(origin+'/api/runs/'+runId+'/workspace?view=compact');
@@ -472,17 +487,31 @@ try {
     const oldRecords = route => route.fulfill({response:staleRecords});
     await page.route(workspaceUrl,oldWorkspace);
     await page.route(collaborationUrl,oldRecords);
-    const sendReply = async (content, nextQuestionId) => {
+    const sendReply = async (id, content) => {
+      const section=page.locator(`[data-clarification-question="${id}"]`);
+      await section.locator('[name=content]').fill(content);
       const response = page.waitForResponse(res=>res.request().method()==='POST' && res.url().endsWith('/api/runs/'+runId+'/messages'));
-      await page.locator('[data-send-instruction]').click();
-      assert.ok((await response).ok());
+      await section.locator('xpath=ancestor::form[1]').locator('[type=submit]').click();
+      const receipt = await response;
+      assert.ok(receipt.ok());
+      if (id === questionId) {
+        const {message} = await receipt.json();
+        assert.equal(message.replyToMessageId,id);
+        const repeated = await cli(['tasks','reply',taskId,'--file','-','--endpoint-file',join(data,'desktop-endpoint.json')],
+          {home,stdin:Readable.from([receipt.request().postData()])});
+        assert.equal(repeated.replayed,true);
+        assert.equal(repeated.message.id,message.id);
+        assert.deepEqual(message.clarificationAnswer.answers.map(row=>row.content),[content,'全部']);
+      }
       await page.locator('.collaboration-row.from-human:not([data-outgoing-state])').filter({hasText:content}).waitFor();
-      assert.equal(await page.locator('[name="replyToMessageId"]').inputValue(),nextQuestionId,'a saved reply advances or clears the composer while the reads are stale');
     };
     try {
-      await sendReply(reply,secondQuestionId);
-      assert.equal(await page.locator('[data-answer-message="'+questionId+'"]').count(),0,'the answered row no longer offers a reply');
-      assert.equal(await page.locator('[data-answer-message="'+secondQuestionId+'"]').count(),1,'the other question remains open');
+      await sendReply(questionId,reply);
+      const displayed = page.locator('.collaboration-row.from-human').filter({hasText:reply});
+      assert.deepEqual(await displayed.locator('.clarification-answer-question').allTextContents(),
+        [`1. SCROLL_QUESTION_${width}：请确认回复内容。`,'2. 请选择范围'],'each answer immediately includes its original question');
+      assert.equal(await page.locator(`[data-clarification-question="${questionId}"]`).count(),0,'the answered card closes while reads are stale');
+      assert.equal(await page.locator(`[data-clarification-question="${secondQuestionId}"]`).count(),1,'the other question remains open');
       assert.equal(await page.locator('.collaboration-unread').textContent(),'1');
     } finally {
       await page.unroute(workspaceUrl,oldWorkspace);
@@ -490,10 +519,10 @@ try {
     }
     await page.locator('.collaboration-row.from-human').filter({hasText:reply}).waitFor();
     await page.waitForFunction(()=>{const el=document.querySelector('.human-message-list');return el&&el.scrollHeight-el.scrollTop-el.clientHeight<2;});
-    assert.equal(await page.locator('#instruction-text').inputValue(),'','successful reply clears the draft');
+    assert.equal(await page.locator('#instruction-text').isDisabled(),true,'another pending question keeps the ordinary composer disabled');
     const workspace = await (await page.request.get(origin+'/api/runs/'+runId+'/workspace?view=compact')).json();
     assert.equal(workspace.run.status,'paused','scroll verification does not start execution');
-    assert.equal(workspace.run.traceCount,0,'no Provider is invoked');
+    assert.equal(workspace.run.traceCount,1,'no Provider is invoked');
     const latestPage = page.waitForResponse(response => {
       const url = new URL(response.url());
       return url.pathname === '/api/runs/'+runId+'/collaboration' && !url.searchParams.has('before');
@@ -516,12 +545,12 @@ try {
     await page.locator('.collaboration-row.from-human').filter({hasText:reply}).waitFor();
     await page.waitForFunction(()=>{const el=document.querySelector('.human-message-list');return el&&el.scrollHeight-el.scrollTop-el.clientHeight<2;});
     const bottomReply = `SCROLL_BOTTOM_REPLY_${width}`;
-    await page.locator('#instruction-text').fill(bottomReply);
     await page.route(workspaceUrl,oldWorkspace);
     await page.route(collaborationUrl,oldRecords);
     try {
-      await sendReply(bottomReply,'');
-      assert.equal(await replyContext.count(),0,'the last saved reply removes the composer context');
+      await sendReply(secondQuestionId,bottomReply);
+      assert.equal(await page.locator('[data-clarification-question]').count(),0,'the last saved reply closes every answer card');
+      assert.equal(await page.locator('#instruction-text').isEnabled(),true,'all saved answers unlock the ordinary composer');
       assert.equal(await page.locator('.collaboration-unread').count(),0);
     } finally {
       await page.unroute(workspaceUrl,oldWorkspace);
@@ -529,8 +558,19 @@ try {
     }
     await page.locator('.collaboration-row.from-human').filter({hasText:bottomReply}).waitFor();
     await page.waitForFunction(()=>{const el=document.querySelector('.human-message-list');return el&&el.scrollHeight-el.scrollTop-el.clientHeight<2;});
+    const staticRow = page.locator(`[data-clarification-static-question="${questionId}:0"]`);
+    await staticRow.waitFor({state:'attached',timeout:5000});
+    const offset = await staticRow.evaluate(el=>{
+      const top=node=>{const range=document.createRange();range.selectNodeContents(node);return range.getClientRects()[0].top;};
+      return top(el.querySelector('span'))-top(el.querySelector('div p'));
+    });
+    assert.ok(Math.abs(offset)<2,'question number aligned with text: '+offset);
+    const persisted = await (await page.request.get(origin+'/api/runs/'+runId+'/collaboration?limit=30&human=false')).json();
+    const batchReplies = persisted.items.filter(row=>row.replyToMessageId===questionId);
+    assert.equal(batchReplies.length,1);
+    assert.deepEqual(batchReplies[0].clarificationAnswers.map(answer=>answer.question),[`SCROLL_QUESTION_${width}：请确认回复内容。`,'请选择范围']);
     const after = await (await page.request.get(origin+'/api/runs/'+runId+'/workspace?view=compact')).json();
-    assert.equal(after.run.status,'paused');assert.equal(after.run.traceCount,0);
+    assert.equal(after.run.status,'paused');assert.equal(after.run.traceCount,1);
     await page.screenshot({path:join(root,`reply-latest-${theme}-${width}.png`)});
     await page.goto(origin+'/communication/'+timeChat.id);await page.locator('[data-chat-message]').first().waitFor();
     for(const label of await page.locator('[data-chat-message] header time').allTextContents())assert.match(label,/\d+月\d+日 \d{2}:\d{2}/);

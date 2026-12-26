@@ -7,7 +7,7 @@ import { onHistoryStart } from "../console-stream.mjs";
 import { createFloatingList, closeFloatingList } from "../floating-list.mjs";
 import { composerCaretRect, MENTION_LIST_WIDTH, revealMention, communicationDayLabel, imageAttachment, bindImagePaste, attachmentControls, draftAttachments, messageAttachments, outgoingMessageFeedback, outgoingAttachmentMarkup, attachmentImageError, openAttachmentImage,
   downloadAttachment, bindMessageFileReferences, plainMentions, memberMentionMarkup } from "../communication.js";
-import { mentionables, workspaceAgents, collaborationRecords, formatExactTime as exactTime, formatMessageTime, partyName } from "/client/console-projections.mjs";
+import { mentionables, workspaceAgents, collaborationRecords, clarificationConversationRecords, formatExactTime as exactTime, formatMessageTime, partyName } from "/client/console-projections.mjs";
 import { rememberCollaboration, state, session, workspaceView, pendingHumanQuestions } from "./state.mjs";
 import { failedRunRecovery, laneRecovery } from "./recovery.mjs";
 import { $, toast, roleColor, initialsOf } from "./components.mjs";
@@ -15,6 +15,208 @@ import { api } from "./api.mjs";
 import { openModal } from "./dialogs.mjs";
 import { markdownReady, ensureMarkdownVendors, markdownContent } from "./console-content.mjs";
 import { showSnapshotMedia } from "./files.mjs";
+
+const taskAttachmentInputs = html`<input type="file" multiple data-task-file hidden><input type="file" multiple
+  accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp" data-task-image-file hidden>`;
+
+function addTaskFiles(attachments, files) {
+  for (const file of files) {
+    if (attachments.length >= 10) { toast($t("每条消息最多 10 个附件"), true); break; }
+    if (file.size > 20*1024*1024) { toast($t("「{0}」超过单文件 20 MiB 上限", [file.name]), true); continue; }
+    attachments.push({id:newRequestId(),file,uploaded:null,previewURL:imageAttachment(file.name) ? URL.createObjectURL(file) : null});
+  }
+}
+
+function releaseTaskFile(item) {
+  if (item?.previewURL) { URL.revokeObjectURL(item.previewURL); item.previewURL = null; }
+}
+
+export async function uploadTaskAttachments(runId, attachments) {
+  for (const item of attachments) if (!item.uploaded) {
+    const result = await api(`/api/runs/${encodeURIComponent(runId)}/attachments?name=${encodeURIComponent(item.file.name)}`, {
+      method:'POST', headers:{'Content-Type':'application/octet-stream'}, body:item.file,
+    });
+    item.uploaded = result.attachment;
+  }
+  return attachments.map(item => item.uploaded.id);
+}
+
+function clarificationDraft(view, questionId) {
+  view.clarificationDrafts ||= new Map();
+  if (!view.clarificationDrafts.has(questionId)) view.clarificationDrafts.set(questionId, {
+    content:'', selectedIndices:[], attachments:[], sending:false, error:'', request:null,
+  });
+  return view.clarificationDrafts.get(questionId);
+}
+
+export function finishClarification(view, questionId) {
+  (view.answeredQuestions ||= new Set()).add(questionId);
+  const draft = view.clarificationDrafts?.get(questionId);
+  draft?.attachments.forEach(releaseTaskFile);
+  view.clarificationDrafts?.delete(questionId);
+}
+
+export function clarificationMetadata(clarification) {
+  return html`${clarification.reason ? html`<p class="clarification-reason">${clarification.reason}</p>` : ''}`;
+}
+
+export function clarificationBatchForm(questions, disabled = false, renderContent = content => html`<p>${content}</p>`) {
+  const batchId = questions.map(question => question.id).join(':');
+  const parent = questions[0];
+  if (parent.clarification?.questions) questions = parent.clarification.questions.map(({question,...clarification},i) => ({
+    id:i ? parent.id + ':' + i : parent.id, content:question, clarification,
+  }));
+  return html`<form class="clarification-form" data-clarification-batch="${batchId}">
+    <div class="clarification-form-heading"><strong>${questions.length > 1 ? $t("需要你回答 · 共 {0} 题", [questions.length]) : $t("需要你回答")}</strong></div>
+    <div class="clarification-batch-list">${questions.map((question, index) => {
+      const clarification = question.clarification || {reason:'', options:[], multiSelect:false};
+      return html`<section class="clarification-question" data-clarification-question="${question.id}">
+        <div class="clarification-question-heading"><span>${index + 1}.</span><div class="clarification-question-content">${renderContent(question.content)}</div>${
+          question.sequence ? html`<small>#${question.sequence}</small>` : ''}</div>
+        ${clarificationMetadata(clarification)}
+        ${clarification.options.length ? html`<fieldset class="clarification-options" ${disabled ? 'disabled' : ''}>
+          <legend class="sr-only">${clarification.multiSelect ? $t("可选择多项") : $t("可选择一项")}</legend>
+          ${clarification.options.map((option, optionIndex) => html`<label class="clarification-option"><input name="option-${question.id}" data-clarification-option type="${
+            clarification.multiSelect ? 'checkbox' : 'radio'}" value="${optionIndex}"><span><strong>${option.label}</strong>${
+            option.description ? html`<small>${option.description}</small>` : ''}</span></label>`)}
+        </fieldset>` : ''}
+        ${clarification.allowInput === false ? '' : html`<div class="message-composer-input"><div class="communication-draft-attachments" data-clarification-attachments></div><input type="text" name="content" aria-label="${$t("答复第 {0} 题", [index + 1])}" placeholder="${
+          clarification.options.length ? $t("可自填答复或补充说明…") : $t("输入答复…")}" ${disabled ? 'disabled' : ''}></div>${taskAttachmentInputs}`}
+        <p role="alert" data-clarification-error hidden></p>
+      </section>`;
+    })}</div>
+    <div class="clarification-batch-actions"><span class="field-hint">${questions.length > 1 ? $t("全部回答后一次提交 · 对任务成员可见") : $t("答复对本任务成员可见")}</span><button
+      class="clarification-submit" type="submit" disabled><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.3333 4L6 11.3333L2.6667 8" fill="none" stroke="currentColor" stroke-width="1.3333" stroke-linecap="round" stroke-linejoin="round"/></svg>${questions.length > 1 ? $t("提交全部答复") : $t("提交答复")}</button></div>
+  </form>`;
+}
+
+export function clarificationForm(questionId, clarification, disabled = false) {
+  return clarificationBatchForm([{id:questionId,content:'',clarification}], disabled);
+}
+
+export function bindClarificationForm(form, runId, onSaved, { disabled = false } = {}) {
+  const view = workspaceView(runId);
+  const sections = form.matches('[data-clarification-question]') ? [form] : [...form.querySelectorAll('[data-clarification-question]')];
+  const submit = form.querySelector('[type=submit]');
+  if (typeof ResizeObserver !== 'undefined') {
+    const layout = fieldset => {
+      fieldset.classList.remove('stacked');
+      const options = fieldset.querySelectorAll('label');
+      if (options.length > 1 && options[0].offsetTop !== options[options.length - 1].offsetTop) fieldset.classList.add('stacked');
+    };
+    const observer = new ResizeObserver(entries => entries.forEach(entry => layout(entry.target)));
+    const fields = form.querySelectorAll('.clarification-options');
+    fields.forEach(field => observer.observe(field));
+    document.fonts.ready.then(() => fields.forEach(layout));
+  }
+  const states = sections.map(section => {
+    const questionId = section.dataset.clarificationQuestion, draft = clarificationDraft(view, questionId);
+    return {section, questionId, draft,
+      input:section.elements?.content || section.querySelector('[name=content]'), options:[...section.querySelectorAll('[data-clarification-option]')],
+      clear:section.querySelector('[data-clarification-clear]'), fieldset:section.querySelector('fieldset'),
+      error:section.querySelector('[data-clarification-error]'), attachments:section.querySelector('[data-clarification-attachments]'),
+      fileButton:section.querySelector('[data-task-attach]'), imageButton:section.querySelector('[data-task-attach-image]'),
+      filePicker:section.querySelector('[data-task-file]'), imagePicker:section.querySelector('[data-task-image-file]')};
+  });
+  const sending = () => states.some(state => state.draft.sending);
+  const unavailable = state => disabled || sending() || view.answeredQuestions?.has(state.questionId);
+  const hasAnswer = state => Boolean(state.draft.content.trim() || state.draft.selectedIndices.length || state.draft.attachments.length);
+  const sync = ({files = false} = {}) => {
+    for (const state of states) {
+      const {section,draft,input,options,fieldset,clear,error,attachments,fileButton,imageButton} = state, locked = unavailable(state);
+      if (fieldset) fieldset.disabled = locked;
+      if (input) {
+        input.disabled = disabled || Boolean(view.answeredQuestions?.has(state.questionId));
+        input.readOnly = sending();
+      }
+      if (fileButton) fileButton.disabled = locked;
+      if (imageButton) imageButton.disabled = locked;
+      if (clear) clear.hidden = !draft.selectedIndices.length;
+      for (const control of options) control.checked = draft.selectedIndices.includes(Number(control.value));
+      section.setAttribute('aria-busy', String(Boolean(draft.sending)));
+      error.hidden = !draft.error;
+      error.textContent = draft.error;
+      if (files && attachments) setHtml(attachments, html`${draftAttachments(draft.attachments, 'task', locked)}`);
+    }
+    const active = states.filter(state => !view.answeredQuestions?.has(state.questionId));
+    submit.disabled = disabled || sending() || !active.length || active.some(state => !hasAnswer(state));
+    form.setAttribute('aria-busy', String(sending()));
+  };
+  for (const state of states) {
+    const {section,draft,input,options,clear,fileButton,imageButton,filePicker,imagePicker} = state;
+    // If a refresh replaces the form during a POST, settle the newest controls.
+    draft.boundForm = new WeakRef(section);
+    section.syncClarification = sync;
+    if (input) {
+      input.value = draft.content;
+      input.oninput = () => {
+        draft.content = input.value;
+        if (draft.content.trim()) draft.selectedIndices = [];
+        sync();
+      };
+    }
+    for (const option of options) option.onchange = () => {
+      draft.selectedIndices = options.filter(control => control.checked).map(control => Number(control.value));
+      if (input && draft.selectedIndices.length) input.value = draft.content = '';
+      sync();
+    };
+    if (!input) continue;
+    if (clear) clear.onclick = () => { draft.selectedIndices = []; sync(); options[0]?.focus(); };
+    const addFiles = files => { if (!unavailable(state)) { addTaskFiles(draft.attachments, files); sync({files:true}); } };
+    if (fileButton) fileButton.onclick = () => filePicker.click();
+    if (imageButton) imageButton.onclick = () => imagePicker.click();
+    if (filePicker) filePicker.onchange = event => { addFiles(event.currentTarget.files); event.currentTarget.value = ''; };
+    if (imagePicker) imagePicker.onchange = event => { addFiles(event.currentTarget.files); event.currentTarget.value = ''; };
+    bindImagePaste(input, addFiles);
+    section.onclick = event => {
+      const image = event.target.closest('[data-chat-image]');
+      if (image) { event.stopPropagation(); openAttachmentImage(image); return; }
+      const remove = event.target.closest('[data-remove-task-attachment]');
+      if (!remove || unavailable(state)) return;
+      event.stopPropagation();
+      releaseTaskFile(draft.attachments.find(item => item.id === remove.dataset.removeTaskAttachment));
+      draft.attachments = draft.attachments.filter(item => item.id !== remove.dataset.removeTaskAttachment);
+      sync({files:true}); input.focus({preventScroll:true});
+    };
+  }
+  form.addEventListener('error', attachmentImageError, true);
+  form.syncClarification = sync;
+  sync({files:true});
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const active = states.filter(state => !view.answeredQuestions?.has(state.questionId));
+    if (disabled || sending() || !active.length || active.some(state => !hasAnswer(state))) return;
+    const {draft,questionId} = active[0];
+    const signature = JSON.stringify(active.map(({draft}) => [draft.content.trim(),draft.selectedIndices,draft.attachments.map(item => item.id)]));
+    if (draft.request?.signature !== signature) draft.request = {id:newRequestId(),signature};
+    for (const state of active) { state.draft.sending = true; state.draft.error = ''; }
+    sync({files:true});
+    const results = [];
+    try {
+      const attachmentIds = [], answers = [];
+      for (const {draft} of active) {
+        const ids = await uploadTaskAttachments(runId, draft.attachments);
+        answers.push({content:draft.content.trim(), ...(draft.selectedIndices.length && {selectedIndices:[...draft.selectedIndices]}),
+          ...(active.length > 1 && ids.length && {attachmentIndices:ids.map((_,i)=>attachmentIds.length+i)})});
+        attachmentIds.push(...ids);
+      }
+      const result = await api(`/api/runs/${encodeURIComponent(runId)}/messages`, {method:'POST',body:JSON.stringify({
+        replyToMessageId:questionId, ...(answers.length === 1 ? answers[0] : {answers}), attachmentIds, clientRequestId:draft.request.id,
+      })});
+      results.push({questionId,result});
+      for (const state of active) finishClarification(view,state.questionId);
+    } catch (error) {
+      if (!view.answeredQuestions?.has(questionId)) draft.error = error.message;
+    }
+    for (const state of active) state.draft.sending = false;
+    const latest = new Set(states.map(state => state.draft.boundForm.deref()?.syncClarification || sync));
+    for (const synchronize of latest) synchronize({files:true});
+    if (results.length) {
+      toast($t("答复已保存"));
+      onSaved({results,error:null});
+    }
+  };
+}
 
 export function showTaskMentions(input, selectedId) {
   /* @ 提及：光标前文本以 @xxx 结尾时弹出角色建议 */
@@ -38,7 +240,7 @@ export function showTaskMentions(input, selectedId) {
 }
 
 /** Wire collaboration records, swimlanes, attachments, drafts and history paging. */
-export function createCollaboration({ lanes, renderWorkspace, openCollaborationTurn, sendInstruction, openCompletionModal, retryFailedWorkspace, retryFailedOrchestration }) {
+export function createCollaboration({ lanes, renderWorkspace, loadWorkspace, openCollaborationTurn, sendInstruction, openCompletionModal, retryFailedWorkspace, retryFailedOrchestration }) {
   const markdown = new ByteCache({maxEntries: 500, maxBytes: 4 * 1024 * 1024});
 
   /** Render message text with its recorded mentions. */
@@ -67,11 +269,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
       form.querySelector('[data-task-attach-image]').onclick = () => imagesInput.click();
       const addFiles = files => {
         if (view.sending || messagingBlocked) return;
-        for (const file of files) {
-          if (view.attachments.length >= 10) { toast($t("每条消息最多 10 个附件"), true); break; }
-          if (file.size > 20*1024*1024) { toast($t("「{0}」超过单文件 20 MiB 上限", [file.name]), true); continue; }
-          view.attachments.push({id:newRequestId(),file,uploaded:null,previewURL:imageAttachment(file.name) ? URL.createObjectURL(file) : null});
-        }
+        addTaskFiles(view.attachments, files);
         renderCollaboration(workspace, agents);
       };
       filesInput.onchange = imagesInput.onchange = event => addFiles(event.currentTarget.files);
@@ -126,13 +324,10 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
       if (recovery==='node' && (row.workflowNodeId || nodes.length===1)) return retryFailedWorkspace(runId,row.workflowNodeId || nodes[0]);
       return;
     }
-    if (action === 'reply') {
-      if (!pendingHumanQuestions(state.workspace, view).some(question => question.id === row.messageId)) return toast($t("此问题已不再等待答复。"), true);
-      view.replyToMessageId = row.messageId; view.sendRequest = null;
-      renderWorkspace(); $('#instruction-text')?.focus({preventScroll:true});
-      return;
+    if (action === 'reply' && !pendingHumanQuestions(state.workspace, view).some(question => question.id === row.messageId)) {
+      return toast($t("此问题已不再等待答复。"), true);
     }
-    if (action === 'record') {
+    if (action === 'record' || action === 'reply') {
       view.collabView = 'records'; view.jumpLatest = false; renderWorkspace();
       const active = () => state.currentView==='workspace' && state.selectedRunId===runId && view.tab==='collaboration' && view.collabView==='records';
       if (!view.collaborationLoaded || view.collaborationPending) await loadCollaboration(runId);
@@ -142,11 +337,14 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
         if (view.collaborationBefore===cursor) break;
       }
       if (!active()) return;
-      const found=document.querySelector(`[data-collaboration-record="${CSS.escape(row.messageId)}"]`);
+      const questionSection = document.querySelector(`[data-clarification-question="${CSS.escape(row.messageId)}"],[data-clarification-static-question="${CSS.escape(row.messageId)}"],[data-clarification-answer="${CSS.escape(row.messageId)}"]`);
+      const found = questionSection?.closest('[data-collaboration-record]') || document.querySelector(`[data-collaboration-record="${CSS.escape(row.messageId)}"]`);
       if (!found) return toast(view.collaborationError || $t("找不到这条协作记录"),true);
       requestAnimationFrame(()=>{
         if (!found.isConnected) return;
-        found.tabIndex=-1;found.focus({preventScroll:true});found.scrollIntoView({block:'center'});
+        found.tabIndex=-1;
+        (action === 'reply' && questionSection?.querySelector('[name=content]') || action === 'reply' && questionSection?.querySelector('[data-clarification-option]') || found).focus({preventScroll:true});
+        found.scrollIntoView({block:'center'});
         found.classList.add('tl-located'); setTimeout(()=>found.classList.remove('tl-located'),2200);
       });
       return;
@@ -196,11 +394,20 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
       const divider = day !== lastDay;
       lastDay = day;
       let entry = previous?.rows.get(item.id);
+      const batchKey = item.clarificationBatch ? JSON.stringify(item.clarificationBatch.map(question => [question.id,question.clarification || null])) : '';
       if (!entry || entry.item !== item || entry.divider !== divider || previous.context !== context || item.outgoing) {
         setHtml(template, renderRow(item, divider));
         const article = template.content.lastElementChild;
         bindMessageFileReferences(article, scope);
-        entry = { item, divider, article, nodes: [...template.content.children] };
+        const form = entry?.article.querySelector('[data-clarification-batch]');
+        const replacement = form && article.querySelector('[data-clarification-batch]');
+        if (replacement && entry.context === context && entry.batchKey === batchKey) {
+          // Keep live controls through a status-only record replacement.
+          const focused = document.activeElement;
+          replacement.replaceWith(form);
+          if (form.contains(focused)) article.clarificationFocus = focused;
+        }
+        entry = { item, divider, article, context, batchKey, nodes: [...template.content.children] };
       }
       rows.set(item.id, entry);
     }
@@ -216,6 +423,8 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
         if (node === cursor) cursor = cursor.nextElementSibling;
         else list.insertBefore(node, cursor);
       }
+      entry.article.clarificationFocus?.focus({preventScroll:true});
+      delete entry.article.clarificationFocus;
     }
     list.classList.toggle("long-history", rows.size > 90);
     renderedLists.set(list, { context, rows, notices: String(notices) });
@@ -243,23 +452,43 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     const records = [...(view.collaborationItems || [])];
     const savedById=new Map(records.map(item=>[item.id,item])), savedByRequest=new Map(records.filter(item=>item.clientRequestId).map(item=>[item.clientRequestId,item]));
     for(const [id,entry] of view.outbox){
-      const saved=savedByRequest.get(id) || savedById.get(entry.message?.id);
+      const saved=savedByRequest.get(id) || savedById.get(entry.message?.id || entry.record?.id);
       if(saved){confirmTaskOutgoing(view,entry,{record:saved});view.outbox.delete(id);continue;}
       if(entry.message)records.push(...collaborationRecords({run,messages:[entry.message]}, {includeCreation:false}));
       else if(entry.record)records.push(entry.record);
       else records.push({id:entry.id,timestamp:entry.createdAt,senderType:'human',from:$t("你"),to:entry.recipientName,title:entry.replyToMessageId?$t("回复"):$t("消息"),content:entry.content,tone:'info',
         statusCode:'local',outgoing:entry});
     }
-    const questions = pendingHumanQuestions(workspace, view);
+    const pendingQuestions = pendingHumanQuestions(workspace, view);
+    const questions = pendingQuestions.filter(question => !question.clarification);
+    const pendingIds = new Set(pendingQuestions.map(question => question.id));
+    if (pendingIds.has(view.replyToMessageId)) view.replyToMessageId = undefined;
     const awaitingReply = !view.answeredQuestions?.has(view.replyToMessageId) && [...view.outbox.values()].find(
       entry => entry.status !== "confirmed" && entry.replyToMessageId === view.replyToMessageId);
     if (view.replyToMessageId === undefined || (view.replyToMessageId && !questions.some(item => item.id === view.replyToMessageId) && !awaitingReply)) view.replyToMessageId = questions[0]?.id || "";
     const replyQuestion=questions.find(item=>item.id===view.replyToMessageId) || awaitingReply?.replyQuestion;
     records.sort((a,b)=>Number(b.interactionKind === 'task_created') - Number(a.interactionKind === 'task_created') || Date.parse(a.timestamp)-Date.parse(b.timestamp));
     const messagingBlocked = Boolean(run.task.archivedAt || run.status === "failed");
-    const visibleRecords = records.map(item => item.canReply && view.answeredQuestions?.has(item.id)
-      ? { ...item, canReply: false, status: $t("当前：已回答"), statusCode: "answered", tone: "teal" }
-      : item);
+    const composerBlocked = messagingBlocked || pendingQuestions.length > 0;
+    const batches = new Map();
+    for (const question of pendingQuestions) {
+      const key = question.traceId || question.id;
+      if (!batches.has(key)) batches.set(key, []);
+      batches.get(key).push(question);
+    }
+    const insertedBatches = new Set(), visibleRecords = [];
+    for (const item of clarificationConversationRecords(records)) {
+      const key = item.clarificationBatchId || item.traceId || item.id, batch = item.interactionKind === 'question' && batches.get(key);
+      if (batch) {
+        if (!insertedBatches.has(key)) visibleRecords.push({...item,id:`clarification-batch:${key}`,sequence:item.sequence || batch[0].sequence,
+          content:'',attachments:[],canReply:true,statusCode:'waiting',tone:'warning',clarificationQuestions:undefined,clarificationBatch:batch});
+        insertedBatches.add(key);
+        continue;
+      }
+      if (pendingIds.has(item.id)) continue;
+      visibleRecords.push(item.canReply && view.answeredQuestions?.has(item.id)
+        ? {...item,canReply:false,status:"",statusCode:"answered",tone:"teal"} : item);
+    }
     /** Frozen participant (or current employee) a record addresses, by saved ID, else by its saved name. */
     const recipientOf = item => {
       if (!item.to || item.recipientType === "human" || item.recipientType === "team") return null;
@@ -288,6 +517,14 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     };
     const body = (content, key) => html`<div class="collaboration-body" data-collaboration-body="${key}">
       <div class="collaboration-body-content">${collaborationMessageMarkup(content, agents.map(agent => agent.name))}</div></div>`;
+    const staticQuestions = questions => html`<ol class="clarification-static-list">${questions.map((question,index) => html`<li data-clarification-static-question="${question.id}">
+      <span>${index + 1}.</span><div>${collaborationMessageMarkup(question.content, agents.map(agent => agent.name))}${question.clarification?.reason
+        ? html`<p class="clarification-reason">${question.clarification.reason}</p>` : ''}${messageAttachments(question.attachments || [], run.id, "runs")}</div>
+    </li>`)}</ol>`;
+    const staticAnswers = answers => html`<ol class="clarification-answer-list">${answers.map((answer,index) => html`<li data-clarification-answer="${answer.id}">
+      ${answer.question ? html`<p class="clarification-answer-question">${index + 1}. ${answer.question}</p>` : html`<span>${index + 1}.</span>`}
+      <div>${collaborationMessageMarkup(answer.content, agents.map(agent => agent.name))}${messageAttachments(answer.attachments || [], run.id, "runs")}</div>
+    </li>`)}</ol>`;
     const renderRow = (item, startsDay) => {
       // Sender identity is saved with the Message. Frozen participants also
       // cover historical members missing from the compact latest Trace page.
@@ -295,6 +532,8 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
         || agents.find(agent => agent.id === item.senderId)) || { name: item.from };
       const divider = startsDay ? html`<div class="communication-day-divider"><time datetime="${item.timestamp}">${
         communicationDayLabel(item.timestamp)}</time></div>` : "";
+      const clarification = item.clarification;
+      const clarificationBatch = item.clarificationBatch;
       return html`${divider}<article class="collaboration-row ${item.senderType === "human" ? "from-human" : ""} ${item.canReply ? "needs-answer" : ""}" data-collaboration-record="${item.id}"${
         item.outgoing ? html` data-outgoing-state="${item.outgoing.status}"` : ''} data-tone="${item.tone}" data-sender-color="${sender.color
         || 'system'}" data-record-status="${item.statusCode}">
@@ -304,10 +543,15 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
       $t("交给")}">→</span>${recipientMarkup(item)}` : ""}<time datetime="${item.timestamp}" title="${exactTime(item.timestamp)}">${formatMessageTime(item.timestamp)}</time>${consoleLinks(item)}${item.status && !item.replyProgress ?
       html`<span class="collaboration-status">${$tm(item.status)}</span>` : ""}</header>
     <div class="collaboration-content">
-      ${item.canReply ? html`<div class="collaboration-question-heading">${$t("需要你回答")}</div>` : ""}${body(item.content, item.id)}${item.outgoing
-        ? outgoingAttachmentMarkup(item.outgoing) : messageAttachments(item.attachments || [], run.id, "runs")}
+      ${item.clarificationQuestions ? staticQuestions(item.clarificationQuestions) : item.clarificationAnswers ? staticAnswers(item.clarificationAnswers)
+        : clarificationBatch ? '' : body(item.content, item.id)}${item.outgoing
+        ? outgoingAttachmentMarkup(item.outgoing) : clarificationBatch || item.clarificationQuestions || item.clarificationAnswers ? '' : messageAttachments(item.attachments || [], run.id, "runs")}
       ${item.reason ? html`<p>${$tm(item.reason)}</p>` : ""}
-      ${item.canReply ? html`<button class="small-button primary" data-answer-message="${item.replyId}">${$t("回复此问题")}</button>` : ""}
+      ${clarification && !clarificationBatch && !item.clarificationQuestions && !item.canReply ? clarificationMetadata(clarification) : ''}
+      ${item.replyToSequence ? html`<span class="field-hint clarification-reply-reference">${$t("回复 #{0}", [item.replyToSequence])}</span>` : ''}
+      ${clarificationBatch ? clarificationBatchForm(clarificationBatch, messagingBlocked, content => collaborationMessageMarkup(content, agents.map(agent => agent.name)))
+        : item.canReply ? clarification ? clarificationBatchForm([{id:item.id,content:item.content,sequence:item.sequence,clarification}], messagingBlocked, content => collaborationMessageMarkup(content, agents.map(agent => agent.name)))
+        : html`<button class="small-button primary" data-answer-message="${item.replyId}">${$t("回复此问题")}</button>` : ''}
       ${item.addressedRecipients?.length ? item.deliveries.filter(d=>!d.executionTraceId).map(d => html`<span class="collaboration-status">${d.recipientName} · ${$tm(d.currentStatus)}</span>`) : ''}
     </div>${outgoingMessageFeedback(item.outgoing,'task')}</div></article>`;
     };
@@ -325,12 +569,13 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
       ${view.replyToMessageId && awaitingReply?.status !== "sending" ? html`<div class="reply-context"><span title="${replyQuestion?.content || ''}">${$t("回复")} <strong>${partyName(replyQuestion?.sender.type,replyQuestion?.sender.name) || ''}</strong>：${
         replyQuestion?.content || ''}</span><button type="button" class="text-action" data-clear-reply aria-label="${$t("取消当前回复")}">×</button></div>` : ''}
       <div class="mention-wrap"><div class="message-composer-input"><div class="communication-draft-attachments" data-task-attachments>${draftAttachments(view.attachments, "task",
-        view.sending || messagingBlocked)}</div><textarea id="instruction-text" name="content" rows="2" placeholder="${$t("输入消息…")}"></textarea></div><div class="mention-list"
+        view.sending || composerBlocked)}</div><textarea id="instruction-text" name="content" rows="2" placeholder="${pendingQuestions.length ? $t("请先回答上方待答问题…") : $t("输入消息…")}" ${
+        composerBlocked ? 'disabled' : ''}></textarea></div><div class="mention-list"
         id="mention-list"></div></div>
-      <input type="file" multiple data-task-file hidden><input type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp" data-task-image-file hidden>
-      <div class="communication-composer-actions">${attachmentControls("task", messagingBlocked || view.sending)}<button type="button" class="composer-icon-button" data-task-mention aria-label="${
-        $t("提及成员")}" title="${$t("提及成员")}" ${messagingBlocked || view.sending ? "disabled" : ""}>@</button><span class="composer-hint">${$t("Enter 发送 · Shift + Enter 换行")}</span><button
-        class="primary-button" type="submit" data-send-instruction ${messagingBlocked || view.sending ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+      ${taskAttachmentInputs}
+      <div class="communication-composer-actions">${attachmentControls("task", composerBlocked || view.sending)}<button type="button" class="composer-icon-button" data-task-mention aria-label="${
+        $t("提及成员")}" title="${$t("提及成员")}" ${composerBlocked || view.sending ? "disabled" : ""}>@</button><span class="composer-hint">${pendingQuestions.length ? $t("回答全部待答问题后可继续协作") : $t("Enter 发送 · Shift + Enter 换行")}</span><button
+        class="primary-button" type="submit" data-send-instruction ${composerBlocked || view.sending ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>${$t("发送")}</button></div></div>
 
     </form>`;
@@ -368,7 +613,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
       messageList.setAttribute("aria-busy", String(Boolean(view.collaborationLoading)));
       const identity = ({id, sourceAgentId, name, color}) => [id, sourceAgentId, name, color];
       const context = JSON.stringify([run.id, run.task.workspacePath, document.documentElement.lang, new Date().toDateString(),
-        markdownReady(), session.presentationPreferences?.showRecordConsole, agents.map(identity), run.participants?.map(identity)]);
+        markdownReady(), session.presentationPreferences?.showRecordConsole, agents.map(identity), run.participants?.map(identity), messagingBlocked]);
       updateRecords(messageList, visibleRecords, renderRow, context, {runId:run.id, workspacePath:run.task.workspacePath}, notices);
     }
     const laneMount = dock.querySelector('[data-task-lane-mount]');
@@ -379,9 +624,29 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
     restoreLaneFocus?.();
     $("#instruction-form")?.addEventListener("submit", sendInstruction);
     $("#reply-question")?.addEventListener("change", event => { view.replyToMessageId = event.target.value; });
-    if ($("#instruction-text")) { $("#instruction-text").value = view.draft; $("#instruction-text").disabled = messagingBlocked; $("#instruction-text").addEventListener('input',()=>{
+    if ($("#instruction-text")) { $("#instruction-text").value = view.draft; $("#instruction-text").disabled = composerBlocked; $("#instruction-text").addEventListener('input',()=>{
       view.draftRevision=(view.draftRevision || 0)+1;view.sendRequest=null;}); }
-    bindTaskAttachments(dock, view, workspace, agents, messagingBlocked);
+    bindTaskAttachments(dock, view, workspace, agents, composerBlocked);
+    messageList?.querySelectorAll?.('[data-clarification-batch]').forEach(form => {
+      if (form.onsubmit) return;
+      bindClarificationForm(form, run.id, ({results}) => {
+        for (const {questionId,result} of results) {
+          if (result.message && !view.collaborationItems?.some(item => item.id === result.message.id)) {
+            // Compact workspaces keep pending questions separate from messages.
+            const question = pendingQuestions.find(item => item.id === questionId)
+              || workspace.messages?.find(item => item.id === questionId);
+            const messages = question ? [question,result.message] : [result.message];
+            const record = collaborationRecords({...workspace,run,messages}, {includeCreation:false}).find(item => item.id === result.message.id);
+            if (record) view.outbox.set(result.message.id, {record,status:'confirmed',settled:true});
+          }
+        }
+        if (state.currentView === 'workspace' && state.workspace?.run.id === run.id && view.tab === 'collaboration') {
+          renderCollaboration(state.workspace, workspaceAgents(state.workspace, state.agents));
+          void loadCollaboration(run.id);
+          void loadWorkspace(run.id,{quiet:true}).catch(error=>toast($t("答复已保存，任务状态刷新失败：{0}",[error.message]),true));
+        }
+      }, {disabled:messagingBlocked});
+    });
     dock.querySelectorAll('[data-recover-task-message]').forEach(button=>button.onclick=()=>{
       const entry=view.outbox.get(button.dataset.recoverTaskMessage);if(!entry || view.sending)return;
       if(view.draft && view.draft!==entry.content){toast($t("输入框已有新草稿，请先保存或清空，再恢复这条消息。"),true);return;}
@@ -465,7 +730,7 @@ export function createCollaboration({ lanes, renderWorkspace, openCollaborationT
         }
         for (const item of incoming) {
           if (item.senderType === "human" && item.interactionKind === "answer" && item.replyToMessageId) {
-            (view.answeredQuestions ||= new Set()).add(item.replyToMessageId);
+            finishClarification(view, item.replyToMessageId);
           }
         }
         if(older){

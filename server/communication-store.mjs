@@ -110,7 +110,7 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       const run = journal.select('runs','taskId',id,{last:1})[0];
       return [{id,title:task.title,messageId:task.sourceChat.messageId,status:run?.status || task.status,
         runId:run?.id,questions:run?.status==='awaiting_human' ? journal.select('dispatches','status','waiting')
-          .filter(row=>row.runId===run.id).map(row=>journal.get('messages',row.waitingMessageId))
+          .filter(row=>row.runId===run.id).flatMap(row=>row.waitingQuestionIds || [row.waitingMessageId]).map(id=>journal.get('messages',id))
           .filter(m=>m?.recipient?.type==='human').map(m=>m.content.slice(0,240)) : [],
         summary:run?.acceptanceRequest ? (persistence.acceptanceReport(run) || run.acceptanceRequest.summary)?.slice(0,600) : undefined}];
     });

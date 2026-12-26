@@ -28,6 +28,7 @@ import { Txt } from '@/ui/text';
 import { useToast } from '@/ui/toast';
 import { useClient } from '@/workspace/session';
 
+const statusRow = { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 } as const;
 const ACTIVE = ['planning', 'running', 'awaiting_human', 'review'];
 
 function failureText(workspace: Workspace): string {
@@ -122,8 +123,12 @@ export default function TaskWorkspace() {
   if (task.isPending || (runId && workspace.isPending)) return (
     <View style={{ flex: 1, paddingTop: topInset, backgroundColor: colors.bgCanvas }}>
       {screen}
-      {current ? <View style={{ paddingHorizontal: 16 }}><StatusPill centered status={current.status} /></View>
-        : <LoadingState rows={1} label={$t('正在读取任务')} />}
+      <View style={[statusRow, { paddingHorizontal: 16 }]}>
+        {current ? <StatusPill centered status={current.status} /> : (
+          <View accessibilityRole="progressbar" accessibilityLabel={$t('正在读取任务')} accessibilityState={{ busy: true }}
+            style={{ width: 72, height: STATUS_PILL_HEIGHT, borderRadius: 999, backgroundColor: colors.bgActive }} />
+        )}
+      </View>
       <LoadingState rows={5} label={$t('正在读取协作记录与当前状态')} />
     </View>
   );
@@ -132,9 +137,9 @@ export default function TaskWorkspace() {
   if (!runId) {
     // A draft (created on the Mac): its brief, then start or edit.
     return (
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 16, paddingTop: 4, gap: 10 }}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 16, paddingTop: 0, gap: 10 }}>
         {screen}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <View style={statusRow}>
           <StatusPill centered status={current.status} />
           <View style={{ flex: 1 }} />
           {editable(current) ? <IconButton size={STATUS_PILL_HEIGHT} icon={Pencil} label={$t('编辑')} onPress={() => router.push({ pathname: '/task/compose', params: { taskId: current.id } })} /> : null}
@@ -176,7 +181,7 @@ export default function TaskWorkspace() {
     <ComposerLayout style={{ flex: 1, backgroundColor: colors.bgCanvas, paddingTop: topInset }}>
       {screen}
       <View style={{ paddingHorizontal: 16, paddingVertical: 0, gap: 4, borderBottomWidth: 1, borderBottomColor: colors.borderSubtle }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 }}>
+        <View style={statusRow}>
           <StatusPill centered status={automationAcceptance ? undefined : run.status} label={automationAcceptance ? $t('待验收') : autoRetryLabel(earliestAutoRetry(retries))}
             tone={automationAcceptance ? 'attention' : undefined} />
           {workspace.live ? <View accessibilityLabel={$t('实时同步')} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.live }} /> : null}

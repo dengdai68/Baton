@@ -71,3 +71,5 @@ Codex 原生 app-server 的 reasoning 条目仅取公开 summary，用于任务�
 Provider 子进程在原生启动环境上叠加 Runtime 默认变量和员工覆盖；使用当前登录账号的权限。Baton 管理的宿主、扩展发现与启动控制变量禁止覆盖。
 
 `runtimeCapabilities` 描述 Baton 实际适配的能力。Codex app-server 先确认 thread 与 turn，再回放提前到达的该轮事件。OpenCode 在统计与结果提取之前过滤无关会话。
+
+普通任务的人类澄清由执行范围内的 `baton_interaction.ask_user` 保存，返回 waiting 后释放当前执行，不保持 MCP 连接等待用户。

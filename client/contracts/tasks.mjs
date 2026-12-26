@@ -43,15 +43,36 @@ const message = object({
   recipientAgentIds: { ...strings('可选：本条指令的多个当前 Run 成员 ID，按人投递。与单个地址及澄清回复互斥。'), minItems: 1 }
 }, ['content']);
 
+const selectedIndices = { type: 'array', items: { type: 'integer', minimum: 0, maximum: 5 }, uniqueItems: true, maxItems: 6, description: '选择冻结选项的零起始位置。allowInput=false 的选择题至少选一项且不得填写文字。' };
+
+export const askUserInput = object({
+  questions: { type: 'array', minItems: 1, maxItems: 5, items: object({
+    question: { ...str('题干正文，不加题号。平台按数组顺序自动编号。'), minLength: 1, maxLength: 800 },
+    reason: { ...str('为什么需要用户补充或决定'), minLength: 1, maxLength: 500 },
+    options: { type: 'array', minItems: 0, maxItems: 6, items: object({
+      label: { ...str('选项名称'), minLength: 1, maxLength: 80 },
+      description: { ...str('选项说明'), maxLength: 160 },
+    }, ['label']) },
+    multiSelect: { type: 'boolean' },
+    allowInput: { type: 'boolean', default: true, description: '是否允许用户自己输入答案。默认 true，用户可以选择选项，也可以直接输入答案。设为 false 时不显示输入框，用户只能从选项中选择。没有选项的题目必须允许输入。' },
+  }, ['question', 'reason']) },
+}, ['questions']);
+
+const answers = { type:'array', minItems:2, maxItems:5, description:'多题时按原题顺序一次答完。每题填写 content、selectedIndices 或 attachmentIndices（本次附件列表的零起始下标）。',
+  items:object({ content:str('本题文字答复'), selectedIndices,
+    attachmentIndices:{type:'array', items:{type:'integer',minimum:0,maximum:9},uniqueItems:true,maxItems:10} }, []) };
+
 const reply = object({
   ...attachmentFields,
   clientRequestId,
-  content: str('对指定人类澄清问题的回答。'),
+  content: str('自由文字；选择选项或附有效附件时可省略。'),
+  selectedIndices, answers,
   replyToMessageId: str('questions 返回的未答人类问题 ID，精确指定，不猜名称。')
-}, ['content', 'replyToMessageId']);
+}, ['replyToMessageId']);
 
 const runMessage = object({
   ...uploadedMessage(message).properties,
+  selectedIndices, answers,
   replyToMessageId: reply.properties.replyToMessageId
 });
 

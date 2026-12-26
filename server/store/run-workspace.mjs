@@ -1,5 +1,5 @@
 import { timelineQuery, timelineRows } from "../run-timeline.mjs";
-import { clone, consoleAuditProjection } from "./shared.mjs";
+import { clarificationMessage, clone, consoleAuditProjection } from "./shared.mjs";
 import { taskCreationRecord } from "../../client/console-projections.mjs";
 import { usageReport } from "../usage.mjs";
 
@@ -60,7 +60,7 @@ export function runWorkspaceCommands(
         manager: current.manager,
         task: { kind: getTask(current.taskId).kind, workflowSnapshot: getTask(current.taskId).workflowSnapshot },
       },
-      messages: [...included.values()],
+      messages: [...included.values()].map(clarificationMessage),
       dispatches: dispatches.map(dispatchView),
       traces: [...traces.values()].filter(Boolean),
       events,
@@ -170,7 +170,7 @@ export function runWorkspaceCommands(
         if (creation && id === creation.id) return {id,at:creation.timestamp,kind:'task_created',from:'用户',to:creation.to,content:creation.content};
         const row = rows.get(id);
         return {id,sequence:row.sequence,at:row.createdAt,kind:row.kind,from:row.sender.name,to:row.recipient?.name,
-          replyTo:row.replyToMessageId,content:row.content,attachments:row.attachments?.map(file=>file.name)};
+          replyTo:row.replyToMessageId,content:row.content,...(row.clarification && {clarification:row.clarification}),...(row.clarificationAnswer && {clarificationAnswer:row.clarificationAnswer}),attachments:row.attachments?.map(file=>file.name)};
       });
       return {runId,items,hasMore:page.hasMore,nextBefore:page.hasMore ? page.nextBefore : null};
     },
@@ -365,7 +365,7 @@ export function runWorkspaceCommands(
         },
         traces,
         artifacts,
-        messages: journal.select("messages", "runId", runId).map((row,i)=>({...row,sequence:i+1})),
+        messages: journal.select("messages", "runId", runId).map((row,i)=>({...clarificationMessage(row),sequence:i+1})),
         decisions: journal.select("decisions", "runId", runId),
         events: journal.select("events", "runId", runId).filter(
           (item) => (!summary ||

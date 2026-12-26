@@ -3,6 +3,7 @@ import { ErrorState } from '@/ui/states';
 import { compactLeadingOptions } from '@/ui/header';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavigationThemeProvider } from 'expo-router';
+import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { type ReactNode,useEffect,useRef } from 'react';
@@ -30,11 +31,12 @@ function WorkspaceDetail({children}:{children:ReactNode}) {
 function Shell() {
   const notificationsOn = useNotificationsAllowed();
   usePushLifecycle();
+  const [fontLoaded,fontError] = useFonts({'Noto Sans SC':require('@shared/fonts/NotoSansSC-VariableFont.ttf')});
   const { scheme, colors } = useTheme();
   const { ready, active, expired,loadError,retryLoad } = useSession();
   useEffect(() => {
-    if (ready) void SplashScreen.hideAsync();
-  }, [ready]);
+    if (ready && (fontLoaded || fontError)) void SplashScreen.hideAsync();
+  }, [ready,fontLoaded,fontError]);
   if(loadError)return <ErrorState message={loadError} onRetry={retryLoad}/>;
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const navigationTheme = {

@@ -417,7 +417,7 @@ async function executeTaskCommand(client, operation, id, flags, page, stdin, opt
       input.clientRequestId = flags['client-request-id'];
     }
     validateInput(input, contracts.tasks[operation].input);
-    if (!input.content.trim() && !input.attachmentPaths?.length && !input.attachmentIds?.length) throw usage('协作内容不能为空');
+    if (!input.answers?.length && !input.content?.trim() && !input.selectedIndices?.length && !input.attachmentPaths?.length && !input.attachmentIds?.length) throw usage('协作内容不能为空');
     if (input.recipientAgentIds && (input.recipientAgentId || input.replyToMessageId))
       throw usage('多个接收成员不能与单个接收人或澄清回复同时指定');
     if (input.recipientAgentIds?.some(id => !/^[A-Za-z0-9_-]{1,128}$/.test(id))) throw usage('recipientAgentIds 需要精确成员 ID');
@@ -540,7 +540,7 @@ async function executeTaskCommand(client, operation, id, flags, page, stdin, opt
   }
   if (['questions', 'artifacts', 'collaboration'].includes(operation)) {
     // Like every list and record page: newest first.
-    const items = operation === 'questions' ? [...questions].sort(newestFirst).map(question => ({ ...keyFields(question, ['id', 'content', 'questionType', 'createdAt']), sender: reference(question.sender?.id, question.sender?.name), recipient: reference(question.recipient?.id, question.recipient?.name) })) : operation === 'artifacts' ? workspace.artifacts : collaborationRecords(workspace).reverse().map(({ tone, statusCode, ...record }) => record);
+    const items = operation === 'questions' ? [...questions].sort(newestFirst).map(question => ({ ...keyFields(question, ['id','sequence','content','clarification','questionType','createdAt']), sender: reference(question.sender?.id, question.sender?.name), recipient: reference(question.recipient?.id, question.recipient?.name) })) : operation === 'artifacts' ? workspace.artifacts : collaborationRecords(workspace).reverse().map(({ tone, statusCode, ...record }) => record);
     return { taskId: id, runId: run?.id || null, ...paginate(items) };
   }
   return { taskId: id, title: task.title, taskStatus: workspace.run?.task?.status || task.status, runId: run?.id || null, runStatus: workspace.run?.status || null,

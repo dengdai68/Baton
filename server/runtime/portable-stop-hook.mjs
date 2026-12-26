@@ -40,7 +40,7 @@ export async function withPortableStopHook(input, invoke) {
     const body = text ?? drafts.get(generation);
     drafts.clear();
     if (typeof body !== 'string') return {};
-    const instruction = await input.requestFormatCorrection(body, 'hook');
+    const instruction = input.onClarificationSaved?.() ? undefined : await input.requestFormatCorrection(body, 'hook');
     if (instruction) correcting = true;
     return { instruction };
   }

@@ -223,7 +223,13 @@ const instructionFlag = process.argv.indexOf("--append-system-prompt-file");
 const systemPrompt = instructionFlag < 0 ? "" : (await import("node:fs")).readFileSync(process.argv[instructionFlag+1],"utf8");
 const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt + String.fromCharCode(10,10) + "[本轮输入]" + String.fromCharCode(10) + userPrompt;
 writeFileSync(${JSON.stringify(capture)}, prompt);
-const result = { kind: "node_result", summary: "need human clarification", artifacts: [], decisions: [], needsHuman: true, consultation: { audience: "human", recipientAgentId: "", question: "确认下一步", questionType: "scope", routingReason: "需人类确认", consideredMemberIds: ["agent_analyst"] }, inputAssessment: { sufficient: false, sourceNodeIds: [], rationale: "需澄清", missingEvidence: ["人类范围"] }, deliveryReview: null, managerDecision: null };
+const config = JSON.parse((await import('node:fs')).readFileSync(process.argv.at(process.argv.lastIndexOf('--mcp-config')+1),'utf8'));
+const {request} = await import('node:http');
+await new Promise((resolve,reject)=>{
+  const req=request({socketPath:config.mcpServers.baton_interaction.env.BATON_HISTORY_SOCKET,path:'/query',method:'POST'},res=>{res.resume();res.once('end',()=>res.statusCode===200?resolve():reject(Error('ask_user failed')));});
+  req.on('error',reject);req.end(JSON.stringify({tool:'ask_user',args:{questions:[{question:'确认下一步',reason:'需人类确认'}]}}));
+});
+const result = { summary: 'This late report must not be accepted.' };
 console.log(JSON.stringify({ type: "result", result: JSON.stringify(result) }));
 `);
   await chmod(executable, 0o755);
@@ -755,6 +761,8 @@ test("real orchestration keeps provider retries and protocol escalation", async 
   const executable = join(root, "provider.mjs");
   await writeFile(executable, `#!/usr/bin/env node
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {askUserFixture} from ${JSON.stringify(new URL('./helpers/provider-ask-user.mjs',import.meta.url).href)};
+
 const userPrompt = process.argv.at(-1) || "";
 const instructionFlag = process.argv.indexOf("--append-system-prompt-file");
 const systemPrompt = instructionFlag < 0 ? "" : (await import("node:fs")).readFileSync(process.argv[instructionFlag+1],"utf8");
@@ -772,7 +780,7 @@ if (prompt.includes('"purpose":"delivery_review"')) {
 } else if (prompt.includes("任务级项目经理")) {
   out.needsHuman = true;
   out.inputAssessment = { sufficient: false, sourceNodeIds: [], rationale: "需要人类决策", missingEvidence: ["人类判断"] };
-  out.consultation = { audience: "human", recipientAgentId: "", question: "确定性失败已升级，请人类决策", questionType: "escalation", routingReason: "团队无法修复的确定性失败", consideredMemberIds: ["agent_tester"] };
+  await askUserFixture([{question:'确定性失败已升级，请人类决策',reason:'团队无法修复的确定性失败'}]);
 } else if (prompt.includes('工作流节点：testing')) {
   if (prompt.includes("变动错误") && prompt.includes('"lastErrorKind":"workspace_artifact"')) {
     console.log(JSON.stringify({ type: "result", result: "这不是合法JSON" }));
@@ -930,6 +938,8 @@ for (const scenario of ['single', 'corrected', 'repeated', 'mixed', 'consultatio
     const executable = join(root, 'provider.mjs'), fixed = join(root, 'fixed');
     await writeFile(executable, `#!/usr/bin/env node
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
+import {askUserFixture} from ${JSON.stringify(new URL('./helpers/provider-ask-user.mjs',import.meta.url).href)};
+
 const system=readFileSync(process.argv[process.argv.indexOf('--append-system-prompt-file')+1],'utf8'),prompt=process.argv.at(-1);
 const manager=JSON.parse(system.match(/可咨询角色：(.*)/)[1]).find(x=>x.taskRole==='manager').id;
 const isManager=system.includes('任务级项目经理'),scenario=${JSON.stringify(scenario)};
@@ -942,7 +952,7 @@ if(isManager){
  if(done)result={summary:'员工已交接',managerDecision:{nextNodeId:null,nextAgentId:null}};
  else if(scenario==='repeated'&&!existsSync(${JSON.stringify(fixed)})||scenario==='corrected'&&!correction)result={summary:'派工报告仍保留',managerDecision:{...decision,unexpected:true}};
  else if(scenario==='mixed'&&!correction)result={summary:'混用决定',managerDecision:decision,consultation:{audience:'human',question:'不得真的创建此问题'}};
- else if(scenario==='consultation'&&!correction)result={summary:'咨询目标无效',consultation:{audience:'agent',recipientAgentId:'missing',question:'不得真的创建此问题'}};
+ else if(scenario==='consultation'&&!correction)result={summary:'咨询目标无效',consultation:{recipientAgentId:'missing',question:'不得真的创建此问题'}};
  else result={summary:'概要不替代完整定向指令',managerDecision:decision};
 }else{
  if(!prompt.includes('EXACT_WORKER_INSTRUCTION'))throw Error('instruction was lost');
@@ -997,7 +1007,7 @@ console.log(JSON.stringify({type:'result',is_error:false,result:JSON.stringify(r
 
 
 for (const scenario of ['manager', 'employee', 'same', 'empty', 'missing']) {
-  test(`consultation keeps a distinct report before its question: ${scenario}`, async t => {
+  test(`ask_user ignores late reports without losing the question: ${scenario}`, async t => {
     const root = await mkdtemp(join(tmpdir(), 'af-consultation-report-'));
     const databasePath = join(root, 'state.sqlite');
     let store = createCatalogFixtureStore({ databasePath, workspaceRoot: join(root, 'work') });
@@ -1005,12 +1015,14 @@ for (const scenario of ['manager', 'employee', 'same', 'empty', 'missing']) {
     const executable = join(root, 'provider.mjs'), started = join(root, 'started');
     await writeFile(executable, `#!/usr/bin/env node
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
+import {askUserFixture} from ${JSON.stringify(new URL('./helpers/provider-ask-user.mjs',import.meta.url).href)};
 const system=readFileSync(process.argv[process.argv.indexOf('--append-system-prompt-file')+1],'utf8');
 const manager=JSON.parse(system.match(/可咨询角色：(.*)/)[1]).find(x=>x.taskRole==='manager').id;
 const scenario=${JSON.stringify(scenario)};let result;
 if(!existsSync(${JSON.stringify(started)})){
  writeFileSync(${JSON.stringify(started)},'consulted');
- result={consultation:{audience:'human',question:'请确认是否继续交付？'}};
+ await askUserFixture([{question:'请确认是否继续交付？',reason:'需用户决定'}]);
+ result={};
  if(scenario!=='missing')result.summary=scenario==='same'?'  请确认是否继续交付？  ':scenario==='empty'?'':'H3耗时108分钟，Seedance耗时15分钟。';
 }else if(system.includes('任务级项目经理'))result={summary:'已收到确认，提交人类验收。',managerDecision:{nextNodeId:null,nextAgentId:null}};
 else result={summary:'已收到确认，交回经理。',handoff:{recipientAgentId:manager}};
@@ -1027,31 +1039,19 @@ console.log(JSON.stringify({type:'result',is_error:false,result:JSON.stringify(r
     assert.equal(workspace.run.status, 'awaiting_human');
     assert.equal(workspace.pendingQuestions.length, 1);
     const question = workspace.pendingQuestions[0];
-    const reports = workspace.messages.filter(message => message.content.includes('H3耗时108分钟'));
-    const distinct = ['manager', 'employee'].includes(scenario);
-    assert.equal(reports.length, distinct ? 1 : 0);
-    assert.equal(workspace.messages.length, distinct ? 3 : 2, 'no duplicate question, invented fallback or JSON envelope');
-    if (distinct) {
-      const report = reports[0];
-      assert.equal(report.sender.id, question.sender.id);
-      assert.equal(report.traceId, question.traceId);
-      assert.equal(report.startMessageId, question.startMessageId);
-      assert.ok(report.startMessageId);
-      assert.ok(workspace.messages.indexOf(report) < workspace.messages.findIndex(message => message.id === question.id));
-      assert.ok(collaborationRecords(store.getRunCollaboration(run.id, { limit: 20 }).workspace).some(row => row.content === report.content));
-    }
+    assert.equal(workspace.messages.length, 2, 'late provider output does not become a new report');
+    assert.ok(question.startMessageId);
     const parent = workspace.dispatches.find(delivery => delivery.waitingMessageId === question.id);
     assert.equal(parent.status, 'waiting');
-    assert.equal(store.claimDispatch(run.id), null);
     store.close(); store = createCatalogFixtureStore({ databasePath, workspaceRoot: join(root, 'work') });
-    assert.equal(store.getRunWorkspace(run.id).messages.filter(message => message.content.includes('H3耗时108分钟')).length, distinct ? 1 : 0);
+    assert.equal(store.getRunWorkspace(run.id).messages.filter(message => message.content.includes('H3耗时108分钟')).length, 0);
     const answer = store.answerQuestion(run.id, question.id, '继续交付', { type: 'human', id: 'human_operator', name: '你' });
     assert.equal(answer.replyToMessageId, question.id);
     await executeRun(store, run.id, options);
     workspace = store.getRunWorkspace(run.id);
     assert.equal(workspace.run.status, 'awaiting_acceptance');
     assert.equal(workspace.pendingQuestions.length, 0);
-    assert.equal(workspace.messages.filter(message => message.content.includes('H3耗时108分钟')).length, distinct ? 1 : 0);
+    assert.equal(workspace.messages.filter(message => message.content.includes('H3耗时108分钟')).length, 0);
     assert.ok(workspace.dispatches.every(delivery => ['done', 'cancelled'].includes(delivery.status)));
     store.confirmRunCompletion(run.id); assert.equal(store.getRun(run.id).status, 'completed');
     assert.equal(store.getRunMessage(run.id, input.message.id).content, '两路视频分别用了多久？');
@@ -1158,7 +1158,7 @@ test('manager coordination schema is strict, exclusive and follows the task kind
     assert.deepEqual(batch.properties.assignments.items.properties.instruction, { type: 'string' }, 'every batch item carries the instruction the Store requires');
     assert.deepEqual(wait.properties.wait, { type: 'boolean', enum: [true] });
     assert.deepEqual([acceptance.properties.nextNodeId, acceptance.properties.nextAgentId], [{ type: 'null' }, { type: 'null' }]);
-    assert.deepEqual(consultation.properties.audience.enum, automation ? ['agent'] : ['agent', 'human']);
+    assert.deepEqual(consultation.properties.audience?.enum, automation ? ['agent'] : undefined);
     t.diagnostic(`coordination=${JSON.stringify(branchKeys(schema.properties.coordination))} decision=${JSON.stringify(branchKeys(decision))}`);
   }
 });

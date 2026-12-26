@@ -62,6 +62,7 @@ async function launch(input, { content = () => null, cancelledError = message =>
   await writeFile(instructionsPath, JSON.stringify({ systemPrompt: input.systemPrompt || '', outputSchema: input.outputSchema, sessionId, validationSocket, plugins,workspacePath:input.workspacePath,workspaceHook:input.workspaceHook }), { mode: 0o600 });
   const entries = Object.entries(servers).map(([name, { ref }]) => ({ id: `baton-mcp-${ref.id}`, name: '@deepseek-ai/dsh-mcp-client', config: { transport: 'stdio', serverName: ref.mcpAdapterVersion===2 ? name : `market_${ref.id.replaceAll('-', '').slice(0, 24)}`, command: process.execPath, args: [fileURLToPath(new URL('./mcp-launcher.mjs', import.meta.url)), ref.path, ref.sha256, name], env: process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}, failOnStartupError: true } }));
   if (input.historyMcp) entries.push({ id: 'baton-history', name: '@deepseek-ai/dsh-mcp-client', config: { transport: 'stdio', serverName: 'baton_history', command: input.historyMcp.command, args: input.historyMcp.args, env: input.historyMcp.env || {}, failOnStartupError: true } });
+  if (input.interactionMcp) entries.push({ id: 'baton-interaction', name: '@deepseek-ai/dsh-mcp-client', config: { transport: 'stdio', serverName: 'baton_interaction', command: input.interactionMcp.command, args: input.interactionMcp.args, env: input.interactionMcp.env || {}, failOnStartupError: true } });
   if (input.memoryMcp) entries.push({ id: 'baton-memory', name: '@deepseek-ai/dsh-mcp-client', config: { transport: 'stdio', serverName: 'baton_memory', command: input.memoryMcp.command, args: input.memoryMcp.args, env: input.memoryMcp.env || {}, failOnStartupError: false } });
   entries.push({ id: 'baton', name: plugin, config: { instructionsPath } });
   const rows = [
@@ -177,7 +178,8 @@ async function launch(input, { content = () => null, cancelledError = message =>
 
 export async function runDshSdk(input, helpers) {
   if (!input.outputSchema) return launch(input, helpers);
-  const validateResult = createResultValidator(input.outputSchema);
+  const validate = createResultValidator(input.outputSchema);
+  const validateResult = text => input.onClarificationSaved?.() ? null : validate(text);
   // The external CLI cannot import dependencies from a packaged Electron app.
   // Keep validation inside Baton and scope the bridge to this invocation.
   const prefix = join(tmpdir(), 'baton-format-');

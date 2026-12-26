@@ -50,7 +50,7 @@ export async function runWithResultValidation(input, invoke) {
   let turn = {
     ...input,
     onEvent,
-    requestFormatCorrection: (text, source) => reserveCorrection(validate(text), source),
+    requestFormatCorrection: (text, source) => input.onClarificationSaved?.() ? null : reserveCorrection(validate(text), source),
     reviewTerminalResult(text) {
       terminalReview = { text, issue: validate(text) };
     }
@@ -64,6 +64,7 @@ export async function runWithResultValidation(input, invoke) {
       if (!attempts || error.name === 'RuntimeCancelledError') throw error;
       throw Object.assign(new Error('原会话的格式纠正未完成。', { cause: error }), { retryable: false });
     }
+    if (input.onClarificationSaved?.()) return result;
     const reviewed = terminalReview !== undefined && terminalReview.text === result.finalText;
     const issue = reviewed ? terminalReview.issue : validate(result.finalText);
     if (!issue) return result;

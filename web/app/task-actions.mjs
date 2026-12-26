@@ -11,6 +11,7 @@ import { $, toast } from "./components.mjs";
 import { api } from "./api.mjs";
 import { openModal, closeModal } from "./dialogs.mjs";
 import { advanceInbox, refreshInbox, renderInbox } from "./inbox.mjs";
+import { uploadTaskAttachments } from "./collaboration.mjs";
 
 /** Wire task start, retry, pause, completion, deletion and operator instructions. */
 export function createTaskActions({ refresh, setView, confirmTaskOutgoing, renderCollaboration, loadCollaboration, loadWorkspace, renderWorkspace, newTaskModal }) {
@@ -64,7 +65,14 @@ export function createTaskActions({ refresh, setView, confirmTaskOutgoing, rende
     const replyToMessageId = form.get("replyToMessageId") || null;
     const runId = state.selectedRunId;
     const view = workspaceView(runId);
-    if (!replyToMessageId && pendingHumanQuestions(state.workspace, view).length) { toast($t("请在待答问题上点击「回复此问题」，再发送回答。"), true); return; }
+    if (!replyToMessageId) {
+      const questions = pendingHumanQuestions(state.workspace, view);
+      if (questions.length) {
+        toast(questions.some(question => question.clarification) ? $t("任务正在等待人类澄清，请先回复待回答问题，不能追加新指令")
+          : $t("请在待答问题上点击「回复此问题」，再发送回答。"), true);
+        return;
+      }
+    }
     const parsed = replyToMessageId ? {ids:[]} : resolveAddresses(content,agents);
     if (parsed.issue) { toast($t("请核对 @ 的成员，或从列表中选择。"),true); return; }
     const targets = agents.filter(agent => parsed.ids.includes(agent.id));
@@ -91,15 +99,12 @@ export function createTaskActions({ refresh, setView, confirmTaskOutgoing, rende
     renderCollaboration(state.workspace, agents);
     if (input && state.selectedRunId === runId) input.ownerDocument.getElementById('instruction-text')?.focus({preventScroll:true});
     try {
-      for (const item of attachments) if (!item.uploaded) {
-        const result = await api(`/api/runs/${runId}/attachments?name=${encodeURIComponent(item.file.name)}`, {method:'POST',headers:{'Content-Type':'application/octet-stream'},body:item.file});
-        item.uploaded = result.attachment;
-      }
+      const attachmentIds = attachments.length ? await uploadTaskAttachments(runId, attachments) : [];
       const result = await api(`/api/runs/${runId}/messages`, {
         method: "POST",
         body: JSON.stringify({
           clientRequestId: outgoing.id, ...address,
-          replyToMessageId: replyToMessageId || undefined, content, attachmentIds: attachments.map(item => item.uploaded.id)
+          replyToMessageId: replyToMessageId || undefined, content, attachmentIds
         }),
       });
       confirmTaskOutgoing(view,outgoing,{message:result.message});

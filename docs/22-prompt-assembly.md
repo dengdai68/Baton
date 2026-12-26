@@ -46,7 +46,7 @@ Task 冻结配置。Run 每员工独立绑定原生会话；节点变化、咨�
 
 协调对象支持整段 JSON、代码围栏 JSON，或说明后唯一且完整的末尾 JSON 对象；解析遵循字符串/转义边界，不用贪婪括号正则。未围栏形式遇到多对象、尾随说明或不含协调字段时保留普通文字，不猜测路由。原始回复仍保存。
 
-经理协调轮次（purpose 为 manager）对所有 Runtime 下发同一个 Schema，交付唯一 JSON 对象，前后不能再有说明文字：Claude Code 使用 `--json-schema`，Codex 使用 `--output-schema` 或 app-server `outputSchema`，Qwen Code 使用 `--json-schema`，支持工具与结构化输出并用的 Gemini 模型通过主聊天配置传递 `responseJsonSchema`。Schema 写入当前 Trace 的 `internal/provider-schema.json`，按轮次作为调用参数传入。回复为 `{summary, coordination}`：coordination 恰好是 managerDecision、handoff、consultation 之一（自动化另有 automationFailure）；managerDecision 再分为单人派工、批量派工、`wait:true`、null/null 提交验收四个互斥形式，批量派工项必须带 instruction。Codex 严格模式要求字段都出现，可选值用 null。这样模型既不能漏交协调决定，也不能把批量派工与等待、咨询与派工混在一起。Orchestrator 把 coordination 展开为上述协议字段，null 的 instruction、rationale 视为省略（单人派工改用 summary）；rawResponse 保存 Provider 原文。不含 coordination 的回复说明 Provider 未执行 Schema，按原协议处理，缺少决定仍走一次纠正。员工 node/instruction、咨询与人类咨询轮次不加 Schema，普通文字仍可交接。DeepSeek Harness 在主代理请求结束时通过 Hook 校验。本身没有输出 Schema 参数的 CLI 在原会话内按具体错误纠正最终答复，最多两次。
+经理协调轮次（purpose 为 manager）对所有 Runtime 下发同一个 Schema，交付唯一 JSON 对象，前后不能再有说明文字：Claude Code 使用 `--json-schema`，Codex 使用 `--output-schema` 或 app-server `outputSchema`，Qwen Code 使用 `--json-schema`，支持工具与结构化输出并用的 Gemini 模型通过主聊天配置传递 `responseJsonSchema`。Schema 写入当前 Trace 的 `internal/provider-schema.json`，按轮次作为调用参数传入。回复为 `{summary, coordination}`：coordination 恰好是 managerDecision、handoff、consultation 之一（自动化另有 automationFailure）；managerDecision 再分为单人派工、批量派工、`wait:true`、null/null 提交验收四个互斥形式，批量派工项必须带 instruction。Codex 严格模式要求字段都出现，可选值用 null。这样模型既不能漏交协调决定，也不能把批量派工与等待、咨询与派工混在一起。Orchestrator 把 coordination 展开为上述协议字段，null 的 instruction、rationale 视为省略（单人派工改用 summary）；rawResponse 保存 Provider 原文。不含 coordination 的回复说明 Provider 未执行 Schema，按原协议处理，缺少决定仍走一次纠正。员工 node/instruction 与成员咨询轮次不加 Schema，普通文字仍可交接。DeepSeek Harness 在主代理请求结束时通过 Hook 校验。本身没有输出 Schema 参数的 CLI 在原会话内按具体错误纠正最终答复，最多两次。
 
 ## 新消息不是历史重放
 
@@ -96,7 +96,7 @@ managerDecision 接受单人 nextNodeId/nextAgentId、批量 assignments 或 wai
 
 purpose 为 manager 时，经理给出 managerDecision、handoff 或 consultation。只有文字“等待验收”不会改变领域状态；缺少协调决定时在原投递附具体反馈，请原经理会话纠正一次，重复拒收则标记失败，经理明确的 null/null 决定才提交验收。经理作用限于协调与依据成员报告汇总，不重复专业核验或修改员工交付。经理全流程调用的当前投递不带约定性首节点 ID，避免误称其仍在最初阶段。
 
-角色可通过 handoff.recipientAgentId 交接给任意其他参与者，不能指向自己；@ 人类转换为精确澄清。handoff、consultation、managerDecision 互斥。人类重试以动态“继续”输入恢复原投递，不形成 Message；经理空闲巡检复用成员消息回执，只携带未接收的新消息与必要的目标、职责和决策变化，不另附最近 30 条正文。Trace.inputMessageId 是平台生成的不可变本轮输入 ID，输出 Message.startMessageId 关联它，控制台依据该 ID 定位私有脱敏提示词。
+角色可通过 handoff.recipientAgentId 交接给任意其他参与者，不能指向自己；普通任务只能用 baton_interaction.ask_user 向人类提问。handoff、consultation、managerDecision 互斥。人类重试以动态“继续”输入恢复原投递，不形成 Message；经理空闲巡检复用成员消息回执，只携带未接收的新消息与必要的目标、职责和决策变化，不另附最近 30 条正文。Trace.inputMessageId 是平台生成的不可变本轮输入 ID，输出 Message.startMessageId 关联它，控制台依据该 ID 定位私有脱敏提示词。
 
 任务系统规则建议 clone 独立成一次工具调用，后续再修改和提交，为内置仓库登记 Hook 提供清晰边界。沟通提示词与协调协议不变。
 
@@ -116,7 +116,9 @@ Task.kind=automation 时替换人类验收/澄清指令：只列经理/员工，
 
 任务和沟通共用纯组装的资料计划：单段目标/职责/Decision 或消息正文超过 4096 个 JavaScript 字符时不内联；批量未读协作投影超过8192字符时整包另存资料文件，正文与记录均不截断。消息和其他段均使用可读的资料文件引用，批量消息按展示顺序写为纯文本。原文由 Run Files 在调用前写入 records/runs/<RunID>/input-materials 或 records/communications/<会话ID>/input-materials，文件名按原文 SHA256 寻址，目录0700、文件0600，排他创建；存在文件须逐字校验，拒绝符号链接及篡改。写入失败停止调用，不静默截断或回退内联。正文、来源、附件与原始消息仍完整保存，文件不是新的业务指令。系统指令要求处理前读取相关资料；已读未变内容无需重读。文件被读后仍消耗上下文，不承诺零 Token。
 
-目标、职责和消息的回执与摘要针对原文。未读会话历史在本轮请求之前，空历史显示“无”。消息按 Run 内序号显示。背景超过 20 条时提示用 baton_history 的 current_collaboration 查询，传 limit=20，再用 nextBefore 作为 before 向前翻页。常规消息展示发送者和接收者名称、动作与正文。同名员工附 ID，有原始问题时引用其正文，否则以消息编号说明回复关系，附件与长正文仍按原规则传递。切换 Provider 的完整历史已提供背景，只另列本轮待办。
+目标、职责和消息的回执与摘要针对原文。未读会话历史在本轮请求之前，空历史显示“无”。消息按 Run 内序号显示。背景超过 20 条时提示用 baton_history 的 current_collaboration 查询，传 limit=20，再用 nextBefore 作为 before 向前翻页。常规消息展示发送者和接收者名称、动作与正文。同名员工附 ID，有原始问题时引用其正文，否则以消息编号说明回复关系，附件与长正文仍按原规则传递。
+
+一条 `clarification_answer` 在本轮请求中按原题顺序展开，逐题写为 `问题N. 原问题` 和 `回答：答案`，不再重复“原始问题（仅供参考）”、消息序号或“澄清答复”外壳；附件仍在对应题后逐项列出，长正文物化与输入回执不变。成员咨询答复继续使用原有来源引用，不混入该格式。切换 Provider 的完整历史已提供背景，只另列本轮待办。
 
 系统指令要求在确认响应、派工、等待、提交验收前调用 `current_task`。查询旧约定或原话时调用 `current_collaboration`。不逐轮附带 Trace、排队清单、状态增量或计数，协调时仍由 Store 校验真实状态。
 
@@ -143,3 +145,7 @@ summary 表示完整公开沟通正文，不是另写工作汇报或压缩摘要
 自动化的操作者可主动发指令；历史轮次的 inquiry 只需回答，员工不得主动要求操作者澄清。
 
 群聊目标消息包含动作、来源和回复关系。跨 Provider 超长历史在目标模型分块摘要之外，附加最多 12 KiB 最近完整记录；超大单条保留在原文材料中。历史不可视作新的派工。
+
+普通任务有效执行可用 `baton_interaction.ask_user`：输入 `questions` 数组，每题含 `question`、`reason`，可选 `options`（各含 `label`、可选 `description`）和 `multiSelect`。题干不含题号，平台按数组顺序统一编号。同批 1 至 5 题，整批答复后继续。是否允许自填由工具的 MCP Schema 说明，系统提示词不重复这项参数说明。先查再问只是一句工作提示，不强制核实或查重。工具保存成功后结束本轮，忽略迟到协调输出，不触发经理格式纠错。
+
+任务未读会话历史按实际消息取最近 20 条。成员确认接收本轮输入后，以上次选取输入时的末条消息为界，此前未展示的旧背景不再自动回填，仍可主动查询。新投递中明确转交的旧消息不受此限制。一次批量提问及其答复各占一条，各自记录已读回执。

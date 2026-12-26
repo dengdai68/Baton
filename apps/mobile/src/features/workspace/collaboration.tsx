@@ -5,16 +5,16 @@ import { validateInput } from '@shared/contracts/validate.mjs';
 import { uploadAttachmentIds } from '@/api/attachments';
 import type { TaskMessageInput, TaskReplyInput } from '@/api/contracts.generated';
 import { Divider } from '@/ui/layout';
-// Task collaboration: paged records, question cards, the acceptance and failure
-// banners above, and a composer with the Mac's send rules (web/app.js
-// sendInstruction): reply to the pending question first, at most one @member,
-// attachments uploaded before the message, local "sending" records confirmed by id.
+// Task collaboration: paged records, inline human clarification forms and a
+// composer for ordinary messages. Replies always reference the selected
+// question; regular messages never become implicit answers. Attachments use
+// the same uploader and local "sending" records are confirmed by request id.
 import { router } from 'expo-router';
-import { MessagesSquare, Reply, SquareTerminal } from 'lucide-react-native';
+import { MessagesSquare, SquareTerminal } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, FlatList, View } from 'react-native';
 
-import { partyName, workspaceAgents } from '@shared/console-projections.mjs';
+import { clarificationConversationRecords, partyName, workspaceAgents } from '@shared/console-projections.mjs';
 import { useCatalog } from '@/features/catalog';
 import { LocalAttachments, type MessageAttachment, MessageAttachments } from '@/features/messages/attachment';
 import { dayLabel, sameDay } from '@/features/messages/day';
@@ -29,7 +29,9 @@ import { EmptyState, ErrorState, LoadingState } from '@/ui/states';
 import { Txt } from '@/ui/text';
 import { useToast } from '@/ui/toast';
 import { useClient } from '@/workspace/session';
-import { type CollaborationRecord, collaborationItems, type useCollaboration, type Workspace } from './data';
+import { type CollaborationRecord, collaborationItems, pendingQuestionRecord, type Question, type useCollaboration, type Workspace } from './data';
+import { clarificationBatches, emptyReplyDraft } from './clarification';
+import { ClarificationBatchReply, type ClarificationAnswerControl } from './clarification-form';
 
 type Outgoing = {
   id: string; content: string; createdAt: string; status: OutgoingMessageStatus;
@@ -46,7 +48,9 @@ export function Collaboration({ workspace, collaboration, header, onOpenConsole,
   const toast = useToast();
   const catalog = useCatalog();
   const { run } = workspace;
-  const records = collaborationItems(collaboration.data?.pages);
+  const savedRecords = collaborationItems(collaboration.data?.pages);
+  const records = clarificationConversationRecords(savedRecords);
+  const questionById = new Map(savedRecords.map((item) => [item.id, item]));
   const [draft, setDraft] = useMessageDraft('run', run.id);
   const [attachments, setAttachments] = useWorkspaceDraft<LocalAttachment[]>('run',run.id,'attachments',[]);
   const [outbox, setOutbox] = useWorkspaceDraft<Outgoing[]>('run',run.id,'outbox',[]);
@@ -54,17 +58,20 @@ export function Collaboration({ workspace, collaboration, header, onOpenConsole,
   const sendInProgress = useRef(false);
   const [acknowledgedReplies, setAcknowledgedReplies] = useState<string[]>([]);
   const questions = (workspace.pendingQuestions || []).filter((item) => item.recipient?.type === 'human' && !acknowledgedReplies.includes(item.id));
-  const [savedReply, setReplyTo] = useWorkspaceDraft<string|null>('run',run.id,'reply',null);
-  const replyTo=savedReply ?? undefined;
-  const effectiveReply = replyTo === undefined || (replyTo && !questions.some((item) => item.id === replyTo)) ? questions[0]?.id || '' : replyTo;
-  const replyQuestion = questions.find((item) => item.id === effectiveReply);
+
+  const [batchSubmitting, setBatchSubmitting] = useState(false);
+  const batchReplying = useRef(false);
+
+  const batches = clarificationBatches(questions);
+  const batchByKey = new Map(batches.map(batch => [batch[0].traceId || batch[0].id, batch]));
+  const collapsedQuestions = new Set(batches.flatMap(batch => batch.slice(1).map(question => question.id)));
   const agents = workspaceAgents(workspace, catalog.data?.agents || []) as Array<{ id: string; name: string; color?: string; sourceAgentId?: string }>;
   const blocked = Boolean(run.task.archivedAt || run.status === 'failed');
   const list = useRef<FlatList>(null);
   const history = useMessageList(collaboration);
 
   // Confirmed records replace local entries with the same clientRequestId.
-  const confirmed = new Set(records.map((item) => item.clientRequestId).filter(Boolean));
+  const confirmed = new Set(savedRecords.map((item) => item.clientRequestId).filter(Boolean));
   const pending = outbox.filter((item) => !confirmed.has(item.id));
   useEffect(() => {
     if (pending.length !== outbox.length) setOutbox(pending);
@@ -85,14 +92,14 @@ export function Collaboration({ workspace, collaboration, header, onOpenConsole,
     const content = (retry?.content ?? draft).trim();
     const files = retry?.attachments ?? attachments;
     if (!content && !files.length) return;
-    const reply = retry ? retry.replyToMessageId : effectiveReply || null;
-    if (!reply && questions.length) { toast($t('请在待答问题上点击「回复此问题」，再发送回答。'), true); return; }
-    const parsed: {ids:string[];issue?:string} = retry || reply ? {ids:[]} : resolveAddresses(content,agents);
+    const reply = retry?.replyToMessageId || null;
+    if (!reply && questions.length) { toast($t('请在对应问题卡片内填写答复；普通消息不会作为澄清回答。'), true); return; }
+    const parsed: {ids:string[];issue?:string} = retry ? {ids:[]} : resolveAddresses(content,agents);
     if (parsed.issue) {toast($t('请核对 @ 的成员，或从列表中选择。'),true);return;}
     const targets = agents.filter(agent=>parsed.ids.includes(agent.id));
     const entry: Outgoing = retry ? { ...retry, status: 'sending', error: undefined } : {
       id: requestId(), content, createdAt: new Date().toISOString(), status: 'sending', replyToMessageId: reply,
-      recipientAgentIds: targets.map(agent => agent.id), recipientName: reply ? replyQuestion?.sender.name : (targets.map(agent => agent.name).join("、") || run.manager?.name), attachments: files,
+      recipientAgentIds: targets.map(agent => agent.id), recipientName: targets.map(agent => agent.name).join("、") || run.manager?.name, attachments: files,
     };
     sendInProgress.current = true;
     setOutbox((current) => [...current.filter((item) => item.id !== entry.id), entry]);
@@ -113,10 +120,7 @@ export function Collaboration({ workspace, collaboration, header, onOpenConsole,
       const result = await client.post<{ interactionOnly?: boolean; resumed?: boolean }>(base + '/messages', input);
       setOutbox((current) => current.map((item) => item.id === entry.id ? { ...item, status: 'accepted' } : item));
       toast(result.interactionOnly ? $t('问题已发送，仅答疑，不恢复业务流程') : result.resumed ? $t('消息已发送，任务已继续') : $t('消息已入队，不打断正在执行的成员'));
-      if (reply) {
-        setAcknowledgedReplies((current) => [...current, reply]);
-        setReplyTo((current) => current === reply ? null : current);
-      }
+      if (reply) setAcknowledgedReplies((current) => [...current, reply]);
     } catch (error) {
       setOutbox((current) => current.map((item) => (item.id === entry.id ? { ...item, status: 'unconfirmed', error: (error as Error).message } : item)));
       toast((error as Error).message, true);
@@ -129,22 +133,73 @@ export function Collaboration({ workspace, collaboration, header, onOpenConsole,
     onSent();
   }
 
+  async function replyToBatch(batch: Question[], controls: ReadonlyMap<string, ClarificationAnswerControl>) {
+    if (batchReplying.current) return;
+    const entries = batch.map(q => controls.get(q.id)!);
+    if (entries.some(entry => !entry)) return;
+    const first = entries[0], id = batch[0].id;
+    const signature = JSON.stringify(entries.map(({text,draft}) => [text.trim(),draft.selectedIndices,draft.attachments.map(file=>file.key)]));
+    const attempt = first.draft.attempt?.signature === signature ? first.draft.attempt : {id:requestId(),signature};
+    batchReplying.current = true;
+    setBatchSubmitting(true);
+    first.update({...first.draft,attempt,error:undefined});
+    try {
+      const base = `/api/runs/${encodeURIComponent(run.id)}`;
+      const attachmentIds: string[] = [];
+      const answers = [];
+      for (const {text,draft} of entries) {
+        const ids = await uploadAttachmentIds(client,base+'/attachments',draft.attachments);
+        answers.push({content:text.trim(),selectedIndices:draft.selectedIndices,
+          ...(entries.length > 1 && ids.length ? {attachmentIndices:ids.map((_,i)=>attachmentIds.length+i)} : {})});
+        attachmentIds.push(...ids);
+      }
+      const input: TaskReplyInput = {replyToMessageId:id,clientRequestId:attempt.id,attachmentIds,
+        ...(answers.length > 1 ? {answers} : {content:answers[0].content,...(answers[0].selectedIndices.length ? {selectedIndices:answers[0].selectedIndices} : {})})};
+      const issue = validateInput(input,tasks.reply.body);
+      if (issue) throw new Error($tm(issue.message));
+      await client.post(base+'/messages',input);
+      setAcknowledgedReplies(current=>[...new Set([...current,id])]);
+      for (const entry of entries) { entry.clearText(); entry.update(emptyReplyDraft); }
+      toast($t('答复已保存'));
+      void collaboration.refetch();
+      onSent();
+    } catch (error) {
+      first.update({...first.draft,attempt,error:(error as Error).message});
+    } finally {
+      batchReplying.current = false;
+      setBatchSubmitting(false);
+    }
+  }
+
   function restore(entry: Outgoing) {
     if (draft && draft !== entry.content) { toast($t('输入框已有新草稿，请先保存或清空，再恢复这条消息。'), true); return; }
+    if (entry.replyToMessageId) { toast($t('请在对应问题卡片内填写答复；普通消息不会作为澄清回答。'), true); return; }
     setDraft(entry.content);
     setAttachments(entry.attachments);
-    setReplyTo(entry.replyToMessageId || '');
     setOutbox((current) => current.filter((item) => item.id !== entry.id));
   }
 
   const senderOf = (item: CollaborationRecord) =>
     (item.senderId && (run.participants?.find((agent) => agent.id === item.senderId || agent.sourceAgentId === item.senderId) || agents.find((agent) => agent.id === item.senderId))) || { name: item.from, id: item.senderId };
 
-  type Row = { kind: 'record'; item: CollaborationRecord } | { kind: 'outgoing'; item: Outgoing };
-  const rows: Row[] = [
-    ...records.map((item) => ({ kind: 'record' as const, item })),
-    ...pending.map((item) => ({ kind: 'outgoing' as const, item })),
-  ];
+  type Row = { kind: 'record'; item: CollaborationRecord; batch?: Question[] } | { kind: 'outgoing'; item: Outgoing };
+  const rows: Row[] = [];
+  const insertedBatches = new Set<string>();
+  for (const item of records) {
+    const key = item.clarificationBatchId || item.traceId || item.id;
+    const batch = item.interactionKind === 'question' ? batchByKey.get(key) : undefined;
+    if (batch) {
+      if (!insertedBatches.has(key)) rows.push({ kind: 'record', item, batch });
+      insertedBatches.add(key);
+      continue;
+    }
+    if (!collapsedQuestions.has(item.id)) rows.push({ kind: 'record', item });
+  }
+  for (const question of questions) {
+    if (collapsedQuestions.has(question.id) || savedRecords.some(record => record.id === question.id)) continue;
+    rows.push({ kind: 'record', item: pendingQuestionRecord(question), batch: batchByKey.get(question.traceId || question.id) });
+  }
+  rows.push(...pending.map((item) => ({ kind: 'outgoing' as const, item })));
   rows.reverse();
   const timeOf = (row: Row) => (row.kind === 'record' ? row.item.timestamp : row.item.createdAt);
 
@@ -174,26 +229,56 @@ export function Collaboration({ workspace, collaboration, header, onOpenConsole,
       return (
         <View>
           {divider}
-          <HumanMessage name={partyName(item.senderType, item.from) + (item.sequence ? ` #${item.sequence}` : '')} kind={$tm(item.title)} to={item.to ? partyName(item.recipientType || 'agent', item.to) : null} time={item.timestamp}>
-            <Markdown size="body" content={item.content} mentions={agents.map((agent) => agent.name)} />
-            <MessageAttachments items={item.attachments as MessageAttachment[]} scope="runs" ownerId={run.id} />
+          <HumanMessage name={partyName(item.senderType, item.from) + (item.sequence ? ` #${item.sequence}` : '')}
+            kind={item.replyToSequence || questionById.get(item.replyToMessageId || '')?.sequence
+              ? $t('回复 #{0}', [item.replyToSequence || questionById.get(item.replyToMessageId || '')?.sequence]) : $tm(item.title)}
+            to={item.to ? partyName(item.recipientType || 'agent', item.to) : null} time={item.timestamp}>
+            {item.clarificationAnswers ? (
+              <View style={{ gap: 10 }}>{item.clarificationAnswers.map((answer, index) => (
+                <View key={answer.id} style={{ gap: 3 }}>
+                  {answer.question ? <Txt variant="small" tone="secondary">{index + 1}. {answer.question}</Txt> : null}
+                  <Markdown size="body" content={answer.content} mentions={agents.map((agent) => agent.name)} />
+                  <MessageAttachments items={answer.attachments as MessageAttachment[]} scope="runs" ownerId={run.id} />
+                </View>
+              ))}</View>
+            ) : (
+              <>
+                <Markdown size="body" content={item.content} mentions={agents.map((agent) => agent.name)} />
+                <MessageAttachments items={item.attachments as MessageAttachment[]} scope="runs" ownerId={run.id} />
+              </>
+            )}
           </HumanMessage>
         </View>
       );
     }
-    const canReply = item.canReply && !acknowledgedReplies.includes(item.replyId);
+    const pending = questions.find((question) => question.id === item.replyId) ||
+      (item.clarification ? { id: item.id, content: item.content, createdAt: item.timestamp, sequence: item.sequence,
+        sender: { type: item.senderType, id: item.senderId || '', name: item.from },
+        recipient: { type: item.recipientType || 'human', id: 'human', name: item.to || $t('你') },
+        clarification: item.clarification } : null);
+    const parent = row.batch?.[0] || pending;
+    const batch = parent?.clarification?.questions?.map(({question,...clarification},i) => ({
+      ...parent, id:i ? parent.id+':'+i : parent.id, sequence:undefined, content:question, clarification,
+    })) || row.batch || (pending ? [pending] : []);
+    const canReply = Boolean(batch.length && (row.batch || item.canReply) && !acknowledgedReplies.includes(item.replyId));
     return (
       <View>
         {divider}
         <AgentMessage sender={senderOf(item)} name={partyName(item.senderType, item.from) + (item.sequence ? ` #${item.sequence}` : '')} kind={$tm(item.title)}
-          to={item.to ? partyName(item.recipientType || 'agent', item.to) : null} time={item.timestamp} status={item.status} attention={canReply}
-          accessory={<>
-            {canReply ? <IconButton icon={Reply} label={$t('回复此问题')} tone="attention" tinted size={30} onPress={() => { setReplyTo(item.replyId); list.current?.scrollToOffset({ offset: 0, animated: true }); }} /> : null}
-            {consoleLink}
-          </>}>
-          <Markdown size="body" content={item.content} mentions={agents.map((agent) => agent.name)} />
-          <MessageAttachments items={item.attachments as MessageAttachment[]} scope="runs" ownerId={run.id} />
+          to={item.to ? partyName(item.recipientType || 'agent', item.to) : null} time={item.timestamp} status={canReply ? undefined : item.status}
+          accessory={consoleLink}>
+          {!canReply ? item.clarificationQuestions ? (
+            <View style={{ gap: 8 }}>{item.clarificationQuestions.map((question, index) => (
+              <View key={question.id} style={{ flexDirection: 'row', gap: 6 }}>
+                <Txt weight="medium">{index + 1}.</Txt>
+                <View style={{ flex: 1 }}><Markdown size="body" content={question.content} mentions={agents.map(agent => agent.name)} /></View>
+              </View>
+            ))}</View>
+          ) : <Markdown size="body" content={item.content} mentions={agents.map((agent) => agent.name)} /> : null}
+          {!canReply ? <MessageAttachments items={item.attachments as MessageAttachment[]} scope="runs" ownerId={run.id} /> : null}
           {item.reason ? <Txt variant="small" tone="secondary">{$tm(item.reason)}</Txt> : null}
+          {canReply ? <ClarificationBatchReply questions={batch} disabled={blocked} submitting={batchSubmitting}
+            onSubmit={controls => void replyToBatch(batch, controls)} /> : null}
         </AgentMessage>
       </View>
     );
@@ -201,7 +286,9 @@ export function Collaboration({ workspace, collaboration, header, onOpenConsole,
 
   return (
     <View style={{ flex: 1 }}>
-      <FlatList
+      {collaboration.isPending && !rows.length ? (
+        <View style={{ flex: 1 }}><LoadingState rows={5} label={$t('正在读取协作记录…')} /></View>
+      ) : <FlatList
         ItemSeparatorComponent={Divider}
         ref={list}
         data={rows}
@@ -221,23 +308,22 @@ export function Collaboration({ workspace, collaboration, header, onOpenConsole,
           </View>
         }
         ListEmptyComponent={
-          collaboration.isPending ? <LoadingState label={$t('正在读取协作记录…')} />
-            : collaboration.error ? <ErrorState message={collaboration.error.message} onRetry={() => void collaboration.refetch()} />
+          collaboration.error ? <ErrorState message={collaboration.error.message} onRetry={() => void collaboration.refetch()} />
               : <EmptyState icon={MessagesSquare} title={$t('暂无协作消息')} description={$t('角色之间的沟通会按时间出现在这里；执行细节请查看控制台。')} />
         }
         contentContainerStyle={{ paddingTop: 12, backgroundColor: colors.bgCanvas }}
-      />
+      />}
       <Composer
         value={draft}
         onChange={setDraft}
         onSend={() => void send()}
         sending={sending}
-        disabled={blocked}
-        reply={replyQuestion ? { label: $t('回复 {0}：{1}', [replyQuestion.sender.name, replyQuestion.content]), onCancel: () => setReplyTo('') } : null}
+        disabled={blocked || questions.length > 0}
+        placeholder={questions.length ? $t('请先回答上方待答问题…') : undefined}
+        mentionables={blocked || questions.length ? [] : agents}
         attachments={attachments}
         onAttach={(kind) => void attach(kind)}
         onRemoveAttachment={(key) => setAttachments((current) => current.filter((item) => item.key !== key))}
-        mentionables={blocked || replyQuestion ? [] : agents}
       />
     </View>
   );

@@ -87,7 +87,7 @@ export const tasks = {
     message: { schema: inputs.message.input, example: { content: "补充资料：本次内容面向企业内部同事。" } },
     reply: {
       schema: inputs.reply.input,
-      example: { replyToMessageId: "<questions返回的问题ID>", content: "采用中文，面向内部知识团队。" }
+      example: { replyToMessageId: "<questions返回的问题ID>", answers:[{selectedIndices:[0]}, {content:"面向内部知识团队。"}] }
     },
     usage: usageHelp("/api/tasks/{id}/usage", { run: inputs.usage.query.properties.run }),
     file: {

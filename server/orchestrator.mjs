@@ -28,9 +28,8 @@ export function managerOutputSchema({ automation = false } = {}) {
     closed({ nextNodeId: { type: "null" }, nextAgentId: { type: "null" }, rationale: nullableString }, automation ? "所有工作结束后提交交付" : "所有工作结束后提交人类验收"),
   ] };
   const consultation = closed({
-    // Automations accept only member consultations (docs/22).
-    audience: { type: "string", enum: automation ? ["agent"] : ["agent", "human"] },
-    recipientAgentId: nullableString, question: { type: "string" }, questionType: nullableString, routingReason: nullableString,
+    ...(automation && {audience: {type:"string",enum:["agent"]}}),
+    recipientAgentId: {type:"string"}, question: { type: "string" }, questionType: nullableString, routingReason: nullableString,
   });
   return closed({
     summary: { type: "string" },
@@ -225,12 +224,15 @@ export function scheduleManagerFollowup(store, runId, delivery, decision, source
 function acceptDelivery(store, delivery, trace, agent, output, artifacts) {
   const runId = delivery.runId, run = store.getRun(runId);
   if (!store.canExecuteDispatch(delivery.id)) throw new RuntimeCancelledError("当前投递已停止");
-  if (store.getRunTask(runId).kind === "automation") {
+  const automation = store.getRunTask(runId).kind === "automation";
+  if (automation) {
     if (output.automationFailure) throw new Error(String(output.automationFailure));
     if (output.consultation?.audience === "human" || output.handoff?.recipientAgentId === "human_operator") throw new Error("自动化不能向人类交接或澄清；请调整配置后重试原员工");
   }
   const sender = { type: "agent", id: agent.id, name: agent.name };
   if ([output.handoff, output.consultation, output.managerDecision].filter(Boolean).length > 1) throw new RoutingError(new Error('handoff、consultation、managerDecision 不能同时使用；每轮只提交一种协调决定'));
+  if (!automation && output.consultation && (Array.isArray(output.consultation) || !output.consultation.recipientAgentId || output.consultation.audience === "human"))
+    throw new RoutingError(new Error('consultation 仅接收其他员工 ID、问题与可选说明；向用户提问请使用 baton_interaction.ask_user'));
   store.acceptNodeResult(runId, delivery.workflowNodeId, trace.id, output, artifacts);
   const content = output.summary || "本轮工作已返回。";
   if (output.handoff) {
@@ -243,7 +245,7 @@ function acceptDelivery(store, delivery, trace, agent, output, artifacts) {
     if (output.summary.trim() && output.summary.trim() !== String(output.consultation.question ?? "").trim()) {
       store.addMessage({ runId, workflowNodeId: delivery.workflowNodeId, traceId: trace.id, sender, kind: agent.id === run.manager.id ? "manager_decision" : "handoff", content: output.summary });
     }
-    applyRouting(() => store.askQuestion(delivery.id, output.consultation, trace.id));
+    applyRouting(() => store.askQuestion(delivery.id, automation ? output.consultation : {...output.consultation,audience:"agent"}, trace.id));
     store.completeTrace(trace.id);
     return;
   }
@@ -300,6 +302,21 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
   const trace = store.createTrace(runId, { workflowNodeId: node.id, agentId: agent.id, type: delivery.purpose });
   store.attachDispatchTrace(delivery.id, trace.id);
   const controller=new AbortController();let release, output, artifacts;
+
+  let clarificationRequested = false, clarificationDeadline, before, acknowledgeInput = () => {};
+  const savedQuestions = () => store.getRunTrace(runId, trace.id).clarificationQuestionIds;
+  const settleClarification = async ids => {
+    acknowledgeInput();
+    const result = {kind:"clarification_wait", questionIds:ids};
+    let snapshots;
+    try { snapshots = await capture(files,runId,trace.id,task.workspacePath,before,result,node,delivery.purpose); }
+    catch (error) { diagnostic("task.clarification_evidence_failed", {error,traceId:trace.id}); }
+    store.transaction(() => {
+      if (store.getRunTrace(runId,trace.id).status !== "running") return;
+      if (snapshots?.length) store.acceptNodeResult(runId,node.id,trace.id,result,snapshots);
+      store.completeTrace(trace.id);
+    });
+  };
   const unregister=registerExecution(`${trace.id}:admission`,{terminate:reason=>controller.abort(new RuntimeCancelledError(reason))},runId);
   try {
     release=await executionBudget(store).acquire({owner:runId,provider:agent.runtime.provider,signal:controller.signal,onWaiting:()=>store.addEvent({type:'runtime.event',runId,actor:{type:'agent',id:agent.id,name:agent.name},message:'等待实例执行资源',data:{auditVersion:2,traceId:trace.id,presentation:'system',providerEventType:'resource.waiting'}})});
@@ -308,7 +325,7 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
     const directory = await files.prepareTrace(runId, trace.id);
     const finalPath = await files.writeInternalTraceFile(runId, trace.id, "provider-final.json", "");
     const workspace = store.getRunExecutionContext(runId, { forPrompt: true });
-    const before = ["node", "instruction"].includes(delivery.purpose)
+    before = ["node", "instruction"].includes(delivery.purpose)
       ? acceptedWorkspaceBaseline(runBaseline, workspace.artifacts)
       : await files.snapshotWorkspace(task.workspacePath, { excludeRunFiles: true }).catch(() => new Map());
     // Public collaboration is shared; private native conversations stay isolated.
@@ -325,7 +342,7 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
       attachment.path = files.runAttachmentPath(runId, attachment);
     }
     let input, instructionsSha, inputAcknowledged = false, inputProgress = false, nativeSessionConfirmed = agent.runtime.provider === 'claude-code' || session.resume;
-    const acknowledgeInput = () => {
+    acknowledgeInput = () => {
       if (!inputAcknowledged) {
         store.confirmMemberInput(trace.id, inputThroughMessageId, input.inputContext, messages.map(item => item.id), instructionsSha);
         inputAcknowledged = true;
@@ -365,10 +382,19 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
     const schemaPath = managerSchema ? await files.writeInternalTraceFile(runId, trace.id, "provider-schema.json", JSON.stringify(managerSchema)) : undefined;
     const runtimeResult = await invokeRuntime(store, agent, {
       onUsage,
-      ...input, contextDirectories, onPrompt, traceId: trace.id, session, executionKey: trace.id,
+      onClarificationSaved: () => clarificationRequested,
+      onClarification: () => {
+        clarificationRequested = true;
+        // Give the native runtime time to persist its tool receipt and exit normally.
+        // Only the exact existing execution is eligible for the bounded fallback.
+        clarificationDeadline = setTimeout(() => terminateExecution(trace.id,"用户澄清已登记"), 5000);
+        clarificationDeadline.unref();
+      },
+      ...input, contextDirectories, onPrompt, traceId: trace.id, dispatchId: delivery.id, session, executionKey: trace.id,
       canStart: () => store.canExecuteDispatch(delivery.id), runtime: agent.runtime, workspacePath: cwd, deliveryDirectory: task.workspacePath, traceDirectory: directory, finalPath, runId, onEvent,
       ...(managerSchema ? { outputSchema: managerSchema, schemaPath } : {})
     }, files, invoke);
+    if (savedQuestions()) { await settleClarification(savedQuestions()); return; }
     if (!store.canExecuteDispatch(delivery.id)) return;
     acknowledgeInput();
     output = parseEmployeeResponse(runtimeResult.finalText);
@@ -377,6 +403,7 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
     artifacts = await capture(files, runId, trace.id, task.workspacePath, before, output, effectiveNode, delivery.purpose);
     store.transaction(() => acceptDelivery(store, delivery, trace, agent, output, artifacts));
   } catch (error) {
+    if (savedQuestions()) { await settleClarification(savedQuestions()); return; }
     if (error instanceof RoutingError) {
       // The rejected routing transaction has rolled back, including all partial
       // messages/queues and completion. Preserve actual work independently from
@@ -415,7 +442,7 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
       });
     });
     if (store.getRun(runId).status === "cancelled" && !delivery.interactionOnly) throw error;
-  } finally {unregister();release?.();}
+  } finally {clearTimeout(clarificationDeadline);unregister();release?.();}
 }
 
 // One dispatcher owns Run preparation; each employee has its own in-flight call.

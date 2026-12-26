@@ -1,6 +1,6 @@
-import { tasks } from "../../client/contracts/tasks.mjs";
+import { askUserInput, tasks } from "../../client/contracts/tasks.mjs";
 import { assertContract } from "./inputs.mjs";
-import { clone, humanMember, id, now, text } from "./shared.mjs";
+import { clarificationMessage, clone, humanMember, id, now, text } from "./shared.mjs";
 import { createHash } from "node:crypto";
 
 // Route questions, handoffs, attachments and human messages within a Run.
@@ -14,6 +14,7 @@ export function collaborationCommands(
     getAgent,
     getRun,
     getTask,
+    getTrace,
     journal,
     notify,
     resolveAgentRuntime,
@@ -26,9 +27,9 @@ export function collaborationCommands(
   return {
     pendingQuestions(runId) {
       const ids = journal.select("dispatches", "status", "waiting").filter((item) => item.runId === runId).map((item) =>
-        item.waitingMessageId
-      );
-      return clone(ids.map((id) => journal.get("messages", id)).filter(Boolean));
+        item.waitingQuestionIds || [item.waitingMessageId]
+      ).flat();
+      return clone(ids.map((id) => journal.get("messages", id)).filter(Boolean).map(clarificationMessage));
     },
 
     syncWaiting(runId) {
@@ -61,7 +62,7 @@ export function collaborationCommands(
         if (recipientAgentId === delivery.recipientAgentId) throw new Error("不能 @ 自己");
         const sender = runAgent(current, delivery.recipientAgentId);
         if (recipientAgentId === humanMember.id) {
-          return this.askQuestion(dispatchId, { audience: "human", question: content }, traceId);
+          throw new Error("handoff 仅用于其他员工；向用户提问请用 baton_interaction.ask_user");
         }
         if (!runAgent(current, recipientAgentId)) throw new Error("交接接收者不属于当前 Run");
         if (delivery.purpose === "consultation") {
@@ -157,16 +158,94 @@ export function collaborationCommands(
       });
     },
 
-    answerQuestion(runId, questionId, content, sender, traceId = null, attachmentIds = [], {resumeRequester = false} = {}) {
+    canAskUser({ taskId, runId, dispatchId, traceId, agentId }) {
+      const run = getRun(runId), task = getTask(taskId), delivery = journal.get('dispatches', dispatchId), trace = getTrace(traceId);
+      return Boolean(task && task.kind !== 'automation' && !task.archivedAt && run?.taskId === taskId &&
+        ['running', 'review', 'awaiting_human'].includes(run.status) && delivery?.runId === runId &&
+        delivery.status === 'claimed' && !delivery.interactionOnly && delivery.purpose !== 'inquiry' &&
+        delivery.recipientAgentId === agentId && delivery.traceIds.at(-1) === traceId &&
+        trace?.runId === runId && trace.dispatchId === dispatchId && trace.agentId === agentId && trace.status === 'running' && !trace.clarificationQuestionIds);
+    },
+
+    askUser(context, args) {
+      return this.transaction(() => {
+        if (!this.canAskUser(context)) throw new Error('本轮执行已结束或不能向用户提问');
+        assertContract(args, askUserInput, 'input');
+        const questions = args.questions.map(({question,reason,options = [],multiSelect = false,allowInput = true}, i) => {
+          const field = `questions[${i}]`;
+          if (!allowInput && !options.length) throw new Error(`${field}.allowInput 仅选择题可关闭输入`);
+          if (options.length === 1) throw new Error(`${field}.options 至少需要两个选项`);
+          const choices = options.map(({label,description}) => ({label:text(label,`${field}.options.label`),
+            ...(description?.trim() && {description:text(description,`questions[${i}].options.description`)})}));
+          if ((multiSelect && !choices.length) || new Set(choices.map(option=>option.label)).size !== choices.length)
+            throw new Error(`${field} 的选项重复或多选题没有选项`);
+          return {question:text(question,`${field}.question`), reason:text(reason,`${field}.reason`), options:choices, multiSelect, ...(choices.length > 0 && {allowInput})};
+        });
+        const {runId,taskId,dispatchId,traceId,agentId} = context;
+        const run = getRun(runId), delivery = journal.get('dispatches', dispatchId), sender = runAgent(run, agentId);
+        const [{question,...single}] = questions;
+        const saved = this.addMessage(clarificationMessage({runId,traceId,
+          workflowNodeId:delivery.workflowNodeId,conversationId:id('conversation'),sender:{type:'agent',id:agentId,name:sender.name},
+          recipientHuman:true,kind:'clarification_question',
+          content:question,
+          clarification:questions.length === 1 ? single : {questions}}));
+        delivery.status = 'waiting';
+        delivery.waitingMessageId = saved.id;
+        delivery.messageIds.push(saved.id);
+        delivery.updatedAt = now();
+        delivery.autoRetryCount = 0;
+        delete delivery.continueRequested;
+        delete delivery.routingError;
+        delete delivery.routingCorrectionCount;
+        getTrace(traceId).clarificationQuestionIds = [saved.id];
+        this.syncWaiting(runId);
+        notify({id:saved.id,type:'run.awaiting_human',runId,taskId,title:getTask(taskId).title});
+        return {status:'waiting',questionId:saved.id,sequence:saved.sequence,questionCount:questions.length};
+      });
+    },
+
+    answerQuestion(runId, questionId, content, sender, traceId = null, attachmentIds = [], {resumeRequester = false, selectedIndices, answers} = {}) {
       return this.transaction(() => {
         const current = getRun(runId), question = journal.get("messages", questionId);
         const waiting = journal.select("dispatches", "runId", runId).find((item) =>
-          item.status === "waiting" && item.waitingMessageId === questionId
+          item.status === "waiting" && (item.waitingQuestionIds || [item.waitingMessageId]).includes(questionId)
         );
         if (
-          !current || getTask(current.taskId).archivedAt || !waiting ||
+          !current || getTask(current.taskId).archivedAt || !waiting || question?.runId !== runId ||
+          (sender.type === "human" && !["running", "review", "awaiting_human", "paused"].includes(current.status)) ||
           (sender.type !== "human" && question?.recipient.id !== sender.id) || question?.recipient.type !== sender.type
         ) throw new Error("不存在匹配的待回答问题");
+        const resolveAnswer = ({options,multiSelect,allowInput}, {selectedIndices:indices = [], content:text = ''}) => {
+          if ((!multiSelect && indices.length > 1) || indices.some(index=>!options[index])) throw new Error('澄清答复的选项无效');
+          if (allowInput === false && (text.trim() || !indices.length)) throw new Error('此题仅允许选择选项，至少选择一项');
+          const selected = [...indices].sort((a,b)=>a-b);
+          return {selectedIndices:selected,text:text.trim(),
+            content:[selected.map(index=>options[index].label).join('、'),text.trim()].filter(Boolean).join('\n\n')};
+        };
+        let clarificationAnswer;
+        const questions = question.clarification?.questions;
+        if (questions) {
+          if (answers?.length !== questions.length || selectedIndices !== undefined || content.trim()) throw new Error('请按原题顺序一次提交全部答案');
+          const used = new Set();
+          const rows = questions.map((q,i) => {
+            const answer = resolveAnswer(q,answers[i]);
+            const attachmentIndices = answers[i].attachmentIndices || [];
+            if (!answer.content && !attachmentIndices.length) throw new Error('第'+(i+1)+'题未回答');
+            for (const index of attachmentIndices) {
+              if (!attachmentIds[index] || used.has(index)) throw new Error('答复附件下标无效或重复');
+              used.add(index);
+            }
+            return {...answer,attachmentIndices};
+          });
+          if (used.size !== attachmentIds.length) throw new Error('请指定每个附件所属题目');
+          clarificationAnswer = {answers:rows};
+          content = rows.map((row,i)=>(i+1)+'. '+(row.content || '见附件')).join('\n');
+        } else if (answers !== undefined) throw new Error('仅多题澄清可提交整批答案');
+        else if (question.clarification) {
+          const resolved = resolveAnswer(question.clarification,{selectedIndices,content});
+          clarificationAnswer = {selectedIndices:resolved.selectedIndices,text:resolved.text};
+          content = resolved.content;
+        } else if (selectedIndices !== undefined) throw new Error('此问题没有可选答案');
         const message = this.addMessage({
           runId,
           workflowNodeId: question.workflowNodeId,
@@ -177,7 +256,7 @@ export function collaborationCommands(
           recipientAgentId: question.sender.id,
           kind: sender.type === "human" ? "clarification_answer" : "consultation_answer",
           content,
-          attachmentIds,
+          attachmentIds, clarificationAnswer,
         });
         if (sender.type === 'agent' && !resumeRequester) {
           // A plain answer ends the exchange. Close nested waits without waking their authors.
@@ -190,11 +269,16 @@ export function collaborationCommands(
           this.syncWaiting(runId);
           return message;
         }
-        waiting.status = "queued";
-        waiting.waitingMessageId = null;
-        waiting.nextRetryAt = null;
+        const remaining = waiting.waitingQuestionIds?.filter(id=>id!==questionId) || [];
+        waiting.waitingMessageId = remaining[0] || null;
         waiting.messageIds.push(message.id);
         waiting.updatedAt = now();
+        if (remaining.length) waiting.waitingQuestionIds = remaining;
+        else {
+          delete waiting.waitingQuestionIds;
+          waiting.status = "queued";
+          waiting.nextRetryAt = null;
+        }
         this.syncWaiting(runId);
         return message;
       });
@@ -289,13 +373,15 @@ export function collaborationCommands(
       return this.transaction(() => {
         const current = getRun(runId), task = getTask(current?.taskId);
         // Internal commands use null for an absent address. Normalize before validating or hashing the logical message.
-        const {recipientAgentId, replyToMessageId, content = "", ...commandFields} = input;
+        const {recipientAgentId, replyToMessageId, content = "", selectedIndices, ...commandFields} = input;
         const attachmentIds = input.attachmentIds ?? [], clientRequestId = input.clientRequestId;
         assertContract({
-          ...commandFields, content, attachmentIds, ...(recipientAgentId != null && {recipientAgentId}), ...(replyToMessageId != null && {replyToMessageId})
+          ...commandFields, content, attachmentIds, ...(selectedIndices !== undefined && {selectedIndices}), ...(recipientAgentId != null && {recipientAgentId}), ...(replyToMessageId != null && {replyToMessageId})
         }, tasks.message.body);
         if (input.recipientAgentIds && (recipientAgentId != null || replyToMessageId != null))
           throw new Error("多位接收成员不能与单个接收人或澄清回复同时指定");
+        if (input.answers && (!replyToMessageId || recipientAgentId != null)) throw new Error('整批答复必须指定原澄清消息且不能另选收件人');
+        if (selectedIndices !== undefined && replyToMessageId == null) throw new Error('选择选项必须指定原澄清问题');
         const recipients = [...new Set(input.recipientAgentIds ?? [recipientAgentId ?? current?.manager.id])];
         const fingerprint = clientRequestId === undefined ? null : createHash("sha256").update(
           JSON.stringify({
@@ -303,6 +389,8 @@ export function collaborationCommands(
             recipientAgentId: recipientAgentId ?? null,
             ...(input.recipientAgentIds && { recipientAgentIds: [...recipients].sort() }),
             replyToMessageId: replyToMessageId ?? null,
+            ...(input.answers && {answers:input.answers}),
+            ...(selectedIndices !== undefined && {selectedIndices:[...selectedIndices].sort((a,b)=>a-b)}),
             attachmentIds,
           }),
         ).digest("hex");
@@ -356,18 +444,17 @@ export function collaborationCommands(
           });
         }
         if (input.replyToMessageId) {
-          return receipt({
-            message: this.answerQuestion(
+          const message = this.answerQuestion(
               runId,
               input.replyToMessageId,
-              input.content,
+              content,
               { type: "human", id: actor.id, name: actor.name },
               null,
-              input.attachmentIds,
-            ),
-            resumed: current.status !== "paused",
-            queued: true,
-          });
+              attachmentIds,
+              {selectedIndices,answers:input.answers},
+          );
+          const queued = journal.select('dispatches','runId',runId).some(item=>item.status === 'queued' && item.messageIds.includes(message.id));
+          return receipt({message, queued, resumed: !this.hasPendingHumanQuestion(runId) && current.status === 'running'});
         }
         const members = recipients.map(id => {
           const member = runAgent(current, id);
@@ -447,6 +534,8 @@ export function messageCommands({ addEvent, assertNode, getRun, getTask, getTrac
         kind: input.kind || "instruction",
         content,
         ...(attachments.length ? { attachments } : {}),
+        ...(input.clarification && {clarification:clone(input.clarification)}),
+        ...(input.clarificationAnswer && {clarificationAnswer:clone(input.clarificationAnswer)}),
         createdAt: now(),
       };
       state.messages.push(item);

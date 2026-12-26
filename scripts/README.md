@@ -347,3 +347,5 @@ MCP 详情编辑验收：test-market-catalog.mjs 同时核对共享抽屉标题�
 打包验收单独检查目录 Git 标签。文件与变更切换时，标签查询不计入列表和预览的请求次数，其他额外读取仍会使验收失败。
 
 `test-progressive-loading.mjs` 在隔离 Electron 数据中延迟 API，检查任务列表和项目栏独立显示、快速返回复用、错误恢复与过期响应丢弃。隔离 HOME 下的 Claude 占位命令仅供成员编辑的安装检查，意外调用会失败。
+
+普通任务批量澄清的运行时使用 `tests/ask-user.test.mjs` 验证；通知夹具改用真实 `ask_user` 调用。

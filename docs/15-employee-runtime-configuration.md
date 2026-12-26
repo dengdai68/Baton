@@ -145,3 +145,6 @@ MCP 工具搜索、分页和强制刷新参数见[CLI 资源查询](21-configura
 浏览器显示“已收到授权”后可关闭标签页。Baton 仍需交换令牌并读取工具，最终连接状态以应用或 CLI 为准。
 
 GitHub 官方端点 https://api.githubcopilot.com/mcp/ 通过本机浏览器展示设备码。复制后前往 GitHub 确认，返回 Baton 查看结果。仅输入本人发起的设备码。默认请求 read:user，不申请私有仓库写权限。需要额外权限时可手动配置最小权限的 Authorization 请求头。员工执行时不会拉起登录。市场安装、手动输入和已安装条目按地址识别，不依赖名称。
+
+
+普通任务执行中的 `baton_interaction` 是平台保留 MCP，与 `baton_history`、`baton_memory` 一样不能由员工扩展配置冒充或覆盖。

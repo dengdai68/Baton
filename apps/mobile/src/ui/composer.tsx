@@ -10,6 +10,7 @@ import { $t } from '@/i18n';
 import { fileExtension, isImageName, type LocalAttachment } from '@/lib/attachments';
 import { useTheme } from '@/theme';
 import { Avatar } from './avatar';
+import { Button } from './button';
 import { Txt } from './text';
 
 export type Mentionable = { id: string; name: string; color?: string };
@@ -51,7 +52,10 @@ type Props = {
   sending?: boolean;
   disabled?: boolean;
   placeholder?: string;
-  reply?: { label: string; onCancel: () => void } | null;
+  submitLabel?: string;
+  hasSelection?: boolean;
+  hideSubmit?: boolean;
+  askUser?: boolean;
   attachments: LocalAttachment[];
   onAttach?: (kind: 'file' | 'image') => void;
   onRemoveAttachment?: (key: string) => void;
@@ -64,12 +68,12 @@ function mentionQuery(text: string): string | null {
   return match ? match[1] : null;
 }
 
-export function Composer({ value, onChange, onSend, sending, disabled, placeholder, reply, attachments, onAttach, onRemoveAttachment, mentionables = [] }: Props) {
-  const { colors, metrics } = useTheme();
+export function Composer({ value, onChange, onSend, sending, disabled, placeholder, submitLabel, hasSelection, hideSubmit, askUser, attachments, onAttach, onRemoveAttachment, mentionables = [] }: Props) {
+  const { colors, metrics, scheme } = useTheme();
   const [focused, setFocused] = useState(false);
   const query = mentionQuery(value);
   const suggestions = query === null ? [] : mentionables.filter((member) => member.name.toLowerCase().includes(query.toLowerCase())).slice(0, 6);
-  const canSend = !disabled && !sending && (value.trim().length > 0 || attachments.length > 0);
+  const canSend = !disabled && !sending && (value.trim().length > 0 || attachments.length > 0 || hasSelection);
 
   function insertMention(member: Mentionable) {
     onChange(value.replace(/@([^\s@]*)$/, '@' + member.name + ' '));
@@ -83,7 +87,7 @@ export function Composer({ value, onChange, onSend, sending, disabled, placehold
   );
 
   return (
-    <View style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8, backgroundColor: colors.bgCanvas }}>
+    <View style={submitLabel || hideSubmit ? undefined : { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8, backgroundColor: colors.bgCanvas }}>
       {suggestions.length ? (
         <View style={{ marginBottom: 6, borderRadius: metrics.radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bgRaised, overflow: 'hidden' }}>
           {suggestions.map((member) => (
@@ -95,15 +99,8 @@ export function Composer({ value, onChange, onSend, sending, disabled, placehold
           ))}
         </View>
       ) : null}
-      <View style={{ borderRadius: metrics.radius.lg, borderWidth: 1, borderColor: focused ? colors.accent : colors.border, backgroundColor: colors.bgInput, overflow: 'hidden' }}>
-        {reply ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, margin: 6, marginBottom: 0, paddingHorizontal: 10, paddingVertical: 6, borderRadius: metrics.radius.sm, backgroundColor: colors.stAttentionBg }}>
-            <Txt variant="small" color={colors.stAttention} numberOfLines={2} style={{ flex: 1 }}>{reply.label}</Txt>
-            <Pressable accessibilityRole="button" accessibilityLabel={$t('取消当前回复')} onPress={reply.onCancel} hitSlop={8}>
-              <X size={16} color={colors.stAttention} />
-            </Pressable>
-          </View>
-        ) : null}
+      <View style={{ borderRadius: askUser ? 10 : metrics.radius.lg, borderWidth: 1,
+        borderColor: focused ? colors.accent : askUser ? '#8a93a3' : colors.border, backgroundColor: colors.bgInput, overflow: 'hidden' }}>
         {attachments.length ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, padding: 8, paddingBottom: 0, alignItems: 'flex-start' }}>
             {attachments.map((item) => {
@@ -136,25 +133,27 @@ export function Composer({ value, onChange, onSend, sending, disabled, placehold
           value={value}
           onChangeText={onChange}
           editable={!disabled}
-          multiline
+          multiline={!askUser}
           placeholder={placeholder || $t('输入消息…')}
-          placeholderTextColor={colors.textTertiary}
+          placeholderTextColor={askUser ? (scheme === 'dark' ? '#abb2c0' : '#5f6775') : colors.textTertiary}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           accessibilityLabel={$t('消息内容')}
-          style={{ minHeight: 44, maxHeight: 160, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 6, fontSize: 16, lineHeight: 22, color: colors.text }}
+          style={{ minHeight: askUser ? 34 : 44, maxHeight: askUser ? 34 : 160, paddingHorizontal: 12, paddingTop: askUser ? 6 : 10, paddingBottom: 6,
+            fontSize: askUser ? 14 : 16, lineHeight: askUser ? 20 : 22, color: askUser && scheme === 'light' ? '#1b1f26' : colors.text, fontFamily: askUser ? 'Noto Sans SC' : undefined }}
         />
-        <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, paddingBottom: 4 }}>
+        {(onAttach || mentionables.length || !hideSubmit) ? <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, paddingBottom: 4 }}>
           {onAttach ? iconButton(Paperclip, $t('添加附件'), () => onAttach('file')) : null}
           {onAttach ? iconButton(ImageIcon, $t('添加图片'), () => onAttach('image')) : null}
           {mentionables.length ? iconButton(AtSign, $t('提及成员'), () => onChange(value + (value && !/\s$/.test(value) ? ' @' : '@'))) : null}
           <View style={{ flex: 1 }} />
+          {!hideSubmit && (submitLabel ? <Button label={submitLabel} loading={sending} disabled={!canSend} onPress={onSend} style={{ marginRight: 8 }} /> : (
           <Pressable accessibilityRole="button" accessibilityLabel={$t('发送')} accessibilityState={{ disabled: !canSend, busy: Boolean(sending) }}
             onPress={onSend} disabled={!canSend} hitSlop={6}
             style={({ pressed }) => ({ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: canSend || sending ? colors.accent : colors.bgActive, opacity: pressed ? 0.8 : 1 })}>
             {sending ? <ActivityIndicator size="small" color={colors.onSolid} /> : <ArrowUp size={19} color={canSend ? colors.onSolid : colors.textDisabled} strokeWidth={2.4} />}
-          </Pressable>
-        </View>
+          </Pressable>))}
+        </View> : null}
       </View>
     </View>
   );

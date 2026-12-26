@@ -39,15 +39,35 @@ get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相�
   clientRequestId  string · 可选
     可选：同 Run 内逻辑发送的稳定请求 ID，也可用 --client-request-id。相同命令重试返回原消息，不重复
     派工；编辑内容、接收人、回复或附件必须使用新 ID；格式：^[A-Za-z0-9_-]{8,100}$；最多 100 字符
-  content  string · 必填
-    对指定人类澄清问题的回答。
+  content  string · 可选
+    自由文字；选择选项或附有效附件时可省略。
+  selectedIndices  array<integer> · 可选
+    选择冻结选项的零起始位置。allowInput=false 的选择题至少选一项且不得填写文字；最多 6 项
+  answers  array<object> · 可选
+    多题时按原题顺序一次答完。每题填写 content、selectedIndices 或 attachmentIndices（本次附件列表的
+    零起始下标）；至少 2 项；最多 5 项
+  answers[].content  string · 可选
+    本题文字答复
+  answers[].selectedIndices  array<integer> · 可选
+    选择冻结选项的零起始位置。allowInput=false 的选择题至少选一项且不得填写文字；最多 6 项
+  answers[].attachmentIndices  array<integer> · 可选
+    按类型提供；详见输入模板；最多 10 项
   replyToMessageId  string · 必填
     questions 返回的未答人类问题 ID，精确指定，不猜名称。
 
 JSON 输入模板（替换占位 ID 后保存到 FILE.json）
   {
     "replyToMessageId": "<questions返回的问题ID>",
-    "content": "采用中文，面向内部知识团队。"
+    "answers": [
+      {
+        "selectedIndices": [
+          0
+        ]
+      },
+      {
+        "content": "面向内部知识团队。"
+      }
+    ]
   }
 
 行为、限制与更新语义

@@ -234,3 +234,7 @@ baton mcps tools ID --oauth authorize|reauthorize|logout 分别发起本机浏�
 `mcps list --online` 搜索公共 HTTPS 服务，`mcps import --file -` 从标准输入读取 catalogId 和可选 catalogRevision。连接失败会保留安装结果。
 
 GitHub 官方 MCP 在本机读取工具时自动打开设备码页，默认申请 read:user。登录使用本机浏览器，设备码与令牌不进入 CLI 输出。
+
+普通任务的 `tasks reply` 支持 `selectedIndices` 精确选择冻结选项；可附自由文字与附件，答案和原问题精确关联。
+
+单题可直接传 `content`、`selectedIndices`。多题从 `tasks questions` 读取 `clarification.questions`，用 `tasks reply` 提交一个 `replyToMessageId` 和按原题顺序排列的 `answers` 数组。每项可含 `content`、`selectedIndices`、`attachmentIndices`。附件下标从 0 开始，先计已有附件 ID，再计上传路径，每个附件必须恰好归属一道题。缺题或答案无效时整批拒绝。单选题和多选题均可设置 `allowInput`，默认 `true`。设为 `false` 时隐藏输入框，答复必须至少选一项且不能附加文字。

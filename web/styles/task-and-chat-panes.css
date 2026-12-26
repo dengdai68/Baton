@@ -91,8 +91,12 @@ html:root,html:root[data-theme] {
   #run-workspace #trace-stream { flex:1; min-height:0; height:auto; max-height:none; padding:16px 20px; overflow:auto; }
   #run-workspace :is(.working-directory-panel,.working-diff-panel) { display:flex; flex:1; min-height:0; height:auto; padding:0; overflow:hidden; }
   #run-workspace :is(.working-directory-panel,.working-diff-panel)[hidden] { display:none; }
-  #run-workspace .artifact-layout { display:grid; flex:1; min-height:0; height:auto; grid-template-columns:268px minmax(0,1fr); grid-template-rows:minmax(0,1fr); margin:0; border:0; border-radius:0; }
-  #run-workspace .artifact-files { min-height:0; max-height:none; padding:0; background:var(--bg-subtle); overflow:auto; }
+  #run-workspace .artifact-layout { --file-tree-min:268px;
+    --file-tree-width:calc(min(var(--file-tree-min), 50%) + max(0px, 50% - var(--file-tree-min)) * var(--file-tree-split, 0));
+    display:grid; position:relative; flex:1; min-height:0; height:auto;
+    grid-template-columns:var(--file-tree-width) minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr); margin:0; border:0; border-radius:0; }
+  #run-workspace .artifact-files { min-height:0; min-width:0; max-height:none; padding:0; background:var(--bg-subtle); overflow:hidden auto; }
   #run-workspace .artifact-root { padding:6px 8px; }
   #run-workspace .file-source-switch { position:sticky; top:0; z-index:2; display:flex; min-height:40px; gap:2px; padding:4px 8px; border-bottom:1px solid var(--border-subtle);
     background:var(--bg-canvas); }

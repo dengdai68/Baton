@@ -270,7 +270,7 @@ export function runCommands(
           delivery.updatedAt = now();
         }
         for (const traceId of plan.interruptedTraceIds) {
-          this.completeTrace(traceId, { status: "failed", error: reason });
+          this.completeTrace(traceId, journal.get("traces",traceId)?.clarificationQuestionIds ? {} : { status: "failed", error: reason });
         }
         addEvent({
           type: "run.recovered",

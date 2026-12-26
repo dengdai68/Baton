@@ -1,6 +1,22 @@
 import { runtimeTraceMetadata } from "../../client/baton-trace.mjs";
 import { copyState } from "../state-journal.mjs";
 
+// The card and model input own the ordinal. Only strip the matching list
+// marker, never a decimal, version number or unrelated numeric prefix.
+function clarificationTitle(title, index) {
+  const marker = /^(?:问题\s*)?([1-5])(?:[.．：:](?!\d)|[、)）])\s*/u.exec(title);
+  return marker && Number(marker[1]) === index + 1 ? title.slice(marker[0].length) || title : title;
+}
+
+export function clarificationMessage(row) {
+  if (row?.kind !== 'clarification_question' || !row.clarification) return row;
+  const questions = row.clarification.questions;
+  if (!questions) return {...row, content:clarificationTitle(row.content,0)};
+  const items = questions.map((item,i) => ({...item,question:clarificationTitle(item.question,i)}));
+  return {...row,clarification:{...row.clarification,questions:items},
+    content:items.map((item,i)=>(i+1)+'. '+item.question).join('\n')};
+}
+
 // Timestamp a Store record in ISO format.
 export const now = () => new Date().toISOString();
 let sequence = 0;

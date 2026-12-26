@@ -722,7 +722,7 @@ export function collaborationRecords(workspace = {}, { includeCreation = true } 
     repliesByQuestion.get(reply.replyToMessageId).push(reply);
   }
   const records = messages.map(item => {
-    const waiting = dispatches.find(entry => entry.status === "waiting" && entry.waitingMessageId === item.id);
+    const waiting = dispatches.find(entry => entry.status === "waiting" && (entry.waitingQuestionIds || [entry.waitingMessageId]).includes(item.id));
     const replies = repliesByQuestion.get(item.id) || [];
     const answer = replies[0], question = byMessage.get(item.replyToMessageId);
     let replyProgress;
@@ -736,6 +736,12 @@ export function collaborationRecords(workspace = {}, { includeCreation = true } 
     // underlying message keeps the real recipient, the record omits the
     // redundant self target.
     const selfAddressed = item.recipient?.type === "agent" && item.recipient?.id && item.recipient.id === item.sender?.id;
+    const clarificationBatchId = item.kind === 'clarification_question' ? item.traceId || item.id
+      : item.kind === 'clarification_answer' && question?.kind === 'clarification_question' ? question.traceId || question.id : null;
+    const clarificationTrace = clarificationBatchId && byTrace.get(item.kind === 'clarification_question' ? item.traceId : question?.traceId);
+    const clarificationQuestionIds = clarificationTrace?.clarificationQuestionIds;
+    const clarificationBatchSize = clarificationBatchId
+      ? Array.isArray(clarificationQuestionIds) && clarificationQuestionIds.length ? clarificationQuestionIds.length : 1 : 0;
     return {
       id: item.id, ...(item.sequence && {sequence:item.sequence}), ...(item.clientRequestId ? { clientRequestId: item.clientRequestId } : {}), timestamp: item.createdAt, category: "message", senderType: item.sender?.type, senderId: item.sender?.id || null,
       interactionKind: Object.hasOwn(interactionKinds, item.kind) ? interactionKinds[item.kind] : 'message',
@@ -744,12 +750,20 @@ export function collaborationRecords(workspace = {}, { includeCreation = true } 
       from: collaborationPartyName(item.sender) || "Baton", to: selfAddressed ? null : item.recipient?.type === "team" ? null : collaborationPartyName(item.recipient) || (item.recipient?.type === "human" ? $t("你") : item.recipient?.id || null), recipientType: item.recipient?.type || null,
       title: kinds[item.kind] || (item.replyToMessageId ? $t("答复") : $t("协作消息")), content: collaborationContent(item), attachments: asArray(item.attachments),
       ...(replyProgress && {replyProgress}),
-      status: replyProgress ? $t("{0}/{1} 已回复", [replyProgress.answered, replyProgress.total]) : answer ? $t("当前：已回答") : waiting ? $t("当前：等待答复") : "", statusCode,
+      status: replyProgress ? $t("{0}/{1} 已回复", [replyProgress.answered, replyProgress.total]) : statusCode === "waiting" ? $t("当前：等待答复") : "", statusCode,
       tone: waiting || item.kind === "escalation" ? "warning" : item.sender?.type === "human" ? "info" : ["manager_decision", "agent_consultation"].includes(item.kind) ? "violet" : "teal",
       human: item.sender?.type === "human" || item.recipient?.type === "human",
       questionType: item.questionType, routingReason: item.routingReason,
       reply: question ? `${collaborationPartyName(question.sender) || $t("团队")}：${question.content || ""}` : null,
-      replyId: item.id, canReply: Boolean(!answer && waiting && item.recipient?.type === "human"), traceId: item.traceId,
+      clarification: item.clarification || null, replyToSequence: question?.sequence || null, replyId: item.id, canReply: Boolean(!answer && waiting && item.recipient?.type === "human"), traceId: item.traceId,
+      ...(item.clarification?.questions && {clarificationQuestions:item.clarification.questions.map(({question,...clarification},i) =>
+        ({id:item.id+':'+i,content:question,clarification}))}),
+      ...(item.clarificationAnswer?.answers && {clarificationAnswers:item.clarificationAnswer.answers.map((answer,i) => ({
+        id:item.id+':'+i, questionId:item.replyToMessageId, question:question?.clarification?.questions[i]?.question || '',
+        content:answer.content, attachments:answer.attachmentIndices.map(index=>item.attachments[index]),
+      }))}),
+      ...(clarificationBatchId && {clarificationBatchId, clarificationBatchSize,
+        ...(item.kind === 'clarification_answer' && {replyContent:question?.content || '', clarificationAnswer:item.clarificationAnswer || null})}),
       deliveries: [], relatedEvents: [],
     };
   });
@@ -897,6 +911,46 @@ export function collaborationRecords(workspace = {}, { includeCreation = true } 
     batonTrace: traceMetadata(record.interactionKind, 'message', record.id),
     startMessageId: byMessage.get(record.id)?.startMessageId || byTrace.get(record.traceId || record.executionTraceId)?.inputMessageId || record.traceId || record.executionTraceId || null,
   })).sort(chronological));
+}
+
+// Collapse one ask_user invocation into one visible question and one visible
+// answer turn. Exact message IDs remain attached for navigation and retry; the
+// Store still owns each precise reply and resumes only after the batch is clear.
+export function clarificationConversationRecords(records = []) {
+  const groups = { question: new Map(), answer: new Map() };
+  for (const item of records) {
+    if (!item.clarificationBatchId || !groups[item.interactionKind]) continue;
+    const group = groups[item.interactionKind];
+    if (!group.has(item.clarificationBatchId)) group.set(item.clarificationBatchId, []);
+    group.get(item.clarificationBatchId).push(item);
+  }
+  const replacements = new Map(), collapsed = new Set();
+  for (const questions of groups.question.values()) {
+    const first = questions[0];
+    if (questions.length < 2 && first.clarificationBatchSize < 2) continue;
+    const waiting = questions.some(item => item.canReply);
+    replacements.set(first.id, {
+      ...first, content:'', attachments:[], clarification:null,
+      status:waiting ? $t("当前：等待答复") : '', statusCode:waiting ? 'waiting' : questions.every(item => item.statusCode === 'answered') ? 'answered' : first.statusCode,
+      tone:waiting ? 'warning' : first.tone, canReply:waiting,
+      clarificationQuestions:questions.map(item => ({id:item.id, content:item.content, clarification:item.clarification, attachments:item.attachments})),
+      messageIds:questions.map(item => item.id),
+    });
+    for (const item of questions.slice(1)) collapsed.add(item.id);
+  }
+  for (const answers of groups.answer.values()) {
+    const first = answers[0];
+    if (answers.length < 2 && first.clarificationBatchSize < 2) continue;
+    const last = answers.at(-1);
+    replacements.set(first.id, {
+      ...first, timestamp:last.timestamp, content:'', attachments:[], replyToMessageId:null, replyToSequence:null,
+      clarificationAnswers:answers.map(item => ({id:item.id, questionId:item.replyToMessageId, question:item.replyContent || '',
+        content:item.content, attachments:item.attachments || [], clarificationAnswer:item.clarificationAnswer || null})),
+      messageIds:answers.map(item => item.id),
+    });
+    for (const item of answers.slice(1)) collapsed.add(item.id);
+  }
+  return records.flatMap(item => collapsed.has(item.id) ? [] : [replacements.get(item.id) || item]);
 }
 
 // Only the displayed level of a file tree is eligible. Each lookup publishes independently.

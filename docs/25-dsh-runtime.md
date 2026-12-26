@@ -34,3 +34,5 @@ DeepSeek Harness 原生 system/message 若包含本次完整应用系统指令�
 DeepSeek Harness 可注册独立的员工记忆 stdio MCP；初始化失败不阻塞普通执行。
 
 DeepSeek Harness 的 SDK 子进程接收 Runtime 和员工的环境变量，独立 DSH_HOME 与插件配置由 Baton 管理。
+
+普通任务 DSH 执行注册 `baton_interaction.ask_user`。工具成功保存问题后结束当前调用，跳过普通输出校验，不接纳迟到派工或验收。

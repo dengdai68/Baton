@@ -1,6 +1,6 @@
 import { nativeSessionId, RUNTIME_IDS, runtimeDisplayName } from "../../client/runtime-providers.mjs";
 import { openingUsage } from "../runtime/usage.mjs";
-import { clone, now } from "./shared.mjs";
+import { clarificationMessage, clone, now } from "./shared.mjs";
 import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
 
@@ -116,23 +116,25 @@ export function memberSessionCommands(
       const delivery = this.getDispatch(dispatchId), current = getRun(delivery.runId);
       const messages = journal.select("messages", "runId", current.id);
       const positions = new Map(messages.map((row,i)=>[row.id,i+1]));
-      const received = new Set(current.memberSessions?.[delivery.recipientAgentId]?.inputMessageIds || []);
+      const session = current.memberSessions?.[delivery.recipientAgentId];
+      const received = new Set(session?.inputMessageIds || []);
+      const through = positions.get(session?.inputThroughMessageId) || 0;
       // Seeing another member's message as background does not consume a
       // subsequent assignment. A retry of the same assignment must not replay it.
       const currentIds = new Set(includeCurrent ? delivery.messageIds : []);
       for (const id of delivery.acceptedMessageIds || []) currentIds.delete(id);
-      // An older global watermark is not proof that this member read a message
-      // addressed to somebody else. Per-message receipts are authoritative.
+      // The member's last confirmed snapshot closes the entire background
+      // window, including overflow. Explicit deliveries keep their own receipts.
       return clone(
-        messages.filter((item) =>
-          (!received.has(item.id) || currentIds.has(item.id)) && ["agent", "human"].includes(item.sender.type) &&
+        messages.filter((item, index) =>
+          (currentIds.has(item.id) || (index >= through && !received.has(item.id))) && ["agent", "human"].includes(item.sender.type) &&
           item.sender.id !== delivery.recipientAgentId
         ).map(row => {
-          const item = {...row, sequence:positions.get(row.id), replyToSequence:positions.get(row.replyToMessageId)};
+          const item = {...clarificationMessage(row), sequence:positions.get(row.id), replyToSequence:positions.get(row.replyToMessageId)};
           if (!currentIds.has(item.id) || !['consultation_answer','clarification_answer'].includes(item.kind)) return item;
-          const question = journal.get('messages', item.replyToMessageId);
+          const question = clarificationMessage(journal.get('messages', item.replyToMessageId));
           return question?.runId === current.id && question.sender.id === delivery.recipientAgentId
-            ? { ...item, originalRequest: question.content } : item;
+            ? { ...item, originalRequest: question.content, ...(question.clarification?.questions && {originalQuestions:question.clarification.questions}) } : item;
         }),
       );
     },

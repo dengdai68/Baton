@@ -33,3 +33,5 @@
 - `current_collaboration` 在核对原话、回复关系或补齐背景时读取当前运行的公开协作记录。默认最近 10 条，`limit` 为 1–20。每页按时间正序返回，`hasMore` 为真时将 `nextBefore` 作为下一次的 `before`。不返回私聊、控制台或原生会话内容。
 
 系统指令按可用性列出记忆工具、任务工具和平台工具的具体名称与用途。仅有节点更新权限的经理在【工作流】中收到 update_workflow_node 说明。
+
+普通任务澄清通过 `baton_interaction.ask_user` 记录为公开协作消息，而不是私有执行日志。`current_collaboration` 可读取问题与答案；只读历史工具仍由 `baton_history` 提供。自动化、只读答疑和无效执行既不注册该工具，也不收到其提示词。

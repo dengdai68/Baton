@@ -383,7 +383,56 @@
             },
             "content": {
               "type": "string",
-              "description": "对指定人类澄清问题的回答。"
+              "description": "自由文字；选择选项或附有效附件时可省略。"
+            },
+            "selectedIndices": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5
+              },
+              "uniqueItems": true,
+              "maxItems": 6,
+              "description": "选择冻结选项的零起始位置。allowInput=false 的选择题至少选一项且不得填写文字。"
+            },
+            "answers": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 5,
+              "description": "多题时按原题顺序一次答完。每题填写 content、selectedIndices 或 attachmentIndices（本次附件列表的零起始下标）。",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "content": {
+                    "type": "string",
+                    "description": "本题文字答复"
+                  },
+                  "selectedIndices": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 5
+                    },
+                    "uniqueItems": true,
+                    "maxItems": 6,
+                    "description": "选择冻结选项的零起始位置。allowInput=false 的选择题至少选一项且不得填写文字。"
+                  },
+                  "attachmentIndices": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9
+                    },
+                    "uniqueItems": true,
+                    "maxItems": 10
+                  }
+                },
+                "required": []
+              }
             },
             "replyToMessageId": {
               "type": "string",
@@ -391,13 +440,21 @@
             }
           },
           "required": [
-            "content",
             "replyToMessageId"
           ]
         },
         "example": {
           "replyToMessageId": "<questions返回的问题ID>",
-          "content": "采用中文，面向内部知识团队。"
+          "answers": [
+            {
+              "selectedIndices": [
+                0
+              ]
+            },
+            {
+              "content": "面向内部知识团队。"
+            }
+          ]
         }
       },
       "usage": {

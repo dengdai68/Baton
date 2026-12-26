@@ -149,7 +149,7 @@ task-attachments.test.mjs 覆盖附件原字节、归属、澄清续接、重启
 
 `state-journal.test.mjs` 同时覆盖当前领域数据以快照形式保存时的首次物化：空/部分脏日志、首次事务失败保留原快照，以及已有安装 ID 的 Store 冷启动、列表/详情一致与冻结 Run 历史两次重启不变。
 
-协作发送滚动的真实 DOM 回归在 `BATON_COLLABORATION_SCROLL_ONLY=1 node scripts/test-collaboration-flow.mjs`：宽窄窗口、两条待澄清问题、历史页回复、底部连续回复、HTTP 失败保留草稿/位置及“最新”定位。使用暂停 Run 的真实回复端点并核对无 Trace；settings/smoke 的轻量 DOM 夹具补齐 querySelector 和动画帧接口，仅验证原有呈现契约。
+协作发送滚动的真实 DOM 回归在 `BATON_COLLABORATION_SCROLL_ONLY=1 node scripts/test-collaboration-flow.mjs`：宽窄窗口、两条待澄清问题、历史页内联回复、连续答复、HTTP 失败保留卡片草稿/阅读位置及“最新”定位。使用暂停 Run 的真实回复端点并核对仅有夹具 Trace；settings/smoke 的轻量 DOM 夹具补齐 querySelector 和动画帧接口，仅验证原有呈现契约。
 
 
 workflow-editor.test.mjs覆盖最简节点/连线默认值、回路与依赖环区分、字段冲突原子拒绝、布局坐标、确定性完整Markdown、重启及任务冻结、0600/排他创建/链接拒绝；prompts.test.mjs验证经理只收到工作流文件路径，员工收到当前节点正文。实际画布和认证App/CLI交叉验收由scripts/test-workflow-editor.mjs负责。
@@ -235,3 +235,5 @@ GitHub MCP 测试隔离模拟设备授权和轮询，验证拒绝、降速、过
 文件树回归覆盖可见目录的单项查询、分支切换、分离 HEAD、子模块以及折叠后丢弃过期响应。
 
 提示词测试覆盖四种场景的身份、绑定角色、单聊省略历史、群聊和任务空历史及请求正文。历史工具测试核对经理的工作流提示位置及工具分类。
+
+协作记录测试同时检查回答状态码和空的已回答标签。任务历史回归覆盖首次读取 20 条后不再回填旧背景、明确转交旧消息及选取输入期间新到消息。批量澄清另覆盖深色卡片、提交后题号与正文首行对齐、单选和多选关闭输入、同 Trace 分组、整批填写后一次提交、成功答案不重复发送、失败草稿保留、跨题单选独立、宽窄窗口选项布局与待答期间输入禁用；Store 和 MCP 测试核对底层恰好两条消息、附件归属和无部分写入，CLI 重放同一请求返回原答复。专项 Electron 验收逐项核对设计字体、颜色、题卡间距、32px 单行输入框、134×34px 按钮及提交后的合并记录。真实 Orchestrator→Prompt 回归逐字核对四题“问题N / 回答”合并输入，并排除旧原问题与答复外壳。自动化直接核对 MCP 配置和提示词均未暴露 `ask_user`。

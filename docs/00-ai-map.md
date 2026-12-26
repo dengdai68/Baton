@@ -25,3 +25,5 @@
 手机沟通与任务协作共用[历史翻页逻辑](../apps/mobile/src/features/messages/history.ts)，验证见[历史翻页测试](../apps/mobile/tests/history.test.ts)。
 
 手机项目选择见 [项目选择器](../apps/mobile/src/features/tasks/project-picker.tsx) 和 [请求参数](../apps/mobile/src/features/tasks/projects.ts)。
+
+普通任务的批量用户澄清见[调用桥](../server/history/bridge.mjs)、[MCP 适配器](../server/history/interaction-mcp.mjs)及[回归](../tests/ask-user.test.mjs)。

@@ -448,6 +448,12 @@ export type TaskMessageInput = {
   content?: string;
   recipientAgentId?: string;
   recipientAgentIds?: Array<string>;
+  selectedIndices?: Array<number>;
+  answers?: Array<{
+    content?: string;
+    selectedIndices?: Array<number>;
+    attachmentIndices?: Array<number>;
+  }>;
   replyToMessageId?: string;
 };
 
@@ -459,6 +465,12 @@ export type TaskReplyInput = {
   content?: string;
   recipientAgentId?: string;
   recipientAgentIds?: Array<string>;
+  selectedIndices?: Array<number>;
+  answers?: Array<{
+    content?: string;
+    selectedIndices?: Array<number>;
+    attachmentIndices?: Array<number>;
+  }>;
   replyToMessageId?: string;
 };
 

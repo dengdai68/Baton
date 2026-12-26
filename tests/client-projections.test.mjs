@@ -183,7 +183,7 @@ test("StructuredOutput remains directly readable rather than grouped", () => {
   const events = [1, 2].map(id => ({ id, type: "runtime.event", data: { presentation: "tool", toolName: "StructuredOutput", toolUseId: String(id) } }));
   assert.deepEqual(buildConsoleEntries(events).map(e => e.type), ["tool", "tool"]);
 });
-import { TASK_FILTERS, buildConsoleEntries, collaborationRecords, displayText, isRoutineConsoleEvent, isTransportFrame, mentionables, roleExecutionStatus, taskActionLabel, taskMatchesFilter, taskNeedsAttention, workspaceAgents, workflowFocus } from "../client/console-projections.mjs";
+import { TASK_FILTERS, buildConsoleEntries, clarificationConversationRecords, collaborationRecords, displayText, isRoutineConsoleEvent, isTransportFrame, mentionables, roleExecutionStatus, taskActionLabel, taskMatchesFilter, taskNeedsAttention, workspaceAgents, workflowFocus } from "../client/console-projections.mjs";
 
 test("console hides empty lifecycle/provider notifications, not content or abnormal events", () => {
   const runtime = (type, message, extra = {}) => ({ type: "runtime.event", message, data: { auditVersion: 2, providerEventType: type, presentation: "output", ...extra } });
@@ -486,6 +486,36 @@ test("collaboration colors reflect recorded pending/answered status, not busines
   // Stored party wording stays in the projection; the type tells the interface it is platform text.
   assert.equal(records[0].to, "你"); assert.equal(records[0].recipientType, "human");
   assert.equal(records[1].from, "你"); assert.equal(records[1].senderType, "human"); assert.equal(records[1].recipientType, "agent");
+});
+
+test('one ask_user trace projects one question record and one submitted answer record', () => {
+  const agent = {type:'agent',id:'a',name:'经理'}, human = {type:'human',id:'human_operator',name:'你'};
+  const trace = {id:'trace-a',clarificationQuestionIds:['q1','q2','q3']};
+  const questions = ['户外还是室内？','上午还是下午？','安排多久？'].map((content,index) => ({
+    id:`q${index+1}`,sequence:index+1,kind:'clarification_question',traceId:trace.id,createdAt:`2026-12-26T01:00:0${index}Z`,
+    sender:agent,recipient:human,content,clarification:{reason:'需要安排',options:[],multiSelect:false},
+  }));
+  const answers = ['户外','上午','两小时'].map((content,index) => ({
+    id:`a${index+1}`,sequence:index+4,kind:'clarification_answer',replyToMessageId:`q${index+1}`,createdAt:`2026-12-26T01:01:0${index}Z`,
+    sender:human,recipient:agent,content,clarificationAnswer:{selectedIndices:[],text:content},
+    ...(index === 1 && {attachments:[{id:'file-1',name:'plan.txt'}]}),
+  }));
+  const other = {...questions[0],id:'other',traceId:'trace-b',content:'另一个问题'};
+  const raw = collaborationRecords({messages:[...questions,...answers,other],traces:[trace]});
+  assert.equal(raw.filter(item => item.clarificationBatchId === trace.id).length,6);
+  assert.ok(raw.filter(item => item.clarificationBatchId === trace.id).every(item => item.clarificationBatchSize === 3));
+  const visible = clarificationConversationRecords(raw);
+  assert.equal(visible.length,3);
+  const question = visible.find(item => item.id === 'q1'), answer = visible.find(item => item.id === 'a1');
+  assert.deepEqual(question.messageIds,['q1','q2','q3']);
+  assert.deepEqual(question.clarificationQuestions.map(item => item.content),['户外还是室内？','上午还是下午？','安排多久？']);
+  assert.equal(question.statusCode,'answered');
+  assert.deepEqual(answer.messageIds,['a1','a2','a3']);
+  assert.deepEqual(answer.clarificationAnswers.map(item => [item.question,item.content]),[['户外还是室内？','户外'],['上午还是下午？','上午'],['安排多久？','两小时']]);
+  assert.equal(answer.clarificationAnswers[1].attachments[0].name,'plan.txt');
+  assert.equal(answer.timestamp,answers[2].createdAt);
+  assert.equal(visible.find(item => item.id === 'other').clarificationQuestions,undefined);
+  assert.equal(raw.length,7,'the exact stored messages remain available for replies and navigation');
 });
 
 test("collaboration joins only explicit dispatch provenance and preserves each real dispatch", () => {

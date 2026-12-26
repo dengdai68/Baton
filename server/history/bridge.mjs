@@ -67,6 +67,8 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
   // only later in the Provider adapter. Leave the stored snapshot untouched.
   input = { ...input, runtime: runtimeStorageReferences(input.runtime) };
   const agentId = agent.sourceAgentId || agent.id;
+  const identity = {runId:input.runId,taskId:input.taskId,traceId:input.traceId,agentId:agent.id,dispatchId:input.dispatchId};
+  const clarificationScope = Boolean(input.dispatchId && input.taskId && input.runId && input.traceId && store.canAskUser(identity));
   const taskScope = Boolean(input.taskId && input.runId && input.traceId);
   const leader = taskScope && store.canUpdateWorkflowNode(input.runId, input.taskId, agent.id, input.traceId);
   const focusRules = leader && '首次确定或切换当前工作流节点时，可调用 baton_history 的 update_workflow_node，传 nodeId（取自 current_task.nodes），可附 reason。派工不会切换节点，焦点不变时无需调用。';
@@ -74,18 +76,28 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
   for (const path of input.runtime?.mcpConfigPaths || []) {
     const config = JSON.parse(await readFile(path,"utf8"));
     if (config.mcpServers?.baton_memory) throw new Error("baton_memory 是平台保留 MCP 名称");
+    if (config.mcpServers?.baton_interaction) throw new Error("baton_interaction 是平台保留 MCP 名称");
     if (config.mcpServers?.baton_history) throw new Error("baton_history 是平台保留 MCP 名称");
   }
   const directory = await mkdtemp(bridgeDirectoryPrefix()), socket = join(directory,"s"), configPath = join(directory,"mcp.json");
   await chmod(directory,0o700);
   const server = http.createServer(async (request,response) => {
     response.setHeader("Content-Type","application/json");
+    let interaction = false;
     try {
       if (request.method !== "POST" || request.url !== "/query") throw new Error("无效历史请求");
       let body = "";
-      for await (const chunk of request) { body += chunk; if (Buffer.byteLength(body)>16384) throw new Error("历史请求过大"); }
+      for await (const chunk of request) { body += chunk; if (Buffer.byteLength(body)>65536) throw new Error("历史请求过大"); }
       const {tool,args,...extra} = JSON.parse(body);
-      if (Object.keys(extra).length) throw new Error("历史请求不接受身份参数");
+      interaction = tool === 'ask_user';
+      if (Object.keys(extra).length) throw new Error("请求不接受身份参数");
+      if (interaction) {
+        if (!clarificationScope) throw new Error('只有普通任务有效执行可以向用户提问');
+        const result = store.askUser(identity,args);
+        input.onClarification?.(result);
+        response.end(JSON.stringify({result}));
+        return;
+      }
       const params = args === undefined ? {} : args;
       const result = leader && tool === 'update_workflow_node'
         ? store.updateWorkflowNode(input.runId, input.taskId, agent.id, input.traceId, params)
@@ -97,7 +109,7 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
             ? store.employeeHistoryDetail(agentId,tool,params)
             : store.employeeHistoryList(agentId,tool,params);
       response.end(JSON.stringify({result}));
-    } catch (error) { response.statusCode=400; response.end(JSON.stringify({error: /^历史|^缺少历史|^交付文件|^二进制|^当前入口/.test(error.message) ? error.message : "历史查询失败"})); }
+    } catch (error) { response.statusCode=400; response.end(JSON.stringify({error: (interaction && /^(?:input|questions\[|本轮执行|只有普通|请求不接受)/.test(error.message)) || /^历史|^缺少历史|^交付文件|^二进制|^当前入口/.test(error.message) ? error.message : interaction ? "无法保存用户澄清" : "历史查询失败"})); }
   });
   server.requestTimeout=10000;
   try {
@@ -107,6 +119,8 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
     const mcp = { command: electronNode || process.execPath, args: taskScope ? [adapter,"--task",...(leader ? ["--leader"] : [])] : [adapter], env: { BATON_HISTORY_SOCKET: socket, ...(electronNode ? { ELECTRON_RUN_AS_NODE: "1" } : {}) } };
     const memoryMcp = await employeeMemoryBinding(files, agentId, input);
     const mcpServers = {baton_history:{...mcp,alwaysLoad:true}};
+    const interactionMcp = {command:electronNode || process.execPath,args:[fileURLToPath(new URL('./interaction-mcp.mjs',import.meta.url))],env:{BATON_HISTORY_SOCKET:socket,...(electronNode ? {ELECTRON_RUN_AS_NODE:'1'}:{})}};
+    if (clarificationScope) mcpServers.baton_interaction = {...interactionMcp,alwaysLoad:true};
     if (memoryMcp) mcpServers.baton_memory = {...memoryMcp,alwaysLoad:true};
     await writeFile(configPath,JSON.stringify({mcpServers}),{mode:0o600});
     const memories = await recallForInvocation(memoryMcp, input.memoryQuery);
@@ -124,8 +138,9 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
       ? [system, instructionSection('工作流', focusRules)].filter(Boolean).join('\n\n')
       : system.slice(0, workflowEnd) + '\n' + focusRules + system.slice(workflowEnd);
     const prepared = {
-      ...invocationInput, prompt: input.prompt + memoryContext, memoryMcp, historyMcp: { configPath, ...mcp },
+      ...invocationInput, interactionMcp: clarificationScope ? interactionMcp : null, prompt: input.prompt + memoryContext, memoryMcp, historyMcp: { configPath, ...mcp },
       systemPrompt: [instructions, instructionSection('工具使用',
+        clarificationScope && '提问工具：提问前先看任务资料与已有答复，必要时先咨询成员；只有仍缺关键信息，或必须由用户决定时，才用 baton_interaction.ask_user。有多道题时一次传入 questions（1 至 5 题），整批答复后继续。',
         rules && '记忆工具：' + rules, taskRules && '任务工具：' + taskRules + (leader ? '更新节点用 update_workflow_node。' : ''), '平台工具：' + historyInstructions)].filter(Boolean).join("\n\n")
     };
     const recordPrompt = value => input.onPrompt?.(memoryContext

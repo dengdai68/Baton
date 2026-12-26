@@ -38,7 +38,7 @@ export function useWorkspaceDraft<T>(resource: string, id: string, field: string
 }
 
 /** TextInput must see each native edit in the same update, including mid-string edits. */
-export function useMessageDraft(resource: 'chat' | 'run', id: string) {
+export function useMessageDraft(resource: 'chat' | 'run' | 'run-reply', id: string) {
   const client = useQueryClient();
   const { active } = useSession();
   const workspaceId = active?.id ?? 'none';

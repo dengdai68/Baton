@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, chmod, copyFile, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { taskPrompt, communicationPrompt, prepareSessionInput } from '../server/prompts.mjs';
+import { taskMessageWindow, taskPrompt, communicationPrompt, prepareSessionInput } from '../server/prompts.mjs';
 import { runClaudeCodeCli, runCodexCli, promptSnapshot, separateRuntimeSession } from '../server/runtime/local-cli.mjs';
 import { withHistoryTools, historyInstructions } from '../server/history/bridge.mjs';
 import { createFixtureStore } from './fixture-store.mjs';
@@ -251,6 +251,29 @@ test('history bridge registers real tools without wrapping user input or repeati
   store.close();
 });
 
+test('a confirmed twenty-message window never drains older overflow on the next mention',()=>{
+  const store=createFixtureStore();
+  try {
+    const run=store.createRun(store.listTasks()[0].id);store.updateRun(run.id,{status:'running'});
+    const send=i=>store.addMessage({runId:run.id,content:'history '+i});
+    const older=Array.from({length:45},(_,i)=>send(i));
+    const dispatch=messageIds=>store.enqueueDispatch(run.id,{recipientAgentId:'agent_analyst',workflowNodeId:'requirements',purpose:'instruction',messageIds});
+    const first=dispatch([older[44].id]);store.claimDispatch(run.id);
+    const trace=store.createTrace(run.id,{workflowNodeId:'requirements',agentId:'agent_analyst'});
+    store.attachDispatchTrace(first.id,trace.id);store.prepareMemberSession(first.id,trace.id,'/work');
+    const window=taskMessageWindow(store.memberInputMessages(first.id,{includeCurrent:true}),first);
+    assert.equal(window.hasEarlierUnread,true);
+    assert.equal(window.messages.length,21);
+    const fresh=send(45);
+    store.confirmMemberInput(trace.id,older[44].id,{},window.messages.map(row=>row.id));
+    store.completeTrace(trace.id);store.completeDispatch(first.id);
+    const target=send(46),next=dispatch([target.id]);
+    const after=taskMessageWindow(store.memberInputMessages(next.id,{includeCurrent:true}),next);
+    assert.equal(after.hasEarlierUnread,false);
+    assert.deepEqual(after.messages.map(row=>row.id),[fresh.id,target.id]);
+  } finally {store.close();}
+});
+
 test('explicit forwarding sends a previously unseen old message but not an acknowledged target', () => {
   const store=createFixtureStore();
   try {
@@ -261,9 +284,9 @@ test('explicit forwarding sends a previously unseen old message but not an ackno
     const trace=store.createTrace(run.id,{workflowNodeId:'requirements',agentId:'agent_analyst'});store.attachDispatchTrace(first.id,trace.id);store.prepareMemberSession(first.id,trace.id,'/work');
     store.confirmMemberInput(trace.id,seen.id,undefined,[seen.id]);store.completeTrace(trace.id);store.completeDispatch(first.id);
     const backgroundOnly=store.enqueueDispatch(run.id,{recipientAgentId:'agent_analyst',workflowNodeId:'requirements',purpose:'instruction',messageIds:[]});
-    assert.deepEqual(store.memberInputMessages(backgroundOnly.id).map(item=>item.id),[privateMessage.id],'an old watermark cannot hide unread public background');
+    assert.deepEqual(store.memberInputMessages(backgroundOnly.id).map(item=>item.id),[],'an acknowledged window never backfills older background');
     const next=store.enqueueDispatch(run.id,{recipientAgentId:'agent_analyst',workflowNodeId:'requirements',purpose:'instruction',messageIds:[privateMessage.id,seen.id]});
-    assert.deepEqual(store.memberInputMessages(next.id).map(item=>item.id),[privateMessage.id]);
+    assert.deepEqual(store.memberInputMessages(next.id).map(item=>item.id),[]);
     assert.deepEqual(store.memberInputMessages(next.id,{includeCurrent:true}).map(item=>item.id),[privateMessage.id,seen.id]);
   } finally {store.close();}
 });
@@ -576,4 +599,19 @@ test('manager receives named roles once and a clean follow-up request without de
   assert.doesNotMatch(initial.systemPrompt,/OWN_DESCRIPTION|OWN_CAPABILITY|角色工作法：/);
   const next = taskPrompt({...input, session:{inputContext:initial.inputContext}});
   assert.equal(next.prompt,'【未读会话历史】\n无\n\n【本轮请求】\n#130 用户 → 员工 指令\n你喜欢学习么');
+});
+
+test('unread clarification batches count as two entries without losing individual receipts', () => {
+  const input = taskInput();
+  const sender = {type:'agent',id:'peer',name:'同事'}, human = {type:'human',id:'human',name:'用户'};
+  const questions = [{id:'q',sequence:20,kind:'clarification_question',sender,recipient:human,content:'1. 发布地点？\n2. 截止时间？'}];
+  const answers = [{id:'a',sequence:21,kind:'clarification_answer',replyToMessageId:'q',replyToSequence:20,sender:human,recipient:sender,content:'1. 正式站\n2. 周五'}];
+  const earlier = Array.from({length:19},(_,i)=>({id:'m'+i,kind:'report',sender,content:'记录'+i}));
+  const window = taskMessageWindow([...earlier,...questions,...answers],input.delivery);
+  assert.equal(window.messages.length,20);
+  assert.equal(window.hasEarlierUnread,true);
+  const {prompt} = taskPrompt({...input,...window});
+  assert.equal(prompt.match(/请求澄清/g)?.length,1);
+  assert.equal(prompt.match(/澄清答复/g)?.length,1);
+  for (const row of [...questions,...answers]) assert.ok(prompt.includes(row.content));
 });

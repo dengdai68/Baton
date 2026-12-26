@@ -169,3 +169,66 @@
 .chat-linked-task p { margin:0;flex-basis:100%;white-space:pre-wrap; }
 .communication-picker select { display:block;width:100%;background:var(--bg-subtle);color:var(--text);padding:8px;border:1px solid var(--border);border-radius:8px;margin-top:6px; }
 .communication-picker [hidden] { display:none; }
+
+/* Exact waiting-answer surface from the supplied AskUser design. */
+@font-face { font-family:"AskUser Noto Sans SC"; src:url("/client/fonts/NotoSansSC-VariableFont.ttf") format("truetype"); font-style:normal; font-weight:100 900; font-display:swap; }
+.clarification-form { display:grid; min-width:0; gap:8px; margin-block-start:6px; padding:10px; border:0; border-radius:8px; box-shadow:inset 0 0 0 1px light-dark(#f1d7b9,#594331);
+  background:light-dark(#fffbf6,#241e19); color:light-dark(#1f2430,#edeef1); font-size:calc(var(--fs-body, 13px) - 1px); font-family:"AskUser Noto Sans SC",var(--font-sans); font-weight:400; letter-spacing:0; }
+.clarification-form,.clarification-form * { box-sizing:border-box; }
+.clarification-form-heading { display:flex; align-items:center; gap:6px; min-height:20px; }
+.clarification-form-heading strong { color:light-dark(#c2410c,#ffb776); font-size:inherit; font-weight:600; line-height:20px; }
+.clarification-form-heading::before { content:""; width:6px; height:6px; border-radius:50%; background:light-dark(#d97706,#ffa657); }
+.clarification-batch-list { display:grid; min-width:0; gap:8px; }
+.clarification-question { display:grid; min-width:0; gap:6px; padding:10px 14px; border:0; border-radius:6px; box-shadow:inset 0 0 0 1px light-dark(#efdfcf,#423b36); background:var(--bg-raised); }
+.clarification-question-heading { display:flex; align-items:flex-start; gap:6px; min-width:0; min-height:24px; color:light-dark(#1f2430,#edeef1); font-size:inherit; font-weight:600; line-height:24px; }
+.clarification-question-heading > small { flex:none; margin-inline-start:auto; color:light-dark(#475467,#b4bac6); font-size:11px; background:light-dark(#f2f4f7,#30333b); border-radius:6px; padding:2px 7px; min-width:42px; text-align:center; font-weight:400; line-height:18px; }
+.clarification-question-content { flex:1; min-width:0; overflow-wrap:anywhere; }
+#run-workspace .clarification-form .clarification-question p { margin:0; }
+.clarification-question-content > :first-child,.clarification-question-content .collaboration-markdown > :first-child { margin-top:0; }
+.clarification-question-content > :last-child,.clarification-question-content .collaboration-markdown > :last-child { margin-bottom:0; }
+.clarification-options { display:flex; flex-wrap:wrap; align-items:flex-start; min-width:0; gap:6px; margin:0; padding:0; border:0; }
+.clarification-options.stacked { flex-direction:column; align-items:stretch; }
+.clarification-options legend,.clarification-reply-reference,.clarification-inbox-content time { color:light-dark(#566072,#b4bac6); font-size:12px; }
+.clarification-option { display:flex; flex:0 1 auto; align-items:center; gap:6px; min-width:0; min-height:30px; padding:5px 10px; border:0;
+  border-radius:10px; background:light-dark(#f2f4f9,#282b32); color:light-dark(#1b1f26,#edeef1); cursor:pointer; overflow-wrap:anywhere; font-size:inherit; font-weight:500; line-height:20px; }
+.clarification-option:has(input:checked) { background:light-dark(#eef0fd,#313962); color:light-dark(#2a3596,#d2d8ff); }
+.clarification-option input { display:grid; place-content:center; flex:none; appearance:none; width:16px; height:16px; margin:0; border:1.5px solid light-dark(#6b7688,#a1aabc); border-radius:50%; background:var(--bg-input); }
+.clarification-option input::after { content:""; display:none; }
+.clarification-option input[type=checkbox] { border-radius:4px; }
+.clarification-option input[type=checkbox]::after { width:12px; height:12px; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M10 3L4.5 8.5L2 6' fill='none' stroke='white' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat; }
+.clarification-option input[type=radio]::after { width:6px; height:6px; border-radius:50%; background:#fff; }
+.clarification-option input:checked { border-color:#4f5bd5; background:#4f5bd5; }
+.clarification-option input:checked::after { display:block; }
+.clarification-option input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.clarification-option strong { font-weight:inherit; }
+.clarification-option:has(input:checked) strong { font-weight:600; }
+.clarification-option small { display:block; color:inherit; font-size:12px; line-height:18px; }
+.clarification-form .message-composer-input { min-height:32px; padding:5px 9px; overflow:hidden; border:1px solid light-dark(#7c8799,#676f80); border-radius:8px; background:light-dark(#f8fafc,#141518); }
+.clarification-form .message-composer-input:focus-within { border-color:var(--accent); box-shadow:none; outline:none; }
+.clarification-form .message-composer-input input[type=text] { display:block; width:100%; min-width:0; height:20px; min-height:0; box-shadow:none; margin:0; padding:0;
+  border:0; border-radius:0; outline:none; background:transparent; color:light-dark(#1b1f26,#edeef1); font-family:inherit; font-size:inherit; font-weight:400; line-height:20px; }
+.clarification-form .message-composer-input input[type=text]:focus { outline:none !important; box-shadow:none; }
+.clarification-form .message-composer-input input[type=text]::placeholder { color:light-dark(#667085,#abb2c0); opacity:1; }
+.clarification-form .message-composer-input > .communication-draft-attachments { margin:0 0 6px; }
+.clarification-batch-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; min-height:34px; }
+.clarification-batch-actions .field-hint { flex:1; min-width:12ch; margin:0; color:light-dark(#566072,#b4bac6); font-size:inherit; font-weight:400; line-height:16px; }
+.clarification-submit { display:inline-flex; align-items:center; justify-content:center; flex:none; gap:6px; min-width:134px; height:34px; min-height:34px; padding:0 14px; border:0;
+  border-radius:8px; background:#4f5bd5; color:#fff; font-family:inherit; font-size:inherit; font-weight:600; line-height:20px; cursor:pointer; }
+#run-workspace .clarification-form .clarification-submit:disabled,.clarification-submit:disabled { opacity:1; background:#4f5bd5; color:#fff; cursor:not-allowed; }
+.clarification-submit:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.clarification-form [data-clarification-error] { margin:0; color:light-dark(#c53b36,#ff9590); font-size:12px; line-height:18px; overflow-wrap:anywhere; }
+.clarification-static-list,.clarification-answer-list { display:grid; gap:8px; margin:0; padding:0; list-style:none; }
+.clarification-static-list > li { display:grid; align-items:first baseline; grid-template-columns:auto minmax(0,1fr); gap:6px; }
+.clarification-static-list > li > div { min-width:0; overflow-wrap:anywhere; }
+#run-workspace .clarification-static-list > li > div > :first-child,
+#run-workspace .clarification-static-list .collaboration-markdown > :first-child,.clarification-answer-list .collaboration-markdown > :first-child { margin-top:0; }
+.clarification-static-list .collaboration-markdown > :last-child,.clarification-answer-list .collaboration-markdown > :last-child { margin-bottom:0; }
+.clarification-answer-list > li { min-width:0; }
+.clarification-answer-question { margin:0 0 2px !important; color:var(--text-secondary); font-size:var(--fs-small); }
+.clarification-inbox-content { flex:1; min-width:0; overflow-wrap:anywhere; }
+.clarification-inbox-content time { margin-inline-start:8px; }
+.clarification-inbox-content .clarification-reason,.collaboration-row .clarification-reason { margin:0; color:var(--text-secondary); white-space:pre-wrap; font-size:var(--fs-small); }
+#run-workspace .clarification-form .clarification-reason { margin:0; color:#475467; white-space:pre-wrap; font-size:inherit; line-height:20px; }
+#run-workspace .clarification-question-content :is(.collaboration-markdown,.collaboration-plain,p) { font:inherit; color:inherit; }
+.clarification-form :is(.collaboration-markdown strong,.collaboration-markdown h1,.collaboration-markdown h2,.collaboration-markdown h3) { color:#1b1f26; }
+#run-workspace .instruction-form textarea:disabled { cursor:not-allowed; opacity:.65; }

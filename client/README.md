@@ -14,6 +14,8 @@ HTTP 与 CLI 共享操作的字段、枚举、数值边界、标量解码和首�
 模块可以在 Node、renderer 和手机端导入，加载时只构造数据。`contracts/types.d.ts` 提供操作名与校验错误类型。手机请求体与查询参数由 `npm run generate:contracts` 写入 `apps/mobile/src/api/contracts.generated.ts`。
 接口维护步骤见 [系统架构](../docs/02-system-architecture.md#api-契约adr)。
 
+`fonts/NotoSansSC-VariableFont.ttf` 是用户所供 AskUser 设计中的同一份 Noto Sans SC，桌面通过 @font-face、手机通过 expo-font 共用；许可证保留在同目录 `OFL.txt`。只用于「需要你回答」区域，不扩大为全应用字体。
+
 ## 共享展示投影
 
 Mac 与手机的媒体格式错误、时长、下载进度和大文件提示共用语言目录。文件名按用户原文展示。
@@ -41,6 +43,8 @@ Mac 的 [web/](../web/README.md)、[手机端](../apps/mobile/README.md) 和 [CL
 mcp-tool-page.mjs 是桌面与 CLI 共用的纯 MCP 工具搜索/20条分页投影，不发请求、不调用工具；schema 保留完整返回。
 
 `collaborationRecords` 保留 Message 的真实 `senderId`，供 renderer 按冻结成员身份选择头像和同色 Markdown 强调；CLI 文本/JSON 保留该发送者引用，不按姓名或 Trace 反推。该投影将任务 Message 的可选 `clientRequestId` 原样透出，供 renderer 和 CLI 精确确认逻辑发送；不按正文或时间归并消息，内部请求摘要/回执不进入该展示投影。
+
+`collaborationRecords` 保留整批提问和答复的实际消息 ID，按数组位置展示题目、答案和对应附件。一次 `ask_user` 用 `questions` 批量提交 1 至 5 题。整批只创建一条提问消息，返回共用的 `questionId`、`sequence` 和 `questionCount`。整批答复引用该 ID，原子保存为一条新消息。
 
 workspaceAgents 使用服务端 deletedAgentIds 过滤已删除员工（经理以 sourceAgentId 识别）；仅过滤成员列表，不改写 Run、Trace、协作正文与历史事实。
 
@@ -185,3 +189,7 @@ MCP 的 list.online 与 import 契约由 `contracts/mcps.mjs` 定义。公共目
 withProjectColors 在筛选前按完整项目目录分配浅色与深色显示值。相同存储色首次出现时使用原色，后续同色项目使用补充色，不写回配置。
 
 文件树使用 createGitLabelScanner 按当前目录路径集合逐项发布分支名，最多并行查询四个目录，已收起路径的迟到响应会被忽略。
+
+任务协作问题收到回答后保留 answered 状态码，单人回答不再附加状态文字。
+
+普通任务问题与答复复用共享协作投影：冻结选项、精确回复序号与提问原因随消息展示，不把结构化答复转换成普通消息。

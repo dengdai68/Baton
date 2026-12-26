@@ -2,7 +2,8 @@ import { skeleton, html, setHtml } from "../html.mjs";
 // Attention queues, progressive previews, exact replies and recent answers.
 import { $t, $tm } from "/client/i18n.mjs";
 import { STATUS_TEXT as statusText, TASK_ATTENTION_STATUSES, formatExactTime as exactTime, formatRelativeTime as timeAgo, workflowDisplay } from "/client/console-projections.mjs";
-import { state } from "./state.mjs";
+import { state, workspaceView, pendingHumanQuestions } from "./state.mjs";
+import { bindClarificationForm, clarificationBatchForm, finishClarification } from "./collaboration.mjs";
 import { acceptanceReview } from "./recovery.mjs";
 import { $, toast, statusTone, statusShape, pill, roleColor, initialsOf, renderTitleCount, setTitleCount } from "./components.mjs";
 import { api } from "./api.mjs";
@@ -30,7 +31,9 @@ function advanceInbox(taskId) {
 }
 /** Project the actionable question, failure or acceptance details for a task. */
 function inboxFacts(task, workspace = state.inboxDetails?.[task.id]) {
-  const run = workspace?.run, question = workspace?.pendingQuestions?.find(item => item.recipient?.type === 'human');
+  const run = workspace?.run;
+  const questions = run ? pendingHumanQuestions(workspace, workspaceView(run.id)) : [];
+  const question = questions.find(item => !item.clarification) || questions[0];
   const agent = run?.participants?.find(item => item.id === question?.sender?.id) || question?.sender;
   const failedTrace = workspace?.traces?.filter(item => item.status === 'failed').at(-1);
   const failedAgent = run?.participants?.find(item => item.id === failedTrace?.agentId);
@@ -43,7 +46,7 @@ function inboxFacts(task, workspace = state.inboxDetails?.[task.id]) {
     paused: reason || $t("任务已暂停"), blocked: reason || $t("等待恢复"), done: $t("你确认了完成"),
   })[task.status] || statusText[task.status];
   const summary = task.inboxAnsweredAt ? task.inboxAnswer : question?.content || error || run?.acceptanceReport || reason || task.objective || '';
-  return {run, question, agent, error, reason, description, summary};
+  return {run, question, questions, agent, error, reason, description, summary};
 }
 /** Page the inbox groups and progressively refresh changed task previews. */
 async function refreshInbox() {
@@ -178,15 +181,16 @@ async function renderInboxPreview(task) {
   try {
     const cached = state.inboxDetails?.[task.id];
     if (cached?.loading) {
-      if (target.querySelector('[data-inbox-answer]')?.dataset.taskId === task.id) return;
+      if (target.querySelector('[data-inbox-answer]')?.dataset.taskId === task.id || target.querySelector('[data-clarification-question]')) return;
       setHtml(target, html`<div class="directory-empty" role="status" aria-busy="true">${$t("正在读取事项详情…")}</div>`); return;
     }
     if (cached?.error) throw new Error(cached.error);
     const workspace = cached || (task.runs?.[0] ? await api(`/api/runs/${encodeURIComponent(task.runs[0].id)}/workspace?view=compact`) : {});
     if (!valid()) return;
-    const {run,question,agent,error} = inboxFacts(task,workspace), answered = Boolean(task.inboxAnsweredAt);
+    const {run,question,questions,agent,error} = inboxFacts(task,workspace), answered = Boolean(task.inboxAnsweredAt);
+    const structured = questions.filter(item => item.clarification);
     let body = '', answerMarkup = '', collaboration, answerContext, headline = task.title;
-    if (run && question && !answered) {
+    if (question && !question.clarification && !answered) {
       collaboration = await api(`/api/runs/${encodeURIComponent(run.id)}/collaboration?limit=100`);
       if (!valid()) return;
     }
@@ -195,7 +199,7 @@ async function renderInboxPreview(task) {
       body = html`<div class="inbox-summary"><strong>${$t("任务内容")}</strong><p>${run?.task?.objective || task.objective || $t("未记录任务内容。")}</p></div>${task.inboxContext ?
         html`<blockquote class="inbox-context"><strong>${$t("原始上下文")}</strong><p>${task.inboxContext.content}</p></blockquote>` : ''}<h3>${$t("原问题")}</h3><p>${original?.content || $t(
         "此处理记录未保存原问题，可在任务工作区查看。")}</p><h3>${$t("你的回答")}</h3><p>${task.inboxAnswer || ''}</p>`;
-    } else if (task.status === 'awaiting_human' && question) {
+    } else if (task.status === 'awaiting_human' && question && !question.clarification) {
       const trace = workspace.traces?.find(item => item.id === question.traceId);
       const dispatch = workspace.dispatches?.find(item => item.waitingMessageId === question.id);
       const contextId = question.startMessageId || trace?.inputMessageId || dispatch?.sourceMessageId;
@@ -213,6 +217,8 @@ async function renderInboxPreview(task) {
         for="inbox-answer-text">${$t("回答 {0} 的问题", [name])}</label><textarea id="inbox-answer-text" name="content" rows="3" required placeholder="${$t("输入回答，发送后 {0} 会继续执行",
         [name.split(' · ')[0]])}">${inboxDrafts.get(draftKey) || ''}</textarea><div class="inbox-answer-actions"><span class="field-hint">${$t("Enter 发送 · Shift + Enter 换行")}</span><button
         type="submit" class="primary-button">${$t("发送回答")}</button></div><p role="alert" data-inbox-answer-error hidden></p></form>`;
+    } else if (task.status === 'awaiting_human') {
+      body = !structured.length && inboxAnswered.has(task.id) ? html`<p role="status">${$t("答复已保存")}</p>` : '';
     } else if (task.status === 'awaiting_acceptance') {
       const acceptance = acceptanceReview(workspace);
       body = html`<div class="inbox-summary"><strong>${$t("经理总结")}</strong><p>${acceptance?.report || $t("未记录经理总结报告。")}</p></div>${run ? html`<div class="inbox-review-actions">${acceptance?.verified ? html`<button class="primary-button"
@@ -229,10 +235,51 @@ async function renderInboxPreview(task) {
       run?.acceptanceReport || run?.summary || $t("你已确认任务完成。")}</p>`;
     if (!valid()) return;
     const activeDraft = target.querySelector('#inbox-answer-text');
-    if (task.status === 'awaiting_human' && !answered && activeDraft && target.querySelector('[data-question-id]')?.dataset.questionId === question?.id) return;
+    if (task.status === 'awaiting_human' && !answered && !structured.length && activeDraft && target.querySelector('[data-question-id]')?.dataset.questionId === question?.id) return;
+    const batches = new Map();
+    for (const item of structured) {
+      const key = item.traceId || item.id;
+      if (!batches.has(key)) batches.set(key, []);
+      batches.get(key).push(item);
+    }
+    const structuredMarkup = task.status === 'awaiting_human' && !answered ? [...batches.values()].map(batch => {
+      const item = batch[0], sender = run.participants?.find(member => member.id === item.sender?.id) || item.sender;
+      return html`<section class="inbox-question"><span class="agent-card-avatar ${roleColor(sender)}" aria-hidden="true">${initialsOf(sender)}</span>
+        <div class="clarification-inbox-content"><strong>${sender?.name || $t("任务成员")}</strong><time datetime="${item.createdAt}" title="${exactTime(item.createdAt)}">${timeAgo(item.createdAt)}</time>${
+        clarificationBatchForm(batch)}</div></section>`;
+    }) : [];
+    const currentForms = new Map(), focused = document.activeElement;
+    const previousReading = target.querySelector('.inbox-preview-reading'), scrollTop = previousReading?.scrollTop || 0;
+    if (structuredMarkup.length) for (const form of target.querySelectorAll('[data-clarification-batch]')) {
+      currentForms.set(form.dataset.clarificationBatch, form);
+    }
     setHtml(target, html`<div class="inbox-preview-reading">${pill(answered ? 'done' : task.status)}<div class="inbox-task-heading"><h2>${task.title}</h2>${run ? html`<button class="text-action"
       data-open-run="${run.id}">${$t("打开任务工作区")}</button>` : html`<button class="text-action" data-goto="tasks">${$t("前往任务中心")}</button>`}</div>${headline !== task.title ? html`<h3>${
-      headline}</h3>` : ''}${body}</div>${answerMarkup}`);
+      headline}</h3>` : ''}${body}${structuredMarkup}</div>${answerMarkup}`);
+    const byBatch = new Map([...batches.values()].map(batch => [batch.map(item => item.id).join(':'),batch]));
+    if (structuredMarkup.length) for (const form of target.querySelectorAll('[data-clarification-batch]')) {
+      const batch = byBatch.get(form.dataset.clarificationBatch), item = batch[0];
+      const previous = currentForms.get(form.dataset.clarificationBatch);
+      const markupKey = JSON.stringify(batch.map(question => [question.id,question.clarification]));
+      if (previous?.inboxClarification === markupKey) {
+        form.replaceWith(previous);
+        if (previous.contains(focused)) focused.focus({preventScroll:true});
+        continue;
+      }
+      form.inboxClarification = markupKey;
+      bindClarificationForm(form, run.id, ({results}) => {
+        const remaining = pendingHumanQuestions(state.inboxDetails?.[task.id] || {}, workspaceView(run.id));
+        if (!remaining.length) inboxAnswered.set(task.id,{...task,inboxAnsweredAt:new Date().toISOString(),inboxAnswer:results.at(-1).result.message?.content || '',inboxQuestion:item});
+        if (state.currentView === 'inbox') {
+          if (target.isConnected && target.dataset.taskId === task.id && state.inboxSelection === task.id && state.inboxView !== 'recent') {
+            void renderInboxPreview(task);
+          }
+          void refreshInbox();
+        }
+      });
+    }
+    const nextReading = target.querySelector('.inbox-preview-reading');
+    if (structuredMarkup.length && nextReading) nextReading.scrollTop = scrollTop;
     const form = target.querySelector('[data-inbox-answer]');
     if (form) {
       const input = form.querySelector('textarea'), key = `${run.id}:${question.id}`;
@@ -256,10 +303,14 @@ async function sendInboxAnswer(event) {
   try {
     await api(`/api/runs/${encodeURIComponent(runId)}/messages`, {method:'POST',body:JSON.stringify({replyToMessageId:questionId,content,attachmentIds:[]})});
     inboxDrafts.delete(`${runId}:${questionId}`);
+    const workspace = state.inboxDetails?.[taskId];
+    const view = workspaceView(runId);
+    finishClarification(view, questionId);
     if (task) inboxAnswered.set(taskId,{...task,inboxAnsweredAt:new Date().toISOString(),inboxAnswer:content,inboxQuestion:question,inboxContext:form.inboxContext});
     toast($t("回答已发送"));
     if (state.currentView !== 'inbox' || state.inboxSelection !== taskId || state.inboxView === 'recent') return;
-    advanceInbox(taskId);
+    if (!workspace || !pendingHumanQuestions(workspace, view).some(item => item.clarification)) advanceInbox(taskId);
+    else if (task) void renderInboxPreview(task);
     await refreshInbox();
     if (state.currentView !== 'inbox') return;
     renderInbox();

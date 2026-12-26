@@ -28,7 +28,7 @@ import { createRunFiles } from "../server/run-files.mjs";
 import { createSqlitePersistence } from "../server/persistence.mjs";
 import { executeRun, readNodeResult, parseEmployeeResponse, terminateRun } from "../server/orchestrator.mjs";
 import { runClaudeCodeCli, RuntimeSessionMissingError } from "../server/runtime/local-cli.mjs";
-import { taskNeedsAttention, collaborationRecords, mentionables, partyName, roleExecutionStatus, workflowDisplay, workflowFocus } from "../client/console-projections.mjs";
+import { taskNeedsAttention, clarificationConversationRecords, collaborationRecords, mentionables, partyName, roleExecutionStatus, workflowDisplay, workflowFocus } from "../client/console-projections.mjs";
 import { $t, $tm, intlLocale, currentLocale } from '../client/i18n.mjs';
 // Extracted renderer source runs outside its module; expose the translators it imports
 // (identity in the source language, so rendered text is unchanged).
@@ -803,7 +803,7 @@ test("collaboration view projects routing and replies without runtime operation 
   const source = await readRendererSource();
   const project = (workspace) => collaborationRecords(workspace, { formatTime: (value) => value });
   const data = { run: { manager: { id: "pm", name: "经理" }, participants: [{ id: "a", name: "架构师" }], task: { workflowSnapshot: { nodes: [{ id: "design", title: "设计" }] } } }, messages: [{ id: "q", createdAt: "2026-01-01", sender: { type: "agent", name: "架构师" }, recipient: { type: "human", name: "你" }, kind: "clarification_question", content: "策略？" }, { id: "a", createdAt: "2026-01-02", sender: { type: "human", name: "你" }, recipient: { type: "agent", name: "架构师" }, replyToMessageId: "q", content: "策略 A" }], dispatches: [{ id: "d", createdAt: "2026-01-01", recipientAgentId: "a", workflowNodeId: "design", purpose: "node", messageIds: [], traceIds: [], attempts: 1, status: "done" }], events: [{ id: "tool", type: "runtime.event", message: "Bash private tool input" }] };
-  const records = project(data); assert.equal(records.length, 2); assert.equal(records.find(item => item.id === "q").status, "当前：已回答"); assert.match(records.find(item => item.id === "a").reply, /策略/); assert.equal(records.some(item => item.id === "tool"), false);
+  const records = project(data); assert.equal(records.length, 2); const question = records.find(item => item.id === "q"); assert.equal(question.statusCode, "answered"); assert.equal(question.status, ""); assert.match(records.find(item => item.id === "a").reply, /策略/); assert.equal(records.some(item => item.id === "tool"), false);
   data.dispatches.unshift({ id: "pm-dispatch", createdAt: "2026-01-01", recipientAgentId: "pm", workflowNodeId: "design", purpose: "manager", messageIds: [], traceIds: [], attempts: 1, status: "done" });
   data.dispatches[1].dedupeKey = "handoff:pm-dispatch"; data.dispatches[1].messageIds = ["q", "a"];
   assert.equal(project(data).some(item => item.id === "d"), false);
@@ -2132,7 +2132,7 @@ test("collaboration is chronological without pinned acceptance duplicates and un
   assert.match(source, /acceptance\?\.verified \? html`<button[^`]*data-open-completion-confirm/);
   assert.doesNotMatch(source, /acceptancePanel|collaboration-review|data-stop-inquiries|停止答疑/);
   assert.match(source, /confirm-completion.*disabled/);
-  const renderSource = "const session={},markdownReady=()=>false,onHistoryStart=()=>{},bindMessageFileReferences=()=>{},lanes={captureFocus(){}},laneIcon=()=>'',outgoingMessageFeedback=()=>'',outgoingAttachmentMarkup=()=>'';" + rendererSection("collaboration",
+  const renderSource = "const session={},taskAttachmentInputs='',markdownReady=()=>false,onHistoryStart=()=>{},bindMessageFileReferences=()=>{},lanes={captureFocus(){}},laneIcon=()=>'',outgoingMessageFeedback=()=>'',outgoingAttachmentMarkup=()=>'';" + rendererSection("collaboration",
     "function confirmTaskOutgoing(", "/* ---------- 任务空间数据与动作");
   const view = { draft: "", collaborationFilter: "all" };
   const elements = new Map();
@@ -2140,9 +2140,9 @@ test("collaboration is chronological without pinned acceptance duplicates and un
     if (!elements.has(id)) elements.set(id, { innerHTML: "", addEventListener() {}, querySelector(){return null;}, querySelectorAll(){return [];} });
     return elements.get(id);
   };
-  const render = new Function("document", "$", "state", "workspaceView", "collaborationRecords", "collaborationMessageMarkup", "exactTime", "esc", "sendInstruction", "refreshCollaborationBodies",
+  const render = new Function("document", "$", "state", "workspaceView", "collaborationRecords", "clarificationConversationRecords", "collaborationMessageMarkup", "exactTime", "esc", "sendInstruction", "refreshCollaborationBodies",
     "messageAttachments", "bindTaskAttachments", "draftAttachments", "attachmentControls", "requestAnimationFrame", "roleColor", "initialsOf", "communicationDayLabel", "formatMessageTime",
-    `${renderSource}; return renderCollaboration;`)(recordFixtureDocument(select("#collaboration-panel")), select, { workspace }, () => view, collaborationRecords, text => templates.html`<p>${text}</p>`, String, esc, () => {}, () => {}, () => "",
+    `${renderSource}; return renderCollaboration;`)(recordFixtureDocument(select("#collaboration-panel")), select, { workspace }, () => view, collaborationRecords, clarificationConversationRecords, text => templates.html`<p>${text}</p>`, String, esc, () => {}, () => {}, () => "",
     () => {}, () => "", () => "", callback=>callback(), agent => 'color-'+(agent.color || 'system'), agent => agent.name?.slice(0,1) || '?', communicationDayLabel, formatMessageTime);
   workspace.run.task.archivedAt = null;
   workspace.messages = [

@@ -23,14 +23,19 @@ if(!real)await writeFile(executable,`#!${process.execPath}
 if(process.argv.includes('--version')){console.log('2.1.296');process.exit();}
 const schemaArg=process.argv.indexOf('--json-schema');
 const fields=schemaArg<0?{}:JSON.parse(process.argv[schemaArg+1]).properties;
-const consultation={audience:'human',recipientAgentId:null,question:'请确认验收范围',questionType:'scope',routingReason:'需要人类决定'};
+
+if (!fields.reply && require('node:fs').existsSync(process.argv[1]+'.ask')) {
+  import(${JSON.stringify(new URL('../tests/helpers/provider-ask-user.mjs',import.meta.url).href)})
+    .then(({askUserFixture})=>askUserFixture([{question:'请确认验收范围',reason:'需要人类决定'}]))
+    .then(()=>console.log(JSON.stringify({type:'result',subtype:'success',result:'等待用户答复'})))
+    .catch(error=>{console.error(error.message);process.exitCode=1;});
+} else {
 const result=fields.reply
   ? {reply:'PRIVATE_REPLY_NOT_FOR_NOTIFICATION',...(fields.mentionAgentIds?{mentionAgentIds:[],action:'reply'}:{})}
-  : {summary:'隔离通知验收已完成',coordination:require('node:fs').existsSync(process.argv[1]+'.ask')
-    ? {consultation}
-    : {managerDecision:{nextNodeId:null,nextAgentId:null,rationale:null}}};
+  : {summary:'隔离通知验收已完成',coordination:{managerDecision:{nextNodeId:null,nextAgentId:null,rationale:null}}};
 console.log(JSON.stringify({type:'system',subtype:'init',session_id:process.argv[process.argv.indexOf(process.argv.includes('--session-id')?'--session-id':'--resume')+1]}));
 console.log(JSON.stringify({type:'result',subtype:'success',structured_output:result}));
+}
 `,{mode:0o755});
 const store=createStore({databasePath:storageDatabasePath(data),workspaceRoot:workspace,configurationDirectory:data});
 const agent=store.createAgent({name:'通知验收员工',systemPrompt:'通知测试。任务由你自行完成，完成后按协议提交人类验收；沟通简短答复即可，不联系其他人。',runtime:real?{provider:'claude-code'}:{provider:'claude-code',executable}});

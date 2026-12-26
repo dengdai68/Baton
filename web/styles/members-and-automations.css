@@ -143,8 +143,7 @@
 .task-member-section > header { margin-bottom:8px; }
 #run-workspace .collaboration-row .collaboration-content { padding-inline:0.5em; }
 #run-workspace .collaboration-row.needs-answer { padding-inline:0; background:transparent; box-shadow:none; }
-#run-workspace .collaboration-row.needs-answer .collaboration-content { background:var(--record-warning-soft); border:1px solid var(--border); border-left:3px solid var(--record-warning);
-  padding-block:8px; }
+#run-workspace .collaboration-row.needs-answer .collaboration-content { padding-block:0; border:0; background:transparent; }
 .communication-roster-member { min-height:35px; }
 .main-content:has(#automations-view.active .automation-detail-header) > .topbar { display:none; }
 .automation-detail-header { border-bottom:1px solid var(--border); padding-bottom:8px; margin-bottom:0; }

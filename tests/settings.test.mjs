@@ -1,4 +1,5 @@
 import * as templates from "../web/html.mjs";
+import { requestId as newRequestId } from '../web/workspace/request-id.mjs';
 import { readRendererStyles } from "./helpers/renderer-styles.mjs";
 import { readRendererSource, rendererSection, recordFixtureDocument } from "./helpers/renderer-source.mjs";
 import { formatMessageTime } from '../client/console-projections.mjs';
@@ -20,7 +21,7 @@ import { mkdtemp, mkdir, rm, writeFile, realpath, stat, access } from "node:fs/p
 import { constants } from "node:fs";
 import { resolve, join, isAbsolute, normalize, parse } from "node:path";
 import { STATUS_TEXT, TASK_ATTENTION_STATUSES, buildConsoleEntries, taskActionLabel, taskMatchesFilter, taskNeedsAttention } from "../client/console-projections.mjs";
-import { collaborationRecords, partyName, workflowDisplay } from "../client/console-projections.mjs";
+import { clarificationConversationRecords, collaborationRecords, partyName, workflowDisplay } from "../client/console-projections.mjs";
 import { createMarketplaceUI, createMcpMarketplaceUI } from "../web/marketplace.mjs";
 import { $t, $tm } from '../client/i18n.mjs';
 // Extracted renderer source runs outside its module; expose the translators it imports
@@ -115,9 +116,9 @@ test('collaboration aligns by sender, never by the human recipient or human filt
   const dock = {querySelector(){return null;},querySelectorAll(){return [];}};
   const document = recordFixtureDocument(dock);
   const messages=[{id:'human',createdAt:'2026-01-01T00:00:00Z',sender:{type:'human',name:'操作者'},recipient:{type:'agent',name:'员工'},content:'HUMAN-CONTENT'},{id:'employee',createdAt:'2026-01-01T00:00:01Z',sender:{type:'agent',name:'员工'},recipient:{type:'human',name:'操作者'},content:'AGENT-TO-HUMAN'}];
-  const render=runWithCache(`${rendererSection("collaboration", "function confirmTaskOutgoing(", "/* ---------- 任务空间数据与动作")};renderCollaboration`,{document,markdownReady:()=>false,onHistoryStart(){},session:{},lanes:{captureFocus(){}},laneIcon:()=>'',
+  const render=runWithCache(`${rendererSection("collaboration", "function confirmTaskOutgoing(", "/* ---------- 任务空间数据与动作")};renderCollaboration`,{taskAttachmentInputs:'',document,markdownReady:()=>false,onHistoryStart(){},session:{},lanes:{captureFocus(){}},laneIcon:()=>'',
     $:selector=>selector==='#collaboration-panel'?dock:{addEventListener(){}},state:{workspace:{pendingQuestions:[]}},workspaceView:()=>({draft:'',collaborationItems:collaborationRecords({
-    messages})}),collaborationRecords,communicationDayLabel,formatMessageTime,acceptanceReview:()=>null,esc:String,exactTime:String,roleColor:()=> 'color-system',initialsOf:agent=>agent.name?.slice(0,
+    messages})}),collaborationRecords,clarificationConversationRecords,communicationDayLabel,formatMessageTime,acceptanceReview:()=>null,esc:String,exactTime:String,roleColor:()=> 'color-system',initialsOf:agent=>agent.name?.slice(0,
     1)||'?',collaborationMessageMarkup:content=>content,sendInstruction(){},refreshCollaborationBodies(){},messageAttachments(){return "";},draftAttachments(){return "";},attachmentControls(){
     return "";},outgoingMessageFeedback(){return '';},outgoingAttachmentMarkup(){return '';},bindTaskAttachments(){},bindMessageFileReferences(){},pendingHumanQuestions,requestAnimationFrame:callback=>callback()});
   render({run:{id:'run',status:'paused',task:{}},messages},[]);
@@ -219,7 +220,7 @@ test("workspace cache evicts page data by recent access without losing drafts or
 test('collaboration history accumulates pages, preserves failure state and rejects stale pages after latest',async()=>{
   const state={currentView:'workspace',selectedRunId:'run'},view={tab:'collaboration'},requests=[];
   const load=runWithCache(rendererSection("collaboration", "async function loadCollaboration(", "\n  return { confirmTaskOutgoing")+';loadCollaboration',{URLSearchParams,state,workspaceView:()=>view,
-    $:()=>null,renderWorkspace(){},api:path=>new Promise((resolve,reject)=>requests.push({path,resolve,reject}))});
+    finishClarification:(view,id)=>(view.answeredQuestions ||= new Set()).add(id),$:()=>null,renderWorkspace(){},api:path=>new Promise((resolve,reject)=>requests.push({path,resolve,reject}))});
   let pending=load('run',{render:false});requests.at(-1).resolve({items:[{id:'new'}],hasMore:true,nextBefore:'new'});await pending;
   pending=load('run',{older:true,render:false});assert.match(requests.at(-1).path,/before=new/);requests.at(-1).resolve({items:[{id:'old'},{id:'new'}],hasMore:true,nextBefore:'old'});await pending;
   assert.equal(JSON.stringify(view.collaborationItems.map(x=>x.id)),JSON.stringify(['old','new']));
@@ -542,6 +543,39 @@ test('CHANGE shares complete workspace hierarchy and retains deleted files and g
   const gitlink = String(context.workingChangesTree({changes:[{path:'repos/app',submodule:true,status:'M'}]}, view, 'classic'));
   assert.match(gitlink, /data-select-diff="repos\/app"/);
   assert.match(gitlink, /查看仓库提交变化/);
+  assert.match(gitlink, /<span class="explorer-name" title="app">app<\/span>/);
+});
+
+test('file tree divider clamps travel and shares its position across mounted tabs', () => {
+  const bind = runWithCache(`${rendererSection('files', 'const boundFileTreeDividers', 'function workingRefreshMarkup(')}; bindFileTreeDivider`, {
+    getComputedStyle: () => ({ getPropertyValue: () => '268px' }),
+  });
+  const view = {};
+  function mount() {
+    const listeners = new Map(), values = new Map();
+    const tree = { getBoundingClientRect: () => ({ right: 368 }) };
+    const layout = { clientWidth: 1000, querySelector: () => tree, getBoundingClientRect: () => ({ left: 100 }), style: { setProperty: (key, value) => values.set(key, value) } };
+    let captured = null;
+    const divider = { parentElement: layout, addEventListener: (key, fn) => listeners.set(key, fn), setAttribute: (key, value) => values.set(key, value), focus() {},
+      setPointerCapture: id => { captured = id; }, hasPointerCapture: id => captured === id };
+    const host = { querySelector: () => divider };
+    bind(host, view);
+    return { listeners, values, host };
+  }
+  const first = mount(), preventDefault = () => {};
+  first.listeners.get('pointerdown')({ isPrimary: true, button: 0, pointerId: 1, clientX: 371, preventDefault });
+  first.listeners.get('pointermove')({ pointerId: 1, clientX: 1000 });
+  assert.equal(first.values.get('--file-tree-split'), 1);
+  const second = mount();
+  assert.equal(second.values.get('aria-valuenow'), 100);
+  second.listeners.get('keydown')({ key: 'Home', preventDefault });
+  bind(first.host, view);
+  assert.equal(first.values.get('--file-tree-split'), 0);
+  first.listeners.get('pointermove')({ pointerId: 1, clientX: 0 });
+  assert.equal(view.fileTreeSplit, 0);
+  first.listeners.get('lostpointercapture')();
+  first.listeners.get('pointermove')({ pointerId: 1, clientX: 1000 });
+  assert.equal(view.fileTreeSplit, 0);
 });
 
 test('CHANGE is independent of the current-file directory page and can show deleted paths', async () => {
@@ -557,7 +591,7 @@ test('CHANGE keeps its tree free of explanatory text and surfaces read errors ou
   const view = { tab: 'diff', changes: { repositories: [] } }, tree = { scrollTop: 0 };
   const host = { innerHTML: '', dataset: {}, querySelector: selector => selector === '.artifact-files' ? tree : null };
   const toolbar = { attributes: new Map(), setAttribute(name, value) { this.attributes.set(name, value); }, removeAttribute(name) { this.attributes.delete(name); } };
-  const render = runWithCache(`${rendererSection("files", "function syncWorkingRefresh(", "function renderWorkingDirectory(")}${rendererSection("files", "function renderWorkingChanges(",
+  const render = runWithCache(`${rendererSection("files", "function fileTreeDivider(", "function renderWorkingDirectory(")}${rendererSection("files", "function renderWorkingChanges(",
     "async function loadWorkingChanges(")}; renderWorkingChanges;`, {
     state: { currentView: 'workspace', selectedRunId: 'run' }, workspaceView: () => view,
     $: selector => selector === '#working-diff-panel' ? host : selector === '#run-workspace .workspace-tools [data-refresh-changes]' ? toolbar : null,
@@ -1290,12 +1324,122 @@ async function inboxHarness(extra = {}) {
 
   const block = rendererSection("inbox", "const inboxLabels =", "\nexport {");
   const state = {currentView:'inbox',inboxSelection:'a',inboxErrors:{},inboxResults:{awaiting_human:{total:2,tasks:[{id:'a',title:'登录',status:'awaiting_human',runs:[{id:'run/a'}]},{id:'b',title:'导出',status:'awaiting_human',runs:[{id:'run/b'}]}]}},inboxDetails:{}};
-  const preview = {dataset:{},isConnected:true,innerHTML:'',querySelector(){return null;}};
+  const preview = {dataset:{},isConnected:true,innerHTML:'',querySelector(){return null;},querySelectorAll(){return [];}};
   const list={innerHTML:''},host={innerHTML:'',querySelector:selector=>selector==='.inbox-list'?list:selector==='.inbox-layout'?{}:null};
-  const context = {state,TASK_ATTENTION_STATUSES,URLSearchParams,console,Date,CSS:{escape:String},document:{activeElement:null},$:selector=>selector==='#inbox-content'?host:preview,setTitleCount(){},renderTitleCount(){},requestAnimationFrame:callback=>callback(),esc:value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),pill:String,statusText:{},statusTone:()=> 'attention',statusShape:()=> '?',exactTime:String,timeAgo:String,roleColor:()=> 'color-blue',initialsOf:()=> 'K',acceptanceReview:w=>({verified:true,report:w.run.acceptanceReport}),toast(){},api:async()=>({}),...extra};
+  const context = {state,TASK_ATTENTION_STATUSES,URLSearchParams,console,Date,CSS:{escape:String},document:{activeElement:null},$:selector=>selector==='#inbox-content'?host:preview,setTitleCount(){},renderTitleCount(){},requestAnimationFrame:callback=>callback(),esc:value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),pill:String,statusText:{},statusTone:()=> 'attention',statusShape:()=> '?',exactTime:String,timeAgo:String,roleColor:()=> 'color-blue',initialsOf:()=> 'K',acceptanceReview:w=>({verified:true,report:w.run.acceptanceReport}),toast(){},api:async()=>({}),
+    workspaceView:()=>({}),pendingHumanQuestions:(workspace,view)=>(workspace.pendingQuestions || []).filter(item=>item.recipient?.type==='human'&&!view.answeredQuestions?.has(item.id)),
+    finishClarification:(view,id)=>(view.answeredQuestions ||= new Set()).add(id),clarificationBatchForm:()=>'',bindClarificationForm(){},...extra};
   const controller = runWithCache(block+';({refreshInbox,renderInbox,renderInboxPreview,sendInboxAnswer,inboxFacts,inboxDrafts,inboxAnswered,inboxTasks,advanceInbox})',context);
   return {controller,state:context.state,preview,...context};
 }
+test('structured clarification forms preserve independent drafts and exact reply payloads', async () => {
+  const block = rendererSection('collaboration','const taskAttachmentInputs =','export function showTaskMentions(').replaceAll('export ','');
+  const rendered = runWithCache(block+';const clarification={reason:"选择发布范围",options:[{label:"生产",description:"用户可见"},{label:"草稿"}],multiSelect:true};html`${clarificationMetadata(clarification)}${clarificationForm("q",clarification)}`', {attachmentControls:()=>''});
+  assert.match(String(rendered),/data-clarification-question="q"/);
+  assert.match(String(rendered),/name="option-q" data-clarification-option/);
+  assert.match(String(rendered),/选择发布范围/);assert.match(String(rendered),/用户可见/);
+  assert.match(String(rendered),/type="checkbox"/);assert.doesNotMatch(String(rendered),/checked/);
+  const views = new Map(), requests = [], saved = [];
+  const form = () => {
+    const controls = {
+      file:{},image:{},submit:{},clear:{},error:{hidden:true},attachments:{},fieldset:{},filePicker:{},imagePicker:{},
+    };
+    const options = [{value:'0',checked:false},{value:'1',checked:false}];
+    const node = {
+      dataset:{clarificationQuestion:'q'},elements:{content:{value:''}},setAttribute(){},addEventListener(){},matches:()=>true,
+      querySelectorAll:()=>options,
+      querySelector:selector=>({
+        fieldset:controls.fieldset,'[data-clarification-clear]':controls.clear,'[type=submit]':controls.submit,
+        '[data-clarification-error]':controls.error,'[data-clarification-attachments]':controls.attachments,
+        '[data-task-attach]':controls.file,'[data-task-attach-image]':controls.image,
+        '[data-task-file]':controls.filePicker,'[data-task-image-file]':controls.imagePicker,
+      })[selector] || null,
+    };
+    return {node,options,controls};
+  };
+  const bind = (api, view = {}) => {
+    const fixture = form(); views.set('run',view);
+    runWithCache(block+';({bindClarificationForm})',{
+      workspaceView:()=>view,api,toast(){},newRequestId,URL,imageAttachment:()=>false,bindImagePaste(){},
+      attachmentControls:()=>'',draftAttachments:()=>'',attachmentImageError(){},openAttachmentImage(){},
+    }).bindClarificationForm(fixture.node,'run',result=>saved.push(result));
+    return {...fixture,view};
+  };
+  const failure = bind(async(path,options)=>{
+    requests.push({path,options});
+    if (path.endsWith('/messages')) throw Error('保存失败');
+    return {attachment:{id:'saved-file'}};
+  });
+  assert.equal(failure.controls.submit.disabled,true,'nothing is selected initially');
+  failure.options[0].checked = failure.options[1].checked = true;
+  failure.options[1].onchange();
+  failure.node.elements.content.value = '自填答复'; failure.node.elements.content.oninput();
+  assert.deepEqual(failure.options.map(item => item.checked), [false,false]);
+  failure.options[0].checked = true; failure.options[0].onchange();
+  failure.controls.filePicker.onchange({currentTarget:{files:[{name:'evidence.txt',size:10}],value:'selected'}});
+  assert.equal(failure.controls.submit.disabled,false,'a selection replaces text while retaining the attachment');
+  await failure.node.onsubmit({preventDefault(){}});
+  const payload = JSON.parse(requests.at(-1).options.body);
+  assert.deepEqual({...payload,clientRequestId:undefined},{replyToMessageId:'q',content:'',selectedIndices:[0],attachmentIds:['saved-file'],clientRequestId:undefined});
+  assert.equal(failure.controls.error.hidden,false);assert.equal(failure.controls.error.textContent,'保存失败');
+  assert.equal(failure.node.elements.content.value,'');assert.equal(failure.options[0].checked,true);
+  assert.equal(failure.controls.attachments.innerHTML.includes('evidence.txt'),false,'the fixture uses the existing upload renderer');
+  assert.equal(saved.length,0);assert.equal(failure.controls.submit.disabled,false);
+  // A failed POST can be retried without changing the idempotency key or the draft.
+  const retryId = payload.clientRequestId; requests.length = 0;
+  const retry = {view:failure.view};
+  // Bind after restoring the failed draft; a new form owns the same per-question state.
+  const restored = form(); restored.node.elements.content.value = failure.node.elements.content.value;
+  const retryController = runWithCache(block+';({bindClarificationForm})',{
+    workspaceView:()=>retry.view,api:async(path,options)=>{
+      if(path.endsWith('/messages')){requests.push({path,options});return {message:{id:'answer'}};}
+      throw Error('upload must be retained');
+    },toast(){},newRequestId,URL,imageAttachment:()=>false,bindImagePaste(){},attachmentControls:()=>'',draftAttachments:()=>'',attachmentImageError(){},openAttachmentImage(){},
+  });
+  retryController.bindClarificationForm(restored.node,'run',result=>saved.push(result));
+  assert.equal(restored.options[0].checked,true);
+  await restored.node.onsubmit({preventDefault(){}});
+  assert.equal(JSON.parse(requests[0].options.body).clientRequestId,retryId);
+  let rejectPending;
+  const pendingFixture = bind(()=>new Promise((resolve,reject)=>{rejectPending=reject;}));
+  pendingFixture.node.elements.content.value = '刷新期间保留';pendingFixture.node.elements.content.oninput();
+  const submitting = pendingFixture.node.onsubmit({preventDefault(){}});
+  await Promise.resolve();
+  const replacement = bind(async()=>{throw Error('a replacement cannot submit during the first request');},pendingFixture.view);
+  assert.equal(replacement.controls.submit.disabled,true);
+  rejectPending(Error('请求失败'));await submitting;
+  assert.equal(replacement.controls.error.hidden,false);assert.equal(replacement.controls.submit.disabled,false);
+  assert.equal(replacement.node.elements.content.value,'刷新期间保留');
+  const attachmentOnly = bind(async(path,options)=>path.includes('/attachments?')
+    ? {attachment:{id:'attachment-only'}}
+    : {message:{id:'saved-attachment',content:'',clientRequestId:JSON.parse(options.body).clientRequestId}});
+  attachmentOnly.controls.filePicker.onchange({currentTarget:{files:[{name:'evidence.txt',size:10}],value:'selected'}});
+  await attachmentOnly.node.onsubmit({preventDefault(){}});
+  assert.equal(attachmentOnly.view.answeredQuestions.has('q'),true);
+  assert.equal(saved.at(-1).results.at(-1).result.message.id,'saved-attachment');
+});
+
+test('inbox renders one structured batch with per-question sequence metadata and no misleading legacy form', async () => {
+  const h = await inboxHarness({
+    clarificationBatchForm:batch=>templates.html`<form data-clarification-batch="${batch.map(item=>item.id).join(':')}">${batch.map(item=>templates.html`<section data-clarification-question="${item.id}"><p>${item.content}</p><small>#${item.sequence}</small><p>${item.clarification.reason}</p></section>`)}</form>`,
+  });
+  h.state.inboxDetails.a = {run:{id:'r',task:{},participants:[{id:'kai',name:'Kai'}]},pendingQuestions:[
+    {id:'q1',sequence:7,createdAt:'2026-12-26T01:00:00Z',content:'选择范围',sender:{id:'kai',name:'Kai'},recipient:{type:'human'},clarification:{reason:'两项选择',options:[],multiSelect:false}},
+    {id:'q2',sequence:8,createdAt:'2026-12-26T01:01:00Z',content:'补充背景',sender:{id:'kai',name:'Kai'},recipient:{type:'human'},clarification:{reason:'自由文字',options:[],multiSelect:false}},
+  ]};
+  await h.controller.renderInboxPreview({id:'a',title:'登录',status:'awaiting_human'});
+  for (const text of ['data-clarification-question="q1"','data-clarification-question="q2"','#7','#8','两项选择','自由文字','2026-12-26']) {
+    assert.ok(h.preview.innerHTML.includes(text),`${text}: ${h.preview.innerHTML}`);
+  }
+  assert.doesNotMatch(h.preview.innerHTML,/data-inbox-answer/);
+  const controller = runWithCache(rendererSection('collaboration','function clarificationDraft(','export function clarificationForm(').replaceAll('export ','')+';({clarificationDraft})');
+  const first = controller.clarificationDraft({clarificationDrafts:new Map()},'q1');
+  first.content = '只回答第一题';
+  const view = {clarificationDrafts:new Map([['q1',first]])};
+  assert.equal(controller.clarificationDraft(view,'q1').content,'只回答第一题');
+  assert.equal(controller.clarificationDraft(view,'q2').content,'');
+});
+
 test('inbox title counts every matching task across its paginated status groups', async () => {
   const renderedCounts = [];
   const h = await inboxHarness({setTitleCount: (view, count) => renderedCounts.push([view, count])});

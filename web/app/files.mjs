@@ -160,8 +160,8 @@ function workingFileTree(entries = [], view, theme, changes = false, parent = ""
   const limit = changes ? (view.diffLimits.get(parent) || 100) : sorted.length;
   const rows = sorted.slice(offset, limit).map(entry =>
     entry.type === "directory"
-    ? html`<li><details class="explorer-folder" ${folderAttribute}="${entry.path}" ${open[entry.path] === true ? "open" : ""}><summary><span
-      class="folder-chevron" aria-hidden="true">›</span>${directoryNodeIcon(entry, theme)}${entry.name}<span data-git-directory="${entry.path}"></span>${changes && entry.change ? html`<button class="text-action source-change-marker" data-select-diff="${
+    ? html`<li><details class="explorer-folder ${entry.path.split('/').length >= 7 ? 'explorer-indent-limit' : ''}" ${folderAttribute}="${entry.path}" ${open[entry.path] === true ? "open" : ""}><summary><span
+      class="folder-chevron" aria-hidden="true">›</span>${directoryNodeIcon(entry, theme)}<span class="explorer-name" title="${entry.name}">${entry.name}</span><span data-git-directory="${entry.path}"></span>${changes && entry.change ? html`<button class="text-action source-change-marker" data-select-diff="${
       entry.path}" aria-label="${$t(
         "查看 {0} 的仓库提交变化", [entry.path])}" title="${$t("查看仓库提交变化")}">${badge(entry)}</button>` : ""}</summary>${changes
           ? (open[entry.path] === true ? workingFileTree(entry.children.values(), view, theme, true, entry.path) : "")
@@ -181,6 +181,54 @@ function directoryPageMarkup(path,view,theme) {
   return html`${workingFileTree(entries,view,theme)}${page?.loading && (!entries.length || page.nextOffset != null)?html`<span class="directory-loading" role="status" aria-label="${$t("正在读取目录")}"></span>`:page?.error
     ?html`<button class="text-action" data-load-directory="${path}">${$t("重试")}</button>`:''}${page?.nextOffset!=null?html`<button class="text-action" data-load-more-directory="${path}" ${
       page.loading?'disabled':''}>${$t("加载更多")}</button>`:''}`;
+}
+
+/** A shared divider; its value is the percentage of available drag travel. */
+function fileTreeDivider() {
+  const label = $t("调整文件树宽度");
+  return html`<div class="file-tree-divider" role="separator" tabindex="0" aria-orientation="vertical"
+    aria-label="${label}" title="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>`;
+}
+
+const boundFileTreeDividers = new WeakSet();
+function bindFileTreeDivider(host, view) {
+  const divider = host.querySelector('.file-tree-divider');
+  if (!divider) return;
+  const layout = divider.parentElement;
+  const tree = layout.querySelector('.artifact-files');
+  const min = Number.parseFloat(getComputedStyle(layout).getPropertyValue('--file-tree-min'));
+  const travel = () => Math.max(0, layout.clientWidth / 2 - min);
+  const apply = value => {
+    view.fileTreeSplit = Math.max(0, Math.min(1, value));
+    layout.style.setProperty('--file-tree-split', view.fileTreeSplit);
+    divider.setAttribute('aria-valuenow', Math.round(view.fileTreeSplit * 100));
+  };
+  apply(view.fileTreeSplit ?? 0);
+  if (boundFileTreeDividers.has(divider)) return;
+  boundFileTreeDividers.add(divider);
+  let grab;
+  divider.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0 || !travel()) return;
+    event.preventDefault();
+    divider.focus({ preventScroll: true });
+    grab = event.clientX - tree.getBoundingClientRect().right;
+    divider.setPointerCapture(event.pointerId);
+  });
+  divider.addEventListener('pointermove', event => {
+    const range = travel();
+    if (grab === undefined || !divider.hasPointerCapture(event.pointerId) || !range) return;
+    apply((event.clientX - grab - layout.getBoundingClientRect().left - 268) / range);
+  });
+  divider.addEventListener('lostpointercapture', () => { grab = undefined; });
+  divider.addEventListener('keydown', event => {
+    const range = travel();
+    if (!range) return;
+    const step = 24 / range;
+    const next = { ArrowLeft: view.fileTreeSplit - step, ArrowRight: view.fileTreeSplit + step, Home: 0, End: 1 }[event.key];
+    if (typeof next !== 'number') return;
+    event.preventDefault();
+    apply(next);
+  });
 }
 
 /** Render the refresh control for the selected file view. */
@@ -287,7 +335,7 @@ function renderWorkingDirectory(runId, entering = false) {
   const changed = updateFilePanel(host, html`${view.directoryError ? html`<p role="alert">${view.directoryError}</p>` : ""}${Object.entries(view.directoryPages || {}).filter(([,page])=>page.error).map(([path,
     page])=>html`<p role="alert">${path}：${page.error}</p>`)}
     <div class="artifact-layout"><div class="artifact-files">${workingFileSources(view)}<section class="artifact-root">${directoryPageMarkup('',view,
-      theme)}</section></div><div class="artifact-viewer document"><div class="artifact-viewer-head"><div class="working-file-identity"><strong>${traceOutput?.[2] || view.selectedPath || $t("文件预览")}</strong><small>${
+      theme)}</section></div>${fileTreeDivider()}<div class="artifact-viewer document"><div class="artifact-viewer-head"><div class="working-file-identity"><strong>${traceOutput?.[2] || view.selectedPath || $t("文件预览")}</strong><small>${
       traceOutput ? $t("执行") + " · " + traceOutput[1] : $t("当前工作文件 {0}", [preview?.modifiedAt ? "· " + preview.modifiedAt : ""])}</small></div><div class="directory-actions">${switchable ? html`<button type="button" class="ghost-button icon-only" data-working-mode="${source ? 'preview' : 'source'}" title="${source ? $t("预览") : $t("原文")}" aria-label="${source ? $t("预览") : $t("原文")}">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${source
           ? html`<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>`
@@ -297,6 +345,7 @@ function renderWorkingDirectory(runId, entering = false) {
 </button><button class="secondary-button small" data-download-working-file ${!view.selectedPath || view.downloadingPath ? "disabled" : ""} ${view.downloadingPath ? html`aria-busy="true"` : ""}><svg
       width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path
       d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>${view.downloadingPath ? $t("下载中…") : $t("下载")}</button></div></div>${content}</div></div>`, preview?.audio || preview?.video);
+  bindFileTreeDivider(host, view);
   host.querySelector(".artifact-files").scrollTop = view.directoryTreeScroll || 0;
   const reader = host.querySelector(".markdown-preview, .artifact-preview");
   if (changed && preview?.flowcharts?.length && !source) {
@@ -531,7 +580,7 @@ function renderWorkingChanges(runId, entering = false) {
   const repositories = view.changes?.repositories || [];
   updateFilePanel(host, html`${view.changesError ? html`<p role="alert">${view.changesError}</p>` : ""}${repositories.filter(repo=>repo.error || repo.warning).map(repo=>html`<p role="${repo.error ? 'alert' : 'status'}">${repo.path
     || $t("工作目录")}：${$tm(repo.error || repo.warning)}</p>`)}<div class="artifact-layout"><div class="artifact-files source-control-files">${workingFileSources(view)}<section class="artifact-root">${workingChangesTree(
-      view.changes,view,theme) || (!view.changes && !view.changesError ? skeleton($t("正在读取文件变更…")) : html`<div class="directory-empty" role="status">${view.changesError || repositories.some(repo=>repo.error)?$t("读取失败，请使用上方刷新重试。"):$t("暂无文件变更")}</div>`)}</section></div><div class="artifact-viewer document"><div class="artifact-viewer-head"><div
+      view.changes,view,theme) || (!view.changes && !view.changesError ? skeleton($t("正在读取文件变更…")) : html`<div class="directory-empty" role="status">${view.changesError || repositories.some(repo=>repo.error)?$t("读取失败，请使用上方刷新重试。"):$t("暂无文件变更")}</div>`)}</section></div>${fileTreeDivider()}<div class="artifact-viewer document"><div class="artifact-viewer-head"><div
         class="working-file-identity"><strong>${view.selectedDiffPath || $t("修改内容")}</strong><small>${view.diffPreview?.submodule ? $t("HEAD → 当前子模块提交") : $t("{0} → 当前文件",
         [$tm(view.diffPreview?.baseLabel || "比较版本")])}</small></div><div class="diff-view-controls"><div role="group" aria-label="${$t("CHANGE 布局")}"><button class="diff-icon-button"
         data-diff-layout="unified" aria-pressed="${String(view.diffLayout !== 'split')}" aria-label="${$t("行内")}" title="${$t("行内")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -545,6 +594,7 @@ function renderWorkingChanges(runId, entering = false) {
         stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path
         d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 12h8M8 16h8"/></svg><span>${$t("完整文件")}</span></button></div></div></div>${workingDiffMarkup(view.diffPreview,
         view.diffLayout)}</div></div>`);
+  bindFileTreeDivider(host, view);
   host.querySelector(".artifact-files").scrollTop = treeScroll;
   host.querySelector('.source-diff-reader')?.scrollTo(view.diffScroll[view.selectedDiffPath] || { top: 0, left: 0 });
   view.diffPreviewPath = view.selectedDiffPath;

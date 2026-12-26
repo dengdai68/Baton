@@ -240,3 +240,5 @@ baton mcps tools ID --oauth authorize|reauthorize|logout 分别发起本机浏�
 用 `baton mcps list --online --search pixso --all` 搜索公共目录，也可用 `--page N` 分页。列表返回 name、description、source.url 以及目录 catalogRevision。将 `{"catalogId":"pixso-oauth-mcp"}` 保存到 source.json，运行 `baton mcps import --file source.json`。可附加 catalogRevision 固定所见版本。版本变化时刷新再选。同名替换、员工关联和连接结果与 create 一致，connection.connected 为 false 时仍可用 tools 重试。线上列表不能按 unused 筛选。
 
 GitHub 官方 MCP 的 mcps import、create、update 和 tools 复用桌面端设备码流程。首次授权需要本机浏览器，默认申请 read:user。tools ID --oauth logout 清除本机授权。CLI 参数、JSON 回执和连接失败时保留配置的语义不变。
+
+单题可直接传 `content`、`selectedIndices`。多题从 `tasks questions` 读取 `clarification.questions`，用 `tasks reply` 提交一个 `replyToMessageId` 和按原题顺序排列的 `answers` 数组。每项可含 `content`、`selectedIndices`、`attachmentIndices`。附件下标从 0 开始，先计已有附件 ID，再计上传路径，每个附件必须恰好归属一道题。缺题或答案无效时整批拒绝。单选题和多选题均可设置 `allowInput`，默认 `true`。设为 `false` 时隐藏输入框，答复必须至少选一项且不能附加文字。

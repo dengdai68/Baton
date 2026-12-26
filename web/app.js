@@ -141,6 +141,7 @@ const collaboration = createCollaboration({
   lanes,
   ...taskActions,
   renderWorkspace: () => workspace.renderWorkspace(),
+  loadWorkspace: (runId, options) => workspace.loadWorkspace(runId, options),
   openCollaborationTurn: (traceId, messageId) => workspace.openCollaborationTurn(traceId, messageId),
 });
 const workspace = createWorkspace({

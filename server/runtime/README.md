@@ -145,3 +145,5 @@ mcp-oauth.mjs 为 MCP 启动器提供 OAuth。Bearer 401 或未提供认证方�
 mcp-callback.html 是本机授权回执，内联共享设计变量和 Baton 标识。仅在校验回调后显示固定文案，不加载外部资源，不插入请求参数。
 
 mcp-github.mjs 只识别 GitHub 官方 HTTPS MCP 根端点。Client ID 与 GitHub 登录地址由客户端固定。市场 oauthProviders 仅声明受支持的绑定，不能指定登录地址或权限。设备码页通过随机回环地址短暂显示 user_code，私有 device_code 仅用于轮询。沿用安装级凭据和登出清理。
+
+普通任务的有效执行可选注册 `baton_interaction.ask_user`。问题持久化后 Provider 的正常退出路径优先于后续协调输出；取消或无法保存仍报告错误。

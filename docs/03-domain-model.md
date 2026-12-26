@@ -79,7 +79,7 @@ Task 创建时冻结独立员工集合与工作流配置；历史已冻结的仓
 问题、修复与验证通过角色消息报告。输出出现 defects、resolvesDefectIds 或 verifiedDefectIds 时明确拒绝，提示使用 summary、consultation 或 handoff。
 业务结果与文件证据由参与者判断；读模型不从旧清单生成替代消息。
 
-任务由经理首次推进。员工、经理、人类均可向其他任务参与者发送消息；不得 @ 自己。模型使用 handoff.recipientAgentId 定向交接，向人类咨询使用 consultation.audience=human；经理仍通过 managerDecision 明确工作节点和接收者或提交人类验收。人类指定员工时直接送达，不因该员工尚无节点分配而转发经理。
+任务由经理首次推进。员工、经理、人类均可向其他任务参与者发送消息；不得 @ 自己。模型使用 handoff.recipientAgentId 定向交接，普通任务通过 baton_interaction.ask_user 向人类澄清；经理仍通过 managerDecision 明确工作节点和接收者或提交人类验收。人类指定员工时直接送达，不因该员工尚无节点分配而转发经理。
 
 新 Run 从 running（进行中）开始；planning/review 只保留既有冻结记录语义，界面统一显示进行中。错误中断 failed、待人类澄清 awaiting_human、待验收 awaiting_acceptance 是需要人类处理的三种自动停止状态；人为暂停和终止仍由用户控制。非瞬时业务调用失败或自动重试额度用尽时中断整个任务并拒绝新消息/答疑/跨成员派工，修复后只能显式重试原投递。重试给该员工的动态输入加“继续”，不创建协作 Message，失败历史保留。
 
@@ -184,3 +184,5 @@ Claude 先按模型及字段求差，再合计 Token。总费用取 total_cost_u
 群聊与话题未点名时投递给全员，显式点名时仅投递给所选员工。创建和更新不再接受 `replyMode` 或 `defaultAgentId`，已有群忽略旧策略，不重置历史。任务公开消息按员工确认背景接收，另按 Dispatch 确认本轮待办接收。
 
 群聊 answer、report 与原 ask、delegate 逐条关联。所有动作仅向 mentionAgentIds 指定的成员投递，同根共用 12 次接力额度及停止状态。回复关联本身不会唤醒员工。
+
+一次 `ask_user` 用 `questions` 批量提交 1 至 5 题。整批只创建一条提问消息，返回共用的 `questionId`、`sequence` 和 `questionCount`。整批答复引用该 ID，原子保存为一条新消息。多题用 `clarification.questions` 和 `clarificationAnswer.answers` 冻结有序题目及答案。只有全部校验通过才恢复原投递。其他待答问题仍阻塞执行，暂停时可收答且保持暂停。单题保留直接答复格式，多题逐条提交不再接受。单选题和多选题均可设置 `allowInput`，默认 `true`。设为 `false` 时隐藏输入框，答复必须至少选一项且不能附加文字。

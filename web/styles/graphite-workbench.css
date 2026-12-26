@@ -581,7 +581,8 @@ button:disabled { cursor:not-allowed; opacity:.45; pointer-events:none; }
   border-bottom:1px solid var(--border-subtle); }
 #run-workspace .collaboration-row.from-human > .collaboration-message-main { display:flex; flex-direction:column; align-items:flex-end; width:100%; max-width:none; }
 #run-workspace .collaboration-row.from-human .collaboration-content { max-width:72%; padding:8px 14px; border:0; border-radius:12px 12px 4px 12px; background:var(--accent-soft); }
-#run-workspace .collaboration-row.needs-answer .collaboration-content { padding:10px 14px; border:1px solid var(--st-attention-border); border-radius:var(--r-md); background:var(--st-attention-bg); }
+#run-workspace .collaboration-row.needs-answer .collaboration-content:has(.clarification-form) { padding:0; border:0; background:transparent; }
+#run-workspace .collaboration-row.needs-answer .collaboration-content:not(:has(.clarification-form)) { padding:10px 14px; border:1px solid var(--st-attention-border); border-radius:var(--r-md); background:var(--st-attention-bg); }
 #run-workspace .collaboration-row[data-record-status="waiting"] { background:transparent; box-shadow:none; }
 
 /* Communication: a full-bleed split tool. Records span the pane with fluid side

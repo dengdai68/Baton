@@ -629,7 +629,7 @@
       "paths": ["server/history/"],
       "localReadme": "server/history/README.md",
       "ownerDoc": "docs/19-agent-history.md",
-      "tests": ["tests/history.test.mjs", "scripts/test-prompt-e2e.mjs", "scripts/test-packaged-electron.mjs"],
+      "tests": ["tests/history.test.mjs", "tests/ask-user.test.mjs", "scripts/test-prompt-e2e.mjs", "scripts/test-packaged-electron.mjs"],
       "whenChanged": {
         "mustUpdate": ["docs/19-agent-history.md", "server/history/README.md"]
       }

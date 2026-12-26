@@ -116,7 +116,7 @@ Codex 的平台历史 MCP 接收 Bridge 全部自有环境，包含打包版 Nod
 
 私有提示词快照保留完整脱敏系统指令/本轮输入，共享控制台展示完整内容和已确认原生会话 ID；静态应用图标 PNG 返回正确 MIME。员工姓名/职责/能力及插件/MCP 选择变化续接原生沟通会话，下一次调用应用新配置；只有实际 Runtime 连接或启动目录变化才重建。Codex Apps 在调用级关闭，不修改全局配置。
 
-prompts.mjs 纯组装系统指令与当前输入：系统层含身份、稳定环境、成员目录和各 purpose 的规则，经理另获 Run 级工作流引用。本轮请求内注明非经理协调用途和适用的节点 ID，任务与群聊的未读会话历史为空时显示“无”，单聊省略这一段，文件位置随职责增量送达。成员输入回执记录最终应用指令的 SHA256，Codex 续接时若已确认摘要缺失或变化，经 app-server 的 `thread/inject_items` 写入完整 developer 消息，进程正常退出后记录 `instructions.synced` 再执行本轮。员工绑定角色的共用提示词作为快照数据（有序 `roleSnapshots`，已有单角色历史仍读取冻结值）并入身份段，组装层不查询 Store。Store 游标在模型产生内容或成功返回后确认，明确目标也不重投，不重放原生历史；派工使用经理显式员工 ID。协议见 docs/22。
+prompts.mjs 纯组装系统指令与当前输入：同批人类澄清答复在本轮请求中合并为连续的“问题N / 回答”，保留逐题附件但不重复原问题引用和消息外壳；成员咨询与普通消息格式不变。系统层含身份、稳定环境、成员目录和各 purpose 的规则，经理另获 Run 级工作流引用。本轮请求内注明非经理协调用途和适用的节点 ID，任务与群聊的未读会话历史为空时显示“无”，单聊省略这一段，文件位置随职责增量送达。成员输入回执记录最终应用指令的 SHA256，Codex 续接时若已确认摘要缺失或变化，经 app-server 的 `thread/inject_items` 写入完整 developer 消息，进程正常退出后记录 `instructions.synced` 再执行本轮。员工绑定角色的共用提示词作为快照数据（有序 `roleSnapshots`，已有单角色历史仍读取冻结值）并入身份段，组装层不查询 Store。Store 游标在模型产生内容或成功返回后确认，明确目标也不重投，不重放原生历史；派工使用经理显式员工 ID。协议见 docs/22。
 
 Store 拥有 roles 集合：名称＋纯文本提示词，员工经 有序 `roleIds` 多选绑定（可空数组），绑定校验存在性；Task 创建冻结整组 `roleSnapshots` 文本，沟通投递在发送/重试时嵌入，删除拒绝当前员工（含停用）引用并列出名称。HTTP 提供认证 `/api/roles` CRUD 与 bootstrap 摘要；Runtime 不持有角色状态。
 
@@ -381,3 +381,7 @@ HTTP 工作文件路由在读取 HTML、Markdown 后生成静态 HTML 或流程�
 MCP 的 tools 路由仅为本机请求开启交互式授权，远程请求仍可按权限读取工具或静默刷新。安装与连接分开返回，删除和覆盖安装会清除原版本的本机授权。
 
 GET /api/runs/:runId/working-directory/git?path=DIR 只读查询一个可见目录。Run Files 检查路径、忽略规则和符号链接，Workspace Git 校验仓库根并读取当前 HEAD。普通目录返回 isGitRepository=false，仓库返回 gitBranch 和 gitShortCommit，未适用的值为 null。
+
+`history/interaction-mcp.mjs` 是普通任务人类澄清的受控 MCP 入口。一次 `ask_user` 用 `questions` 批量提交 1 至 5 题。整批只创建一条提问消息，返回共用的 `questionId`、`sequence` 和 `questionCount`。整批答复引用该 ID，原子保存为一条新消息。投递用 `waitingMessageId` 等待该消息。
+
+任务未读会话历史按实际消息取最近 20 条。成员确认接收本轮输入后，以上次选取输入时的末条消息为界，此前未展示的旧背景不再自动回填，仍可主动查询。新投递中明确转交的旧消息不受此限制。一次批量提问及其答复各占一条，各自记录已读回执。

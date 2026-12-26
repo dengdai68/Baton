@@ -7,10 +7,14 @@ import { usePageQuery, useWorkspaceKey } from '@/api/queries';
 import type { TaskSummary } from '@/features/tasks/model';
 import { $t } from '@/i18n';
 import { useClient, useSession } from '@/workspace/session';
+import type { Clarification } from './clarification';
 
 export type Party = { type: string; id: string; name: string };
 export type Agent = { id: string; name: string; color?: string; initials?: string; kind?: string; status?: string; description?: string; runtime?: { provider?: string; model?: string; effort?: string }; sourceAgentId?: string; type?: string };
-export type Question = { id: string; sender: Party; recipient: Party; content: string; createdAt: string; workflowNodeId?: string; traceId?: string; startMessageId?: string };
+export type Question = {
+  id: string; sender: Party; recipient: Party; content: string; createdAt: string; sequence?: number; attachments?: Attachment[];
+  workflowNodeId?: string; traceId?: string; startMessageId?: string; clarification?: Clarification;
+};
 export type Trace = { id: string; agentId: string; workflowNodeId?: string; type: string; status: string; startedAt?: string; endedAt?: string; error?: unknown; dispatchId?: string };
 export type Dispatch = {
   id: string; status: string; autoRetry?: import('@shared/console-projections.mjs').AutoRetry; nextRetryAt?: string | null; interactionOnly?: boolean;
@@ -42,7 +46,25 @@ export type CollaborationRecord = {
   from: string; to: string | null; recipientType?: string | null; title: string; content: string; attachments?: Attachment[];
   status: string; statusCode: string; tone: string; canReply: boolean; replyId: string; traceId?: string | null;
   executionTraceId?: string | null; startMessageId?: string | null; reason?: string | null;
+  clarification?: Clarification; replyToMessageId?: string | null; replyToSequence?: number | null;
+  clarificationBatchId?: string; clarificationBatchSize?: number; replyContent?: string;
+  clarificationAnswer?: { selectedIndices: number[]; text: string } | null;
+  clarificationQuestions?: Array<{ id: string; content: string; clarification?: Clarification | null; attachments?: Attachment[] }>;
+  clarificationAnswers?: Array<{ id: string; questionId: string; question: string; content: string; attachments?: Attachment[] }>;
+  messageIds?: string[];
 };
+
+/** Keep older unanswered questions reachable even when their history page is not loaded. */
+export function pendingQuestionRecord(question: Question): CollaborationRecord {
+  return {
+    id: question.id, sequence: question.sequence, timestamp: question.createdAt, category: 'message', interactionKind: 'question',
+    senderType: question.sender.type, senderId: question.sender.id, from: question.sender.name,
+    to: question.recipient.name, recipientType: question.recipient.type, title: $t('请求澄清'), content: question.content,
+    attachments: question.attachments, status: '', statusCode: 'waiting', tone: 'warning', canReply: true, replyId: question.id,
+    traceId: question.traceId, startMessageId: question.startMessageId, clarification: question.clarification,
+    clarificationBatchId: question.traceId || question.id, clarificationBatchSize: 1,
+  };
+}
 type CollaborationPage = { items: CollaborationRecord[]; hasMore: boolean; nextBefore: string | null; total: number };
 
 export function useTaskDetail(taskId: string) {

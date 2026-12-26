@@ -517,7 +517,7 @@ async function invokeClaudeCodeCli(input, settingsFile) {
       if (failure) { terminalFailure = failure; recovered = false; }
       else if (event.type === "result" && event.subtype === "success" && !event.is_error) recovered = true;
       if (event.type === 'system' && event.subtype === 'init') {
-        const allowed = new Set([...Object.keys(extensions), ...(input.historyMcp ? ['baton_history'] : []), ...(input.memoryMcp ? ['baton_memory'] : [])]);
+        const allowed = new Set([...Object.keys(extensions), ...(input.historyMcp ? ['baton_history'] : []), ...(input.interactionMcp ? ['baton_interaction'] : []), ...(input.memoryMcp ? ['baton_memory'] : [])]);
         if ((event.mcp_servers || []).some(server => !allowed.has(server.name))) throw new Error('运行时加载了未选择的 MCP，已停止执行');
         if (Object.keys(extensions).some(name => !event.mcp_servers?.some(server => server.name === name && server.status === 'connected'))) throw new Error('所选 MCP 未就绪，请检查市场配置和本机服务');
         normalized.data.extensionIds = (runtime.extensionManifest || []).map(ref => ref.id);
@@ -561,7 +561,7 @@ async function invokeCodexCli(input) {
   const args = runtime.profile ? ["--profile", runtime.profile, "exec"] : ["exec"];
   if (input.systemPrompt) args.push("-c", `developer_instructions=${JSON.stringify(input.systemPrompt)}`);
   args.push(...await codexMarketArgs(runtime, extensions, workspacePath, traceDirectory, input.workspaceHook));
-  for (const [name, server] of Object.entries({baton_history:input.historyMcp, baton_memory:input.memoryMcp})) {
+  for (const [name, server] of Object.entries({baton_history:input.historyMcp, baton_memory:input.memoryMcp, baton_interaction:input.interactionMcp})) {
     if (!server) continue;
     const {command,args:commandArgs,env} = server;
     // The bridge owns this small environment. In packaged builds its command

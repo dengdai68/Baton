@@ -9,13 +9,13 @@ import { WebView } from 'react-native-webview';
 import { monoFont, useTheme } from '@/theme';
 
 export type Flowchart = {code: string; uri: string; ratio: number};
-type Props = { flowcharts?: Flowchart[]; content: string; mentions?: string[]; size?: 'read' | 'body' | 'small'; tone?: string };
+type Props = { flowcharts?: Flowchart[]; content: string; mentions?: string[]; size?: 'read' | 'body' | 'small'; tone?: string; textStyle?: TextStyle };
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const decodeEntities = (value: string) =>
   value.replace(/&(amp|lt|gt|quot|#39);/g, (_, name) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[name as 'amp']);
 
-export function Markdown({ content, flowcharts, mentions = [], size = 'read', tone }: Props) {
+export function Markdown({ content, flowcharts, mentions = [], size = 'read', tone, textStyle }: Props) {
   const theme = useTheme();
   const { colors, type } = theme;
   const tokens = useMemo(() => {
@@ -31,7 +31,7 @@ export function Markdown({ content, flowcharts, mentions = [], size = 'read', to
   }, [mentions]);
 
   const step = type[size];
-  const baseText: TextStyle = { color: tone || colors.text, fontSize: step.size, lineHeight: step.line };
+  const baseText: TextStyle = { color: tone || colors.text, fontSize: step.size, lineHeight: step.line, ...textStyle };
   const codeText: TextStyle = { fontFamily: monoFont, fontSize: step.size - 2, color: colors.text, backgroundColor: colors.codeBg };
 
   function textWithMentions(value: string, key: string): ReactNode {

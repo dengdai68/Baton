@@ -32,6 +32,16 @@
 :is(#working-directory-panel, #working-diff-panel) .artifact-root > .artifact-tree-list { padding-left:0; }
 :is(#working-directory-panel, #working-diff-panel) .artifact-tree-list > li { margin:0; padding:0; }
 :is(#working-directory-panel, #working-diff-panel) .artifact-tree-file { grid-template-columns:minmax(0,1fr) auto; }
+#run-workspace .explorer-folder > summary { min-width:0; overflow:hidden; }
+#run-workspace .explorer-folder > summary > .folder-chevron { flex:none; }
+#run-workspace .explorer-name { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+#run-workspace .explorer-folder > summary > .source-change-marker { flex:none; }
+#run-workspace .explorer-indent-limit > .artifact-tree-list { margin-inline-start:0; padding-inline-start:0; border-inline-start:0; }
+#run-workspace .file-tree-divider { position:absolute; inset-block:0; left:var(--file-tree-width); width:10px; transform:translateX(-50%); z-index:3;
+  cursor:col-resize; touch-action:none; user-select:none; }
+#run-workspace .file-tree-divider::before { content:""; position:absolute; inset:0 calc(50% - 1px); }
+#run-workspace .file-tree-divider:is(:hover,:focus-visible)::before { background:var(--accent); }
+@media (max-width:860px) { #run-workspace .file-tree-divider { display:none; } }
 #run-workspace .directory-toolbar > .directory-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; flex:0 0 auto; margin-left:auto; }
 .directory-actions button { flex:none; white-space:nowrap; }
 #workspace-details .workspace-directory-details { padding:12px 0; min-width:0; }
