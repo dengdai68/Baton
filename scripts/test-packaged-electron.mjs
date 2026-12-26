@@ -345,7 +345,7 @@ let result = { kind: "node_result", summary: "Packaged execution content fixture
 if (responseSchema?.properties?.reply) result = { reply: "Packaged unread fixture reply", ...(responseSchema?.properties?.mentionAgentIds ? { mentionAgentIds: [],action:'reply' } : {}) };
 else if (prompt.includes('PACKAGED_GROUP_INQUIRY')) {
   const fs = await import('node:fs');
-  const delivery = userPrompt.split('【当前投递】')[1].split(String.fromCharCode(10))[1];
+  const delivery = userPrompt.split('【本轮请求】')[1].split(String.fromCharCode(10))[1];
   if (!delivery.includes('（inquiry）') || process.env.BATON_TRACE_OUTPUT_DIR !== workspace) throw Error('Incorrect task delivery directory');
   const responder = roster.find(member => systemPrompt.includes('（' + member.id + '）')).id;
   fs.writeFileSync(join(workspace, responder + '.html'), '<p>Workspace inquiry</p>');

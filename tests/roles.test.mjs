@@ -155,7 +155,7 @@ test('role prompts join application system instructions for both task and commun
     workspace: { traces: [], pendingQuestions: [], decisions: [], artifacts: [] }, messages: [], roster: [{ id: 'worker', name: '员工' }], mode: 'node', delivery: { messageIds: [], attempts: 1 }, session: { resume: false }
   });
   assert.match(task.systemPrompt, /PERSONA_RULE/);
-  assert.match(task.systemPrompt, /绑定角色「核查员」的共用系统提示词：SHARED_ROLE_MARK/);
+  assert.match(task.systemPrompt, /你也是「核查员」：SHARED_ROLE_MARK/);
   assert.doesNotMatch(task.prompt, /SHARED_ROLE_MARK|PERSONA_RULE/);
   const message = { id: 'message-one', content: 'USER_ORIGINAL', sender: { type: 'human' } };
   const chat = communicationPrompt({ agent, root: '/chat', cwd: '/chat/worker', context: { conversation: { kind: 'agent' }, handoffCandidates: [], message }, messages: [message] });

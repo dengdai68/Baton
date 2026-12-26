@@ -191,7 +191,7 @@ test('controlled dispatch loop overlaps A/B and runs C from A result before B fi
 import {existsSync,writeFileSync,readFileSync} from 'node:fs';
 const prompt=process.argv.at(-1), system=readFileSync(process.argv[process.argv.indexOf('--append-system-prompt-file')+1],'utf8');
 const roster=JSON.parse(system.match(/可咨询角色：(.*)/)[1]);const manager=roster.find(x=>x.taskRole==='manager').id;
-const role=system.match(/你是「([^」]+)」/)[1];let result;
+const role=system.match(/名字叫「([^」]+)」/)[1];let result;
 if(role.includes('项目经理')) {
  if(!existsSync('started')){writeFileSync('started','1');result={summary:'同时分工',managerDecision:{assignments:[{nextNodeId:'requirements',nextAgentId:'agent_analyst',instruction:'A 独立工作'},{nextNodeId:'development',nextAgentId:'agent_engineer',instruction:'B 独立工作'}]}};}
  else if(existsSync('a.done')&&!existsSync('c.sent')){writeFileSync('c.sent','1');result={summary:'A 已完成，C 可以开始',managerDecision:{assignments:[{nextNodeId:'testing',nextAgentId:'agent_tester',instruction:'C 根据 A 的结果工作'}]}};}
@@ -313,7 +313,7 @@ test('new input wakes an active Run without overlapping its busy member session'
  await writeFile(executable,`#!/usr/bin/env node
 import {existsSync,writeFileSync,readFileSync} from 'node:fs';
 const system=readFileSync(process.argv[process.argv.indexOf('--append-system-prompt-file')+1],'utf8');
-if(system.includes('你是「Sora'))writeFileSync('release','C');
+if(system.includes('名字叫「Sora'))writeFileSync('release','C');
 else {writeFileSync('started','A');const start=Date.now();while(!existsSync('release')){if(Date.now()-start>8000)throw Error('new message was not dispatched');await new Promise(r=>setTimeout(r,25));}}
 console.log(JSON.stringify({type:'result',is_error:false,result:'完成独立工作'}));
 `,{mode:0o700});

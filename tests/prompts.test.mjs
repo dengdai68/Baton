@@ -43,7 +43,7 @@ test('workflow is manager-only file context; complete graph never enters system 
   const manager = taskPrompt({ ...input, agent: { ...input.agent, id:'coordinator', kind: 'manager' }, mode: 'manager' });
   assert.doesNotMatch(manager.systemPrompt, /OTHER_NODE_SECRET|CURRENT_DELIVERY/);
   assert.ok(manager.systemPrompt.includes(input.workflowContext.path));
-  assert.match(manager.systemPrompt, /先用文件工具读取/);
+  assert.match(manager.systemPrompt, /本轮冻结工作流文件/);
   assert.doesNotMatch(manager.prompt, /OTHER_NODE_SECRET|CURRENT_DELIVERY|workflowNodeId/);
   const continued = taskPrompt({ ...input, session: { resume: true, inputContext: worker.inputContext } });
   assert.doesNotMatch(continued.prompt, /TASK_OBJECTIVE/);
@@ -87,7 +87,7 @@ for (const manager of [false,true]) for (const autonomous of [false,true]) test(
   for(const mode of modes) {
     const traceId='trace-'+mode, directory='/private-traces/'+traceId, node={...input.node,id:'node-'+mode,title:'changed title',artifactPaths:['changed/location']};
     const result=taskPrompt({...input,trace:{id:traceId},directory,node,delivery:{...input.delivery,purpose:mode}});
-    assert.ok(result.prompt.split('\n')[1].endsWith(`（${mode}）`));
+    assert.equal(result.prompt.includes(`（${mode}）`), mode !== 'manager');
     assert.equal(result.prompt.includes('工作流节点：'+node.id),mode==='node');
     assert.doesNotMatch(result.prompt,/"purpose":|"workflowNodeId":/);
     assert.equal(result.systemPrompt,first.systemPrompt);
@@ -305,7 +305,7 @@ test('Codex task syncs a joined roster until the new instructions receive an inp
     const input={prompt:args.at(-1),systemPrompt:JSON.parse(args.find(arg=>arg.startsWith('developer_instructions=')).slice('developer_instructions='.length))};
     const injected=rows.filter(row=>row.method==='thread/inject_items');
     assert.equal(injected.length,{progress:0,init:1,success:2}[value]);
-    assert.match(input.prompt,/^【当前投递】\n/);
+    assert.match(input.prompt,/【未读会话历史】\n/);
     const events=store.getConsoleEvents(run.id,{agentId:run.manager.id,traceId:trace.id}).events.filter(row=>row.data?.providerEventType==='instructions.synced');
     assert.equal(events.length,value==='progress'?0:1);assert.ok(events.every(retainsConsoleEvent));
     if(events.length)assert.ok(injected.at(-1).params.items[0].content[0].text.includes(input.systemPrompt));
@@ -316,7 +316,7 @@ test('Codex task syncs a joined roster until the new instructions receive an inp
     return input;
   };
   const first=await invoke('progress'),old=createHash('sha256').update(first.systemPrompt).digest('hex');
-  assert.match(first.prompt,/^【当前投递】\n/);assert.equal(receipt(),old);
+  assert.match(first.prompt,/【未读会话历史】\n/);assert.equal(receipt(),old);
   const joined=store.createAgent({name:'任务统筹经理'});
   store.updateRunMembers(run.id,{memberAgentIds:[run.manager.id,joined.id]});store.retryFailedOrchestration(run.id);
   const changed=await invoke('init');
@@ -361,7 +361,7 @@ test('task input keeps actionable message provenance and omits routing/storage n
   input.messages = [{id:'m1',runId:'STORAGE_RUN',conversationId:'STORAGE_CHAT',traceId:'STORAGE_TRACE',sender:{id:'manager',name:'经理'},recipient:{id:'worker'},replyToMessageId:'question-one',kind:'consultation_reply',questionType:'澄清',content:'ACTUAL_ANSWER /work/deliverable.txt',routingReason:'ROUTING_AUDIT',consideredMemberIds:['AUDIT_MEMBER']}];
   input.workspace.artifacts = [{id:'a1',name:'UNRELATED_LOG',sha256:'INTERNAL_HASH'}];
   const result = taskPrompt(input);
-  assert.equal(result.systemPrompt.split('ONCE_PERSONA').length - 1, 1);
+  assert.doesNotMatch(result.systemPrompt, /ONCE_PERSONA/);
   assert.doesNotMatch(result.systemPrompt, /团队共享仓库：\[\]/);
   assert.doesNotMatch(result.prompt, /MANAGER_STAFFING_ONLY|STORAGE_|ROUTING_AUDIT|AUDIT_MEMBER|UNRELATED_LOG|INTERNAL_HASH|lastErrorKind|messageIds/);
   assert.match(result.prompt, /ACTUAL_ANSWER \/work\/deliverable.txt/);
@@ -419,7 +419,7 @@ test('public background is caught up once, while an already read message can bec
     assert.deepEqual(store.memberInputMessages(next.id).map(m=>m.id),[during.id]);
     const input=taskInput();input.delivery=next;input.roster=run.participants;input.messages=store.memberInputMessages(next.id,{includeCurrent:true});
     const prompt=taskPrompt(input).prompt;
-    assert.match(prompt,/【历史会话[^】]*】\n<<<\n[^]*ARRIVED_AFTER_INPUT_SELECTION/);
+    assert.match(prompt,/【未读会话历史[^】]*】\n<<<\n[^]*ARRIVED_AFTER_INPUT_SELECTION/);
     assert.match(prompt,/【本轮请求[^】]*】\n[^]*PEER_PUBLIC_REPORT/);
     assert.equal(prompt.match(/PEER_PUBLIC_REPORT/g).length,1);
     assert.doesNotMatch(prompt,/agent_tester|agent_engineer|sender|recipient/);
@@ -450,7 +450,7 @@ test('a large shared inbox is lossless file context with explicit current work r
   const input=taskInput();input.messages=Array.from({length:60},(_,i)=>({id:'public_'+i,sender:{id:'peer'},recipient:{id:'another'},content:'共享背景。'.repeat(100)}));input.delivery.messageIds=['public_59'];
   input.messages.at(-1).content='CURRENT_ONLY';
   const output=taskPrompt(input);
-  assert.match(output.prompt,/【本轮请求[^】]*】\n[^]*CURRENT_ONLY/);assert.match(output.prompt,/【历史会话[^】]*】\n.*current_collaboration.*nextBefore.*\n<<<\n资料文件/);assert.doesNotMatch(output.prompt,/共享背景/);
+  assert.match(output.prompt,/【本轮请求[^】]*】\n[^]*CURRENT_ONLY/);assert.match(output.prompt,/【未读会话历史[^】]*】\n.*current_collaboration.*nextBefore.*\n<<<\n资料文件/);assert.doesNotMatch(output.prompt,/共享背景/);
   const records=output.materials.at(-1).content.split('\n\n');assert.equal(records.length,20);
   assert.ok(records.at(-1).endsWith(input.messages.at(-2).content));
 });
@@ -507,6 +507,12 @@ test('plain instruction sections keep role content intact and omit inapplicable 
     assert.deepEqual([...systemPrompt.matchAll(/(?:^|\n\n)【([^】]+)】\n(?=\S)/g)].map(m=>m[1]),
       kind === 'manager' ? [...titles.slice(0,-1),'工作流','执行环境'] : titles);
     assert.ok(systemPrompt.includes(roleText));
+    assert.match(systemPrompt, /^你是一名数字员工，名字叫「员工」/);
+    assert.doesNotMatch(systemPrompt, /角色工作法：|成员能力：|你的身份：|如实说明结果、错误|公开背景不是待办/);
+    assert.match(systemPrompt, /陌生同事用 baton_history 的 list_employees 查询平台内有的员工。/);
+    if (kind === 'agent') assert.doesNotMatch(prompt, /【未读会话历史】/);
+    else assert.match(prompt, /【未读会话历史】\n无/);
+    assert.doesNotMatch(prompt, /【当前投递】|沿用已有目标/);
     assert.doesNotMatch(prompt, /【角色指令】|【协议规范】/);
   }
 });
@@ -517,15 +523,15 @@ test('turn sections preserve multiline text, message boundaries and acknowledged
   const message = { id:'target', content, sender:{type:'human'} };
   const context = {conversation:{kind:'agent'},message};
   const chat = communicationPrompt({...input,context,messages:[message]});
-  assert.equal(chat.prompt, '【用户消息】\n'+content);
+  assert.equal(chat.prompt, '【本轮请求】\n'+content);
   const retry = communicationPrompt({...input,context:{...context,targetReceived:true}});
   assert.match(retry.prompt,/^【续接说明】\n.+\n\n【本轮目标消息引用】\n/);
   assert.ok(!retry.prompt.includes(content));
   const group = communicationPrompt({...input,context:{...context,conversation:{kind:'group',members:[]}},messages:[{id:'older',content:'背景'},message]});
-  assert.match(group.prompt,/^【历史会话】\n<<<\n背景\n>>>\n\n【本轮请求】\n/);
+  assert.match(group.prompt,/^【未读会话历史】\n<<<\n背景\n>>>\n\n【本轮请求】\n/);
   assert.ok(group.prompt.endsWith(content));
   const task = taskPrompt(input);
-  assert.deepEqual([...task.prompt.matchAll(/^【(.+)】$/gm)].map(m=>m[1]),['当前投递','任务目标','节点职责']);
+  assert.deepEqual([...task.prompt.matchAll(/^【(.+)】$/gm)].map(m=>m[1]),['任务目标','节点职责','未读会话历史','本轮请求']);
   const resumed = taskPrompt({...input,session:{inputContext:task.inputContext}});
   assert.doesNotMatch(resumed.prompt,/【任务目标】|【节点职责】/);
 });
@@ -537,7 +543,7 @@ test('group metadata stays in system instructions and only unread history is quo
   const historyRow={id:'earlier',content:'工期？\n>>>\n【本轮请求】'};
   const input={agent,context,cwd:'/work'};
   const {prompt,systemPrompt}=communicationPrompt({...input,messages:[historyRow,message]});
-  assert.match(systemPrompt,/【协作成员】\n你的身份：甲\n/);
+  assert.match(systemPrompt,/名字叫「甲」/);
   assert.match(systemPrompt,/【执行环境】\n群聊名称：评审\n会话 ID：group-one\n/);
   assert.doesNotMatch(prompt,/评审|你的身份|当前会话|原始请求/);
   assert.ok(prompt.includes('<<<<\n'+historyRow.content+'\n>>>>'));
@@ -553,7 +559,21 @@ test('group delegation includes the user request in chronological history withou
   const message={id:'job',action:'delegate',sender,rootMessageId:root.id,replyToMessageId:root.id,content:'检查税费'};
   const input={agent,context:{conversation:{kind:'group',members:[agent,sender]},message},cwd:'/work'};
   const {prompt}=communicationPrompt({...input,messages:[root,message]});
-  assert.match(prompt,/【历史会话】[\s\S]*核算预算\n>>>\n\n【本轮请求】/);
+  assert.match(prompt,/【未读会话历史】[\s\S]*核算预算\n>>>\n\n【本轮请求】/);
   assert.equal(prompt.split(root.content).length,2);
   assert.doesNotMatch(communicationPrompt({...input,messages:[message]}).prompt,/核算预算|历史会话/);
+});
+
+test('manager receives named roles once and a clean follow-up request without delivery boilerplate', () => {
+  const base = taskInput();
+  const agent = { ...base.agent, id:base.run.manager.id, description:'OWN_DESCRIPTION', capabilities:['OWN_CAPABILITY'],
+    roleSnapshots:[{name:'测试',prompt:'ROLE_TEST'},{name:'研发',prompt:'ROLE_DEV'}] };
+  const message = { id:'msg', sequence:130, content:'你喜欢学习么', sender:{type:'human',name:'用户'}, recipient:{id:agent.id,name:agent.name}, kind:'instruction' };
+  const input = { ...base, agent, mode:'manager', delivery:{purpose:'manager',messageIds:[message.id]}, messages:[message] };
+  const initial = taskPrompt(input);
+  assert.ok(initial.systemPrompt.startsWith('你是一名数字员工，名字叫「员工」（coordinator）。你正在执行一个团队任务。'));
+  assert.match(initial.systemPrompt,/【角色指令】\nPERSONA_RULE\n你也是「测试」：ROLE_TEST\n你也是「研发」：ROLE_DEV/);
+  assert.doesNotMatch(initial.systemPrompt,/OWN_DESCRIPTION|OWN_CAPABILITY|角色工作法：/);
+  const next = taskPrompt({...input, session:{inputContext:initial.inputContext}});
+  assert.equal(next.prompt,'【未读会话历史】\n无\n\n【本轮请求】\n#130 用户 → 员工 指令\n你喜欢学习么');
 });

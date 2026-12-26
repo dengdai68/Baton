@@ -313,6 +313,8 @@ test("real MCP SDK handshake/tool calls bind identity, paginate and clean up aft
     try{
       await client.connect(transport);
       const tools=(await client.listTools()).tools;
+      assert.doesNotMatch(input.systemPrompt,/任务工具：|记忆工具：|update_workflow_node/);
+      for(const {name} of tools) assert.ok(input.systemPrompt.split('【工具使用】')[1].includes(name),name);
       assert.deepEqual(tools.map(tool=>tool.name).sort(),["list_employees","list_sessions","list_tasks","read_console","read_conversation","read_task"]);
       const sessions=await client.callTool({name:"list_sessions",arguments:{}});
       const result=JSON.parse(sessions.content[0].text);
@@ -506,14 +508,18 @@ test('task MCP binds the current run, reads live work and pages only public mess
   store.attachDispatchTrace(delivery.id,trace.id);
   const add=content=>store.addMessage({runId:run.id,sender:{type:'human',id:'human_operator',name:'用户'},content});
   add('older');
-  await withHistoryTools(store,run.manager,{taskId:task.id,runId:run.id,traceId:trace.id,runtime:{},prompt:'test'},async input=>{
+  const prefix='【工作流】\n本轮冻结工作流文件：/workflow.md';
+  await withHistoryTools(store,run.manager,{taskId:task.id,runId:run.id,traceId:trace.id,runtime:{},prompt:'test',
+    systemPrompt:prefix+'\n\n【执行环境】\n测试',workflowEnd:prefix.length},async input=>{
+    assert.match(input.systemPrompt,/【工作流】\n本轮冻结工作流文件：.*\n.*update_workflow_node.*\n\n【执行环境】[^]*【工具使用】\n(?:记忆工具：.*\n)?任务工具：.*\n平台工具：/);
     assert.match(input.systemPrompt,/current_task.*current_collaboration/);
     const client=new Client({name:'current-test',version:'1'});
     try{
       const {command,args,env}=input.historyMcp;
       await client.connect(new StdioClientTransport({command,args,env,stderr:'pipe'}));
-      assert.deepEqual((await client.listTools()).tools.map(x=>x.name).sort(),['current_collaboration','current_task','list_employees','list_sessions','list_tasks','read_console','read_conversation','read_task','update_workflow_node']);
-      assert.match(input.systemPrompt,/update_workflow_node/);
+      const names=(await client.listTools()).tools.map(x=>x.name).sort();
+      for(const name of names) assert.ok(input.systemPrompt.split('【工具使用】')[1].includes(name),name);
+      assert.deepEqual(names,['current_collaboration','current_task','list_employees','list_sessions','list_tasks','read_console','read_conversation','read_task','update_workflow_node']);
       const query=async(name,args={})=>JSON.parse((await client.callTool({name,arguments:args})).content[0].text);
       const detail=await query('read_task',{taskId:task.id,runId:run.id});
       assert.equal(detail.items.at(-1).content,'older');
@@ -565,7 +571,9 @@ test('workflow focus stays with the leader across assignments and is not writabl
     const client=new Client({name:'member-test',version:'1'});
     try {
       await client.connect(new StdioClientTransport({command,args,env,stderr:'pipe'}));
-      assert.ok(!(await client.listTools()).tools.some(t=>t.name==='update_workflow_node'));
+      const tools=(await client.listTools()).tools;
+      assert.ok(!tools.some(t=>t.name==='update_workflow_node'));
+      for(const {name} of tools) assert.ok(input.systemPrompt.split('【工具使用】')[1].includes(name),name);
       assert.ok((await client.callTool({name:'update_workflow_node',arguments:{nodeId:second.id}})).isError);
     } finally {await client.close()}
   });

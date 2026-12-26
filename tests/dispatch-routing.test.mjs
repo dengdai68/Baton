@@ -655,7 +655,7 @@ console.log(JSON.stringify({ type: "result", result: JSON.stringify(out) }));
   assert.equal(snapshot.prompt.redacted, false, "fixture prompt contains no credential shapes");
   assert.equal(snapshot.prompt.truncated, false);
   assert.match(snapshot.prompt.text, /真实链路/);
-  assert.match(snapshot.prompt.text, /【当前投递】\n/);
+  assert.match(snapshot.prompt.text, /【未读会话历史】\n/);
   const received = snapshot.prompt.text;
   const receivedHash = createHash("sha256").update(received, "utf8").digest("hex");
   const delivered = await readFile(join(workspace.run.task.workspacePath, "repos/app/FEATURE.md"), "utf8");

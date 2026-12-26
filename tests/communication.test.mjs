@@ -936,7 +936,7 @@ test("communication execution queues replies, resumes exact sessions, separates 
     assert.equal(calls[0].session.sessionId, calls[1].session.sessionId);
     assert.ok(!calls[1].prompt.includes("真实协议测试回复"), "native assistant replies are not replayed");
     assert.ok(!calls[1].prompt.includes('first'), "previous user messages are not replayed");
-    assert.equal(calls[1].prompt,'【用户消息】\n#2\nsecond');
+    assert.equal(calls[1].prompt,'【本轮请求】\n#2\nsecond');
     assert.match(calls[1].systemPrompt, /根据用户要求直接执行操作/);
     assert.match(calls[1].systemPrompt, /是否创建由用户决定，不作为继续处理的前提/);
     const group = store.openCommunication({kind:"group",name:"测试群聊",memberAgentIds:store.listTeams().find(team=>team.id===("team_product_delivery")).memberAgentIds});
