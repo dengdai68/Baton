@@ -56,6 +56,8 @@ baton --endpoint-file /srv/baton/cloud/desktop-endpoint.json --session-file /srv
 
 使用 `npm run workspace -- devices DIR` 查看设备，使用 `npm run workspace -- revoke DIR DEVICE_ID` 撤销授权。
 
+共享员工目录支持 `agents list --team ID_OR_NAME` 和 `--team none`，与角色、搜索、状态组合后由同一工作空间服务去重分页。CLI 可用 `--status all|active|inactive` 表达员工状态。桌面团队下拉、CLI 与网关 HTTP 使用相同 `team` 查询契约；该能力不扩大设备访问范围，也不表示手机界面新增了编辑操作。
+
 ## Docker 部署独立 Server
 
 以下命令从仓库根目录执行。Server 的构建上下文为仓库根，Relay 的上下文为 `relay/`。Server 使用 Node 24、生产依赖、Git、OpenSSH 客户端和 OpenSSL，以 `node` 用户运行。它通过原有 `workspace-admin.mjs` 启动，无需 Electron。工作空间、SQLite、授权、密钥和运行时资料保存在持久卷中。需要运行具体 AI 员工时，请在派生镜像安装所选 Provider CLI，并使用该实例的账号完成登录。

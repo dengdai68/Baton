@@ -56,8 +56,8 @@ export function runWorkspaceCommands(
     return {
       run: {
         id: runId,
-        participants: current.participants,
-        manager: current.manager,
+        participants: current.participants.map(member => member.type === 'agent' ? currentRunAgent(current, member.id) || member : member),
+        manager: currentRunAgent(current, current.manager.id) || current.manager,
         task: { kind: getTask(current.taskId).kind, workflowSnapshot: getTask(current.taskId).workflowSnapshot },
       },
       messages: [...included.values()].map(clarificationMessage),

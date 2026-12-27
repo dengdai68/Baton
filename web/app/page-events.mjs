@@ -87,6 +87,7 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
   const titleCountObserver = new MutationObserver(renderTitleCount);
   for (const view of document.querySelectorAll("main.main-content > .view")) titleCountObserver.observe(view, { attributes: true, attributeFilter: ["data-title-count", "class"] });
   $("#agents-role-filter").addEventListener("change", () => { state.listPages.agents = 1; queryDirectorySoon(); });
+  $("#agents-team-filter").addEventListener("change", () => { state.listPages.agents = 1; queryDirectorySoon(); });
   $("#agents-search").addEventListener("input", () => {
     state.listPages.agents = 1;
     queryDirectorySoon();
@@ -99,14 +100,23 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
   function queryTaskDirectory() {
     const fields = new FormData($('#task-search-form'));
     state.taskSearch = { name:String(fields.get('name') || ''), status:String(fields.get('status') || 'all'), workflow:String(fields.get('workflow') || 'all') };
-    state.listPages[state.taskArchiveView ? 'archive' : 'tasks'] = 1;
+    const archiveView = state.taskSearch.status === 'archived';
+    state.taskArchiveView = archiveView;
+    if (archiveView) state.taskChip = 'archived';
+    else if (state.taskChip === 'archived') state.taskChip = 'all';
+    state.listPages[archiveView ? 'archive' : 'tasks'] = 1;
     queryDirectorySoon();
   }
   document.addEventListener('input', event => {
     if (event.target.matches('#task-search-form input[name=name]')) queryTaskDirectory();
   });
   document.addEventListener('change', event => {
-    if (event.target.matches('#task-search-form select')) { state.taskChip = 'all'; queryTaskDirectory(); }
+    if (!event.target.matches('#task-search-form select')) return;
+    if (event.target.name === 'status') {
+      state.taskChip = event.target.value === 'archived' ? 'archived' : 'all';
+      state.taskArchiveView = event.target.value === 'archived';
+    } else if (state.taskChip !== 'archived') state.taskChip = 'all';
+    queryTaskDirectory();
   });
   document.addEventListener('submit', event => {
     if (event.target.id === 'task-search-form') { event.preventDefault(); queryTaskDirectory(); }
@@ -171,9 +181,23 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
       return;
     }
     if ((target = el('[data-task-chip]'))) {
-      state.taskChip = target.dataset.taskChip; state.taskSearch.status = 'all';
-      $('#task-search-form select[name=status]').value = 'all'; state.listPages.tasks = 1;
-      return setView('tasks', {taskArchiveView:false});
+      const archived = target.dataset.taskChip === 'archived';
+      state.taskChip = archived ? 'archived' : target.dataset.taskChip;
+      state.taskSearch.status = archived ? 'archived' : 'all';
+      $('#task-search-form select[name=status]').value = state.taskSearch.status;
+      state.listPages[archived ? 'archive' : 'tasks'] = 1;
+      return setView('tasks', {taskArchiveView:archived});
+    }
+    if ((target = el('[data-clear-task-filters]'))) {
+      state.taskChip = 'all';
+      state.taskSearch = { name:'', status:'all', workflow:'all' };
+      state.listPages.tasks = 1;
+      $('#task-search-form input[name=name]').value = '';
+      $('#task-search-form select[name=status]').value = 'all';
+      $('#task-search-form select[name=workflow]').value = 'all';
+      setView('tasks', {taskArchiveView:false});
+      $('[data-task-chip="all"]')?.focus();
+      return;
     }
     if ((target = el('[data-task-layout]'))) { state.taskLayout=target.dataset.taskLayout; renderTasks(); return; }
     if ((target = el('[data-command-palette]'))) return openCommandPalette();
@@ -187,6 +211,15 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
       if(target.isConnected)target.disabled=false;}); return; }
     if ((target = el('[data-agent-detail]'))) { const agent = state.agents.find(item => item.id === target.dataset.agentDetail); if(agent)void showEmployeeDetail(agent,{drawer:true}); return; }
     if ((target = el('[data-employee-layout]'))) { state.employeeLayout=target.dataset.employeeLayout;renderAgents();return; }
+    if ((target = el('[data-clear-agent-filters]'))) {
+      $('#agents-search').value = '';
+      $('#agents-role-filter').value = '';
+      $('#agents-team-filter').value = '';
+      state.listPages.agents = 1;
+      $('#agents-search').focus();
+      queryDirectorySoon();
+      return;
+    }
     if ((target = el('[data-agent-status]'))) { const button=target;button.disabled=true;void api(`/api/agents/${encodeURIComponent(button.dataset.agentStatus)}`,{method:'PUT',body:JSON.stringify({
       status:button.dataset.status})}).then(async()=>{toast(button.dataset.status==='active'?$t("员工已启用。"):$t("员工已停用。"));await refresh();}).catch(error=>toast(error.message,true)).finally(()=>{
       if(button.isConnected)button.disabled=false;});return; }
@@ -312,7 +345,6 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
     }
     if ((target = el("[data-run-task]"))) return runTask(target.dataset.runTask);
     if ((target = el('[data-edit-task]'))) return editTaskDraft(target.dataset.editTask);
-    if ((target = el("[data-task-center-page]"))) return setView("tasks", { taskArchiveView: target.dataset.taskCenterPage === "archive" });
     if ((target = el("[data-task-pin]"))) {
       const action = target.dataset.pinned === 'true' ? 'unpin' : 'pin';
       return api(`/api/tasks/${encodeURIComponent(target.dataset.taskPin)}/${action}`,{method:'POST',body:'{}'}).then(() => refresh()).catch(error => toast(error.message,true));
@@ -324,8 +356,19 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
         .then((accepted) => accepted ? api(`/api/tasks/${task.id}/archive`, { method: "POST", body: "{}" }).then(async () => { toast($t("任务已归档，交付记录已保留。")); await refresh();
           }).catch((error) => toast(error.message, true)) : undefined);
     }
-    if ((target = el("[data-unarchive-task]"))) return api(`/api/tasks/${target.dataset.unarchiveTask}/unarchive`, { method: "POST", body: "{}" }).then(async () => { toast($t("任务已恢复到任务中心。"));
-      await refresh(); }).catch((error) => toast(error.message, true));
+    if ((target = el("[data-unarchive-task]"))) {
+      const taskId = target.dataset.unarchiveTask;
+      const ordered = $$('#tasks-table [data-unarchive-task]').map(button=>button.dataset.unarchiveTask), index = ordered.indexOf(taskId);
+      const nextTaskId = ordered[index + 1] || ordered[index - 1] || null;
+      return api(`/api/tasks/${taskId}/unarchive`, { method: "POST", body: "{}" }).then(async () => {
+        toast($t("任务已恢复到任务中心。"));
+        const refreshed = await refresh();
+        if (refreshed === false) return;
+        const preferred = nextTaskId && $(`#tasks-table [data-unarchive-task="${nextTaskId}"]`);
+        const remaining = $('#tasks-table [data-unarchive-task]');
+        (preferred || remaining || $('[data-task-chip="archived"]'))?.focus();
+      }).catch((error) => toast(error.message, true));
+    }
     if ((target = el("[data-delete-task]"))) return openDeleteTaskModal(target.dataset.deleteTask);
     if ((target = el("[data-task-mention]"))) { const input = $("#instruction-text"); input.focus(); input.setRangeText("@", input.selectionStart, input.selectionEnd, "end");
       input.dispatchEvent(new Event("input", {bubbles:true})); return; }

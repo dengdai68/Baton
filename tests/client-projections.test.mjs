@@ -183,7 +183,7 @@ test("StructuredOutput remains directly readable rather than grouped", () => {
   const events = [1, 2].map(id => ({ id, type: "runtime.event", data: { presentation: "tool", toolName: "StructuredOutput", toolUseId: String(id) } }));
   assert.deepEqual(buildConsoleEntries(events).map(e => e.type), ["tool", "tool"]);
 });
-import { TASK_FILTERS, buildConsoleEntries, clarificationConversationRecords, collaborationRecords, displayText, isRoutineConsoleEvent, isTransportFrame, mentionables, roleExecutionStatus, taskActionLabel, taskMatchesFilter, taskNeedsAttention, workspaceAgents, workflowFocus } from "../client/console-projections.mjs";
+import { TASK_FILTERS, buildConsoleEntries, clarificationConversationRecords, collaborationRecords, displayText, isRoutineConsoleEvent, isTransportFrame, mentionables, roleExecutionStatus, taskActionLabel, taskCreationRecord, taskMatchesFilter, taskNeedsAttention, workspaceAgents, workflowFocus } from "../client/console-projections.mjs";
 
 test("console hides empty lifecycle/provider notifications, not content or abnormal events", () => {
   const runtime = (type, message, extra = {}) => ({ type: "runtime.event", message, data: { auditVersion: 2, providerEventType: type, presentation: "output", ...extra } });
@@ -473,6 +473,31 @@ test("a manager followup dispatch to the manager itself adds no self target to i
   const record = records.find(item => item.id === "decision");
   assert.equal(record.to, null, "a manager coordination turn for the manager itself renders no target");
   assert.equal(record.deliveries[0].recipientName, "研发经理", "the actual delivery recipient stays in the delivery details");
+});
+
+test('collaboration resolves current employee labels by ID after renames without merging same-name identities', () => {
+  const manager = {type:'agent',id:'manager-1',sourceAgentId:'agent-manager',name:'共享现名'};
+  const worker = {type:'agent',id:'worker-1',name:'Codex'};
+  const other = {type:'agent',id:'agent-other',name:'共享现名'};
+  const input = {run:{id:'run-1',manager,participants:[manager,worker,other],task:{}},messages:[
+    {id:'decision',kind:'manager_decision',createdAt:'2026-12-27T01:00:00Z',sender:{type:'agent',id:'agent-manager',name:'旧经理名'},recipient:{type:'team',name:'全体团队'},content:'继续'},
+    {id:'question',kind:'agent_consultation',createdAt:'2026-12-27T01:00:01Z',sender:{type:'agent',id:'agent-manager',name:'旧经理名'},recipient:{type:'agent',id:'worker-1',name:'旧成员名'},content:'请复核'},
+    {id:'answer',kind:'consultation_answer',replyToMessageId:'question',createdAt:'2026-12-27T01:00:02Z',sender:{type:'agent',id:'worker-1',name:'Codex'},recipient:{type:'agent',id:'agent-manager',name:'旧经理名'},content:'已复核'},
+    {id:'other',kind:'agent_consultation',createdAt:'2026-12-27T01:00:03Z',sender:{type:'agent',id:'agent-other',name:'另一个旧名'},recipient:{type:'agent',id:'worker-1',name:'Codex'},content:'同现名不同 ID'},
+    {id:'missing',kind:'agent_consultation',createdAt:'2026-12-27T01:00:04Z',sender:{type:'agent',id:'missing-agent',name:'缺失员工旧名'},recipient:{type:'agent',id:'worker-1',name:'Codex'},content:'保留快照'},
+  ]};
+  const before = JSON.stringify(input), records = collaborationRecords(input);
+  assert.equal(records.find(item=>item.id==='decision').from,'共享现名');
+  assert.equal(records.find(item=>item.id==='question').from,'共享现名');
+  assert.equal(records.find(item=>item.id==='answer').to,'共享现名');
+  assert.equal(records.find(item=>item.id==='answer').reply,'共享现名：请复核');
+  assert.equal(records.find(item=>item.id==='other').from,'共享现名');
+  assert.equal(records.find(item=>item.id==='other').senderId,'agent-other','same display name never merges distinct IDs');
+  assert.equal(records.find(item=>item.id==='other').addressedRecipientId,'worker-1');
+  assert.equal(records.find(item=>item.id==='missing').from,'缺失员工旧名','missing employees retain the recorded snapshot');
+  assert.equal(JSON.stringify(input),before,'projection never rewrites historical messages');
+  const creation = taskCreationRecord({manager,task:{id:'task-1',createdAt:'2026-12-27T01:00:00Z',objective:'改名前创建'}});
+  assert.equal(creation.to,'共享现名');
 });
 
 test("collaboration colors reflect recorded pending/answered status, not business approval", () => {

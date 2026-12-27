@@ -120,6 +120,8 @@ tasks/automations create 的 workflowTemplateId 可省略、null 或空字符串
 
 员工列表支持 --role ID_OR_NAME，与搜索组合后分页；精确 ID 优先，名称需唯一。App 采用同一角色目录与 roleIds 绑定关系。
 
+员工列表同时支持 --team ID_OR_NAME；`--team none` 只查未加入任何现存团队的员工，停用团队仍算归属。角色和团队共用一次 `/api/catalog-references` 读取，名称歧义或不存在分别返回 AMBIGUOUS_REFERENCE / NOT_FOUND。team 与 role、search、status 在服务端组合后去重、计数、分页；`--status all|active|inactive` 使用共享枚举并在 CLI 输入阶段校验。`--all` 保留同一条件读取全部页，不在 CLI 当前页补过滤。
+
 自动化任务标题统一为 `自动化名称#yyyy-MM-dd HH:mm:ss`（当地时区、24 小时制；定时取计划时刻，手动取触发时刻）。触发列表首列展示真实任务标题；HTTP/CLI 的触发回执、列表和 latestTrigger 返回 taskTitle，未生成任务为 null；不重写历史任务名称。
 
 并行任务不增加创建参数或开关：App/CLI 通过同一 HTTP 创建与启动，经理按任务指令批量分工。`tasks progress` 的 activeTraces/pendingDispatches 展示全部成员执行与队列；错误后仍有成员收尾时 nextAction 明示等待收尾后重试。`tasks terminate --yes` 停止全部成员，包含 failed 后仍在执行的成员；最终确认在客户端，失败重试也可通过 CLI 完成。

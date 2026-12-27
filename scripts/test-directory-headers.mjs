@@ -296,12 +296,12 @@ try {
           await workflow.selectOption('all');
           await p.locator('[data-task-filters]').click();
           const name = p.locator('#task-search-form [name=name]'); await name.fill('目录工具栏验收');
-          await p.locator('[data-task-center-page=archive]').click();
-          assert.equal(await p.locator('#breadcrumb-current').textContent(), '归档历史');
-          assert.equal(await p.locator('#tasks-heading h2').evaluate(node=>[...node.childNodes].filter(child=>child.nodeType===Node.TEXT_NODE).map(child=>child.textContent).join('').trim()), '归档历史');
+          await p.locator('[data-task-chip=archived]').click();
+          assert.equal(await p.locator('#breadcrumb-current').textContent(), '全部任务');
+          assert.equal(await p.locator('#tasks-heading h2').evaluate(node=>[...node.childNodes].filter(child=>child.nodeType===Node.TEXT_NODE).map(child=>child.textContent).join('').trim()), '任务');
           assert.equal(await name.inputValue(), '目录工具栏验收');
-          await p.locator('[data-task-center-page=current]').click();
-          assert.equal(await p.locator('#breadcrumb-current').textContent(), '任务');
+          await p.locator('[data-task-chip=all]').click();
+          assert.equal(await p.locator('#breadcrumb-current').textContent(), '全部任务');
           await name.clear();
         }
       }

@@ -19,25 +19,30 @@ export function createPageData({ connectEvents, automationUI, render }) {
   /** Fetch the active directory page and discard superseded requests. */
   async function refreshDirectory({ paint = false, entering = false } = {}) {
     const view=state.currentView, resource=directoryResources[view]; if(!resource)return;
-    const key=view==='tasks'&&state.taskArchiveView?'archive':view;
+    const archiveView=view==='tasks'&&state.taskChip==='archived';
+    const key=archiveView?'archive':view;
     const requestedPage=state.listPages[key]||1;
     const query=new URLSearchParams({page:String(requestedPage)});
     if(view==='tasks') {
-      if (!state.taskArchiveView) {
+      if (!archiveView) {
         query.set('page','1');
         query.set('pageSize','100');
-        if (state.taskProject) query.set('project',state.taskProject);
       }
+      if (state.taskProject) query.set('project',state.taskProject);
       query.set('search',state.taskSearch.name);
-      query.set('status',state.taskSearch.status);
+      query.set('status',state.taskSearch.status==='archived'?'all':state.taskSearch.status);
       query.set('workflow',state.taskSearch.workflow);
-      query.set('archived',String(state.taskArchiveView));
+      query.set('archived',String(archiveView));
     } else query.set('search',$(`#${view}-search`)?.value||'');
-    if(view==='agents')query.set('role',$('#agents-role-filter')?.value||'');
+    if(view==='agents') {
+      query.set('role',$('#agents-role-filter')?.value||'');
+      const team=$('#agents-team-filter')?.value||'';
+      if(team) query.set('team',team);
+    }
     const signature = JSON.stringify([query.toString(),requestedPage,session.dataVersion,
       view==='tasks' ? [session.taskVersion,state.taskChip] : null]);
     const saved = state.directoryPages?.[key];
-    const ready = key!=='tasks' || (state.projectDirectory && !state.projectError);
+    const ready = view!=='tasks' || (state.projectDirectory && !state.projectError);
     const freshFor = view==='tasks' ? 30_000 : 300_000;
     if (entering && ready && saved?.signature===signature && Date.now()-saved.loadedAt<freshFor) {
       state[resource[1]]=saved.items;
@@ -50,7 +55,7 @@ export function createPageData({ connectEvents, automationUI, render }) {
     const status=state.directoryStatus[key]={loading:true,error:null};
     if(paint && !entering)render();
     try {
-    if (key==='tasks') void readProjects().then(directory=>{
+    if (view==='tasks') void readProjects().then(directory=>{
       if (request!==session.directoryRequest || view!==state.currentView) return;
       state.projectDirectory=directory;state.projectError=null;
       if (paint) renderProjects();
@@ -60,21 +65,29 @@ export function createPageData({ connectEvents, automationUI, render }) {
       if (paint) {renderProjects();toast(error.message,true);}
     });
     let result = await api(`/api/${resource[0]}?${query}`,{pageRead:true});
-    if (view === 'tasks' && !state.taskArchiveView) {
-      // Read bounded pages of the selected directory filter before
-      // applying composite client views, so counts and pagination never omit matches.
-      const candidates = [...result.tasks];
-      while (result.page < result.totalPages) {
+    if (view === 'tasks') {
+      // Read bounded pages of the selected directory filter before applying
+      // composite views. Archive reads also refresh unarchived candidates so
+      // every status count follows the current project and advanced filters.
+      const candidateQuery=new URLSearchParams(query);
+      candidateQuery.set('archived','false');
+      candidateQuery.set('page','1');
+      candidateQuery.set('pageSize','100');
+      let candidateResult=archiveView?await api(`/api/tasks?${candidateQuery}`,{pageRead:true}):result;
+      const candidates = [...candidateResult.tasks];
+      while (candidateResult.page < candidateResult.totalPages) {
         if (request !== session.directoryRequest || view !== state.currentView) return;
-        query.set('page', String(result.page + 1));
-        result = await api(`/api/tasks?${query}`);
-        candidates.push(...result.tasks);
+        candidateQuery.set('page', String(candidateResult.page + 1));
+        candidateResult = await api(`/api/tasks?${candidateQuery}`);
+        candidates.push(...candidateResult.tasks);
       }
       if (request !== session.directoryRequest || view !== state.currentView) return;
       state.taskCandidates = candidates;
-      const page = paginate(candidates.filter(task => taskMatchesChip(task.status, state.taskChip || 'all')).sort((left,right) => taskGroupOrder(left.status) - taskGroupOrder(right.status)),
-        requestedPage);
-      result = { ...page, tasks: page.items };
+      if(!archiveView) {
+        const page = paginate(candidates.filter(task => taskMatchesChip(task.status, state.taskChip || 'all')).sort((left,right) => taskGroupOrder(left.status) - taskGroupOrder(right.status)),
+          requestedPage);
+        result = { ...page, tasks: page.items };
+      }
     }
     if(request!==session.directoryRequest||view!==state.currentView)return;
     const items=result[resource[1]];
@@ -154,7 +167,7 @@ export function createPageData({ connectEvents, automationUI, render }) {
       if(request!==session.refreshRequest || currentView!==state.currentView)return false;
       if(currentView==='overview') {state.overviewError=error.message;render();}
       if(directoryResources[currentView]) {
-        const key=currentView==='tasks' && state.taskArchiveView ? 'archive' : currentView;
+        const key=currentView==='tasks' && state.taskChip==='archived' ? 'archive' : currentView;
         state.directoryStatus ||= {};state.directoryStatus[key]={loading:false,error:error.message};render();
       }
       if (!quiet) toast(error.message, true);

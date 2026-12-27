@@ -115,7 +115,7 @@ runtime-providers 思考集合同步新增六项；OpenCode 可用档位是模�
 
 `$tm(text)` 用于服务端错误、系统事件与暂停原因等外部文字：先精确匹配，再用含 `{0}` 且至少 4 个汉字的目录键作模板匹配，捕获片段递归翻译；未知文本（含业务内容）原样返回，结果有界缓存。`localizeStatic(root)` 一次性翻译静态 HTML 文本节点与 title/aria/placeholder/alt 属性。
 
-记录里由平台写入的文字同样只在展示时翻译，存储与投影保持原文（员工收到、CLI 输出的仍是源文字）：`console-projections.mjs` 的 `partyName(type, name)` 只翻译非成员参与方（操作者“你”、全体团队、系统/Baton、事件中的本机用户），成员名称按原样显示；`workflowDisplay(snapshot)` 只为无模板 ID 的默认工作流快照（“默认协作 / 完成任务”及其说明）返回翻译后的展示副本，模板快照原样返回，该副本不得用于模型可见文本。协作记录为此附带 `recipientType`（与 `senderType` 对应）。
+记录里由平台写入的文字同样只在展示时翻译，存储与投影保持原文（员工收到、CLI 输出的仍是源文字）：`console-projections.mjs` 的 `partyName(type, name)` 只翻译非成员参与方（操作者“你”、全体团队、系统/Baton、事件中的本机用户）。协作消息的成员标签按 ID/sourceAgentId 使用当前 Run 参与者名称，员工改名后与侧栏一致；待人类答复的输入区回复提示同样按 ID 解析，原问题关联不变。无法解析或已删除成员回退消息内快照。senderId、recipientId、正文和历史消息对象不改写。`workflowDisplay(snapshot)` 只为无模板 ID 的默认工作流快照（“默认协作 / 完成任务”及其说明）返回翻译后的展示副本，模板快照原样返回，该副本不得用于模型可见文本。协作记录为此附带 `recipientType`（与 `senderType` 对应）。
 
 应用更新状态同样由宿主以源文字产生、界面经 `$tm` 显示。更新渠道新增的测试版文字（如模板“发现测试版 {0}”，模板至少 4 个汉字以便 `$tm` 匹配）与设置页的渠道选项已收录两份目录；措辞改为不限定“正式版”的旧条目在目录中同步改名，不保留失效键。
 
@@ -175,6 +175,8 @@ Runtime 和员工写入契约共用 environmentEntries。配置返回 environmen
 项目文件夹颜色由 Store 创建时随机分配，改名、归档、恢复均保留原值。`tasks create-project`、`tasks update-project` 和任务内的 `newProject` 使用同一输入契约，`color` 仅在输出中提供。
 
 `contracts/agents.mjs` 中的 memories、update-memory、delete-memory 分别约束目录搜索分页、只改正文和空对象删除。记忆 ID 随路径传输。共享类型不授予手机访问权限。
+
+`agents.list.query.team` 是可选只读筛选：团队 ID 按当前 `memberAgentIds` 命中，`none` 表示未加入任何现存团队；省略不限制。它与 role、search、status 组合后由 Store 去重分页，App 与 CLI 使用同一参数。
 
 `contracts/addresses.mjs` 统一桌面与手机的点名解析。`runtime-providers.mjs` 公开适配器能力，调用端可据此区分原生 Schema、Hook 与结果校验。
 

@@ -39,8 +39,7 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
     $("#nav-communication-count").setAttribute("aria-label", $t("{0} 条未读消息", [unread]));
     const names = { inbox: $t("待我处理"), overview: $t("总览"), tasks: $t("任务"), automations: $t("自动化"), teams: $t("团队"), workflows: $t("工作流"), agents: $t("数字员工"), roles: $t("角色"), manual: $t("开发手册"),
       workspace: $t("任务空间"), settings: $t("设置"), marketplace: $t("插件"), "mcp-marketplace": "MCP" };
-    $("#breadcrumb-current").textContent = state.currentView === "communication" ? $t("沟通")
-      : state.currentView === "tasks" && state.taskArchiveView ? $t("归档历史") : names[state.currentView];
+    $("#breadcrumb-current").textContent = state.currentView === "communication" ? $t("沟通") : names[state.currentView];
     const group = ["teams","roles","agents"].includes(state.currentView) ? "agents"
       : ["marketplace","mcp-marketplace"].includes(state.currentView) ? "marketplace" : null;
     for (const tabs of catalogTabs) {
@@ -115,8 +114,15 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
     if (view !== "workspace") disposeWorkflowGraphs("task");
     if(view!=='workspace'){consolePages.clear();consoleContentCache.clear();promptSnapshotCache.clear();}
     state.currentView = view;
-    if (view === "tasks") state.taskArchiveView = Boolean(taskArchiveView);
-    if (view==='tasks') {
+    if (view === "tasks") {
+      state.taskArchiveView = Boolean(taskArchiveView);
+      if (state.taskArchiveView) {
+        state.taskChip = 'archived';
+        if (state.taskSearch.status === 'all') state.taskSearch.status = 'archived';
+      } else {
+        if (state.taskChip === 'archived') state.taskChip = 'all';
+        if (state.taskSearch.status === 'archived') state.taskSearch.status = 'all';
+      }
       const key=state.taskArchiveView?'archive':'tasks';
       const items=state.directoryPages?.[key]?.items;
       if (items) {
@@ -130,7 +136,6 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
     const path = view === "workspace" && state.selectedRunId ? `/runs/${encodeURIComponent(state.selectedRunId)}`
       : view === "automations" ? "/automations" + (state.automationId ? "/" + encodeURIComponent(state.automationId) : "")
       : view === "communication" ? "/communication" + (state.selectedChatId ? "/" + encodeURIComponent(state.selectedChatId) : "")
-      : view === "tasks" && state.taskArchiveView ? "/tasks/archive"
       : view === "settings" ? `/settings/${state.settingsPage}`
       : view === "manual" ? `/manual/${state.manualPage}` : `/${view}`;
     if (location.pathname !== path) history[replace ? "replaceState" : "pushState"]({}, "", path);

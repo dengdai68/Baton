@@ -147,7 +147,8 @@
 .communication-roster-member { min-height:35px; }
 .main-content:has(#automations-view.active .automation-detail-header) > .topbar { display:none; }
 .automation-detail-header { border-bottom:1px solid var(--border); padding-bottom:8px; margin-bottom:0; }
-#agents-role-filter { min-width:140px; max-width:240px; }
+#agents-role-filter, #agents-team-filter { min-width:140px; max-width:240px; }
+@media(max-width:860px) { #agents-role-filter, #agents-team-filter { min-width:110px; max-width:150px; } }
 
 #run-workspace .collaboration-row > time, #run-workspace .collaboration-row > div > header { padding-inline:0.5em; }
 .communication-roster-member > button:first-child { padding-block:2px; }

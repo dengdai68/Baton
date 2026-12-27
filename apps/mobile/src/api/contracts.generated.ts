@@ -82,6 +82,7 @@ export type AgentListQuery = {
   search?: string;
   status?: AgentListQueryStatus;
   role?: string;
+  team?: string;
 };
 
 export type AgentGetInput = Record<string, never>;

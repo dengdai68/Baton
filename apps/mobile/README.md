@@ -14,6 +14,8 @@ iOS 设备打包脚本在 Xcode 编译前执行 `pod install`，把当前 JavaSc
 发送 JSON 请求时从 `@/api/contracts.generated` 导入操作对应的 `Input` 类型，构造查询时可使用 `Query` 类型。表单校验复用 `@shared/contracts/validate.mjs`。
 根目录的 `npm run check:contracts` 和 `npm test` 都会检查生成文件。手机端在 `apps/mobile/` 下运行 `npm run typecheck` 和 `npm test`。
 
+`AgentListQuery` 随共享契约包含可选 `team?: string`，团队 ID 与 `none` 的语义同桌面/CLI。此次仅同步生成类型，未改变手机目录的控件或读写权限。
+
 ## 工作空间通信
 
 手机通过直连网关获得与桌面相同的公开字段错误。Git 差异预览传递工作区相对路径，嵌套仓库由服务端按路径识别。

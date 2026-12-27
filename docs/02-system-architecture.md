@@ -1,5 +1,7 @@
 # 系统架构
 
+员工目录的团队筛选共享同一路径：`contracts/agents.mjs` 声明可选 `team`（团队 ID 或 none），桌面和 CLI 经认证 HTTP 进入 Store，`persistence.queryEntities` 与 search、role、status 组合后在 SQL 内去重、计数、分页。团队归属不改变授权范围，客户端不按当前页补过滤。
+
 应用更新的重启预约不查询任务状态。进行中的沟通、写入、Runtime 测试和插件更新仍会推迟后台替换。
 
 沟通 Store 分配会话序号并筛选最近 20 条未读背景，群聊回复关联不隐式派发。

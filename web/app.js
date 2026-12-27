@@ -195,7 +195,7 @@ async function init() {
   setHtml($("#stats-grid"), html`${Array(4).fill(statSkeleton)}`);
   $$(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.view === (state.currentView === "workspace" ? "tasks" : state.currentView)));
   $$(".view").forEach((item) => item.classList.toggle("active", item.id === `${state.currentView}-view`));
-  if(state.currentView==='tasks'){const key=state.taskArchiveView?'archive':'tasks';state.directoryStatus={[key]:{loading:true,error:null}};}
+  if(state.currentView==='tasks'){const key=state.taskChip==='archived'?'archive':'tasks';state.directoryStatus={[key]:{loading:true,error:null}};}
   navigation.render();
   const initialData = data.refresh();
   setInterval(navigation.refreshNavigation, 5000);

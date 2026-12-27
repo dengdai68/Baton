@@ -386,7 +386,7 @@ try {
       await visit('/mcp-marketplace', '[data-market-list] .agent-card, [data-market-empty]', `25-mcp-${tag}`, 'MCP 市场');
       for (const section of ['general', 'appearance', 'runtime', 'workspace', 'cli', 'updates', 'logs']) await visit('/settings/' + section, '#settings-root', `26-settings-${section}-${tag}`, '设置 · ' + section);
       if (theme === 'light' && label === 'wide') {
-        await visit('/tasks/archive', '#tasks-table', `27-archive-${tag}`, '归档历史');
+        await visit('/tasks/archive', '#tasks-table', `27-archive-${tag}`, '任务 · 已归档');
         await step('task empty ' + tag, async () => { await page.goto(origin + '/tasks'); await page.locator('#task-search-form input[name=name]').fill('不存在的任务'); await settle(); await shot(`28-tasks-empty-${tag}`, '任务搜索空态'); });
         await step('delete confirm ' + tag, async () => { await page.goto(origin + '/tasks'); await page.locator('#tasks-table .action-menu summary').first().click(); await page.locator('[data-delete-task]').first().click(); await settle(); await shot(`29-confirm-${tag}`, '删除确认'); await page.keyboard.press('Escape'); });
         await step('overview', async () => { await page.goto(origin + '/overview'); await settle(900); await shot('30-overview-light-wide', '总览（默认隐藏）'); });

@@ -161,10 +161,16 @@ export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, l
     $('#agents-grid').classList.toggle('employee-list-layout',state.employeeLayout==='list');
     const query = ($("#agents-search").value || "").trim().toLowerCase();
     const roleSelect = $("#agents-role-filter"), selectedRole = roleSelect.value;
+    const teamSelect = $("#agents-team-filter"), selectedTeam = teamSelect.value;
     setHtml(roleSelect, html`<option value="">${$t("全部角色")}</option>${state.roles.map(role=>html`<option value="${role.id}">${role.name}</option>`)}`);
     roleSelect.value = state.roles.some(role=>role.id===selectedRole) ? selectedRole : '';
-    const filtered = state.agents.filter(agent => (!roleSelect.value || agent.roleIds?.includes(roleSelect.value)) && `${agent.name} ${agent.description || ""} ${(agent.capabilities
-      || []).join(" ")}`.toLowerCase().includes(query));
+    const teamOptions = [...state.teams].sort((left,right)=>left.name.localeCompare(right.name));
+    setHtml(teamSelect, html`<option value="">${$t("全部团队")}</option><option value="none">${$t("未加入团队")}</option>${teamOptions.map(team=>html`<option value="${team.id}">${team.name}${team.status === 'active' ? '' : ` · ${$t("停用@@status")}`}</option>`)}`);
+    teamSelect.value = selectedTeam === 'none' || teamOptions.some(team=>team.id===selectedTeam) ? selectedTeam : '';
+    if (selectedTeam && teamSelect.value !== selectedTeam) {
+      state.listPages.agents = 1;
+      void refresh({quiet:true});
+    }
     if (!state.directoryPages?.agents) {
       const error = state.directoryStatus?.agents?.error;
       $("#agents-grid").hidden=false;
@@ -203,8 +209,8 @@ export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, l
             agent.status==='active'?$t("停用"):$t("启用")}</button><button class="small-button danger" data-delete-agent="${agent.id}">${$t("删除")}</button>`, $t("员工更多操作"))}</div>
       </div>
     </div>`;
-    })}` : (query || roleSelect.value ? html`<div class="directory-empty" role="status"><strong>${$t("没有匹配的数字员工")}</strong>${$t(
-      "请调整搜索条件。")}</div>` : html`<div class="directory-empty" role="status"><strong>${$t("还没有数字员工")}</strong>${$t("点击右上角「创建数字员工」添加。")}</div>`)}`);
+    })}` : (query || roleSelect.value || teamSelect.value ? html`<div class="directory-empty" role="status"><strong>${$t("没有匹配的数字员工")}</strong>${$t(
+      "请调整团队、角色或搜索条件。")}<button type="button" class="small-button" data-clear-agent-filters>${$t("清除筛选")}</button></div>` : html`<div class="directory-empty" role="status"><strong>${$t("还没有数字员工")}</strong>${$t("点击右上角「创建数字员工」添加。")}</div>`)}`);
     renderListPager("agents", page);
   }
 

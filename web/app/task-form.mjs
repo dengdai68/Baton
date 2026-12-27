@@ -59,7 +59,7 @@ export function createTaskForm({ loadCatalogReferences, refresh, setView, runTas
     const candidates = catalog.agents.filter(agent => agent.status === "active");
     if (!automation) {
       const select = $('#task-project');
-      const suggested = source ? source.projectId : state.currentView === 'tasks' && !state.taskArchiveView ? state.taskProject : null;
+      const suggested = source ? source.projectId : state.currentView === 'tasks' ? state.taskProject : null;
       select.value = directory.projects.some(p => p.id === suggested && (!p.archivedAt || existing)) ? suggested : '';
     }
     const savedMembers = [...(source?.memberSnapshots || []),source?.managerSnapshot].filter(Boolean);

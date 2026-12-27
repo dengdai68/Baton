@@ -215,6 +215,37 @@ test('configuration directories page newest created first; tasks keep latest act
   } finally {store.close();rmSync(root,{recursive:true,force:true});}
 });
 
+test('employee team filters deduplicate and compose before counting and pagination',async()=>{
+  const {createStore}=await import('../server/store.mjs');
+  const root=mkdtempSync(join(tmpdir(),'af-agent-team-filter-'));
+  const store=createStore({databasePath:join(root,'db.sqlite'),workspaceRoot:join(root,'work')});
+  try {
+    const role=store.createRole({name:'复核角色',prompt:'fixture'});
+    const members=Array.from({length:23},(_,index)=>store.createAgent({name:`成员 ${String(index).padStart(2,'0')}`,roleIds:index%2===0?[role.id]:[],status:index===0?'inactive':'active'}));
+    const inactiveOnly=store.createAgent({name:'仅停用团队成员',status:'inactive'});
+    store.createAgent({name:'独立员工'});
+    const team=store.createTeam({name:'跨页团队',memberAgentIds:members.map(agent=>agent.id)});
+    const second=store.createTeam({name:'联合团队',memberAgentIds:members.slice(0,2).map(agent=>agent.id)});
+    const inactive=store.createTeam({name:'停用团队',memberAgentIds:[members[0].id,inactiveOnly.id],status:'inactive'});
+    const all=store.queryDirectory('agents',{pageSize:100}).items;
+    const idsFor=teamId=>all.filter(agent=>store.listTeams().find(item=>item.id===teamId)?.memberAgentIds.includes(agent.id)).map(agent=>agent.id);
+    const first=store.queryDirectory('agents',{team:team.id}),secondPage=store.queryDirectory('agents',{team:team.id,page:2});
+    assert.equal(first.total,23);assert.equal(first.totalPages,2);assert.equal(first.items.length,20);assert.equal(secondPage.items.length,3);
+    const paged=[...first.items,...secondPage.items].map(agent=>agent.id);
+    assert.equal(new Set(paged).size,23);assert.deepEqual(paged,idsFor(team.id),'all matches are counted before stable pages');
+    const joint=store.queryDirectory('agents',{team:second.id,pageSize:100}).items.map(agent=>agent.id);
+    assert.deepEqual(joint,idsFor(second.id));assert.equal(new Set(joint).size,joint.length,'membership in another team never duplicates a row');
+    assert.deepEqual(store.queryDirectory('agents',{team:inactive.id,pageSize:100}).items.map(agent=>agent.id),idsFor(inactive.id),'inactive teams remain real memberships');
+    const noTeam=()=>all.filter(agent=>!store.listTeams().some(item=>item.memberAgentIds.includes(agent.id))).map(agent=>agent.id);
+    assert.deepEqual(store.queryDirectory('agents',{team:'none',pageSize:100}).items.map(agent=>agent.id),noTeam());
+    const combined=store.queryDirectory('agents',{team:team.id,role:role.id,search:'成员 0',status:'active',pageSize:100});
+    const expected=all.filter(agent=>idsFor(team.id).includes(agent.id)&&agent.roleIds.includes(role.id)&&agent.status==='active'&&agent.name.includes('成员 0')).map(agent=>agent.id);
+    assert.deepEqual(combined.items.map(agent=>agent.id),expected);assert.equal(combined.total,expected.length);
+    store.deleteTeam(inactive.id);
+    assert.deepEqual(store.queryDirectory('agents',{team:'none',pageSize:100}).items.map(agent=>agent.id),noTeam(),'deleted teams stop contributing membership');
+  } finally {store.close();rmSync(root,{recursive:true,force:true});}
+});
+
 test('grouped task statuses filter before pagination and preserve exact queries', () => {
   const root = mkdtempSync(join(tmpdir(), 'baton-task-status-'));
   const disk = createSqlitePersistence(join(root, 'db.sqlite'));

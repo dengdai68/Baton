@@ -3,7 +3,7 @@ Baton CLI — 数字员工
 数字员工：连接、提示词、能力、角色绑定和插件/MCP选择。
 
 用法
-  baton agents list [--page N | --all] [--search TEXT] — 列出与搜索配置
+  baton agents list [--search TEXT] [--role ID_OR_NAME] [--team ID_OR_NAME|none] [--status all|active|inactive] [--page N | --all] — 列出与搜索配置
   baton agents get ID — 读取完整详情
   baton agents create --file FILE.json — 创建配置
   baton agents update ID --file FILE.json — 更新配置
@@ -36,6 +36,10 @@ Baton CLI — 数字员工
   • --workflow ID_OR_NAME：tasks create：选择当前工作流并冻结节点/分支说明；配合 --start 立即执行。
   tasks list：按工作流过滤。名称必须唯一。
   • --role ID_OR_NAME：仅 agents list：按绑定角色精确 ID 或唯一名称过滤，再分页；重名需使用 ID。
+  • --team ID_OR_NAME|none：仅 agents list：按团队精确 ID 或唯一名称过滤；none 只查未加入任何现存团
+  队的员工。与角色、搜索组合后去重分页。
+  • --status all|active|inactive：仅 agents list：按员工可用状态筛选，与团队、角色、搜索组合后分页
+  。
   • --client-request-id ID：tasks message/reply 和 communications message：8–100 位字母、数字、下
   划线或连字符；同一 Run 内重试原命令沿用，已保存时返回原消息与 replayed=true，不重复派工。
   • --search TEXT：list / mcps tools：按名称/说明不区分大小写包含匹配（角色另含提示词）；与分页组合
@@ -119,6 +123,9 @@ JSON 输入模板（替换占位 ID 后保存到 FILE.json）
   变化后请使用返回的新 ID。
   • delete-memory 使用 --memory ID 和 --yes 删除指定记忆，后续不再召回。已有消息和执行历史保留。
   • list --role ID_OR_NAME 按绑定角色筛选，支持精确 ID 或唯一名称；与 --search、分页组合。
+  • list --team ID_OR_NAME 按当前团队归属筛选；none 只查未加入任何现存团队的员工。与 --role、
+  --search、分页组合，多团队成员去重。
+  • list --status all|active|inactive 按员工可用状态筛选，与 --team、--role、--search 组合后分页。
   • 先 runtimes list、plugins list、mcps list 取得精确ID；需要绑定角色时先 roles list。
   • create/update 均可指定 active/inactive，默认 active；停用不改变冻结历史。
   • roleIds 绑定有序的一组角色：省略保持不变，[] 清空；角色提示词与员工提示词共同进入应用系统

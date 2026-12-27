@@ -31,7 +31,7 @@ const agent = object({
 }, ['name']);
 
 export const agents = {
-  list: operation(undefined, object({ ...directory.properties, status: activeStatus, role: str('绑定角色 ID。') })),
+  list: operation(undefined, object({ ...directory.properties, status: activeStatus, role: str('绑定角色 ID。'), team: str('团队 ID；none 只查未加入任何现存团队的员工。与角色、搜索、状态组合后分页。') })),
   get: operation(),
   create: operation(agent),
   update: operation({ ...agent, required: [] }),

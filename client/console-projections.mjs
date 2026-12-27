@@ -682,7 +682,7 @@ export function taskCreationRecord(run) {
   return {
     id: `task_created:${task.id}`, timestamp: task.createdAt, category: 'event', interactionKind: 'task_created',
     title: $t("创建任务"), content: task.objective, senderType: 'human', senderId: 'human_operator', from: '你',
-    recipientType: 'agent', addressedRecipientId: run.manager.id, to: task.managerSnapshot?.name || run.manager.name,
+    recipientType: 'agent', addressedRecipientId: run.manager.id, to: run.manager.name || task.managerSnapshot?.name,
     status: '', statusCode: 'recorded', tone: 'info', human: true, deliveries: [], relatedEvents: [],
     batonTrace: traceMetadata('task_created', 'task', task.id),
   };
@@ -701,6 +701,12 @@ export function collaborationRecords(workspace = {}, { includeCreation = true } 
   const byDispatch = new Map(dispatches.map(item => [item.id, item]));
   const byTrace = new Map(traces.map(item => [item.id, item]));
   const participants = asArray(run.participants), nodes = asArray(run.task?.workflowSnapshot?.nodes);
+  const currentPartyName = party => {
+    if (party?.type !== 'agent' || !party.id) return collaborationPartyName(party);
+    const current = participants.find(member => member.id === party.id || member.sourceAgentId === party.id)
+      || (run.manager?.id === party.id || run.manager?.sourceAgentId === party.id ? run.manager : null);
+    return current?.name || collaborationPartyName(party);
+  };
   const memberName = id => participants.find(item => item.id === id)?.name || (run.manager?.id === id ? run.manager.name : id);
   const time = value => Date.parse(value) || 0;
   const chronological = (a, b) => time(a.timestamp) - time(b.timestamp);
@@ -747,14 +753,14 @@ export function collaborationRecords(workspace = {}, { includeCreation = true } 
       interactionKind: Object.hasOwn(interactionKinds, item.kind) ? interactionKinds[item.kind] : 'message',
       ...(item.recipient?.type === 'agents' && { addressedRecipients: item.recipient.members }),
       addressedRecipientId: item.recipient?.id || null, replyToMessageId: item.replyToMessageId || null, answerMessageId: answer?.id || null,
-      from: collaborationPartyName(item.sender) || "Baton", to: selfAddressed ? null : item.recipient?.type === "team" ? null : collaborationPartyName(item.recipient) || (item.recipient?.type === "human" ? $t("你") : item.recipient?.id || null), recipientType: item.recipient?.type || null,
+      from: currentPartyName(item.sender) || "Baton", to: selfAddressed ? null : item.recipient?.type === "team" ? null : currentPartyName(item.recipient) || (item.recipient?.type === "human" ? $t("你") : item.recipient?.id || null), recipientType: item.recipient?.type || null,
       title: kinds[item.kind] || (item.replyToMessageId ? $t("答复") : $t("协作消息")), content: collaborationContent(item), attachments: asArray(item.attachments),
       ...(replyProgress && {replyProgress}),
       status: replyProgress ? $t("{0}/{1} 已回复", [replyProgress.answered, replyProgress.total]) : statusCode === "waiting" ? $t("当前：等待答复") : "", statusCode,
       tone: waiting || item.kind === "escalation" ? "warning" : item.sender?.type === "human" ? "info" : ["manager_decision", "agent_consultation"].includes(item.kind) ? "violet" : "teal",
       human: item.sender?.type === "human" || item.recipient?.type === "human",
       questionType: item.questionType, routingReason: item.routingReason,
-      reply: question ? `${collaborationPartyName(question.sender) || $t("团队")}：${question.content || ""}` : null,
+      reply: question ? `${currentPartyName(question.sender) || $t("团队")}：${question.content || ""}` : null,
       clarification: item.clarification || null, replyToSequence: question?.sequence || null, replyId: item.id, canReply: Boolean(!answer && waiting && item.recipient?.type === "human"), traceId: item.traceId,
       ...(item.clarification?.questions && {clarificationQuestions:item.clarification.questions.map(({question,...clarification},i) =>
         ({id:item.id+':'+i,content:question,clarification}))}),

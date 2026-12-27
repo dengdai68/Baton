@@ -925,6 +925,34 @@ test('employee role filter resolves ID or unique name before search and paginati
 });
 
 
+test('employee team filter resolves ID, unique name and none before combined pagination', async()=>{
+ const f=await fixture(),roles=[{id:'role_a',name:'分析'}],teams=[{id:'team_a',name:'交付团队',status:'active',memberAgentIds:[]},{id:'team_b',name:'停用联合团队',status:'inactive',memberAgentIds:[]}];
+ try {
+ const agents=Array.from({length:45},(_,i)=>({id:'agent_'+i,name:'员工 '+i,roleIds:i%2===0?['role_a']:[],status:i===0?'inactive':'active'}));
+ teams[0].memberAgentIds=agents.slice(0,22).map(agent=>agent.id);teams[1].memberAgentIds=['agent_0','agent_44'];
+ let referenceReads=0;
+ const invoke=args=>execute(['agents','list',...args,'--session-file',f.sessionFile],{fetcher:async url=>{
+   if(url.endsWith('/catalog-references')){referenceReads++;return new Response(JSON.stringify({roles,teams}));}
+   const team=new URL(url).searchParams.get('team');
+   const scoped=team?agents.filter(agent=>team==='none'?!teams.some(item=>item.memberAgentIds.includes(agent.id)):teams.find(item=>item.id===team)?.memberAgentIds.includes(agent.id)):agents;
+   return new Response(JSON.stringify(directoryResponse(url,'agents',scoped)));
+ }});
+ assert.equal((await invoke(['--team','交付团队','--page','2'])).items.length,2);
+ assert.equal((await invoke(['--team','team_a','--all'])).total,22);
+ assert.equal((await invoke(['--team','停用联合团队','--all'])).total,2,'inactive teams remain selectable');
+ assert.equal((await invoke(['--team','停用联合团队','--status','inactive','--all'])).total,1,'status composes with team before pagination');
+ await assert.rejects(invoke(['--team','team_a','--status','unknown']),e=>e.code==='USAGE');
+ assert.equal((await invoke(['--team','none','--all'])).total,agents.filter(agent=>!teams.some(item=>item.memberAgentIds.includes(agent.id))).length);
+ referenceReads=0;assert.equal((await invoke(['--team','team_a','--role','分析','--search','20'])).total,1);assert.equal(referenceReads,1,'role and team share one reference read');
+ await assert.rejects(invoke(['--team','不存在']),e=>e.code==='NOT_FOUND');
+ teams.push({id:'team_c',name:'交付团队',memberAgentIds:[]});await assert.rejects(invoke(['--team','交付团队']),e=>e.code==='AMBIGUOUS_REFERENCE');
+ assert.equal((await invoke(['--team','team_a'])).total,22);
+ assert.match((await captured(['agents','list','--help'])).stdout,/--team ID_OR_NAME\|none/);
+ assert.match((await captured(['agents','list','--help'])).stdout,/--status all\|active\|inactive/);
+ } finally { await rm(f.root,{recursive:true,force:true}); }
+});
+
+
 test('CLI task and chat readers disclose the scheduled retry in both formats and help', async t => {
   const f = await fixture(), nextRetryAt = '2099-01-01T12:00:00.000Z', autoRetry = { attempt:2, limit:3, nextRetryAt };
   const task = { id:'task_retry', title:'fixture', status:'running' };

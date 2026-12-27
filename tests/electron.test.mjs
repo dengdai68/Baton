@@ -219,7 +219,7 @@ test("packaged acceptance follows dynamic staffing and direct task actions", asy
   assert.match(source, /trace\.agentId === worker\.agent\.id/);
   assert.doesNotMatch(source, /nodeAssignment_packaged_verify/);
   assert.match(source, /manager conclusion is a normal collaboration message/);
-  const archive = source.slice(source.indexOf('data-task-center-page="archive"'));
+  const archive = source.slice(source.indexOf('data-task-chip="archived"'));
   assert.ok(archive.includes('data-unarchive-task='));
   assert.doesNotMatch(archive, /的更多操作/);
 });

@@ -979,7 +979,7 @@ test("task center exposes deletion only when the Store says it is safe", async t
   state.directoryPages={tasks:{items:state.tasks,page:1,total:state.tasks.length,totalPages:1}};
   const render = new Function("state", "$", "TASK_FILTERS", "taskNeedsAttention", "taskMatchesFilter", "runOfTask", "taskActionLabel", "pill", "esc", "exactTime",
     "timeAgo", "workspaceSummary", "statusText", "paginate", "paginationMarkup", "window", "$$", "actionMenu", "autoRetryLabel",
-     `const renderProjects=()=>{}, closeFloatingLists=()=>{}, setTitleCount=()=>{}, statusTone=s=>s, statusShape=()=>"○", roleColor=()=>"", initialsOf=()=>"";
+     `const renderProjects=()=>{}, closeFloatingLists=()=>{}, setTitleCount=()=>{}, statusTone=s=>s, statusShape=()=>"○", inboxStatusIcon=status=>status, roleColor=()=>"", initialsOf=()=>"";
      ${rendererSection("tasks", "function taskMemberAvatars(", "\nexport {")}; return renderTasks;`)(
     state,
     (selector) => hosts[selector],
@@ -1026,12 +1026,27 @@ test("task center exposes deletion only when the Store says it is safe", async t
   assert.match(markup, /等待你的澄清/);
   assert.match(markup, /待你验收/);
   assert.match(markup, /错误中断/);
-  state.taskArchiveView = true;
-  state.directoryPages.archive = {items:[state.tasks[1]],page:1,total:1,totalPages:1};
+  state.taskChip = 'archived';
+  state.taskSearch.status = 'archived';
+  state.directoryPages.archive = {items:[{...state.tasks[1],archivedAt:'2026-10-01T00:00:00.000Z',pinnedAt:'2026-09-30T00:00:00.000Z'}],page:1,total:1,totalPages:1};
   render();
-  assert.match(hosts['#tasks-table'].innerHTML, /<table/);
+  assert.doesNotMatch(hosts['#tasks-table'].innerHTML, /<table/);
+  assert.match(hosts['#tasks-table'].innerHTML, /data-task-group="archived"/);
   assert.match(hosts['#tasks-table'].innerHTML, /data-unarchive-task="finished"/);
   assert.match(hosts['#tasks-table'].innerHTML, /data-delete-task="finished"/);
+  assert.match(hosts['#tasks-table'].innerHTML, /原状态：/);
+  assert.doesNotMatch(hosts['#task-filter-bar'].innerHTML, /data-task-center-page/);
+  assert.match(hosts['#task-search-form .task-chips'].innerHTML, /data-task-chip="all" aria-pressed="false">全部<\/button>/,'unknown candidates stay blank instead of showing a false zero');
+  state.taskCandidates = [state.tasks[0],state.tasks[1]];
+  render();
+  assert.match(hosts['#task-search-form .task-chips'].innerHTML, /data-task-chip="all" aria-pressed="false">全部 <span class="task-chip-count">2<\/span>/);
+  assert.match(hosts['#task-search-form .task-chips'].innerHTML, /data-task-chip="backlog" aria-pressed="false">草稿 <span class="task-chip-count">1<\/span>/);
+  assert.match(hosts['#task-search-form .task-chips'].innerHTML, /data-task-chip="done" aria-pressed="false">已完成 <span class="task-chip-count">1<\/span>/);
+  state.taskLayout = 'board';
+  render();
+  assert.match(hosts['#tasks-table'].innerHTML, /class="task-board"/);
+  assert.match(hosts['#tasks-table'].innerHTML, /data-unarchive-task="finished"/,'archive retains restore in the board layout');
+  state.taskLayout = 'list';
   assert.match(source, /function openDeleteTaskModal\(taskId\)/);
   assert.match(source, /task\.deletionBlockedBy === "active_inquiries"/);
   assert.match(source, /task\.deletionBlockedBy = workspace\.run\.task\.deletionBlockedBy/);
@@ -2132,7 +2147,7 @@ test("collaboration is chronological without pinned acceptance duplicates and un
   assert.match(source, /acceptance\?\.verified \? html`<button[^`]*data-open-completion-confirm/);
   assert.doesNotMatch(source, /acceptancePanel|collaboration-review|data-stop-inquiries|停止答疑/);
   assert.match(source, /confirm-completion.*disabled/);
-  const renderSource = "const session={},taskAttachmentInputs='',markdownReady=()=>false,onHistoryStart=()=>{},bindMessageFileReferences=()=>{},lanes={captureFocus(){}},laneIcon=()=>'',outgoingMessageFeedback=()=>'',outgoingAttachmentMarkup=()=>'';" + rendererSection("collaboration",
+  const renderSource = rendererSection("collaboration", "function currentAgentOf(", "const taskAttachmentInputs") + ";const session={},taskAttachmentInputs='',markdownReady=()=>false,onHistoryStart=()=>{},bindMessageFileReferences=()=>{},lanes={captureFocus(){}},laneIcon=()=>'',outgoingMessageFeedback=()=>'',outgoingAttachmentMarkup=()=>'';" + rendererSection("collaboration",
     "function confirmTaskOutgoing(", "/* ---------- 任务空间数据与动作");
   const view = { draft: "", collaborationFilter: "all" };
   const elements = new Map();
@@ -2572,6 +2587,37 @@ test("retired issue-ledger inputs reject without creating side effects; issues u
 });
 
 
+test('reply identity resolves Run and source IDs without merging same-name employees', () => {
+  const code = rendererSection('collaboration','function currentAgentOf(','const taskAttachmentInputs');
+  const resolve = new Function(`${code};return currentAgentOf;`)();
+  const manager = {id:'manager-1',sourceAgentId:'agent-manager',name:'共享现名'}, twin = {id:'agent-twin',name:'共享现名'};
+  const run = {participants:[manager,twin]}, agents = [{id:'agent-manager',name:'共享现名'}];
+  assert.equal(resolve(run,agents,{type:'agent',id:'manager-1'}),manager);
+  assert.equal(resolve(run,agents,{type:'agent',id:'agent-manager'}),manager);
+  assert.equal(resolve(run,agents,{type:'agent',id:'agent-twin'}),twin);
+  const missing = resolve(run,agents,{type:'agent',id:'missing-agent',name:'缺失旧名'});
+  assert.equal(missing,null);
+  assert.equal(missing?.name || '缺失旧名','缺失旧名','missing identities retain the recorded fallback');
+});
+
+test('task rerenders restore the same row control without reclaiming outside focus', () => {
+  const code = rendererSection('tasks','function captureTaskFocus(','function renderTasks(');
+  const controls = [{focusCalls:0,focus(){this.focusCalls++;}},{focusCalls:0,focus(){this.focusCalls++;}}];
+  const row = {dataset:{taskId:'task-1'},querySelectorAll:()=>controls};
+  const active = controls[1];
+  active.closest = selector=>selector.includes('data-task-id')?row:active;
+  const {captureTaskFocus,restoreTaskFocus} = new Function('$',`${code};return {captureTaskFocus,restoreTaskFocus};`)(()=>row);
+  const snapshot = captureTaskFocus(active);
+  assert.deepEqual(snapshot,{taskId:'task-1',board:false,index:1});
+  restoreTaskFocus(snapshot);
+  assert.equal(controls[1].focusCalls,1);
+  assert.equal(controls[0].focusCalls,0);
+  const outside = {closest:()=>null};
+  assert.equal(captureTaskFocus(outside),null,'a later refresh never steals focus from outside the task list');
+  restoreTaskFocus(null);
+  assert.equal(controls[1].focusCalls,1);
+});
+
 test('task composite chips filter all HTTP pages before client pagination and preserve advanced queries', async () => {
   const {paginate} = await import('../web/pagination.mjs');
   const directoryCode = rendererSection("page-data", "const directoryResources=", "async function loadCatalogReferences");
@@ -2579,7 +2625,7 @@ test('task composite chips filter all HTTP pages before client pagination and pr
   const rows = Array.from({length:43}, (_,i)=>({id:String(i),status:i<20?'backlog':['planning','running','review'][i%3],runs:[]}));
   const requests = [];
   let failPage = 0;
-  const state = {currentView:'tasks',taskArchiveView:false,taskChip:'active',taskSearch:{name:'后续页',status:'all',workflow:'frozen-flow'},listPages:{tasks:2}};
+  const state = {currentView:'tasks',taskChip:'active',taskProject:'project-alpha',taskSearch:{name:'后续页',status:'all',workflow:'frozen-flow'},listPages:{tasks:2}};
   const api = async path => {
     const query = new URL(path,'http://localhost').searchParams;
     requests.push(Object.fromEntries(query));
@@ -2598,7 +2644,10 @@ return refreshDirectory;`)(state,api,paginate,taskNeedsAttention);
   assert.equal(state.directoryPages.tasks.page,2);
   assert.deepEqual(state.tasks.map(task=>task.id),['40','41','42']);
   assert.deepEqual(requests.map(query=>query.page),['1','2','3']);
-  for (const query of requests) assert.deepEqual([query.search,query.status,query.workflow,query.archived],['后续页','all','frozen-flow','false']);
+  for (const query of requests) {
+    assert.deepEqual([query.search,query.status,query.workflow,query.archived],['后续页','all','frozen-flow','false']);
+    assert.equal(query.project,'project-alpha');
+  }
   state.taskChip='attention';state.listPages.tasks=1;
   rows[30].status='paused';rows[31].status='failed';rows[32].status='blocked';rows[33].status='awaiting_human';
   await refresh();
@@ -2610,13 +2659,26 @@ return refreshDirectory;`)(state,api,paginate,taskNeedsAttention);
   assert.equal(state.directoryPages.tasks.total,20);
   state.taskChip='all';state.taskSearch.status='backlog';await refresh();
   assert.equal(requests.at(-1).status,'backlog','advanced status keeps the existing HTTP parameter');
-  // An archive query remains server paginated, without composite filtering.
-  requests.length=0;state.taskArchiveView=true;state.listPages.archive=2;
+  // Archive is a peer chip with the same project and advanced query scope.
+  requests.length=0;state.taskChip='archived';state.taskSearch.status='archived';state.listPages.archive=2;
   await refresh();
-  assert.equal(requests.length,1);
+  assert.equal(requests.length,4,'archive refresh reads its page plus every unarchived candidate page');
   assert.equal(requests[0].page,'2');
   assert.equal(requests[0].archived,'true');
-  state.taskArchiveView=false;state.taskSearch.status='all';state.taskChip='all';state.listPages.tasks=1;
+  assert.equal(requests[0].status,'all','the UI-only archived status maps to the existing HTTP contract');
+  assert.equal(requests[0].project,'project-alpha','archive keeps the selected project');
+  assert.deepEqual(requests.slice(1).map(query=>query.page),['1','2','3']);
+  for(const query of requests.slice(1)) {
+    assert.equal(query.archived,'false');
+    assert.equal(query.pageSize,'100');
+    assert.equal(query.project,'project-alpha');
+    assert.equal(query.workflow,'frozen-flow');
+  }
+  assert.equal(state.taskCandidates.length,43);
+  rows.push({id:'restored',status:'done',runs:[]});
+  await refresh();
+  assert.ok(state.taskCandidates.some(task=>task.id==='restored'),'restore refreshes counts without first selecting all');
+  state.taskSearch.status='all';state.taskChip='all';state.listPages.tasks=1;
   await refresh();
   assert.deepEqual(state.tasks.slice(0,3).map(task=>task.id),['31','32','33'], 'attention tasks precede newer drafts across pagination');
   const previousPage=state.directoryPages.tasks, previousCandidates=state.taskCandidates;
@@ -2624,4 +2686,69 @@ return refreshDirectory;`)(state,api,paginate,taskNeedsAttention);
   await assert.rejects(refresh(),/directory offline/);
   assert.equal(state.directoryPages.tasks,previousPage,'failed later page keeps the last complete result');
   assert.equal(state.taskCandidates,previousCandidates,'failure cannot publish partial counts');
+});
+
+test('employee directory sends team, role and search to HTTP and renders only the returned page', async () => {
+  const {paginate} = await import('../web/pagination.mjs');
+  const directoryCode = rendererSection('page-data', 'const directoryResources=', 'async function loadCatalogReferences');
+  const chipCode = rendererSection('tasks', 'function taskMatchesChip(', 'function taskRowStatus(');
+  const controls = {
+    '#agents-search': {value:'Kai'},
+    '#agents-role-filter': {value:'role-review'},
+    '#agents-team-filter': {value:'team-delivery'},
+  };
+  const state = {currentView:'agents',listPages:{agents:1},directoryStatus:{}};
+  const requests = [];
+  const api = async path => {
+    const query = Object.fromEntries(new URL(path,'http://localhost').searchParams);
+    requests.push(query);
+    return {agents:[{id:'server-result',name:'Server member',roleIds:[]}],page:1,total:1,totalPages:1,hasMore:false};
+  };
+  const refresh = new Function('state','api','paginate','$','taskNeedsAttention', `${chipCode}
+const session = { directoryRequest: 0 }, readProjects = async () => ({projects:[]});
+${directoryCode}
+return refreshDirectory;`)(state,api,paginate,selector=>controls[selector],taskNeedsAttention);
+  await refresh();
+  assert.deepEqual(requests[0],{page:'1',search:'Kai',role:'role-review',team:'team-delivery'});
+  assert.deepEqual(state.agents.map(agent=>agent.id),['server-result'],'the server response is authoritative; there is no current-page team filter');
+  controls['#agents-team-filter'].value = '';
+  await refresh();
+  assert.equal(Object.hasOwn(requests[1],'team'),false,'all teams omits the optional HTTP parameter');
+  controls['#agents-search'].value = '';
+  controls['#agents-role-filter'].value = '';
+  controls['#agents-team-filter'].value = 'none';
+  await refresh();
+  assert.equal(requests[2].team,'none','no-team is an explicit query value, not a client-side special case');
+});
+
+test('employee team options preserve no-team, sort names, expose clear filters and reset missing teams', () => {
+  const source = rendererSection('catalog', 'function renderAgents()', '  /* ---------- 角色');
+  const grid = {innerHTML:'',hidden:false,classList:{toggle(){}}};
+  const header = {querySelector:()=>({}),querySelectorAll:()=>[]};
+  const controls = {
+    '#agents-grid': grid,
+    '#agents-header-actions': header,
+    '#agents-search': {value:''},
+    '#agents-role-filter': {value:'role-b',innerHTML:''},
+    '#agents-team-filter': {value:'none',innerHTML:''},
+  };
+  const state = {
+    agents:[],roles:[{id:'role-b',name:'审校'}],teams:[{id:'team-z',name:'最终团队',status:'active'},{id:'team-a',name:'交付团队',status:'inactive'}],
+    listPages:{},directoryPages:{agents:{items:[],page:1,total:0,totalPages:1}},directoryStatus:{},
+  };
+  let refreshes = 0;
+  const render = new Function('state','$', 'closeFloatingLists','renderListPager','refresh', `
+const insertHtml=()=>{throw new Error('layout switch should already exist')}, providerLabel=()=>'';
+${source}
+return renderAgents;`)(state,selector=>controls[selector],()=>{},()=>{},()=>{refreshes++;});
+  render();
+  assert.match(controls['#agents-team-filter'].innerHTML,/<option value="">全部团队<\/option><option value="none">未加入团队<\/option>/);
+  assert.ok(controls['#agents-team-filter'].innerHTML.indexOf('交付团队') < controls['#agents-team-filter'].innerHTML.indexOf('最终团队'));
+  assert.match(controls['#agents-team-filter'].innerHTML,/交付团队 · 停用/);
+  assert.equal(controls['#agents-team-filter'].value,'none');
+  assert.match(grid.innerHTML,/data-clear-agent-filters/);
+  controls['#agents-team-filter'].value = 'deleted-team';
+  render();
+  assert.equal(controls['#agents-team-filter'].value,'','a deleted team cannot remain as an invisible active filter');
+  assert.equal(refreshes,1,'resetting a missing team also refreshes the previously filtered result');
 });
