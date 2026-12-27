@@ -3,7 +3,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { ChevronDown, Search, Star } from 'lucide-react-native';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Pressable, ScrollView, View } from 'react-native';
 
 import { automations } from '@shared/contracts/automations.mjs';
@@ -11,11 +11,13 @@ import { tasks } from '@shared/contracts/tasks.mjs';
 import { validateInput } from '@shared/contracts/validate.mjs';
 import type { AutomationCreateInput, AutomationUpdateInput, TaskCreateInput, TaskUpdateInput } from '@/api/contracts.generated';
 import { useWorkspaceKey } from '@/api/queries';
+import { memberSelectionIssue, saveDraft } from '@/features/tasks/drafts';
 import { type Catalog, useCatalog } from '@/features/catalog';
 import { $t, $tm } from '@/i18n';
 import { monoFont, useTheme } from '@/theme';
 import { Avatar, GroupAvatar } from '@/ui/avatar';
 import { Button } from '@/ui/button';
+import { ComposerLayout } from '@/ui/composer';
 import { ChoiceRow, Field, TextField } from '@/ui/form';
 import { ErrorState, LoadingState, Notice } from '@/ui/states';
 import { Tag } from '@/ui/status';
@@ -68,7 +70,8 @@ function TaskFormBody({ catalog, fromChat, automation = false, existing, presetT
   const [sheet,setSheet] = useState<'members'|'workflow'>();
   function dismiss() { setSheet(undefined); setQuery(''); }
   const [query, setQuery] = useState('');
-  const [errors, setErrors] = useState<Errors>({});
+  const [showErrors, setShowErrors] = useState(false);
+  const submitting = useRef(false);
   const [saving, setSaving] = useState<string | null>(null);
   const knownWorkflow = !workflow || catalog.workflowTemplates.some((template) => template.id === workflow);
   const unavailable = members.filter((id) => !candidates.some((agent) => agent.id === id));
@@ -88,15 +91,18 @@ function TaskFormBody({ catalog, fromChat, automation = false, existing, presetT
     if (all && manager && ids.includes(manager)) setManager(null);
   }
 
-  // Validate the submitted HTTP body while keeping the form's selection feedback.
+  // Once submitted, keep field feedback in sync with edits and team changes.
+  const validation: Errors = {};
+  if (!title.trim()) validation.title = $t('请填写任务标题。');
+  if (!objective.trim()) validation.objective = $t('请描述任务目标、范围或关键约束。');
+  const selectionIssue = memberSelectionIssue(members, manager, unavailable);
+  if (selectionIssue === 'empty') validation.members = $t('请至少选择一位员工。');
+  if (selectionIssue === 'unavailable') validation.members = $t('已选成员不可用，请移除后重新选择。');
+  if (selectionIssue === 'manager') validation.members = $t('点击已选员工，指定一位本次经理。');
+  if (automation && !cron.trim()) validation.cron = $t('请填写 Cron 表达式。');
+  const errors: Errors = showErrors ? validation : {};
+
   async function submit(mode: 'draft' | 'start' | 'disabled') {
-    const next: Errors = {};
-    if (!title.trim()) next.title = $t('请填写任务标题。');
-    if (!objective.trim()) next.objective = $t('请描述任务目标、范围或关键约束。');
-    if (!members.length) next.members = $t('请至少选择一位员工。');
-    else if (unavailable.length) next.members = $t('已选成员不可用，请移除后重新选择。');
-    else if (!manager || !members.includes(manager)) next.members = $t('点击已选员工，指定一位本次经理。');
-    if (automation && !cron.trim()) next.cron = $t('请填写 Cron 表达式。');
     const input = {
       ...(!automation && taskProject(project.id, project.name)),
       ...(fromChat && {sourceChat:fromChat.source}), title: title.trim(), objective, workflowTemplateId: workflow, memberAgentIds: members, managerAgentId: manager ?? '',
@@ -110,8 +116,10 @@ function TaskFormBody({ catalog, fromChat, automation = false, existing, presetT
     if (issue) {
       toast($tm(issue.message), true);
     }
-    setErrors(next);
-    if (issue || Object.keys(next).length) return;
+    setShowErrors(true);
+    if (issue || Object.keys(validation).length) return;
+    if (submitting.current) return;
+    submitting.current = true;
     setSaving(mode);
     try {
       if (schedule) {
@@ -121,7 +129,7 @@ function TaskFormBody({ catalog, fromChat, automation = false, existing, presetT
         router.back();
         return;
       }
-      const saved = await (existing ? client.put<{ task: { id: string } }>(`/api/tasks/${existing.id}`, input) : client.post<{ task: { id: string } }>('/api/tasks', input));
+      const saved = await saveDraft(client, input, existing?.id);
       await queryClient.invalidateQueries({ queryKey: scope });
       if (mode !== 'start') {
         toast(existing ? $t('草稿修改已保存。') : $t('草稿已保存，点击启动开始执行。'));
@@ -131,6 +139,7 @@ function TaskFormBody({ catalog, fromChat, automation = false, existing, presetT
       router.back();
       try {
         await onStart?.(saved.task.id);
+        await queryClient.invalidateQueries({ queryKey: scope });
       } catch (error) {
         // Creating and starting are separate commands: the saved draft stays.
         toast($t('{0}，但未能启动 Run：{1}。任务已保留在任务中心，可再次启动。', [existing ? $t('任务修改已保存') : $t('任务已创建'), (error as Error).message]), true);
@@ -138,13 +147,14 @@ function TaskFormBody({ catalog, fromChat, automation = false, existing, presetT
     } catch (error) {
       toast((error as Error).message, true);
     } finally {
+      submitting.current = false;
       setSaving(null);
     }
   }
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }} keyboardVerticalOffset={64}>
-      <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 140 }}>
+    <ComposerLayout style={{ flex: 1 }} keyboardVerticalOffset={64}>
+      <ScrollView style={{ flex: 1 }} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 16 }}>
         <View style={{ padding: 16, paddingBottom: 0 }}>
           <Field label={automation ? $t('自动化名称') : $t('任务标题')} required error={errors.title}>
             <TextField value={title} onChangeText={setTitle} placeholder={$t('例如：订单结算页重构')} invalid={Boolean(errors.title)} accessibilityLabel={automation ? $t('自动化名称') : $t('任务标题')} />
@@ -250,20 +260,19 @@ function TaskFormBody({ catalog, fromChat, automation = false, existing, presetT
           </View>
         </KeyboardAvoidingView>
       </Modal>}
-      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 8, padding: 12, paddingBottom: 28, backgroundColor: colors.bgSubtle, borderTopWidth: 1, borderTopColor: colors.borderSubtle }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 12, paddingBottom: 28, backgroundColor: colors.bgSubtle, borderTopWidth: 1, borderTopColor: colors.borderSubtle }}>
         {automation ? (
           <>
-            {!existing ? <Button style={{ flex: 1 }} size="lg" label={$t('保存为停用')} loading={saving === 'disabled'} disabled={Boolean(saving)} onPress={() => void submit('disabled')} /> : null}
-            <Button style={{ flex: 1 }} size="lg" variant="primary" label={existing ? $t('保存修改') : $t('创建并启用')} loading={saving === 'start'} disabled={Boolean(saving)} onPress={() => void submit('start')} />
+            {!existing ? <Button style={{ flexGrow: 1 }} size="lg" label={$t('保存为停用')} loading={saving === 'disabled'} disabled={Boolean(saving)} onPress={() => void submit('disabled')} /> : null}
+            <Button style={{ flexGrow: 1 }} size="lg" variant="primary" label={existing ? $t('保存修改') : $t('创建并启用')} loading={saving === 'start'} disabled={Boolean(saving)} onPress={() => void submit('start')} />
           </>
         ) : (
           <>
-            {/* Drafts are not listed on the phone, so a new task always starts; an existing draft (from the Mac) can still be saved. */}
-            {existing ? <Button style={{ flex: 1 }} size="lg" label={$t('保存修改')} loading={saving === 'draft'} disabled={Boolean(saving)} onPress={() => void submit('draft')} /> : null}
-            <Button style={{ flex: 1 }} size="lg" variant="primary" label={existing ? $t('保存并开始') : $t('创建并开始')} loading={saving === 'start'} disabled={Boolean(saving)} onPress={() => void submit('start')} />
+            <Button style={{ flexGrow: 1 }} size="lg" label={existing ? $t('保存修改') : $t('保存草稿')} loading={saving === 'draft'} disabled={Boolean(saving)} onPress={() => void submit('draft')} />
+            <Button style={{ flexGrow: 1 }} size="lg" variant="primary" label={existing ? $t('保存并开始') : $t('创建并开始')} loading={saving === 'start'} disabled={Boolean(saving)} onPress={() => void submit('start')} />
           </>
         )}
       </View>
-    </KeyboardAvoidingView>
+    </ComposerLayout>
   );
 }

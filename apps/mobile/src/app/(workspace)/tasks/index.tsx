@@ -53,7 +53,7 @@ export default function Tasks() {
   const options = [...filters.slice(0,1), ...quick.map(({value,label})=>({id:value,label})), ...filters.slice(1), {id:'archived',label:$t('已归档')}];
   const statusMatch = filters.find((item) => item.id === status)?.match || (() => true);
   const tasks = useMemo(
-    () => (directory.data?.all || []).filter((task) => projectMatches(task.projectId, project) && task.status !== 'backlog' && taskMatchesChip(task, chip) && statusMatch(task.status)).sort(byNeed),
+    () => (directory.data?.all || []).filter((task) => projectMatches(task.projectId, project) && taskMatchesChip(task, chip) && statusMatch(task.status)).sort(byNeed),
     [directory.data, chip, status, project], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const selected = selection ? tasks.filter(task => selection.includes(task.id)) : [];

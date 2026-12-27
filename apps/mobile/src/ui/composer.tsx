@@ -25,11 +25,15 @@ const AndroidKeyboardInsets = Platform.OS === 'android'
   ? requireNativeView<KeyboardInsetsProps>('BatonKeyboardInsets')
   : null;
 
-/** Shared screen container for the chat and collaboration composers. */
-export function ComposerLayout({ children, style }: { children: ReactNode; style: ViewProps['style'] }) {
+/** Keep bottom actions above the keyboard in conversations and forms. */
+export function ComposerLayout({ children, style, keyboardVerticalOffset = 0 }: {
+  children: ReactNode;
+  style: ViewProps['style'];
+  keyboardVerticalOffset?: number;
+}) {
   const [keyboardOverlap, setKeyboardOverlap] = useState(0);
   if (!AndroidKeyboardInsets) {
-    return <KeyboardAvoidingView behavior="padding" style={style}>{children}</KeyboardAvoidingView>;
+    return <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={keyboardVerticalOffset} style={style}>{children}</KeyboardAvoidingView>;
   }
   return (
     <View style={[style, { paddingBottom: keyboardOverlap }]}>
