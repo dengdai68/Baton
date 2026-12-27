@@ -176,6 +176,11 @@ class BatonTransportModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("BatonTransport")
+    Function("armCrash") { id: String ->
+      val root = appContext.reactContext?.filesDir
+      FatalMarker.arm(if (root != null && id.matches(Regex("[0-9]{13}-[a-z0-9]{1,16}"))) File(root, "baton-fatal-$id") else null)
+    }
+    Function("markFatal") { reason: String -> FatalMarker.write(reason) }
     Events("onStreamEvent", "onStreamEnd", "onFileProgress")
 
     AsyncFunction("newDeviceKey") { UUID.randomUUID().toString().replace("-","") }
@@ -472,4 +477,34 @@ class BatonTransportModule : Module() {
   /** Downloads keep their real name (for the share sheet) inside a unique directory. */
   private fun downloadFile(name: String?): File =
     File(File(File(cacheRoot(), "downloads"), UUID.randomUUID().toString()), safeFileName(name))
+}
+
+
+private object FatalMarker {
+  @Volatile private var file: File? = null
+  private var installed = false
+
+  @Synchronized fun arm(target: File?) {
+    file = target
+    if (installed || target == null) return
+    val previous = Thread.getDefaultUncaughtExceptionHandler() ?: return
+    Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+      try {
+        val frames = error.stackTrace.take(10).joinToString(" ") {
+          (it.className + "." + it.methodName).take(98) + ":" + it.lineNumber
+        }
+        write("android:" + error.javaClass.name.take(96) + " " + frames)
+      } finally {
+        previous.uncaughtException(thread, error)
+      }
+    }
+    installed = true
+  }
+
+  @Synchronized fun write(reason: String) {
+    val target = file ?: return
+    runCatching {
+      if (!target.exists()) target.writeText(reason.take(1500).trim().replace(Regex("[^a-zA-Z0-9_.$:+ -]"), "_"))
+    }
+  }
 }

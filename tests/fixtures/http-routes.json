@@ -1,5 +1,6 @@
 [
   {"method": "GET", "path": "/api/settings/notifications", "status": 200},
+  {"method": "POST", "path": "/api/devices/current/crashes", "status": 403, "error": "仅限当前手机设备"},
   {"method": "PUT", "path": "/api/devices/current/push", "status": 403, "error": "仅当前手机设备可注册推送"},
   {"method": "DELETE", "path": "/api/devices/current/push", "status": 403, "error": "仅当前手机设备可注册推送"},
   {"method": "PUT", "path": "/api/settings/notifications", "status": 400, "error": "input 至少提供 1 个字段"},

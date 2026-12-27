@@ -5,6 +5,7 @@ import { workspaceIdentity } from "../../workspace-identity.mjs";
 import { provisionWorkspace, workspaceDisplayName, workspaceOrigin } from "../../workspace-config.mjs";
 import { randomUUID, X509Certificate } from "node:crypto";
 import { readFileSync, writeFileSync, renameSync } from "node:fs";
+import { readFile, writeFile, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { readJson, sendJson } from "../json.mjs";
 
@@ -20,7 +21,7 @@ async function withPushDevice(call, handler) {
   const { request, response, context } = call;
   const { device } = context;
   if (!context.remote || device?.scope !== "mobile" || !context.sessionValid?.()) {
-    sendJson(response, 403, { error: "仅当前手机设备可注册推送" });
+    sendJson(response, 403, { error: handler === receiveCrash ? "仅限当前手机设备" : "仅当前手机设备可注册推送" });
     return true;
   }
   const input = await readJson(request, 8192);
@@ -30,6 +31,42 @@ async function withPushDevice(call, handler) {
   }
   if (!handler) throw Error("仅可操作当前设备的推送注册");
   return handler({ ...call, device, input });
+}
+
+// Serialize atomic replacements so concurrent submissions cannot lose another report.
+let saves = Promise.resolve();
+async function receiveCrash({app, response, input}) {
+  const {installationId,id,platform,version,reason,actions} = input ?? {};
+  if (!installationId || installationId !== app.store.getInstallationId() ||
+      typeof id !== "string" || !/^\d{13}-[a-z0-9]{1,16}$/.test(id) ||
+      !["ios","android"].includes(platform) || typeof version !== "string" || !/^[\d.]{1,24}$/.test(version) ||
+      typeof reason !== "string" || reason.length > 1500 ||
+      (reason.startsWith("ios:") && !/^ios:NS(?:InvalidArgument|Range|InternalInconsistency|Generic)?Exception(?: |$)/.test(reason)) ||
+      !/^(js|android|ios):[\w.$-]{1,100}( [\w.$:+-]{1,120}){0,12}$/.test(reason) ||
+      !Array.isArray(actions) || actions.length > 96 || !actions.every(line =>
+        typeof line === "string" && /^\d{13} (touch|open) (task|chat|settings|projects|agents|teams|other)$/.test(line)) ||
+      Object.keys(input).length !== 6) {
+    return sendJson(response,400,{error:"无效的崩溃报告"});
+  }
+  const file = join(app.storage.controlRoot,"mobile-crashes.json");
+  const save = saves.then(async () => {
+    const reports = JSON.parse(await readFile(file,"utf8").catch(error => {
+      if (error.code === "ENOENT") return "[]";
+      throw error;
+    }));
+    if (reports.some(report => report.id === id)) return;
+    // Older clients may include numbers parsed from caller-controlled messages.
+    const category = reason.split(" ",1)[0];
+    const safeReason = reason.startsWith("js:")
+      ? (/^js:(?:Type|Range|Reference|Syntax)?Error$/.test(category) ? category : "js:Error")
+      : reason;
+    reports.push({id,platform,version,reason:safeReason,actions,receivedAt:Date.now()});
+    await writeFile(file+".tmp",JSON.stringify(reports.slice(-100)),{mode:0o600});
+    await rename(file+".tmp",file);
+  });
+  saves = save.catch(() => {});
+  await save;
+  sendJson(response,200,{id});
 }
 
 /** Register the authenticated mobile device. */
@@ -216,9 +253,10 @@ export const notificationPreferences = {
 };
 
 export const pushDevices = {
-  accepts: (path) => path === "/api/devices/current/push",
+  accepts: (path) => path === "/api/devices/current/push" || path === "/api/devices/current/crashes",
   dispatch: withPushDevice,
   routes: [
+    { method: "POST", path: "/api/devices/current/crashes", handler: receiveCrash },
     { method: "PUT", path: "/api/devices/current/push", handler: registerPushDevice },
     { method: "DELETE", path: "/api/devices/current/push", handler: unregisterPushDevice }
   ]

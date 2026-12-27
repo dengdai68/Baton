@@ -75,7 +75,7 @@ async function startFixture(t, withPhone = false, environment = {}) {
     const { token } = await session.json();
     phone = { origin: direct, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token } };
   }
-  return { origin, headers, cookie, runId, phone, logs: join(home, 'logs') };
+  return { origin, headers, cookie, runId, phone, root:paths.controlRoot, logs: join(home, 'logs') };
 }
 
 /** Substitute raw path segments and give conditional routes their matching query. */
@@ -324,5 +324,23 @@ test('employee memory administration stays outside paired phones',()=>{
     const path='/api/agents/employee/memories'+(method==='GET'?'':'/'+'a'.repeat(64));
     assert.equal(deviceApiAllowed(method,path,'mobile'),false);
     assert.equal(deviceApiAllowed(method,path,'desktop'),true);
+  }
+});
+
+test('mobile crash delivery validates installation, fields and duplicate IDs', async t => {
+  const {phone:device,root}=await startFixture(t,true);
+  const phone=(path,method='GET',data)=>fetch(device.origin+path,{method,headers:device.headers,body:JSON.stringify(data)});
+  const crashPath='/api/devices/current/crashes';
+  const report={installationId:(await (await phone('/api/bootstrap?view=shell')).json()).installationId,
+    id:'1760000000000-abcd',platform:'ios',version:'1.1.4',reason:'js:TypeError 1:42',actions:['1760000000000 open task']};
+  for(const invalid of [{reason:'ios:Example_PRIVATE_564321'},{reason:'ios:Custom:Error'},{installationId:'other'},{actions:['private text']},{token:'secret'}])
+    assert.equal((await phone(crashPath,'POST',{...report,...invalid})).status,400);
+  for(let i=0;i<2;i++) assert.deepEqual(await (await phone(crashPath,'POST',report)).json(),{id:report.id});
+  assert.equal(JSON.parse(await readFile(join(root,'mobile-crashes.json'),'utf8')).length,1);
+  const persisted=JSON.parse(await readFile(join(root,'mobile-crashes.json'),'utf8'));
+  assert.equal(persisted[0].reason,'js:TypeError');
+  for(const reason of ['ios:NSException','ios:NSRangeException frame:12','ios:NSInvalidArgumentException']){
+    const id='1760000000000-'+reason.length;
+    assert.deepEqual(await (await phone(crashPath,'POST',{...report,id,reason})).json(),{id});
   }
 });

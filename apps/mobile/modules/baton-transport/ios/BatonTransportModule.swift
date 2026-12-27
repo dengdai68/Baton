@@ -253,6 +253,8 @@ public class BatonTransportModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("BatonTransport")
+    Function("armCrash") { (id: String) in FatalMarker.arm(id) }
+    Function("markFatal") { (reason: String) in FatalMarker.write(reason) }
     Events("onStreamEvent", "onStreamEnd", "onFileProgress")
 
     OnCreate {
@@ -472,5 +474,55 @@ public class BatonTransportModule: Module {
     cacheDirectory().appendingPathComponent("downloads", isDirectory: true)
       .appendingPathComponent(UUID().uuidString, isDirectory: true)
       .appendingPathComponent(safeName(name))
+  }
+}
+
+
+private enum FatalMarker {
+  private static var file: URL?
+  private static let lock = NSLock()
+  private static let previous = NSGetUncaughtExceptionHandler()
+  private static let install: Void = {
+    _ = previous
+    NSSetUncaughtExceptionHandler { exception in
+      // Exception names are caller-controlled. Retain only known system categories.
+      let category: String
+      switch exception.name.rawValue {
+      case "NSInvalidArgumentException": category = "NSInvalidArgumentException"
+      case "NSRangeException": category = "NSRangeException"
+      case "NSInternalInconsistencyException": category = "NSInternalInconsistencyException"
+      case "NSGenericException": category = "NSGenericException"
+      default: category = "NSException"
+      }
+      let frames = exception.callStackSymbols.prefix(10).map { line -> String in
+        let fields = line.split(separator: " ")
+        return fields.count > 3 ? String(decoding: fields[3].utf8.prefix(112), as: UTF8.self) : "unknown"
+      }
+      FatalMarker.write((["ios:" + category] + frames).joined(separator: " "))
+      FatalMarker.previous?(exception)
+    }
+  }()
+
+  static func arm(_ id: String) {
+    _ = install
+    lock.lock()
+    defer { lock.unlock() }
+    guard id.range(of: #"^[0-9]{13}-[a-z0-9]{1,16}$"#, options: .regularExpression) != nil else {
+      file = nil
+      return
+    }
+    file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
+      .appendingPathComponent("baton-fatal-" + id)
+  }
+
+  static func write(_ reason: String) {
+    guard lock.try() else { return }
+    defer { lock.unlock() }
+    guard let url = file else { return }
+    // Limit encoded bytes even for a single grapheme with many combining marks.
+    let bounded = String(decoding: reason.utf8.prefix(1500), as: UTF8.self)
+    let safe = bounded.replacingOccurrences(of: #"[^a-zA-Z0-9_.$:+ -]"#, with: "_", options: .regularExpression)
+    let data = Data(safe.utf8.prefix(1500))
+    try? data.write(to: url, options: .withoutOverwriting)
   }
 }

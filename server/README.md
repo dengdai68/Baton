@@ -385,3 +385,7 @@ GET /api/runs/:runId/working-directory/git?path=DIR 只读查询一个可见目�
 `history/interaction-mcp.mjs` 是普通任务人类澄清的受控 MCP 入口。一次 `ask_user` 用 `questions` 批量提交 1 至 5 题。整批只创建一条提问消息，返回共用的 `questionId`、`sequence` 和 `questionCount`。整批答复引用该 ID，原子保存为一条新消息。投递用 `waitingMessageId` 等待该消息。
 
 任务未读会话历史按实际消息取最近 20 条。成员确认接收本轮输入后，以上次选取输入时的末条消息为界，此前未展示的旧背景不再自动回填，仍可主动查询。新投递中明确转交的旧消息不受此限制。一次批量提问及其答复各占一条，各自记录已读回执。
+
+手机崩溃报告经直连或 Relay 的手机授权进入 account.mjs。控制目录 mobile-crashes.json 仅保留最近 100 份，以报告 ID 去重，原子写入成功才确认。没有远程读取接口。
+
+对旧客户端提交的 JS 崩溃报告，接收端在落盘前也只保留固定异常类别。
