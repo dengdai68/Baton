@@ -142,7 +142,7 @@ test('orchestrator treats a saved question as the terminal result and allows fas
     return {finalText:JSON.stringify({summary:'迟到的验收',coordination:{managerDecision:{nextNodeId:null,nextAgentId:null}}})};
    }
    if(input.dispatchId===firstDispatch){assert.equal(input.session.sessionId,firstSession);assert.ok(!store.getRun(run.id).acceptanceRequest);}
-   assert.match(input.systemPrompt,/任务级项目经理/);
+   assert.match(input.systemPrompt,/你是此团队 manager（leader）/);
    const expected=[
     '问题1. 周末出行你首选哪种方式？（单选，短选项）\n回答：公交',
     '问题2. 你愿意参加哪些活动？（多选）\n回答：公园散步',

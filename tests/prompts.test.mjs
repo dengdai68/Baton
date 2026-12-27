@@ -94,7 +94,10 @@ for (const manager of [false,true]) for (const autonomous of [false,true]) test(
     assert.doesNotMatch(result.systemPrompt,/private-traces|changed title|changed\/location|trace-one|docs\/first/);
     assert.doesNotMatch(result.systemPrompt+result.prompt,/deliveryReview|独立问题清单/);
   }
-  assert.match(first.systemPrompt,manager?/purpose 为 manager：你是任务级项目经理/:/purpose 为 node 或 instruction：完成本次待办/);
+  if (manager) {
+    assert.ok(first.systemPrompt.includes('【当前指令】\n你是此团队 manager（leader）：按工作流节点以及团队成员（包括自己）能力进行分配任务，同时你可以更新当前任务所处的流程节点；要求讨论时组织成员回应彼此观点。独立工作可并行，避免重复派工和并发写同一文件。\n'));
+    assert.doesNotMatch(first.systemPrompt, /purpose 为 manager：|不重做专业核验/);
+  } else assert.match(first.systemPrompt, /purpose 为 node 或 instruction：完成本次待办/);
   assert.match(first.systemPrompt,/consultation 直接答复不会唤醒提问人.*handoff/);
   assert.ok(first.systemPrompt.length < (manager?1200:750));
   if(manager) assert.match(first.systemPrompt,/顶层为 summary 和 coordination/);

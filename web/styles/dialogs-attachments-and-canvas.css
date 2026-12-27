@@ -90,9 +90,7 @@ body.modal-open { overflow:hidden; }
 .workflow-canvas-editor { min-width:0; display:flex; flex-direction:column; gap:12px; }
 .workflow-editor-meta { display:block; }
 .workflow-editor-meta .form-field { margin:0; }
-.workflow-editor-meta textarea { min-height:56px; max-height:100px; resize:vertical; }
 .workflow-editor-toolbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.workflow-editor-count { color:var(--text-secondary); font-size:12px; margin-right:auto; }
 .workflow-editor-toolbar [aria-pressed="true"] { color:var(--accent); background:var(--accent-soft); }
 .workflow-editor-body { display:grid; grid-template-columns:minmax(0,1fr) 292px; min-height:360px; height: min(54dvh,540px); border:1px solid var(--border); border-radius:8px; overflow:hidden; }
 .workflow-editor-body[hidden],.workflow-editor-preview[hidden] { display:none; }

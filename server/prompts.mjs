@@ -64,7 +64,7 @@ function messageBatch(rows, title, render, material) {
   return text.length > 8192 ? material.text(text, title + '，处理前读取') : text;
 }
 
-const managerRules = '你是任务级项目经理，按工作流、成员能力和实际进展协调，同时可以更新当前工作流节点；不重做专业核验或修改员工交付。要求讨论时组织成员回应彼此观点。独立工作可并行，避免重复派工和并发写同一文件。';
+const managerRules = '你是此团队 manager（leader）：按工作流节点以及团队成员（包括自己）能力进行分配任务，同时你可以更新当前任务所处的流程节点；要求讨论时组织成员回应彼此观点。独立工作可并行，避免重复派工和并发写同一文件。';
 const managerOutput = '只输出 JSON，顶层为 summary 和 coordination。coordination 只选一个 Schema 分支。\nmanagerDecision 用 nextNodeId、nextAgentId、instruction 派工，批量用 assignments；\n有未完成依赖时 wait=true，执行、排队及咨询全部结束后两个 ID 均为 null 提交验收。';
 const nodeRules = '完成本次待办，不编排节点。';
 const nodeOutput = '直接回复完整结果；需要协调时只输出一个 JSON 对象，含 summary 和一个协调字段。';
@@ -160,7 +160,7 @@ export function taskPrompt({ hasEarlierUnread = false, task, run, node, trace, a
     identity(agent, '你正在执行一个团队任务。'),
     persona(agent),
     instructionSection('当前指令',
-      manager ? `purpose 为 manager：${managerRules}` : `purpose 为 node 或 instruction：${nodeRules}`,
+      manager ? managerRules : `purpose 为 node 或 instruction：${nodeRules}`,
       'inquiry 直接答复用户。consultation 直接答复不会唤醒提问人，需其继续时用 handoff 点名。',
       autonomous ? '全自动任务，仅咨询成员（audience=agent），不主动询问或等待人类。无法继续用 automationFailure 说明原因。下一轮前自动确认。' : '最终完成须由人类确认。'),
     instructionSection('协议规范',

@@ -340,7 +340,7 @@ const evidence = [...prompt.matchAll(/"id":"(artifact_[^"]+)"/g)].map((match) =>
 const workspace = (prompt.split("任务工作目录：")[1] || "").split(String.fromCharCode(10))[0].trim();
 if (process.env.ELECTRON_RUN_AS_NODE || process.env.BATON_BOOTSTRAP_TOKEN) throw new Error("control-plane bootstrap environment leaked to Provider fixture");
 if (process.env.AF_SHELL_PROOF !== ${JSON.stringify(shellProof)} || process.env.AF_PROFILE_LOADED !== 'yes') throw new Error('shell environment did not reach the Provider');
-if (prompt.includes("任务级项目经理") && !responseSchema?.properties?.reply && process.env.QA_INHERITED !== "runtime-fixture-value") throw Error("manager environment inheritance missing");
+if (prompt.includes("managerDecision 用 nextNodeId") && !responseSchema?.properties?.reply && process.env.QA_INHERITED !== "runtime-fixture-value") throw Error("manager environment inheritance missing");
 let result = { kind: "node_result", summary: "Packaged execution content fixture", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "fixture input is sufficient", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
 if (responseSchema?.properties?.reply) result = { reply: "Packaged unread fixture reply", ...(responseSchema?.properties?.mentionAgentIds ? { mentionAgentIds: [],action:'reply' } : {}) };
 else if (prompt.includes('PACKAGED_GROUP_INQUIRY')) {
@@ -363,7 +363,7 @@ else if (prompt.includes('PACKAGED_GROUP_INQUIRY')) {
   }
 }
 else if (prompt.includes('"purpose":"delivery_review"')) result.deliveryReview = { verdict: "pass", restartFromNodeId: "packaged_verify", findings: ["packaged fixture evidence reviewed"] };
-else if (prompt.includes("任务级项目经理")) result.managerDecision = { nextNodeId: (await import('node:fs')).existsSync(join(workspace,'docs/packaged/report.md')) ? null : "packaged_verify", nextAgentId: (await import('node:fs')).existsSync(join(workspace,'docs/packaged/report.md')) ? null : roster.find(member => member.type === "agent" && member.taskRole === "member")?.id, rationale: "fixture selects a business member from the frozen roster" };
+else if (prompt.includes("managerDecision 用 nextNodeId")) result.managerDecision = { nextNodeId: (await import('node:fs')).existsSync(join(workspace,'docs/packaged/report.md')) ? null : "packaged_verify", nextAgentId: (await import('node:fs')).existsSync(join(workspace,'docs/packaged/report.md')) ? null : roster.find(member => member.type === "agent" && member.taskRole === "member")?.id, rationale: "fixture selects a business member from the frozen roster" };
 else {
   if (!workspace) throw new Error("fixture did not receive the Task workspace");
   if (process.env.QA_INHERITED !== "employee-fixture-value") throw Error("worker environment override missing");

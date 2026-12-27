@@ -39,27 +39,36 @@ const evidence={root,bundle:bundle||'source',cases:[],geometry:[]},errors=[];
 try{
  const page=await app.firstWindow({timeout:90000});page.setDefaultTimeout(30000);page.on('pageerror',e=>errors.push(e.message));
  await page.waitForURL(/^http:\/\/127\.0\.0\.1:/,{timeout:60000});const origin=new URL(page.url()).origin;
- await page.goto(origin+'/login');await page.locator('#username').fill('task-form-qa');await page.locator('#password').fill(password);await page.getByRole('button',{name:'登录',exact:true}).click();await page.locator('#account-name').waitFor();
+ await page.goto(origin+'/login');await page.locator('#username').fill('task-form-qa');await page.locator('#password').fill(password);await page.getByRole('button',{name:'登录',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#account-name')?.textContent==='task-form-qa');
  const api=path=>page.evaluate(async path=>{const r=await fetch(path);assertResponse(r);return r.json();function assertResponse(r){if(!r.ok)throw Error('HTTP '+r.status);}},path);
  const launchIds=[];await page.route('**/api/tasks/*/run',async route=>{launchIds.push(route.request().url().split('/').at(-2));await route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({error:'隔离界面验收不启动 Provider'})});});
+ async function checkTextFields(form) {
+  const styles=await form.locator('#task-title,#task-objective').evaluateAll(fields=>fields.map(field=>{
+   const style=getComputedStyle(field);
+   return [style.borderTopWidth,style.borderTopStyle,style.borderRadius,style.paddingLeft];
+  }));
+  assert.deepEqual(styles,[['1px','solid','6px','12px'],['1px','solid','6px','12px']]);
+ }
  for(const theme of ['light','dark'])for(const [width,height] of [[1320,1000],[760,760],[800,560]]){
   await app.evaluate(({BrowserWindow},{origin,width,height})=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith(origin)).setContentSize(width,height),{origin,width,height});
   await page.waitForFunction(({width,height})=>innerWidth===width&&innerHeight===height,{width,height});
   await page.goto(origin+'/settings/appearance');await page.locator(`[name="theme"][value="${theme}"]`).check();await page.goto(origin+'/tasks');
   await page.getByRole('button',{name:'新建任务',exact:true}).click();
-  const form=page.locator('#task-form');await form.waitFor();
+  const form=page.locator('#task-form');await form.waitFor();await checkTextFields(form);
   await page.evaluate(()=>document.getAnimations().filter(animation=>Number.isFinite(animation.effect.getComputedTiming().endTime)).forEach(animation=>animation.finish()));
   assert.equal(await form.locator('[name=acceptanceCriteria]').count(),0);
   assert.ok(await form.evaluate(f => getComputedStyle(f.elements.title,'::placeholder').fontSize === getComputedStyle(f.elements.workflowTemplateId).fontSize));
   assert.equal(await form.locator('#node-assignment-panel,[data-task-execution-boundary]').count(),0);
-  const geometry=await form.evaluate(form=>{const box=node=>{const r=node.getBoundingClientRect();return{x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom};};const textarea=form.elements.objective,style=getComputedStyle(textarea);return{modal:box(form.closest('.modal')),textarea:box(textarea),line:parseFloat(style.lineHeight),padding:parseFloat(style.paddingTop)+parseFloat(style.paddingBottom),members:box(form.querySelector('#task-members-picker .extension-picker-control')),flow:box(form.elements.workflowTemplateId),submit:box(form.querySelector('[value="start"]')),overflow:document.documentElement.scrollWidth>innerWidth};});
+  const geometry=await form.evaluate(form=>{const box=node=>{const r=node.getBoundingClientRect();return{x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom};};const textarea=form.elements.objective,style=getComputedStyle(textarea);return{modal:box(form.closest('.modal')),textarea:box(textarea),line:parseFloat(style.lineHeight),padding:parseFloat(style.paddingTop)+parseFloat(style.paddingBottom),members:box(form.querySelector('#task-members-picker .extension-picker-control')),project:box(form.elements.projectId),flow:box(form.elements.workflowTemplateId),submit:box(form.querySelector('[value="start"]')),overflow:document.documentElement.scrollWidth>innerWidth};});
   evidence.geometry.push({theme,width,height,...geometry});
   assert.ok(Math.abs(geometry.members.height-geometry.flow.height)<1,'empty member and workflow controls have equal heights');
   await page.screenshot({path:join(root,`initial-${theme}-${width}x${height}.png`)});
   assert.ok(geometry.textarea.height>=geometry.line*4+geometry.padding,'four complete reading lines fit in the compact description');
   assert.ok(geometry.textarea.height<=150.5,'initial description stays within the Graphite 150px cap');
   assert.ok(Math.abs(geometry.textarea.height-Math.min(150,Math.max(96,height*.18)))<1,'description follows the 96–150px viewport clamp');assert.equal(geometry.line,22,'description retains reading line height');
-  assert.ok(width<=860?geometry.flow.y>=geometry.members.bottom&&Math.abs(geometry.flow.x-geometry.members.x)<1:Math.abs(geometry.members.y-geometry.flow.y)<1,'member and workflow selectors share a wide row and stack at narrow widths');assert.ok(geometry.submit.bottom<=height,'submit stays in the window');assert.equal(geometry.overflow,false);
+  assert.ok(geometry.project.y>=geometry.members.bottom && Math.abs(geometry.project.x-geometry.members.x)<1,'project aligns below the member picker');
+  assert.ok(width<=860?geometry.flow.y>=geometry.project.bottom:Math.abs(geometry.project.y-geometry.flow.y)<1,'project and workflow share a wide row and stack at narrow widths');
+  assert.ok(geometry.submit.bottom<=height,'submit stays in the window');assert.equal(geometry.overflow,false);
   await form.getByRole('button',{name:'保存并开始',exact:true}).click();await form.getByText('请填写任务标题。',{exact:true}).waitFor();await form.getByText('请描述任务目标、范围或关键约束。',{exact:true}).waitFor();
   const title=`任务创建 ${theme} ${width}x${height}`,description=Array.from({length:6},(_,i)=>`第 ${i+1} 行：描述任务内容、背景和要求。`).join('\n');
   await form.locator('[name="title"]').fill(title);await form.locator('[name="objective"]').fill(description);
@@ -89,20 +98,22 @@ try{
  for(const [width,height] of [[1320,900],[760,760]]){
   await page.goto(origin+'/settings/appearance');await page.locator(`[name=theme][value=${width===1320?'light':'dark'}]`).check();
   await app.evaluate(({BrowserWindow},{origin,width,height})=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith(origin)).setContentSize(width,height),{origin,width,height});
-  await page.goto(origin+'/automations');await page.locator('[data-auto-new]').click();const auto=page.locator('#task-form');await auto.locator('[name=title]').fill('任务级经理 '+width);await auto.locator('[name=objective]').fill('自动化使用所选业务员工协调');
+  await page.goto(origin+'/automations');await page.locator('[data-auto-new]').click();const auto=page.locator('#task-form');await auto.waitFor();await checkTextFields(auto);await auto.locator('[name=title]').fill('任务级经理 '+width);await auto.locator('[name=objective]').fill('自动化使用所选业务员工协调');
   assert.ok(await auto.evaluate(form=>Math.abs(form.querySelector('.extension-picker-control').getBoundingClientRect().height-form.elements.workflowTemplateId.getBoundingClientRect().height)<1),'automation uses equal empty selector heights');
   await auto.locator('#task-members').fill(teams[0].name);await page.locator(`[data-add-extension="${teams[0].id}"]`).click();await auto.locator(`[data-select-manager="${worker.id}"]`).click();
   await auto.locator('#task-members').click();await auto.locator('#task-members').fill(bulkTeam.name);await page.locator(`[data-add-extension="${bulkTeam.id}"]`).click();assert.ok(await auto.locator('#task-members-picker .extension-picker-control').evaluate(el=>el.getBoundingClientRect().height>38&&el.scrollWidth<=el.clientWidth+1));
   const response=page.waitForResponse(r=>r.url().endsWith('/api/automations')&&r.request().method()==='POST');await auto.locator('[value=disabled]').click();const saved=await(await response).json();assert.equal(saved.automation.managerAgentId,worker.id);assert.equal(saved.automation.enabled,false);await auto.waitFor({state:'detached'});
   await page.locator(`[data-auto-open="${saved.automation.id}"]`).first().click();await page.locator('[data-auto-header-actions] > [data-auto-edit]').click();await auto.waitFor();assert.equal(await auto.locator(`[data-select-manager="${worker.id}"]`).getAttribute('aria-pressed'),'true');
   await auto.locator(`[data-remove-extension="${worker.id}"]`).click();await auto.locator('[value=start]').click();await auto.getByText('点击已选员工，指定一位本次经理。',{exact:true}).waitFor();await page.screenshot({path:join(root,`automation-manager-${width}.png`)});await auto.locator('[data-close-modal]').click();
-  await page.goto(origin+'/mcp-marketplace');await page.locator(`[data-extension-detail="${toolEntry.id}"]`).first().click();await page.locator('.mcp-tool').first().waitFor();assert.equal(await page.locator('.mcp-tool').count(),23);
+  await page.goto(origin+'/mcp-marketplace');await page.locator(`[data-extension-detail="${toolEntry.id}"]`).first().click();await page.locator('.mcp-tool').first().waitFor();assert.equal(await page.locator('.mcp-tool').count(),20);
   assert.equal(await page.locator('.mcp-configuration').evaluate(el=>el.tagName),'SECTION');assert.equal(await page.locator('.mcp-configuration summary').count(),0);await page.getByRole('heading',{name:'连接配置',exact:true}).waitFor();
   const configBox=await page.locator('.mcp-configuration').boundingBox(),toolsBox=await page.locator('.mcp-tools-panel').boundingBox();assert.ok(configBox.y<toolsBox.y);
-  assert.equal(await page.getByRole('searchbox',{name:'搜索工具'}).count(),0);assert.equal(await page.locator('.mcp-tool details,.mcp-tools-panel [data-page]').count(),0);await page.screenshot({path:join(root,`mcp-tools-${width}.png`)});await page.locator('.mcp-tool').last().scrollIntoViewIfNeeded();await page.screenshot({path:join(root,`mcp-tools-last-${width}.png`)});
-  await page.getByRole('button',{name:'刷新工具列表',exact:true}).click();await page.locator('.mcp-tool').first().waitFor();assert.equal(await page.locator('.mcp-tool').count(),23);await page.locator('[data-close-modal]').click();
+  await page.locator('[data-tool-search]').waitFor();assert.equal(await page.locator('.mcp-tool details').count(),20);
+  await page.locator('[data-tool-next]').click();assert.equal(await page.locator('.mcp-tool').count(),3);
+  await page.locator('[data-tool-prev]').click();await page.screenshot({path:join(root,`mcp-tools-${width}.png`)});await page.locator('.mcp-tool').last().scrollIntoViewIfNeeded();await page.screenshot({path:join(root,`mcp-tools-last-${width}.png`)});
+  await page.getByRole('button',{name:'刷新工具列表',exact:true}).click();await page.locator('.mcp-tool').first().waitFor();assert.equal(await page.locator('.mcp-tool').count(),20);await page.locator('[data-close-modal]').click();
  }
- evidence.cases.push('automation business employee manager persists, editing preserves its star and removal requires reselection; real stdio MCP detail shows non-collapsible configuration before all 23 tools without search, schema controls or pagination, and refreshes in wide/narrow windows');
+ evidence.cases.push('automation business employee manager persists, editing preserves its star and removal requires reselection; real stdio MCP detail shows non-collapsible configuration before 23 tools across two pages with search and schema controls, and refreshes in wide/narrow windows');
  await page.goto(origin+'/agents');await page.locator('.employee-runtime-summary').first().waitFor();assert.doesNotMatch(await page.locator('.employee-runtime-summary').allTextContents().then(x=>x.join(' ')),/CLI 默认模型|思考/);await page.locator(`[data-edit-agent="${worker.id}"]`).locator("xpath=ancestor::details").locator("summary").click();await page.locator(`[data-edit-agent="${worker.id}"]`).click();await page.locator('#agent-form').waitFor();assert.equal(await page.locator('#agent-form [name=kind]').count(),0);assert.equal(await page.locator('.employee-kind').count(),0);await page.locator('#agent-form [data-close-modal]').click();
  await page.goto(origin+'/runs/'+memberRun.id);if(!await page.getByRole('button',{name:'编辑任务成员',exact:true}).isVisible())await page.locator('[data-toggle-task-details]').click();await page.getByRole('button',{name:'编辑任务成员',exact:true}).click();await page.locator('#run-members').fill(worker.name);assert.equal(await page.locator(`[data-add-extension="${worker.id}"]`).count(),0,'the current manager source cannot be added twice');await page.locator('#run-members').fill(secondManager.name);await page.locator(`[data-add-extension="${secondManager.id}"]`).click();
  for(const agent of bulkAgents){await page.locator('#run-members').fill(agent.name);await page.locator(`[data-add-extension="${agent.id}"]`).click();}

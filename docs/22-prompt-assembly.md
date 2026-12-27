@@ -94,6 +94,8 @@ managerDecision 接受单人 nextNodeId/nextAgentId、批量 assignments 或 wai
 
 ## 交接与自动化
 
+经理的【当前指令】以「你是此团队 manager（leader）」开头，按工作流节点和包含经理在内的团队成员能力分工。经理可以在当前轮次直接处理工作，派工接收人仍须是其他成员。
+
 purpose 为 manager 时，经理给出 managerDecision、handoff 或 consultation。只有文字“等待验收”不会改变领域状态；缺少协调决定时在原投递附具体反馈，请原经理会话纠正一次，重复拒收则标记失败，经理明确的 null/null 决定才提交验收。经理作用限于协调与依据成员报告汇总，不重复专业核验或修改员工交付。经理全流程调用的当前投递不带约定性首节点 ID，避免误称其仍在最初阶段。
 
 角色可通过 handoff.recipientAgentId 交接给任意其他参与者，不能指向自己；普通任务只能用 baton_interaction.ask_user 向人类提问。handoff、consultation、managerDecision 互斥。人类重试以动态“继续”输入恢复原投递，不形成 Message；经理空闲巡检复用成员消息回执，只携带未接收的新消息与必要的目标、职责和决策变化，不另附最近 30 条正文。Trace.inputMessageId 是平台生成的不可变本轮输入 ID，输出 Message.startMessageId 关联它，控制台依据该 ID 定位私有脱敏提示词。

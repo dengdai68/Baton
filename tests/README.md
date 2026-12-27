@@ -245,3 +245,5 @@ GitHub MCP 测试隔离模拟设备授权和轮询，验证拒绝、降速、过
 手机崩溃接收接口由 http-routes.test.mjs 的隔离工作空间验证，覆盖真实手机认证路径、跨安装拒绝、字段限制与重复提交。移动端记录测试见 apps/mobile/tests/crash.test.ts。
 
 设备路由回归同时检查旧 JS 标记的行列号不会写入服务端报告。
+
+`prompts.test.mjs` 核对经理的完整分工指令，`smoke.test.mjs` 使用经理专属的派工协议区分模拟响应。

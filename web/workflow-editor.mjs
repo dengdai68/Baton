@@ -16,10 +16,12 @@ export function createWorkflowEditor(host, { workflow = {}, loadVendor, nameInpu
   const fitText = (value,limit) => {let result='',units=0;for(const point of String(value || '').replace(/\s+/g,' ')){units+=point.codePointAt(0)>255?2:1;if(units>limit)return result+'…';result+=point;}return result;};
   host.className = 'workflow-canvas-editor';
   setHtml(host, html`
-    <div class="workflow-editor-meta"><div class="workflow-description-bar"><strong>${$t("总体说明")}</strong><span data-flow-description-summary title="${workflow.description || ''}">${
-      workflow.description || $t("添加这个工作流的用途与背景")}</span><span class="workflow-editor-count" aria-live="polite"></span><button type="button" class="ghost-button" data-flow-action="edit-description"
-      aria-expanded="false">${$t("编辑")}</button></div><div class="form-field workflow-description-editor" hidden><label class="visually-hidden" for="workflow-description">${$t(
-      "总体说明")}</label><textarea id="workflow-description" name="workflowDescription" rows="2" maxlength="20000" placeholder="${$t("这个流程用来完成什么")}">${workflow.description || ''}</textarea></div></div>
+    <div class="workflow-editor-meta">
+      <div class="workflow-description-bar">
+        <label for="workflow-description">${$t("总体说明")}</label>
+        <textarea id="workflow-description" name="workflowDescription" rows="2" maxlength="20000" placeholder="${$t("这个流程用来完成什么")}">${workflow.description || ''}</textarea>
+      </div>
+    </div>
     <div class="workflow-editor-body">
       <div class="workflow-editor-surface">
         <div class="workflow-editor-toolbar" role="toolbar" aria-label="${$t("画布工具")}">
@@ -48,7 +50,7 @@ export function createWorkflowEditor(host, { workflow = {}, loadVendor, nameInpu
   const value = () => ({name:nameInput.value.trim(),description:descriptionInput.value.trim(),nodes:nodes.map(node=>({...node,dependsOn:edges.filter(edge=>edge.target===node.id&&edge.dependency).map(edge=>edge.source),handoffFrom:edges.filter(edge=>edge.target===node.id&&edge.handoff).map(edge=>edge.source)})),edges:edges.map(edge=>({...edge}))});
   const initialValue = JSON.stringify(value());
   const nodeName = id => nodes.find(node=>node.id===id)?.title || id;
-  const refresh = () => {revision++;onChange(JSON.stringify(value()) !== initialValue);const summary=host.querySelector('[data-flow-description-summary]');summary.textContent=descriptionInput.value || $t("添加这个工作流的用途与背景");summary.title=descriptionInput.value;host.querySelector('.workflow-editor-count').textContent=$t("{0} 个节点 · {1} 条连线", [nodes.length, edges.length]);host.querySelector('.workflow-editor-empty').hidden=nodes.length>0;if(preview)host.querySelector('.workflow-editor-preview').textContent=workflowDescription(value());const invalid=invalidBranch();error(invalid?branchProblem(invalid):'',invalid?.id);};
+  const refresh = () => {revision++;onChange(JSON.stringify(value()) !== initialValue);host.querySelector('.workflow-editor-empty').hidden=nodes.length>0;if(preview)host.querySelector('.workflow-editor-preview').textContent=workflowDescription(value());const invalid=invalidBranch();error(invalid?branchProblem(invalid):'',invalid?.id);};
   // Canvas grid painters need resolved colors; CSS light-dark() strings are not
   // interpreted in an SVG data image's independent color scheme.
   let resolvedColors;
@@ -180,7 +182,6 @@ export function createWorkflowEditor(host, { workflow = {}, loadVendor, nameInpu
     else if(action==='delete')removeSelected();
     else if(action==='retry')init();
     else if(action==='preview')showPreview(!preview);
-    else if(action==='edit-description'){const field=host.querySelector('.workflow-description-editor');field.hidden=!field.hidden;button.setAttribute('aria-expanded',String(!field.hidden));button.textContent=field.hidden?$t("编辑"):$t("完成");if(!field.hidden)descriptionInput.focus();}
     else if(action==='toggle-properties'){host.classList.toggle('properties-open');button.setAttribute('aria-expanded',String(host.classList.contains('properties-open')));}
   }
   async function formatGraph() {

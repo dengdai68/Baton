@@ -902,10 +902,10 @@ html:root, html:root[data-theme] {
 .task-create-modal .modal-scroll { display:flex; gap:16px; padding:16px 20px; }
 .task-create-modal #task-form input,.task-create-modal #task-form textarea,.task-create-modal #task-form select { font-size:13px; }
 .task-create-modal :is(.task-title-field,.task-description-field) > label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-.task-create-modal #task-form #task-title { height:32px; min-height:32px; padding:0; border:0; background:transparent; line-height:1.5; font-weight:400; box-shadow:none; }
-.task-create-modal .task-description-field #task-objective { height:clamp(96px,18vh,150px); min-height:96px; max-height:220px; padding:4px 0; border:0; background:transparent;
-  line-height:22px; resize:vertical; box-shadow:none; }
-.task-create-modal #task-form :is(#task-title,#task-objective):focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+.task-create-modal #task-form #task-title { height:32px; min-height:32px; font-weight:400; }
+.task-create-modal .task-description-field #task-objective { height:clamp(96px,18vh,150px); min-height:96px; max-height:220px;
+  /* Reserve four 22px lines and the two 1px borders in short task dialogs. */
+  padding-block:clamp(3px,9vh - 45px,9px); line-height:22px; resize:vertical; }
 .task-create-modal:not(.automation-create-modal) .task-selectors {
   align-items:start;
   & > .form-field { margin:0; min-width:0; }
@@ -919,7 +919,7 @@ html:root, html:root[data-theme] {
 }
 .task-create-modal .task-form-footer { flex-direction:row; justify-content:flex-end; flex-wrap:wrap; gap:8px; margin:0; padding:12px 20px; border-top:1px solid var(--border-subtle);
   background:var(--bg-subtle); }
-.automation-create-modal .task-description-field #task-objective { height:96px; min-height:76px; }
+.automation-create-modal .task-description-field #task-objective { height:96px; min-height:76px; padding-block:7px; }
 .task-create-modal .task-workspace-hint { margin:0; font-size:12px; overflow-wrap:anywhere; color:var(--text-tertiary); }
 .modal:has(#confirm-delete-task) { width:min(420px,calc(100vw - 32px)); padding:0; max-height:calc(100dvh - 32px); }
 .modal:has(#confirm-delete-task) #modal-content > h2 { padding:16px 48px 12px 20px; margin:0; }

@@ -589,7 +589,7 @@ const promptHash = createHash("sha256").update(prompt, "utf8").digest("hex");
 const out = { kind: "node_result", summary: "fixture 交付", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "输入充分", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
 if (existsSync(${JSON.stringify(join(root,"retry-scenario"))})) {
   if (prompt.includes('"purpose":"delivery_review"')) out.deliveryReview = { verdict: "pass", restartFromNodeId: "", findings: ["源码、测试和报告均已接纳"] };
-  else if (prompt.includes("任务级项目经理")) out.managerDecision = { nextNodeId: prompt.includes("fixture 交付") ? null : "development", nextAgentId: prompt.includes("fixture 交付") ? null : "agent_engineer", rationale: "核对代码交付" };
+  else if (prompt.includes("managerDecision 用 nextNodeId")) out.managerDecision = { nextNodeId: prompt.includes("fixture 交付") ? null : "development", nextAgentId: prompt.includes("fixture 交付") ? null : "agent_engineer", rationale: "核对代码交付" };
   else if (!existsSync("../../retry-marker")) {
     writeFileSync("../../retry-marker", "failed");
     writeFileSync("SOURCE.js", "export const value = 1;\\n");
@@ -599,7 +599,7 @@ if (existsSync(${JSON.stringify(join(root,"retry-scenario"))})) {
   } else { mkdirSync("../../docs/development", { recursive: true }); writeFileSync("../../docs/development/report.md", "# Retried code delivery\\n"); }
 } else if (prompt.includes('"purpose":"delivery_review"')) {
   out.deliveryReview = { verdict: "pass", restartFromNodeId: "requirements", findings: ["fixture 已核对整体交付及独立测试"] };
-} else if (prompt.includes("任务级项目经理")) {
+} else if (prompt.includes("managerDecision 用 nextNodeId")) {
   out.managerDecision = prompt.includes("独立测试已完成") ? { nextNodeId: null, nextAgentId: null, rationale: "交付已接纳，进入复核" } : prompt.includes("已在绑定仓库完成研发交付") ? { nextNodeId: "testing", nextAgentId: "agent_tester", rationale: "交独立成员测试" } : { nextNodeId: "development", nextAgentId: "agent_engineer", rationale: "正式派发研发" };
 } else {
   if (prompt.includes('本轮职责：处理指令（instruction）')) { mkdirSync("../../docs/requirements", { recursive: true }); writeFileSync("../../docs/requirements/brief.md", "越界写入\\n"); }
@@ -770,14 +770,14 @@ const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt +
 const out = { kind: "node_result", summary: "fixture", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "输入充分", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
 if (prompt.includes('"purpose":"delivery_review"')) {
   out.deliveryReview = { verdict: "pass", restartFromNodeId: "testing", findings: ["团队已修复并复核真实交付"] };
-} else if (prompt.includes("任务级项目经理") && prompt.includes("确定性工作区失败")) {
+} else if (prompt.includes("managerDecision 用 nextNodeId") && prompt.includes("确定性工作区失败")) {
   if (prompt.includes("已清理本轮越界暂存并重新交付")) {
     out.managerDecision = { nextNodeId: null, nextAgentId: null, rationale: "成员修复已接纳" };
   } else {
     out.summary = "自动升级后由测试成员清理本轮越界暂存";
     out.managerDecision = { nextNodeId: "testing", nextAgentId: "agent_tester", rationale: "团队内部可修复" };
   }
-} else if (prompt.includes("任务级项目经理")) {
+} else if (prompt.includes("managerDecision 用 nextNodeId")) {
   out.needsHuman = true;
   out.inputAssessment = { sufficient: false, sourceNodeIds: [], rationale: "需要人类决策", missingEvidence: ["人类判断"] };
   await askUserFixture([{question:'确定性失败已升级，请人类决策',reason:'团队无法修复的确定性失败'}]);
@@ -942,7 +942,7 @@ import {askUserFixture} from ${JSON.stringify(new URL('./helpers/provider-ask-us
 
 const system=readFileSync(process.argv[process.argv.indexOf('--append-system-prompt-file')+1],'utf8'),prompt=process.argv.at(-1);
 const manager=JSON.parse(system.match(/可咨询角色：(.*)/)[1]).find(x=>x.taskRole==='manager').id;
-const isManager=system.includes('任务级项目经理'),scenario=${JSON.stringify(scenario)};
+const isManager=system.includes('managerDecision 用 nextNodeId'),scenario=${JSON.stringify(scenario)};
 let result;
 if(isManager){
  const correction=prompt.includes('协调纠错反馈'),done=existsSync('delivery.txt');
@@ -1024,7 +1024,7 @@ if(!existsSync(${JSON.stringify(started)})){
  await askUserFixture([{question:'请确认是否继续交付？',reason:'需用户决定'}]);
  result={};
  if(scenario!=='missing')result.summary=scenario==='same'?'  请确认是否继续交付？  ':scenario==='empty'?'':'H3耗时108分钟，Seedance耗时15分钟。';
-}else if(system.includes('任务级项目经理'))result={summary:'已收到确认，提交人类验收。',managerDecision:{nextNodeId:null,nextAgentId:null}};
+}else if(system.includes('managerDecision 用 nextNodeId'))result={summary:'已收到确认，提交人类验收。',managerDecision:{nextNodeId:null,nextAgentId:null}};
 else result={summary:'已收到确认，交回经理。',handoff:{recipientAgentId:manager}};
 console.log(JSON.stringify({type:'result',is_error:false,result:JSON.stringify(result)}));
 `, { mode: 0o700 });

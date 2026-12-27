@@ -110,15 +110,14 @@ html:root #modal-backdrop .workflow-editor-modal .workflow-editor-heading input:
 .workflow-save-state { flex:none; display:inline-flex; align-items:center; gap:6px; color:var(--text-tertiary); font-size:12px; }
 .workflow-save-state::before { content:''; width:7px; height:7px; border-radius:50%; background:currentColor; }
 .workflow-save-state.is-dirty { color:var(--st-attention); }
-html:root #modal-backdrop .workflow-editor-modal .workflow-canvas-editor { flex:1; gap:0; min-height:0; overflow:hidden; }
+html:root #modal-backdrop .workflow-editor-modal .workflow-canvas-editor { --workflow-sidebar:312px; flex:1; gap:0; min-height:0; overflow:hidden; }
 html:root #modal-backdrop .workflow-editor-modal .workflow-editor-meta { flex:none; border-bottom:1px solid var(--border-subtle); }
-.workflow-description-bar { display:flex; align-items:center; gap:8px; min-height:40px; padding:0 16px 0 44px; color:var(--text-secondary); font-size:12px; }
-.workflow-description-bar .ghost-button { min-height:var(--control-h-sm); padding:0 8px; font-size:var(--fs-small); }
-.workflow-description-bar > strong { flex:none; color:var(--text); font-weight:500; }
-.workflow-description-bar > [data-flow-description-summary] { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.workflow-description-bar .workflow-editor-count { flex:none; margin:0 8px; font-size:11px; color:var(--text-tertiary); }
-html:root #modal-backdrop .workflow-editor-modal .workflow-description-editor { padding:0 16px 12px 44px; margin:0; }
-html:root #modal-backdrop .workflow-editor-modal .workflow-editor-body { position:relative; flex:1; min-height:0; height:auto; grid-template-columns:minmax(0,1fr) 312px; border:0;
+.workflow-description-bar { display:flex; align-items:flex-start; gap:12px; padding:6px 12px; margin-right:var(--workflow-sidebar); }
+.workflow-description-bar > label { flex:none; margin:9px 0 0; color:var(--text-secondary); font-size:12px; line-height:16px; font-weight:400; }
+.workflow-description-bar > #workflow-description { flex:1; min-width:0; height:56px; min-height:0; padding:5px 11px; font-size:14px; line-height:22px;
+  border-radius:var(--r-sm); background:var(--bg-subtle); resize:none; overflow-y:auto; }
+.workflow-description-bar > #workflow-description:not(:focus) { border:1px solid var(--border); }
+html:root #modal-backdrop .workflow-editor-modal .workflow-editor-body { position:relative; flex:1; min-height:0; height:auto; grid-template-columns:minmax(0,1fr) var(--workflow-sidebar); border:0;
   border-radius:0; overflow:hidden; }
 html:root #modal-backdrop .workflow-editor-modal .workflow-editor-surface { background:var(--bg-subtle); }
 html:root #modal-backdrop .workflow-editor-modal .workflow-editor-toolbar,html:root #modal-backdrop .workflow-editor-modal .workflow-zoom-controls { position:absolute; z-index:3; left:12px;
@@ -155,7 +154,7 @@ html:root #modal-backdrop .workflow-editor-modal .workflow-canvas-actions { z-in
 html:root #modal-backdrop .workflow-editor-modal .workflow-properties-toggle { display:none; }
 .workflow-editor-canvas .x6-node[aria-pressed="true"] circle[port] { opacity:1; }
 @media(max-width:1100px) {
-  html:root #modal-backdrop .workflow-editor-modal .workflow-editor-body { grid-template-columns:minmax(0,1fr) 272px; }
+  html:root #modal-backdrop .workflow-editor-modal .workflow-canvas-editor { --workflow-sidebar:272px; }
   html:root #modal-backdrop .workflow-editor-modal .workflow-editor-hint { display:none; }
 }
 @media(max-width:860px) {
@@ -165,9 +164,7 @@ html:root #modal-backdrop .workflow-editor-modal .workflow-properties-toggle { d
     border-radius:var(--r-md); box-shadow:var(--shadow-pop); visibility:hidden; }
   html:root #modal-backdrop .workflow-editor-modal .properties-open .workflow-editor-properties { visibility:visible; }
   html:root #modal-backdrop .workflow-editor-modal .workflow-properties-toggle { display:inline-flex; position:absolute; z-index:4; top:12px; right:12px; }
-  .workflow-description-bar { padding-left:16px; }
-  .workflow-description-bar .workflow-editor-count { display:none; }
-  html:root #modal-backdrop .workflow-editor-modal .workflow-description-editor { padding-left:16px; }
+  html:root #modal-backdrop .workflow-editor-modal .workflow-canvas-editor { --workflow-sidebar:0px; }
 }
 
 html:root .modal.automation-create-modal { width:760px; max-width:calc(100vw - 32px); }

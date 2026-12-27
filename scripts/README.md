@@ -242,7 +242,7 @@ test-roles-ui 验证角色扩展选择及多选控件固定高度；test-automat
 
 test-task-creation增加任务/自动化★单选经理、业务员工协调、删除后重选和编辑回读，并以真实stdio MCP验证详情工具查询、搜索、schema及刷新；两主题宽窄布局。test-workflow-editor的REAL验收从CLI显式指定kind=business员工为经理，真实执行条件分支后客户端验收。
 
-test-task-creation验证连接配置不可折叠且位于工具之前、23项全部显示且无搜索/分页/schema控件及刷新，员工卡片移除默认模型/思考摘要；test-workflow-editor核对两主题宽窄下30px/15px标题输入与焦点环完整可见。纯呈现变化，无CLI/API契约变化。
+test-task-creation验证连接配置不可折叠且位于工具之前、23项分两页展示、工具搜索框、参数详情及刷新，员工卡片移除默认模型/思考摘要；test-workflow-editor核对两主题宽窄下30px/15px标题输入与焦点环完整可见。纯呈现变化，无CLI/API契约变化。
 
 test-task-creation补充11名已选员工及长姓名的换行、完整可见、经理切换与移除后保存验证，自动化新建/编辑同样支持多行；MCP连接配置必须是静态section且无summary。
 
@@ -351,3 +351,9 @@ MCP 详情编辑验收：test-market-catalog.mjs 同时核对共享抽屉标题�
 `test-progressive-loading.mjs` 在隔离 Electron 数据中延迟 API，检查任务列表和项目栏独立显示、快速返回复用、错误恢复与过期响应丢弃。隔离 HOME 下的 Claude 占位命令仅供成员编辑的安装检查，意外调用会失败。
 
 普通任务批量澄清的运行时使用 `tests/ask-user.test.mjs` 验证；通知夹具改用真实 `ask_user` 调用。
+
+`test-packaged-electron.mjs` 通过经理专属派工协议识别模拟请求，避免依赖身份文案。
+
+工作流编辑器验收在隔离配置目录下的 sqlite 子目录创建测试库，检查总体说明首次打开可编辑、仅显示一次、首行对齐、画布边距和多行保存回读。
+
+任务创建验收在浅色、深色和不同窗口尺寸下核对任务与自动化的标题、描述输入框边框与圆角。

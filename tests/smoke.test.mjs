@@ -586,7 +586,7 @@ const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt +
 const reviewEvidence = [...prompt.matchAll(/"id":"(artifact_[^"]+)"/g)].map((match) => match[1]).slice(0, 1);
 const out = { kind: "node_result", summary: "恢复后的本地交付", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "恢复后可继续", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
 if (prompt.includes('"purpose":"delivery_review"')) out.deliveryReview = { verdict: "pass", restartFromNodeId: "requirements", findings: ["恢复后的 Trace 已复核"] };
-else if (prompt.includes("任务级项目经理")) out.managerDecision = { nextNodeId: prompt.includes("恢复后的本地交付") ? null : "requirements", rationale: "恢复后先完成需求职责" };
+else if (prompt.includes("managerDecision 用 nextNodeId")) out.managerDecision = { nextNodeId: prompt.includes("恢复后的本地交付") ? null : "requirements", rationale: "恢复后先完成需求职责" };
 else { mkdirSync("docs/requirements", { recursive: true }); writeFileSync("docs/requirements/recovery.md", "# Recovery\\nverified after checkout."); }
 if(out.managerDecision?.nextNodeId && !out.managerDecision.nextAgentId) {
   const staff = JSON.parse((prompt.split("可咨询角色：")[1] || "[]").split(String.fromCharCode(10))[0]).filter(row=>row.type==="agent" && row.taskRole!=="manager");
@@ -1667,7 +1667,7 @@ const instructionFlag = process.argv.indexOf("--append-system-prompt-file");
 const systemPrompt = instructionFlag < 0 ? "" : (await import("node:fs")).readFileSync(process.argv[instructionFlag+1],"utf8");
 const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt + String.fromCharCode(10,10) + "[本轮输入]" + String.fromCharCode(10) + userPrompt;
 const out = { kind: "node_result", summary: "没有实际文件的交付声明", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "输入足够", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
-if (prompt.includes("任务级项目经理")) out.managerDecision = { nextNodeId: "requirements", rationale: "先完成需求交付" };
+if (prompt.includes("managerDecision 用 nextNodeId")) out.managerDecision = { nextNodeId: "requirements", rationale: "先完成需求交付" };
 else out.artifacts = [{ path: "docs/requirements/claimed.md", description: "此文件没有被写入" }];
 if(out.managerDecision?.nextNodeId && !out.managerDecision.nextAgentId) {
   const staff = JSON.parse((prompt.split("可咨询角色：")[1] || "[]").split(String.fromCharCode(10))[0]).filter(row=>row.type==="agent" && row.taskRole!=="manager");
@@ -1700,7 +1700,7 @@ const instructionFlag = process.argv.indexOf("--append-system-prompt-file");
 const systemPrompt = instructionFlag < 0 ? "" : (await import("node:fs")).readFileSync(process.argv[instructionFlag+1],"utf8");
 const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt + String.fromCharCode(10,10) + "[本轮输入]" + String.fromCharCode(10) + userPrompt;
 const out = { kind: "node_result", summary: "fixture", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "fixture", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
-if (prompt.includes("任务级项目经理")) out.managerDecision = { nextNodeId: "requirements", rationale: "先验证本地输出" };
+if (prompt.includes("managerDecision 用 nextNodeId")) out.managerDecision = { nextNodeId: "requirements", rationale: "先验证本地输出" };
 else { mkdirSync("docs/requirements", { recursive: true }); writeFileSync("docs/requirements/invalid-result.md", "# retained local file\\n"); out.decisions = [{ summary: "不应成为事实", impact: "unknown", affectedNodeIds: ["requirements"], rationale: "非法枚举" }]; }
 if(out.managerDecision?.nextNodeId && !out.managerDecision.nextAgentId) {
   const staff = JSON.parse((prompt.split("可咨询角色：")[1] || "[]").split(String.fromCharCode(10))[0]).filter(row=>row.type==="agent" && row.taskRole!=="manager");
@@ -1767,7 +1767,7 @@ const args = process.argv.slice(2), sessionFlag = args.findIndex((item) => item 
 const reviewEvidence = [...prompt.matchAll(/"id":"(artifact_[^"]+)"/g)].map((match) => match[1]).slice(0, 1);
 const out = { kind: "node_result", summary: "真实交付", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "输入足够", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
 if (prompt.includes('"purpose":"delivery_review"')) out.deliveryReview = { verdict: "pass", restartFromNodeId: "verify", findings: ["真实 Trace 已验收"] };
-else if (prompt.includes("任务级项目经理")) { out.managerDecision = { nextNodeId: prompt.includes("独立验证完成") ? null : prompt.includes("真实交付") ? "testing" : "verify", rationale: "依据 Trace 决定" }; out.decisions = [{ summary: "保留追加验收标准", impact: "amendment", affectedNodeIds: ["verify"], rationale: "人类消息" }]; }
+else if (prompt.includes("managerDecision 用 nextNodeId")) { out.managerDecision = { nextNodeId: prompt.includes("独立验证完成") ? null : prompt.includes("真实交付") ? "testing" : "verify", rationale: "依据 Trace 决定" }; out.decisions = [{ summary: "保留追加验收标准", impact: "amendment", affectedNodeIds: ["verify"], rationale: "人类消息" }]; }
 else { if (!prompt.includes("purpose 为 node 或 instruction：") || !prompt.includes("最终完成须由人类确认")) throw new Error("普通职责提示缺少成员职责规则或人类确认边界"); if (isTesting) { mkdirSync("docs/testing", { recursive: true }); writeFileSync("docs/testing/review.md", "# Fixture independent testing report"); out.summary = "独立验证完成"; } }
 if (sessionId) console.log(JSON.stringify({ type: "system", subtype: "init", session_id: sessionId }));
 console.log(JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "RUNTIME_AUDIT_SENTINEL /private/model-output" }] } }));
@@ -1831,7 +1831,7 @@ const reviewEvidence = [...prompt.matchAll(/"id":"(artifact_[^"]+)"/g)].map((mat
 const out = { kind: "node_result", summary: "真实交付", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "输入足够", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
 if (prompt.includes('"purpose":"delivery_review"')) out.deliveryReview = { verdict: "pass", restartFromNodeId: "architecture", findings: ["咨询答复已纳入复核"] };
 else if (userPrompt.includes('本轮职责：回答成员咨询（consultation）')) { out.summary = "需求口径确认：token 仅内存，成功后停留当前页。"; out.handoff = {recipientAgentId:"${architect.id}"}; }
-else if (prompt.includes("任务级项目经理")) out.managerDecision = { nextNodeId: prompt.includes("架构师已将咨询结论落实到交付") ? null : "architecture", rationale: "按咨询事实路由" };
+else if (prompt.includes("managerDecision 用 nextNodeId")) out.managerDecision = { nextNodeId: prompt.includes("架构师已将咨询结论落实到交付") ? null : "architecture", rationale: "按咨询事实路由" };
 else if (prompt.includes("token 仅内存，成功后停留当前页")) { mkdirSync("docs/architecture", { recursive: true }); mkdirSync("docs/testing", { recursive: true }); writeFileSync("docs/architecture/token-policy.md", "# Token policy\\n仅内存保存。"); writeFileSync("docs/testing/review.md", "# Fixture testing report"); out.summary = "架构师已将咨询结论落实到交付。"; }
 else out.consultation = { audience: "agent", recipientAgentId: "${analyst.id}", question: "请确认 token 与成功页口径", questionType: "业务口径", routingReason: "该成员负责需求定义", consideredMemberIds: ["${analyst.id}"] };
 if(out.managerDecision?.nextNodeId && !out.managerDecision.nextAgentId) {
@@ -1865,7 +1865,7 @@ const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt +
 const reviewEvidence = [...prompt.matchAll(/"id":"(artifact_[^"]+)"/g)].map((match) => match[1]).slice(0, 1);
 const out = { kind: "node_result", summary: "重试后的真实交付", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "输入足够", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
 if (prompt.includes('"purpose":"delivery_review"')) out.deliveryReview = { verdict: "pass", restartFromNodeId: "verify", findings: ["重试后的 Trace 已验收"] };
-else if (prompt.includes("任务级项目经理")) out.managerDecision = { nextNodeId: prompt.includes("重试后的真实交付") ? null : "verify", rationale: "失败事实已保留，现可进入复核" };
+else if (prompt.includes("managerDecision 用 nextNodeId")) out.managerDecision = { nextNodeId: prompt.includes("重试后的真实交付") ? null : "verify", rationale: "失败事实已保留，现可进入复核" };
 else { mkdirSync("docs/verify", { recursive: true }); mkdirSync("docs/testing", { recursive: true }); writeFileSync("docs/verify/retry.md", "# Retry evidence"); writeFileSync("docs/testing/review.md", "# Fixture testing report"); }
 if(out.managerDecision?.nextNodeId && !out.managerDecision.nextAgentId) {
   const staff = JSON.parse((prompt.split("可咨询角色：")[1] || "[]").split(String.fromCharCode(10))[0]).filter(row=>row.type==="agent" && row.taskRole!=="manager");
@@ -1914,7 +1914,7 @@ const systemPrompt = instructionFlag < 0 ? "" : (await import("node:fs")).readFi
 const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt + String.fromCharCode(10,10) + "[本轮输入]" + String.fromCharCode(10) + userPrompt;
 const out = { kind: "node_result", summary: "fixture", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "fixture", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
 if (prompt.includes('"purpose":"delivery_review"')) out.deliveryReview = { verdict: "pass", restartFromNodeId: "", findings: ["源码和测试已接纳"] };
-else if (prompt.includes("任务级项目经理")) out.managerDecision = { nextNodeId: prompt.includes("重试已写入业务文件") ? null : "develop", nextAgentId: null, rationale: "按交付事实路由" };
+else if (prompt.includes("managerDecision 用 nextNodeId")) out.managerDecision = { nextNodeId: prompt.includes("重试已写入业务文件") ? null : "develop", nextAgentId: null, rationale: "按交付事实路由" };
 else if (!existsSync(".baton/first-attempt-marker")) {
   writeFileSync(".baton/first-attempt-marker", "failed");
   mkdirSync("docs/development/src", { recursive: true }); mkdirSync("docs/development/test", { recursive: true });
@@ -2335,7 +2335,7 @@ const userPrompt = process.argv.at(-1) || "";
 const instructionFlag = process.argv.indexOf("--append-system-prompt-file");
 const systemPrompt = instructionFlag < 0 ? "" : (await import("node:fs")).readFileSync(process.argv[instructionFlag+1],"utf8");
 const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt + String.fromCharCode(10,10) + "[本轮输入]" + String.fromCharCode(10) + userPrompt;
-const manager = prompt.includes("任务级项目经理"), schema = process.argv.includes("--json-schema");
+const manager = prompt.includes("managerDecision 用 nextNodeId"), schema = process.argv.includes("--json-schema");
 if (schema !== manager) throw new Error(manager ? "manager coordination must request the output schema" : "employee turns must not force an output schema");
 const done = prompt.includes("EMPLOYEE_TEXT_HANDOFF");
 const managerDecision = done ? {nextNodeId:null,nextAgentId:null,rationale:"按员工交接决定下一步"} : {nextNodeId:"requirements",nextAgentId:"agent_analyst",instruction:null,rationale:"按员工交接决定下一步"};
@@ -2426,7 +2426,7 @@ const instructionFlag = process.argv.indexOf("--append-system-prompt-file");
 const systemPrompt = instructionFlag < 0 ? "" : (await import("node:fs")).readFileSync(process.argv[instructionFlag+1],"utf8");
 const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt + String.fromCharCode(10,10) + "[本轮输入]" + String.fromCharCode(10) + userPrompt;
 const out = { kind: "node_result", summary: "fixture", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "fixture", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
-if (prompt.includes("你是任务级项目经理")) out.managerDecision = { nextNodeId: "requirements", rationale: "安排需求交付" };
+if (prompt.includes("managerDecision 用 nextNodeId")) out.managerDecision = { nextNodeId: "requirements", rationale: "安排需求交付" };
 else { mkdirSync("docs/not_requirements", { recursive: true }); writeFileSync("docs/not_requirements/outside.md", "wrong owner path"); }
 if(out.managerDecision?.nextNodeId && !out.managerDecision.nextAgentId) {
   const staff = JSON.parse((prompt.split("可咨询角色：")[1] || "[]").split(String.fromCharCode(10))[0]).filter(row=>row.type==="agent" && row.taskRole!=="manager");
@@ -2460,7 +2460,7 @@ const systemPrompt = instructionFlag < 0 ? "" : (await import("node:fs")).readFi
 const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt + String.fromCharCode(10,10) + "[本轮输入]" + String.fromCharCode(10) + userPrompt;
 const out = { kind: "node_result", summary: "fixture", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "fixture", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
 if (prompt.includes('"purpose":"delivery_review"')) out.deliveryReview = { verdict: "pass", restartFromNodeId: "requirements", findings: ["real artifacts present"] };
-else if (prompt.includes("你是任务级项目经理")) {
+else if (prompt.includes("managerDecision 用 nextNodeId")) {
   if (!prompt.includes("docs/testing/cross.md")) { mkdirSync("docs/requirements", { recursive: true }); writeFileSync("docs/requirements/manager.md", "manager work"); }
   out.managerDecision = { nextNodeId: prompt.includes("docs/testing/cross.md") ? null : "requirements", nextAgentId: prompt.includes("docs/testing/cross.md") ? null : "agent_analyst", rationale: "fixture" };
 } else { mkdirSync("docs/testing", { recursive: true }); writeFileSync("docs/testing/cross.md", "cross-node work"); }
@@ -2494,7 +2494,7 @@ const instructionFlag = process.argv.indexOf("--append-system-prompt-file");
 const systemPrompt = instructionFlag < 0 ? "" : (await import("node:fs")).readFileSync(process.argv[instructionFlag+1],"utf8");
 const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt + String.fromCharCode(10,10) + "[本轮输入]" + String.fromCharCode(10) + userPrompt;
 const out = { kind: "node_result", summary: "fixture", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "fixture", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
-if (prompt.includes("你是任务级项目经理")) out.managerDecision = { nextNodeId: "requirements", rationale: "安排需求交付" };
+if (prompt.includes("managerDecision 用 nextNodeId")) out.managerDecision = { nextNodeId: "requirements", rationale: "安排需求交付" };
 else { mkdirSync("docs/requirements", { recursive: true }); writeFileSync("docs/requirements/delivery.md", "# Delivery\\n"); writeFileSync("docs/requirements/.env", "fixture-secret"); }
 if(out.managerDecision?.nextNodeId && !out.managerDecision.nextAgentId) {
   const staff = JSON.parse((prompt.split("可咨询角色：")[1] || "[]").split(String.fromCharCode(10))[0]).filter(row=>row.type==="agent" && row.taskRole!=="manager");
