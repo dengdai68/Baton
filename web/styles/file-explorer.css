@@ -26,17 +26,17 @@
 #working-directory-panel[data-directory-theme^="vscode"] .artifact-placeholder { color:var(--text-tertiary); }
 
 /* File explorer rows follow their content; root folders never reserve space. */
-:is(#working-directory-panel, #working-diff-panel) .artifact-files { display:block; }
+#run-workspace :is(#working-directory-panel, #working-diff-panel) .artifact-files { display:flex; flex-direction:column; overflow:hidden; }
+#run-workspace .artifact-files > .artifact-root { flex:1; min-width:0; min-height:0; overflow:auto; overscroll-behavior:contain; }
 :is(#working-directory-panel, #working-diff-panel) .artifact-root { margin:0; padding:0; min-height:0; }
 :is(#working-directory-panel, #working-diff-panel) .artifact-tree-list { margin:0; padding-left:12px; }
-:is(#working-directory-panel, #working-diff-panel) .artifact-root > .artifact-tree-list { padding-left:0; }
+:is(#working-directory-panel, #working-diff-panel) .artifact-root > .artifact-tree-list { width:max-content; min-width:100%; padding-left:0; }
 :is(#working-directory-panel, #working-diff-panel) .artifact-tree-list > li { margin:0; padding:0; }
-:is(#working-directory-panel, #working-diff-panel) .artifact-tree-file { grid-template-columns:minmax(0,1fr) auto; }
+:is(#working-directory-panel, #working-diff-panel) .artifact-tree-file { grid-template-columns:minmax(max-content,1fr) auto; }
 #run-workspace .explorer-folder > summary { min-width:0; overflow:hidden; }
 #run-workspace .explorer-folder > summary > .folder-chevron { flex:none; }
 #run-workspace .explorer-name { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 #run-workspace .explorer-folder > summary > .source-change-marker { flex:none; }
-#run-workspace .explorer-indent-limit > .artifact-tree-list { margin-inline-start:0; padding-inline-start:0; border-inline-start:0; }
 #run-workspace .file-tree-divider { position:absolute; inset-block:0; left:var(--file-tree-width); width:10px; transform:translateX(-50%); z-index:3;
   cursor:col-resize; touch-action:none; user-select:none; }
 #run-workspace .file-tree-divider::before { content:""; position:absolute; inset:0 calc(50% - 1px); }

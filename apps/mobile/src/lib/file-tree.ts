@@ -3,6 +3,24 @@
 
 export type TreeRow<T> = { kind: 'directory'; path: string; name: string; depth: number } | { kind: 'file'; key: string; path: string; name: string; depth: number; item: T };
 
+/** Only loaded, expanded directories have a listing. Depth is relative to the visible root. */
+export function directoryRows<T extends { type: 'directory' | 'file'; name: string; path: string }>(
+  root: string, entries: (path: string) => T[] | undefined,
+): TreeRow<T>[] {
+  const rows: TreeRow<T>[] = [];
+  function visit(folder: string, depth: number) {
+    for (const item of entries(folder) ?? []) {
+      const { name, path } = item;
+      if (item.type === 'directory') {
+        rows.push({ kind: 'directory', path, name, depth });
+        visit(path, depth + 1);
+      } else rows.push({ kind: 'file', key: path, path, name, item, depth });
+    }
+  }
+  visit(root, 0);
+  return rows;
+}
+
 /** Nest flat paths into folders (folders first, then names), descending only into expanded folders. */
 export function fileTreeRows<T>(items: T[], pathOf: (item: T) => string, keyOf: (item: T) => string, expanded: Set<string>): TreeRow<T>[] {
   type Node = { name: string; path: string; directories: Map<string, Node>; files: Array<{ name: string; item: T }> };

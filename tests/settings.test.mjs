@@ -588,8 +588,8 @@ test('CHANGE is independent of the current-file directory page and can show dele
 });
 
 test('CHANGE keeps its tree free of explanatory text and surfaces read errors outside it', async () => {
-  const view = { tab: 'diff', changes: { repositories: [] } }, tree = { scrollTop: 0 };
-  const host = { innerHTML: '', dataset: {}, querySelector: selector => selector === '.artifact-files' ? tree : null };
+  const view = { tab: 'diff', changes: { repositories: [] } }, tree = { scrollTo(position) { this.position = position; } };
+  const host = { innerHTML: '', dataset: {}, querySelector: selector => selector === '.artifact-root' ? tree : null };
   const toolbar = { attributes: new Map(), setAttribute(name, value) { this.attributes.set(name, value); }, removeAttribute(name) { this.attributes.delete(name); } };
   const render = runWithCache(`${rendererSection("files", "function fileTreeDivider(", "function renderWorkingDirectory(")}${rendererSection("files", "function renderWorkingChanges(",
     "async function loadWorkingChanges(")}; renderWorkingChanges;`, {
@@ -601,7 +601,9 @@ test('CHANGE keeps its tree free of explanatory text and surfaces read errors ou
   const repo = (path, changes = [], rest = {}) => ({ path, initialized: true, changes, ...rest });
   const check = (repositories, count, extras = {}) => {
     Object.assign(view, { changes: { repositories }, changesError: null, changesLoading: false }, extras);
+    view.diffTreeScroll = { left: 137, top: 51 };
     render('run');
+    assert.equal(tree.position, view.diffTreeScroll);
     assert.equal((host.innerHTML.match(/没有更改/g) || []).length, count);
     assert.ok([...host.innerHTML.matchAll(/<section class="artifact-root">(.*?)<\/section>/g)].every(match => !match[1].includes('没有更改')));
     assert.equal(toolbar.disabled, view.changesLoading);

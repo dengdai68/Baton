@@ -1,3 +1,4 @@
+import { noticeLabel } from "../client/attention.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
@@ -60,4 +61,14 @@ test('only a communication failure requiring manual retry is announced, without 
   store.failCommunication(chat.id,delivery.id,'PRIVATE');
   assert.deepEqual(notices.map(n=>n.type),['communication.failed']);
   assert.ok(!JSON.stringify(notices).includes('PRIVATE'));
+});
+
+test('notification labels match only specific credential formats within a bounded name', () => {
+  const title = 'Token 计数 64ca4710-96de-4d62-9149-c676a78e5dbc';
+  assert.equal(noticeLabel(title), title);
+  assert.equal(noticeLabel('a'.repeat(1000000)), 'a'.repeat(160));
+  assert.equal(noticeLabel('/tmp/work'), '');
+  for (const value of ['token=example', 'Bearer example', '-----BEGIN PRIVATE KEY-----', 'ghp_abcdefghijklmnop']) {
+    assert.equal(noticeLabel(value), 'Baton');
+  }
 });

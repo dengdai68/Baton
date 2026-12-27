@@ -17,7 +17,7 @@ import { registerExecution, hasActiveExecution, createInvocationWatchdog } from 
 import { withExtensionValidation } from "./marketplace.mjs";
 import { selectedExtensions, codexMarketArgs, claudeUserConfiguration, nativePluginRuntime } from "./extensions.mjs";
 import {runtimeStorageReferences} from '../storage-layout.mjs';
-import { diagnostic, diagnosticRedactor, withDiagnosticContext } from "../diagnostics.mjs";
+import { diagnostic, localLogFilter, privateField, withDiagnosticContext } from "../diagnostics.mjs";
 import { diagnoseLaunch } from "./launch-diagnostics.mjs";
 import { cliEnvironment } from "./cli-environment.mjs";
 
@@ -32,8 +32,8 @@ export class RuntimeSessionMissingError extends Error {constructor(message){supe
 
 // Preserve diagnostic wording. Classification controls scheduling separately;
 // it must never replace the error shown to the operator.
-export function runtimeFailureDetail(value, prompt = '') {
-  return diagnosticRedactor({ prompt })(value instanceof Error ? value.message : String(value || 'Unknown runtime error'));
+export function runtimeFailureDetail(value, prompt = '', secrets = []) {
+  return localLogFilter({ prompt, secrets })(value instanceof Error ? value.message : String(value || 'Unknown runtime error'));
 }
 export function runtimeAuthenticationFailure(value) {
   return /\b(?:401|403)\b|unauthori[sz]ed|authentication (?:failed|failure|error|required)|(?:failed|invalid|missing).{0,20}authentication|not (?:logged|signed) in|(?:please|must|requires?).{0,25}(?:log ?in|sign ?in)|missing.{0,15}(?:api.?key|credentials)|(?:invalid|expired).{0,15}(?:api.?key|token)|codex login|未登录/i.test(String(value?.message || value || ''));
@@ -81,40 +81,18 @@ export function retryableRuntimeFailure(error) {
   return explicit || /\b(?:429|500|502|503|504|529|ECONNRESET|ETIMEDOUT|EAI_AGAIN)\b|too many requests|overloaded|temporarily unavailable/i.test(errorDetail);
 }
 
-const sensitiveAssignment = /(?:api[_-]?key|authorization|token|secret|password|cookie|session(?:[_-]?id)?|sid)\s*["']?\s*[:=]/i;
-const credentialUrl = /\b[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^@\s/]+@/i;
-const sensitiveLineAssignment = /[A-Z0-9_-]*(?:SECRET|PASSWORD|TOKEN|API[_-]?KEY|ACCESS[_-]?KEY|PRIVATE[_-]?KEY|CREDENTIAL)[A-Z0-9_-]*\s*["']?\s*[:=]/i;
-const sensitiveCliFlag = /--(?:password|token|api-key|secret)\s+\S/i;
-
-function bounded(value, max = 12000) {
-  const text = String(value ?? "").split(/\r?\n/).map((line) => {
-    if (sensitiveAssignment.test(line) || credentialUrl.test(line)) return "[REDACTED]";
-    return line.replace(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi, "Bearer [REDACTED]");
-  }).join("\n").trim();
-  return text.length > max ? `${text.slice(0, max)}…` : text;
+// Local communication retains the original wording, including examples and identifiers.
+export function normalizeReplyText(value) {
+  return String(value ?? "").replace(/\r\n/g, "\n").trim();
 }
 
-function redactCredentialPatterns(raw) {
-  return raw.replace(/-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-]*PRIVATE KEY-----|$)/g, "[PRIVATE KEY REDACTED]")
-    .replace(/\b(?:sk-(?:ant-)?[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{12,}|github_pat_[A-Za-z0-9_]{12,}|glpat-[A-Za-z0-9_-]{12,}|AKIA[A-Z0-9]{16})\b/g, "[REDACTED]")
-    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '[UUID REDACTED]')
-    .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s/@]+@/gi, "[CREDENTIAL URL REDACTED]");
+function displayText(value) {
+  return normalizeReplyText(value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
 }
 
-function redactSensitiveLines(raw) {
-  return raw.split(/\r?\n/).map(line => sensitiveLineAssignment.test(line) || sensitiveCliFlag.test(line) ? '[REDACTED]' : line).join('\n');
-}
-
-// Final chat replies retain their complete length while applying the same filter.
-export function redactExternalText(value) { return bounded(value, Infinity); }
-
-// The dispatch prompt snapshot is the exact platform-assembled prompt handed
-// to the runtime, filtered by the same credential patterns as execution
-// content. It is persisted redacted and byte-bounded; pattern redaction
-// cannot guarantee detection of every unmarked secret.
 export function promptSnapshot(value, { maxBytes = 150000 } = {}) {
   const original = value && typeof value === "object" ? `[应用系统指令]\n${value.systemPrompt || ""}\n\n[本轮输入]\n${value.prompt || ""}` : String(value ?? "");
-  const cleaned = bounded(redactSensitiveLines(redactCredentialPatterns(original)), Infinity).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
+  const cleaned = displayText(original);
   const buffer = Buffer.from(cleaned, "utf8");
   let text = cleaned, truncated = false;
   if (buffer.length > maxBytes) {
@@ -123,7 +101,7 @@ export function promptSnapshot(value, { maxBytes = 150000 } = {}) {
     text = `${buffer.subarray(0, end).toString("utf8")}…`;
     truncated = true;
   }
-  const snapshot = () => ({ version: 1, kind: "prompt-snapshot", prompt: { text, truncated, redacted: text !== original } });
+  const snapshot = () => ({ version: 1, kind: "prompt-snapshot", prompt: { text, truncated, redacted: false } });
   if (Buffer.byteLength(JSON.stringify(snapshot()), "utf8") > 300000) {
     const points = Array.from(text);
     let low = 0, high = points.length;
@@ -149,7 +127,7 @@ export function executionContent(fields, prompt = "") {
     if (!["text", "thinking", "input", "output"].includes(kind) || value == null) continue;
     const original = typeof value === "string" ? value : JSON.stringify(value, null, 2);
     let raw = typeof value === "string" ? value : JSON.stringify(value, (key, item) =>
-      /password|secret|token|credential|private.?key|authorization|cookie|api.?key|session.?id|signature|encrypted|prompt/i.test(key) ? "[REDACTED]" : item, 2);
+      privateField(key) ? "[REDACTED]" : item, 2);
     if (!raw) continue;
     for (const promptPart of (Array.isArray(prompt) ? prompt : [prompt]).filter(Boolean)) {
       const prompt = promptPart;
@@ -157,10 +135,9 @@ export function executionContent(fields, prompt = "") {
       for (const line of prompt.split('\n').filter(line => line.length >= 80)) raw = raw.replaceAll(line, '[PROMPT EXCERPT REDACTED]');
     }
     for (const secret of configuredValues.getStore() || []) raw = raw.replaceAll(secret, "[REDACTED]");
-    raw = redactCredentialPatterns(raw);
-    const safeLines = redactSensitiveLines(raw);
-    const cleaned = bounded(safeLines, Infinity).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
-    result.fields[kind] = { text: cleaned.slice(0, 12000), truncated: cleaned.length > 12000, redacted: cleaned !== original.replace(/\r\n/g, "\n").trim() };
+    // Keep ordinary local tool text verbatim apart from display normalization and the size limit.
+    const cleaned = displayText(raw);
+    result.fields[kind] = { text: cleaned.slice(0, 12000), truncated: cleaned.length > 12000, redacted: raw !== original };
   }
   return Object.keys(result.fields).length ? result : null;
 }
@@ -667,10 +644,10 @@ async function loggedInvocation(input, invoke) {
       recorder?.finish(error instanceof RuntimeCancelledError ? 'stopped' : 'failed');
       diagnostic("provider.invocation_failed", { error });
       error.retryable = retryableRuntimeFailure(error);
-      error.message = diagnosticRedactor({ secrets, prompt: [input.systemPrompt, input.prompt].filter(Boolean).join('\n') })(error.message);
+      error.message = runtimeFailureDetail(error.message, [input.systemPrompt, input.prompt].filter(Boolean).join('\n'), secrets);
       throw error;
     }
-  }, { redact: diagnosticRedactor({ secrets, prompt: [input.systemPrompt, input.prompt].filter(Boolean).join("\n") }) });
+  }, { redact: localLogFilter({ secrets, prompt: [input.systemPrompt, input.prompt].filter(Boolean).join("\n") }) });
 }
 
 export function runClaudeCodeCli(input) {

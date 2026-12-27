@@ -10,7 +10,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { createFixtureStore as createStore } from "./fixture-store.mjs";
 import { historyCommands, communicationVisibility, historyTools } from "../server/history/index.mjs";
 import { withHistoryTools, queryHistory } from "../server/history/bridge.mjs";
-import { runClaudeCodeCli, runCodexCli, redactExternalText } from "../server/runtime/local-cli.mjs";
+import { runClaudeCodeCli, runCodexCli, normalizeReplyText } from "../server/runtime/local-cli.mjs";
 import { createRunFiles } from "../server/run-files.mjs";
 
 // A clean checkout has no ignored runtime directory; test fixtures own their setup.
@@ -132,7 +132,7 @@ test("keyword search is full-text, Chinese short/literal AND, scoped, and read-o
   assert.equal(JSON.stringify(s.snapshot()),before);
   const record=query(s,"read_context",{recordId:m.id});
   assert.equal(record.conversationId,c.id);assert.equal("sessionId" in record,false);
-  assert.notEqual(redactExternalText(JSON.stringify(record)),"[REDACTED]");
+  assert.notEqual(normalizeReplyText(JSON.stringify(record)),"[REDACTED]");
 });
 
 test("all conversation history traverses stable pages, new records don't enter old cursor; long bodies are recoverable",()=>{

@@ -20,7 +20,7 @@ Mac 退出界面后，启用的常驻服务可继续发送。Mac 睡眠、服务
 | communication.message | 员工发来新消息 | 会话 |
 | attention.reminder | 等待的整小时数 | 任务 |
 
-业务提交成功后，服务按通知 ID 去重，并按类型分别检查 desktop、push 两个开关。macOS、Android 和 iOS 的通知标题说明发生的事件，正文用一句话说明可查看的内容或下一步，并在允许显示名称时带上任务或会话名。名称先清理凭据形态和控制字符，正文中的名称最多显示 48 个字符。推送使用 Mac 语言偏好，手机应用内横幅使用手机语言。关闭 showNames 时仍显示通用说明。额外数据只包含用于去重和导航的 noticeId、installationId、type 及相应的 runId、taskId 或 conversationId。业务正文、提示词、Trace、附件和文件位置留在已授权界面。
+业务提交成功后，服务按通知 ID 去重，并按类型分别检查 desktop、push 两个开关。macOS、Android 和 iOS 的通知标题说明发生的事件，正文用一句话说明可查看的内容或下一步，并在允许显示名称时带上任务或会话名。任务、会话和发送人名称仅检查前 160 个字符，清理控制字符并排除路径，匹配 Bearer、令牌前缀、私钥标记或凭据赋值时以 Baton 代替整个名称，正文中的名称最多显示 48 个字符。推送使用 Mac 语言偏好，手机应用内横幅使用手机语言。关闭 showNames 时仍显示通用说明。额外数据只包含用于去重和导航的 noticeId、installationId、type 及相应的 runId、taskId 或 conversationId。业务正文、提示词、Trace、附件和文件位置留在已授权界面。
 
 GET /api/settings/notifications 返回 events、reminderHours 和 showNames。PUT 同一路径提交部分字段，嵌套到每一类的渠道，响应为完整偏好。默认两个渠道及推送显示名称全部开启，间隔为 24 小时。手机可以读取共享偏好；修改在 Mac 登录会话及本机 CLI 中进行，沿用远程设备的只读配置边界。
 

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, writeFile, stat, symlink, readdir } from "node:fs/promises";
 import { resolve, join } from "node:path";
-import { createDiagnosticLog, defaultDiagnosticRoot, diagnostic, diagnosticRedactor, instanceDiagnosticDirectory, withDiagnosticContext } from "../server/diagnostics.mjs";
+import { createDiagnosticLog, defaultDiagnosticRoot, diagnostic, localLogFilter, instanceDiagnosticDirectory, withDiagnosticContext } from "../server/diagnostics.mjs";
 import { runClaudeCodeCli, runCodexCli } from "../server/runtime/local-cli.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -66,15 +66,13 @@ test('diagnostics preserve original error stack, cause, errno and complete long 
   assert.equal((await stat(join(root, 'logs'))).mode & 0o777, 0o700);
 });
 
-test('credential/prompt redaction preserves diagnostic wording, including error objects', () => {
-  const clean = diagnosticRedactor({ secrets: ['UNLABELLED_PRIVATE_VALUE'], prompt: 'This is the complete private prompt.' });
+test('local diagnostics preserve free text and protect known values and private fields', () => {
+  const clean = localLogFilter({ secrets: ['UNLABELLED_PRIVATE_VALUE'], prompt: 'This is the complete private prompt.' });
   const result = clean({ error: new Error('DNS failed UNLABELLED_PRIVATE_VALUE'), text: 'Bearer some-secret https://user:pass@example.com token=abc This is the complete private prompt.', apiKey: 'another-secret', signature: 'hidden' });
   assert.match(result.error.message, /DNS failed/);
-  assert.doesNotMatch(JSON.stringify(result), /UNLABELLED_PRIVATE_VALUE|some-secret|user:pass|token=abc|complete private prompt|another-secret|hidden/);
+  assert.doesNotMatch(JSON.stringify(result), /UNLABELLED_PRIVATE_VALUE|complete private prompt|another-secret|hidden/);
   assert.equal(clean({ type: 'redacted_thinking', data: 'ENCRYPTED_PRIVATE_VALUE' }).data, '[REDACTED]');
-  assert.equal(clean('-----BEGIN PRIVATE KEY-----'), '[REDACTED PRIVATE KEY]');
-  assert.equal(clean('opaque-key-body'), '[REDACTED PRIVATE KEY]');
-  assert.equal(clean('-----END PRIVATE KEY-----'), '[REDACTED PRIVATE KEY]');
+  assert.equal(result.text, 'Bearer some-secret https://user:pass@example.com token=abc [REDACTED]');
   assert.equal(clean('ordinary error detail'), 'ordinary error detail');
 });
 
@@ -187,4 +185,25 @@ test('diagnostic retention removes only owned rotated logs, keeping the current 
   const files=await readdir(directory),owned=files.filter(name=>name!=='keep.jsonl');
   assert.ok(owned.length<=3);assert.equal(await readFile(join(directory,'keep.jsonl'),'utf8'),'operator file');
   assert.ok((await stat(log.status().filePath)).size>0);
+});
+
+test('large single-line tool output stays responsive in local logs and execution records', async () => {
+  // A process boundary lets the timeout stop a synchronous regexp regression.
+  const diagnostics = new URL('../server/diagnostics.mjs', import.meta.url).href;
+  const runtime = new URL('../server/runtime/local-cli.mjs', import.meta.url).href;
+  await promisify(execFile)(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import { localLogFilter } from '${diagnostics}';
+    import { executionContent } from '${runtime}';
+    const clean = localLogFilter();
+    for (const text of ['A'.repeat(981440), 'a.'.repeat(490720), 'TOKEN'.repeat(196288)]) {
+      assert.equal(clean(text), text);
+      const output = executionContent({ output: text }).fields.output;
+      assert.equal(output.text, text.slice(0, 12000));
+      assert.equal(output.truncated, true);
+    }
+    const line = 'git+ssh://user:example@host/path token=example';
+    assert.equal(clean(line), line);
+    assert.equal(executionContent({ output: line }).fields.output.text, line);
+  `], { timeout: 10000 });
 });

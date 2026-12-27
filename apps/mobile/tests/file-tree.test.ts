@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { fileTreeRows } from '../src/lib/file-tree.ts';
+import { directoryRows, fileTreeRows } from '../src/lib/file-tree.ts';
 
 type Change = { path: string; status: string };
 const changes: Change[] = [
@@ -44,4 +44,21 @@ test('edge cases: no files, root-level files only, and two versions of one path 
   const versions = fileTreeRows([{ id: 'v1', name: 'docs/r.md' }, { id: 'v2', name: 'docs/r.md' }], (item) => item.name, (item) => item.id, new Set(['docs']));
   console.log('versions:', versions.map((row) => row.kind === 'file' ? row.key : row.path));
   assert.deepEqual(versions.map((row) => (row.kind === 'file' ? row.key : 'dir:' + row.path)), ['dir:docs', 'v1', 'v2']);
+});
+
+test('working files and changes retain every level past the seventh directory', () => {
+  const parts = Array.from({ length: 15 }, (_, i) => 'dir' + i);
+  const folders = parts.map((_, i) => parts.slice(0, i + 1).join('/'));
+  const file = folders.at(-1) + '/readme.md';
+  const listings = new Map(['', ...folders].map((folder, i) => [folder, [{
+    type: i < parts.length ? 'directory' as const : 'file' as const,
+    name: parts[i] ?? 'readme.md', path: folders[i] ?? file,
+  }]]));
+  const current = () => directoryRows('', path => listings.get(path));
+  const changes = fileTreeRows([file], path => path, path => path, new Set(folders));
+  assert.deepEqual(current().map(row => row.depth), [...folders, file].map((_, i) => i));
+  assert.deepEqual(current().map(row => row.path), changes.map(row => row.path));
+  assert.deepEqual(current().map(row => row.depth), changes.map(row => row.depth));
+  listings.delete(folders[6]);
+  assert.equal(current().length, 7);
 });

@@ -1,7 +1,5 @@
-// Files of a task Run: working directory (drill-down like the Files app),
-// Git changes as a collapsible folder tree (as on the Mac); previews render Markdown, images
-// and highlighted code (server highlight.js classes → Graphite syntax tokens).
-import { useQuery } from '@tanstack/react-query';
+// Working files and Git changes share one collapsible, scrollable tree.
+import { useQuery, useQueries } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router, useIsFocused } from 'expo-router';
 import * as Sharing from 'expo-sharing';
@@ -13,7 +11,7 @@ import { createGitLabelScanner, formatExactTime, formatRelativeTime } from '@sha
 import { useManualRefresh, useReaderState, useWorkspaceKey } from '@/api/queries';
 import { $t } from '@/i18n';
 import { formatBytes } from '@/lib/attachments';
-import { fileTreeRows } from '@/lib/file-tree';
+import { directoryRows, fileTreeRows, type TreeRow } from '@/lib/file-tree';
 import { maxPreviewBytes, mediaPreviewKind } from '@/lib/media-preview';
 import { CachedMediaPreview } from './media-preview';
 import { type Colors, monoFont, useTheme } from '@/theme';
@@ -58,10 +56,10 @@ function TreeName({ name, branch }: { name: string; branch?: string }) {
   const { colors } = useTheme();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 }}>
-      <Txt numberOfLines={1} style={{ flexShrink: 1 }}>{name}</Txt>
-      {branch && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, maxWidth: '46%', backgroundColor: colors.stAttentionBg, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 5 }}>
+      <Txt numberOfLines={1}>{name}</Txt>
+      {branch && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: colors.stAttentionBg, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 5 }}>
         <GitBranch size={12} color={colors.stAttention} />
-        <Txt variant="caption" color={colors.stAttention} numberOfLines={1} ellipsizeMode="middle" style={{ flexShrink: 1 }}>{branch}</Txt>
+        <Txt variant="caption" color={colors.stAttention} numberOfLines={1}>{branch}</Txt>
       </View>}
     </View>
   );
@@ -73,104 +71,105 @@ type Repository = { path: string; label: string; initialized: boolean; warning?:
 
 const encodePath = (path: string) => encodeURIComponent(path);
 
-function Row({ icon, title, branch, meta, onPress }: { branch?: string; icon: React.ReactNode; title: string; meta?: string; onPress: () => void }) {
-  const { colors } = useTheme();
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 52, backgroundColor: pressed ? colors.bgHover : colors.bgCanvas, borderBottomWidth: 1, borderBottomColor: colors.borderSubtle })}>
-      {icon}
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <TreeName name={title} branch={branch} />
-        {meta ? <Txt variant="caption" tone="tertiary" numberOfLines={1}>{meta}</Txt> : null}
-      </View>
-      <ChevronRight size={16} color={colors.textTertiary} />
-    </Pressable>
-  );
+function useExpansion(runId: string, key: string, collapseChildren = false) {
+  const [expanded, setExpanded] = useReaderState<Set<string>>(runId, key, new Set());
+  const toggle = (path: string) => setExpanded(current => {
+    const next = new Set(current);
+    if (!next.delete(path)) next.add(path);
+    else if (collapseChildren) {
+      for (const child of next) if (child.startsWith(path + '/')) next.delete(child);
+    }
+    return next;
+  });
+  return { expanded, toggle };
 }
 
-/** One folder of the working directory; folders push another level. */
 export function DirectoryList({ taskId, runId, path, inset, visible = true }: { visible?: boolean; taskId: string; runId: string; path: string; inset?: boolean }) {
   const client = useClient();
   const scope = useWorkspaceKey();
   const { colors } = useTheme();
   const focused = useIsFocused();
-  const listing = useQuery({
+  const expansion = useExpansion(runId, 'expandedDirectory:' + path, true);
+  const paths = [path, ...expansion.expanded];
+  const listings = useQueries({ queries: paths.map(folder => ({
     enabled: focused && visible,
     staleTime: 5_000,
-    queryKey: [...scope, 'directory', runId, path],
-    queryFn: () => client.get<Listing>(`/api/runs/${encodeURIComponent(runId)}/working-directory`, { path }),
-  });
-  const git = useGitLabels(runId, (listing.data?.entries ?? []).filter(entry => entry.type === 'directory').map(entry => entry.path), visible && focused);
-  const pull = useManualRefresh(listing.refetch);
-  if (listing.isPending) return <LoadingState label={$t('正在读取工作目录…')} />;
-  if (!listing.data && listing.error) return <ErrorState message={listing.error.message} onRetry={() => void listing.refetch()} />;
+    queryKey: [...scope, 'directory', runId, folder],
+    queryFn: () => client.get<Listing>(`/api/runs/${encodeURIComponent(runId)}/working-directory`, { path: folder }),
+  })) });
+  const pull = useManualRefresh(() => Promise.all(listings.map(listing => listing.refetch())));
+  const root = listings[0];
+  if (root.isPending) return <LoadingState label={$t('正在读取工作目录…')} />;
+  if (!root.data && root.error) return <ErrorState message={root.error.message} onRetry={() => void root.refetch()} />;
+  const byPath = new Map(paths.map((folder, i) => [folder, listings[i]]));
+  const rows = directoryRows(path, folder => byPath.get(folder)?.data?.entries);
   return (
-    <FlatList
-      contentInsetAdjustmentBehavior={inset ? 'automatic' : 'never'}
-      data={listing.data.entries}
-      keyExtractor={(entry) => entry.path}
-      onRefresh={() => { git.refresh(); pull.onRefresh(); }}
-      refreshing={pull.refreshing}
-      ListHeaderComponent={listing.error ? <Txt tone="tertiary">{listing.error.message}</Txt> : undefined}
-      renderItem={({ item }) => item.type === 'directory' ? (
-        <Row icon={<Folder size={20} color={colors.accentText} strokeWidth={1.6} />} title={item.name} branch={git.labels.get(item.path)}
-          onPress={() => router.push({ pathname: '/task/browse', params: { taskId, runId, path: item.path } })} />
-      ) : (
-        <Row icon={<FileText size={20} color={colors.textTertiary} strokeWidth={1.6} />} title={item.name}
-          meta={[formatBytes(item.bytes), item.modifiedAt ? formatRelativeTime(item.modifiedAt) : ''].filter(Boolean).join(' · ')}
-          onPress={() => router.push({ pathname: '/task/file', params: { taskId, runId, path: item.path, source: 'working' } })} />
-      )}
-      ListEmptyComponent={<EmptyState icon={FolderOpen} title={$t('文件夹为空')} />}
-    />
+    <FileTree header={root.error ? <Txt tone="tertiary">{root.error.message}</Txt> : undefined}
+      runId={runId} visible={visible && focused} rows={rows} {...expansion} {...pull} inset={inset}
+      folderHint={folder => {
+        const listing = byPath.get(folder);
+        if (!listing) return;
+        if (listing.error) return listing.error.message;
+        if (listing.isPending) return $t('正在读取工作目录…');
+        if (!listing.data.entries.length) return $t('文件夹为空');
+      }}
+      fileIcon={() => <FileText size={18} color={colors.textTertiary} strokeWidth={1.6} />}
+      meta={item => [formatBytes(item.bytes), item.modifiedAt ? formatRelativeTime(item.modifiedAt) : ''].filter(Boolean).join(' · ')}
+      onOpen={item => router.push({ pathname: '/task/file', params: { taskId, runId, path: item.path, source: 'working' } })}
+      empty={<EmptyState icon={FolderOpen} title={$t('文件夹为空')} />} />
   );
 }
 
-/** Collapsible Git change tree. Only manually expanded folders show their contents. */
-function FileTree<T>({ runId, visible, isRepositoryRow, items, pathOf, keyOf, fileIcon, meta, onOpen, empty, onRefresh, refreshing }: {
-  runId: string; visible: boolean; isRepositoryRow: (item: T) => boolean; items: T[]; pathOf: (item: T) => string; keyOf: (item: T) => string; fileIcon: (item: T) => React.ReactNode;
+function FileTree<T>({ runId, visible, isRepositoryRow, rows, expanded, toggle, inset, header, folderHint, fileIcon, meta, onOpen, empty, onRefresh, refreshing }: {
+  runId: string; visible: boolean; isRepositoryRow?: (item: T) => boolean; rows: TreeRow<T>[]; fileIcon: (item: T) => React.ReactNode;
+  expanded: Set<string>; toggle: (path: string) => void; inset?: boolean; header?: React.ReactElement; folderHint?: (path: string) => string | undefined;
   meta?: (item: T) => string; onOpen: (item: T) => void; empty: React.ReactElement;
   onRefresh: () => void; refreshing: boolean;
 }) {
   const { colors } = useTheme();
-  const [expanded, setExpanded] = useReaderState<Set<string>>(runId, 'expandedChanges', new Set());
-  const rows = fileTreeRows(items, pathOf, keyOf, expanded);
-  const git = useGitLabels(runId, rows.filter(row => row.kind === 'directory' || isRepositoryRow(row.item)).map(row => row.path), visible);
-  const toggle = (path: string) => setExpanded((current) => { const next = new Set(current); if (next.has(path)) next.delete(path); else next.add(path); return next; });
+  const git = useGitLabels(runId, rows.filter(row => row.kind === 'directory' || isRepositoryRow?.(row.item)).map(row => row.path), visible);
   return (
-    <FlatList
-      data={rows}
-      onRefresh={() => { git.refresh(); onRefresh(); }}
-      refreshing={refreshing}
-      keyExtractor={(row) => (row.kind === 'directory' ? 'd:' + row.path : 'f:' + row.key)}
-      renderItem={({ item: row }) => {
-        const indent = 12 + row.depth * 18;
-        const branch = git.labels.get(row.path);
-        if (row.kind === 'directory') {
-          const open = expanded.has(row.path);
-          const Chevron = open ? ChevronDown : ChevronRight;
+    <ScrollView horizontal directionalLockEnabled contentContainerStyle={{ minWidth: '100%' }}>
+      <FlatList
+        style={{ flexGrow: 1, flexShrink: 0 }}
+        contentInsetAdjustmentBehavior={inset ? 'automatic' : 'never'}
+        ListHeaderComponent={header}
+        data={rows}
+        onRefresh={() => { git.refresh(); onRefresh(); }}
+        refreshing={refreshing}
+        keyExtractor={(row) => (row.kind === 'directory' ? 'd:' + row.path : 'f:' + row.key)}
+        renderItem={({ item: row }) => {
+          const indent = 12 + row.depth * 18;
+          const branch = git.labels.get(row.path);
+          if (row.kind === 'directory') {
+            const open = expanded.has(row.path);
+            const hint = open && folderHint?.(row.path);
+            const Chevron = open ? ChevronDown : ChevronRight;
+            return (
+              <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={branch ? row.name + ', Git ' + branch : row.name} onPress={() => toggle(row.path)}
+                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: indent, paddingRight: 16, minHeight: 44, backgroundColor: pressed ? colors.bgHover : colors.bgCanvas })}>
+                <Chevron size={15} color={colors.textTertiary} />
+                {open ? <FolderOpen size={18} color={colors.accentText} strokeWidth={1.6} /> : <Folder size={18} color={colors.accentText} strokeWidth={1.6} />}
+                <TreeName name={row.name} branch={branch} />
+                {hint ? <Txt variant="caption" tone="tertiary">{hint}</Txt> : null}
+              </Pressable>
+            );
+          }
+          const detail = meta?.(row.item);
           return (
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={branch ? row.name + ', Git ' + branch : row.name} onPress={() => toggle(row.path)}
-              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: indent, paddingRight: 16, minHeight: 44, backgroundColor: pressed ? colors.bgHover : colors.bgCanvas })}>
-              <Chevron size={15} color={colors.textTertiary} />
-              {open ? <FolderOpen size={18} color={colors.accentText} strokeWidth={1.6} /> : <Folder size={18} color={colors.accentText} strokeWidth={1.6} />}
-              <View style={{ flex: 1 }}><TreeName name={row.name} branch={branch} /></View>
+            <Pressable accessibilityRole="button" accessibilityLabel={branch ? row.path + ', Git ' + branch : row.path} onPress={() => onOpen(row.item)}
+              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: indent + 21, paddingRight: 16, minHeight: detail ? 52 : 44, backgroundColor: pressed ? colors.bgHover : colors.bgCanvas })}>
+              {fileIcon(row.item)}
+              <View>
+                <TreeName name={row.name} branch={branch} />
+                {detail ? <Txt variant="caption" tone="tertiary" numberOfLines={1}>{detail}</Txt> : null}
+              </View>
             </Pressable>
           );
-        }
-        const detail = meta?.(row.item);
-        return (
-          <Pressable accessibilityRole="button" accessibilityLabel={branch ? row.path + ', Git ' + branch : row.path} onPress={() => onOpen(row.item)}
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: indent + 21, paddingRight: 16, minHeight: detail ? 52 : 44, backgroundColor: pressed ? colors.bgHover : colors.bgCanvas })}>
-            {fileIcon(row.item)}
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <TreeName name={row.name} branch={branch} />
-              {detail ? <Txt variant="caption" tone="tertiary" numberOfLines={1}>{detail}</Txt> : null}
-            </View>
-          </Pressable>
-        );
-      }}
-      ListEmptyComponent={empty}
-    />
+        }}
+        ListEmptyComponent={empty}
+      />
+    </ScrollView>
   );
 }
 
@@ -187,6 +186,7 @@ function Changes({ taskId, runId, visible }: { taskId: string; runId: string; vi
   const scope = useWorkspaceKey();
   const { colors } = useTheme();
   const focused = useIsFocused();
+  const expansion = useExpansion(runId, 'expandedChanges');
   const changes = useQuery({
     enabled: visible && focused,
     refetchInterval: visible && focused ? 5000 : false,
@@ -198,6 +198,7 @@ function Changes({ taskId, runId, visible }: { taskId: string; runId: string; vi
   if (changes.isPending) return <LoadingState />;
   if (!changes.data && changes.error) return <ErrorState message={changes.error.message} onRetry={() => void changes.refetch()} />;
   const rows = changes.data.repositories.flatMap((repo) => repo.changes.map((change) => ({ repo, change })));
+  const tree = fileTreeRows(rows, row => row.change.path, row => row.repo.path + ':' + row.change.path, expansion.expanded);
   const uninitialized = changes.data.repositories.every((repo) => !repo.initialized);
   const statusOf = (row: (typeof rows)[number]) => row.change.status || row.change.workingTree || row.change.index || 'M';
   return (
@@ -205,7 +206,7 @@ function Changes({ taskId, runId, visible }: { taskId: string; runId: string; vi
       {changes.error ? <Txt tone="tertiary">{changes.error.message}</Txt> : null}
       {changes.data.repositories.filter(repo => repo.error || repo.warning).map(repo =>
         <Txt key={repo.path} variant="small">{repo.path || $t('工作目录')} · {$t(repo.error || repo.warning || '')}</Txt>)}
-    <FileTree runId={runId} visible={visible && focused} isRepositoryRow={row => !!row.change.submodule} items={rows} pathOf={(row) => row.change.path} keyOf={(row) => row.repo.path + ':' + row.change.path}
+    <FileTree runId={runId} visible={visible && focused} isRepositoryRow={row => !!row.change.submodule} rows={tree} {...expansion}
       onRefresh={pull.onRefresh} refreshing={pull.refreshing}
       fileIcon={(row) => <ChangeBadge status={statusOf(row)} />}
       meta={changes.data.repositories.length > 1 ? (row) => row.repo.label : undefined}

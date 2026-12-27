@@ -34,7 +34,11 @@ export function attentionPresentation(type, {name, sender, hours} = {}, translat
 }
 
 /** Remove paths, control characters and credential-shaped text before displaying a name. */
-export function noticeLabel(value, redact) {
-  if (typeof value !== 'string' || /[\\/]/.test(value)) return '';
-  return redact(value).replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,160);
+const noticeCredential = /-----BEGIN [^-]*PRIVATE KEY-----|\bBearer\s+\S|\b(?:sk-|gh[pousr]_|github_pat_|glpat-)[\w-]{12,}|(?:api[_-]?key|password|passwd|secret|token|authorization|cookie|session[_-]?id)\s*["']?\s*[:=]/i;
+
+export function noticeLabel(value) {
+  if (typeof value !== 'string') return '';
+  const label = value.slice(0, 160).replace(/[\x00-\x1f\x7f]/g, ' ').trim();
+  if (/[\\/]/.test(label)) return '';
+  return noticeCredential.test(label) ? 'Baton' : label;
 }

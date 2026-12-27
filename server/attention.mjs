@@ -8,7 +8,6 @@ import {setImmediate as yieldLoop, setTimeout as sleep} from 'node:timers/promis
 import {attentionPresentation, attentionTypes, noticeLabel, validNoticeId} from '../client/attention.mjs';
 import {resolveLocale, interpolate} from '../client/i18n.mjs';
 import {readFile} from 'node:fs/promises';
-import {diagnosticRedactor} from './diagnostics.mjs';
 import {createPushTransport, fingerprint, pushCredentials} from './push.mjs';
 
 const hour = 3600000;
@@ -26,16 +25,14 @@ export function mergePreferences(previous,patch) {
   return next;
 }
 
-const redact = diagnosticRedactor();
-const label = value => noticeLabel(value,redact);
 
 /** Project untrusted metadata again at the IPC/network boundary. */
 function metadata(input) {
   if (!input || !attentionTypes.includes(input.type) || !validNoticeId(input.id)) return null;
-  const notice = {id:input.id,type:input.type,title:label(input.title) || 'Baton'};
+  const notice = {id:input.id,type:input.type,title:noticeLabel(input.title) || 'Baton'};
   if (input.type.startsWith('communication.')) {
     if (!validNoticeId(input.conversationId)) return null;
-    return {...notice,conversationId:input.conversationId,senderName:label(input.senderName) || 'Baton'};
+    return {...notice,conversationId:input.conversationId,senderName:noticeLabel(input.senderName) || 'Baton'};
   }
   if (!validNoticeId(input.runId) || !validNoticeId(input.taskId)) return null;
   if (input.type === 'attention.reminder') {

@@ -143,7 +143,7 @@ data-home.mjs 为客户端子服务提供统一的默认数据根 ~/.baton/works
 | `history/` | 员工历史工具和派生查询索引 |
 | `runtime/` | CLI、模型目录、Skill/MCP 与私有配置 |
 | `data-home.mjs`、`data-reset.mjs` | 实例路径和显式数据清除 |
-| `diagnostics.mjs` | 本机诊断日志 |
+| `diagnostics.mjs` | 本机诊断日志，保留普通文本，保护已知凭据、私密字段和提示词 |
 
 Store 拥有状态，Runtime 不直接写领域对象。平台执行员工和经理的协调决定，不核验业务质量、节点覆盖或文件证据；记录失败不作为拒收业务结论的理由。
 

@@ -88,8 +88,8 @@ function rememberDirectoryReading(view) {
     if (!staying) releaseMediaPreview(media);
   }
   host.querySelectorAll("details[data-directory-path]").forEach((item) => { view.directoryOpen[item.dataset.directoryPath] = item.open; });
-  const tree = host.querySelector(".artifact-files");
-  if (tree) view.directoryTreeScroll = tree.scrollTop;
+  const tree = host.querySelector(".artifact-root");
+  if (tree) view.directoryTreeScroll = { top: tree.scrollTop, left: tree.scrollLeft };
   const reader = host.querySelector(".markdown-preview, .artifact-preview");
   if (reader && view.previewPath) view.directoryScroll[view.previewPath] = { top: reader.scrollTop, left: reader.scrollLeft };
 }
@@ -160,7 +160,7 @@ function workingFileTree(entries = [], view, theme, changes = false, parent = ""
   const limit = changes ? (view.diffLimits.get(parent) || 100) : sorted.length;
   const rows = sorted.slice(offset, limit).map(entry =>
     entry.type === "directory"
-    ? html`<li><details class="explorer-folder ${entry.path.split('/').length >= 7 ? 'explorer-indent-limit' : ''}" ${folderAttribute}="${entry.path}" ${open[entry.path] === true ? "open" : ""}><summary><span
+    ? html`<li><details class="explorer-folder" ${folderAttribute}="${entry.path}" ${open[entry.path] === true ? "open" : ""}><summary><span
       class="folder-chevron" aria-hidden="true">›</span>${directoryNodeIcon(entry, theme)}<span class="explorer-name" title="${entry.name}">${entry.name}</span><span data-git-directory="${entry.path}"></span>${changes && entry.change ? html`<button class="text-action source-change-marker" data-select-diff="${
       entry.path}" aria-label="${$t(
         "查看 {0} 的仓库提交变化", [entry.path])}" title="${$t("查看仓库提交变化")}">${badge(entry)}</button>` : ""}</summary>${changes
@@ -346,7 +346,7 @@ function renderWorkingDirectory(runId, entering = false) {
       width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path
       d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>${view.downloadingPath ? $t("下载中…") : $t("下载")}</button></div></div>${content}</div></div>`, preview?.audio || preview?.video);
   bindFileTreeDivider(host, view);
-  host.querySelector(".artifact-files").scrollTop = view.directoryTreeScroll || 0;
+  host.querySelector(".artifact-root").scrollTo(view.directoryTreeScroll || {});
   const reader = host.querySelector(".markdown-preview, .artifact-preview");
   if (changed && preview?.flowcharts?.length && !source) {
     for (const block of host.querySelectorAll(".markdown-preview pre > code.language-mermaid, .markdown-preview pre > code.language-flowchart")) {
@@ -561,8 +561,8 @@ function rememberDiffReading(view) {
   if (!host || host.hidden) return;
   view.diffTreeOpen ||= Object.create(null);
   host.querySelectorAll('[data-diff-directory]').forEach(item => { view.diffTreeOpen[item.dataset.diffDirectory] = item.open; });
-  const tree = host.querySelector('.artifact-files');
-  if (tree) view.diffTreeScroll = tree.scrollTop;
+  const tree = host.querySelector('.artifact-root');
+  if (tree) view.diffTreeScroll = { top: tree.scrollTop, left: tree.scrollLeft };
   const reader = host.querySelector('.source-diff-reader');
   if (reader && view.diffPreviewPath) view.diffScroll[view.diffPreviewPath] = { top: reader.scrollTop, left: reader.scrollLeft };
 }
@@ -573,8 +573,7 @@ function renderWorkingChanges(runId, entering = false) {
   const host = $("#working-diff-panel"), view = workspaceView(runId);
   if (!host || view.tab !== 'diff') return;
   syncWorkingRefresh(view);
-  if (!entering && host.querySelector('.artifact-files')) rememberDiffReading(view);
-  const treeScroll = view.diffTreeScroll || 0;
+  if (!entering && host.querySelector('.artifact-root')) rememberDiffReading(view);
   const theme = session.presentationPreferences.directoryTheme || "vscode-light";
   host.dataset.directoryTheme = theme;
   const repositories = view.changes?.repositories || [];
@@ -595,7 +594,7 @@ function renderWorkingChanges(runId, entering = false) {
         d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 12h8M8 16h8"/></svg><span>${$t("完整文件")}</span></button></div></div></div>${workingDiffMarkup(view.diffPreview,
         view.diffLayout)}</div></div>`);
   bindFileTreeDivider(host, view);
-  host.querySelector(".artifact-files").scrollTop = treeScroll;
+  host.querySelector(".artifact-root").scrollTo(view.diffTreeScroll || {});
   host.querySelector('.source-diff-reader')?.scrollTo(view.diffScroll[view.selectedDiffPath] || { top: 0, left: 0 });
   view.diffPreviewPath = view.selectedDiffPath;
 }

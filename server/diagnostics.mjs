@@ -12,26 +12,41 @@ import { configDirs } from "./storage-layout.mjs";
 export function defaultDiagnosticRoot(home = homedir()) { return join(home, ".baton", configDirs.logs); }
 
 const context = new AsyncLocalStorage();
-const privateKey = /password|passwd|secret|token|credential|authorization|cookie|api.?key|session.?id|signature|encrypted|prompt|spawnargs/i;
+const privateEnvironmentKey = /password|passwd|secret|token|credential|authorization|cookie|api.?key|session.?id|signature|encrypted|prompt|spawnargs/i;
 
 // No category mapping or length limit: retain diagnostic wording and stack.
-// This is a best-effort local filter, not a universal secret scanner.
-export function diagnosticRedactor({ secrets = [], prompt = "" } = {}) {
-  let insidePrivateKey = false;
-  const values = [...new Set([...secrets, ...Object.entries(process.env).filter(([key]) => privateKey.test(key)).map(([, value]) => value), prompt,
+// Local logs protect named fields and known values without guessing credentials from prose.
+const privateFields = new Set(['password', 'passwd', 'secret', 'token', 'apikey', 'accesstoken', 'refreshtoken', 'credential', 'credentials', 'privatekey', 'authorization', 'cookie', 'sessionid', 'signature', 'encrypted', 'prompt', 'systemprompt', 'spawnargs']);
+export function privateField(key) {
+  return privateFields.has(key.toLowerCase().replace(/[_-]/g, ''));
+}
+
+export function localLogFilter(options) {
+  return fieldFilter(options, false);
+}
+
+// External integrations retain their separate disclosure boundary.
+export function diagnosticRedactor(options) {
+  return fieldFilter(options, true);
+}
+
+function fieldFilter({ secrets = [], prompt = "" } = {}, external) {
+  const values = [...new Set([...secrets, ...Object.entries(process.env).filter(([key]) => privateEnvironmentKey.test(key)).map(([, value]) => value), prompt,
     ...prompt.split('\n').filter(line => line.length >= 24)].filter(value => typeof value === "string" && value.length >= 4))].sort((a, b) => b.length - a.length);
+  let insidePrivateKey = false;
   function text(value) {
-    let output = String(value);
-    if (insidePrivateKey || /-----BEGIN [^-]*PRIVATE KEY-----/.test(output)) {
-      insidePrivateKey = !/-----END [^-]*PRIVATE KEY-----/.test(output);
+    if (external && (insidePrivateKey || /-----BEGIN [^-]*PRIVATE KEY-----/.test(value))) {
+      insidePrivateKey = !/-----END [^-]*PRIVATE KEY-----/.test(value);
       return "[REDACTED PRIVATE KEY]";
     }
+    let output = String(value);
     for (const secret of values) output = output.replaceAll(secret, "[REDACTED]").replaceAll(JSON.stringify(secret).slice(1, -1), "[REDACTED]");
+    if (!external) return output;
     return output
-      .replace(/-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?-----END [^-]*PRIVATE KEY-----/g, "[REDACTED PRIVATE KEY]")
       .replace(/\bBearer\s+[^\s"'\\]+/gi, "Bearer [REDACTED]")
       .replace(/\b(?:sk-[a-zA-Z0-9_-]{12,}|gh[pousr]_[a-zA-Z0-9_]{12,}|github_pat_[a-zA-Z0-9_]+|glpat-[a-zA-Z0-9_-]+)/g, "[REDACTED]")
-      .replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+:[^\s/@]+@/gi, "$1[REDACTED]@")
+      // Start at the delimiter so a long Base64 token is never retried as a URL scheme.
+      .replace(/:\/\/[^\s/@:]+:[^\s/@]+@/g, "://[REDACTED]@")
       .replace(/((?:api[_-]?key|password|passwd|secret|token|authorization|cookie|session[_-]?id)\s*["']?\s*[:=]\s*)(?:"[^"\n]*"|'[^'\n]*'|[^\s,;}]+)/gi, "$1[REDACTED]");
   }
   return function clean(value, seen = new WeakSet()) {
@@ -45,7 +60,7 @@ export function diagnosticRedactor({ secrets = [], prompt = "" } = {}) {
       ? [...new Set(["name", "message", "stack", "cause", ...Object.getOwnPropertyNames(value)])].map(key => [key, value[key]])
       : Object.entries(value);
     const result = Array.isArray(value) ? [] : {};
-    for (const [key, item] of entries) result[key] = privateKey.test(key) ? "[REDACTED]" : clean(item, seen);
+    for (const [key, item] of entries) result[key] = (external ? privateEnvironmentKey.test(key) : privateField(key)) ? "[REDACTED]" : clean(item, seen);
     seen.delete(value);
     return result;
   };
@@ -61,7 +76,7 @@ export function createDiagnosticLog({ directory = process.env.BATON_LOG_DIR || d
     let total=files.reduce((sum,{info})=>sum+info.size,0);
     for(const {path,info} of files)if(path!==filePath && (total>retentionBytes || info.mtimeMs<Date.now()-retentionDays*86400000)){unlinkSync(path);total-=info.size;}
   }
-  function write(event, fields = {}, redact = diagnosticRedactor()) {
+  function write(event, fields = {}, redact = localLogFilter()) {
     let fd;
     try {
       mkdirSync(directory, { recursive: true, mode: 0o700 });
@@ -97,7 +112,7 @@ export function createAsyncDiagnosticLog(options={}) {
   worker.on('error',error=>{failed=true;for(const finish of flushes.values())finish(false);pendingBytes=0;fallback.write('diagnostics.writer_failed',{error,dropped});status=fallback.status();worker.unref();});
   const enqueue=record=>{const bytes=Buffer.byteLength(record);pendingBytes+=bytes;worker.ref();worker.postMessage({record,bytes});};
   const api={
-    write(event,fields={},redact=diagnosticRedactor()) {
+    write(event,fields={},redact=localLogFilter()) {
       const record=redact({timestamp:new Date().toISOString(),pid:process.pid,event,...context.getStore()?.fields,...fields});
       const fatal=['process.uncaught','process.exit'].includes(event),critical=fatal||Boolean(fields.error)||/failed|error|failure/.test(event);
       if(fatal||failed)return fallback.write(event,record,value=>value);
@@ -125,7 +140,7 @@ export function instanceDiagnosticDirectory(databasePath) {
 export function diagnostics() { return defaultLog ||= createAsyncDiagnosticLog(); }
 export function diagnostic(event, fields = {}) {
   const current = context.getStore();
-  return (current?.logger || diagnostics()).write(event, fields, current?.redact || diagnosticRedactor());
+  return (current?.logger || diagnostics()).write(event, fields, current?.redact || localLogFilter());
 }
 export function withDiagnosticContext(fields, work, { redact, logger } = {}) {
   const parent = context.getStore();

@@ -8,7 +8,7 @@ import { withHistoryTools } from "./history/bridge.mjs";
 import { diagnostic, withDiagnosticContext } from "./diagnostics.mjs";
 import { createRunFiles } from "./run-files.mjs";
 import { communicationPrompt } from "./prompts.mjs";
-import { runRuntime, retryableRuntimeFailure, RuntimeSessionMissingError, redactExternalText, separateRuntimeSession, promptSnapshot } from "./runtime/local-cli.mjs";
+import { runRuntime, retryableRuntimeFailure, RuntimeSessionMissingError, normalizeReplyText, separateRuntimeSession, promptSnapshot } from "./runtime/local-cli.mjs";
 
 // Private replies have one body; groups may explicitly address peer members.
 const actions = ['reply','ask','answer','tell','delegate','report'];
@@ -91,7 +91,7 @@ export function createCommunicationService(store, options = {}) {
         if (!parsed || typeof parsed.reply !== "string" || !parsed.reply.trim()) throw new Error("Agent 沟通回复为空");
         if(Array.isArray(parsed) || Object.keys(parsed).some(key=>key!=="reply" && !(group && ["mentionAgentIds","action"].includes(key))))throw new Error(group ? "群聊回复只接受 reply、action 和 mentionAgentIds" : "沟通回复只接受 reply");
         if (group && !Array.isArray(parsed.mentionAgentIds)) throw new Error("群聊回复须提供 mentionAgentIds，普通答复用 []");
-        const reply = redactExternalText(parsed.reply);
+        const reply = normalizeReplyText(parsed.reply);
         if (group && !actions.includes(parsed.action)) throw Error('群聊回复缺少有效 action');
         if (running()) store.completeCommunication(key, item.id, reply, group ? parsed.mentionAgentIds : [], group ? parsed.action : 'reply');
         diagnostic("communication.completed");
@@ -100,7 +100,7 @@ export function createCommunicationService(store, options = {}) {
         if (error.name === 'AbortError' || !store.communicationAttemptRunning(key,item.id,item.attempts)) return;
         diagnostic("communication.failed", { error });
         const transient = error === providerError && retryableRuntimeFailure(error);
-        store.failCommunication(key, item.id, redactExternalText(error.message || "回复失败"), error instanceof RuntimeSessionMissingError, transient ? autoRetryDelayMs : null);
+        store.failCommunication(key, item.id, normalizeReplyText(error.message || "回复失败"), error instanceof RuntimeSessionMissingError, transient ? autoRetryDelayMs : null);
       } finally {unregister();release?.();}
   }
   function pump(key) {

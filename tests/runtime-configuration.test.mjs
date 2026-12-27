@@ -10,13 +10,13 @@ import { createCatalogFixtureStore as createStore } from "./fixture-store.mjs";
 import { runClaudeCodeCli, runCodexCli, separateRuntimeSession, runtimeFailureSummary, runtimeFailureDetail, retryableRuntimeFailure, runtimeAuthenticationFailure, executionContent, promptSnapshot } from "../server/runtime/local-cli.mjs";
 const codexProbeFixture = 'if(process.argv.includes("features")){console.log("skip_host_skill_discovery stable false");process.exit(0);}if(process.argv.includes("mcp")&&process.argv.includes("list")){console.log("[]");process.exit(0);}\n';
 
-test("dispatch prompt snapshots keep business text but redact credential shapes", () => {
+test("dispatch prompt snapshots retain literal local text within byte limits", () => {
   const snapshot = promptSnapshot('你是「员工」。\n任务：展示优化\napi_key: PROMPT_SECRET_SENTINEL\nghp_abcdefghijklmnopqrstuv\n-----BEGIN PRIVATE KEY-----\nKEY_SENTINEL\n-----END PRIVATE KEY-----\nhttps://user:PASS_SENTINEL@host/repo.git\n正常业务文本');
   assert.equal(snapshot.kind, "prompt-snapshot");
   assert.match(snapshot.prompt.text, /展示优化/);
   assert.match(snapshot.prompt.text, /正常业务文本/);
-  assert.doesNotMatch(snapshot.prompt.text, /PROMPT_SECRET_SENTINEL|KEY_SENTINEL|PASS_SENTINEL|ghp_abcdefghijkl/);
-  assert.equal(snapshot.prompt.redacted, true);
+  assert.match(snapshot.prompt.text, /api_key: PROMPT_SECRET_SENTINEL/);
+  assert.equal(snapshot.prompt.redacted, false);
   assert.equal(snapshot.prompt.truncated, false);
   const clean = promptSnapshot('没有任何凭据形态的普通提示词');
   assert.equal(clean.prompt.redacted, false);
@@ -35,18 +35,22 @@ test("prompt snapshot budget includes JSON escaping and envelope bytes", () => {
   }
 });
 
-test("execution content is bounded, redacted and separated from durable event metadata", () => {
+test("execution content protects structured secrets and prompts without filtering local prose", () => {
   const content = executionContent({ text: 'hello <script>alert(1)</script>\nPRIVATE PROMPT\nghp_abcdefghijklmnopqrstuv', input: { command: 'node --test', token: 'TOKEN_SENTINEL' }, output: 'Authorization: SECRET_SENTINEL\n-----BEGIN PRIVATE KEY-----\nKEY_SENTINEL\n-----END PRIVATE KEY-----\n' + 'x'.repeat(13000), thinking: 'Check edge cases' }, 'PRIVATE PROMPT');
   assert.match(content.fields.input.text, /node --test/);
   assert.equal(content.fields.output.truncated, true);
   assert.equal(content.fields.output.text.length, 12000);
-  assert.doesNotMatch(JSON.stringify(content), /PRIVATE PROMPT|TOKEN_SENTINEL|SECRET_SENTINEL|KEY_SENTINEL|ghp_abcdefghijkl/);
+  assert.doesNotMatch(JSON.stringify(content), /PRIVATE PROMPT|TOKEN_SENTINEL/);
+  assert.match(content.fields.text.text, /ghp_abcdefghijkl/);
+  assert.match(content.fields.output.text, /Authorization: SECRET_SENTINEL/);
   const separated = separateRuntimeSession({ data: { auditVersion: 2, sessionId: 'private-session' }, content });
   assert.equal(separated.content, content);
   assert.equal(separated.auditEvent.content, undefined);
   assert.equal(separated.auditEvent.data.sessionId, undefined);
   const secrets = executionContent({ output: 'AWS_SECRET_ACCESS_KEY=ENV_SENTINEL\nexport CUSTOM_ACCESS_TOKEN="ENV_SENTINEL"\n--password FLAG_SENTINEL\nnormal output', input: { privateKey: 'KEY_SENTINEL' } });
-  assert.doesNotMatch(JSON.stringify(secrets), /ENV_SENTINEL|FLAG_SENTINEL|KEY_SENTINEL/);
+  assert.doesNotMatch(JSON.stringify(secrets), /KEY_SENTINEL/);
+  assert.match(secrets.fields.output.text, /ENV_SENTINEL/);
+  assert.match(secrets.fields.output.text, /FLAG_SENTINEL/);
   assert.match(secrets.fields.output.text, /normal output/);
 });
 
@@ -89,7 +93,7 @@ test("missing CLI gives actionable safe failure instead of a generic retry", asy
 });
 
 test('original errors retain actionable details while retry eligibility is separate and conservative', () => {
-  assert.equal(runtimeFailureDetail('API Error: 401 token=secretvalue'), 'API Error: 401 token=[REDACTED]');
+  assert.equal(runtimeFailureDetail('API Error: 401 token=secretvalue'), 'API Error: 401 token=secretvalue');
   for(const message of ['ENOENT missing-cli','EACCES /some/path','API Error: 401','Unknown failure','invalid plugin hash','Provider 执行失败，请稍后重试。']) assert.equal(retryableRuntimeFailure(new Error(message)), false, message);
   for(const message of ['API Error: 429 rate_limit','API Error: 503','ECONNRESET']) assert.equal(retryableRuntimeFailure(new Error(message)), true, message);
   assert.equal(retryableRuntimeFailure(Object.assign(new Error('503'),{retryable:false})),false);
@@ -282,7 +286,8 @@ test("Codex adapter uses explicit resume, retains only tool audit metadata and c
     assert.equal(events.find((event) => event.data.toolResultId)?.data.toolInput, undefined);
     assert.equal(events.find((event) => event.data.toolUseId === "tool2")?.data.toolInput, undefined);
     assert.equal(events.find((event) => event.providerEventType === "stderr")?.message, "Provider 诊断输出已隐藏");
-    assert.doesNotMatch(JSON.stringify(events), /QUALITY_SENTINEL/);
+    assert.doesNotMatch(JSON.stringify(events.map(event => separateRuntimeSession(event).auditEvent)), /QUALITY_SENTINEL/);
+    assert.match(JSON.stringify(events.map(event => event.content)), /QUALITY_SENTINEL_OUTPUT/);
     await assert.rejects(runCodexCli({ ...input, prompt: "fail" }), /test \[REDACTED\]ure/);
     const structuredFailureEvents = [];
     await assert.rejects(runCodexCli({ ...input, prompt: "stderr-fail", onEvent: async (event) => structuredFailureEvents.push(event) }), (error) => {
@@ -460,10 +465,10 @@ test("execution content does not mistake whitespace normalization for sensitive-
   assert.equal(content.fields.text.redacted,false);
   assert.deepEqual(executionContent({thinking:" \n\t "}).fields.thinking,{text:"",truncated:false,redacted:false});
   const filtered = executionContent({thinking:"检查输入\nAPI_KEY=SECRET_SENTINEL\n继续处理"});
-  assert.equal(filtered.fields.thinking.redacted,true);
+  assert.equal(filtered.fields.thinking.redacted,false);
   assert.match(filtered.fields.thinking.text,/检查输入/);
   assert.match(filtered.fields.thinking.text,/继续处理/);
-  assert.doesNotMatch(filtered.fields.thinking.text,/SECRET_SENTINEL/);
+  assert.match(filtered.fields.thinking.text,/SECRET_SENTINEL/);
 });
 
 // A stream-json result closes a turn, not the CLI invocation. Background task
@@ -537,7 +542,7 @@ setInterval(()=>{},1000);`,{mode:0o700});
   assert.equal(frames,2);
 });
 
-test('Claude retry and stderr retain useful diagnostics without request bodies or credentials', async()=>{
+test('Claude retry and stderr retain local wording without request bodies or prompt echoes', async()=>{
  const root=await mkdtemp(join(tmpdir(),'af-retry-detail-'));
  try{
   const executable=join(root,'fixture.mjs'),events=[];
@@ -550,7 +555,7 @@ console.log(JSON.stringify({type:'result',subtype:'success',structured_output:{o
   assert.deepEqual(JSON.parse(result.finalText),{ok:true});
   const detail=events.find(e=>e.data?.subtype==='api_retry').content.fields.text.text;
   for(const fact of ['429','30000','quota exceeded','rate_limit_error','req-diagnostic'])assert.ok(detail.includes(fact),fact);
-  const output=JSON.stringify(events.map(e=>e.content));assert.doesNotMatch(output,/PRIVATE_REQUEST_BODY|SECRET_SENTINEL|SYSTEM_PROMPT_SENTINEL|USER_PROMPT_SENTINEL/);
+  const output=JSON.stringify(events.map(e=>e.content));assert.doesNotMatch(output,/PRIVATE_REQUEST_BODY|SYSTEM_PROMPT_SENTINEL|USER_PROMPT_SENTINEL/);assert.match(output,/Bearer SECRET_SENTINEL/);
   assert.ok(events.some(e=>e.providerEventType==='stderr'&&e.content));
  }finally{await rm(root,{recursive:true,force:true});}
 });

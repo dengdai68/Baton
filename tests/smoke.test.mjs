@@ -1874,7 +1874,7 @@ console.log(JSON.stringify({ type: "result", result: JSON.stringify(out) }));
     assert.match(failedTrace.error, /API Error: 503 QUALITY_SENTINEL_PROVIDER_FAILURE/);
     assert.equal(waitingDispatch.lastError, failedTrace.error);
     assert.ok(waiting.events.some((event) => event.type === "trace.failed" && event.data.traceId === failedTrace.id && event.data.auditVersion === 2 && event.data.failureKind === "provider"));
-    assert.doesNotMatch(JSON.stringify(waiting), /QUALITY_SENTINEL_TOKEN/);
+    assert.match(failedTrace.error, /token=QUALITY_SENTINEL_TOKEN/);
     assert.doesNotMatch(await readFile(join(root, "run-files", "runs", run.id, "traces", failedTrace.id, "events.ndjson"), "utf8"), /QUALITY_SENTINEL_PROVIDER_FAILURE|QUALITY_SENTINEL_TOKEN/);
     store.retryScheduledDispatches(run.id);
     assert.equal(store.getDispatch(waitingDispatch.id).status,"queued");

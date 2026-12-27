@@ -1,22 +1,19 @@
 import {attentionTypes, attentionPresentation, noticeLabel, validNoticeId as identifier} from '../../client/attention.mjs';
-import {diagnosticRedactor} from '../../server/diagnostics.mjs';
-const redact=diagnosticRedactor();
 
-const label = value => noticeLabel(value,redact);
 // Only metadata from the owned service is accepted. No URL, message body,
 // prompt, attachment or renderer-provided notification payload is supported.
 export function desktopNotice(input) {
   if(!input || typeof input!=='object' || Array.isArray(input) || !identifier(input.id))return null;
-  const title=label(input.title);if(!title)return null;
+  const title=noticeLabel(input.title);if(!title)return null;
   if (!attentionTypes.includes(input.type)) return null;
   if (input.type === 'attention.reminder' && !(Number.isSafeInteger(input.hours) && input.hours > 0)) return null;
   if(!input.type.startsWith('communication.') && identifier(input.runId) && identifier(input.taskId))return {
     id:input.id,type:input.type,targetId:input.runId,route:'/runs/'+input.runId,
     options:{id:input.id,groupId:'task-'+input.taskId,...attentionPresentation(input.type,{name:title,hours:input.hours})}
   };
-  if(input.type.startsWith('communication.') && identifier(input.conversationId) && label(input.senderName))return {
+  if(input.type.startsWith('communication.') && identifier(input.conversationId) && noticeLabel(input.senderName))return {
     id:input.id,type:input.type,targetId:input.conversationId,route:'/communication/'+input.conversationId,
-    options:{id:input.id,groupId:'chat-'+input.conversationId,...attentionPresentation(input.type,{name:title,sender:label(input.senderName)})}
+    options:{id:input.id,groupId:'chat-'+input.conversationId,...attentionPresentation(input.type,{name:title,sender:noticeLabel(input.senderName)})}
   };
   return null;
 }
