@@ -45,6 +45,8 @@ type TransportEvents = {
 };
 
 declare class BatonTransportModule extends NativeModule<TransportEvents> {
+  armCrash(id: string): void;
+  markFatal(reason: string): void;
   inspectCertificate(origin: string): Promise<{fingerprint:string; trusted:boolean}>;
   request(options: TransportRequest): Promise<TransportResponse>;
   openStream(id: string, options: TransportRequest): void;

@@ -249,7 +249,12 @@ export default function Conversation() {
             ))}
           </View>
         ) : undefined}
-        ListEmptyComponent={<EmptyState icon={MessageSquare} title={$t('从一句话开始沟通。消息将持续保留。')} />}
+        ListEmptyComponent={
+          // FlatList injects the inverse transform and onLayout into this root.
+          <View>
+            <EmptyState icon={MessageSquare} title={$t('从一句话开始沟通。消息将持续保留。')} />
+          </View>
+        }
       />
       <Composer
         value={draft}

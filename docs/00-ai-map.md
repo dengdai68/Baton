@@ -27,3 +27,5 @@
 手机项目选择见 [项目选择器](../apps/mobile/src/features/tasks/project-picker.tsx) 和 [请求参数](../apps/mobile/src/features/tasks/projects.ts)。
 
 普通任务的批量用户澄清见[调用桥](../server/history/bridge.mjs)、[MCP 适配器](../server/history/interaction-mcp.mjs)及[回归](../tests/ask-user.test.mjs)。
+
+手机崩溃记录从 [crash-log.ts](../apps/mobile/src/workspace/crash-log.ts) 到 [设备路由](../server/http/routes/account.mjs)，见[工作空间协议](31-workspace-service.md)。

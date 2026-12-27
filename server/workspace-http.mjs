@@ -77,6 +77,7 @@ const mcpToolsRead = /^\/api\/runtime\/mcp-marketplace\/[^/]+\/tools$/;
 /** Whether a paired device of this scope may call this desktop API route. */
 export function deviceApiAllowed(method, path, scope = "mobile") {
   if (scope === 'mobile' && /^\/api\/agents\/[^/]+\/memories(?:\/|$)/.test(path)) return false;
+  if (path === '/api/devices/current/crashes') return scope === 'mobile' && method === 'POST';
   if (path === '/api/devices/current/push') return scope === 'mobile' && ['PUT','DELETE'].includes(method);
   if (path === '/api/settings/notifications') return method === 'GET';
   if (path === "/api/projects") return ["GET", "POST"].includes(method);

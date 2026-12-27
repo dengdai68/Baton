@@ -1,3 +1,5 @@
+import {note,startLog} from '@/workspace/crash-log';
+import {useSegments} from 'expo-router';
 import { ErrorState } from '@/ui/states';
 // Root: theme, data cache, workspace session and toasts around one Stack.
 import { compactLeadingOptions } from '@/ui/header';
@@ -33,7 +35,13 @@ function Shell() {
   usePushLifecycle();
   const [fontLoaded,fontError] = useFonts({'Noto Sans SC':require('@shared/fonts/NotoSansSC-VariableFont.ttf')});
   const { scheme, colors } = useTheme();
-  const { ready, active, expired,loadError,retryLoad } = useSession();
+  const { ready, active, client, expired,loadError,retryLoad } = useSession();
+  const segments=useSegments();
+  const route=segments.join('/');
+  useEffect(()=>{
+    if(active?.installationId && client && !expired) return startLog(active.installationId,active.addedAt,client);
+  },[active?.installationId,active?.addedAt,client,expired]);
+  useEffect(()=>{ note('open',route.split('/')); },[route,active?.installationId,client]);
   useEffect(() => {
     if (ready && (fontLoaded || fontError)) void SplashScreen.hideAsync();
   }, [ready,fontLoaded,fontError]);
@@ -77,7 +85,7 @@ function Shell() {
 
 export default function RootLayout() {
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView style={{ flex: 1 }} onTouchStart={()=>note('touch')}>
       <ThemeProvider>
         <QueryClientProvider client={queryClient}>
           <SessionProvider>
