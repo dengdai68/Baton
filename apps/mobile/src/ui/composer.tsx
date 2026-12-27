@@ -139,8 +139,11 @@ export function Composer({ value, onChange, onSend, sending, disabled, placehold
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           accessibilityLabel={$t('消息内容')}
-          style={{ minHeight: askUser ? 34 : 44, maxHeight: askUser ? 34 : 160, paddingHorizontal: 12, paddingTop: askUser ? 6 : 10, paddingBottom: 6,
-            fontSize: askUser ? 14 : 16, lineHeight: askUser ? 20 : 22, color: askUser && scheme === 'light' ? '#1b1f26' : colors.text, fontFamily: askUser ? 'Noto Sans SC' : undefined }}
+          style={{ minHeight: askUser ? 34 : 44, maxHeight: askUser ? 34 : 160, paddingHorizontal: 12,
+            ...(askUser && Platform.OS === 'android'
+              ? { paddingVertical: 0, textAlignVertical: 'center' as const, includeFontPadding: false }
+              : { paddingTop: askUser ? 6 : 10, paddingBottom: 6, lineHeight: askUser ? 20 : 22 }),
+            fontSize: askUser ? 14 : 16, color: askUser && scheme === 'light' ? '#1b1f26' : colors.text, fontFamily: askUser ? 'Noto Sans SC' : undefined }}
         />
         {(onAttach || mentionables.length || !hideSubmit) ? <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, paddingBottom: 4 }}>
           {onAttach ? iconButton(Paperclip, $t('添加附件'), () => onAttach('file')) : null}
