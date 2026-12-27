@@ -283,6 +283,10 @@ Store.subscribeNotifications 发布未来已提交的任务待验收/完成及�
 
 目录顺序：`persistence.queryEntities` 让员工、角色、团队、工作流按写入位置倒序（最新创建在前），任务与沟通会话按最近活动倒序；`/api/{agents,roles,teams,workflow-templates}?page=` 的 App 目录页与 CLI list 因此同序。不带 `page` 的完整列表保持原有顺序，HTTP 参数与字段不变。
 
+分页 `collaborationWorkspace` 与完整工作区概要通过同一 `currentRunAgent` 解析参与者和经理：员工改名后，协作消息按 ID 使用当前名称，已删除或无法解析的成员保留消息内快照。分页不会改写冻结消息或按名称合并身份。
+
+员工目录 `team` 与 `search`、`role`、`status` 组合后计数分页：省略或空值不限制；团队 ID 用 `EXISTS` 匹配当前团队的 `memberAgentIds`，多团队员工不重复；`none` 只匹配不属于任何现存团队的员工。停用团队仍算归属，旧 `managerAgentId` 按 `listTeams` 的当前成员投影计入，删除团队后不再贡献归属。过滤在 SQL 的 total/page 查询之前完成。
+
 ## 多语言边界
 
 服务端错误、事件与系统消息继续以简体中文源文字产生和存储，不随界面语言变化；客户端在展示点用 `$tm` 翻译已知文字，未知文字原样显示；默认工作流快照（`id: null`）与消息中的操作者/全体团队名称同样以源文字冻结，只在展示时翻译。认证守卫允许未登录读取 `/client/i18n.mjs`（不含凭据的静态脚本）；译文目录由桌面宿主经 preload 交付，不经 HTTP 公开。

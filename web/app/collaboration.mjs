@@ -16,6 +16,12 @@ import { openModal } from "./dialogs.mjs";
 import { markdownReady, ensureMarkdownVendors, markdownContent } from "./console-content.mjs";
 import { showSnapshotMedia } from "./files.mjs";
 
+/** Resolve a current employee by Run/source ID without merging same-name identities. */
+export function currentAgentOf(run, agents, party) {
+  return (party?.type === 'agent' && party.id
+    ? run.participants?.find(agent => agent.id === party.id || agent.sourceAgentId === party.id) || agents.find(agent => agent.id === party.id) : null) || null;
+}
+
 const taskAttachmentInputs = html`<input type="file" multiple data-task-file hidden><input type="file" multiple
   accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp" data-task-image-file hidden>`;
 
@@ -467,6 +473,7 @@ export function createCollaboration({ lanes, renderWorkspace, loadWorkspace, ope
       entry => entry.status !== "confirmed" && entry.replyToMessageId === view.replyToMessageId);
     if (view.replyToMessageId === undefined || (view.replyToMessageId && !questions.some(item => item.id === view.replyToMessageId) && !awaitingReply)) view.replyToMessageId = questions[0]?.id || "";
     const replyQuestion=questions.find(item=>item.id===view.replyToMessageId) || awaitingReply?.replyQuestion;
+    const replySender = currentAgentOf(run,agents,replyQuestion?.sender);
     records.sort((a,b)=>Number(b.interactionKind === 'task_created') - Number(a.interactionKind === 'task_created') || Date.parse(a.timestamp)-Date.parse(b.timestamp));
     const messagingBlocked = Boolean(run.task.archivedAt || run.status === "failed");
     const composerBlocked = messagingBlocked || pendingQuestions.length > 0;
@@ -493,8 +500,7 @@ export function createCollaboration({ lanes, renderWorkspace, loadWorkspace, ope
     const recipientOf = item => {
       if (!item.to || item.recipientType === "human" || item.recipientType === "team") return null;
       const id = item.addressedRecipientId;
-      return (id && (run.participants?.find(agent => agent.id === id || agent.sourceAgentId === id) || agents.find(agent => agent.id === id)))
-        || run.participants?.find(agent => agent.type !== "human" && agent.name === item.to) || (run.manager?.name === item.to ? run.manager : null);
+      return currentAgentOf(run,agents,{type:'agent',id}) || run.participants?.find(agent => agent.type !== "human" && agent.name === item.to) || (run.manager?.name === item.to ? run.manager : null);
     };
     /** The recipient reads like a sender: an employee gets its avatar and bold name in its own color. */
     const recipientMarkup = item => {
@@ -528,8 +534,7 @@ export function createCollaboration({ lanes, renderWorkspace, loadWorkspace, ope
     const renderRow = (item, startsDay) => {
       // Sender identity is saved with the Message. Frozen participants also
       // cover historical members missing from the compact latest Trace page.
-      const sender = item.senderId && (run.participants?.find(agent => agent.id === item.senderId || agent.sourceAgentId === item.senderId)
-        || agents.find(agent => agent.id === item.senderId)) || { name: item.from };
+      const sender = currentAgentOf(run,agents,{type:item.senderType,id:item.senderId}) || { name: item.from };
       const divider = startsDay ? html`<div class="communication-day-divider"><time datetime="${item.timestamp}">${
         communicationDayLabel(item.timestamp)}</time></div>` : "";
       const clarification = item.clarification;
@@ -566,7 +571,7 @@ export function createCollaboration({ lanes, renderWorkspace, loadWorkspace, ope
     <form class="instruction-form" id="instruction-form">
       <input type="hidden" name="replyToMessageId" value="${view.replyToMessageId || ''}">
       <label class="sr-only" for="instruction-text">${$t("消息内容")}</label><div class="message-composer-card">
-      ${view.replyToMessageId && awaitingReply?.status !== "sending" ? html`<div class="reply-context"><span title="${replyQuestion?.content || ''}">${$t("回复")} <strong>${partyName(replyQuestion?.sender.type,replyQuestion?.sender.name) || ''}</strong>：${
+      ${view.replyToMessageId && awaitingReply?.status !== "sending" ? html`<div class="reply-context"><span title="${replyQuestion?.content || ''}">${$t("回复")} <strong>${partyName(replyQuestion?.sender.type,replySender?.name || replyQuestion?.sender.name) || ''}</strong>：${
         replyQuestion?.content || ''}</span><button type="button" class="text-action" data-clear-reply aria-label="${$t("取消当前回复")}">×</button></div>` : ''}
       <div class="mention-wrap"><div class="message-composer-input"><div class="communication-draft-attachments" data-task-attachments>${draftAttachments(view.attachments, "task",
         view.sending || composerBlocked)}</div><textarea id="instruction-text" name="content" rows="2" placeholder="${pendingQuestions.length ? $t("请先回答上方待答问题…") : $t("输入消息…")}" ${

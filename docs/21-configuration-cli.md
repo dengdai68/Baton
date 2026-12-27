@@ -80,6 +80,8 @@ Baton 清单中的独立 Skill 元数据无效，或包内既没有 Runtime 可�
 
 `agents list --role ID_OR_NAME` 按当前绑定角色精确 ID 或唯一名称筛选；同名歧义拒绝并要求 ID，不存在的角色明确失败。与 --search 组合后分页/--all，和 App 角色下拉一致。沿用受认证 /api/agents、/api/roles 的目录读模型，不新增写入字段或权限。角色卡片移除 ID、创建时间与绑定人数仅属呈现调整，CLI ID 仍用于关联。
 
+`agents list --team ID_OR_NAME` 按当前团队的 `memberAgentIds` 筛选；`--team none` 只查未加入任何现存团队的员工，停用团队仍算归属。团队名称使用精确唯一匹配，歧义或不存在明确失败；角色与团队共用一次引用目录读取。HTTP `team` 与 `role`、`search`、`status` 组合后在服务端去重、计数、分页，`--all` 连续读取全部匹配页。CLI 同步支持 `--status all|active|inactive` 并在请求前校验枚举。App 团队下拉和 CLI 使用同一 `/api/agents` 契约，不做当前页本地过滤。
+
 roles create/update 的 schema 与 App 同步增加 extensionSelection，必须同时提供 pluginIds/mcpIds，均引用已安装版本；创建省略为空，更新省略保留，两个空数组清空。roles list/get 返回选择 ID；agents list/get 的 inheritedExtensionSelection 表示角色继承来源，runtime.extensionSelection 仍为直接选择。保存时校验 Provider 兼容及合并命名空间，执行自动去重。automations delete ID --yes 仅删除停用自动化，同时终止关联执行并永久删除全部任务和触发记录，返回 taskIds/runIds；与 App 删除确认一致。
 
 MCP工具列表：baton mcps tools MCP_ID [--refresh]，返回tools、total、checkedAt，包含工具名称/说明和输入/输出schema，45秒超时，成功缓存60秒，失败明确返回错误且不缓存。使用受认证POST /api/runtime/mcp-marketplace/:id/tools，过期/已删ID拒绝；不读取数据库或绕过私有配置管理，不调用具体工具。

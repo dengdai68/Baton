@@ -103,6 +103,7 @@ export function commandUsage(group, operation) {
   if (group === 'auth') return `baton auth ${operation}${operation === 'login' ? ' --username NAME [--password-stdin]' : ''}`;
   const id = ['get', 'update', 'delete', 'test', 'trigger', 'triggers', 'tools', 'check-compatibility'].includes(operation) ? ' ID' : operation === 'models' ? ' PROVIDER' : '';
   if (group === 'automations' && ['list', 'triggers'].includes(operation)) return `baton automations ${operation}${id}${operation === 'list' ? ' [--search TEXT]' : ''} [--status STATUS] [--page N | --all]`;
+  if(group==='agents' && operation==='list') return 'baton agents list [--search TEXT] [--role ID_OR_NAME] [--team ID_OR_NAME|none] [--status all|active|inactive] [--page N | --all]';
   const file = ['create', 'update', 'import'].includes(operation) ? ' --file FILE.json' : '';
   const yes = ['delete', 'test'].includes(operation) ? ' --yes' : '';
   return `baton ${group} ${operation}${id}${file}${yes}${operation === 'list' ? ' [--page N | --all] [--search TEXT]' : ''}`;

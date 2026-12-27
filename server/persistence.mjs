@@ -617,7 +617,7 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
         AND ${directoryField('status')} IN (${placeholders})
       `).get(...statuses).total;
     },
-    queryEntities(collection, { search = '', status = '', role = '', workflow = '', project = '', archived = false, page = 1, pageSize = 20 } = {}) {
+    queryEntities(collection, { search = '', status = '', role = '', team = '', workflow = '', project = '', archived = false, page = 1, pageSize = 20 } = {}) {
       if (!['tasks','agents','roles','teams','workflowTemplates','communicationConversations','automations','automationTriggers'].includes(collection)) throw new Error('目录无效');
       page=Number(page);pageSize=Number(pageSize);
       if(!Number.isSafeInteger(page)||page<1||!Number.isSafeInteger(pageSize)||pageSize<1||pageSize>100)throw new Error('分页参数无效');
@@ -639,6 +639,16 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
       else if (collection === 'tasks' && status === 'interrupted') clauses.push(`${field('status')} IN ('failed','blocked')`);
       else if(status && status!=='all'){clauses.push(`${field('status')}=?`);values.push(status);}
       if(role){clauses.push(`EXISTS(SELECT 1 FROM json_each(value_json,'$.roleIds') WHERE value=?)`);values.push(role);}
+      if(collection==='agents' && team) {
+        // EXISTS keeps multi-team employees unique. Include the legacy manager
+        // projection used by listTeams; inactive teams still represent membership.
+        const membership=`(EXISTS(SELECT 1 FROM json_each(team_record.value_json,'$.memberAgentIds') WHERE value=workspace_entities.id) OR json_extract(team_record.value_json,'$.managerAgentId')=workspace_entities.id)`;
+        if(team==='none') clauses.push(`NOT EXISTS(SELECT 1 FROM workspace_entities team_record WHERE team_record.collection='teams' AND ${membership})`);
+        else {
+          clauses.push(`EXISTS(SELECT 1 FROM workspace_entities team_record WHERE team_record.collection='teams' AND team_record.id=? AND ${membership})`);
+          values.push(team);
+        }
+      }
       const where=clauses.join(' AND '), total=database.prepare(`SELECT COUNT(*) total FROM workspace_entities WHERE ${where}`).get(...values).total;
       const totalPages=Math.max(1,Math.ceil(total/pageSize));page=Math.min(page,totalPages);
       // Directories read newest first, shared by the App and CLI: tasks and

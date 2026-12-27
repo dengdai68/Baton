@@ -17,7 +17,7 @@ import { collaborationRecords } from '../client/console-projections.mjs';
 function parse(argv) {
   const args = [], flags = {};
   const switches = new Set(['help', 'yes', 'online', 'all', 'password-stdin', 'json', 'archived', 'start', 'refresh', 'follow', 'full', 'runtime']);
-  const values = new Set(['file', 'session-file', 'username', 'page', 'search', 'endpoint-file', 'status', 'run', 'workflow', 'project', 'role', 'usage', 'client-request-id', 'agent', 'event', 'before', 'at', 'limit', 'kind', 'path', 'output', 'offset', 'attachment', 'artifact']);
+  const values = new Set(['file', 'session-file', 'username', 'page', 'search', 'endpoint-file', 'status', 'run', 'workflow', 'project', 'role', 'team', 'usage', 'client-request-id', 'agent', 'event', 'before', 'at', 'limit', 'kind', 'path', 'output', 'offset', 'attachment', 'artifact']);
   values.add('oauth'); values.add('memory'); values.add('target'); values.add('older-than-days');
   for (const key of ['from','to','by']) values.add(key);
   for (let i = 0; i < argv.length; i++) {
@@ -82,7 +82,7 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
     if (operation === 'list') allowed.push('page', 'all', 'search');
     if (['plugins','mcps'].includes(group) && operation === 'list') allowed.push('usage');
     if (['plugins','mcps'].includes(group) && operation === 'list') allowed.push('online');
-    if (group === 'agents' && operation === 'list') allowed.push('role');
+    if (group === 'agents' && operation === 'list') allowed.push('role', 'team', 'status');
     if (group !== 'notifications' && ['delete', 'terminate', 'test'].includes(operation)) allowed.push('yes');
     if (group === 'automations' && ['list','triggers'].includes(operation)) allowed.push('status', 'page', 'all');
     if(['tasks','communications'].includes(group)) {
@@ -221,11 +221,23 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
   };
   if (operation === 'list' && ['agents','roles','teams','workflows'].includes(group)) {
     const query=new URLSearchParams({page:String(page),search:flags.search||''});
-    if(group==='agents' && flags.role) {
-      const {roles}=await client.request('/api/catalog-references');
-      const exact=roles.find(item=>item.id===flags.role), matches=roles.filter(item=>item.name===flags.role);
-      if(!exact&&matches.length!==1)throw new CliError(matches.length?'AMBIGUOUS_REFERENCE':'NOT_FOUND','角色名称无法唯一定位','用 roles list 查询角色 ID。',4);
-      query.set('role',exact?.id||matches[0].id);
+    if(group==='agents' && (flags.role || flags.team && flags.team!=='none')) {
+      const references=await client.request('/api/catalog-references');
+      if(flags.role) {
+        const exact=references.roles.find(item=>item.id===flags.role), matches=references.roles.filter(item=>item.name===flags.role);
+        if(!exact&&matches.length!==1)throw new CliError(matches.length?'AMBIGUOUS_REFERENCE':'NOT_FOUND','角色名称无法唯一定位','用 roles list 查询角色 ID。',4);
+        query.set('role',exact?.id||matches[0].id);
+      }
+      if(flags.team) {
+        const exact=references.teams.find(item=>item.id===flags.team), matches=references.teams.filter(item=>item.name===flags.team);
+        if(!exact&&matches.length!==1)throw new CliError(matches.length?'AMBIGUOUS_REFERENCE':'NOT_FOUND',matches.length?'团队名称不唯一':'团队不存在','用 teams list 查询团队 ID。',4);
+        query.set('team',exact?.id||matches[0].id);
+      }
+    }
+    if(group==='agents' && flags.team==='none') query.set('team','none');
+    if(group==='agents' && flags.status) {
+      validateInput(flags.status,contracts.agents.list.query.properties.status,'query.status');
+      query.set('status',flags.status);
     }
     const result=await readDirectoryPages(client,path,resource.key,query,flags.all);
     if(group==='teams')result.items=result.items.map(item=>({...keyFields(item,['id','name','mission','status','memberAgentIds','createdAt']),members:(item.members||[]).map(({id,name})=>({id,name}))}));

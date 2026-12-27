@@ -303,10 +303,10 @@ async function verifyTaskSearch(page, prefix) {
   assert.equal(await status.inputValue(),'all');assert.equal(await form.locator('[name=teamId]').count(),0);
   await name.fill('保留的搜索条件');await page.locator('[data-view=agents]').click();await page.locator('[data-view=tasks]').click();
   assert.equal(await name.inputValue(),'保留的搜索条件');await name.clear();
-  await page.locator('[data-task-center-page=archive]').click();
-  assert.equal(await page.locator('#breadcrumb-current').textContent(),'归档历史');
-  await name.fill('无匹配归档');await page.getByText('没有匹配的任务',{exact:true}).waitFor();
-  await page.locator('[data-task-center-page=current]').click();await name.clear();
+  await page.locator('[data-task-chip=archived]').click();
+  assert.equal(await page.locator('#breadcrumb-current').textContent(),'全部任务');
+  await name.fill('无匹配归档');await page.getByText('没有归档任务',{exact:true}).waitFor();
+  await page.locator('[data-task-chip=all]').click();await name.clear();
   await page.waitForFunction(()=>document.querySelectorAll('#tasks-table .task-row').length===1);
   assert.equal(await page.locator('#breadcrumb-current').textContent(),'全部任务');
   await page.screenshot({ path: `screenshots/${prefix}-task-search.png`, animations: "disabled" });

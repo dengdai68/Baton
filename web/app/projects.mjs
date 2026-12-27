@@ -50,7 +50,7 @@ try {
 export function renderProjects() {
   const panel = $("#project-browser");
   if (!panel) return;
-  panel.hidden = state.currentView !== "tasks" || state.taskArchiveView;
+  panel.hidden = state.currentView !== "tasks";
   if (panel.hidden) return;
   setHtml($("#breadcrumb-current"), html`${projectName(state.taskProject)}`);
   if (!$("#project-search")) {
@@ -161,12 +161,16 @@ async function addExisting(refresh) {
 
 export function bindProjects(refreshDirectory) {
   async function refresh(id) {
-    if (state.currentView !== "tasks" || state.taskArchiveView) return;
+    if (state.currentView !== "tasks") return;
     if (id !== undefined) {
       state.taskProject = id;
       state.listPages.tasks = 1;
-      state.taskCandidates = [];
-      if (state.directoryPages) delete state.directoryPages.tasks;
+      state.listPages.archive = 1;
+      state.taskCandidates = undefined;
+      if (state.directoryPages) {
+        delete state.directoryPages.tasks;
+        delete state.directoryPages.archive;
+      }
     }
     await refreshDirectory({paint:true});
   }

@@ -1222,11 +1222,10 @@ async function runPackagedTask(page) {
   assert.match(await archiveConfirm.locator(".confirm-dialog-message").textContent(), /归档已完成任务/);
   await archiveConfirm.locator("[data-confirm-dialog-accept]").click();
   await page.getByText("任务已归档，交付记录已保留。", { exact: true }).waitFor();
-  await page.locator('[data-task-center-page="archive"]').click();
-  const restoreMenu=page.locator('.action-menu').filter({has:page.locator(`[data-unarchive-task="${started.task.id}"]`)});
-  await restoreMenu.locator(':scope > summary').click();
-  await page.locator(`[data-unarchive-task="${started.task.id}"]`).waitFor();
-  await page.locator(`[data-unarchive-task="${started.task.id}"]`).click();
+  await page.locator('[data-task-chip="archived"]').click();
+  const restore=page.locator(`[data-unarchive-task="${started.task.id}"]`);
+  await restore.waitFor();
+  await restore.click();
   await waitFor("Task restored from archive", async () => {
     const restored = await api(page, "/api/bootstrap");
     return restored.tasks.find((task) => task.id === started.task.id)?.archivedAt === null;

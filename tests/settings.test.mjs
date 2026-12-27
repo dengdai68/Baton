@@ -116,7 +116,7 @@ test('collaboration aligns by sender, never by the human recipient or human filt
   const dock = {querySelector(){return null;},querySelectorAll(){return [];}};
   const document = recordFixtureDocument(dock);
   const messages=[{id:'human',createdAt:'2026-01-01T00:00:00Z',sender:{type:'human',name:'操作者'},recipient:{type:'agent',name:'员工'},content:'HUMAN-CONTENT'},{id:'employee',createdAt:'2026-01-01T00:00:01Z',sender:{type:'agent',name:'员工'},recipient:{type:'human',name:'操作者'},content:'AGENT-TO-HUMAN'}];
-  const render=runWithCache(`${rendererSection("collaboration", "function confirmTaskOutgoing(", "/* ---------- 任务空间数据与动作")};renderCollaboration`,{taskAttachmentInputs:'',document,markdownReady:()=>false,onHistoryStart(){},session:{},lanes:{captureFocus(){}},laneIcon:()=>'',
+  const render=runWithCache(`${rendererSection("collaboration", "function currentAgentOf(", "const taskAttachmentInputs")};${rendererSection("collaboration", "function confirmTaskOutgoing(", "/* ---------- 任务空间数据与动作")};renderCollaboration`,{taskAttachmentInputs:'',document,markdownReady:()=>false,onHistoryStart(){},session:{},lanes:{captureFocus(){}},laneIcon:()=>'',
     $:selector=>selector==='#collaboration-panel'?dock:{addEventListener(){}},state:{workspace:{pendingQuestions:[]}},workspaceView:()=>({draft:'',collaborationItems:collaborationRecords({
     messages})}),collaborationRecords,clarificationConversationRecords,communicationDayLabel,formatMessageTime,acceptanceReview:()=>null,esc:String,exactTime:String,roleColor:()=> 'color-system',initialsOf:agent=>agent.name?.slice(0,
     1)||'?',collaborationMessageMarkup:content=>content,sendInstruction(){},refreshCollaborationBodies(){},messageAttachments(){return "";},draftAttachments(){return "";},attachmentControls(){
@@ -874,9 +874,9 @@ test("Runtime settings keep the shared card spacing container during loading fai
 
 test("task search combines name and exact status without a team relation", async () => {
   const source = await readRendererSource();
-  // Matching is server-side; the client must forward name+status+workflow exactly once
-  // and never invent a team/relation parameter.
-  assert.match(source, /query\.set\('search',state\.taskSearch\.name\);\s*query\.set\('status',state\.taskSearch\.status\);\s*query\.set\('workflow',state\.taskSearch\.workflow\)/);
+  // Matching is server-side; archived maps to the existing boolean scope instead of
+  // inventing a domain status or team relation.
+  assert.match(source, /query\.set\('search',state\.taskSearch\.name\);\s*query\.set\('status',state\.taskSearch\.status==='archived'\?'all':state\.taskSearch\.status\);\s*query\.set\('workflow',state\.taskSearch\.workflow\)/);
   assert.doesNotMatch(rendererSection("page-data", "if(view==='tasks')", "const request=++session.directoryRequest"), /teamId|memberAgentIds/);
   // Chip mapping stays client-side: attention/active/done semantics cannot drift.
   const chips = runWithCache(`const taskNeedsAttention = status => ["awaiting_human","awaiting_acceptance","paused","blocked","failed"].includes(status);${rendererSection("tasks",

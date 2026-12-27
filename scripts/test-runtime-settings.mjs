@@ -206,9 +206,12 @@ try {
     await page.locator(`.action-menu [data-archive-task="${completedTask.id}"]`).click();
     await page.locator('[data-confirm-dialog-accept]').click();
     await page.locator(`.action-menu [data-archive-task="${completedTask.id}"]`).waitFor({state:'detached'});
-    await page.locator('[data-task-center-page="archive"]').click();
-    const restore=page.locator(`.action-menu [data-unarchive-task="${completedTask.id}"]`); await restore.locator('xpath=ancestor::details').locator('summary').click(); await restore.locator('..').getByRole('menuitem').first().waitFor();await checkTaskAlignment();
-    assert.deepEqual(await restore.locator('..').getByRole('menuitem').allTextContents(),['恢复任务','删除任务']);
+    await page.locator('[data-task-chip="archived"]').click();
+    const restore=page.locator(`[data-unarchive-task="${completedTask.id}"]`); await restore.waitFor(); await checkTaskAlignment();
+    const archivedMenu=page.locator('.action-menu').filter({has:page.locator(`[data-open-task="${completedTask.id}"]`)});
+    await archivedMenu.locator(':scope > summary').click();
+    assert.deepEqual(await archivedMenu.getByRole('menuitem').allTextContents(),['查看任务','删除任务']);
+    await archivedMenu.locator(':scope > summary').click();
     await page.screenshot({path:join(root,`archive-actions-${theme}-${width}.png`)});
     await restore.click();
     await poll('restored task',async()=>!(await api('/api/bootstrap')).value.tasks.find(t=>t.id===completedTask.id).archivedAt);

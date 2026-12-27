@@ -38,6 +38,8 @@
       "update-memory 使用 memories 返回的 --memory ID 和 --file JSON 更正正文，保留范围与有效期。内容变化后请使用返回的新 ID。",
       "delete-memory 使用 --memory ID 和 --yes 删除指定记忆，后续不再召回。已有消息和执行历史保留。",
       "list --role ID_OR_NAME 按绑定角色筛选，支持精确 ID 或唯一名称；与 --search、分页组合。",
+      "list --team ID_OR_NAME 按当前团队归属筛选；none 只查未加入任何现存团队的员工。与 --role、--search、分页组合，多团队成员去重。",
+      "list --status all|active|inactive 按员工可用状态筛选，与 --team、--role、--search 组合后分页。",
       "先 runtimes list、plugins list、mcps list 取得精确ID；需要绑定角色时先 roles list。",
       "create/update 均可指定 active/inactive，默认 active；停用不改变冻结历史。",
       "roleIds 绑定有序的一组角色：省略保持不变，[] 清空；角色提示词与员工提示词共同进入应用系统/developer 指令，所有任务从下一条 Trace 使用最新员工资料和角色文本。",

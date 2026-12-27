@@ -35,6 +35,7 @@ const statusShape = status => {
     done:html`<circle cx="8" cy="8" r="6"/><path d="m5 8 2 2 4-4"/>`,
     cancelled:html`<circle cx="8" cy="8" r="6"/><path d="M5 8h6"/>`,
     backlog:html`<circle cx="8" cy="8" r="6" stroke-dasharray="2 2"/>`,
+    archived:html`<rect x="2" y="2" width="12" height="4" rx="1"/><path d="M3.5 6v7h9V6M6.5 9h3"/>`,
   };
   const key = status === 'completed' ? 'done' : status === 'review' ? 'planning' : status;
   return html`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shapes[key] ||

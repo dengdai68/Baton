@@ -15,6 +15,10 @@
 
 `http-routes.test.mjs` 逐路由比较桌面、直连设备与 CLI 的字段诊断。`http-contract-writes.test.mjs` 用临时实例执行每条写路由的成功示例，隔离运行配置、历史、私有凭据与 Provider 可执行夹具。
 
+`client-projections.test.mjs` 覆盖员工改名后的经理决策、咨询双向和任务创建名称，同名不同 ID、缺失员工回退及原始消息不变；`smoke.test.mjs` 另覆盖回复身份的 Run/source ID 查找。真实 Electron 复测分页协作、待答复输入区与工作区概要在改名和重开后的身份一致性。
+
+员工团队筛选由 `state-journal.test.mjs` 验证 SQL 去重、跨页、停用团队、无团队及 role/search/status 组合；`configuration-cli.test.mjs` 验证团队 ID/唯一名称/none、引用解析、错误和 --all。`cli-help.test.mjs` 逐字节核对团队参数帮助与 schema，真实 HTTP/CLI/Electron 联调使用同一隔离夹具验证 20+3 分页和桌面组合筛选。
+
 市场回归覆盖 Baton 根清单的优先级、旧清单回退、固定提交单项安装和整批回滚。CLI 帮助基线包含根清单格式。
 
 市场回归也覆盖空插件包、纯 MCP 包和无效独立 Skill。真实 HTTP 服务检查 App API 与 CLI 是否返回相同安装错误并保留原插件绑定。
