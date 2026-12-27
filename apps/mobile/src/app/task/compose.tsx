@@ -6,6 +6,7 @@ import { X } from 'lucide-react-native';
 import { View } from 'react-native';
 
 import { useAutomation } from '@/features/automations/model';
+import { editable } from '@/features/tasks/drafts';
 import { startTask } from '@/features/tasks/actions';
 import { TaskForm, type TaskSource } from '@/features/tasks/task-form';
 import { useTaskDetail } from '@/features/workspace/data';
@@ -22,7 +23,7 @@ function EditDraft({ taskId }: { taskId: string }) {
   if (task.isPending) return <LoadingState screen />;
   if (task.error) return <ErrorState message={task.error.message} onRetry={() => void task.refetch()} />;
   const draft = task.data;
-  if (draft.kind !== 'manual' || draft.status !== 'backlog' || draft.runs?.length)
+  if (!editable(draft))
     return <View style={{ padding: 16, gap: 12 }}><Notice tone="attention" text={$t('此任务已启动，不能编辑草稿。')} /><Button label={$t('关闭')} onPress={() => router.back()} /></View>;
   return <TaskForm existing={draft as unknown as TaskSource} onStart={(id) => startTask(client, id, toast)} />;
 }

@@ -4,14 +4,15 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { CircleCheck, Ellipsis, FolderOpen, Info, Pencil, Play, RotateCcw } from 'lucide-react-native';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import { autoRetryLabel, earliestAutoRetry, workflowDisplay } from '@shared/console-projections.mjs';
 import type { TaskPauseInput, TaskResumeInput, TaskRetryFailedNodeInput, TaskRetryNowInput, TaskRetryOrchestrationInput, TaskTerminateInput } from '@/api/contracts.generated';
 import { useWorkspaceKey } from '@/api/queries';
 import { archiveTask, confirmDeleteTask, deleteTask, startTask } from '@/features/tasks/actions';
-import { editable, type TaskSummary } from '@/features/tasks/model';
+import { editable } from '@/features/tasks/drafts';
+import type { TaskSummary } from '@/features/tasks/model';
 import { Collaboration, confirm, openConsole } from '@/features/workspace/collaboration';
 import { acceptanceReview, failedRunRecovery, retryableDispatches, useCollaboration, useRunWorkspace, useTaskDetail, type Workspace } from '@/features/workspace/data';
 import { $t, $tm, useLocale } from '@/i18n';
@@ -55,6 +56,7 @@ export default function TaskWorkspace() {
   const scope = useWorkspaceKey();
   const queryClient = useQueryClient();
   const topInset = useContentTopInset();
+  const starting = useRef(false);
   const [busy, setBusy] = useState<string | null>(null);
   const task = useTaskDetail(taskId);
   const runId = runParam || task.data?.runs?.[0]?.id;
@@ -64,6 +66,10 @@ export default function TaskWorkspace() {
   const run = data?.run;
 
   async function act(label: string, work: () => Promise<unknown>) {
+    if (label === 'start') {
+      if (starting.current) return;
+      starting.current = true;
+    }
     setBusy(label);
     try {
       await work();
@@ -71,6 +77,7 @@ export default function TaskWorkspace() {
     } catch (error) {
       toast((error as Error).message, true);
     } finally {
+      if (label === 'start') starting.current = false;
       setBusy(null);
     }
   }
@@ -135,7 +142,7 @@ export default function TaskWorkspace() {
   if (!current) return <>{screen}<ErrorState title={$t('任务加载失败')} message={task.error?.message || ''} onRetry={() => void task.refetch()} /></>;
 
   if (!runId) {
-    // A draft (created on the Mac): its brief, then start or edit.
+    // A draft: its brief, then start or edit.
     return (
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 16, paddingTop: 0, gap: 10 }}>
         {screen}

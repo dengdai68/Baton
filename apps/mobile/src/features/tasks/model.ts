@@ -48,6 +48,7 @@ export const statusFilters = () => [
   { id: 'all', label: $t('全部状态'), match: () => true },
   { id: 'awaiting_human', label: STATUS_TEXT.awaiting_human, match: (status: string) => status === 'awaiting_human' },
   { id: 'awaiting_acceptance', label: STATUS_TEXT.awaiting_acceptance, match: (status: string) => status === 'awaiting_acceptance' },
+  { id: 'backlog', label: STATUS_TEXT.backlog, match: (status: string) => status === 'backlog' },
   { id: 'paused', label: STATUS_TEXT.paused, match: (status: string) => status === 'paused' },
   { id: 'failed', label: STATUS_TEXT.failed, match: (status: string) => ['failed', 'blocked'].includes(status) },
   { id: 'cancelled', label: STATUS_TEXT.cancelled, match: (status: string) => status === 'cancelled' },
@@ -90,7 +91,6 @@ export function rowAction(task: TaskSummary): RowAction | null {
   return null;
 }
 
-export const editable = (task: TaskSummary) => task.status === 'backlog' && !runOfTask(task);
 
 /** Read every page of the current task directory (the Mac does the same before client-side views). */
 export async function readTaskDirectory(client: ApiClient, search: string): Promise<TaskPage & { all: TaskSummary[] }> {

@@ -2,18 +2,23 @@
 import { router } from 'expo-router';
 import { Alert } from 'react-native';
 
-import type { TaskArchiveInput, TaskPinInput, TaskStartInput, TaskUnarchiveInput, TaskUnpinInput } from '@/api/contracts.generated';
+import type { TaskArchiveInput, TaskPinInput, TaskUnarchiveInput, TaskUnpinInput } from '@/api/contracts.generated';
 import type { ApiClient } from '@/api/client';
 import { $t } from '@/i18n';
+import { startDraft } from './drafts';
 import type { TaskSummary } from './model';
 
 type Toast = (message: string, error?: boolean) => void;
 
 /** Start a draft's Run and open its workspace. */
 export async function startTask(client: ApiClient, taskId: string, toast: Toast) {
-  const { run } = await client.post<{ run: { id: string } }>(`/api/tasks/${taskId}/run`, {} satisfies TaskStartInput);
+  const runId = await startDraft(client, taskId);
+  if (typeof runId !== 'string') {
+    toast($t('{0}，但启动响应未确认：{1}。无法重新读取任务中心，请恢复连接后刷新再确认。', [$t('已保存'), runId.unconfirmed]), true);
+    return;
+  }
   toast($t('真实本机 Run 已启动'));
-  router.push({ pathname: '/task/[taskId]', params: { taskId, runId: run.id } });
+  router.push({ pathname: '/task/[taskId]', params: { taskId, runId } });
 }
 
 export async function archiveTask(client: ApiClient, taskId: string, toast: Toast, restore = false) {
