@@ -247,3 +247,7 @@ GitHub MCP 测试隔离模拟设备授权和轮询，验证拒绝、降速、过
 设备路由回归同时检查旧 JS 标记的行列号不会写入服务端报告。
 
 `prompts.test.mjs` 核对经理的完整分工指令，`smoke.test.mjs` 使用经理专属的派工协议区分模拟响应。
+
+runtime-updates.test.mjs 覆盖安装互斥与失败脱敏。http-contract-writes.test.mjs 使用独立 npm 替身验证指定 prefix、版本回读及 CLI 查询。
+
+Runtime 更新成功夹具同时更换清单和命令输出。负例分别保留旧命令、去掉执行权限、返回非版本文本，均须核验失败。界面检查覆盖唯一读屏标题、只读版本区和更新后恢复、更新门禁和错误播报。

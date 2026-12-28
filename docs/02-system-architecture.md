@@ -141,3 +141,5 @@ MCP 授权由本机已认证的工具发现请求按需触发，远程工作区�
 手机崩溃报告中的 JS 异常仅按固定类别落盘，服务端同时处理旧客户端上传的栈位置。
 
 任务调用将运行 ID、成员 ID 和 Provider 用于区分原生配置目录，跨 Trace 续接时保持目录稳定。执行取消、日志与工作区 Hook 仍按 Trace 隔离。
+
+认证路由 /api/settings/runtime-profiles/:id 下，GET update-status 读取快照，POST check-update 和 upgrade 只接收空对象。服务进程负责执行并验证安装，客户端轮询读取。配对手机沿用只读限制。

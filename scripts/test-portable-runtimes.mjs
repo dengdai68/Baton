@@ -83,7 +83,7 @@ try{
   if(real&&provider!==real)continue;
   if(real){
     const catalog=await cli(['runtimes','models',provider,'--refresh',...flags]);assert.ok(catalog.models.length>0);
-    await page.goto(origin+'/settings/runtime');const row=page.locator(`[data-runtime-profile="${profile.id}"]`);await row.locator('summary').click();await row.locator('[data-refresh-models]').click();
+    await page.goto(origin+'/settings/runtime');const row=page.locator(`[data-runtime-profile="${profile.id}"]`);await row.locator('.runtime-config').click();await row.locator('[data-refresh-models]').click();
     await row.locator('[name=model]').fill(model);await page.locator('[data-value="'+model+'"]').click();
     const effort=process.env.BATON_PORTABLE_EFFORT || '';await row.locator('[name=effort]').selectOption(effort);await row.getByRole('button',{name:'保存配置',exact:true}).click();await row.getByText('已保存。可测试此配置。',{exact:true}).waitFor();assert.equal((await cli(['runtimes','get',provider,...flags])).effort,effort);
   }
@@ -117,7 +117,7 @@ try{
  for(const [theme,width]of[['minimal',1320],['warm',760]]){
   await app.evaluate(({BrowserWindow},{width})=>{const w=BrowserWindow.getAllWindows()[0];if(w.isMaximized())w.unmaximize();w.setContentSize(width,800);},{width});
   await page.goto(origin+'/settings/appearance');await page.locator(`[name=theme][value=${theme}]`).check();await page.goto(origin+'/settings/runtime');await page.locator('.runtime-provider-row').nth(8).waitFor();assert.equal(await page.locator('.runtime-provider-row').count(),9);
-  const last=page.locator('[data-runtime-profile=runtime_opencode]');await last.locator('summary').click();await last.locator('[name=model]').waitFor();assert.ok(await page.locator('body').evaluate(el=>el.scrollWidth<=innerWidth));await page.screenshot({path:join(root,`runtime-${theme}-${width}.png`)});evidence.layouts.push({theme,width,providers:9});
+  const last=page.locator('[data-runtime-profile=runtime_opencode]');await last.locator('.runtime-config').click();await last.locator('[name=model]').waitFor();assert.ok(await page.locator('body').evaluate(el=>el.scrollWidth<=innerWidth));await page.screenshot({path:join(root,`runtime-${theme}-${width}.png`)});evidence.layouts.push({theme,width,providers:9});
   if(extensionProof){await page.goto(origin+'/marketplace');await page.locator(`[data-extension-detail="${extensionPluginId}"]`).first().click();await page.locator('.plugin-runtime-compatibility .runtime-support').nth(8).waitFor();assert.equal(await page.locator('.plugin-runtime-compatibility .runtime-support').count(),9);await page.locator('[data-check-compatibility]').click();await page.getByText('兼容性已更新。',{exact:true}).waitFor();await page.locator('.plugin-runtime-compatibility .runtime-support').nth(8).waitFor();assert.ok(await page.locator('.extension-detail-modal').evaluate(el=>el.scrollWidth<=el.clientWidth));await page.screenshot({path:join(root,`market-native-${theme}-${width}.png`)});await page.locator('[data-close-modal]').click();}
  }
  assert.deepEqual(errors,[]);evidence.status='passed';console.log(JSON.stringify(evidence));

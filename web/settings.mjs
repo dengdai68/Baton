@@ -92,7 +92,7 @@ export function runtimeModelFields(profile, { employee = false, model = '' } = {
   const placeholder = employee ? defaultLabel(profile.model) : $t("选择或输入模型");
   return html`
     <div class="form-field runtime-model-field">
-      <label for="${modelId}">${employee ? $t("模型") : $t("模型名字")}</label>
+      <label for="${modelId}">${$t("模型")}</label>
       <div class="runtime-model-row">
         <div class="runtime-model-picker">
           <input id="${modelId}" ${employee ? '' : html`name="model"`} role="combobox"
@@ -113,7 +113,7 @@ export function runtimeModelFields(profile, { employee = false, model = '' } = {
     </div>`;
 }
 
-export function bindRuntimeModelFields(card, api, profile, {employee = false, effort = ''} = {}) {
+export function bindRuntimeModelFields(card, api, profile, {employee = false, effort = '', deferCatalog = false} = {}) {
   const modelInput = card.querySelector('[role=combobox]'), effortSelect = card.querySelector('.runtime-effort-field select');
   const modelListId = modelInput.getAttribute('aria-controls');
   const modelStatus = card.querySelector('[data-model-status]'), effortStatus = card.querySelector('[data-effort-status]');
@@ -126,7 +126,7 @@ export function bindRuntimeModelFields(card, api, profile, {employee = false, ef
   card.querySelector('.model-picker-toggle').addEventListener('click', () => { if (modelOptions.hidden) { modelInput.focus(); showModels(true); } else closeModels(); });
   modelInput.addEventListener('click', () => showModels(true));
   modelInput.addEventListener('keydown', event => {
-    if (event.key === 'Escape') { event.preventDefault(); closeModels(); return; }
+    if (event.key === 'Escape' && !modelOptions.hidden) { event.preventDefault(); closeModels(); return; }
     if (event.key === 'Tab') { closeModels(); return; }
     if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return;
     if (event.key === 'Enter') { if (!modelOptions.hidden && activeOption >= 0) { event.preventDefault(); chooseModel(modelOptions.children[activeOption].dataset.value); } return; }
@@ -193,8 +193,8 @@ export function bindRuntimeModelFields(card, api, profile, {employee = false, ef
   card.querySelector('[data-refresh-models]').addEventListener('click', () => { loadCatalog(true); });
   modelInput.addEventListener('input', () => { showModels(); syncEffort(); });
   syncEffort(effort);
-  void loadCatalog();
-  return { modelInput, effortSelect };
+  if (!deferCatalog) void loadCatalog();
+  return { modelInput, effortSelect, loadCatalog };
 }
 
 // Host IPC rejections carry Electron's invoke prefix; show only the translated reason.
@@ -710,6 +710,11 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
   let workspaceLocation = null;
   let root = null, workspaceLoaded = false, runtimeLoaded = false;
   let deviceRefreshTimer = null;
+  const runtimeRefreshers = new Set();
+  const runtimeVisible = () => currentPage === "runtime" && !document.hidden;
+  function syncRuntimePolling() {
+    for (const refresh of runtimeRefreshers) refresh();
+  }
   let logRequest = 0, currentPage = null;
   let closePreferenceUI = null, languagePreferenceUI = null, residentServiceUI = null, cliInstallationUI = null, appUpdateUI = null, remoteAccessUI = null;
   const refreshHostSettings = () => {
@@ -776,17 +781,49 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
         const label = runtimeLabel(profile.provider);
         const row = document.createElement('div'); row.className = 'runtime-provider-row'; row.dataset.runtimeProfile = profile.id;
         const availabilityLabel = () => profile.installed ? (profile.enabled ? $t("可用") : $t("已停用")) : $t("未安装");
-        setHtml(row, html`<details class="runtime-config"><summary aria-label="${$t("{0} 配置", [label])}"><span class="settings-provider-icon" aria-hidden="true">${({'claude-code':'CC',
-          codex:'CX',dsh:'DS',opencode:'OC',cursor:'CU',gemini:'GE',qwen:'QW',kimi:'KM',pi:'PI'})[profile.provider] || label.slice(0,
-          2).toUpperCase()}</span><div><h4 aria-label="${label}">${label}<span class="settings-provider-count">${$t("{0} 位员工",
-          [profile.employeeCount])}</span></h4><p class="field-hint" data-runtime-summary></p></div><span class="runtime-expand-icon" aria-hidden="true">⌄</span></summary></details><div
+        const icon = html`<span class="settings-provider-icon" aria-hidden="true"><img width="22" height="22" alt="" src="${safeUrl(`/icons/runtime-${encodeURIComponent(profile.provider)}.svg`)}"></span>`;
+        const updatingLabel = html`<i aria-hidden="true"></i><span>${$t("正在更新…")}</span>`;
+        setHtml(row, html`<button type="button" class="runtime-config" aria-haspopup="dialog" aria-label="${$t("{0} 设置", [label])}">${icon}
+          <div><h4 aria-label="${label}"><span>${label}</span><span class="runtime-badge runtime-updating" role="status" hidden>${updatingLabel}</span></h4><p class="field-hint" data-runtime-summary></p></div><span class="runtime-expand-icon" aria-hidden="true">›</span></button><div
           class="runtime-provider-actions"><label class="runtime-availability"><input type="checkbox" role="switch" aria-label="${$t("{0} 可用",
           [label])}" ${profile.enabled ? 'checked' : ''} ${profile.installed ? '' : 'disabled'} /><span class="visually-hidden" data-enabled-label>${availabilityLabel()}</span></label></div><p
           role="status" data-row-result></p>`);
         container.append(row);
         const summary = row.querySelector('[data-runtime-summary]');
-        const syncSummary = () => { summary.textContent = `${availabilityLabel()} · ${profile.model || $t("CLI 默认模型")} · ${profile.effort ? effortLabel(profile.effort) : $t("默认思考等级")}`; };
+        let snapshot = {phase:'idle'}, refreshDialog, pending = false, timer;
+        const endpoint = '/api/settings/runtime-profiles/'+encodeURIComponent(profile.id);
+        const badge = row.querySelector('.runtime-badge');
+        async function refresh() {
+          clearTimeout(timer);
+          if (pending || !row.isConnected || !runtimeVisible()) return;
+          pending = true;
+          try {
+            const next = await api(endpoint+'/update-status');
+            if (!row.isConnected) return;
+            if (snapshot.phase !== next.phase || snapshot.current !== next.current || snapshot.latest !== next.latest) {
+              snapshot = next;
+              badge.hidden = next.phase !== 'updating';
+              syncSummary();
+            }
+          } catch {
+            // Preserve the last known state while the service reconnects.
+          } finally {
+            pending = false;
+            if (row.isConnected) refreshDialog?.();
+            // CLI and HTTP upgrades can start without opening the settings dialog.
+            if (row.isConnected && runtimeVisible() && (profile.installed || refreshDialog || snapshot.phase==='updating'))
+              timer = setTimeout(refresh, snapshot.phase==='updating' ? 800 : refreshDialog ? 2000 : 3000);
+          }
+        }
+        const syncSummary = () => {
+          const {current,latest,phase} = snapshot;
+          const showTarget = current && latest && current !== latest && (phase === 'available' || phase === 'updating');
+          const target = showTarget ? html`<span class="runtime-target"> → ${latest}</span>` : '';
+          setHtml(summary, html`${current || ''}${target}${current ? ' · ' : ''}${availabilityLabel()} · ${profile.model || $t("CLI 默认模型")} · ${profile.effort ? effortLabel(profile.effort) : $t("默认思考等级")}`);
+        };
         syncSummary();
+        if (profile.installed) runtimeRefreshers.add(refresh);
+        void refresh();
         const toggle = row.querySelector('[role="switch"]'), rowResult = row.querySelector('[data-row-result]');
         const syncAvailability = () => {
           toggle.checked = profile.enabled; toggle.disabled = !profile.installed;
@@ -807,25 +844,101 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
           }
           finally { toggle.disabled = !profile.installed; }
         };
-        const disclosure = row.querySelector('details');
-        disclosure.addEventListener('toggle', () => {
-          if (!disclosure.open) { closeFloatingLists(disclosure); return; }
-          if (disclosure.querySelector('.runtime-inline-editor')) return;
-          const card = document.createElement('div'); card.className = 'runtime-inline-editor'; card.setAttribute('role', 'region'); card.setAttribute('aria-label', $t("{0} 配置", [label]));
-          setHtml(card, html`<form class="runtime-profile-form"><div class="form-grid">
-            ${runtimeModelFields(profile, {model: profile.model})}${environmentMarkup()}
-            </div><div class="form-actions"><button type="button" class="small-button" data-test-runtime ${profile.enabled ? '' : 'disabled'}>${$t("测试连接")}</button><button type="button" class="ghost-button" data-cancel-runtime>${$t("取消")}</button><button class="primary-button compact" type="submit">${$t("保存配置")}</button></div>
-            <p role="status" data-runtime-result style="overflow-wrap:anywhere;user-select:text"></p></form>`);
-          disclosure.append(card);
-          const form = card.querySelector('form'), status = card.querySelector('[data-runtime-result]');
-          card.querySelector('[data-cancel-runtime]').onclick = () => { closeFloatingLists(card); disclosure.open = false; card.remove(); disclosure.querySelector('summary').focus(); };
-          bindRuntimeModelFields(card, api, profile, {effort: profile.effort});
-          const env = environmentFields(card, profile.environmentKeys);
-          let dirty = false;
-          form.addEventListener('input', () => { dirty = true; status.textContent = $t("尚未保存；请保存后测试。"); });
-          const busy = value => { form.dataset.busy = String(value); form.querySelectorAll('input,select,button').forEach(control => { control.disabled = value || Boolean(!profile.enabled && control.hasAttribute('data-test-runtime')); }); };
+        const opener = row.querySelector('.runtime-config');
+        opener.onclick = () => {
+          const card = document.createElement('dialog');
+          card.className = 'runtime-dialog';
+          const titleId = 'runtime-title-'+profile.id;
+          card.setAttribute('aria-labelledby',titleId);
+          setHtml(card,html`<form class="runtime-profile-form">
+            <header>${icon}
+              <div><div class="runtime-title-line"><h2 id="${titleId}">${label}</h2>
+                <span class="runtime-updating" role="status" hidden>${updatingLabel}</span>
+              </div><small>${availabilityLabel()}</small></div>
+              <button type="button" class="ghost-button" data-close aria-label="${$t("关闭")}">×</button></header>
+            <div class="runtime-body">
+              <section class="runtime-version" role="status" aria-live="polite">
+                <strong data-phase>${$t("当前版本")}</strong><span data-version></span>
+              </section>
+              <h3>${$t("运行配置")}</h3>
+              <div class="form-grid">${runtimeModelFields(profile,{model:profile.model})}${environmentMarkup()}</div>
+              <p class="runtime-env-note">${$t("已保存的值不会回显；留空且未编辑表示保留原值。")}</p>
+            </div>
+            <footer class="form-actions"><button type="button" class="small-button" data-test-runtime>${$t("测试连接")}</button>
+              <span role="status" data-runtime-result></span>
+              <button type="button" class="ghost-button" data-cancel-runtime>${$t("取消")}</button>
+              <button class="primary-button compact" type="submit">${$t("保存配置")}</button></footer></form>`);
+          row.append(card);
+          const find = selector=>card.querySelector(selector);
+          const form = find('form'), status = find('[data-runtime-result]'), test = find('[data-test-runtime]');
+          const save = find('[type=submit]'), version = find('.runtime-version');
+          const restrictions = $t("关闭弹窗后会继续更新。更新期间，此 Runtime 暂不接受新调用、配置保存和连接测试。");
+          const updateStatus = find('.runtime-updating');
+          updateStatus.title = restrictions;
+          updateStatus.setAttribute('aria-description',restrictions);
+          let dirty=false, saving=false;
+          const close = () => {
+            closeFloatingLists(card);
+            refreshDialog = null;
+            card.close(); card.remove(); opener.focus();
+          };
+          function cancel() {
+            if (saving) return;
+            if (!dirty) return close();
+            const confirm = document.createElement('dialog');
+            confirm.className='runtime-discard';
+            confirm.setAttribute('aria-labelledby','discard-title');
+            setHtml(confirm,html`<h3 id="discard-title">${$t("放弃未保存的更改？")}</h3>
+              <p>${$t("尚未保存的模型、思考等级或环境变量更改将丢失。")}</p>
+              <div class="form-actions"><button type="button" class="small-button danger">${$t("放弃更改")}</button>
+              <button type="button" class="primary-button compact" autofocus>${$t("继续编辑")}</button></div>`);
+            card.append(confirm);
+            confirm.onclose=()=>{confirm.remove();if(confirm.returnValue==='discard')close();};
+            confirm.querySelector('.danger').onclick=()=>confirm.close('discard');
+            confirm.querySelector('.primary-button').onclick=()=>confirm.close();
+            confirm.showModal();
+          }
+          card.oncancel=event=>{event.preventDefault();cancel();};
+          find('[data-close]').onclick=find('[data-cancel-runtime]').onclick=cancel;
+          const {loadCatalog} = bindRuntimeModelFields(card, api, profile, {effort: profile.effort, deferCatalog:true});
+          const env = environmentFields(form, profile.environmentKeys);
+          function render() {
+            const updating=snapshot.phase==='updating';
+            version.hidden = updating;
+            updateStatus.hidden = !updating;
+            find('[data-version]').textContent = profile.installed ? snapshot.current || $t("版本未知") : $t("未安装或服务找不到可执行文件。");
+            save.disabled=saving || !dirty || updating;
+            find('[data-refresh-models]').disabled=updating || saving;
+            test.disabled=saving || !profile.enabled || updating;
+          }
+          // Model discovery invokes the CLI, which is unavailable during installation.
+          let rendered=snapshot, catalogPending=true;
+          refreshDialog=()=>{
+            if (rendered!==snapshot) { rendered=snapshot; render(); }
+            if (snapshot.phase==='updating') catalogPending=true;
+            else if (catalogPending) { catalogPending=false; void loadCatalog(); }
+          };
+          render();
+          card.showModal();
+          find('[role=combobox]').focus();
+          void refresh();
+          form.addEventListener('input', () => { dirty=true; status.setAttribute('role','status'); status.textContent=$t("尚未保存；请保存后测试。"); render(); });
+          form.onkeydown=event=>{
+            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase()==='s') {
+              event.preventDefault(); if(!save.disabled) form.requestSubmit();
+            }
+          };
+          const busy = value => {
+            saving=value;
+            if (value) status.setAttribute('role','status');
+            form.querySelector('.runtime-body').inert=value;
+            find('[data-close]').disabled=find('[data-cancel-runtime]').disabled=value;
+            render();
+          };
           form.addEventListener('submit', async event => {
-            event.preventDefault(); busy(true);
+            event.preventDefault();
+            if (save.disabled) return;
+            busy(true);
             const input = Object.fromEntries(['model','effort'].map(key => [key, form.elements[key].value.trim()]));
             try {
               input.environment = env.entries();
@@ -833,7 +946,7 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
               if (!form.isConnected) return;
               Object.assign(profile, saved); env.reset(saved.environmentKeys || []); syncSummary(); syncAvailability();
               dirty = false; status.textContent = profile.enabled ? $t("已保存。可测试此配置。") : $t("已保存。启用后可测试。");
-            } catch (error) { if (form.isConnected) status.textContent = error.message; }
+            } catch (error) { if (form.isConnected) { status.setAttribute('role','alert'); status.textContent = $tm(error.message); } }
             finally { busy(false); }
           });
           card.querySelector('[data-test-runtime]')?.addEventListener('click', async () => {
@@ -841,11 +954,12 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
             busy(true); status.textContent = $t("正在实际调用模型（最长约 90 秒）…");
             try {
               const result = await api(`/api/settings/runtime-profiles/${encodeURIComponent(profile.id)}/test`, { method: 'POST', body: '{}' });
+              if (form.isConnected && !result.ok) status.setAttribute('role','alert');
               if (form.isConnected) status.textContent = $t("{0} · {1} 秒。日志：{2} · {3}", [result.ok ? $t("连接测试通过：已收到有效模型应答") : result.timedOut ? $t("连接测试超时") : $t("连接测试失败"), (result.durationMs / 1000).toFixed(1), result.logPath, result.testId]);
-            } catch (error) { if (form.isConnected) status.textContent = $t("测试请求失败：{0}", [error.message]); }
+            } catch (error) { if (form.isConnected) { status.setAttribute('role','alert'); status.textContent = $t("测试请求失败：{0}", [$tm(error.message)]); } }
             finally { busy(false); }
           });
-        });
+        };
       }
     } catch (error) { if (container.isConnected) { runtimeLoaded = false;
       setHtml(container, html`<p role="alert">${error.message}</p><button class="small-button" data-retry-runtime>${$t("重新读取")}</button>`); } }
@@ -1070,6 +1184,7 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
       cliInstallationUI = createCliInstallationUI(cliPanel, host);
       appUpdateUI = createAppUpdateUI(root.querySelector('[data-settings-panel="updates"]'), host);
       globalThis.window?.addEventListener("focus", refreshHostSettings);
+      document.addEventListener("visibilitychange", syncRuntimePolling);
       layout.addEventListener("click", (event) => {
         const button = event.target.closest("button");
         if (button?.dataset.copySetting) {
@@ -1126,6 +1241,7 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
     root.querySelectorAll("[data-settings-panel]").forEach((panel) => { panel.hidden = panel.dataset.settingsPanel !== page; });
     if (currentPage !== page) {
       ++logRequest; currentPage = page;
+      syncRuntimePolling();
       clearInterval(deviceRefreshTimer);
       remoteAccessUI?.hide();
       if (page === "workspaces") {
@@ -1150,6 +1266,9 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
     remoteAccessUI?.dispose(); remoteAccessUI = null;
     ++logRequest;
     currentPage = null;
+    document.removeEventListener("visibilitychange", syncRuntimePolling);
+    syncRuntimePolling();
+    runtimeRefreshers.clear();
     if (root) { closeFloatingLists(root); inputClear(root); root.replaceChildren(); }
     clearInterval(deviceRefreshTimer);
     root = null; workspaceLoaded = false; runtimeLoaded = false;

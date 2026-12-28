@@ -1,3 +1,4 @@
+import { runtimeUpdates } from '../../runtime/updates.mjs';
 // Connection status, logging, storage maintenance, workspace switching and data reset.
 import { storage } from "../../../client/contracts/storage.mjs";
 import { closeExecutionBudget } from "../../execution-budget.mjs";
@@ -38,7 +39,7 @@ async function resetData({ app, request, response }) {
   if (
     app.resettingData ||
     app.writeRequests !== 1 ||
-    app.runtimeTestActive ||
+    app.runtimeTestActive || runtimeUpdates.busy() ||
     pluginUpdates.status().running ||
     app.communications.isActive() ||
     taskDeletionLocks.size ||
@@ -135,7 +136,7 @@ async function cleanStorage({ app, body, response, context }) {
     app.resettingData ||
     app.storageScan ||
     pluginUpdates.status().running ||
-    app.runtimeTestActive ||
+    app.runtimeTestActive || runtimeUpdates.busy() ||
     app.store.listRecoveryRunIds().some((id) => isRunExecuting(app.store, id) || hasActiveExecution(id))
   ) {
     sendJson(response, 409, { error: blocked || "仍有执行、统计或保存操作，请稍后清理" });
@@ -184,7 +185,7 @@ async function saveWorkspaceSettings({ app, body: input, response }) {
     app.updateRestartLease ||
     app.resettingData ||
     app.writeRequests !== 1 ||
-    app.runtimeTestActive ||
+    app.runtimeTestActive || runtimeUpdates.busy() ||
     taskDeletionLocks.size ||
     pluginUpdates.status().running ||
     app.communications.isActive() ||
