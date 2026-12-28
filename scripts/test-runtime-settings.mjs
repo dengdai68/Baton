@@ -72,7 +72,7 @@ try {
       await page.goto(origin+'/settings/runtime'); await toggle.waitFor();
       assert.equal(await toggle.isDisabled(),true); assert.equal(await toggle.isChecked(),false);
       await dsh.getByText('未安装',{exact:true}).waitFor();
-      await dsh.locator('summary').click();
+      await dsh.locator('.runtime-config').click();
       assert.equal(await dsh.getByRole('button',{name:'测试连接',exact:true}).isDisabled(),true);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       await page.screenshot({path:join(root,`missing-${theme}-${width}.png`)});
@@ -114,7 +114,7 @@ try {
   await codex.getByRole('switch').uncheck(); await codex.getByText('已停用；',{exact:false}).waitFor();
   assert.equal((await api(`/api/tasks/${task.id}/run`,{})).status,400);
   assert.equal((await api(`/api/communications/${chat.id}/messages`,{content:'disabled probe',clientRequestId:randomBytes(12).toString('hex')})).status,400);
-  assert.equal(await page.locator('.runtime-config[open]').count(),0);
+  assert.equal(await page.locator('.runtime-dialog[open]').count(),0);
   for (const theme of ['light','dark']) for (const width of [1320,760]) {
     await app.evaluate(({BrowserWindow},{origin,width})=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith(origin)).setContentSize(width,760),{origin,width});
     await page.waitForFunction(width=>innerWidth===width,width);
@@ -126,14 +126,14 @@ try {
     await page.screenshot({path:join(root,`general-${theme}-${width}.png`)});
     await page.goto(origin+'/settings/runtime'); await codex.waitFor();
     assert.equal(await codex.evaluate(row=>getComputedStyle(row).paddingTop),'12px');
-    assert.equal(await page.locator('.runtime-config[open]').count(),0);
+    assert.equal(await page.locator('.runtime-dialog[open]').count(),0);
     assert.equal(await codex.locator('h4').evaluate(h=>parseFloat(getComputedStyle(h).fontSize)<parseFloat(getComputedStyle(document.querySelector('[data-settings-panel="runtime"] h3')).fontSize)),true);
-    await codex.locator('summary').click();
-    const editor = codex.getByRole('region',{name:'Codex 配置'}); await editor.waitFor();
-    assert.equal(await page.getByRole('dialog').count(),0);
+    await codex.locator('.runtime-config').click();
+    const editor = codex.getByRole('dialog',{name:'Codex'}); await editor.waitFor();
+    assert.equal(await page.getByRole('dialog').count(),1);
     assert.equal(await editor.locator('input,select').count(),2);
     assert.ok(await editor.getByRole('button',{name:'测试连接',exact:true}).isDisabled());
-    const input=editor.getByLabel('模型名字',{exact:true});
+    const input=editor.getByLabel('模型',{exact:true});
     await editor.locator('[data-model-status]').filter({hasText:'个可选'}).waitFor({state:'attached'});
     const effort=editor.getByLabel('思考等级',{exact:true});
     assert.ok(Math.abs((await input.boundingBox()).y-(await effort.boundingBox()).y)<1,'model and effort share one row');
@@ -156,14 +156,15 @@ try {
     assert.ok((await editor.locator('select[name="effort"] option').allTextContents()).every(text=>!(/^[a-z]/.test(text))));
     await input.fill('manual-settings-probe'); await input.press('Escape');
     await input.evaluate(node=>{node.dataset.retain='same-dom';});
-    await codex.locator('summary').click(); assert.ok(await editor.isHidden());
-    await codex.locator('summary').focus(); await page.keyboard.press('Enter'); await editor.waitFor();
+    await editor.locator('[data-cancel-runtime]').click();
+    await page.getByText('继续编辑',{exact:true}).click(); await editor.waitFor();
     assert.equal(await input.inputValue(),'manual-settings-probe'); assert.equal(await input.getAttribute('data-retain'),'same-dom');
     const savedResponse=page.waitForResponse(response=>response.url().endsWith('/api/settings/runtime-profiles/'+profiles.codex.id)&&response.request().method()==='PUT');
     await editor.getByRole('button',{name:'保存配置',exact:true}).click(); const response=await savedResponse; assert.equal(response.status(),200,await response.text()); await editor.getByText(/^已保存。/).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await page.screenshot({path:join(root,`inline-${theme}-${width}.png`)});
-    await codex.locator('summary').click();
+    await editor.locator('[data-close]').click();
+    assert.ok(await codex.locator('.runtime-config').evaluate(n=>document.activeElement===n));
     await page.goto(origin+'/tasks');
     if(theme==='light'&&width===1320) {
       await app.evaluate(({shell})=>{const original=shell.openPath.bind(shell);shell.openPath=async path=>{globalThis.settingsOpenedDirectory=path;const result=await original(path);globalThis.settingsOpenResult=result;return result;};});
@@ -224,9 +225,9 @@ try {
   for(const body of [{name:'old'},{executable:'/tmp/x'},{provider:'codex'},{profile:'legacy'},{enabled:'yes'},{}])assert.equal((await api(`/api/settings/runtime-profiles/${profiles.codex.id}`,body,'PUT')).status,400);
   assert.equal((await api('/api/settings/runtime-profiles',{provider:'codex'})).status,400);
   assert.equal((await api(`/api/settings/runtime-profiles/${profiles.codex.id}`,{},'DELETE')).status,400);
-  await codex.locator('summary').click();const drawer=codex.getByRole('region',{name:'Codex 配置'});await drawer.getByLabel('模型名字',{exact:true}).fill(''); await drawer.getByLabel('模型名字',{exact:true}).press('Escape'); await drawer.getByRole('button',{name:'保存配置',exact:true}).click();await drawer.getByText(/^已保存。/).waitFor();await codex.locator('summary').click();
+  await codex.locator('.runtime-config').click();const drawer=codex.getByRole('dialog',{name:'Codex'});await drawer.getByLabel('模型',{exact:true}).fill(''); await drawer.getByLabel('模型',{exact:true}).press('Escape'); await drawer.getByRole('button',{name:'保存配置',exact:true}).click();await drawer.getByText(/^已保存。/).waitFor();await drawer.locator('[data-close]').click();
   await codex.getByRole('switch').check(); await codex.getByText('已启用。',{exact:true}).waitFor();
-  evidence.cases.push('two fixed slots, real switches, two-field inline disclosure, disabled task/chat/test gates, capitalized labels/exact values, six visible models, pointer crossing, retained DOM, heading hierarchy, partial updates and legacy rejection in two themes at 1320/760');
+  evidence.cases.push('nine fixed slots, real switches, settings dialog, disabled task/chat/test gates, capitalized labels/exact values, six visible models, pointer crossing, retained DOM, heading hierarchy, partial updates and legacy rejection in two themes at 1320/760');
   if(real){
     const started = await api(`/api/tasks/${task.id}/run`,{}); assert.equal(started.status,202); const runId=started.value.run.id;
     console.log('REAL RUN '+runId);

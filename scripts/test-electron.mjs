@@ -971,12 +971,12 @@ try {
         assert.equal(await page.getByText('本机执行说明与版本', { exact: true }).count(), 0);
         const rows = page.locator('.runtime-provider-row'); await rows.first().waitFor();
         assert.equal(await rows.count(),RUNTIME_IDS.length);assert.deepEqual(await rows.locator('h4').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')).sort()),RUNTIME_IDS.map(id=>RUNTIME_PROVIDERS[id].label).sort(),'settings renders every registered Runtime');
-        await rows.first().locator('summary').click();
-        const form = page.locator('.runtime-inline-editor');await form.waitFor();
+        await rows.first().locator('.runtime-config').click();
+        const form = page.locator('.runtime-dialog');await form.waitFor();
         assert.equal(await form.locator('input,select').count(),2);
         const modelInput = form.locator('[name=model]'); await modelInput.fill('manual-model'); await modelInput.press('Escape');
         assert.equal(await modelInput.inputValue(),'manual-model');
-        await form.locator('..').locator('summary').click();
+        await form.locator('[data-close]').click(); await page.getByText('放弃更改',{exact:true}).click();
       }
       if (category === "workspaces") {
         const input = page.locator("#default-workspace-root");

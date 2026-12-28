@@ -1,3 +1,4 @@
+import { runtimeUpdates } from './runtime/updates.mjs';
 // Start the loopback service, authenticate callers and assemble the shared HTTP control plane.
 import { createAttention } from "./attention.mjs";
 import { existsSync } from "node:fs";
@@ -411,7 +412,7 @@ process.on('message', async message => {
   try { await ensureBusiness(); }
   catch { process.send?.({ type: 'baton-update-readiness', id: message.id, ready: false }); return; }
   // An explicit update may interrupt a task. Keep non-task operations protected.
-  const busy = Boolean(app.updateRestartLease || app.resettingData || app.writeRequests || app.runtimeTestActive || taskDeletionLocks.size
+  const busy = Boolean(app.updateRestartLease || app.resettingData || app.writeRequests || app.runtimeTestActive || runtimeUpdates.busy() || taskDeletionLocks.size
     || pluginUpdates.status().running || app.communications.isActive());
   if (!busy) {
     const timer = setTimeout(() => { app.updateRestartLease = null; }, 30000); timer.unref();

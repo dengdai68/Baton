@@ -187,3 +187,23 @@ Cursor、Kimi、Pi 和 OpenCode 按调用注册私有结束 Hook。Cursor 的 st
 
 
 **目录边界**。以上仓库发现的主要场景是 Run 下独立 clone 的子仓库。若直接在进程 cwd 中放入原生 Skill 或配置，仍受原有隔离检查约束。例如 Cursor、Gemini、Qwen 遇到 cwd 内无法隔离的 .agents、.claude 或 .codex 技能目录会拒绝启动。不要为绕开这一检查放开全局或项目扩展。
+
+## Runtime 版本维护
+
+设置弹窗只读显示版本和更新中状态。通过 CLI 对当前服务主机的单项安装执行手动维护。根据 PATH 首个可执行文件的真实位置识别来源，npm 全局包按原 prefix 安装已检查的稳定版本（DSH 同时允许 RC 到 RC，禁止跨渠道）。原生安装使用自身更新器，其渠道可能与公开版本不同，完成后复查实际版本。未知来源交由原安装工具处理。
+
+| Provider | npm 全局包 | 原生安装 |
+| --- | --- | --- |
+| Claude Code | @anthropic-ai/claude-code | claude update |
+| Codex | @openai/codex | — |
+| DeepSeek Harness | @deepseek-ai/dsh | — |
+| Cursor | — | cursor-agent update，ACP 版本目录 |
+| Gemini | @google/gemini-cli | — |
+| Qwen | @qwen-code/qwen-code | — |
+| Kimi | @moonshot-ai/kimi-code | kimi update --yes |
+| Pi | @earendil-works/pi-coding-agent 或 @mariozechner/pi-coding-agent | — |
+| OpenCode | @opencode/cli 或 opencode-ai | — |
+
+不自动安装缺失工具，不接收自定义更新命令，不修改会话或模型协议。配置冻结不固定外部二进制版本。检查结果仅保存在服务进程内，重启后重新检查。
+
+仅查看状态时不运行 CLI。手动检查、升级前复核及安装后验收均读取实际入口的 `--version`。包清单不能单独证明升级成功。安装器失败返回 `reason=install`，目标入口变动、无法执行、输出无效或版本与预期不符返回 `reason=verify`。核验失败时只报告已读到的实际版本，无法读取时为 null。

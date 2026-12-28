@@ -661,7 +661,13 @@ export function runCodexCli(input) { return loggedInvocation(input, invokeCodexC
 
 export function runDshCli(input) { return loggedInvocation(input, value => runDshSdk(value, { content: executionContent, cancelledError: message => new RuntimeCancelledError(message), missingSessionError: message => new RuntimeSessionMissingError(message) })); }
 
+import {runtimeUpdates} from './updates.mjs';
+
 export function runRuntime(input) {
+  return runtimeUpdates.invoke(input.runtime.provider,()=>dispatchRuntime(input));
+}
+
+function dispatchRuntime(input) {
   if(input.runtime.provider==='claude-code')return runClaudeCodeCli(input);
   if(input.runtime.provider==='codex')return runCodexCli(input);
   if(input.runtime.provider==='dsh')return runDshCli(input);

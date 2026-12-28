@@ -243,4 +243,6 @@ GitHub 官方 MCP 在本机读取工具时自动打开设备码页，默认申�
 
 单题可直接传 `content`、`selectedIndices`。多题从 `tasks questions` 读取 `clarification.questions`，用 `tasks reply` 提交一个 `replyToMessageId` 和按原题顺序排列的 `answers` 数组。每项可含 `content`、`selectedIndices`、`attachmentIndices`。附件下标从 0 开始，先计已有附件 ID，再计上传路径，每个附件必须恰好归属一道题。缺题或答案无效时整批拒绝。单选题和多选题均可设置 `allowInput`，默认 `true`。设为 `false` 时隐藏输入框，答复必须至少选一项且不能附加文字。
 
+runtimes check-update、update-status、upgrade --yes 复用 Runtime 引用解析和认证 HTTP。异步结果以 update-status 为准，详见 docs/21。
+
 `tasks progress` 的 workflowNodes 按冻结顺序列出节点 ID、标题和状态。只有执行中的任务负责人可以通过 MCP 更新节点。

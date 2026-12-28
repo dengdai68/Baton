@@ -150,11 +150,11 @@ try {
     assert.equal(profiles.length,2);
     for (const profile of profiles.filter(item=>item.provider==='claude-code'||process.env.BATON_RUNTIME_E2E==='1')) {
       const row=page.locator(`[data-runtime-profile="${profile.id}"]`);
-      await row.locator('summary').click();
-      const drawer=page.locator('.runtime-inline-editor'); assert.equal(await drawer.locator('input,select').count(),2);
+      await row.locator('.runtime-config').click();
+      const drawer=page.locator('.runtime-dialog'); assert.equal(await drawer.locator('input,select').count(),2);
       await drawer.getByRole('button',{name:'测试连接',exact:true}).click();
       await wait('real fixed Runtime connection',async()=> (await drawer.locator('[data-runtime-result]').textContent()).includes('连接测试通过'),120000);
-      await drawer.locator('..').locator('summary').click();
+      await drawer.locator('[data-close]').click();
     }
     await page.screenshot({path:'screenshots/runtime-settings-web.png',fullPage:true});
   }

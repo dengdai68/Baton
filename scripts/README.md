@@ -360,6 +360,10 @@ MCP 详情编辑验收：test-market-catalog.mjs 同时核对共享抽屉标题�
 
 `BATON_REPOSITORY_SKILLS_REAL=1 node scripts/test-repository-skills-real.mjs <provider> [model]` 通过已登录的真实 CLI 跑独立任务，消耗对应模型额度。员工启动前移除测试用 Skill 源文件，核对仅留在原生投影中的随机值、经理原会话续接和待验收。脚本不替人类验收。
 
+test-runtime-settings.mjs 在隔离数据中检查设置弹窗、草稿确认和焦点返回。不要使用真实全局安装测试写操作。
+
+运行 node scripts/test-runtime-updates.mjs 可通过隔离 HTTP 夹具发起升级，在 Chrome 核对九项本地图标解码、版本箭头显隐、标题、蓝点和更新文字垂直居中、外部升级时列表自动刷新、离页暂停与返回恢复、只读状态、按钮尺寸、窄屏单列和草稿恢复。
+
 打包客户端验证待验收时发送消息只答疑，宽窄窗口都不显示「继续执行」。
 
 test-application-updates.mjs 使用隔离 Electron 验证自动更新开关、下载后的侧栏提醒、忽略版本及显式重启。

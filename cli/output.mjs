@@ -29,6 +29,7 @@ Object.assign(operations, {updates:'查询插件更新状态','check-updates':'�
 // tasks have a run lifecycle, and conversations page like the desktop list
 // without search.
 const groupOperations = {
+  runtimes:{'update-status':'查询版本维护状态','check-update':'检查可用版本',upgrade:'更新服务主机上的 Runtime'},
   mcps:{import:"从公共目录安装 HTTPS MCP 服务"},
   notifications:{get:"查看通知偏好",update:"修改通知偏好"},
   storage: {usage:'查看存储用量与可回收空间', clean:'清理指定项目'},
@@ -101,11 +102,11 @@ export function commandUsage(group, operation) {
   if (group === 'tasks' && operation === 'timeline') return 'baton tasks timeline TASK_ID [--run RUN_ID] [--page N | --all] [--limit N] [--at ROW_ID | --before ROW_ID] [--kind run_paused] [--runtime]';
   if (group === 'tasks') return `baton tasks ${operation}${['list', 'create'].includes(operation) ? '' : ' TASK_ID'}${['create', 'update', 'message', 'reply'].includes(operation) ? ' --file FILE.json' : ''}${['create','update'].includes(operation) ? ' [--workflow ID_OR_NAME] [--project ID_OR_NAME] [--start]' : operation === 'members' ? ' [--file FILE.json] [--run RUN_ID]' : ''}${operation === 'list' ? ' [--search TEXT] [--status STATUS] [--workflow ID_OR_NAME] [--project ID_OR_NAME] [--archived] [--page N | --all]' : ['collaboration', 'questions', 'artifacts'].includes(operation) ? ' [--run RUN_ID] [--page N | --all]' : ['progress', 'message', 'reply', 'terminate'].includes(operation) ? ' [--run RUN_ID]' : ''}${['terminate', 'delete'].includes(operation) ? ' --yes' : ''}`;
   if (group === 'auth') return `baton auth ${operation}${operation === 'login' ? ' --username NAME [--password-stdin]' : ''}`;
-  const id = ['get', 'update', 'delete', 'test', 'trigger', 'triggers', 'tools', 'check-compatibility'].includes(operation) ? ' ID' : operation === 'models' ? ' PROVIDER' : '';
+  const id = ['get', 'update', 'delete', 'test', 'update-status', 'check-update', 'upgrade', 'trigger', 'triggers', 'tools', 'check-compatibility'].includes(operation) ? ' ID' : operation === 'models' ? ' PROVIDER' : '';
   if (group === 'automations' && ['list', 'triggers'].includes(operation)) return `baton automations ${operation}${id}${operation === 'list' ? ' [--search TEXT]' : ''} [--status STATUS] [--page N | --all]`;
   if(group==='agents' && operation==='list') return 'baton agents list [--search TEXT] [--role ID_OR_NAME] [--team ID_OR_NAME|none] [--status all|active|inactive] [--page N | --all]';
   const file = ['create', 'update', 'import'].includes(operation) ? ' --file FILE.json' : '';
-  const yes = ['delete', 'test'].includes(operation) ? ' --yes' : '';
+  const yes = ['delete', 'test', 'upgrade'].includes(operation) ? ' --yes' : '';
   return `baton ${group} ${operation}${id}${file}${yes}${operation === 'list' ? ' [--page N | --all] [--search TEXT]' : ''}`;
 }
 function fields(schema, columns, prefix = '', nested = false) {
@@ -170,7 +171,7 @@ function applicableFlags(group, ops) {
     if(group==='notifications')return ['--help','--json','--session-file PATH','--endpoint-file PATH'].includes(flag) || flag.startsWith('--file') && ops.some(op => ['test','update'].includes(op));
     if(group==='storage')return flag==='--yes'&&ops.includes('update')||['--help','--json'].includes(flag)||flag.startsWith('--file')&&ops.includes('update')||flag.startsWith('--session-file')||flag.startsWith('--endpoint-file');
     if (flag.startsWith('--file')) return ops.some(op => ['create', 'update', 'import'].includes(op));
-    if (flag === '--yes') return ops.some(op => ['delete', 'test'].includes(op));
+    if (flag === '--yes') return ops.some(op => ['delete', 'test', 'upgrade'].includes(op));
     if (flag.startsWith('--page') || flag.startsWith('--search')) return ops.includes('list') || (group === 'automations' && flag.startsWith('--page') && ops.includes('triggers'));
     if (flag.startsWith('--username')) return group === 'auth' && ops.includes('login');
     if (flag === '--password-stdin') return group === 'auth' && ops.includes('login');
@@ -218,7 +219,7 @@ function help(data, columns, { schema = false } = {}) {
     ? data.notes.filter(note => !/^(delete |test )/.test(note))
     : data.notes.filter(note => note.startsWith(`${data.operation} `));
   const singleton = ['storage','notifications'].includes(data.group);
-  const id = !singleton && ['get', 'update', 'delete', 'test', 'start', 'progress', 'timeline', 'collaboration', 'questions',
+  const id = !singleton && ['get', 'update', 'delete', 'test', 'update-status', 'check-update', 'upgrade', 'start', 'progress', 'timeline', 'collaboration', 'questions',
     'message', 'reply', 'artifacts', 'trigger', 'triggers', 'members', 'tools', 'check-compatibility'].includes(data.operation);
   return [
     `Baton CLI — ${groups[data.group]}${data.operation ? ' / ' + data.operation : ''}`,
@@ -342,6 +343,8 @@ export function formatOutput(args, data, { columns = 100, help: isHelp = false }
     ];
     return [title, details(data, columns), section('按需查看', commands.map(command => '  ' + text(command)).join('\n'))].join('\n\n');
   }
+  if(group==='runtimes' && ['update-status','check-update','upgrade'].includes(operation))
+    return [operationLabel(group,operation),details(data,columns),'使用 baton runtimes update-status ID 回读结果。'].join('\n');
   if(group==='communications')return ['沟通 · '+operation,details(data,columns)].join('\n\n');
   const title = group === 'auth' ? { login: 'CLI 登录成功', status: 'CLI 会话有效', logout: 'CLI 独立会话退出结果' }[operation]
     : { get: `${groups[group]}详情`, create: `已创建${groups[group]}配置`, update: `已更新${groups[group]}配置`, delete: `已删除${groups[group]}配置`, import: group==='mcps'?'MCP 安装结果':'插件安装结果', test: 'Runtime 连接测试通过', models: 'Provider 模型目录' }[operation];

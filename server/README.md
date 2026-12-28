@@ -396,4 +396,6 @@ GET /api/runs/:runId/working-directory/git?path=DIR 只读查询一个可见目�
 
 任务每次调用由 workspace-hooks.mjs 复用启动登记结果生成临时仓库 Skill，随调用清理。目录规则和 Provider 差异见 [Runtime 能力矩阵](../docs/29-runtime-providers.md#任务仓库-skill-与-runtime-能力矩阵)。
 
+routes/runtime.mjs 在固定配置下提供版本维护，检查和升级返回已受理快照，后台升级期间拒绝目标保存和探测，并保护重启及数据维护。
+
 待验收消息沿用独立 inquiry 投递，答疑不使经理巡检重新活跃。只有 resumeExecution=true 才在同一事务中撤回验收并派发追加工作，幂等重放优先于状态检查。

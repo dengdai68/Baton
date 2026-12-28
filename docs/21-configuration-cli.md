@@ -245,3 +245,5 @@ baton mcps tools ID --oauth authorize|reauthorize|logout 分别发起本机浏�
 GitHub 官方 MCP 的 mcps import、create、update 和 tools 复用桌面端设备码流程。首次授权需要本机浏览器，默认申请 read:user。tools ID --oauth logout 清除本机授权。CLI 参数、JSON 回执和连接失败时保留配置的语义不变。
 
 单题可直接传 `content`、`selectedIndices`。多题从 `tasks questions` 读取 `clarification.questions`，用 `tasks reply` 提交一个 `replyToMessageId` 和按原题顺序排列的 `answers` 数组。每项可含 `content`、`selectedIndices`、`attachmentIndices`。附件下标从 0 开始，先计已有附件 ID，再计上传路径，每个附件必须恰好归属一道题。缺题或答案无效时整批拒绝。单选题和多选题均可设置 `allowInput`，默认 `true`。设为 `false` 时隐藏输入框，答复必须至少选一项且不能附加文字。
+
+baton runtimes check-update ID 启动检查，baton runtimes update-status ID 读取状态，available 后用 baton runtimes upgrade ID --yes 更新当前服务主机上的安装。ID 也接受 Provider 或完整名称。支持 --json。受理响应 checking / updating 不表示完成，继续查询 phase，直到 current、available、updated、unsupported、check_failed 或 update_failed。current 和 latest 为版本，canUpdate 表示能否申请更新，source 与 reason 说明安装来源及失败原因。失败时重新检查。原 update 仅写配置。

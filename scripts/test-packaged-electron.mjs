@@ -1718,8 +1718,8 @@ try {
   await page.goto(urlFor(page,'/settings/runtime'));
   await page.locator('.runtime-provider-row').first().waitFor();
   assert.equal(await page.locator('.runtime-provider-row').count(),RUNTIME_IDS.length);
-  await page.locator('.runtime-provider-row').first().locator('summary').click();
-  const runtimeDrawer=page.locator('.runtime-inline-editor');
+  await page.locator('.runtime-provider-row').first().locator('.runtime-config').click();
+  const runtimeDrawer=page.locator('.runtime-dialog');
   await runtimeDrawer.waitFor();
   assert.equal(await runtimeDrawer.locator('input,select').count(),2);
   await runtimeDrawer.locator('[data-env-add]').click();
@@ -1730,7 +1730,7 @@ try {
   await runtimeDrawer.getByText(/^已保存。/).waitFor();
   assert.equal(await runtimeDrawer.locator('[data-env-value]').inputValue(),'');
   assert.deepEqual((await api(page,'/api/settings/runtime-profiles')).profiles[0].environmentKeys,['QA_INHERITED']);
-  await runtimeDrawer.locator('..').locator('summary').click();
+  await runtimeDrawer.locator('[data-close]').click();
   await page.screenshot({path:join(evidenceRoot,'packaged-runtime-fixed.png')});
   console.log('PASS packaged fixed Runtime slots and model/effort disclosure');
   const exampleFlow = (await api(page, '/api/workflow-templates')).workflowTemplates[0];

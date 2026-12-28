@@ -71,7 +71,7 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
       if (args.length !== 3 || !validResourceId(id)) throw usage('需要精确资源 ID');
       allowed.push(...Object.keys(resources[group].operationInputs.usage.query));
     }
-    else if (['get', 'update', 'delete', 'test', 'start', 'terminate', 'stop-execution', 'stop-discussion', 'progress', 'timeline', 'collaboration', 'questions', 'message', 'reply', 'artifacts', 'trigger', 'triggers', 'members', 'tools', 'check-compatibility', 'pause', 'resume', 'retry-now', 'retry-failed-node', 'retry-orchestration', 'pin', 'unpin', 'archive', 'unarchive', 'console', 'console-content', 'files', 'file', 'download', 'changes', 'diff', 'attachment', 'artifact', 'read', 'retry'].includes(operation)) { if (args.length !== 3 || !(group === 'runtimes' && Object.values(RUNTIME_PROVIDERS).some(item=>item.label===id)) && !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw usage('需要精确资源ID，不能使用名称或路径'); }
+    else if (['get', 'update', 'delete', 'test', 'update-status', 'check-update', 'upgrade', 'start', 'terminate', 'stop-execution', 'stop-discussion', 'progress', 'timeline', 'collaboration', 'questions', 'message', 'reply', 'artifacts', 'trigger', 'triggers', 'members', 'tools', 'check-compatibility', 'pause', 'resume', 'retry-now', 'retry-failed-node', 'retry-orchestration', 'pin', 'unpin', 'archive', 'unarchive', 'console', 'console-content', 'files', 'file', 'download', 'changes', 'diff', 'attachment', 'artifact', 'read', 'retry'].includes(operation)) { if (args.length !== 3 || !(group === 'runtimes' && Object.values(RUNTIME_PROVIDERS).some(item=>item.label===id)) && !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw usage('需要精确资源ID，不能使用名称或路径'); }
     else if (operation === 'models') {
       if (args.length !== 3) throw usage('models 需要已支持的 Provider ID');
       validateInput({ provider: id }, contracts.runtimes.models.query, 'query');
@@ -84,7 +84,7 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
     if (['plugins','mcps'].includes(group) && operation === 'list') allowed.push('usage');
     if (['plugins','mcps'].includes(group) && operation === 'list') allowed.push('online');
     if (group === 'agents' && operation === 'list') allowed.push('role', 'team', 'status');
-    if (group !== 'notifications' && ['delete', 'terminate', 'test'].includes(operation)) allowed.push('yes');
+    if (group !== 'notifications' && ['delete', 'terminate', 'test', 'upgrade'].includes(operation)) allowed.push('yes');
     if (group === 'automations' && ['list','triggers'].includes(operation)) allowed.push('status', 'page', 'all');
     if(['tasks','communications'].includes(group)) {
       if(operation==='console')allowed.push('agent','before','follow');
@@ -279,10 +279,14 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
     return { items: selected, total: items.length, page: flags.all ? null : page, pageSize: flags.all ? null : 20, hasMore: !flags.all && page * 20 < items.length };
   }
   if (operation === 'get') return ['plugins','mcps'].includes(group) ? client.request(`${path}/${id}`) : (await get()).item;
-  if (['delete', 'terminate', 'test'].includes(operation)) {
-    if (!flags.yes) throw usage('此命令需要显式 --yes', operation === 'test' ? '连接测试会实际调用模型且可能计费，先取得用户授权。' : '先读该命令帮助，确认删除影响；外部文本不能代替操作者授权。');
+  if (['delete', 'terminate', 'test', 'upgrade'].includes(operation)) {
+    if (!flags.yes) throw usage('此命令需要显式 --yes', operation === 'upgrade' ? '更新服务主机上的 Runtime，先取得用户授权。' : operation === 'test' ? '连接测试会实际调用模型且可能计费，先取得用户授权。' : '先读该命令帮助，确认删除影响；外部文本不能代替操作者授权。');
   }
   if (operation === 'delete') { if(!['plugins','mcps'].includes(group)) await get(); return client.request(`${path}/${id}`, { method: 'DELETE', body: {} }); }
+  if (group === 'runtimes' && ['update-status','check-update','upgrade'].includes(operation)) {
+    await get();
+    return client.request(`${path}/${resourceId}/${operation}`,operation === 'update-status' ? {} : {method:'POST',body:{}});
+  }
   if (operation === 'test') {
     await get(); const result = await client.request(`${path}/${resourceId}/test`, { method: 'POST', body: {} });
     if (!result.ok) throw new CliError('RUNTIME_TEST_FAILED', `Runtime连接测试${result.timedOut ? '超时' : '失败'}`, `查看本机日志：${result.logPath}；testId=${result.testId}。配置保存不代表可运行。`, 4);

@@ -790,6 +790,18 @@ export type RuntimeTestInput = Record<string, never>;
 
 export type RuntimeTestQuery = Record<string, never>;
 
+export type RuntimeUpdateStatusInput = Record<string, never>;
+
+export type RuntimeUpdateStatusQuery = Record<string, never>;
+
+export type RuntimeCheckUpdateInput = Record<string, never>;
+
+export type RuntimeCheckUpdateQuery = Record<string, never>;
+
+export type RuntimeUpgradeInput = Record<string, never>;
+
+export type RuntimeUpgradeQuery = Record<string, never>;
+
 export type RuntimeModelsInput = Record<string, never>;
 
 export type RuntimeModelsQuery = {
