@@ -8,5 +8,8 @@ Baton CLI — Runtime
   update         更新配置
   test           真实测试模型连接
   models         查询 Provider 可用模型与思考档位
+  update-status  查询版本维护状态
+  check-update   检查可用版本
+  upgrade        更新服务主机上的 Runtime
 
 查看具体操作参数：在命令后加 --help，例如 baton runtimes list --help。

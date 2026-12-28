@@ -774,6 +774,8 @@
       "tests": [
         "tests/native-skills.test.mjs",
         "tests/portable-runtime.test.mjs",
+        "tests/runtime-updates.test.mjs",
+        "scripts/test-runtime-updates.mjs",
         "tests/cli-environment.test.mjs",
         "tests/diagnostics.test.mjs",
         "tests/runtime-configuration.test.mjs",

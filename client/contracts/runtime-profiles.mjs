@@ -30,6 +30,9 @@ export const runtimeProfiles = {
   get: operation(),
   update: operation(connection),
   test: operation(),
+  'update-status': operation(),
+  'check-update': operation(),
+  upgrade: operation(),
   models: operation(undefined, object({
     provider: { type: 'string', enum: RUNTIME_IDS, description: 'Runtime 标识。' },
     refresh: { type: 'boolean', enum: [true], description: '刷新模型目录。' }

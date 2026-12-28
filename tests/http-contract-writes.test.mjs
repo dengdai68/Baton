@@ -19,7 +19,7 @@ import { startHttpService } from './fixtures/http-service.mjs';
 const member = 'agent_analyst';
 const manager = 'system_project_manager';
 const taskInput = { title: 'Contract task', objective: 'Exercise HTTP commands', managerAgentId: manager, memberAgentIds: [manager, member] };
-const fixtureBin = 'contract-fixture-bin';
+const fixtureBin = 'contract-fixture/bin';
 
 /** Seed completed, paused and failed histories through Store commands independently of the writes under test. */
 function seedHistories(paths) {
@@ -72,7 +72,7 @@ function seedHistories(paths) {
 }
 
 /** Install a private executable double and a local bare Skill in the fixture. */
-async function prepare(paths) {
+async function prepare(paths, installedVersion='1.1.0') {
   const bin = join(paths.controlRoot, fixtureBin);
   await mkdir(bin, {recursive: true});
   await writeFile(join(bin,'git'), `#!${process.execPath}
@@ -88,7 +88,23 @@ if(process.argv.includes('rev-parse'))console.log('a'.repeat(40));
   const reply = JSON.stringify({type: 'result', subtype: 'success', structured_output: {status: 'ok'}});
   await writeFile(executable, "#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' '" + reply + "'\n", {mode: 0o700});
   for (const {command} of Object.values(RUNTIME_PROVIDERS)) {
-    if (command !== 'claude') await symlink('/usr/bin/false', join(bin, command));
+    if (command === 'codex') {
+      const root = join(dirname(bin),'lib/node_modules/@openai/codex');
+      await mkdir(root,{recursive:true});
+      await writeFile(join(root,'codex'),'#!/bin/sh\n[ "$1" = --version ] || exit 1\necho "codex-cli 1.0.0"\n',{mode:0o700});
+      await symlink(join(root,'codex'),join(bin,command));
+      const manifest = join(root,'package.json');
+      const pkg = version=>JSON.stringify({name:'@openai/codex',version,bin:'codex'});
+      await writeFile(manifest,pkg('1.0.0'));
+      await writeFile(join(bin,'npm'),`#!/bin/sh
+if [ "$1" = config ]; then echo 'https://fixture.invalid/'; exit 0; fi
+if [ "$1" = view ]; then echo '"1.1.0"'; exit 0; fi
+[ "$*" = "install --global --prefix ${dirname(bin)} @openai/codex@1.1.0" ] || exit 1
+printf '%s\\n' '#!/bin/sh' '[ "$1" = --version ] || exit 1' 'echo "codex-cli ${installedVersion}"' > "${root}/codex"
+if [ "${installedVersion}" = "disabled" ]; then chmod 600 "${root}/codex"; fi
+echo '${pkg('1.1.0')}' > "${manifest}"
+`,{mode:0o700});
+    } else if (command !== 'claude') await symlink('/usr/bin/false', join(bin, command));
   }
   const plugin = join(paths.controlRoot, 'contract-skill');
   await mkdir(plugin);
@@ -313,7 +329,25 @@ test('every contracted write accepts a valid example through the production HTTP
   const claude = slots.find(slot => slot.provider === 'claude-code');
   await write('PUT', profiles + '/:id', {enabled: true}, claude);
   assert.equal((await write('POST', profiles + '/:id/test', {}, claude)).ok, true);
-  await write('PUT', '/api/settings/notifications', {showNames: false});
+  const codex = slots.find(slot=>slot.provider==='codex');
+  const waitPhase = async phase=>{
+    for(let i=0;i<100;i++){
+      const state=await (await service.request(profiles+'/'+codex.id+'/update-status')).json();
+      if(state.phase===phase) return state;
+      await new Promise(resolve=>setTimeout(resolve,25));
+    }
+    assert.fail('Missing phase '+phase);
+  };
+  assert.equal((await write('POST',profiles+'/:id/check-update',{},codex)).phase,'checking');
+  assert.equal((await waitPhase('available')).latest,'1.1.0');
+  assert.equal((await write('POST',profiles+'/:id/upgrade',{},codex)).phase,'updating');
+  assert.equal((await waitPhase('updated')).current,'1.1.0');
+  const runtimeCli = await connectFixtureCli(service);
+  assert.equal((await runtimeCli(['runtimes','update-status','Codex'],'')).result.data.current,'1.1.0');
+  assert.notEqual((await runtimeCli(['runtimes','upgrade','codex'],'')).code,0);
+  assert.equal((await runtimeCli(['runtimes','check-update','codex'],'')).result.data.phase,'checking');
+  await waitPhase('current');
+  await write('PUT', '/api/settings/notifications' , {showNames: false});
   t.diagnostic('Directory, extension, Runtime, notification and storage writes passed');
   await taskWrites(write, service.fixture);
   await communicationWrites(write, service.fixture);
@@ -391,3 +425,46 @@ test('authenticated CLI resolves group addresses over HTTP and rejects an unknow
   const broadcast=history.messages.find(m=>m.clientRequestId==="broadcast-address");
   assert.equal(history.deliveries.filter(d=>d.messageId===broadcast.id).length,2);
 });
+
+test('CLI upgrade requires confirmation and changes only the inspected npm installation',async t=>{
+  const service = await startHttpService(t,prepare,{fixtureBin});
+  const cli = await connectFixtureCli(service);
+  const invoke = (...args)=>cli(['runtimes',...args],'');
+  const waitFor = async phase=>{
+    for(let n=0;n<100;n++){
+      const {code,result} = await invoke('update-status','runtime_codex');
+      assert.equal(code,0);
+      if(result.data.phase===phase) return result.data;
+      await new Promise(resolve=>setTimeout(resolve,25));
+    }
+    assert.fail('Missing CLI phase '+phase);
+  };
+  assert.equal((await invoke('check-update','Codex')).result.data.phase,'checking');
+  assert.equal((await waitFor('available')).current,'1.0.0');
+  assert.notEqual((await invoke('upgrade','codex')).code,0);
+  assert.equal((await invoke('upgrade','codex','--yes')).result.data.phase,'updating');
+  assert.equal((await waitFor('updated')).current,'1.1.0');
+});
+
+for(const binary of ['1.0.0','disabled','invalid']){
+  test('Runtime rejects a new npm manifest with binary '+binary,async t=>{
+    const service=await startHttpService(t,paths=>prepare(paths,binary),{fixtureBin});
+    const base='/api/settings/runtime-profiles/runtime_codex/';
+    async function perform(action) {
+      const response=await service.request(base+action,{method:'POST',body:'{}'});
+      assert.equal(response.status,200);
+      for(let i=0;i<100;i++){
+        const state=await (await service.request(base+'update-status')).json();
+        if(!['checking','updating'].includes(state.phase)) return state;
+        await new Promise(resolve=>setTimeout(resolve,25));
+      }
+      assert.fail('No result for '+action);
+    }
+    assert.equal((await perform('check-update')).phase,'available');
+    const result=await perform('upgrade');
+    assert.equal(result.phase,'update_failed');
+    assert.equal(result.reason,'verify');
+    assert.equal(result.current,binary==='1.0.0'?'1.0.0':null);
+    assert.equal(result.canUpdate,false);
+  });
+}

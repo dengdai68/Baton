@@ -18,3 +18,7 @@ The existing optional build script uses the macOS Swift/AppKit/CoreGraphics/Imag
 The `vscode/` subset has its own source and license.
 
 Validation: `BATON_BRAND_ICONS_ONLY=1 node scripts/test-brand-presentation.mjs` runs isolated icon checks; add `BATON_BRAND_APP=/absolute/path/Baton.app` to target a bundle. Source and packaged Electron icon checks cover both application themes at 1320px and 760px, transparent corners, opaque tile edge pixels, absence of CSS frames, a square sidebar image, native template recognition with 1x/2x representations, and exact Dock alpha bounds `(100,100)–(924,924)`. No CLI/API or task execution protocol changes. System menu-bar colours are owned by macOS, not by renderer theme settings.
+
+## Runtime provider marks
+
+The settings list and dialog share local `runtime-*.svg` files. Claude Code, DeepSeek Harness, Cursor, Gemini CLI, Qwen Code, Kimi Code, Pi and OpenCode use the anthropic, deepseek, cursor, googlegemini, qwen, kimi, pi and opencode paths from [Simple Icons](https://github.com/simple-icons/simple-icons/tree/develop/icons) with fills adapted to the design. Codex uses the foreground path of the [OpenAI favicon](https://openai.com/favicon.svg), cropped to the mark. Brand names and marks belong to their respective owners.

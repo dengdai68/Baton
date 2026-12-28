@@ -8,6 +8,9 @@ Baton CLI — Runtime
   baton runtimes update ID --file FILE.json — 更新配置
   baton runtimes test ID --yes — 真实测试模型连接
   baton runtimes models PROVIDER — 查询 Provider 可用模型与思考档位
+  baton runtimes update-status ID — 查询版本维护状态
+  baton runtimes check-update ID — 检查可用版本
+  baton runtimes upgrade ID --yes — 更新服务主机上的 Runtime
 
 参数与前置条件
   • CLI 专属于客户端；源码和安装版均通过私有连接文件发现运行中的客户端，校验实例 ID 后才发送凭据。
@@ -76,6 +79,12 @@ JSON 输入模板（替换占位 ID 后保存到 FILE.json）
   }
 
 行为、限制与更新语义
+  • check-update ID 在服务主机后台检查版本，用 update-status ID 回读结果。
+  • update-status ID 返回 phase、current、latest、canUpdate 及可选 source、reason。
+  checking/updating 表示进行中，available 可升级，updated 已核验，unsupported 不支持，
+  check_failed/update_failed 需重新检查。
+  • upgrade ID --yes 在服务主机更新已检查的 Runtime，影响后续调用。仅受理，须用 update-status ID 确
+  认结果。
   • 每种 Provider 仅一项，不能 create/delete/命名；按 ID、完整展示名称或
   claude-code/codex/dsh/cursor/gemini/qwen/kimi/pi/opencode 引用。list/get 返回只读 capabilities（结
   构化输出、Hook、会话和控制能力）、installed 与实际 enabled；未安装（或当前客户端 PATH 找不到可执行

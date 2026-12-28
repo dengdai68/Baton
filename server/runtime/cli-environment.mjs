@@ -9,16 +9,21 @@ export const protectedRuntimeEnvironment = /(?:MCP|HOOK|SKILL|PLUGIN|SUBAGENT|TE
 // Presence only: use the same executable search environment as actual calls.
 // Never start a CLI, load credentials or equate installation with login/health.
 export function runtimeInstalled(provider, options = {}) {
+  return Boolean(runtimeExecutable(provider, options));
+}
+
+export function runtimeExecutable(provider, options = {}) {
   const command = RUNTIME_PROVIDERS[provider]?.command;
   if (!command) return false;
   const environment = cliEnvironment(command, {}, options);
-  return (environment.PATH || '').split(delimiter).filter(Boolean).some(directory => {
+  for (const directory of (environment.PATH || '').split(delimiter).filter(Boolean)) {
     try {
       const path = resolve(directory, command);
       accessSync(path, constants.X_OK);
-      return statSync(path).isFile();
-    } catch { return false; }
-  });
+      if (statSync(path).isFile()) return path;
+    } catch { /* continue PATH lookup */ }
+  }
+  return null;
 }
 
 // GUI apps do not inherit interactive shell profiles. Preserve the operator's

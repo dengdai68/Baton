@@ -101,18 +101,20 @@ html:root #settings-root {
   .repository-token-row input,.repository-token-row button { height:var(--control-h); min-height:var(--control-h); }
   .runtime-provider-row { padding:7px 12px; border-bottom:1px solid var(--border-subtle); }
   .runtime-provider-row:last-child { border-bottom:0; }
-  .runtime-config > summary { gap:12px; min-height:36px; padding-right:60px; }
-  .runtime-config > summary > div { flex:1; }
+  .runtime-config { gap:12px; min-height:49px; padding-right:60px; }
+  .runtime-config > div { flex:1; }
+  .runtime-config h4 { justify-content:flex-start; gap:0 8px; line-height:24px; }
+  .runtime-config .runtime-badge { font-size:11px; }
+  .runtime-target { color:var(--accent-text); white-space:nowrap; word-spacing:2px; }
+  .runtime-provider-row .settings-provider-icon { width:30px; height:30px; background:#f7f7fa; border:1px solid var(--border-subtle); }
+  .runtime-dialog .settings-provider-icon { width:32px; height:32px; }
   .runtime-expand-icon { margin-left:auto; font-size:16px; }
-  .runtime-config .settings-provider-count { margin-left:auto; }
-  .runtime-config[open] > summary .runtime-expand-icon { transform:rotate(180deg); }
-  .runtime-config[open] [data-runtime-summary] { display:block; }
-  .runtime-provider-actions { top:15px; right:12px; }
+  .runtime-provider-actions { top:50%; transform:translateY(-50%); right:18px; }
+  .runtime-provider-row [data-runtime-summary] { margin:4px 0 0; overflow-wrap:anywhere; }
   .runtime-provider-row .field-hint { color:var(--text-secondary); font-size:12px; line-height:18px; }
-  .runtime-inline-editor { margin:12px 0 0; padding-top:12px; border-top:1px solid var(--border-subtle); }
-  .runtime-inline-editor :is(input[name="model"],select[name="effort"]) { height:var(--control-h); min-height:var(--control-h); padding:0 8px; font-size:13px; line-height:20px; }
-  .runtime-inline-editor .form-actions { justify-content:flex-end; }
-  .runtime-inline-editor .model-refresh { height:var(--control-h); min-height:var(--control-h); }
+  .runtime-body :is(input[name="model"],select[name="effort"]) { height:var(--control-h); min-height:var(--control-h); padding:0 8px; font-size:13px; line-height:20px; }
+  .runtime-body .form-actions { justify-content:flex-end; }
+  .runtime-body .model-refresh { height:var(--control-h); min-height:var(--control-h); }
   .field-hint { margin:8px 0 0; font-size:12px; line-height:18px; color:var(--text-tertiary); }
 }
 @media(max-width:1000px) {
@@ -218,12 +220,12 @@ html:root,html:root[data-theme] {
 .runtime-env-row .small-button { padding:0; }
 .runtime-env-empty { padding-bottom:8px; }
 [data-environment-rows]:not(:empty) + .runtime-env-empty { display:none; }
-#employee-section-runtime,.runtime-inline-editor { container-type:inline-size; }
+#employee-section-runtime,.runtime-body { container-type:inline-size; }
 #employee-section-runtime .employee-properties-row:has(.runtime-model-field) { margin-top:12px; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:12px; }
 @container (max-width:420px) {
-  #employee-section-runtime .employee-properties-row:has(.runtime-model-field), .runtime-inline-editor .form-grid { grid-template-columns:minmax(0,1fr); }
+  #employee-section-runtime .employee-properties-row:has(.runtime-model-field), .runtime-body .form-grid { grid-template-columns:minmax(0,1fr); }
 }
-html:root :is(#employee-section-runtime,.runtime-inline-editor) :is(input,select,.model-refresh) {
+html:root :is(#employee-section-runtime,.runtime-body) :is(input,select,.model-refresh) {
   box-sizing:border-box; height:var(--control-h); min-height:var(--control-h); border-radius:var(--r-sm);
 }
 html:root #settings-root .runtime-model-picker input { padding-right:28px; }
@@ -231,7 +233,7 @@ html:root .runtime-model-row { align-items:center; gap:6px; max-width:none; }
 html:root .runtime-model-row .model-refresh { width:var(--control-h); color:var(--text-secondary); }
 html:root .runtime-model-picker .model-picker-toggle svg { width:12px; height:12px; color:var(--text-tertiary); }
 .model-options [role=option] { min-height:0; }
-.runtime-inline-editor .form-actions [data-test-runtime] { margin-right:auto; }
+.runtime-body .form-actions [data-test-runtime] { margin-right:auto; }
 html:root #settings-root [data-search-shortcuts] h4 { margin:0; }
 .shortcut-binding { display:flex; gap:6px; align-items:center; }
 html:root #settings-root .shortcut-binding :is(select,input) { min-width:0; height:var(--control-h); }

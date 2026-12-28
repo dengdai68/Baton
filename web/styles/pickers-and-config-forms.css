@@ -94,31 +94,25 @@ html .runtime-model-row .model-refresh:hover { background:var(--bg-active); }
   .workflow-detail-modal .workflow-template-viewport { height:180px; }
 }
 
-/* Fixed providers use native, initially collapsed disclosures. */
+/* Fixed providers open a settings dialog. */
 .runtime-provider-row { position:relative; padding:18px 0; border-bottom:1px solid var(--border); }
-.runtime-config > summary { display:flex; align-items:center; gap:10px; min-height:38px; padding-right:100px; cursor:pointer; list-style:none; }
-.runtime-config > summary::-webkit-details-marker { display:none; }
-.runtime-config > summary:focus-visible { outline:2px solid var(--accent); outline-offset:4px; border-radius:4px; }
+.runtime-config { display:flex; align-items:center; gap:10px; min-height:38px; padding-right:100px; cursor:pointer; list-style:none; }
+.runtime-config:focus-visible { outline:2px solid var(--accent); outline-offset:4px; border-radius:4px; }
 .runtime-expand-icon { flex:none; color:var(--text-secondary); font-size:20px; transform-origin:center; }
-.runtime-config[open] > summary .runtime-expand-icon { transform:rotate(90deg); }
-.runtime-config > summary > div { min-width:0; }
+.runtime-config > div { min-width:0; }
 .runtime-provider-row .field-hint { margin:0; overflow-wrap:anywhere; }
 .runtime-provider-actions { position:absolute; top:24px; right:0; display:flex; align-items:center; }
 .runtime-availability { display:flex; align-items:center; gap:7px; font-size:12px; }
 .runtime-provider-row [data-row-result] { margin:8px 0 0; font-size:12px; color:var(--text-secondary); }
 .runtime-provider-row [data-row-result]:empty { display:none; }
-.runtime-inline-editor { margin:20px 0 0 24px; }
-.runtime-inline-editor .form-grid { grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:12px; }
-.runtime-inline-editor .form-actions { justify-content:flex-start; }
-.runtime-inline-editor .form-field { min-width:0; }
-.runtime-inline-editor .runtime-model-row { align-items:flex-start; }
-.runtime-config[open] [data-runtime-summary] { display:none; }
-.runtime-inline-editor select:not([multiple])::picker(select) { margin-top:4px; padding:4px; max-height:226px; border-radius:6px; box-shadow:var(--shadow); }
-.runtime-inline-editor select:not([multiple]) option { box-sizing:border-box; min-height:36px; padding:8px 10px; line-height:20px; }
+.runtime-body .form-actions { justify-content:flex-start; }
+.runtime-body .form-field { min-width:0; }
+.runtime-body .runtime-model-row { align-items:flex-start; }
+.runtime-body select:not([multiple])::picker(select) { margin-top:4px; padding:4px; max-height:226px; border-radius:6px; box-shadow:var(--shadow); }
+.runtime-body select:not([multiple]) option { box-sizing:border-box; min-height:36px; padding:8px 10px; line-height:20px; }
 .repository-token-row { display:flex; align-items:flex-start; gap:8px; }
 .repository-token-row input { flex:1; min-width:0; }
 .repository-token-row button { flex:none; white-space:nowrap; }
-@media(max-width:560px) { .runtime-inline-editor { margin-left:0; } }
 
 .runtime-availability input[role="switch"] { appearance:none; box-sizing:border-box; position:relative; width:32px; height:19px; margin:0; padding:0; border:1px solid var(--text-secondary);
   border-radius:12px; background:var(--bg-hover); cursor:pointer; }

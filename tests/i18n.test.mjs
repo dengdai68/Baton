@@ -223,3 +223,16 @@ test("the translator has no top-level await, so Node can require ESM graphs that
     assert.ok(Object.keys(loaded).length > 0);
   }
 });
+
+test('Runtime maintenance errors translate in both interface catalogs',()=>{
+  const previous=currentLocale();
+  try {
+    for(const locale of ['en','zh-TW']){
+      setLocale(locale,catalogs[locale]);
+      for(const message of ['该 Runtime 正在使用，请等待调用结束','Runtime 正在更新，请稍后重试',
+        '该 Runtime 正在检查或更新','请等待更新完成并重新检查可用版本','请等待连接测试结束']){
+        assert.notEqual($tm(message),message);
+      }
+    }
+  } finally { setLocale(previous,catalogs[previous]); }
+});

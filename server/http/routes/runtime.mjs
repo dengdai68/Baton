@@ -1,3 +1,4 @@
+import { runtimeUpdates } from '../../runtime/updates.mjs';
 // Fixed Runtime profiles, Git credentials, installed plugins and MCP catalogs.
 import { mcps } from "../../../client/contracts/mcps.mjs";
 import { plugins } from "../../../client/contracts/plugins.mjs";
@@ -80,7 +81,7 @@ export async function assertRuntimeEffortSupport(input, configuredEnvironment = 
 /** Get runtime models. */
 async function getRuntimeModels({ app, response, query: { provider, refresh = false } }) {
   if (!runtimeInstalled(provider)) throw new Error("Runtime 未安装或当前客户端找不到可执行文件；安装并配置 PATH 后重新打开客户端");
-  sendJson(response, 200, await runtimeModelCatalog({ provider }, { refresh, environment:{...process.env,...app.store.runtimeEnvironment(`runtime_${provider}`)} }));
+  sendJson(response, 200, await runtimeUpdates.invoke(provider,()=>runtimeModelCatalog({ provider }, { refresh, environment:{...process.env,...app.store.runtimeEnvironment(`runtime_${provider}`)} })));
   return true;
 }
 
@@ -88,6 +89,17 @@ async function getRuntimeModels({ app, response, query: { provider, refresh = fa
 function listRuntimeProfiles({ app, response }) {
   sendJson(response, 200, { profiles: app.store.listRuntimeProfiles() });
   return true;
+}
+
+function maintenance(action) {
+  return async ({app,response,params}) => {
+    const profile = app.store.listRuntimeProfiles().find(item=>item.id===params.id);
+    if (!profile) throw new Error('Runtime 配置不存在');
+    if (action==='upgrade' && app.runtimeTestActive) throw new Error('请等待连接测试结束');
+    const state = action==='update-status' ? await runtimeUpdates.snapshot(profile.provider) : runtimeUpdates.start(profile.provider,action);
+    sendJson(response,200,state);
+    return true;
+  };
 }
 
 /** Reject runtime creation. */
@@ -100,7 +112,8 @@ async function rejectRuntimeCreation({ request }) {
 async function saveRuntimeProfile({ app, body: input, response, params }) {
   const previous = app.store.listRuntimeProfiles().find((item) => item.id === params.id);
   if (previous && ("model" in input || "effort" in input))
-    await assertRuntimeEffortSupport({ ...previous, ...input, provider: previous.provider }, app.store.runtimeEnvironment(params.id, null, input.environment));
+    await runtimeUpdates.invoke(previous.provider,()=>assertRuntimeEffortSupport({ ...previous, ...input, provider: previous.provider }, app.store.runtimeEnvironment(params.id, null, input.environment)));
+  if (runtimeUpdates.updating(previous?.provider)) throw new Error('Runtime 正在更新，请稍后重试');
   sendJson(response, 200, app.store.saveRuntimeProfile(input, params.id));
   return true;
 }
@@ -114,6 +127,7 @@ function rejectRuntimeDeletion() {
 async function testRuntime({ app, response, params }) {
   const profile = app.store.listRuntimeProfiles().find((item) => item.id === params.id);
   if (!profile) throw new Error("Runtime 配置不存在");
+  if (runtimeUpdates.updating(profile.provider)) throw new Error('Runtime 正在更新，请稍后重试');
   app.store.assertRuntimeEnabled(profile);
   if (app.runtimeTestActive) {
     sendJson(response, 409, { error: "已有连接测试正在执行，请等待完成" });
@@ -328,6 +342,9 @@ export const runtimeRoutes = {
     { method: "PUT", path: "/api/settings/runtime-profiles/:id", contract: runtimes.update, handler: saveRuntimeProfile },
     { method: "DELETE", path: "/api/settings/runtime-profiles/:id", handler: rejectRuntimeDeletion },
     { method: "POST", path: "/api/settings/runtime-profiles/:id/test", contract: runtimes.test, handler: testRuntime },
+    { method: "GET", path: "/api/settings/runtime-profiles/:id/update-status", contract: runtimes["update-status"], handler: maintenance("update-status") },
+    { method: "POST", path: "/api/settings/runtime-profiles/:id/check-update", contract: runtimes["check-update"], handler: maintenance("check-update") },
+    { method: "POST", path: "/api/settings/runtime-profiles/:id/upgrade", contract: runtimes["upgrade"], handler: maintenance("upgrade") },
     { method: "GET", path: "/api/runtime/git-credentials", handler: listGitCredentials },
     { method: "PUT", path: "/api/runtime/git-credentials/:provider(github|gitlab)", handler: saveGitCredential },
     { method: "DELETE", path: "/api/runtime/git-credentials/:provider(github|gitlab)", handler: removeGitCredential },
