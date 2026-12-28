@@ -1,6 +1,6 @@
 import { prepareHandover, switchedProvider } from './runtime-handover.mjs';
 import { executionBudget } from "./execution-budget.mjs";
-import { withWorkspaceHooks } from './workspace-hooks.mjs';
+import { withWorkspaceHooks, flushWorkspaceScan } from './workspace-hooks.mjs';
 import { join, resolve, dirname } from "node:path";
 import { withHistoryTools } from "./history/bridge.mjs";
 import { desktopServiceStoragePaths } from "./data-home.mjs";
@@ -390,7 +390,7 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
         clarificationDeadline = setTimeout(() => terminateExecution(trace.id,"用户澄清已登记"), 5000);
         clarificationDeadline.unref();
       },
-      ...input, contextDirectories, onPrompt, traceId: trace.id, dispatchId: delivery.id, session, executionKey: trace.id,
+      ...input, contextDirectories, onPrompt, traceId: trace.id, dispatchId: delivery.id, session, executionKey: trace.id, runtimeMemberId: agent.id,
       canStart: () => store.canExecuteDispatch(delivery.id), runtime: agent.runtime, workspacePath: cwd, deliveryDirectory: task.workspacePath, traceDirectory: directory, finalPath, runId, onEvent,
       ...(managerSchema ? { outputSchema: managerSchema, schemaPath } : {})
     }, files, invoke);
@@ -528,7 +528,7 @@ async function drainRun(store, runId, options = {}, control = {}) {
     if (store.getRun(runId).status === "cancelled") throw error;
     diagnostic("task.orchestration_error", { runId, error });
     store.addEvent({ type: "run.manager_patrol_queued", runId, message: "编排未完成，保留队列等待巡检。", data: { auditVersion: 2, error: traceFailureSummary(error) } });
-  }
+  } finally { await flushWorkspaceScan(files); }
 }
 export function requestHumanIntervention(store, runId, messageId) {
   const message = store.getRunMessage(runId, messageId);

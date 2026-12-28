@@ -24,7 +24,7 @@ remotePluginRevision 用 ls-remote 查询真实提交并保留 ref/sha；importP
 
 MCP mcpEditInput 复用 parseMcpJson 与既有安装校验；脱敏值只在相同 JSON 路径且未更改时恢复原私有值。编辑产出新不可变安装版本，不覆盖旧 mcp.json，兼容性与服务名冲突继续走 resolve。目录绑定事务由 Store 负责。
 
-所选 Skill 原生加载：Claude 保留 --plugin-dir，移除禁用全部技能的参数，空 setting-sources 排除自动发现的扩展，再通过私有设置文件应用用户偏好并关闭可关闭的 bundled skills；Provider 必备内置能力不等于员工安装插件。Codex 有所选 Skill 时使用调用独占的 codex-app-server.mjs，以 extraRoots/set 注册精确目录、原生发现、每线程 skills.config 仅启用所选路径；无 Skill 的调用保留 exec，二者使用同一原生 thread 存储并精确续接。原生加载失败不回退为提示词读文件。应用系统指令不再追加 Skill 路径或历史工具目录；MCP 名称/参数/分页由真实服务定义提供。
+员工绑定的 Skill 原生加载：Claude 保留 --plugin-dir，移除禁用全部技能的参数，空 setting-sources 排除自动发现的扩展，再通过私有设置文件应用用户偏好并关闭可关闭的 bundled skills；Provider 必备内置能力不等于员工安装插件。Codex 有所选 Skill 时使用调用独占的 codex-app-server.mjs，以 extraRoots/set 注册精确目录、原生发现、每线程 skills.config 仅启用所选路径；无 Skill 的调用保留 exec，二者使用同一原生 thread 存储并精确续接。原生加载失败不回退为提示词读文件。应用系统指令不再追加 Skill 路径或历史工具目录；MCP 名称/参数/分页由真实服务定义提供。
 
 打包版历史服务以 Electron Node 模式启动：Codex 适配器传递 Bridge 的完整 MCP env，历史、记忆与员工选择的市场 MCP 均为可选工具，单个 MCP 握手失败时 Codex 仍可执行本轮；ELECTRON_RUN_AS_NODE 只给历史 MCP 子进程，cliEnvironment 仍从 Provider 环境移除。平台历史与员工选择的市场 MCP 独立，不新增配置字段。
 
@@ -78,7 +78,7 @@ Codex 在 Provider 确认 thread.started 之前出现明确鉴权/未登录错�
 
 Kimi、Gemini、Qwen、Cursor、OpenCode、Pi 在确认原生会话之前也做早期鉴权判断，但只在 Provider 尚未产生任何模型回复、思考或工具事件时生效：出现第一条此类事件即视为认证已成功，此后 stderr 中出现的 401/403/Unauthorized 文字（例如员工读取的代码或文档）不再终止调用。Kimi 只在本轮结束的 resume hint 中上报会话 ID，过去整轮都在做这项判断，曾因工具输出里的代码行号 401 或 ecode.Unauthorized 误杀并标记不可重试。
 
-任务执行内置 PostToolUse Hook 经调用级私有 socket 触发 Run Files 登记动态克隆仓库；基准只取明确 clone reflog 起点，私有持久记录不随提交/重试更新。CHANGE 与 diff 动态发现并按最深仓库归属比较；缺少起点明确提示仅未提交差异，读取/轮次结束补查，无额外协作消息或自动 Git 写操作。
+任务执行复用 Runtime 命令事件，最后一条可能写入的命令结束 5 秒后登记动态仓库。只读不触发，自动发现到首个子仓库为止。基准只取明确 clone reflog 起点，私有持久记录不随提交/重试更新。CHANGE 与 diff 动态发现并按最深仓库归属比较；缺少起点明确提示仅未提交差异，交接前和执行循环结束时处理待登记命令，无额外协作消息或自动 Git 写操作。
 
 local-cli 将 Claude api_retry、Codex error/stderr 的明确诊断字段保存为脱敏 execution content；不记录整帧或请求 body，重试后的成功仍按原完成协议结算。
 
@@ -147,3 +147,5 @@ mcp-callback.html 是本机授权回执，内联共享设计变量和 Baton 标�
 mcp-github.mjs 只识别 GitHub 官方 HTTPS MCP 根端点。Client ID 与 GitHub 登录地址由客户端固定。市场 oauthProviders 仅声明受支持的绑定，不能指定登录地址或权限。设备码页通过随机回环地址短暂显示 user_code，私有 device_code 仅用于轮询。沿用安装级凭据和登出清理。
 
 普通任务的有效执行可选注册 `baton_interaction.ask_user`。问题持久化后 Provider 的正常退出路径优先于后续协调输出；取消或无法保存仍报告错误。
+
+任务仓库 Skill 由 workspace-hooks 在首轮登记及每次续接时通过 repository-skills.mjs 生成调用专属目录。先独立校验冻结的员工选择，再由 nativePluginRuntime 或 preparePortableExtensions 附加仓库条目。Codex 按合并后路径决定是否使用 App Server。入口、目录优先级和限制见 [Runtime 能力矩阵](../../docs/29-runtime-providers.md#任务仓库-skill-与-runtime-能力矩阵)，回归见 tests/repository-skills.test.mjs。

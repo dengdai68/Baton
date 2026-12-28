@@ -757,6 +757,16 @@
       }
     },
     {
+      "id": "runtime.repository-skills",
+      "paths": ["server/runtime/repository-skills.mjs"],
+      "localReadme": "server/runtime/README.md",
+      "ownerDoc": "docs/29-runtime-providers.md",
+      "tests": ["tests/repository-skills.test.mjs", "scripts/test-repository-skills-real.mjs"],
+      "whenChanged": {
+        "mustUpdate": ["docs/29-runtime-providers.md", "server/runtime/README.md"]
+      }
+    },
+    {
       "id": "server.local-agent-runtime",
       "paths": ["server/runtime/"],
       "localReadme": "server/runtime/README.md",
@@ -1161,16 +1171,6 @@
       "localReadme": "server/README.md",
       "ownerDoc": "docs/13-local-artifact-rendering.md",
       "tests": ["tests/workspace-git.test.mjs"],
-      "whenChanged": {
-        "mustUpdate": ["docs/13-local-artifact-rendering.md", "server/README.md"]
-      }
-    },
-    {
-      "id": "server.workspace-hook-client",
-      "paths": ["server/workspace-hook-client.mjs"],
-      "localReadme": "server/README.md",
-      "ownerDoc": "docs/13-local-artifact-rendering.md",
-      "tests": ["tests/workspace-hooks.test.mjs"],
       "whenChanged": {
         "mustUpdate": ["docs/13-local-artifact-rendering.md", "server/README.md"]
       }

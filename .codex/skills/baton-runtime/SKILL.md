@@ -1,6 +1,6 @@
 ---
 name: baton-runtime
-description: 为 Baton 新增 Runtime、适配新版 Provider 协议或验收已有适配器时使用。指导验证原生能力、结构化交付、会话隔离、工具和真实任务。
+description: 为 Baton 新增 Runtime、调整已有 Runtime 能力、适配新版 Provider 协议或验收已有适配器时使用。指导验证原生能力、结构化交付、会话隔离、工具和真实任务。
 ---
 
 # Baton Runtime 接入与验收
@@ -18,3 +18,10 @@ description: 为 Baton 新增 Runtime、适配新版 Provider 协议或验收已
 | Trace 与用量 | 核对原生开始、工具调用/返回、正文、结束、失败、取消到 Baton Trace 的映射，再在控制台、协作记录和泳道核对各自应显示的内容。验证会话/员工归属、脱敏、没有空摘要；按 Provider 的单轮或累计口径核对续接与纠正用量，保留真实的零和未知值。[Trace 契约](../../../docs/33-baton-trace.md) |
 
 先用协议夹具覆盖难以稳定诱发的错误，再从 Baton 正常入口跑真实模型。可参照 [portable 验收入口](../../../scripts/test-portable-runtimes.mjs) 的真实模式和 [DSH 验收入口](../../../scripts/test-dsh-real.mjs)。真实验收使用隔离工作区，以新生成的随机值、实际文件、会话 ID 及任务待验收状态作为证据。区分「真实模型通过」「仅 CLI 协议通过」「受账号或环境阻塞」和「该版本无此能力」。最后执行仓库交付检查，核验安装包并清理测试资源。
+
+## 新增或更新能力
+
+1. 从 [Provider 注册表](../../../client/runtime-providers.mjs) 枚举受影响的适配器。先在 [能力矩阵](../../../docs/29-runtime-providers.md#任务仓库-skill-与-runtime-能力矩阵) 标注适用入口、原生参数、首轮与续接、默认值、限制和不支持时的行为。新 Provider 添加行，新能力补充相应列或专题表，并同步更新本技能的验收项。
+2. 顺着 [分派入口](../../../server/runtime/local-cli.mjs) 检查 Claude、Codex exec 与 App Server、DSH 和六种 portable 入口。检查默认配置、员工显式选择与调用级资源的合并次序。保留原生会话、插件完整性校验和调用结束清理。明确区分原生能力、平台适配和无法支持的行为。
+3. 仓库 Skill 先跑 `node --test tests/repository-skills.test.mjs tests/native-skills.test.mjs tests/workspace-hooks.test.mjs`。用隔离任务验证无仓库、执行中 clone、下一轮发现、多仓库同名、同仓库多来源、员工已有绑定、符号链接、异常 YAML、移除与取消清理。新增 Runtime 时核对命令工具名称、输入及开始与完成事件 ID，验证只读跳过、连续命令延迟 5 秒合并、交接前登记和仓库内停止递归。核对私聊、群聊和探测不携带任务 Skill。不要为发现 Skill 直接启用整个仓库配置。
+4. 每个目标 CLI 核对官方最新版本，运行 `BATON_REPOSITORY_SKILLS_REAL=1 node scripts/test-repository-skills-real.mjs <provider> [model]`，用仅存于 Skill 正文的随机值验证原生调用和交付文件。检查经理原会话再次派工或提交待验收。分别记录原生目录可见、实际读取、完成任务的证据。升级涉及协议变化时回到上表补测对应能力，在交付中列出版本和仍待验证项。

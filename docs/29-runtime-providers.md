@@ -1,5 +1,23 @@
 # 多 Runtime 原生 CLI 接入
 
+## 适配速查
+
+从 [Runtime 清单](../client/runtime-providers.mjs) 核对命令、模型与思考等级，再查 [仓库 Skill 矩阵](#任务仓库-skill-与-runtime-能力矩阵)、[插件兼容性](26-runtime-plugin-compatibility.md)、[会话指令](22-prompt-assembly.md) 和 下文的用量表。表中记录 Baton 使用的接口，版本升级时按真实请求重新验证。
+
+| Runtime | 应用指令与会话 | 经理和沟通的结构化结果 | 适配代码 |
+| --- | --- | --- | --- |
+| Claude Code | 追加指令文件，关闭旧快照，指定 UUID 或 --resume | --json-schema | [local-cli](../server/runtime/local-cli.mjs) |
+| Codex | developer instructions，精确线程 ID，变更时同步指令 | exec 的 --output-schema 或 turn/start 的 outputSchema | [local-cli](../server/runtime/local-cli.mjs)、[App Server](../server/runtime/codex-app-server.mjs) |
+| DeepSeek Harness | SDK 私有会话，systemPrompt.section | 主代理结束 Hook | [dsh](../server/runtime/dsh.mjs) |
+| Cursor | 应用指令与本轮输入分段，--resume | stop 或原会话纠正 | [portable](../server/runtime/portable-cli.mjs) |
+| Gemini CLI | GEMINI_SYSTEM_MD，--resume | 支持的模型下发 responseJsonSchema，其余校验正文 | portable |
+| Qwen Code | --append-system-prompt，--resume | --json-schema 和 structured_result | portable |
+| Kimi Code | 首轮 Agent 文件引用成员指令文件，--session | Stop 或原会话纠正 | portable |
+| Pi | 私有会话文件、显式工具与扩展 | agent_before_settle | portable |
+| OpenCode | 独立服务的 baton Agent，--session | experimental.idle 或原会话纠正 | portable |
+
+共享项包括任务、单聊、群聊、员工绑定 Skill、独立 MCP、取消和 Trace。可调用工具取决于场景及员工职责。插件中声明的子代理、Hooks、命令和工具权限需逐组件核对目标方言。普通员工交接支持文字，格式校验和业务验收相互独立。
+
 ## 瞬时失败
 
 任务和沟通默认在连续 3600 秒无进展时停止本次调用，持续有进展的调用可超过一小时。单次调用中，JSONL 适配器识别到 API 重试或 Codex app-server 报告将重试时，Baton 从首次重试起最多等待 3600 秒。此期间不叠加普通空闲超时。Provider 自己可能更早返回错误；调用结束后再按投递策略判定是否重试。
@@ -138,3 +156,34 @@ Cursor、Kimi、Pi 和 OpenCode 按调用注册私有结束 Hook。Cursor 的 st
 切换 Provider 时按当前任务或当前会话的可见范围生成交接资料，按时间顺序传给目标 Provider。超出预算时保留可核对原文、滚动摘要和近期原文。模型和思考等级变化不触发跨 Provider 交接。没有历史会话恢复入口。
 
 各 Provider 的普通任务执行都可注册同一 `ask_user` 工具；保存成功后忽略迟到的协调输出，经理不因缺少普通 Schema 决策而重试。
+
+## 任务仓库 Skill 与 Runtime 能力矩阵
+
+任务经理和成员共用同一规则。每次调用复用本次执行循环登记的有效 Git 根（Run 根及普通目录下遇到的第一层仓库，仓库内部的子仓库不自动加载），按仓库读取下列三个目录的直接子目录中的 `SKILL.md`。不改变 cwd、交付目录、原生会话 ID、冻结插件选择或员工配置。单聊、群聊、连接探测不经此入口。使用 Runtime 上报的命令开始和结束事件，按工具调用 ID 配对。同一 Run 内最后一条可能写入的命令结束 5 秒后更新登记，期间新命令重新计时。只读工具、明确只读的命令不触发登记。交接前和执行循环结束时处理待登记的变化。已知仓库的 Skill 每次重新投影，当前轮不热加载。未上报命令的外部新增仓库可能要等下次登记。历史会话中已读过的文字不会被撤回。
+
+| Runtime | 同一仓库同名优先顺序 | 原生入口 | 续接与限制 |
+| --- | --- | --- | --- |
+| Claude Code | .claude → .agents → .codex | 临时插件，经 --plugin-dir 加载 | --resume，每轮传入，保留空 setting-sources |
+| Codex | .agents → .codex → .claude | App Server 的 skills/extraRoots/set、skills/list、skills.config | thread/start 和 thread/resume 精确启用员工及仓库路径，无任何 Skill 回到 exec |
+| DeepSeek Harness | .agents → .claude → .codex | skill-filesystem.customSkillDirs | 会话独立 DSH_HOME，默认根关闭 |
+| Cursor | 同上 | 仅含 Skill 的临时 Cursor 插件 | --resume，纠错轮仍用原限制 |
+| Gemini CLI | 同上 | 私有 .gemini/skills | --resume，按轮重建 |
+| Qwen Code | 同上 | 私有 QWEN_HOME/skills | --resume，原生会话存储独立 |
+| Kimi Code | 同上 | --skills-dir 指向真实目录 | 不依赖符号链接目录发现 |
+| Pi | 同上 | --no-skills 配合显式 --skill | 精确会话文件 |
+| OpenCode | 同上 | skills 搜索目录和 skill.use 允许名单 | 独立服务，其他名称不自动放行 |
+
+表中为适配器配置契约。CLI 解析成功、模型能看到目录、实际调用成功要分别验证。版本、登录、模型和原生会话缓存可能影响结果。其他能力按下文的原生协议、[插件兼容](26-runtime-plugin-compatibility.md)、[DSH](25-dsh-runtime.md) 和 [Trace](33-baton-trace.md) 核对。增加 Runtime 或修改任何一项能力时，同步本表及 [维护技能](../.codex/skills/baton-runtime/SKILL.md) 中的验收项。
+
+### 发现、命名与信任范围
+
+- 仓库来源取自 [工作区登记](../server/workspace-hooks.mjs)，不按普通目录名称推断仓库，不重复遍历工作区。Git 根的三个隐藏目录是专门的发现入口，与文件树隐藏规则独立。已移除或登记失败的仓库跳过。
+- 支持标准静态 Markdown，要求 name、description 和正文非空，文件上限 512 KiB。跳过路径上的符号链接、损坏的 YAML、禁止模型调用的定义和内联命令。优先级以同一仓库内首个有效的同名定义为准，同目录按目录名排序。多个仓库同名时都保留。
+- 例如 frontend 和 backend 同时声明 build，都会生成以 repo-build 开头、带仓库名与稳定短摘要的独立名称。员工原有名称与版本不变。描述指出相对仓库路径，正文注明原 Skill 目录供读取相对资源。所有成员可看到同一任务的仓库 Skill，由模型依照描述选择，目录不构成访问权限隔离。
+- [临时投影](../server/runtime/repository-skills.mjs) 只生成名称、描述、正文和必要的加载清单，不导入仓库配置、MCP、Hooks、子代理、安装脚本或额外授权字段。原始目录不写入，调用结束回收。Skill 正文仍可能引导员工调用工具，使用前应了解仓库来源。项目指令文件 AGENTS.md / CLAUDE.md 继续由各原生 Runtime 处理。
+- 排查时先分清任务和沟通，核实仓库是否已在调用开始前登记，再核对有效目录、声明格式和同名优先级。检查最终传给 Provider 的目录、启用名单和实际工具调用。只看到文件、只通过连接探测或只拿到 JSON 响应，都不能证明 Skill 已经生效。
+
+任务中的 Kimi 指令目录和 Cursor、Gemini、Qwen 私有配置目录按运行、成员及 Provider 区分，不能用每轮变化的 Trace ID 代替。每轮重建 Skill 和 MCP 选择。
+
+
+**目录边界**。以上仓库发现的主要场景是 Run 下独立 clone 的子仓库。若直接在进程 cwd 中放入原生 Skill 或配置，仍受原有隔离检查约束。例如 Cursor、Gemini、Qwen 遇到 cwd 内无法隔离的 .agents、.claude 或 .codex 技能目录会拒绝启动。不要为绕开这一检查放开全局或项目扩展。

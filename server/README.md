@@ -201,7 +201,7 @@ Codex 在 Provider 确认 thread.started 之前出现明确鉴权/未登录错�
 
 失败消息下提供“查看控制台”和“重试”；重试使用当前员工配置，未确认原生会话时创建真实新会话，已确认时续接。失败或等待自动重试时可继续发送新消息。重试仍对应原消息，与同一员工正在回复的消息串行执行，其他群成员可并行回复。
 
-任务执行内置 PostToolUse Hook 经调用级私有 socket 触发 Run Files 登记动态克隆仓库；启动前记录已有仓库和 linked worktree 的 HEAD；动态仓库使用可验证的 clone、worktree 创建提交或新建仓库的空树，私有持久记录不随提交/重试更新。CHANGE 与 diff 动态发现并按最深仓库归属比较；缺少起点明确提示仅未提交差异，读取/轮次结束补查，无额外协作消息或自动 Git 写操作。
+任务执行复用 Runtime 命令事件，最后一条可能写入的命令结束 5 秒后登记动态仓库。只读不触发，自动发现到首个子仓库为止。启动前记录已有仓库和 linked worktree 的 HEAD；动态仓库使用可验证的 clone、worktree 创建提交或新建仓库的空树，私有持久记录不随提交/重试更新。CHANGE 与 diff 动态发现并按最深仓库归属比较；缺少起点明确提示仅未提交差异，交接前和执行循环结束时处理待登记命令，无额外协作消息或自动 Git 写操作。
 
 自动化配置和分页触发历史由 automations.mjs 提供 Store commands；automation-schedule.mjs 计算下一时间，automation-scheduler.mjs 10秒检测并异步执行。Task 来源冻结、人类路由门禁、前轮事务确认见 docs/27。普通任务优先级已移除。
 
@@ -393,3 +393,5 @@ GET /api/runs/:runId/working-directory/git?path=DIR 只读查询一个可见目�
 手机崩溃报告经直连或 Relay 的手机授权进入 account.mjs。控制目录 mobile-crashes.json 仅保留最近 100 份，以报告 ID 去重，原子写入成功才确认。没有远程读取接口。
 
 对旧客户端提交的 JS 崩溃报告，接收端在落盘前也只保留固定异常类别。
+
+任务每次调用由 workspace-hooks.mjs 复用启动登记结果生成临时仓库 Skill，随调用清理。目录规则和 Provider 差异见 [Runtime 能力矩阵](../docs/29-runtime-providers.md#任务仓库-skill-与-runtime-能力矩阵)。

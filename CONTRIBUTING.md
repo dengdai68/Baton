@@ -162,3 +162,5 @@ macOS 先检查折叠栏能完整容纳原生窗口按钮。验收默认折叠�
 验证提示词时分别检查系统指令和本轮输入。调整经理身份文案时同步核对 smoke 测试中识别经理的模拟响应。打包验收按【本轮请求】识别消息，单聊省略【未读会话历史】，群聊和任务的空历史应显示“无”。
 
 普通任务批量澄清使用 `tests/ask-user.test.mjs` 验证真实 MCP 调用、逐题答复、重复提交、重启和终态保护；完整流程仍须跑真实模型到人类验收。
+
+变更任务仓库 Skill 适配时，按 [Runtime 维护技能](.codex/skills/baton-runtime/SKILL.md) 核对 [能力矩阵](docs/29-runtime-providers.md#任务仓库-skill-与-runtime-能力矩阵)，通过 [真实入口](scripts/README.md) 分别验证受影响的 Provider。

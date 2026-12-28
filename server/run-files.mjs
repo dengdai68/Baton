@@ -573,6 +573,13 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
     if (typeof runId !== "string" || !runId || runId === "." || runId === ".." || runId.includes("/") || runId.includes("\\") || runId.includes("\0")) throw new Error("Run ID 不合法");
     return runId;
   };
+  // The orchestrator owns one RunFiles instance per drain. Never cache live CHANGE or Diff.
+  let lastRegistration;
+  async function register(task, visible, start) {
+    const repositories = await registeredRepositories(task, visible, start);
+    lastRegistration = {runId:task.runId, repositories};
+    return repositories;
+  }
   async function registeredRepositories(task, visible, start = false, target) {
     const key = resolve(task.workspacePath), storage = pathForRun(task.runId);
     const scanKey = storage;
@@ -601,7 +608,7 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
       const opening = start && !record.startedAt;
       if (opening) record.startedAt = Date.now();
       const frozen = workspaceRepositories(task);
-      const discovered = [{path:''}, ...await discoverWorkspaceRepositories(key,visible,target)];
+      const discovered = [{path:''}, ...await discoverWorkspaceRepositories(key,visible,target,{stopAtRepository:start || !visible})];
       const result = new Map(frozen.map(entry=>[entry.path,entry]));
       let changed = opening;
       const previousByPath = new Map(record.entries.map(entry=>[entry.path,entry]));
@@ -1015,8 +1022,11 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
       }
       return {workspacePath:task.workspacePath,path,entries,nextOffset:offset+DIRECTORY_PAGE_SIZE<children.length?offset+DIRECTORY_PAGE_SIZE:null,readAt:new Date().toISOString()};
     },
-    registerWorkingRepositories: registeredRepositories,
-    captureStartingRepositories(task) { return registeredRepositories(task,workspaceVisibility(task.workspacePath),true); },
+    registerWorkingRepositories: register,
+    knownWorkingRepositories(task) {
+      return lastRegistration?.runId === task.runId ? lastRegistration.repositories : register(task);
+    },
+    captureStartingRepositories(task) { return register(task,workspaceVisibility(task.workspacePath),true); },
     async listWorkingChanges(task) {
       await workspaceRoot(task.workspacePath);
       const visible = workspaceVisibility(task.workspacePath);

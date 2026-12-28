@@ -15,7 +15,13 @@ import {cliEnvironment} from './cli-environment.mjs';
 const textOf=value=>typeof value==='string'?value:Array.isArray(value)?value.filter(x=>x?.type==='text').map(x=>x.text || '').join('\n'):'';
 const exec=promisify(execFile);
 const activeGeminiSchema=new Map();
-const memberContext=input=>join(input.workspacePath,'.baton','runtime-context',createHash('sha256').update(input.executionKey || input.runId || input.traceDirectory).digest('hex').slice(0,24));
+// A Trace owns cancellation. The member owns the CLI's resumable project state.
+function memberContext(input) {
+  const key = input.runtimeMemberId
+    ? JSON.stringify([input.runId,input.runtimeMemberId,input.runtime.provider])
+    : input.executionKey || input.runId || input.traceDirectory;
+  return join(input.workspacePath,'.baton','runtime-context',createHash('sha256').update(key).digest('hex').slice(0,24));
+}
 async function referenceFile(source,target){
   try{await lstat(source);}catch(error){if(error.code==='ENOENT')return;throw error;}
   try{const value=await lstat(target);if(!value.isSymbolicLink())throw new Error('原生配置引用被非链接文件替代');if(await realpath(target)===await realpath(source))return;await rm(target);}catch(error){if(error.code!=='ENOENT')throw error;}
@@ -388,7 +394,7 @@ async function invokePortableCli(input,api,privateHome) {
       await writeFile(join(environment.KIMI_CODE_HOME,'config.toml'),hooks,{flag:'a',mode:0o600});
     }
     if(input.formatCorrection)await writeFile(join(environment.KIMI_CODE_HOME,'config.toml'),'\n[[hooks]]\nevent = "PreToolUse"\ncommand = "exit 2"\n',{flag:'a',mode:0o600});
-    const key=createHash('sha256').update(input.executionKey || input.runId || traceDirectory).digest('hex').slice(0,24),context=join(input.workspacePath,'.baton','runtime-context',key),active=join(context,'instructions.md');
+    const context=memberContext(input),active=join(context,'instructions.md');
     await mkdir(context,{recursive:true,mode:0o700});await writeFile(active,(input.systemPrompt || '')+schema,{mode:0o600});
     const agent=join(traceDirectory,'baton-agent.md');await writeFile(agent,`---\nname: baton\ndescription: Baton 当前成员\n---\n\${base_prompt}\n\n每次开始处理用户输入之前，必须读取应用维护的系统指令文件 ${active} 并遵循当前内容。这是本会话的应用指令来源，后续轮次该文件会更新。\n`,{mode:0o600});
     const emptySkills=extensions.skillsRoot;

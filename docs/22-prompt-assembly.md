@@ -100,7 +100,7 @@ purpose 为 manager 时，经理给出 managerDecision、handoff 或 consultatio
 
 角色可通过 handoff.recipientAgentId 交接给任意其他参与者，不能指向自己；普通任务只能用 baton_interaction.ask_user 向人类提问。handoff、consultation、managerDecision 互斥。人类重试以动态“继续”输入恢复原投递，不形成 Message；经理空闲巡检复用成员消息回执，只携带未接收的新消息与必要的目标、职责和决策变化，不另附最近 30 条正文。Trace.inputMessageId 是平台生成的不可变本轮输入 ID，输出 Message.startMessageId 关联它，控制台依据该 ID 定位私有脱敏提示词。
 
-任务系统规则建议 clone 独立成一次工具调用，后续再修改和提交，为内置仓库登记 Hook 提供清晰边界。沟通提示词与协调协议不变。
+任务系统规则建议 clone 独立成一次工具调用，后续再修改和提交，便于区分仓库创建和后续变更。沟通提示词与协调协议不变。
 
 Task.kind=automation 时替换人类验收/澄清指令：只列经理/员工，只允许 agent consultation，缺少事实由经理协调，不能继续时 automationFailure 明确错误中断。经理以 null nextNodeId/nextAgentId 提交交付，下一触发自动确认；普通任务提示词保持原有规则。Store 和 Orchestrator 同时阻止人类路由，不能只靠提示词。
 

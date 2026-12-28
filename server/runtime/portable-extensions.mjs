@@ -63,6 +63,10 @@ export async function preparePortableExtensions(input){
     for(const agent of pluginAgents)await writeFile(join(wrapper,'agents',agent.name+'.md'),'---\n'+yaml.dump({name:agent.name,description:agent.description,model:'inherit'},{lineWidth:-1})+'---\n'+await readFile(agent.promptFile,'utf8'),{mode:0o600});
     await writeFile(join(cursor,'plugin.json'),JSON.stringify({name:manifest.name,version:manifest.version || '1.0.0',skills:pluginSkills.map(skill=>'./skills/'+skill.name),agents:pluginAgents.map(agent=>'./agents/'+agent.name+'.md')}),{mode:0o600});plugins.push(wrapper);
   }
+  if (input.repositorySkills) {
+    skills.push(...input.repositorySkills.skills);
+    if (runtime.provider === 'cursor') plugins.push(input.repositorySkills.root);
+  }
   const skillsRoot=join(root,'skills');await mkdir(skillsRoot,{recursive:true,mode:0o700});
   for(const skill of skills)await symlink(skill.path,join(skillsRoot,skill.name));
   return {root,skillsRoot,skills,plugins,servers,agents};

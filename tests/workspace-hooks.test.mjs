@@ -1,23 +1,58 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import http from 'node:http';
-import {execFile} from 'node:child_process';
-import {promisify} from 'node:util';
-import {withWorkspaceHooks} from '../server/workspace-hooks.mjs';
-const exec=promisify(execFile);
-test('native Hook command reaches invocation-bound registration, preserves input, and cleans its socket',async()=>{
- let calls=0,socket;const task={workspacePath:'/fixture'};
- const files={async registerWorkingRepositories(value){assert.equal(value,task);calls++;}};
- const result=await withWorkspaceHooks(files,task,{prompt:'original'},async input=>{
-   socket=input.workspaceHook.socket;assert.equal(input.prompt,'original');
-   await exec('/bin/sh',['-c',input.workspaceHook.command]);assert.equal(calls,2);
-   const status=await new Promise((resolve,reject)=>{const req=http.request({socketPath:socket,path:'/wrong',method:'POST'},res=>{res.resume();resolve(res.statusCode);});req.on('error',reject);req.end();});assert.equal(status,404);
-   return 'result';
+import {withWorkspaceHooks,flushWorkspaceScan} from '../server/workspace-hooks.mjs';
+
+function fixture(t) {
+  t.mock.timers.enable({apis:['setTimeout']});
+  let scans=0, events=0;
+  const files={knownWorkingRepositories:()=>[],registerWorkingRepositories:()=>{scans++;}};
+  const task={runId:'r'};
+  const turn=fn=>withWorkspaceHooks(files,task,{onEvent:()=>events++},({onEvent})=>fn({
+    start:(id,name,text)=>onEvent({data:{presentation:'tool',toolUseId:id,toolName:name},content:{fields:{input:{text}}}}),
+    end:id=>onEvent({data:{presentation:'tool_result',toolResultId:id}})
+  }));
+  return {turn,scans:()=>scans,events:()=>events,tick:async ms=>{t.mock.timers.tick(ms);await Promise.resolve();}};
+}
+
+test('reads and idle handoffs do not register, events still reach the caller',async t=>{
+ const f=fixture(t);
+ await f.turn(async ({start,end})=>{
+   for(const [name,text] of [['Read','file'],['Bash','{"command":"git -C project status --short | head"}'],['command_execution',"/bin/zsh -lc 'ls -la'"],['mcp__baton_history__current_task','{}']]) {
+     start('a',name,text);end('a');
+   }
+   await f.tick(6000);
  });
- assert.equal(result,'result');assert.equal(calls,3);
- await assert.rejects(new Promise((resolve,reject)=>{const req=http.request({socketPath:socket,path:'/register',method:'POST'},resolve);req.on('error',reject);req.end();}));
+ await f.turn(()=>{});
+ assert.equal(f.events(),8);assert.equal(f.scans(),0);
 });
+
+test('commands debounce for five seconds after completion across parallel members',async t=>{
+ const f=fixture(t);
+ await f.turn(async a=>f.turn(async b=>{
+   a.start('1','Bash','{"command":"git clone repo"}');a.end('1');
+   await f.tick(4900);
+   b.start('1','command_execution','ls && git init foo');
+   await f.tick(6000);assert.equal(f.scans(),0);
+   b.end('1');await f.tick(4999);assert.equal(f.scans(),0);
+   a.start('2','bash','pwd');a.end('2');
+   await f.tick(1);assert.equal(f.scans(),1);
+ }));
+ await f.tick(6000);assert.equal(f.scans(),1);
+});
+
+test('handoff flushes a pending registration exactly once, including interrupted commands',async t=>{
+ const f=fixture(t);
+ await f.turn(a=>a.start('c','run_shell_command','cat foo > bar'));
+ await f.turn(()=>assert.equal(f.scans(),1));
+ await f.tick(6000);assert.equal(f.scans(),1);
+});
+
 test('registration failures do not change provider outcome',async()=>{
- assert.equal(await withWorkspaceHooks({async registerWorkingRepositories(){throw Error('scan failed');}}, {},{},async()=>42),42);
- await assert.rejects(withWorkspaceHooks({async registerWorkingRepositories(){}},{},{},async()=>{throw Error('provider failed');}),/provider failed/);
+ const files={knownWorkingRepositories(){throw Error('scan failed');},registerWorkingRepositories(){throw Error('scan failed');}};
+ assert.equal(await withWorkspaceHooks(files,{}, {},async()=>42),42);
+ await assert.rejects(withWorkspaceHooks(files,{}, {},async ({onEvent})=>{
+   onEvent({data:{presentation:'tool',toolName:'bash',toolUseId:'a'}});
+   throw Error('provider failed');
+ }),/provider failed/);
+ await flushWorkspaceScan(files);
 });

@@ -89,7 +89,7 @@ export async function directoryGitInfo(root) {
 const repository = async root => Boolean(await repositoryIdentity(root));
 const directoryEntries=new Map();
 // Discover ordinary nested repositories without following filesystem links.
-export async function discoverWorkspaceRepositories(root, visible, target) {
+export async function discoverWorkspaceRepositories(root, visible, target, {stopAtRepository = false} = {}) {
   const found = [], excluded = new Set(['.git','.baton','node_modules','.data','.cache','.venv','__pycache__','coverage']);
   async function walk(directory, prefix = '') {
     const info=await lstat(directory,{bigint:true});if(!info.isDirectory()||info.isSymbolicLink())throw new Error('仓库目录发生变化，请刷新');
@@ -109,7 +109,7 @@ export async function discoverWorkspaceRepositories(root, visible, target) {
       const directory = join(root,path);
       if (!visible) await sourceControlPath(root,path);
       const repo = await repositoryIdentity(directory);
-      if (!target) await walk(directory,path);
+      if (!target && !(repo && stopAtRepository)) await walk(directory,path);
       if (repo) found.push({path,repo});
       return true;
     } catch (error) {

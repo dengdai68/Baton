@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,writeFile,rm,readFile} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile,rm,readFile,readdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Readable} from 'node:stream';
@@ -122,9 +122,10 @@ test('Gemini projects connection settings into a stable private home without loa
 import{readFile,writeFile}from'node:fs/promises';import{join}from'node:path';let text='';for await(const part of process.stdin)text+=part;
 await writeFile(${JSON.stringify(capture)},JSON.stringify({home:process.env.GEMINI_CLI_HOME,settings:JSON.parse(await readFile(join(process.env.GEMINI_CLI_HOME,'.gemini/settings.json'),'utf8')),reference:process.env.GOOGLE_APPLICATION_CREDENTIALS}));
 for(const e of ${JSON.stringify(frames('gemini'))})console.log(JSON.stringify(e));`,{mode:0o700});
- const input={runtime:{provider:'gemini',executable:command},environment:{...process.env,HOME:native,GEMINI_CLI_HOME:native},workspacePath:workspace,traceDirectory:trace,executionKey:'same-member',prompt:'Verify',onEvent:async()=>{}};
+ const input={runtime:{provider:'gemini',executable:command},environment:{...process.env,HOME:native,GEMINI_CLI_HOME:native},workspacePath:workspace,traceDirectory:trace,runId:'task-run',runtimeMemberId:'same-member',executionKey:'trace-1',prompt:'Verify',onEvent:async()=>{}};
  await runRuntime(input);const first=JSON.parse(await readFile(capture,'utf8'));assert.equal(first.settings.security.auth.selectedType,'gemini-api-key');assert.deepEqual(first.settings.model,{name:'manual-native'});assert.equal(first.settings.env,undefined);assert.equal(first.settings.experimental.newPreference,true);assert.deepEqual(first.settings.mcpServers,{});assert.equal(first.settings.hooks,undefined);assert.deepEqual(first.settings.skills,{enabled:false});assert.deepEqual(first.settings.hooksConfig,{enabled:false});assert.deepEqual(first.settings.mcp,{allowed:[]});assert.equal(first.reference,oauth);assert.notEqual(first.home,native);
- await runRuntime({...input,session:{sessionId:uuid,resume:true}});const second=JSON.parse(await readFile(capture,'utf8'));assert.equal(second.home,first.home);assert.deepEqual(JSON.parse(await readFile(settings,'utf8')),original);assert.equal(await readFile(oauth,'utf8'),'must not be parsed by adapter');
+ await runRuntime({...input,executionKey:'trace-2',session:{sessionId:uuid,resume:true}});const second=JSON.parse(await readFile(capture,'utf8'));assert.equal(second.home,first.home);
+ await runRuntime({...input,runtimeMemberId:'other-member'});assert.notEqual(JSON.parse(await readFile(capture,'utf8')).home,first.home);assert.deepEqual(JSON.parse(await readFile(settings,'utf8')),original);assert.equal(await readFile(oauth,'utf8'),'must not be parsed by adapter');
 });
 
 test('Cursor custom config root is checked for MCP without confusing it with HOME skill discovery',async t=>{
@@ -204,6 +205,16 @@ async function kimiFixture(t,script){
  const events=[];
  return {events,input:{runtime:{provider:'kimi',executable:command,extensionSelection:{pluginIds:[],mcpIds:[]},extensionManifest:[]},workspacePath:root,traceDirectory:join(root,'trace'),runId:randomUUID(),session:{sessionId:uuid,resume:false},prompt:'Review the auth middleware',environment:{...process.env,HOME:root},onEvent:async e=>events.push(e)}};
 }
+test('Kimi resumes with refreshed instructions in the original member directory across traces',async t=>{
+ const {input}=await kimiFixture(t,`for (const event of ${JSON.stringify(frames('kimi'))}) console.log(JSON.stringify(event));`);
+ const context=join(input.workspacePath,'.baton','runtime-context');
+ const member={...input,runtimeMemberId:'agent-a'};
+ await runRuntime({...member,executionKey:'trace-1',systemPrompt:'initial'});
+ const [key]=await readdir(context);
+ await runRuntime({...member,executionKey:'trace-2',session:{sessionId:uuid,resume:true},systemPrompt:'refreshed'});
+ assert.deepEqual(await readdir(context),[key]);
+ assert.match(await readFile(join(context,key,'instructions.md'),'utf8'),/refreshed/);
+});
 test('Kimi: tool output mentioning 401/Unauthorized after model activity does not trip the authentication watchdog',async t=>{
  const {input,events}=await kimiFixture(t,`
 console.log(JSON.stringify({role:'assistant',content:'Reading the handler'}));

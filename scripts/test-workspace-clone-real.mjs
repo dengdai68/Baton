@@ -1,5 +1,5 @@
 import {storageDatabasePath,writeStorageLocation} from '../server/storage-layout.mjs';
-// Opt-in: real native Hook + clone/commit task, isolated Electron and human sign-off.
+// Opt-in: real command events + clone/commit task, isolated Electron and human sign-off.
 import assert from 'node:assert/strict';
 import {_electron as electron} from 'playwright-core';
 import {mkdtemp,mkdir,writeFile,readFile,readdir} from 'node:fs/promises';
@@ -37,14 +37,14 @@ try{
   let final,registeredDuringExecution=false;const started=Date.now();
   while(Date.now()-started<600000){
    final=await api('/api/runs/'+run.id+'/workspace');
-   // Do not read CHANGE before completion: prove Hook/turn-end registration, not GET fallback.
-   try { const saved=JSON.parse(await readFile(join(root,'work','records','runs',run.id,'workspace-repositories.json'),'utf8')); if(saved.entries.some(r=>r.baseRef===initial)&&final.traces.some(t=>t.agentId===worker.id&&t.status==='running'))registeredDuringExecution=true; } catch {}
+   // Do not read CHANGE before completion: prove registration by handoff before any GET fallback.
+   try { const saved=JSON.parse(await readFile(join(root,'work','records','runs',run.id,'workspace-repositories.json'),'utf8')); if(saved.entries.some(r=>r.baseRef===initial))registeredDuringExecution=true; } catch {}
    if(final.run.status==='failed')throw Error(JSON.stringify(final.run.failure));
    if(final.run.status==='awaiting_acceptance')break;
    if(Date.now()-started>30000&&Math.floor((Date.now()-started)/1000)%30===0)console.log('WAIT '+provider);
    await new Promise(r=>setTimeout(r,1000));
   }
-  assert.equal(final.run.status,'awaiting_acceptance');assert.ok(registeredDuringExecution,'native Hook registered before worker ended');const work=final.run.task.workspacePath;
+  assert.equal(final.run.status,'awaiting_acceptance');assert.ok(registeredDuringExecution,'command registration completed before CHANGE');const work=final.run.task.workspacePath;
   assert.notEqual(git(join(work,'project'),['rev-parse','HEAD']).trim(),initial);assert.equal(git(join(work,'project'),['status','--porcelain']).trim(),'');
   const changes=await api('/api/runs/'+run.id+'/working-directory/changes'),child=changes.repositories.find(r=>r.path==='project');assert.equal(child.baseRef,initial);assert.deepEqual(child.changes.map(c=>c.path),['project/value.mjs']);
   const diff=await api('/api/runs/'+run.id+'/working-directory/diff?path=project%2Fvalue.mjs');assert.match(diff.patch,/-export const value = 1;/);assert.match(diff.patch,/\+export const value = 2;/);

@@ -54,10 +54,20 @@ export async function claudeUserConfiguration(path = join(process.env.CLAUDE_CON
 export const tomlValue = value => Array.isArray(value) ? `[${value.map(tomlValue).join(',')}]` : value && typeof value === 'object' ? `{${Object.entries(value).map(([key,item]) => `${JSON.stringify(key)}=${tomlValue(item)}`).join(',')}}` : JSON.stringify(value);
 export const codexAgentKey=(ref,index,name)=>`af_${ref.id.replaceAll('-','')}_${index}_${name.replace(/[^a-zA-Z0-9_]/g,'_').toLowerCase().slice(0,24)}`;
 
+export async function nativePluginRuntime(runtime, traceDirectory, repositorySkills) {
+  const native = await normalizedPlugins(runtime,traceDirectory);
+  if (!repositorySkills) return native;
+  return {
+    ...native,
+    skillPaths: [...(native.skillPaths || []), ...repositorySkills.skills.map(skill=>join(skill.path,'SKILL.md'))],
+    ...(runtime.provider === 'claude-code' ? {pluginPaths:[...(native.pluginPaths || []),repositorySkills.root]} : {})
+  };
+}
+
 // Native readers receive valid YAML without changing source bytes, installation
 // hashes or frozen paths. Only components needing the narrow text correction
 // get a private copy, including their relative supporting resources.
-export async function nativePluginRuntime(runtime, traceDirectory) {
+async function normalizedPlugins(runtime, traceDirectory) {
   const roots=new Map();let directory;
   for(const ref of (runtime.extensionManifest || []).filter(item=>item.kind==='plugin')) {
     const root=dirname(dirname(ref.path)),paths=new Set(ref.skills || []);
@@ -129,7 +139,7 @@ export async function selectedExtensions(runtime) {
   return servers;
 }
 
-export async function codexMarketArgs(runtime, servers, workspacePath, traceDirectory, workspaceHook = null) {
+export async function codexMarketArgs(runtime, servers, workspacePath, traceDirectory) {
   const isolation = ['-c', 'features.apps=false', '-c', 'features.skip_host_skill_discovery=true', '-c', 'features.plugins=false', '-c', 'features.skill_mcp_dependency_install=false'];
   // Refuse old CLIs instead of silently accepting an unknown config key.
   const env = cliEnvironment(runtime.executable || 'codex');
@@ -203,7 +213,7 @@ export async function codexMarketArgs(runtime, servers, workspacePath, traceDire
     for(const event of ['SubagentStart','PreToolUse'])hooks[event].unshift({hooks:[{type:'command',command}]});
     hookCount++;
   }
-  if (workspaceHook) { hooks.PostToolUse.unshift({hooks:[{type:'command',command:workspaceHook.command,timeout:35}]}); hookCount++; }
+
   // Replace each event array rather than merging ambient user command hooks.
   for(const [event,groups] of Object.entries(hooks)) pluginArgs.push('-c',`hooks.${event}=${tomlValue(groups)}`);
   if(hookCount) pluginArgs.push('--dangerously-bypass-hook-trust');

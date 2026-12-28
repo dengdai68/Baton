@@ -357,3 +357,5 @@ MCP 详情编辑验收：test-market-catalog.mjs 同时核对共享抽屉标题�
 工作流编辑器验收在隔离配置目录下的 sqlite 子目录创建测试库，检查总体说明首次打开可编辑、仅显示一次、首行对齐、画布边距和多行保存回读。
 
 任务创建验收在浅色、深色和不同窗口尺寸下核对任务与自动化的标题、描述输入框边框与圆角。
+
+`BATON_REPOSITORY_SKILLS_REAL=1 node scripts/test-repository-skills-real.mjs <provider> [model]` 通过已登录的真实 CLI 跑独立任务，消耗对应模型额度。员工启动前移除测试用 Skill 源文件，核对仅留在原生投影中的随机值、经理原会话续接和待验收。脚本不替人类验收。

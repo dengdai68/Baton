@@ -431,7 +431,7 @@ async function invokeClaudeCodeCli(input, settingsFile) {
   await verifyPaths(runtime.skillPaths, "Claude Code 技能文件");
   await verifyPaths(runtime.pluginPaths, "Claude Code 插件目录");
   await verifyPaths(runtime.mcpConfigPaths, "Claude Code MCP 配置");
-  const nativeRuntime=await nativePluginRuntime(runtime,traceDirectory);
+  const nativeRuntime=await nativePluginRuntime(runtime,traceDirectory,input.repositorySkills);
   const args = ["--print", "--output-format", "stream-json", "--verbose", "--dangerously-skip-permissions", "--permission-mode", "bypassPermissions", "--add-dir", traceDirectory];
   if (input.systemPrompt) {
     const instructionsPath = join(traceDirectory, "baton-instructions.md");
@@ -441,7 +441,7 @@ async function invokeClaudeCodeCli(input, settingsFile) {
     args.push("--append-system-prompt-file", instructionsPath, "--system-prompt-snapshot", "off");
   }
   if (outputSchema) args.push("--json-schema", JSON.stringify(outputSchema));
-  const settings = { ...preferences, disableBundledSkills:true,...(input.workspaceHook ? {hooks:{PostToolUse:[{hooks:[{type:'command',command:input.workspaceHook.command,timeout:35}]}]}} : {})};
+  const settings = { ...preferences, disableBundledSkills:true};
   await writeFile(settingsFile, JSON.stringify(settings), {mode:0o600});
   args.push('--strict-mcp-config','--setting-sources','','--settings',settingsFile);
   if (input.session) {
@@ -534,10 +534,10 @@ async function invokeCodexCli(input) {
   const { runtime, workspacePath, traceDirectory, schemaPath, finalPath, prompt, runId, onEvent } = input;
   const extensions = await selectedExtensions(runtime);
   await verifyPaths(runtime.skillPaths, "Codex 技能文件");
-  const nativeRuntime=await nativePluginRuntime(runtime,traceDirectory);
+  const nativeRuntime=await nativePluginRuntime(runtime,traceDirectory,input.repositorySkills);
   const args = runtime.profile ? ["--profile", runtime.profile, "exec"] : ["exec"];
   if (input.systemPrompt) args.push("-c", `developer_instructions=${JSON.stringify(input.systemPrompt)}`);
-  args.push(...await codexMarketArgs(runtime, extensions, workspacePath, traceDirectory, input.workspaceHook));
+  args.push(...await codexMarketArgs(runtime, extensions, workspacePath, traceDirectory));
   for (const [name, server] of Object.entries({baton_history:input.historyMcp, baton_memory:input.memoryMcp, baton_interaction:input.interactionMcp})) {
     if (!server) continue;
     const {command,args:commandArgs,env} = server;
@@ -609,7 +609,7 @@ async function invokeCodexCli(input) {
     await syncCodexDeveloperInstructions(nativeInput,nativeOptions);
     await onEvent({providerEventType:'instructions.synced',message:instructionsSyncedMessage,data:{auditVersion:2,presentation:'system'}});
   }
-  return runtime.skillPaths?.length
+  return nativeRuntime.skillPaths?.length
     ? runCodexAppServer(nativeInput,{...nativeOptions,normalizeEvent:transport.normalizeEvent,authenticationFailure:runtimeAuthenticationFailure})
     : executeJsonl(transport);
 }

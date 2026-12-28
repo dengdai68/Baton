@@ -84,13 +84,6 @@ export async function apply(ctx, config) {
   // subprocess's environment or stdout.
   console.debug = console.error.bind(console);
   const instructions = JSON.parse(await readFile(config.instructionsPath, 'utf8'));
-  if (instructions.workspaceHook) ctx.on('tools/post-execute', async (_exec, _result, next) => {
-    await new Promise(resolve => {
-      const request=http.request({socketPath:instructions.workspaceHook.socket,path:'/register',method:'POST'},response=>{response.resume();response.on('end',resolve);});
-      request.setTimeout(30000,()=>request.destroy());request.on('error',resolve);request.end();
-    });
-    return next();
-  });
   if (instructions.systemPrompt) ctx.systemPrompt.section({ name: 'baton:application', order: 20000, text: instructions.systemPrompt, interpolate: false });
   if (instructions.outputSchema) {
     const host = createRequire(pathToFileURL(await realpath(process.argv[1])));

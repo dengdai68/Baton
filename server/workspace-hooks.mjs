@@ -1,43 +1,75 @@
-// Invocation-owned registration bridge. No caller-selected identity or filesystem path.
-import http from 'node:http';
-import {mkdtemp,chmod,rm} from 'node:fs/promises';
+import {projectRepositorySkills} from './runtime/repository-skills.mjs';
+import {mkdtemp, rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {fileURLToPath} from 'node:url';
 import {diagnostic} from './diagnostics.mjs';
 
+const scans = new WeakMap(); // One RunFiles per active run, shared by parallel members.
+const shellTool = /^(?:bash|shell|shellToolCall|shell_command|command_execution|exec_command|run_shell_command|execute_command|terminal|run_command)$/i;
+
+function readOnly(field) {
+  if (!field?.text || field.truncated || field.redacted) return false;
+  let command = field.text.trim();
+  if (command.startsWith('{')) {
+    try { const args = JSON.parse(command); command = String(args.command ?? args.cmd ?? '').trim(); }
+    catch { return false; }
+  }
+  command = command.replace(/^(?:\/\S+\/)?(?:ba|z)?sh -l?c '([^']*)'$/, '$1');
+  if (/[;&<>$`\n\\]/.test(command) || /--(?:output|pre|exec|open-files-in-pager)\b/.test(command)) return false;
+  return command.split('|').every(part => /^(?:pwd|ls|cat|head|tail|wc|stat|rg|grep|git(?:\s+-C\s+\S+)?\s+(?:status|log|diff|show|ls-files|rev-parse))(?:\s|$)/.test(part.trim()));
+}
+
+export async function flushWorkspaceScan(files) {
+  const state = scans.get(files);
+  if (!state) return;
+  clearTimeout(state.timer);
+  if (state.dirty) {
+    state.dirty = false;
+    state.pending = Promise.resolve(state.pending)
+      .then(() => files.registerWorkingRepositories(state.task))
+      .catch(error => diagnostic('workspace.registration_failed',{error}));
+  }
+  await state.pending;
+}
+
 export async function withWorkspaceHooks(files, task, input, invoke) {
-  const temporary = tmpdir();
-  const prefix = Buffer.byteLength(join(temporary,'af-workspace-XXXXXX','s')) <= 96 ? join(temporary,'af-workspace-') : '/tmp/af-workspace-';
-  const directory = await mkdtemp(prefix), socket = join(directory,'s');
-  await chmod(directory,0o700);
-  const scan = async () => {
-    try { await files.registerWorkingRepositories(task); return true; }
-    catch(error) { diagnostic('workspace.registration_failed',{error}); return false; }
-  };
-  let pending=null,dirty=false;
-  const schedule=()=>{dirty=true;if(!pending)pending=(async()=>{let ok=true;do{dirty=false;ok=await scan()&&ok;}while(dirty);return ok;})().finally(()=>{pending=null;});return pending;};
-  const server = http.createServer(async (request,response)=>{
-    if (request.method!=='POST' || request.url!=='/register') { response.writeHead(404).end(); return; }
-    request.resume();
-    const ok = await schedule();
-    response.writeHead(ok?204:503).end();
-  });
-  server.requestTimeout=10000;
+  let state = scans.get(files);
+  if (!state) {
+    state = {task, active:0};
+    scans.set(files,state);
+  }
+  const running = new Set();
+  function finish(count) {
+    state.active -= count;
+    state.dirty = true;
+    if (!state.active) state.timer = setTimeout(() => flushWorkspaceScan(files),5000).unref();
+  }
+  function onEvent(event) {
+    const {presentation,toolUseId,toolResultId,toolName} = event.data ?? {};
+    if (presentation === 'tool' && shellTool.test(toolName) && !running.has(toolUseId) && !readOnly(event.content?.fields?.input)) {
+      clearTimeout(state.timer);
+      running.add(toolUseId);
+      state.active++;
+    } else if (presentation === 'tool_result' && running.delete(toolResultId)) {
+      finish(1);
+    }
+    return input.onEvent?.(event);
+  }
+
+  // A handoff needs freshly cloned Skills even inside the debounce window.
+  if (state.active) await state.pending;
+  else await flushWorkspaceScan(files);
+  const directory = await mkdtemp(join(tmpdir(),'af-workspace-'));
   try {
-    await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(socket,resolve);});
-    await chmod(socket,0o600);
-    await scan();
-    const quote=value=>"'"+value.replaceAll("'","'\\''")+"'";
-    const executable=process.env.BATON_ELECTRON_NODE || process.execPath;
-    // The helper only sends a trigger; no tool inputs/outputs or secrets cross it.
-    const command=(process.versions.electron?'ELECTRON_RUN_AS_NODE=1 ':'')+[executable,fileURLToPath(new URL('./workspace-hook-client.mjs',import.meta.url)),socket].map(quote).join(' ');
-    return await invoke({...input,workspaceHook:{command,socket}});
+    let repositories;
+    try { repositories = await files.knownWorkingRepositories(task); }
+    catch (error) { diagnostic('workspace.registration_failed',{error}); }
+    const repositorySkills = repositories?.length
+      ? await projectRepositorySkills(task.workspacePath,repositories,directory,input.runtime.provider)
+      : undefined;
+    return await invoke({...input,repositorySkills,onEvent});
   } finally {
-    server.closeAllConnections();
-    if(server.listening)await new Promise(resolve=>server.close(resolve));
-    await pending;
-    await scan();
+    if (running.size) finish(running.size);
     await rm(directory,{recursive:true,force:true});
   }
 }

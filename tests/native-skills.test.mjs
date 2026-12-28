@@ -37,7 +37,7 @@ const providerSpawns=rows=>rows.filter(r=>r.phase==='spawn' && (r.args.includes(
 
 function resumeInput(f,session,skills=false) {
   return prepareSessionInput({...f.input,runtime:{...f.input.runtime,provider:'codex',profile:'test-profile',skillPaths:skills?f.input.runtime.skillPaths:[]},
-    systemPrompt:'PERSONA_ONLY\n\n'+historyInstructions,workspaceHook:{command:'fixture-workspace-hook'},historyMcp:{command:'node',args:['fixture-history'],env:{}},session});
+    systemPrompt:'PERSONA_ONLY\n\n'+historyInstructions,historyMcp:{command:'node',args:['fixture-history'],env:{}},session});
 }
 for(const [label,resume,receipt,skills,sync] of [
   ['changed',true,'old',false,true],['missing receipt',true,undefined,false,true],
@@ -73,7 +73,7 @@ for(const [label,resume,receipt,skills,sync] of [
     assert.deepEqual(rpc[3].params,{threadId:sessionId,items:[{type:'message',role:'developer',content:[{type:'input_text',text}]}]});
     const end=rows.findIndex(r=>r.pid===writer.pid && r.phase==='stdin-closed'),exit=rows.findIndex(r=>r.pid===writer.pid && r.phase==='exit' && r.code===0);
     assert.ok(end>rows.indexOf(rpc[3]) && exit>end && exit<rows.indexOf(turn));
-    assert.equal(writer.args[0],'--dangerously-bypass-hook-trust');assert.ok(turn.args.includes(writer.args[0]));
+    assert.ok(!writer.args.includes('--dangerously-bypass-hook-trust') && !turn.args.includes('--dangerously-bypass-hook-trust'));
     assert.equal(writer.traceOutput,turn.traceOutput);assert.equal(writer.cwd,turn.cwd);
     for(const arg of ['test-profile','mcp_servers.ambient.enabled=false','mcp_servers.baton_history.required=false','features.plugins=false'])assert.ok(writer.args.includes(arg) && turn.args.includes(arg));
     if(skills)assert.deepEqual(writer.args,turn.args);

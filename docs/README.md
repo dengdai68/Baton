@@ -11,7 +11,7 @@
 | 页面、图表与执行记录如何呈现 | [设计系统](06-design-system.md)、[本地图形](12-local-diagram-rendering.md)、[Baton Trace](33-baton-trace.md) |
 | 状态、文件与索引存在哪里 | [SQLite 事务](07-sqlite-persistence.md)、[文件与差异](13-local-artifact-rendering.md)、[存储布局与清理](30-storage-layout.md) |
 | 员工如何执行、加载配置与扩展 | [本机执行](08-real-local-agent-runtime.md)、[员工私有配置](15-employee-runtime-configuration.md)、[插件兼容](26-runtime-plugin-compatibility.md) |
-| 如何组装提示、适配原生 CLI | [提示词](22-prompt-assembly.md)、[DeepSeek Harness](25-dsh-runtime.md)、[Provider 协议](29-runtime-providers.md) |
+| 如何组装提示、适配原生 CLI | [提示词](22-prompt-assembly.md)、[DeepSeek Harness](25-dsh-runtime.md)、[Provider 协议及 Runtime 能力矩阵](29-runtime-providers.md) |
 | 谁能登录、读消息和查历史 | [控制台认证](14-console-authentication.md)、[长期沟通](17-communication.md)、[员工历史](19-agent-history.md) |
 | 客户端怎样接入与更新 | [Electron 宿主](18-electron-client.md)、[CLI](21-configuration-cli.md)、[独立客户端边界](23-desktop-extraction.md)、[桌面更新](24-desktop-updates.md) |
 | 如何调度、分页和控制开销 | [自动化](27-automations.md)、[性能与资源预算](28-performance-architecture.md) |

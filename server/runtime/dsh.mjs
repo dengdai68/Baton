@@ -50,7 +50,7 @@ async function launch(input, { content = () => null, cancelledError = message =>
   const plugin = join(directory, 'dsh-baton.mjs'), instructionsPath = join(directory, 'dsh-instructions.json'), patch = join(directory, 'dsh-patch.yml');
   await writeFile(plugin, await readFile(new URL('./dsh-plugin.mjs', import.meta.url)), { mode: 0o600 });
   const servers = catalog ? {} : await selectedExtensions(runtime);
-  const nativeRuntime=catalog?runtime:await nativePluginRuntime(runtime,directory);
+  const nativeRuntime=catalog?runtime:await nativePluginRuntime(runtime,directory,input.repositorySkills);
   await writeFile(join(directory,'dsh-extensions.mjs'),await readFile(new URL('./dsh-extensions.mjs',import.meta.url)),{mode:0o600});
   const plugins=[];
   for(const ref of catalog ? [] : (runtime.extensionManifest || []).filter(item=>item.kind==='plugin' && [2,3].includes(item.adapterVersion))) {
@@ -59,7 +59,7 @@ async function launch(input, { content = () => null, cancelledError = message =>
     plugins.push({name:JSON.parse(await readFile(ref.path,'utf8')).name,root,sourceDialect:plan.sourceDialect,agents,hooks:dshHookMatchers(plan.hooks,plan.sourceDialect)});
   }
   if(plugins.some(item=>item.hooks.length)) for(const name of ['hooks-claude-code.mjs','hooks-codex.mjs','hook-protocol.mjs','hook-guard.mjs']) await writeFile(join(directory,name),await readFile(new URL(`./vendor/dsh-hooks/${name}`,import.meta.url)),{mode:0o600});
-  await writeFile(instructionsPath, JSON.stringify({ systemPrompt: input.systemPrompt || '', outputSchema: input.outputSchema, sessionId, validationSocket, plugins,workspacePath:input.workspacePath,workspaceHook:input.workspaceHook }), { mode: 0o600 });
+  await writeFile(instructionsPath, JSON.stringify({ systemPrompt: input.systemPrompt || '', outputSchema: input.outputSchema, sessionId, validationSocket, plugins,workspacePath:input.workspacePath }), { mode: 0o600 });
   const entries = Object.entries(servers).map(([name, { ref }]) => ({ id: `baton-mcp-${ref.id}`, name: '@deepseek-ai/dsh-mcp-client', config: { transport: 'stdio', serverName: ref.mcpAdapterVersion===2 ? name : `market_${ref.id.replaceAll('-', '').slice(0, 24)}`, command: process.execPath, args: [fileURLToPath(new URL('./mcp-launcher.mjs', import.meta.url)), ref.path, ref.sha256, name], env: process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}, failOnStartupError: true } }));
   if (input.historyMcp) entries.push({ id: 'baton-history', name: '@deepseek-ai/dsh-mcp-client', config: { transport: 'stdio', serverName: 'baton_history', command: input.historyMcp.command, args: input.historyMcp.args, env: input.historyMcp.env || {}, failOnStartupError: true } });
   if (input.interactionMcp) entries.push({ id: 'baton-interaction', name: '@deepseek-ai/dsh-mcp-client', config: { transport: 'stdio', serverName: 'baton_interaction', command: input.interactionMcp.command, args: input.interactionMcp.args, env: input.interactionMcp.env || {}, failOnStartupError: true } });
