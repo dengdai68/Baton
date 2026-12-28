@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { editable, memberSelectionIssue, saveDraft, startDraft } from '../src/features/tasks/drafts.ts';
+import { editable, memberSelectionIssue, saveDraft, startDraft, taskListPath } from '../src/features/tasks/drafts.ts';
 
 test('only unarchived manual drafts without a run are editable', () => {
   const draft = { kind: 'manual', status: 'backlog', archivedAt: null };
@@ -8,6 +8,17 @@ test('only unarchived manual drafts without a run are editable', () => {
   for (const change of [{ kind: 'automation' }, { archivedAt: '2026-12-01' }, { status: 'running' },
     { runs: [{ id: 'r', taskId: 't', status: 'done' }] }]) {
     assert.equal(editable({ ...draft, ...change }), false);
+  }
+});
+
+test('task directory opens a draft directly even when the summary omits kind', () => {
+  const draft = { status: 'backlog', archivedAt: null, runs: [] };
+  assert.equal(taskListPath(draft), '/task/compose');
+  assert.equal(taskListPath({ ...draft, kind: 'manual' }), '/task/compose');
+  assert.equal(editable(draft), false);
+  for (const change of [{ status: 'running' }, { kind: 'automation' }, { archivedAt: '2026-12-28' },
+    { runs: [{ id: 'r', taskId: 't', status: 'done' }] }]) {
+    assert.equal(taskListPath({ ...draft, ...change }), '/task/[taskId]');
   }
 });
 

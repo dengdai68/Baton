@@ -7,6 +7,7 @@ import { FlatList, RefreshControl, View } from 'react-native';
 
 import { usePageQuery, useManualRefresh, useWorkspaceKey } from '@/api/queries';
 import { archiveTask, setTaskPinned } from '@/features/tasks/actions';
+import { taskListPath } from '@/features/tasks/drafts';
 import { byNeed, type Chip, chipOptions, readTaskDirectory, rowAction, statusFilters, type TaskSummary, taskMatchesChip } from '@/features/tasks/model';
 import { ProjectPicker, useProjects } from '@/features/tasks/project-picker';
 import { ALL, moveInput, pinSelection, projectMatches } from '@/features/tasks/projects';
@@ -88,7 +89,7 @@ export default function Tasks() {
 
   function openTask(task: TaskSummary) {
     if (selection) return toggleSelection(task.id);
-    router.push({ pathname: '/task/[taskId]', params: { taskId: task.id } });
+    router.push({ pathname: taskListPath(task), params: { taskId: task.id } });
   }
 
   async function move(target: string) {

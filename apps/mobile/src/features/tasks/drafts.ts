@@ -5,6 +5,11 @@ import type { TaskSummary } from './model';
 export const editable = (task: Pick<TaskSummary, 'kind' | 'status' | 'archivedAt' | 'runs'>) =>
   task.kind === 'manual' && task.status === 'backlog' && !task.archivedAt && !task.runs?.length;
 
+// The task directory excludes automations and omits kind. EditDraft rechecks the full task.
+export function taskListPath(task: Pick<TaskSummary, 'kind' | 'status' | 'archivedAt' | 'runs'>) {
+  return editable({ ...task, kind: task.kind ?? 'manual' }) ? '/task/compose' : '/task/[taskId]';
+}
+
 export function memberSelectionIssue(members: string[], manager: string | null, unavailable: string[]) {
   if (!members.length) return 'empty';
   if (unavailable.length) return 'unavailable';
