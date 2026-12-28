@@ -1099,7 +1099,7 @@ html:root #settings-root .runtime-dialog .model-refresh { width:32px; height:32p
 .runtime-dialog:has(.runtime-updating:not([hidden])) .runtime-body :is([data-model-status],[data-effort-status]) { display:none; }
 html:root #settings-root .runtime-dialog .form-actions [data-cancel-runtime] { border:1px solid var(--border); background:var(--bg-raised); }
 html:root dialog.runtime-dialog .runtime-profile-form [data-close] { font-size:21px; width:32px; padding:0; }
-html:root #settings-root .runtime-dialog .runtime-body :is(input[name=model],select[name=effort],.model-picker-toggle) { height:32px; min-height:32px; }
+html:root #settings-root .runtime-dialog .runtime-body :is(input[name=model],select[name=effort],.model-picker-toggle,.runtime-env-row input) { height:32px; min-height:32px; }
 .runtime-dialog [data-runtime-result]:empty { visibility:hidden; }
 .runtime-profile-form [data-runtime-result] { flex:1; min-width:0; max-height:64px; overflow:auto; user-select:text; }
 @media(max-width:560px) {
