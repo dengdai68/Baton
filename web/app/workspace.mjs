@@ -6,7 +6,7 @@ import { laneIcon } from "../task-lanes.mjs";
 import { $t } from "/client/i18n.mjs";
 import { captureConsoleReading, restoreConsoleReading, followConsoleLatest, onConsoleLatest, onHistoryStart, readConsoleTail, applyConsoleRead, appendConsoleLive } from "../console-stream.mjs";
 import { disposeWorkflowGraphs } from "../manual-graphs.mjs";
-import { autoRetryLabel, earliestAutoRetry, providerLabel, roleExecutionStatus, workspaceAgents, workflowFocus } from "/client/console-projections.mjs";
+import { autoRetryLabel, earliestAutoRetry, providerLabel, roleExecutionStatus, workspaceAgents } from "/client/console-projections.mjs";
 import { rememberCollaboration, state, consolePage, workspaceView, pendingHumanQuestions, session } from "./state.mjs";
 import { retryableDispatches, failedRunRecovery, failedRunMessage, acceptanceReview } from "./recovery.mjs";
 import { $, toast, $$, pill, actionMenu } from "./components.mjs";
@@ -73,7 +73,6 @@ export function createWorkspace({ lanes, syncActionButtons, latestExecutedAgentI
     rememberCollaboration(view,humanScroll);
     if (view.consoleLatest) view.consoleViews.delete(state.selectedAgentId);
     if (view.jumpLatest && view.tab === "collaboration") view.collaborationScroll = null;
-    const focus = workflowFocus(run, traces);
     const agents = workspaceAgents(workspace, state.agents);
     const tab = view.tab;
     const sameRun = box.dataset.runId === run.id;
@@ -84,7 +83,6 @@ export function createWorkspace({ lanes, syncActionButtons, latestExecutedAgentI
     if (!consoleAgents.some((agent) => agent.id === state.selectedAgentId)) state.selectedAgentId = view.consoleOpen ? latestExecutedAgentId(agents,traces) : null;
     const selected = consoleAgents.find((agent) => agent.id === state.selectedAgentId);
     const viewedTraceId = selected && consolePage(run.id, selected.id).traceId;
-    const currentFocusNode = run.currentFocus?.nodeId ? run.task.workflowSnapshot.nodes.find((node) => node.id === run.currentFocus.nodeId) : null;
     const activeStatus = ["planning", "running", "awaiting_human", "review"].includes(run.status);
     const scheduledRetries = retryableDispatches(workspace);
     const retryLabel = autoRetryLabel(earliestAutoRetry(scheduledRetries));
@@ -170,8 +168,7 @@ export function createWorkspace({ lanes, syncActionButtons, latestExecutedAgentI
     <section id="working-diff-panel" class="working-diff-panel" role="tabpanel" aria-labelledby="directory-mode" ${tab !== "diff" ? "hidden" : ""}></section>
     <section class="collaboration-panel" id="collaboration-panel" role="tabpanel" aria-labelledby="${activeMode === 'lanes' ? 'lanes-mode' : 'collaboration-mode'}" ${tab !== "collaboration" ? "hidden" : ""}></section>
     </div>
-    ${view.detailsOpen ? html`<button class="workspace-details-backdrop" data-close-task-details aria-label="${$t("关闭任务详情")}"></button>${workspaceDetailsMarkup(workspace, { agents, currentFocusNode,
-      view })}` : ""}
+    ${view.detailsOpen ? html`<button class="workspace-details-backdrop" data-close-task-details aria-label="${$t("关闭任务详情")}"></button>${workspaceDetailsMarkup(workspace, { agents, view })}` : ""}
     </div>`, sameRun, box.dataset.agentId === (selected?.id || ""));
     if (view.detailsOpen) void upgradeTaskMarkdown(box.querySelector("#task-description-content"), run);
     const enteringDirectory = tab === 'directory' && (box.dataset.fileView !== 'directory' || box.dataset.runId !== run.id);

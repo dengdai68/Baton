@@ -1,5 +1,5 @@
 import { nextProviderRetry, providerRetriesExhausted, providerRetryMessage } from "../provider-retry.mjs";
-import { clone, humanMember, id, now, text } from "./shared.mjs";
+import { clone, humanMember, id, now, soleRunningNode, text } from "./shared.mjs";
 
 // Queue, claim, retry and settle deliveries for a Run.
 export function dispatchCommands(
@@ -119,7 +119,7 @@ export function dispatchCommands(
         const lastTrace = journal.select("traces", "runId", runId).at(-1);
         this.enqueueDispatch(runId, {
           recipientAgentId: current.manager.id,
-          workflowNodeId: current.currentFocus?.nodeId || getTask(current.taskId).workflowSnapshot.nodes[0].id,
+          workflowNodeId: soleRunningNode(current) || getTask(current.taskId).workflowSnapshot.nodes[0].id,
           purpose: "manager",
           dedupeKey: "patrol:" + (lastTrace?.id || "initial"),
           coordinationFollowup: true,

@@ -4,7 +4,7 @@
 
 重启更新及常驻服务换版不查询任务运行状态。保存、沟通、插件更新等其他操作仍受重启预约保护。
 
-更新控制器在 downloading 阶段关闭 showReminder，保留设置页进度，下载结束后按版本忽略状态决定是否提醒。
+更新控制器只对下载并校验完成且未忽略的版本开启 showReminder。检查、下载进度与错误在设置页展示。
 
 宿主的浏览器资料、日志、崩溃转储、更新缓存和开发实例目录名取自 `server/storage-layout.mjs`。存储面板分别显示浏览器用量及桌面日志与崩溃转储的合计用量。
 
@@ -81,9 +81,9 @@ runtime-paths.mjs 与 server/data-home.mjs 共用存储布局，默认根 ~/.bat
 
 应用图标保留用户原始 PNG；侧栏使用清理边缘的彩色圆角图，Dock/安装包使用相同的 824/1024 图形比例及透明留白，避免图标过大或白色底板。顶部菜单栏使用独立的 18pt/2x 单色 A 模板，随 macOS 明暗背景和选中状态变色。详见 web/icons/README.md；无 CLI/API 或任务协议变化。
 
-应用更新由 updates.mjs 管理：默认稳定版渠道只检查公开仓库 latest 正式 Release；Beta 渠道读取最近 Release 列表，另接受标记为 prerelease 的 `vX.Y.Z-beta.N`，按 SemVer 取最高、禁止降级；draft 与其他标签始终排除。启动20秒及每6小时检查，用户点击才下载。渠道由 preferences.mjs 保存为 `desktop-preferences.json` 的 `updateChannel`（与其他偏好合并写入），控制器 `setChannel` 先保存再重新检查，下载/安装中拒绝。主进程限定 settings/updates 的检查/下载/安装/渠道 IPC，状态订阅只发主窗口。Developer ID 安装版使用 electron-updater/Squirrel.Mac，临时签名版流式下载并校验 DMG 后手动安装。原生重启需自有服务的原子空闲锁，繁忙/未知拒绝，失败或30秒超时释放；普通退出不自动安装。详见 docs/24-desktop-updates.md。
+应用更新由 updates.mjs 管理：默认稳定版渠道只检查公开仓库 latest 正式 Release；Beta 渠道读取最近 Release 列表，另接受标记为 prerelease 的 `vX.Y.Z-beta.N`，按 SemVer 取最高、禁止降级；draft 与其他标签始终排除。启动20秒及每6小时检查，默认自动下载，关闭「自动更新」后手动下载。渠道由 preferences.mjs 保存为 `desktop-preferences.json` 的 `updateChannel`（与其他偏好合并写入），控制器 `setChannel` 先保存再重新检查，下载/安装中拒绝。主进程限定 settings/updates 的检查/下载/安装/渠道/自动更新 IPC，状态订阅只发主窗口。Developer ID 安装版使用 electron-updater/Squirrel.Mac，临时签名版流式下载并校验 DMG 后手动安装。原生重启需自有服务的原子空闲锁，繁忙/未知拒绝，失败或30秒超时释放；普通退出不自动安装。详见 docs/24-desktop-updates.md。
 
-安装版始终自动检查更新。设置页管理渠道和手动操作。主窗口的侧栏提醒只允许对当前候选版本执行忽略或一次性下载安装并重启。忽略的版本由宿主保存。
+安装版始终自动检查更新。设置页管理渠道和手动操作。主窗口的侧栏提醒只允许对已下载的当前版本执行忽略或重启安装。忽略的版本由宿主保存。
 
 任务问题与处理反馈统一阅读协作消息；宿主紧凑样式移除独立问题清单/风险面板覆盖，客户端不再提供该面板或问题计数。
 

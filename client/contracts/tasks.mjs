@@ -39,6 +39,7 @@ const message = object({
   ...attachmentFields,
   clientRequestId,
   content: str('本次协作内容；有附件时可以为空。'),
+  resumeExecution: { type: 'boolean', description: '待验收时默认只答疑。仅在明确撤回当前验收并追加工作时设为 true，不能用于澄清回复。' },
   recipientAgentId: str('可选：progress 返回的当前 Run 成员 ID；省略交给本次 Run 的项目经理。指定单个收件人，与 recipientAgentIds 互斥。'),
   recipientAgentIds: { ...strings('可选：本条指令的多个当前 Run 成员 ID，按人投递。与单个地址及澄清回复互斥。'), minItems: 1 }
 }, ['content']);

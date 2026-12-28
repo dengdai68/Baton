@@ -1,3 +1,11 @@
+export const workflowStatuses = Object.freeze(['pending', 'running', 'completed', 'skipped', 'blocked']);
+
+export function workflowNodes(snapshot, run) {
+  return (snapshot?.nodes || []).map(({ id, title }) => ({
+    id, title, status: Object.hasOwn(run?.workflowNodeStatuses || {}, id) ? run.workflowNodeStatuses[id] : 'pending',
+  }));
+}
+
 // Pure shared projection. Store owns validation; layout never becomes an AI instruction.
 export function workflowConnections(workflow = {}) {
   if (Array.isArray(workflow.edges)) return workflow.edges.map(edge => ({ ...edge }));

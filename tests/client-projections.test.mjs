@@ -183,7 +183,7 @@ test("StructuredOutput remains directly readable rather than grouped", () => {
   const events = [1, 2].map(id => ({ id, type: "runtime.event", data: { presentation: "tool", toolName: "StructuredOutput", toolUseId: String(id) } }));
   assert.deepEqual(buildConsoleEntries(events).map(e => e.type), ["tool", "tool"]);
 });
-import { TASK_FILTERS, buildConsoleEntries, clarificationConversationRecords, collaborationRecords, displayText, isRoutineConsoleEvent, isTransportFrame, mentionables, roleExecutionStatus, taskActionLabel, taskCreationRecord, taskMatchesFilter, taskNeedsAttention, workspaceAgents, workflowFocus } from "../client/console-projections.mjs";
+import { TASK_FILTERS, buildConsoleEntries, clarificationConversationRecords, collaborationRecords, displayText, isRoutineConsoleEvent, isTransportFrame, mentionables, roleExecutionStatus, taskActionLabel, taskCreationRecord, taskMatchesFilter, taskNeedsAttention, workspaceAgents, workflowProgressRows } from "../client/console-projections.mjs";
 
 test("console hides empty lifecycle/provider notifications, not content or abnormal events", () => {
   const runtime = (type, message, extra = {}) => ({ type: "runtime.event", message, data: { auditVersion: 2, providerEventType: type, presentation: "output", ...extra } });
@@ -358,13 +358,13 @@ test("shared client projections tolerate incomplete workspace read models", () =
     run: {
       manager,
       task: { nodeAssignments: { requirements: "analyst" }, workflowSnapshot: { nodes: [{ id: "requirements", title: "需求" }] } },
-      currentFocus: { nodeId: "requirements" }
+      workflowNodeStatuses: { requirements: "skipped" }
     },
     traces: [{ workflowNodeId: "requirements", agentId: "analyst", status: "running", agent: analyst }],
     messages: [], dispatches: [], events: []
   };
   assert.deepEqual(workspaceAgents(workspace, [analyst]).map((agent) => agent.id), ["manager", "analyst"]);
-  assert.deepEqual(workflowFocus(workspace.run, workspace.traces), { requirements: "active" });
+  assert.deepEqual(workflowProgressRows(workspace).map(row => row.status), ["skipped"]);
   assert.deepEqual(mentionables([analyst, analyst]), [{ id: "analyst", name: "分析师", color: undefined }]);
   assert.deepEqual(collaborationRecords({}), []);
 });

@@ -447,6 +447,7 @@ export type TaskMessageInput = {
   attachmentIds?: Array<string>;
   clientRequestId?: string;
   content?: string;
+  resumeExecution?: boolean;
   recipientAgentId?: string;
   recipientAgentIds?: Array<string>;
   selectedIndices?: Array<number>;
@@ -464,6 +465,7 @@ export type TaskReplyInput = {
   attachmentIds?: Array<string>;
   clientRequestId?: string;
   content?: string;
+  resumeExecution?: boolean;
   recipientAgentId?: string;
   recipientAgentIds?: Array<string>;
   selectedIndices?: Array<number>;

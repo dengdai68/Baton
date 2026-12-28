@@ -256,7 +256,7 @@
       "paths": ["client/workflow-description.mjs"],
       "localReadme": "client/README.md",
       "ownerDoc": "docs/03-domain-model.md",
-      "tests": ["tests/workflow-editor.test.mjs"],
+      "tests": ["tests/workflow-editor.test.mjs", "tests/client-projections.test.mjs", "tests/history.test.mjs"],
       "whenChanged": {
         "mustUpdate": ["docs/03-domain-model.md", "client/README.md"]
       }

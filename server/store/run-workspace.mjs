@@ -1,3 +1,4 @@
+import { workflowNodes } from '../../client/workflow-description.mjs';
 import { timelineQuery, timelineRows } from "../run-timeline.mjs";
 import { clarificationMessage, clone, consoleAuditProjection } from "./shared.mjs";
 import { taskCreationRecord } from "../../client/console-projections.mjs";
@@ -156,8 +157,8 @@ export function runWorkspaceCommands(
             return {id,name,role:id === run.manager.id ? 'manager' : 'member',
               status:status === 'claimed' ? 'running' : status || 'idle', jobs};
           });
-        return {taskId,runId,title:task.title,status:run.status,focus:run.currentFocus,
-          nodes:task.workflowSnapshot.nodes.map(({id,title})=>({id,title})),
+        return {taskId,runId,title:task.title,status:run.status,
+          nodes:workflowNodes(task.workflowSnapshot,run),
           progress:{dispatches:counts,latestReport:persistence.acceptanceReport(run)?.slice(0,1000)},members};
       }
       if (tool !== 'current_collaboration' || Object.keys(args).some(k=>!['before','limit'].includes(k)) ||

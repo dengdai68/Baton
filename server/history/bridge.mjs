@@ -70,8 +70,8 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
   const identity = {runId:input.runId,taskId:input.taskId,traceId:input.traceId,agentId:agent.id,dispatchId:input.dispatchId};
   const clarificationScope = Boolean(input.dispatchId && input.taskId && input.runId && input.traceId && store.canAskUser(identity));
   const taskScope = Boolean(input.taskId && input.runId && input.traceId);
-  const leader = taskScope && store.canUpdateWorkflowNode(input.runId, input.taskId, agent.id, input.traceId);
-  const focusRules = leader && '首次确定或切换当前工作流节点时，可调用 baton_history 的 update_workflow_node，传 nodeId（取自 current_task.nodes），可附 reason。派工不会切换节点，焦点不变时无需调用。';
+  const leader = taskScope && store.canUpdateWorkflowNodes(input.runId, input.taskId, agent.id, input.traceId);
+  const workflowRules = leader && '根据实际工作进展，使用 baton_history 的 update_workflow_nodes 更新工作流节点状态，支持批量更新。节点及当前状态通过 current_task.nodes 查询。派工不会自动更新节点状态。';
   const taskRules = taskScope && '需要了解任务进度、成员状态、是否有人响应，或派工、等待、提交验收前，用 baton_history 的 current_task 核对实时状态（包含你本轮的执行）。需要回顾约定、补齐背景或核对原话时用 current_collaboration，按 nextBefore 翻页。两者仅查询本次运行，无需传任务 ID。工具不可用时如实说明，不猜测。';
   for (const path of input.runtime?.mcpConfigPaths || []) {
     const config = JSON.parse(await readFile(path,"utf8"));
@@ -99,8 +99,8 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
         return;
       }
       const params = args === undefined ? {} : args;
-      const result = leader && tool === 'update_workflow_node'
-        ? store.updateWorkflowNode(input.runId, input.taskId, agent.id, input.traceId, params)
+      const result = leader && tool === 'update_workflow_nodes'
+        ? store.updateWorkflowNodes(input.runId, input.taskId, agent.id, input.traceId, params)
         : taskScope && ['current_task','current_collaboration'].includes(tool)
         ? store.currentTaskQuery(input.runId,input.taskId,agent.id,tool,params)
         : ['list_employees','read_console'].includes(tool)
@@ -135,13 +135,13 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
     const { workflowEnd, ...invocationInput } = input;
     const system = input.systemPrompt || '';
     const instructions = !leader ? system : workflowEnd === undefined
-      ? [system, instructionSection('工作流', focusRules)].filter(Boolean).join('\n\n')
-      : system.slice(0, workflowEnd) + '\n' + focusRules + system.slice(workflowEnd);
+      ? [system, instructionSection('工作流', workflowRules)].filter(Boolean).join('\n\n')
+      : system.slice(0, workflowEnd) + '\n' + workflowRules + system.slice(workflowEnd);
     const prepared = {
       ...invocationInput, interactionMcp: clarificationScope ? interactionMcp : null, prompt: input.prompt + memoryContext, memoryMcp, historyMcp: { configPath, ...mcp },
       systemPrompt: [instructions, instructionSection('工具使用',
         clarificationScope && '提问工具：提问前先看任务资料与已有答复，必要时先咨询成员；只有仍缺关键信息，或必须由用户决定时，才用 baton_interaction.ask_user。有多道题时一次传入 questions（1 至 5 题），整批答复后继续。',
-        rules && '记忆工具：' + rules, taskRules && '任务工具：' + taskRules + (leader ? '更新节点用 update_workflow_node。' : ''), '平台工具：' + historyInstructions)].filter(Boolean).join("\n\n")
+        rules && '记忆工具：' + rules, taskRules && '任务工具：' + taskRules, '平台工具：' + historyInstructions)].filter(Boolean).join("\n\n")
     };
     const recordPrompt = value => input.onPrompt?.(memoryContext
       ? { ...value, prompt: value.prompt.replace(memoryContext, "\n\n[已引用员工长期记忆]") }

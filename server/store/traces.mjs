@@ -1,6 +1,7 @@
-import { clone, id, now, text } from "./shared.mjs";
+import { workflowStatuses } from '../../client/workflow-description.mjs';
+import { clone, id, now } from "./shared.mjs";
 
-// Record the focus, inputs, outputs and results of each execution trace.
+// Record workflow progress and the inputs, outputs and results of each execution trace.
 export function traceCommands({ addEvent, assertNode, getRun, getTask, getTrace, journal, persistence, runAgent, currentRunAgent, save, state }) {
   return {
     collaborationCandidates(runId) {
@@ -8,7 +9,7 @@ export function traceCommands({ addEvent, assertNode, getRun, getTask, getTrace,
       return clone(getTask(current.taskId).workflowSnapshot.nodes);
     },
 
-    canUpdateWorkflowNode(runId, taskId, agentId, traceId) {
+    canUpdateWorkflowNodes(runId, taskId, agentId, traceId) {
       const run = getRun(runId), trace = getTrace(traceId);
       return Boolean(run && run.taskId === taskId && run.manager?.id === agentId &&
         !run.removedParticipantIds?.includes(agentId) && !getTask(taskId)?.archivedAt &&
@@ -16,32 +17,27 @@ export function traceCommands({ addEvent, assertNode, getRun, getTask, getTrace,
         trace?.runId === runId && trace.agentId === agentId && trace.status === 'running');
     },
 
-    updateWorkflowNode(runId, taskId, agentId, traceId, args) {
-      if (!this.canUpdateWorkflowNode(runId, taskId, agentId, traceId))
+    updateWorkflowNodes(runId, taskId, agentId, traceId, args) {
+      if (!this.canUpdateWorkflowNodes(runId, taskId, agentId, traceId))
         throw Error('当前入口仅允许执行中的任务负责人更新节点');
-      if (!args || typeof args !== 'object' || Array.isArray(args) ||
-          Object.keys(args).some(k => !['nodeId', 'reason'].includes(k)) ||
-          typeof args.nodeId !== 'string' || !args.nodeId.trim() ||
-          ('reason' in args && (typeof args.reason !== 'string' || !args.reason.trim() || args.reason.length > 500)))
-        throw Error('当前入口只接受 nodeId 和可选的 reason（1–500 字）');
-      const run = getRun(runId);
-      if (!getTask(taskId).workflowSnapshot.nodes.some(node => node.id === args.nodeId))
-        throw Error('当前入口的工作流节点不存在，请用 current_task 查看 nodes');
+      const { nodes, reason } = args || {};
+      if (!Array.isArray(nodes) || !nodes.length || Object.keys(args).some(key => !['nodes','reason'].includes(key)) ||
+          ('reason' in args && (typeof reason !== 'string' || !reason.trim() || reason.length > 500)))
+        throw Error('请传非空 nodes 数组和可选的 reason（1–500 字）');
+      const ids = new Set(getTask(taskId).workflowSnapshot.nodes.map(node => node.id));
+      for (const item of nodes) {
+        if (!item || Object.keys(item).some(key => !['nodeId','status'].includes(key)) ||
+            !ids.delete(item.nodeId) || !workflowStatuses.includes(item.status))
+          throw Error('节点必须来自 current_task.nodes，不能重复且须指定有效状态');
+      }
       return this.transaction(() => {
-        const previousNodeId = run.currentFocus?.nodeId ?? null;
-        const focus = this.setCurrentFocus(runId, args.nodeId, args.reason);
-        addEvent({ type: 'workflow.focus_changed', runId, actor: { type: 'agent', id: agentId, name: run.manager.name },
-          message: '负责人更新了当前工作流节点', data: { traceId, previousNodeId, workflowNodeId: focus.nodeId } });
-        return { focus };
+        const run = getRun(runId);
+        run.workflowNodeStatuses = { ...run.workflowNodeStatuses, ...Object.fromEntries(nodes.map(n => [n.nodeId, n.status])) };
+        addEvent({ type: 'workflow.nodes_updated', runId, actor: { type: 'agent', id: agentId, name: run.manager.name },
+          message: '负责人更新了工作流节点状态', data: { traceId, nodes: clone(nodes), reason } });
+        save();
+        return { nodes: clone(nodes) };
       });
-    },
-
-    setCurrentFocus(runId, nodeId, reason = "负责人更新了当前工作流节点") {
-      const current = getRun(runId);
-      assertNode(current, nodeId);
-      current.currentFocus = { nodeId, reason: text(reason, "当前工作重心说明"), updatedAt: now() };
-      save();
-      return clone(current.currentFocus);
     },
 
     createTrace(runId, input = {}) {

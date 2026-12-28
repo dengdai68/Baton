@@ -28,10 +28,9 @@ declare module '@shared/console-projections.mjs' {
   export function roleExecutionStatus(run: any, traces: any[], agentId: string, dispatches?: any[]): {
     active: boolean; failed: boolean; state: string; traceCount: number; label: string; activeTrace: any;
   };
-  export function workflowFocusRows(workspace: any): Array<{
-    node: { id: string; title?: string }; current: boolean; agentId?: string; agentName?: string; status: string; label: string;
+  export function workflowProgressRows(workspace: any): Array<{
+    node: { id: string; title?: string }; status: 'pending' | 'running' | 'completed' | 'skipped' | 'blocked'; label: string;
   }>;
-  export function workflowFocus(run: any, traces: any[]): Record<string, string>;
   export function buildConsoleEntries(events: any[]): any[];
   export function mentionables(agents: any[]): Array<{ id: string; name: string; color?: string }>;
   export function collaborationRecords(workspace: any): any[];

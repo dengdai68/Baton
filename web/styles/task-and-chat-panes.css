@@ -36,15 +36,11 @@ html:root,html:root[data-theme] {
   /* Graphite steps: icon, title and "who · state" on one line, joined by a hairline. */
   .workflow-focus-row { position:relative; grid-template-columns:16px minmax(0,max-content) minmax(64px,1fr); align-items:center; min-height:30px; padding:5px 0; gap:8px; border-radius:0;
     font-size:var(--fs-body); }
-  .workflow-focus-row[aria-current=step] { background:transparent; }
   .workflow-focus-row > svg { z-index:1; background:var(--bg-canvas); }
   .workflow-focus-row:not(:last-child)::after { content:''; position:absolute; top:22px; bottom:-8px; left:7.5px; border-left:1px solid var(--border); }
   .workflow-focus-title { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .workflow-focus-row > small { min-width:0; overflow:hidden; color:var(--text-tertiary); font-size:var(--fs-small); text-align:right; text-overflow:ellipsis; white-space:nowrap; }
-  .workflow-focus-row:is([data-focus-state=pending],[data-focus-state=recorded]) .workflow-focus-title { color:var(--text-tertiary); }
-  .workflow-focus-row[data-focus-state=running] > small { color:var(--live); }
-  .workflow-focus-row[data-focus-state=waiting] > small { color:var(--st-attention); }
-  .workflow-focus-row[data-focus-state=failed] > small { color:var(--st-failed); }
+  .workflow-focus-row:is([data-focus-state=pending],[data-focus-state=skipped]) .workflow-focus-title { color:var(--text-tertiary); }
   .task-member-row { height:38px; gap:8px; }
   .task-member-row .role-avatar,.communication-member-avatar,.member-console-avatar { position:relative; flex:none; overflow:visible; }
   .task-member-row .member-running-dot,.communication-member-avatar .member-running-dot,.member-console-avatar .member-running-dot { position:absolute; right:-2px; bottom:-2px; width:10px;
@@ -67,8 +63,7 @@ html:root,html:root[data-theme] {
   .task-member-section > header .member-console-icon { width:var(--control-h-sm); height:var(--control-h-sm); padding:4px; }
   #run-workspace :is([data-collaboration-latest],[data-console-latest]) { gap:4px; border-color:transparent; background:transparent; box-shadow:none; color:var(--text-secondary); }
   #run-workspace :is([data-collaboration-latest],[data-console-latest]):hover { background:var(--bg-hover); color:var(--text); }
-  .task-member-retrying, .workflow-focus-row[data-focus-state=retrying] > small,
-  .workflow-focus-row[data-focus-state=retrying] .workflow-focus-icon { color:var(--record-info); }
+  .task-member-retrying { color:var(--record-info); }
   .task-member-error { color:var(--st-failed); }
   .task-member-waiting { color:var(--st-attention); }
   /* The collaboration bar and lanes run edge to edge; the record list and composer keep the reading inset. */

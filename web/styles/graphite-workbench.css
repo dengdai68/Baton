@@ -52,7 +52,6 @@ button,input,textarea,select { font-family:inherit; letter-spacing:normal; }
 .app-update-notice strong { display:block; font:600 var(--fs-body)/var(--lh-body) var(--font-sans); }
 .app-update-notice small,.app-update-notice p { color:var(--text-secondary); font:var(--fs-small)/var(--lh-small) var(--font-sans); }
 .app-update-notice p { margin:8px 0 0; max-height:4.5em; overflow:auto; overflow-wrap:anywhere; }
-.app-update-notice progress { width:100%; height:5px; accent-color:var(--accent); }
 .app-update-notice .update-actions { display:flex; gap:6px; margin-top:12px; align-items:center; justify-content:flex-end; flex-wrap:wrap; }
 .app-update-notice [data-ignore] { border:0; background:transparent; box-shadow:none; color:var(--text-secondary); }
 .app-update-notice [data-ignore]:hover { background:var(--bg-hover); }
@@ -503,15 +502,12 @@ button:disabled { cursor:not-allowed; opacity:.45; pointer-events:none; }
 #run-workspace .workspace-workflow-focus summary { color:var(--text-secondary); font-weight:600; }
 .workflow-focus-list { display:grid; gap:4px; margin:0; padding:0; list-style:none; }
 .workflow-focus-row { display:grid; grid-template-columns:16px minmax(0,1fr) minmax(0,1fr); align-items:center; gap:8px; min-height:28px; padding:4px; border-radius:var(--r-sm); font-size:12px; }
-.workflow-focus-row[aria-current=step] { background:var(--st-running-bg); }
 .workflow-focus-title,.workflow-focus-row small { min-width:0; overflow-wrap:anywhere; }
-.workflow-focus-row[aria-current=step] .workflow-focus-title { font-weight:600; }
 .workflow-focus-row small { color:var(--text-tertiary); font-size:11px; text-align:end; }
 .workflow-focus-icon { width:16px; height:16px; color:var(--text-tertiary); }
-.workflow-focus-row[data-focus-state=done] .workflow-focus-icon { color:var(--st-done); }
-.workflow-focus-row:is([data-focus-state=running],[data-focus-state=current],[aria-current=step]) .workflow-focus-icon { color:var(--st-running); }
-.workflow-focus-row[data-focus-state=waiting]:not([aria-current]) .workflow-focus-icon { color:var(--st-attention); }
-.workflow-focus-row[data-focus-state=failed] .workflow-focus-icon { color:var(--st-failed); }
+.workflow-focus-row[data-focus-state=completed] :is(.workflow-focus-icon,small) { color:var(--st-done); }
+.workflow-focus-row[data-focus-state=running] :is(.workflow-focus-icon,small) { color:var(--st-running); }
+.workflow-focus-row[data-focus-state=blocked] :is(.workflow-focus-icon,small) { color:var(--st-attention); }
 .workflow-focus-note,.workflow-focus-empty { margin:8px 0 12px; color:var(--text-tertiary); font-size:11px; line-height:1.5; overflow-wrap:anywhere; }
 
 /* Members keep their console button and the green "executing now" dot. */

@@ -4,9 +4,9 @@ Baton CLI — 任务 / console-content
 
 get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相应配置用对应 get 命令查询。list/get 展示最新
 一次执行的当前成员（员工 ID、名称），草稿展示所选成员。list 含工作流 ID/冻结名称；--workflow 接受精
-确 ID 或唯一名称，先组合筛选再分页。create/update/start/message/reply 为回执，progress 只引用成员和
-待答问题；正文按需查 questions/collaboration/artifacts。文本与 JSON 使用同一投影，不返回内部冻结快照
-。
+确 ID 或唯一名称，先组合筛选再分页。create/update/start/message/reply 为回执，progress 展示
+workflowNodes（节点 ID、标题和状态），成员和待答问题只返回引用；正文按需查
+questions/collaboration/artifacts。文本与 JSON 使用同一投影，不返回内部冻结快照。
 
 用法
   baton tasks console-content TASK_ID [--run RUN_ID] --event ID

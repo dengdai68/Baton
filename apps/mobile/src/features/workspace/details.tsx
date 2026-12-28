@@ -1,13 +1,12 @@
 import { compactTaskUsage } from '@shared/usage.mjs';
-// Task details (the Mac inspector): overview, workflow focus from recorded
-// handoffs, members each with their console, description and the
+// Task details (the Mac inspector): overview, workflow progress, members each with their console, description and the
 // working directory.
 import * as Clipboard from 'expo-clipboard';
 import { router } from 'expo-router';
-import { Circle, CircleCheck, CircleDot, CircleX, Copy, SquareTerminal, UserPlus } from 'lucide-react-native';
+import { Circle, CircleCheck, CircleDot, CircleAlert, CircleSlash, Copy, SquareTerminal, UserPlus } from 'lucide-react-native';
 import { ScrollView, View } from 'react-native';
 
-import { formatExactTime, providerLabel, roleExecutionStatus, workflowFocusRows, workspaceAgents } from '@shared/console-projections.mjs';
+import { formatExactTime, providerLabel, roleExecutionStatus, workflowProgressRows, workspaceAgents } from '@shared/console-projections.mjs';
 import { useCatalog } from '@/features/catalog';
 import { $t } from '@/i18n';
 import { useTheme } from '@/theme';
@@ -30,7 +29,7 @@ export function Details({ workspace, taskId }: { workspace: Workspace; taskId: s
   const traces = workspace.traces || [];
   const agents = workspaceAgents(workspace, catalog.data?.agents || [], { includeDeleted: true }) as Array<{ id: string; name: string; color?: string; runtime?: any }>;
   const members = workspaceAgents(workspace, catalog.data?.agents || []) as typeof agents;
-  const nodes = workflowFocusRows(workspace);
+  const nodes = workflowProgressRows(workspace);
   const running = traces.filter((trace) => trace.status === 'running').map((trace) => agents.find((agent) => agent.id === trace.agentId)?.name || trace.agentId);
   const path = run.task.workspacePath || run.workspacePath || '';
   // Same rule as the Mac: members change only while the task is open.
@@ -48,14 +47,13 @@ export function Details({ workspace, taskId }: { workspace: Workspace; taskId: s
       </GroupedSection>
 
       {nodes.length ? (
-        <GroupedSection title={$t('协作焦点')} footer={$t('依据交接记录与经理当前焦点呈现，不代表平台判定完成度。')}>
-          {nodes.map(({ node, status, label, agentId, agentName }) => {
-            const executor = agentId && (agents.find((agent) => agent.id === agentId)?.name || agentName || agentId);
-            const Icon = status === 'done' ? CircleCheck : status === 'failed' ? CircleX : ['running', 'current', 'waiting'].includes(status) ? CircleDot : Circle;
-            const tone = status === 'done' ? colors.stDone : status === 'failed' ? colors.stFailed : status === 'waiting' ? colors.stAttention : ['running', 'current'].includes(status) ? colors.stRunning : colors.textTertiary;
+        <GroupedSection title={$t('工作流进度')} footer={$t('节点状态由任务负责人更新。')}>
+          {nodes.map(({ node, status, label }) => {
+            const Icon = { completed: CircleCheck, blocked: CircleAlert, running: CircleDot, skipped: CircleSlash, pending: Circle }[status];
+            const tone = { completed: colors.stDone, blocked: colors.stAttention, running: colors.stRunning, skipped: colors.textTertiary, pending: colors.textTertiary }[status];
             return (
               <GroupedRow key={node.id} leading={<Icon size={18} color={tone} strokeWidth={1.8} />} title={node.title || node.id}
-                subtitle={executor ? executor + ' · ' + label : status === 'pending' ? undefined : label} />
+                subtitle={label} />
             );
           })}
         </GroupedSection>

@@ -313,7 +313,7 @@ test("real MCP SDK handshake/tool calls bind identity, paginate and clean up aft
     try{
       await client.connect(transport);
       const tools=(await client.listTools()).tools;
-      assert.doesNotMatch(input.systemPrompt,/任务工具：|记忆工具：|update_workflow_node/);
+      assert.doesNotMatch(input.systemPrompt,/任务工具：|记忆工具：|update_workflow_nodes/);
       for(const {name} of tools) assert.ok(input.systemPrompt.split('【工具使用】')[1].includes(name),name);
       assert.deepEqual(tools.map(tool=>tool.name).sort(),["list_employees","list_sessions","list_tasks","read_console","read_conversation","read_task"]);
       const sessions=await client.callTool({name:"list_sessions",arguments:{}});
@@ -511,28 +511,39 @@ test('task MCP binds the current run, reads live work and pages only public mess
   const prefix='【工作流】\n本轮冻结工作流文件：/workflow.md';
   await withHistoryTools(store,run.manager,{taskId:task.id,runId:run.id,traceId:trace.id,runtime:{},prompt:'test',
     systemPrompt:prefix+'\n\n【执行环境】\n测试',workflowEnd:prefix.length},async input=>{
-    assert.match(input.systemPrompt,/【工作流】\n本轮冻结工作流文件：.*\n.*update_workflow_node.*\n\n【执行环境】[^]*【工具使用】\n(?:记忆工具：.*\n)?任务工具：.*\n平台工具：/);
+    assert.match(input.systemPrompt,/【工作流】\n本轮冻结工作流文件：.*\n.*update_workflow_nodes.*\n\n【执行环境】[^]*【工具使用】\n(?:记忆工具：.*\n)?任务工具：.*\n平台工具：/);
     assert.match(input.systemPrompt,/current_task.*current_collaboration/);
     const client=new Client({name:'current-test',version:'1'});
     try{
       const {command,args,env}=input.historyMcp;
       await client.connect(new StdioClientTransport({command,args,env,stderr:'pipe'}));
       const names=(await client.listTools()).tools.map(x=>x.name).sort();
-      for(const name of names) assert.ok(input.systemPrompt.split('【工具使用】')[1].includes(name),name);
-      assert.deepEqual(names,['current_collaboration','current_task','list_employees','list_sessions','list_tasks','read_console','read_conversation','read_task','update_workflow_node']);
+      for(const name of names) assert.ok(input.systemPrompt.split(name==='update_workflow_nodes'?'【工作流】':'【工具使用】')[1].includes(name),name);
+      assert.deepEqual(names,['current_collaboration','current_task','list_employees','list_sessions','list_tasks','read_console','read_conversation','read_task','update_workflow_nodes']);
       const query=async(name,args={})=>JSON.parse((await client.callTool({name,arguments:args})).content[0].text);
       const detail=await query('read_task',{taskId:task.id,runId:run.id});
       assert.equal(detail.items.at(-1).content,'older');
       assert.ok((await client.callTool({name:'read_task',arguments:{taskId:task.id,runId:'unknown'}})).isError);
       const status=await query('current_task');
       assert.ok(status.nodes.some(n=>n.id==='requirements'));
-      const update = args=>client.callTool({name:'update_workflow_node',arguments:args});
-      for(const args of [{nodeId:'unknown'},{nodeId:'requirements',runId:'other'},{nodeId:'requirements',reason:' '}])
+      const update = args=>client.callTool({name:'update_workflow_nodes',arguments:args});
+      const [first, second] = status.nodes;
+      assert.ok(status.nodes.every(n=>n.status==='pending'));
+      const a = {nodeId:first.id,status:'running'}, b = {nodeId:second.id,status:'running'};
+      for (const args of [{nodeId:first.id},{nodes:[]},{nodes:[a,a]},{nodes:[a,{...b,nodeId:'unknown'}]},
+        {nodes:[a,{...b,status:'invalid'}]},{nodes:[a,{...b,other:true}]},{nodes:[a],runId:'other'},{nodes:[a],reason:' '}])
         assert.equal((await update(args)).isError,true);
-      assert.equal((await query('current_task')).focus,null);
-      const {focus}=await query('update_workflow_node',{nodeId:'requirements',reason:'核对需求'});
-      assert.equal(focus.nodeId,'requirements');
-      assert.deepEqual((await query('current_task')).focus,focus);
+      assert.deepEqual((await query('current_task')).nodes,status.nodes);
+      const write = nodes=>query('update_workflow_nodes',{nodes,reason:'核对需求'});
+      assert.deepEqual(await write([a,b]),{nodes:[a,b]});
+      const states = async()=> (await query('current_task')).nodes.slice(0,2).map(n=>n.status);
+      assert.deepEqual(await states(),['running','running']);
+      await write([{...a,status:'completed'}]);
+      assert.deepEqual(await states(),['completed','running']);
+      await write([a,{...b,status:'blocked'}]);
+      assert.deepEqual(await states(),['running','blocked']);
+      await write(status.nodes.map(({id})=>({nodeId:id,status:'completed'})));
+      assert.equal((await query('current_task')).status,status.status);
       assert.equal(status.members.find(m=>m.id===run.manager.id).status,'running');
       assert.doesNotMatch(JSON.stringify(status),/systemPrompt|runtime|credential|environment/);
       assert.equal((await client.callTool({name:'current_task',arguments:{runId:'other'}})).isError,true);
@@ -550,34 +561,55 @@ test('task MCP binds the current run, reads live work and pages only public mess
   });
 });
 
-test('workflow focus stays with the leader across assignments and is not writable by members',async t=>{
+test('workflow progress stays with the leader across assignments and is not writable by members',async t=>{
   const store=createStore(); t.after(()=>store.close());
   const task=store.listTasks()[0], run=store.createRun(task.id);
   const [first,second]=task.workflowSnapshot.nodes;
   const worker=store.getRunAgent(run.id,'agent_analyst');
   const leaderTrace=store.createTrace(run.id,{agentId:run.manager.id,workflowNodeId:first.id,type:'manager'});
   const memberTrace=store.createTrace(run.id,{agentId:worker.id,workflowNodeId:second.id});
-  const focus=store.updateWorkflowNode(run.id,task.id,run.manager.id,leaderTrace.id,{nodeId:first.id}).focus;
+  const batch={nodes:[{nodeId:first.id,status:'skipped'}]};
+  store.updateWorkflowNodes(run.id,task.id,run.manager.id,leaderTrace.id,batch);
   assert.equal(store.listDispatches(run.id).length,0);
   store.enqueueManagerAssignments(run.id,{id:'leader-assignment',recipientAgentId:run.manager.id},[
     {nextNodeId:second.id,nextAgentId:worker.id,instruction:'核对材料'}
   ]);
-  assert.deepEqual(store.getRun(run.id).currentFocus,focus);
-  assert.throws(()=>store.updateWorkflowNode(run.id,task.id,worker.id,memberTrace.id,{nodeId:second.id}));
-  assert.throws(()=>store.updateWorkflowNode(run.id,task.id,run.manager.id,memberTrace.id,{nodeId:second.id}));
+  assert.deepEqual(store.getRun(run.id).workflowNodeStatuses,{[first.id]:"skipped"});
+  assert.throws(()=>store.updateWorkflowNodes(run.id,task.id,worker.id,memberTrace.id,batch));
+  assert.throws(()=>store.updateWorkflowNodes(run.id,task.id,run.manager.id,memberTrace.id,batch));
   await withHistoryTools(store,worker,{taskId:task.id,runId:run.id,traceId:memberTrace.id,runtime:{},prompt:'test'},async input=>{
-    assert.doesNotMatch(input.systemPrompt,/update_workflow_node/);
+    assert.doesNotMatch(input.systemPrompt,/update_workflow_nodes/);
     const {command,args,env}=input.historyMcp;
     const client=new Client({name:'member-test',version:'1'});
     try {
       await client.connect(new StdioClientTransport({command,args,env,stderr:'pipe'}));
       const tools=(await client.listTools()).tools;
-      assert.ok(!tools.some(t=>t.name==='update_workflow_node'));
+      assert.ok(!tools.some(t=>t.name==='update_workflow_nodes'));
       for(const {name} of tools) assert.ok(input.systemPrompt.split('【工具使用】')[1].includes(name),name);
-      assert.ok((await client.callTool({name:'update_workflow_node',arguments:{nodeId:second.id}})).isError);
+      assert.ok((await client.callTool({name:'update_workflow_nodes',arguments:batch})).isError);
     } finally {await client.close()}
   });
   store.waitForHuman(run.id,second.id,'question');
-  assert.deepEqual(store.getRun(run.id).currentFocus,focus);
+  assert.deepEqual(store.getRun(run.id).workflowNodeStatuses,{[first.id]:"skipped"});
   assert.equal(store.getRun(run.id).waitingNodeId,second.id);
+});
+
+test('workflow progress and the batch event survive a restart, stale leader calls cannot overwrite them', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'baton-node-progress-'));
+  const databasePath = join(root, 'state.sqlite');
+  let store = createStore({ databasePath });
+  t.after(async () => { store.close(); await rm(root, { recursive:true, force:true }); });
+  const task = store.listTasks()[0], run = store.createRun(task.id);
+  const [a,b,c] = task.workflowSnapshot.nodes.map(node => node.id);
+  const trace = store.createTrace(run.id, { agentId:run.manager.id, workflowNodeId:a, type:'manager' });
+  const update = nodes => store.updateWorkflowNodes(run.id, task.id, run.manager.id, trace.id, { nodes });
+  const nodes = [a,b,c].map(nodeId => ({ nodeId, status:nodeId === c ? 'running' : 'completed' }));
+  update(nodes);
+  store.completeTrace(trace.id);
+  assert.throws(() => update([{ nodeId:a, status:'pending' }]), /负责人/);
+  store.close();
+  store = createStore({ databasePath });
+  const workspace = store.getRunWorkspace(run.id);
+  assert.deepEqual(workspace.run.workflowNodeStatuses, { [a]:'completed', [b]:'completed', [c]:'running' });
+  assert.deepEqual(workspace.events.filter(e => e.type === 'workflow.nodes_updated').map(e => e.data.nodes), [nodes]);
 });

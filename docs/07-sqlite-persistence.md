@@ -55,3 +55,5 @@ Token 与美元用量保存在现有 Trace 和 communicationDeliveries 的 invoc
 ## 任务项目与桌面导航
 
 projects 使用工作空间现有集合持久化。普通任务只记录可空的 projectId。分页前按项目 ID 或空关联筛选，历史任务缺少该字段时也计入未加入项目。项目改名和归档不会改写 Run 快照。
+
+工作流节点状态随 Run 元数据保存。Store 在同一事务中写入 workflowNodeStatuses 和 workflow.nodes_updated 事件，任务验收保留本次执行的节点进度。

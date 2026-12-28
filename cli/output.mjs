@@ -32,7 +32,7 @@ const groupOperations = {
   mcps:{import:"从公共目录安装 HTTPS MCP 服务"},
   notifications:{get:"查看通知偏好",update:"修改通知偏好"},
   storage: {usage:'查看存储用量与可回收空间', clean:'清理指定项目'},
-  tasks: { projects:'搜索项目', 'create-project':'创建项目', 'update-project':'修改、归档或恢复项目', move:'批量修改任务归属', list: '搜索任务列表', get: '读取任务目标与要求', create: '创建待启动任务', update: '编辑尚未启动的任务草稿', start: '启动真实任务执行', terminate: '终止执行并保留记录', delete: '永久删除任务及本地记录', progress: '读取当前执行进度与下一步', timeline:'查看任务协作时序图记录', collaboration: '查看完整协作记录（消息、派工与状态）', questions: '查询未答人类澄清', message: '向一位指定成员发送指令', reply: '按问题 ID 精确回复澄清', artifacts: '查询已接纳交付信息', members: '查询或修改当前执行成员' },
+  tasks: { projects:'搜索项目', 'create-project':'创建项目', 'update-project':'修改、归档或恢复项目', move:'批量修改任务归属', list: '搜索任务列表', get: '读取任务目标与要求', create: '创建待启动任务', update: '编辑尚未启动的任务草稿', start: '启动真实任务执行', terminate: '终止执行并保留记录', delete: '永久删除任务及本地记录', progress: '读取当前执行进度与下一步', timeline:'查看任务协作时序图记录', collaboration: '查看完整协作记录（消息、派工与状态）', questions: '查询未答人类澄清', message: '向任务成员发消息，待验收时默认只答疑', reply: '按问题 ID 精确回复澄清', artifacts: '查询已接纳交付信息', members: '查询或修改当前执行成员' },
   communications: { list: '列出私聊与群聊', get: '读取会话消息与投递状态', create: '打开私聊或新建群聊', update: '修改群聊名称或成员', delete: '删除群聊' }
 };
 /** One-line summary of an operation: the group's own wording first, then the shared one. */
@@ -58,7 +58,7 @@ Object.assign(labels, Object.fromEntries(['cursor','gemini','qwen','kimi','pi','
 Object.assign(labels,{workspaceRoot:'工作目录',configurationRoot:'配置目录',configurationFile:'配置清单',businessRoot:'应用资料目录',databasePath:'数据库',runFilesRoot:'执行资料目录',runtimeConfigRoot:'扩展目录',authenticationRoot:'认证目录',logDirectory:'日志目录',restarting:'正在整理并重启'});
 const label = key => labels[key] ? `${labels[key]} (${key})` : text(key);
 Object.assign(labels, { autoRetry:'自动重试', attempt:'本次序号', limit:'上限' });
-Object.assign(labels, { pinnedAt:'置顶时间', automation: '自动化', cron: 'Cron 表达式', timeZone: '时区', nextTriggerAt: '下次执行', plannedAt: '计划时间', outcome: '触发结果', completion: '完成方式', automationId: '自动化 ID', latestTrigger: '最近触发', latestExecution: '最近实际执行', trigger: '触发记录', workflow: '工作流', manager: '项目经理', workspacePath: '工作目录', title: '任务名称', objective: '用户目标', workflowTemplateId: '工作流 ID', attempts: '尝试次数', lastErrorKind: '失败类别', lastError: '上次失败', nextRetryAt: '下次重试时间', taskTitle: '任务标题', taskId: '任务 ID', runId: '执行 ID', taskStatus: '任务状态', runStatus: '执行状态', currentFocus: '当前重心', pendingQuestions: '待答人类问题', pendingDispatches: '未结束投递', activeTraces: '正在执行', members: '员工引用', memberCount: '成员数', participants: '执行成员', acceptanceRequest: '经理验收交接', deliveryReview: '历史交付复核', nextAction: '下一步', content: '内容', replyToMessageId: '所回复问题 ID', recipientAgentId: '接收成员 ID', items: '记录', total: '总数', summary: '交付摘要', failure: '失败原因', timestamp: '时间', from: '发送方', to: '接收方' });
+Object.assign(labels, { pinnedAt:'置顶时间', automation: '自动化', cron: 'Cron 表达式', timeZone: '时区', nextTriggerAt: '下次执行', plannedAt: '计划时间', outcome: '触发结果', completion: '完成方式', automationId: '自动化 ID', latestTrigger: '最近触发', latestExecution: '最近实际执行', trigger: '触发记录', workflow: '工作流', manager: '项目经理', workspacePath: '工作目录', title: '任务名称', objective: '用户目标', workflowTemplateId: '工作流 ID', attempts: '尝试次数', lastErrorKind: '失败类别', lastError: '上次失败', nextRetryAt: '下次重试时间', taskTitle: '任务标题', taskId: '任务 ID', runId: '执行 ID', taskStatus: '任务状态', runStatus: '执行状态', workflowNodes: '工作流进度', pendingQuestions: '待答人类问题', pendingDispatches: '未结束投递', activeTraces: '正在执行', members: '员工引用', memberCount: '成员数', participants: '执行成员', acceptanceRequest: '经理验收交接', deliveryReview: '历史交付复核', nextAction: '下一步', content: '内容', replyToMessageId: '所回复问题 ID', recipientAgentId: '接收成员 ID', items: '记录', total: '总数', summary: '交付摘要', failure: '失败原因', timestamp: '时间', from: '发送方', to: '接收方' });
 Object.assign(labels, {type:'类型',condition:'分支条件', edges:'连线',target:'连线终点',dependency:'前置依赖',handoff:'读取交接',position:'画布坐标',x:'横坐标',y:'纵坐标'});
 function scalar(value, key) {
   if (key === 'expiresAt' && value === null) return '不过期（主动退出或撤销后失效）';
@@ -153,6 +153,7 @@ function applicableFlags(group, ops) {
   ];
   if(group==='communications')return ['--file PATH | -：create/update/message/read/retry/stop-discussion/stop-execution 的 JSON 对象。','--page N | --all：list 与 get 默认每页 20 项、最新在前（会话按最近活动，消息按时间）；--page N 读取第 N 页，--all 读取全部，二者不可混用。','--yes：删除群聊必须显式指定。','--client-request-id ID：message 可用此选项提供发送去重标识。',...guide.flags.filter(([flag])=>['--help','--json','--session-file PATH','--endpoint-file PATH'].includes(flag)).map(([flag,description])=>`${flag}：${description}`)];
   if (group === 'tasks') return [
+    ...(ops.includes('message') ? ['待验收时默认只答疑。仅在明确追加工作时，在消息 JSON 中设置 resumeExecution: true，撤回本次验收并继续执行。'] : []),
     ...(ops.some(op=>['list','create','update','move','update-project'].includes(op))?['--project ID_OR_NAME：项目 ID 或名称；任务操作用 none 表示未加入项目。']:[]),
     ...(ops.includes('projects')?['--search TEXT：按项目名称筛选，含已归档项目。']:[]),
     ...(ops.some(op=>['create','update'].includes(op)) ? ['--workflow ID_OR_NAME：选择当前工作流的精确 ID 或唯一名称。','--start：创建或修改保存成功后立即启动，与 App 保存并开始等价；失败保留任务 ID，请查询状态，勿重复提交。'] : []),
@@ -329,7 +330,7 @@ export function formatOutput(args, data, { columns = 100, help: isHelp = false }
       });
       return [`任务时序图（本页 ${data.items.length} 条，最新在前）`, ...lines].join('\n');
     }
-    const title = { pin:'任务已置顶', unpin:'已取消置顶', get: '任务详情', create: data.run ? '任务已创建并启动' : '任务草稿已保存（尚未启动）', update: data.run ? '任务修改已保存并启动' : '任务草稿修改已保存（尚未启动）', start: '任务执行已启动', terminate: '任务执行已终止（记录保留）', delete: '任务已删除', progress: '任务进度', collaboration: '协作记录（最新在前）', questions: '待答人类澄清', message: '协作指令已提交', reply: '澄清回答已提交', artifacts: '已接纳交付信息', pause:'任务已暂停',resume:'任务已继续', 'retry-now':'已请求立即重试','retry-failed-node':'已请求恢复所有仍失败的执行','retry-orchestration':'已请求恢复协调执行和所有仍失败的执行',archive:'任务已归档',unarchive:'任务已恢复归档',console:'控制台事件','console-content':'执行正文',files:'工作目录',file:'文件内容',download:'文件已下载',changes:'工作区变更',diff:'文件差异',attachment:'附件已下载',artifact:'交付快照' }[operation];
+    const title = { pin:'任务已置顶', unpin:'已取消置顶', get: '任务详情', create: data.run ? '任务已创建并启动' : '任务草稿已保存（尚未启动）', update: data.run ? '任务修改已保存并启动' : '任务草稿修改已保存（尚未启动）', start: '任务执行已启动', terminate: '任务执行已终止（记录保留）', delete: '任务已删除', progress: '任务进度', collaboration: '协作记录（最新在前）', questions: '待答人类澄清', message: data.interactionOnly ? '答疑请求已提交' : data.resumed ? '消息已提交，任务已继续' : '协作指令已提交', reply: '澄清回答已提交', artifacts: '已接纳交付信息', pause:'任务已暂停',resume:'任务已继续', 'retry-now':'已请求立即重试','retry-failed-node':'已请求恢复所有仍失败的执行','retry-orchestration':'已请求恢复协调执行和所有仍失败的执行',archive:'任务已归档',unarchive:'任务已恢复归档',console:'控制台事件','console-content':'执行正文',files:'工作目录',file:'文件内容',download:'文件已下载',changes:'工作区变更',diff:'文件差异',attachment:'附件已下载',artifact:'交付快照' }[operation];
     const task = operation === 'get' ? data : data.task;
     const taskId = task?.id || data.taskId || data.run?.taskId || args[2];
     const commands = operation === 'delete' ? ['任务列表：baton tasks list'] : [

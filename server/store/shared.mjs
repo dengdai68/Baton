@@ -76,3 +76,9 @@ export const humanMember = {
   role: "需求方/最终业务决策人",
   capabilities: ["业务取舍", "外部事实", "最终决策"],
 };
+
+// Associate an unscoped delivery only when a single node is running.
+export function soleRunningNode(run) {
+  const running = Object.keys(run.workflowNodeStatuses || {}).filter(id => run.workflowNodeStatuses[id] === 'running');
+  return running.length === 1 ? running[0] : null;
+}

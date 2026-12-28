@@ -109,6 +109,7 @@ const FOUND_TEXT = {
 // The controller owns update state only. Domain activity, native installation and
 // the saved channel remain behind injected host adapters, never renderer paths or URLs.
 export function createApplicationUpdates({ currentVersion, packaged, arch, nativeInstall = false, cacheRoot, channel = 'stable',
+  automaticUpdates = true, saveAutomatic = async () => {},
   ignoredUpdate = null, saveIgnored = async () => {},
   readLatest = fetchLatestRelease, readAll = fetchReleases, saveChannel = async () => {}, downloadInstaller = downloadReleaseInstaller, createNativeUpdater,
   openInstaller, prepareRestart, releaseRestart = () => {}, onDiagnostic = () => {},
@@ -116,13 +117,13 @@ export function createApplicationUpdates({ currentVersion, packaged, arch, nativ
   const events = new EventEmitter();
   const idleMessage = selected => CHANNEL_TEXT[selected][packaged ? 'packaged' : 'source'];
   const initialChannel = normalizeUpdateChannel(channel) || 'stable';
-  let state = { phase: 'idle', channel: initialChannel, currentVersion, version: null, releaseChannel: null, releaseUrl: RELEASE_ROOT, percent: 0, lastCheckedAt: null,
+  let state = { automaticUpdates, phase: 'idle', channel: initialChannel, currentVersion, version: null, releaseChannel: null, releaseUrl: RELEASE_ROOT, percent: 0, lastCheckedAt: null,
     installMode: 'manual', message: idleMessage(initialChannel) };
   let candidate, nativeUpdater, installerPath, installerCache, operation, timer, stopped = false, installing = false;
   const currentCacheRoot = () => typeof cacheRoot === 'function' ? cacheRoot() : cacheRoot;
   const downloadAbort = new AbortController();
   const snapshot = () => ({ ...state, installing,
-    showReminder: state.phase !== 'downloading' && packaged && !!candidate?.installer && candidate.version !== ignoredUpdate,
+    showReminder: state.phase === 'downloaded' && packaged && !!candidate?.installer && candidate.version !== ignoredUpdate,
     canDownload: packaged && Boolean(candidate?.installer) && ['available', 'error'].includes(state.phase), canInstall: packaged && state.phase === 'downloaded' && !installing });
   const publish = patch => { if (stopped) return; state = { ...state, ...patch }; events.emit('change', snapshot()); };
   const failure = (error, phase = 'error') => { onDiagnostic(error); publish({ phase, failed: true, message: String(error.message || '更新操作失败，请重试').slice(0, 350) }); };
@@ -149,9 +150,21 @@ export function createApplicationUpdates({ currentVersion, packaged, arch, nativ
           message: candidate ? candidate.installer ? found.found(candidate.version) : found.noInstaller : releases.length ? text.current : text.none });
       } catch (error) { candidate = previous; failure(error); }
       finally { operation = null; }
+      if (!stopped && state.phase === 'available' && state.automaticUpdates && canAutoDownload()) return download();
       return snapshot();
     });
     return operation;
+  }
+  function canAutoDownload() {
+    return snapshot().canDownload && candidate.version !== ignoredUpdate;
+  }
+  async function setAutomaticUpdates(enabled) {
+    if (typeof enabled !== 'boolean') throw new Error('自动更新设置无效');
+    if (enabled === state.automaticUpdates) return snapshot();
+    await saveAutomatic(enabled);
+    publish({ automaticUpdates: enabled });
+    if (!enabled || stopped || !packaged || state.phase === 'downloaded') return snapshot();
+    return canAutoDownload() ? download() : check();
   }
   async function download() {
     if (operation) return operation;
@@ -222,11 +235,8 @@ export function createApplicationUpdates({ currentVersion, packaged, arch, nativ
       return snapshot();
     }
     if (action !== 'restart' || state.installMode !== 'native') throw new Error('更新操作不可用');
-    const selected = candidate;
-    if (snapshot().canDownload) await download();
-    if (!stopped && selected === candidate && snapshot().showReminder && snapshot().canInstall) return install();
-    return snapshot();
+    return install();
   }
-  return { snapshot, check, download, install, setChannel, respond, subscribe(listener) { events.on('change', listener); return () => events.off('change', listener); },
+  return { snapshot, check, download, install, setChannel, setAutomaticUpdates, respond, subscribe(listener) { events.on('change', listener); return () => events.off('change', listener); },
     start() { schedule(startupMs); }, stop() { stopped = true; clearTimeout(timer); downloadAbort.abort(); events.removeAllListeners(); } };
 }

@@ -6,7 +6,7 @@ import { $t, $tm } from "/client/i18n.mjs";
 import { runtimeLabel } from "/client/runtime-providers.mjs";
 import { employeeDetailMarkup, stopExecutionButton } from "../communication.js";
 import { extensionAvatarColor } from "../marketplace.mjs";
-import { workflowFocusRows, formatExactTime as exactTime, roleExecutionStatus, workflowDisplay } from "/client/console-projections.mjs";
+import { workflowProgressRows, formatExactTime as exactTime, roleExecutionStatus, workflowDisplay } from "/client/console-projections.mjs";
 import { state } from "./state.mjs";
 import { loadVendor, $, pill, roleColor, initialsOf } from "./components.mjs";
 import { attachEmployeeMemories } from "./employee-memory.mjs";
@@ -96,18 +96,17 @@ export function createWorkspaceDetails({ communicationUI }) {
       aria-expanded="${String(expanded)}" aria-controls="task-description-content">${expanded ? $t("收起") : $t("展开")}</button>` : ""}`;
   }
 
-  /** Render frozen task facts, workflow focus, members and usage. */
-  function workspaceDetailsMarkup(workspace, { agents, currentFocusNode, view }) {
+  /** Render frozen task facts, workflow progress, members and usage. */
+  function workspaceDetailsMarkup(workspace, { agents, view }) {
     const { run, traces = [] } = workspace;
-    const focusRows = workflowFocusRows(workspace).map(({ node, status, label, current, agentId, agentName }) => {
-      const executor = agentId && (agents.find(agent => agent.id === agentId)?.name || agentName || agentId);
-      const caption = executor ? `${executor} · ${label}` : status === "pending" ? "—" : label;
-      const circle = html`<circle cx="8" cy="8" r="6"/>`;
-      const icon = status === "done" ? html`<path d="m5 8 2 2 4-4"/>` : status === "failed" ? html`<path d="M8 4.5v4M8 11h.01"/>`
-        : ["running", "current", "waiting"].includes(status) ? html`<circle cx="8" cy="8" r="2" fill="currentColor"/>` : '';
-      return html`<li class="workflow-focus-row" data-focus-state="${status}"${current ? html` aria-current="step"` : ""}>
-      <svg class="workflow-focus-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">${circle}${icon}</svg>
-      <span class="workflow-focus-title">${node.title}</span><small${executor ? html` title="${caption}"` : ""}>${caption}</small></li>`;
+    const progressRows = workflowProgressRows(workspace).map(({ node, status, label }) => {
+      const icon = status === "completed" ? html`<path d="m5 8 2 2 4-4"/>`
+        : status === "blocked" ? html`<path d="M8 4.5v4M8 11h.01"/>`
+        : status === "skipped" ? html`<path d="m4 12 8-8"/>`
+        : status === "running" ? html`<circle cx="8" cy="8" r="2" fill="currentColor"/>` : "";
+      return html`<li class="workflow-focus-row" data-focus-state="${status}">
+      <svg class="workflow-focus-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="8" cy="8" r="6"/>${icon}</svg>
+      <span class="workflow-focus-title">${node.title || node.id}</span><small>${label}</small></li>`;
     });
     const memberRows = agents.map(agent => {
       const execution = roleExecutionStatus(run, traces, agent.id, workspace.dispatches);
@@ -146,8 +145,8 @@ export function createWorkspaceDetails({ communicationUI }) {
             run.confirmedAt)}</dd></div>` : run.status === 'awaiting_acceptance' ? html`<div><dt>${$t("验收安排")}</dt><dd>${$t("下一轮开始前自动确认，也可提前确认完成。")}</dd></div>` : ''}` : ''}
       </dl>
       <details class="workspace-workflow-focus" data-workspace-disclosure="workflow-focus" ${view.disclosures?.["workflow-focus"] === false ? "" : "open"}><summary>${$t(
-        "协作焦点")}</summary><ol class="workflow-focus-list">${focusRows.length ? focusRows : html`<li class="workflow-focus-empty">${$t("暂无工作流节点")}</li>`}</ol><p class="workflow-focus-note">${$t(
-        "依据交接记录与经理当前焦点呈现，不代表平台判定完成度。")}</p></details>
+        "工作流进度")}</summary><ol class="workflow-focus-list">${progressRows.length ? progressRows : html`<li class="workflow-focus-empty">${$t("暂无工作流节点")}</li>`}</ol><p class="workflow-focus-note">${$t(
+        "节点状态由任务负责人更新。")}</p></details>
       <section class="task-member-section"><header><h5>${$t("成员")}<span>${agents.length}</span></h5>
         ${!run.task.archivedAt && !["completed","cancelled"].includes(run.status) ? html`<button class="text-action member-console-icon" data-edit-task-members
           aria-label="${$t("编辑任务成员")}" title="${$t("添加或移除成员")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">

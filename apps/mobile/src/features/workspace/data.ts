@@ -28,7 +28,7 @@ export type RunTask = TaskSummary & {
 };
 export type Run = {
   id: string; taskId: string; status: string; workspacePath?: string; manager: Agent; participants: Agent[];
-  currentFocus?: { nodeId?: string } | null; waitingNodeId?: string | null; startedAt?: string; completedAt?: string | null;
+  workflowNodeStatuses?: Record<string, 'pending' | 'running' | 'completed' | 'skipped' | 'blocked'>; waitingNodeId?: string | null; startedAt?: string; completedAt?: string | null;
   failure?: { message?: string; phase?: string; dispatchId?: string } | null; summary?: string | null;
   acceptanceRequest?: { summary?: string; traceId?: string } | null; deliveryReview?: { findings?: string[]; traceId?: string } | null;
   acceptanceReport?: string | null; traceCount?: number; traceCounts?: Record<string, number>; removedParticipantIds?: string[];

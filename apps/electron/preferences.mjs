@@ -75,11 +75,16 @@ export async function saveResidentService(path, resident) {
 }
 function updatePreferences(value) {
   return {
+    automaticUpdates: value.automaticUpdates !== false,
     ignoredUpdate: typeof value.ignoredUpdate === 'string' ? value.ignoredUpdate : null
   };
 }
 export async function readUpdatePreferences(path) {
   return updatePreferences(await readPreferenceFile(path));
+}
+export async function saveAutomaticUpdates(path, enabled) {
+  if (typeof enabled !== 'boolean') throw new Error($t("自动更新设置无效"));
+  await writePreference(path, { automaticUpdates: enabled });
 }
 export function saveIgnoredUpdate(path, ignoredUpdate) {
   return writePreference(path, { ignoredUpdate });

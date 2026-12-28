@@ -247,3 +247,9 @@ GitHub MCP 测试隔离模拟设备授权和轮询，验证拒绝、降速、过
 设备路由回归同时检查旧 JS 标记的行列号不会写入服务端报告。
 
 `prompts.test.mjs` 核对经理的完整分工指令，`smoke.test.mjs` 使用经理专属的派工协议区分模拟响应。
+
+dispatch-routing 覆盖待验收多人咨询、巡检、显式撤回与幂等重放。打包检查覆盖 Enter 答疑及宽窄窗口下待验收时隐藏恢复执行按钮。
+
+history.test 验证负责人批量更新工作流节点的 MCP 作用域、整批拒绝、并行与返工。client-projections.test 和 smoke.test 验证两端共享进度与成员执行状态独立。
+
+application-updates.test 覆盖自动下载偏好、下载失败重试、忽略版本与侧栏就绪条件。

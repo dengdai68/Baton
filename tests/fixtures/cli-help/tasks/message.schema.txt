@@ -4,9 +4,9 @@ Baton CLI — 任务 / message
 
 get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相应配置用对应 get 命令查询。list/get 展示最新
 一次执行的当前成员（员工 ID、名称），草稿展示所选成员。list 含工作流 ID/冻结名称；--workflow 接受精
-确 ID 或唯一名称，先组合筛选再分页。create/update/start/message/reply 为回执，progress 只引用成员和
-待答问题；正文按需查 questions/collaboration/artifacts。文本与 JSON 使用同一投影，不返回内部冻结快照
-。
+确 ID 或唯一名称，先组合筛选再分页。create/update/start/message/reply 为回执，progress 展示
+workflowNodes（节点 ID、标题和状态），成员和待答问题只返回引用；正文按需查
+questions/collaboration/artifacts。文本与 JSON 使用同一投影，不返回内部冻结快照。
 
 用法
   baton tasks message TASK_ID --file FILE.json [--run RUN_ID]
@@ -15,6 +15,8 @@ get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相�
   • CLI 专属于客户端；源码和安装版均通过私有连接文件发现运行中的客户端，校验实例 ID 后才发送凭据。
   不连接 Web、不自动启动或切换服务；help/schema 离线可用。
   • ID：必填精确资源ID，从本组 list/get 返回值获取；不能使用名称或路径。
+  • 待验收时默认只答疑。仅在明确追加工作时，在消息 JSON 中设置 resumeExecution: true，撤回本次验收
+  并继续执行。
   • --help：查看根、分组或当前命令的详细说明；不需要服务或登录。
   • --json：显式机器输出；普通命令输出单个 JSON envelope，console --follow 每个增量一行；交互密码提
   示仅写 stderr。可放在命令前后，管道不会自动启用。
@@ -41,6 +43,8 @@ get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相�
     派工；编辑内容、接收人、回复或附件必须使用新 ID；格式：^[A-Za-z0-9_-]{8,100}$；最多 100 字符
   content  string · 必填
     本次协作内容；有附件时可以为空。
+  resumeExecution  boolean · 可选
+    待验收时默认只答疑。仅在明确撤回当前验收并追加工作时设为 true，不能用于澄清回复。
   recipientAgentId  string · 可选
     可选：progress 返回的当前 Run 成员 ID；省略交给本次 Run 的项目经理。指定单个收件人，与
     recipientAgentIds 互斥。

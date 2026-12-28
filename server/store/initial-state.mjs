@@ -126,9 +126,7 @@ function migrate(loaded) {
     current.waitingAgentId ||= null;
     current.pendingMessageIds ||= [];
     current.deliveryReview ||= current.reflection || null;
-    // `currentFocus` is a project-manager decision, not a derived node lifecycle.
-    // Keep legacy completed runs neutral: a completed Run has no "current" work.
-    current.currentFocus ||= null;
+    current.workflowNodeStatuses ||= {};
     for (
       const key of [
         "steps",
@@ -138,6 +136,7 @@ function migrate(loaded) {
         "artifactIds",
         "loopControls",
         "reflectionCycles",
+        "currentFocus",
         "nodeStates",
         "reflectionAgent",
         "reflection",

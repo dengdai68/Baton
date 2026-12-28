@@ -98,6 +98,8 @@ DeepSeek Harness 是第三个固定 Runtime；runtimes list/get/update/test/mode
 
 Runtime 展示名称为 Claude Code、Codex、DeepSeek Harness，内部 Provider/CLI 命令仍为 claude-code/codex/dsh。服务通过与执行相同的 CLI 环境检查可执行文件（不运行模型、不读取凭据）；Store 注入该只读事实，在 list/get 返回 installed 和实际 enabled。未安装或客户端 PATH 找不到可执行文件时 enabled=false、界面开关关闭并锁定，HTTP/CLI 拒绝修改 enabled 和发起新调用；安装检查不改写用户开关偏好、员工或 Task 冻结事实。安装/PATH 修复后重开客户端或重新进入 Runtime 设置重新读取；已安装但未登录不属于未安装。
 
+tasks message 在待验收时默认只答疑，返回 interactionOnly=true。要撤回验收并追加工作，消息 JSON 传 resumeExecution=true。重复请求须沿用同一操作和 clientRequestId。
+
 tasks message 接受自动化触发记录中的 taskId，消息只投递到相应轮次。recipientAgentId 可省略，默认发给当前 Run 的项目经理；显式提供需为当前 Run 成员 ID。多人使用 `recipientAgentIds` 数组，按成员 ID 去重，每人独立投递一次。tasks reply 仍必须指定待答问题 ID，普通消息不会被猜成澄清回答；回执保留实际接收方。
 
 插件/MCP 跨 Runtime 支持按源标准计划统一查询；既有安装无需重装，`plugins get` 可核对每种 Runtime 的当前原因。输入命令不新增兼容转换开关，MCP cwd/env_vars 在九种 Runtime 共用私有启动器，详见 docs/26。
@@ -240,3 +242,5 @@ GitHub 官方 MCP 在本机读取工具时自动打开设备码页，默认申�
 普通任务的 `tasks reply` 支持 `selectedIndices` 精确选择冻结选项；可附自由文字与附件，答案和原问题精确关联。
 
 单题可直接传 `content`、`selectedIndices`。多题从 `tasks questions` 读取 `clarification.questions`，用 `tasks reply` 提交一个 `replyToMessageId` 和按原题顺序排列的 `answers` 数组。每项可含 `content`、`selectedIndices`、`attachmentIndices`。附件下标从 0 开始，先计已有附件 ID，再计上传路径，每个附件必须恰好归属一道题。缺题或答案无效时整批拒绝。单选题和多选题均可设置 `allowInput`，默认 `true`。设为 `false` 时隐藏输入框，答复必须至少选一项且不能附加文字。
+
+`tasks progress` 的 workflowNodes 按冻结顺序列出节点 ID、标题和状态。只有执行中的任务负责人可以通过 MCP 更新节点。

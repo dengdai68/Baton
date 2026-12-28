@@ -1,3 +1,4 @@
+import { workflowStatuses } from '../../client/workflow-description.mjs';
 import { copyState } from '../state-journal.mjs';
 import { compactStorageDatabase } from '../persistence.mjs';
 import { DatabaseSync } from "node:sqlite";
@@ -48,17 +49,22 @@ const directoryTools = [
   }}
 }));
 
-export const workflowFocusTool = {
-  name:'update_workflow_node', description:'负责人更新当前任务的工作流焦点。nodeId 取自 current_task.nodes，不派工、不结束节点。',
+export const workflowNodesTool = {
+  name:'update_workflow_nodes', description:'负责人批量更新工作流节点状态，返回本次写入的 nodes。未传节点不变，允许并行和返工。不派工、不改变任务状态。',
   annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false},
   _meta:{"anthropic/alwaysLoad":true},
-  inputSchema:{type:'object',additionalProperties:false,required:['nodeId'],properties:{
-    nodeId:{type:'string',minLength:1},reason:{type:'string',minLength:1,maxLength:500}
+  inputSchema:{type:'object',additionalProperties:false,required:['nodes'],properties:{
+    nodes:{type:'array',minItems:1,description:'节点 ID 不可重复，全部校验通过后一起生效。',items:{
+      type:'object',additionalProperties:false,required:['nodeId','status'],properties:{
+        nodeId:{type:'string',minLength:1,description:'取自 current_task.nodes 的 id'},
+        status:{type:'string',enum:workflowStatuses,description:'pending 未开始，running 进行中，completed 已完成，skipped 已跳过，blocked 已阻塞'}
+      }
+    }},reason:{type:'string',minLength:1,maxLength:500}
   }}
 };
 
 export const currentTaskTools = [
-  {name:'current_task',description:'查询当前任务状态、进度、成员和执行中的工作。claimed 表示正在执行，统计包含本次调用。',properties:{}},
+  {name:'current_task',description:'查询当前任务状态、工作流节点及状态（nodes）、进度、成员和执行中的工作。claimed 表示正在执行，统计包含本次调用。',properties:{}},
   {name:'current_collaboration',description:'查看本次运行的公开协作记录。默认最近 10 条，按时间正序返回。用 nextBefore 作为 before 取更早记录。',properties:{
     before:{type:'string',minLength:1},limit:{type:'integer',minimum:1,maximum:20,default:10}
   }}

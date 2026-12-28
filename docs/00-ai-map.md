@@ -5,7 +5,7 @@
 | 模块 | 入口文件 | 负责文档 | 代表测试（tests/） |
 | --- | --- | --- | --- |
 | HTTP 与共享输入 | [server/index.mjs](../server/index.mjs)、[client/contracts/index.mjs](../client/contracts/index.mjs) | [分层与接口](02-system-architecture.md) | [http-routes](../tests/http-routes.test.mjs)、[api-contracts](../tests/api-contracts.test.mjs) |
-| 任务、员工、工作流 | [server/store.mjs](../server/store.mjs) | [领域模型](03-domain-model.md) | [task-members](../tests/task-members.test.mjs)、[dispatch-routing](../tests/dispatch-routing.test.mjs) |
+| 任务、员工、工作流及[节点状态](../server/store/traces.mjs) | [server/store.mjs](../server/store.mjs) | [领域模型](03-domain-model.md) | [task-members](../tests/task-members.test.mjs)、[dispatch-routing](../tests/dispatch-routing.test.mjs) |
 | 编排与自动化 | [server/orchestrator.mjs](../server/orchestrator.mjs)、[server/automation-scheduler.mjs](../server/automation-scheduler.mjs) | [协调](03-domain-model.md)、[计划触发](27-automations.md) | [task-parallel](../tests/task-parallel.test.mjs)、[automations](../tests/automations.test.mjs) |
 | 持久化与文件 | [server/persistence.mjs](../server/persistence.mjs)、[server/run-files.mjs](../server/run-files.mjs) | [SQLite](07-sqlite-persistence.md)、[文件访问与任务 Markdown 链接](13-local-artifact-rendering.md)、[存储布局](30-storage-layout.md) | [state-journal](../tests/state-journal.test.mjs)、[run-files-security](../tests/run-files-security.test.mjs) |
 | 任务用量统计 | [任务用量统计表](../server/persistence.mjs)、[用量聚合](../server/usage.mjs)、[概要显示](../client/usage.mjs) | [SQLite](07-sqlite-persistence.md)、[领域模型](03-domain-model.md) | [usage](../tests/usage.test.mjs) |

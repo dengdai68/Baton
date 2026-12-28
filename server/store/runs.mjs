@@ -1,4 +1,4 @@
-import { clone, humanMember, id, now, text } from "./shared.mjs";
+import { clone, humanMember, id, now, soleRunningNode, text } from "./shared.mjs";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 
@@ -181,7 +181,7 @@ export function runCommands(
           manager,
           participants,
           status: "running",
-          currentFocus: null,
+          workflowNodeStatuses: {},
           waitingConversationId: null,
           waitingNodeId: null,
           waitingAgentId: null,
@@ -351,7 +351,7 @@ export function runCommands(
         if (businessFailures.length) throw new Error("存在失败的业务职责，请从该职责的恢复操作重新开始");
         const failures = recoverableFailedTraces(runId);
         const failedTraceIds = failures.map((trace) => trace.id);
-        const nodeId = failures.at(-1)?.workflowNodeId || current.currentFocus?.nodeId ||
+        const nodeId = failures.at(-1)?.workflowNodeId || soleRunningNode(current) ||
           task.workflowSnapshot.nodes[0].id;
         assertNode(current, nodeId);
         return resumeFailedRun(current, task, nodeId, `manual-orchestration-retry:${randomUUID()}`, {

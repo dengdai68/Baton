@@ -232,31 +232,26 @@ export function createAppUpdateReminder(desktop, openUpdates) {
     <img src="/icons/application-ui.png" width="28" height="28" alt="">
     <div role="status"><strong></strong><small></small></div>
   </div>
-  <progress max="100" hidden aria-label="${$t("安装包下载进度")}"></progress>
   <p role="alert" hidden></p>
   <div class="update-actions">
     <button type="button" class="small-button" data-ignore>${$t("忽略")}</button>
     <button type="button" class="primary-button compact" data-apply></button>
   </div>`);
   const ignore = card.querySelector('[data-ignore]'), apply = card.querySelector('[data-apply]');
-  const progress = card.querySelector('progress'), error = card.querySelector('p');
+  const error = card.querySelector('p');
   let current, pending = false;
   function render(value) {
     current = value;
     entry.hidden = card.hidden = !value.showReminder;
     if (card.hidden) return;
-    const downloading = value.phase === 'downloading';
     const native = value.installMode === 'native';
     card.querySelector('strong').textContent = value.installing ? $t("正在重启安装…")
-      : downloading ? $t("正在下载 {0}%", [Math.floor(value.percent)])
-      : value.canInstall ? $t("更新已就绪") : $t("发现新版本");
+      : $t("更新已就绪");
     card.querySelector('small').textContent = 'Baton ' + value.version;
-    progress.hidden = !downloading;
-    progress.value = value.percent;
     error.hidden = !value.failed;
     error.textContent = value.failed ? $tm(value.message) : '';
     apply.textContent = native ? $t("重启更新") : $t("查看更新");
-    ignore.disabled = apply.disabled = pending || value.installing || downloading || value.phase === 'checking';
+    ignore.disabled = apply.disabled = pending || value.installing;
     entry.title = [$t("查看更新"), 'Baton ' + value.version].join(' · ');
     entry.setAttribute('aria-label', entry.title);
     if (!card.isConnected) document.querySelector('.sidebar .settings-entry').before(card, entry);
@@ -281,6 +276,7 @@ export function createAppUpdateUI(panel, desktop) {
   const check = panel.querySelector('[data-app-update-check]'), download = panel.querySelector('[data-app-update-download]');
   const install = panel.querySelector('[data-app-update-install]'), progress = panel.querySelector('progress');
   const progressRow = panel.querySelector('[data-app-update-progress]'), percent = panel.querySelector('[data-app-update-percent]');
+  const automatic = panel.querySelector('[data-app-update-automatic]');
   const note = panel.querySelector('[data-app-update-note]'), channel = panel.querySelector('[data-app-update-channel]');
   let disposed = false, observed;
   function accept(value) {
@@ -290,7 +286,8 @@ export function createAppUpdateUI(panel, desktop) {
     status.textContent = $tm(value.message) || $t("正在读取更新状态…");
     const busy = value.installing || ['checking','downloading'].includes(value.phase);
     check.disabled = busy; check.textContent = value.phase === 'checking' ? $t("正在检查…") : $t("检查更新");
-    // Older hosts report no channel and cannot switch; they only ever check stable releases.
+    automatic.checked = value.automaticUpdates === true;
+    automatic.disabled = busy || !desktop?.setAutomaticUpdates;
     channel.value = value.channel === 'beta' ? 'beta' : 'stable'; channel.disabled = busy || !desktop?.setAppUpdateChannel;
     download.hidden = !value.canDownload; download.disabled = busy;
     install.hidden = !value.canInstall; install.textContent = value.installMode === 'native' ? $t("重启并安装") : $t("打开安装包");
@@ -302,7 +299,7 @@ export function createAppUpdateUI(panel, desktop) {
   }
   async function run(method, ...args) {
     if (disposed) return;
-    check.disabled = download.disabled = install.disabled = channel.disabled = true;
+    check.disabled = download.disabled = install.disabled = automatic.disabled = channel.disabled = true;
     try { accept(await desktop[method](...args)); }
     catch (error) { if (!disposed) { if (observed) accept(observed); status.textContent = hostErrorText(error) || $t("更新操作失败，请重试"); } }
     finally { if (!disposed) install.disabled = false; }
@@ -310,6 +307,7 @@ export function createAppUpdateUI(panel, desktop) {
   const unsubscribe = desktop?.onAppUpdate?.(accept);
   check.onclick = () => run('checkAppUpdate'); download.onclick = () => run('downloadAppUpdate'); install.onclick = () => run('installAppUpdate');
   // A failed switch re-renders the last host state, which restores the saved channel.
+  automatic.onchange = () => run('setAutomaticUpdates', automatic.checked);
   channel.onchange = () => run('setAppUpdateChannel', channel.value);
   return { async refresh() {
     if (disposed || panel.hidden) return;
@@ -1044,7 +1042,7 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
           </section>
           <section class="settings-section" data-settings-panel="updates" hidden>
             <h3>${$t("更新")}</h3><p class="settings-description">${$t("选择更新渠道，管理版本提醒和安装。")}</p>
-            <section class="settings-group settings-update-module" aria-labelledby="app-update-title"><h4 id="app-update-title">${$t("应用")}</h4><div class="settings-box"><div class="settings-row"><img src="/icons/application-ui.png" alt="" width="28" height="28"><div class="settings-row-text"><strong>Baton</strong><small><span data-app-version>${$t("正在读取当前版本…")}</span> · <a data-app-github href="https://github.com/dengdai68/Baton" target="_blank" rel="noopener noreferrer">GitHub</a></small></div><button type="button" class="small-button" data-app-update-check>${$t("检查更新")}</button></div><form class="settings-row" data-app-update-channel-form><div class="settings-row-text"><strong><label for="settings-update-channel">${$t("更新渠道")}</label></strong><small>${$t("稳定版只接收正式版；Beta 版同时接收测试版。切换后立即检查，不会降级。")}</small></div><select id="settings-update-channel" name="updateChannel" data-app-update-channel disabled><option value="stable">${$t("稳定版（正式版）")}</option><option value="beta">${$t("Beta 版（测试版）")}</option></select></form><div class="settings-row"><div class="settings-row-text"><small data-app-update-status role="status" aria-live="polite">${$t("正在读取更新状态…")}</small></div><div class="settings-row-controls"><button type="button" class="primary-button compact" data-app-update-download hidden>${$t("下载更新")}</button><button type="button" class="primary-button compact" data-app-update-install hidden>${$t("重启并安装")}</button></div></div><div class="app-update-progress-row" data-app-update-progress hidden><progress class="app-update-progress" max="100" value="0" aria-label="${$t("安装包下载进度")}"></progress><span data-app-update-percent aria-hidden="true">0%</span></div></div><p class="field-hint" data-app-update-note></p></section>
+            <section class="settings-group settings-update-module" aria-labelledby="app-update-title"><h4 id="app-update-title">${$t("应用")}</h4><div class="settings-box"><div class="settings-row"><img src="/icons/application-ui.png" alt="" width="28" height="28"><div class="settings-row-text"><strong>Baton</strong><small><span data-app-version>${$t("正在读取当前版本…")}</span> · <a data-app-github href="https://github.com/dengdai68/Baton" target="_blank" rel="noopener noreferrer">GitHub</a></small></div><button type="button" class="small-button" data-app-update-check>${$t("检查更新")}</button></div><label class="settings-row settings-toggle"><span class="settings-row-text"><strong>${$t("自动更新")}</strong><small>${$t("发现新版本后自动下载，下载完成后提醒你安装。")}</small></span><input type="checkbox" role="switch" data-app-update-automatic aria-label="${$t("自动更新")}" disabled /></label><form class="settings-row" data-app-update-channel-form><div class="settings-row-text"><strong><label for="settings-update-channel">${$t("更新渠道")}</label></strong><small>${$t("稳定版只接收正式版；Beta 版同时接收测试版。切换后立即检查，不会降级。")}</small></div><select id="settings-update-channel" name="updateChannel" data-app-update-channel disabled><option value="stable">${$t("稳定版（正式版）")}</option><option value="beta">${$t("Beta 版（测试版）")}</option></select></form><div class="settings-row"><div class="settings-row-text"><small data-app-update-status role="status" aria-live="polite">${$t("正在读取更新状态…")}</small></div><div class="settings-row-controls"><button type="button" class="primary-button compact" data-app-update-download hidden>${$t("下载更新")}</button><button type="button" class="primary-button compact" data-app-update-install hidden>${$t("重启并安装")}</button></div></div><div class="app-update-progress-row" data-app-update-progress hidden><progress class="app-update-progress" max="100" value="0" aria-label="${$t("安装包下载进度")}"></progress><span data-app-update-percent aria-hidden="true">0%</span></div></div><p class="field-hint" data-app-update-note></p></section>
           </section>
           <section class="settings-section" data-settings-panel="notifications" hidden></section>
           <section class="settings-section" data-settings-panel="logs" hidden>

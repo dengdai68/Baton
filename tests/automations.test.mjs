@@ -48,7 +48,7 @@ test('operator instructions reopen only the addressed automation cycle; historic
     const second=store.triggerAutomation(automation.id);
     const member=store.getRun(second.runId).participants.find(m=>m.type==='agent' && m.id!==store.getRun(second.runId).manager.id);
     store.requestHumanAcceptance(second.runId);
-    const input={content:'补充本轮要求',recipientAgentId:member.id,clientRequestId:'automation-followup'};
+    const input={resumeExecution:true,content:'补充本轮要求',recipientAgentId:member.id,clientRequestId:'automation-followup'};
     const sent=store.submitHumanMessage(second.runId,input);
     assert.equal(store.getRun(second.runId).status,'running');
     assert.equal(store.triggerAutomation(automation.id).outcome,'skipped');

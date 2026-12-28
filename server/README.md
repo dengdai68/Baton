@@ -4,7 +4,7 @@
 
 任务与沟通的系统提示词在【执行环境】显示当前任务及执行 ID 或会话 ID。投递与 Trace 标识不加入该段。
 
-员工提示词中的平台查询统一指向 baton_history MCP。经理按节点和全体成员（包括自己）的能力分工。任务负责人通过 update_workflow_node 显式设置焦点，派工和等待均保留焦点。工具注册、调用身份与读写范围见 history/README.md。
+员工提示词中的平台查询统一指向 baton_history MCP。经理按节点和全体成员（包括自己）的能力分工。任务负责人通过 update_workflow_nodes 批量设置节点状态，派工和等待不更改节点进度。工具注册、调用身份与读写范围见 history/README.md。
 
 任务普通答复只结清咨询等待，显式 handoff 点名提问者才续接。正式节点完成后仍通知派工经理。每轮按序号展示最近 20 条未读背景和全部本轮待办，只有实际输入产生回执。
 
@@ -395,3 +395,5 @@ GET /api/runs/:runId/working-directory/git?path=DIR 只读查询一个可见目�
 对旧客户端提交的 JS 崩溃报告，接收端在落盘前也只保留固定异常类别。
 
 任务每次调用由 workspace-hooks.mjs 复用启动登记结果生成临时仓库 Skill，随调用清理。目录规则和 Provider 差异见 [Runtime 能力矩阵](../docs/29-runtime-providers.md#任务仓库-skill-与-runtime-能力矩阵)。
+
+待验收消息沿用独立 inquiry 投递，答疑不使经理巡检重新活跃。只有 resumeExecution=true 才在同一事务中撤回验收并派发追加工作，幂等重放优先于状态检查。

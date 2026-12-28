@@ -67,11 +67,9 @@ function workflowDefinition(workflow, { focus = {}, assignments = {}, agentsById
   });
   const toneFor = (node) => {
     const state = focus[node.id];
-    if (state === "recent") return "storage";
-    if (state === "current") return "task";
-    if (state === "active") return "agent";
-    if (["waiting_human", "waiting_agent"].includes(state)) return "warm";
-    if (state === "attention") return "danger";
+    if (state === "completed") return "storage";
+    if (state === "running") return "task";
+    if (state === "blocked") return "warm";
     return "flow";
   };
   return {
@@ -80,7 +78,7 @@ function workflowDefinition(workflow, { focus = {}, assignments = {}, agentsById
       const state = focus[node.id];
       const assigned = agentsById[assignments[node.id]];
       const owner = assigned?.name || node.ownerRole || $t("未分配角色");
-      const labels = { active: $t("正在处理"), current: $t("项目经理当前重心"), waiting_human: $t("等待澄清"), waiting_agent: $t("等待协作"), attention: $t("需要关注"), recent: $t("最近交付") };
+      const labels = { pending:$t("未开始"), running:$t("进行中"), completed:$t("已完成"), skipped:$t("已跳过"), blocked:$t("已阻塞") };
       const result=card(node.id, position.x, position.y, positioned ? 140 : nodeWidth, positioned ? (node.type==='condition'?76:52) : nodeHeight, node.title || node.id, positioned ? [] : [node.type==='condition'?$t("条件判断"):node.id, state ? `${owner} · ${labels[state]}` : owner], toneFor(node));
       if(positioned)result.attrs.label={...result.attrs.label,fontSize:12,lineHeight:16,textWrap:{width:node.type==='condition'?80:116,height:36,ellipsis:true}};
       if(node.type==='condition'){result.attrs.body.fill='var(--st-planning-bg)';result.attrs.body.stroke='var(--st-planning-border)';result.shape='polygon';result.attrs.body.refPoints='0,50 50,0 100,50 50,100';result.attrs.label.fontSize=compact?11:12;}
@@ -98,7 +96,7 @@ const graphs = {
       card("team", 405, 110, 220, 112, "Team", ["members · managerAgentId", $t("业务成员 / 经理 / 人类")], "default"),
       card("workflow", 740, 110, 245, 112, "WorkflowTemplate", ["nodes[] · dependsOn", $t("职责与文档交付定义")], "flow"),
       card("task", 1085, 110, 300, 112, "Task", ["workflowSnapshot", "nodeAssignments{} · workspacePath"], "task"),
-      card("run", 1085, 390, 300, 150, "Run", [$t("taskId · participants 快照"), "manager · currentFocus", $t("memberSessions · 成员会话绑定"), "deliveryReview · overall status"], "task"),
+      card("run", 1085, 390, 300, 150, "Run", [$t("taskId · participants 快照"), "manager · workflowNodeStatuses", $t("memberSessions · 成员会话绑定"), "deliveryReview · overall status"], "task"),
       card("trace", 70, 760, 220, 130, "Trace", ["runId · nodeId · agentId", "type · status · tracePath", "providerSessionId · sessionMode"], "default"),
       card("message", 365, 760, 220, 112, "Message", ["replyToMessageId · questionType", "sender · recipient · kind"], "warm"),
       card("dispatch", 365, 1040, 300, 112, $t("Dispatch · 内部投递"), ["messageIds · parentDispatchId", "status · nextRetryAt · traceIds"], "default"),

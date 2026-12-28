@@ -22,7 +22,6 @@ export function acceptanceCommands({ addEvent, beginWait, getRun, getTask, journ
       current.confirmedBy = "automation";
       current.confirmedByTriggerId = triggerId;
       current.summary = "下一轮执行前已自动确认完成。";
-      current.currentFocus = null;
       task.status = "done";
       task.updatedAt = now();
       addEvent({
@@ -47,7 +46,6 @@ export function acceptanceCommands({ addEvent, beginWait, getRun, getTask, journ
         current.confirmedAt = current.completedAt;
         current.confirmedBy = actor.id;
         current.summary = "人类已验收并确认任务完成。";
-        current.currentFocus = null;
         task.status = "done";
         task.updatedAt = now();
         addEvent({

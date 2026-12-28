@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { workflowNodes } from '../client/workflow-description.mjs';
 import {mcpToolPage} from '../client/mcp-tool-page.mjs';
 import {RUNTIME_PROVIDERS} from "../client/runtime-providers.mjs";
 import { pathToFileURL } from 'node:url';
@@ -556,7 +557,7 @@ async function executeTaskCommand(client, operation, id, flags, page, stdin, opt
     return { taskId: id, runId: run?.id || null, ...paginate(items) };
   }
   return { taskId: id, title: task.title, taskStatus: workspace.run?.task?.status || task.status, runId: run?.id || null, runStatus: workspace.run?.status || null,
-    currentFocus: workspace.run?.currentFocus ? { nodeId: workspace.run.currentFocus.nodeId, name: workspace.run.task?.workflowSnapshot?.nodes?.find(node => node.id === workspace.run.currentFocus.nodeId)?.title || null } : null, failure: workspace.run?.failure || null,
+    workflowNodes: workflowNodes(workspace.run?.task?.workflowSnapshot, workspace.run), failure: workspace.run?.failure || null,
     participants: (workspace.run?.participants || []).map(({ id, name }) => reference(id, name)),
     activeTraces: workspace.traces.filter(trace => trace.status === 'running').map(({ id, agentId, workflowNodeId, status }) => ({ id, agentId, workflowNodeId, status })),
     pendingDispatches: workspace.dispatches.filter(dispatch => ['queued', 'claimed', 'waiting'].includes(dispatch.status))

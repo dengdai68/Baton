@@ -95,6 +95,7 @@ mcps tools支持--search名称/说明筛选后分页，默认每页20条，--pag
 - `tasks create/start`：创建与启动分开。
 - `tasks list/get/progress`：摘要、任务事实和当前进展。list/get 的 members 和 memberCount 来自最新一次执行的有效成员，经理使用员工目录 ID。草稿返回创建或编辑时的选择。
 - `tasks collaboration/questions/artifacts`：协作、未答问题与交付元数据。
+- `tasks message` 待验收时默认只答疑。明确追加工作时传 `{"content":"请增加示例","resumeExecution":true}`，成功回执为 `resumed=true`。其他状态拒绝此开关，澄清回复使用独立的 `tasks reply`。
 - `tasks message` 可省略接收人，由当前 Run 的经理处理。指定一人用 `recipientAgentId`，多人用 `recipientAgentIds` 数组。每位成员收到一次投递。用 `tasks reply` 和问题 ID 精确回答澄清。
 - `tasks terminate/delete`：终止后保留历史，删除须显式 `--yes` 且任务已停止。
 
@@ -118,7 +119,7 @@ tasks pin ID 和 tasks unpin ID 设置或取消置顶。任务目录按 pinnedAt
 
 ## 协作与执行
 
-tasks progress 的 activeTraces 列出所有在途调用，pendingDispatches 列出 claimed、queued 和 waiting 投递。currentFocus 只代表当前关注对象。
+tasks progress 的 activeTraces 列出所有在途调用，pendingDispatches 列出 claimed、queued 和 waiting 投递。workflowNodes 按冻结顺序列出节点 id、title 和 status（pending、running、completed、skipped、blocked）。CLI 只读进度，写入由执行中的任务负责人通过 MCP 完成。
 失败后有成员收尾时，nextAction 说明仍在执行；tasks terminate --yes 同时停止全部调用。多条经理报告可以关联同一个 dispatchId 与 Trace。
 
 等待自动重试时，tasks progress 的 pendingDispatches、tasks collaboration 的投递历史和 communications get 的 deliveries 均提供 autoRetry 对象，含 attempt、limit 和 ISO 时间 nextRetryAt。文本和 JSON 共用这些字段。

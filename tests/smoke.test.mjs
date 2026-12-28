@@ -3,7 +3,7 @@ import * as templates from "../web/html.mjs";
 import { readRendererStyles } from "./helpers/renderer-styles.mjs";
 import { readRendererSource, readRendererModule, rendererSection, recordFixtureDocument } from "./helpers/renderer-source.mjs";
 import { requestId as newRequestId } from '../web/workspace/request-id.mjs';
-import { autoRetryLabel, formatMessageTime, retainsConsoleEvent, retryEventText, workflowFocusRows } from '../client/console-projections.mjs';
+import { autoRetryLabel, formatMessageTime, retainsConsoleEvent, retryEventText, workflowProgressRows } from '../client/console-projections.mjs';
 import { communicationDayLabel, handleMentionKey, selectMentionForDeletion, skipMentionWithArrow } from '../web/communication.js';
 import { appendConsoleLive } from "../web/console-stream.mjs";
 import test from "node:test";
@@ -28,12 +28,12 @@ import { createRunFiles } from "../server/run-files.mjs";
 import { createSqlitePersistence } from "../server/persistence.mjs";
 import { executeRun, readNodeResult, parseEmployeeResponse, terminateRun } from "../server/orchestrator.mjs";
 import { runClaudeCodeCli, RuntimeSessionMissingError } from "../server/runtime/local-cli.mjs";
-import { taskNeedsAttention, clarificationConversationRecords, collaborationRecords, mentionables, partyName, roleExecutionStatus, workflowDisplay, workflowFocus } from "../client/console-projections.mjs";
+import { taskNeedsAttention, clarificationConversationRecords, collaborationRecords, mentionables, partyName, roleExecutionStatus, workflowDisplay } from "../client/console-projections.mjs";
 import { $t, $tm, intlLocale, currentLocale } from '../client/i18n.mjs';
 // Extracted renderer source runs outside its module; expose the translators it imports
 // (identity in the source language, so rendered text is unchanged).
 const pendingHumanQuestions = new Function(rendererSection("state", "function pendingHumanQuestions(", "const runOfTask") + ";return pendingHumanQuestions;")();
-Object.assign(globalThis, { ...templates, viewHtml: templates.html, $t, $tm, intlLocale, currentLocale, partyName, workflowDisplay, retryEventText, workflowFocusRows, pendingHumanQuestions });
+Object.assign(globalThis, { ...templates, viewHtml: templates.html, $t, $tm, intlLocale, currentLocale, partyName, workflowDisplay, retryEventText, workflowProgressRows, pendingHumanQuestions });
 // Source assertions predate $t(): compare the original wording, not the call form.
 const sourceWording = text => text.replace(/\$\{\$t\(("(?:[^"\\]|\\.)*")\)\}/g, (_, literal) => JSON.parse(literal)).replace(/\$t\(("(?:[^"\\]|\\.)*")\)/g, '$1');
 
@@ -1432,13 +1432,12 @@ test("working directory reads all task files without a manifest and rejects unsa
   } finally { await rm(workspacePath, { recursive: true, force: true }); }
 });
 
-test("new Run stores overall status and Trace facts, never per-node lifecycle status", () => {
+test("new Run stores overall status and Trace facts, without inferring node completion", () => {
   const store = createStore(), run = store.createRun(fixtureTaskInput(store).id), snapshot = store.snapshot();
   assert.equal("nodeStates" in run, false); assert.equal("reflectionAgent" in run, false); assert.equal(run.manager.sourceAgentId, "system_project_manager");
   const trace = store.createTrace(run.id, { workflowNodeId: "requirements", agentId: "agent_analyst" });
   store.acceptNodeResult(run.id, "requirements", trace.id, result({ decisions: [{ summary: "验收口径", impact: "clarification", affectedNodeIds: [], rationale: "明确" }] }), [{ name: "docs/requirements/acceptance.md", storagePath: "runs/x/docs/acceptance.md", sha256: "a", bytes: 1 }]); store.completeTrace(trace.id);
-  const focus = store.setCurrentFocus(run.id, "requirements", "项目经理要求先确认验收口径");
-  assert.deepEqual(focus.nodeId, "requirements"); assert.equal(store.getRun(run.id).currentFocus.reason, "项目经理要求先确认验收口径");
+  assert.deepEqual(store.getRun(run.id).workflowNodeStatuses, {});
   assert.equal(store.getRunWorkspace(run.id).decisions.length, 1); assert.equal("nodeStates" in snapshot.runs[0], false);
 });
 test("workflow delivery positions and Artifacts can use any business workspace path", () => {
@@ -1511,7 +1510,7 @@ test("human acceptance is guarded, new work invalidates review, and archived mes
   assert.throws(() => store.confirmRunCompletion(run.id), /验收阶段/);
   store.updateRun(run.id, { status: "review" }); store.setTaskStatus(run.taskId, "review");
   store.updateRun(run.id, { status: "awaiting_acceptance", deliveryReview: { verdict: "pass", findings: ["证据"] } }); store.setTaskStatus(run.taskId, "awaiting_acceptance");
-  store.submitHumanMessage(run.id, { content: "补充要求", recipientAgentId: run.manager.id });
+  store.submitHumanMessage(run.id, { content: "补充要求", recipientAgentId: run.manager.id, resumeExecution: true });
   assert.equal(store.getRun(run.id).status, "running"); assert.equal(store.getRun(run.id).deliveryReview, null);
   assert.throws(() => store.confirmRunCompletion(run.id), /验收阶段/);
   store.completeDispatch(store.claimDispatch(run.id).id);
@@ -1528,15 +1527,17 @@ test("human acceptance is guarded, new work invalidates review, and archived mes
   assert.throws(() => store.submitHumanMessage(run.id, { content: "归档禁止", recipientAgentId: run.manager.id }), /归档/);
 });
 
-test("human confirmation finalizes the terminal summary and clears obsolete collaboration focus", () => {
+test("human confirmation finalizes the terminal summary and retains workflow progress", () => {
   const store = createStore(), run = store.createRun(fixtureTaskInput(store).id);
   store.updateRun(run.id, { status: "running", summary: "等待项目经理交付复核。" });
   store.setTaskStatus(run.taskId, "running");
-  store.setCurrentFocus(run.id, "requirements", "正在等待需求职责交付。");
+  const leader = store.createTrace(run.id, { workflowNodeId: "requirements", agentId: run.manager.id, type: "manager" });
+  store.updateWorkflowNodes(run.id,run.taskId,run.manager.id,leader.id,{nodes:[{nodeId:"requirements",status:"completed"}]});
+  store.completeTrace(leader.id);
 
   assert.throws(() => store.confirmRunCompletion(run.id), /验收阶段/);
   assert.equal(store.getRun(run.id).summary, "等待项目经理交付复核。");
-  assert.equal(store.getRun(run.id).currentFocus.nodeId, "requirements");
+  assert.equal(store.getRun(run.id).workflowNodeStatuses.requirements, "completed");
 
   store.updateRun(run.id, { status: "review" });
   store.setTaskStatus(run.taskId, "review");
@@ -1546,7 +1547,7 @@ test("human confirmation finalizes the terminal summary and clears obsolete coll
   const confirmed = store.confirmRunCompletion(run.id);
   assert.equal(confirmed.status, "completed");
   assert.equal(confirmed.summary, "人类已验收并确认任务完成。");
-  assert.equal(confirmed.currentFocus, null);
+  assert.equal(confirmed.workflowNodeStatuses.requirements, "completed");
   assert.equal(store.getTask(run.taskId).status, "done");
 });
 
@@ -1572,12 +1573,12 @@ test("task properties render safe recorded facts independently of the active tab
   assert.ok(start >= 0 && end > start);
   const esc = (value = "") => String(value).replace(/[&<>'"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[char]));
   const {taskUsageMarkup} = await import('../web/usage.mjs');
-  const details = new Function("esc", "workflowDiagramCanvas", "roleColor", "initialsOf", "roleExecutionStatus", "workflowFocus", "state", "pill", "exactTime", "taskUsageMarkup", "stopExecutionButton",
+  const details = new Function("esc", "workflowDiagramCanvas", "roleColor", "initialsOf", "roleExecutionStatus", "state", "pill", "exactTime", "taskUsageMarkup", "stopExecutionButton",
     `${source.slice(start, end)}; return (...args) => String(workspaceDetailsMarkup(...args));`)(esc, () => templates.html`<div class="workflow-diagram">职责图</div>`, () => "blue", () => "A",
-    roleExecutionStatus, workflowFocus, {}, status => templates.html`<span class="status-pill">${status}</span>`, String, taskUsageMarkup, (await import("../web/communication.js")).stopExecutionButton);
+    roleExecutionStatus, {}, status => templates.html`<span class="status-pill">${status}</span>`, String, taskUsageMarkup, (await import("../web/communication.js")).stopExecutionButton);
   const workspace = { run: { id: "run_test", manager:{id:"manager_test"}, task: { objective: '<script>bad()</script>', workspacePath: '/tmp/" onclick="bad()', team: { name: "A&B" }, workflowSnapshot: { name: "审批流程" } } } };
   for (const tab of ["collaboration", "diff", "directory"]) {
-    const markup = String(details(workspace, { agents: [{ id: "a" }], currentFocusNode: { title: "核验交付" }, view: { tab, disclosures: { brief: true } }, artifactCount: 2 }));
+    const markup = String(details(workspace, { agents: [{ id: "a" }], view: { tab, disclosures: { brief: true } }, artifactCount: 2 }));
     assert.match(markup, /^<aside[^>]+aria-label="任务详情"/);
     assert.doesNotMatch(markup, /A&amp;B|<dt>团队<\/dt>/);
     assert.match(markup, /<dt>Token 用量<\/dt><dd[^>]*>未记录<\/dd>/);
@@ -1595,7 +1596,7 @@ test("task properties render safe recorded facts independently of the active tab
     assert.match(details(workspace, { agents: [], view: { detailsOpen: true, disclosures: {} }, artifactCount: 0 }), /aria-label="任务详情" >/);
   }
   const nodes = ["done", "focus", "active", "failed", "untouched", "manager-only", "consultation-only", "retry", "waiting"].map(id => ({ id, title: `<${id}>` }));
-  const recorded = { run: { ...workspace.run, currentFocus: { nodeId: "focus" }, waitingNodeId: "waiting", status: "awaiting_human", task: { ...workspace.run.task, workflowSnapshot: { name: "事实", nodes } } }, traces: [
+  const recorded = { run: { ...workspace.run, workflowNodeStatuses: {done:"completed",focus:"running",active:"running",failed:"blocked",retry:"skipped"}, waitingNodeId: "waiting", status: "awaiting_human", task: { ...workspace.run.task, workflowSnapshot: { name: "事实", nodes } } }, traces: [
     ...["done", "focus", "active", "failed", "retry", "waiting"].map((id, index) => ({ workflowNodeId: id, agentId: "a", type: "node", status: id === "active" ? "running" : id === "failed" || id === "retry" ? "failed" : "completed", startedAt: `2026-11-12T00:00:0${index}Z` })),
     { workflowNodeId: "manager-only", agentId: "manager_test", type: "manager", status: "completed" },
     { workflowNodeId: "consultation-only", agentId: "a", type: "consultation", status: "completed" },
@@ -1605,20 +1606,20 @@ test("task properties render safe recorded facts independently of the active tab
   ] };
   const focusMarkup = String(details(recorded, { agents: [{ id: "a", name: "Noah <A>" }], view: { disclosures: {} }, artifactCount: 0 }));
   assert.match(focusMarkup, /data-workspace-disclosure="workflow-focus" open/);
-  assert.ok(focusMarkup.indexOf("协作焦点") < focusMarkup.indexOf('class="task-member-section"'));
+  assert.ok(focusMarkup.indexOf("工作流进度") < focusMarkup.indexOf('class="task-member-section"'));
   assert.equal((focusMarkup.match(/class="workflow-focus-row"/g) || []).length, nodes.length);
   const rows = focusMarkup.match(/<li class="workflow-focus-row"[^]*?<\/li>/g) || [];
   const row = title => rows.find(markup => markup.includes(`&lt;${title}&gt;`));
-  for (const [title, status, label] of [["done", "done", "已交接"], ["focus", "current", "当前焦点"], ["active", "running", "执行中"], ["failed", "failed", "交付失败"], ["retry", "done", "已交接"], ["waiting", "waiting", "等待澄清"]]) {
+  for (const [title, status, label] of [["done", "completed", "已完成"], ["focus", "running", "进行中"], ["active", "running", "进行中"], ["failed", "blocked", "已阻塞"], ["retry", "skipped", "已跳过"], ["waiting", "pending", "未开始"]]) {
     assert.match(row(title), new RegExp(`data-focus-state="${status}"`));
-    assert.ok(row(title).includes(`Noah &lt;A&gt; · ${label}`));
+    assert.ok(row(title).includes(`${label}`));
   }
-  assert.match(row("focus"), /aria-current="step"/);
+  assert.equal(rows.filter(markup => markup.includes('data-focus-state="running"')).length, 2);
   for (const title of ["untouched", "manager-only", "consultation-only"]) {
     assert.match(row(title), /data-focus-state="pending"/);
-    assert.match(row(title), /<small>—<\/small>/);
+    assert.match(row(title), /<small>未开始<\/small>/);
   }
-  assert.match(focusMarkup, /依据交接记录与经理当前焦点呈现，不代表平台判定完成度。/);
+  assert.match(focusMarkup, /节点状态由任务负责人更新。/);
   assert.doesNotMatch(details(recorded, { agents: [], view: { disclosures: { "workflow-focus": false } }, artifactCount: 0 }), /data-workspace-disclosure="workflow-focus" open/);
   const agent = { id:"retry-owner", name:"A" }, peer = { id:"peer", name:"B" };
   const review = { ...recorded, run:{ ...recorded.run, status:"running" }, traces:[
@@ -1629,17 +1630,17 @@ test("task properties render safe recorded facts independently of the active tab
     status:"queued", autoRetry:{ attempt:2, limit:3, nextRetryAt:"2026-12-06T01:34:31.704Z" } }];
   const options = { agents:[agent, peer], view:{ detailsOpen:true }, artifactCount:0 };
   const waiting = details(review, options);
-  assert.match(waiting, /data-focus-state="retrying"[^]*?A · 等待自动重试 2\/3/);
+  assert.match(waiting, /data-focus-state="skipped"/);
   assert.match(waiting, /class="task-member-retrying">等待自动重试 2\/3</);
-  assert.match(waiting, /B · 交付失败/);
+  assert.match(waiting, /data-focus-state="blocked"/);
   assert.equal((waiting.match(/class="task-member-error"/g) || []).length, 1);
   review.run.status = "failed";
   review.dispatches = [{ ...review.dispatches[0], status:"cancelled", autoRetry:null }];
   const exhausted = details(review, options);
-  assert.match(exhausted, /A · 交付失败/);
+  assert.match(exhausted, /data-focus-state="skipped"/);
   assert.equal((exhausted.match(/class="task-member-error">执行失败</g) || []).length, 2);
   assert.doesNotMatch(exhausted, /等待自动重试/);
-  t.diagnostic("retry 2/3 uses the retrying member and node styles, peer stays failed; after exhaustion both members show failure");
+  t.diagnostic("retry 2/3 updates the member without changing node progress, peer stays failed; after exhaustion both members show failure");
   const longTask = { ...workspace.run.task, objective: "字".repeat(100) + "尾部😀", taskWorkspacePath: "/tmp/task_one", workspacePath: "/tmp/task_one/run_one" };
   const longWorkspace = { run: { id: "run_one", task: longTask } };
   const collapsed = details(longWorkspace, { agents: [], view: {}, artifactCount: 0 });
@@ -2048,8 +2049,8 @@ test("termination records Run and Trace cancellation facts without a false failu
 });
 test("ELK yields non-overlapping dependency positions", async () => { const layout = await new ELK().layout({ id: "flow", layoutOptions: { "elk.algorithm": "layered", "elk.direction": "RIGHT", "elk.edgeRouting": "ORTHOGONAL" }, children: ["a", "b", "c"].map((id) => ({ id, width: 120, height: 64 })), edges: [{ id: "ab", sources: ["a"], targets: ["b"] }, { id: "bc", sources: ["b"], targets: ["c"] }] }); assert.equal(layout.children.length, 3); assert.ok(layout.edges.every((edge) => edge.sections?.[0]?.startPoint)); });
 test("console and diagrams render the PM-owned current focus, not node lifecycle state", async () => { const [app, graphs, projections] = await Promise.all([readRendererSource(),
-  readFile(new URL("../web/manual-graphs.mjs", import.meta.url), "utf8"), readFile(new URL("../client/console-projections.mjs", import.meta.url), "utf8")]); assert.match(app, /workflowFocus/);
-  assert.match(projections, /trace\.agentId !== run\.manager\?\.id/); assert.match(graphs, /项目经理当前重心/); assert.match(graphs, /workflowConnections\(workflow\)/); assert.match(graphs, /经理提交验收/);
+  readFile(new URL("../web/manual-graphs.mjs", import.meta.url), "utf8"), readFile(new URL("../client/console-projections.mjs", import.meta.url), "utf8")]); assert.match(app, /workflowProgressRows/);
+  assert.match(projections, /workflowNodes\(workflowDisplay/); assert.match(graphs, /workflowNodeStatuses/); assert.match(graphs, /workflowConnections\(workflow\)/); assert.match(graphs, /经理提交验收/);
   assert.doesNotMatch(app, /run\.nodeStates/); });
 test("termination confirmation describes Run audit facts rather than invented node lifecycle", async () => { const app = await readRendererSource(); assert.match(app, /将本次 Run 标记为已终止，并取消尚未完成的协作投递/);
   assert.match(app, /Trace、Artifact、消息与终止审计记录会保留/); assert.doesNotMatch(app, /所有未完成节点标记为已跳过/); });

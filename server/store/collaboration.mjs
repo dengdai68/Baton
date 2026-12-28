@@ -1,6 +1,6 @@
 import { askUserInput, tasks } from "../../client/contracts/tasks.mjs";
 import { assertContract } from "./inputs.mjs";
-import { clarificationMessage, clone, humanMember, id, now, text } from "./shared.mjs";
+import { clarificationMessage, clone, humanMember, id, now, soleRunningNode, text } from "./shared.mjs";
 import { createHash } from "node:crypto";
 
 // Route questions, handoffs, attachments and human messages within a Run.
@@ -378,6 +378,7 @@ export function collaborationCommands(
         assertContract({
           ...commandFields, content, attachmentIds, ...(selectedIndices !== undefined && {selectedIndices}), ...(recipientAgentId != null && {recipientAgentId}), ...(replyToMessageId != null && {replyToMessageId})
         }, tasks.message.body);
+        if (input.resumeExecution && replyToMessageId) throw new Error("澄清回复不能同时继续执行");
         if (input.recipientAgentIds && (recipientAgentId != null || replyToMessageId != null))
           throw new Error("多位接收成员不能与单个接收人或澄清回复同时指定");
         if (input.answers && (!replyToMessageId || recipientAgentId != null)) throw new Error('整批答复必须指定原澄清消息且不能另选收件人');
@@ -387,6 +388,7 @@ export function collaborationCommands(
           JSON.stringify({
             content,
             recipientAgentId: recipientAgentId ?? null,
+            ...(input.resumeExecution && { resumeExecution: true }),
             ...(input.recipientAgentIds && { recipientAgentIds: [...recipients].sort() }),
             replyToMessageId: replyToMessageId ?? null,
             ...(input.answers && {answers:input.answers}),
@@ -426,10 +428,13 @@ export function collaborationCommands(
           saved.clientRequest = { fingerprint, receipt: flags };
           return { ...result, message: clone(saved), replayed: false };
         };
+        const awaitingAcceptance = current.status === "awaiting_acceptance";
+        if (input.resumeExecution && !awaitingAcceptance) throw new Error("只有待验收的任务可以追加要求并继续执行");
         const resumeOnInstruction = current.status === "paused" && current.idlePatrolStopped === true;
         if (resumeOnInstruction) this.resumeRun(runId);
-        const interactionOnly = ["completed", "cancelled", "paused"].includes(current.status);
-        if (current.status === "awaiting_acceptance" && !input.replyToMessageId) {
+        const interactionOnly = ["completed", "cancelled", "paused"].includes(current.status) ||
+          (awaitingAcceptance && !input.resumeExecution);
+        if (input.resumeExecution) {
           current.status = "running";
           current.deliveryReview = null;
           current.acceptanceRequest = null;
@@ -439,7 +444,7 @@ export function collaborationCommands(
             type: "run.acceptance_reopened",
             runId,
             actor,
-            message: "人类追加消息，重新进入团队协作并等待新的验收结论。",
+            message: "人类选择继续执行，重新进入团队协作并等待新的验收结论。",
             data: {},
           });
         }
@@ -474,13 +479,13 @@ export function collaborationCommands(
           this.enqueueDispatch(runId, {
             recipientAgentId: member.id,
             workflowNodeId: purpose === "manager" ? defaultNode : this.memberResponsibility(runId, member.id) ||
-              (purpose === "instruction" && current.currentFocus?.nodeId) || defaultNode,
+              (purpose === "instruction" && soleRunningNode(current)) || defaultNode,
             purpose, messageIds: [message.id], sourceMessageId: message.id,
             dedupeKey: members.length === 1 ? "message:" + message.id : `message:${message.id}:${member.id}`,
           });
         }
         this.syncWaiting(runId);
-        return receipt({ message, queued: true, resumed: resumeOnInstruction, interactionOnly });
+        return receipt({ message, queued: true, resumed: resumeOnInstruction || Boolean(input.resumeExecution), interactionOnly });
       });
     },
   };

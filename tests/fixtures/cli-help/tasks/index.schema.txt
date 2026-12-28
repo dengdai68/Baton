@@ -4,9 +4,9 @@ Baton CLI — 任务
 
 get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相应配置用对应 get 命令查询。list/get 展示最新
 一次执行的当前成员（员工 ID、名称），草稿展示所选成员。list 含工作流 ID/冻结名称；--workflow 接受精
-确 ID 或唯一名称，先组合筛选再分页。create/update/start/message/reply 为回执，progress 只引用成员和
-待答问题；正文按需查 questions/collaboration/artifacts。文本与 JSON 使用同一投影，不返回内部冻结快照
-。
+确 ID 或唯一名称，先组合筛选再分页。create/update/start/message/reply 为回执，progress 展示
+workflowNodes（节点 ID、标题和状态），成员和待答问题只返回引用；正文按需查
+questions/collaboration/artifacts。文本与 JSON 使用同一投影，不返回内部冻结快照。
 
 用法
   baton tasks list [--search TEXT] [--status STATUS] [--workflow ID_OR_NAME] [--project ID_OR_NAME] [--archived] [--page N | --all]
@@ -52,6 +52,8 @@ get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相�
 参数与前置条件
   • CLI 专属于客户端；源码和安装版均通过私有连接文件发现运行中的客户端，校验实例 ID 后才发送凭据。
   不连接 Web、不自动启动或切换服务；help/schema 离线可用。
+  • 待验收时默认只答疑。仅在明确追加工作时，在消息 JSON 中设置 resumeExecution: true，撤回本次验收
+  并继续执行。
   • --project ID_OR_NAME：项目 ID 或名称；任务操作用 none 表示未加入项目。
   • --search TEXT：按项目名称筛选，含已归档项目。
   • --workflow ID_OR_NAME：选择当前工作流的精确 ID 或唯一名称。

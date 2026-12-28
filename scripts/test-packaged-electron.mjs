@@ -467,6 +467,16 @@ async function checkRecoveryFeedback(page, runId) {
     accepted = true;
     await route.fulfill({status:202,json:{run:running}});
   };
+  const paused = route => route.fulfill({json:{...snapshot,run:{...snapshot.run,status:'paused',failure:null}}});
+  await page.route(reads,paused);
+  try {
+    await page.goto(path);
+    await page.locator('.workspace-summary [data-resume-run]').waitFor();
+    assert.equal(await page.locator('[data-open-completion-confirm], [data-resume-instruction]').count(),0);
+    console.log('PASS paused task shows resume in the status bar only');
+  } finally {
+    await page.unroute(reads,paused);
+  }
   await page.route(reads, read);
   await page.route(writes, write);
   try {
@@ -711,6 +721,32 @@ async function runPackagedTask(page) {
   assert.equal(await page.locator('.workspace-acceptance').count(), 0);
   assert.equal(await page.locator('#collaboration-panel .collaboration-review').count(), 0, 'manager conclusion is a normal collaboration message, never a pinned duplicate panel');
   assert.equal(await page.locator('[data-stop-inquiries]').count(), 0);
+  // Check inquiry submission without consuming the pending acceptance used below.
+  const messagesPath = '**/api/runs/' + started.run.id + '/messages';
+  const submissions = [];
+  const observeSend = async route => {
+    submissions.push(route.request().postDataJSON());
+    await route.fulfill({status:409,json:{error:'fixture keeps the original acceptance'}});
+  };
+  await page.route(messagesPath,observeSend);
+  try {
+    const input = page.locator('#instruction-text');
+    const resume = page.locator('[data-resume-run], [data-resume-instruction]');
+    assert.equal(await resume.count(), 0);
+    await input.fill('请解释交付结果');
+    await input.press('Enter');
+    await waitFor('普通发送仅答疑', () => submissions.length === 1);
+    assert.equal(submissions[0].resumeExecution, undefined);
+    await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(800, 560));
+    await page.locator('[data-send-instruction]:enabled').waitFor();
+    assert.equal(await resume.count(), 0);
+    assert.ok(await openCompletion.isVisible());
+  } finally {
+    await page.unroute(messagesPath,observeSend);
+    await desktop.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1320, 860));
+    await page.reload();
+    await openCompletion.waitFor();
+  }
   await openCompletion.click();
   const completion = page.locator("#confirm-completion");
   await completion.waitFor();
@@ -1706,7 +1742,7 @@ try {
   if (process.platform === "darwin") {
     await page.goto(urlFor(page, "/settings/general"));
     await page.getByText("尚未设置；首次关闭窗口时会询问，取消不会保存选择。", { exact: true }).waitFor();
-    assert.deepEqual(await page.evaluate(() => Object.keys(window.batonDesktop).sort()), ["checkAppUpdate", "copyWorkspacePath", "downloadAppUpdate", "getAppUpdateState", "getCliInstallation", "getPreferences", "getServiceStatus", "installAppUpdate", "installCli", "locale", "onAppUpdate", "onNoticeFallback", "openExternalWorkspace", "openNotice", "openNotificationSettings", "openWorkspaceDirectory", "respondToAppUpdate", "searchShortcuts", "setAppUpdateChannel", "setAppearance", "setCloseMode", "setLanguage", "setResidentService", "setSearchShortcuts", "workspaceChoices", "workspaceHealth"]);
+    assert.deepEqual(await page.evaluate(() => Object.keys(window.batonDesktop).sort()), ["checkAppUpdate", "copyWorkspacePath", "downloadAppUpdate", "getAppUpdateState", "getCliInstallation", "getPreferences", "getServiceStatus", "installAppUpdate", "installCli", "locale", "onAppUpdate", "onNoticeFallback", "openExternalWorkspace", "openNotice", "openNotificationSettings", "openWorkspaceDirectory", "respondToAppUpdate", "searchShortcuts", "setAppUpdateChannel", "setAppearance", "setAutomaticUpdates", "setCloseMode", "setLanguage", "setResidentService", "setSearchShortcuts", "workspaceChoices", "workspaceHealth"]);
     // The read-only language handoff is plain data for the console main frame, never a function.
     assert.deepEqual(await page.evaluate(() => { const value = window.batonDesktop.locale; return { type: typeof value, locale: value?.locale, language: value?.language }; }), { type: "object", locale: "zh-CN", language: "system" });
     await page.locator('[data-settings-page="cli"]').click();

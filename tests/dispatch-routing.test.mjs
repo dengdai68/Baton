@@ -25,11 +25,11 @@ test('unaddressed task messages route to the frozen manager while terminal runs 
         const sent = store.submitHumanMessage(run.id, { content: '请说明当前结果', ...extra });
         assert.equal(sent.message.recipient.id, run.manager.id);
         const delivery = store.listDispatches(run.id).find(item => item.sourceMessageId === sent.message.id);
-        const inquiry = ['paused', 'completed', 'failed', 'cancelled'].includes(status);
+        const inquiry = ['paused', 'completed', 'failed', 'cancelled', 'awaiting_acceptance'].includes(status);
         assert.equal(sent.interactionOnly, inquiry);
         assert.equal(delivery.recipientAgentId, run.manager.id);
         assert.equal(delivery.purpose, inquiry ? 'inquiry' : 'manager');
-        assert.equal(store.getRun(run.id).status, status === 'awaiting_acceptance' ? 'running' : status);
+        assert.equal(store.getRun(run.id).status, status);
       }
       const before = store.snapshot();
       assert.throws(() => store.submitHumanMessage(run.id, { content: '错误接收人', recipientAgentId: 'foreign-member' }), /不属于当前 Run/);
@@ -1373,4 +1373,41 @@ test('plain consultation answers close nested waits without scheduling the reque
   assert.deepEqual([a,b,c].map(d=>store.getDispatch(d.id).status),['done','done','done']);
   assert.deepEqual(store.pendingQuestions(run.id),[]);
   assert.equal(store.claimDispatch(run.id),null);
+});
+
+test('acceptance survives parallel questions, including the manager, until explicitly reopened', () => {
+  const store = createFixtureStore();
+  try {
+    const run = store.createRun(store.listTasks()[0].id), id = run.id;
+    store.updateRun(id, { deliveryReview: { verdict: 'pass', findings: ['原始评审'] } });
+    store.requestHumanAcceptance(id, { summary: '原始验收' });
+    const original = store.getRun(id);
+    const question = { content: '各自说明一下结果', recipientAgentIds: ['agent_analyst', run.manager.id], clientRequestId: 'question-1' };
+    const sent = store.submitHumanMessage(id, question, { initialize: true });
+    assert.equal(sent.interactionOnly, true);
+    assert.equal(store.getRunTask(id).status, 'awaiting_acceptance');
+    const both = [store.claimDispatch(id), store.claimDispatch(id)];
+    for (const d of both) {
+      assert.equal(d.purpose, 'inquiry');
+      assert.ok(store.canExecuteDispatch(d.id));
+      assert.equal(store.getRun(id).status, 'awaiting_acceptance');
+      assert.equal(store.prepareRunPatrol(id), false);
+      store.completeDispatch(d.id);
+    }
+    store.syncWaiting(id);
+    assert.equal(store.prepareRunPatrol(id), false);
+    assert.deepEqual(store.getRun(id).acceptanceRequest, original.acceptanceRequest);
+    assert.deepEqual(store.getRun(id).deliveryReview, original.deliveryReview);
+    assert.throws(() => store.submitHumanMessage(id, {...question, resumeExecution:true}), /clientRequestId/);
+    assert.throws(() => store.submitHumanMessage(id, {content:'修改',resumeExecution:true,recipientAgentId:'missing'}), /不属于/);
+    assert.equal(store.getRun(id).status, 'awaiting_acceptance');
+    const change = { content:'请补一个示例', recipientAgentId:'agent_analyst', resumeExecution:true, clientRequestId:'change-1' };
+    assert.ok(store.submitHumanMessage(id,change).resumed);
+    assert.ok(store.submitHumanMessage(id,change).replayed);
+    assert.equal(store.getRunTask(id).status, 'running');
+    assert.equal(store.getRun(id).acceptanceRequest,null);
+    assert.equal(store.getRun(id).deliveryReview,null);
+    assert.throws(() => store.submitHumanMessage(id,{...change,clientRequestId:'change-2'}), /待验收/);
+    assert.deepEqual(store.listDispatches(id).filter(d=>d.status==='queued').map(d=>d.purpose),['instruction']);
+  } finally { store.close(); }
 });

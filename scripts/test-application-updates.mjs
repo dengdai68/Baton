@@ -27,12 +27,18 @@ try{
   await page.goto(origin+'/tasks');
   assert.match(await page.evaluate(()=>window.batonDesktop.checkAppUpdate().then(()=>'',e=>e.message)),/设置.*更新/,'production command rejects wrong route');
   assert.match(await page.evaluate(()=>window.batonDesktop.setAppUpdateChannel('beta').then(()=>'',e=>e.message)),/设置.*更新/,'production channel switch rejects wrong route');
-  assert.equal(await page.evaluate(()=>typeof window.batonDesktop.setAutomaticUpdates),'undefined');
+  assert.match(await page.evaluate(()=>window.batonDesktop.setAutomaticUpdates(false).then(()=>'',e=>e.message)),/设置.*更新/);
   assert.ok(await page.evaluate(()=>window.batonDesktop.respondToAppUpdate('restart','9.9.9').then(()=>false,()=>true)));
   await page.goto(origin+'/settings/updates');
   await page.locator('[data-app-update-channel]').waitFor();
-  assert.equal(await page.locator('[data-app-update-automatic]').count(),0);
-  assert.equal(await page.getByRole('switch',{name:'自动更新'}).count(),0);
+  const automatic=page.getByRole('switch',{name:'自动更新',exact:true});
+  await page.locator('[data-app-update-automatic]:enabled:checked').waitFor();
+  await automatic.uncheck();
+  await page.waitForFunction(async()=>!(await window.batonDesktop.getAppUpdateState()).automaticUpdates);
+  await page.reload();
+  await page.locator('[data-app-update-automatic]:enabled:not(:checked)').waitFor();
+  await automatic.check();
+  await page.waitForFunction(async()=>(await window.batonDesktop.getAppUpdateState()).automaticUpdates);
 
   const moduleRoot=bundle?resolve(bundle,'Contents/Resources/app.asar'):resolve('.');
   // Inject fixture adapters into the real controller, not replacement DOM.
@@ -52,11 +58,11 @@ try{
       return send(channel,...args);
     };
     const published=version=>({tag_name:'v'+version,draft:false,prerelease:version.includes('-'),assets:[`Baton-${version}-arm64.dmg`,'latest-mac.yml'].map(name=>({name,state:'uploaded',size:bytes.length,digest:'sha256:'+digest,browser_download_url:`${RELEASE_ROOT}/download/v${version}/${name}`}))});
-    state.channel='stable';state.saved=[];
+    state.channel='stable';state.saved=[];state.automatic=false;
     state.reset=()=>{
       state.controller?.stop();
       const controller=createApplicationUpdates({currentVersion:'1.0.0-beta.1',packaged:true,arch:'arm64',nativeInstall:state.native,cacheRoot:join(root,'updates'),channel:state.channel,
-        ignoredUpdate:state.ignored,
+        automaticUpdates:state.automatic, saveAutomatic:async value=>{state.automatic=value;}, ignoredUpdate:state.ignored,
         saveIgnored:async version=>{state.ignored=version;},
         readLatest:async()=>{
           if(state.mode==='offline')throw Error('离线检查失败');
@@ -90,6 +96,10 @@ try{
     }
     ipcMain.removeHandler('desktop:updates:respond');
     ipcMain.handle('desktop:updates:respond',(_event,...args)=>state.controller.respond(...args));
+    ipcMain.removeHandler('desktop:updates:automatic');
+    ipcMain.handle('desktop:updates:automatic',(event,value)=>{
+      if(!isUpdateSender(event,contents,origin))throw Error('请在设置 → 更新中操作');return state.controller.setAutomaticUpdates(value);
+    });
     ipcMain.removeHandler('desktop:updates:channel');
     ipcMain.handle('desktop:updates:channel',(event,value)=>{
       if(!isUpdateSender(event,contents,origin))throw Error('请在设置 → 更新中操作');return state.controller.setChannel(value);
@@ -143,8 +153,9 @@ try{
   assert.equal(await reminder.isVisible(),false);
   await page.locator('[data-view=tasks]').click();
   await desktop.evaluate(()=>globalThis.batonUpdateFixture.controller.check());
-  await reminder.getByText('查看更新').waitFor();
-  await reminder.getByText('查看更新').click();
+  assert.equal(await reminder.isVisible(),false);
+  assert.equal(await entry.isVisible(),false);
+  await page.goto(origin+'/settings/updates');
   await page.locator('[data-app-update-channel]').waitFor();
   assert.equal(await reminder.isVisible(),false);
   await page.getByRole('button',{name:'下载更新',exact:true}).waitFor();
@@ -161,12 +172,21 @@ try{
   await page.getByRole('button',{name:'打开安装包',exact:true}).click();
   const opened=await desktop.evaluate(()=>globalThis.batonUpdateFixture.opened);
   assert.equal(createHash('sha256').update(await readFile(opened)).digest('hex'),createHash('sha256').update('isolated fake DMG for update UI, never executed').digest('hex'));
+  await page.locator('[data-view=tasks]').click();
+  await expandSidebar();
+  await reminder.getByText('查看更新').click();
+  await page.locator('[data-app-update-channel]').waitFor();
   evidence.cases.push('verified manual download/open');
   await desktop.evaluate(()=>{const s=globalThis.batonUpdateFixture;s.native=true;s.reset();});
   await page.goto(origin+'/settings/updates');
   await check();
   await page.locator('[data-app-update-status]').filter({hasText:'发现正式版'}).waitFor();
+  await automatic.check();
+  await page.locator('[data-app-update-percent]').filter({hasText:'50%'}).waitFor();
   await page.locator('[data-view=tasks]').click();
+  assert.equal(await reminder.isVisible(),false);
+  assert.equal(await entry.isVisible(),false);
+  await desktop.evaluate(()=>globalThis.batonUpdateFixture.finish());
   await expandSidebar();
   await reminder.getByText('重启更新').waitFor();
   for(const collapsed of [true,false]){
@@ -202,21 +222,21 @@ try{
   assert.equal(await reminder.isVisible(),false);
   await page.goto(origin+'/settings/updates');
   await channel.selectOption('beta');
-  await page.locator('[data-app-update-status]').filter({hasText:'发现测试版'}).waitFor();
+  await page.locator('[data-app-update-percent]').filter({hasText:'50%'}).waitFor();
   await page.locator('[data-view=tasks]').click();
   await expandSidebar();
-  await reminder.getByText('重启更新').click();
-  await reminder.waitFor({state:'hidden'});
-  assert.equal(await entry.evaluate(el=>el.hidden),true);
+  assert.equal(await reminder.isVisible(),false);
+  assert.equal(await entry.isVisible(),false);
   await desktop.evaluate(()=>globalThis.batonUpdateFixture.finish());
+  await reminder.getByText('重启更新').click();
   await reminder.getByText(/后台仍在处理其他操作/).waitFor();
   assert.equal(await desktop.evaluate(()=>globalThis.batonUpdateFixture.installed),0);
   await desktop.evaluate(()=>{globalThis.batonUpdateFixture.busy=false;});
   await reminder.getByText('重启更新').click();
   await page.waitForFunction(()=>document.querySelector('.app-update-notice strong')?.textContent==='正在重启安装…');
   assert.equal(await desktop.evaluate(()=>globalThis.batonUpdateFixture.installed),1);
-  evidence.cases.push('no automatic update toggle, ignore, next release, one-click download and restart, busy retry');
-  await desktop.evaluate(()=>{const s=globalThis.batonUpdateFixture;s.installed=0;s.busy=true;s.channel='stable';s.reset();});
+  evidence.cases.push('automatic update toggle, ignore, next release, explicit restart, busy retry');
+  await desktop.evaluate(()=>{const s=globalThis.batonUpdateFixture;s.installed=0;s.busy=true;s.channel='stable';s.automatic=false;s.reset();});
   await page.goto(origin+'/settings/updates');await check();
   await page.getByRole('button',{name:'下载更新',exact:true}).click({noWaitAfter:true});await page.locator('progress:visible').waitFor();
   assert.equal(await page.locator('[data-app-update-percent]').innerText(),'50%');

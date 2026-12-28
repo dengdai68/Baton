@@ -218,7 +218,7 @@ function manualDetails(key) {
     "data-model": [
       [$t("员工历史与可见性"), $t("每个员工以稳定 Agent ID 查询自己的私聊、可见群聊与参与任务；临时项目经理映射 sourceAgentId。群消息 visibleToAgentIds 冻结可见成员，@ 只决定谁回复。旧群记录仅按已保存证据开放，不替新成员补造历史权限。")],
       [$t("长期沟通"), $t("员工私聊按 Agent 唯一，团队群聊按 Team 唯一；消息、投递和操作事件长期保存，不随任务删除。Provider 会话与 Run 隔离；模型上下文长度不等于完整历史保留期限。")],
-      [$t("状态权威"), $t("Task / Run 整体状态与 Trace metadata 由 Store 校验并写入 SQLite；currentFocus 由项目经理判断并持久化，节点是职责定义而非永久完成状态。Event 是追加事实，Message 是协作内容。")],
+      [$t("状态权威"), $t("Task / Run 整体状态与 Trace metadata 由 Store 校验并写入 SQLite；工作流节点状态由负责人更新。Event 是追加事实，Message 是协作内容。")],
       [$t("关联方式"), $t("Artifact、Decision 都以 runId / traceId 关联一次真实调用；Message 以 conversationId 关联一次协作或澄清。")],
       [$t("文件边界"), $t("Artifact 的 storagePath 指向 Run Files；数据库不保存内容。代码仅在任务目录的 repos/<子目录> Git 仓库中工作。")],
       [$t("员工与任务快照"), $t("员工包含名称、执行类型、能力说明、系统提示词和 Runtime 连接选择。研发员工绑定一个 Git 仓库；Task 冻结团队、工作流与仓库来源，Run 启动前检出仓库，研发从绑定仓库执行。工作流管理列表只展示摘要，详情解释节点职责和交接。")],

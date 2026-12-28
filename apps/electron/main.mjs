@@ -19,7 +19,7 @@ import {configDirs,readStorageLocation,writeStorageLocation} from '../../server/
 import { diagnostic, diagnostics, installProcessDiagnostics } from "../../server/diagnostics.mjs";
 import { legacyDataRequiresMigration, migrationGuidance } from "../../server/data-home.mjs";
 import { createInterface } from "node:readline";
-import { readSearchShortcuts, saveSearchShortcuts, defaultSearchShortcuts, searchShortcutChoices, closeModes, normalizeAppearance, readAppearance, readCloseMode, saveAppearance, saveCloseMode, readLanguage, saveLanguage, readUpdateChannel, saveUpdateChannel, readUpdatePreferences, saveIgnoredUpdate, readResidentService, saveResidentService } from "./preferences.mjs";
+import { readSearchShortcuts, saveSearchShortcuts, defaultSearchShortcuts, searchShortcutChoices, closeModes, normalizeAppearance, readAppearance, readCloseMode, saveAppearance, saveCloseMode, readLanguage, saveLanguage, readUpdateChannel, saveUpdateChannel, readUpdatePreferences, saveAutomaticUpdates, saveIgnoredUpdate, readResidentService, saveResidentService } from "./preferences.mjs";
 import { buildIdentity, canonicalPath, createDaemonService, daemonLabel, daemonRequest, daemonSubscribe, waitForDaemon } from "./daemon-service.mjs";
 import { loadLoginShellEnvironment } from "./login-shell-env.mjs";
 import { confirmCliInstallation } from "./cli-confirmation.mjs";
@@ -534,6 +534,7 @@ async function startApplicationUpdates() {
     readLatest: () => fetchLatestRelease((url, options) => net.fetch(url, options)),
     readAll: () => fetchReleases((url, options) => net.fetch(url, options)),
     saveIgnored: version => saveIgnoredUpdate(preferencesFile, version),
+    saveAutomatic: value => saveAutomaticUpdates(preferencesFile, value),
     saveChannel: value => saveUpdateChannel(preferencesFile, value),
     downloadInstaller: (release, cache, progress, options) => downloadReleaseInstaller(release, cache, progress, { ...options, fetcher: (url, init) => net.fetch(url, init) }),
     openInstaller: path => shell.openPath(path), onDiagnostic: error => diagnostic('desktop.update_failed',{error}),
@@ -752,6 +753,10 @@ async function start() {
       || !isConsoleURL(event.senderFrame?.url, controlOrigin) || !/^\/(tasks|runs|agents|roles|teams|workflows|communication|automations|marketplace|mcp-marketplace|manual|settings)(?:\/|$)/.test(new URL(event.senderFrame.url).pathname))
       throw new Error($t("更新操作不可用"));
     return applicationUpdates.respond(...args);
+  });
+  ipcMain.handle('desktop:updates:automatic', (event, ...args) => {
+    if (args.length !== 1 || connecting || !isUpdateSender(event,contents,controlOrigin) || !applicationUpdates) throw new Error($t("请在设置 → 更新中操作"));
+    return applicationUpdates.setAutomaticUpdates(args[0]);
   });
   // Channel choice: settings → updates only; the controller validates, saves and re-checks.
   ipcMain.handle('desktop:updates:channel', (event, ...args) => {

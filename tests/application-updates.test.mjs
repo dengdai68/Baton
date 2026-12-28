@@ -16,7 +16,7 @@ function release(version = '1.2.3', extra = {}) {
   const asset = name => ({name,state:'uploaded',size:payload.length,digest:'sha256:'+digest,browser_download_url:`${RELEASE_ROOT}/download/v${version}/${name}`});
   return {tag_name:'v'+version,draft:false,prerelease:false,assets:[asset(`Baton-${version}-arm64.dmg`),asset('latest-mac.yml'),asset('SHA256SUMS.txt')],...extra};
 }
-const options = extra => ({currentVersion:'1.0.0-beta.109',arch:'arm64',packaged:true,readLatest:async()=>release(),...extra});
+const options = extra => ({currentVersion:'1.0.0-beta.109',arch:'arm64',packaged:true,automaticUpdates:false,readLatest:async()=>release(),...extra});
 
 test('only stable published versions upgrade, including beta-to-same-stable; no downgrade or foreign assets', () => {
   for (const item of [release('2.0.0-beta.1'),release('2.0.0',{prerelease:true}),release('2.0.0',{draft:true}),release('02.0.0'),release('1.0.0+build.1')]) assert.equal(selectRelease(item,'0.1.0','arm64'),null);
@@ -218,7 +218,7 @@ test('stable default never reads betas; switching saves first, re-checks and ref
   assert.equal((await restored.check()).message,'尚未发布可用版本。');restored.stop();
 });
 
-test('installed app checks on startup and periodically without downloading until stopped', async t => {
+test('automatic downloads off keeps periodic checks without reminders', async t => {
   t.mock.timers.enable({apis:['setTimeout']});
   let reads=0;
   const service=createApplicationUpdates(options({startupMs:10,intervalMs:100,readLatest:async()=>{reads++;return release();}}));
@@ -227,7 +227,7 @@ test('installed app checks on startup and periodically without downloading until
   t.mock.timers.tick(10);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(reads,1);
-  assert.equal(service.snapshot().showReminder,true);
+  assert.equal(service.snapshot().showReminder,false);
   t.mock.timers.tick(100);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(reads,2);
@@ -243,11 +243,16 @@ test('ignore survives relaunch and unrelated desktop preferences, not a newer re
   const root=await mkdtemp(join(tmpdir(),'reminder-'));
   t.after(()=>rm(root,{recursive:true,force:true}));
   const file=join(root,'desktop-preferences.json');
-  await writeFile(file, JSON.stringify({automaticUpdates:false}));
-  assert.deepEqual(await readUpdatePreferences(file),{ignoredUpdate:null});
+  const {saveAutomaticUpdates}=await import('../apps/electron/preferences.mjs');
+  assert.deepEqual(await readUpdatePreferences(file),{automaticUpdates:true,ignoredUpdate:null});
+  await assert.rejects(saveAutomaticUpdates(file,'false'));
+  await saveAutomaticUpdates(file,false);
+  await saveUpdateChannel(file,'stable');
+  assert.equal((await readUpdatePreferences(file)).automaticUpdates,false);
+  await saveAutomaticUpdates(file,true);
   let version='1.2.3';
   const start=async()=>createApplicationUpdates(options({...await readUpdatePreferences(file),readLatest:async()=>release(version),
-    saveIgnored:v=>saveIgnoredUpdate(file,v)}));
+    downloadInstaller:async()=>'/isolated/verified.dmg', saveIgnored:v=>saveIgnoredUpdate(file,v)}));
   const initial=await start();
   assert.equal((await initial.check()).showReminder,true);
   await assert.rejects(initial.respond('ignore','1.2.2'));
@@ -255,7 +260,7 @@ test('ignore survives relaunch and unrelated desktop preferences, not a newer re
   await initial.respond('ignore',version);
   await saveUpdateChannel(file,'beta');
   initial.stop();
-  assert.deepEqual(await readUpdatePreferences(file),{ignoredUpdate:version});
+  assert.deepEqual(await readUpdatePreferences(file),{automaticUpdates:true,ignoredUpdate:version});
   const next=await start();
   assert.equal((await next.check()).showReminder,false);
   assert.equal(next.snapshot().canDownload,true);
@@ -264,16 +269,20 @@ test('ignore survives relaunch and unrelated desktop preferences, not a newer re
   next.stop();
 });
 
-test('one explicit restart downloads, retries errors and refuses stale or concurrent commands',async()=>{
+test('automatic download failure stays quiet, manual retry enables only explicit restart',async()=>{
   let downloads=0,installs=0,busy=true;
-  const service=createApplicationUpdates(options({nativeInstall:true,createNativeUpdater:()=>({
+  const service=createApplicationUpdates(options({automaticUpdates:true,nativeInstall:true,createNativeUpdater:()=>({
     async download(){if(++downloads===1)throw Error('offline');},install(){installs++;}
   }),prepareRestart:async()=>{if(busy)throw Error('busy');}}));
   await service.check();
   const restart=()=>service.respond('restart','1.2.3');
   await assert.rejects(service.respond('restart','1.2.4'));
   await assert.rejects(service.respond('unknown','1.2.3'));
-  assert.equal((await restart()).message,'offline');
+  assert.equal(service.snapshot().message,'offline');
+  assert.equal(service.snapshot().showReminder,false);
+  await assert.rejects(restart());
+  assert.equal((await service.download()).showReminder,true);
+  assert.equal(installs,0);
   const attempt=restart();
   await assert.rejects(restart());
   assert.equal((await attempt).message,'busy');
@@ -283,5 +292,37 @@ test('one explicit restart downloads, retries errors and refuses stale or concur
   await assert.rejects(restart());
   assert.equal(downloads,2);
   assert.equal(installs,1);
+  service.stop();
+});
+
+test('default downloads once, reminder requires completion even at 100%, and installation stays explicit',async()=>{
+  let downloads=0;
+  const seen=[];
+  const service=createApplicationUpdates(options({automaticUpdates:undefined,downloadInstaller:async(_release,_root,progress)=>{
+    downloads++;
+    progress({percent:100});
+    return '/isolated/ready.dmg';
+  }}));
+  service.subscribe(s=>seen.push([s.phase,s.showReminder]));
+  await Promise.all([service.check(),service.check()]);
+  assert.deepEqual(seen,[['checking',false],['available',false],['downloading',false],['downloading',false],['downloaded',true]]);
+  await service.check();
+  assert.equal(downloads,1);
+  assert.equal(service.snapshot().canInstall,true);
+  service.stop();
+});
+
+test('enabling automatic updates downloads an existing candidate only after a successful save',async()=>{
+  let fail=true;
+  const service=createApplicationUpdates(options({saveAutomatic:async()=>{if(fail)throw Error('disk');},
+    downloadInstaller:async()=>'/isolated/ready.dmg'}));
+  assert.equal((await service.check()).showReminder,false);
+  await assert.rejects(service.setAutomaticUpdates(1));
+  await assert.rejects(service.setAutomaticUpdates(true),/disk/);
+  assert.equal(service.snapshot().automaticUpdates,false);
+  assert.equal(service.snapshot().phase,'available');
+  fail=false;
+  assert.equal((await service.setAutomaticUpdates(true)).showReminder,true);
+  assert.equal((await service.setAutomaticUpdates(false)).canInstall,true);
   service.stop();
 });

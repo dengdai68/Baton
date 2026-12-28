@@ -1,3 +1,4 @@
+import { workflowNodes } from './workflow-description.mjs';
 import { $t, $tm, currentLocale, intlLocale } from "./i18n.mjs";
 import {runtimeLabel} from "./runtime-providers.mjs";
 import { runtimeTraceKind, traceMetadata } from './baton-trace.mjs';
@@ -532,35 +533,13 @@ function waitingRetryLabel({ autoRetry }) {
   return $t("等待自动重试 {0}/{1}", [autoRetry.attempt, autoRetry.limit]);
 }
 
-export function workflowFocus(run = {}, traces = []) {
-  const focus = {};
-  for (const trace of asArray(traces)) if (trace.workflowNodeId && trace.agentId !== run.manager?.id) focus[trace.workflowNodeId] = trace.status === "running" ? "active" : "recent";
-  if (run.waitingNodeId) focus[run.waitingNodeId] = run.status === "awaiting_human" ? "waiting_human" : "waiting_agent";
-  if (run.currentFocus?.nodeId && !run.waitingNodeId && !asArray(traces).some((trace) => trace.workflowNodeId === run.currentFocus.nodeId && trace.status === "running")) focus[run.currentFocus.nodeId] = "current";
-  return focus;
-}
-
-// Project each node's actual delivery, excluding manager and consultation turns.
-export function workflowFocusRows({ run, traces = [], dispatches = [] }) {
-  const focus = workflowFocus(run, traces), nodeTraces = new Map();
-  for (const trace of traces) {
-    if (!trace.workflowNodeId || trace.agentId === run.manager?.id || (trace.type && trace.type !== "node")) continue;
-    const previous = nodeTraces.get(trace.workflowNodeId);
-    if (!previous || (Date.parse(trace.startedAt) || 0) >= (Date.parse(previous.startedAt) || 0)) nodeTraces.set(trace.workflowNodeId, trace);
-  }
-  return (workflowDisplay(run.task.workflowSnapshot)?.nodes || []).map(node => {
-    const trace = nodeTraces.get(node.id), current = run.currentFocus?.nodeId === node.id;
-    const retry = pendingRetryDelivery(run, dispatches, item => item.workflowNodeId === node.id && item.purpose === "node");
-    if (retry) return { node, current, agentId:retry.recipientAgentId, status:"retrying", label:waitingRetryLabel(retry) };
-    const waiting = ["waiting_human", "waiting_agent"].includes(focus[node.id]);
-    const status = trace?.status === "failed" ? "failed" : trace?.status === "running" ? "running" : waiting ? "waiting"
-      : current ? "current" : trace?.status === "completed" ? "done" : trace ? "recorded" : "pending";
-    const label = {
-      failed:$t("交付失败"), running:$t("执行中"), waiting:focus[node.id] === "waiting_human" ? $t("等待澄清") : $t("等待答复"),
-      current:$t("当前焦点"), done:$t("已交接"), recorded:trace?.status === "cancelled" ? $t("已取消") : $t("已记录"), pending:$t("未派工"),
-    }[status];
-    return { node, current, agentId:trace?.agentId, agentName:trace?.agent?.name, status, label };
-  });
+export function workflowProgressRows({ run }) {
+  const labels = {
+    pending: $t("未开始"), running: $t("进行中"), completed: $t("已完成"),
+    skipped: $t("已跳过"), blocked: $t("已阻塞"),
+  };
+  return workflowNodes(workflowDisplay(run.task.workflowSnapshot), run)
+    .map(({ id, title, status }) => ({ node: { id, title }, status, label: labels[status] }));
 }
 
 export function buildConsoleEntries(events = []) {
