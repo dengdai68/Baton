@@ -9,13 +9,13 @@ import { WebView } from 'react-native-webview';
 import { monoFont, useTheme } from '@/theme';
 
 export type Flowchart = {code: string; uri: string; ratio: number};
-type Props = { flowcharts?: Flowchart[]; content: string; mentions?: string[]; size?: 'read' | 'body' | 'small'; tone?: string; textStyle?: TextStyle };
+type Props = { renderImage?: (href: string) => ReactNode; flowcharts?: Flowchart[]; content: string; mentions?: string[]; size?: 'read' | 'body' | 'small'; tone?: string; textStyle?: TextStyle };
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const decodeEntities = (value: string) =>
   value.replace(/&(amp|lt|gt|quot|#39);/g, (_, name) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[name as 'amp']);
 
-export function Markdown({ content, flowcharts, mentions = [], size = 'read', tone, textStyle }: Props) {
+export function Markdown({ content, renderImage, flowcharts, mentions = [], size = 'read', tone, textStyle }: Props) {
   const theme = useTheme();
   const { colors, type } = theme;
   const tokens = useMemo(() => {
@@ -90,15 +90,36 @@ export function Markdown({ content, flowcharts, mentions = [], size = 'read', to
     });
   }
 
+  // Native image viewers must sit outside selectable Text, including in list items.
+  function paragraph(parts: Token[], key: string) {
+    const children: ReactNode[] = [];
+    let start = 0;
+    function flush(end: number) {
+      if (end <= start) return;
+      const id = key + '.text.' + start;
+      children.push(<Text key={id} selectable style={baseText}>{inline(parts.slice(start, end), id)}</Text>);
+    }
+    if (renderImage) parts.forEach((part, index) => {
+      if (part.type !== 'image' && part.type !== 'link') return;
+      const image = renderImage(part.href);
+      if (!image) return;
+      flush(index);
+      children.push(<View key={key + '.image.' + index}>{image}</View>);
+      start = index + 1;
+    });
+    flush(parts.length);
+    return children;
+  }
+
   function block(token: Token, key: string, depth = 0): ReactNode {
     switch (token.type) {
       case 'space':
         return null;
       case 'paragraph':
-        return <Text key={key} selectable style={baseText}>{inline((token as Tokens.Paragraph).tokens, key)}</Text>;
+        return paragraph((token as Tokens.Paragraph).tokens, key);
       case 'text': {
         const text = token as Tokens.Text;
-        return <Text key={key} selectable style={baseText}>{text.tokens ? inline(text.tokens, key) : textWithMentions(text.text, key)}</Text>;
+        return text.tokens ? paragraph(text.tokens, key) : <Text key={key} selectable style={baseText}>{textWithMentions(text.text, key)}</Text>;
       }
       case 'heading': {
         const heading = token as Tokens.Heading;

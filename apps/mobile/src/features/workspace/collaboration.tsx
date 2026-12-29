@@ -14,9 +14,11 @@ import { MessagesSquare, SquareTerminal } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, FlatList, View } from 'react-native';
 
-import { clarificationConversationRecords, partyName, workspaceAgents } from '@shared/console-projections.mjs';
+import { clarificationConversationRecords, messageFilePath, partyName, workspaceAgents } from '@shared/console-projections.mjs';
 import { useCatalog } from '@/features/catalog';
-import { LocalAttachments, type MessageAttachment, MessageAttachments } from '@/features/messages/attachment';
+import { isImageName } from '@/lib/attachments';
+import { WorkspaceImage, LocalAttachments, type MessageAttachment, MessageAttachments } from '@/features/messages/attachment';
+import { hasMessageReceipt, remainingDraft, remainingAttachments } from '@/features/messages/history';
 import { dayLabel, sameDay } from '@/features/messages/day';
 import { useMessageList, AgentMessage, DayDivider, HumanMessage, OutgoingMessageFeedback, type OutgoingMessageStatus } from '@/features/messages/views';
 import { $t, $tm } from '@/i18n';
@@ -35,7 +37,7 @@ import { ClarificationBatchReply, type ClarificationAnswerControl } from './clar
 
 type Outgoing = {
   id: string; content: string; createdAt: string; status: OutgoingMessageStatus;
-  replyToMessageId: string | null; recipientAgentIds: string[]; recipientName?: string; attachments: LocalAttachment[]; error?: string;
+  replyToMessageId: string | null; recipientAgentIds: string[]; recipientName?: string; attachments: LocalAttachment[];
 };
 const requestId = () => 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
 
@@ -70,19 +72,27 @@ export function Collaboration({ workspace, collaboration, header, onOpenConsole,
   const list = useRef<FlatList>(null);
   const history = useMessageList(collaboration);
 
+  function clearSubmitted(entry: Outgoing) {
+    setDraft(current => remainingDraft(current, entry.content));
+    if (entry.attachments.length) setAttachments(current => remainingAttachments(current, entry.attachments));
+  }
+
   // Confirmed records replace local entries with the same clientRequestId.
   const confirmed = new Set(savedRecords.map((item) => item.clientRequestId).filter(Boolean));
   const pending = outbox.filter((item) => !confirmed.has(item.id));
   useEffect(() => {
-    if (pending.length !== outbox.length) setOutbox(pending);
+    if (pending.length !== outbox.length) {
+      for (const entry of outbox) if (confirmed.has(entry.id) && entry.status === 'unconfirmed' && !entry.replyToMessageId) clearSubmitted(entry);
+      setOutbox(current => current.filter(entry => !confirmed.has(entry.id)));
+    }
   }, [pending.length, outbox.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function attach(kind: 'file' | 'image') {
     try {
       const picked = kind === 'file' ? await pickFiles() : await pickImages();
       setAttachments((current) => [...current, ...picked]);
-    } catch (error) {
-      toast((error as Error).message, true);
+    } catch {
+      toast($t('发送失败'), true);
     }
   }
 
@@ -97,7 +107,7 @@ export function Collaboration({ workspace, collaboration, header, onOpenConsole,
     const parsed: {ids:string[];issue?:string} = retry ? {ids:[]} : resolveAddresses(content,agents);
     if (parsed.issue) {toast($t('请核对 @ 的成员，或从列表中选择。'),true);return;}
     const targets = agents.filter(agent=>parsed.ids.includes(agent.id));
-    const entry: Outgoing = retry ? { ...retry, status: 'sending', error: undefined } : {
+    const entry: Outgoing = retry ? { ...retry, status: 'sending' } : {
       id: requestId(), content, createdAt: new Date().toISOString(), status: 'sending', replyToMessageId: reply,
       recipientAgentIds: targets.map(agent => agent.id), recipientName: targets.map(agent => agent.name).join("、") || run.manager?.name, attachments: files,
     };
@@ -118,12 +128,20 @@ export function Collaboration({ workspace, collaboration, header, onOpenConsole,
       const issue = validateInput(input, (entry.replyToMessageId ? tasks.reply : tasks.message).body);
       if (issue) throw new Error($tm(issue.message));
       const result = await client.post<{ interactionOnly?: boolean; resumed?: boolean }>(base + '/messages', input);
+      if (!reply) clearSubmitted(entry);
       setOutbox((current) => current.map((item) => item.id === entry.id ? { ...item, status: 'accepted' } : item));
       toast(result.interactionOnly ? $t('问题已发送，仅答疑，不恢复业务流程') : result.resumed ? $t('消息已发送，任务已继续') : $t('消息已入队，不打断正在执行的成员'));
       if (reply) setAcknowledgedReplies((current) => [...current, reply]);
-    } catch (error) {
-      setOutbox((current) => current.map((item) => (item.id === entry.id ? { ...item, status: 'unconfirmed', error: (error as Error).message } : item)));
-      toast((error as Error).message, true);
+    } catch {
+      // The server can commit before the transport loses its response.
+      const saved = await collaboration.refetch();
+      if (!reply) clearSubmitted(entry);
+      if (hasMessageReceipt(saved.data?.pages, entry.id)) {
+        onSent();
+      } else {
+        setOutbox(current => current.map(item => item.id === entry.id ? { ...item, status: 'unconfirmed' } : item));
+        toast($t('发送失败'), true);
+      }
       return;
     } finally {
       sendInProgress.current = false;
@@ -163,8 +181,8 @@ export function Collaboration({ workspace, collaboration, header, onOpenConsole,
       toast($t('答复已保存'));
       void collaboration.refetch();
       onSent();
-    } catch (error) {
-      first.update({...first.draft,attempt,error:(error as Error).message});
+    } catch {
+      first.update({...first.draft,attempt,error:$t('发送失败')});
     } finally {
       batchReplying.current = false;
       setBatchSubmitting(false);
@@ -177,6 +195,11 @@ export function Collaboration({ workspace, collaboration, header, onOpenConsole,
     setDraft(entry.content);
     setAttachments(entry.attachments);
     setOutbox((current) => current.filter((item) => item.id !== entry.id));
+  }
+
+  function renderImage(href: string) {
+    const path = messageFilePath(href, run.task.workspacePath || run.workspacePath, { runId: run.id });
+    return path && isImageName(path) ? <WorkspaceImage runId={run.id} path={path} /> : null;
   }
 
   const senderOf = (item: CollaborationRecord) =>
@@ -212,9 +235,9 @@ export function Collaboration({ workspace, collaboration, header, onOpenConsole,
         <View>
           {divider}
           <HumanMessage testID={entry.id} name={$t('你')} kind={entry.replyToMessageId ? $t('回复') : $t('消息')} to={entry.recipientName} time={entry.createdAt} footer={
-            <OutgoingMessageFeedback status={entry.status} error={entry.error} sending={sending} onRestore={() => restore(entry)} onRetry={() => void send(entry)} />
+            <OutgoingMessageFeedback status={entry.status} failureLabel={$t('发送失败')} sending={sending} onRestore={() => restore(entry)} onRetry={() => void send(entry)} />
           }>
-            {entry.content ? <Markdown size="body" content={entry.content} /> : null}
+            {entry.content ? <Markdown renderImage={renderImage} size="body" content={entry.content} /> : null}
             <LocalAttachments items={entry.attachments} />
           </HumanMessage>
         </View>
@@ -237,13 +260,13 @@ export function Collaboration({ workspace, collaboration, header, onOpenConsole,
               <View style={{ gap: 10 }}>{item.clarificationAnswers.map((answer, index) => (
                 <View key={answer.id} style={{ gap: 3 }}>
                   {answer.question ? <Txt variant="small" tone="secondary">{index + 1}. {answer.question}</Txt> : null}
-                  <Markdown size="body" content={answer.content} mentions={agents.map((agent) => agent.name)} />
+                  <Markdown renderImage={renderImage} size="body" content={answer.content} mentions={agents.map((agent) => agent.name)} />
                   <MessageAttachments items={answer.attachments as MessageAttachment[]} scope="runs" ownerId={run.id} />
                 </View>
               ))}</View>
             ) : (
               <>
-                <Markdown size="body" content={item.content} mentions={agents.map((agent) => agent.name)} />
+                <Markdown renderImage={renderImage} size="body" content={item.content} mentions={agents.map((agent) => agent.name)} />
                 <MessageAttachments items={item.attachments as MessageAttachment[]} scope="runs" ownerId={run.id} />
               </>
             )}
@@ -271,10 +294,10 @@ export function Collaboration({ workspace, collaboration, header, onOpenConsole,
             <View style={{ gap: 8 }}>{item.clarificationQuestions.map((question, index) => (
               <View key={question.id} style={{ flexDirection: 'row', gap: 6 }}>
                 <Txt weight="medium">{index + 1}.</Txt>
-                <View style={{ flex: 1 }}><Markdown size="body" content={question.content} mentions={agents.map(agent => agent.name)} /></View>
+                <View style={{ flex: 1 }}><Markdown renderImage={renderImage} size="body" content={question.content} mentions={agents.map(agent => agent.name)} /></View>
               </View>
             ))}</View>
-          ) : <Markdown size="body" content={item.content} mentions={agents.map((agent) => agent.name)} /> : null}
+          ) : <Markdown renderImage={renderImage} size="body" content={item.content} mentions={agents.map((agent) => agent.name)} /> : null}
           {!canReply ? <MessageAttachments items={item.attachments as MessageAttachment[]} scope="runs" ownerId={run.id} /> : null}
           {item.reason ? <Txt variant="small" tone="secondary">{$tm(item.reason)}</Txt> : null}
           {canReply ? <ClarificationBatchReply questions={batch} disabled={blocked} submitting={batchSubmitting}

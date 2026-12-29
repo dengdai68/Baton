@@ -22,14 +22,14 @@ export function useMessageList(page: Parameters<typeof messageListProps>[0]) {
 
 export type OutgoingMessageStatus = 'sending' | 'accepted' | 'unconfirmed';
 
-export function OutgoingMessageFeedback({ status, error, sending, onRestore, onRetry }: {
-  status: OutgoingMessageStatus; error?: string; sending: boolean; onRestore: () => void; onRetry: () => void;
+export function OutgoingMessageFeedback({ status, error, failureLabel, sending, onRestore, onRetry }: {
+  status: OutgoingMessageStatus; error?: string; failureLabel?: string; sending: boolean; onRestore: () => void; onRetry: () => void;
 }) {
   if (status === 'accepted') return null;
   if (status === 'sending') return <Txt variant="caption" tone="tertiary" accessibilityLiveRegion="polite">{$t('发送中…')}</Txt>;
   return (
     <View style={{ alignItems: 'flex-end', gap: 6 }}>
-      <Txt variant="caption" tone="danger" accessibilityLiveRegion="polite">{$t('未确认送达：{0}', [error || ''])}</Txt>
+      <Txt variant="caption" tone="danger" accessibilityLiveRegion="polite">{failureLabel || $t('未确认送达：{0}', [error || ''])}</Txt>
       <View style={{ flexDirection: 'row', gap: 4 }}>
         <IconButton icon={Undo2} label={$t('恢复草稿')} tone="neutral" tinted size={32} onPress={onRestore} />
         <IconButton icon={RotateCcw} label={$t('重试发送')} disabled={sending} tinted size={32} onPress={onRetry} />

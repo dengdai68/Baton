@@ -3,8 +3,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { ChevronDown, Search, Star } from 'lucide-react-native';
-import { useRef, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Pressable, ScrollView, View } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { FlatList, KeyboardAvoidingView, Modal, Pressable, ScrollView, View } from 'react-native';
 
 import { automations } from '@shared/contracts/automations.mjs';
 import { tasks } from '@shared/contracts/tasks.mjs';
@@ -57,9 +57,10 @@ function TaskFormBody({ catalog, fromChat, automation = false, existing, presetT
   const toast = useToast();
   const scope = useWorkspaceKey();
   const queryClient = useQueryClient();
-  const candidates = catalog.agents.filter((agent) => agent.status === 'active');
-  const teams = catalog.teams.filter((team) => team.status === 'active');
-  const expand = (memberIds: string[]) => memberIds.filter((id) => candidates.some((agent) => agent.id === id));
+  const candidates = useMemo(() => catalog.agents.filter(agent => agent.status === 'active'), [catalog.agents]);
+  const byId = useMemo(() => new Map(candidates.map(agent => [agent.id, agent])), [candidates]);
+  const teams = useMemo(() => catalog.teams.filter(team => team.status === 'active'), [catalog.teams]);
+  const expand = (memberIds: string[]) => memberIds.filter(id => byId.has(id));
   const presetTeam = presetTeamId ? teams.find((team) => team.id === presetTeamId) : null;
   const [title, setTitle] = useState(existing?.title || fromChat?.content.trim().split('\n')[0].slice(0,70) || '');
   const [objective, setObjective] = useState(existing?.objective || fromChat?.content || '');
@@ -74,9 +75,14 @@ function TaskFormBody({ catalog, fromChat, automation = false, existing, presetT
   const submitting = useRef(false);
   const [saving, setSaving] = useState<string | null>(null);
   const knownWorkflow = !workflow || catalog.workflowTemplates.some((template) => template.id === workflow);
-  const unavailable = members.filter((id) => !candidates.some((agent) => agent.id === id));
+  const unavailable = members.filter(id => !byId.has(id));
   const nameOf = (id: string) => catalog.agents.find((agent) => agent.id === id)?.name || existing?.memberSnapshots?.find((agent) => agent.id === id)?.name || $t('已删除员工 {0}', [id.slice(0, 8)]);
-  const matches = (text: string) => !query.trim() || text.toLowerCase().includes(query.trim().toLowerCase());
+  const filter = query.trim().toLowerCase();
+  const choices = useMemo(() => [...teams, ...candidates], [teams, candidates]);
+  const memberOptions = sheet === 'members'
+    ? [...choices, ...unavailable.map(id => ({ id, name: nameOf(id), missing: true }))]
+        .filter(item => !filter || item.name.toLowerCase().includes(filter))
+    : [];
 
   if (!candidates.length) return <View style={{ padding: 16 }}><Notice tone="attention" text={$t('请先创建或启用数字员工。')} /></View>;
 
@@ -209,44 +215,50 @@ function TaskFormBody({ catalog, fromChat, automation = false, existing, presetT
               <Txt variant="titleSm" weight="semibold">{sheet==='members'?$t('任务成员')+' · '+members.length:$t('流程模板')}</Txt>
               <Button size="sm" label={sheet==='members'?$t('确认'):$t('关闭')} onPress={dismiss}/>
             </View>
-            <ScrollView style={{flexShrink:1}} keyboardShouldPersistTaps="handled">
-              {sheet==='members' ? <>
+            {sheet==='members' ? <>
         <View style={{ marginHorizontal: 16, marginBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, borderRadius: metrics.radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bgInput }}>
           <Search size={16} color={colors.textTertiary} />
           <TextField value={query} onChangeText={setQuery} placeholder={$t('添加团队或数字员工')} style={{ flex: 1, borderWidth: 0, paddingHorizontal: 0 }} accessibilityLabel={$t('搜索团队或数字员工')} />
         </View>
-        <View style={{ marginHorizontal: 16, borderRadius: metrics.radius.md, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' }}>
-          {teams.filter((team) => matches(team.name)).map((team) => {
-            const ids = expand(team.memberAgentIds);
-            const all = ids.length > 0 && ids.every((id) => members.includes(id));
-            return (
-              <ChoiceRow key={team.id} selected={all} onPress={() => toggleTeam(team.memberAgentIds)} disabled={!ids.length}>
-                <GroupAvatar members={ids.map((id) => candidates.find((agent) => agent.id === id)!).filter(Boolean)} size={28} />
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Txt weight="medium" numberOfLines={1}>{team.name}</Txt>
-                  <Txt variant="caption" tone="tertiary">{$t('{0} 位员工 · 团队', [ids.length])}</Txt>
-                </View>
-                <Tag label={$t('团队')} tone="violet" />
-              </ChoiceRow>
-            );
-          })}
-          {candidates.filter((agent) => matches(agent.name) || matches(agent.description || '')).map((agent) => (
-            <ChoiceRow key={agent.id} selected={members.includes(agent.id)} onPress={() => toggle(agent.id)}>
-              <Avatar member={agent} size={28} manager={manager === agent.id} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Txt weight="medium" numberOfLines={1}>{agent.name}</Txt>
-                {agent.description ? <Txt variant="caption" tone="tertiary" numberOfLines={1}>{agent.description}</Txt> : null}
-              </View>
-            </ChoiceRow>
-          ))}
-          {unavailable.map((id) => (
-            <ChoiceRow key={id} selected onPress={() => toggle(id)}>
-              <Txt tone="danger" style={{ flex: 1 }} numberOfLines={1}>{nameOf(id)}</Txt>
-              <Tag label={$t('不可用')} tone="outline" />
-            </ChoiceRow>
-          ))}
-        </View>
-              </> :
+              <FlatList
+                style={{ flexShrink: 1, marginHorizontal: 16, borderRadius: metrics.radius.md, borderWidth: 1, borderColor: colors.border }}
+                data={memberOptions}
+                keyboardShouldPersistTaps="handled"
+                keyExtractor={item => item.id}
+                ListEmptyComponent={<View style={{ padding: 12 }}><Txt tone="tertiary">{$t('没有可添加的匹配项')}</Txt></View>}
+                renderItem={({ item }) => {
+                  if ('missing' in item) return (
+                    <ChoiceRow selected onPress={() => toggle(item.id)}>
+                      <Txt tone="danger" style={{ flex: 1 }} numberOfLines={1}>{item.name}</Txt>
+                      <Tag label={$t('不可用')} tone="outline" />
+                    </ChoiceRow>
+                  );
+                  if ('memberAgentIds' in item) {
+                    const ids = expand(item.memberAgentIds);
+                    const all = ids.length > 0 && ids.every(id => members.includes(id));
+                    return (
+                      <ChoiceRow selected={all} onPress={() => toggleTeam(item.memberAgentIds)} disabled={!ids.length}>
+                        <GroupAvatar members={ids.map(id => byId.get(id)!)} size={28} />
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Txt weight="medium" numberOfLines={1}>{item.name}</Txt>
+                          <Txt variant="caption" tone="tertiary">{$t('{0} 位员工 · 团队', [ids.length])}</Txt>
+                        </View>
+                        <Tag label={$t('团队')} tone="violet" />
+                      </ChoiceRow>
+                    );
+                  }
+                  return (
+                    <ChoiceRow selected={members.includes(item.id)} onPress={() => toggle(item.id)}>
+                      <Avatar member={item} size={28} manager={manager === item.id} />
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Txt weight="medium" numberOfLines={1}>{item.name}</Txt>
+                        {item.description ? <Txt variant="caption" tone="tertiary" numberOfLines={1}>{item.description}</Txt> : null}
+                      </View>
+                    </ChoiceRow>
+                  );
+                }}
+              />
+            </> : <ScrollView style={{flexShrink:1}} keyboardShouldPersistTaps="handled">
         <View style={{ marginHorizontal: 16, borderRadius: metrics.radius.md, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' }}>
           {[{ id: '', name: $t('默认协作') }, ...(!knownWorkflow ? [{ id: workflow, name: $t('{0}（已删除，请重新选择）', [existing?.workflowSnapshot?.name || $t('原流程模板')]) }] : []), ...catalog.workflowTemplates].map((template, index) => (
             <ChoiceRow key={template.id || 'default'} selected={workflow === template.id} onPress={() => {setWorkflow(template.id); dismiss();}}>
@@ -255,8 +267,7 @@ function TaskFormBody({ catalog, fromChat, automation = false, existing, presetT
           ))}
         </View>
 
-              }
-            </ScrollView>
+            </ScrollView>}
           </View>
         </KeyboardAvoidingView>
       </Modal>}

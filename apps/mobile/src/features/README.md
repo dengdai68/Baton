@@ -7,3 +7,5 @@
 - `catalog.ts` 汇总代码共用的目录信息，`settings.tsx` 提供共用设置界面。
 
 tasks/projects.ts 维护项目筛选及写入参数，tasks/project-picker.tsx 提供筛选、表单和批量移动共用的项目选择器。
+
+新建任务成员使用 FlatList 和固定搜索栏，只按名字筛选。工作区发送和重试按请求 ID 与服务端记录合并，仅移除已经提交的文字和附件。

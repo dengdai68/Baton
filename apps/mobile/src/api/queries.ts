@@ -51,7 +51,8 @@ export function useMessageDraft(resource: 'chat' | 'run' | 'run-reply', id: stri
   const subscribe = useCallback((notify: () => void) => observer.subscribe(notify), [observer]);
   const snapshot = () => client.getQueryData<string>(observer.options.queryKey) ?? '';
   const text = useSyncExternalStore(subscribe, snapshot, snapshot);
-  return [text, (value: string) => client.setQueryData(observer.options.queryKey, value)] as const;
+  return [text, (value: string | ((current: string) => string)) =>
+    client.setQueryData<string>(observer.options.queryKey, old => typeof value === 'function' ? value(old ?? '') : value)] as const;
 }
 
 /** GET a JSON resource of the open workspace. */

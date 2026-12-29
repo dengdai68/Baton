@@ -5,7 +5,7 @@ import { useWorkspaceKey } from '@/api/queries';
 import { $t } from '@/i18n';
 import { useClient } from '@/workspace/session';
 
-export type RuntimeProfile = { id: string; provider: string; installed?: boolean; enabled?: boolean; model?: string; effort?: string; employeeCount?: number };
+export type RuntimeProfile = { id: string; provider: string; installed?: boolean; enabled?: boolean; model?: string; effort?: string };
 export type GitProvider = { id: string; label: string; host: string; configured: boolean };
 export type WorkspacePaths = {
   workspaceRoot?: string; version?: string; businessRoot?: string; databasePath?: string; runFilesRoot?: string;
@@ -34,10 +34,6 @@ export function useExecutionLogs() {
     getNextPageParam: (page) => (page.hasMore ? page.nextBefore : undefined),
   });
 }
-
-/** Two-letter Runtime marks (same as the Mac's runtime settings). */
-const RUNTIME_MARKS: Record<string, string> = { 'claude-code': 'CC', codex: 'CX', dsh: 'DS', opencode: 'OC', cursor: 'CU', gemini: 'GE', qwen: 'QW', kimi: 'KM', pi: 'PI' };
-export const runtimeMark = (provider: string, label: string) => RUNTIME_MARKS[provider] || label.slice(0, 2).toUpperCase();
 
 /** Appearance preference names (shared by the hub and the appearance page). */
 export const themeName = (theme: string) => ({ system: $t('跟随系统'), light: $t('浅色'), dark: $t('深色') } as Record<string, string>)[theme] || theme;

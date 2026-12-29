@@ -1,4 +1,5 @@
 declare module '@shared/console-projections.mjs' {
+  export function messageFilePath(href: string, root?: string, scope?: {runId?: string; documentPath?: string}): string | null;
   export function createGitLabelScanner(
     read: (path: string) => Promise<{ isGitRepository: boolean; gitBranch?: string | null; gitShortCommit?: string | null }>,
     publish: (path: string, label: string) => void,

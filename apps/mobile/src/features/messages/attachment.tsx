@@ -26,6 +26,17 @@ function fitted(ratio: number) {
   return { width, height: width / ratio };
 }
 
+export function WorkspaceImage({ runId, path }: { runId: string; path: string }) {
+  const client = useClient();
+  const scope = useWorkspaceKey();
+  const name = path.split('/').pop() || path;
+  const url = '/api/runs/' + encodeURIComponent(runId) + '/working-directory/content?path=' + encodeURIComponent(path) + '&raw=1';
+  const load = () => client.file(url, { fileName: name });
+  const image = useQuery({ queryKey: [...scope, 'raw', url], queryFn: load, staleTime: 60_000 });
+  return <InlineImage name={name} thumbnailUri={image.data ?? null} loading={image.isPending} failed={image.isError}
+    loadFull={async () => image.data ?? load()} />;
+}
+
 /** Inline image + viewer; source is a local file uri or a remote attachment. */
 function InlineImage({ name, thumbnailUri, loadFull, share, loading, failed }: {
   name: string; thumbnailUri: string | null; loadFull: () => Promise<string>; share?: () => Promise<void>; loading?: boolean; failed?: boolean;

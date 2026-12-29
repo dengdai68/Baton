@@ -1,6 +1,7 @@
+import { messageFilePath } from '../../../client/console-projections.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { messageListProps } from '../src/features/messages/history.ts';
+import { hasMessageReceipt, messageListProps, remainingDraft, remainingAttachments } from '../src/features/messages/history.ts';
 
 const at = (y: number, height = 2000, velocity = 0) => ({
   nativeEvent: { contentOffset: { y }, contentSize: { height }, layoutMeasurement: { height: 600 }, velocity: { y: velocity } },
@@ -51,4 +52,29 @@ test('no duplicate or exhausted history requests', () => {
     props().onScroll(at(1360));
   }
   assert.equal(count(), 0);
+});
+
+test('a retry clears the submitted collaboration draft but keeps later edits and attachments', () => {
+  assert.equal(remainingDraft(' 继续执行\n', '继续执行'), '');
+  assert.equal(remainingDraft('', '继续执行'), '');
+  assert.equal(remainingDraft(' 新草稿 ', '继续执行'), ' 新草稿 ');
+  assert.deepEqual(remainingAttachments([{key:'old'}, {key:'new'}], [{key:'old'}]), [{key:'new'}]);
+});
+
+test('lost acknowledgement is resolved only by a matching saved request', () => {
+  const pages = [{ items: [{ clientRequestId: null }] }, { items: [{ clientRequestId: 'sent' }] }];
+  assert.equal(hasMessageReceipt(pages, 'sent'), true);
+  assert.equal(hasMessageReceipt(pages, 'other'), false);
+  assert.equal(hasMessageReceipt(undefined, 'sent'), false);
+});
+
+test('collaboration images resolve inside the workspace or current trace only', () => {
+  const path = (url: string) => messageFilePath(url, '/work', { runId: 'one' });
+  assert.equal(path('docs/image%20A.png'), 'docs/image A.png');
+  assert.equal(path('file:///work/image.jpg'), 'image.jpg');
+  const trace = '/records/runs/one/traces/trace_a/output/a.png';
+  assert.equal(path(trace), trace);
+  assert.equal(path(trace.replace('/one/', '/two/')), null);
+  assert.equal(path('../outside.png'), null);
+  assert.equal(path('https://example.org/remote.png'), null);
 });

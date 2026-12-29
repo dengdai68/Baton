@@ -24,3 +24,17 @@ export function messageListProps(page: Page, drag: { current: number | null }) {
     scrollEventThrottle: 64,
   };
 }
+
+/** A late acknowledgement must not erase a new draft typed while sending. */
+export function remainingDraft(current: string, submitted: string) {
+  return current.trim() === submitted.trim() ? '' : current;
+}
+
+export function remainingAttachments<T extends {key: string}>(current: T[], submitted: {key: string}[]) {
+  const sent = new Set(submitted.map(file => file.key));
+  return current.filter(file => !sent.has(file.key));
+}
+
+export function hasMessageReceipt(pages: { items: { clientRequestId?: string | null }[] }[] | undefined, id: string) {
+  return pages?.some(page => page.items.some(item => item.clientRequestId === id)) ?? false;
+}

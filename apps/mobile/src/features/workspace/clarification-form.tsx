@@ -110,7 +110,7 @@ export function ClarificationReply({ question, disabled, submitting, onSubmit, h
         onSend={() => onSubmit?.(question.id, text, draft, update, () => setText(''))}
         sending={submitting} disabled={disabled || submitting} attachments={attachments}
         onRemoveAttachment={(key) => update({ ...draft, attachments: attachments.filter((item) => item.key !== key), error: undefined })} />}
-      {draft.error ? <Txt variant="small" tone="danger" accessibilityLiveRegion="polite">{$t('未确认答复已保存：{0} 可原样重试。', [draft.error])}</Txt> : null}
+      {draft.error ? <Txt variant="small" tone="danger" accessibilityLiveRegion="polite">{$t('发送失败')}</Txt> : null}
       {!hideSubmit ? <Txt variant="caption" tone="tertiary">{$t('答复对本任务成员可见')}</Txt> : null}
     </View>
   );
