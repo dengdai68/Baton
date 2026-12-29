@@ -10,7 +10,7 @@ import { useAutomations, type AutomationFilter } from '@/features/automations/mo
 import { $t, useLocale } from '@/i18n';
 import { useTheme } from '@/theme';
 import { IconButton } from '@/ui/icon-button';
-import { EmptyState, ErrorState, LoadingState } from '@/ui/states';
+import { EmptyState, LoadingState, WorkspaceListError } from '@/ui/states';
 import { Txt } from '@/ui/text';
 import { StatusFilter, TabToolbar } from '@/ui/toolbar';
 
@@ -37,7 +37,7 @@ export default function Automations() {
         ]}/>
       </View>
       <FlatList
-        ListHeaderComponent={list.isRefetchError && list.data ? <Txt tone="tertiary">{list.error?.message}</Txt> : undefined}
+        ListHeaderComponent={items.length > 0 && list.isRefetchError ? <WorkspaceListError error={list.error} /> : undefined}
         data={items}
         keyExtractor={(item) => item.id}
         keyboardDismissMode="on-drag"
@@ -56,7 +56,7 @@ export default function Automations() {
             </View>
           </Pressable>
         )}
-        ListEmptyComponent={list.isPending ? <LoadingState /> : list.error ? <ErrorState message={list.error.message} onRetry={() => void list.refetch()} />
+        ListEmptyComponent={list.isPending ? <LoadingState /> : list.error ? <WorkspaceListError error={list.error} onRetry={() => void list.refetch()} />
           : <EmptyState icon={CalendarClock} title={filtered ? $t('没有匹配的自动化') : $t('暂无自动化')} description={filtered ? undefined : $t('用 Cron 安排重复任务，独立记录每轮执行与成果。')} />}
         contentContainerStyle={{ paddingBottom: 16 }}
       />

@@ -12,7 +12,7 @@ import { useTheme } from '@/theme';
 import { Avatar, ChatGroupAvatar } from '@/ui/avatar';
 import { IconButton } from '@/ui/icon-button';
 import { TabToolbar } from '@/ui/toolbar';
-import { EmptyState, ErrorState, LoadingState } from '@/ui/states';
+import { EmptyState, LoadingState, WorkspaceListError } from '@/ui/states';
 import { Txt } from '@/ui/text';
 
 export default function Chats() {
@@ -54,7 +54,7 @@ export default function Chats() {
         <IconButton icon={Plus} label={$t('发起沟通')} onPress={() => router.push('/chat/new')} />
       </TabToolbar>
       <FlatList
-        ListHeaderComponent={list.isRefetchError && list.data ? <Txt tone="tertiary">{list.error?.message}</Txt> : undefined}
+        ListHeaderComponent={conversations.length > 0 && list.isRefetchError ? <WorkspaceListError error={list.error} /> : undefined}
         style={{ backgroundColor: colors.bgCanvas, borderTopWidth: 1, borderTopColor: colors.borderSubtle }}
         data={conversations}
         keyExtractor={(item) => item.id}
@@ -62,7 +62,7 @@ export default function Chats() {
         keyboardDismissMode="on-drag"
         refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
         onEndReached={() => { if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage(); }}
-        ListEmptyComponent={list.isPending ? <LoadingState /> : list.error ? <ErrorState message={list.error.message} onRetry={() => void list.refetch()} />
+        ListEmptyComponent={list.isPending ? <LoadingState /> : list.error ? <WorkspaceListError error={list.error} onRetry={() => void list.refetch()} />
           : <EmptyState icon={MessageSquare} title={query ? $t('没有匹配的会话') : $t('还没有沟通')} description={query ? undefined : $t('与员工私聊讨论需求，或建立群聊并通过 @ 定向提问。')} />}
         contentContainerStyle={{ paddingBottom: 16 }}
       />

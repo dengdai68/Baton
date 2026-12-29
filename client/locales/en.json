@@ -3214,6 +3214,7 @@
  "云端工作空间…": "Cloud Workspace…",
  "连接 iPhone…": "Connect iPhone…",
  "工作空间证书已变化，请在 Mac 上重新生成配对码后再连接。": "The workspace certificate has changed. Generate a new pairing code on the Mac, then connect again.",
+ "工作空间连接失败": "Workspace connection failed",
  "无法连接工作空间：{0}": "Can't connect to the workspace: {0}",
  "实时连接已断开（{0}）": "Live connection lost ({0})",
  "请求失败（{0}）": "Request failed ({0})",
