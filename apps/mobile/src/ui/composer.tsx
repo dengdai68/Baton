@@ -3,8 +3,9 @@
 import { requireNativeView } from 'expo';
 import { Image } from 'expo-image';
 import { ArrowUp, AtSign, Image as ImageIcon, Paperclip, X } from 'lucide-react-native';
-import { type ReactNode, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type ViewProps } from 'react-native';
+import { insertedMentionAt, editMentions, insertMention, mentionParts, type Mention } from '@shared/contracts/addresses.mjs';
+import { type ReactNode, useRef, useState } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ViewProps } from 'react-native';
 
 import { $t } from '@/i18n';
 import { fileExtension, isImageName, type LocalAttachment } from '@/lib/attachments';
@@ -51,7 +52,7 @@ export function ComposerLayout({ children, style, keyboardVerticalOffset = 0 }: 
 
 type Props = {
   value: string;
-  onChange: (value: string) => void;
+  onChange: (value: string, tags?: Mention[]) => void;
   onSend: () => void;
   sending?: boolean;
   disabled?: boolean;
@@ -59,28 +60,63 @@ type Props = {
   submitLabel?: string;
   hasSelection?: boolean;
   hideSubmit?: boolean;
+  inputLabel?: string;
+  inputHeight?: number;
+  invalid?: boolean;
+  savedThumbnail?: (file: LocalAttachment) => ReactNode;
   askUser?: boolean;
   attachments: LocalAttachment[];
   onAttach?: (kind: 'file' | 'image') => void;
   onRemoveAttachment?: (key: string) => void;
   mentionables?: Mentionable[];
+  mentions?: Mention[];
 };
 
-/** The "@query" being typed at the end of the draft, if any. */
-function mentionQuery(text: string): string | null {
-  const match = /(?:^|\s)@([^\s@]*)$/.exec(text);
-  return match ? match[1] : null;
-}
-
-export function Composer({ value, onChange, onSend, sending, disabled, placeholder, submitLabel, hasSelection, hideSubmit, askUser, attachments, onAttach, onRemoveAttachment, mentionables = [] }: Props) {
+export function Composer({ inputLabel, inputHeight, invalid, savedThumbnail, value, onChange, onSend, sending, disabled, placeholder, submitLabel, hasSelection, hideSubmit, askUser, attachments, onAttach, onRemoveAttachment, mentionables = [], mentions = [] }: Props) {
   const { colors, metrics, scheme } = useTheme();
   const [focused, setFocused] = useState(false);
-  const query = mentionQuery(value);
-  const suggestions = query === null ? [] : mentionables.filter((member) => member.name.toLowerCase().includes(query.toLowerCase())).slice(0, 6);
+  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const [selection,setSelection] = useState({start:value.length,end:value.length});
+  const caret = Math.min(selection.end,value.length);
+  const [mentionAt,setMentionAt] = useState<number | null>(null);
+  const suggestions = mentionAt !== null && value[mentionAt] === '@' ? mentionables : [];
   const canSend = !disabled && !sending && (value.trim().length > 0 || attachments.length > 0 || hasSelection);
 
-  function insertMention(member: Mentionable) {
-    onChange(value.replace(/@([^\s@]*)$/, '@' + member.name + ' '));
+  function applyEdit(text: string, tags: Mention[], position: number) {
+    onChange(text,tags);
+    setSelection({start:position,end:position});
+    input.current?.focus();
+    requestAnimationFrame(()=>input.current?.setSelection(position,position));
+  }
+
+  function pick(member: Mentionable) {
+    if (mentionAt === null) return;
+    setMentionAt(null);
+    const next=insertMention(value,mentions,mentionAt,mentionAt+1,member);
+    applyEdit(next.value,next.mentions,next.caret);
+  }
+
+  function typeAt() {
+    setMentionAt(selection.start);
+    const text=value.slice(0,selection.start)+'@'+value.slice(caret);
+    applyEdit(text,editMentions(value,text,mentions,selection.start+1),selection.start+1);
+  }
+
+  function changeText(text:string) {
+    setMentionAt(mentionables.length ? insertedMentionAt(value,text,selection) : null);
+    if (mentions.length) {
+      const position=selection.start+1===selection.end ? selection.start : selection.end+text.length-value.length;
+      const erased=mentions.find(tag=>selection.start===selection.end && text.length===value.length-1 &&
+        (caret===tag.end || caret===tag.end+1 && value[tag.end]===' ') &&
+        text===value.slice(0,caret-1)+value.slice(caret));
+      if (erased) {
+        const next=value.slice(0,erased.start)+value.slice(caret);
+        applyEdit(next,editMentions(value,next,mentions,erased.start),erased.start);
+        return;
+      }
+      return onChange(text,editMentions(value,text,mentions,Math.max(0,position)));
+    }
+    onChange(text);
   }
 
   const iconButton = (Icon: typeof Paperclip, label: string, onPress: () => void) => (
@@ -93,18 +129,18 @@ export function Composer({ value, onChange, onSend, sending, disabled, placehold
   return (
     <View style={submitLabel || hideSubmit ? undefined : { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8, backgroundColor: colors.bgCanvas }}>
       {suggestions.length ? (
-        <View style={{ marginBottom: 6, borderRadius: metrics.radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bgRaised, overflow: 'hidden' }}>
+        <ScrollView keyboardShouldPersistTaps="always" style={{ maxHeight: 220, marginBottom: 6, borderRadius: metrics.radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bgRaised, overflow: 'hidden' }}>
           {suggestions.map((member) => (
-            <Pressable key={member.id} accessibilityRole="button" onPress={() => insertMention(member)}
+            <Pressable key={member.id} accessibilityRole="button" onPress={() => pick(member)}
               style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, minHeight: 44, backgroundColor: pressed ? colors.bgHover : 'transparent' })}>
               <Avatar member={member} size={24} />
               <Txt numberOfLines={1}>{member.name}</Txt>
             </Pressable>
           ))}
-        </View>
+        </ScrollView>
       ) : null}
       <View style={{ borderRadius: askUser ? 10 : metrics.radius.lg, borderWidth: 1,
-        borderColor: focused ? colors.accent : askUser ? '#8a93a3' : colors.border, backgroundColor: colors.bgInput, overflow: 'hidden' }}>
+        borderColor: invalid ? colors.stFailed : focused ? colors.accent : askUser ? '#8a93a3' : colors.border, backgroundColor: colors.bgInput, overflow: 'hidden' }}>
         {attachments.length ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, padding: 8, paddingBottom: 0, alignItems: 'flex-start' }}>
             {attachments.map((item) => {
@@ -117,7 +153,7 @@ export function Composer({ value, onChange, onSend, sending, disabled, placehold
               // Mac draft rule: images show a square preview, other files a named chip.
               return isImageName(item.name) ? (
                 <View key={item.key} style={{ width: 56, height: 56, marginTop: 6, marginRight: 6 }}>
-                  <Image source={{ uri: item.uri }} style={{ width: 56, height: 56, borderRadius: metrics.radius.sm }} contentFit="cover" accessibilityLabel={item.name} />
+                  {!item.uri && savedThumbnail ? savedThumbnail(item) : <Image source={{ uri: item.uri }} style={{ width: 56, height: 56, borderRadius: metrics.radius.sm }} contentFit="cover" accessibilityLabel={item.name} />}
                   {remove}
                 </View>
               ) : (
@@ -134,25 +170,34 @@ export function Composer({ value, onChange, onSend, sending, disabled, placehold
           </ScrollView>
         ) : null}
         <TextInput
-          value={value}
-          onChangeText={onChange}
+          ref={input}
+          value={mentions.length ? undefined : value}
+          onSelectionChange={mentionables.length ? event=>{
+            const next = event.nativeEvent.selection;
+            setSelection(next);
+            setMentionAt(at => at !== null && next.start === next.end && next.start === at+1 ? at : null);
+          } : undefined}
+          onChangeText={changeText}
           editable={!disabled}
           multiline={!askUser}
           placeholder={placeholder || $t('输入消息…')}
           placeholderTextColor={askUser ? (scheme === 'dark' ? '#abb2c0' : '#5f6775') : colors.textTertiary}
           onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          accessibilityLabel={$t('消息内容')}
-          style={{ minHeight: askUser ? 34 : 44, maxHeight: askUser ? 34 : 160, paddingHorizontal: 12,
+          onBlur={() => { setFocused(false); setMentionAt(null); }}
+          onPressIn={() => setMentionAt(null)}
+          accessibilityLabel={inputLabel || $t('消息内容')}
+          style={{ minHeight: inputHeight ?? (askUser ? 34 : 44), ...(inputHeight && {textAlignVertical: 'top' as const}), maxHeight: askUser ? 34 : 160, paddingHorizontal: 12,
             ...(askUser && Platform.OS === 'android'
               ? { paddingVertical: 0, textAlignVertical: 'center' as const, includeFontPadding: false }
               : { paddingTop: askUser ? 6 : 10, paddingBottom: 6, lineHeight: askUser ? 20 : 22 }),
             fontSize: askUser ? 14 : 16, color: askUser && scheme === 'light' ? '#1b1f26' : colors.text, fontFamily: askUser ? 'Noto Sans SC' : undefined }}
-        />
+        >{mentions.length ? <Text>{mentionParts(value,mentions).map((part,index)=>part.tag
+          ? <Text key={index} style={{backgroundColor:colors.accentSoft,color:colors.accentText}}>{part.text}</Text>
+          : part.text)}</Text> : undefined}</TextInput>
         {(onAttach || mentionables.length || !hideSubmit) ? <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, paddingBottom: 4 }}>
           {onAttach ? iconButton(Paperclip, $t('添加附件'), () => onAttach('file')) : null}
           {onAttach ? iconButton(ImageIcon, $t('添加图片'), () => onAttach('image')) : null}
-          {mentionables.length ? iconButton(AtSign, $t('提及成员'), () => onChange(value + (value && !/\s$/.test(value) ? ' @' : '@'))) : null}
+          {mentionables.length ? iconButton(AtSign, $t('提及成员'), typeAt) : null}
           <View style={{ flex: 1 }} />
           {!hideSubmit && (submitLabel ? <Button label={submitLabel} loading={sending} disabled={!canSend} onPress={onSend} style={{ marginRight: 8 }} /> : (
           <Pressable accessibilityRole="button" accessibilityLabel={$t('发送')} accessibilityState={{ disabled: !canSend, busy: Boolean(sending) }}

@@ -42,7 +42,7 @@ try{
   const employee=(await api('/api/agents',{name:'事实编辑',systemPrompt:'使用所选原生 Skill 读取真实事实并完成交付，不猜测，不编排流程。',runtime:{profileId:profile.id,extensionSelection:{pluginIds:[installed.id],mcpIds:[]}}})).agent;
   let team,flow,frozen;
   if(real){
-    const manager=(await api('/api/agents',{name:'知识经理',kind:'manager',systemPrompt:'只有 facts 一个节点。首次 managerDecision(nextNodeId=facts,nextAgentId=事实编辑真实ID) 派工；实际收到交接后 managerDecision(nextNodeId=null,nextAgentId=null) 提交人类验收。不得自己执行业务。',runtime:{profileId:profile.id}})).agent;
+    const manager=(await api('/api/agents',{name:'知识经理',kind:'manager',systemPrompt:'只有 facts 一个节点。首次 在正文用点名标签 将 facts 派给事实编辑 派工；实际收到交接后 调用 coordinate 的 submit 提交人类验收。不得自己执行业务。',runtime:{profileId:profile.id}})).agent;
     team=(await api('/api/teams',{name:'定时更新验收组',memberAgentIds: [...new Set([employee.id, manager.id])]})).team;
     flow=(await api('/api/workflow-templates',{name:'事实简报',nodes:[{id:'facts',title:'核验当前事实',staffingGuidance:'选择事实编辑',deliverable:'使用 current-facts 原生 Skill，实际读取其事实文件，将原值和真实读取来源写入 docs/facts/brief.md。不要猜测，不读取数据库或凭据。',artifactPaths:['docs/facts/'],dependsOn:[]}]})).workflowTemplate;
     frozen=(await api('/api/tasks',{managerAgentId:'system_project_manager',title:'更新前冻结，不执行',objective:'只冻结原插件版本',memberAgentIds: team.memberAgentIds,workflowTemplateId:flow.id})).task;

@@ -418,7 +418,7 @@ test('MCP details redact credentials; unsupported fields and multi-server input 
   const {market}=await fixture(t),entry=await market.add(mcp),detail=await market.detail(entry.id,'mcp');
   assert.match(detail.configuration.mcpServers.calculator.env.EXAMPLE_TOKEN,/REDACTED|已隐藏/);
   assert.doesNotMatch(JSON.stringify(detail),/PRIVATE_SENTINEL/);
-  for(const content of ['{bad','{"mcpServers":{"a":{"command":"node"},"b":{"command":"node"}}}','{"mcpServers":{"baton_history":{"command":"node"}}}','{"mcpServers":{"x":{"command":"node","unknown":true}}}']) await assert.rejects(market.add({...mcp,content}));
+  for(const content of ['{bad','{"mcpServers":{"a":{"command":"node"},"b":{"command":"node"}}}','{"mcpServers":{"baton_platform":{"command":"node"}}}','{"mcpServers":{"x":{"command":"node","unknown":true}}}']) await assert.rejects(market.add({...mcp,content}));
   const remote=await market.add({...mcp,content:'{"mcpServers":{"remote":{"type":"http","url":"https://example.com/mcp"}}}'});
   assert.equal((await market.resolve({...empty,mcpIds:[remote.id]},'codex')).extensionManifest.length,1);
 });
@@ -450,7 +450,7 @@ test('market versions are immutable, private, selectable and persistent without 
 test('market rejects invalid, duplicate, reserved, incompatible and missing selections', async t => {
   const {root,market} = await fixture(t);
   await assert.rejects(market.add({...mcp,content:'{bad'}));
-  await assert.rejects(market.add({...mcp,content:'{"mcpServers":{"baton_history":{"command":"node"}}}'}));
+  await assert.rejects(market.add({...mcp,content:'{"mcpServers":{"baton_platform":{"command":"node"}}}'}));
   await assert.rejects(market.add({...mcp,content:'{"mcpServers":{"x":{"command":"node","unknown":true}}}'}));
   const a = await market.add(mcp), b = await market.add(mcp);
   await assert.rejects(market.resolve({pluginIds:[],mcpIds:[a.id,a.id]},'claude-code'));

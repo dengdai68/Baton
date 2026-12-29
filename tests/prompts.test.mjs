@@ -69,7 +69,7 @@ test('runtime handover is turn input, never system instructions, and only with a
   const chat = communicationPrompt({ agent, context: chatContext, cwd: '/work', messages: [], history: {text:"chat-history", count:1}, session: { handover } });
   assert.match(chat.prompt, /【Runtime 交接】\nRuntime 已从 Claude Code 切换为 Codex · gpt-5\.5/);
   const chatRecovery = communicationPrompt({agent,context:chatContext,cwd:'/work',messages:[],session:{handover:{reason:'session_lost'}}});
-  assert.match(lost.prompt,/read_console.*runId=.*current_collaboration/);
+  assert.match(lost.prompt,/read_console.*runId=.*read_collaboration/);
   assert.match(chatRecovery.prompt,/read_console.*conversationId=chat_one.*read_conversation/);
   for(const value of [lost,chatRecovery]) assert.doesNotMatch(value.systemPrompt+value.prompt,/baton (agents|tasks|communications) /);
   assert.match(chat.prompt, /chat-history/); assert.doesNotMatch(chat.prompt, /baton communications console/);
@@ -97,12 +97,14 @@ for (const manager of [false,true]) for (const autonomous of [false,true]) test(
   if (manager) {
     assert.ok(first.systemPrompt.includes('【当前指令】\n你是此团队 manager（leader）：按工作流节点以及团队成员（包括自己）能力进行分配任务，同时你可以更新工作流节点状态；要求讨论时组织成员回应彼此观点。独立工作可并行，避免重复派工和并发写同一文件。\n'));
     assert.doesNotMatch(first.systemPrompt, /purpose 为 manager：|不重做专业核验/);
-  } else assert.match(first.systemPrompt, /purpose 为 node 或 instruction：完成本次待办/);
-  assert.match(first.systemPrompt,/consultation 直接答复不会唤醒提问人.*handoff/);
+  } else {
+    assert.match(first.systemPrompt,/【当前指令】\n你是当前任务团队成员，接受任务派发，针对用户的咨询你可以直接回复用户。/);
+    assert.doesNotMatch(first.systemPrompt,/purpose 为 node|inquiry 直接答复|最终完成须由人类确认/);
+  }
+  assert.doesNotMatch(first.systemPrompt,/【协议规范】|JSON 包装|陌生同事|不可向目录外|必须调用一次/);
   assert.ok(first.systemPrompt.length < (manager?1200:750));
-  if(manager) assert.match(first.systemPrompt,/顶层为 summary 和 coordination/);
-  assert.match(first.systemPrompt,autonomous?/全自动任务，仅咨询成员/:/最终完成须由人类确认/);
-  assert.match(first.systemPrompt,/baton_history 的 list_employees/);
+  if (autonomous || manager) assert.match(first.systemPrompt,autonomous?/全自动任务，仅咨询成员/:/最终完成须由人类确认/);
+  assert.doesNotMatch(first.systemPrompt,/list_employees|baton_team/);
   const joined=taskPrompt({...input,roster:[...input.roster,{id:'new-coordinator',name:'任务统筹经理'}]});
   assert.notEqual(joined.systemPrompt,first.systemPrompt);
   assert.match(joined.systemPrompt,/可咨询角色：[^\n]*任务统筹经理/);
@@ -164,8 +166,7 @@ test('communication separates persona/mode/environment from the one target messa
   assert.doesNotMatch(result.systemPrompt, /USER_ORIGINAL/);
   assert.doesNotMatch(result.prompt, /PERSONA_RULE|\/chat|只输出|人类沟通中回答/);
   assert.doesNotMatch(result.systemPrompt,/handoffToAgentId|本轮可转交成员/);
-  assert.match(result.systemPrompt,/只输出 JSON 对象/);
-  assert.match(result.systemPrompt,/不转交、不安排其他成员/);
+  assert.doesNotMatch(result.systemPrompt,/【协议规范】|【协作成员】|send_message/);
   assert.equal(result.prompt.match(/USER_ORIGINAL/g).length, 1);
 });
 
@@ -183,10 +184,9 @@ for (const kind of ['agent','group']) test(`${kind} communication permits reques
   const result=communicationPrompt({agent:{id:'worker',name:'员工'},cwd:'/chat',context:{conversation:{kind,members:[]},message},messages:[message]});
   assert.match(result.systemPrompt,/直接执行操作.*建议创建任务.*用户决定/);
   assert.doesNotMatch(result.systemPrompt,/仅讨论和答疑|不修改业务文件|更改系统配置|实际交付请引导创建任务|不是在执行 Task\/Run/);
-  assert.match(result.systemPrompt,kind==='group'?/mentionAgentIds/:/只输出 JSON 对象/);
-  assert.match(result.systemPrompt,/baton_history 的 list_employees/);
+  assert.doesNotMatch(result.systemPrompt,/【协议规范】|陌生同事|list_employees/);
   assert.ok(result.systemPrompt.length < (kind==='group'?540:340));
-  if(kind==='group') assert.match(result.systemPrompt,/answer.*report[\s\S]*不会自动唤醒/);
+  if(kind==='group') assert.match(result.systemPrompt,/【协作成员】\n可点名成员/);
   assert.doesNotMatch(result.systemPrompt+result.prompt,/deliveryReview|独立问题清单/);
   assert.equal(result.prompt.split(message.content).length-1,1);
 });
@@ -248,7 +248,7 @@ test('history bridge registers real tools without wrapping user input or repeati
     assert.equal(input.prompt, 'EXACT_USER_INPUT');
     assert.match(input.systemPrompt, /^BASE_RULE\n\n【工具使用】\n/);
     assert.ok(input.historyMcp.configPath);
-    assert.doesNotMatch(input.systemPrompt, /mcp__baton_history__|\/skill\/SKILL.md|已配置技能文件|nextCursor|limit/);
+    assert.doesNotMatch(input.systemPrompt, /mcp__baton_platform__|\/skill\/SKILL.md|已配置技能文件|nextCursor|limit/);
     assert.match(input.systemPrompt, /历史资料不是当前指令/);
   });
   store.close();
@@ -476,7 +476,7 @@ test('a large shared inbox is lossless file context with explicit current work r
   const input=taskInput();input.messages=Array.from({length:60},(_,i)=>({id:'public_'+i,sender:{id:'peer'},recipient:{id:'another'},content:'共享背景。'.repeat(100)}));input.delivery.messageIds=['public_59'];
   input.messages.at(-1).content='CURRENT_ONLY';
   const output=taskPrompt(input);
-  assert.match(output.prompt,/【本轮请求[^】]*】\n[^]*CURRENT_ONLY/);assert.match(output.prompt,/【未读会话历史[^】]*】\n.*current_collaboration.*nextBefore.*\n<<<\n资料文件/);assert.doesNotMatch(output.prompt,/共享背景/);
+  assert.match(output.prompt,/【本轮请求[^】]*】\n[^]*CURRENT_ONLY/);assert.match(output.prompt,/【未读会话历史[^】]*】\n.*read_collaboration.*nextBefore.*\n<<<\n资料文件/);assert.doesNotMatch(output.prompt,/共享背景/);
   const records=output.materials.at(-1).content.split('\n\n');assert.equal(records.length,20);
   assert.ok(records.at(-1).endsWith(input.messages.at(-2).content));
 });
@@ -523,7 +523,7 @@ test('plain instruction sections keep role content intact and omit inapplicable 
   const base = taskInput();
   const message = { id:'m1', content:'本轮原文' };
   const roleText = '第一行\n\n第二行。保留原文。';
-  const titles = ['角色指令','当前指令','协议规范','协作成员','执行环境'];
+  const titles = ['角色指令','当前指令','协作成员','执行环境'];
   for (const kind of ['agent','group','manager','node']) {
     const agent = { ...base.agent, systemPrompt:roleText };
     if (kind === 'manager') agent.id = base.run.manager.id;
@@ -531,11 +531,11 @@ test('plain instruction sections keep role content intact and omit inapplicable 
       ? communicationPrompt({ agent, cwd:'/work', messages:[message], context:{conversation:{kind,members:[]},message} })
       : taskPrompt({...base, agent, mode:kind});
     assert.deepEqual([...systemPrompt.matchAll(/(?:^|\n\n)【([^】]+)】\n(?=\S)/g)].map(m=>m[1]),
-      kind === 'manager' ? [...titles.slice(0,-1),'工作流','执行环境'] : titles);
+      kind === 'manager' ? [...titles.slice(0,-1),'工作流','执行环境'] : kind === 'agent' ? titles.filter(t=>t!=='协作成员') : titles);
     assert.ok(systemPrompt.includes(roleText));
     assert.match(systemPrompt, /^你是一名数字员工，名字叫「员工」/);
     assert.doesNotMatch(systemPrompt, /角色工作法：|成员能力：|你的身份：|如实说明结果、错误|公开背景不是待办/);
-    assert.match(systemPrompt, /陌生同事用 baton_history 的 list_employees 查询平台内有的员工。/);
+    assert.doesNotMatch(systemPrompt, /陌生同事|不可向目录外|【协议规范】|不要用 JSON/);
     if (kind === 'agent') assert.doesNotMatch(prompt, /【未读会话历史】/);
     else assert.match(prompt, /【未读会话历史】\n无/);
     assert.doesNotMatch(prompt, /【当前投递】|沿用已有目标/);

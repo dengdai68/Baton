@@ -270,6 +270,22 @@ export function taskCommands(
       });
     },
 
+    // Uploads are unbound until the entire draft transaction succeeds.
+    bindTaskAttachments(task, ids, previous) {
+      if (ids === undefined) return;
+      if (!Array.isArray(ids) || ids.length > 10 || new Set(ids).size !== ids.length) throw new Error("每条消息最多 10 个不重复的附件");
+      const retained = new Map((previous?.attachments || []).map(file => [file.id, file]));
+      const files = ids.map(id => {
+        if (retained.has(id)) return retained.get(id);
+        const file = journal.get('runAttachments', id);
+        if (!file || file.runId !== null) throw new Error("附件不属于当前任务或不存在");
+        return file;
+      });
+      task.attachments = clone(files);
+      const claimed = new Set(ids.filter(id => !retained.has(id)));
+      if (claimed.size) state.runAttachments = state.runAttachments.filter(file => !claimed.has(file.id));
+    },
+
     buildTask(input = {}, previous = null) {
       if (Object.hasOwn(input, "acceptanceCriteria")) throw new Error("不支持的任务字段 acceptanceCriteria");
       if (Object.hasOwn(input, "teamId")) throw new Error("任务不再绑定团队，请将团队员工加入 memberAgentIds");
@@ -383,6 +399,7 @@ export function taskCommands(
     createTask(input = {}, access = null) {
       return this.transaction(() => {
         const item = this.buildTask(this.withNewProject(input));
+        this.bindTaskAttachments(item, input.attachmentIds);
         if (access) item.access = clone(access);
         if (input.sourceChat) this.linkCommunicationTask(input.sourceChat, item);
         state.tasks.push(item);
@@ -411,6 +428,7 @@ export function taskCommands(
       if (Object.hasOwn(input, "memberAgentIds") || Object.hasOwn(input, "teamIds")) next.memberAgentIds = [];
       return this.transaction(() => {
         const candidate = this.buildTask({ ...next, ...this.withNewProject(input) }, current);
+        this.bindTaskAttachments(candidate, input.attachmentIds, current);
         Object.assign(current, candidate);
         save();
         return taskReadModel(current);

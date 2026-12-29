@@ -11,7 +11,7 @@ import { pluginSourceIssue } from '../client/contracts/plugins.mjs';
 import { contracts } from '../client/contracts/index.mjs';
 import { CliError, usage, createClient, readBounded, readInput, validateInput } from './client.mjs';
 import { formatOutput, formatError } from './output.mjs';
-import { executeCommunication, workspaceRead, resourceId as validResourceId } from './workspace.mjs';
+import { uploadAttachments, executeCommunication, workspaceRead, resourceId as validResourceId } from './workspace.mjs';
 import { readPassword } from './password.mjs';
 import { collaborationRecords } from '../client/console-projections.mjs';
 
@@ -335,7 +335,7 @@ function taskView(task, { summary = false } = {}) {
   if (task.projectId) base.projectId = task.projectId;
   if (task.autoRetry) base.autoRetry = task.autoRetry;
   if (summary) return base;
-  return { ...base, ...(task.sourceChat && {sourceChat:task.sourceChat}), objective: task.objective,
+  return { ...base, ...(task.sourceChat && {sourceChat:task.sourceChat}), objective: task.objective, ...(task.attachments?.length && {attachments:task.attachments.map(file=>keyFields(file,["id","name","bytes","sha256"]))}),
     workspacePath: task.workspacePath,
     manager: reference(task.managerAgentId, task.managerSnapshot?.name), createdAt: task.createdAt };
 }
@@ -415,7 +415,8 @@ async function executeTaskCommand(client, operation, id, flags, page, stdin, opt
       if (input.workflowTemplateId && input.workflowTemplateId !== workflowId) throw usage('--workflow 与文件中的 workflowTemplateId 冲突', '只指定一个工作流，或让两处使用相同 ID。');
       input.workflowTemplateId = workflowId;
     }
-    const { task } = await client.request(operation==='update'?`/api/tasks/${id}`:'/api/tasks', { method: operation==='update'?'PUT':'POST', body: input });
+    const body = input.attachmentPaths ? await uploadAttachments(client, '/api/tasks', input) : input;
+    const { task } = await client.request(operation==='update'?`/api/tasks/${id}`:'/api/tasks', { method: operation==='update'?'PUT':'POST', body });
     const receipt = keyFields(task, ['id', 'title', 'status', ...(task.sourceChat ? ['sourceChat'] : []), ...(task.projectId ? ['projectId'] : [])]);
     if (!flags.start) return { task: receipt };
     try {
@@ -466,6 +467,7 @@ async function executeTaskCommand(client, operation, id, flags, page, stdin, opt
   if(!task)throw new CliError('NOT_FOUND','任务ID不存在','用 tasks list 查询精确ID。',4);
   const run=task.runs?.find(run=>!flags.run||run.id===flags.run);
   if (!run && flags.run) throw new CliError('NOT_FOUND', '所选执行不属于此任务或不存在', '用 tasks progress 查看最新执行，不使用其他任务的 Run ID。', 4);
+  if (!run && operation === 'attachment') return workspaceRead(client, `/api/tasks/${id}`, operation, flags, options);
   if (!run && input) throw new CliError('RUN_REQUIRED', '任务尚未启动，无法发送协作消息', '先运行 baton tasks start 任务ID。', 4);
   if(['stop-execution','pause','resume','retry-now','retry-failed-node','retry-orchestration','console','console-content','files','file','download','changes','diff','attachment','artifact'].includes(operation)) {
     if(!run)throw new CliError('RUN_REQUIRED','任务尚未启动，没有执行记录','先运行 tasks start。',4);

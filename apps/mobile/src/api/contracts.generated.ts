@@ -349,6 +349,7 @@ export type TaskCreateInput = {
   teamIds?: Array<string>;
   workflowTemplateId?: string | null;
   projectId?: string | null;
+  attachmentIds?: Array<string>;
   newProject?: {
     name: string;
   };
@@ -392,6 +393,7 @@ export type TaskUpdateInput = {
   teamIds?: Array<string>;
   workflowTemplateId?: string | null;
   projectId?: string | null;
+  attachmentIds?: Array<string>;
   newProject?: {
     name: string;
   };

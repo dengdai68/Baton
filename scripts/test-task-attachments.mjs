@@ -16,7 +16,7 @@ const root=await mkdtemp(join(tmpdir(),'baton-attachments-')),home=join(root,'ho
 await mkdir(home,{recursive:true});await mkdir(join(root,'work','records'),{recursive:true});
 const auth=createAuth({databasePath:join(data,'auth.sqlite')}),password=randomBytes(20).toString('hex');await auth.setAdministrator('attachments-qa',password);auth.close();
 const store=createCatalogFixtureStore({databasePath:storageDatabasePath(data),configurationDirectory:data,workspaceRoot:join(root,'work')});store.updateWorkspaceSettings({workspaceRoot:join(root,'work')});
-store.updateAgent('system_project_manager',{systemPrompt:'你是附件验收经理。先用 baton_interaction.ask_user 索取一张图片和一个文本文件。得到回复后，必须实际读取消息 attachments 中的绝对路径，回复文本中的验证串以及图片内容描述；不要派工，不要再次询问，使用 managerDecision nextNodeId:null,nextAgentId:null 提交验收。'});
+store.updateAgent('system_project_manager',{systemPrompt:'你是附件验收经理。先用 baton_team.ask_user 索取一张图片和一个文本文件。得到回复后，必须实际读取消息 attachments 中的绝对路径，回复文本中的验证串以及图片内容描述；不要派工，不要再次询问，使用 coordinate 的 submit 提交验收。'});
 let roleProof;
 if(real && process.env.BATON_ROLE_EXTENSIONS_REAL==='1') {
  const source=join(root,'role-proof');await mkdir(join(source,'.claude-plugin'),{recursive:true});await mkdir(join(source,'skills/proof'),{recursive:true});

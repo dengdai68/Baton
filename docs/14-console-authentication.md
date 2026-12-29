@@ -37,3 +37,5 @@ SSE 在事件和心跳时检查会话。退出登录不等于终止任务。
 CLI 先验证私有 endpoint 和实例身份，再读取同目录的专用共享凭证；有有效客户端授权时优先使用，没有时使用自己的私有登录会话。显式 `--session-file` 隔离使用独立 CLI 会话。CLI 不读取 Chromium 存储或 SQLite。CLI logout 只撤销自己的独立会话，不能注销共享客户端会话；客户端授权由客户端退出登录管理。此能力不扩大权限，仍为本机同用户、单管理员。
 
 工作空间账号、任务负责人、远程授权与 iOS 入口见[工作空间服务](31-workspace-service.md)。
+
+普通任务创建前的 `POST /api/tasks/attachments` 与 Run 附件采用相同的二进制上传例外，只接受 `application/octet-stream`。保留同源检查，手机经已认证设备通道转发，创建和更新任务仍接收 JSON。

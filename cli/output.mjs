@@ -33,7 +33,7 @@ const groupOperations = {
   mcps:{import:"从公共目录安装 HTTPS MCP 服务"},
   notifications:{get:"查看通知偏好",update:"修改通知偏好"},
   storage: {usage:'查看存储用量与可回收空间', clean:'清理指定项目'},
-  tasks: { projects:'搜索项目', 'create-project':'创建项目', 'update-project':'修改、归档或恢复项目', move:'批量修改任务归属', list: '搜索任务列表', get: '读取任务目标与要求', create: '创建待启动任务', update: '编辑尚未启动的任务草稿', start: '启动真实任务执行', terminate: '终止执行并保留记录', delete: '永久删除任务及本地记录', progress: '读取当前执行进度与下一步', timeline:'查看任务协作时序图记录', collaboration: '查看完整协作记录（消息、派工与状态）', questions: '查询未答人类澄清', message: '向任务成员发消息，待验收时默认只答疑', reply: '按问题 ID 精确回复澄清', artifacts: '查询已接纳交付信息', members: '查询或修改当前执行成员' },
+  tasks: { projects:'搜索项目', 'create-project':'创建项目', 'update-project':'修改、归档或恢复项目', move:'批量修改任务归属', list: '搜索任务列表', get: '读取任务目标与要求', create: '创建待启动任务', update: '编辑尚未启动的任务草稿', start: '启动真实任务执行', terminate: '终止执行并保留记录', delete: '永久删除任务及本地记录', progress: '读取当前执行进度与下一步', timeline:'查看任务协作时序图记录', collaboration: '查看完整协作记录（消息、派工与状态）', questions: '查询未答人类澄清', message: '向任务成员发消息，待验收时默认先答疑', reply: '按问题 ID 精确回复澄清', artifacts: '查询已接纳交付信息', members: '查询或修改当前执行成员' },
   communications: { list: '列出私聊与群聊', get: '读取会话消息与投递状态', create: '打开私聊或新建群聊', update: '修改群聊名称或成员', delete: '删除群聊' }
 };
 /** One-line summary of an operation: the group's own wording first, then the shared one. */
@@ -154,7 +154,7 @@ function applicableFlags(group, ops) {
   ];
   if(group==='communications')return ['--file PATH | -：create/update/message/read/retry/stop-discussion/stop-execution 的 JSON 对象。','--page N | --all：list 与 get 默认每页 20 项、最新在前（会话按最近活动，消息按时间）；--page N 读取第 N 页，--all 读取全部，二者不可混用。','--yes：删除群聊必须显式指定。','--client-request-id ID：message 可用此选项提供发送去重标识。',...guide.flags.filter(([flag])=>['--help','--json','--session-file PATH','--endpoint-file PATH'].includes(flag)).map(([flag,description])=>`${flag}：${description}`)];
   if (group === 'tasks') return [
-    ...(ops.includes('message') ? ['待验收时默认只答疑。仅在明确追加工作时，在消息 JSON 中设置 resumeExecution: true，撤回本次验收并继续执行。'] : []),
+    ...(ops.includes('message') ? ['待验收时先投递答疑，收件员工可按用户明确要求恢复工作。传 resumeExecution: true 可直接撤回验收并继续执行。'] : []),
     ...(ops.some(op=>['list','create','update','move','update-project'].includes(op))?['--project ID_OR_NAME：项目 ID 或名称；任务操作用 none 表示未加入项目。']:[]),
     ...(ops.includes('projects')?['--search TEXT：按项目名称筛选，含已归档项目。']:[]),
     ...(ops.some(op=>['create','update'].includes(op)) ? ['--workflow ID_OR_NAME：选择当前工作流的精确 ID 或唯一名称。','--start：创建或修改保存成功后立即启动，与 App 保存并开始等价；失败保留任务 ID，请查询状态，勿重复提交。'] : []),

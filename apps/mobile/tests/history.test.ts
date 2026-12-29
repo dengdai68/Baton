@@ -78,3 +78,31 @@ test('collaboration images resolve inside the workspace or current trace only', 
   assert.equal(path('../outside.png'), null);
   assert.equal(path('https://example.org/remote.png'), null);
 });
+
+import { insertedMentionAt, editMentions, encodeMentions, messageMentions, insertMention, mentionParts, resolveAddresses } from '../../../client/contracts/addresses.mjs';
+
+test('mobile draft keeps selected identities through mid-text edits, restores and group replies',()=>{
+  const members=[{id:'a',name:'小李'},{id:'b',name:'小李'},{id:'c',name:'Kai Lee'}];
+  const first=insertMention('请@ 看看 @普通文字',[],1,2,members[1]);
+  const draft=insertMention(first.value,first.mentions,first.caret,first.caret,members[2]);
+  const saved=JSON.parse(JSON.stringify(draft));
+  const text='🔎'+saved.value;
+  const tags=editMentions(saved.value,text,saved.mentions,2);
+  assert.deepEqual(mentionParts(text,tags).filter(part=>part.tag).map(part=>part.text),['@小李','@Kai Lee']);
+  assert.deepEqual(resolveAddresses(text,members,tags).ids,['b','c']);
+  const rest=text.replace('@小李 ','');
+  const remaining=editMentions(text,rest,tags,tags[0].start);
+  assert.deepEqual(resolveAddresses(rest,members,remaining).ids,['c']);
+  assert.deepEqual(messageMentions('请核对',members),[]);
+  assert.deepEqual(messageMentions(encodeMentions(rest,remaining),members),[{id:'c',name:'Kai Lee'}]);
+});
+
+test('only a newly entered @ triggers suggestions, including mid-draft edits', () => {
+  assert.equal(insertedMentionAt('前后','前@后',{start:1,end:1}),1);
+  assert.equal(insertedMentionAt('前后','前@后',{start:2,end:2}),1);
+  assert.equal(insertedMentionAt('前文后','前@后',{start:1,end:2}),1);
+  assert.equal(insertedMentionAt('@','@成',{start:1,end:1}),null);
+  assert.equal(insertedMentionAt('@成','@',{start:2,end:2}),null);
+  assert.equal(insertedMentionAt('','@员工',{start:0,end:0}),null);
+  assert.equal(insertedMentionAt('@','@',{start:1,end:1}),null);
+});

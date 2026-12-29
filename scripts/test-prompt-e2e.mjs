@@ -41,7 +41,7 @@ const cc = employee({ name: '原生会话验证', systemPrompt: '请遵循当前
 const codex = employee({ name: 'Codex 原生会话验证', systemPrompt: cc.systemPrompt, runtime: { profileId: profiles.codex } });
 const developer = employee({ name: '实现者', capabilities: ['Node.js', '代码实现'], systemPrompt: '实际实现代码并运行 node --test。在 docs/develop/ 中保存代码、测试和 report.md。报告写出实际命令、结果及错误。业务交接用普通文字即可，不编排流程。', runtime: { profileId: profiles['claude-code'] } });
 const tester = employee({ name: '独立测试者', capabilities: ['独立测试', 'Node.js'], systemPrompt: '必须独立读取并实际运行实现者的代码和测试，在 docs/verify/report.md 写真实结果。不要仅信任实现者摘要。完成后以普通文字说明结果，不编排流程。', runtime: { profileId: profiles['claude-code'] } });
-const manager = employee({ name: '调度者', kind: 'manager', systemPrompt: '协调本次真实验收。首次调用先向 human consultation 提问“是否按简体中文标题整理器的范围执行？”；得到精确回答后安排 develop，再根据真实交接安排 verify，最后提交人类验收。必须返回有效 managerDecision 并明确 nextAgentId；不自行开发、审校或测试，不凭口头派工声称员工已运行。', runtime: { profileId: profiles['claude-code'] } });
+const manager = employee({ name: '调度者', kind: 'manager', systemPrompt: '协调本次真实验收。首次调用先用 baton_team.ask_user 提问“是否按简体中文标题整理器的范围执行？”；得到精确回答后安排 develop，再根据真实交接安排 verify，最后提交人类验收。必须调用 coordinate 并明确 nextAgentId；不自行开发、审校或测试，不凭口头派工声称员工已运行。', runtime: { profileId: profiles['claude-code'] } });
 const team = store.listTeams().find(item => item.name === '提示词真实验收') || store.createTeam({ name: '提示词真实验收', memberAgentIds: [...new Set([developer.id, tester.id, manager.id])] });
 const absentCli = join(root, 'not-installed-claude');
 const failureProfile = {id:profiles['claude-code']};
@@ -89,7 +89,7 @@ try {
     const proof = randomBytes(16).toString('hex'), log = join(root, agent.runtime.provider + '-mcp.log');
     const installed = await api('/api/runtime/mcp-marketplace', { name: '会话扩展验证 ' + agent.runtime.provider, description: '隔离本机验收服务', content: JSON.stringify({ mcpServers: { selected_proof: { command: process.execPath, args: [resolve('scripts/marketplace-probe-mcp.mjs'), log, proof] } } }) });
     await api('/api/agents/' + agent.id, { description: '本轮更新简介', capabilities: ['原生会话', 'MCP'], systemPrompt: '当前职责已更新。回复必须以【更新指令生效】开头。只调用用户本轮明确请求的工具；保持原生会话记忆，不读取其他会话或配置。', runtime: { profileId: profiles[agent.runtime.provider], extensionSelection: { pluginIds: nativePlugin?[nativePlugin.id]:[], mcpIds: [installed.id] } } }, 'PUT');
-    await api('/api/communications/' + chat.id + '/messages', { content: '复述上轮给你的校验码，并实际调用 read_validation_code 工具，把它返回的 verificationCode 原样写在回复中。另外必须实际使用 baton_history 的 list_sessions 列出你的沟通，回复名称以「历史工具真实检索-」开头的群聊完整名称。'+(nativeSkills?'另外执行原生能力验证，输出 native-proof.json。可以按技能使用文件和脚本工具，但不要读取数据库或凭据。':'只使用这两个 MCP 工具，不读文件或数据库；找不到工具就如实报错。'), clientRequestId: randomBytes(12).toString('hex') });
+    await api('/api/communications/' + chat.id + '/messages', { content: '复述上轮给你的校验码，并实际调用 read_validation_code 工具，把它返回的 verificationCode 原样写在回复中。另外必须实际使用 baton_conversation 的 list_sessions 列出你的沟通，回复名称以「历史工具真实检索-」开头的群聊完整名称。'+(nativeSkills?'另外执行原生能力验证，输出 native-proof.json。可以按技能使用文件和脚本工具，但不要读取数据库或凭据。':'只使用这两个 MCP 工具，不读文件或数据库；找不到工具就如实报错。'), clientRequestId: randomBytes(12).toString('hex') });
     const result = await settle();
     const reply = result.messages.filter(item => item.sender.type === 'agent').at(-1); assert.ok(reply.content.includes(marker) && reply.content.includes(proof), 'native memory and an actually called MCP return are required, not a prose capability claim');
     assert.ok(reply.content.includes('更新指令生效'), '续接的原生会话必须按更新后的系统指令回答');
@@ -115,7 +115,7 @@ try {
     assert.match(snapshot.prompt.text, /\[应用系统指令\]/); assert.match(snapshot.prompt.text, /\[本轮输入\]/); assert.ok(!snapshot.prompt.text.includes(marker), 'marker was recalled from native memory, not platform replay');
     assert.match(snapshot.prompt.text, /当前职责已更新/);
     assert.equal(console.events.filter(event=>event.type==='runtime.event' && event.data?.traceId===traces[1].id && event.data.providerEventType==='instructions.synced').length,agent.runtime.provider==='codex'?1:0,'第二轮仅 Codex 记录一次原生应用指令同步');
-    assert.doesNotMatch(snapshot.prompt.text.split('[本轮输入]')[0],/已配置技能文件|mcp__baton_history__|installed-plugins|平台已向本次调用注册/);
+    assert.doesNotMatch(snapshot.prompt.text.split('[本轮输入]')[0],/已配置技能文件|mcp__baton_platform__|installed-plugins|平台已向本次调用注册/);
     if(nativeSkills && agent.runtime.provider==='claude-code')assert.ok(console.events.some(event=>event.data?.toolName==='Skill'&&event.data?.toolUseId),'Claude native Skill activation recorded');
     evidence.providers[agent.runtime.provider] = { reply: reply.content, sameNativeSession: true, noHistoryReplay: true, platformHistoryCalled: true, historyValue, updatedSystemInstructionDispatched: true, updatedPrefixFollowed: reply.content.includes('更新指令生效'), selectedMcpCalled: true, removedMcpNotStarted: true, ambientMcpNotStarted: true };
     await page.goto(origin + '/communication/' + chat.id);
@@ -146,7 +146,7 @@ try {
   if (resume) {
     const current = await state();
     assert.ok(current.messages.some(item => item.kind === 'clarification_answer' && item.sender.type === 'human'));
-    await api('/api/runs/' + runId + '/messages', { recipientAgentId: current.run.manager.id, content: '继续本次验收。此前说明后的协调 JSON 未被旧解析器识别，平台尚未派工；请根据实际 Trace 和产物继续安排未完成工作，明确返回 managerDecision，不把文字声明当作员工已运行。人类范围已确认，不需重复澄清；最终仍等待人类确认。' });
+    await api('/api/runs/' + runId + '/messages', { recipientAgentId: current.run.manager.id, content: '继续本次验收。此前没有登记协调动作，平台尚未派工；请根据实际 Trace 和产物继续安排未完成工作，明确调用 coordinate，不把文字声明当作员工已运行。人类范围已确认，不需重复澄清；最终仍等待人类确认。' });
     evidence.resumedSameRun = true;
   }
   const retries = new Set();
@@ -161,7 +161,7 @@ try {
     if (trace.agentId === final.run.manager.id) assert.match(system, /本轮冻结工作流文件：/);
     else assert.doesNotMatch(snapshot.prompt.text, /本轮冻结工作流文件|"dependsOn"|"handoffFrom"/);
     assert.match(system, /可咨询角色：/);
-    assert.doesNotMatch(system,/已配置技能文件|mcp__baton_history__|installed-plugins|平台已向本次调用注册/);
+    assert.doesNotMatch(system,/已配置技能文件|mcp__baton_platform__|installed-plugins|平台已向本次调用注册/);
     assert.doesNotMatch(input, /^(角色工作法|团队共享仓库|本次运行目录|群聊\/私聊记录|相关消息：|可咨询角色：)/m);
   }
   const work = final.run.task.workspacePath;

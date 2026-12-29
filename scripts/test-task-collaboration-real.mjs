@@ -28,8 +28,18 @@ import {readFileSync,existsSync,writeFileSync} from 'node:fs';import {spawn} fro
 const args=process.argv.slice(2),index=args.indexOf('--append-system-prompt-file');
 const worker=index>=0&&readFileSync(args[index+1],'utf8').includes(${JSON.stringify(workerMarker)});
 const manager=index>=0&&readFileSync(args[index+1],'utf8').includes(${JSON.stringify(managerMarker)}),orphan=manager&&!existsSync(${JSON.stringify(join(root,'orphan-once'))});
-const p=spawn(${JSON.stringify(command)},args,{env:{...process.env,HOME:${JSON.stringify(homedir())}},stdio:orphan?['inherit','pipe','inherit']:'inherit'});
-if(orphan){let buffer='';p.stdout.on('data',data=>{buffer+=data.toString();let n;while((n=buffer.indexOf('\\n'))>=0){let line=buffer.slice(0,n);buffer=buffer.slice(n+1);try{const event=JSON.parse(line);if(event.type==='result'&&!event.is_error){const result={summary:'本轮已查看任务，尚未交接。（隔离验收注入：删除本次模型协调字段）'};event.result=JSON.stringify(result);delete event.structured_output;line=JSON.stringify(event);writeFileSync(${JSON.stringify(join(root,'orphan-once'))},'removed routing after real manager turn');}}catch{}process.stdout.write(line+'\\n');}});p.stdout.on('end',()=>{if(buffer)process.stdout.write(buffer);});}
+if(orphan){
+  // Inject one missing-action turn without changing model output or the real configuration.
+  const configIndex=args.lastIndexOf('--mcp-config')+1;
+  const config=JSON.parse(readFileSync(args[configIndex],'utf8'));
+  delete config.mcpServers.baton_team;
+  const isolated=args[configIndex]+'.orphan';
+  writeFileSync(isolated,JSON.stringify(config),{mode:0o600});
+  args[configIndex]=isolated;
+  writeFileSync(${JSON.stringify(join(root,'orphan-once'))},'no interaction tool');
+}
+const p=spawn(${JSON.stringify(command)},args,{env:{...process.env,HOME:${JSON.stringify(homedir())}},stdio:'inherit'});
+
 p.on('error',e=>{console.error(e.message);process.exitCode=1;});
 p.on('exit',code=>{if(worker&&code===0&&!existsSync(${JSON.stringify(join(root,'failed-once'))})){writeFileSync(${JSON.stringify(join(root,'failed-once'))},'injected after a real model turn');console.error('API Error: 401 authentication token expired (isolated failure injection)');process.exitCode=1;}else process.exitCode=code??1;});
 `,{mode:0o700});
@@ -47,7 +57,7 @@ try{
  let worker,manager,task,run;
  if(!resume){
  ({agent:worker}=await api('/api/agents',{name:'续接验收员工',systemPrompt:workerMarker+'。编写 add.mjs 导出 add(a,b)，编写 add.test.mjs 用 node:test 验证正数和负数求和，并运行 node --test add.test.mjs。成功后在协作交接正文说明工作中发现的问题、处理过程和验证结果；不输出独立问题清单字段。若已完成，则检查原文件并复跑测试后交接。',runtime:{profileId,extensionSelection:{pluginIds:[],mcpIds:[]}}}));
- ({agent:manager}=await api('/api/agents',{name:'续接验收经理',kind:'manager',systemPrompt:managerMarker+'。只将唯一节点 check 派给续接验收员工，不自己做文件。派工必须采用单人 managerDecision，包含 nextNodeId、nextAgentId、instruction、rationale 四个字段，instruction 明确包含文件名及执行测试要求。员工交接后返回 managerDecision:{nextNodeId:null,nextAgentId:null} 提交验收，不带 instruction，不额外派工、不要求人类澄清。',runtime:{profileId,extensionSelection:{pluginIds:[],mcpIds:[]}}}));
+ ({agent:manager}=await api('/api/agents',{name:'续接验收经理',kind:'manager',systemPrompt:managerMarker+'。只将唯一节点 check 派给续接验收员工，不自己做文件。派工必须用正文点名标签，正文 明确包含文件名及执行测试要求。员工交接后调用 coordinate 的 submit 提交验收，不带 instruction，不额外派工、不要求人类澄清。',runtime:{profileId,extensionSelection:{pluginIds:[],mcpIds:[]}}}));
  const {workflowTemplate:workflow}=await api('/api/workflow-templates',{name:'原员工失败恢复验证',nodes:[{id:'check',title:'求和与测试',staffingGuidance:'续接验收员工',deliverable:'add.mjs 和 add.test.mjs，通过 node --test',artifactPaths:['add.mjs','add.test.mjs'],dependsOn:[]}]});
  ({task}=await api('/api/tasks',{managerAgentId:manager.id,title:'原员工失败恢复真实验收',objective:'经理将 check 派给续接验收员工。员工实现 add.mjs 和 add.test.mjs，测试正数和负数求和并实际运行 node --test。收到成功交接后经理提交人类验收。',memberAgentIds:[manager.id,worker.id],workflowTemplateId:workflow.id}));
  ({run}=await api('/api/tasks/'+task.id+'/run',{}));
@@ -59,9 +69,9 @@ try{
  const alreadyResumed=Boolean(resume&&current.run.status==='awaiting_acceptance');
  const failed=alreadyResumed?{...current,traces:current.traces.slice(0,current.traces.findIndex(t=>t.id===previous.failedTraceId)+1)}:await wait('worker failure',async()=>{const w=await workspace();return w.run.status==='failed'?w:null;});
  assert.ok(failed.events.some(e=>e.type==='run.routing_incomplete'&&e.data.correctionScheduled));
- const managerTraces=failed.traces.filter(t=>t.agentId===run.manager.id);assert.equal(managerTraces[0].status,'failed');assert.match(managerTraces[0].error,/缺少 managerDecision/);assert.equal(managerTraces[1].dispatchId,managerTraces[0].dispatchId);assert.equal(managerTraces[1].providerSessionId,managerTraces[0].providerSessionId);
- const managerResult=JSON.parse(await readFile(join(root,'work','records','runs',run.id,'traces',managerTraces[1].id,'internal','accepted-node-result.json'),'utf8'));assert.equal(managerResult.managerDecision.nextAgentId,worker.id);assert.match(managerResult.managerDecision.instruction,/add/);
- const directed=failed.messages.find(m=>m.kind==='handoff'&&m.sender.id===run.manager.id&&m.recipient.id===worker.id);assert.equal(directed.content,managerResult.managerDecision.instruction);assert.ok(failed.traces.filter(t=>t.agentId===run.manager.id).length>=2);
+ const managerTraces=failed.traces.filter(t=>t.agentId===run.manager.id);assert.equal(managerTraces[0].status,'failed');assert.match(managerTraces[0].error,/未登记协调动作/);assert.equal(managerTraces[1].dispatchId,managerTraces[0].dispatchId);assert.equal(managerTraces[1].providerSessionId,managerTraces[0].providerSessionId);
+ const managerResult=JSON.parse(await readFile(join(root,'work','records','runs',run.id,'traces',managerTraces[1].id,'internal','accepted-node-result.json'),'utf8'));assert.ok(managerResult.summary.includes("<mention:"+worker.id+"/>"));assert.match(managerResult.summary,/add/);
+ const directed=failed.messages.find(m=>m.kind==='handoff'&&m.sender.id===run.manager.id&&m.recipient.id===worker.id);assert.equal(directed.content,managerResult.summary);assert.ok(failed.traces.filter(t=>t.agentId===run.manager.id).length>=2);
  const failure=failed.traces.at(-1);assert.equal(failure.agentId,worker.id);assert.match(failure.error,/token expired/);assert.ok(failure.providerSessionId);const dispatchId=failure.dispatchId;
  evidence.failedTraceId=failure.id;evidence.sessionId=failure.providerSessionId;
  await page.goto(origin+'/runs/'+run.id);const button=page.locator('.workspace-failure [data-retry-failed-node]');if(!alreadyResumed){await button.waitFor();assert.equal(await page.locator('#instruction-text').isDisabled(),true);

@@ -1,16 +1,18 @@
 # 控制面
 
+任务和群聊通过最终正文 `<mention:员工ID/>` 定向投递，经理派工、成员咨询与完成回报共用这一格式。普通 @姓名、引用和代码示例不唤醒成员。
+
 处理 baton-update-prepare 时不读取巡检、恢复队列或任务执行状态。保留写入和维护操作互斥。
 
 任务与沟通的系统提示词在【执行环境】显示当前任务及执行 ID 或会话 ID。投递与 Trace 标识不加入该段。
 
-员工提示词中的平台查询统一指向 baton_history MCP。经理按节点和全体成员（包括自己）的能力分工。任务负责人通过 update_workflow_nodes 批量设置节点状态，派工和等待不更改节点进度。工具注册、调用身份与读写范围见 history/README.md。
+员工提示词中的平台查询分别使用 baton_platform、baton_conversation、baton_task。经理按节点和全体成员（包括自己）的能力分工。任务负责人通过 update_workflow_nodes 批量设置节点状态，派工和等待不更改节点进度。工具注册、调用身份与读写范围见 history/README.md。
 
-任务普通答复只结清咨询等待，显式 handoff 点名提问者才续接。正式节点完成后仍通知派工经理。每轮按序号展示最近 20 条未读背景和全部本轮待办，只有实际输入产生回执。
+任务员工完成后需在正文点回发起人，普通回复不会自动回传。每轮按序号展示最近 20 条未读背景和全部本轮待办，只有实际输入产生回执。
 
 每个会话从 1 编号。群聊中员工回复只向点名对象创建投递，普通输入最多补充最近 20 条未读消息。
 
-任务与沟通输入使用短标题和自然语言。任务答复按回复关系引用原问题，群聊仅补充成员可见的未读历史，组装层区分背景和待办，结构化输出与回执规则保持不变。
+任务与沟通输入使用短标题和自然语言。任务答复按回复关系引用原问题，群聊仅补充成员可见的未读历史，组装层区分背景和待办，最终正文与 MCP 动作分别处理。
 
 系统指令与本轮输入共用【章节名】格式，章节间留一空行。员工自定义指令与用户正文保持原样。
 
@@ -102,7 +104,7 @@ Runtime 原生恢复后按最后成功完成及零退出码结算，历史错误
 
 普通任务的协作记录以任务创建事实开头，随后展示角色之间的 Message，保留真实发送者、接收者和正文；系统事件不生成记录行。sourceMessageId 关联实际派工，startMessageId 关联本轮提示词，Web/Electron/CLI 共用投影。底层事件与执行历史保留，无法关联的投递由执行查询查看，不伪造沟通。长消息安全渲染 Markdown 后折叠，展开保留阅读位置；错误详情在控制台，成员状态随最新执行更新。
 
-私聊输出 schema 只有必填 reply；群聊还要求 action 和 mentionAgentIds，普通回复用 []，明确咨询同事时由 Store 定向投递并按新消息入队，完成回调幂等，同一成员 FIFO 串行处理，没有 handoffToAgentId 或转交。群聊创建省略 name 时按所选员工姓名以中文逗号生成完整默认群名；成员读模型包含与员工卡片相同的 color/initials。人类 @/广播、FIFO/并行、会话与历史隔离不变，任务派工/咨询独立不变。
+私聊直接答复。群聊需要点名时在正文使用员工 ID 标签，明确咨询同事时由 Store 定向投递并按新消息入队，完成回调幂等，同一成员 FIFO 串行处理，没有 handoffToAgentId 或转交。群聊创建省略 name 时按所选员工姓名以中文逗号生成完整默认群名；成员读模型包含与员工卡片相同的 color/initials。人类 @/广播、FIFO/并行、会话与历史隔离不变，任务派工/咨询独立不变。
 
 工作目录直接读取真实根，不再生成/读取展示清单，不预建 docs。目录查询按层/200项分页，普通根文件、业务自定义目录与大媒体可见；认证读取/下载仅保留工作根、敏感文件与链接检查。Git比较工作根初始化提交并保留绑定repos原始gitlink。Orchestrator记录各业务路径有限快照，Store工作流位置仅作建议、缺省空，不改写历史路径。
 
@@ -211,7 +213,7 @@ PUT /api/runs/:id/members 经认证交给 Store 更新当前成员投影，不�
 
 自动化任务标题统一为 `自动化名称#yyyy-MM-dd HH:mm:ss`（当地时区、24 小时制；定时取计划时刻，手动取触发时刻）。触发列表首列展示真实任务标题；HTTP/CLI 的触发回执、列表和 latestTrigger 返回 taskTitle，未生成任务为 null；不重写历史任务名称。
 
-同任务并行：经理通过 `managerDecision.assignments` 一次向不同员工发送独立指令，`wait:true` 等待其他工作。Store 按成员领取且同成员串行；Orchestrator 一次准备、多个 Worker，新增消息唤醒领取。任一业务调用失败阻止新工作，但保留其他在途成员的结果与交接；重试原投递及其咨询链，不提前释放其他队列。验收前必须清空在途和排队工作（旧平台 deferredRevisit 可结算）。暂停/终止覆盖 Run 全部进程，失败任务也可终止。
+同任务并行：经理通过正文标签 一次向不同员工发送独立指令，`wait` 等待其他工作。Store 按成员领取且同成员串行；Orchestrator 一次准备、多个 Worker，新增消息唤醒领取。任一业务调用失败阻止新工作，但保留其他在途成员的结果与交接；重试原投递及其咨询链，不提前释放其他队列。验收前必须清空在途和排队工作（旧平台 deferredRevisit 可结算）。暂停/终止覆盖 Run 全部进程，失败任务也可终止。
 
 沟通附件 GET 的 `preview=1` 分支在既有归属与完整性校验后按位图签名提供 image MIME；非位图返回 415，普通附件仍下载。鉴权、no-store/nosniff/CSP 和原文件记录保持，契约见 docs/17。
 
@@ -223,7 +225,7 @@ PUT /api/runs/:id/members 经认证交给 Store 更新当前成员投影，不�
 
 性能路径：Store → state-journal 实体逆操作/脏集合 → persistence 同步原子小事务。历史内容按 ID 延迟加载，目录/协作/日志使用索引分页；history 派生库以提交水位增量同步。execution-budget 只在编排层管理任务与沟通资源准入，diagnostic-writer 负责有界异步日志，file-fingerprints/attachment-thumbnails 负责文件摘要和派生图片。边界与缓存规则见 [docs/28](../docs/28-performance-architecture.md)。
 
-派工协议：单人 nextNodeId/nextAgentId/instruction 与 assignments 共用 enqueueManagerAssignments。原子路由拒收只回滚投递/咨询/验收，实际报告与文件仍记录；rejectDispatchRouting 保存具体错误到原投递，允许一次原会话纠正，重复拒收失败并由人类继续。Provider 故障不走此纠正。合法验收遇到在途工作使用 deferredRevisit，领取须等待其他工作结束且不阻塞后续经理消息。
+经理在正文中逐人写出 ID 标签，sendMemberMessage 为同一条协作消息创建每人一次的投递。原子路由拒收只回滚投递/咨询/验收，实际报告与文件仍记录；rejectDispatchRouting 保存具体错误到原投递，允许一次原会话纠正，重复拒收失败并由人类继续。Provider 故障不走此纠正。合法验收遇到在途工作使用 deferredRevisit，领取须等待其他工作结束且不阻塞后续经理消息。
 
 首次保存快照内集合时先完整物化，不能把“脏日志为空”当成“集合已落盘”；实体/事件初始化标记与主快照删除数组同事务提交。`state-journal` 回归覆盖已有安装 ID 的冷启动与再次重启。
 
@@ -232,7 +234,7 @@ PUT /api/runs/:id/members 经认证交给 Store 更新当前成员投影，不�
 
 工作流分支：nodes.type=process/condition，edges.condition为自然语言条件（最多2000字符），默认流程/空条件；App/CLI同协议并冻结。条件节点菱形、经理选择满足条件的一条分支；预览返回保留画布有效尺寸。test-workflow-editor覆盖反复切换、宽窄布局、类型切换与分支保存回读。
 
-同一轮包含 `summary` 与 `consultation` 时，先将非空且与问题正文不同的报告保存为普通角色 Message，再保存问题和等待关系；两条消息关联同一 Trace/本轮输入。缺少报告或正文与问题相同不另造消息，协调失败仍回滚路由并保留原报告；不从控制台补造旧 Message。
+同一轮包含正文与 consult 时，先将非空且与问题正文不同的报告保存为普通角色 Message，再保存问题和等待关系；两条消息关联同一 Trace/本轮输入。缺少报告或正文与问题相同不另造消息，协调失败仍回滚路由并保留原报告；不从控制台补造旧 Message。
 
 任务必须显式managerAgentId，从最终active成员中选一位，不按员工kind推断。Task冻结经理原配置，Run继续独立经理别名/sourceAgentId与会话；新增其他成员不按kind拒绝，当前经理不可移除。自动化保存/更新/触发同一字段，配置版本与历史Run不联动。
 runtime/mcp-tools.mjs通过已安装不可变配置与现有mcp-launcher建立短连接，仅initialize/tools/list；45秒超时、成功60秒缓存、并发合并/上限和工具体积边界，finally关闭。POST认证tools入口校验当前目录项，CLI/UI共用，详情失败独立于配置读取。
@@ -259,13 +261,13 @@ Runtime 固定目录与本机安装门禁覆盖九项；任务/沟通/探测复�
 
 ## 共享协作输入与报告通知
 
-Run 全员在下一次合法调用自动补齐未读公开消息；按本轮投递的消息 ID 分离待办与未读背景。经理队尾未尝试的员工报告通知合并，人工指令/咨询/重试不合并，所有来源同一次真实投递。输出 summary 是完整正文，正文加尾部 JSON 时保留前文，不用短摘要替换。详见 docs/22。
+Run 全员在下一次合法调用自动补齐未读公开消息；按本轮投递的消息 ID 分离待办与未读背景。经理队尾未尝试的员工报告通知合并，人工指令/咨询/重试不合并，所有来源同一次真实投递。最终回复为完整正文，协调操作走 coordinate。
 
 ## 业务按需初始化
 
 `index.mjs` 的认证/health/静态页先就绪；`ensureBusiness()` 合并首次业务请求和十秒后台检测，恢复执行后启动原调度器。纯配置 GET 使用配置文件，不打开业务库。初始化错误保留阶段诊断并返回业务 503，不重试扫描或阻断登录。`persistence.mjs` 的懒集合同时延迟 ID/顺序与正文；未访问历史不会因其他集合提交被加载。`configuration-store.mjs` 的只读视图不会调和 pending revision 或写文件。
 
-沟通可根据用户要求直接执行操作，不设置仅讨论、不修改文件或系统配置的限制。复杂、需要多人协作或持续跟进的工作可以提醒用户创建任务；是否创建由用户决定，不作为继续处理的前提。私聊 reply、群聊 mentionAgentIds、真实附件路径、来源规则和原生会话续接保持不变；既有会话下一次调用使用当前应用提示词，不重建或清除历史。
+沟通可根据用户要求直接执行操作，不设置仅讨论、不修改文件或系统配置的限制。复杂、需要多人协作或持续跟进的工作可以提醒用户创建任务；是否创建由用户决定，不作为继续处理的前提。私聊正文、群聊 mentionAgentIds、真实附件路径、来源规则和原生会话续接保持不变；既有会话下一次调用使用当前应用提示词，不重建或清除历史。
 
 草稿编辑由 Store.updateTask 统一校验，经认证 PUT /api/tasks/:id 暴露；复用 buildTask 候选验证与当前选择快照，事务保存同一 Task 身份与工作目录，只有未启动的普通 backlog 且无 Run 可编辑。成员替换/空值/不可用选择与 App/CLI 同源；保存不执行，启动是后续独立命令。
 
@@ -275,11 +277,11 @@ Skill allowed-tools/allowedTools 是可选元信息，平台兼容性计算不�
 
 Store.subscribeNotifications 发布未来已提交的任务待验收/完成及员工沟通新消息元数据；事务回滚丢弃、监听异常隔离、关闭 Store 清理，不新增持久事件或扫描历史。index 只向当前自有桌面 IPC 透传，系统通知失败不改业务结果。通知不含正文、附件、Trace 或提示词，边界见 docs/18。
 
-任务交接正文：orchestrator.parseEmployeeResponse 合并原生正文与尾部 JSON 内不同的完整 summary，避免“提交验收：”等短前言覆盖真实报告；相同正文去重。原始 rawResponse 保留，既有消息不回填或改写，App/CLI 共用保存后的正文。
+任务、单聊和群聊均直接保留最终正文。代码示例没有调度语义。
 
 慢请求诊断：index 在 accountRequest 计时，耗时 ≥ `BATON_SLOW_REQUEST_MS`（默认 500 ms，0–60000，非法值写 `http.slow_request_threshold_invalid` 并用默认）记录 `http.request_slow`（method、pathname、queryKeys 仅参数名、status、elapsedMs、responseBytes、remote、thresholdMs），桌面与手机网关共用；SSE 建立后即返回，不计入长连接时长。
 
-经理输出 Schema：`orchestrator.managerOutputSchema` 生成严格闭合的协调 Schema：`{summary, coordination}`，coordination 恰好是 managerDecision（单人、批量、wait:true、null/null 验收四个互斥分支）、handoff、consultation 之一，自动化另有 automationFailure 且 consultation 只允许 agent；每个对象 additionalProperties=false、字段全部必填，可选值为 null。所有 Runtime 在 purpose=manager 时写入 Trace `internal/provider-schema.json`，以 outputSchema/schemaPath 交给适配器。`normalizeManagerOutput` 把 coordination 展开为协议字段并省略 null 的 instruction/rationale；不含 coordination 时原样返回，沿用原协议与一次纠正；rawResponse 保留 Provider 原文。员工普通交接仍支持纯文本，契约见 docs/22。
+经理使用正文标签派工，通过 baton_team.coordinate 等待或提交。桥在单次调用中暂存动作，成功结束后由 Orchestrator 交给 Store 与正文一起提交。
 
 目录顺序：`persistence.queryEntities` 让员工、角色、团队、工作流按写入位置倒序（最新创建在前），任务与沟通会话按最近活动倒序；`/api/{agents,roles,teams,workflow-templates}?page=` 的 App 目录页与 CLI list 因此同序。不带 `page` 的完整列表保持原有顺序，HTTP 参数与字段不变。
 
@@ -380,7 +382,7 @@ HTTP 工作文件路由在读取 HTML、Markdown 后生成静态 HTML 或流程�
 
 任务执行的实时状态与公开协作原文通过[任务内查询](history/README.md#任务内查询)按需读取。任务提示按投递区分背景和待办。
 
-群聊请求和回传均受根消息接力额度与停止状态约束。任务投递仅保留模式、必要节点和错误，经理协调使用 summary 与 coordination。详见 docs/17、22。
+群聊请求和回传均受根消息接力额度与停止状态约束。任务投递仅保留模式、必要节点和错误，经理直接回复正文并通过 coordinate 登记动作。详见 docs/17、22。
 
 MCP 的 tools 路由仅为本机请求开启交互式授权，远程请求仍可按权限读取工具或静默刷新。安装与连接分开返回，删除和覆盖安装会清除原版本的本机授权。
 
@@ -398,6 +400,8 @@ GET /api/runs/:runId/working-directory/git?path=DIR 只读查询一个可见目�
 
 routes/runtime.mjs 在固定配置下提供版本维护，检查和升级返回已受理快照，后台升级期间拒绝目标保存和探测，并保护重启及数据维护。
 
-待验收消息沿用独立 inquiry 投递，答疑不使经理巡检重新活跃。只有 resumeExecution=true 才在同一事务中撤回验收并派发追加工作，幂等重放优先于状态检查。
+待验收消息沿用独立 inquiry 投递，答疑不使经理巡检重新活跃。人类传 resumeExecution=true 直接撤回验收并派发追加工作，或由直接收件人按明确要求用 resume_execution 在原投递恢复工作，幂等重放优先于状态检查。
 
 服务监听后启动 Runtime 检查定时器，关闭时注销。启用 Runtime 时调用相同检查，读取 update-status 不发起网络请求。
+
+普通任务附件先经认证上传到 Run Files 的 `task-inputs` 目录，保存草稿时由 Store 事务认领，启动后按任务归属提供给员工及创建记录。

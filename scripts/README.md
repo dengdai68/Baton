@@ -1,5 +1,7 @@
 # 工程脚本
 
+真实任务脚本通过 coordinate 登记派工与验收。运行 BATON_COORDINATE_REAL=1 node scripts/test-coordinate-real.mjs <provider> [model] 使用本机已有登录进行隔离验证，会消耗模型额度。沟通验证检查单聊正文、续接及群聊显式点名。
+
 打包验证从【本轮请求】识别询问用途，常规经理协调不重复身份。
 
 在仓库根目录运行 `npm run generate:contracts` 可更新手机端请求类型。`npm run check:contracts` 检查生成文件，根测试也会执行此检查。
@@ -31,7 +33,7 @@
 
 渐进加载回归会在隔离工作空间验证本机登录选择器和设置展示的服务端地址、首屏与实时连接的列表读取，以及合并后的自动化详情。
 
-媒体专项：node scripts/test-communication-media.mjs 在本机临时目录的隔离 HOME 中验证沟通/协作直接图片预览、等高待发卡片、横竖比例/小图不放大、有界预览/关闭/下载、损坏图片及收起侧栏无计数；两主题×宽窄窗口，不调用 Provider。设置 BATON_MEDIA_APP=/绝对路径/Baton.app 验证打包版。保留自动化触发/配置布局检查。
+媒体专项：node scripts/test-communication-media.mjs 在本机临时目录的隔离 HOME 中验证沟通/协作直接图片预览、等高待发卡片、横竖比例/小图不放大、有界预览/关闭/下载、损坏图片及收起侧栏无计数；两主题×宽窄窗口，不调用 Provider。设置 BATON_MEDIA_APP=/绝对路径/Baton.app 验证打包版。检查自动化详情左右分栏布局。
 
 协作呈现回归 `node scripts/test-collaboration-flow.mjs` 覆盖向前累加、可见锚点、居中入口、月日时间、App/CLI 历史信封正文一致、回复成功/失败及宽窄布局；使用本机临时目录中的隔离 Store 素材，不调用 Provider。仅运行分页与回复滚动可设置 BATON_COLLABORATION_SCROLL_ONLY=1。
 
@@ -42,6 +44,8 @@
 App/CLI 核心对齐验收：node scripts/test-app-cli-parity.mjs 使用临时 HOME/数据和真实 Electron/HTTP/CLI，验证流程图高级字段往返、25个真实 stdio MCP 工具的搜索分页/schema、群聊管理、文件读取下载与越界拒绝。BATON_PARITY_REAL=1 增加真实 Codex 任务暂停/继续、文件/控制台读取、客户端验收、归档恢复，以及真实私聊/去重/已读。BATON_PARITY_APP 指定隔离安装包；不会替换操作者安装。
 
 画布/任务/沟通本轮验收：test-workflow-editor 先让拖线吸附目标节点的另一个端口再在目标端口松手（修复前稳定失败），核对焦点回到画布、Delete 只删新连线、重复连线被拒及保存端口；test-directory-headers 在两主题宽窄窗口核对草稿行「启动」「⋯」未悬停即可见且左对齐；test-communication-workbench 核对齿轮按钮尺寸与可读名称、编辑群聊底部删除位置、确认框取消/确认、删除后列表隐藏、私聊 DELETE 被拒，以及两主题宽窄的群聊设置截图。
+
+`test-redesign.mjs` 直接检查自动化详情的成员与标题操作布局。`test-automations.mjs` 验证三列任务列表、左右分栏独立滚动、工作流预览和分页返回。
 
 本轮Baton验收：test-task-creation/test-automations覆盖等高成员选择、仅Cron计划与非法输入；test-collaboration-flow覆盖senderId同名区分和按头像配色；test-progressive-loading覆盖待办先显、市场实际分页及独立辅助请求。test-plugin-updates只验证手动更新全部与CLI等价命令、冻结历史和失败恢复，不再验证自动开关。真实任务/沟通分别使用test-task-collaboration-real与test-communication-direct-real，所有环境标识均为BATON_*。
 
@@ -143,7 +147,7 @@ test-marketplace-edit.mjs 同时验收角色宽窄空态与 MCP 一致、重复�
 
 协作降噪验收还验证无当前投递区块、无平台失败通知、控制台 Tab 固定名称、发言 Trace 与无来源 Trace 的执行入口、控制台红色失败日志和切回全部执行；CLI 仍完整保留重试事实。
 
-协作脚本同时验证：5行 Markdown 区域在折叠时已完整渲染、展开保留 DOM、交接信封正文提取、短消息无展开入口、验收无自动附件、无控制台顶部错误摘要、最新失败员工标错及成功重试清错。
+协作脚本同时验证：5行 Markdown 区域在折叠时已完整渲染、展开保留 DOM、交接正文原样展示、短消息无展开入口、验收无自动附件、无控制台顶部错误摘要、最新失败员工标错及成功重试清错。
 
 控制台展示已保存的公开 thinking 正文；敏感片段仍过滤，首尾空白与换行规范化不标为脱敏。历史正文为空时明确说明“未保存可显示的思考正文”，不以“已脱敏”占位，不补造未公开或未保存内容。
 
@@ -181,7 +185,7 @@ test-roles-ui 覆盖角色/插件/MCP 框内多选添加/移除、无排序操�
 
 `BATON_ROLES_APP=/absolute/path/Baton.app node scripts/test-roles-ui.mjs` 将同一多角色/部分安装验收用于真实打包版（仍使用隔离数据），并实际通过已认证 CLI 写入/清空 roleIds。
 
-`BATON_DIRECT_COMMUNICATION_REAL=1 node scripts/test-communication-direct-real.mjs`：在隔离 Store 中实际调用三种 Runtime，先产生旧 schema 会话，再用 reply-only 重试并核对原生 ID 不变、群聊仅处理人类接收者且不新增子投递；不读写操作者沟通。test-dsh-real 同时核对新任务没有仓库绑定并到可见人类确认。开发/CLI E2E 的仓库说明改写在 systemPrompt 中，由员工依目标准备，不通过旧 developer/repository 输入。
+`BATON_DIRECT_COMMUNICATION_REAL=1 node scripts/test-communication-direct-real.mjs`：在隔离 Store 中实际调用三种 Runtime，验证私聊连续两轮原生会话续接、群聊直接答复与 coordinate 点名，并检查没有额外唤醒。
 
 `BATON_TASK_COLLABORATION_REAL=1 node scripts/test-task-collaboration-real.mjs` 使用隔离 Electron 和真实 Claude：首轮真实经理输出注入丢失协调字段，验证原会话收到具体拒收原因并纠正，真实经理使用含 instruction 的单人派工并实际送达员工；真实员工首轮结束后注入鉴权错误，验证 failed 锁定、原员工/会话重试、完成交付和界面人类确认。故障是验收注入，不冒充 Provider 实际故障。证据保存在 .data/task-collaboration-real-*；可用 BATON_TASK_COLLABORATION_RESUME 指定该脚本失败的隔离目录续验。`test-collaboration-flow.mjs` 覆盖角色消息过滤和跨日志分页的提示词定位。
 
@@ -207,7 +211,7 @@ node scripts/test-issue3-ui.mjs 隔离验证两主题宽窄布局、成员 App/C
 
 test-automations.mjs 同步验证任务标题列、当地时分秒格式、App/CLI 标题回读和宽窄表格布局；未创建任务的触发显示空标题。
 
-自动化详情入口回归覆盖已创建任务的所有执行状态和窄窗口固定操作列；BATON_AUTOMATIONS_APP 指定待安装 .app，可使用同一隔离 UI/API/CLI 验收运行打包客户端。
+自动化详情入口回归覆盖已创建任务的所有执行状态和窄窗口整行跳转；BATON_AUTOMATIONS_APP 指定待安装 .app，可使用同一隔离 UI/API/CLI 验收运行打包客户端。
 
 `BATON_TASK_PARALLEL_REAL=1 node scripts/test-task-parallel-real.mjs`：真实 Claude、隔离 Electron/HOME/数据库/工作区，经理同时派 A/B，A 返回后派 C 且 B 尚未结束；核对每员工会话串行、CLI 全量进度、宽窄窗口以及最终人类确认。测试屏障只写隔离文件，证据保存在忽略的 `.data/task-parallel-real-*`。若验收工具中断，可用 `BATON_TASK_PARALLEL_RESUME=.data/task-parallel-real-...` 恢复该隔离实例，结果明确标识重启续接，不覆盖首次证据。
 

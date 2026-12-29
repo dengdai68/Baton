@@ -226,8 +226,8 @@ if(args.includes('features')) { console.log('skip_host_skill_discovery stable fa
 if(args.includes('mcp')&&args.includes('list')) { console.log('[]'); process.exit(0); }
 assert.equal(process.env.ELECTRON_RUN_AS_NODE,undefined);
 const config={env:{HOME:${JSON.stringify(home)},PATH:'/usr/bin:/bin'}};
-for(const arg of args) if(arg.startsWith('mcp_servers.baton_history.')) {
-  const [key,...value]=arg.slice('mcp_servers.baton_history.'.length).split('=');
+for(const arg of args) if(arg.startsWith('mcp_servers.baton_conversation.')) {
+  const [key,...value]=arg.slice('mcp_servers.baton_conversation.'.length).split('=');
   if(key.startsWith('env.')) config.env[key.slice(4)]=JSON.parse(value.join('='));
   else config[key]=JSON.parse(value.join('='));
 }
@@ -235,7 +235,7 @@ assert.equal(config.required,false); assert.equal(config.env.ELECTRON_RUN_AS_NOD
 const client=new Client({name:'packaged-history-check',version:'1.0.0'});
 try {
   await client.connect(new StdioClientTransport({command:config.command,args:config.args,env:config.env,stderr:'pipe'}));
-  const tools=await client.listTools(); assert.deepEqual(tools.tools.map(tool=>tool.name).sort(),["list_employees","list_sessions","list_tasks","read_console","read_conversation","read_task"]);
+  const tools=await client.listTools(); assert.deepEqual(tools.tools.map(tool=>tool.name).sort(),["list_sessions","read_conversation"]);
   const sessions=await client.callTool({name:'list_sessions',arguments:{}});
   assert.ok(!sessions.isError); assert.equal(JSON.parse(sessions.content[0].text).items.length,1);
   assert.ok(JSON.parse(sessions.content[0].text).items.some(row=>row.title===${JSON.stringify(mcpProof)}));
@@ -340,9 +340,9 @@ const evidence = [...prompt.matchAll(/"id":"(artifact_[^"]+)"/g)].map((match) =>
 const workspace = (prompt.split("任务工作目录：")[1] || "").split(String.fromCharCode(10))[0].trim();
 if (process.env.ELECTRON_RUN_AS_NODE || process.env.BATON_BOOTSTRAP_TOKEN) throw new Error("control-plane bootstrap environment leaked to Provider fixture");
 if (process.env.AF_SHELL_PROOF !== ${JSON.stringify(shellProof)} || process.env.AF_PROFILE_LOADED !== 'yes') throw new Error('shell environment did not reach the Provider');
-if (prompt.includes("managerDecision 用 nextNodeId") && !responseSchema?.properties?.reply && process.env.QA_INHERITED !== "runtime-fixture-value") throw Error("manager environment inheritance missing");
+if (prompt.includes("你是此团队 manager（leader）") && workspace && process.env.QA_INHERITED !== "runtime-fixture-value") throw Error("manager environment inheritance missing");
 let result = { kind: "node_result", summary: "Packaged execution content fixture", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "fixture input is sufficient", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
-if (responseSchema?.properties?.reply) result = { reply: "Packaged unread fixture reply", ...(responseSchema?.properties?.mentionAgentIds ? { mentionAgentIds: [],action:'reply' } : {}) };
+if (!workspace) result.summary = "Packaged unread fixture reply";
 else if (prompt.includes('PACKAGED_GROUP_INQUIRY')) {
   const fs = await import('node:fs');
   const delivery = userPrompt.split('【本轮请求】')[1].split(String.fromCharCode(10))[1];
@@ -363,7 +363,7 @@ else if (prompt.includes('PACKAGED_GROUP_INQUIRY')) {
   }
 }
 else if (prompt.includes('"purpose":"delivery_review"')) result.deliveryReview = { verdict: "pass", restartFromNodeId: "packaged_verify", findings: ["packaged fixture evidence reviewed"] };
-else if (prompt.includes("managerDecision 用 nextNodeId")) result.managerDecision = { nextNodeId: (await import('node:fs')).existsSync(join(workspace,'docs/packaged/report.md')) ? null : "packaged_verify", nextAgentId: (await import('node:fs')).existsSync(join(workspace,'docs/packaged/report.md')) ? null : roster.find(member => member.type === "agent" && member.taskRole === "member")?.id, rationale: "fixture selects a business member from the frozen roster" };
+else if (prompt.includes("你是此团队 manager（leader）")) result.managerDecision = { nextNodeId: (await import('node:fs')).existsSync(join(workspace,'docs/packaged/report.md')) ? null : "packaged_verify", nextAgentId: (await import('node:fs')).existsSync(join(workspace,'docs/packaged/report.md')) ? null : roster.find(member => member.type === "agent" && member.taskRole === "member")?.id, rationale: "fixture selects a business member from the frozen roster" };
 else {
   if (!workspace) throw new Error("fixture did not receive the Task workspace");
   if (process.env.QA_INHERITED !== "employee-fixture-value") throw Error("worker environment override missing");
@@ -379,7 +379,7 @@ else {
 for (let index = 0; index < 75; index++) console.log(JSON.stringify({type:"system", subtype:"init"}));
 console.log(JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "Packaged execution content fixture" }, { type: "thinking", thinking: "Public fixture reasoning block" }, { type: "tool_use", id: "packaged-call", name: "Bash", input: { command: "fixture-only command" } }, { type: "tool_use", id: "packaged-read", name: "Read", input: { file_path: "docs/packaged/report.md" } }, { type: "tool_use", id: "packaged-read-failed", name: "Read", input: { file_path: "missing.md" } }, { type: "tool_use", id: "packaged-write", name: "Write", input: { file_path: "docs/packaged/report.md", content: "# Packaged Beta evidence" + String.fromCharCode(10) + "<tag> remains literal fixture text" } }] } }));
 console.log(JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "packaged-call", content: "fixture-only output" }, { type: "tool_result", tool_use_id: "packaged-read", content: "fixture read body must stay hidden" }, { type: "tool_result", tool_use_id: "packaged-read-failed", content: "ENOENT: missing.md", is_error: true }, { type: "tool_result", tool_use_id: "packaged-write", content: "File written" }] } }));
-console.log(JSON.stringify({ type: "result", result: JSON.stringify(result) }));
+console.log(JSON.stringify({ type: "result", result: await (await import(${JSON.stringify(new URL("../tests/helpers/provider-ask-user.mjs",import.meta.url).href)})).finishTurn(result) }));
 `);
   // The packaged control plane has already booted without a global Node PATH.
   // This synthetic Provider is deliberately an external test fixture, matching

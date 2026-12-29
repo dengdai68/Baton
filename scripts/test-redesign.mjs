@@ -89,9 +89,8 @@ await attempt('main task', async () => {
     s.addEvent({ type: 'runtime.event', runId: run.id, actor: actor(analyst), message: '模型正在整理验收标准', data: { auditVersion: 2, traceId: t1.id, presentation: 'thinking', providerEventType: 'assistant', contentRef } });
   }
   for (let i = 0; i < 6; i++) s.addEvent({ type: 'runtime.event', runId: run.id, actor: actor(analyst), message: ['读取 web/login.html', '读取 web/login.css', '检查 760px 断点', '整理错误提示文案', '写入 docs/requirements/login-acceptance.md', '核对验收条目'][i], data: { traceId: t1.id, auditVersion: 2, providerEventType: 'assistant', presentation: 'text' } });
-  const handoffResult = { status: 'completed', node: 'requirements', handoff: 'docs/requirements/login-acceptance.md' };
   const report = '## 验收标准已交付\n\n已写入 `docs/requirements/login-acceptance.md`，覆盖：\n\n- 760px 宽度无横向滚动\n- 错误提示与字段关联（`aria-describedby`）\n- 连续 3 次失败后显示找回入口\n\n**未覆盖**：第三方登录按钮的样式，需要人类确认是否在范围内。';
-  s.addMessage({ runId: run.id, traceId: t1.id, sender: actor(analyst), recipientAgentId: run.manager.id, kind: 'handoff', content: JSON.stringify({ ...handoffResult, rawResponse: report + '\n\n```json\n' + JSON.stringify(handoffResult) + '\n```' }) });
+  s.addMessage({ runId: run.id, traceId: t1.id, sender: actor(analyst), recipientAgentId: run.manager.id, kind: 'handoff', content: report });
   s.completeTrace(t1.id); s.completeDispatch(work.id);
   s.addMessage({ runId: run.id, kind: 'instruction', content: '补充：登录按钮保持品牌蓝，不要改动注册流程。@Kai · 研发工程师 实现时请同时覆盖中文输入法回车。' });
   const dev = s.enqueueDispatch(run.id, { recipientAgentId: engineer.id, workflowNodeId: 'development', purpose: 'node', dedupeKey: 'dev-1' });
@@ -345,9 +344,9 @@ try {
       await visit('/automations', '[data-auto-new]', `11-automations-${tag}`, '自动化列表');
       if (seeded.automation) {
         await visit('/automations/' + seeded.automation, '#automations-root', `12-automation-detail-${tag}`, '自动化详情');
-        await step('automation config ' + tag,async()=>{await page.locator('[data-auto-tab=config]').click();await page.locator('.automation-config-member').first().waitFor();
-          const geometry=await page.evaluate(()=>{const box=s=>document.querySelector(s).getBoundingClientRect();return {left:box('.automation-facts').x,tab:box('[data-auto-tab=records]').x,edit:box('.automation-detail-header [data-auto-edit]').height,trigger:box('.automation-detail-header [data-auto-trigger]').height,avatars:[...document.querySelectorAll('.automation-config-member .agent-card-avatar')].map(n=>[n.getBoundingClientRect().width,n.getBoundingClientRect().height,Array.from(n.textContent.trim()).length])};});
-          assert.equal(geometry.tab,geometry.left);assert.equal(geometry.edit,28);assert.equal(geometry.trigger,28);assert.ok(geometry.avatars.every(([w,h,count])=>w===24&&h===24&&count===1));await shot(`12-automation-tab_config-${tag}`,'自动化配置');});
+        await step('automation config ' + tag,async()=>{await page.locator('.automation-config-member').first().waitFor();
+          const geometry=await page.evaluate(()=>{const box=s=>document.querySelector(s).getBoundingClientRect();return {left:box('.automation-facts').x,config:box('.automation-config-layout').x,edit:box('.automation-detail-header [data-auto-edit]').height,trigger:box('.automation-detail-header [data-auto-trigger]').height,avatars:[...document.querySelectorAll('.automation-config-member .agent-card-avatar')].map(n=>[n.getBoundingClientRect().width,n.getBoundingClientRect().height,Array.from(n.textContent.trim()).length])};});
+          assert.equal(geometry.config,geometry.left);assert.equal(geometry.edit,28);assert.equal(geometry.trigger,28);assert.ok(geometry.avatars.every(([w,h,count])=>w===24&&h===24&&count===1));await shot(`12-automation-config-${tag}`,'自动化配置');});
       }
       if (seeded.chats.direct) await visit('/communication/' + seeded.chats.direct, '#communication-root', `13-chat-direct-${tag}`, '私聊');
       if (seeded.chats.group) await visit('/communication/' + seeded.chats.group, '#communication-root', `14-chat-group-${tag}`, '群聊');

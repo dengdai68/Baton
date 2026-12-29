@@ -1,5 +1,10 @@
 # CLI
 
+员工在群聊和任务中用最终正文的 `<mention:员工ID/>` 定向唤醒其他成员。CLI 代表人类发言，定向消息仍传任务 recipientAgentId / recipientAgentIds 或群聊 mentionAgentIds。需要显示标签时，在 content 对应位置写同一 ID 的标签。原文查询保留标签，不自动补写。
+
+
+任务协作记录直接展示消息正文，包括原始 JSON 示例。
+
 communications get 的 sequence 为会话内从 1 开始的序号。--page 2 向前翻页，--all 读取全部。
 
 输入不符合资源契约时，CLI 与 HTTP 400 的 `error` 使用同一中文路径诊断。例如非法嵌套字段只显示其父对象。CLI 使用自身的错误码、退出码和恢复提示。
@@ -23,7 +28,7 @@ tasks pin ID 和 tasks unpin ID 设置或取消置顶。任务目录按 pinnedAt
 
 `main.mjs` 执行资源命令，`workspace.mjs` 处理沟通及工作区读操作，`client.mjs` 负责已认证 HTTP 请求，`output.mjs` 格式化文本和 JSON。源码帮助使用 `npm run cli -- help`，操作示例见 [配置 CLI](../docs/21-configuration-cli.md)。
 
-tasks collaboration 与桌面共用报告投影：已知 summary/handoff 信封只输出报告正文，包含边界完整但正文引号未转义的历史两字段信封。原始消息、路由与执行事实不变；未知内容保留原文。列表分页、--all、时间戳和字段不变，视觉累加及本地时间标签只属于 App。
+tasks collaboration 与桌面共用原文投影。列表分页、--all、时间戳和字段不变，视觉累加及本地时间标签只属于 App。
 
 安装版默认 endpoint 为 `~/.baton/desktop-endpoint.json`，宿主委托授权在同一目录。旧 `~/.baton/desktop` 由安装版首次启动停机搬迁，CLI 不访问认证数据库、不自行迁移或回退旧目录。storage get 输出的 configurationRoot、命令帮助和连接校验同步新位置。
 
@@ -98,7 +103,7 @@ DeepSeek Harness 是第三个固定 Runtime；runtimes list/get/update/test/mode
 
 Runtime 展示名称为 Claude Code、Codex、DeepSeek Harness，内部 Provider/CLI 命令仍为 claude-code/codex/dsh。服务通过与执行相同的 CLI 环境检查可执行文件（不运行模型、不读取凭据）；Store 注入该只读事实，在 list/get 返回 installed 和实际 enabled。未安装或客户端 PATH 找不到可执行文件时 enabled=false、界面开关关闭并锁定，HTTP/CLI 拒绝修改 enabled 和发起新调用；安装检查不改写用户开关偏好、员工或 Task 冻结事实。安装/PATH 修复后重开客户端或重新进入 Runtime 设置重新读取；已安装但未登录不属于未安装。
 
-tasks message 在待验收时默认只答疑，返回 interactionOnly=true。要撤回验收并追加工作，消息 JSON 传 resumeExecution=true。重复请求须沿用同一操作和 clientRequestId。
+tasks message 在待验收时先返回 interactionOnly=true，表示以答疑投递。收件员工可按用户明确要求调用 resume_execution 恢复工作。要撤回验收并追加工作，消息 JSON 传 resumeExecution=true。重复请求须沿用同一操作和 clientRequestId。
 
 tasks message 接受自动化触发记录中的 taskId，消息只投递到相应轮次。recipientAgentId 可省略，默认发给当前 Run 的项目经理；显式提供需为当前 Run 成员 ID。多人使用 `recipientAgentIds` 数组，按成员 ID 去重，每人独立投递一次。tasks reply 仍必须指定待答问题 ID，普通消息不会被猜成澄清回答；回执保留实际接收方。
 
@@ -246,3 +251,5 @@ GitHub 官方 MCP 在本机读取工具时自动打开设备码页，默认申�
 runtimes check-update、update-status、upgrade --yes 复用 Runtime 引用解析和认证 HTTP。服务自动检查但不升级，重新启用会发起检查。不同 Runtime 可以同时手动升级。异步结果和最近检查时间 checkedAt 以 update-status 为准，详见 docs/21。
 
 `tasks progress` 的 workflowNodes 按冻结顺序列出节点 ID、标题和状态。只有执行中的任务负责人可以通过 MCP 更新节点。
+
+`tasks create` 和 `tasks update` 支持 `attachmentPaths` 上传本机图片或文件。`tasks get` 查看附件 ID，`tasks attachment` 可直接下载草稿附件。更新时省略附件字段保留原列表，显式提交 `attachmentIds` 指定保留项，空数组移除全部。合计最多 10 个，每个最多 20 MiB。

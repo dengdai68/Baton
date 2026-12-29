@@ -202,7 +202,7 @@ if(role.includes('项目经理')) {
  else {writeFileSync('c.done','C');}
  result={summary:role+'完成',handoff:{recipientAgentId:manager}};
 }
-console.log(JSON.stringify({type:'result',is_error:false,result:JSON.stringify(result)}));
+console.log(JSON.stringify({type:'result',is_error:false,result:await (await import(${JSON.stringify(new URL("./helpers/provider-ask-user.mjs",import.meta.url).href)})).finishTurn(result)}));
 `,{mode:0o700});
  for(const agent of store.listAgents())store.updateAgent(agent.id,{runtime:{provider:'claude-code',executable}});
  const next=store.createTask({managerAgentId:'system_project_manager',title:'并行实调度',objective:'A B 独立，C 在 A 后',memberAgentIds:task.memberAgentIds,workflowTemplateId:task.workflowTemplateId});const run=store.createRun(next.id);

@@ -1,5 +1,8 @@
 # CLI 指南
 
+员工在群聊和任务中用最终正文的 `<mention:员工ID/>` 定向唤醒其他成员。CLI 代表人类发言，定向消息仍传任务 recipientAgentId / recipientAgentIds 或群聊 mentionAgentIds。需要显示标签时，在 content 对应位置写同一 ID 的标签。原文查询保留标签，不自动补写。
+
+
 任务协作查询中的消息带有 Run 内从 1 开始的 sequence。用户发送指令的命令和默认接收者保持不变。
 
 communications get 返回会话内稳定的 sequence，从 1 开始。每页 20 条，由新到旧，--page 2 读取上一页。员工点名仅按结构化成员 ID 投递。
@@ -95,7 +98,7 @@ mcps tools支持--search名称/说明筛选后分页，默认每页20条，--pag
 - `tasks create/start`：创建与启动分开。
 - `tasks list/get/progress`：摘要、任务事实和当前进展。list/get 的 members 和 memberCount 来自最新一次执行的有效成员，经理使用员工目录 ID。草稿返回创建或编辑时的选择。
 - `tasks collaboration/questions/artifacts`：协作、未答问题与交付元数据。
-- `tasks message` 待验收时默认只答疑。明确追加工作时传 `{"content":"请增加示例","resumeExecution":true}`，成功回执为 `resumed=true`。其他状态拒绝此开关，澄清回复使用独立的 `tasks reply`。
+- `tasks message` 待验收时默认先答疑，收件员工可按用户明确要求使用 resume_execution 恢复执行。interactionOnly 表示投递时的模式。明确追加工作时传 `{"content":"请增加示例","resumeExecution":true}`，成功回执为 `resumed=true`。其他状态拒绝此开关，澄清回复使用独立的 `tasks reply`。
 - `tasks message` 可省略接收人，由当前 Run 的经理处理。指定一人用 `recipientAgentId`，多人用 `recipientAgentIds` 数组。每位成员收到一次投递。用 `tasks reply` 和问题 ID 精确回答澄清。
 - `tasks terminate/delete`：终止后保留历史，删除须显式 `--yes` 且任务已停止。
 
@@ -126,7 +129,7 @@ tasks progress 的 activeTraces 列出所有在途调用，pendingDispatches 列
 
 `tasks artifacts` 与 `tasks timeline` 以 `hasMore` 和 `nextBefore` 表示下一页。`tasks progress` 的 `acceptanceReport` 是经理在提交验收的 Trace 中发出的报告原文。环境目录从历史产物分页和 timeline 的文件事实中一并排除。
 
-任务协作报告使用与 App 相同的 collaborationContent 投影：summary/handoff 信封提取正文，历史中边界完整但正文引号错误的两字段信封可仅作展示提取；不执行或修正交接，未知或不完整内容保留原文。CLI 保留原时间戳、分页与 --all；App 的累加历史及本地时间标签不新增命令或权限。
+App 与 CLI 的任务协作记录均直接显示消息正文。JSON 示例、引号和代码围栏按原文保留，不解析成交接动作。
 
 `tasks message TASK_ID --file message.json --client-request-id ID` 和 `tasks reply TASK_ID --file reply.json --client-request-id ID` 支持可选发送请求 ID，也可在 JSON 中提供 `clientRequestId`，两处同时指定必须一致。ID 为 8–100 位字母、数字、下划线或连字符，仅在所选 Run 内生效（重试应固定 `--run`）。原命令重试返回原 `message.id`、`message.clientRequestId` 和 `replayed=true`，不重复派工；正文、指定接收人、精确回复或附件变化须换新 ID，否则明确冲突。已回答/归档后的重试仍可确认已保存事实，不能借此发送新命令。附件路径重试只按现有协作分页查找同 ID，核对本机文件名、字节数和 SHA-256 后复用原附件 ID；文件已变化则拒绝，上传和发送仍是独立步骤。无 ID 时不自动重试。成功发送与 `tasks collaboration` 文本/JSON 都保留请求 ID；响应不确定时可以用原 ID 和原输入重试核验。
 
@@ -247,3 +250,5 @@ GitHub 官方 MCP 的 mcps import、create、update 和 tools 复用桌面端设
 单题可直接传 `content`、`selectedIndices`。多题从 `tasks questions` 读取 `clarification.questions`，用 `tasks reply` 提交一个 `replyToMessageId` 和按原题顺序排列的 `answers` 数组。每项可含 `content`、`selectedIndices`、`attachmentIndices`。附件下标从 0 开始，先计已有附件 ID，再计上传路径，每个附件必须恰好归属一道题。缺题或答案无效时整批拒绝。单选题和多选题均可设置 `allowInput`，默认 `true`。设为 `false` 时隐藏输入框，答复必须至少选一项且不能附加文字。
 
 baton runtimes check-update ID 启动检查，baton runtimes update-status ID 读取状态，available 后用 baton runtimes upgrade ID --yes 更新当前服务主机上的安装。ID 也接受 Provider 或完整名称。支持 --json。受理响应 checking / updating 不表示完成，继续查询 phase，直到 current、available、updated、unsupported、check_failed 或 update_failed。current 和 latest 为版本，canUpdate 表示能否申请更新，source 与 reason 说明安装来源及失败原因。checkedAt 表示完成检查的 Unix 毫秒时间，首次检查前不返回。失败时重新检查。update 只写配置，重新启用时会触发版本检查。服务启动 30 秒后和每 6 小时自动检查已安装工具，仅 upgrade --yes 或点击界面更新按钮才会安装。可分别对不同 Runtime 发起并行升级，按 ID 单独查询结果。
+
+`tasks create` 和 `tasks update` 的输入可带 `attachmentPaths`（本机文件路径数组）。CLI 通过已认证的 `POST /api/tasks/attachments` 上传，HTTP 创建和编辑只接收 `attachmentIds`。每个文件最多 20 MiB，每个任务最多 10 个。`tasks get` 可查 ID、名称、大小和 SHA-256。编辑时两字段均省略即保留原附件，`attachmentIds: []` 清空，追加时先列出要保留的 ID，再提供新路径。草稿可用 `tasks attachment TASK_ID --attachment ID --output FILE` 下载。已启动任务通过协作消息补充附件。

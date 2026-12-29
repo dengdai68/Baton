@@ -60,8 +60,14 @@ function unarchiveTask({ app, response, params }) {
 }
 
 /** Update task. */
-function updateTask({ app, body, response, params }) {
-  sendJson(response, 200, { task: app.store.updateTask(params.taskId, body) });
+async function updateTask({ app, body, response, params }) {
+  const previous = body.attachmentIds ? app.store.getTask(params.taskId).attachments || [] : [];
+  const task = app.store.updateTask(params.taskId, body);
+  for (const file of previous) {
+    if (!body.attachmentIds.includes(file.id)) await app.runFiles.discardTaskAttachment(file).catch(() =>
+      console.error('Detached task input could not be removed.'));
+  }
+  sendJson(response, 200, { task });
   return true;
 }
 
@@ -87,6 +93,7 @@ async function deleteTask({ app, response, params }) {
       throw error;
     }
     try {
+      for (const file of deleted.task?.attachments || []) await app.runFiles.discardTaskAttachment(file);
       if (staged) await app.runFiles.finalizeStagedRuns(staged);
     } catch {
       console.error("Task metadata was deleted; isolated Run files await cleanup recovery.");

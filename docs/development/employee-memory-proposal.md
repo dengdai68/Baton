@@ -28,7 +28,7 @@
 
 ## Baton 接入位置
 
-1. **宿主绑定身份。** 任务统一经过 [orchestrator](../../server/orchestrator.mjs)，沟通经过 [communication](../../server/communication.mjs)。二者已有 [调用级历史桥](../../server/history/bridge.mjs)，在可信宿主内从冻结员工的 sourceAgentId 或当前员工 id 得到归属。复用这个注入位置和 socket 生命周期，添加独立平台工具名 baton_memory，校验保留名称；保持现有 baton_history 的只读契约。九种 Runtime 都须真正注册新工具。Claude/Codex、portable 适配器和 DeepSeek Harness 分别有注册路径，不能只改一份 MCP JSON。
+1. **宿主绑定身份。** 任务统一经过 [orchestrator](../../server/orchestrator.mjs)，沟通经过 [communication](../../server/communication.mjs)。二者已有 [调用级历史桥](../../server/history/bridge.mjs)，在可信宿主内从冻结员工的 sourceAgentId 或当前员工 id 得到归属。复用这个注入位置和 socket 生命周期，添加独立平台工具名 baton_memory，校验保留名称；保持历史查询的只读契约。九种 Runtime 都须真正注册新工具。Claude/Codex、portable 适配器和 DeepSeek Harness 分别有注册路径，不能只改一份 MCP JSON。
 2. **一名员工一个库。** 在当前工作空间 records 下增加受管 employee-memory 目录，由宿主映射规范化员工 ID。每人独立 SQLite、索引、归档与备份输出目录。工作目录切换和空间重置采用现有存储生命周期。同账号同名员工在两个空间也不会串库。上游图查询、去重和后续整理自然落在该员工的数据库内。此隔离保证 Baton 工具的读写归属；员工仍然拥有本机用户的文件权限。
 3. **服务默认可用。** Mac 随应用提供锁定版本的私有 Python、上游服务、sqlite-vec、ONNX 和经过验证的模型资源。签名、公证及离线启动检查包含原生依赖、权重许可证和上游 NOTICE。Baton 服务按员工懒启动 stdio worker，同员工并行调用复用，空闲回收并设全局上限。只读权重可共用，进程模型内存按并发另行测量。首次使用无需选择市场插件、设置 API Key 或安装 Docker。
 4. **限定读写接口。** 员工首版获得查询、保存和有依据的更正。调用参数只提供查询词、正文、类别或当前员工库内的记录引用。宿主填充员工、来源任务或沟通及 Trace；不允许调用者选择员工、路径、分区或跨库查询。只向管理员提供查看、编辑、删除与清空本员工记忆的操作，App 和 CLI 使用同一鉴权 HTTP 契约。管理操作发事件并记录结果，日志避免复制记忆正文。

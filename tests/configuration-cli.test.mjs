@@ -234,7 +234,7 @@ test('task collaboration CLI exposes complete dispatch flow in text and JSON wit
   assert.equal(assignment.to, '需求分析'); assert.equal(assignment.dispatchId, 'work');
   assert.equal(assignment.traceId, 'source-trace'); assert.equal(assignment.executionTraceId, 'execution-trace');
   const rendered = await captured(args, { fetcher });
-  assert.match(rendered.stdout, /HUMAN_REPORT/); assert.doesNotMatch(rendered.stdout,/rawResponse/);
+  assert.match(rendered.stdout, /HUMAN_REPORT/); assert.match(rendered.stdout,/rawResponse/);
   assert.match(rendered.stdout, /接手执行 Trace ID/); assert.match(rendered.stdout, /需求分析/);
   const json = await captured([...args, '--json'], { fetcher });
   assert.deepEqual(JSON.parse(json.stdout).data, JSON.parse(JSON.stringify(result)));
@@ -1159,4 +1159,28 @@ test('employee memory CLI resolves exact names, scopes mutations and requires de
   await invoke(['update-memory','员工甲','--memory',id,'--file','-'],{content:'周一发布'});
   await invoke(['delete-memory','a','--memory',id,'--yes']);
   assert.deepEqual(calls.slice(1),[['PUT','/api/agents/a/memories/'+id,{content:'周一发布'}],['DELETE','/api/agents/a/memories/'+id,{}]]);
+});
+
+test('task creation streams local files and sends only their IDs before explicit start', async () => {
+  const f = await fixture(), path = join(f.root, 'input.txt'), calls = [];
+  await writeFile(path, 'source');
+  const fetcher = async (url, options) => {
+    calls.push(new URL(url).pathname);
+    if (url.includes('/attachments?')) {
+      assert.equal(new URL(url).searchParams.get('name'), 'input.txt');
+      assert.equal(await new Response(options.body).text(), 'source');
+      return Response.json({attachment:{id:'attachment_one'}});
+    }
+    if (url.endsWith('/run')) return Response.json({run:{id:'run_one',taskId:'task_one',status:'running'}});
+    const data = JSON.parse(options.body);
+    assert.deepEqual(data.attachmentIds, ['attachment_one']);
+    assert.ok(!('attachmentPaths' in data));
+    return Response.json({task:{id:'task_one',title:data.title,status:'backlog'}});
+  };
+  const data = {title:'附件',objective:'检查输入',teamIds:['team_one'],managerAgentId:'agent_one',attachmentPaths:[path]};
+  const args = ['tasks','create','--file','-','--start','--session-file',f.sessionFile];
+  await execute(args, {stdin:input(data),fetcher});
+  assert.deepEqual(calls, ['/api/tasks/attachments','/api/tasks','/api/tasks/task_one/run']);
+  await assert.rejects(execute(args,{stdin:input({...data,attachmentIds:Array.from({length:10},(_,i)=>String(i))}),fetcher}),/10/);
+  assert.equal(calls.length,3);
 });

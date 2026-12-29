@@ -404,20 +404,27 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
     appendCommunicationEvent(key, deliveryId, input) {
       const item = delivery(key, deliveryId); event(item, input.providerEventType || "output", input.message || "", input.data || {}, input.data?.batonTrace?.ref?.id); save();
     },
-    completeCommunication(key, deliveryId, content, mentionAgentIds = [], action = mentionAgentIds.length ? 'ask' : 'reply') {
+    validateGroupAction(key, deliveryId, mentionAgentIds, action) {
       if (!Array.isArray(mentionAgentIds) || mentionAgentIds.some(value => typeof value !== "string") || new Set(mentionAgentIds).size !== mentionAgentIds.length) throw new Error("群聊 @ 必须是不重复的员工 ID 数组，不支持转交参数");
+      const item = delivery(key, deliveryId), thread = conversation(key), roster = members(thread);
+      const source = journal.get('communicationMessages',item.messageId);
+      const responseTo = {answer:'ask',report:'delegate'}[action];
+      if (responseTo && source.action !== responseTo) throw Error('答复必须关联对应的咨询或派工');
+      if (!['ask','delegate','tell','answer','report','reply'].includes(action) ||
+        (['ask','delegate'].includes(action) && !mentionAgentIds.length)) throw Error('动作与点名对象不匹配');
+      if (mentionAgentIds.length && thread.kind === "agent") throw new Error("私聊不能 @ 其他员工");
+      if (mentionAgentIds.some(value => value === item.agentId || !roster.some(member => member.id === value && member.status === "active"))) throw new Error("@ 对象必须是群聊中其他可用员工");
+      return responseTo;
+    },
+
+    completeCommunication(key, deliveryId, content, mentionAgentIds = [], action = mentionAgentIds.length ? 'ask' : 'reply') {
       return this.transaction(() => {
         const item = delivery(key, deliveryId), thread = conversation(key);
         if (item.status === "done") return;
         if (item.status !== "running" || typeof content !== "string" || !content.trim() || content.length > 128000) throw new Error("沟通回复无效");
         const roster = members(thread), rootMessageId = item.rootMessageId || item.messageId;
         const source = journal.get('communicationMessages',item.messageId);
-        const responseTo = {answer:'ask',report:'delegate'}[action];
-        if (responseTo && source.action !== responseTo) throw Error('答复必须关联对应的咨询或派工');
-        if (!['ask','delegate','tell','answer','report','reply'].includes(action) ||
-          (['ask','delegate'].includes(action) && !mentionAgentIds.length)) throw Error('动作与点名对象不匹配');
-        if (mentionAgentIds.length && thread.kind === "agent") throw new Error("私聊不能 @ 其他员工");
-        if (mentionAgentIds.some(value => value === item.agentId || !roster.some(member => member.id === value && member.status === "active"))) throw new Error("@ 对象必须是群聊中其他可用员工");
+        const responseTo = this.validateGroupAction(key, deliveryId, mentionAgentIds, action);
         const message = { id: id("chat_message"), conversationId: key, sender: { type: "agent", id: item.agentId, name: item.agentSnapshot.name }, content, mentionAgentIds, ...(thread.kind !== 'agent' && {action,...(responseTo && {recipientId:source.sender.id})}), visibleToAgentIds: [...new Set([...roster.map(member => member.id), item.agentId])], createdAt: now(), replyToMessageId: item.messageId, deliveryId, rootMessageId };
         if (thread.sessions[item.agentId]) this.confirmCommunicationInput(key, deliveryId, [...this.communicationContext(key, deliveryId).messages.map(message => message.id), item.messageId]);
         appendMessage(message); item.status = "done"; item.autoRetryCount = 0; item.error = null; item.nextAttemptAt = null; item.updatedAt = now(); thread.updatedAt = now();

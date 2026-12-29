@@ -29,7 +29,7 @@ try {
  else {
  const runtime={profileId:'runtime_'+provider,extensionSelection:{pluginIds:[],mcpIds:[]}};
  const {agent:worker}=await api('/api/agents',{name:'自动化验证员工',runtime,systemPrompt:'执行唯一工作：创建 result.txt，内容为任务目标中的探针值。用工具读取文件核对内容，随后交接经理。不要询问人类，不修改工作目录之外的文件。'});
- const {agent:manager}=await api('/api/agents',{name:'自动化验证经理',kind:'manager',runtime,systemPrompt:'先将默认协作节点 delivery 派给唯一业务员工。员工完成后，返回 managerDecision，nextNodeId 与 nextAgentId 都为 null。不要自己编写文件，不要额外审查、派工或询问人类。'});
+ const {agent:manager}=await api('/api/agents',{name:'自动化验证经理',kind:'manager',runtime,systemPrompt:'先将默认协作节点 delivery 派给唯一业务员工。员工完成后，调用 coordinate 的 submit。不要自己编写文件，不要额外审查、派工或询问人类。'});
  const {workflowTemplate:workflow}=await api('/api/workflow-templates',{name:'自动化验证流程',nodes:[{id:'deliver',title:'生成探针文件',staffingGuidance:'交给唯一业务员工',dependsOn:[],artifactPaths:['result.txt']}]});
  probe='automation-'+randomBytes(8).toString('hex');input={managerAgentId:manager.id,title:'真实自动化验证',objective:`在工作目录生成 result.txt，内容精确为 ${probe}。使用工具读取核验后向经理交付。`,memberAgentIds:[manager.id,worker.id]};
  }

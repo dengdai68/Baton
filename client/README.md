@@ -38,7 +38,7 @@ Mac 的 [web/](../web/README.md)、[手机端](../apps/mobile/README.md) 和 [CL
 
 沟通标题使用共享的「沟通」译文。读取进度和错误在内容区域使用各自的状态文案。
 
-协作的 summary/handoff 信封由 `collaborationContent` 提取报告正文，包含历史中边界完整但正文引号未转义的两字段信封；未知或不完整内容保留原文。HTTP 与 CLI 共享此投影，不改写 Message，不执行或修正交接。`formatMessageTime` 为任务协作和沟通消息显示本地月日、时分秒，非当年包含年份。
+App 与 CLI 的任务协作记录均直接显示消息正文。JSON 示例、引号和代码围栏按原文保留，不解析成交接动作。
 
 mcp-tool-page.mjs 是桌面与 CLI 共用的纯 MCP 工具搜索/20条分页投影，不发请求、不调用工具；schema 保留完整返回。
 
@@ -178,11 +178,11 @@ Runtime 和员工写入契约共用 environmentEntries。配置返回 environmen
 
 `agents.list.query.team` 是可选只读筛选：团队 ID 按当前 `memberAgentIds` 命中，`none` 表示未加入任何现存团队；省略不限制。它与 role、search、status 组合后由 Store 去重分页，App 与 CLI 使用同一参数。
 
-`contracts/addresses.mjs` 统一桌面与手机的点名解析。`runtime-providers.mjs` 公开适配器能力，调用端可据此区分原生 Schema、Hook 与结果校验。
+`contracts/addresses.mjs` 统一桌面与手机的点名解析。手机按单次输入变化判断是否新插入 @，不从已有草稿恢复候选框。`runtime-providers.mjs` 公开适配器能力，调用端可据此区分原生 Schema、Hook 与结果校验。
 
 群聊默认全员回复，显式点名时仅投递给指定成员。创建与更新不接受答复策略字段。
 
-群聊正文点名复用 contracts/addresses.mjs。中文前缀可紧邻 @，姓名后以空白、标点或结尾分隔，未知或重名需先消歧。
+任务协作和群聊的输入框将从候选列表选中的员工保存为带 ID 和文本范围的标签，显示为带浅色背景的 @姓名。仅标签参与定向投递，手输或粘贴的普通 @ 文本不校验姓名。发送时将选中范围编码为 `<mention:员工ID/>`。协作记录只解析原文中的标签，不补写、不按姓名推断。
 
 contracts/mcps.mjs 声明 tools 请求的 oauth 可选枚举，App 与 CLI 使用同一工具发现端点。
 
@@ -201,3 +201,7 @@ contracts/runtime-profiles.mjs 维护版本查询、检查和升级三个空输�
 任务消息契约的 resumeExecution 只用于待验收时追加工作。普通消息与精确澄清答复均不携带该字段。
 
 console-projections.mjs 的 messageFilePath 供桌面和手机解析任务目录与本次 Trace 输出引用，禁止目录穿越与外部协议。
+
+任务消息的 interactionOnly 表示提交时按答疑投递，后续执行状态以服务端 Task/Run 为准。
+
+普通任务创建、更新的 CLI 输入支持 `attachmentPaths`，HTTP 只接收 `attachmentIds`。共享投影将输入附件放在 `task_created` 记录中。

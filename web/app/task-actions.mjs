@@ -1,4 +1,4 @@
-import { resolveAddresses } from '../../client/contracts/addresses.mjs';
+import { encodeMentions, resolveAddresses } from '../../client/contracts/addresses.mjs';
 import { upgradeTaskMarkdown } from "./console-content.mjs";
 import { html } from "../html.mjs";
 // Task start, retry, pause, completion, deletion and operator instructions.
@@ -58,7 +58,7 @@ export function createTaskActions({ refresh, setView, confirmTaskOutgoing, rende
   async function sendInstruction(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const content = String(form.get("content") || "").trim();
+    const content = encodeMentions(String(form.get("content") || ""),workspaceView().mentions).trim();
     if (!content && !workspaceView().attachments?.length) return;
     /* 未 @ 成员交由 Store 路由给经理；精确回复由问题 ID 决定接收人。 */
     const agents = state.workspace ? workspaceAgents(state.workspace, state.agents) : [];
@@ -73,7 +73,7 @@ export function createTaskActions({ refresh, setView, confirmTaskOutgoing, rende
         return;
       }
     }
-    const parsed = replyToMessageId ? {ids:[]} : resolveAddresses(content,agents);
+    const parsed = replyToMessageId ? {ids:[]} : resolveAddresses(content,agents,view.mentions || []);
     if (parsed.issue) { toast($t("请核对 @ 的成员，或从列表中选择。"),true); return; }
     const targets = agents.filter(agent => parsed.ids.includes(agent.id));
     const address = replyToMessageId || !targets.length ? {} : targets.length === 1
@@ -89,10 +89,10 @@ export function createTaskActions({ refresh, setView, confirmTaskOutgoing, rende
     const signature=JSON.stringify({content,...address,replyToMessageId,attachments:attachments.map(item=>item.id)});
     if(view.sendRequest?.signature!==signature)view.sendRequest={id:newRequestId(),signature};
     const replyQuestion=state.workspace.pendingQuestions?.find(item=>item.id===replyToMessageId) || view.outbox.get(view.sendRequest.id)?.replyQuestion;
-    const outgoing={id:view.sendRequest.id,signature,content,draft,draftRevision,createdAt:new Date().toISOString(),status:'sending',attachments,replyToMessageId,replyQuestion,
+    const outgoing={id:view.sendRequest.id,signature,content,draft,mentions:view.mentions || [],draftRevision,createdAt:new Date().toISOString(),status:'sending',attachments,replyToMessageId,replyQuestion,
       recipientName:replyToMessageId ? replyQuestion?.sender.name : (targets.map(agent => agent.name).join("、") || state.workspace.run.manager?.name)};
     view.outbox.set(outgoing.id,outgoing);
-    view.draft = ''; view.attachments = []; view.sendRequest = null;
+    view.draft = ''; view.mentions = []; view.attachments = []; view.sendRequest = null;
     const input = event.currentTarget.querySelector?.('#instruction-text');
     if (input) { input.value = ''; input.focus({preventScroll:true}); }
     view.jumpLatest=true;
@@ -108,7 +108,7 @@ export function createTaskActions({ refresh, setView, confirmTaskOutgoing, rende
         }),
       });
       confirmTaskOutgoing(view,outgoing,{message:result.message});
-      toast(result.interactionOnly ? $t("问题已发送，仅答疑，不恢复业务流程") : result.resumed ? $t("消息已发送，任务已继续") : $t("消息已入队，不打断正在执行的成员"));
+      toast(result.interactionOnly ? $t("消息已发送") : result.resumed ? $t("消息已发送，任务已继续") : $t("消息已入队，不打断正在执行的成员"));
       view.collaborationBrowsing = false;
       view.jumpLatest = true;
       void loadCollaboration(runId,{latest:true});

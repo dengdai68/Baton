@@ -1,4 +1,4 @@
-import {writeStorageLocation} from '../server/storage-layout.mjs';
+import {storageDatabasePath,writeStorageLocation} from '../server/storage-layout.mjs';
 // Isolated real Electron UI/API/CLI acceptance; no Provider is invoked.
 import assert from 'node:assert/strict';
 import { _electron as electron } from 'playwright-core';
@@ -12,19 +12,20 @@ import { createStore } from '../server/store.mjs';
 await mkdir('.data',{recursive:true});
 const root=await mkdtemp(resolve('.data/automations-ui-')),home=join(root,'home'),data=process.env.BATON_AUTOMATIONS_APP?join(home, '.baton'):join(root,'client');await mkdir(home,{recursive:true});
 const password=randomBytes(24).toString('hex'),auth=createAuth({databasePath:join(data,'auth.sqlite')});await auth.setAdministrator('automation-qa',password);auth.close();
-const store=createStore({databasePath:join(root,'work','records','baton.sqlite'),configurationDirectory:data,workspaceRoot:join(root,'work')});
-const input={managerAgentId:'system_project_manager',title:'验收自动化',objective:'只用于隔离界面检查',memberAgentIds:['system_project_manager','agent_analyst'],workflowTemplateId:'content_delivery',cron:'0 9 * * 1-5',enabled:false};
+const store=createStore({databasePath:storageDatabasePath(data),configurationDirectory:data,workspaceRoot:join(root,'work')});
+const input={managerAgentId:'system_project_manager',title:'验收自动化',objective:'整理每日进展，列出风险及待确认的问题。\n\n' + '核对本周交付情况并整理项目日报。\n'.repeat(50),memberAgentIds:['system_project_manager','agent_analyst'],workflowTemplateId:'content_delivery',cron:'0 9 * * 1-5',enabled:false};
 const automation=store.saveAutomation(input);const first=store.triggerAutomation(automation.id);assert.ok(first.runId,first.reason);store.requestHumanAcceptance(first.runId);
 store.updateAgent('agent_analyst',{status:'inactive'});for(let i=0;i<24;i++)store.triggerAutomation(automation.id);store.updateAgent('agent_analyst',{status:'active'});
 for(let i=0;i<24;i++)store.saveAutomation({...input,title:`分页自动化 ${i}`});
 const task=store.createTask({managerAgentId:'system_project_manager',title:'唯一普通任务',objective:'普通流程保持',memberAgentIds:input.memberAgentIds,workflowTemplateId:input.workflowTemplateId});const run=store.createRun(task.id);store.requestHumanAcceptance(run.id);
 const storeTitle=store.getRunTask(first.runId).title;assert.match(storeTitle,/^验收自动化#\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);store.close();
+await mkdir(join(root,'work','records'),{recursive:true});
 await writeStorageLocation(data,{version:1,workspaceRoot:join(root,'work'),previousRuntimeRoots:[]});
-const app=await electron.launch({...process.env.BATON_AUTOMATIONS_APP ? {executablePath:resolve(process.env.BATON_AUTOMATIONS_APP,'Contents/MacOS/Baton'),args:['--user-data-dir='+join(root,'profile')]} : {args:['apps/electron/main.mjs']},env:{...process.env,HOME:home,BATON_DESKTOP_DATA_ROOT:data,BATON_LOG_DIR:join(root,'logs')},timeout:90000});
+const app=await electron.launch({...process.env.BATON_AUTOMATIONS_APP ? {executablePath:resolve(process.env.BATON_AUTOMATIONS_APP,'Contents/MacOS/Baton'),args:['--user-data-dir='+join(root,'profile')]} : {args:['apps/electron/main.mjs','--user-data-dir='+join(root,'profile')]},env:{...process.env,HOME:home,BATON_DESKTOP_DATA_ROOT:data,BATON_LOG_DIR:join(root,'logs')},timeout:90000});
 const errors=[],evidence={root,cases:[]};
 try {
   const page=await app.firstWindow({timeout:90000});page.setDefaultTimeout(20000);page.on('pageerror',error=>errors.push(error.message));await page.waitForURL(/^http:\/\/127\.0\.0\.1:/,{timeout:90000});const origin=new URL(page.url()).origin;
-  await page.goto(origin+'/login');await page.locator('#username').fill('automation-qa');await page.locator('#password').fill(password);await page.getByRole('button',{name:'登录',exact:true}).click();await page.locator('#account-name').waitFor();
+  await page.waitForLoadState('load');await page.waitForFunction(async()=>Boolean((await window.batonDesktop.getAppUpdateState()).channel));await page.locator('#username').fill('automation-qa');await page.locator('#password').fill(password);await page.getByRole('button',{name:'登录',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#account-name')?.textContent==='automation-qa');
   const api=(path,body,method)=>page.evaluate(async({path,body,method})=>{const response=await fetch(path,{method:method||(body?'POST':'GET'),headers:{'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});return {status:response.status,data:await response.json()};},{path,body,method});
   assert.equal((await api('/api/health')).status,200);
   assert.equal((await api('/api/tasks')).data.tasks.length,1);
@@ -67,11 +68,23 @@ try {
     await page.locator('.nav-item[data-view=tasks]').click();await page.locator('[data-action="new-task"]').click();assert.equal(await page.locator('.modal.automation-create-modal').count(),0);await page.locator('#task-form').getByRole('button',{name:'取消',exact:true}).click();await page.goto(origin+'/automations');await page.locator('[data-auto-new]').waitFor();
     await page.locator('[data-pagination=automations] [data-page="2"]').click();await page.locator('[data-pagination=automations]').filter({hasText:/2\s*\/\s*2/}).waitFor();
     await page.goto(origin+`/automations/${automation.id}`);await page.locator('[data-pagination=automation-triggers]').waitFor();
-    assert.equal(await page.locator('#automation-record-filter, [data-auto-detail] [data-auto-refresh]').count(),0);assert.equal(await page.locator('.topbar').isVisible(),false);assert.ok(await page.locator('.automation-detail-header [data-auto-edit]:visible').isVisible());assert.equal(await page.locator('.automation-facts > div').count(),4);
-    assert.equal(await page.locator('.automation-reason').first().evaluate(el=>getComputedStyle(el).display),'block');
+    assert.equal(await page.locator('#automation-record-filter, [data-auto-detail] [data-auto-refresh]').count(),0);assert.equal(await page.locator('.topbar').isVisible(),false);assert.ok(await page.locator('.automation-detail-header [data-auto-edit]:visible').isVisible());assert.equal(await page.locator('.automation-facts > div').count(),2);
+    assert.ok(await page.locator('div.automation-run').first().getAttribute('title'));
+    assert.equal(await page.locator('.automation-run-columns > span').count(),3);
+    assert.equal(await page.locator('.automation-config-section').count(),2);
+    assert.equal(await page.getByText('完成规则',{exact:true}).count(),0);
     assert.equal(await page.locator('[data-auto-run]').count(),0,'rolled-back triggers have no task details');
     await page.screenshot({path:join(root,`trigger-list-${theme}-${width}.png`)});
     await page.locator('.automation-config-members').waitFor();
+    assert.ok(await page.evaluate(()=>{
+      const left=document.querySelector('.automation-config-layout'),right=document.querySelector('.automation-trigger-table');
+      left.scrollTop=60;
+      const independent=left.scrollTop===60 && right.scrollTop===0;
+      right.scrollTop=30;
+      const ok=independent && left.scrollTop===60 && right.scrollTop===30 && right.scrollWidth<=right.clientWidth;
+      left.scrollTop=right.scrollTop=0;
+      return ok;
+    }),'detail and task list scroll independently without horizontal overflow');
     const title = await page.locator('.automation-detail-identity').boundingBox();
     const actions = await page.locator('.automation-detail-header [data-auto-header-actions]').boundingBox();
     assert.ok(Math.abs((title.y + title.height / 2) - (actions.y + actions.height / 2)) < 2);
@@ -82,9 +95,9 @@ try {
     assert.equal(await page.locator('.automation-config-section dt').filter({hasText:'验收标准'}).count(),0);assert.equal(await page.locator('.automation-config-member small').count(),0);assert.equal(await page.locator('.automation-config-section').first().evaluate(el=>getComputedStyle(el).borderBottomWidth),'0px');assert.notEqual(await page.locator('.automation-config-member .agent-card-avatar').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');await page.screenshot({path:join(root,`config-${theme}-${width}.png`)});await page.locator('[data-auto-workflow]').click();await page.locator('#workflow-node-detail').waitFor();await page.locator('[data-close-modal]').last().click();await page.locator('[data-pagination=automation-triggers]').waitFor();
     await page.locator('[data-pagination=automation-triggers] [data-page="2"]').click();
     const taskTitle=storeTitle;
-    await page.locator('.automation-trigger-title').filter({hasText:taskTitle}).waitFor();
+    await page.locator('[data-auto-run]').waitFor();
     assert.equal(await page.locator('.automation-trigger-table').evaluate(el=>getComputedStyle(el).minWidth),'0px');
-    assert.equal(await page.locator('.automation-trigger-title').filter({hasText:taskTitle}).getAttribute('title'),taskTitle);
+    assert.equal(await page.locator('[data-auto-run]').getAttribute('title'),taskTitle);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     const actionBounds=await page.locator('[data-auto-run]').boundingBox();assert.ok(actionBounds.x>=0&&actionBounds.x+actionBounds.width<=width,'detail action visible without horizontal scrolling');
     await page.locator('[data-auto-run]').click();await page.locator('#collaboration-panel').waitFor();

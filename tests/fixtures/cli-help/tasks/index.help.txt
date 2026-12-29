@@ -18,7 +18,7 @@ Baton CLI — 任务
   timeline       查看任务协作时序图记录
   collaboration  查看完整协作记录（消息、派工与状态）
   questions      查询未答人类澄清
-  message        向任务成员发消息，待验收时默认只答疑
+  message        向任务成员发消息，待验收时默认先答疑
   reply          按问题 ID 精确回复澄清
   artifacts      查询已接纳交付信息
   members        查询或修改当前执行成员

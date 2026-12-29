@@ -1,3 +1,27 @@
+import { lexer } from 'marked';
+
+// Marked represents the literal tag as a URI autolink. Ignore code, quotes,
+// links with custom labels and HTML, even when they contain a valid ID.
+export function mentionedEmployees(text, members, senderId) {
+  if (!text.includes('<mention:')) return [];
+  const valid = new Set(members.filter(m => m.id !== senderId && m.type !== 'human' &&
+    (!m.status || m.status === 'active')).map(m => m.id));
+  const ids = new Set();
+  function visit(tokens) {
+    for (const token of tokens) {
+      if (token.type === 'link' && token.autolink) {
+        const id = /^<mention:([a-zA-Z0-9_-]+)\/>$/.exec(token.raw)?.[1];
+        if (valid.has(id)) ids.add(id);
+      } else if (token.type === 'list') visit(token.items);
+      else if (token.type === 'table') {
+        for (const cell of [...token.header,...token.rows.flat()]) visit(cell.tokens);
+      } else if (token.tokens && !['blockquote','link','image','html'].includes(token.type)) visit(token.tokens);
+    }
+  }
+  visit(lexer(text));
+  return [...ids];
+}
+
 // Application-owned instructions are separate from current business input.
 // This module does not read history, choose staff or mutate execution state.
 import { createHash } from 'node:crypto';
@@ -37,7 +61,7 @@ function memberLabel(roster) {
 function messageText(row, label, material, { privateChat = false, referenced = false } = {}) {
   const type = row.action || row.kind;
   const recipients = row.mentionAgentIds?.map(id => label({id})).join('、') || label(row.recipient);
-  const heading = [label(row.sender), recipients && '→ ' + recipients, actions[type] || type, row.questionType].filter(Boolean).join(' ');
+  const heading = [label(row.sender), recipients && '→ ' + recipients, ['inquiry','inquiry_answer','agent_consultation','consultation_answer','handoff','reply'].includes(type) ? '' : actions[type] || type, row.questionType].filter(Boolean).join(' ');
   return [
     [row.sequence && '#'+row.sequence, !privateChat && heading].filter(Boolean).join(' '),
     referenced && !row.sequence && `消息编号：${row.id}`,
@@ -65,12 +89,8 @@ function messageBatch(rows, title, render, material) {
 }
 
 const managerRules = '你是此团队 manager（leader）：按工作流节点以及团队成员（包括自己）能力进行分配任务，同时你可以更新工作流节点状态；要求讨论时组织成员回应彼此观点。独立工作可并行，避免重复派工和并发写同一文件。';
-const managerOutput = '只输出 JSON，顶层为 summary 和 coordination。coordination 只选一个 Schema 分支。\nmanagerDecision 用 nextNodeId、nextAgentId、instruction 派工，批量用 assignments；\n有未完成依赖时 wait=true，执行、排队及咨询全部结束后两个 ID 均为 null 提交验收。';
-const nodeRules = '完成本次待办，不编排节点。';
-const nodeOutput = '直接回复完整结果；需要协调时只输出一个 JSON 对象，含 summary 和一个协调字段。';
+const memberRules = '你是当前任务团队成员，接受任务派发，针对用户的咨询你可以直接回复用户。';
 const chatRules = '可根据用户要求直接执行操作。复杂协作可建议创建任务，是否创建由用户决定，不作为继续处理的前提。';
-const chatOutput = '只输出 JSON 对象 {"reply":"完整回复"}，不转交、不安排其他成员。';
-const groupOutput = '只输出 {"reply":"完整正文","action":"reply","mentionAgentIds":[]}。\nreply 普通回复，tell 告知，ask 咨询，delegate 委派。收到 ask 用 answer，收到 delegate 用 report。\n只有 mentionAgentIds 中明确 @ 的其他成员会被唤醒。需对方继续时填其 ID，咨询和委派必须点名。无需继续时填 []，答复和汇报不会自动唤醒发起人。';
 
 function identity(agent, scene) {
   const id = agent.id ? `（${agent.id}）` : '';
@@ -136,7 +156,7 @@ function handoverBlock(handover, runtime, scope, history, material) {
     `【Runtime 交接】\n${cause}。这是新的原生会话，不含你此前的私有工作记忆；平台只补发${scope.resend}。`,
     '本轮开始前：',
     `1. 用 ${scope.consoleTool} 回顾你自己在${scope.name}的执行，再按需用 ${scope.detailTool} 查看上下文。`,
-    '2. 先单独输出一段「交接总结」，包含背景、规划、方案、进展（已完成 / 进行中 / 未完成与风险）；它只留在控制台，不写入最终回复或协调 JSON。',
+    '2. 先单独输出一段「交接总结」，包含背景、规划、方案、进展（已完成 / 进行中 / 未完成与风险）；它只留在控制台，不写入最终回复。',
     `3. 再${scope.next}；以工作目录和文件的实际状态为准，不重复已完成的操作。查无记录或记录不全时如实说明。`,
   ].join('\n');
 }
@@ -160,16 +180,14 @@ export function taskPrompt({ hasEarlierUnread = false, task, run, node, trace, a
     identity(agent, '你正在执行一个团队任务。'),
     persona(agent),
     instructionSection('当前指令',
-      manager ? managerRules : `purpose 为 node 或 instruction：${nodeRules}`,
-      'inquiry 直接答复用户。consultation 直接答复不会唤醒提问人，需其继续时用 handoff 点名。',
-      autonomous ? '全自动任务，仅咨询成员（audience=agent），不主动询问或等待人类。无法继续用 automationFailure 说明原因。下一轮前自动确认。' : '最终完成须由人类确认。'),
-    instructionSection('协议规范',
-      manager ? managerOutput : nodeOutput,
-      'summary 写完整正文。',
-      autonomous ? '成员咨询用 consultation（audience=agent、recipientAgentId、question）；交给其他成员用 handoff（recipientAgentId）。' : '成员咨询用 consultation（recipientAgentId、question）；交给其他成员用 handoff（recipientAgentId）。'),
+      manager ? managerRules : memberRules,
+      manager && (mode === 'inquiry' && run.status === 'awaiting_acceptance'
+        ? '待验收时只按本轮人类消息判断是否追加工作。仅咨询直接回答，意图不清先问用户。未恢复执行前不修改交付、不派工。'
+        : '用户提问时直接答复。'),
+      autonomous ? '全自动任务，仅咨询成员，不主动询问或等待人类。下一轮前自动确认。' : manager && '最终完成须由人类确认。'),
     instructionSection('协作成员',
       '按能力选择其他参与者，不按名称推断权限。',
-      `可咨询角色：${JSON.stringify(memberDirectory(roster, agent.id))}\n陌生同事用 baton_history 的 list_employees 查询平台内有的员工。不可向目录外人员直接派工、交接或咨询。`),
+      `可咨询角色：${JSON.stringify(memberDirectory(roster, agent.id))}`),
     instructionSection('工作流', manager && workflowContext && `本轮冻结工作流文件：${workflowContext.path}`),
   ].filter(Boolean).join("\n\n");
   const systemPrompt = [
@@ -184,8 +202,8 @@ export function taskPrompt({ hasEarlierUnread = false, task, run, node, trace, a
   ].filter(Boolean).join("\n\n");
   const material = inputMaterials(materialDirectory);
   const input = [
-    handoverBlock(session.handover, agent.runtime, { name: '本任务', consoleTool: `baton_history 的 read_console（runId=${run.id}）`, detailTool: 'current_collaboration', resend: '任务目标、职责和尚未确认送达的消息', next: '按「本轮请求」继续本轮工作' }, history, material),
-    delivery.routingError && instructionSection('协调纠错反馈', `上轮记录：${delivery.routingError.traceId}\n原因：${delivery.routingError.message}\n协调未生效。查询 current_task 后只修正协调决定，不要重复已完成的业务操作。`),
+    handoverBlock(session.handover, agent.runtime, { name: '本任务', consoleTool: `baton_platform 的 read_console（runId=${run.id}）`, detailTool: 'read_collaboration', resend: '任务目标、职责和尚未确认送达的消息', next: '按「本轮请求」继续本轮工作' }, history, material),
+    delivery.routingError && instructionSection('协调纠错反馈', `上轮记录：${delivery.routingError.traceId}\n原因：${delivery.routingError.message}\n协调未生效。查询 read_task 后只修正协调决定，不要重复已完成的业务操作。`),
   ].filter(Boolean);
   const inputContext = { ...(session.inputContext || {}) };
   const appendChanged = (key, value, display = value) => {
@@ -197,7 +215,7 @@ export function taskPrompt({ hasEarlierUnread = false, task, run, node, trace, a
     inputContext[key] = hash;
   };
   delete inputContext.lists;
-  appendChanged('goal', `任务：${task.title}\n目标：${task.objective}`);
+  appendChanged('goal', `任务：${task.title}\n目标：${task.objective}${(task.attachments || []).map(file => `\n附件：${file.name}（${file.path}）`).join('')}`);
   if (!manager && mode === "node") appendChanged(`node:${node.id}`, `本次职责：${node.title}${node.type === 'condition' ? '\n节点类型：条件判断；依据实际证据给出判断与理由，交回经理选择分支，不同时执行互斥分支。' : ''}${node.description ? '\n节点说明：' + node.description : ''}\n职责交付定义：${node.deliverable}\n交付文件位置：${node.artifactPaths?.join("、") || '按职责交付要求在任务工作目录组织文件，未固定目录'}`);
   for (const decision of workspace.decisions) {
     const display = [decision.summary, decision.rationale && '理由：' + decision.rationale,
@@ -208,7 +226,7 @@ export function taskPrompt({ hasEarlierUnread = false, task, run, node, trace, a
   // Handoffs carry relevant paths. The full immutable Artifact index (including
   // hashes/logs from unrelated nodes) remains available through history tools;
   // broadcasting its last 24 entries is neither a delivery nor a requirement.
-  for (const message of messages.filter(item => item.recipient?.type === 'agents' && delivery.messageIds?.includes(item.id))) {
+  for (const message of messages.filter(item => item.sender?.type === 'human' && item.recipient?.type === 'agents' && delivery.messageIds?.includes(item.id))) {
     input.push(instructionSection('分工说明', `该指令已分别投递给 ${message.recipient.name}。处理自己负责的部分，无需为同一指令再次派工。`));
   }
   // During a switch the complete public log already supplies background.
@@ -220,7 +238,7 @@ export function taskPrompt({ hasEarlierUnread = false, task, run, node, trace, a
   const referenced = new Set(messages.map(row => row.replyToMessageId).filter(Boolean));
   const render = row => messageText(row, label, material, { referenced: referenced.has(row.id) });
   input.push(unreadHistory(background, render, material,
-    (hasEarlierUnread || background.length > 20) && '仅列最近 20 条未读消息。更早记录用 baton_history 的 current_collaboration 查询，传 limit=20，再将 nextBefore 作为 before 向前翻页。'));
+    (hasEarlierUnread || background.length > 20) && '仅列最近 20 条未读消息。更早记录用 baton_task 的 read_collaboration 查询，传 limit=20，再将 nextBefore 作为 before 向前翻页。'));
   const request = [
     mode !== 'manager' && `本轮职责：${purposes[mode] || mode}（${mode}）`,
     mode === 'node' && `工作流节点：${node.id}`,
@@ -249,10 +267,8 @@ export function communicationPrompt({ agent, context, cwd, messages, session = n
     identity(agent, group ? '你正在参与公开群聊。' : '你正在与用户单聊。'),
     persona(agent),
     instructionSection('当前指令', chatRules),
-    instructionSection('协议规范', group ? groupOutput : chatOutput),
     instructionSection('协作成员',
-      group && `可点名成员：${JSON.stringify(peers.map(({ id, name, capabilities }) => ({ id, name, capabilities: capabilities?.length ? capabilities : undefined })))}`,
-      '陌生同事用 baton_history 的 list_employees 查询平台内有的员工。'),
+      group && `可点名成员：${JSON.stringify(peers.map(({ id, name, capabilities }) => ({ id, name, capabilities: capabilities?.length ? capabilities : undefined })))}`),
     instructionSection('执行环境',
       group ? `群聊名称：${conversation.name?.replace(/[\r\n]+/g, ' ') || '未命名群聊'}` : '会话类型：单聊',
       conversation.id && `会话 ID：${conversation.id}`,
@@ -265,10 +281,10 @@ export function communicationPrompt({ agent, context, cwd, messages, session = n
   const referenced = new Set([...unread, message].map(row => row.replyToMessageId).filter(Boolean));
   const render = row => messageText(row, label, material, { privateChat: !group, referenced: referenced.has(row.id) });
   const prompt = [
-    handoverBlock(session?.handover, agent.runtime, { name: '本会话', consoleTool: `baton_history 的 read_console（conversationId=${conversation.id}）`, detailTool: `read_conversation（conversationId=${conversation.id}）`, resend: '尚未确认送达的消息', next: '回复本轮目标消息' }, history, material),
+    handoverBlock(session?.handover, agent.runtime, { name: '本会话', consoleTool: `baton_platform 的 read_console（conversationId=${conversation.id}）`, detailTool: `read_conversation（conversationId=${conversation.id}）`, resend: '尚未确认送达的消息', next: '回复本轮目标消息' }, history, material),
     targetReceived && instructionSection('续接说明', '继续本轮答复，目标消息已在当前原生会话接收，不重复正文。先核对已完成操作。'),
     group && unreadHistory(unread, render, material,
-      (context.hasEarlierUnread || unread.length > 20) && `仅列最近 20 条未读消息。还有更早记录，用 baton_history 的 read_conversation（conversationId=${conversation.id}，limit=20），将 nextBefore 作为 before 向前翻页。`),
+      (context.hasEarlierUnread || unread.length > 20) && `仅列最近 20 条未读消息。还有更早记录，用 baton_conversation 的 read_conversation（conversationId=${conversation.id}，limit=20），将 nextBefore 作为 before 向前翻页。`),
     targetReceived ? instructionSection('本轮目标消息引用', `消息编号：${message.sequence ? '#'+message.sequence : message.id}`, message.replyToMessageId && `回复消息：${message.replyToSequence ? '#'+message.replyToSequence : message.replyToMessageId}`)
       : instructionSection('本轮请求', render(message)),
   ].filter(Boolean).join("\n\n");

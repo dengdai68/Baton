@@ -62,17 +62,6 @@
 .automation-table th { color: var(--text-secondary); font-weight: 500; white-space: nowrap; }
 .automation-table small { display: block; margin-top: 4px; color: var(--text-secondary); font-size: 11px; }
 .automation-name { text-align: left; overflow-wrap: anywhere; max-width: 260px; }
-.automation-trigger-table { min-width:820px; table-layout:fixed; }
-.automation-trigger-table .trigger-title { width:28%; }
-.automation-trigger-title { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.automation-trigger-table .trigger-source { width:80px; }
-.automation-trigger-table .trigger-completion { width:90px; }
-.automation-trigger-table .trigger-action { width:100px; }
-.automation-trigger-table td { white-space:nowrap; }
-.automation-trigger-table :is(th,td):last-child { position:sticky; right:0; z-index:1; border-left:1px solid var(--border); }
-.automation-trigger-table td:last-child { background:var(--bg-canvas); }
-.automation-trigger-status { overflow:hidden; text-overflow:ellipsis; }
-.automation-table .automation-reason { display:inline; margin:0 0 0 8px; color:var(--text-secondary); font-size:12px; }
 .automation-schedule-fields { padding-top: 12px; border-top: 1px solid var(--border); }
 #automation-search { flex-wrap: wrap; }
 #automation-search input { flex: 1; min-width: 140px; }
@@ -107,18 +96,14 @@
 .task-member-row .member-console-icon svg { width:16px; height:16px; }
 
 .automation-table td { vertical-align:middle; }
-.automation-config-layout { margin:0; padding:16px 0 24px; font-size:13px; }
-.automation-config-section { display:grid; grid-template-columns:84px minmax(0,1fr); gap:12px; margin-bottom:20px; line-height:1.7; }
 .automation-config-section dt { color:var(--text-tertiary); padding-top:2px; }
 .automation-config-section dd { margin:0; min-width:0; overflow-wrap:anywhere; }
-.automation-config-section ul { padding-left:18px; margin:0; }
 .automation-config-section .text-action { padding:0; min-height:0; font:inherit; color:var(--accent); text-align:left; }
-.automation-config-section .field-hint { margin:4px 0 0; }
 .automation-config-text { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.75; }
 .automation-config-members { display:flex; flex-wrap:wrap; gap:8px 20px; }
 .automation-config-member { display:inline-flex; align-items:center; gap:7px; max-width:100%; }
 .automation-config-member .agent-card-avatar { width:24px; height:24px; flex:none; font-size:var(--fs-caption); border-radius:5px; }
-.automation-config-member > span:last-child { overflow-wrap:anywhere; min-width:0; }
+.automation-config-member > span:nth-child(2) { overflow-wrap:anywhere; min-width:0; }
 
 .employee-detail-modal { width:min(640px,calc(100vw - 32px)); }
 .employee-detail-modal .form-actions { border-top:0; }

@@ -611,45 +611,6 @@ export function mentionables(agents = []) {
 
 // The original Message remains an immutable execution fact. Only known worker
 // result envelopes are projected into their recorded natural-language report.
-function collaborationContent(message) {
-  const content = message.content || "";
-  if (message.kind !== "handoff" || message.sender?.type !== "agent") return content;
-  let envelope;
-  const source = content.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i, '$1').trim();
-  try { envelope = JSON.parse(source); } catch {
-    // Some recorded handoffs contain unescaped prose quotes inside summary.
-    // Recover only this closed two-field display shape, never routing fields.
-    const match = source.match(/^\{\s*"summary"\s*:\s*"([\s\S]*)",\s*"handoff"\s*:\s*(\{[^{}]*\})\s*\}$/);
-    if (!match) return content;
-    try {
-      const handoff = JSON.parse(match[2]);
-      if (Object.keys(handoff).length !== 1 || typeof handoff.recipientAgentId !== 'string' || !handoff.recipientAgentId.trim()) return content;
-      const report = JSON.parse('"' + match[1].replace(/\\[\s\S]|"/g, token => token === '"' ? '\\"' : token) + '"');
-      return report.trim() ? report : content;
-    } catch { return content; }
-  }
-  if (envelope && !Array.isArray(envelope) && typeof envelope.summary === 'string' && envelope.summary.trim() &&
-      Object.keys(envelope).every(key => ['summary','handoff','managerDecision','consultation','deliveryReview','artifacts','decisions','kind','rawResponse'].includes(key)) &&
-      ['handoff','managerDecision','consultation','deliveryReview'].some(key => envelope[key] && typeof envelope[key] === 'object' && !Array.isArray(envelope[key]))) return envelope.summary;
-  if (!envelope || Array.isArray(envelope) || typeof envelope.rawResponse !== "string" ||
-      !(typeof envelope.status === "string" || typeof envelope.node === "string" || envelope.kind === "node_result")) return content;
-  const raw = envelope.rawResponse.trim();
-  const report = raw.replace(/```(?:json)?\s*([\s\S]*?)```/gi, (block, body) => {
-    try {
-      const value = JSON.parse(body);
-      return value && !Array.isArray(value) && Object.keys(value).length && Object.entries(value).every(([key, item]) =>
-        Object.hasOwn(envelope, key) && JSON.stringify(envelope[key]) === JSON.stringify(item)) ? "" : block;
-    } catch { return block; }
-  }).trim();
-  if (report) {
-    try { JSON.parse(report); } catch { return report; }
-  }
-  const facts = [["status", $t("状态")], ["verdict", $t("结论")], ["handoff", $t("交接文件")]]
-    .filter(([key]) => typeof envelope[key] === "string")
-    .map(([key, label]) => `${label}：${envelope[key]}`);
-  return facts.length ? facts.join("\n\n") : $t("员工已提交结构化交接结果，详情见本轮控制台。");
-}
-
 const interactionKinds = { inquiry: 'inquiry', inquiry_answer: 'inquiry_answer', agent_consultation: 'consult', consultation_answer: 'reply',
       clarification_question: 'question', clarification_answer: 'answer', instruction: 'instruction', human_instruction: 'instruction',
       handoff: 'handoff', manager_decision: 'decision' };
@@ -660,7 +621,7 @@ export function taskCreationRecord(run) {
   if (!task?.id || !task.createdAt || task.kind === 'automation' || !run.manager) return null;
   return {
     id: `task_created:${task.id}`, timestamp: task.createdAt, category: 'event', interactionKind: 'task_created',
-    title: $t("创建任务"), content: task.objective, senderType: 'human', senderId: 'human_operator', from: '你',
+    title: $t("创建任务"), content: task.objective, ...(task.attachments?.length && {attachments:task.attachments}), senderType: 'human', senderId: 'human_operator', from: '你',
     recipientType: 'agent', addressedRecipientId: run.manager.id, to: run.manager.name || task.managerSnapshot?.name,
     status: '', statusCode: 'recorded', tone: 'info', human: true, deliveries: [], relatedEvents: [],
     batonTrace: traceMetadata('task_created', 'task', task.id),
@@ -689,7 +650,7 @@ export function collaborationRecords(workspace = {}, { includeCreation = true } 
   const memberName = id => participants.find(item => item.id === id)?.name || (run.manager?.id === id ? run.manager.name : id);
   const time = value => Date.parse(value) || 0;
   const chronological = (a, b) => time(a.timestamp) - time(b.timestamp);
-  const kinds = { manual_stop: $t("手动终止"), inquiry: $t("咨询"), inquiry_answer: $t("答疑回复"), agent_consultation: $t("成员咨询"), clarification_question: $t("请求澄清"), consultation_answer: $t("咨询答复"), clarification_answer: $t("答复"), human_instruction: $t("追加指令"), instruction: $t("追加指令"), handoff: $t("交接"), manager_decision: $t("经理决策"), escalation: $t("升级协调"), coordination_notice: $t("协调说明"), automatic_retry: $t("重试说明") };
+  const kinds = { manual_stop: $t("手动终止"), inquiry: $t("协作消息"), inquiry_answer: $t("协作消息"), agent_consultation: $t("协作消息"), clarification_question: $t("请求澄清"), consultation_answer: $t("协作消息"), clarification_answer: $t("答复"), human_instruction: $t("追加指令"), instruction: $t("追加指令"), handoff: $t("协作消息"), manager_decision: $t("经理决策"), escalation: $t("升级协调"), coordination_notice: $t("协调说明"), automatic_retry: $t("重试说明") };
   const purposes = { manager: $t("经理协调"), node: $t("节点派工"), consultation: $t("咨询投递"), instruction: $t("指令投递"), inquiry: $t("答疑投递"), delivery_review: $t("交付复核") };
   const eventTitles = { "dispatch.retry_scheduled": $t("安排重试"), "dispatch.retry_requested": $t("重试"), "dispatch.retry_stopped": $t("因失败停止"), "dispatch.escalated": $t("升级协调"), "dispatch.coordination_followups_settled": $t("协调投递结算"), "session.reset": $t("会话重建"), "session.runtime_changed": $t("Runtime 交接"), "run.completed": $t("确认完成"), "run.awaiting_acceptance": $t("提交验收"), "run.acceptance_reopened": $t("重新协作"), "run.recovered": $t("中断恢复"), "run.cancelled": $t("终止任务"), "run.paused": $t("任务暂停"), "run.resumed": $t("任务继续"), "run.inquiries_cancelled": $t("停止答疑"), "run.failed": $t("执行失败"), "run.retry_requested": $t("恢复执行"), "run.orchestration_retry_requested": $t("重新协调"), "run.reassessment_requested": $t("重新评估") };
   const publicEvent = event => ({
@@ -733,7 +694,7 @@ export function collaborationRecords(workspace = {}, { includeCreation = true } 
       ...(item.recipient?.type === 'agents' && { addressedRecipients: item.recipient.members }),
       addressedRecipientId: item.recipient?.id || null, replyToMessageId: item.replyToMessageId || null, answerMessageId: answer?.id || null,
       from: currentPartyName(item.sender) || "Baton", to: selfAddressed ? null : item.recipient?.type === "team" ? null : currentPartyName(item.recipient) || (item.recipient?.type === "human" ? $t("你") : item.recipient?.id || null), recipientType: item.recipient?.type || null,
-      title: kinds[item.kind] || (item.replyToMessageId ? $t("答复") : $t("协作消息")), content: collaborationContent(item), attachments: asArray(item.attachments),
+      title: kinds[item.kind] || (item.replyToMessageId ? $t("答复") : $t("协作消息")), content: item.content || "", attachments: asArray(item.attachments),
       ...(replyProgress && {replyProgress}),
       status: replyProgress ? $t("{0}/{1} 已回复", [replyProgress.answered, replyProgress.total]) : statusCode === "waiting" ? $t("当前：等待答复") : "", statusCode,
       tone: waiting || item.kind === "escalation" ? "warning" : item.sender?.type === "human" ? "info" : ["manager_decision", "agent_consultation"].includes(item.kind) ? "violet" : "teal",

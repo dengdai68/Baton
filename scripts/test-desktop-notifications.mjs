@@ -21,20 +21,18 @@ const bin=join(home,'.local/bin');await mkdir(bin,{recursive:true});const execut
 if(!real)await writeFile(join(home,'.zshrc'),"export PATH='"+bin+"':$PATH\n");
 if(!real)await writeFile(executable,`#!${process.execPath}
 if(process.argv.includes('--version')){console.log('2.1.296');process.exit();}
-const schemaArg=process.argv.indexOf('--json-schema');
-const fields=schemaArg<0?{}:JSON.parse(process.argv[schemaArg+1]).properties;
+const task=require('node:fs').readFileSync(process.argv[process.argv.indexOf('--append-system-prompt-file')+1],'utf8').includes('任务工作目录：');
 
-if (!fields.reply && require('node:fs').existsSync(process.argv[1]+'.ask')) {
+if (task && require('node:fs').existsSync(process.argv[1]+'.ask')) {
   import(${JSON.stringify(new URL('../tests/helpers/provider-ask-user.mjs',import.meta.url).href)})
     .then(({askUserFixture})=>askUserFixture([{question:'请确认验收范围',reason:'需要人类决定'}]))
     .then(()=>console.log(JSON.stringify({type:'result',subtype:'success',result:'等待用户答复'})))
     .catch(error=>{console.error(error.message);process.exitCode=1;});
 } else {
-const result=fields.reply
-  ? {reply:'PRIVATE_REPLY_NOT_FOR_NOTIFICATION',...(fields.mentionAgentIds?{mentionAgentIds:[],action:'reply'}:{})}
-  : {summary:'隔离通知验收已完成',coordination:{managerDecision:{nextNodeId:null,nextAgentId:null,rationale:null}}};
 console.log(JSON.stringify({type:'system',subtype:'init',session_id:process.argv[process.argv.indexOf(process.argv.includes('--session-id')?'--session-id':'--resume')+1]}));
-console.log(JSON.stringify({type:'result',subtype:'success',structured_output:result}));
+const emit=result=>console.log(JSON.stringify({type:'result',subtype:'success',result}));
+if (task) (import(${JSON.stringify(new URL("../tests/helpers/provider-ask-user.mjs",import.meta.url).href)})).then(({finishTurn})=>finishTurn({summary:'隔离通知验收已完成',managerDecision:{nextNodeId:null}})).then(emit);
+else emit('PRIVATE_REPLY_NOT_FOR_NOTIFICATION');
 }
 `,{mode:0o755});
 const store=createStore({databasePath:storageDatabasePath(data),workspaceRoot:workspace,configurationDirectory:data});

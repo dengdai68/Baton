@@ -662,29 +662,13 @@ test("employee state follows its latest invocation through failure, retry and re
   assert.equal(roleExecutionStatus({status:"completed"}, [retry,failed], "a").state, "idle");
 });
 
-test("worker result projection shows the recorded Markdown report without duplicating the result envelope", () => {
-  const result = {status:"completed",node:"preparation",handoff:"docs/handoff.json"};
-  const report = "# 已完成\n\n**真实交付**：154 条字幕。\n\n```json\n" + JSON.stringify(result) + "\n```";
-  const message = {id:"handoff",kind:"handoff",sender:{type:"agent",name:"员工"},content:JSON.stringify({...result,rawResponse:report})};
-  const original = structuredClone(message);
-  const project = value => collaborationRecords({messages:[value]})[0].content;
-  assert.equal(project(message), "# 已完成\n\n**真实交付**：154 条字幕。");
-  assert.deepEqual(message,original,"stored facts remain unchanged");
-  const example = "说明\n```json\n{\"example\":true}\n```";
-  assert.equal(project({...message,content:JSON.stringify({...result,rawResponse:example})}),example,"unrelated JSON examples remain intact");
-  for(const value of ['{bad json',JSON.stringify({hello:"world"}),JSON.stringify([result])]) assert.equal(project({...message,content:value}),value);
-  assert.equal(project({...message,sender:{type:"human"}}),message.content);
-  assert.equal(project({...message,kind:"instruction"}),message.content);
-  assert.equal(project({...message,content:JSON.stringify({...result,rawResponse:JSON.stringify(result)})}),"状态：completed\n\n交接文件：docs/handoff.json");
-});
-
-test('worker handoff summaries display Markdown even when prose quotes broke the recorded JSON', () => {
+test('worker reports preserve JSON examples and quoted handoffs verbatim', () => {
   const summary='【已暂停】**未完成**。\n\n按"0.3s 到 60°"写；路径 `C:\\take`。\n\n```json\n{"example":true}\n```';
   const envelope=JSON.stringify({summary,handoff:{recipientAgentId:'manager'}});
   const broken=envelope.replace('\\"0.3s 到 60°\\"','"0.3s 到 60°"');
   const message={id:'report',kind:'handoff',sender:{type:'agent'},content:envelope};
   const project=content=>collaborationRecords({messages:[{...message,content}]})[0].content;
-  for(const content of [envelope,broken,'```json\n'+envelope+'\n```','```json\n'+broken+'\n```'])assert.equal(project(content),summary);
+  for(const content of [envelope,broken,'```json\n'+envelope+'\n```','```json\n'+broken+'\n```'])assert.equal(project(content),content);
   for(const content of [broken+'\n不属于信封的正文',broken.replace('"manager"','null'),broken.replace('"handoff"','"example"'),JSON.stringify({summary,example:true}),'{bad json'])assert.equal(project(content),content,'unrecognized or ambiguous data remains intact');
   assert.equal(collaborationRecords({messages:[{...message,sender:{type:'human'},content:broken}]})[0].content,broken);
   assert.equal(message.content,envelope,'original report is never rewritten');
@@ -736,7 +720,7 @@ test("collaboration badges name the action and preserve the sender's text", () =
     { kind: "clarification_answer", sender: human, recipient: agent },
   ].map((message, i) => ({ ...message, id: String(i), content }));
   const rows = collaborationRecords({ messages });
-  assert.deepEqual(rows.map(row => row.title), ["咨询", "请求澄清", "答复"]);
+  assert.deepEqual(rows.map(row => row.title), ["协作消息", "请求澄清", "答复"]);
   assert.ok(rows.every(row => row.content === content));
 });
 

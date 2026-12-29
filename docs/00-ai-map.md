@@ -1,5 +1,9 @@
 # 代码导航
 
+任务和沟通的 @ 标签编辑与群聊点名展示共用 [addresses.mjs](../client/contracts/addresses.mjs)。
+
+任务和群聊在最终正文用员工 ID 标签点名，解析见[消息契约](../server/prompts.mjs)，任务状态参数见[协调工具定义](../server/history/coordinate.mjs)，见[协调测试](../tests/coordinate.test.mjs)。
+
 先按模块找到执行入口，再读负责文档与测试。具体文件归属、局部 README 和同步清单见[模块注册表](../ai/module-registry.json)。
 
 | 模块 | 入口文件 | 负责文档 | 代表测试（tests/） |
@@ -30,6 +34,6 @@
 
 手机项目选择见 [项目选择器](../apps/mobile/src/features/tasks/project-picker.tsx) 和 [请求参数](../apps/mobile/src/features/tasks/projects.ts)。
 
-普通任务的批量用户澄清见[调用桥](../server/history/bridge.mjs)、[MCP 适配器](../server/history/interaction-mcp.mjs)及[回归](../tests/ask-user.test.mjs)。
+待验收时由直接收件人恢复执行见[协作命令](../server/store/collaboration.mjs)和[调用桥](../server/history/bridge.mjs)。普通任务的批量用户澄清见[调用桥](../server/history/bridge.mjs)、[MCP 适配器](../server/history/interaction-mcp.mjs)及[回归](../tests/ask-user.test.mjs)。
 
 手机崩溃记录从 [crash-log.ts](../apps/mobile/src/workspace/crash-log.ts) 到 [设备路由](../server/http/routes/account.mjs)，见[工作空间协议](31-workspace-service.md)。

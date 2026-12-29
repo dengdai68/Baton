@@ -24,6 +24,14 @@ export function collaborationCommands(
     withRoleSnapshot,
   },
 ) {
+  function reopenAcceptance(run, task, actor, data = {}) {
+    run.status = task.status = 'running';
+    run.deliveryReview = run.acceptanceRequest = null;
+    task.updatedAt = now();
+    addEvent({ type: 'run.acceptance_reopened', runId: run.id, actor, data,
+      message: data.reason ? '按用户要求继续执行：' + data.reason : '人类选择继续执行，重新进入团队协作并等待新的验收结论。' });
+  }
+
   return {
     pendingQuestions(runId) {
       const ids = journal.select("dispatches", "status", "waiting").filter((item) => item.runId === runId).map((item) =>
@@ -55,6 +63,27 @@ export function collaborationCommands(
       }
     },
 
+    sendMemberMessage(delivery, sender, traceId, content, ids) {
+      const run = getRun(delivery.runId);
+      const members = ids.map(id => {
+        const member = runAgent(run,id);
+        if (!member || id === sender.id) throw Error('接收者必须是本任务其他成员');
+        return {id,name:member.name};
+      });
+      const message = this.addMessage({
+        runId:run.id, workflowNodeId:delivery.workflowNodeId, traceId, sender, content, kind:'handoff',
+        ...(members.length === 1 ? {recipientAgentId:members[0].id} : {recipients:members})
+      });
+      this.completeDispatch(delivery.id);
+      for (const {id} of members) {
+        this.enqueueDispatch(run.id, {
+          recipientAgentId:id, workflowNodeId:soleRunningNode(run) || this.memberResponsibility(run.id,id) || delivery.workflowNodeId,
+          purpose:id === run.manager.id ? 'manager' : sender.id === run.manager.id ? 'node' : 'instruction',
+          messageIds:[message.id], sourceMessageId:message.id, dedupeKey:`message:${message.id}:${id}`
+        });
+      }
+    },
+
     handoffDispatch(dispatchId, recipientAgentId, content, traceId) {
       return this.transaction(() => {
         const delivery = journal.get("dispatches", dispatchId), current = getRun(delivery?.runId);
@@ -62,7 +91,7 @@ export function collaborationCommands(
         if (recipientAgentId === delivery.recipientAgentId) throw new Error("不能 @ 自己");
         const sender = runAgent(current, delivery.recipientAgentId);
         if (recipientAgentId === humanMember.id) {
-          throw new Error("handoff 仅用于其他员工；向用户提问请用 baton_interaction.ask_user");
+          throw new Error("handoff 仅用于其他员工；向用户提问请用 baton_team.ask_user");
         }
         if (!runAgent(current, recipientAgentId)) throw new Error("交接接收者不属于当前 Run");
         if (delivery.purpose === "consultation") {
@@ -156,6 +185,48 @@ export function collaborationCommands(
         }
         return message;
       });
+    },
+
+    canResumeExecution({ taskId, runId, dispatchId, traceId, agentId }) {
+      const run = getRun(runId), delivery = journal.get('dispatches', dispatchId);
+      if (run?.status !== 'awaiting_acceptance' || run.taskId !== taskId || getTask(taskId).archivedAt ||
+          delivery?.runId !== runId || delivery.status !== 'claimed' || delivery.purpose !== 'inquiry' ||
+          delivery.parentDispatchId || delivery.recipientAgentId !== agentId || delivery.traceIds.at(-1) !== traceId) return false;
+      const trace = getTrace(traceId), source = journal.get('messages', delivery.sourceMessageId);
+      return Boolean(trace?.status === 'running' && trace.runId === runId && trace.dispatchId === dispatchId &&
+        trace.agentId === agentId && source?.runId === runId && source.kind === 'inquiry' && source.sender.type === 'human' &&
+        (source.recipient.id === agentId || source.recipient.members?.some(member => member.id === agentId)));
+    },
+
+    resumeExecution(context, args) {
+      return this.transaction(() => {
+        if (!this.canResumeExecution(context)) throw new Error('当前入口不能恢复执行，请核对任务状态');
+        if (typeof args?.reason !== 'string' || !args.reason.trim() || args.reason.length > 500 || Object.keys(args).length !== 1)
+          throw new Error('当前入口只接受 1–500 字的 reason');
+        const { runId, taskId, agentId, dispatchId, traceId } = context;
+        const run = getRun(runId), delivery = journal.get('dispatches', dispatchId);
+        const purpose = agentId === run.manager.id ? 'manager' : 'instruction';
+        delivery.interactionOnly = false;
+        delivery.purpose = purpose;
+        getTrace(traceId).type = purpose;
+        reopenAcceptance(run, getTask(taskId), { type:'agent', id:agentId, name:runAgent(run,agentId).name },
+          { reason:args.reason.trim(), dispatchId, traceId, messageId:delivery.sourceMessageId });
+        save();
+        return { status:run.status, purpose };
+      });
+    },
+
+    validateCoordination({taskId, runId, dispatchId, traceId, agentId}, args) {
+      const run = getRun(runId), delivery = journal.get('dispatches', dispatchId), trace = getTrace(traceId);
+      if (run?.taskId !== taskId || delivery?.runId !== runId || delivery.recipientAgentId !== agentId ||
+          delivery.traceIds.at(-1) !== traceId || trace?.status !== 'running' || trace.dispatchId !== dispatchId ||
+          trace.agentId !== agentId || trace.clarificationQuestionIds || !this.canExecuteDispatch(dispatchId) ||
+          delivery.interactionOnly || delivery.purpose === 'inquiry') throw Error('当前投递不能协调，请先核对执行状态');
+      if (['assign','wait','submit'].includes(args.action) && (delivery.purpose !== 'manager' || agentId !== run.manager.id))
+        throw Error('只有经理协调轮能派工、等待或提交验收');
+      if (args.action === 'fail' && getTask(taskId).kind !== 'automation') throw Error('仅自动化可报告执行失败');
+      if (args.action === 'wait' && !this.listDispatches(runId).some(d => d.id !== dispatchId && !['done','cancelled'].includes(d.status)))
+        throw Error('没有未完成工作可等待');
     },
 
     canAskUser({ taskId, runId, dispatchId, traceId, agentId }) {
@@ -349,7 +420,7 @@ export function collaborationCommands(
     },
 
     registerRunAttachment(runId, record) {
-      this.assertRunAttachmentUpload(runId);
+      if (runId !== null) this.assertRunAttachmentUpload(runId);
       if (
         !record || !/^attachment_[a-f0-9-]{36}$/.test(record.id) || typeof record.name !== "string" ||
         !record.name.trim() || /[/\\\0]/.test(record.name) ||
@@ -361,6 +432,13 @@ export function collaborationCommands(
       state.runAttachments.push(item);
       save();
       return clone(item);
+    },
+
+    getTaskAttachment(taskId, attachmentId, runId) {
+      const record = getTask(taskId ?? getRun(runId)?.taskId)?.attachments?.find(file => file.id === attachmentId);
+      if (!record && runId) return null;
+      if (!record) throw new Error("附件不属于当前任务或不存在");
+      return clone(record);
     },
 
     getRunAttachment(runId, attachmentId) {
@@ -434,20 +512,7 @@ export function collaborationCommands(
         if (resumeOnInstruction) this.resumeRun(runId);
         const interactionOnly = ["completed", "cancelled", "paused"].includes(current.status) ||
           (awaitingAcceptance && !input.resumeExecution);
-        if (input.resumeExecution) {
-          current.status = "running";
-          current.deliveryReview = null;
-          current.acceptanceRequest = null;
-          task.status = "running";
-          task.updatedAt = now();
-          addEvent({
-            type: "run.acceptance_reopened",
-            runId,
-            actor,
-            message: "人类选择继续执行，重新进入团队协作并等待新的验收结论。",
-            data: {},
-          });
-        }
+        if (input.resumeExecution) reopenAcceptance(current, task, actor);
         if (input.replyToMessageId) {
           const message = this.answerQuestion(
               runId,

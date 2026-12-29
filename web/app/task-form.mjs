@@ -3,10 +3,44 @@ import { html, setHtml } from "../html.mjs";
 import { $t } from "/client/i18n.mjs";
 import { createEmployeeMultiSelect } from "../marketplace.mjs";
 import { projectOptions, readProjects } from "./projects.mjs";
-import { state } from "./state.mjs";
+import { attachmentControls, bindImagePaste, draftAttachments, imageAttachment, openAttachmentImage } from "../communication.js";
+import { addTaskFiles, releaseTaskFile, taskAttachmentInputs, uploadTaskAttachments } from "./collaboration.mjs";
+import { state, session } from "./state.mjs";
 import { $, toast } from "./components.mjs";
 import { api } from "./api.mjs";
 import { openModal, closeModal, clearInvalidField, setInvalid, clearInvalid } from "./dialogs.mjs";
+
+function bindTaskInputs(form, task) {
+  const items = (task?.attachments || []).map(file => ({
+    id:file.id, uploaded:file, file,
+    previewURL:imageAttachment(file.name) ? `/api/tasks/${encodeURIComponent(task.id)}/attachments/${encodeURIComponent(file.id)}?preview=1` : null
+  }));
+  const strip = form.querySelector('[data-input-files]');
+  const render = () => setHtml(strip, html`${draftAttachments(items, 'task')}`);
+  const add = files => {
+    if (form.dataset.saving) return;
+    addTaskFiles(items, files);
+    render();
+  };
+  for (const [button, input] of [['data-task-attach','data-task-file'],['data-task-attach-image','data-task-image-file']]) {
+    const picker = form.querySelector(`[${input}]`);
+    form.querySelector(`[${button}]`).onclick = () => { if (!form.dataset.saving) picker.click(); };
+    picker.onchange = () => { add(picker.files); picker.value = ''; };
+  }
+  bindImagePaste(form.elements.objective, add);
+  strip.onclick = event => {
+    const image = event.target.closest('[data-chat-image]');
+    if (image) { event.stopPropagation(); openAttachmentImage(image); return; }
+    const remove = event.target.closest('[data-remove-task-attachment]');
+    if (!remove || form.dataset.saving) return;
+    const index = items.findIndex(item => item.id === remove.dataset.removeTaskAttachment);
+    if (index >= 0) releaseTaskFile(items.splice(index, 1)[0]);
+    render();
+  };
+  session.modalCancel = () => items.forEach(releaseTaskFile);
+  render();
+  return items;
+}
 
 /** Wire task and automation configuration forms and submission. */
 export function createTaskForm({ loadCatalogReferences, refresh, setView, runTask, automationUI }) {
@@ -31,7 +65,11 @@ export function createTaskForm({ loadCatalogReferences, refresh, setView, runTas
       <div class="form-field task-title-field"><label for="task-title">${automation ? $t("自动化名称") : $t("任务标题")} <b>*</b></label>
         <input id="task-title" name="title" placeholder="${$t("例如：订单结算页重构")}" /><div class="field-error"></div></div>
       <div class="form-field task-description-field"><label for="task-objective">${$t("内容描述")} <b>*</b></label>
-        <textarea id="task-objective" name="objective" rows="6" placeholder="${$t("描述要完成的事、背景和要求…")}"></textarea><div class="field-error"></div></div>
+        <div class="${automation ? '' : 'message-composer-input task-input-composer'}">
+        ${automation ? '' : html`<div class="communication-draft-attachments" data-input-files></div>`}
+        <textarea id="task-objective" name="objective" rows="6" placeholder="${$t("描述要完成的事、背景和要求…")}"></textarea>
+        ${automation ? '' : html`<div class="communication-composer-actions">${attachmentControls("task")}</div>${taskAttachmentInputs}`}
+        </div><div class="field-error"></div></div>
       ${automation ? html`<section class="automation-schedule-fields" aria-labelledby="automation-schedule-title"><h3 id="automation-schedule-title">${$t("执行计划")}</h3><div class="form-field"><label
         for="automation-cron">${$t("Cron · 分 时 日 月 周")} <b>*</b></label><input id="automation-cron" name="cron" value="${source?.cron || '0 9 * * 1-5'}" placeholder="0 9 * * 1-5"><div
         class="field-error"></div></div></section>` : ''}
@@ -56,6 +94,7 @@ export function createTaskForm({ loadCatalogReferences, refresh, setView, runTas
     $("#modal-content").closest(".modal").classList.add("task-create-modal");
     if(automation) $("#modal-content").closest(".modal").classList.add("automation-create-modal");
     const form = $("#task-form");
+    const files = automation ? [] : bindTaskInputs(form, existing);
     const candidates = catalog.agents.filter(agent => agent.status === "active");
     if (!automation) {
       const select = $('#task-project');
@@ -101,6 +140,7 @@ export function createTaskForm({ loadCatalogReferences, refresh, setView, runTas
         }
         if (!existing && draft?.sourceChat) input.sourceChat = draft.sourceChat;
         input.projectId ||= null;
+        if (files.length || existing?.attachments?.length) input.attachmentIds = await uploadTaskAttachments(null, files);
         const created = await api(existing ? `/api/tasks/${existing.id}` : '/api/tasks', { method: existing ? 'PUT' : 'POST', body: JSON.stringify(input) });
         if (state.taskProject) {
           state.taskProject = created.task.projectId || "none";

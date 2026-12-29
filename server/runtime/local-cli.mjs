@@ -494,19 +494,20 @@ async function invokeClaudeCodeCli(input, settingsFile) {
       if (failure) { terminalFailure = failure; recovered = false; }
       else if (event.type === "result" && event.subtype === "success" && !event.is_error) recovered = true;
       if (event.type === 'system' && event.subtype === 'init') {
-        const allowed = new Set([...Object.keys(extensions), ...(input.historyMcp ? ['baton_history'] : []), ...(input.interactionMcp ? ['baton_interaction'] : []), ...(input.memoryMcp ? ['baton_memory'] : [])]);
+        const allowed = new Set([...Object.keys(extensions), ...Object.keys(input.historyMcp?.servers || {})]);
         if ((event.mcp_servers || []).some(server => !allowed.has(server.name))) throw new Error('运行时加载了未选择的 MCP，已停止执行');
         if (Object.keys(extensions).some(name => !event.mcp_servers?.some(server => server.name === name && server.status === 'connected'))) throw new Error('所选 MCP 未就绪，请检查市场配置和本机服务');
         normalized.data.extensionIds = (runtime.extensionManifest || []).map(ref => ref.id);
         normalized.data.selectedMcpCount = Object.keys(extensions).length;
       }
       if (event.type === "system" && event.subtype === "init" && input.historyMcp) {
-        const historyServerStatus = event.mcp_servers?.find(server => server.name === "baton_history")?.status || "unreported";
-        const historyToolsAvailable = (event.tools || []).some(name => name.startsWith("mcp__baton_history__"));
-        normalized.data.historyServerStatus = historyServerStatus === "connected" ? "connected" : historyServerStatus === "unreported" ? "unreported" : "unavailable";
-        normalized.data.historyToolsAvailable = historyToolsAvailable;
-        if (historyServerStatus !== "unreported" && historyServerStatus !== "connected") throw new Error("平台历史 MCP 未就绪，保留当前投递重试");
-        if (historyServerStatus === "connected" && Array.isArray(event.tools) && !historyToolsAvailable) throw new Error("平台历史 MCP 工具未装载，保留当前投递重试");
+        const required = Object.keys(input.historyMcp.servers).filter(name=>name !== 'baton_memory');
+        const reported = event.mcp_servers?.filter(server=>required.includes(server.name)) || [];
+        if (reported.some(server=>server.status !== 'connected')) throw new Error("平台历史 MCP 未就绪，保留当前投递重试");
+        const loaded = required.every(server=>(event.tools || []).some(name=>name.startsWith('mcp__'+server+'__')));
+        normalized.data.historyServerStatus = reported.length === required.length ? "connected" : "unreported";
+        normalized.data.historyToolsAvailable = loaded;
+        if (reported.length && Array.isArray(event.tools) && !loaded) throw new Error("平台历史 MCP 工具未装载，保留当前投递重试");
       }
       // A message may contain several text/thinking/tool blocks. Preserve all
       // blocks in provider order rather than choosing just the first tool.
@@ -538,7 +539,7 @@ async function invokeCodexCli(input) {
   const args = runtime.profile ? ["--profile", runtime.profile, "exec"] : ["exec"];
   if (input.systemPrompt) args.push("-c", `developer_instructions=${JSON.stringify(input.systemPrompt)}`);
   args.push(...await codexMarketArgs(runtime, extensions, workspacePath, traceDirectory));
-  for (const [name, server] of Object.entries({baton_history:input.historyMcp, baton_memory:input.memoryMcp, baton_interaction:input.interactionMcp})) {
+  for (const [name, server] of Object.entries(input.historyMcp?.servers || {})) {
     if (!server) continue;
     const {command,args:commandArgs,env} = server;
     // The bridge owns this small environment. In packaged builds its command

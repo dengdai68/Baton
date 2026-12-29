@@ -746,9 +746,9 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
     } catch(error){await rm(directory,{recursive:true,force:true});throw error;}finally{await file.close();}
   }
   function attachmentStoragePath(scope,key,record) {
-    if(scope==='runs')pathForRun(key);else if(scope==='communications')communicationPath(key);else throw new Error('附件范围无效');
+    if(scope==='runs')pathForRun(key);else if(scope==='communications')communicationPath(key);else if(scope!=='tasks')throw new Error('附件范围无效');
     attachmentName(record.name);if(!/^attachment_[a-f0-9-]{36}$/.test(record.id)||record.path!==`attachments/${record.id}/${record.name}`)throw new Error('附件路径无效');
-    return `${scope}/${key}/${record.path}`;
+    return scope === 'tasks' ? `task-inputs/${record.path}` : `${scope}/${key}/${record.path}`;
   }
   const attachmentName = name => {
     if (typeof name !== 'string' || !name.trim() || ['.', '..'].includes(name) || /[/\\\0]/.test(name) || Buffer.byteLength(name) > 240) throw new Error('附件文件名无效：不能包含路径，最多 240 字节');
@@ -831,15 +831,23 @@ export function createRunFiles({ root, maxFiles = DEFAULT_MAX_FILES, maxFileByte
       await privateDirectory([],communicationPath(key));
       return communicationDirectory(key,[agentId,deliveryId,String(attempt)]);
     },
+    taskAttachmentPath(record) {
+      return join(runRoot, attachmentStoragePath('tasks', null, record));
+    },
+    async discardTaskAttachment(record) {
+      await storedFile(attachmentStoragePath("tasks", null, record));
+      await rm(dirname(this.taskAttachmentPath(record)), {recursive:true, force:true});
+    },
     runAttachmentPath(runId, record) {
       attachmentName(record.name);
       if (!/^attachment_[a-f0-9-]{36}$/.test(record.id) || record.path !== `attachments/${record.id}/${record.name}`) throw new Error('附件路径无效');
       return join(pathForRun(runId), record.path);
     },
     async writeRunAttachment(runId, name, content) {
-      pathForRun(runId); attachmentName(name);
+      if (runId !== null) pathForRun(runId);
+      attachmentName(name);
       if (!Buffer.isBuffer(content) && !content?.[Symbol.asyncIterator]) throw new Error('附件内容无效');
-      const id = `attachment_${randomUUID()}`, directory = await privateDirectory(['runs', runId, 'attachments', id]);
+      const id = `attachment_${randomUUID()}`, directory = await privateDirectory(runId === null ? ['task-inputs','attachments',id] : ['runs', runId, 'attachments', id]);
       return writeAttachment(directory,id,name,content);
     },
     async readRunAttachment(runId, record) {

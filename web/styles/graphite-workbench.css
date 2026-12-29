@@ -248,7 +248,6 @@ button:disabled { cursor:not-allowed; opacity:.45; pointer-events:none; }
 #tasks-view > .full-panel { display:flex; flex-direction:column; flex:1; min-height:0; margin-inline:calc(-1 * var(--pad-page)); }
 .full-panel { border:0; border-radius:0; background:transparent; }
 .table { min-width:820px; }
-.automation-trigger-table { min-width:820px; }
 .table .col-task { width:34%; }
 .table .col-workflow { width:13%; }
 .table .col-status { width:9%; }
@@ -885,6 +884,12 @@ html:root, html:root[data-theme] {
 }
 .task-create-modal .task-form-footer { flex-direction:row; justify-content:flex-end; flex-wrap:wrap; gap:8px; margin:0; padding:12px 20px; border-top:1px solid var(--border-subtle);
   background:var(--bg-subtle); }
+.task-input-composer { border:1px solid var(--border); border-radius:var(--r-md); background:var(--bg-input); overflow:hidden; }
+.task-input-composer:focus-within { border-color:var(--accent); }
+.invalid .task-input-composer { border-color:var(--danger); }
+.task-create-modal #task-form .task-input-composer #task-objective { display:block; width:100%; border:0; outline:0; box-shadow:none; background:transparent; }
+.task-input-composer .communication-composer-actions { display:flex; gap:4px; justify-content:flex-start; padding:0 6px 5px; }
+.task-input-composer .communication-draft-attachments:not(:empty) { padding:10px 10px 0; max-height:132px; overflow:auto; }
 .automation-create-modal .task-description-field #task-objective { height:96px; min-height:76px; padding-block:7px; }
 .task-create-modal .task-workspace-hint { margin:0; font-size:12px; overflow-wrap:anywhere; color:var(--text-tertiary); }
 .modal:has(#confirm-delete-task) { width:min(420px,calc(100vw - 32px)); padding:0; max-height:calc(100dvh - 32px); }

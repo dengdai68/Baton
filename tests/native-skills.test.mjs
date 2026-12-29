@@ -37,7 +37,7 @@ const providerSpawns=rows=>rows.filter(r=>r.phase==='spawn' && (r.args.includes(
 
 function resumeInput(f,session,skills=false) {
   return prepareSessionInput({...f.input,runtime:{...f.input.runtime,provider:'codex',profile:'test-profile',skillPaths:skills?f.input.runtime.skillPaths:[]},
-    systemPrompt:'PERSONA_ONLY\n\n'+historyInstructions,historyMcp:{command:'node',args:['fixture-history'],env:{}},session});
+    systemPrompt:'PERSONA_ONLY\n\n'+historyInstructions,historyMcp:{servers:{baton_platform:{command:'node',args:['fixture-history'],env:{}}}},session});
 }
 for(const [label,resume,receipt,skills,sync] of [
   ['changed',true,'old',false,true],['missing receipt',true,undefined,false,true],
@@ -75,7 +75,7 @@ for(const [label,resume,receipt,skills,sync] of [
     assert.ok(end>rows.indexOf(rpc[3]) && exit>end && exit<rows.indexOf(turn));
     assert.ok(!writer.args.includes('--dangerously-bypass-hook-trust') && !turn.args.includes('--dangerously-bypass-hook-trust'));
     assert.equal(writer.traceOutput,turn.traceOutput);assert.equal(writer.cwd,turn.cwd);
-    for(const arg of ['test-profile','mcp_servers.ambient.enabled=false','mcp_servers.baton_history.required=false','features.plugins=false'])assert.ok(writer.args.includes(arg) && turn.args.includes(arg));
+    for(const arg of ['test-profile','mcp_servers.ambient.enabled=false','mcp_servers.baton_platform.required=false','features.plugins=false'])assert.ok(writer.args.includes(arg) && turn.args.includes(arg));
     if(skills)assert.deepEqual(writer.args,turn.args);
     t.diagnostic(`developer 写入一次 → stdin 关闭 → 同步进程退出 0 → ${skills?'Skill app-server':'exec resume'}`);
   }

@@ -1,4 +1,4 @@
-import { resolveAddresses } from '@shared/contracts/addresses.mjs';
+import { resolveAddresses, type Mention, encodeMentions, messageMentions } from '@shared/contracts/addresses.mjs';
 import { statusLabel } from '@/ui/status';
 import { useMessageDraft, useWorkspaceDraft } from '@/api/queries';
 import { communications } from '@shared/contracts/communications.mjs';
@@ -31,7 +31,7 @@ import { Txt } from '@/ui/text';
 import { useToast } from '@/ui/toast';
 import { useClient } from '@/workspace/session';
 
-type Outgoing = { audienceRevision?:string; id: string; content: string; createdAt: string; status: OutgoingMessageStatus; error?: string; attachments: LocalAttachment[]; mentionAgentIds: string[] };
+type Outgoing = { mentions?: Mention[]; audienceRevision?:string; id: string; content: string; createdAt: string; status: OutgoingMessageStatus; error?: string; attachments: LocalAttachment[]; mentionAgentIds: string[] };
 const requestId = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
 
 export default function Conversation() {
@@ -49,7 +49,7 @@ export default function Conversation() {
   const messages = chatMessages(conversation.data?.pages);
   const pages = conversation.data?.pages || [];
   const deliveries = [...new Map([...pages].reverse().flatMap(page => (page.deliveries || []).map(item => [item.id, item] as const))).values()];
-  const [draft, setDraft] = useMessageDraft('chat', chatId);
+  const [draft, setDraft, mentions] = useMessageDraft('chat', chatId);
   const [attachments, setAttachments] = useWorkspaceDraft<LocalAttachment[]>('chat',chatId,'attachments',[]);
   const [outbox, setOutbox] = useWorkspaceDraft<Outgoing[]>('chat',chatId,'outbox',[]);
   const [sending, setSending] = useState(false);
@@ -93,11 +93,11 @@ export default function Conversation() {
       toast(issue.rule === 'maxLength' ? $t('消息最多 {0} 字符。', [contentSchema.maxLength]) : $tm(issue.message), true);
       return;
     }
-    const parsed = group && !retry ? resolveAddresses(content,members) : {ids:[],issue:null};
+    const parsed = group && !retry ? resolveAddresses(content,members,mentions) : {ids:[],issue:null};
     if (parsed.issue) {toast($t('请核对 @ 的成员，或从列表中选择。'),true);return;}
     const entry: Outgoing = retry ? { ...retry, status: 'sending', error: undefined } : {
       id: requestId(), content, createdAt: new Date().toISOString(), status: 'sending', attachments: files,
-      mentionAgentIds:parsed.ids, audienceRevision:chat?.audienceRevision,
+      mentions, mentionAgentIds:parsed.ids, audienceRevision:chat?.audienceRevision,
     };
     sendInProgress.current = true;
     setOutbox((current) => [...current.filter((item) => item.id !== entry.id), entry]);
@@ -107,7 +107,7 @@ export default function Conversation() {
     try {
       const base = `/api/communications/${encodeURIComponent(chatId)}`;
       const input: ChatMessageInput = {
-        content: entry.content, ...(entry.audienceRevision && {audienceRevision:entry.audienceRevision}), mentionAgentIds: entry.mentionAgentIds, clientRequestId: entry.id,
+        content: encodeMentions(entry.content,entry.mentions), ...(entry.audienceRevision && {audienceRevision:entry.audienceRevision}), mentionAgentIds: entry.mentionAgentIds, clientRequestId: entry.id,
         attachmentIds: await uploadAttachmentIds(client, base + '/attachments', entry.attachments),
       };
       const issue = validateInput(input, communications.message.body);
@@ -127,7 +127,7 @@ export default function Conversation() {
 
   function restore(entry: Outgoing) {
     if (draft && draft !== entry.content) { toast($t('输入框已有新草稿，请先保存或清空，再恢复这条消息。'), true); return; }
-    setDraft(entry.content);
+    setDraft(entry.content,entry.mentions);
     setAttachments(entry.attachments);
     setOutbox((current) => current.filter((item) => item.id !== entry.id));
   }
@@ -141,7 +141,7 @@ export default function Conversation() {
   const rows: Row[] = [...messages.map((item) => ({ kind: 'message' as const, item })), ...pending.map((item) => ({ kind: 'outgoing' as const, item }))];
   rows.reverse();
   const timeOf = (row: Row) => row.item.createdAt;
-  const mentionNames = members.map((member) => member.name);
+
 
   function renderRow({ item: row, index }: { item: Row; index: number }) {
     const older = rows[index + 1];
@@ -154,13 +154,14 @@ export default function Conversation() {
           <HumanMessage testID={entry.id} name={$t('你')} time={entry.createdAt} footer={
             <OutgoingMessageFeedback status={entry.status} error={entry.error} sending={sending} onRestore={() => restore(entry)} onRetry={() => void send(entry)} />
           }>
-            {entry.content ? <CollapsibleBody content={entry.content} mentions={mentionNames} /> : null}
+            {entry.content ? <CollapsibleBody content={entry.content} mentions={entry.mentions?.map(tag=>tag.name)} /> : null}
             <LocalAttachments items={entry.attachments} />
           </HumanMessage>
         </View>
       );
     }
     const message = row.item;
+    const tags = messageMentions(message.content,members);
     const failed = deliveries.filter((delivery) => delivery.messageId === message.id && delivery.status === 'failed');
     const recovery = failed.map((delivery) => (
       <View key={delivery.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -190,7 +191,7 @@ export default function Conversation() {
         <View>
           {divider}
           <HumanMessage testID={message.id} name={$t('你') + ordinal} time={message.createdAt} footer={recovery.length ? <View style={{ gap: 6, alignItems: 'flex-end' }}>{recovery}</View> : null}>
-            <CollapsibleBody content={message.content} mentions={mentionNames} />
+            <CollapsibleBody content={message.content} mentions={tags} />
             <MessageAttachments items={message.attachments} scope="communications" ownerId={chatId} />
           </HumanMessage>
         </View>
@@ -201,7 +202,7 @@ export default function Conversation() {
       <View>
         {divider}
         <AgentMessage sender={member} name={message.sender.name + ordinal} time={message.createdAt}>
-          <CollapsibleBody content={message.content} mentions={mentionNames} />
+          <CollapsibleBody content={message.content} mentions={tags} />
           <MessageAttachments items={message.attachments} scope="communications" ownerId={chatId} />
         </AgentMessage>
         {recovery}
@@ -257,6 +258,7 @@ export default function Conversation() {
         }
       />
       <Composer
+        mentions={mentions}
         value={draft}
         onChange={setDraft}
         onSend={() => void send()}

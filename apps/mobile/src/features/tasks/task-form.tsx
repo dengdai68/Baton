@@ -1,6 +1,6 @@
 // Create or edit a task draft or automation. The form expands team selections
 // into members and validates its request against the corresponding HTTP contract.
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { ChevronDown, Search, Star } from 'lucide-react-native';
 import { useMemo, useRef, useState } from 'react';
@@ -17,7 +17,10 @@ import { $t, $tm } from '@/i18n';
 import { monoFont, useTheme } from '@/theme';
 import { Avatar, GroupAvatar } from '@/ui/avatar';
 import { Button } from '@/ui/button';
-import { ComposerLayout } from '@/ui/composer';
+import { Image } from 'expo-image';
+import { pickFiles, pickImages, type LocalAttachment } from '@/lib/attachments';
+import { uploadAttachmentIds } from '@/api/attachments';
+import { Composer, ComposerLayout } from '@/ui/composer';
 import { ChoiceRow, Field, TextField } from '@/ui/form';
 import { ErrorState, LoadingState, Notice } from '@/ui/states';
 import { Tag } from '@/ui/status';
@@ -28,7 +31,20 @@ import { useClient } from '@/workspace/session';
 import { ProjectPicker, useProjects } from './project-picker';
 import { NONE, taskProject } from './projects';
 
+function TaskThumbnail({taskId, file}: {taskId: string; file: LocalAttachment}) {
+  const client = useClient();
+  const scope = useWorkspaceKey();
+  const {data} = useQuery({
+    queryKey: [...scope, 'attachment-thumbnail', 'tasks', taskId, file.key],
+    queryFn: () => client.file(`/api/tasks/${taskId}/attachments/${file.key}?preview=1&thumbnail=1`, { fileName: 'thumbnail.png', cacheKey: 'thumbnail:' + file.key }),
+    staleTime: Infinity,
+  });
+  return data ? <Image source={{uri:data}} accessibilityLabel={file.name} style={{width:56,height:56,borderRadius:6}} /> :
+    <Txt variant="caption" numberOfLines={2}>{file.name}</Txt>;
+}
+
 export type TaskSource = {
+  attachments?: Array<{id:string; name:string}>;
   projectId?: string | null;
   id: string; title: string; objective: string; memberAgentIds?: string[]; managerAgentId?: string;
   workflowTemplateId?: string | null; workflowSnapshot?: { name?: string } | null; cron?: string; enabled?: boolean;
@@ -63,6 +79,20 @@ function TaskFormBody({ catalog, fromChat, automation = false, existing, presetT
   const expand = (memberIds: string[]) => memberIds.filter(id => byId.has(id));
   const presetTeam = presetTeamId ? teams.find((team) => team.id === presetTeamId) : null;
   const [title, setTitle] = useState(existing?.title || fromChat?.content.trim().split('\n')[0].slice(0,70) || '');
+  const [files, setFiles] = useState<LocalAttachment[]>(() => (existing?.attachments || []).map(file => ({
+    key:file.id, name:file.name, uri:'', uploaded:file,
+  })));
+  async function addFiles(kind: 'file' | 'image') {
+    try {
+      const picked = await (kind === 'file' ? pickFiles() : pickImages());
+      if (picked.some(file => (file.size || 0) > 20 * 1024 * 1024)) {
+        toast($t('附件最大 20 MiB'), true);
+        return;
+      }
+      if (files.length + picked.length > 10) toast($t('每条消息最多 10 个附件'), true);
+      setFiles(current => [...current, ...picked].slice(0, 10));
+    } catch (error) { toast(error instanceof Error ? error.message : $t('发送失败'), true); }
+  }
   const [objective, setObjective] = useState(existing?.objective || fromChat?.content || '');
   const [cron, setCron] = useState(existing?.cron || '0 9 * * 1-5');
   const [members, setMembers] = useState<string[]>(existing?.memberAgentIds || (fromChat && expand(fromChat.members)) || (presetTeam ? expand(presetTeam.memberAgentIds) : []));
@@ -135,7 +165,9 @@ function TaskFormBody({ catalog, fromChat, automation = false, existing, presetT
         router.back();
         return;
       }
-      const saved = await saveDraft(client, input, existing?.id);
+      const attachments = files.length || existing?.attachments?.length
+        ? {attachmentIds: await uploadAttachmentIds(client, '/api/tasks/attachments', files)} : {};
+      const saved = await saveDraft(client, {...input, ...attachments}, existing?.id);
       await queryClient.invalidateQueries({ queryKey: scope });
       if (mode !== 'start') {
         toast(existing ? $t('草稿修改已保存。') : $t('草稿已保存，点击启动开始执行。'));
@@ -169,7 +201,13 @@ function TaskFormBody({ catalog, fromChat, automation = false, existing, presetT
             <ProjectPicker directory={projects} mode="form" value={project.id} newName={project.name} onSelect={(id, name) => setProject({ id, name })} />
           </Field>}
           <Field label={$t('内容描述')} required error={errors.objective}>
-            <TextField value={objective} onChangeText={setObjective} multiline placeholder={$t('描述要完成的事、背景和要求…')} invalid={Boolean(errors.objective)} accessibilityLabel={$t('内容描述')} style={{ minHeight: 140 }} />
+            {automation ? <TextField value={objective} onChangeText={setObjective} multiline placeholder={$t('描述要完成的事、背景和要求…')} invalid={Boolean(errors.objective)} accessibilityLabel={$t('内容描述')} style={{ minHeight: 140 }} /> : (
+              <Composer value={objective} onChange={setObjective} inputLabel={$t('内容描述')} inputHeight={104}
+                placeholder={$t('描述要完成的事、背景和要求…')} invalid={Boolean(errors.objective)}
+                attachments={files} onAttach={addFiles} hideSubmit disabled={Boolean(saving)} onSend={() => {}}
+                savedThumbnail={existing ? file => <TaskThumbnail taskId={existing.id} file={file} /> : undefined}
+                onRemoveAttachment={saving ? undefined : key => setFiles(current => current.filter(file => file.key !== key))} />
+            )}
           </Field>
           {automation ? (
             <Field label={$t('Cron · 分 时 日 月 周')} required error={errors.cron} hint={$t('例如 0 9 * * 1-5 表示工作日 9:00。')}>

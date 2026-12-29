@@ -18,6 +18,7 @@ const projectFields = {
   name: { ...str('工作空间内唯一的项目名称。创建时自动随机分配文件夹颜色。'), minLength: 1, maxLength: 100 },
 };
 const ordinaryTask = {...task, properties:{...task.properties, projectId,
+  attachmentIds: { ...attachmentFields.attachmentIds, description:'任务附件 ID，按展示顺序传入，最多 10 个。编辑时省略保留，空数组清空。' },
   newProject: object(projectFields, ['name']) }};
 const taskUpdate = {
   ...task,
@@ -39,7 +40,7 @@ const message = object({
   ...attachmentFields,
   clientRequestId,
   content: str('本次协作内容；有附件时可以为空。'),
-  resumeExecution: { type: 'boolean', description: '待验收时默认只答疑。仅在明确撤回当前验收并追加工作时设为 true，不能用于澄清回复。' },
+  resumeExecution: { type: 'boolean', description: '待验收时默认先答疑，收件员工可按明确要求恢复工作。设为 true 直接恢复，不能用于澄清回复。' },
   recipientAgentId: str('可选：progress 返回的当前 Run 成员 ID；省略交给本次 Run 的项目经理。指定单个收件人，与 recipientAgentIds 互斥。'),
   recipientAgentIds: { ...strings('可选：本条指令的多个当前 Run 成员 ID，按人投递。与单个地址及澄清回复互斥。'), minItems: 1 }
 }, ['content']);
@@ -115,6 +116,12 @@ const taskStatus = {
   description: '任务状态，空字符串表示全部。'
 };
 
+function taskWrite(body) {
+  return operation(body, undefined, { ...body, properties: { ...body.properties,
+    attachmentPaths: { ...attachmentFields.attachmentPaths, description: '本机图片或文件路径，经 CLI 上传到任务。与 attachmentIds 合计最多 10 个，每个不超过 20 MiB。编辑时先列出要保留的 ID。' }
+  } });
+}
+
 export const tasks = {
   list: operation(undefined, object({
     ...directory.properties,
@@ -124,7 +131,7 @@ export const tasks = {
     workflow: str('工作流 ID。')
   })),
   get: operation(),
-  create: operation(object({
+  create: taskWrite(object({
     ...ordinaryTask.properties,
     sourceChat: object({
       conversationId: str('来源群或话题的会话 ID。'),
@@ -136,7 +143,7 @@ export const tasks = {
   'update-project': operation({...object({...projectFields, archived:{type:'boolean',description:'归档或恢复项目。'}}),minProperties:1}),
   move: operation(object({taskIds:{...strings('要更改归属的普通任务 ID。'), uniqueItems:true, minItems:1},
     projectId},['taskIds','projectId'])),
-  update: operation(taskUpdate),
+  update: taskWrite(taskUpdate),
   start: operation(),
   terminate: operation(reason),
   delete: operation(),

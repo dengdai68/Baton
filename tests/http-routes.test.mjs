@@ -344,3 +344,27 @@ test('mobile crash delivery validates installation, fields and duplicate IDs', a
     assert.deepEqual(await (await phone(crashPath,'POST',{...report,id,reason})).json(),{id});
   }
 });
+
+test('phone uploads a task input, Mac reopens the draft, and removal revokes the download', async t => {
+  const {origin, headers, cookie, phone, runId} = await startFixture(t, true);
+  const bytes = Buffer.from([0, 127, 128, 255]);
+  const upload = await fetch(phone.origin + '/api/tasks/attachments?name=sample.bin', {
+    method: 'POST', headers: {...phone.headers, 'Content-Type':'application/octet-stream'}, body: bytes
+  });
+  assert.equal(upload.status, 201);
+  const {attachment} = await upload.json();
+  const draft = {title:'手机输入',objective:'读取材料',memberAgentIds:['agent_analyst'],managerAgentId:'agent_analyst',attachmentIds:[attachment.id]};
+  const create = () => fetch(phone.origin + '/api/tasks', {method:'POST',headers:phone.headers,body:JSON.stringify(draft)});
+  const saved = await create();
+  assert.equal(saved.status,201);
+  const {task} = await saved.json();
+  const path = '/api/tasks/' + task.id;
+  const file = path + '/attachments/' + attachment.id;
+  const desktop = (url,init={}) => fetch(origin+url,{headers:{...headers,Cookie:cookie}, ...init});
+  assert.equal((await (await desktop(path)).json()).task.attachments[0].name, 'sample.bin');
+  assert.deepEqual(Buffer.from(await (await desktop(file)).arrayBuffer()),bytes);
+  assert.equal((await create()).status,400);
+  assert.equal((await desktop('/api/runs/'+runId+'/attachments/'+attachment.id)).status,400);
+  assert.equal((await desktop(path,{method:'PUT',body:JSON.stringify({attachmentIds:[]})})).status,200);
+  assert.equal((await fetch(phone.origin+file,{headers:phone.headers})).status,400);
+});

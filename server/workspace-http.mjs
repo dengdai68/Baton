@@ -143,7 +143,7 @@ export function publicErrorMessage(error) {
 }
 const streamsPerDevice = 8;
 const attachmentUpload =
-  /^\/api\/(?:communications\/chat_|runs\/run_)[A-Za-z0-9_-]+\/attachments$/;
+  /^\/api\/(?:tasks|(?:communications\/chat_|runs\/run_)[A-Za-z0-9_-]+)\/attachments$/;
 const bearerPattern = /^Bearer ([A-Za-z0-9_-]{20,200})$/;
 const apiMethods = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"];
 /** Native clients send an explicit bearer token; browsers use the HttpOnly cookie. */

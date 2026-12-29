@@ -1,6 +1,7 @@
 // Task workspace data: the task, its Run read model (compact), paged
 // collaboration records and live refresh from the Run's event stream.
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { collaborationRecords } from '@shared/console-projections.mjs';
+import { type InfiniteData, type QueryClient, type QueryKey, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
 import type { TaskProgressQuery, TaskCollaborationQuery } from '@/api/contracts.generated';
 import { usePageQuery, useWorkspaceKey } from '@/api/queries';
@@ -41,6 +42,7 @@ export type Workspace = {
 };
 export type Attachment = { id: string; name: string; bytes?: number; mediaType?: string; sha256?: string };
 export type CollaborationRecord = {
+  addressedRecipients?: Array<{id:string;name:string}>;
   sequence?: number;
   id: string; clientRequestId?: string; timestamp: string; category: string; interactionKind?: string; senderType: string; senderId: string | null;
   from: string; to: string | null; recipientType?: string | null; title: string; content: string; attachments?: Attachment[];
@@ -102,6 +104,47 @@ export function useCollaboration(runId: string | undefined) {
     queryFn: ({ pageParam }) =>
       client.get<CollaborationPage>(`/api/runs/${encodeURIComponent(runId as string)}/collaboration`, { limit: 30, human: false, before: pageParam ?? undefined } satisfies TaskCollaborationQuery),
     getNextPageParam: (page) => (page.hasMore ? page.nextBefore : undefined),
+  });
+}
+
+export type ReplyReceipt = {
+  message: { id: string; replyToMessageId: string; clientRequestId: string; createdAt: string };
+  resumed: boolean;
+};
+
+// A successful POST is already authoritative. Do not wait for two independent
+// reads (including all older pages) before displaying the saved answer.
+export function applyReplyReceipt(cache: QueryClient, scope: QueryKey, run: Run, question: Question, receipt: ReplyReceipt) {
+  const { message, resumed } = receipt;
+  const runKey = [...scope, 'run', run.id];
+  const historyKey = [...scope, 'collaboration', run.id];
+  const projected: CollaborationRecord[] = collaborationRecords({
+    run, messages: [{ ...question, kind: 'clarification_question' }, message],
+  });
+  const answer = projected.find(record => record.id === message.id);
+  if (!answer || message.replyToMessageId !== question.id) return;
+
+  // An in-flight pre-submit snapshot must not overwrite the receipt.
+  for (const queryKey of [runKey, historyKey]) void cache.cancelQueries({ queryKey, exact: true });
+  cache.setQueryData<InfiniteData<CollaborationPage>>(historyKey, current => {
+    const history = current ?? { pages: [{ items: [], total: 0, hasMore: false, nextBefore: null }], pageParams: [null] };
+    const exists = history.pages.some(page => page.items.some(item => item.id === message.id));
+    const pages = history.pages.map((page, index) => {
+      const items = page.items.map(item => item.id === question.id
+        ? { ...item, status: '', statusCode: 'answered', canReply: false } : item);
+      if (!index && !exists) items.push(answer);
+      return { ...page, items, total: page.total + (exists ? 0 : 1) };
+    });
+    return { ...history, pages };
+  });
+  cache.setQueryData<Workspace>(runKey, current => {
+    if (!current) return current;
+    const pendingQuestions = (current.pendingQuestions || []).filter(item => item.id !== question.id);
+    const running = resumed && current.run.status === 'awaiting_human' &&
+      !pendingQuestions.some(item => item.recipient.type === 'human');
+    return { ...current, pendingQuestions, run: running
+      ? { ...current.run, status: 'running', task: { ...current.run.task, status: 'running' } }
+      : current.run };
   });
 }
 

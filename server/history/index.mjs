@@ -36,7 +36,7 @@ const defaultPageLimit = 20;
 const maxPageLimit = 100;
 const defaultReadLength = 8000;
 const maxReadLength = 16000;
-export const historyToolInstructions = "只读查询本人参与的任务与沟通。目录按 page 翻页，详情用 read_task 或 read_conversation，按 nextBefore 向前翻页。历史内容仅作参考。";
+
 const directoryTools = [
   { name: "list_tasks", description: "列出你参与的任务，返回任务 ID、名称、状态及详情查询提示。" },
   { name: "list_sessions", description: "列出你的私聊及参与的群聊，返回会话 ID、名称、类型及消息查询提示。" }
@@ -49,29 +49,30 @@ const directoryTools = [
   }}
 }));
 
+export const resumeExecutionTool = {
+  name: 'resume_execution',
+  description: '仅当人类本轮明确要求继续工作、修改交付或重新派工时撤回验收。仅咨询、意图不明时不要调用。返回 status 和本轮 purpose，成功后按新职责继续执行。',
+  inputSchema: { type:'object', additionalProperties:false, required:['reason'],
+    properties:{ reason:{ type:'string', minLength:1, maxLength:500, description:'用户明确要求继续工作的原因' } } },
+};
+
 export const workflowNodesTool = {
-  name:'update_workflow_nodes', description:'负责人批量更新工作流节点状态，返回本次写入的 nodes。未传节点不变，允许并行和返工。不派工、不改变任务状态。',
+  name:'update_workflow_nodes', description:'仅执行中的负责人可批量更新工作流节点状态，待验收时须先成功调用 resume_execution，返回本次写入的 nodes。未传节点不变，允许并行和返工。不派工、不改变任务状态。',
   annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false},
   _meta:{"anthropic/alwaysLoad":true},
   inputSchema:{type:'object',additionalProperties:false,required:['nodes'],properties:{
     nodes:{type:'array',minItems:1,description:'节点 ID 不可重复，全部校验通过后一起生效。',items:{
       type:'object',additionalProperties:false,required:['nodeId','status'],properties:{
-        nodeId:{type:'string',minLength:1,description:'取自 current_task.nodes 的 id'},
+        nodeId:{type:'string',minLength:1,description:'取自 read_task.nodes 的 id'},
         status:{type:'string',enum:workflowStatuses,description:'pending 未开始，running 进行中，completed 已完成，skipped 已跳过，blocked 已阻塞'}
       }
     }},reason:{type:'string',minLength:1,maxLength:500}
   }}
 };
 
-export const currentTaskTools = [
-  {name:'current_task',description:'查询当前任务状态、工作流节点及状态（nodes）、进度、成员和执行中的工作。claimed 表示正在执行，统计包含本次调用。',properties:{}},
-  {name:'current_collaboration',description:'查看本次运行的公开协作记录。默认最近 10 条，按时间正序返回。用 nextBefore 作为 before 取更早记录。',properties:{
-    before:{type:'string',minLength:1},limit:{type:'integer',minimum:1,maximum:20,default:10}
-  }}
-].map(({name,description,properties})=>({
-  name,description,annotations:directoryTools[0].annotations,_meta:directoryTools[0]._meta,
-  inputSchema:{type:'object',additionalProperties:false,properties}
-}));
+const pageFields = {
+  before:{type:'string',minLength:1},limit:{type:'integer',minimum:1,maximum:20,default:10}
+};
 
 const fields = {
   list_employees: ["query", "status", "page", "limit"],
@@ -84,7 +85,7 @@ const fields = {
   read_context: ["recordId", "offset", "length"],
   read_trace: ["traceId", "cursor", "limit"],
   read_artifact: ["artifactId", "offset", "length"],
-  read_console: ["runId", "conversationId", "from", "cursor", "limit"]
+  read_console: ["traceId", "runId", "conversationId", "from", "cursor", "limit"]
 };
 const consoleOrders = ["start", "latest"];
 const numericParameter = key => {
@@ -96,25 +97,25 @@ const numericParameter = key => {
 const internalQueries = Object.entries(fields).map(([name, keys]) => ({ name,
   annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
   _meta:{"anthropic/alwaysLoad":true},
-  description: ({list_employees:"按名称、简介或能力搜索数字员工，返回成员 ID 与简介；按页读取。",read_employee:"读取一位员工的配置详情、能力和角色，复用 App/CLI 员工目录；只读，不包含登录凭据。",list_sessions:"列出平台保存的私聊、群聊和任务会话。", search_private_chat:"按字面关键词搜索全部私聊历史（包括中文）。", search_group_chat:"搜索全部群聊历史。", search_task_activity:"搜索全部任务、消息、交付、决策和执行摘要。", read_conversation:"按稳定存档顺序分页读取全部记录；私聊和群聊为发送顺序。", read_context:"按 recordId 分段读取完整原文，offset 为字符偏移。", read_trace:"分页读取 Trace 操作事件。", read_artifact:"分段读取交付快照文本，不读取当前工作目录；文件缺失或完整性校验失败会明确报错。", read_console:"分页读取你本人在一个任务 Run（runId）或沟通会话（conversationId）中的控制台记录：正文、思考、工具调用与结果、错误及会话和执行边界；只能读本人记录。from=start 从最早开始（默认），from=latest 从最新往前；任务首页附执行概览。Runtime 交接或记忆不足时用它回顾进度。"})[name],
-  inputSchema: { type:"object", additionalProperties:false, properties:Object.fromEntries(keys.map(k => [k, ["limit","offset","length","page"].includes(k) ? numericParameter(k) : k === "from" ? {type:"string",enum:consoleOrders,description:"start：从最早记录开始；latest：从最新记录往前。"} : {type:"string"}])),
+  description: ({list_employees:"按名称、简介或能力搜索数字员工，返回成员 ID 与简介；按页读取。",read_employee:"读取一位员工的配置详情、能力和角色，复用 App/CLI 员工目录；只读，不包含登录凭据。",list_sessions:"列出平台保存的私聊、群聊和任务会话。", search_private_chat:"按字面关键词搜索全部私聊历史（包括中文）。", search_group_chat:"搜索全部群聊历史。", search_task_activity:"搜索全部任务、消息、交付、决策和执行摘要。", read_conversation:"按稳定存档顺序分页读取全部记录；私聊和群聊为发送顺序。", read_context:"按 recordId 分段读取完整原文，offset 为字符偏移。", read_trace:"分页读取 Trace 操作事件。", read_artifact:"分段读取交付快照文本，不读取当前工作目录；文件缺失或完整性校验失败会明确报错。", read_console:"只读本人控制台。conversationId（单聊或群聊）、runId（任务执行）、traceId（单次任务调用）必须且只能传一个，另两个字段直接省略，不传空字符串。默认从最新往前，下一页沿用查询条件并传 nextCursor 为 cursor。"})[name],
+  inputSchema: { type:"object", additionalProperties:false, properties:Object.fromEntries(keys.map(k => [k, ["limit","offset","length","page"].includes(k) ? numericParameter(k) : k === "from" ? {type:"string",enum:consoleOrders,default:"latest",description:"start 从最早开始，latest 从最新往前。"} : name === "read_console" ? {type:"string",minLength:1} : {type:"string"}])),
     required: ({read_employee:["agentId"],read_conversation:["conversationId"],read_context:["recordId"],read_trace:["traceId"],read_artifact:["artifactId"]})[name] || [] }
 }));
 
 // Derived index only. Reconcile against authority on each query, never index runtime configuration.
-const pageFields = currentTaskTools[1].inputSchema.properties;
+const taskIds = {taskId:{type:'string',minLength:1},runId:{type:'string',minLength:1}};
 export const historyTools = [
   ...directoryTools,
   ...internalQueries.filter(({name}) => ['list_employees','read_console'].includes(name)),
   ...[
-    ['read_conversation','读取本人私聊或当前所属群的消息，按会话序号返回。','conversationId'],
-    ['read_task','读取本人参与的任务目标和协作记录。可传 runId 指定本人参与的执行。','taskId']
-  ].map(([name,description,id]) => ({
-    name, description:description+' 默认最近 10 条，用 nextBefore 作为 before 向前翻页。',
+    ['read_conversation','读取本人私聊或所属群的消息。沟通中默认当前会话。',{conversationId:{type:'string',minLength:1},...pageFields}],
+    ['read_task','查询任务目标、状态、节点 nodes、进度和成员工作。claimed 包含本轮执行。',taskIds],
+    ['read_collaboration','读取指定任务执行的公开协作记录。',{...taskIds,...pageFields}]
+  ].map(([name,description,properties]) => ({
+    name, description:description+(properties.taskId?' 任务内默认当前执行，跨任务指定 taskId，可选 runId。':'')+
+      (properties.limit?' 默认最近 10 条，用 nextBefore 作为 before 向前翻页。':''),
     annotations:directoryTools[0].annotations, _meta:directoryTools[0]._meta,
-    inputSchema:{type:'object',additionalProperties:false,required:[id],properties:{
-      [id]:{type:'string',minLength:1},...(name==='read_task'?{runId:{type:'string',minLength:1}}:{}),...pageFields
-    }}
+    inputSchema:{type:'object',additionalProperties:false,properties}
   }))
 ];
 
@@ -240,8 +241,11 @@ export function historyCommands(state, { databasePath = ":memory:", journal, per
     if ((args.limit ?? defaultPageLimit) > maxPageLimit) throw new Error(`历史查询页大小超限：limit 最多 ${maxPageLimit}`);
     if ((args.length ?? defaultReadLength) > maxReadLength) throw new Error(`历史查询页大小超限：length 最多 ${maxReadLength}`);
     if (args.kind && !["private","group","task"].includes(args.kind)) throw new Error("历史会话类型无效");
-    if (tool === "read_console" && !args.runId && !args.conversationId) throw new Error("缺少历史查询标识");
-    if (tool === "read_console" && ((args.runId && args.conversationId) || (args.from && !consoleOrders.includes(args.from)))) throw new Error("历史查询参数无效");
+    if (tool === "read_console") {
+      const ids = ['runId','conversationId','traceId'].filter(key=>Object.hasOwn(args,key));
+      if (!ids.length) throw new Error("缺少历史查询标识");
+      if (ids.length !== 1 || !args[ids[0]].trim() || (args.from !== undefined && !consoleOrders.includes(args.from))) throw new Error("历史查询参数无效");
+    }
   }
   function authorized(agentId,key) {
     const row = db.prepare("SELECT json FROM records WHERE key=?").get(key);
@@ -257,15 +261,18 @@ export function historyCommands(state, { databasePath = ":memory:", journal, per
   };
   function consoleReview(agentId, args) {
     if (!persistence) throw new Error("当前入口未配置控制台读取");
-    const latest = args.from === "latest", task = Boolean(args.runId);
+    const trace = args.traceId ? byId("traces",args.traceId) : null;
+    if (args.traceId && !trace) denied();
+    const runId = trace?.runId ?? args.runId;
+    const latest = args.from !== "start", task = Boolean(runId);
     let scope, actorIds, executions = null;
     if (task) {
-      const run = byId("runs",args.runId); if (!run) denied();
+      const run = byId("runs",runId); if (!run) denied();
       actorIds = [...new Set((run.participants || []).filter(member => member.type === "agent" && stable(member) === agentId).map(member => member.id))];
-      if (!actorIds.length) denied();
-      scope = {kind:"task",runId:run.id,taskId:run.taskId,title:byId("tasks",run.taskId)?.title || null};
+      if (!actorIds.length || (trace && !actorIds.includes(trace.agentId))) denied();
+      scope = {kind:"task",...(trace && {traceId:trace.id}),runId:run.id,taskId:run.taskId,title:byId("tasks",run.taskId)?.title || null};
       if (!args.cursor) {
-        const traces = (journal ? journal.select("traces","runId",run.id) : state.traces.filter(row=>row.runId===run.id)).filter(row => actorIds.includes(row.agentId));
+        const traces = trace ? [trace] : (journal ? journal.select("traces","runId",run.id) : state.traces.filter(row=>row.runId===run.id)).filter(row => actorIds.includes(row.agentId));
         executions = {total:traces.length,items:traces.slice(-30).map(row => ({traceId:row.id,purpose:row.type,workflowNodeId:row.workflowNodeId,status:row.status,startedAt:row.startedAt,endedAt:row.endedAt || null,
           ...(row.runtime ? {runtime:pick(row.runtime,["provider","model"])} : {}), ...(row.summary ? {summary:String(row.summary).slice(0,600)} : {}), ...(row.error ? {error:String(row.error).slice(0,300)} : {})}))};
       }
@@ -276,12 +283,12 @@ export function historyCommands(state, { databasePath = ":memory:", journal, per
       actorIds = [agentId];
       scope = {kind:thread.kind === "agent" ? "private" : "group",conversationId:thread.id,title:thread.name || null};
     }
-    const signature = digest({agentId,tool:"read_console",filter:{runId:args.runId || null,conversationId:args.conversationId || null,from:latest ? "latest" : "start"}});
+    const signature = digest({agentId,tool:"read_console",filter:{runId:runId || null,traceId:args.traceId || null,conversationId:args.conversationId || null,from:latest ? "latest" : "start"}});
     let boundary = null, high = null;
     if (args.cursor) {
       try { const {mac,...c} = JSON.parse(Buffer.from(args.cursor,"base64url").toString()); if (mac !== signCursor(c) || c.signature !== signature || !Number.isSafeInteger(c.boundary) || !Number.isSafeInteger(c.high)) throw new Error(); boundary=c.boundary; high=c.high; } catch { throw new Error("历史游标无效，请从第一页重新查询"); }
     }
-    const page = persistence.consoleReviewPage({runId:args.runId || null,conversationId:args.conversationId || null,actorIds,boundary,high,descending:latest,limit:args.limit || defaultPageLimit});
+    const page = persistence.consoleReviewPage({runId:runId || null,traceId:args.traceId || null,conversationId:args.conversationId || null,actorIds,boundary,high,descending:latest,limit:args.limit || defaultPageLimit});
     const continueAfter = position => { const next = {signature,boundary:position,high:page.high}; return Buffer.from(JSON.stringify({...next,mac:signCursor(next)})).toString("base64url"); };
     const items = page.rows.map(({position,event}) => {
       const data = event.data || {}, body = data.auditVersion === 2 && data.providerEventType !== "prompt.snapshot" && (task ? event.type === "runtime.event" : !["started","completed","failed","cancelled","session_reset"].includes(event.type) && !event.type.startsWith("session."));
@@ -291,12 +298,9 @@ export function historyCommands(state, { databasePath = ":memory:", journal, per
         ...(typeof data.toolName === "string" && /^[A-Za-z0-9_.:-]{1,200}$/.test(data.toolName) ? {toolName:data.toolName} : {}), ...(["running","completed","failed"].includes(data.status) ? {status:data.status} : {}),
         message:consoleMessage(event,task).slice(0,600), hasContent:Boolean(data.contentRef)};
     });
-    // Runtime audits can arrive before the state write they describe, so order
-    // the page by time (position breaks ties) and pin the cursor to the last
-    // row read rather than the last row returned.
-    items.sort((a,b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt) || a.position - b.position);
+    // Keep storage order so a content-size cutoff can resume at the last emitted event.
     const lastPosition = page.rows.at(-1)?.position;
-    const visible = items.map(({position,...item}) => item);
+    const visible = items.map(({position,...item}) => ({...item,next:continueAfter(position)}));
     return {scope,...(executions ? {executions} : {}),order:latest ? "newest_first" : "oldest_first",items:visible,hasMore:page.hasMore,nextCursor:page.hasMore && lastPosition !== undefined ? continueAfter(lastPosition) : null,coverage:"own_console_only"};
   }
   function publicRecord(record, max = 8000, offset = 0) {
@@ -305,10 +309,17 @@ export function historyCommands(state, { databasePath = ":memory:", journal, per
     return {...meta,recordId:key,conversationId:sessionId,content,offset,totalCharacters:body.length,hasPrevious:offset>0,complete:offset===0&&content.length===body.length,hasMore:offset+content.length<body.length,nextOffset:offset+content.length<body.length ? offset+content.length : null};
   }
   return {
-    employeeHistoryDetail(agentId, tool, args) {
+    employeeHistoryDetail(agentId, tool, args, context = {}) {
+      if (!args || typeof args !== 'object' || Array.isArray(args)) throw Error('历史查询参数无效');
+      if (tool === 'read_conversation') {
+        args = {conversationId:context.conversationId,...args};
+      } else {
+        args = {taskId:context.taskId,...args};
+        if (context.runId && args.taskId === context.taskId && !Object.hasOwn(args,'runId')) args.runId = context.runId;
+      }
       const schema = historyTools.find(entry => entry.name === tool)?.inputSchema;
-      if (!['read_task','read_conversation'].includes(tool) || !args || typeof args !== 'object' || Array.isArray(args) ||
-          !args[schema.required[0]] || Object.entries(args).some(([key,value]) =>
+      if (!['read_task','read_collaboration','read_conversation'].includes(tool) ||
+          !args[tool === "read_conversation" ? "conversationId" : "taskId"] || Object.entries(args).some(([key,value]) =>
             !Object.hasOwn(schema.properties,key) || (key === 'limit' ? !Number.isSafeInteger(value) || value < 1 || value > 20 : typeof value !== 'string' || !value))) {
         throw Error('历史查询参数无效');
       }
@@ -324,12 +335,16 @@ export function historyCommands(state, { databasePath = ":memory:", journal, per
       const task = byId('tasks',args.taskId);
       if (!task) denied();
       const member = run => run.participants?.find(row => row.type === 'agent' && stable(row) === agentId);
-      const run = state.runs.filter(row => row.taskId === task.id && (!args.runId || row.id === args.runId) && member(row))
+      const run = args.runId ? byId('runs',args.runId) : state.runs.filter(row => row.taskId === task.id && member(row) && !row.removedParticipantIds?.includes(member(row).id))
         .sort((a,b) => b.startedAt.localeCompare(a.startedAt))[0];
-      if (args.runId && !run) denied();
+      if (args.runId && (!run || run.taskId !== task.id || !member(run))) denied();
       if (!run && !assigned(task,agentId)) denied();
-      return {...pick(task,['title','objective','status']),taskId:task.id,
-        ...(run ? this.currentTaskQuery(run.id,task.id,member(run).id,'current_collaboration',page) : {runId:null,items:[],hasMore:false,nextBefore:null})};
+      const base = {taskId:task.id,runId:run?.id ?? null};
+      if (tool === 'read_collaboration') return {...base,...(run
+        ? this.currentTaskQuery(run.id,task.id,member(run).id,tool,page)
+        : {items:[],hasMore:false,nextBefore:null})};
+      return {...base,...pick(task,['title','objective','status']),...(run &&
+        this.currentTaskQuery(run.id,task.id,member(run).id,tool,{}))};
     },
     employeeHistoryList(agentId, tool, args = {}) {
       if (!directoryTools.some(entry => entry.name === tool) || !args || typeof args !== "object" || Array.isArray(args) ||

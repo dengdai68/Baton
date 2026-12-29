@@ -55,7 +55,7 @@ try {
   await executeRun(store,run.id,{runFilesRoot:join(base,'records'),invoke:async input=>{
     // Once the worker has a projection, remove the only source of the random
     // value. Reading the checkout instead of the native Skill cannot pass.
-    if (!removed && !input.outputSchema) {
+    if (!removed && input.runtimeMemberId === worker.id) {
       assert.equal(input.repositorySkills?.skills.length,1);
       await rm(source);
       removed = true;

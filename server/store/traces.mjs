@@ -28,7 +28,7 @@ export function traceCommands({ addEvent, assertNode, getRun, getTask, getTrace,
       for (const item of nodes) {
         if (!item || Object.keys(item).some(key => !['nodeId','status'].includes(key)) ||
             !ids.delete(item.nodeId) || !workflowStatuses.includes(item.status))
-          throw Error('节点必须来自 current_task.nodes，不能重复且须指定有效状态');
+          throw Error('节点必须来自 read_task.nodes，不能重复且须指定有效状态');
       }
       return this.transaction(() => {
         const run = getRun(runId);
@@ -109,7 +109,7 @@ export function traceCommands({ addEvent, assertNode, getRun, getTask, getTrace,
     acceptNodeResult(runId, nodeId, traceId, output, inputs = []) {
       if (["defects", "resolvesDefectIds", "verifiedDefectIds"].some((key) => Object.hasOwn(output, key))) {
         throw new Error(
-          "已移除独立问题清单字段；请在 summary 中说明问题与处理结果，并通过 handoff 或 consultation 交接",
+          "已移除独立问题清单字段；请在 summary 中说明问题与处理结果，并在最终正文用 <mention:员工ID/> 点名",
         );
       }
       const current = getRun(runId), currentTrace = getTrace(traceId);

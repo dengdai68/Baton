@@ -17,7 +17,7 @@ function fixture(t) {
 test('reads and idle handoffs do not register, events still reach the caller',async t=>{
  const f=fixture(t);
  await f.turn(async ({start,end})=>{
-   for(const [name,text] of [['Read','file'],['Bash','{"command":"git -C project status --short | head"}'],['command_execution',"/bin/zsh -lc 'ls -la'"],['mcp__baton_history__current_task','{}']]) {
+   for(const [name,text] of [['Read','file'],['Bash','{"command":"git -C project status --short | head"}'],['command_execution',"/bin/zsh -lc 'ls -la'"],['mcp__baton_platform__read_task','{}']]) {
      start('a',name,text);end('a');
    }
    await f.tick(6000);

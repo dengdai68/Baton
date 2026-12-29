@@ -50,7 +50,7 @@ export function DayDivider({ label }: { label: string }) {
 }
 
 /** Long bodies collapse to ~10 lines with an explicit expand control. */
-export function CollapsibleBody({ content, mentions, tone }: { content: string; mentions?: string[]; tone?: string }) {
+export function CollapsibleBody({ content, mentions, tone }: { content: string; mentions?: Array<string | {id:string;name:string}>; tone?: string }) {
   const { colors } = useTheme();
   const long = content.length > 900 || content.split('\n').length > 16;
   const [expanded, setExpanded] = useState(!long);

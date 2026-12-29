@@ -61,3 +61,22 @@ test('long-run scheduling reads bounded facts without expanding employee prompts
  context.traces[0].status='failed';assert.equal(store.getRunExecutionContext(run.id).traces[0].status,'completed');
  assert.equal(store.getRunMessage(run.id,'missing'),null);assert.equal(store.latestRunMessageId(run.id),null);
 });
+
+test('task inputs are claimed once, retained across draft edits and visible at creation', async t => {
+ const {store,files,run}=await fixture(t);
+ const input={managerAgentId:'system_project_manager',title:'材料',objective:'查看附件',memberAgentIds:['system_project_manager']};
+ const upload=async name=>store.registerRunAttachment(null,await files.writeRunAttachment(null,name,Buffer.from('input')));
+ const a=await upload('资料.txt'),b=await upload('图.png');
+ const foreign=store.registerRunAttachment(run.id,await files.writeRunAttachment(run.id,'other',Buffer.from('other')));
+ assert.throws(()=>store.createTask({...input,attachmentIds:[a.id,foreign.id]}),/不属于/);
+ const draft=store.createTask({...input,attachmentIds:[a.id,b.id]});
+ assert.throws(()=>store.createTask({...input,attachmentIds:[a.id]}),/不属于/);
+ assert.deepEqual(store.updateTask(draft.id,{title:'编辑'}).attachments.map(x=>x.id),[a.id,b.id]);
+ assert.deepEqual(store.updateTask(draft.id,{attachmentIds:[b.id]}).attachments.map(x=>x.id),[b.id]);
+ assert.throws(()=>store.getTaskAttachment(draft.id,a.id),/不属于/);
+ const started=store.createRun(draft.id);
+ const page=store.getRunCollaboration(started.id);
+ assert.equal(collaborationRecords(page.workspace).find(item=>item.interactionKind==='task_created').attachments[0].id,b.id);
+ await files.validateAttachment('tasks',draft.id,b);
+ assert.throws(()=>store.updateTask(draft.id,{attachmentIds:[]}),/草稿/);
+});

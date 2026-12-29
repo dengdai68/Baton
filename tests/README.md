@@ -1,5 +1,7 @@
 # 测试
 
+coordinate.test.mjs 验证真实 stdio MCP 桥的作用范围、事务、重试、取消与群聊点名。
+
 侧栏偏好测试验证已移除的入口会被忽略，工作流冒烟测试独立检查进度与拓扑渲染。
 
 历史 MCP 测试覆盖目录与详情、群聊序号翻页、本人身份限制和原生会话恢复提示。
@@ -259,3 +261,5 @@ dispatch-routing 覆盖待验收多人咨询、巡检、显式撤回与幂等重
 history.test 验证负责人批量更新工作流节点的 MCP 作用域、整批拒绝、并行与返工。client-projections.test 和 smoke.test 验证两端共享进度与成员执行状态独立。
 
 application-updates.test 覆盖自动下载偏好、下载失败重试、忽略版本与侧栏就绪条件。
+
+dispatch-routing.test.mjs 覆盖人类直接答疑的恢复权限、当前投递转为业务执行、成员回报经理及重新验收。

@@ -140,7 +140,7 @@ export function runWorkspaceCommands(
           run.removedParticipantIds?.includes(memberId)) throw Error('历史记录不存在或不可访问');
       const task = getTask(taskId);
       if (!args || typeof args !== 'object' || Array.isArray(args)) throw Error('历史查询参数无效');
-      if (tool === 'current_task' && !Object.keys(args).length) {
+      if (tool === 'read_task' && !Object.keys(args).length) {
         const work = journal.select('dispatches','runId',runId);
         const counts = {done:0,claimed:0,queued:0,waiting:0,failed:0,cancelled:0};
         const active = new Map();
@@ -161,7 +161,7 @@ export function runWorkspaceCommands(
           nodes:workflowNodes(task.workflowSnapshot,run),
           progress:{dispatches:counts,latestReport:persistence.acceptanceReport(run)?.slice(0,1000)},members};
       }
-      if (tool !== 'current_collaboration' || Object.keys(args).some(k=>!['before','limit'].includes(k)) ||
+      if (tool !== 'read_collaboration' || Object.keys(args).some(k=>!['before','limit'].includes(k)) ||
           ('before' in args && (typeof args.before !== 'string' || !args.before)) ||
           ('limit' in args && (!Number.isInteger(args.limit) || args.limit<1 || args.limit>20))) throw Error('历史查询参数无效');
       const page = this.getRunCollaboration(runId,{before:args.before,limit:args.limit ?? 10});
@@ -170,7 +170,7 @@ export function runWorkspaceCommands(
       const items = page.selected.map(id => {
         if (creation && id === creation.id) return {id,at:creation.timestamp,kind:'task_created',from:'用户',to:creation.to,content:creation.content};
         const row = rows.get(id);
-        return {id,sequence:row.sequence,at:row.createdAt,kind:row.kind,from:row.sender.name,to:row.recipient?.name,
+        return {id,traceId:row.traceId ?? null,sequence:row.sequence,at:row.createdAt,kind:row.kind,from:row.sender.name,to:row.recipient?.name,
           replyTo:row.replyToMessageId,content:row.content,...(row.clarification && {clarification:row.clarification}),...(row.clarificationAnswer && {clarificationAnswer:row.clarificationAnswer}),attachments:row.attachments?.map(file=>file.name)};
       });
       return {runId,items,hasMore:page.hasMore,nextBefore:page.hasMore ? page.nextBefore : null};
@@ -286,7 +286,7 @@ export function runWorkspaceCommands(
       if (!current) throw new Error("Run 不存在");
       if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error("协作分页大小必须在 1 至 100 之间");
       const task = getTask(current.taskId);
-      const facts = { id:task.id, createdAt:task.createdAt, objective:task.objective, kind:task.kind, managerSnapshot:{name:task.managerSnapshot?.name} };
+      const facts = { id:task.id, createdAt:task.createdAt, objective:task.objective, attachments:task.attachments, kind:task.kind, managerSnapshot:{name:task.managerSnapshot?.name} };
       const creation = taskCreationRecord({manager:current.manager, task:facts});
       const beforeCreation = Boolean(creation && before === creation.id);
       const page = persistence.collaborationPage(runId, { before:beforeCreation ? null : before, limit, human });

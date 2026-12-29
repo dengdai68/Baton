@@ -75,7 +75,6 @@ body.modal-open { overflow:hidden; }
 .communication-image-stage { display:flex; flex:none; min-height:0; align-items:center; justify-content:center; padding:16px; background:var(--bg-hover); }
 .communication-image-stage img { width:auto; height:auto; max-width:min(880px,calc(100vw - 96px)); max-height:min(640px,calc(100dvh - 180px)); object-fit:contain; }
 .communication-image-stage img[hidden] { display:none; }
-.automation-config-objective { padding:12px 16px; border-radius:6px; background:var(--bg-hover); }
 
 /* Task collaboration shares the communication attachment presentation. */
 #run-workspace .instruction-form > .message-composer-card,

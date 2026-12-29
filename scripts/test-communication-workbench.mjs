@@ -237,7 +237,7 @@ try {
   await page.locator('.communication-heading:not([hidden])').filter({hasText:'独立群聊 · 修改名称'}).waitFor();
   await api('/api/teams/'+team.id,{},'DELETE');
   assert.equal((await api('/api/communications/'+group.id)).conversation.members.length,3,'deleting a source team leaves independent group intact');
-  const input=page.locator('#communication-input');await input.fill('@'+failedAgent.name.slice(0,2));
+  const input=page.locator('#communication-input');await input.fill('@');
   await page.locator(`[data-chat-mention="${failedAgent.id}"]`).click();await input.press('End');await input.type('只验证定向消息选择');
   await page.locator('.communication-composer [type=submit]').click();
   await wait('explicit group mention',async()=>{const value=await api('/api/communications/'+group.id);return value.messages.find(message=>message.content.includes('只验证定向消息选择'));});

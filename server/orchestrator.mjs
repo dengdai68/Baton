@@ -8,63 +8,8 @@ import { createRunFiles } from "./run-files.mjs";
 import { runRuntime, retryableRuntimeFailure, promptSnapshot, RuntimeCancelledError, RuntimeSessionMissingError, runtimeFailureDetail, separateRuntimeSession } from "./runtime/local-cli.mjs";
 import { diagnostic, withDiagnosticContext } from "./diagnostics.mjs";
 import { terminateExecution, registerExecution } from "./runtime/registry.mjs";
-import { taskMessageWindow, taskPrompt } from "./prompts.mjs";
+import { mentionedEmployees, taskMessageWindow, taskPrompt } from "./prompts.mjs";
 
-const nullableString = { type: ["string", "null"] };
-const closed = (properties, description) => ({ type: "object", ...(description ? { description } : {}), additionalProperties: false, properties, required: Object.keys(properties) });
-
-/**
- * Strict schema for a manager coordination turn (docs/22). `coordination` holds
- * exactly one closed branch, and managerDecision is one of four closed forms, so
- * a strict reply can neither omit its choice nor mix forms (such as a batch plus
- * wait, or a consultation plus a decision).
- */
-export function managerOutputSchema({ automation = false } = {}) {
-  const managerDecision = { anyOf: [
-    closed({ nextNodeId: { type: "string" }, nextAgentId: { type: "string" }, instruction: nullableString, rationale: nullableString }, "单人派工；instruction 为 null 时使用 summary"),
-    // Store.enqueueManagerAssignments requires an instruction for every batch item.
-    closed({ assignments: { type: "array", items: closed({ nextNodeId: { type: "string" }, nextAgentId: { type: "string" }, instruction: { type: "string" } }) }, rationale: nullableString }, "批量派工：同时安排多名成员"),
-    closed({ wait: { type: "boolean", enum: [true] }, rationale: nullableString }, "等待仍在执行或排队的工作"),
-    closed({ nextNodeId: { type: "null" }, nextAgentId: { type: "null" }, rationale: nullableString }, automation ? "所有工作结束后提交交付" : "所有工作结束后提交人类验收"),
-  ] };
-  const consultation = closed({
-    ...(automation && {audience: {type:"string",enum:["agent"]}}),
-    recipientAgentId: {type:"string"}, question: { type: "string" }, questionType: nullableString, routingReason: nullableString,
-  });
-  return closed({
-    summary: { type: "string" },
-    coordination: { anyOf: [
-      closed({ managerDecision }),
-      closed({ handoff: closed({ recipientAgentId: { type: "string" } }) }),
-      closed({ consultation }),
-      ...(automation ? [closed({ automationFailure: { type: "string" } })] : []),
-    ] },
-  });
-}
-
-// Decision text the schema must fill; null means the protocol default applies.
-const OPTIONAL_DECISION_TEXT = new Set(["instruction", "rationale"]);
-
-/**
- * Map a strict reply back to the documented protocol: the coordination branch
- * becomes its top-level field and null optional decision text is omitted. Output
- * without `coordination` (the provider did not enforce the schema) keeps the
- * prompt protocol unchanged, so a missing decision is still corrected once.
- */
-export function normalizeManagerOutput(output) {
-  const coordination = output?.coordination;
-  if (!coordination || typeof coordination !== "object" || Array.isArray(coordination)) return output;
-  const protocol = { ...output, ...coordination };
-  delete protocol.coordination;
-  const decision = protocol.managerDecision;
-  if (decision && typeof decision === "object" && !Array.isArray(decision)) {
-    protocol.managerDecision = Object.fromEntries(Object.entries(decision).filter(([key, value]) => value !== null || !OPTIONAL_DECISION_TEXT.has(key)));
-  }
-  return protocol;
-}
-
-// Interpret coordination fields without accepting/rejecting the employee's work.
-// Plain text and extra report fields are kept as ordinary handoff content.
 export function readNodeResult(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) value = { summary: String(value ?? "") };
   const output = { ...value, kind: "node_result", summary: typeof value.summary === "string" ? value.summary : value.consultation ? "" : JSON.stringify(value) };
@@ -74,45 +19,19 @@ export function readNodeResult(value) {
   output.deliveryReview = value.deliveryReview && typeof value.deliveryReview === "object" ? value.deliveryReview : null;
   return output;
 }
-export function parseEmployeeResponse(value) {
-  const raw = String(value ?? "").trim();
-  const withReport = (value, prefix) => {
-    const report = typeof value?.summary === 'string' ? value.summary : '';
-    const summary = prefix && report.trim() && prefix !== report.trim() ? `${prefix}\n\n${report}` : prefix || report;
-    return readNodeResult({ ...value, ...(summary ? {summary} : {}), rawResponse: raw });
-  };
-  const candidates = [{ text:raw, prefix:'' }, ...Array.from(raw.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi), match => ({ text:match[1], prefix:raw.slice(match.index + match[0].length).trim() ? '' : raw.slice(0,match.index).trim() }))];
-  for (const candidate of candidates) {
-    try { return withReport(JSON.parse(candidate.text), candidate.prefix); }
-    catch { /* Ordinary text remains a valid employee handoff. */ }
+// The bridge supplies task state actions. Resolve final-text mentions separately against the live roster.
+export function parseEmployeeResponse(value, action) {
+  const summary = String(value ?? "").trim();
+  if (!summary) throw Error("员工回复为空");
+  const output = readNodeResult({summary, decisions:action?.decisions});
+  switch (action?.action) {
+    case "wait": output.managerDecision = {wait:true}; break;
+    case "submit": output.managerDecision = {nextNodeId:null, nextAgentId:null}; break;
+    case "fail": output.automationFailure = action.reason; break;
   }
-  // CLI text may put one coordination envelope after a natural-language
-  // preface. Parse balanced JSON, not a greedy brace regex (strings may contain
-  // braces/escaped quotes). Multiple objects or trailing prose stay plain text.
-  const objects = [];
-  let depth = 0, start = -1, quoted = false, escaped = false;
-  for (let index = 0; index < raw.length; index++) {
-    const char = raw[index];
-    if (depth && quoted) {
-      if (escaped) escaped = false;
-      else if (char === "\\") escaped = true;
-      else if (char === '"') quoted = false;
-    } else if (depth && char === '"') quoted = true;
-    else if (char === "{") { if (!depth) start = index; depth++; }
-    else if (char === "}" && depth && --depth === 0) {
-      try { objects.push({ value: JSON.parse(raw.slice(start, index + 1)), start, end: index + 1 }); } catch { /* Not an envelope. */ }
-    }
-  }
-  if (objects.length === 1) {
-    const item = objects[0];
-    if (!raw.slice(item.end).trim() && /(?:^|\n)\s*$/.test(raw.slice(0, item.start)) &&
-        ["managerDecision", "consultation", "deliveryReview", "handoff"].some(key => item.value[key] && typeof item.value[key] === "object")) {
-      const body = raw.slice(0,item.start).trim();
-      return withReport(item.value, body);
-    }
-  }
-  return readNodeResult({ summary: raw });
+  return output;
 }
+
 function nodeInfo(task, nodeId) { return task.workflowSnapshot.nodes.find((node) => node.id === nodeId); }
 
 // Keep redacted original wording separate from automatic retry eligibility.
@@ -207,7 +126,7 @@ export function scheduleManagerFollowup(store, runId, delivery, decision, source
     if (!store.listDispatches(runId).some(item => item.id !== delivery.id && !['done', 'cancelled'].includes(item.status))) throw new Error('没有未完成工作可等待，请明确派工或提交验收');
     return { scheduled: 'waiting' };
   }
-  if (Object.keys(decision).some(key => !['nextNodeId', 'nextAgentId', 'instruction', 'rationale'].includes(key))) throw new Error('managerDecision 仅接受 nextNodeId、nextAgentId、instruction、rationale，或 assignments / wait；咨询必须使用coordination.consultation');
+  if (Object.keys(decision).some(key => !['nextNodeId', 'nextAgentId', 'instruction', 'rationale'].includes(key))) throw new Error('managerDecision 仅接受 nextNodeId、nextAgentId、instruction、rationale，或 assignments / wait；点名请用 <mention:员工ID/>');
   const next = decision.nextNodeId;
   if (next !== null) {
     const source = sourceMessageId ? store.getRunMessage(runId, sourceMessageId) : null;
@@ -224,68 +143,51 @@ export function scheduleManagerFollowup(store, runId, delivery, decision, source
 function acceptDelivery(store, delivery, trace, agent, output, artifacts) {
   const runId = delivery.runId, run = store.getRun(runId);
   if (!store.canExecuteDispatch(delivery.id)) throw new RuntimeCancelledError("当前投递已停止");
-  const automation = store.getRunTask(runId).kind === "automation";
-  if (automation) {
-    if (output.automationFailure) throw new Error(String(output.automationFailure));
-    if (output.consultation?.audience === "human" || output.handoff?.recipientAgentId === "human_operator") throw new Error("自动化不能向人类交接或澄清；请调整配置后重试原员工");
-  }
+  if (store.getDispatch(delivery.id).traceIds.at(-1) !== trace.id) throw new RuntimeCancelledError("投递已切换到其他执行");
+  if (output.automationFailure) throw new Error(output.automationFailure);
   const sender = { type: "agent", id: agent.id, name: agent.name };
-  if ([output.handoff, output.consultation, output.managerDecision].filter(Boolean).length > 1) throw new RoutingError(new Error('handoff、consultation、managerDecision 不能同时使用；每轮只提交一种协调决定'));
-  if (!automation && output.consultation && (Array.isArray(output.consultation) || !output.consultation.recipientAgentId || output.consultation.audience === "human"))
-    throw new RoutingError(new Error('consultation 仅接收其他员工 ID、问题与可选说明；向用户提问请使用 baton_interaction.ask_user'));
   store.acceptNodeResult(runId, delivery.workflowNodeId, trace.id, output, artifacts);
   const content = output.summary || "本轮工作已返回。";
-  if (output.handoff) {
-    applyRouting(() => store.handoffDispatch(delivery.id, output.handoff.recipientAgentId, content, trace.id));
-    store.completeTrace(trace.id); store.syncWaiting(runId); return;
+  if (['node','instruction'].includes(delivery.purpose)) {
+    store.addEvent({ type: "trace.accepted", runId, actor: sender, message: "已记录员工交接。", data: { traceId: trace.id, workflowNodeId: delivery.workflowNodeId } });
   }
-  if (output.consultation) {
-    // A question changes coordination, not whether this turn's report is kept.
-    // The outer acceptance transaction rolls both messages back on bad routing.
-    if (output.summary.trim() && output.summary.trim() !== String(output.consultation.question ?? "").trim()) {
-      store.addMessage({ runId, workflowNodeId: delivery.workflowNodeId, traceId: trace.id, sender, kind: agent.id === run.manager.id ? "manager_decision" : "handoff", content: output.summary });
-    }
-    applyRouting(() => store.askQuestion(delivery.id, automation ? output.consultation : {...output.consultation,audience:"agent"}, trace.id));
+  if (output.mentionAgentIds) {
+    applyRouting(() => store.sendMemberMessage(delivery, sender, trace.id, content, output.mentionAgentIds));
     store.completeTrace(trace.id);
+    store.syncWaiting(runId);
     return;
   }
   let resultMessage;
   if (delivery.purpose === "inquiry") {
     store.addMessage({ runId, traceId: trace.id, sender, recipientHuman: true, replyToMessageId: delivery.messageIds[0], kind: "inquiry_answer", content });
-  } else if (delivery.purpose === "consultation" && !output.consultation) {
+  } else if (delivery.purpose === "consultation") {
     const parent = store.getDispatch(delivery.parentDispatchId);
     store.answerQuestion(runId, parent.waitingMessageId, content, sender, trace.id);
   } else {
-    const single = ['manager', 'delivery_review'].includes(delivery.purpose) && output.managerDecision && Object.hasOwn(output.managerDecision, 'nextNodeId') && output.managerDecision.nextNodeId !== null;
-    const directedContent = single && (Object.hasOwn(output.managerDecision, 'instruction') ? output.managerDecision.instruction : content);
+    const assignments = output.managerDecision?.assignments;
+    const directedContent = assignments?.length === 1 && assignments[0].instruction;
     // A single dispatch already records its directed instruction. Keep a
     // distinct summary, but don't broadcast that same instruction a second time.
     if (directedContent !== content) resultMessage = store.addMessage({ runId, workflowNodeId: delivery.workflowNodeId, traceId: trace.id, sender, kind: ["manager", "delivery_review"].includes(delivery.purpose) ? "manager_decision" : "handoff", content });
   }
   store.completeTrace(trace.id); store.completeDispatch(delivery.id);
   if (["manager", "delivery_review"].includes(delivery.purpose)) {
-    if (output.deliveryReview) store.recordDeliveryReview(runId, trace.id, output.deliveryReview);
-    let decision = output.managerDecision || (output.deliveryReview?.verdict === "pass" ? { nextNodeId: null, rationale: content } : null);
-    if (decision && Object.hasOwn(decision, 'nextNodeId') && decision.nextNodeId !== null && !Object.hasOwn(decision, 'instruction')) decision = { ...decision, instruction: content };
-    if (!decision && (output.deliveryReview?.verdict === "rework" || output.consultation)) {
-      managerDispatch(store, runId, "followup:" + delivery.id, [], resultMessage?.id);
-    } else {
-      try {
-        if (!decision) throw new Error('本轮缺少 managerDecision，正文报告不能建立派工或提交验收。请返回 managerDecision（单人 nextNodeId/nextAgentId、批量 assignments 或 wait:true）；提交人类验收时前两项为 null，需要咨询则使用coordination.consultation');
-        scheduleManagerFollowup(store, runId, { ...delivery, traceIds: [trace.id] }, decision, resultMessage?.id);
-      } catch (error) {
-        if (error.code !== 'COORDINATION_PENDING') throw new RoutingError(error);
-        // A valid terminal decision may race a peer's still-unconsumed report.
-        // Wait behind that work; do not consume a protocol correction or block
-        // the report with a requeued manager at the head of its own FIFO.
-        managerDispatch(store, runId, 'redispatch:' + delivery.id, [], resultMessage?.id);
-        store.addEvent({ type: 'run.acceptance_deferred', runId, actor: sender, message: error.message, data: { traceId: trace.id, dispatchId: delivery.id } });
-      }
+    const decision = output.managerDecision;
+    try {
+      if (!decision) throw new Error("经理本轮未登记协调动作。请在最终正文用 <mention:员工ID/> 点名派工，或用 baton_team.coordinate 等待、提交验收，然后直接回复正文。");
+      scheduleManagerFollowup(store, runId, { ...delivery, traceIds: [trace.id] }, decision, resultMessage?.id);
+    } catch (error) {
+      if (error.code !== 'COORDINATION_PENDING') throw new RoutingError(error);
+      // A valid terminal decision may race a peer's still-unconsumed report.
+      // Wait behind that work; do not consume a protocol correction or block
+      // the report with a requeued manager at the head of its own FIFO.
+      managerDispatch(store, runId, 'redispatch:' + delivery.id, [], resultMessage?.id);
+      store.addEvent({ type: 'run.acceptance_deferred', runId, actor: sender, message: error.message, data: { traceId: trace.id, dispatchId: delivery.id } });
     }
-  } else if (!["consultation", "inquiry"].includes(delivery.purpose) || output.consultation) {
-    store.addEvent({ type: "trace.accepted", runId, actor: sender, message: "已记录员工交接。", data: { traceId: trace.id, workflowNodeId: delivery.workflowNodeId } });
+  } else if (!["consultation", "inquiry"].includes(delivery.purpose)) {
     const source = store.getRunMessage(runId, delivery.sourceMessageId);
-    if (delivery.purpose === "node" && source?.sender?.id === run.manager.id && source.sender.id !== agent.id) {
+    const resumedMember = delivery.purpose === 'instruction' && source?.kind === 'inquiry' && source.sender.type === 'human';
+    if (resumedMember) {
       store.enqueueDispatch(runId, { recipientAgentId: run.manager.id, workflowNodeId: delivery.workflowNodeId, purpose: "manager", messageIds: resultMessage ? [resultMessage.id] : [], sourceMessageId: resultMessage?.id, dedupeKey: "delivery:" + delivery.id, coordinationFollowup: true });
     }
   }
@@ -367,19 +269,16 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
       onUsage: (usage, cumulative) => store.recordTraceUsage(trace.id, usage, cumulative),
       invoke: input => callProvider(store, agent, input, invoke),
     });
-    input = taskPrompt({ hasEarlierUnread, history, task, run, node: effectiveNode, trace, agent, directory, cwd, workspace, messages, roster, delivery, session, workflowContext, materialDirectory: files.taskInputDirectory(runId) });
+    const taskFiles = (task.attachments || []).map(file => ({ ...file, path: files.taskAttachmentPath(file) }));
+    if (!session.inputContext) for (const file of task.attachments || []) await files.validateAttachment('tasks', task.id, file);
+    input = taskPrompt({ hasEarlierUnread, history, task: {...task, attachments: taskFiles}, run, node: effectiveNode, trace, agent, directory, cwd, workspace, messages, roster, delivery, session, workflowContext, materialDirectory: files.taskInputDirectory(runId) });
     await files.writeTaskInputMaterials(runId, input.materials);
     const onPrompt = async value => {
       instructionsSha = value.instructionsSha;
       try { store.attachTracePrompt(trace.id, await files.writePromptSnapshot(runId, trace.id, promptSnapshot(value))); }
       catch (error) { diagnostic("task.prompt_snapshot_failed", { error, runId, traceId: trace.id }); }
     };
-    // The runtime returns text; coordination fields are interpreted when present.
-    const contextDirectories=[...new Set([...messages.flatMap(message=>(message.attachments || []).map(file=>dirname(file.path))), ...input.materials.map(file=>dirname(file.path)), ...(workflowContext ? [dirname(workflowContext.path)] : [])])];
-    // Every runtime receives the same manager contract. Ordinary employee handoffs can be prose.
-    const managerSchema = delivery.purpose === "manager"
-      ? managerOutputSchema({ automation: task.kind === "automation" }) : null;
-    const schemaPath = managerSchema ? await files.writeInternalTraceFile(runId, trace.id, "provider-schema.json", JSON.stringify(managerSchema)) : undefined;
+    const contextDirectories=[...new Set([...taskFiles.map(file=>dirname(file.path)), ...messages.flatMap(message=>(message.attachments || []).map(file=>dirname(file.path))), ...input.materials.map(file=>dirname(file.path)), ...(workflowContext ? [dirname(workflowContext.path)] : [])])];
     const runtimeResult = await invokeRuntime(store, agent, {
       onUsage,
       onClarificationSaved: () => clarificationRequested,
@@ -392,14 +291,20 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
       },
       ...input, contextDirectories, onPrompt, traceId: trace.id, dispatchId: delivery.id, session, executionKey: trace.id, runtimeMemberId: agent.id,
       canStart: () => store.canExecuteDispatch(delivery.id), runtime: agent.runtime, workspacePath: cwd, deliveryDirectory: task.workspacePath, traceDirectory: directory, finalPath, runId, onEvent,
-      ...(managerSchema ? { outputSchema: managerSchema, schemaPath } : {})
     }, files, invoke);
     if (savedQuestions()) { await settleClarification(savedQuestions()); return; }
     if (!store.canExecuteDispatch(delivery.id)) return;
     acknowledgeInput();
-    output = parseEmployeeResponse(runtimeResult.finalText);
-    // rawResponse keeps the provider's structured text; only coordination is mapped.
-    if (managerSchema) output = normalizeManagerOutput(output);
+    output = parseEmployeeResponse(runtimeResult.finalText, runtimeResult.registeredAction);
+    if (delivery.purpose === 'inquiry') delivery = store.getDispatch(delivery.id);
+    if (!delivery.interactionOnly && delivery.purpose !== 'inquiry' && !output.automationFailure) {
+      const ids = mentionedEmployees(output.summary,roster,agent.id);
+      if (ids.length) {
+        // A directed message must not also submit the run or put it on hold.
+        delete output.managerDecision;
+        output.mentionAgentIds = ids;
+      }
+    }
     artifacts = await capture(files, runId, trace.id, task.workspacePath, before, output, effectiveNode, delivery.purpose);
     store.transaction(() => acceptDelivery(store, delivery, trace, agent, output, artifacts));
   } catch (error) {

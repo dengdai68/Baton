@@ -1,5 +1,7 @@
 # 本机 Runtime
 
+任务与沟通直接返回正文，任务和群聊通过最终正文 `<mention:员工ID/>` 定向投递，经理派工、成员咨询与完成回报共用这一格式。普通 @姓名、引用和代码示例不唤醒成员。仅内部独立的结构化请求需要输出 Schema。
+
 `registry.mjs` 的 `createInvocationWatchdog` 为 JSONL 和 Codex app-server 的每次调用维护一个计时器。普通空闲期限与 DeepSeek Harness 共用 `DEFAULT_IDLE_TIMEOUT_MS`，默认 3600 秒。JSONL 和 Codex app-server 收到明确重试后改用独立的 3600 秒连续重试期限。后续重试和无关的原生传输通知不续期，恢复进展后重新计算空闲时间。手动停止仍立即生效，连接探测可以传入独立的较短期限。
 
 任务调用传入 deliveryDirectory 作为 BATON_TRACE_OUTPUT_DIR。workspacePath 控制进程 cwd，traceDirectory 保存执行日志和响应。
@@ -146,7 +148,7 @@ mcp-callback.html 是本机授权回执，内联共享设计变量和 Baton 标�
 
 mcp-github.mjs 只识别 GitHub 官方 HTTPS MCP 根端点。Client ID 与 GitHub 登录地址由客户端固定。市场 oauthProviders 仅声明受支持的绑定，不能指定登录地址或权限。设备码页通过随机回环地址短暂显示 user_code，私有 device_code 仅用于轮询。沿用安装级凭据和登出清理。
 
-普通任务的有效执行可选注册 `baton_interaction.ask_user`。问题持久化后 Provider 的正常退出路径优先于后续协调输出；取消或无法保存仍报告错误。
+普通任务的有效执行可选注册 `baton_team.ask_user`。问题持久化后 Provider 的正常退出路径优先于后续协调输出；取消或无法保存仍报告错误。
 
 任务仓库 Skill 由 workspace-hooks 在首轮登记及每次续接时通过 repository-skills.mjs 生成调用专属目录。先独立校验冻结的员工选择，再由 nativePluginRuntime 或 preparePortableExtensions 附加仓库条目。Codex 按合并后路径决定是否使用 App Server。入口、目录优先级和限制见 [Runtime 能力矩阵](../../docs/29-runtime-providers.md#任务仓库-skill-与-runtime-能力矩阵)，回归见 tests/repository-skills.test.mjs。
 

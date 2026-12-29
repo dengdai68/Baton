@@ -1,3 +1,4 @@
+import {messageMentions} from '../client/contracts/addresses.mjs';
 import * as templates from "../web/html.mjs";
 import { requestId as newRequestId } from '../web/workspace/request-id.mjs';
 import { readRendererStyles } from "./helpers/renderer-styles.mjs";
@@ -116,10 +117,10 @@ test('collaboration aligns by sender, never by the human recipient or human filt
   const dock = {querySelector(){return null;},querySelectorAll(){return [];}};
   const document = recordFixtureDocument(dock);
   const messages=[{id:'human',createdAt:'2026-01-01T00:00:00Z',sender:{type:'human',name:'操作者'},recipient:{type:'agent',name:'员工'},content:'HUMAN-CONTENT'},{id:'employee',createdAt:'2026-01-01T00:00:01Z',sender:{type:'agent',name:'员工'},recipient:{type:'human',name:'操作者'},content:'AGENT-TO-HUMAN'}];
-  const render=runWithCache(`${rendererSection("collaboration", "function currentAgentOf(", "const taskAttachmentInputs")};${rendererSection("collaboration", "function confirmTaskOutgoing(", "/* ---------- 任务空间数据与动作")};renderCollaboration`,{taskAttachmentInputs:'',document,markdownReady:()=>false,onHistoryStart(){},session:{},lanes:{captureFocus(){}},laneIcon:()=>'',
+  const render=runWithCache(`${rendererSection("collaboration", "function currentAgentOf(", "const taskAttachmentInputs")};${rendererSection("collaboration", "function confirmTaskOutgoing(", "/* ---------- 任务空间数据与动作")};renderCollaboration`,{taskAttachmentInputs:'',paintMentions(){},document,markdownReady:()=>false,onHistoryStart(){},session:{},lanes:{captureFocus(){}},laneIcon:()=>'',
     $:selector=>selector==='#collaboration-panel'?dock:{addEventListener(){}},state:{workspace:{pendingQuestions:[]}},workspaceView:()=>({draft:'',collaborationItems:collaborationRecords({
     messages})}),collaborationRecords,clarificationConversationRecords,communicationDayLabel,formatMessageTime,acceptanceReview:()=>null,esc:String,exactTime:String,roleColor:()=> 'color-system',initialsOf:agent=>agent.name?.slice(0,
-    1)||'?',collaborationMessageMarkup:content=>content,sendInstruction(){},refreshCollaborationBodies(){},messageAttachments(){return "";},draftAttachments(){return "";},attachmentControls(){
+    1)||'?',messageMentions,collaborationMessageMarkup:content=>content,sendInstruction(){},refreshCollaborationBodies(){},messageAttachments(){return "";},draftAttachments(){return "";},attachmentControls(){
     return "";},outgoingMessageFeedback(){return '';},outgoingAttachmentMarkup(){return '';},bindTaskAttachments(){},bindMessageFileReferences(){},pendingHumanQuestions,requestAnimationFrame:callback=>callback()});
   render({run:{id:'run',status:'paused',task:{}},messages},[]);
   const articles=dock.innerHTML.match(/<article[\s\S]*?<\/article>/g);

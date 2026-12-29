@@ -24,3 +24,20 @@ test('only submit server IDs and reuse completed uploads after an interrupted me
   assert.deepEqual(uploaded, ['file:///a', 'file:///b', 'file:///b']);
   t.diagnostic('first ID retained after interruption; retry uploaded only b; attachment-free message yielded []');
 });
+
+test('task draft preserves existing file IDs and uploads only newly picked inputs in order', async () => {
+  const files: LocalAttachment[] = [
+    { key:'saved', uri:'', name:'旧图.png', uploaded:{id:'saved', name:'旧图.png'} },
+    { key:'new', uri:'file:///new', name:'资料.pdf' },
+  ];
+  const client = {
+    async upload<T>(path: string, uri: string, query?: { name?: string }): Promise<T> {
+      assert.equal(path, '/api/tasks/attachments');
+      assert.equal(uri, 'file:///new');
+      assert.equal(query?.name, '资料.pdf');
+      return { attachment: {id:'added', name:query.name} } as T;
+    }
+  };
+  assert.deepEqual(await uploadAttachmentIds(client, '/api/tasks/attachments', files), ['saved','added']);
+  assert.deepEqual(await uploadAttachmentIds(client, '/api/tasks/attachments', files.slice(1)), ['added']);
+});

@@ -53,7 +53,7 @@ export const tasks = {
     "artifact",
     "usage"
   ],
-  schema: inputs.create.body,
+  schema: inputs.create.input,
   example: taskExample,
   disclosure: "get 只展示任务自身字段及团队/工作流/经理的 ID、名称；相应配置用对应 get 命令查询。list/get 展示最新一次执行的当前成员（员工 ID、名称），草稿展示所选成员。list 含工作流 ID/冻结名称；--workflow 接受精确 ID 或唯一名称，先组合筛选再分页。" +
     "create/update/start/message/reply 为回执，progress 展示 workflowNodes（节点 ID、标题和状态），成员和待答问题只返回引用；正文按需查 questions/collaboration/artifacts。文本与 JSON 使用同一投影，不返回内部冻结快照。",
@@ -79,7 +79,7 @@ export const tasks = {
       }
     },
     update: {
-      schema: inputs.update.body,
+      schema: inputs.update.input,
       example: { title: "更新后的任务标题" },
       inputMode: "仅尚未启动且没有 Run 的普通草稿；省略字段保持，成员选择替换，保存重新冻结当前选择。"
     },
@@ -125,6 +125,7 @@ export const tasks = {
       "同时指定时必须为相同 ID，冲突拒绝且不创建任务。流程节点、条件与连线说明冻结为文件供经理读取，与 App 执行相同；最终完成仍在客户端确认。",
     "经理可以批量派工：同一任务不同员工并行，同一员工按队列串行；无需创建参数或并行开关。progress 的 activeTraces/pendingDispatches 返回全部执行和队列。错误时在途员工可收尾，结束后重试原失败员工；terminate 停止全部成员（含错误后收尾的成员）。",
     "terminate TASK_ID --yes 终止指定任务的最新执行（可用 --run 选择同任务执行），保留历史；delete TASK_ID --yes 永久删除任务、运行记录和本地交付快照。活跃任务先 terminate，再 delete；删除不会代替终止。",
+    "create/update 的 attachmentPaths 上传图片或文件，tasks get 查看附件 ID。更新时用 attachmentIds 保留原附件，省略两个字段则保持不变。",
     "create 默认保存草稿（backlog），与 App 保存草稿等价；tasks start ID 显式启动，tasks list --status backlog 筛选草稿；create --start 与 App 保存并开始等价，" +
       "显式启动真实执行且可能消耗模型额度。启动失败返回已创建任务 ID，勿重复 create；先查询，再用 start ID 重试。",
     "progress ID 读取权威状态、重心、成员、待答问题、风险和交付；无虚构百分比。失败投递展示类别、尝试次数、原因和下次重试时间；协调协议拒收向原成员反馈并自动纠正一次，仍失败或外部调用错误则中断整个任务，原始错误脱敏保留；" +
@@ -132,8 +133,7 @@ export const tasks = {
     "collaboration ID 只展示员工、经理、人类之间的沟通消息，隐藏系统消息及投递/重试/结算事件；startMessageId 标识该轮输入，可定位本次提示词。展示真实消息交接，最新在前，每页20项；收件人表示处理对象，" +
       "不划分公开/私密。消息与实际投递按 sourceMessageId、唯一的定向指令或已存投递/Trace 引用关联，正文只显示一次；未关联投递独立注明，不按正文或时间推测。记录 timestamp 是消息/事件发生时间；" +
       "deliveries 是关联投递的当前状态（currentStatus、updatedAt、attempts），history 保留各次 Trace 的 started/ended 时间、失败与重试事件。经理 scope 为全流程协调，" +
-      "workflowNodeId 仅保留内部入口引用。已知员工交接 JSON 信封从 rawResponse 或 summary 提取已记录的报告正文；边界完整但正文引号错误的 summary/handoff 两字段信封只作展示提取，" +
-      "不执行或修正交接，原始消息和控制台事实不变。验收说明关联经理原文，人类完成记录用 acceptanceRecordId 引用该次验收。交付文件用 " +
+      "workflowNodeId 仅保留内部入口引用。员工回复原样保留，正文中的 JSON 不触发协调。验收说明关联经理原文，人类完成记录用 acceptanceRecordId 引用该次验收。交付文件用 " +
       "artifacts 命令查询。不自动判定未验证事项或交付质量；questions ID 仅未答人类问题；artifacts ID 只列已接纳交付信息。",
     "members ID 查询当前 Run 成员；--file 提交完整 memberAgentIds 替换当前集合，--run 选择执行。经理及有未结束执行/投递的成员不可移除，历史快照保留；归档、完成和取消不可编辑；失败与待验收仍可编辑。",
     "message ID 直接向指定成员发送指令（省略接收者为经理），无需已分配职责；任务错误中断时拒绝发送。人类澄清未答时拒绝追加指令，必须使用 reply 精确回答。",

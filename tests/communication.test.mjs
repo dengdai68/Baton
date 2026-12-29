@@ -129,7 +129,7 @@ test('attachment upload failure keeps a recoverable outbox without sending a par
   f.mount(); f.take('').resolve({ conversations: [] }); f.take('/a').resolve(f.result([])); await f.flush();
   const files = f.query('[data-chat-file]');
   files.files = [{ name: 'a.txt', size: 1 }, { name: 'b.txt', size: 1 }]; files.onchange({currentTarget:files});
-  const input = f.query('textarea'); input.value = '保留原草稿'; input.oninput();
+  const input = f.query('textarea'); input.value = '保留原草稿'; notifyDraftChange(input);
   const sending = f.query('form').onsubmit({ preventDefault() {} });
   f.take('/a/attachments?name=a.txt').resolve({ attachment: { id: 'attachment-one' } }); await f.flush();
   f.take('/a/attachments?name=b.txt').reject(new Error('disk full')); await sending;
@@ -200,7 +200,7 @@ test('conversation Console has one chat-header toggle and closes without rebuild
   assert.doesNotMatch(html, /communication-console-header|data-close-communication-console/);
   const toggle = f.query('[data-toggle-communication-console]');
   const attributes = {}; toggle.setAttribute = (name, value) => { attributes[name] = value; };
-  const input = f.query('textarea'); input.value = '不可丢失的草稿'; input.oninput();
+  const input = f.query('textarea'); input.value = '不可丢失的草稿'; notifyDraftChange(input);
   toggle.onclick(); assert.equal(attributes['aria-expanded'], 'true');
   assert.equal(f.query('[data-communication-console]').open, true);
   f.query('[data-close-chat-console]').onclick();
@@ -297,7 +297,7 @@ test("communication reader bounds polling and retains cache and draft across fai
   const f = communicationReaderFixture(t); f.mount(); f.mount(); f.tick(); f.tick();
   assert.equal(f.pending.length, 2); assert.equal(f.intervals.size, 1);
   f.take("").resolve({ conversations: [{ id: "a", name: "A", kind: "agent" }] }); f.take("/a").resolve(f.result(["10"], { before: "10", more: true })); await f.flush();
-  f.query("textarea").value = "draft kept"; f.query("textarea").oninput();
+  f.query("textarea").value = "draft kept"; notifyDraftChange(f.query("textarea"));
   f.tick(); f.take("").reject(new Error("offline")); f.take("/a").reject(new Error("offline")); await f.flush();
   assert.match(f.query(".communication-list").innerHTML, />A</);
   assert.match(f.query(".communication-messages").innerHTML, /message-10/);
@@ -389,7 +389,7 @@ test("disjoint live page survives unchanged polling and appears on scroll withou
 test("communication reanchor retains a persisted send acknowledged after the history request began", async (t) => {
   const f = communicationReaderFixture(t); f.mount(); f.take("").resolve({ conversations: [] }); f.take("/a").resolve(f.result(["10"])); await f.flush();
   f.tick(); const history = f.take("/a"); f.take("").resolve({ conversations: [] });
-  f.query("textarea").value = "new persisted message"; f.query("textarea").oninput();
+  f.query("textarea").value = "new persisted message"; notifyDraftChange(f.query("textarea"));
   const send = f.query("form").onsubmit({ preventDefault() {} });
   f.take("/a/messages").resolve({ message: { ...f.result(["30"]).messages[0], content: "new persisted message" } }); await send;
   history.resolve(f.result(["20"], { before: "20", more: true })); await f.flush();
@@ -400,11 +400,11 @@ test("communication reanchor retains a persisted send acknowledged after the his
 
 test('outgoing chat appears immediately and a GET receipt before POST replaces it by request ID without clearing new input',async t=>{
   const f=communicationReaderFixture(t);f.mount();f.take('').resolve({conversations:[]});f.take('/a').resolve(f.result([]));await f.flush();
-  const input=f.query('textarea');input.value='pending message';input.oninput();
+  const input=f.query('textarea');input.value='pending message';notifyDraftChange(input);
   const sending=f.query('form').onsubmit({preventDefault(){}}),post=f.take('/a/messages'),payload=JSON.parse(post.options.body);
   assert.match(f.query('.communication-messages').innerHTML,/data-outgoing-state="sending"/);
   assert.equal(input.value,'');assert.doesNotMatch(f.query('.communication-messages').innerHTML,/发送中/);
-  input.value='new draft while pending';input.oninput();
+  input.value='new draft while pending';notifyDraftChange(input);
   const message={id:'confirmed-message',clientRequestId:payload.clientRequestId,content:payload.content,createdAt:'2026-01-01T00:01:00.000Z',sender:{type:'human',name:'你'}};
   f.tick();f.take('').resolve({conversations:[]});const result=f.result([]);result.messages=[message];f.take('/a').resolve(result);await f.flush();
   assert.equal((f.query('.communication-messages').innerHTML.match(/pending message/g)||[]).length,1);
@@ -417,7 +417,7 @@ test('outgoing chat appears immediately and a GET receipt before POST replaces i
 test('lost chat response retains a recoverable snapshot until its exact request ID is read',async t=>{
   const f=communicationReaderFixture(t);f.mount();f.take('').resolve({conversations:[]});f.take('/a').resolve(f.result([]));await f.flush();
   const files=f.query('[data-chat-file]');files.files=[{name:'proof.txt',size:3}];files.onchange({currentTarget:files});
-  const input=f.query('textarea');input.value='saved but response lost';input.oninput();const sending=f.query('form').onsubmit({preventDefault(){}});
+  const input=f.query('textarea');input.value='saved but response lost';notifyDraftChange(input);const sending=f.query('form').onsubmit({preventDefault(){}});
   f.take('/a/attachments?name=proof.txt').resolve({attachment:{id:'attachment-proof'}});await f.flush();
   const post=f.take('/a/messages'),payload=JSON.parse(post.options.body);post.reject(new Error('connection closed'));await sending;
   assert.match(f.query('.communication-messages').innerHTML,/发送未确认/);assert.equal(input.value,'');
@@ -431,25 +431,25 @@ test('lost chat response retains a recoverable snapshot until its exact request 
 
 for(const editedAfterRestore of [false,true])test(`a late chat receipt clears the explicitly restored draft, but preserves a subsequent edit (${editedAfterRestore})`,async t=>{
   const f=communicationReaderFixture(t);f.mount();f.take('').resolve({conversations:[]});f.take('/a').resolve(f.result([]));await f.flush();
-  const input=f.query('textarea');input.value='Original message';input.oninput();const sending=f.query('form').onsubmit({preventDefault(){}});const post=f.take('/a/messages');const key=JSON.parse(post.options.body).clientRequestId;post.reject(new Error('response lost'));await sending;
-  input.value='';input.oninput();f.query(`[data-recover-chat-message="${key}"]`).onclick();assert.equal(input.value,'Original message');
-  if(editedAfterRestore){input.value='New draft';input.oninput();}
+  const input=f.query('textarea');input.value='Original message';notifyDraftChange(input);const sending=f.query('form').onsubmit({preventDefault(){}});const post=f.take('/a/messages');const key=JSON.parse(post.options.body).clientRequestId;post.reject(new Error('response lost'));await sending;
+  input.value='';notifyDraftChange(input);f.query(`[data-recover-chat-message="${key}"]`).onclick();assert.equal(input.value,'Original message');
+  if(editedAfterRestore){input.value='New draft';notifyDraftChange(input);}
   f.tick();f.take('').resolve({conversations:[]});const result=f.result([]);result.messages=[{id:'saved',clientRequestId:key,createdAt:'2026-01-01T01:00:00.000Z',sender:{type:'human',name:'你'},content:'Original message'}];f.take('/a').resolve(result);await f.flush();
   assert.equal(input.value,editedAfterRestore?'New draft':'');assert.doesNotMatch(f.query('.communication-messages').innerHTML,/data-outgoing-state/);assert.equal((f.query('.communication-messages').innerHTML.match(/Original message/g)||[]).length,1);
 });
 
 test('retrying unchanged chat reuses its ID while editing content creates a new request',async t=>{
   const f=communicationReaderFixture(t);f.mount();f.take('').resolve({conversations:[]});f.take('/a').resolve(f.result([]));await f.flush();
-  const input=f.query('textarea');input.value='retry this';input.oninput();
+  const input=f.query('textarea');input.value='retry this';notifyDraftChange(input);
   const attempt=async()=>{const send=f.query('form').onsubmit({preventDefault(){}}),post=f.take('/a/messages');const payload=JSON.parse(post.options.body);post.reject(new Error('fixture 503'));await send;return payload.clientRequestId;};
   const first=await attempt();f.query(`[data-recover-chat-message="${first}"]`).onclick();const retry=await attempt();assert.equal(first,retry);assert.equal((f.query('.communication-messages').innerHTML.match(/data-outgoing-state="unconfirmed"/g)||[]).length,1);
-  input.value='a revised message';input.oninput();assert.notEqual(await attempt(),first);
+  input.value='a revised message';notifyDraftChange(input);assert.notEqual(await attempt(),first);
 });
 
 test("communication POST acknowledgement cannot bridge unread history or hide its older cursor", async (t) => {
   const f = communicationReaderFixture(t); f.mount(); f.take("").resolve({ conversations: [] }); f.take("/a").resolve(f.result(["10"])); await f.flush();
   f.tick(); const history = f.take("/a"); f.take("").resolve({ conversations: [] });
-  f.query("textarea").value = "new message"; f.query("textarea").oninput();
+  f.query("textarea").value = "new message"; notifyDraftChange(f.query("textarea"));
   const send = f.query("form").onsubmit({ preventDefault() {} }); f.take("/a/messages").resolve({ message: f.result(["30"]).messages[0] }); await send;
   history.resolve(f.result(["10"])); await f.flush();
   f.tick(); f.take("").resolve({ conversations: [] }); f.take("/a").resolve(f.result(["30", "31"], { before: "30", more: true })); await f.flush();
@@ -514,15 +514,16 @@ test("communication Markdown is sanitized and unavailable renderers preserve esc
   assert.equal(String(formatCommunicationContent(content, { parse: async () => "unexpected async result", sanitize: (value) => value })), fallback);
 });
 
-test("mention selection ends query until a new @, including names with spaces", () => {
-  const selected = [{ name: "Nexora · 需求分析师" }];
-  const query = (value) => activeMention(value, value.length, selected);
-  assert.equal(query("@Nexora · 需求分析师 请分析需求"), null);
-  assert.equal(query("@Nexora · 需求分析师 "), null);
-  assert.equal(query("@Nexora · 需求分析师 好的 @系统")[1], "系统");
-  assert.equal(query("@")[1], "");
-  assert.equal(query("普通消息"), null);
-  assert.equal(activeMention("@Nexora · 需求分析师 你好", 4, selected)[1], "Nex");
+function notifyDraftChange(input) {
+  input.oninput({target:input,inputType:'insertText',data:input.value});
+}
+
+test("only a new typed @ opens the member list", () => {
+  const event = {target:composer("你好@",3),inputType:"insertText",data:"@"};
+  assert.ok(activeMention(event));
+  for (const change of [{inputType:"insertFromPaste"},{inputType:"deleteContentBackward"},{isComposing:true},{data:"成"},{target:composer("@成员",3)}]) {
+    assert.equal(activeMention({...event,...change}),false);
+  }
 });
 
 /** A textarea stand-in: value, selection and the setSelectionRange used by the helpers. */
@@ -581,7 +582,7 @@ test('A to B to A preserves reply links without copying A own native output back
   const service=createCommunicationService(store,{root:join(root,'communications'),invoke:async input=>{
     calls.push(input.prompt);
     if(calls.length===3){assert.doesNotMatch(input.prompt,/A_OWN_OUTPUT/);assert.match(input.prompt,/B_NEW_QUESTION|replyToMessageId/);}
-    return {finalText:JSON.stringify({reply:calls.length===1?'A_OWN_OUTPUT':calls.length===2?'B_NEW_QUESTION':'DONE',action:(calls.length===1?['agent_designer']:calls.length===2?['agent_analyst']:[]).length?'ask':'reply',mentionAgentIds:calls.length===1?['agent_designer']:calls.length===2?['agent_analyst']:[]})};
+    const targets=calls.length===1?['agent_designer']:calls.length===2?['agent_analyst']:[];return {finalText:targets.map(id=>'<mention:'+id+'/> ').join('')+(calls.length===1?'A_OWN_OUTPUT':calls.length===2?'B_NEW_QUESTION':'DONE')};
   }});
   send(store,chat.id,'start',['agent_analyst']);await service.kick(chat.id);assert.equal(calls.length,3);
 });
@@ -621,7 +622,7 @@ for(const provider of ['codex','claude-code']) for(const kind of ['agent','group
     if(provider==='codex' && input.session.resume && input.session.instructionsSha!==input.instructionsSha)await input.onEvent({providerEventType:'instructions.synced',data:{auditVersion:2,presentation:'system'}});
     await input.onEvent({providerEventType:'thread.started',data:{presentation:'system',sessionId:input.session.sessionId}});
     if(failBeforeProgress)throw new Error('fixture stop before model progress');
-    return {finalText:JSON.stringify({reply:'ok',...(kind==='group'?{action:([]).length?'ask':'reply',mentionAgentIds:[]}:{})})};
+    return {finalText:'ok'};
   }});
   const post=async content=>{send(store,chat.id,content,kind==='group'?[agentId]:[]);await service.kick(chat.id);};
   const retry=async()=>{store.retryCommunication(chat.id,store.getCommunication(chat.id).deliveries.at(-1).id);await service.kick(chat.id);};
@@ -724,7 +725,7 @@ test("group members execute in parallel but a member keeps FIFO", async () => {
   const service = createCommunicationService(store, { root:join(root,'communications'), invoke: async (input) => {
     assert.ok(input.traceDirectory.startsWith(root+'/'));started.push(input.workspacePath);
     await new Promise((resolve) => releases.push(resolve));
-    return { finalText: JSON.stringify({ reply: "done", action:([] ).length?'ask':'reply',mentionAgentIds: [] }) };
+    return {finalText: "done"};
   } });
   try {
     send(store, group.id, "first", ["agent_analyst", "agent_designer"]);
@@ -801,23 +802,24 @@ test("private and group communication schemas across all runtimes exclude handof
       store.updateAgent('agent_analyst',{runtime:{provider}});const chat=store.openCommunication(kind==='agent'?{kind,targetId:'agent_analyst'}:{kind,name:'Schema group',memberAgentIds:['agent_analyst','agent_designer']});
       send(store,chat.id,'普通回复',kind==='group'?['agent_analyst']:[]);
       const service=createCommunicationService(store,{root:join(root,'communications'),invoke:async input=>{
-        assert.deepEqual(input.outputSchema.required,kind==='group'?['reply','mentionAgentIds','action']:['reply']);assert.equal(input.outputSchema.additionalProperties,false);
-        assert.deepEqual(JSON.parse(await readFile(input.schemaPath,'utf8')),input.outputSchema);
+        assert.equal(input.outputSchema,undefined);assert.equal(input.schemaPath,undefined);
+        assert.equal(input.historyMcp.servers.baton_conversation.args.includes('--group'),false);
+        assert.equal(input.systemPrompt.split('【工具使用】')[1].includes('<mention:员工ID/>'),kind==='group');
+        assert.equal(input.systemPrompt.match(/list_employees/g).length,1);
+        assert.doesNotMatch(input.systemPrompt,/【协议规范】|陌生同事|必须调用一次/);
         assert.doesNotMatch(input.systemPrompt,/handoffToAgentId|本轮可转交成员/);
-        return {finalText:JSON.stringify({reply:'只有答复正文',...(kind==='group'?{action:([]).length?'ask':'reply',mentionAgentIds:[]}: {})})};
+        return {finalText:'只有答复正文'};
       }});await service.kick(chat.id);const saved=store.getCommunication(chat.id);assert.equal(saved.deliveries.at(-1).status,'done');assert.equal(saved.messages.at(-1).content,'只有答复正文');assert.equal(saved.conversation.pending,0);
     }
   }finally{store.close();await rm(root,{recursive:true,force:true});}
 });
 
-test("retired routing outputs reject without waking anyone; retry finishes the original member only",async()=>{
+test("retired routing outputs stay literal without waking anyone",async()=>{
   const root=await mkdtemp(join(tmpdir(),'af-no-relay-')),store=createStore(),chat=store.openCommunication({kind:"group",name:"测试群聊",memberAgentIds:store.listTeams().find(team=>team.id===('team_product_delivery')).memberAgentIds});
   try{
     for(const output of [{},{reply:''},{reply:42},{reply:'bad',handoffToAgentId:null},{reply:'bad',handoffToAgentId:'agent_designer'},{reply:'bad',recipient:'agent_designer'}]){
       send(store,chat.id,'普通消息',['agent_analyst']);const service=createCommunicationService(store,{root:join(root,'communications'),invoke:async()=>({finalText:JSON.stringify(output)})});await service.kick(chat.id);
-      const saved=store.getCommunication(chat.id),item=saved.deliveries.at(-1);assert.equal(item.status,'failed');assert.ok(saved.deliveries.every(d=>d.agentId==='agent_analyst' && !d.parentDeliveryId));
-      store.retryCommunication(chat.id,item.id);await createCommunicationService(store,{root:join(root,'communications'),invoke:async()=>({finalText:JSON.stringify({reply:'修正后的直接答复',action:([]).length?'ask':'reply',mentionAgentIds:[]})})}).kick(chat.id);
-      assert.equal(store.getCommunication(chat.id).deliveries.at(-1).status,'done');
+      const saved=store.getCommunication(chat.id),item=saved.deliveries.at(-1);assert.equal(item.status,'done');assert.equal(saved.messages.at(-1).content,JSON.stringify(output));assert.ok(saved.deliveries.every(d=>d.agentId==='agent_analyst'));
     }
   }finally{store.close();await rm(root,{recursive:true,force:true});}
 });
@@ -926,7 +928,7 @@ test("communication execution queues replies, resumes exact sessions, separates 
       calls.push(input);
       await input.onEvent({ providerEventType: "system", message: "init", data: { sessionId: input.session.sessionId } });
       await input.onEvent({ providerEventType: "assistant", message: "已收到", data: {} });
-      return { finalText: JSON.stringify({ reply: "真实协议测试回复", ...(input.outputSchema.properties.mentionAgentIds ? {action:([]).length?'ask':'reply',mentionAgentIds:[]} : {}) }) };
+      return {finalText: "真实协议测试回复"};
     };
     const service = createCommunicationService(store, { root:join(root,'communications'), invoke });
     send(store, chat.id, "first"); send(store, chat.id, "second");
@@ -962,7 +964,7 @@ test("communication execution queues replies, resumes exact sessions, separates 
     assert.equal(store.getCommunication(chat.id).messages.length, 6);
     assert.equal(store.snapshot().runs.length, 0);
     send(store, chat.id, "invalid reply");
-    const invalid = createCommunicationService(store, { root:join(root,'communications'), invoke: async () => ({ finalText: "invalid" }) });
+    const invalid = createCommunicationService(store, { root:join(root,'communications'), invoke: async () => ({ finalText: " " }) });
     await invalid.kick(chat.id);
     assert.equal(store.getCommunication(chat.id).messages.length, 7);
     assert.equal(store.getCommunication(chat.id).deliveries.at(-1).status, "failed");
@@ -1021,7 +1023,7 @@ test('public group peer replies wake an idle previous participant and concurrent
       const analyst=input.traceDirectory.includes('/agent_analyst/');calls.push(analyst?'A':'B');
       assert.match(input.systemPrompt,/公开群聊|当前群聊成员/);assert.doesNotMatch(input.systemPrompt,/最多被唤醒一次/);
       if(calls.length===3)assert.match(input.prompt,/请分析师确认/);
-      return{finalText:JSON.stringify({reply:calls.length===1?'请设计师补充':calls.length===2?'请分析师确认':'确认收到，讨论结束',action:(calls.length===3?[]:[analyst?'agent_designer':'agent_analyst']).length?'ask':'reply',mentionAgentIds:calls.length===3?[]:[analyst?'agent_designer':'agent_analyst']})};
+      const targets=calls.length===3?[]:[analyst?'agent_designer':'agent_analyst'];return {finalText:targets.map(id=>'<mention:'+id+'/> ').join('')+(calls.length===1?'请设计师补充':calls.length===2?'请分析师确认':'确认收到，讨论结束')};
     }});
     send(store,chat.id,'两位交流',['agent_analyst']);await Promise.all([service.kick(chat.id),service.kick(chat.id)]);
     const result=store.getCommunication(chat.id);assert.deepEqual(calls,['A','B','A']);assert.equal(result.messages.length,4);assert.equal(result.conversation.pending,0);
@@ -1140,16 +1142,16 @@ test('group peers share files and cwd but retain distinct native sessions and pr
  const invoke=async input=>{
   calls.push(input);await input.onEvent({providerEventType:'system',message:'init',data:{sessionId:input.session.sessionId}});
   assert.equal(input.workspacePath,join(work,group.id));assert.ok(input.traceDirectory.startsWith(join(audit,group.id)));assert.equal(input.traceDirectory.startsWith(input.workspacePath+'/'),false);
-  if(input.traceDirectory.includes('/agent_analyst/')){await writeFile(join(input.workspacePath,'peer.txt'),'written by A');return {finalText:JSON.stringify({reply:'请读取 peer.txt',action:(calls.length===1?['agent_designer']:[]).length?'ask':'reply',mentionAgentIds:calls.length===1?['agent_designer']:[]})};}
-  assert.equal(await readFile(join(input.workspacePath,'peer.txt'),'utf8'),'written by A');return {finalText:JSON.stringify({reply:'已读取共享文件',action:([]).length?'ask':'reply',mentionAgentIds:[]})};
+  if(input.traceDirectory.includes('/agent_analyst/')){await writeFile(join(input.workspacePath,'peer.txt'),'written by A');const targets=calls.length===1?['agent_designer']:[];return {finalText:'<mention:agent_designer/> 请读取 peer.txt'};}
+  assert.equal(await readFile(join(input.workspacePath,'peer.txt'),'utf8'),'written by A');return {finalText:'已读取共享文件'};
  };
  const service=createCommunicationService(store,{root:work,files,invoke});send(store,group.id,'共享文件验收',['agent_analyst']);await service.kick(group.id);
  assert.equal(calls.length,2);assert.equal(calls[0].workspacePath,calls[1].workspacePath);assert.notEqual(calls[0].session.sessionId,calls[1].session.sessionId);
- assert.ok((await lstat(calls[0].schemaPath)).isFile());assert.equal(store.getCommunication(group.id).conversation.workspacePath,join(work,group.id));
+ assert.equal(calls[0].schemaPath,undefined);assert.ok((await lstat(calls[0].traceDirectory)).isDirectory());assert.equal(store.getCommunication(group.id).conversation.workspacePath,join(work,group.id));
  send(store,group.id,'继续原会话',['agent_analyst']);await createCommunicationService(store,{root:join(root,'changed/communications'),files,invoke}).kick(group.id);
  assert.equal(calls[2].session.resume,true);assert.equal(calls[2].session.sessionId,calls[0].session.sessionId);
  const chat=store.openCommunication({kind:'agent',targetId:'agent_analyst'});let privateInput;
- send(store,chat.id,'私聊隔离');await createCommunicationService(store,{root:work,files,invoke:async input=>{privateInput=input;return {finalText:JSON.stringify({reply:'ok'})};}}).kick(chat.id);
+ send(store,chat.id,'私聊隔离');await createCommunicationService(store,{root:work,files,invoke:async input=>{privateInput=input;return {finalText:'ok'};}}).kick(chat.id);
  assert.equal(privateInput.workspacePath,join(work,chat.id));assert.notEqual(privateInput.workspacePath,calls[0].workspacePath);assert.notEqual(privateInput.session.sessionId,calls[0].session.sessionId);
 });
 
@@ -1173,7 +1175,7 @@ test('manual stop targets one group attempt and suppresses its late reply', asyn
     const agent = members.find(id => input.traceDirectory.includes('/' + id + '/'));
     started.get(agent).resolve();
     await replies.get(agent).promise;
-    return {finalText:JSON.stringify({reply:agent, action:([]).length?'ask':'reply',mentionAgentIds:[]})};
+    return {finalText:agent};
   }});
   send(store, chat.id, '同时回复', members);
   const work = service.kick(chat.id);
@@ -1407,4 +1409,30 @@ test('a completed conversation remount shows recent messages without another pag
   f.ui.refreshLive();
   assert.ok(f.take('/a'));
   assert.ok(f.take(''));
+});
+
+import { editMentions, insertMention, mentionParts, encodeMentions, messageMentions } from '../client/contracts/addresses.mjs';
+test('only selected tags address members, including names with spaces and duplicate names',()=>{
+  const members=[{id:'one',name:'Kai Lee'},{id:'two',name:'Kai Lee'}];
+  const text='普通 @未知 @Kai Lee @k';
+  const picked=insertMention(text,[],text.lastIndexOf('@'),text.length,members[1]);
+  assert.deepEqual(resolveAddresses(text,members,[]),{ids:[]});
+  assert.deepEqual(resolveAddresses(picked.value,members,picked.mentions),{ids:['two']});
+  const next='🙂'+picked.value;
+  const tags=editMentions(picked.value,next,picked.mentions,2);
+  assert.equal(tags[0].start,picked.mentions[0].start+2);
+  assert.deepEqual(mentionParts(next,tags).filter(p=>p.tag),[{text:'@Kai Lee',tag:true}]);
+  assert.deepEqual(editMentions(next,next.slice(0,tags[0].start),tags),[]);
+  assert.deepEqual(editMentions(next,next.replace(/Lee $/,'Li '),tags),[]);
+  const again=insertMention(next,tags,next.length,next.length,members[1]);
+  assert.deepEqual(resolveAddresses(again.value,members,again.mentions).ids,['two']);
+  assert.equal(again.mentions.length,2);
+});
+test('stored mentions preserve ID, duplicate names and literal text without synthesizing missing labels',()=>{
+  const people=[{id:'1',name:'Docker'},{id:'2',name:'Docker'}];
+  const picked=insertMention('@Docker @',[],8,9,people[1]);
+  const wire=encodeMentions(picked.value,picked.mentions);
+  assert.equal(wire,'@Docker <mention:2/> ');
+  assert.deepEqual(messageMentions(wire,people),[people[1]]);
+  assert.deepEqual(messageMentions('@Docker 请核对 <mention:unknown/>',people),[]);
 });

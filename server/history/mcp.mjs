@@ -2,14 +2,27 @@ import http from "node:http";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { ListToolsRequestSchema, CallToolRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { historyTools, currentTaskTools, workflowNodesTool, historyToolInstructions } from "./index.mjs";
+
+import { historyTools, resumeExecutionTool, workflowNodesTool } from "./index.mjs";
 
 const socketPath = process.env.BATON_HISTORY_SOCKET;
 if (!socketPath) throw new Error("历史查询桥未配置");
-const tools = process.argv.includes('--task') ? [...historyTools,...currentTaskTools] : historyTools;
-const leader = process.argv.includes('--task') && process.argv.includes('--leader');
-if (leader) tools.push(workflowNodesTool);
-const server = new Server({name:"baton-history",version:"1.0.0"},{capabilities:{tools:{}},instructions:leader ? historyToolInstructions + " 负责人另可用 update_workflow_nodes 批量更新工作流节点状态。" : historyToolInstructions});
+const domain = process.argv[2];
+const names = {
+  baton_platform:['list_employees','read_console'],
+  baton_conversation:['list_sessions','read_conversation'],
+  baton_task:['list_tasks','read_task','read_collaboration']
+}[domain];
+const tools = historyTools.filter(tool => names.includes(tool.name)).map(tool=>{
+  const id = tool.name === 'read_conversation' ? 'conversationId' : 'taskId';
+  if (!tool.inputSchema.properties[id] || process.argv.includes('--current')) return tool;
+  return {...tool,inputSchema:{...tool.inputSchema,required:[id]}};
+});
+if (domain === 'baton_task') {
+  if (process.argv.includes('--leader')) tools.push(workflowNodesTool);
+  if (process.argv.includes('--resume-execution')) tools.push(resumeExecutionTool);
+}
+const server = new Server({name:domain,version:"1.0.0"},{capabilities:{tools:{}}});
 server.setRequestHandler(ListToolsRequestSchema,async () => ({tools}));
 server.setRequestHandler(CallToolRequestSchema,async request => {
   try {

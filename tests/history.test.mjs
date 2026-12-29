@@ -248,15 +248,15 @@ test("CLI history configuration preserves positional prompt and is available to 
   try{
     const executable=join(root,"provider.mjs");
     await writeFile(executable,'#!/usr/bin/env node\nconst a=process.argv.slice(2);console.log(JSON.stringify({type:"result",structured_output:{argv:a}}));\n');await chmod(executable,0o755);
-    const base={runtime:{executable},workspacePath:root,traceDirectory:root,outputSchema:{},prompt:"exact test prompt",runId:"history-cli",onEvent:async()=>{},historyMcp:{configPath:join(root,"config.json"),command:process.execPath,args:["adapter.mjs"],env:{BATON_HISTORY_SOCKET:"private-socket",ELECTRON_RUN_AS_NODE:"1"}}};
+    const base={runtime:{executable},workspacePath:root,traceDirectory:root,outputSchema:{},prompt:"exact test prompt",runId:"history-cli",onEvent:async()=>{},historyMcp:{configPath:join(root,"config.json"),servers:{baton_platform:{command:process.execPath,args:["adapter.mjs"],env:{BATON_HISTORY_SOCKET:"private-socket",ELECTRON_RUN_AS_NODE:"1"}}}}};
     const response=await runClaudeCodeCli(base),args=JSON.parse(response.finalText).argv;
     assert.deepEqual(args.slice(-4),["--mcp-config",base.historyMcp.configPath,"--",base.prompt]);
     await writeFile(executable,'#!/usr/bin/env node\nif(process.argv.includes(\"features\")){console.log(\"skip_host_skill_discovery stable false\");process.exit(0);}if(process.argv.includes(\"mcp\")&&process.argv.includes(\"list\")){console.log(\"[]\");process.exit(0);}\nconst a=process.argv.slice(2);console.log(JSON.stringify({type:"item.completed",item:{type:"agent_message",text:JSON.stringify({argv:a})}}));\n');
     const codex=JSON.parse((await runCodexCli({...base,schemaPath:"schema.json",finalPath:join(root,"final.json")})).finalText).argv;
-    assert.ok(codex.includes('mcp_servers.baton_history.command='+JSON.stringify(process.execPath)));
-    assert.ok(codex.includes('mcp_servers.baton_history.env.BATON_HISTORY_SOCKET="private-socket"'));
-    assert.ok(codex.includes('mcp_servers.baton_history.env.ELECTRON_RUN_AS_NODE="1"'), 'packaged history MCP must run Electron as Node, without leaking this flag to the Codex process');
-    assert.ok(codex.includes('mcp_servers.baton_history.required=false'), 'history startup failure must not abort a turn');
+    assert.ok(codex.includes('mcp_servers.baton_platform.command='+JSON.stringify(process.execPath)));
+    assert.ok(codex.includes('mcp_servers.baton_platform.env.BATON_HISTORY_SOCKET="private-socket"'));
+    assert.ok(codex.includes('mcp_servers.baton_platform.env.ELECTRON_RUN_AS_NODE="1"'), 'packaged history MCP must run Electron as Node, without leaking this flag to the Codex process');
+    assert.ok(codex.includes('mcp_servers.baton_platform.required=false'), 'history startup failure must not abort a turn');
     assert.equal(codex.at(-1),base.prompt);
   }finally{await rm(root,{recursive:true,force:true});}
 });
@@ -265,10 +265,10 @@ test("unready platform MCP fails the invocation rather than allowing an invisibl
   const root=await mkdtemp(new URL("../.data/history-unready-test-", import.meta.url));
   try{
     const executable=join(root,"provider.mjs");
-    await writeFile(executable,'#!/usr/bin/env node\nconsole.log(JSON.stringify({type:"system",subtype:"init",mcp_servers:[{name:"baton_history",status:"failed"}],tools:[]}));setTimeout(()=>{},10000);');await chmod(executable,0o755);
-    await assert.rejects(runClaudeCodeCli({runtime:{executable},workspacePath:root,traceDirectory:root,outputSchema:{},prompt:"test",runId:"unready-test",onEvent:async()=>{},historyMcp:{configPath:"test"}}),/未就绪/);
-    await writeFile(executable,'#!/usr/bin/env node\nconsole.log(JSON.stringify({type:"system",subtype:"init",mcp_servers:[{name:"baton_history",status:"connected"}],tools:["Bash"]}));setTimeout(()=>{},10000);');
-    await assert.rejects(runClaudeCodeCli({runtime:{executable},workspacePath:root,traceDirectory:root,outputSchema:{},prompt:"test",runId:"unready-test",onEvent:async()=>{},historyMcp:{configPath:"test"}}),/未装载/);
+    await writeFile(executable,'#!/usr/bin/env node\nconsole.log(JSON.stringify({type:"system",subtype:"init",mcp_servers:[{name:"baton_platform",status:"failed"}],tools:[]}));setTimeout(()=>{},10000);');await chmod(executable,0o755);
+    await assert.rejects(runClaudeCodeCli({runtime:{executable},workspacePath:root,traceDirectory:root,outputSchema:{},prompt:"test",runId:"unready-test",onEvent:async()=>{},historyMcp:{configPath:"test",servers:{baton_platform:{}}}}),/未就绪/);
+    await writeFile(executable,'#!/usr/bin/env node\nconsole.log(JSON.stringify({type:"system",subtype:"init",mcp_servers:[{name:"baton_platform",status:"connected"}],tools:["Bash"]}));setTimeout(()=>{},10000);');
+    await assert.rejects(runClaudeCodeCli({runtime:{executable},workspacePath:root,traceDirectory:root,outputSchema:{},prompt:"test",runId:"unready-test",onEvent:async()=>{},historyMcp:{configPath:"test",servers:{baton_platform:{}}}}),/未装载/);
   }finally{await rm(root,{recursive:true,force:true});}
 });
 
@@ -299,23 +299,26 @@ test("filters, session enumeration, archived facts, missing records and binary f
 test("real MCP SDK handshake/tool calls bind identity, paginate and clean up after errors",async()=>{
   const s=createStore(),c=privateChat(s),m=send(s,c.id,"MCP真实协议中文"),agent=s.listAgents().find(a=>a.id===employee);
   let path;
-  await withHistoryTools(s,agent,{runtime:{},prompt:"test"},async input=>{
+  await withHistoryTools(s,agent,{runtime:{},prompt:"test",conversationId:c.id},async input=>{
     path=input.historyMcp.configPath;
     assert.equal((await stat(path)).mode & 0o777,0o600);
     const config=JSON.parse(await readFile(path,"utf8"));
-    assert.equal(config.mcpServers.baton_history.alwaysLoad,true);
-    assert.deepEqual(Object.keys(config.mcpServers.baton_history.env),["BATON_HISTORY_SOCKET"]);
-    const socket=config.mcpServers.baton_history.env.BATON_HISTORY_SOCKET;
+    assert.equal(config.mcpServers.baton_platform.alwaysLoad,true);
+    assert.deepEqual(Object.keys(config.mcpServers.baton_platform.env),["BATON_HISTORY_SOCKET"]);
+    const socket=config.mcpServers.baton_platform.env.BATON_HISTORY_SOCKET;
     assert.ok(socket.startsWith(tmpdir()) || socket.startsWith("/tmp/"));
     assert.ok(Buffer.byteLength(socket)<100,"the invocation socket must remain below the macOS pathname limit");
-    const transport=new StdioClientTransport({command:input.historyMcp.command,args:input.historyMcp.args,env:input.historyMcp.env,stderr:"pipe"});
+    const transport=new StdioClientTransport({...input.historyMcp.servers.baton_conversation,stderr:"pipe"});
     const client=new Client({name:"history-test",version:"1"});
     try{
       await client.connect(transport);
       const tools=(await client.listTools()).tools;
       assert.doesNotMatch(input.systemPrompt,/任务工具：|记忆工具：|update_workflow_nodes/);
       for(const {name} of tools) assert.ok(input.systemPrompt.split('【工具使用】')[1].includes(name),name);
-      assert.deepEqual(tools.map(tool=>tool.name).sort(),["list_employees","list_sessions","list_tasks","read_console","read_conversation","read_task"]);
+      assert.deepEqual(tools.map(tool=>tool.name).sort(),["list_sessions","read_conversation"]);
+      const here=await client.callTool({name:'read_conversation',arguments:{}});
+      assert.equal(JSON.parse(here.content[0].text).conversationId,c.id);
+      assert.ok((await client.callTool({name:'send_message',arguments:{action:'reply',mentionAgentIds:[]}})).isError);
       const sessions=await client.callTool({name:"list_sessions",arguments:{}});
       const result=JSON.parse(sessions.content[0].text);
       assert.ok(result.items.some(row=>row.conversationId===c.id));
@@ -352,9 +355,14 @@ test("real MCP SDK handshake/tool calls bind identity, paginate and clean up aft
       const read=await client.callTool({name:result.detailTool,arguments:{conversationId:c.id}});
       assert.equal(JSON.parse(read.content[0].text).items[0].content,'MCP真实协议中文');
       assert.ok((await client.callTool({name:'read_conversation',arguments:{conversationId:'unknown'}})).isError);
-      assert.ok(!(await client.callTool({name:'list_employees',arguments:{}})).isError);
-      const tasks=await client.callTool({name:"list_tasks",arguments:{}});
-      assert.equal(JSON.parse(tasks.content[0].text).detailTool,'read_task');
+      for (const [domain,expected] of [['baton_platform',['list_employees','read_console']],['baton_task',['list_tasks','read_collaboration','read_task']]]) {
+        const reader=new Client({name:'domain',version:'1'});
+        try {
+          await reader.connect(new StdioClientTransport({...input.historyMcp.servers[domain],stderr:'pipe'}));
+          assert.deepEqual((await reader.listTools()).tools.map(t=>t.name).sort(),expected);
+          assert.ok(!(await reader.callTool({name:expected[0],arguments:{}})).isError);
+        } finally {await reader.close()}
+      }
       const old=await client.callTool({name:"search_private_chat",arguments:{}});
       assert.equal(old.isError,true);
       const denied=await client.callTool({name:"list_tasks",arguments:{agentId:peer}});
@@ -370,13 +378,13 @@ test("reserved server name cannot be overridden and concurrent MCP invocations d
   const root=await mkdtemp(new URL("../.data/history-reserved-test-", import.meta.url));
   const s=createStore(),a=s.listAgents().find(a=>a.id===employee),b=s.listAgents().find(a=>a.id===peer);
   try{
-    const reserved=join(root,"reserved.json");await writeFile(reserved,JSON.stringify({mcpServers:{baton_history:{command:"bad"}}}));
+    const reserved=join(root,"reserved.json");await writeFile(reserved,JSON.stringify({mcpServers:{baton_platform:{command:"bad"}}}));
     await assert.rejects(withHistoryTools(s,a,{runtime:{mcpConfigPaths:[reserved]},prompt:"test"},async()=>assert.fail("must not invoke")),/保留/);
     send(s,privateChat(s).id,"员工甲独有");send(s,s.openCommunication({kind:"agent",targetId:peer}).id,"员工乙独有");
     await Promise.all([a,b].map(agent=>withHistoryTools(s,agent,{runtime:{},prompt:"test"},async input=>{
       const client=new Client({name:"parallel-test",version:"1"});
       try{
-        await client.connect(new StdioClientTransport({command:input.historyMcp.command,args:input.historyMcp.args,env:input.historyMcp.env,stderr:"pipe"}));
+        await client.connect(new StdioClientTransport({...input.historyMcp.servers.baton_conversation,stderr:"pipe"}));
         const result=await client.callTool({name:"list_sessions",arguments:{}});
         const records=JSON.parse(result.content[0].text).items;
         assert.deepEqual(records.map(record=>record.conversationId),[s.openCommunication({kind:"agent",targetId:agent.id}).id]);
@@ -410,7 +418,7 @@ test('relocated MCP resolves before history preflight and still rejects reserved
  const s=createStore(),agent=s.listAgents().find(a=>a.id===employee),input={runtime:{mcpConfigPaths:[path],extensionManifest:[{kind:'mcp',path,sha256:'frozen'}]},prompt:'test'};
  const original=structuredClone(input);await writeFile(current,JSON.stringify({mcpServers:{proof:{command:'unused'}}}));
  await withHistoryTools(s,agent,input,async prepared=>{assert.equal(prepared.runtime.mcpConfigPaths[0],current);assert.equal(prepared.runtime.extensionManifest[0].path,current);assert.equal(prepared.runtime.extensionManifest[0].sha256,'frozen');});assert.deepEqual(input,original);
- await writeFile(current,JSON.stringify({mcpServers:{baton_history:{command:'unused'}}}));await assert.rejects(withHistoryTools(s,agent,input,async()=>assert.fail('reserved server must not invoke provider')),/保留/);
+ await writeFile(current,JSON.stringify({mcpServers:{baton_platform:{command:'unused'}}}));await assert.rejects(withHistoryTools(s,agent,input,async()=>assert.fail('reserved server must not invoke provider')),/保留/);
 });
 
 
@@ -430,8 +438,19 @@ test("read_console reads only the caller's own task console, oldest first, with 
     await record(other, peer, 'runtime.event', { message: '别人的工具', data: { providerEventType: 'tool', presentation: 'tool', toolName: 'Bash' }, content: { version: 1, fields: { input: { text: 'echo 别人', truncated: false, redacted: false } } } });
     const boundary = await record(mine, employee, 'session.reset', { message: '原生会话不可用，下次创建新会话并先回顾控制台历史；已确认的平台消息不重放。', data: { reason: 'lost' } });
     const last = await record(mine, employee, 'runtime.event', { message: '执行 · tool: 调用', data: { providerEventType: 'tool', presentation: 'tool', toolName: 'Read', status: 'running' }, content: { version: 1, fields: { input: { text: '读取 docs/brief.md', truncated: false, redacted: false } } } });
-    const page = await queryHistory(s, employee, 'read_console', { runId: run.id, limit: 2 }, files);
-    console.log('read_console page 1', JSON.stringify(page));
+    const page = await queryHistory(s, employee, 'read_console', { runId: run.id, from:'start', limit: 2 }, files);
+    const precise = await queryHistory(s,employee,'read_console',{traceId:mine.id},files);
+    assert.equal(precise.order,'newest_first');
+    assert.equal(precise.scope.traceId,mine.id);
+    assert.deepEqual(precise.items.map(item=>item.eventId),[last.id,boundary.id,first.id]);
+    assert.throws(()=>query(s,'read_console',{traceId:other.id}),/不可访问/);
+    assert.throws(()=>query(s,'read_console',{traceId:mine.id,runId:run.id}),/参数无效/);
+    assert.throws(()=>query(s,'read_console',{traceId:mine.id,cursor:page.nextCursor,from:'start'}),/游标无效/);
+    const large = {readConsoleContent:async()=>({fields:Object.fromEntries(['text','thinking','input','output'].map(k=>[k,{text:'x'.repeat(4000)}]))})};
+    const partial = await queryHistory(s,employee,'read_console',{traceId:mine.id},large);
+    assert.ok(partial.hasMore && partial.nextCursor);
+    const rest = await queryHistory(s,employee,'read_console',{traceId:mine.id,cursor:partial.nextCursor},large);
+    assert.deepEqual([...partial.items,...rest.items].map(i=>i.eventId),precise.items.map(i=>i.eventId));
     assert.equal(page.scope.kind, 'task'); assert.equal(page.order, 'oldest_first');
     assert.deepEqual(page.items.map(item => item.eventId), [first.id, boundary.id], 'only my records, in order');
     assert.equal(page.items[0].kind, 'output'); assert.equal(page.items[0].content.text.text, '先梳理目标，列出步骤');
@@ -440,7 +459,7 @@ test("read_console reads only the caller's own task console, oldest first, with 
     assert.equal(page.executions.total, 1, 'the overview lists only my executions'); assert.equal(page.executions.items[0].traceId, mine.id);
     assert.equal(page.hasMore, true);
     s.addEvent({ type: 'runtime.event', runId: run.id, actor: { id: employee }, message: 'after cursor', data: { traceId: mine.id, auditVersion: 2, providerEventType: 'assistant', presentation: 'output', contentRef: last.data.contentRef } });
-    const second = await queryHistory(s, employee, 'read_console', { runId: run.id, cursor: page.nextCursor, limit: 2 }, files);
+    const second = await queryHistory(s, employee, 'read_console', { runId: run.id, from:'start', cursor: page.nextCursor, limit: 2 }, files);
     assert.deepEqual(second.items.map(item => item.eventId), [last.id], 'the pinned cursor does not shift with new records');
     assert.equal(second.hasMore, false); assert.equal(second.items[0].toolName, 'Read');
     const latest = await queryHistory(s, employee, 'read_console', { runId: run.id, from: 'latest', limit: 1 }, files);
@@ -464,7 +483,7 @@ test("read_console keeps members out of each other's records and pages own conve
     s.appendCommunicationEvent(chat.id, delivery.id, { providerEventType: 'assistant', message: '本轮我先确认需求', data: { auditVersion: 2, presentation: 'output', contentRef: reference } });
     s.appendCommunicationEvent(chat.id, delivery.id, { providerEventType: 'prompt.snapshot', data: { contentRef: reference } });
     s.completeCommunication(chat.id, delivery.id, '已经确认');
-    const page = await queryHistory(s, employee, 'read_console', { conversationId: chat.id }, files);
+    const page = await queryHistory(s, employee, 'read_console', { conversationId: chat.id, from:'start' }, files);
     console.log('read_console conversation', JSON.stringify(page.items.map(item => [item.type, item.kind, item.hasContent])));
     assert.equal(page.scope.kind, 'private'); assert.equal(page.items.length, 3, 'the prompt snapshot stays out');
     assert.deepEqual(page.items.map(item => item.type), ['started', 'assistant', 'completed']);
@@ -486,6 +505,20 @@ test("employee directories isolate stable manager and participant identities, de
   ]}))};
   const h=historyCommands(state);
   try {
+    h.currentTaskQuery = (runId,taskId,memberId,tool)=>({runId,taskId,memberId,tool});
+    const here={taskId:'old',runId:'r1'};
+    for(const tool of ['read_task','read_collaboration']){
+      const read=(args,ctx)=>h.employeeHistoryDetail('manager',tool,args,ctx);
+      assert.equal(read({},here).runId,'r1');
+      assert.equal(read({taskId:'old'}).runId,'r2');
+      assert.equal(read({taskId:'old',runId:'r1'}).memberId,'frozen-manager');
+      assert.throws(()=>read({}),/参数无效/);
+      assert.throws(()=>read({taskId:'foreign'},here),/不可访问/);
+      assert.throws(()=>read({taskId:'foreign',runId:'r1'}),/不可访问/);
+      assert.throws(()=>read({taskId:'old',agentId:'worker'}),/参数无效/);
+    }
+    assert.throws(()=>h.employeeHistoryDetail('worker','read_task',{taskId:'draft',limit:1}),/参数无效/);
+    assert.deepEqual(h.employeeHistoryDetail('worker','read_collaboration',{taskId:'draft'}).items,[]);
     assert.deepEqual(h.employeeHistoryList("manager","list_tasks").items.map(x=>[x.taskId,x.runId]),[["old","r2"]]);
     const first=h.employeeHistoryList("worker","list_tasks",{limit:1});
     const second=h.employeeHistoryList("worker","list_tasks",{limit:1,page:2});
@@ -512,19 +545,21 @@ test('task MCP binds the current run, reads live work and pages only public mess
   await withHistoryTools(store,run.manager,{taskId:task.id,runId:run.id,traceId:trace.id,runtime:{},prompt:'test',
     systemPrompt:prefix+'\n\n【执行环境】\n测试',workflowEnd:prefix.length},async input=>{
     assert.match(input.systemPrompt,/【工作流】\n本轮冻结工作流文件：.*\n.*update_workflow_nodes.*\n\n【执行环境】[^]*【工具使用】\n(?:记忆工具：.*\n)?任务工具：.*\n平台工具：/);
-    assert.match(input.systemPrompt,/current_task.*current_collaboration/);
+    assert.match(input.systemPrompt,/read_task.*read_collaboration/);
     const client=new Client({name:'current-test',version:'1'});
     try{
-      const {command,args,env}=input.historyMcp;
+      const {command,args,env}=input.historyMcp.servers.baton_task;
       await client.connect(new StdioClientTransport({command,args,env,stderr:'pipe'}));
       const names=(await client.listTools()).tools.map(x=>x.name).sort();
       for(const name of names) assert.ok(input.systemPrompt.split(name==='update_workflow_nodes'?'【工作流】':'【工具使用】')[1].includes(name),name);
-      assert.deepEqual(names,['current_collaboration','current_task','list_employees','list_sessions','list_tasks','read_console','read_conversation','read_task','update_workflow_nodes']);
+      assert.deepEqual(names,['list_tasks','read_collaboration','read_task','update_workflow_nodes']);
       const query=async(name,args={})=>JSON.parse((await client.callTool({name,arguments:args})).content[0].text);
       const detail=await query('read_task',{taskId:task.id,runId:run.id});
-      assert.equal(detail.items.at(-1).content,'older');
+      assert.equal(detail.objective,task.objective);
+      assert.ok(!('items' in detail));
+      assert.equal((await query('read_collaboration',{taskId:task.id,runId:run.id})).items.at(-1).content,'older');
       assert.ok((await client.callTool({name:'read_task',arguments:{taskId:task.id,runId:'unknown'}})).isError);
-      const status=await query('current_task');
+      const status=await query('read_task');
       assert.ok(status.nodes.some(n=>n.id==='requirements'));
       const update = args=>client.callTool({name:'update_workflow_nodes',arguments:args});
       const [first, second] = status.nodes;
@@ -533,30 +568,30 @@ test('task MCP binds the current run, reads live work and pages only public mess
       for (const args of [{nodeId:first.id},{nodes:[]},{nodes:[a,a]},{nodes:[a,{...b,nodeId:'unknown'}]},
         {nodes:[a,{...b,status:'invalid'}]},{nodes:[a,{...b,other:true}]},{nodes:[a],runId:'other'},{nodes:[a],reason:' '}])
         assert.equal((await update(args)).isError,true);
-      assert.deepEqual((await query('current_task')).nodes,status.nodes);
+      assert.deepEqual((await query('read_task')).nodes,status.nodes);
       const write = nodes=>query('update_workflow_nodes',{nodes,reason:'核对需求'});
       assert.deepEqual(await write([a,b]),{nodes:[a,b]});
-      const states = async()=> (await query('current_task')).nodes.slice(0,2).map(n=>n.status);
+      const states = async()=> (await query('read_task')).nodes.slice(0,2).map(n=>n.status);
       assert.deepEqual(await states(),['running','running']);
       await write([{...a,status:'completed'}]);
       assert.deepEqual(await states(),['completed','running']);
       await write([a,{...b,status:'blocked'}]);
       assert.deepEqual(await states(),['running','blocked']);
       await write(status.nodes.map(({id})=>({nodeId:id,status:'completed'})));
-      assert.equal((await query('current_task')).status,status.status);
+      assert.equal((await query('read_task')).status,status.status);
       assert.equal(status.members.find(m=>m.id===run.manager.id).status,'running');
       assert.doesNotMatch(JSON.stringify(status),/systemPrompt|runtime|credential|environment/);
-      assert.equal((await client.callTool({name:'current_task',arguments:{runId:'other'}})).isError,true);
+      assert.equal((await client.callTool({name:'read_task',arguments:{runId:'other'}})).isError,true);
       add('newer');
-      const page=await query('current_collaboration',{limit:1});
+      const page=await query('read_collaboration',{limit:1});
       assert.equal(page.items[0].content,'newer');assert.ok(page.hasMore);
-      const previous=await query('current_collaboration',{before:page.nextBefore,limit:1});
+      const previous=await query('read_collaboration',{before:page.nextBefore,limit:1});
       assert.equal(previous.items[0].content,'older');
       assert.equal(page.items[0].sequence, previous.items[0].sequence+1);
-      assert.equal((await client.callTool({name:'current_collaboration',arguments:{limit:21}})).isError,true);
+      assert.equal((await client.callTool({name:'read_collaboration',arguments:{limit:21}})).isError,true);
       store.completeTrace(trace.id);store.completeDispatch(delivery.id);
       assert.equal((await update({nodeId:'requirements'})).isError,true);
-      assert.equal((await query('current_task')).members.find(m=>m.id===run.manager.id).status,'idle');
+      assert.equal((await query('read_task')).members.find(m=>m.id===run.manager.id).status,'idle');
     }finally{await client.close()}
   });
 });
@@ -579,7 +614,7 @@ test('workflow progress stays with the leader across assignments and is not writ
   assert.throws(()=>store.updateWorkflowNodes(run.id,task.id,run.manager.id,memberTrace.id,batch));
   await withHistoryTools(store,worker,{taskId:task.id,runId:run.id,traceId:memberTrace.id,runtime:{},prompt:'test'},async input=>{
     assert.doesNotMatch(input.systemPrompt,/update_workflow_nodes/);
-    const {command,args,env}=input.historyMcp;
+    const {command,args,env}=input.historyMcp.servers.baton_task;
     const client=new Client({name:'member-test',version:'1'});
     try {
       await client.connect(new StdioClientTransport({command,args,env,stderr:'pipe'}));

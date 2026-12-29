@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Tests copy this executable into their own directory with a mode file.
+import {request} from 'node:http';
 import {appendFileSync,readFileSync,writeFileSync} from 'node:fs';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -18,6 +19,14 @@ if(args.includes('exec')){
   send({type:'thread.started',thread_id:id});
   if(mode!=='init')send({type:'item.completed',item:{type:'agent_message',text}});
   if(mode==='success'){
+    const binding = args.find(arg=>arg.startsWith('mcp_servers.baton_team.env.BATON_HISTORY_SOCKET='));
+    if(binding) await new Promise((resolve,reject)=>{
+      const socketPath=JSON.parse(binding.slice(binding.indexOf('=')+1));
+      const req=request({socketPath,path:'/query',method:'POST'},res=>{
+        res.resume();res.on('end',()=>res.statusCode===200 ? resolve() : reject(Error('submit failed')));
+      });
+      req.on('error',reject);req.end(JSON.stringify({tool:'coordinate',args:{action:'submit'}}));
+    });
     writeFileSync(args[args.indexOf('--output-last-message')+1],text);
     send({type:'turn.completed',usage:{input_tokens:13,cached_input_tokens:4,cache_write_input_tokens:2,output_tokens:5,reasoning_output_tokens:1}});
   }

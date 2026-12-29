@@ -73,3 +73,5 @@ Codex 的空 reasoning 生命周期记录保留在审计历史中，控制台跳
 负责人更新工作流进度时，一批节点对应一个 workflow.nodes_updated 事件，包含调用 traceId、节点与目标状态，可附 reason。成员 Trace 的运行和结束独立记录。
 
 Mac 与手机协作记录共用 messageFilePath 解析图片引用。绝对路径仅接受本次工作目录或本次运行的 Trace 输出，内容读取仍由 Run Files 验证。
+
+普通任务的创建记录 `task_created` 携带任务输入附件，沿用原 Task 标识与创建时间，不为文件单独生成消息或执行记录。

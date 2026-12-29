@@ -1,6 +1,6 @@
 import { messageFilePath } from '../client/console-projections.mjs';
 export { messageFilePath };
-import { resolveAddresses } from '../client/contracts/addresses.mjs';
+import { resolveAddresses, encodeMentions, mentionMarkdown, messageMentions, mentionKey, mentionLabel, editMentions, insertMention, mentionParts } from '../client/contracts/addresses.mjs';
 import { STATUS_TEXT } from '../client/console-projections.mjs';
 import { skeleton, identityColor, trustedHtml, safeUrl, setHtml, html as viewHtml } from "./html.mjs";
 import { requestId as newRequestId } from './workspace/request-id.mjs';
@@ -178,8 +178,8 @@ export function latestConversationId(conversations = []) {
 
 /** Match literal mentions, preferring the longest employee name. */
 function mentionPattern(names) {
-  const members = [...new Set(names.filter(name => typeof name === 'string' && name))].sort((a, b) => b.length - a.length);
-  return members.length ? new RegExp('@(?:' + members.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'g') : null;
+  const members = [...new Set(names.filter(Boolean).map(mentionKey))].sort((a, b) => b.length - a.length);
+  return members.length ? new RegExp('(?:' + members.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'g') : null;
 }
 
 // Task and chat mention pickers keep one width; long names/descriptions are truncated.
@@ -212,6 +212,7 @@ const MENTION_BOUNDARY = /[\s，,。.!！?？:：;；]/;
 
 /** Composer mention tokens: `@Name` core [start, end) and tail including one trailing space. */
 export function mentionTokens(value, names = []) {
+  if (names[0]?.id) return names.map(tag=>({...tag,tail:tag.end+(value[tag.end]===' '?1:0)}));
   const pattern = mentionPattern(names), text = String(value ?? '');
   if (!pattern) return [];
   return [...text.matchAll(pattern)].flatMap(match => {
@@ -279,7 +280,7 @@ export function plainMentions(content, names) {
   const parts = [];
   let offset = 0;
   for (const match of text.matchAll(pattern)) {
-    parts.push(text.slice(offset, match.index), viewHtml`<strong class="member-mention">${match[0]}</strong>`);
+    parts.push(text.slice(offset, match.index), viewHtml`<strong class="member-mention">${mentionLabel(match[0],names)}</strong>`);
     offset = match.index + match[0].length;
   }
   return [...parts, text.slice(offset)];
@@ -299,7 +300,7 @@ export function memberMentionMarkup(html, names = [], document = globalThis.docu
     const fragment = document.createDocumentFragment(); let offset = 0;
     for (const match of matches) {
       fragment.append(document.createTextNode(text.slice(offset, match.index)));
-      const mention = document.createElement('strong'); mention.className = 'member-mention'; mention.textContent = match[0]; fragment.append(mention);
+      const mention = document.createElement('strong'); mention.className = 'member-mention'; mention.textContent = mentionLabel(match[0],names); fragment.append(mention);
       offset = match.index + match[0].length;
     }
     fragment.append(document.createTextNode(text.slice(offset))); node.replaceWith(fragment);
@@ -371,16 +372,56 @@ export function formatCommunicationContent(content, { parse, sanitize, mentions 
   const fallback = viewHtml`<span class="communication-plain">${plainMentions(content, mentions)}</span>`;
   if (typeof parse !== "function" || typeof sanitize !== "function") return fallback;
   try {
-    const html = parse(String(content), { breaks: true, ...(workspacePath !== undefined && { walkTokens: token => fileToken(token, workspacePath, {runId}) }) });
+    const html = parse(mentionMarkdown(String(content)), { breaks: true, ...(workspacePath !== undefined && { walkTokens: token => fileToken(token, workspacePath, {runId}) }) });
     if (typeof html !== "string") return fallback;
     return memberMentionMarkup(trustedHtml.fromSanitized(sanitize(html, messagePolicy)), mentions);
   } catch { return fallback; }
 }
 
-export function activeMention(value, caret, selected = []) {
-  const match = value.slice(0, caret).match(/@([^@\n]{0,60})$/);
-  if (!match || selected.some((member) => match[1].startsWith(member.name + " "))) return null;
-  return match;
+// Paint only the tag backgrounds. The native textarea owns text, selection, IME and scrolling.
+export function paintMentions(input,tags=[]) {
+  const layer = input.previousElementSibling;
+  if (!layer?.classList.contains('mention-layer')) return;
+  layer.replaceChildren();
+  if (!tags.length) return;
+  const doc=input.ownerDocument;
+  const style=doc.defaultView.getComputedStyle(input);
+  for (const key of ['font','lineHeight','letterSpacing','padding','tabSize','wordSpacing','textAlign','wordBreak','overflowWrap','whiteSpace']) layer.style[key]=style[key];
+  for (const part of mentionParts(input.value,tags)) {
+    if (!part.tag) layer.append(part.text);
+    else {
+      const label=doc.createElement('span');
+      label.textContent=part.text;
+      layer.append(label);
+    }
+  }
+  const sync=()=>{layer.scrollTop=input.scrollTop;layer.scrollLeft=input.scrollLeft};
+  input.onscroll=sync;
+  sync();
+}
+
+export function updateComposerText(input,state) {
+  state.mentions=editMentions(state.draft || '',input.value,state.mentions || [],input.selectionStart);
+  state.draft=input.value;
+  paintMentions(input,state.mentions);
+}
+
+export function pickMention(input,state,start,member) {
+  const next=insertMention(input.value,state.mentions || [],start,input.selectionStart,member);
+  state.draft=input.value=next.value;
+  state.mentions=next.mentions;
+  input.setSelectionRange(next.caret,next.caret);
+  paintMentions(input,state.mentions);
+}
+
+export function activeMention(event) {
+  const input = event.target;
+  return event.inputType === "insertText" && event.data === "@" && !event.isComposing &&
+    input.selectionStart === input.selectionEnd && input.value[input.selectionStart - 1] === "@";
+}
+
+export function closeMovedMention(input, list) {
+  if (list && !list.hidden && (input.selectionStart !== input.selectionEnd || input.selectionStart !== Number(list.dataset.caret))) closeFloatingList(list);
 }
 
 // Stable per-sender accents, never an inferred execution or business status.
@@ -511,7 +552,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
     for (const [id, entry] of state.outbox) if (messageIds.has(entry.message?.id) || requestIds.has(id)) {
       confirmOutgoingMessage(state,entry,saved.find(message=>message.id===entry.message?.id || message.clientRequestId===id));state.outbox.delete(id);
     }
-    const messages = [...saved, ...[...state.outbox.values()].map(entry => entry.message || { id:entry.id, clientRequestId:entry.id, content:entry.content, sender:{type:'human',name:$t("你")}, createdAt:entry.createdAt, outgoing:entry })].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const messages = [...saved, ...[...state.outbox.values()].map(entry => entry.message || { id:entry.id, clientRequestId:entry.id, content:entry.content, mentionAgentIds:entry.mentions.map(m=>m.id), sender:{type:'human',name:$t("你")}, createdAt:entry.createdAt, outgoing:entry })].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     const today = new Date();
     const html = messages.length ? messages.map((message, index) => {
       const dayDivider = !index || messageDayKey(messages[index - 1].createdAt) !== messageDayKey(message.createdAt)
@@ -520,8 +561,10 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       const member = state.conversation?.members.find(member => member.id === message.sender.id) || message.sender;
       const avatar = human ? '' : renderAvatar(member, 'communication-message-avatar');
 
-      const mentions=(state.conversation?.members||[]).map(member=>member.name),cacheKey=currentId+':'+(state.conversation?.workspacePath || '')+':'+message.id+':'+message.content+':'+mentions.join('|');
-      let content=markdownCache.get(cacheKey);if(content===undefined){content=renderContent(message.content,mentions,state.conversation?.workspacePath || null);markdownCache.set(cacheKey,content);}
+      const displayText = encodeMentions(message.content, message.outgoing?.mentions);
+      const mentions = messageMentions(displayText,state.conversation?.members || []);
+      const cacheKey = JSON.stringify([currentId,state.conversation?.workspacePath,message.id,displayText,mentions]);
+      let content=markdownCache.get(cacheKey);if(content===undefined){content=renderContent(displayText,mentions,state.conversation?.workspacePath || null);markdownCache.set(cacheKey,content);}
       const attachments = message.outgoing ? outgoingAttachmentMarkup(message.outgoing) : messageAttachments(message.attachments || [], currentId);
       const waiting = [...state.deliveries.values()].filter(item => item.messageId === message.id && item.autoRetry).map(item => {
         const member = state.conversation.members.find(member => member.id === item.agentId)?.name || $t("员工");
@@ -572,7 +615,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       state.draftRevision=(state.draftRevision || 0)+1;entry.draftRevision=state.draftRevision;
       entry.attachments.forEach(item=>{if(!item.previewURL && imageAttachment(item.file.name))item.previewURL=URL.createObjectURL(item.file);});
       state.attachments=[...state.attachments,...entry.attachments.filter(item=>!state.attachments.includes(item))];
-      const input=query('textarea');if(input){input.value=state.draft;input.focus();}renderAttachments();
+      const input=query('textarea');if(input){input.value=state.draft;paintMentions(input,state.mentions);input.focus();}renderAttachments();
     });
   }
   function applyMessagePage(state, result, older, sentMessages) {
@@ -775,19 +818,19 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
 
   function mentionMenu() {
     const input = query("textarea"), state = view(currentId), menu = query(".communication-mentions");
-    state.mentions = state.mentions.filter((member) => input.value.includes("@" + member.name));
-    const match = activeMention(input.value, input.selectionStart, state.mentions);
-    if (!match || input.selectionStart !== input.selectionEnd || state.conversation?.kind !== "group") { closeFloatingList(menu); return; }
-    const members = state.conversation.members.filter((member) => member.status === "active" && member.name.toLowerCase().includes(match[1].toLowerCase()));
-    setHtml(menu, viewHtml`${members.length ? members.map((member, index) => viewHtml`<button type="button" role="option" aria-selected="${String(index === 0)}" data-chat-mention="${member.id}" title="${
-      member.name}"><span class="check-avatar color-${identityColor(member.color)}">${(Array.from(member.name)[0] || "?").toLocaleUpperCase()}</span><span class="mention-name">${member.name}</span></button>`) : viewHtml`<p>${$t("没有匹配成员")}</p>`}`);
+
+    const start = input.selectionStart - 1;
+    const members = state.conversation?.kind === "group" ? state.conversation.members.filter(member => member.status === "active") : [];
+    if (!members.length) return closeFloatingList(menu);
+    menu.dataset.caret = String(input.selectionStart);
+    setHtml(menu, viewHtml`${members.map((member, index) => viewHtml`<button type="button" role="option" aria-selected="${String(index === 0)}" data-chat-mention="${member.id}" title="${
+      member.name}"><span class="check-avatar color-${identityColor(member.color)}">${(Array.from(member.name)[0] || "?").toLocaleUpperCase()}</span><span class="mention-name">${member.name}</span></button>`)}`);
     createFloatingList(input,menu,{width:MENTION_LIST_WIDTH,anchorRect:composerCaretRect}).open();
     menu.scrollTop = 0;
     menu.querySelectorAll("button").forEach((button) => button.onclick = () => {
       const member = members.find((item) => item.id === button.dataset.chatMention);
-      input.setRangeText("@" + member.name + " ", input.selectionStart - match[0].length, input.selectionStart, "end");
-      state.mentions = [...state.mentions.filter((item) => item.id !== member.id), member];
-      state.draft = input.value; state.requestId = null; closeFloatingList(menu); input.focus();
+      pickMention(input,state,start,member);
+      state.draftRevision=(state.draftRevision || 0)+1; state.requestId = null; closeFloatingList(menu); input.focus();
     });
   }
   function renderHeading() {
@@ -851,8 +894,8 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
           consoleIcon}</button><button type="button" class="text-action" data-chat-topics hidden>${$t("话题")}</button><button type="button" class="text-action" data-chat-rename aria-label="${$t("编辑群名")}" title="${$t("编辑群名")}" hidden>⋯</button></header>
         <div><button class="small-button communication-older" hidden>${$t("加载更早消息")}</button><button class="small-button communication-latest" hidden>${$t("回到最新")}</button></div><div class="communication-messages" aria-label="${$t("聊天记录")}"></div>
         <form class="communication-composer"><div class="communication-mentions" role="listbox" aria-label="${$t("@ 成员")}" hidden></div><div class="message-composer-card"><div
-          class="message-composer-input"><div class="communication-draft-attachments" data-chat-attachments></div><textarea id="communication-input" aria-label="${$t("输入消息")}" placeholder="${$t(
-          "输入消息…")}" rows="2">${state.draft}</textarea></div><p class="field-hint" data-chat-upload-status role="status"></p><input type="file" multiple data-chat-file hidden><input type="file"
+          class="message-composer-input"><div class="communication-draft-attachments" data-chat-attachments></div><div class="mention-editor"><div aria-hidden="true" class="mention-layer"></div><textarea id="communication-input" aria-label="${$t("输入消息")}" placeholder="${$t(
+          "输入消息…")}" rows="2">${state.draft}</textarea></div></div><p class="field-hint" data-chat-upload-status role="status"></p><input type="file" multiple data-chat-file hidden><input type="file"
           multiple accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp" data-chat-image-file hidden><div class="communication-composer-actions">${attachmentControls('chat',
           state.sending)}<button type="button" class="composer-icon-button" data-chat-mention aria-label="${$t("提及成员")}" title="${$t("提及成员")}" hidden>@</button><span class="composer-hint">${$t(
           "Enter 发送 · Shift + Enter 换行")}</span><button class="primary-button" type="submit"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
@@ -889,7 +932,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       dialog.showModal();
     };
     query('[data-chat-rename]').onclick = beginRename;
-    query('[data-chat-mention]').onclick = () => { const input = query('textarea'); input.focus(); input.setRangeText('@', input.selectionStart, input.selectionEnd, 'end'); state.draft = input.value; mentionMenu(); };
+    query('[data-chat-mention]').onclick = () => { const input = query('textarea'); input.focus(); input.setRangeText('@', input.selectionStart, input.selectionEnd, 'end'); input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:'@'})); };
     query('.communication-header').ondblclick = event => { if (!event.target.closest('button,input')) beginRename(); };
     query('.communication-heading').onkeydown = event => { if (['Enter','F2'].includes(event.key)) { event.preventDefault(); beginRename(); } };
     query('[data-chat-name-input]').onkeydown = event => { if (event.isComposing || event.keyCode === 229) return; if(event.key === 'Enter') { event.preventDefault(); void saveName(); } else if(event.key === 'Escape') { event.preventDefault(); cancelRename(); query('.communication-heading').focus(); } };
@@ -983,11 +1026,18 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
     query(".communication-older").onclick = () => loadMessages(true).catch((error) => notify(error.message, true));
     const form = query("form"), input = query("textarea"), submit = form.querySelector('[type="submit"]');
     submit.disabled = state.sending;
-    input.oninput = () => { state.draft = input.value; state.draftRevision=(state.draftRevision || 0)+1; state.requestId = null; mentionMenu(); };
-    // Menu selections edit as one unit. Typed names use the same recipient parser.
-    const mentionNames = () => view(currentId).mentions.map(member => member.name);
-    input.onclick = () => { keepCaretOutsideMention(input, mentionNames()); mentionMenu(); };
-    input.onselectionchange = () => { if (input === input.ownerDocument.activeElement && !query(".communication-mentions").hidden) mentionMenu(); };
+    paintMentions(input,state.mentions);
+    const menu = query(".communication-mentions");
+    input.oninput = event => {
+      updateComposerText(input,state);
+      state.draftRevision=(state.draftRevision || 0)+1;
+      state.requestId = null;
+      if (activeMention(event)) mentionMenu();
+      else closeFloatingList(menu);
+    };
+    const mentionNames = () => view(currentId).mentions;
+    input.onclick = () => { keepCaretOutsideMention(input, mentionNames()); closeFloatingList(menu); };
+    input.onselectionchange = () => closeMovedMention(input,menu);
     input.onkeydown = (event) => {
       if (event.isComposing || event.keyCode === 229) return;
       if (selectMentionForDeletion(event, mentionNames()) || skipMentionWithArrow(event, mentionNames())) return;
@@ -1018,7 +1068,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       const outgoing={id:requestId,key,signature,content,draftRevision,createdAt:new Date().toISOString(),status:'sending',attachments,mentions:[...state.mentions]};
       state.outbox.set(requestId,outgoing);
       state.draft = ''; state.mentions = []; state.attachments = []; state.requestId = null;
-      input.value = ''; input.focus({preventScroll:true}); closeFloatingList(query('.communication-mentions'));
+      input.value = ''; paintMentions(input); input.focus({preventScroll:true}); closeFloatingList(query('.communication-mentions'));
       state.sending = true; submit.disabled = true; renderAttachments();
       renderMessages();const messages=query('.communication-messages');messages.scrollTop=messages.scrollHeight;
       const accept = message => {
@@ -1032,7 +1082,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
           const result = await api(`/api/communications/${key}/attachments?name=${encodeURIComponent(item.file.name)}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: item.file });
           item.uploaded = result.attachment;
         }
-        const { message } = await api(`/api/communications/${key}/messages`, { method: "POST", body: JSON.stringify({ content, mentionAgentIds, audienceRevision, attachmentIds: attachments.map(item => item.uploaded.id), clientRequestId: requestId }) });
+        const { message } = await api(`/api/communications/${key}/messages`, { method: "POST", body: JSON.stringify({ content:encodeMentions(content,outgoing.mentions), mentionAgentIds, audienceRevision, attachmentIds: attachments.map(item => item.uploaded.id), clientRequestId: requestId }) });
         accept(message);
       } catch (error) {
         // A concurrent GET can confirm this exact idempotency key even when

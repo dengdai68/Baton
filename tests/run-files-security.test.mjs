@@ -255,10 +255,10 @@ const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt +
 const reviewEvidence = [...prompt.matchAll(/"id":"(artifact_[^"]+)"/g)].map((match) => match[1]).slice(0, 1);
 const result = { kind: "node_result", summary: "fixture delivery", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "fixture input is sufficient", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
 if (prompt.includes('"purpose":"delivery_review"')) result.deliveryReview = { verdict: "pass", restartFromNodeId: "verify", findings: ["fixture evidence reviewed"] };
-else if (prompt.includes("managerDecision 用 nextNodeId")) result.managerDecision = { nextNodeId: prompt.includes("fixture delivery") ? null : "verify", rationale: "fixture routes the remaining responsibility" };
+else if (prompt.includes("你是此团队 manager（leader）")) result.managerDecision = { nextNodeId: prompt.includes("fixture delivery") ? null : "verify", rationale: "fixture routes the remaining responsibility" };
 else { mkdirSync("docs/verify", { recursive: true }); mkdirSync("docs/testing", { recursive: true }); writeFileSync("docs/verify/marker.md", "x".repeat(524289)); writeFileSync("docs/testing/review.md", "# Fixture test report"); }
 if(result.managerDecision?.nextNodeId) result.managerDecision.nextAgentId=JSON.parse((prompt.split("可咨询角色：")[1]||"[]").split(String.fromCharCode(10))[0]).find(row=>row.type==="agent" && row.taskRole!=="manager")?.id;
-console.log(JSON.stringify({ type: "result", result: JSON.stringify(result) }));
+console.log(JSON.stringify({ type: "result", result: await (await import(${JSON.stringify(new URL("./helpers/provider-ask-user.mjs",import.meta.url).href)})).finishTurn(result) }));
 `);
     await chmod(executable, 0o755);
 

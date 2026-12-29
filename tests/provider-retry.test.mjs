@@ -1,3 +1,4 @@
+import {coordinateFixture} from './helpers/provider-ask-user.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -59,7 +60,7 @@ test('progress restarts idle and gives a later retry a fresh window; cancellatio
 });
 
 const delayMs = 25;
-const success = { finalText: JSON.stringify({ summary:'fixture done', managerDecision:{ nextNodeId:null } }) };
+const success = async input => { await coordinateFixture(input,{action:'submit'}); return {finalText:'fixture done'}; };
 const unavailable = () => new Error('request failed', { cause:Object.assign(new Error('upstream'), {status:503}) });
 
 // Advance only the Store deadline clock. All Provider calls and SQLite writes still run normally.
@@ -120,7 +121,7 @@ test('Gemini minute limits retry the same dispatch while daily and billing failu
   const [waiting] = f.store.listDispatches(run.id);
   assert.equal(waiting.autoRetry.attempt,1);assert.equal(f.store.getRun(run.id).status,'running');
   f.advance();
-  await f.execute(run.id,async () => success);
+  await f.execute(run.id,success);
   assert.equal(f.store.listDispatches(run.id)[0].id,waiting.id);
   assert.equal(f.store.getRun(run.id).status,'awaiting_acceptance');
   t.diagnostic(retry.length+' short-window messages retried, '+permanent.length+' permanent messages stopped; Gemini dispatch resumed and reached acceptance');
@@ -130,7 +131,7 @@ for (const automatic of [false,true]) {
   test(`${automatic ? 'first automation' : 'manual task'} survives two 503s and restart, then reaches acceptance once`, async t => {
     const f = setup(t), run = start(f.store, automatic);
     let calls = 0;
-    const invoke = async () => { if (++calls <= 2) throw unavailable(); return success; };
+    const invoke = async input => { if (++calls <= 2) throw unavailable(); return success(input); };
     for (let attempt = 1; attempt <= 2; attempt++) {
       await f.execute(run.id, invoke);
       const waiting = f.store.getRunSummary(run.id), delivery = waiting.dispatches[0], due = new Date(Date.now() + delayMs).toISOString();
@@ -187,7 +188,7 @@ test('a due retry proceeds while another member still holds an execution slot', 
 test('four transient failures stop the original dispatch and human recovery replenishes three retries', async t => {
   const f = setup(t), run = start(f.store);
   let calls = 0;
-  const invoke = async () => { if (++calls < 8) throw unavailable(); return success; };
+  const invoke = async input => { if (++calls < 8) throw unavailable(); return success(input); };
   for (let cycle = 0; cycle < 2; cycle++) {
     for (let n = 0; n < 4; n++) { await f.execute(run.id, invoke); f.advance(); }
     if (cycle === 0) {

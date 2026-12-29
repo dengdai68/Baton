@@ -1,3 +1,4 @@
+import { mentionMarkdown, messageMentions } from '../../client/contracts/addresses.mjs';
 import { skeleton, identityColor, safeUrl, html, setHtml } from "../html.mjs";
 // Collaboration records, swimlanes, attachments, drafts and history paging.
 import { requestId as newRequestId } from "../workspace/request-id.mjs";
@@ -5,7 +6,7 @@ import { ByteCache } from "/client/byte-cache.mjs";
 import { $t, $tm } from "/client/i18n.mjs";
 import { onHistoryStart } from "../console-stream.mjs";
 import { createFloatingList, closeFloatingList } from "../floating-list.mjs";
-import { composerCaretRect, MENTION_LIST_WIDTH, revealMention, communicationDayLabel, imageAttachment, bindImagePaste, attachmentControls, draftAttachments, messageAttachments, outgoingMessageFeedback, outgoingAttachmentMarkup, attachmentImageError, openAttachmentImage,
+import { paintMentions, composerCaretRect, MENTION_LIST_WIDTH, revealMention, communicationDayLabel, imageAttachment, bindImagePaste, attachmentControls, draftAttachments, messageAttachments, outgoingMessageFeedback, outgoingAttachmentMarkup, attachmentImageError, openAttachmentImage,
   downloadAttachment, bindMessageFileReferences, plainMentions, memberMentionMarkup } from "../communication.js";
 import { mentionables, workspaceAgents, collaborationRecords, clarificationConversationRecords, formatExactTime as exactTime, formatMessageTime, partyName } from "/client/console-projections.mjs";
 import { rememberCollaboration, state, session, workspaceView, pendingHumanQuestions } from "./state.mjs";
@@ -15,6 +16,8 @@ import { api } from "./api.mjs";
 import { openModal } from "./dialogs.mjs";
 import { markdownReady, ensureMarkdownVendors, markdownContent } from "./console-content.mjs";
 import { showSnapshotMedia } from "./files.mjs";
+
+export { taskAttachmentInputs, addTaskFiles, releaseTaskFile };
 
 /** Resolve a current employee by Run/source ID without merging same-name identities. */
 export function currentAgentOf(run, agents, party) {
@@ -38,8 +41,9 @@ function releaseTaskFile(item) {
 }
 
 export async function uploadTaskAttachments(runId, attachments) {
+  const base = runId ? `/api/runs/${encodeURIComponent(runId)}` : '/api/tasks';
   for (const item of attachments) if (!item.uploaded) {
-    const result = await api(`/api/runs/${encodeURIComponent(runId)}/attachments?name=${encodeURIComponent(item.file.name)}`, {
+    const result = await api(`${base}/attachments?name=${encodeURIComponent(item.file.name)}`, {
       method:'POST', headers:{'Content-Type':'application/octet-stream'}, body:item.file,
     });
     item.uploaded = result.attachment;
@@ -225,20 +229,18 @@ export function bindClarificationForm(form, runId, onSaved, { disabled = false }
 }
 
 export function showTaskMentions(input, selectedId) {
-  /* @ 提及：光标前文本以 @xxx 结尾时弹出角色建议 */
   const list = $("#mention-list");
   if (!list || !state.workspace) return;
-  const upto = input.value.slice(0, input.selectionStart);
-  const match = upto.match(/@([^\s@]{0,12})$/);
-  if (!match || input.selectionStart !== input.selectionEnd) { list.classList.remove("show"); closeFloatingList(list); return; }
-  const items = mentionables(workspaceAgents(state.workspace, state.agents)).filter((item) => item.name.includes(match[1]));
+  const items = mentionables(workspaceAgents(state.workspace, state.agents));
+  if (!items.length || input.value[input.selectionStart-1] !== "@" || input.selectionStart !== input.selectionEnd) return closeFloatingList(list);
+  list.dataset.caret = String(input.selectionStart);
   const active = Math.max(0, items.findIndex(item => item.id === selectedId));
-  setHtml(list, html`${items.length ? items.map((item, index) => html`
+  setHtml(list, html`${items.map((item, index) => html`
   <button type="button" class="mention-item" aria-selected="${String(index === active)}" data-mention-id="${item.id}" data-mention-insert="${item.name}" title="${
     item.description ? `${item.name} · ${item.description}` : item.name}">
     <span class="check-avatar color-${identityColor(item.color)}">${item.name.slice(0, 1)}</span>
     <span class="mention-name">${item.name}</span>${item.description ? html`<small>${item.description}</small>` : ""}
-  </button>`) : html`<div class="mention-empty">${$t("没有匹配的角色")}</div>`}`);
+  </button>`)}`);
   list.classList.add("show");
   createFloatingList(input,list,{width:MENTION_LIST_WIDTH,anchorRect:composerCaretRect,onClose:()=>list.classList.remove('show')}).open();
   if (active === 0) list.scrollTop = 0;
@@ -259,7 +261,7 @@ export function createCollaboration({ lanes, renderWorkspace, loadWorkspace, ope
     const key = JSON.stringify([run.id, run.task.workspacePath, document.documentElement.lang, content, mentions]);
     let body = markdown.get(key);
     if (!body) {
-      body = memberMentionMarkup(html`<div class="communication-markdown collaboration-markdown">${markdownContent(content, run.task.workspacePath || null, run.id)}</div>`, mentions);
+      body = memberMentionMarkup(html`<div class="communication-markdown collaboration-markdown">${markdownContent(mentionMarkdown(content), run.task.workspacePath || null, run.id)}</div>`, mentions);
       markdown.set(key, body);
     }
     return body;
@@ -307,7 +309,7 @@ export function createCollaboration({ lanes, renderWorkspace, loadWorkspace, ope
     entry.settled=true;
     view.attachments=(view.attachments || []).filter(item=>!entry.attachments.includes(item));
     for(const item of entry.attachments)if(item.previewURL){URL.revokeObjectURL(item.previewURL);item.previewURL=null;}
-    if(view.draft===entry.draft && (view.draftRevision || 0)===entry.draftRevision)view.draft='';
+    if(view.draft===entry.draft && (view.draftRevision || 0)===entry.draftRevision){view.draft='';view.mentions=[];}
     if(view.sendRequest?.id===entry.id)view.sendRequest=null;
   }
 
@@ -521,8 +523,8 @@ export function createCollaboration({ lanes, renderWorkspace, loadWorkspace, ope
         title="${link.label}" aria-label="${link.label}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
         stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m6 9 3 3-3 3m6 0h5"/></svg></button>`);
     };
-    const body = (content, key) => html`<div class="collaboration-body" data-collaboration-body="${key}">
-      <div class="collaboration-body-content">${collaborationMessageMarkup(content, agents.map(agent => agent.name))}</div></div>`;
+    const body = (content, key, mentions) => html`<div class="collaboration-body" data-collaboration-body="${key}">
+      <div class="collaboration-body-content">${collaborationMessageMarkup(content, mentions)}</div></div>`;
     const staticQuestions = questions => html`<ol class="clarification-static-list">${questions.map((question,index) => html`<li data-clarification-static-question="${question.id}">
       <span>${index + 1}.</span><div>${collaborationMessageMarkup(question.content, agents.map(agent => agent.name))}${question.clarification?.reason
         ? html`<p class="clarification-reason">${question.clarification.reason}</p>` : ''}${messageAttachments(question.attachments || [], run.id, "runs")}</div>
@@ -549,7 +551,7 @@ export function createCollaboration({ lanes, renderWorkspace, loadWorkspace, ope
       html`<span class="collaboration-status">${$tm(item.status)}</span>` : ""}</header>
     <div class="collaboration-content">
       ${item.clarificationQuestions ? staticQuestions(item.clarificationQuestions) : item.clarificationAnswers ? staticAnswers(item.clarificationAnswers)
-        : clarificationBatch ? '' : body(item.content, item.id)}${item.outgoing
+        : clarificationBatch ? '' : body(item.content, item.id, messageMentions(item.content,agents))}${item.outgoing
         ? outgoingAttachmentMarkup(item.outgoing) : clarificationBatch || item.clarificationQuestions || item.clarificationAnswers ? '' : messageAttachments(item.attachments || [], run.id, "runs")}
       ${item.reason ? html`<p>${$tm(item.reason)}</p>` : ""}
       ${clarification && !clarificationBatch && !item.clarificationQuestions && !item.canReply ? clarificationMetadata(clarification) : ''}
@@ -574,8 +576,8 @@ export function createCollaboration({ lanes, renderWorkspace, loadWorkspace, ope
       ${view.replyToMessageId && awaitingReply?.status !== "sending" ? html`<div class="reply-context"><span title="${replyQuestion?.content || ''}">${$t("回复")} <strong>${partyName(replyQuestion?.sender.type,replySender?.name || replyQuestion?.sender.name) || ''}</strong>：${
         replyQuestion?.content || ''}</span><button type="button" class="text-action" data-clear-reply aria-label="${$t("取消当前回复")}">×</button></div>` : ''}
       <div class="mention-wrap"><div class="message-composer-input"><div class="communication-draft-attachments" data-task-attachments>${draftAttachments(view.attachments, "task",
-        view.sending || composerBlocked)}</div><textarea id="instruction-text" name="content" rows="2" placeholder="${pendingQuestions.length ? $t("请先回答上方待答问题…") : $t("输入消息…")}" ${
-        composerBlocked ? 'disabled' : ''}></textarea></div><div class="mention-list"
+        view.sending || composerBlocked)}</div><div class="mention-editor"><div aria-hidden="true" class="mention-layer"></div><textarea id="instruction-text" name="content" rows="2" placeholder="${pendingQuestions.length ? $t("请先回答上方待答问题…") : $t("输入消息…")}" ${
+        composerBlocked ? 'disabled' : ''}></textarea></div></div><div class="mention-list"
         id="mention-list"></div></div>
       ${taskAttachmentInputs}
       <div class="communication-composer-actions">${attachmentControls("task", composerBlocked || view.sending)}<button type="button" class="composer-icon-button" data-task-mention aria-label="${
@@ -629,7 +631,7 @@ export function createCollaboration({ lanes, renderWorkspace, loadWorkspace, ope
     restoreLaneFocus?.();
     $("#instruction-form")?.addEventListener("submit", sendInstruction);
     $("#reply-question")?.addEventListener("change", event => { view.replyToMessageId = event.target.value; });
-    if ($("#instruction-text")) { $("#instruction-text").value = view.draft; $("#instruction-text").disabled = composerBlocked; $("#instruction-text").addEventListener('input',()=>{
+    if ($("#instruction-text")) { $("#instruction-text").value = view.draft; paintMentions($("#instruction-text"),view.mentions); $("#instruction-text").disabled = composerBlocked; $("#instruction-text").addEventListener('input',()=>{
       view.draftRevision=(view.draftRevision || 0)+1;view.sendRequest=null;}); }
     bindTaskAttachments(dock, view, workspace, agents, composerBlocked);
     messageList?.querySelectorAll?.('[data-clarification-batch]').forEach(form => {
@@ -656,7 +658,7 @@ export function createCollaboration({ lanes, renderWorkspace, loadWorkspace, ope
       const entry=view.outbox.get(button.dataset.recoverTaskMessage);if(!entry || view.sending)return;
       if(view.draft && view.draft!==entry.content){toast($t("输入框已有新草稿，请先保存或清空，再恢复这条消息。"),true);return;}
       if(view.attachments.some(item=>!entry.attachments.includes(item))){toast($t("输入框已有新附件，请先保存或移除，再恢复这条消息。"),true);return;}
-      view.draft=entry.content;view.draftRevision=(view.draftRevision || 0)+1;view.replyToMessageId=entry.replyToMessageId || '';
+      view.draft=entry.draft;view.mentions=entry.mentions || [];view.draftRevision=(view.draftRevision || 0)+1;view.replyToMessageId=entry.replyToMessageId || '';
       entry.draft=view.draft;entry.draftRevision=view.draftRevision;
       entry.attachments.forEach(item=>{if(!item.previewURL && imageAttachment(item.file.name))item.previewURL=URL.createObjectURL(item.file);});
       view.attachments=[...entry.attachments];view.sendRequest={id:entry.id,signature:entry.signature};

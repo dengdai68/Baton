@@ -550,14 +550,18 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
     // Handover review of one member's own console, from a pinned high-water
     // position in either direction: bodies, tools, errors and session or
     // execution boundaries. Prompt snapshots and routine bookkeeping stay out.
-    consoleReviewPage({runId=null,conversationId=null,actorIds,boundary=null,high=null,descending=false,limit=20}) {
+    consoleReviewPage({traceId=null,runId=null,conversationId=null,actorIds,boundary=null,high=null,descending=false,limit=20}) {
       if(!Array.isArray(actorIds)||!actorIds.length||!Number.isSafeInteger(limit)||limit<1||limit>200)throw new Error('控制台回顾参数无效');
       const type="json_extract(value_json,'$.type')",runtimeBody="(json_extract(value_json,'$.data.auditVersion')=2 AND (json_extract(value_json,'$.data.contentRef') IS NOT NULL OR json_extract(value_json,'$.data.presentation') IN ('tool','tool_result','error')))";
       const actors=actorIds.map(()=>'?').join(',');
       const where=runId!==null
         ? ["collection='events'","json_extract(value_json,'$.runId')=?",`json_extract(value_json,'$.actor.id') IN (${actors})`,`(${type} IN ('trace.accepted','trace.failed','trace.cancelled','session.created','session.resumed','session.reset','session.runtime_changed') OR (${type}='runtime.event' AND ${runtimeBody}))`]
         : ["collection='communicationEvents'","json_extract(value_json,'$.conversationId')=?",`json_extract(value_json,'$.agentId') IN (${actors})`,`(${type} IN ('started','completed','failed','cancelled','session_reset','session.created','session.resumed') OR (${type}!='prompt.snapshot' AND ${runtimeBody}))`];
-      const values=[runId!==null?runId:conversationId,...actorIds];
+      const values=[runId??conversationId,...actorIds];
+      if (traceId) {
+        where.push("json_extract(value_json,'$.data.traceId')=?");
+        values.push(traceId);
+      }
       const top=high??(database.prepare(`SELECT MAX(position) high FROM workspace_event_rows WHERE ${where.join(' AND ')}`).get(...values).high||0);
       where.push('position<=?');values.push(top);
       if(boundary!==null){where.push(descending?'position<?':'position>?');values.push(boundary);}

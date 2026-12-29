@@ -1,5 +1,6 @@
 // Data hooks over the open workspace. Keys are scoped by workspace id so data
 // from another Mac never shows after switching.
+import type { Mention } from '@shared/contracts/addresses.mjs';
 import { QueryObserver, type QueryKey, useMutation, type UseMutationOptions, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 
 import { useIsFocused } from 'expo-router/react-navigation';
@@ -37,22 +38,30 @@ export function useWorkspaceDraft<T>(resource: string, id: string, field: string
   return useLocalValue(['draft', resource, id, field], initial, Infinity);
 }
 
+type MessageDraft = {text:string; mentions:Mention[]};
+const emptyDraft: MessageDraft = {text:"",mentions:[]};
+
 /** TextInput must see each native edit in the same update, including mid-string edits. */
 export function useMessageDraft(resource: 'chat' | 'run' | 'run-reply', id: string) {
   const client = useQueryClient();
   const { active } = useSession();
   const workspaceId = active?.id ?? 'none';
-  const observer = useMemo(() => new QueryObserver<string>(client, {
+  const observer = useMemo(() => new QueryObserver<MessageDraft>(client, {
     queryKey: ['ws', workspaceId, 'draft', resource, id, 'draft'],
-    enabled: false, initialData: '', gcTime: Infinity, staleTime: Infinity,
+    enabled: false, initialData: emptyDraft, gcTime: Infinity, staleTime: Infinity,
   }), [client, workspaceId, resource, id]);
   // useQuery batches observer notifications onto a later tick. A controlled
   // native input can receive its previous value before that tick arrives.
   const subscribe = useCallback((notify: () => void) => observer.subscribe(notify), [observer]);
-  const snapshot = () => client.getQueryData<string>(observer.options.queryKey) ?? '';
-  const text = useSyncExternalStore(subscribe, snapshot, snapshot);
-  return [text, (value: string | ((current: string) => string)) =>
-    client.setQueryData<string>(observer.options.queryKey, old => typeof value === 'function' ? value(old ?? '') : value)] as const;
+  const snapshot = () => client.getQueryData<MessageDraft>(observer.options.queryKey) ?? emptyDraft;
+  const draft = useSyncExternalStore(subscribe, snapshot, snapshot);
+  // Store the displayed string and its recipient ranges as one edit, including draft restoration.
+  const change = (value: string | ((current:string)=>string), mentions?:Mention[]) =>
+    client.setQueryData<MessageDraft>(observer.options.queryKey, (old=emptyDraft) => {
+      const text = typeof value === 'function' ? value(old.text) : value;
+      return {text, mentions:mentions ?? (text===old.text ? old.mentions : [])};
+    });
+  return [draft.text, change, draft.mentions] as const;
 }
 
 /** GET a JSON resource of the open workspace. */

@@ -4,17 +4,17 @@
 
 从 [Runtime 清单](../client/runtime-providers.mjs) 核对命令、模型与思考等级，再查 [仓库 Skill 矩阵](#任务仓库-skill-与-runtime-能力矩阵)、[插件兼容性](26-runtime-plugin-compatibility.md)、[会话指令](22-prompt-assembly.md) 和 下文的用量表。表中记录 Baton 使用的接口，版本升级时按真实请求重新验证。
 
-| Runtime | 应用指令与会话 | 经理和沟通的结构化结果 | 适配代码 |
+| Runtime | 应用指令与会话 | 正文与协调 | 适配代码 |
 | --- | --- | --- | --- |
-| Claude Code | 追加指令文件，关闭旧快照，指定 UUID 或 --resume | --json-schema | [local-cli](../server/runtime/local-cli.mjs) |
-| Codex | developer instructions，精确线程 ID，变更时同步指令 | exec 的 --output-schema 或 turn/start 的 outputSchema | [local-cli](../server/runtime/local-cli.mjs)、[App Server](../server/runtime/codex-app-server.mjs) |
-| DeepSeek Harness | SDK 私有会话，systemPrompt.section | 主代理结束 Hook | [dsh](../server/runtime/dsh.mjs) |
-| Cursor | 应用指令与本轮输入分段，--resume | stop 或原会话纠正 | [portable](../server/runtime/portable-cli.mjs) |
-| Gemini CLI | GEMINI_SYSTEM_MD，--resume | 支持的模型下发 responseJsonSchema，其余校验正文 | portable |
-| Qwen Code | --append-system-prompt，--resume | --json-schema 和 structured_result | portable |
-| Kimi Code | 首轮 Agent 文件引用成员指令文件，--session | Stop 或原会话纠正 | portable |
-| Pi | 私有会话文件、显式工具与扩展 | agent_before_settle | portable |
-| OpenCode | 独立服务的 baton Agent，--session | experimental.idle 或原会话纠正 | portable |
+| Claude Code | 追加指令文件，关闭旧快照，指定 UUID 或 --resume | 最终文本 + MCP | [local-cli](../server/runtime/local-cli.mjs) |
+| Codex | developer instructions，精确线程 ID，变更时同步指令 | 最终文本 + MCP | [local-cli](../server/runtime/local-cli.mjs)、[App Server](../server/runtime/codex-app-server.mjs) |
+| DeepSeek Harness | SDK 私有会话，systemPrompt.section | 最终文本 + MCP | [dsh](../server/runtime/dsh.mjs) |
+| Cursor | 应用指令与本轮输入分段，--resume | 最终文本 + MCP | [portable](../server/runtime/portable-cli.mjs) |
+| Gemini CLI | GEMINI_SYSTEM_MD，--resume | 最终文本 + MCP | portable |
+| Qwen Code | --append-system-prompt，--resume | 最终文本 + MCP | portable |
+| Kimi Code | 首轮 Agent 文件引用成员指令文件，--session | 最终文本 + MCP | portable |
+| Pi | 私有会话文件、显式工具与扩展 | 最终文本 + MCP | portable |
+| OpenCode | 独立服务的 baton Agent，--session | 最终文本 + MCP | portable |
 
 共享项包括任务、单聊、群聊、员工绑定 Skill、独立 MCP、取消和 Trace。可调用工具取决于场景及员工职责。插件中声明的子代理、Hooks、命令和工具权限需逐组件核对目标方言。普通员工交接支持文字，格式校验和业务验收相互独立。
 
@@ -46,7 +46,7 @@ Qwen 的指令摘要和快照取实际传给 --append-system-prompt 的文本。
 
 无法通过原生命令安全查询模型目录时返回明确错误并保留手工输入，不编造模型/档位。安装只读检查执行 PATH；未安装的槽位仍可见，但不能启用、测试或启动。账号登录继续由各 CLI 自己管理。
 
-OpenCode 使用 `opencode api --standalone model.list` 查询模型及变体元数据，只投影可公开模型字段。Gemini 的应用系统指令通过私有 `GEMINI_SYSTEM_MD` 文件传递，按成员创建稳定的私有 `GEMINI_CLI_HOME`；继承普通用户偏好以及账号、模型和连接环境，仅加载所选 Skill/MCP，关闭未选择的 Hook，并显式跳过目录交互信任提示；Qwen追加系统指令，Kimi Code 2 使用创建时绑定的 Markdown Agent，每轮从私有指令文件读取最新应用说明，Pi追加系统文件，OpenCode 使用本轮私有 Agent 配置、独立服务器及关闭自动更新。Cursor没有独立系统指令参数时，显式在本轮消息前缀传入应用指令，属于传输能力限制，不能声称为原生system角色。新增适配器通过相同私有历史桥加载 baton_history，不另造历史接口。
+OpenCode 使用 `opencode api --standalone model.list` 查询模型及变体元数据，只投影可公开模型字段。Gemini 的应用系统指令通过私有 `GEMINI_SYSTEM_MD` 文件传递，按成员创建稳定的私有 `GEMINI_CLI_HOME`；继承普通用户偏好以及账号、模型和连接环境，仅加载所选 Skill/MCP，关闭未选择的 Hook，并显式跳过目录交互信任提示；Qwen追加系统指令，Kimi Code 2 使用创建时绑定的 Markdown Agent，每轮从私有指令文件读取最新应用说明，Pi追加系统文件，OpenCode 使用本轮私有 Agent 配置、独立服务器及关闭自动更新。Cursor没有独立系统指令参数时，显式在本轮消息前缀传入应用指令，属于传输能力限制，不能声称为原生system角色。新增适配器通过相同私有历史桥加载 baton_platform、baton_task、baton_conversation 及本轮可用的 baton_team，不另造历史接口。
 
 ## 原生接口依据
 
@@ -138,13 +138,13 @@ Cursor、Gemini、Qwen 和 Pi 的成员配置投影包含普通用户偏好。Ki
 
 跨 Provider 汇总保留各原生分项。展示的 totalTokens 优先取 Provider 的明确总数，否则只合并互不重叠的分项。Claude、Cursor、Pi、DSH 和 OpenCode 的缓存需另计；OpenCode 的 reasoning 也需另计。
 
-原生工具配置可同时登记 baton_history 和 baton_memory，后者的员工和来源由宿主设置。
+原生工具配置可同时登记 baton_platform、baton_task、baton_conversation、baton_team 和 baton_memory，后者的员工和来源由宿主设置。
 
-## 结构化交付
+## 正文与协调
 
-沟通回复和经理决定都向运行时传递对应 JSON Schema。Claude Code 和 Qwen Code 使用 `--json-schema`，Codex 使用 `--output-schema` 或 app-server 的 `outputSchema`。Qwen 的最终交付取自原生 `structured_result`。Gemini CLI 可在主聊天的模型配置中下发 `responseMimeType` 和 `responseJsonSchema`；仅对明确支持同时使用工具和结构化输出的模型启用。旧模型和未知模型仍校验最终文本。DeepSeek Harness 在主代理的结束 Hook 中校验。只有事件流 JSON 格式的 CLI 由 Baton 校验最终回复，格式错误时在同一已确认会话内要求模型纠正，最多两次。没有 Schema 的普通员工交接可使用文字。
+所有适配器都须支持无 outputSchema 的最终文本和按调用注入的私有 MCP。任务与沟通不下发最终输出 Schema，不运行格式纠正。CLI 自身的 JSONL、SDK 事件以及内部历史压缩的结构化输出仍按各自契约处理。
 
-Cursor、Kimi、Pi 和 OpenCode 按调用注册私有结束 Hook。Cursor 的 stop 可返回后续指令；无界面 CLI 只发 sessionEnd 时，Baton 取同一会话的最终结果，在原会话续接纠正。Kimi 的 Stop 交回校验错误；若打印进程已退出，仍可续接。Pi 在 agent_before_settle 追加校验反馈。OpenCode 在支持 experimental.idle 的版本于主会话空闲前检查最后一个助手消息。有后台工作时不提前判定完成。Hook 与适配器共用两次纠正预算，并在 Trace 标出反馈来源。
+单聊不加载交互服务。任务和群聊通过最终正文 `<mention:员工ID/>` 定向投递，经理派工、成员咨询与完成回报共用这一格式。普通 @姓名、引用和代码示例不唤醒成员。任务按投递职责提供 coordinate 和 ask_user。每轮使用独立 socket，不能依赖原生会话缓存的旧工具或旧环境。真实验收要看工具回执、成员实际收到的指令、原生会话 ID 与最终待验收状态。
 
 九种 Runtime 的实际子进程接收环境变量。设置中的连接测试和模型目录使用 Runtime 默认值；任务与沟通调用另外应用员工覆盖。
 
@@ -155,7 +155,7 @@ Cursor、Kimi、Pi 和 OpenCode 按调用注册私有结束 Hook。Cursor 的 st
 每个 Provider 显式声明传输、结构化输出、纠错和会话能力，未接入的控制操作不得当作支持。Baton 以执行尝试、原生会话和轮次共同判定事件归属。仅归属本轮的事件能确认输入、累计费用或结束调用。回放只保存经过白名单投影的协议事件类别、相对顺序、匿名句柄和结束结果，不保存提示词、参数、工具内容或身份凭据。
 切换 Provider 时按当前任务或当前会话的可见范围生成交接资料，按时间顺序传给目标 Provider。超出预算时保留可核对原文、滚动摘要和近期原文。模型和思考等级变化不触发跨 Provider 交接。没有历史会话恢复入口。
 
-各 Provider 的普通任务执行都可注册同一 `ask_user` 工具；保存成功后忽略迟到的协调输出，经理不因缺少普通 Schema 决策而重试。
+各 Provider 的普通任务执行都可注册同一 `ask_user` 工具；保存成功后忽略迟到的协调输出，经理不因缺少协调动作而重试。
 
 ## 任务仓库 Skill 与 Runtime 能力矩阵
 

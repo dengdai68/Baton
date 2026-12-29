@@ -1,3 +1,4 @@
+import {coordinateFixture} from './helpers/provider-ask-user.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore } from '../server/store.mjs';
@@ -97,7 +98,7 @@ test('batch reply is atomic, keeps option order, and resumes only after the enti
   assert.deepEqual(raw().map(row=>row.kind),['clarification_question','clarification_answer']);
   assert.equal(raw()[1].replyToMessageId,replyToMessageId);
   assert.equal(raw()[1].sequence,raw()[0].sequence+1);
-  const history=store.currentTaskQuery(run.id,run.taskId,delivery.recipientAgentId,'current_collaboration',{limit:2});
+  const history=store.currentTaskQuery(run.id,run.taskId,delivery.recipientAgentId,'read_collaboration',{limit:2});
   assert.equal(history.items.length,2);
   const answer=history.items.find(item=>item.kind==='clarification_answer');
   assert.equal(answer.replyTo,replyToMessageId);
@@ -151,7 +152,7 @@ test('orchestrator treats a saved question as the terminal result and allows fas
    ].join('\n\n');
    assert.ok(input.prompt.includes(expected),input.prompt);
    assert.doesNotMatch(input.prompt,/原始问题（仅供参考）|澄清答复/);
-   return {finalText:JSON.stringify({summary:'收到四条回答',coordination:{managerDecision:{nextNodeId:null,nextAgentId:null}}})};
+   await coordinateFixture(input,{action:'submit'});return {finalText:'收到四条回答'};
   }});
   assert.equal(calls,2);
   assert.equal(store.listDispatches(run.id).filter(item=>item.id===firstDispatch).length,1);
@@ -168,11 +169,11 @@ test('real MCP SDK asks a batch and the bridge rejects duplicate questions witho
   try {
   await withHistoryTools(store,run.manager,{taskId:run.taskId,runId:run.id,traceId:trace.id,dispatchId:delivery.id,runtime:{},prompt:'test'},async input=>{
    const config=JSON.parse(await readFile(input.historyMcp.configPath,'utf8'));
-   assert.ok(config.mcpServers.baton_interaction);
+   assert.ok(config.mcpServers.baton_team);
    assert.doesNotMatch(input.systemPrompt,/收到 waiting|立即结束本轮|allowInput|默认允许自填/);
    client=new Client({name:'ask-test',version:'1'});
-   await client.connect(new StdioClientTransport({...input.interactionMcp,stderr:'pipe'}));
-   const tools=await client.listTools();assert.deepEqual(tools.tools.map(item=>item.name),['ask_user']);
+   await client.connect(new StdioClientTransport({...input.historyMcp.servers.baton_team,stderr:'pipe'}));
+   const tools=await client.listTools();assert.deepEqual(tools.tools.map(item=>item.name),['ask_user','coordinate']);
    const field=tools.tools[0].inputSchema.properties.questions.items.properties.allowInput;
    assert.equal(field.default,true);
    assert.match(field.description,/默认 true.*直接输入答案.*false 时不显示输入框.*只能从选项中选择/);
@@ -205,9 +206,9 @@ test('automation execution neither registers nor advertises ask_user',async()=>{
   assert.equal(store.canAskUser(active(store,run.id,trace.id,delivery.recipientAgentId)),false);
   await withHistoryTools(store,run.manager,{taskId:run.taskId,runId:run.id,traceId:trace.id,dispatchId:delivery.id,runtime:{},prompt:'automation'},async input=>{
    const config=JSON.parse(await readFile(input.historyMcp.configPath,'utf8'));
-   assert.equal(config.mcpServers.baton_interaction,undefined);
-   assert.equal(input.interactionMcp,null);
-   assert.doesNotMatch(input.systemPrompt,/baton_interaction\.ask_user/);
+   assert.ok(config.mcpServers.baton_team);
+   assert.ok(!input.historyMcp.servers.baton_team.args.includes('--ask-user'));
+   assert.doesNotMatch(input.systemPrompt,/baton_team\.ask_user/);
   });
  } finally {store.close();}
 });

@@ -15,11 +15,11 @@ import { readArtifactSafely, artifactPresentation, attachmentImageType, rasterIm
 /** Upload attachment. */
 async function uploadAttachment({ app, request, response, params, searchParams }) {
   const { workspaceRoot } = app;
-  const taskAttachment = params.runId !== undefined;
+  const taskAttachment = params.chatId === undefined;
   if (!/^application\/octet-stream(?:;|$)/i.test(request.headers["content-type"] || "")) throw new Error("附件上传需要 application/octet-stream");
-  const key = params.runId ?? params.chatId;
-  if (taskAttachment) app.store.assertRunAttachmentUpload(key);
-  else app.store.prepareCommunicationWorkspace(key, join(workspaceRoot, "communications"));
+  const key = params.runId ?? params.chatId ?? null;
+  if (params.runId) app.store.assertRunAttachmentUpload(key);
+  if (params.chatId) app.store.prepareCommunicationWorkspace(key, join(workspaceRoot, "communications"));
   let record;
   try {
     record = await app.runFiles[taskAttachment ? "writeRunAttachment" : "writeCommunicationAttachment"](
@@ -36,7 +36,7 @@ async function uploadAttachment({ app, request, response, params, searchParams }
   try {
     sendJson(response, 201, { attachment: app.store[taskAttachment ? "registerRunAttachment" : "registerCommunicationAttachment"](key, record) });
   } catch (error) {
-    await app.runFiles[taskAttachment ? "discardRunAttachment" : "discardCommunicationAttachment"](key, record).catch((cleanup) =>
+    await (key === null ? app.runFiles.discardTaskAttachment(record) : app.runFiles[taskAttachment ? "discardRunAttachment" : "discardCommunicationAttachment"](key, record)).catch((cleanup) =>
       diagnostic("communication.attachment_cleanup_failed", { error: cleanup })
     );
     throw error;
@@ -46,10 +46,11 @@ async function uploadAttachment({ app, request, response, params, searchParams }
 
 /** Download attachment. */
 async function downloadAttachment({ app, request, response, params, query }) {
-  const taskAttachment = params.runId !== undefined;
-  const key = params.runId ?? params.chatId,
-    scope = taskAttachment ? "runs" : "communications",
-    record = app.store[taskAttachment ? "getRunAttachment" : "getCommunicationAttachment"](key, params.attachmentId);
+  const key = params.runId ?? params.taskId ?? params.chatId;
+  const taskFile = !params.chatId && app.store.getTaskAttachment(params.taskId, params.attachmentId, params.runId);
+  const scope = taskFile ? 'tasks' : params.runId ? 'runs' : 'communications';
+  const record = taskFile || (params.runId ? app.store.getRunAttachment(key, params.attachmentId)
+    : app.store.getCommunicationAttachment(key, params.attachmentId));
   const preview = query.preview === true,
     thumbnail = preview && query.thumbnail === true;
   const etag = '"' + record.sha256 + (thumbnail ? "-thumbnail-v1" : "") + '"';
@@ -252,6 +253,9 @@ export const attachmentRoutes = {
   routes: [
     { method: "GET", path: "/api/communications/:chatId/working-directory/content", contract: tasks.file, handler: getWorkingFile },
     { method: "POST", path: "/api/communications/:chatId/attachments", handler: uploadAttachment },
+    { method: "POST", path: "/api/tasks/attachments", handler: uploadAttachment },
+    { method: "GET", path: "/api/tasks/:taskId/attachments/:attachmentId", contract: tasks.attachment, handler: downloadAttachment },
+    { method: "HEAD", path: "/api/tasks/:taskId/attachments/:attachmentId", contract: tasks.attachment, handler: downloadAttachment },
     { method: "POST", path: "/api/runs/:runId/attachments", handler: uploadAttachment },
     { method: "GET", path: "/api/communications/:chatId/attachments/:attachmentId", contract: communications.attachment, handler: downloadAttachment },
     { method: "HEAD", path: "/api/communications/:chatId/attachments/:attachmentId", contract: communications.attachment, handler: downloadAttachment },

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
+import { QueryClient } from '@tanstack/react-query';
 
 import { clarificationBatches, editClarificationText, emptyReplyDraft, prepareClarificationReply, toggleClarificationOption } from '../src/features/workspace/clarification.ts';
 
@@ -12,9 +13,10 @@ const stubs: Record<string, string> = {
   '@tanstack/react-query': 'export class QueryObserver {}; export const useInfiniteQuery = () => ({}); export const useMutation = () => ({}); export const useQuery = () => ({}); export const useQueryClient = () => ({});',
 };
 const hook = registerHooks({ resolve(name, context, next) {
+  if (name === '@shared/console-projections.mjs') return next('../../../client/console-projections.mjs', { ...context, parentURL: import.meta.url });
   return stubs[name] ? { url: 'data:text/javascript,' + encodeURIComponent(stubs[name]), shortCircuit: true } : next(name, context);
 }});
-const { pendingQuestionRecord } = await import('../src/features/workspace/data.ts');
+const { pendingQuestionRecord, applyReplyReceipt, collaborationItems } = await import('../src/features/workspace/data.ts');
 hook.deregister();
 type Question = import('../src/features/workspace/data.ts').Question;
 
@@ -88,4 +90,66 @@ test('an off-page pending question is projected without a fabricated answer', ()
   assert.equal(row.clarification, question.clarification);
   assert.equal(row.statusCode, 'waiting');
   assert.equal(row.replyId, question.id);
+});
+
+test('a saved reply survives late reads, re-entry and repeated receipts without losing history', async () => {
+  const cache = new QueryClient();
+  const scope = ['ws', 'mac'];
+  const run = { id: 'r', status: 'awaiting_human', task: { status: 'awaiting_human' } };
+  const human = { type: 'human', id: 'h', name: 'Me' };
+  const agent = { type: 'agent', id: 'a', name: 'Agent' };
+  const question = { id: 'q', sender: agent, recipient: human, content: 'Ready?', sequence: 81, createdAt: '2026-12-29T13:08:50Z' };
+  const message = { id: 'a', clientRequestId: 'req', kind: 'clarification_answer', sender: human, recipient: agent,
+    replyToMessageId: 'q', content: 'Ready', createdAt: '2026-12-29T13:13:49Z' };
+  const runKey = [...scope, 'run', run.id], historyKey = [...scope, 'collaboration', run.id];
+  const old = { run, pendingQuestions: [question] };
+  const history = { pages: [{ items: [pendingQuestionRecord(question)], total: 2, nextBefore: 'older' },
+    { items: [{ id: 'old' }], total: 2 }], pageParams: [null, 'older'] };
+  cache.setQueryData(runKey, old);
+  cache.setQueryData(historyKey, history);
+  const delayed = Promise.withResolvers<void>();
+  const reads = Promise.allSettled([cache.fetchQuery({ queryKey: runKey, queryFn: async () => { await delayed.promise; return old; } }),
+    cache.fetchQuery({ queryKey: historyKey, queryFn: async () => { await delayed.promise; return history; } })]);
+  const apply = () => applyReplyReceipt(cache, scope, run, question, { message, resumed: true });
+  apply();
+  delayed.resolve();
+  await reads;
+  assert.equal(cache.getQueryData(runKey).run.status, 'running');
+  assert.equal(cache.getQueryData(historyKey).pages[0].items[1].content, 'Ready');
+  apply();
+  const saved = cache.getQueryData(historyKey);
+  assert.equal(saved.pages[0].total, 3);
+  assert.equal(saved.pages[0].items[0].canReply, false);
+  assert.equal(saved.pages[0].items[0].status, '');
+  assert.equal(saved.pages[0].items[1].replyToSequence, 81);
+  assert.equal(collaborationItems(saved.pages).length, 3);
+  assert.deepEqual(saved.pageParams, history.pageParams);
+  assert.deepEqual(cache.getQueryData(runKey).pendingQuestions, []);
+  cache.setQueryData(runKey, {run, pendingQuestions: [question, {...question, id:'other'}]});
+  apply();
+  assert.equal(cache.getQueryData(runKey).run.status, 'awaiting_human');
+  assert.deepEqual(cache.getQueryData(runKey).pendingQuestions.map(q => q.id), ['other']);
+  cache.clear();
+});
+
+test('a batch receipt keeps question text and per-answer files without assuming the run resumed', () => {
+  const cache = new QueryClient();
+  const scope = ['ws', 'mac'];
+  const run = { id: 'r', status: 'awaiting_human', task: { status: 'awaiting_human' } };
+  const human = { type: 'human', id: 'h', name: 'Me' };
+  const agent = { type: 'agent', id: 'agent', name: 'Agent' };
+  const question = { id: 'q', sender: agent, recipient: human, sequence: 81, content: 'Two questions',
+    createdAt: '2026-12-29T13:08:50Z', clarification: {questions: [{question:'Where?'}, {question:'File?'}]} };
+  const file = { id: 'file', name: 'demo.png' };
+  const message = { id: 'answer', clientRequestId: 'req', kind: 'clarification_answer', sender: human, recipient: agent,
+    replyToMessageId: 'q', content: '1. Here\n2. See file', createdAt: '2026-12-29T13:13:49Z', attachments: [file],
+    clarificationAnswer: { answers: [{content:'Here', attachmentIndices:[]}, {content:'', attachmentIndices:[0]}] } };
+  const runKey = [...scope, 'run', run.id];
+  cache.setQueryData(runKey, { run, pendingQuestions: [question] });
+  applyReplyReceipt(cache, scope, run, question, {message, resumed:false});
+  const saved = cache.getQueryData([...scope, 'collaboration', run.id]);
+  const answers = saved.pages[0].items.find(row=>row.id===message.id).clarificationAnswers;
+  assert.deepEqual(answers.map(row=>[row.question, row.content, row.attachments]), [['Where?', 'Here', []], ['File?', '', [file]]]);
+  assert.equal(cache.getQueryData(runKey).run.status, 'awaiting_human');
+  cache.clear();
 });

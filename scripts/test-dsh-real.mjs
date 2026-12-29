@@ -125,7 +125,7 @@ try {
   const calls = consolePage.events.filter(event => event.data?.presentation === 'tool').map(event => event.data.toolName);
   assert.ok(calls.includes('skill'), 'DeepSeek Harness activated the selected Skill natively');
   assert.ok(calls.some(name => name?.includes('read_probe')), 'DeepSeek Harness called the selected MCP');
-  assert.ok(calls.some(name => name?.includes('baton_history')), 'DeepSeek Harness queried platform history');
+  assert.ok(calls.some(name => name?.includes('baton_conversation')), 'DeepSeek Harness queried platform history');
   assert.ok(calls.includes('Task') || calls.includes('Agent'),'source subagent was invoked through the real native child adapter');
   assert.ok(consolePage.events.some(event=>event.data?.providerEventType==='dsh.subagent' || event.message==='插件子代理已开始独立执行'),'independent child lifecycle is audited');
   assert.match(await readFile(hookLog,'utf8'),/invoked/,'source command Hook actually ran');
@@ -178,7 +178,7 @@ try {
   // One real employee who is both manager and sole member: every 经理决策 is
   // self-addressed, and the collaboration record must not render a self target.
   const soloSecret = 'SELF-' + randomBytes(6).toString('hex');
-  const { agent: solo } = await api('/api/agents', { name: 'DeepSeek Harness 自办工程师', description: '单人自办验收', systemPrompt: '本任务只有你一位数字员工，你同时是经理。直接在任务工作目录创建 solo-delivery.txt：第一行写校验码 ' + soloSecret + '，第二行写“由经理本人完成”。完成后提交人类验收（managerDecision nextNodeId=null, nextAgentId=null）。不要派给其他人，不要向人类提问。', runtime: { profileId: slot.id, extensionSelection: { pluginIds: [], mcpIds: [] } } });
+  const { agent: solo } = await api('/api/agents', { name: 'DeepSeek Harness 自办工程师', description: '单人自办验收', systemPrompt: '本任务只有你一位数字员工，你同时是经理。直接在任务工作目录创建 solo-delivery.txt：第一行写校验码 ' + soloSecret + '，第二行写“由经理本人完成”。完成后提交人类验收（调用 coordinate 的 submit）。不要派给其他人，不要向人类提问。', runtime: { profileId: slot.id, extensionSelection: { pluginIds: [], mcpIds: [] } } });
   const { task: soloTask } = await api('/api/tasks', { managerAgentId: solo.id, title: '经理自办协作记录验收', objective: '创建 solo-delivery.txt：第一行校验码 ' + soloSecret + '，第二行“由经理本人完成”。', memberAgentIds: [solo.id] });
   const { run: soloRun } = await api('/api/tasks/' + soloTask.id + '/run', {});
   const soloWorkspace = await wait('solo manager task reaches acceptance', async () => { const value = await api('/api/runs/' + soloRun.id + '/workspace?view=compact', null, 'GET'); if (value.run.status === 'failed') throw new Error('solo run failed: ' + (value.run.failure?.message || '')); return value.run.status === 'awaiting_acceptance' ? value : null; });

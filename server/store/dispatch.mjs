@@ -21,25 +21,30 @@ export function dispatchCommands(
       return clone(journal.select("dispatches", "runId", runId).map(dispatchView));
     },
 
+    validateManagerAssignments(runId, delivery, assignments) {
+      const current = getRun(runId);
+      if (delivery.recipientAgentId !== current.manager.id) throw new Error("只有当前经理可以派工");
+      if (!Array.isArray(assignments) || !assignments.length) throw new Error("assignments 必须是非空派工数组");
+      const recipients = new Set();
+      for (const assignment of assignments) {
+        if (
+          !assignment || typeof assignment !== "object" || Array.isArray(assignment) ||
+          Object.keys(assignment).some((key) => !["nextNodeId", "nextAgentId", "instruction"].includes(key))
+        ) throw new Error("派工项仅接受 nextNodeId、nextAgentId、instruction");
+        assertNode(current, assignment.nextNodeId);
+        if (
+          !runAgent(current, assignment.nextAgentId) || assignment.nextAgentId === current.manager.id ||
+          recipients.has(assignment.nextAgentId)
+        ) throw new Error("派工接收者必须是其他成员，且同批不能重复");
+        text(assignment.instruction, "派工指令");
+        recipients.add(assignment.nextAgentId);
+      }
+    },
+
     enqueueManagerAssignments(runId, delivery, assignments) {
       return this.transaction(() => {
+        this.validateManagerAssignments(runId, delivery, assignments);
         const current = getRun(runId);
-        if (delivery.recipientAgentId !== current.manager.id) throw new Error("只有当前经理可以派工");
-        if (!Array.isArray(assignments) || !assignments.length) throw new Error("assignments 必须是非空派工数组");
-        const recipients = new Set();
-        for (const assignment of assignments) {
-          if (
-            !assignment || typeof assignment !== "object" || Array.isArray(assignment) ||
-            Object.keys(assignment).some((key) => !["nextNodeId", "nextAgentId", "instruction"].includes(key))
-          ) throw new Error("派工项仅接受 nextNodeId、nextAgentId、instruction");
-          assertNode(current, assignment.nextNodeId);
-          if (
-            !runAgent(current, assignment.nextAgentId) || assignment.nextAgentId === current.manager.id ||
-            recipients.has(assignment.nextAgentId)
-          ) throw new Error("派工接收者必须是其他成员，且同批不能重复");
-          text(assignment.instruction, "派工指令");
-          recipients.add(assignment.nextAgentId);
-        }
         return assignments.map((assignment, index) => {
           const dedupeKey = `assignment:${delivery.id}:${index}`;
           const existing = journal.select("dispatches", "runId", runId).find((item) => item.dedupeKey === dedupeKey);

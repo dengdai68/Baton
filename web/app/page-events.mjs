@@ -4,9 +4,9 @@ import { observeConsoleContent } from "./console-content.mjs";
 import { $t } from "/client/i18n.mjs";
 import { fitWorkflowGraph, formatWorkflowGraph, resetWorkflowGraph, zoomWorkflowGraph } from "../workflow-graphs.mjs";
 import { showTaskMentions } from "./collaboration.mjs";
-import { handleMentionKey, insertComposerLineBreak, keepCaretOutsideMention, selectMentionForDeletion, skipMentionWithArrow } from "../communication.js";
+import { activeMention, closeMovedMention, pickMention, updateComposerText, handleMentionKey, insertComposerLineBreak, keepCaretOutsideMention, selectMentionForDeletion, skipMentionWithArrow } from "../communication.js";
 import { createFloatingList, closeFloatingList, closeFloatingLists } from "../floating-list.mjs";
-import { mentionables, workflowDisplay, workspaceAgents } from "/client/console-projections.mjs";
+import { workflowDisplay, workspaceAgents } from "/client/console-projections.mjs";
 import { routeFromLocation, state, session, consolePage, workspaceView, runOfTask } from "./state.mjs";
 import { $, toast, $$, renderTitleCount } from "./components.mjs";
 import { api } from "./api.mjs";
@@ -356,7 +356,7 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
     }
     if ((target = el("[data-delete-task]"))) return openDeleteTaskModal(target.dataset.deleteTask);
     if ((target = el("[data-task-mention]"))) { const input = $("#instruction-text"); input.focus(); input.setRangeText("@", input.selectionStart, input.selectionEnd, "end");
-      input.dispatchEvent(new Event("input", {bubbles:true})); return; }
+      input.dispatchEvent(new InputEvent("input", {bubbles:true,inputType:"insertText",data:"@"})); return; }
     if ((target = el("[data-close-task-details]"))) { workspaceView().detailsByTab ||= {}; workspaceView().detailsByTab[detailsTab(workspaceView())] = false; renderWorkspace();
       $("[data-toggle-task-details]")?.focus(); return; }
     if ((target = el("[data-toggle-task-details]"))) { workspaceView().detailsByTab ||= {}; workspaceView().detailsByTab[detailsTab(workspaceView())] = !workspaceView().detailsOpen;
@@ -445,10 +445,7 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
       const textarea = $("#instruction-text");
       if (!textarea || textarea.disabled) return;
       const upto = textarea.value.slice(0, textarea.selectionStart);
-      const prefix = upto.replace(/@[^\s@]{0,12}$/, `@${target.dataset.mentionInsert} `);
-      textarea.value = prefix + textarea.value.slice(textarea.selectionStart);
-      textarea.setSelectionRange(prefix.length, prefix.length);
-      workspaceView().draft = textarea.value;
+      pickMention(textarea,workspaceView(),upto.lastIndexOf('@'),{id:target.dataset.mentionId,name:target.dataset.mentionInsert});
       workspaceView().draftRevision=(workspaceView().draftRevision || 0)+1;workspaceView().sendRequest=null;
       textarea.focus();
       $("#mention-list")?.classList.remove("show");
@@ -488,26 +485,24 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
     if ((target = el("[data-terminate-run]"))) return openTerminateModal(target.dataset.terminateRun);
   });
 
-  /** Names that the task composer treats as `@成员` mentions. */
-  function taskMentionNames() {
-    return state.workspace ? mentionables(workspaceAgents(state.workspace, state.agents)).map((item) => item.name) : [];
-  }
+  const taskMentions = () => workspaceView().mentions || [];
   document.addEventListener("click", (event) => {
     if (event.target.id === "instruction-text") {
-      keepCaretOutsideMention(event.target, taskMentionNames());
-      showTaskMentions(event.target);
+      keepCaretOutsideMention(event.target, taskMentions());
+      closeFloatingList($("#mention-list"));
     }
   });
 
   document.addEventListener("input", event => {
     if (event.target.id !== "instruction-text") return;
-    workspaceView().draft = event.target.value;
-    showTaskMentions(event.target);
+    updateComposerText(event.target,workspaceView());
+    if (activeMention(event)) showTaskMentions(event.target);
+    else closeFloatingList($("#mention-list"));
   });
   document.addEventListener("selectionchange", event => {
     if (event.target.id !== "instruction-text" || document.activeElement !== event.target) return;
     const list = $("#mention-list.show");
-    if (list) showTaskMentions(event.target, list.querySelector('[aria-selected="true"]')?.dataset.mentionId);
+    closeMovedMention(event.target,list);
   });
   $("#modal-backdrop").addEventListener('cancel', event => {
     event.preventDefault();
@@ -564,7 +559,7 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
     }
     if (event.target.id === "instruction-text" && !event.isComposing && event.keyCode !== 229) {
       // A typed or picked `@成员` is the recipient (task-actions); it edits as one unit.
-      const mentionNames = taskMentionNames();
+      const mentionNames = taskMentions();
       if (selectMentionForDeletion(event, mentionNames) || skipMentionWithArrow(event, mentionNames)) return;
       const list = $("#mention-list");
       const modified = event.shiftKey || event.metaKey || event.altKey || event.ctrlKey;

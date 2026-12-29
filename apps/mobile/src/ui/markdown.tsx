@@ -1,3 +1,4 @@
+import { mentionMarkdown, mentionKey, mentionLabel } from '@shared/contracts/addresses.mjs';
 // Safe Markdown for collaboration, chat and file previews. Parsed with marked
 // (the Mac client's parser) and rendered to native views: raw HTML is shown as
 // text, only http(s)/mailto links open, @mentions of known members are tinted.
@@ -9,7 +10,7 @@ import { WebView } from 'react-native-webview';
 import { monoFont, useTheme } from '@/theme';
 
 export type Flowchart = {code: string; uri: string; ratio: number};
-type Props = { renderImage?: (href: string) => ReactNode; flowcharts?: Flowchart[]; content: string; mentions?: string[]; size?: 'read' | 'body' | 'small'; tone?: string; textStyle?: TextStyle };
+type Props = { renderImage?: (href: string) => ReactNode; flowcharts?: Flowchart[]; content: string; mentions?: Array<string | {id:string;name:string}>; size?: 'read' | 'body' | 'small'; tone?: string; textStyle?: TextStyle };
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const decodeEntities = (value: string) =>
@@ -20,14 +21,14 @@ export function Markdown({ content, renderImage, flowcharts, mentions = [], size
   const { colors, type } = theme;
   const tokens = useMemo(() => {
     try {
-      return lexer(content || '', { gfm: true, breaks: true });
+      return lexer(mentionMarkdown(content || ''), { gfm: true, breaks: true });
     } catch {
       return [{ type: 'paragraph', raw: content, text: content, tokens: [{ type: 'text', raw: content, text: content }] }] as Token[];
     }
   }, [content]);
   const mentionPattern = useMemo(() => {
-    const names = [...new Set(mentions.filter(Boolean))].sort((a, b) => b.length - a.length);
-    return names.length ? new RegExp('(@(?:' + names.map(escapeRegExp).join('|') + '))', 'g') : null;
+    const names = [...new Set(mentions.filter(Boolean).map(mentionKey))].sort((a, b) => b.length - a.length);
+    return names.length ? new RegExp('((?:' + names.map(escapeRegExp).join('|') + '))', 'g') : null;
   }, [mentions]);
 
   const step = type[size];
@@ -39,7 +40,7 @@ export function Markdown({ content, renderImage, flowcharts, mentions = [], size
     if (!mentionPattern) return text;
     return text.split(mentionPattern).map((part, index) =>
       index % 2 ? (
-        <Text key={key + ':' + index} style={{ color: colors.accentText, backgroundColor: colors.accentSoft, fontWeight: '500' }}>{part}</Text>
+        <Text key={key + ':' + index} style={{ color: colors.accentText, backgroundColor: colors.accentSoft, fontWeight: '500' }}>{mentionLabel(part,mentions)}</Text>
       ) : (
         part
       ),

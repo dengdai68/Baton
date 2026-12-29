@@ -1,3 +1,6 @@
+import {coordinateFixture} from './helpers/provider-ask-user.mjs';
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -10,7 +13,7 @@ import { createCatalogFixtureStore, createFixtureStore, freezeHistoricalReposito
 import { createSqlitePersistence } from "../server/persistence.mjs";
 import { collaborationRecords } from "../client/console-projections.mjs";
 import { createRunFiles } from "../server/run-files.mjs";
-import { executeRun, managerOutputSchema, normalizeManagerOutput, requestHumanIntervention, scheduleManagerFollowup } from "../server/orchestrator.mjs";
+import { executeRun, requestHumanIntervention, scheduleManagerFollowup } from "../server/orchestrator.mjs";
 
 test('unaddressed task messages route to the frozen manager while terminal runs remain inquiry-only', () => {
   for (const status of ['running', 'paused', 'completed', 'cancelled', 'awaiting_acceptance']) {
@@ -206,7 +209,7 @@ test('a malformed consultation inside managerDecision cannot request human accep
   const store=createFixtureStore();
   try {
     const run=store.createRun(store.listTasks()[0].id);store.updateRun(run.id,{status:'running'});
-    assert.throws(()=>scheduleManagerFollowup(store,run.id,{traceIds:[]},{nextNodeId:null,nextAgentId:null,type:'consultation',question:'请确认',audience:'human'}),/coordination\.consultation/);
+    assert.throws(()=>scheduleManagerFollowup(store,run.id,{traceIds:[]},{nextNodeId:null,nextAgentId:null,type:'consultation',question:'请确认',audience:'human'}),/点名请用 <mention:/);
     assert.equal(store.getRun(run.id).status,'running');
     assert.equal(store.getRun(run.id).acceptanceRequest ?? null,null);
   } finally {store.close();}
@@ -226,11 +229,11 @@ writeFileSync(${JSON.stringify(capture)}, prompt);
 const config = JSON.parse((await import('node:fs')).readFileSync(process.argv.at(process.argv.lastIndexOf('--mcp-config')+1),'utf8'));
 const {request} = await import('node:http');
 await new Promise((resolve,reject)=>{
-  const req=request({socketPath:config.mcpServers.baton_interaction.env.BATON_HISTORY_SOCKET,path:'/query',method:'POST'},res=>{res.resume();res.once('end',()=>res.statusCode===200?resolve():reject(Error('ask_user failed')));});
+  const req=request({socketPath:config.mcpServers.baton_team.env.BATON_HISTORY_SOCKET,path:'/query',method:'POST'},res=>{res.resume();res.once('end',()=>res.statusCode===200?resolve():reject(Error('ask_user failed')));});
   req.on('error',reject);req.end(JSON.stringify({tool:'ask_user',args:{questions:[{question:'确认下一步',reason:'需人类确认'}]}}));
 });
 const result = { summary: 'This late report must not be accepted.' };
-console.log(JSON.stringify({ type: "result", result: JSON.stringify(result) }));
+console.log(JSON.stringify({ type: "result", result: await (await import(${JSON.stringify(new URL("./helpers/provider-ask-user.mjs",import.meta.url).href)})).finishTurn(result) }));
 `);
   await chmod(executable, 0o755);
   const store = createCatalogFixtureStore({ workspaceRoot: join(root, "workspaces") });
@@ -589,7 +592,7 @@ const promptHash = createHash("sha256").update(prompt, "utf8").digest("hex");
 const out = { kind: "node_result", summary: "fixture 交付", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "输入充分", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
 if (existsSync(${JSON.stringify(join(root,"retry-scenario"))})) {
   if (prompt.includes('"purpose":"delivery_review"')) out.deliveryReview = { verdict: "pass", restartFromNodeId: "", findings: ["源码、测试和报告均已接纳"] };
-  else if (prompt.includes("managerDecision 用 nextNodeId")) out.managerDecision = { nextNodeId: prompt.includes("fixture 交付") ? null : "development", nextAgentId: prompt.includes("fixture 交付") ? null : "agent_engineer", rationale: "核对代码交付" };
+  else if (prompt.includes("你是此团队 manager（leader）")) out.managerDecision = { nextNodeId: prompt.includes("fixture 交付") ? null : "development", nextAgentId: prompt.includes("fixture 交付") ? null : "agent_engineer", rationale: "核对代码交付" };
   else if (!existsSync("../../retry-marker")) {
     writeFileSync("../../retry-marker", "failed");
     writeFileSync("SOURCE.js", "export const value = 1;\\n");
@@ -599,7 +602,7 @@ if (existsSync(${JSON.stringify(join(root,"retry-scenario"))})) {
   } else { mkdirSync("../../docs/development", { recursive: true }); writeFileSync("../../docs/development/report.md", "# Retried code delivery\\n"); }
 } else if (prompt.includes('"purpose":"delivery_review"')) {
   out.deliveryReview = { verdict: "pass", restartFromNodeId: "requirements", findings: ["fixture 已核对整体交付及独立测试"] };
-} else if (prompt.includes("managerDecision 用 nextNodeId")) {
+} else if (prompt.includes("你是此团队 manager（leader）")) {
   out.managerDecision = prompt.includes("独立测试已完成") ? { nextNodeId: null, nextAgentId: null, rationale: "交付已接纳，进入复核" } : prompt.includes("已在绑定仓库完成研发交付") ? { nextNodeId: "testing", nextAgentId: "agent_tester", rationale: "交独立成员测试" } : { nextNodeId: "development", nextAgentId: "agent_engineer", rationale: "正式派发研发" };
 } else {
   if (prompt.includes('本轮职责：处理指令（instruction）')) { mkdirSync("../../docs/requirements", { recursive: true }); writeFileSync("../../docs/requirements/brief.md", "越界写入\\n"); }
@@ -608,7 +611,13 @@ if (existsSync(${JSON.stringify(join(root,"retry-scenario"))})) {
 }
 if(out.managerDecision?.nextNodeId === null) out.managerDecision.nextAgentId = null;
 if(out.managerDecision?.nextNodeId && !out.managerDecision.nextAgentId) out.managerDecision.nextAgentId = ({development:"agent_engineer",develop:"agent_engineer",testing:"agent_tester",regression:"agent_tester",architecture:"agent_designer"})[out.managerDecision.nextNodeId] || "agent_analyst";
-console.log(JSON.stringify({ type: "result", result: JSON.stringify(out) }));
+if (out.managerDecision?.nextNodeId) {
+ const {invokeTool}=await import(${JSON.stringify(new URL("./helpers/provider-ask-user.mjs",import.meta.url).href)});
+ const nodes=[{nodeId:out.managerDecision.nextNodeId,status:'running'}];
+ if(out.managerDecision.nextNodeId==='testing') nodes.push({nodeId:'development',status:'completed'});
+ await invokeTool('update_workflow_nodes',{nodes});
+}
+console.log(JSON.stringify({ type: "result", result: await (await import(${JSON.stringify(new URL("./helpers/provider-ask-user.mjs",import.meta.url).href)})).finishTurn(out) }));
 `);
   await chmod(executable, 0o755);
   const origin = join(root, "origin");
@@ -770,14 +779,14 @@ const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt +
 const out = { kind: "node_result", summary: "fixture", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "输入充分", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
 if (prompt.includes('"purpose":"delivery_review"')) {
   out.deliveryReview = { verdict: "pass", restartFromNodeId: "testing", findings: ["团队已修复并复核真实交付"] };
-} else if (prompt.includes("managerDecision 用 nextNodeId") && prompt.includes("确定性工作区失败")) {
+} else if (prompt.includes("你是此团队 manager（leader）") && prompt.includes("确定性工作区失败")) {
   if (prompt.includes("已清理本轮越界暂存并重新交付")) {
     out.managerDecision = { nextNodeId: null, nextAgentId: null, rationale: "成员修复已接纳" };
   } else {
     out.summary = "自动升级后由测试成员清理本轮越界暂存";
     out.managerDecision = { nextNodeId: "testing", nextAgentId: "agent_tester", rationale: "团队内部可修复" };
   }
-} else if (prompt.includes("managerDecision 用 nextNodeId")) {
+} else if (prompt.includes("你是此团队 manager（leader）")) {
   out.needsHuman = true;
   out.inputAssessment = { sufficient: false, sourceNodeIds: [], rationale: "需要人类决策", missingEvidence: ["人类判断"] };
   await askUserFixture([{question:'确定性失败已升级，请人类决策',reason:'团队无法修复的确定性失败'}]);
@@ -803,7 +812,7 @@ if (prompt.includes('"purpose":"delivery_review"')) {
 }
 if(out.managerDecision?.nextNodeId === null) out.managerDecision.nextAgentId = null;
 if(out.managerDecision?.nextNodeId && !out.managerDecision.nextAgentId) out.managerDecision.nextAgentId = ({development:"agent_engineer",develop:"agent_engineer",testing:"agent_tester",regression:"agent_tester",architecture:"agent_designer"})[out.managerDecision.nextNodeId] || "agent_analyst";
-console.log(JSON.stringify({ type: "result", result: JSON.stringify(out) }));
+console.log(JSON.stringify({ type: "result", result: await (await import(${JSON.stringify(new URL("./helpers/provider-ask-user.mjs",import.meta.url).href)})).finishTurn(out) }));
 `);
   await chmod(executable, 0o755);
   const store = createCatalogFixtureStore({ workspaceRoot: join(root, "workspaces") });
@@ -942,7 +951,7 @@ import {askUserFixture} from ${JSON.stringify(new URL('./helpers/provider-ask-us
 
 const system=readFileSync(process.argv[process.argv.indexOf('--append-system-prompt-file')+1],'utf8'),prompt=process.argv.at(-1);
 const manager=JSON.parse(system.match(/可咨询角色：(.*)/)[1]).find(x=>x.taskRole==='manager').id;
-const isManager=system.includes('managerDecision 用 nextNodeId'),scenario=${JSON.stringify(scenario)};
+const isManager=system.includes('你是此团队 manager（leader）'),scenario=${JSON.stringify(scenario)};
 let result;
 if(isManager){
  const correction=prompt.includes('协调纠错反馈'),done=existsSync('delivery.txt');
@@ -958,7 +967,7 @@ if(isManager){
  if(!prompt.includes('EXACT_WORKER_INSTRUCTION'))throw Error('instruction was lost');
  writeFileSync('delivery.txt','delivered');result={summary:'员工结果',handoff:{recipientAgentId:manager}};
 }
-console.log(JSON.stringify({type:'result',is_error:false,result:JSON.stringify(result)}));
+console.log(JSON.stringify({type:'result',is_error:false,result:await (await import(${JSON.stringify(new URL("./helpers/provider-ask-user.mjs",import.meta.url).href)})).finishTurn(result)}));
 `, { mode: 0o700 });
     for (const agent of store.listAgents()) store.updateAgent(agent.id, { runtime: { provider: 'claude-code', executable } });
     const task = store.createTask({managerAgentId:'system_project_manager', title: '派工协议验收', objective: '验证完整指令及拒收反馈', memberAgentIds: store.listTeams()[0].memberAgentIds, workflowTemplateId: 'software_delivery' });
@@ -1024,9 +1033,9 @@ if(!existsSync(${JSON.stringify(started)})){
  await askUserFixture([{question:'请确认是否继续交付？',reason:'需用户决定'}]);
  result={};
  if(scenario!=='missing')result.summary=scenario==='same'?'  请确认是否继续交付？  ':scenario==='empty'?'':'H3耗时108分钟，Seedance耗时15分钟。';
-}else if(system.includes('managerDecision 用 nextNodeId'))result={summary:'已收到确认，提交人类验收。',managerDecision:{nextNodeId:null,nextAgentId:null}};
+}else if(system.includes('你是此团队 manager（leader）'))result={summary:'已收到确认，提交人类验收。',managerDecision:{nextNodeId:null,nextAgentId:null}};
 else result={summary:'已收到确认，交回经理。',handoff:{recipientAgentId:manager}};
-console.log(JSON.stringify({type:'result',is_error:false,result:JSON.stringify(result)}));
+console.log(JSON.stringify({type:'result',is_error:false,result:await (await import(${JSON.stringify(new URL("./helpers/provider-ask-user.mjs",import.meta.url).href)})).finishTurn(result)}));
 `, { mode: 0o700 });
     for (const employee of store.listAgents()) store.updateAgent(employee.id, { runtime: { provider: 'claude-code', executable } });
     const manager = store.listAgents().find(employee => employee.kind === 'manager');
@@ -1128,81 +1137,7 @@ test('keyed exact answers retain attachment scope, pending questions and first-s
 
 // Codex rejects an output schema unless every object is closed and requires every
 // property; Claude Code accepts the same shape. Returns the visited object paths.
-function assertStrictSchema(schema, path = '$', visited = []) {
-  for (const [index, item] of (schema.anyOf || []).entries()) assertStrictSchema(item, `${path}|${index}`, visited);
-  const types = [].concat(schema.type ?? []);
-  if (types.includes('object')) {
-    assert.equal(schema.additionalProperties, false, `${path} must be closed`);
-    assert.deepEqual([...schema.required].sort(), Object.keys(schema.properties).sort(), `${path} must require every property`);
-    visited.push(path);
-    for (const [key, item] of Object.entries(schema.properties)) assertStrictSchema(item, `${path}.${key}`, visited);
-  }
-  if (types.includes('array')) assertStrictSchema(schema.items, `${path}[]`, visited);
-  return visited;
-}
-const branchKeys = schema => schema.anyOf.map(item => Object.keys(item.properties).join(','));
-
-test('manager coordination schema is strict, exclusive and follows the task kind', t => {
-  for (const automation of [false, true]) {
-    const schema = managerOutputSchema({ automation });
-    const visited = assertStrictSchema(schema);
-    t.diagnostic(`${automation ? 'automation' : 'task'} schema: ${visited.length} closed objects`);
-    assert.deepEqual(Object.keys(schema.properties), ['summary', 'coordination']);
-    // Exactly one coordination choice: each branch is a closed object with a single key.
-    assert.deepEqual(branchKeys(schema.properties.coordination), ['managerDecision', 'handoff', 'consultation', ...(automation ? ['automationFailure'] : [])]);
-    const [decision, , consultation] = schema.properties.coordination.anyOf.map(item => Object.values(item.properties)[0]);
-    // Decision forms cannot be mixed: single, batch, wait and acceptance are separate branches.
-    assert.deepEqual(branchKeys(decision), ['nextNodeId,nextAgentId,instruction,rationale', 'assignments,rationale', 'wait,rationale', 'nextNodeId,nextAgentId,rationale']);
-    const [single, batch, wait, acceptance] = decision.anyOf;
-    assert.deepEqual(single.properties.nextNodeId, { type: 'string' });
-    assert.deepEqual(batch.properties.assignments.items.properties.instruction, { type: 'string' }, 'every batch item carries the instruction the Store requires');
-    assert.deepEqual(wait.properties.wait, { type: 'boolean', enum: [true] });
-    assert.deepEqual([acceptance.properties.nextNodeId, acceptance.properties.nextAgentId], [{ type: 'null' }, { type: 'null' }]);
-    assert.deepEqual(consultation.properties.audience?.enum, automation ? ['agent'] : undefined);
-    t.diagnostic(`coordination=${JSON.stringify(branchKeys(schema.properties.coordination))} decision=${JSON.stringify(branchKeys(decision))}`);
-  }
-});
-
-test('strict coordination maps to the protocol; output without coordination is unchanged', t => {
-  const batch = [{ nextNodeId: 'requirements', nextAgentId: 'agent_analyst', instruction: '整理需求' }, { nextNodeId: 'design', nextAgentId: 'agent_designer', instruction: '准备设计' }];
-  const strict = coordination => ({ kind: 'node_result', summary: '经理说明', managerDecision: null, consultation: null, rawResponse: '{}', coordination });
-  const cases = [
-    ['single', { managerDecision: { nextNodeId: 'requirements', nextAgentId: 'agent_analyst', instruction: null, rationale: '交给产品' } }, { managerDecision: { nextNodeId: 'requirements', nextAgentId: 'agent_analyst', rationale: '交给产品' } }],
-    ['batch', { managerDecision: { assignments: batch, rationale: null } }, { managerDecision: { assignments: batch } }],
-    ['wait', { managerDecision: { wait: true, rationale: '等待需求分析' } }, { managerDecision: { wait: true, rationale: '等待需求分析' } }],
-    ['acceptance', { managerDecision: { nextNodeId: null, nextAgentId: null, rationale: null } }, { managerDecision: { nextNodeId: null, nextAgentId: null } }],
-    ['handoff', { handoff: { recipientAgentId: 'agent_tester' } }, { handoff: { recipientAgentId: 'agent_tester' } }],
-    ['consultation', { consultation: { audience: 'human', recipientAgentId: null, question: '范围？', questionType: null, routingReason: null } }, { consultation: { audience: 'human', recipientAgentId: null, question: '范围？', questionType: null, routingReason: null } }],
-    ['automationFailure', { automationFailure: '缺少数据源' }, { automationFailure: '缺少数据源' }],
-  ];
-  for (const [name, coordination, expected] of cases) {
-    const mapped = normalizeManagerOutput(strict(coordination));
-    t.diagnostic(`${name}: ${JSON.stringify(coordination)} -> ${JSON.stringify(Object.fromEntries(Object.keys(expected).map(key => [key, mapped[key]])))}`);
-    assert.ok(!Object.hasOwn(mapped, 'coordination'));
-    for (const [key, value] of Object.entries(expected)) assert.deepEqual(mapped[key], value, `${name} ${key}`);
-    assert.equal(mapped.summary, '经理说明'); assert.equal(mapped.rawResponse, '{}', 'rawResponse keeps the provider text');
-  }
-  // Without coordination the provider did not enforce the schema: the prompt protocol applies as is.
-  for (const output of [{ summary: '只有正文', managerDecision: null }, { summary: '缺目标', managerDecision: { rationale: '缺少必填字段' } }, { summary: '文本', coordination: '不是对象' }]) {
-    assert.equal(normalizeManagerOutput(output), output, JSON.stringify(output));
-  }
-  // A non-enforcing provider that fills two branches keeps both, so acceptDelivery still rejects the mix.
-  const mixed = normalizeManagerOutput(strict({ managerDecision: { wait: true }, consultation: { audience: 'agent', recipientAgentId: 'agent_tester', question: '?' } }));
-  assert.ok(mixed.managerDecision && mixed.consultation);
-  t.diagnostic('unenforced output is returned unchanged; a mixed coordination object keeps both choices for rejection');
-  const store = createFixtureStore();
-  try {
-    const run = store.createRun(store.listTasks()[0].id);
-    store.updateRun(run.id, { status: 'running' }); store.setTaskStatus(run.taskId, 'running');
-    const delivery = { id: 'strict-manager', recipientAgentId: run.manager.id };
-    assert.equal(scheduleManagerFollowup(store, run.id, delivery, normalizeManagerOutput(strict(cases[1][1])).managerDecision).scheduled, 'assignments');
-    const single = normalizeManagerOutput(strict({ managerDecision: { nextNodeId: 'testing', nextAgentId: 'agent_tester', instruction: null, rationale: null } })).managerDecision;
-    assert.equal(scheduleManagerFollowup(store, run.id, { id: 'strict-single', recipientAgentId: run.manager.id }, { ...single, instruction: '经理说明' }).scheduled, 'handoff');
-    t.diagnostic(`mapped decisions scheduled ${store.listDispatches(run.id).map(item => `${item.purpose}->${item.recipientAgentId}`).join(', ')}`);
-  } finally { store.close(); }
-});
-
-test('all runtime manager turns receive the strict schema and employee handoffs may use prose', async t => {
+test('all runtime manager turns use the scoped coordinate bridge and employee handoffs may use prose', async t => {
   for (const provider of ['claude-code', 'codex', 'dsh', 'gemini', 'qwen', 'cursor', 'kimi', 'pi', 'opencode']) {
     const root = await mkdtemp(join(tmpdir(), 'af-manager-schema-'));
     t.after(() => rm(root, { recursive: true, force: true }));
@@ -1217,31 +1152,21 @@ test('all runtime manager turns receive the strict schema and employee handoffs 
       const turn = { type: trace.type, agentId: trace.agentId, directory: request.traceDirectory, schema: request.outputSchema || null,
         schemaFile: request.schemaPath ? JSON.parse(await readFile(request.schemaPath, 'utf8')) : null, schemaPath: request.schemaPath || null };
       turns.push(turn);
-      if (trace.type !== 'manager') return { finalText: '需求已整理：登录页支持邮箱验证码。' };
+      if (trace.type !== 'manager') return { finalText: '<mention:'+run.manager.id+'/> 需求已整理：登录页支持邮箱验证码。' };
       const first = turns.filter(item => item.type === 'manager').length === 1;
       const summary = first ? '安排需求分析' : '提交验收';
-      turn.finalText = JSON.stringify({ summary, coordination: { managerDecision: first
-        ? { nextNodeId: 'requirements', nextAgentId: 'agent_analyst', instruction: '整理登录需求', rationale: null }
-        : { nextNodeId: null, nextAgentId: null, rationale: '需求已交付' } } });
-      return { finalText: turn.finalText };
+      if(first) return {finalText:'<mention:agent_analyst/> 整理登录需求'};
+      const receipt = await coordinateFixture(request,{action:'submit'});
+      assert.equal(receipt.status,'registered');
+      return {finalText:summary};
     };
     await executeRun(store, run.id, { runFilesRoot: join(root, 'audit'), invoke });
     t.diagnostic(`${provider}: ${turns.map(item => `${item.type}(${item.schema ? 'schema' : 'prompt'})`).join(' -> ')}; run=${store.getRun(run.id).status}`);
     assert.deepEqual(turns.map(item => `${item.type}:${item.agentId}`), [`manager:${run.manager.id}`, 'node:agent_analyst', `manager:${run.manager.id}`]);
     for (const turn of turns) {
-      const expected = turn.type === 'manager' ? managerOutputSchema() : null;
-      assert.deepEqual(turn.schema, expected, `${provider} ${turn.type} schema`);
-      assert.deepEqual(turn.schemaFile, expected, `${provider} ${turn.type} schema file`);
-      if (expected) assert.equal(turn.schemaPath, join(turn.directory, 'internal', 'provider-schema.json'));
-    }
-    // Every runtime ends with the same protocol decisions; strict nulls are gone.
-    const protocol = [{ nextNodeId: 'requirements', nextAgentId: 'agent_analyst', instruction: '整理登录需求' }, { nextNodeId: null, nextAgentId: null, rationale: '需求已交付' }];
-    for (const [index, turn] of turns.filter(item => item.type === 'manager').entries()) {
-      const accepted = JSON.parse(await readFile(join(turn.directory, 'internal', 'accepted-node-result.json'), 'utf8'));
-      assert.equal(accepted.rawResponse, turn.finalText, 'rawResponse keeps the provider text');
-      assert.ok(!Object.hasOwn(accepted, 'coordination'), 'the stored result uses the protocol fields');
-      assert.deepEqual(accepted.managerDecision, protocol[index]);
-      t.diagnostic(`${provider} accepted managerDecision ${JSON.stringify(accepted.managerDecision)}`);
+      assert.equal(turn.schema,null);
+      assert.equal(turn.schemaFile,null);
+      assert.equal(turn.schemaPath,null);
     }
     assert.equal(store.getRun(run.id).status, 'awaiting_acceptance');
     assert.ok(!store.getRunWorkspace(run.id).events.some(item => item.type === 'run.routing_incomplete'), 'no coordination correction was needed');
@@ -1410,4 +1335,110 @@ test('acceptance survives parallel questions, including the manager, until expli
     assert.throws(() => store.submitHumanMessage(id,{...change,clientRequestId:'change-2'}), /待验收/);
     assert.deepEqual(store.listDispatches(id).filter(d=>d.status==='queued').map(d=>d.purpose),['instruction']);
   } finally { store.close(); }
+});
+
+test('only the directly addressed human inquiry can reopen acceptance once', () => {
+  const store = createFixtureStore();
+  try {
+    const run = store.createRun(store.listTasks()[0].id);
+    store.requestHumanAcceptance(run.id);
+    store.submitHumanMessage(run.id, { content: '继续修改', recipientAgentIds: ['agent_analyst', run.manager.id] }, { initialize: true });
+    const contexts = Array.from({length:2}, () => {
+      const d = store.claimDispatch(run.id);
+      const trace = store.createTrace(run.id, {agentId:d.recipientAgentId, workflowNodeId:d.workflowNodeId, type:d.purpose});
+      store.attachDispatchTrace(d.id, trace.id);
+      return {runId:run.id, taskId:run.taskId, traceId:trace.id, agentId:d.recipientAgentId, dispatchId:d.id};
+    });
+    const [first, other] = contexts;
+    assert.ok(contexts.every(ctx => store.canResumeExecution(ctx)));
+    for (const invalid of [{}, {reason:' '}, {reason:'x'.repeat(501)}, {reason:'继续', runId:run.id}])
+      assert.throws(() => store.resumeExecution(first, invalid), /reason/);
+    assert.throws(() => store.resumeExecution({...first,agentId:other.agentId},{reason:'继续'}), /不能恢复/);
+    assert.equal(store.getRun(run.id).status,'awaiting_acceptance');
+    store.resumeExecution(first,{reason:'补充交付'});
+    for (const ctx of contexts) assert.throws(() => store.resumeExecution(ctx,{reason:'重复'}), /不能恢复/);
+    assert.equal(store.getDispatch(other.dispatchId).interactionOnly,true);
+    assert.equal(store.getRunWorkspace(run.id).events.filter(e=>e.type==='run.acceptance_reopened').length,1);
+  } finally { store.close(); }
+});
+
+for (const leader of [true,false]) test('resume_execution via MCP continues the same turn as '+(leader?'manager':'member'), async t => {
+  const root = await mkdtemp(join(tmpdir(),'resume-mcp-'));
+  const store = createFixtureStore({workspaceRoot:root});
+  t.after(async()=>{store.close();await rm(root,{recursive:true,force:true});});
+  const run = store.createRun(store.listTasks()[0].id);
+  store.requestHumanAcceptance(run.id);
+  store.submitHumanMessage(run.id,{content:'继续工作',recipientAgentId:leader?run.manager.id:'agent_analyst'},{initialize:true});
+  const purposes=[];
+  await executeRun(store,run.id,{runFilesRoot:join(root,'audit'),invoke:async input=>{
+    const {command,args,env}=input.historyMcp.servers.baton_task;
+    const client=new Client({name:'resume-test',version:'1'});
+    const d=store.getDispatch(input.dispatchId);
+    purposes.push(d.purpose);
+    try {
+      await client.connect(new StdioClientTransport({command,args,env,stderr:'pipe'}));
+      const names=(await client.listTools()).tools.map(tool=>tool.name);
+      assert.equal(names.includes('resume_execution'),purposes.length===1);
+      if (purposes.length===1) {
+        assert.match(input.systemPrompt,/任务工具：baton_task 提供任务相关工具。任务处于待验收状态时，.*resume_execution 将任务恢复为进行中，需传入 reason 说明原因。/);
+        if (!leader) {
+          assert.equal(input.systemPrompt.split('【当前指令】\n')[1].split('\n\n')[0],
+            '你是当前任务团队成员，接受任务派发，针对用户的咨询你可以直接回复用户。');
+          assert.equal(input.systemPrompt.split('任务工具：')[1].split('\n')[0],
+            'baton_task 提供任务相关工具。任务处于待验收状态时，如果用户明确要求继续工作、修改交付或重新派工，可调用 resume_execution 将任务恢复为进行中，需传入 reason 说明原因。用 baton_task.read_task 核对任务进度和成员状态（含本轮执行），用 read_collaboration 回顾协作记录。两者默认查询本次运行。');
+        }
+        assert.equal(names.includes('update_workflow_nodes'),leader);
+        const update=()=>client.callTool({name:'update_workflow_nodes',arguments:{nodes:[{nodeId:'requirements',status:'running'}]}});
+        if (leader) assert.ok((await update()).isError);
+        const call=reason=>client.callTool({name:'resume_execution',arguments:{reason}});
+        assert.ok((await call('')).isError);
+        const result=await call('人类要求追加工作');
+        assert.ok(!result.isError);
+        assert.ok((await call('重复')).isError);
+        if (leader) assert.ok(!(await update()).isError);
+        assert.equal(store.getRunTask(run.id).status,'running');
+        assert.equal(store.getRun(run.id).acceptanceRequest,null);
+        assert.equal(store.getDispatch(d.id).interactionOnly,false);
+      }
+      const decision=purposes.length===1
+        ? {nextNodeId:'requirements', nextAgentId:'agent_analyst', instruction:'确认需求'}
+        : {nextNodeId:null,nextAgentId:null};
+      if (d.recipientAgentId!==run.manager.id) return {finalText:'<mention:'+run.manager.id+'/> 已交付'};
+      if(decision.nextNodeId) return {finalText:'<mention:agent_analyst/> 确认需求'};
+      await coordinateFixture(input,{action:'submit'});
+      return {finalText:'协调结果'};
+    } finally { await client.close(); }
+  }});
+  assert.deepEqual(purposes,leader?['inquiry','node','manager']:['inquiry','manager']);
+  assert.equal(store.getRun(run.id).status,'awaiting_acceptance');
+  assert.ok(store.listDispatches(run.id).every(d=>d.status==='done'));
+});
+
+test('peer messages, indirect inquiries and inactive runs cannot reopen acceptance', () => {
+  for (const scenario of ['peer', 'child', 'paused', 'completed', 'cancelled', 'expired']) {
+    const store = createFixtureStore();
+    try {
+      const run = store.createRun(store.listTasks()[0].id);
+      if (scenario !== "paused") store.requestHumanAcceptance(run.id);
+      if (scenario === 'completed') store.confirmRunCompletion(run.id);
+      if (scenario === 'paused' || scenario === 'cancelled') store.updateRun(run.id, {status:scenario});
+      const agentId = 'agent_analyst';
+      const message = store.addMessage({runId:run.id, kind:'inquiry', recipientAgentId:agentId, content:'继续',
+        ...(scenario==='peer' && {sender:{type:'agent',id:run.manager.id,name:run.manager.name}})});
+      let parentDispatchId = null;
+      if (scenario === 'child') {
+        store.submitHumanMessage(run.id, {content:'先咨询经理'});
+        parentDispatchId = store.claimDispatch(run.id).id;
+      }
+      store.enqueueDispatch(run.id,{recipientAgentId:agentId,workflowNodeId:'requirements',purpose:'inquiry',
+        sourceMessageId:message.id,messageIds:[message.id],parentDispatchId});
+      const d=store.claimDispatch(run.id);
+      const trace=store.createTrace(run.id,{agentId,workflowNodeId:d.workflowNodeId,type:d.purpose});
+      store.attachDispatchTrace(d.id,trace.id);
+      if(scenario==='expired') store.completeTrace(trace.id);
+      const ctx={taskId:run.taskId,runId:run.id,dispatchId:d.id,traceId:trace.id,agentId};
+      assert.equal(store.canResumeExecution(ctx),false,scenario);
+      assert.throws(()=>store.resumeExecution(ctx,{reason:'继续'}),/不能恢复/);
+    } finally {store.close();}
+  }
 });
