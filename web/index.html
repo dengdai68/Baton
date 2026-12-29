@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="/styles/console-and-artifacts.css" />
     <link rel="stylesheet" href="/styles/messages-and-dialogs.css" />
     <link rel="stylesheet" href="/styles/responsive-and-density.css" />
-    <link rel="stylesheet" href="/styles/manual-and-diagrams.css" />
+    <link rel="stylesheet" href="/styles/workflow-diagrams.css" />
     <link rel="stylesheet" href="/styles/workspace-reading.css" />
     <link rel="stylesheet" href="/styles/collaboration-and-chat.css" />
     <link rel="stylesheet" href="/styles/settings.css" />
@@ -56,7 +56,6 @@
           <p class="nav-label nav-label-spaced">扩展</p>
           <button class="nav-item" data-view="marketplace" aria-label="扩展"><span class="nav-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v5M16 3v5M6 8h12v3a6 6 0 0 1-6 6v4M6 8v3a6 6 0 0 0 6 6"/></svg></span><span class="nav-text">扩展</span></button>
 
-          <button class="nav-item" data-view="manual" aria-label="开发手册"><span class="nav-icon">◇</span><span class="nav-text">开发手册</span></button>
           </div>
         </nav>
         <div class="sidebar-spacer"></div>
@@ -177,15 +176,6 @@
 
         <section class="view" id="mcp-marketplace-view"><div id="mcp-marketplace-root"></div></section>
         <section class="view" id="marketplace-view"><div id="marketplace-root"></div></section>
-
-        <!-- 开发手册（通过 /manual/* 路由访问） -->
-        <section class="view" id="manual-view">
-          <div class="page-heading manual-heading">
-            <div><h2>开发手册</h2><p>把当前已实现的领域模型、模块边界与任务驱动逻辑画成可检查的系统图。</p></div>
-            <span class="manual-source-note">来源：Store · Orchestrator · Run Files</span>
-          </div>
-          <div id="manual-content"></div>
-        </section>
 
         <!-- 任务空间（从任务进入，无独立导航入口） -->
         <section class="view" id="workspace-view">

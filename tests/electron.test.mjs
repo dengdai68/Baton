@@ -608,13 +608,13 @@ test("Graphite tokens drive light, dark and system appearance from one sheet", a
   assert.match(css, /\.member-running-dot \{ width:7px; height:7px; background:var\(--live\); \}/);
   assert.match(css, /\.agent-status\[data-status="active"\] \{ display:none; \}/);
 });
-test("Electron applies one component language to forms, reference and short windows", async () => {
+test("Electron applies one component language to forms and short windows", async () => {
   const css = await readPresentation();
   assert.match(css, /\.modal-scroll \{ display:block; padding:2px; \}/);
   assert.match(css, /\.modal \.form-actions \{ margin:0; padding:10px 0 0/);
   assert.match(css, /\.modal\.workflow-detail-modal,\.modal\.workflow-editor-modal,\.modal\.team-config-modal \{ max-height:/, "long configuration dialogs are bounded by the viewport");
   assert.match(css, /\.check-option:has\(input:checked\) \{ border-color:var\(--border-strong\); background:var\(--bg-active\)/);
-  assert.match(css, /\.manual-tab\.active,\.manual-tab\.active:hover \{ background:var\(--bg-active\); color:var\(--text\)/);
+  assert.doesNotMatch(css, /\.manual-tab|#manual-view/);
   assert.match(css, /\.login-card \.submit \{[^}]*background:var\(--desktop-action\)/);
   assert.match(css, /\.user-card \{ flex-direction:column; align-items:center/);
   assert.match(css, /#run-workspace \.artifact-layout \{ flex:none; height:440px; min-height:440px/);

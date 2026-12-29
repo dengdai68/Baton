@@ -1,7 +1,7 @@
 import { html, setHtml } from "../html.mjs";
 // Modal focus, dismissal, confirmation and form validation.
 import { $t } from "/client/i18n.mjs";
-import { disposeWorkflowGraphs } from "../manual-graphs.mjs";
+import { disposeWorkflowGraphs } from "../workflow-graphs.mjs";
 import { closeFloatingLists } from "../floating-list.mjs";
 import { $ } from "./components.mjs";
 import { session } from "./state.mjs";

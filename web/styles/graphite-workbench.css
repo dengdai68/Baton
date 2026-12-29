@@ -106,10 +106,6 @@ button,input,textarea,select { font-family:inherit; letter-spacing:normal; }
 :is([data-view="roles"],[data-view-icon="roles"]) {
   --desktop-nav-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 19a4 4 0 00-8 0'/%3E%3Cpath d='M16 10h2'/%3E%3Cpath d='M16 14h2'/%3E%3Ccircle cx='9' cy='12' r='3'/%3E%3Crect x='2' y='5' width='20' height='14' rx='2'/%3E%3C/svg%3E");
   }
-:is([data-view="manual"],[data-view-icon="manual"]) {
-  --desktop-nav-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linejoin='round'%3E%3Cpath d='M12\
- 5v16M3 3l9 2 9-2v16l-9 2-9-2z'/%3E%3C/svg%3E");
-  }
 :is([data-view="settings"],[data-view-icon="settings"]) {
   --desktop-nav-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
   }
@@ -702,7 +698,6 @@ button:disabled { cursor:not-allowed; opacity:.45; pointer-events:none; }
 [data-settings-panel="runtime"] .repository-access-grid,
 [data-settings-panel="repositories"] .repository-access-grid { gap:0; }
 .runtime-provider-row { padding:10px 0; border-color:var(--border-subtle); }
-.runtime-provider-actions { top:16px; }
 .runtime-config h4 { margin-bottom:3px; }
 .runtime-body .form-field { margin-bottom:0; }
 .runtime-body :is(input[name="model"],select[name="effort"]) { font-size:13px; line-height:1.5; height:37.5px; }
@@ -726,32 +721,9 @@ button:disabled { cursor:not-allowed; opacity:.45; pointer-events:none; }
  4m0-4-4 4'/%3E%3C/svg%3E");
   }
 
-/* Reference pages use the same filled tabs, surfaces and type as the workbench. */
-.manual-heading { align-items:flex-end; }
-.manual-source-note { padding:0; border-radius:0; background:transparent; color:var(--text-tertiary); font:12px/1.5 var(--font-sans); }
-.manual-tabs { gap:2px; margin-bottom:14px; padding-bottom:10px; border-bottom:1px solid var(--border-subtle); }
-.manual-tab { min-height:var(--control-h); padding:0 10px; border:0; border-radius:var(--r-sm); background:transparent; color:var(--text-secondary); font-size:13px; font-weight:500; }
-.manual-tab:hover { background:var(--bg-hover); color:var(--text); }
-.manual-tab.active,.manual-tab.active:hover { background:var(--bg-active); color:var(--text); border-bottom-color:transparent; }
-.manual-intro { align-items:center; gap:16px; margin-bottom:12px; padding:12px 14px; border:1px solid var(--border-subtle); border-radius:var(--r-md); background:var(--bg-subtle); }
-.manual-intro h3 { margin:0 0 5px; color:var(--text); font-size:14px; letter-spacing:0; }
-.manual-intro p { color:var(--text-secondary); font-size:13px; line-height:1.6; }
-.manual-intro a { color:var(--accent-text); font-size:12px; }
-.diagram-panel-head { padding:10px 14px; }
-.diagram-panel-head h3 { margin:0; color:var(--text); font-size:13px; letter-spacing:0; }
-.diagram-control,.diagram-fit { border:1px solid var(--border); border-radius:var(--r-sm); background:var(--bg-raised); color:var(--text); }
-.diagram-control:hover,.diagram-fit:hover { background:var(--bg-hover); color:var(--text); }
-.diagram-control { width:28px; height:28px; }
-.diagram-scale { color:var(--text-tertiary); font-size:11px; }
 .diagram-viewport { background:var(--bg-subtle); }
 .diagram-graph .x6-graph-svg { background:var(--bg-subtle); }
 .diagram-graph .x6-node rect { filter:none; }
-.diagram-minimap { border:1px solid var(--border); border-radius:var(--r-sm); background:var(--bg-raised); box-shadow:none; }
-.diagram-panel-foot,.diagram-gesture { color:var(--text-tertiary); font:12px/1.6 var(--font-sans); }
-.manual-details { gap:12px; }
-.manual-detail { min-height:0; padding:12px; border:1px solid var(--border); border-radius:var(--r-md); background:var(--bg-raised); box-shadow:none; }
-.manual-detail h4 { margin:0 0 6px; color:var(--text); font-size:13px; }
-.manual-detail p { margin:0; color:var(--text-secondary); font-size:13px; }
 .workflow-diagram { border:1px solid var(--border-subtle); border-radius:var(--r-md); background:var(--bg-subtle); }
 .workflow-diagram-head,.workflow-diagram-foot { padding:8px 12px; background:transparent; }
 .workflow-diagram-head span,.workflow-diagram-note { color:var(--text-tertiary); font-size:12px; }
@@ -1076,9 +1048,7 @@ button.runtime-config:hover { background:var(--bg-hover); }
 .runtime-profile-form small,.runtime-env-note,.runtime-profile-form [data-runtime-result] { color:var(--text-secondary); font-size:12px; overflow-wrap:anywhere; }
 .runtime-profile-form [data-close] { margin-left:auto; font-size:20px; }
 .runtime-body { overflow:auto; padding:18px 20px; }
-.runtime-version { display:flex; align-items:center; gap:12px; justify-content:space-between; background:var(--bg-subtle); border:1px solid var(--border-subtle); border-radius:8px; padding:12px 14px; margin-bottom:18px; font-size:12px; }
-.runtime-version [data-version] { color:var(--text-secondary); overflow-wrap:anywhere; }
-.runtime-version[hidden],.runtime-updating[hidden] { display:none; }
+.runtime-updating[hidden] { display:none; }
 .runtime-title-line { display:flex; align-items:center; flex-wrap:wrap; gap:0 8px; }
 .runtime-title-line h2 { line-height:24px; }
 .runtime-updating { display:inline-flex; align-items:center; gap:6px; height:24px; color:var(--accent-text); font-size:12px; font-weight:500; line-height:24px; white-space:nowrap; }
@@ -1109,3 +1079,4 @@ html:root #settings-root .runtime-dialog .runtime-body :is(input[name=model],sel
   .runtime-profile-form [data-runtime-result] { order:-1; flex-basis:100%; }
   .runtime-profile-form [data-test-runtime] { margin-right:auto; }
 }
+#task-members-options > [hidden] { display:none; }

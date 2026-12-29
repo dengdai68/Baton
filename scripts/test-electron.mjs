@@ -654,13 +654,12 @@ try {
     const title = await page.locator("#modal-content h2").boundingBox();
     assert.ok(title && title.y >= 0, "the modal title is never clipped at the top");
   }
-  // Optional reference navigation defaults hidden; opt in through the real preferences.
   await page.locator('[data-view="settings"]').click();
   await page.locator('[data-settings-page="appearance"]').click();
-  assert.equal(await page.locator('[data-nav-visible="manual"]').isChecked(), false);
-  await page.locator('[data-nav-visible="manual"]').check();
+  await page.locator('[data-nav-visible="tasks"]').waitFor();
+  assert.equal(await page.locator('[data-nav-visible="manual"], [data-view="manual"]').count(), 0);
   assert.equal(await page.locator('[data-nav-visible="overview"]').count(),0,'reference overview is reachable by route and has no sidebar preference');
-  for (const view of ["overview", "tasks", "communication", "teams", "workflows", "agents", "marketplace", "mcp-marketplace", "manual", "settings"]) {
+  for (const view of ["overview", "tasks", "communication", "teams", "workflows", "agents", "marketplace", "mcp-marketplace", "settings"]) {
     if(view==="teams")await page.locator('[data-view="agents"]').click();
     if(view==="overview")await page.goto(desktopOrigin+"/overview");else await page.locator(`[data-view="${view}"]`).click();
     await page.locator(`#${view}-view.active`).waitFor();
@@ -939,11 +938,6 @@ try {
       await page.screenshot({path:'screenshots/electron-mcp-selection.png',animations:'disabled'});
       await page.locator('#modal-close').click();
       console.log('PASS separate MCP market, multiple selection, deselection with no employee JSON input');
-    }
-    if (view === "manual") for (const chapter of ["data-model", "system-architecture", "task-flow"]) {
-      await page.locator(`[data-manual-page="${chapter}"]`).click();
-      await page.locator(".diagram-graph .x6-graph-svg").waitFor();
-      await page.screenshot({ path: `screenshots/electron-manual-${chapter}.png`, animations: "disabled" });
     }
     if (view === "settings") for (const category of ["general", "appearance", "workspaces", "cli", "runtime", "logs"]) {
       await page.locator(`[data-settings-page="${category}"]`).click();

@@ -895,12 +895,12 @@ test("presentation choices survive reload without storing credentials or domain 
   const choices = { version: 1, theme: "dark", hiddenViews: ["manual", "agents", "roles", "manual", "settings", "unknown"], showGroups: false, showIcons: false, showCounts: false, token: "private-sentinel", task: { status: "done" } };
   assert.equal(savePreferences(choices, () => storage), true);
   const restored = readPreferences(() => storage);
-  assert.deepEqual(restored, { version: 2, theme: "dark", hiddenViews: ["agents", "roles", "manual"], showGroups: false, showIcons: false, showCounts: false, showUnread: true, showRecordConsole:true, directoryTheme: "vscode-light" });
+  assert.deepEqual(restored, { version: 2, theme: "dark", hiddenViews: ["agents", "roles"], showGroups: false, showIcons: false, showCounts: false, showUnread: true, showRecordConsole:true, directoryTheme: "vscode-light" });
   // Appearance is light / dark / system; retired themes are not migrated and fall back to light.
   for (const theme of ["light", "dark", "system"]) assert.equal(normalizePreferences({ version: 2, theme }).theme, theme);
   for (const theme of ["warm", "minimal", "injected", undefined]) assert.equal(normalizePreferences({ version: 2, theme }).theme, "light", String(theme));
   assert.doesNotMatch(storage.getItem(PREFERENCES_KEY), /private-sentinel|token|task|settings|unknown/);
-  assert.deepEqual(normalizePreferences(null).hiddenViews, ["manual"]);
+  assert.deepEqual(normalizePreferences(null).hiddenViews, []);
   assert.deepEqual(normalizePreferences({ version: 2, hiddenViews: [] }).hiddenViews, [], "a deliberate later choice can show overview");
   // The working-directory theme is a local display preference with three
   // honest options; unknown or missing values fall back to the default.
@@ -939,9 +939,9 @@ test("hiding every optional entry leaves Settings reachable and empty groups hid
   applyPreferences(document, normalizePreferences(null));
   assert.equal(items.some(item => item.dataset.view === "inbox"), false);
   assert.equal(items.find(item => item.dataset.view === "tasks").hidden, false);
-  assert.equal(items.filter((item) => !["overview", "manual"].includes(item.dataset.view)).every((item) => !item.hidden), true);
-  assert.equal(items.find(item => item.dataset.view === "manual").hidden, true);
-  assert.deepEqual(groups.map(group => group.hidden), [false, false, false], "扩展 stays visible via 插件/MCP even though 开发手册 is hidden");
+  assert.equal(items.filter((item) => item.dataset.view !== "overview").every((item) => !item.hidden), true);
+  assert.equal(items.some(item => item.dataset.view === "manual"), false);
+  assert.deepEqual(groups.map(group => group.hidden), [false, false, false], "扩展 stays visible via 插件/MCP");
   assert.equal(document.documentElement.dataset.theme, "light");
 });
 

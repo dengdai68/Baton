@@ -5,7 +5,7 @@ import { laneIcon } from "../task-lanes.mjs";
 // Run workspace layout, tabs, console paging and workspace loading.
 import { $t } from "/client/i18n.mjs";
 import { captureConsoleReading, restoreConsoleReading, followConsoleLatest, onConsoleLatest, onHistoryStart, readConsoleTail, applyConsoleRead, appendConsoleLive } from "../console-stream.mjs";
-import { disposeWorkflowGraphs } from "../manual-graphs.mjs";
+import { disposeWorkflowGraphs } from "../workflow-graphs.mjs";
 import { autoRetryLabel, earliestAutoRetry, providerLabel, roleExecutionStatus, workspaceAgents } from "/client/console-projections.mjs";
 import { rememberCollaboration, state, consolePage, workspaceView, pendingHumanQuestions, session } from "./state.mjs";
 import { retryableDispatches, failedRunRecovery, failedRunMessage, acceptanceReview } from "./recovery.mjs";

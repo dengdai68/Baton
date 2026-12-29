@@ -38,8 +38,8 @@ Baton CLI — Runtime / upgrade
   • 认证会话与客户端独立。用法未列的专用参数不可混用。
 
 行为、限制与更新语义
-  • upgrade ID --yes 在服务主机更新已检查的 Runtime，影响后续调用。仅受理，须用 update-status ID 确
-  认结果。
+  • upgrade ID --yes 在服务主机更新已检查的 Runtime，影响后续调用。不同 Runtime 可同时升级，须分别
+  用 update-status ID 确认结果。
 
 回读与下一步
   • 查看Runtime：baton runtimes list；详情：baton runtimes get ID。

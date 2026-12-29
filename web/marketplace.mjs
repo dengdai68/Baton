@@ -629,7 +629,7 @@ export const createMcpMarketplaceUI = options => marketUI(options,'mcp');
 // Shared employee picker: chips and search live inside one field boundary.
 // IDs remain the saved values; display order is not a priority control.
 export function createEmployeeMultiSelect(target,{id,label,placeholder,items=[],selectedIds=[],available=()=>true,reason=()=>'',unavailableLabel=$t("Runtime 不兼容"),detail=()=>'',
-  emptyMessage=()=> $t("没有可添加的匹配项"),expand=item=>[item.id],preserveGroups=false,hideUnavailable=false,lockedIds=[],lockReason=()=>$t("当前成员不能移除"),onChange=()=>{},managerId=null,onManagerChange=null}) {
+  emptyMessage=()=> $t("没有可添加的匹配项"),expand=item=>[item.id],preserveGroups=false,hideUnavailable=false,namesOnly=false,lockedIds=[],lockReason=()=>$t("当前成员不能移除"),onChange=()=>{},managerId=null,onManagerChange=null}) {
   const selected=new Set(selectedIds);let catalog=items,selectedManager=managerId;
   const values=()=>[...new Set([...selected].flatMap(id=>{const item=catalog.find(row=>row.id===id);return item?expand(item):[id];}))];
   target.classList.add('extension-picker');
@@ -639,12 +639,30 @@ export function createEmployeeMultiSelect(target,{id,label,placeholder,items=[],
   const search=target.querySelector('.extension-picker-search'),control=target.querySelector('.extension-picker-control'),input=target.querySelector('input'),list=target.querySelector('[role=listbox]'),chips=target.querySelector('.extension-picked');
   const floating=createFloatingList(control,list,{onClose:()=>input.setAttribute('aria-expanded','false')});
   const close=(restoreFocus=false)=>{if(restoreFocus && list.contains(document.activeElement))input.focus({preventScroll:true});floating.close();input.setAttribute('aria-expanded','false');};
+  let options=[];
+  function filterNames() {
+    const query=input.value.trim().toLowerCase();
+    let count=0;
+    for(const {button,name} of options) {
+      const hidden=!name.includes(query);
+      if(button.hidden!==hidden) button.hidden=hidden;
+      if(!hidden) count++;
+    }
+    list.lastElementChild.hidden=count>0;
+    list.scrollTop=0;
+  }
   const paint=()=>{
     const covered=new Set(values());
     if(selectedManager && !covered.has(selectedManager)){selectedManager=null;onManagerChange?.(null);}
-    const found=catalog.filter(item=>!selected.has(item.id) && !(preserveGroups && expand(item).length===1 && expand(item)[0]===item.id && covered.has(item.id)) && (!hideUnavailable || available(item)) && `${item.name} ${item.description || ''} ${item.id}`.toLowerCase().includes(input.value.trim().toLowerCase())).slice(0,20);
-    setHtml(list, html`${found.length ? found.map(item=>html`<button type="button" role="option" aria-selected="false" data-add-extension="${item.id}" ${available(item)?'':html`disabled title="${
-      reason(item)}"`}><strong>${item.name}</strong>${detail(item)}${available(item)?'':html`<small>${reason(item)}</small>`}</button>`) : html`<p class="field-hint">${emptyMessage()}</p>`}`);
+    const query=input.value.trim().toLowerCase();
+    const matches=catalog.filter(item=>!selected.has(item.id) && !(preserveGroups && expand(item).length===1 && expand(item)[0]===item.id && covered.has(item.id)) && (!hideUnavailable || available(item)) && (namesOnly || `${item.name} ${item.description || ''} ${item.id}`.toLowerCase().includes(query)));
+    const found=namesOnly?matches:matches.slice(0,20);
+    setHtml(list, html`${found.map(item=>html`<button type="button" role="option" aria-selected="false" data-add-extension="${item.id}" ${available(item)?'':html`disabled title="${
+      reason(item)}"`}><strong>${item.name}</strong>${detail(item)}${available(item)?'':html`<small>${reason(item)}</small>`}</button>`)}${namesOnly || !found.length ? html`<p class="field-hint">${emptyMessage()}</p>` : ''}`);
+    if(namesOnly) {
+      options=found.map((item,index)=>({button:list.children[index],name:item.name.toLowerCase()}));
+      filterNames();
+    }
     setHtml(chips, html`${[...selected].map(id=>{const item=catalog.find(item=>item.id===id),incompatible=item && !available(item),
       name=item ? item.name+(preserveGroups && item.selectionKind==='team'?` · ${$t("{0} 人", [expand(item).length])}`:'') : $t("未安装版本 {0}", [id.slice(0,8)]),
       avatar=item?.color?html`<span class="agent-card-avatar color-${identityColor(item.color)}" aria-hidden="true">${[...item.name].slice(0,1).join('').toUpperCase()}</span>`:'';
@@ -657,15 +675,19 @@ export function createEmployeeMultiSelect(target,{id,label,placeholder,items=[],
     input.placeholder=selected.size?$t("继续添加…"):placeholder;
   };
   // Selection wrapping can move an already-focused search beneath the footer.
-  const open=()=>{paint();input.scrollIntoView({block:'nearest',inline:'nearest'});floating.open();input.setAttribute('aria-expanded','true');};
+  const open=()=>{
+    if(namesOnly) filterNames(); else paint();
+    if(namesOnly && !list.hidden) return;
+    input.scrollIntoView({block:'nearest',inline:'nearest'});floating.open();input.setAttribute('aria-expanded','true');
+  };
   input.onfocus=open;input.oninput=open;input.onclick=open;
   control.onclick=event=>{if(!event.target.closest('button') && event.target!==input)input.focus();};
   input.onkeydown=event=>{
     if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();}
-    if(event.key==='ArrowDown'){event.preventDefault();open();list.querySelector('button:not(:disabled)')?.focus();}
+    if(event.key==='ArrowDown'){event.preventDefault();open();list.querySelector('button:not(:disabled):not([hidden])')?.focus();}
     if(event.key==='Backspace' && !input.value && selected.size){const removable=[...selected].filter(id=>!lockedIds.includes(id));if(removable.length)selected.delete(removable.at(-1));paint();onChange(values());}
   };
-  list.onkeydown=event=>{const buttons=[...list.querySelectorAll('button:not(:disabled)')],index=buttons.indexOf(document.activeElement);if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)){event.preventDefault();const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:(index+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length;buttons[next]?.focus();}if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close(true);}};
+  list.onkeydown=event=>{const buttons=[...list.querySelectorAll('button:not(:disabled):not([hidden])')],index=buttons.indexOf(document.activeElement);if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)){event.preventDefault();const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:(index+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length;buttons[next]?.focus();}if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close(true);}};
   list.onclick=event=>{const button=event.target.closest('[data-add-extension]');if(!button || button.disabled)return;const item=catalog.find(item=>item.id===button.dataset.addExtension);if(preserveGroups){if(item.selectionKind==='team')expand(item).forEach(value=>selected.delete(value));selected.add(item.id);}else expand(item).forEach(value=>selected.add(value));input.value='';paint();onChange(values());input.focus();close();};
   chips.onclick=event=>{const manager=event.target.closest('[data-select-manager]');if(manager && onManagerChange){selectedManager=manager.dataset.selectManager;paint();onManagerChange(selectedManager);chips.querySelector(`[data-select-manager="${CSS.escape(selectedManager)}"]`)?.focus();close();return;}const button=event.target.closest('[data-remove-extension]');if(button && !button.disabled){selected.delete(button.dataset.removeExtension);paint();onChange(values());input.focus();close();}};
   target.addEventListener('focusout',event=>{if(!search.contains(event.relatedTarget))close();});

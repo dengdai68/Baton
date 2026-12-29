@@ -98,7 +98,7 @@ test("authentication gates real HTTP, persists revocable sessions and never stor
   const post = (path, body, cookie, requestOrigin = origin) => fetch(origin + path, { method:"POST", headers:{"Content-Type":"application/json", Origin:requestOrigin, ...(cookie ? {Cookie:cookie} : {})}, body:JSON.stringify(body) });
   const password = "Test-only-not-production-1937";
   try {
-    for (const path of ["/", "/tasks", "/runs/example", "/manual/data-model", "/app.js", "/login.html"]) {
+    for (const path of ["/", "/tasks", "/runs/example", "/workflows", "/app.js", "/login.html"]) {
       const res = await get(path); assert.equal(res.status, 303); assert.ok(res.headers.get("location").startsWith("/login?next="));
     }
     for (const path of ["/api/bootstrap", "/api/runs/example/events", "/api/runs/example/artifacts/a/raw", "/api/auth/session"]) assert.equal((await get(path)).status, 401);

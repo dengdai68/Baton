@@ -4,7 +4,7 @@ import { $t, intlLocale } from "/client/i18n.mjs";
 import { runtimeLabel } from "/client/runtime-providers.mjs";
 import { workflowConnections } from "/client/workflow-description.mjs";
 import { createWorkflowEditor } from "../workflow-editor.mjs";
-import { disposeWorkflowGraphs } from "../manual-graphs.mjs";
+import { disposeWorkflowGraphs } from "../workflow-graphs.mjs";
 import { createEmployeeMultiSelect, extensionAvatarColor } from "../marketplace.mjs";
 import { environmentMarkup, environmentFields, runtimeModelFields, bindRuntimeModelFields } from "../settings.mjs";
 import { paginate } from "../pagination.mjs";
@@ -14,7 +14,7 @@ import { state, session } from "./state.mjs";
 import { loadVendor, $, toast, roleColor, initialsOf, actionMenu, renderListPager } from "./components.mjs";
 import { api } from "./api.mjs";
 import { openModal, closeModal, clearInvalidField, setInvalid, clearInvalid } from "./dialogs.mjs";
-import { workflowDiagramCanvas, mountWorkflowDiagram } from "./manual.mjs";
+import { workflowDiagramCanvas, mountWorkflowDiagram } from "./workflow-diagram.mjs";
 
 /** Wire employee, team, role and workflow directories and editors. */
 export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, loadWorkspace }) {

@@ -15,6 +15,7 @@
 ```text
 ~/.baton/
   storage.json                     # 工作目录定位，启动唯一来源
+  runtime-updates.json             # 本机 Runtime 版本检查缓存，不含执行命令或认证信息
   configuration.json               # Runtime 设置、插件/MCP 摘要清单与软删除标记
   runtime-configs/                  # 导入插件、MCP 原文和不可变执行配置
   credentials/                     # Git 凭据

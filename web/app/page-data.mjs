@@ -123,7 +123,7 @@ export function createPageData({ connectEvents, automationUI, render }) {
   async function refresh({ quiet = false, entering = false } = {}) {
     const request=++session.refreshRequest, currentView=state.currentView;
     try {
-      const view = ['settings','marketplace','mcp-marketplace','manual'].includes(state.currentView) ? 'connection' : 'shell';
+      const view = ['settings','marketplace','mcp-marketplace'].includes(state.currentView) ? 'connection' : 'shell';
       if (!entering || !state.businessReady || Date.now()-shellAt>=30000) {
         if (!bootstrapPromise || bootstrapView !== view) {
           bootstrapView = view;

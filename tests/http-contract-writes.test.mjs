@@ -440,7 +440,14 @@ test('CLI upgrade requires confirmation and changes only the inspected npm insta
     assert.fail('Missing CLI phase '+phase);
   };
   assert.equal((await invoke('check-update','Codex')).result.data.phase,'checking');
-  assert.equal((await waitFor('available')).current,'1.0.0');
+  const initial = await waitFor('available');
+  assert.equal(initial.current,'1.0.0');
+  assert.ok(initial.checkedAt > 0);
+  for (const enabled of [false,true]) {
+    const response=await service.request('/api/settings/runtime-profiles/runtime_codex',{method:'PUT',body:JSON.stringify({enabled})});
+    assert.equal(response.status,200);
+  }
+  assert.ok((await waitFor('available')).checkedAt > initial.checkedAt);
   assert.notEqual((await invoke('upgrade','codex')).code,0);
   assert.equal((await invoke('upgrade','codex','--yes')).result.data.phase,'updating');
   assert.equal((await waitFor('updated')).current,'1.1.0');

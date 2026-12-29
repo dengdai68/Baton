@@ -710,8 +710,8 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
   let deviceRefreshTimer = null;
   const runtimeRefreshers = new Set();
   const runtimeVisible = () => currentPage === "runtime" && !document.hidden;
-  function syncRuntimePolling() {
-    for (const refresh of runtimeRefreshers) refresh();
+  function syncRuntimePolling(entering = false) {
+    for (const refresh of runtimeRefreshers) refresh(entering === true);
   }
   let logRequest = 0, currentPage = null;
   let closePreferenceUI = null, languagePreferenceUI = null, residentServiceUI = null, cliInstallationUI = null, appUpdateUI = null, remoteAccessUI = null;
@@ -782,26 +782,52 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
         const icon = html`<span class="settings-provider-icon" aria-hidden="true"><img width="22" height="22" alt="" src="${safeUrl(`/icons/runtime-${encodeURIComponent(profile.provider)}.svg`)}"></span>`;
         const updatingLabel = html`<i aria-hidden="true"></i><span>${$t("正在更新…")}</span>`;
         setHtml(row, html`<button type="button" class="runtime-config" aria-haspopup="dialog" aria-label="${$t("{0} 设置", [label])}">${icon}
-          <div><h4 aria-label="${label}"><span>${label}</span><span class="runtime-badge runtime-updating" role="status" hidden>${updatingLabel}</span></h4><p class="field-hint" data-runtime-summary></p></div><span class="runtime-expand-icon" aria-hidden="true">›</span></button><div
-          class="runtime-provider-actions"><label class="runtime-availability"><input type="checkbox" role="switch" aria-label="${$t("{0} 可用",
-          [label])}" ${profile.enabled ? 'checked' : ''} ${profile.installed ? '' : 'disabled'} /><span class="visually-hidden" data-enabled-label>${availabilityLabel()}</span></label></div><p
-          role="status" data-row-result></p>`);
+          <div><h4 aria-label="${label}"><span>${label}</span><span class="runtime-badge runtime-updating" role="status" hidden>${updatingLabel}</span><span data-row-result role="alert"></span></h4><p class="field-hint" data-runtime-summary></p></div></button><div
+          class="runtime-provider-actions"><button type="button" class="small-button" data-runtime-maintain hidden></button><span class="runtime-expand-icon" aria-hidden="true">›</span><label class="runtime-availability"><input type="checkbox" role="switch" aria-label="${$t("{0} 可用",
+          [label])}" ${profile.enabled ? 'checked' : ''} ${profile.installed ? '' : 'disabled'} /><span class="visually-hidden" data-enabled-label>${availabilityLabel()}</span></label></div>`);
         container.append(row);
         const summary = row.querySelector('[data-runtime-summary]');
         let snapshot = {phase:'idle'}, refreshDialog, pending = false, timer;
         const endpoint = '/api/settings/runtime-profiles/'+encodeURIComponent(profile.id);
         const badge = row.querySelector('.runtime-badge');
-        async function refresh() {
+        const maintain = row.querySelector('[data-runtime-maintain]');
+        const rowResult = row.querySelector('[data-row-result]');
+        const start = action => api(endpoint+'/'+action,{method:'POST',body:'{}'});
+        function warn(message) {
+          if (row.isConnected && runtimeVisible()) rowResult.textContent = message;
+        }
+        function display(next, entering = false) {
+          if (snapshot.phase === next.phase && snapshot.current === next.current && snapshot.latest === next.latest) return;
+          snapshot = next;
+          badge.hidden = next.phase !== 'updating';
+          const failed = next.phase === 'update_failed' || next.phase === 'check_failed';
+          maintain.hidden = !profile.installed || (!next.canUpdate && !failed);
+          maintain.textContent = next.canUpdate ? $t("立即更新") : $t("检查更新");
+          maintain.title = next.canUpdate ? $t("更新到 {0}",[next.latest]) : $t("检查更新");
+          rowResult.textContent = '';
+          if (failed && !entering) warn(next.phase === 'update_failed' ? $t("更新失败") : $t("无法检查更新"));
+          syncSummary();
+        }
+        maintain.onclick = async () => {
+          rowResult.textContent = '';
+          maintain.disabled = true;
+          try { display(await start(snapshot.canUpdate ? 'upgrade' : 'check-update')); }
+          catch (error) { warn($tm(error.message)); }
+          finally { maintain.disabled = false; void refresh(); }
+        };
+        async function refresh(entering = false) {
           clearTimeout(timer);
-          if (pending || !row.isConnected || !runtimeVisible()) return;
+          if (!runtimeVisible()) { rowResult.textContent = ''; return; }
+          if (pending || !row.isConnected) return;
           pending = true;
           try {
             const next = await api(endpoint+'/update-status');
             if (!row.isConnected) return;
-            if (snapshot.phase !== next.phase || snapshot.current !== next.current || snapshot.latest !== next.latest) {
-              snapshot = next;
-              badge.hidden = next.phase !== 'updating';
-              syncSummary();
+            if (!runtimeVisible()) return;
+            display(next, entering);
+            if (entering && profile.installed && !['updating','checking'].includes(next.phase) &&
+                (!next.checkedAt || Date.now()-next.checkedAt >= 3600000)) {
+              display(await start('check-update'));
             }
           } catch {
             // Preserve the last known state while the service reconnects.
@@ -821,8 +847,8 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
         };
         syncSummary();
         if (profile.installed) runtimeRefreshers.add(refresh);
-        void refresh();
-        const toggle = row.querySelector('[role="switch"]'), rowResult = row.querySelector('[data-row-result]');
+        void refresh(true);
+        const toggle = row.querySelector('[role="switch"]');
         const syncAvailability = () => {
           toggle.checked = profile.enabled; toggle.disabled = !profile.installed;
           row.querySelector('[data-enabled-label]').textContent = availabilityLabel(); syncSummary();
@@ -830,20 +856,22 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
           if (test) test.disabled = !profile.enabled || test.form.dataset.busy === 'true';
         };
         toggle.onchange = async () => {
+          rowResult.textContent = '';
           toggle.disabled = true;
           try {
             Object.assign(profile, await api(`/api/settings/runtime-profiles/${encodeURIComponent(profile.id)}`, { method: 'PUT', body: JSON.stringify({ enabled: toggle.checked }) }));
             syncAvailability();
-            rowResult.textContent = profile.enabled ? $t("已启用。") : $t("已停用；已开始的调用继续，新的调用需启用后重试。");
+            if (profile.enabled) void refresh();
           } catch (error) {
             const current = await api('/api/settings/runtime-profiles').catch(() => null);
             Object.assign(profile, current?.profiles.find(item => item.id === profile.id));
-            syncAvailability(); rowResult.textContent = error.message;
+            syncAvailability(); warn($tm(error.message));
           }
           finally { toggle.disabled = !profile.installed; }
         };
         const opener = row.querySelector('.runtime-config');
         opener.onclick = () => {
+          rowResult.textContent = '';
           const card = document.createElement('dialog');
           card.className = 'runtime-dialog';
           const titleId = 'runtime-title-'+profile.id;
@@ -852,12 +880,9 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
             <header>${icon}
               <div><div class="runtime-title-line"><h2 id="${titleId}">${label}</h2>
                 <span class="runtime-updating" role="status" hidden>${updatingLabel}</span>
-              </div><small>${availabilityLabel()}</small></div>
+              </div><small data-version></small></div>
               <button type="button" class="ghost-button" data-close aria-label="${$t("关闭")}">×</button></header>
             <div class="runtime-body">
-              <section class="runtime-version" role="status" aria-live="polite">
-                <strong data-phase>${$t("当前版本")}</strong><span data-version></span>
-              </section>
               <h3>${$t("运行配置")}</h3>
               <div class="form-grid">${runtimeModelFields(profile,{model:profile.model})}${environmentMarkup()}</div>
               <p class="runtime-env-note">${$t("已保存的值不会回显；留空且未编辑表示保留原值。")}</p>
@@ -869,7 +894,7 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
           row.append(card);
           const find = selector=>card.querySelector(selector);
           const form = find('form'), status = find('[data-runtime-result]'), test = find('[data-test-runtime]');
-          const save = find('[type=submit]'), version = find('.runtime-version');
+          const save = find('[type=submit]'), version = find('[data-version]');
           const restrictions = $t("关闭弹窗后会继续更新。更新期间，此 Runtime 暂不接受新调用、配置保存和连接测试。");
           const updateStatus = find('.runtime-updating');
           updateStatus.title = restrictions;
@@ -902,9 +927,8 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
           const env = environmentFields(form, profile.environmentKeys);
           function render() {
             const updating=snapshot.phase==='updating';
-            version.hidden = updating;
+            version.textContent = [profile.installed && snapshot.current, availabilityLabel()].filter(Boolean).join(' · ');
             updateStatus.hidden = !updating;
-            find('[data-version]').textContent = profile.installed ? snapshot.current || $t("版本未知") : $t("未安装或服务找不到可执行文件。");
             save.disabled=saving || !dirty || updating;
             find('[data-refresh-models]').disabled=updating || saving;
             test.disabled=saving || !profile.enabled || updating;
@@ -953,7 +977,10 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
             try {
               const result = await api(`/api/settings/runtime-profiles/${encodeURIComponent(profile.id)}/test`, { method: 'POST', body: '{}' });
               if (form.isConnected && !result.ok) status.setAttribute('role','alert');
-              if (form.isConnected) status.textContent = $t("{0} · {1} 秒。日志：{2} · {3}", [result.ok ? $t("连接测试通过：已收到有效模型应答") : result.timedOut ? $t("连接测试超时") : $t("连接测试失败"), (result.durationMs / 1000).toFixed(1), result.logPath, result.testId]);
+              if (form.isConnected) status.textContent = $t("{0} · {1} 秒", [
+                result.ok ? $t("连接测试通过：已收到有效模型应答") : result.timedOut ? $t("连接测试超时") : $t("连接测试失败"),
+                (result.durationMs / 1000).toFixed(1)
+              ]);
             } catch (error) { if (form.isConnected) { status.setAttribute('role','alert'); status.textContent = $t("测试请求失败：{0}", [$tm(error.message)]); } }
             finally { busy(false); }
           });
@@ -1239,7 +1266,7 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
     root.querySelectorAll("[data-settings-panel]").forEach((panel) => { panel.hidden = panel.dataset.settingsPanel !== page; });
     if (currentPage !== page) {
       ++logRequest; currentPage = page;
-      syncRuntimePolling();
+      syncRuntimePolling(page === "runtime");
       clearInterval(deviceRefreshTimer);
       remoteAccessUI?.hide();
       if (page === "workspaces") {

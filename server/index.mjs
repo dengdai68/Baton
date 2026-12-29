@@ -358,7 +358,9 @@ function listenWorkspace() {
       canWrite:()=>!app.updateRestartLease && !app.resettingData});
 }
 
+await runtimeUpdates.restore(storage.controlRoot);
 server.listen(port, host, async () => {
+  server.once('close',runtimeUpdates.schedule(runtimeInstalled));
   const listeningPort = server.address().port;
   authOptions.origins = [`http://127.0.0.1:${listeningPort}`];
   app.auth = createAuth(authOptions);

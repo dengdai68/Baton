@@ -10,12 +10,9 @@ function routeFromLocation() {
   if (chat) return { view: "communication", runId: null, chatId: chat[1] || null };
   const match = location.pathname.match(/^\/runs\/([^/]+)$/);
   if (match) return { view: "workspace", runId: decodeURIComponent(match[1]) };
-  const manualMatch = location.pathname.match(/^\/manual\/(data-model|system-architecture|task-flow)$/);
-  if (manualMatch) return { view: "manual", runId: null, manualPage: manualMatch[1] };
   if (location.pathname === "/tasks/archive") return { view: "tasks", runId: null, taskArchiveView: true };
   const view = location.pathname.replace(/^\//, "") || location.hash.slice(1) || "tasks";
-  return { view: ["inbox", "overview", "tasks", "teams", "workflows", "agents", "roles", "manual", "marketplace", "mcp-marketplace"].includes(view) ? view : "tasks", runId: null,
-    manualPage: "data-model" };
+  return { view: ["inbox", "overview", "tasks", "teams", "workflows", "agents", "roles", "marketplace", "mcp-marketplace"].includes(view) ? view : "tasks", runId: null };
 }
 const initialRoute = routeFromLocation();
 // Keep transient requests, timers and modal callbacks outside server bootstrap data.
@@ -33,7 +30,7 @@ const state = {
   workspace: null, selectedRunId: initialRoute.runId, selectedAgentId: null,
   taskChip: initialRoute.taskArchiveView ? "archived" : "all",
   taskSearch: { name: "", status: initialRoute.taskArchiveView ? "archived" : "all", workflow: "all" }, taskArchiveView: Boolean(initialRoute.taskArchiveView),
-  currentView: initialRoute.view, manualPage: initialRoute.manualPage || "data-model",
+  currentView: initialRoute.view,
   settingsPage: initialRoute.settingsPage || "general",
   selectedChatId: initialRoute.chatId || null,
   eventSource: null, listPages: { tasks: 1, archive: 1, teams: 1, workflows: 1, agents: 1, roles: 1 },

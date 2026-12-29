@@ -150,4 +150,6 @@ mcp-github.mjs 只识别 GitHub 官方 HTTPS MCP 根端点。Client ID 与 GitHu
 
 任务仓库 Skill 由 workspace-hooks 在首轮登记及每次续接时通过 repository-skills.mjs 生成调用专属目录。先独立校验冻结的员工选择，再由 nativePluginRuntime 或 preparePortableExtensions 附加仓库条目。Codex 按合并后路径决定是否使用 App Server。入口、目录优先级和限制见 [Runtime 能力矩阵](../../docs/29-runtime-providers.md#任务仓库-skill-与-runtime-能力矩阵)，回归见 tests/repository-skills.test.mjs。
 
-updates.mjs 根据 cli-environment 的实际 PATH 识别全局 npm 或原生安装。runRuntime 层按 Provider 互斥调用与升级。支持矩阵见 docs/29。
+updates.mjs 根据 cli-environment 的实际 PATH 识别全局 npm 或原生安装。不同 Provider 可同时升级。runRuntime 层按 Provider 互斥调用与升级，服务维护仍会检查是否有任何升级在途。支持矩阵见 docs/29。
+
+updates.mjs 负责自动检查和显式升级。启动 30 秒后及每 6 小时检查已安装工具，同一项不会并发检查。恢复版本缓存时重新解析本机安装，升级前再次校验实际版本和路径。详见 [版本维护](../../docs/29-runtime-providers.md#runtime-版本维护)。

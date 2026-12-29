@@ -99,9 +99,9 @@
       "effort": ""
     },
     "notes": [
-      "check-update ID 在服务主机后台检查版本，用 update-status ID 回读结果。",
-      "update-status ID 返回 phase、current、latest、canUpdate 及可选 source、reason。checking/updating 表示进行中，available 可升级，updated 已核验，unsupported 不支持，check_failed/update_failed 需重新检查。",
-      "upgrade ID --yes 在服务主机更新已检查的 Runtime，影响后续调用。仅受理，须用 update-status ID 确认结果。",
+      "check-update ID 手动检查版本。服务启动 30 秒后、每 6 小时及重新启用时自动检查，不自动升级。",
+      "update-status ID 返回 phase、current、latest、canUpdate 及可选 source、reason、checkedAt（上次完成检查的 Unix 毫秒时间）。checking/updating 表示进行中，available 可升级，updated 已核验，unsupported 不支持，check_failed/update_failed 需重新检查。",
+      "upgrade ID --yes 在服务主机更新已检查的 Runtime，影响后续调用。不同 Runtime 可同时升级，须分别用 update-status ID 确认结果。",
       "每种 Provider 仅一项，不能 create/delete/命名；按 ID、完整展示名称或 claude-code/codex/dsh/cursor/gemini/qwen/kimi/pi/opencode 引用。list/get 返回只读 capabilities（结构化输出、Hook、会话和控制能力）、installed 与实际 enabled；未安装（或当前客户端 PATH 找不到可执行文件）时 enabled 固定为 false，拒绝修改 enabled；安装不等于授权或调用成功。",
       "update 是 environment/model/effort/enabled 非空部分更新；名称、Provider、CLI 路径和 Codex profile 不可写。停用阻止新任务、沟通和后续调用，不中断已执行调用；重新启用后按原恢复入口继续。",
       "test ID --yes 会实际调用模型，最长约90秒且可能消耗额度；停用时拒绝测试。",

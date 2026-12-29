@@ -154,6 +154,7 @@ try {
       const drawer=page.locator('.runtime-dialog'); assert.equal(await drawer.locator('input,select').count(),2);
       await drawer.getByRole('button',{name:'测试连接',exact:true}).click();
       await wait('real fixed Runtime connection',async()=> (await drawer.locator('[data-runtime-result]').textContent()).includes('连接测试通过'),120000);
+      assert.match(await drawer.locator('[data-runtime-result]').textContent(), /^连接测试通过：已收到有效模型应答 · \d+\.\d 秒$/);
       await drawer.locator('[data-close]').click();
     }
     await page.screenshot({path:'screenshots/runtime-settings-web.png',fullPage:true});

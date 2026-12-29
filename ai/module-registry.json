@@ -1346,8 +1346,8 @@
       }
     },
     {
-      "id": "web.manual-graphs",
-      "paths": ["web/manual-graphs.mjs"],
+      "id": "web.workflow-graphs",
+      "paths": ["web/workflow-graphs.mjs"],
       "localReadme": "web/README.md",
       "ownerDoc": "docs/12-local-diagram-rendering.md",
       "tests": ["tests/smoke.test.mjs", "tests/workflow-editor.test.mjs", "scripts/test-workflow-editor.mjs"],

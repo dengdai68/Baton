@@ -2048,9 +2048,11 @@ test("termination records Run and Trace cancellation facts without a false failu
   }
 });
 test("ELK yields non-overlapping dependency positions", async () => { const layout = await new ELK().layout({ id: "flow", layoutOptions: { "elk.algorithm": "layered", "elk.direction": "RIGHT", "elk.edgeRouting": "ORTHOGONAL" }, children: ["a", "b", "c"].map((id) => ({ id, width: 120, height: 64 })), edges: [{ id: "ab", sources: ["a"], targets: ["b"] }, { id: "bc", sources: ["b"], targets: ["c"] }] }); assert.equal(layout.children.length, 3); assert.ok(layout.edges.every((edge) => edge.sections?.[0]?.startPoint)); });
-test("console and diagrams render the PM-owned current focus, not node lifecycle state", async () => { const [app, graphs, projections] = await Promise.all([readRendererSource(),
-  readFile(new URL("../web/manual-graphs.mjs", import.meta.url), "utf8"), readFile(new URL("../client/console-projections.mjs", import.meta.url), "utf8")]); assert.match(app, /workflowProgressRows/);
-  assert.match(projections, /workflowNodes\(workflowDisplay/); assert.match(graphs, /workflowNodeStatuses/); assert.match(graphs, /workflowConnections\(workflow\)/); assert.match(graphs, /经理提交验收/);
+test("console shows workflow progress and retains workflow diagrams without the developer manual", async () => { const [app, graphs, projections] = await Promise.all([readRendererSource(),
+  readFile(new URL("../web/workflow-graphs.mjs", import.meta.url), "utf8"), readFile(new URL("../client/console-projections.mjs", import.meta.url), "utf8")]); assert.match(app, /workflowProgressRows/);
+  assert.match(projections, /workflowNodes\(workflowDisplay/); assert.match(graphs, /workflowConnections\(workflow\)/);
+  assert.doesNotMatch(app, /manualPage|renderManual|data-manual-page/);
+  assert.doesNotMatch(await readFile(new URL("../web/index.html", import.meta.url), "utf8"), /manual-view|data-view="manual"|开发手册/);
   assert.doesNotMatch(app, /run\.nodeStates/); });
 test("termination confirmation describes Run audit facts rather than invented node lifecycle", async () => { const app = await readRendererSource(); assert.match(app, /将本次 Run 标记为已终止，并取消尚未完成的协作投递/);
   assert.match(app, /Trace、Artifact、消息与终止审计记录会保留/); assert.doesNotMatch(app, /所有未完成节点标记为已跳过/); });

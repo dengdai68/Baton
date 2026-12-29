@@ -25,3 +25,5 @@ description: 为 Baton 新增 Runtime、调整已有 Runtime 能力、适配新�
 2. 顺着 [分派入口](../../../server/runtime/local-cli.mjs) 检查 Claude、Codex exec 与 App Server、DSH 和六种 portable 入口。检查默认配置、员工显式选择与调用级资源的合并次序。保留原生会话、插件完整性校验和调用结束清理。明确区分原生能力、平台适配和无法支持的行为。
 3. 仓库 Skill 先跑 `node --test tests/repository-skills.test.mjs tests/native-skills.test.mjs tests/workspace-hooks.test.mjs`。用隔离任务验证无仓库、执行中 clone、下一轮发现、多仓库同名、同仓库多来源、员工已有绑定、符号链接、异常 YAML、移除与取消清理。新增 Runtime 时核对命令工具名称、输入及开始与完成事件 ID，验证只读跳过、连续命令延迟 5 秒合并、交接前登记和仓库内停止递归。核对私聊、群聊和探测不携带任务 Skill。不要为发现 Skill 直接启用整个仓库配置。
 4. 每个目标 CLI 核对官方最新版本，运行 `BATON_REPOSITORY_SKILLS_REAL=1 node scripts/test-repository-skills-real.mjs <provider> [model]`，用仅存于 Skill 正文的随机值验证原生调用和交付文件。检查经理原会话再次派工或提交待验收。分别记录原生目录可见、实际读取、完成任务的证据。升级涉及协议变化时回到上表补测对应能力，在交付中列出版本和仍待验证项。
+
+新增 Runtime 时核对 server/runtime/updates.mjs 的安装来源、版本格式和发布渠道，验证自动检查、重启缓存、手动升级与使用中互斥。无法识别的来源不提供升级。

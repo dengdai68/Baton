@@ -35,3 +35,96 @@ test('DSH RC numbers compare numerically without switching release channels',asy
     assert.equal(api.status('dsh').phase,phase);
   }
 });
+
+test('only installed runtimes are checked after 30 seconds and every six hours, never upgraded',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const calls=[];
+  const api=createRuntimeUpdates({discover:async id=>{calls.push(id);return plan;},read:async()=>plan.current,
+    lookup:async()=>'1.3.0',apply:async()=>assert.fail('automatic upgrade')});
+  const stop=api.schedule(id=>id==='codex');
+  t.mock.timers.tick(29999);
+  assert.deepEqual(calls,[]);
+  t.mock.timers.tick(1);
+  api.checkIfIdle('codex');
+  await tick();
+  assert.deepEqual(calls,['codex']);
+  assert.equal(api.status('codex').phase,'available');
+  t.mock.timers.tick(21600000);
+  await tick();
+  assert.deepEqual(calls,['codex','codex']);
+  stop();
+  t.mock.timers.tick(21600000);
+  assert.equal(calls.length,2);
+});
+
+test('restart restores matching versions without network, executable paths or duplicate installs',async t=>{
+  const {mkdtemp,readFile,rm,writeFile}=await import('node:fs/promises');
+  const root=await mkdtemp((await import('node:os')).tmpdir()+'/baton-version-');
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  let queries=0,installs=0,current='1.2.0';
+  const create=()=>createRuntimeUpdates({discover:async()=>({...plan,current}),read:async()=>current,
+    lookup:async()=>{queries++;return '1.3.0';},apply:async()=>{installs++;current='1.3.0';}});
+  const first=create();
+  await first.restore(root);
+  first.checkIfIdle('codex');await tick();
+  const saved=await readFile(root+'/runtime-updates.json','utf8');
+  assert.ok(JSON.parse(saved).codex.checkedAt>0);
+  assert.doesNotMatch(saved,/fixture|path|args/);
+  const second=create();await second.restore(root);
+  assert.deepEqual(await second.snapshot('codex'),first.status('codex'));
+  assert.equal(queries,1);assert.equal(installs,0);
+  second.start('codex','upgrade');await tick();
+  assert.equal(installs,1);
+  const third=create();await third.restore(root);
+  assert.equal(third.status('codex').phase,'current');
+  current='1.4.0';
+  const changed=create();await changed.restore(root);
+  assert.equal((await changed.snapshot('codex')).phase,'idle');
+  await writeFile(root+'/runtime-updates.json','broken');
+  const broken=create();await broken.restore(root);
+  assert.throws(()=>broken.start('codex','upgrade'));
+});
+
+test('runtime check queue runs two CLIs at most and releases the slot after failure',async()=>{
+  const opened=[],pending=[];
+  const api=createRuntimeUpdates({discover:async id=>{opened.push(id);return plan;},read:async()=>plan.current,
+    lookup:()=>new Promise((resolve,reject)=>pending.push({resolve,reject}))});
+  for (const id of ['codex','dsh','pi','pi']) api.checkIfIdle(id);
+  await tick();
+  assert.deepEqual(opened,['codex','dsh']);
+  pending[0].reject(Error('offline'));
+  await tick();
+  assert.deepEqual(opened,['codex','dsh','pi']);
+  assert.equal(api.status('codex').phase,'check_failed');
+  for(const item of pending.slice(1)) item.resolve('1.2.0');
+  await tick();
+  assert.equal(api.status('pi').phase,'current');
+});
+
+test('upgrades run concurrently across providers and keep independent completion and failure states',async()=>{
+  const releases=new Map(),versions=new Map();
+  const api=createRuntimeUpdates({
+    discover:async id=>({...plan,path:id,current:versions.get(id)||plan.current}),
+    read:async item=>item.current,lookup:async()=>'1.3.0',
+    apply:async(item,target)=>{
+      await new Promise((resolve,reject)=>releases.set(item.path,{resolve,reject}));
+      versions.set(item.path,target);
+    }
+  });
+  for (const id of ['codex','pi']) api.start(id,'check-update');
+  await tick();
+  for (const id of ['codex','pi']) assert.equal(api.start(id,'upgrade').phase,'updating');
+  await tick();
+  assert.equal(releases.size,2);
+  assert.throws(()=>api.start('codex','upgrade'),/正在检查或更新/);
+  await assert.rejects(api.invoke('pi',async()=>{}),/正在更新/);
+  releases.get('pi').reject(Error('offline'));
+  await tick();
+  assert.equal(api.status('pi').phase,'update_failed');
+  assert.equal(api.status('codex').phase,'updating');
+  assert.equal(api.busy(),true);
+  releases.get('codex').resolve();
+  await tick();
+  assert.equal(api.status('codex').phase,'updated');
+  assert.equal(api.busy(),false);
+});

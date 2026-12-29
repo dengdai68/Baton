@@ -1,0 +1,23 @@
+.diagram-viewport { height:min(520px, calc(100vh - 340px)); min-height:380px; overflow:hidden; position:relative; background:var(--bg-subtle); cursor:grab; outline:none; }
+.diagram-viewport:focus-visible { box-shadow:inset 0 0 0 2px var(--accent); }
+.diagram-graph { width:100%; height:100%; }
+.diagram-engine-error { display:grid; height:100%; place-items:center; padding:24px; color:var(--danger-ink); background:var(--danger-soft); font-size:12px; }
+.diagram-graph .x6-graph-svg { background:var(--bg-raised); }
+.diagram-graph .x6-node rect { filter:drop-shadow(0 7px 12px rgba(61,70,52,.07)); }
+.diagram-graph .x6-port-body { visibility:hidden; }
+.diagram-graph .x6-edge-label { font-family:'Space Grotesk',Inter,sans-serif; }
+.workflow-grid{grid-template-columns:1fr}
+.workflow-diagram{margin:16px 0;border:1px solid var(--border-subtle);border-radius:15px;background:var(--bg-raised);overflow:hidden}
+.workflow-diagram-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px 6px}
+.workflow-diagram-head span,.workflow-diagram-head strong{display:block}
+.workflow-diagram-head span{color:var(--text-tertiary);font:var(--fs-caption) var(--font-sans);letter-spacing:.08em}
+.workflow-diagram-head strong{margin-top:3px;color:var(--text-secondary);font-size:11px}
+.workflow-template-viewport,.task-workflow-viewport{height:178px;cursor:default}
+.workflow-diagram .diagram-graph{pointer-events:none}
+.workflow-diagram-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 12px 8px;border-top:1px solid var(--border-subtle)}
+.workflow-diagram-note{margin:0;padding:0;color:var(--text-tertiary);font-size:var(--fs-caption);line-height:1.5}
+.workflow-name{display:inline-block;max-width:190px;overflow:hidden;color:var(--text-secondary);font-size:var(--fs-caption);font-weight:600;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:780px){ .workflow-template-viewport,.task-workflow-viewport{ height:164px }
+  .workflow-diagram-foot{ align-items:flex-start; flex-direction:column }
+  .workflow-name{ max-width:130px }
+  }

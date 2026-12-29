@@ -37,9 +37,9 @@ Baton CLI — Runtime / update-status
   • 认证会话与客户端独立。用法未列的专用参数不可混用。
 
 行为、限制与更新语义
-  • update-status ID 返回 phase、current、latest、canUpdate 及可选 source、reason。
-  checking/updating 表示进行中，available 可升级，updated 已核验，unsupported 不支持，
-  check_failed/update_failed 需重新检查。
+  • update-status ID 返回 phase、current、latest、canUpdate 及可选 source、reason、checkedAt（上次
+  完成检查的 Unix 毫秒时间）。checking/updating 表示进行中，available 可升级，updated 已核验，
+  unsupported 不支持，check_failed/update_failed 需重新检查。
 
 回读与下一步
   • 查看Runtime：baton runtimes list；详情：baton runtimes get ID。

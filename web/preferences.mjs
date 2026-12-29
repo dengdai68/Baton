@@ -11,7 +11,6 @@ export const NAVIGATION = [
   { id: "roles", label: $t("角色"), group: $t("组织") },
   { id: "marketplace", label: $t("扩展"), group: $t("扩展") },
   { id: "mcp-marketplace", label: "MCP", group: $t("扩展") },
-  { id: "manual", label: $t("开发手册"), group: $t("扩展") },
 ];
 
 // Appearance follows the Graphite design system; "system" mirrors the OS setting.
@@ -36,7 +35,7 @@ export function normalizePreferences(value) {
   return {
     version: 2,
     theme: THEME_IDS.has(input.theme) ? input.theme : "light",
-    hiddenViews: NAVIGATION.filter(({ id }) => ["overview", "manual"].includes(id) && input.version !== 2 ? true : Array.isArray(input.hiddenViews) && input.hiddenViews.includes(id)).map(({ id }) => id),
+    hiddenViews: NAVIGATION.filter(({ id }) => Array.isArray(input.hiddenViews) && input.hiddenViews.includes(id)).map(({ id }) => id),
     showRecordConsole: input.showRecordConsole !== false,
     showGroups: input.showGroups !== false,
     showIcons: input.showIcons !== false,

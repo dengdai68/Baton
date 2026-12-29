@@ -66,12 +66,12 @@ JSON 输入模板（替换占位 ID 后保存到 FILE.json）
   }
 
 行为、限制与更新语义
-  • check-update ID 在服务主机后台检查版本，用 update-status ID 回读结果。
-  • update-status ID 返回 phase、current、latest、canUpdate 及可选 source、reason。
-  checking/updating 表示进行中，available 可升级，updated 已核验，unsupported 不支持，
-  check_failed/update_failed 需重新检查。
-  • upgrade ID --yes 在服务主机更新已检查的 Runtime，影响后续调用。仅受理，须用 update-status ID 确
-  认结果。
+  • check-update ID 手动检查版本。服务启动 30 秒后、每 6 小时及重新启用时自动检查，不自动升级。
+  • update-status ID 返回 phase、current、latest、canUpdate 及可选 source、reason、checkedAt（上次
+  完成检查的 Unix 毫秒时间）。checking/updating 表示进行中，available 可升级，updated 已核验，
+  unsupported 不支持，check_failed/update_failed 需重新检查。
+  • upgrade ID --yes 在服务主机更新已检查的 Runtime，影响后续调用。不同 Runtime 可同时升级，须分别
+  用 update-status ID 确认结果。
   • 每种 Provider 仅一项，不能 create/delete/命名；按 ID、完整展示名称或
   claude-code/codex/dsh/cursor/gemini/qwen/kimi/pi/opencode 引用。list/get 返回只读 capabilities（结
   构化输出、Hook、会话和控制能力）、installed 与实际 enabled；未安装（或当前客户端 PATH 找不到可执行

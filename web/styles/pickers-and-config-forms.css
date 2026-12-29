@@ -101,9 +101,10 @@ html .runtime-model-row .model-refresh:hover { background:var(--bg-active); }
 .runtime-expand-icon { flex:none; color:var(--text-secondary); font-size:20px; transform-origin:center; }
 .runtime-config > div { min-width:0; }
 .runtime-provider-row .field-hint { margin:0; overflow-wrap:anywhere; }
-.runtime-provider-actions { position:absolute; top:24px; right:0; display:flex; align-items:center; }
+.runtime-provider-actions { display:flex; align-items:center; }
 .runtime-availability { display:flex; align-items:center; gap:7px; font-size:12px; }
-.runtime-provider-row [data-row-result] { margin:8px 0 0; font-size:12px; color:var(--text-secondary); }
+.runtime-provider-row [data-row-result] { font-size:11px; line-height:16px; font-weight:500; color:var(--st-attention); overflow-wrap:anywhere; }
+.runtime-provider-row [data-row-result]::before { content:"⚠︎ "; }
 .runtime-provider-row [data-row-result]:empty { display:none; }
 .runtime-body .form-actions { justify-content:flex-start; }
 .runtime-body .form-field { min-width:0; }

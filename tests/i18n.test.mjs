@@ -230,7 +230,7 @@ test('Runtime maintenance errors translate in both interface catalogs',()=>{
     for(const locale of ['en','zh-TW']){
       setLocale(locale,catalogs[locale]);
       for(const message of ['该 Runtime 正在使用，请等待调用结束','Runtime 正在更新，请稍后重试',
-        '该 Runtime 正在检查或更新','请等待更新完成并重新检查可用版本','请等待连接测试结束']){
+        '该 Runtime 正在检查或更新','请先检查可用版本','请等待连接测试结束']){
         assert.notEqual($tm(message),message);
       }
     }

@@ -2,7 +2,7 @@ import { html, setHtml } from "../html.mjs";
 // Delegated renderer interactions, keyboard shortcuts and history navigation.
 import { observeConsoleContent } from "./console-content.mjs";
 import { $t } from "/client/i18n.mjs";
-import { fitManualGraph, fitWorkflowGraph, formatWorkflowGraph, resetWorkflowGraph, zoomWorkflowGraph, zoomManualGraph } from "../manual-graphs.mjs";
+import { fitWorkflowGraph, formatWorkflowGraph, resetWorkflowGraph, zoomWorkflowGraph } from "../workflow-graphs.mjs";
 import { showTaskMentions } from "./collaboration.mjs";
 import { handleMentionKey, insertComposerLineBreak, keepCaretOutsideMention, selectMentionForDeletion, skipMentionWithArrow } from "../communication.js";
 import { createFloatingList, closeFloatingList, closeFloatingLists } from "../floating-list.mjs";
@@ -250,15 +250,6 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
     }
     if ((target = el("[data-goto]"))) return setView(target.dataset.goto, { taskArchiveView: target.dataset.goto === "tasks" ? false : state.taskArchiveView });
     if ((target = el("[data-open-runtime-settings]"))) { state.settingsPage = "runtime"; return setView("settings"); }
-    if ((target = el("[data-manual-page]"))) {
-      state.manualPage = target.dataset.manualPage;
-      return setView("manual");
-    }
-    if ((target = el("[data-manual-next]"))) {
-      event.preventDefault();
-      state.manualPage = state.manualPage === "data-model" ? "system-architecture" : state.manualPage === "system-architecture" ? "task-flow" : "data-model";
-      return setView("manual");
-    }
     if((target=el('[data-workflow-view]'))) {
       const {scope,key,workflowView:action}=target.dataset;
       if(action==='format'){const button=target;button.disabled=true;void formatWorkflowGraph(scope,key).catch(error=>toast(error.message,true)).finally(()=>{if(button.isConnected)button.disabled=
@@ -266,12 +257,6 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
       if(action==='fit')return fitWorkflowGraph(scope,key);
       if(action==='reset')return resetWorkflowGraph(scope,key);
       return zoomWorkflowGraph(scope,key,action==='zoom-in'?.16:-.16);
-    }
-    if ((target = el("[data-diagram-action]"))) {
-      const key = target.dataset.diagramKey;
-      const update = (scale) => { const label = $(`[data-diagram-scale="${key}"]`); if (label) label.textContent = `${Math.round(scale * 100)}%`; };
-      if (target.dataset.diagramAction === "fit") return fitManualGraph(key, update);
-      return zoomManualGraph(key, target.dataset.diagramAction === "zoom-in" ? .16 : -.16, update);
     }
     if ((target = el('[data-action="new-task"]'))) return newTaskModal();
     if ((target = el('[data-action="new-team"]'))) return newTeamModal();
@@ -604,7 +589,6 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
     state.currentView = route.view;
     state.selectedChatId = route.chatId || null;
     state.selectedRunId = route.runId;
-    state.manualPage = route.manualPage || "data-model";
     state.settingsPage = route.settingsPage || "general";
     state.taskArchiveView = Boolean(route.taskArchiveView);
     setView(route.view, { replace: true, taskArchiveView: state.taskArchiveView });

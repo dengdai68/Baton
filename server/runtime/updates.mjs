@@ -1,11 +1,12 @@
 // Only update the installation that the service would actually launch.
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
+import { writeFileSync, renameSync, rmSync } from 'node:fs';
 import { readFile, realpath } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { cliEnvironment, runtimeExecutable } from './cli-environment.mjs';
-import { RUNTIME_PROVIDERS } from '../../client/runtime-providers.mjs';
+import { RUNTIME_IDS, RUNTIME_PROVIDERS } from '../../client/runtime-providers.mjs';
 
 const packages = {
   'claude-code':['@anthropic-ai/claude-code'], codex:['@openai/codex'], dsh:['@deepseek-ai/dsh'],
@@ -114,11 +115,72 @@ export function createRuntimeUpdates({discover=inspect,read=readVersion,lookup=l
       return {...status(provider),source:plan.source,current:plan.current || null};
     } catch { return status(provider); }
   }
+  // Only version facts survive a restart. Rebuild installer arguments from the live PATH.
+  let cacheFile;
+  const cache = new Map();
+  function remember(provider,state) {
+    if (!cacheFile) return;
+    const {current,latest,source,checkedAt} = state;
+    if (['current','available','updated'].includes(state.phase))
+      cache.set(provider,{current,latest,source,checkedAt});
+    else cache.delete(provider);
+    const temp = cacheFile+'.tmp';
+    try {
+      writeFileSync(temp,JSON.stringify(Object.fromEntries(cache)),{mode:0o600});
+      renameSync(temp,cacheFile);
+    } catch { try { rmSync(temp,{force:true}); } catch {} } // Cache failure must not fail a check.
+  }
+  async function restore(root) {
+    cacheFile = join(root,'runtime-updates.json');
+    let saved;
+    try { saved = JSON.parse(await readFile(cacheFile,'utf8')); } catch { return; }
+    for (const provider of RUNTIME_IDS) {
+      const item = saved?.[provider];
+      if (!item || !Number.isFinite(item.checkedAt) || item.checkedAt > Date.now()) continue;
+      const {current,latest,source,checkedAt} = item;
+      if (typeof current !== 'string' || typeof latest !== 'string' || !channel(provider,current) ||
+          channel(provider,current)!==channel(provider,latest)) continue;
+      try {
+        const plan = await discover(provider);
+        if (!plan.path || plan.source!==source || (plan.current && plan.current!==current)) continue;
+        const canUpdate = newer(latest,current);
+        cache.set(provider,{current,latest,source,checkedAt});
+        states.set(provider,{phase:canUpdate?'available':'current',current,latest,source,checkedAt,canUpdate});
+        plans.set(provider,plan);
+      } catch {} // Missing or replaced installations get a fresh check.
+    }
+  }
+  function schedule(installed) {
+    let timer;
+    let firstScan = true;
+    const startedAt = Date.now();
+    function scan() {
+      for (const provider of RUNTIME_IDS) {
+        // Opening settings during startup may already have completed the first check.
+        if (firstScan && status(provider).checkedAt >= startedAt) continue;
+        if (installed(provider)) checkIfIdle(provider);
+      }
+      firstScan = false;
+      timer = setTimeout(scan,6*60*60*1000);
+      timer.unref?.();
+    }
+    timer = setTimeout(scan,30000);
+    timer.unref?.();
+    return () => clearTimeout(timer);
+  }
+  function checkIfIdle(provider) {
+    if (!['checking','updating'].includes(status(provider).phase)) void check(provider);
+  }
   const updating = provider => status(provider).phase === 'updating';
   const busy = () => [...states.values()].some(s=>s.phase==='updating');
+  // Limit concurrent CLI startups even when multiple settings windows open together.
+  const waiting = [];
+  let checking = 0;
   async function check(provider) {
     const state = {phase:'checking',current:status(provider).current,latest:null,canUpdate:false};
     states.set(provider,state);
+    if (checking >= 2) await new Promise(resolve=>waiting.push(resolve));
+    else checking++;
     try {
       const plan = await discover(provider);
       state.source = plan.source;
@@ -132,6 +194,12 @@ export function createRuntimeUpdates({discover=inspect,read=readVersion,lookup=l
       state.phase = state.canUpdate ? 'available' : 'current';
       plans.set(provider,plan);
     } catch { Object.assign(state,{phase:'check_failed',reason:'check'}); }
+    finally {
+      if (waiting.length) waiting.shift()();
+      else checking--;
+      state.checkedAt = Date.now();
+      remember(provider,state);
+    }
   }
   async function upgrade(provider,state) {
     let reason = 'verify';
@@ -153,6 +221,7 @@ export function createRuntimeUpdates({discover=inspect,read=readVersion,lookup=l
         throw new Error('unverified');
       state.phase = 'updated';
     } catch { Object.assign(state,{phase:'update_failed',reason}); }
+    finally { remember(provider,state); }
   }
   function start(provider,action) {
     const state = status(provider);
@@ -161,13 +230,13 @@ export function createRuntimeUpdates({discover=inspect,read=readVersion,lookup=l
     else {
       if (action !== 'upgrade') throw new Error('未知操作');
       if (calls.get(provider)) throw new Error('该 Runtime 正在使用，请等待调用结束');
-      if (!state.canUpdate || busy()) throw new Error('请等待更新完成并重新检查可用版本');
+      if (!state.canUpdate) throw new Error('请先检查可用版本');
       Object.assign(state,{phase:'updating',canUpdate:false});
       void upgrade(provider,state);
     }
     return status(provider);
   }
-  return {status,snapshot,start,busy,updating,invoke};
+  return {status,snapshot,start,busy,updating,invoke,restore,schedule,checkIfIdle};
 }
 
 export const runtimeUpdates = createRuntimeUpdates();

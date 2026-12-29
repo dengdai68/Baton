@@ -114,7 +114,9 @@ async function saveRuntimeProfile({ app, body: input, response, params }) {
   if (previous && ("model" in input || "effort" in input))
     await runtimeUpdates.invoke(previous.provider,()=>assertRuntimeEffortSupport({ ...previous, ...input, provider: previous.provider }, app.store.runtimeEnvironment(params.id, null, input.environment)));
   if (runtimeUpdates.updating(previous?.provider)) throw new Error('Runtime 正在更新，请稍后重试');
-  sendJson(response, 200, app.store.saveRuntimeProfile(input, params.id));
+  const saved = app.store.saveRuntimeProfile(input, params.id);
+  if (!previous.enabled && saved.enabled && runtimeInstalled(saved.provider)) runtimeUpdates.checkIfIdle(saved.provider);
+  sendJson(response, 200, saved);
   return true;
 }
 

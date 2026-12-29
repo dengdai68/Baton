@@ -70,7 +70,7 @@ export function createTaskForm({ loadCatalogReferences, refresh, setView, runTas
     const presetTeam = teamId ? teams.find(team => team.id === teamId) : null;
     let selectedMembers = source?.memberAgentIds || (presetTeam ? expandMembers(presetTeam) : []);
     const memberSelection = createEmployeeMultiSelect($('#task-members-picker'), { selectedIds:selectedMembers, managerId:source?.managerAgentId || null, onManagerChange:()=>clearInvalidField($(
-      '#task-members')), id: 'task-members', label:$t("任务成员"), placeholder:$t("添加团队或数字员工"), items:[...teams,...candidates,...unavailable], available:item=>item.selectionKind==='team'
+      '#task-members')), id: 'task-members', namesOnly:true, label:$t("任务成员"), placeholder:$t("添加团队或数字员工"), items:[...teams,...candidates,...unavailable], available:item=>item.selectionKind==='team'
       ||item.status==='active', hideUnavailable:true, unavailableLabel:$t("不可用"), detail:item=>html`<small>${item.description || $t("数字员工@@item")}</small>`, expand:expandMembers, onChange:values=>{
       selectedMembers=values;clearInvalidField($('#task-members'));} });
     if (source) { form.elements.title.value=source.title; form.elements.objective.value=source.objective;

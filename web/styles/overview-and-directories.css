@@ -108,7 +108,7 @@
 #run-workspace .empty-state strong { display:block; margin-bottom:8px; color:var(--text-secondary); font-size:14px; }
 #run-workspace .empty-state .primary-button { margin-top:16px; }
 
-/* 开发手册图表：响应式高度 */
+/* 工作流图表：响应式高度 */
 .diagram-viewport { height:min(520px, calc(100vh - 340px)); min-height:380px; }
 
 /* ================= 团队 ================= */

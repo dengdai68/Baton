@@ -71,3 +71,5 @@ Codex 的空 reasoning 生命周期记录保留在审计历史中，控制台跳
 一次 `ask_user` 用 `questions` 批量提交 1 至 5 题。整批只创建一条提问消息，返回共用的 `questionId`、`sequence` 和 `questionCount`。整批答复引用该 ID，原子保存为一条新消息。Trace 的 `clarificationQuestionIds` 只含一个真实消息 ID。题号是数组内的位置，不占用消息序号。
 
 负责人更新工作流进度时，一批节点对应一个 workflow.nodes_updated 事件，包含调用 traceId、节点与目标状态，可附 reason。成员 Trace 的运行和结束独立记录。
+
+Mac 与手机协作记录共用 messageFilePath 解析图片引用。绝对路径仅接受本次工作目录或本次运行的 Trace 输出，内容读取仍由 Run Files 验证。

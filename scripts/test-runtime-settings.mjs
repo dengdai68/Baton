@@ -93,7 +93,8 @@ try {
     assert.equal(await toggle.isDisabled(),false);
     assert.equal((await cli(['runtimes','get','dsh'])).installed,true);
     await toggle.uncheck(); await dsh.getByText('已停用；',{exact:false}).waitFor();
-    await toggle.check(); await dsh.getByText('已启用。',{exact:true}).waitFor();
+    await toggle.check(); await dsh.locator('[role=switch]:enabled:checked').waitFor();
+    assert.equal(await dsh.locator('[data-row-result]').isVisible(),false);
     await rm(executable);
     await toggle.uncheck(); await poll('uninstalled switch locked',()=>toggle.isDisabled());
     assert.equal(await toggle.isChecked(),false);
@@ -226,7 +227,8 @@ try {
   assert.equal((await api('/api/settings/runtime-profiles',{provider:'codex'})).status,400);
   assert.equal((await api(`/api/settings/runtime-profiles/${profiles.codex.id}`,{},'DELETE')).status,400);
   await codex.locator('.runtime-config').click();const drawer=codex.getByRole('dialog',{name:'Codex'});await drawer.getByLabel('模型',{exact:true}).fill(''); await drawer.getByLabel('模型',{exact:true}).press('Escape'); await drawer.getByRole('button',{name:'保存配置',exact:true}).click();await drawer.getByText(/^已保存。/).waitFor();await drawer.locator('[data-close]').click();
-  await codex.getByRole('switch').check(); await codex.getByText('已启用。',{exact:true}).waitFor();
+  await codex.getByRole('switch').check(); await codex.locator('[role=switch]:enabled:checked').waitFor();
+  assert.equal(await codex.locator('[data-row-result]').isVisible(),false);
   evidence.cases.push('nine fixed slots, real switches, settings dialog, disabled task/chat/test gates, capitalized labels/exact values, six visible models, pointer crossing, retained DOM, heading hierarchy, partial updates and legacy rejection in two themes at 1320/760');
   if(real){
     const started = await api(`/api/tasks/${task.id}/run`,{}); assert.equal(started.status,202); const runId=started.value.run.id;

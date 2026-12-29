@@ -399,3 +399,5 @@ GET /api/runs/:runId/working-directory/git?path=DIR 只读查询一个可见目�
 routes/runtime.mjs 在固定配置下提供版本维护，检查和升级返回已受理快照，后台升级期间拒绝目标保存和探测，并保护重启及数据维护。
 
 待验收消息沿用独立 inquiry 投递，答疑不使经理巡检重新活跃。只有 resumeExecution=true 才在同一事务中撤回验收并派发追加工作，幂等重放优先于状态检查。
+
+服务监听后启动 Runtime 检查定时器，关闭时注销。启用 Runtime 时调用相同检查，读取 update-status 不发起网络请求。

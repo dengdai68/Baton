@@ -1,7 +1,7 @@
 import { html, setHtml } from "../html.mjs";
 // Navigation, page mounting, notification counts and keyboard command palette.
 import { $t } from "/client/i18n.mjs";
-import { disposeManualGraphs, disposeWorkflowGraphs } from "../manual-graphs.mjs";
+import { disposeWorkflowGraphs } from "../workflow-graphs.mjs";
 import { NAVIGATION } from "../preferences.mjs";
 import { closeFloatingLists } from "../floating-list.mjs";
 import { rememberCollaboration, state, consolePages, workspaceView, session } from "./state.mjs";
@@ -13,7 +13,6 @@ import { renderOverview } from "./overview.mjs";
 import { STATUS_TEXT } from "/client/console-projections.mjs";
 import { renderProjects } from "./projects.mjs";
 import { renderTasks, taskGroupOrder } from "./tasks.mjs";
-import { renderManual } from "./manual.mjs";
 import { consoleContentCache, promptSnapshotCache } from "./console-content.mjs";
 import { releaseMediaPreview, rememberDirectoryReading, rememberDiffReading } from "./files.mjs";
 
@@ -37,7 +36,7 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
     $("#nav-communication-count").textContent = unread > 99 ? "99+" : unread;
     $("#nav-communication-count").hidden = !unread;
     $("#nav-communication-count").setAttribute("aria-label", $t("{0} 条未读消息", [unread]));
-    const names = { inbox: $t("待我处理"), overview: $t("总览"), tasks: $t("任务"), automations: $t("自动化"), teams: $t("团队"), workflows: $t("工作流"), agents: $t("数字员工"), roles: $t("角色"), manual: $t("开发手册"),
+    const names = { inbox: $t("待我处理"), overview: $t("总览"), tasks: $t("任务"), automations: $t("自动化"), teams: $t("团队"), workflows: $t("工作流"), agents: $t("数字员工"), roles: $t("角色"),
       workspace: $t("任务空间"), settings: $t("设置"), marketplace: $t("插件"), "mcp-marketplace": "MCP" };
     $("#breadcrumb-current").textContent = state.currentView === "communication" ? $t("沟通") : names[state.currentView];
     const group = ["teams","roles","agents"].includes(state.currentView) ? "agents"
@@ -109,7 +108,6 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
       session.workspaceRefreshTimer = null; session.consoleRenderTimer = null;
       session.workspaceRequest++;
     }
-    if (view !== "manual") disposeManualGraphs();
     if (view !== "workflows") disposeWorkflowGraphs("templates");
     if (view !== "workspace") disposeWorkflowGraphs("task");
     if(view!=='workspace'){consolePages.clear();consoleContentCache.clear();promptSnapshotCache.clear();}
@@ -137,7 +135,7 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
       : view === "automations" ? "/automations" + (state.automationId ? "/" + encodeURIComponent(state.automationId) : "")
       : view === "communication" ? "/communication" + (state.selectedChatId ? "/" + encodeURIComponent(state.selectedChatId) : "")
       : view === "settings" ? `/settings/${state.settingsPage}`
-      : view === "manual" ? `/manual/${state.manualPage}` : `/${view}`;
+      : `/${view}`;
     if (location.pathname !== path) history[replace ? "replaceState" : "pushState"]({}, "", path);
     const navFor = view === "workspace" ? (state.workspace?.run.task.kind === "automation" ? "automations" : "tasks") : view; /* 任务空间从任务进入，高亮任务 */
     $$(".nav-item").forEach((item) => {
@@ -190,7 +188,7 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
       {label:$t("新建任务"),group:$t("快速操作"),run:()=>newTaskModal()}, {label:$t("新建自动化"),group:$t("快速操作"),run:()=>newTaskModal({automation:true})},
       {label:$t("发起沟通"),group:$t("快速操作"),run:()=>{setView('communication');communicationUI.newConversation();}},
       {label:$t("创建数字员工"),group:$t("快速操作"),run:()=>newAgentModal()}, {label:$t("创建团队"),group:$t("快速操作"),run:()=>newTeamModal()}, {label:$t("新建工作流"),group:$t("快速操作"),run:()=>workflowModal()},
-      ...NAVIGATION.filter(item=>!['manual'].includes(item.id)).map(item=>({label:item.label, group:$t("跳转"), view:item.id, run:()=>setView(item.id)})),
+      ...NAVIGATION.map(item=>({label:item.label, group:$t("跳转"), view:item.id, run:()=>setView(item.id)})),
       {label:$t("设置"),group:$t("跳转"),view:'settings',run:()=>setView('settings')}];
     commands.push({label:document.documentElement.hasAttribute('data-sidebar-collapsed')?$t("展开侧栏"):$t("收起侧栏"),group:$t("显示"),run:toggleSidebar});
     if (directory) commands = [];
@@ -240,7 +238,7 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
   /** Mount the active page and synchronize the shell counts. */
   function render() {
     renderShell();
-    const views = { inbox: renderInbox, overview: renderOverview, tasks: renderTasks, teams: renderTeams, workflows: renderWorkflows, agents: renderAgents, roles: renderRoles, manual: renderManual,
+    const views = { inbox: renderInbox, overview: renderOverview, tasks: renderTasks, teams: renderTeams, workflows: renderWorkflows, agents: renderAgents, roles: renderRoles,
       workspace: renderWorkspace };
     if (state.currentView === "automations") automationUI.mount($("#automations-root"),state.automationId,session.automationVersion+session.taskVersion+session.dataVersion);
     if (state.currentView === "communication") communicationUI.mount($("#communication-root"), state, state.selectedChatId, session.chatVersion);

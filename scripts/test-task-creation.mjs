@@ -24,6 +24,7 @@ const extra=store.createAgent({name:'其他团队成员'}),secondManager=store.c
 const inactive=store.createAgent({name:'停用团队成员',status:'inactive'});
 const teams=[store.createTeam({name:'创建界面团队 0',memberAgentIds:[manager.id,worker.id]}),store.createTeam({name:'创建界面团队 1',memberAgentIds:[worker.id,extra.id]}),store.createTeam({name:'多经理冲突团队',memberAgentIds:[secondManager.id,extra.id]})];
 const bulkAgents=Array.from({length:8},(_,index)=>store.createAgent({name:index===0?'长名称成员：'+('完整显示员工名称'.repeat(6)):'批量任务员工 '+index}));
+const searchAgents=Array.from({length:32},(_,i)=>({id:'sample_'+i,status:'active',name:'查询样本 '+i,description:'仅简介关键字'}));
 const bulkTeam=store.createTeam({name:'完整显示成员的团队',memberAgentIds:bulkAgents.map(a=>a.id)});
 const flows=[0,1].map(i=>store.createWorkflowTemplate({name:'创建界面流程 '+i,nodes:[{id:'work',title:'不应在创建表单展开的节点 '+i,staffingGuidance:'不应在创建表单展开的人员说明'}]}));
 const mcpServer=join(root,'tool-server.mjs');
@@ -41,6 +42,10 @@ try{
  await page.waitForURL(/^http:\/\/127\.0\.0\.1:/,{timeout:60000});const origin=new URL(page.url()).origin;
  await page.goto(origin+'/login');await page.locator('#username').fill('task-form-qa');await page.locator('#password').fill(password);await page.getByRole('button',{name:'登录',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#account-name')?.textContent==='task-form-qa');
  const api=path=>page.evaluate(async path=>{const r=await fetch(path);assertResponse(r);return r.json();function assertResponse(r){if(!r.ok)throw Error('HTTP '+r.status);}},path);
+ await page.route('**/api/catalog-references',async route=>{
+   const response=await route.fetch(), catalog=await response.json();
+   await route.fulfill({response,json:{...catalog,agents:[...catalog.agents,...searchAgents]}});
+ });
  const launchIds=[];await page.route('**/api/tasks/*/run',async route=>{launchIds.push(route.request().url().split('/').at(-2));await route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({error:'隔离界面验收不启动 Provider'})});});
  async function checkTextFields(form) {
   const styles=await form.locator('#task-title,#task-objective').evaluateAll(fields=>fields.map(field=>{
@@ -73,6 +78,13 @@ try{
   const title=`任务创建 ${theme} ${width}x${height}`,description=Array.from({length:6},(_,i)=>`第 ${i+1} 行：描述任务内容、背景和要求。`).join('\n');
   await form.locator('[name="title"]').fill(title);await form.locator('[name="objective"]').fill(description);
   const add=async item=>{await form.locator('#task-members').click();await form.locator('#task-members').fill(item.name);await form.locator(`[data-add-extension="${item.id}"]`).click();};
+  const search=form.locator('#task-members');
+  await search.click();
+  const choices=form.locator('#task-members-options [data-add-extension]:visible');
+  assert.ok(await choices.count()>=searchAgents.length);
+  await search.fill('仅简介关键字');assert.equal(await choices.count(),0);
+  await search.fill(searchAgents[31].name);assert.equal(await choices.count(),1);
+  await search.fill('');await search.press('Escape');
   await add(teams[0]);await add(teams[1]);
   await form.locator('#task-members').pressSequentially(teams[2].name);assert.equal(await form.locator(`[data-add-extension="${teams[2].id}"]`).isVisible(),true,'keyboard continuation keeps the team suggestion visible after the roster grows');
   const focusedStyle=await form.locator('#task-members').evaluate(input=>{const style=getComputedStyle(input);return[style.borderTopWidth,style.boxShadow,style.backgroundColor];});
@@ -95,6 +107,7 @@ try{
   await page.locator(`[data-run-task="${task.id}"]`).waitFor();
   const saved=(await api('/api/tasks')).tasks.find(t=>t.id===task.id);assert.equal(saved.objective,description);assert.equal(Object.hasOwn(saved,'teamId'),false);assert.deepEqual(saved.memberAgentIds,[manager.id,worker.id,extra.id]);assert.equal(saved.workflowTemplateId,flows[1].id);assert.equal(Object.hasOwn(saved,"acceptanceCriteria"),false);assert.equal(Object.hasOwn(saved,'priority'),false);assert.equal(saved.managerAgentId,worker.id);assert.equal(saved.status,'backlog');assert.ok(launchIds.includes(task.id));
  }
+ await page.unroute('**/api/catalog-references');
  for(const [width,height] of [[1320,900],[760,760]]){
   await page.goto(origin+'/settings/appearance');await page.locator(`[name=theme][value=${width===1320?'light':'dark'}]`).check();
   await app.evaluate(({BrowserWindow},{origin,width,height})=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().startsWith(origin)).setContentSize(width,height),{origin,width,height});
@@ -130,12 +143,14 @@ try{
   await page.evaluate(()=>document.getAnimations().filter(animation=>Number.isFinite(animation.effect.getComputedTiming().endTime)).forEach(animation=>animation.finish()));
   const before=await prompt.boundingBox(),modalBefore=await page.locator('.modal').boundingBox();
   await page.mouse.move(before.x+before.width-6,before.y+before.height-6);await page.mouse.down();await page.mouse.move(before.x+before.width-6,before.y+before.height+74,{steps:8});await page.mouse.up();
-  const after=await prompt.boundingBox(),modalAfter=await page.locator('.modal').boundingBox();assert.ok(after.height-before.height>65,'native resize follows the pointer');assert.ok(Math.abs(modalAfter.y-modalBefore.y)<2,'resizing keeps the form top stable');
-  assert.equal(await page.locator('.detail-drawer #role-form').count(),1,'role creation uses the directory drawer');
+  const after=await prompt.boundingBox(),modalAfter=await page.locator('.modal').boundingBox();assert.ok(after.height-before.height>65,'native resize follows the pointer');assert.ok(Math.abs((modalAfter.y+modalAfter.height/2)-(modalBefore.y+modalBefore.height/2))<2,'resizing keeps the role dialog centered');
+  assert.equal(await page.locator('.role-config-modal #role-form').count(),1,'role creation uses the centered role dialog');
   await page.screenshot({path:join(root,`resize-${theme}.png`)});
-  await page.mouse.click(2,2);await roleForm.waitFor({state:'detached'});
-  assert.ok(!(await api('/api/roles')).roles.some(role=>role.name==='不应因拖动或背景点击丢失的草稿'),'dismissed role drawer never saves a draft');
-  await page.locator('[data-action="new-role"]').click();await roleForm.waitFor();await page.keyboard.press('Escape');await roleForm.waitFor({state:'detached'});
+  await page.mouse.click(2,2);
+  assert.equal(await roleForm.locator('[name=name]').inputValue(),'不应因拖动或背景点击丢失的草稿');
+  await roleForm.locator('[data-close-modal]').click();await roleForm.waitFor({state:'detached'});
+  assert.ok(!(await api('/api/roles')).roles.some(role=>role.name==='不应因拖动或背景点击丢失的草稿'),'dismissed role dialog never saves a draft');
+  await page.locator('[data-action="new-role"]').click();await roleForm.waitFor();await page.keyboard.press('Escape');assert.ok(await roleForm.isVisible());await roleForm.locator('[data-close-modal]').click();await roleForm.waitFor({state:'detached'});
   await page.goto(origin+'/teams');await page.locator('[data-action="new-team"]').click();
   const mission=page.locator('#team-form textarea');
   await page.evaluate(()=>document.getAnimations().filter(animation=>Number.isFinite(animation.effect.getComputedTiming().endTime)).forEach(animation=>animation.finish()));
@@ -151,7 +166,7 @@ try{
   }
   await page.locator('#team-members').fill(worker.name);await page.locator(`[data-add-extension="${worker.id}"]`).click();assert.equal(await page.locator('#team-form .extension-chip-name').textContent(),worker.name);await page.locator('#team-members').click();await page.locator('#team-members-options').waitFor();await page.locator('#modal-close:visible, #modal-content [data-close-modal]:visible').first().click();assert.equal(await page.locator('.floating-list:popover-open').count(),0,'closing the owner releases its popup');
  }
- evidence.cases.push('native role/Team textarea resizing keeps the modal top fixed; role drawers dismiss without auto-save; Team dropdowns escape clipped modal bodies, flip by viewport space and keep the mouse gap reachable in two themes');
+ evidence.cases.push('role textarea resize preserves the centered dialog and backdrop clicks retain drafts; Team dropdowns escape clipped modal bodies, flip by viewport space and keep the mouse gap reachable in two themes');
  await page.goto(origin+'/teams');await page.locator('[data-action="new-team"]').click();
  await page.locator('#team-form [name=name]').fill('界面可空团队');
  const teamCreated=page.waitForResponse(response=>response.url().endsWith('/api/teams')&&response.request().method()==='POST');

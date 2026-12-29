@@ -178,7 +178,7 @@ test("plugin and MCP catalog cards escape installed names and descriptions", asy
 
 test("diagram errors show the renderer exception as literal text", async t => {
   const container = {};
-  const mount = await viewFunction("manual-graphs.mjs", "mountGraph", "export function mountManualGraph", {
+  const mount = await viewFunction("workflow-graphs.mjs", "mountGraph", "export function mountWorkflowGraph", {
     setHtml, disposeGraph() {}, requireX6() { throw Error(badDescription); },
   });
   assert.equal(mount("fixture", {}, container), null);

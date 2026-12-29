@@ -77,3 +77,5 @@ Provider 子进程在原生启动环境上叠加 Runtime 默认变量和员工�
 任务调用在校验员工插件之外合并本轮仓库 Skill，沟通和探测维持原入口。新接入及能力变更对照 [Runtime 能力矩阵](29-runtime-providers.md#任务仓库-skill-与-runtime-能力矩阵) 与 [维护技能](../.codex/skills/baton-runtime/SKILL.md)。
 
 服务对同一 Provider 的调用和升级互斥，升级时新调用会被拒绝，请在空闲时执行。不会终止已有调用。其他进程和独立服务不在锁的范围内。安装失败后重新检查，无法保证外部安装器回滚。
+
+Runtime 版本检查与调用协议独立。服务对已安装工具只读取版本并查询对应发布渠道，同时最多检查两项。升级仅由人类明确发起，不同 Runtime 可以同时升级，目标正在调用时拒绝升级。详见 [版本维护](29-runtime-providers.md#runtime-版本维护)。

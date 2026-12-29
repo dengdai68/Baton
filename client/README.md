@@ -199,3 +199,5 @@ withProjectColors 在筛选前按完整项目目录分配浅色与深色显示�
 contracts/runtime-profiles.mjs 维护版本查询、检查和升级三个空输入契约。升级确认由 CLI --yes 或界面更新按钮提供。
 
 任务消息契约的 resumeExecution 只用于待验收时追加工作。普通消息与精确澄清答复均不携带该字段。
+
+console-projections.mjs 的 messageFilePath 供桌面和手机解析任务目录与本次 Trace 输出引用，禁止目录穿越与外部协议。

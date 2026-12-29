@@ -37,7 +37,7 @@ Baton CLI — Runtime / check-update
   • 认证会话与客户端独立。用法未列的专用参数不可混用。
 
 行为、限制与更新语义
-  • check-update ID 在服务主机后台检查版本，用 update-status ID 回读结果。
+  • check-update ID 手动检查版本。服务启动 30 秒后、每 6 小时及重新启用时自动检查，不自动升级。
 
 回读与下一步
   • 查看Runtime：baton runtimes list；详情：baton runtimes get ID。

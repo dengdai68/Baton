@@ -1,3 +1,5 @@
+import { messageFilePath } from '../client/console-projections.mjs';
+export { messageFilePath };
 import { resolveAddresses } from '../client/contracts/addresses.mjs';
 import { STATUS_TEXT } from '../client/console-projections.mjs';
 import { skeleton, identityColor, trustedHtml, safeUrl, setHtml, html as viewHtml } from "./html.mjs";
@@ -311,34 +313,6 @@ const messagePolicy = {
   FORBID_TAGS: ["img", "video", "audio", "picture", "source", "iframe", "style", "form", "input", "button"],
   FORBID_ATTR: ["style"], ALLOW_DATA_ATTR: false,
 };
-
-// Resolve only paths belonging to the workspace that produced the message.
-export function messageFilePath(href, root, { runId, documentPath } = {}) {
-  if (typeof href !== 'string' || !href || href.startsWith('//') || /^[?#]/.test(href)) return null;
-  if (/^file:\/\/\//i.test(href)) href = href.slice(7);
-  else if (/^[a-z][a-z\d+.-]*:/i.test(href)) return null;
-  try { href = decodeURIComponent(href.split(/[?#]/, 1)[0]); } catch { return null; }
-  if (/[\\\x00-\x1f\x7f]/.test(href)) return null;
-  const absolute = href.startsWith('/');
-  const output = /^(.+\/runs\/([^/]+)\/traces\/trace_[\w-]+\/output\/)/;
-  let base = '';
-  if (absolute && root && href.startsWith(root + '/')) href = href.slice(root.length + 1);
-  else if (absolute || documentPath?.startsWith('/')) {
-    // Run Files verifies the real records root and Trace before serving bytes.
-    const match = (absolute ? href : documentPath).match(output);
-    if (!runId || match?.[2] !== runId || match[1].split('/').includes('..')) return null;
-    base = match[1];
-    if (absolute) href = href.slice(base.length);
-  }
-  const parts = !absolute && documentPath ? documentPath.slice(base.length).split('/').slice(0, -1) : [];
-  for (const segment of href.split('/')) {
-    if (segment === '..') {
-      if (absolute || !documentPath || !parts.length) return null;
-      parts.pop();
-    } else if (segment && segment !== '.') parts.push(segment);
-  }
-  return parts.length ? base + parts.join('/') : null;
-}
 
 const referencePrefix = '#baton-work-file=';
 export function fileToken(token, root, scope) {

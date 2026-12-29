@@ -145,3 +145,5 @@ MCP 授权由本机已认证的工具发现请求按需触发，远程工作区�
 认证路由 /api/settings/runtime-profiles/:id 下，GET update-status 读取快照，POST check-update 和 upgrade 只接收空对象。服务进程负责执行并验证安装，客户端轮询读取。配对手机沿用只读限制。
 
 任务消息的答疑和恢复执行由 Store 按当前状态及显式 resumeExecution 参数决定。客户端不根据消息措辞推断用户意图。
+
+本机服务管理 Runtime 版本检查定时器，读取当前 PATH 并将成功结果写入配置目录。设置和 CLI 共用版本状态与升级互斥，不依赖打开业务库启动定时检查。

@@ -300,7 +300,7 @@ MCP 详情编辑验收：test-market-catalog.mjs 同时核对共享抽屉标题�
 
 `test-console-live.mjs` 在临时 HOME/工作目录的暂停任务与私聊中验证实时增量、重复 SSE、旧行 DOM、向上阅读锚点、延迟长正文、最新定位、75条突发补页、读取失败保留与关闭停止轮询，并核对1320/760px及两主题的分页居中。先写入隔离 SQLite，经真实认证接口验证 60 条输出后连续 280 条隐藏状态的首次读取和翻页，再注入翻页失败、延迟响应及同时到达的 255 条状态和一条正文，验证重试与去重。事件/网络故障为展示夹具，不调用 Provider。BATON_CONSOLE_LIVE_APP 指定独立包；BATON_CONSOLE_PREVIEW=1 成功后保留隔离演示窗口，不替换当前安装。`BATON_CONSOLE_NOISE_ONLY=1` 聚焦 Pi 状态降噪的四组界面验收：实时追加与重新加载已保存页均隐藏已知空状态行，保留正文与错误，支持与独立安装包参数组合。
 
-`test-i18n.mjs` 在隔离 HOME/Store 夹具与禁用 Provider 的 Electron 中，以 `BATON_LOCALE=en` 逐页（待我处理、任务、自动化、团队、工作流、员工、角色、插件、MCP、沟通、全部设置页、开发手册、任务工作区）检查可见文字与 title/aria/placeholder：英文不得残留界面中文、繁体不得出现常见简体字，业务数据（API 返回的中文内容）不计入；同时核对宿主菜单、登录页、设置 → 常规切换繁体后的重载与 `desktop-preferences.json` 持久化、重启后显式选择优先于系统语言以及“跟随系统”恢复。截图（英文宽/窄、繁体宽）与 evidence.json 写入 `.data/i18n-acceptance/`。`BATON_I18N_APP=/path/Baton.app` 可验收打包版本。
+`test-i18n.mjs` 在隔离 HOME/Store 夹具与禁用 Provider 的 Electron 中，以 `BATON_LOCALE=en` 逐页（待我处理、任务、自动化、团队、工作流、员工、角色、插件、MCP、沟通、全部设置页、任务工作区）检查可见文字与 title/aria/placeholder：英文不得残留界面中文、繁体不得出现常见简体字，业务数据（API 返回的中文内容）不计入；同时核对宿主菜单、登录页、设置 → 常规切换繁体后的重载与 `desktop-preferences.json` 持久化、重启后显式选择优先于系统语言以及“跟随系统”恢复。截图（英文宽/窄、繁体宽）与 evidence.json 写入 `.data/i18n-acceptance/`。`BATON_I18N_APP=/path/Baton.app` 可验收打包版本。
 
 “本机安装”使用 `npm run package:mac:local` 构建 `release/mac-arm64/Baton.app`，固定按 AGENTS.md 中的 Developer ID Application 证书指纹签名，显式设置 `mac.notarize=false`，构建后核验身份并执行 `codesign --verify --deep --strict`。明确要求发布 GitHub 版本时，在本机安装后按发布流程公证。
 
@@ -362,8 +362,12 @@ MCP 详情编辑验收：test-market-catalog.mjs 同时核对共享抽屉标题�
 
 test-runtime-settings.mjs 在隔离数据中检查设置弹窗、草稿确认和焦点返回。不要使用真实全局安装测试写操作。
 
-运行 node scripts/test-runtime-updates.mjs 可通过隔离 HTTP 夹具发起升级，在 Chrome 核对九项本地图标解码、版本箭头显隐、标题、蓝点和更新文字垂直居中、外部升级时列表自动刷新、离页暂停与返回恢复、只读状态、按钮尺寸、窄屏单列和草稿恢复。
+运行 node scripts/test-runtime-updates.mjs 使用隔离 HTTP 夹具检查进入页面补查、缓存命中、并行升级、警告清除和失败重试，在 Chrome 核对九项本地图标解码、版本箭头显隐、标题、蓝点和更新文字垂直居中、外部升级时列表自动刷新、离页暂停与返回恢复、只读状态、按钮尺寸、窄屏单列和草稿恢复。
 
 打包客户端验证待验收时发送消息只答疑，宽窄窗口都不显示「继续执行」。
 
 test-application-updates.mjs 使用隔离 Electron 验证自动更新开关、下载后的侧栏提醒、忽略版本及显式重启。
+
+Runtime 界面验收检查启用后无额外提示行，连接成功后仅展示结论和耗时。
+
+test-task-creation.mjs 在任务目录响应中追加 32 个测试候选，检查第 20 项之后的员工可见、仅简介命中时没有候选。

@@ -99,17 +99,21 @@ html:root #settings-root {
   .git-credential-form { margin-top:12px; padding-top:12px; border-top:1px dashed var(--border-subtle); }
   .git-credential-form .form-field { margin:0; }
   .repository-token-row input,.repository-token-row button { height:var(--control-h); min-height:var(--control-h); }
-  .runtime-provider-row { padding:7px 12px; border-bottom:1px solid var(--border-subtle); }
+  .runtime-provider-row { display:flex; align-items:center; gap:12px; padding:7px 12px; border-bottom:1px solid var(--border-subtle); }
   .runtime-provider-row:last-child { border-bottom:0; }
-  .runtime-config { gap:12px; min-height:49px; padding-right:60px; }
+  .runtime-provider-row button.runtime-config { flex:1; min-width:0; gap:12px; min-height:49px; padding:0; }
+  /* Extend the settings hit area through the chevron, leaving both controls independent. */
+  .runtime-config::after { content:""; position:absolute; inset:0; }
+  .runtime-provider-actions button,.runtime-provider-actions label { position:relative; }
   .runtime-config > div { flex:1; }
   .runtime-config h4 { justify-content:flex-start; gap:0 8px; line-height:24px; }
   .runtime-config .runtime-badge { font-size:11px; }
   .runtime-target { color:var(--accent-text); white-space:nowrap; word-spacing:2px; }
   .runtime-provider-row .settings-provider-icon { width:30px; height:30px; background:#f7f7fa; border:1px solid var(--border-subtle); }
   .runtime-dialog .settings-provider-icon { width:32px; height:32px; }
-  .runtime-expand-icon { margin-left:auto; font-size:16px; }
-  .runtime-provider-actions { top:50%; transform:translateY(-50%); right:18px; }
+  .runtime-expand-icon { pointer-events:none; font-size:16px; }
+  .runtime-provider-actions [hidden] { display:none; }
+  .runtime-provider-actions { gap:12px; }
   .runtime-provider-row [data-runtime-summary] { margin:4px 0 0; overflow-wrap:anywhere; }
   .runtime-provider-row .field-hint { color:var(--text-secondary); font-size:12px; line-height:18px; }
   .runtime-body :is(input[name="model"],select[name="effort"]) { height:var(--control-h); min-height:var(--control-h); padding:0 8px; font-size:13px; line-height:20px; }
