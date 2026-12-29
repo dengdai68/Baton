@@ -253,13 +253,16 @@ function NodeTimeline({ workflow }: { workflow: Workflow }) {
             <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center', marginTop: 8 }}>
               <Txt variant="caption" weight="semibold" color={colors.accentText} numeric>{String(index + 1)}</Txt>
             </View>
-            {index < nodes.length - 1 ? <View style={{ flex: 1, width: 2, backgroundColor: colors.borderSubtle, marginTop: 4 }} /> : null}
+            {workflow.edges?.some(e=>e.source===node.id && e.target===nodes[index+1]?.id) ? <View style={{ flex: 1, width: 2, backgroundColor: colors.borderSubtle, marginTop: 4 }} /> : null}
           </View>
           <View style={{ flex: 1, minWidth: 0, paddingTop: 10, paddingBottom: 14, gap: 4 }}>
             <Txt weight="medium">{node.title || node.id}</Txt>
             {node.description ? <Txt variant="small" tone="secondary">{node.description}</Txt> : null}
             {node.deliverable ? <Txt variant="small">{$t('交付要求：{0}', [node.deliverable])}</Txt> : null}
             {node.dependsOn?.length ? <Txt variant="small" tone="tertiary">{$t('依赖：{0}', [node.dependsOn.map(titleOf).join('、')])}</Txt> : null}
+            {workflow.edges?.filter(edge=>edge.source===node.id).map(edge=>(
+              <Txt key={edge.id || edge.target} variant="small" color={colors.accentText}>{edge.condition || $t('默认出口')} → {titleOf(edge.target)}</Txt>
+            ))}
             {node.staffingGuidance ? <Txt variant="small" tone="tertiary">{node.staffingGuidance}</Txt> : null}
             {node.artifactPaths?.length ? <Txt variant="caption" tone="tertiary" mono>{node.artifactPaths.join('  ')}</Txt> : null}
           </View>

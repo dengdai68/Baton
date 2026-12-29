@@ -162,7 +162,8 @@ export function Markdown({ content, renderImage, flowcharts, mentions = [], size
                 <Text style={[baseText, { color: colors.textSecondary, minWidth: list.ordered ? 20 : 12 }]}>
                   {item.task ? (item.checked ? '☑' : '☐') : list.ordered ? start + index + '.' : '•'}
                 </Text>
-                <View style={{ flex: 1, gap: 4 }}>{item.tokens.map((child, childIndex) => block(child, key + '.' + index + '.' + childIndex, depth + 1))}</View>
+                {/* Let the text size a shrink-wrapped human bubble before wrapping to its max width. */}
+                <View style={{ flexShrink: 1, gap: 4 }}>{item.tokens.map((child, childIndex) => block(child, key + '.' + index + '.' + childIndex, depth + 1))}</View>
               </View>
             ))}
           </View>

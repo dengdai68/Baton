@@ -645,6 +645,9 @@ test('workflow progress and the batch event survive a restart, stale leader call
   store.close();
   store = createStore({ databasePath });
   const workspace = store.getRunWorkspace(run.id);
+  const summary=store.queryDirectory('tasks').items.find(item=>item.id===task.id).workflowSnapshot;
+  assert.deepEqual(summary.active,[{id:c,title:task.workflowSnapshot.nodes[2].title,status:'running'}]);
+  assert.equal('nodes' in summary,false);
   assert.deepEqual(workspace.run.workflowNodeStatuses, { [a]:'completed', [b]:'completed', [c]:'running' });
   assert.deepEqual(workspace.events.filter(e => e.type === 'workflow.nodes_updated').map(e => e.data.nodes), [nodes]);
 });

@@ -325,7 +325,12 @@ export function createRuntimeConfiguration(root,{credentialsRoot=process.env.BAT
             if(spec.sha){await git(['-C',directory,'fetch','--depth=1','origin',spec.sha]);await git(['-C',directory,'checkout','--detach','FETCH_HEAD']);}
             const {stdout}=await git(['-C',directory,'rev-parse','HEAD']);
             sources.set(key,{directory:await realpath(directory),url:spec.url,revision:stdout.trim()});
-          }catch(cause){throw new Error('插件仓库读取失败，请检查 HTTPS 地址、Git ref/sha 和本机 Git 权限',{cause});}
+          } catch (cause) {
+            const message = mcpOnly
+              ? 'MCP 市场仓库读取失败，请检查 HTTPS 地址和本机 Git 权限'
+              : '插件仓库读取失败，请检查 HTTPS 地址、Git ref/sha 和本机 Git 权限';
+            throw new Error(message, {cause});
+          }
         }
         const repository=sources.get(key),path=await realpath(resolve(repository.directory,spec.path)).catch(()=>null);
         const rel=path && relative(repository.directory,path);

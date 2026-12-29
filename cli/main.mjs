@@ -331,7 +331,7 @@ const reference = (id, name) => id ? { id, name: name || null } : null;
 const newestFirst = (a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
 function taskView(task, { summary = false } = {}) {
   const members = (task.members || [...(task.memberSnapshots || []), task.managerSnapshot].filter(Boolean)).map(({id,name}) => reference(id,name));
-  const base = { id: task.id, title: task.title, status: task.status, workflow: {id: task.workflowTemplateId || null, name: task.workflowSnapshot?.name || "默认协作"}, members, memberCount: task.memberAgentIds?.length ?? members.length, updatedAt: task.updatedAt, archivedAt: task.archivedAt, pinnedAt: task.pinnedAt || null };
+  const base = { id: task.id, title: task.title, status: task.status, workflow: {id: task.workflowTemplateId || null, name: task.workflowSnapshot?.name || "默认协作", ...(task.workflowSnapshot?.active && {active:task.workflowSnapshot.active})}, members, memberCount: task.memberAgentIds?.length ?? members.length, updatedAt: task.updatedAt, archivedAt: task.archivedAt, pinnedAt: task.pinnedAt || null };
   if (task.projectId) base.projectId = task.projectId;
   if (task.autoRetry) base.autoRetry = task.autoRetry;
   if (summary) return base;

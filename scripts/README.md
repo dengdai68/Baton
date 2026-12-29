@@ -51,7 +51,6 @@ App/CLI 核心对齐验收：node scripts/test-app-cli-parity.mjs 使用临时 H
 
 `test-redesign.mjs` 按逐页源码复核后的结构断言验证当前石墨设计：标题栏/侧栏/文档标题尺寸、主操作所在区域、搜索宽度和卡片内部几何，覆盖浅/深色 × 1440/760；实际操作四类目录抽屉的外部点击/Escape关闭、内部候选选择、角色草稿不自动保存和居中表单防误关，以及设置导航28px高度、无额外顶边线和图标/文字垂直居中，命令面板、侧栏快捷键、菜单焦点、任务看板、待办交付快照与人类确认（含失败重试）、回复上下文、抽屉、窄屏会话列表关闭和即时保存。截图仅作留证；必需夹具缺失、未捕获交互失败和页面错误都会使验收失败。可设 `BATON_REDESIGN_APP=/Applications/Baton.app` 可选择安装包；`BATON_REDESIGN_INTERACTION_ONLY=1` 只跑交互。使用隔离 HOME/Store 夹具与禁用 Provider 的测试命令，截图和日志只写 .data。相关既有 UI 脚本同步 light/dark 模式，废弃 warm/minimal 主题。
 
-test-workflow-editor.mjs 同时核对两种节点在两主题、宽窄窗口的端口默认隐藏、悬停显示、键盘焦点和拖动期间显示、松开恢复；保留原有鼠标/键盘四边连线验收，不调用真实模型即可核对视觉变化。
 
 性能改造验收：`test-task-creation.mjs` 验证服务端分页后的 App/CLI 管理功能；`test-communication-workbench.mjs` 检查有界历史、附件和窄屏控制台（保留标题，隐藏消息正文）。`test-packaged-electron.mjs` 在隔离 HOME 中额外验证真实 ASAR 的 sharp 原生缩略图解码与诊断 Worker 写入；`BATON_PACKAGED_APP` 可指向临时构建包，不安装到操作者实例。`BATON_TASK_PARALLEL_REAL=1 node scripts/test-task-parallel-real.mjs`：真实模型、隔离 Electron/HOME/数据库/工作区，经理同时派 A/B，A 返回后派 C 且 B 尚未结束；核对每员工会话串行、CLI 全量进度、宽窄窗口以及最终人类确认。员工固定使用 Claude Code；`BATON_TASK_PARALLEL_MANAGER=codex` 让经理改用 Codex（默认 claude-code），两种经理都须为每个协调轮次留下 `internal/provider-schema.json`、只返回一个严格 JSON，且全程没有协调纠正。Baton 服务由 launchd 以隔离 HOME 启动、不继承脚本环境：脚本在隔离 HOME 的 Shell 配置中用启动壳只为本机 `claude`、`codex` 恢复真实 HOME，以使用操作者已有登录，不复制或修改凭据；`CLAUDE_CONFIG_DIR` 仅在操作者设置时透传（显式设置会改用另一条钥匙串登录）。结束时卸载本实例的 LaunchAgent。测试屏障只写隔离文件，证据默认保存在忽略的 `.data/task-parallel-real-*`；仓库位于外接卷时 launchd 无法加载服务（bootstrap error 5），用 `BATON_TASK_PARALLEL_PARENT=/private/tmp/<任务目录>` 改到系统卷，结束后删除该目录。若验收工具中断，可用 `BATON_TASK_PARALLEL_RESUME=<父目录>/task-parallel-real-...` 恢复该隔离实例，结果明确标识重启续接，不覆盖首次证据。
 
@@ -236,13 +235,10 @@ test-roles-ui 验证角色扩展选择及多选控件固定高度；test-automat
 `BATON_BRAND_ICONS_ONLY=1 node scripts/test-brand-presentation.mjs` 专项验证应用图标：极简/暖白主题、1320/760px 侧栏、透明圆角、无 CSS 边框与白色底板、原生 18/36px 模板及 Dock 留白。复用综合品牌脚本的图标断言，跳过员工/市场/目录/弹窗等非图标场景；`BATON_BRAND_APP` 可指定构建包，数据、登录与截图仍全部隔离。
 
 
-`node scripts/test-workflow-editor.mjs`：隔离Electron/真实认证HTTP和CLI，实际拖线、节点拖动/正文、失败保存保留、双主题1320/760、模板编辑不改冻结任务、CLI创建/编辑/删除与App回读。`BATON_WORKFLOW_EDITOR_REAL=1` 另运行真实Claude完整任务，经理读取仅文件包含的随机连线标记，员工交付并核对文件，最终由测试操作者在UI确认完成；使用既有Claude原生配置，不输出或改写凭据。所有证据在忽略的.data/workflow-editor-*。
 
-工作流分支：nodes.type=process/condition，edges.condition为自然语言条件（最多2000字符），默认流程/空条件；App/CLI同协议并冻结。编辑画布的条件节点为紫色虚线圆角卡片，只读完整图仍为菱形；经理选择满足条件的一条分支。test-workflow-editor覆盖预览反复切换、宽窄布局、类型切换与分支保存回读。
 
 `BATON_WORKFLOW_EDITOR_APP=/absolute/path/Baton.app node scripts/test-workflow-editor.mjs` 对构建包运行同一工作流验收；packaged数据放隔离HOME的.baton，并隔离旧Chromium目录。覆盖标题位置、两字段属性栏、2/3节点、连续添加不移动旧图/不重叠、画布删除、键盘连线、隐藏补充字段不丢失、文本预览和CLI回读。
 
-`test-workflow-editor.mjs`核对全视口编辑器、标题输入360px上限、176×80px节点、220px提示词区、顶栏保存/放弃、两主题与1320/760窗口画布交互；REAL模式通过CLI tasks create --workflow NAME --start执行真实条件分支，并在客户端验收。
 
 test-task-creation增加任务/自动化★单选经理、业务员工协调、删除后重选和编辑回读，并以真实stdio MCP验证详情工具查询、搜索、schema及刷新；两主题宽窄布局。test-workflow-editor的REAL验收从CLI显式指定kind=business员工为经理，真实执行条件分支后客户端验收。
 
@@ -250,7 +246,6 @@ test-task-creation验证连接配置不可折叠且位于工具之前、23项分
 
 test-task-creation补充11名已选员工及长姓名的换行、完整可见、经理切换与移除后保存验证，自动化新建/编辑同样支持多行；MCP连接配置必须是静态section且无summary。
 
-test-workflow-editor覆盖普通节点鼠标/键盘第二出口拒绝及显式转条件、四边端口拖动与App/CLI回读、ELK整理保存、30节点只读缩放/本地整理不写回、宽窄双主题和错误草稿；REAL仍完成真实分支任务和人类验收。
 
 test-portable-runtimes.mjs 验证九项 App/CLI Runtime 配置和员工绑定；真实 Provider 模式独立记录安装/账号阻塞，不将协议夹具当真实模型。
 
@@ -375,3 +370,9 @@ test-application-updates.mjs 使用隔离 Electron 验证自动更新开关、�
 Runtime 界面验收检查启用后无额外提示行，连接成功后仅展示结论和耗时。
 
 test-task-creation.mjs 在任务目录响应中追加 32 个测试候选，检查第 20 项之后的员工可见、仅简介命中时没有候选。
+
+`node scripts/test-remote-access.mjs` 在隔离 Electron 中检查健康端点、键盘切换 Relay、刷新后关闭状态、窄屏重连、配对与直连。
+
+`node scripts/test-workflow-editor.mjs` 在隔离 Electron 实例中验证编辑出口、默认出口冲突、失败保留、放弃、CLI 读写、窄屏可见性、八节点分支和双回路、任务选择预览。真实模型场景通过 `BATON_WORKFLOW_EDITOR_REAL=1` 启用。
+
+工作流编辑器验收还测量出口标题与卡片边框、说明字段的间距，在 1400px 和 900px 窗口检查默认出口和 2000 字说明无横向溢出。

@@ -2,6 +2,15 @@ import { TASK_ATTENTION_STATUSES } from "../../client/console-projections.mjs";
 import { executionLogs } from "../execution-logs.mjs";
 import { clone, consoleAuditProjection } from "./shared.mjs";
 
+// Include only active node summaries in lightweight task lists.
+function workflowSummary(task,run) {
+  const active=(task.workflowSnapshot.nodes||[]).flatMap(({id,title})=>{
+    const status=run?.workflowNodeStatuses?.[id];
+    return status==='running'||status==='blocked'?[{id,title,status}]:[];
+  });
+  return {name:task.workflowSnapshot.name,...(active.length?{active}:{})};
+}
+
 // Directory entries reference employees by catalog ID, including the run's manager.
 function taskRoster(task, run) {
   let members;
@@ -198,7 +207,7 @@ export function directoryQueries(
             workspaceKind: task.workspaceManaged ? "managed" : "legacy",
             ...taskRoster(task, runs[0]),
             workflowTemplateId: task.workflowTemplateId,
-            workflowSnapshot: { name: task.workflowSnapshot.name },
+            workflowSnapshot: workflowSummary(task,runs[0]),
             pinnedAt: task.pinnedAt || null,
             archivedAt: task.archivedAt,
             createdAt: task.createdAt,
@@ -227,7 +236,7 @@ export function directoryQueries(
         workspaceKind: task.workspaceManaged ? "managed" : "legacy",
         ...taskRoster(task, taskRuns(task.id)[0]),
         workflowTemplateId: task.workflowTemplateId,
-        workflowSnapshot: { name: task.workflowSnapshot.name },
+        workflowSnapshot: workflowSummary(task,taskRuns(task.id)[0]),
         archivedAt: task.archivedAt,
         deletionBlockedBy: taskDeletionBlock(task.id),
         createdAt: task.createdAt,

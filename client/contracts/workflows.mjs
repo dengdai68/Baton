@@ -6,7 +6,7 @@ const node = object({
   type: {
     type: 'string',
     enum: ['process', 'condition'],
-    description: '节点类型：process 流程（默认，最多一条出口），condition 条件判断（允许多出口）；由经理按实际证据选择满足条件的一条出线，不由平台执行表达式。'
+    description: '节点使用 process，可设置多个带说明的出口和一个默认出口。兼容旧 condition 节点。'
   },
   title: str('节点展示名称。'),
   description: { ...str('节点完整说明；可省略为空。'), maxLength: 20000 },
@@ -34,7 +34,7 @@ const workflowEdge = object({
   target: str('终点节点 ID；不能等于起点，不能重复同向连线。'),
   sourcePort: { type: 'string', enum: ['top', 'right', 'bottom', 'left'], description: '可选起点连接侧；省略由视图自动选择，不影响执行。' },
   targetPort: { type: 'string', enum: ['top', 'right', 'bottom', 'left'], description: '可选终点连接侧；省略由视图自动选择，不影响执行。' },
-  condition: { ...str('自然语言分支条件，默认空文本；条件节点的出线按此条件选择。'), maxLength: 2000 },
+  condition: { ...str('出口说明，留空为默认出口。由经理按实际证据选择，不执行表达式。'), maxLength: 2000 },
   description: { ...str('连线的完整交接说明，可省略为空；作为自然语言提供给经理。'), maxLength: 20000 },
   dependency: { type: 'boolean', description: '前置依赖，默认 false；此类关系不能形成循环。' },
   handoff: { type: 'boolean', description: '读取交接来源，默认 true；普通交接允许返工回路。' }

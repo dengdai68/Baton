@@ -86,8 +86,8 @@ export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, l
     setHtml(host, html`${page.items.length ? page.items.map((template) => {
       const referenceCount = template.referenceCount || 0;
       const connections = workflowConnections(template);
-      const conditionCount = template.nodes.filter(node => node.type === 'condition').length;
-      const usage = $t("{0} 个节点{1}{2}", [template.nodes.length, conditionCount ? ` · ${$t("{0} 个条件", [conditionCount])}` : '', referenceCount ? ` · ${$t("被 {0} 个任务使用",
+      const conditionCount = template.nodes.filter(node => connections.filter(e=>e.source===node.id).length>1).length;
+      const usage = $t("{0} 个节点{1}{2}", [template.nodes.length, conditionCount ? ` · ${$t("{0} 个分支节点", [conditionCount])}` : '', referenceCount ? ` · ${$t("被 {0} 个任务使用",
         [referenceCount])}` : ` · ${$t("未被使用")}`]);
       const updatedAt = template.updatedAt || template.createdAt;
       const updated = updatedAt ? $t("{0}更新", [new Date(updatedAt).toLocaleDateString(intlLocale(), { month: 'long', day: 'numeric' })]) : $t("未记录更新时间");
@@ -101,10 +101,8 @@ export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, l
       <p class="workflow-card-description">${template.description || $t("尚未填写说明")}</p>
       <div class="flow-mini" aria-label="${$t("节点预览；完整分支请查看详情")}">${template.nodes.map((node, index) => html`${index ? html`<span class="flow-mini-link" data-connected="${String(connections.some(
         edge =>
-        edge.source === template.nodes[index - 1].id && edge.target === node.id))}" aria-hidden="true"></span>` : ''}<span class="flow-mini-node" data-type="${node.type === 'condition' ?
-          'condition' : 'process'}" title="${node.title}">${node.type === 'condition'
-          ? html`<span aria-hidden="true">◇ </span>` : ''}${node.title}</span>`)}</div>
-      <footer><span class="workflow-card-usage" aria-label="${usage}"><span>${$t("{0} 个节点{1}", [template.nodes.length, conditionCount ? ` · ${$t("{0} 个条件",
+        edge.source === template.nodes[index - 1].id && edge.target === node.id))}" aria-hidden="true"></span>` : ''}<span class="flow-mini-node" data-type="${node.type || 'process'}" title="${node.title}">${node.title}</span>`)}</div>
+      <footer><span class="workflow-card-usage" aria-label="${usage}"><span>${$t("{0} 个节点{1}", [template.nodes.length, conditionCount ? ` · ${$t("{0} 个分支节点",
         [conditionCount])}` : ''])}</span><span>${referenceCount ? $t("被 {0} 个任务使用", [referenceCount]) : $t("未被使用")}</span></span><time${updatedAt ? html` datetime="${updatedAt}" title="${exactTime(
         updatedAt)}"` : ''}>${updated}</time></footer>
    </article>`;
@@ -116,7 +114,7 @@ export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, l
   /** Open the read-only workflow diagram and node descriptions. */
   function workflowDetails(template, { frozen = false } = {}) {
     openModal(html`<h2>${template.name}</h2><p class="modal-intro">${template.description || $t("工作流定义团队的职责与预期交接；项目经理根据实际交付推进协作。")}</p>
-    ${frozen ? html`<p class="field-hint">${$t("本任务创建时的工作流快照 · 只读")}</p>` : workflowDiagramCanvas("details", template.id, $t("职责交接总览"), "workflow-template-viewport")}
+    ${frozen ? html`<p class="field-hint">${$t("本任务创建时的工作流快照 · 只读")}</p>` : ""}${workflowDiagramCanvas("details", template.id || "snapshot", $t("职责交接总览"), "workflow-template-viewport")}
     <div class="workflow-detail-body"><nav class="workflow-detail-nav" aria-label="${$t("工作流节点")}">${template.nodes.map((node,
       index) => html`<button type="button" data-detail-node="${node.id}"><span>${String(index + 1).padStart(
         2, "0")}</span><div><strong>${node.title}</strong></div></button>`)}</nav><section id="workflow-node-detail" aria-live="polite"></section></div>
@@ -131,19 +129,19 @@ export function createCatalog({ loadCatalogReferences, refresh, marketplaceUI, l
       const outgoing=workflowConnections(template).filter(edge=>edge.source===node.id);
       const names = (ids) => (ids || []).map((value) => template.nodes.find((item) => item.id === value)?.title || value).join("、");
       setHtml($("#workflow-node-detail"), html`<h3>${node.title}</h3><dl>
-      <dt>${$t("节点类型")}</dt><dd>${node.type==='condition'?$t("条件节点"):$t("流程节点")}</dd><dt>${$t("节点说明")}</dt><dd>${node.description || $t("未填写")}</dd><dt>${$t("人员需求")}</dt><dd>${
+      <dt>${$t("节点说明")}</dt><dd>${node.description || $t("未填写")}</dd><dt>${$t("人员需求")}</dt><dd>${
         node.staffingGuidance || node.ownerRole || $t("根据交付定义选择")}</dd>
       <dt>${$t("职责与交付目标")}</dt><dd>${node.deliverable || $t("尚未填写交付目标，请编辑补充。")}</dd>
       <dt>${$t("前置交接")}</dt><dd>${names(node.dependsOn) || $t("起始职责，无前置依赖")}</dd>
       <dt>${$t("接收上下文")}</dt><dd>${names(node.handoffFrom?.length ? node.handoffFrom : node.dependsOn) || $t("任务需求与团队共享上下文")}</dd>
       <dt>${$t("工作目录")}</dt><dd class="path-mono">${(node.artifactPaths || []).join("\n") || $t("按节点交付要求组织文件")}</dd>
-      <dt>${node.type==='condition'?$t("条件分支"):$t("后续协作")}</dt><dd>${outgoing.length ? outgoing.map(edge=>html`<div class="workflow-detail-handoff"><strong>${names([edge.target])}</strong>${
-        edge.condition ? html`<p>${$t("条件：{0}", [edge.condition])}</p>` : ''}${edge.description ? html`<p>${edge.description}</p>` : ''}</div>`) : $t("由项目经理安排下一步")}</dd></dl>
+      <dt>${$t("出口")}</dt><dd>${outgoing.length ? outgoing.map(edge=>html`<div class="workflow-detail-handoff"><strong>${names([edge.target])}</strong>${
+        edge.condition ? html`<p>${edge.condition}</p>` : html`<p>${$t("默认出口")}</p>`}${edge.description ? html`<p>${edge.description}</p>` : ''}</div>`) : $t("流程结束")}</dd></dl>
       <p class="field-hint">${$t("接收方依据自己的目标检查交接是否充分；有疑问可咨询任意相关成员，必要时向人类澄清。箭头不是不可回退的状态锁。")}</p>`);
     };
     content.querySelectorAll("[data-detail-node]").forEach((button) => button.addEventListener("click", () => showNode(button.dataset.detailNode)));
     showNode(template.nodes[0]?.id);
-    if (!frozen) mountWorkflowDiagram("details", template.id, template);
+    mountWorkflowDiagram("details", template.id || "snapshot", template,{onSelect:showNode,focus:frozen?state.workspace?.run?.workflowNodeStatuses:{}});
   }
 
   /* ---------- 数字员工 ---------- */

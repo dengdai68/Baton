@@ -232,14 +232,12 @@ PUT /api/runs/:id/members 经认证交给 Store 更新当前成员投影，不�
 
 极简工作流画布与CLI共同提交节点description/position和edges。Store统一校验/规范化连线及派生节点关系，普通交接可返工回路，前置依赖禁止成环；不执行连线正文条件。Run Files按每次经理Trace从任务冻结定义生成0600且排他创建的workflow.md；Orchestrator将文件引用交给纯prompt组装，生成失败按原投递失败处理，不注入全图或改用当前模板。新节点正文进入员工当前职责增量。
 
-工作流分支：nodes.type=process/condition，edges.condition为自然语言条件（最多2000字符），默认流程/空条件；App/CLI同协议并冻结。条件节点菱形、经理选择满足条件的一条分支；预览返回保留画布有效尺寸。test-workflow-editor覆盖反复切换、宽窄布局、类型切换与分支保存回读。
 
 同一轮包含正文与 consult 时，先将非空且与问题正文不同的报告保存为普通角色 Message，再保存问题和等待关系；两条消息关联同一 Trace/本轮输入。缺少报告或正文与问题相同不另造消息，协调失败仍回滚路由并保留原报告；不从控制台补造旧 Message。
 
 任务必须显式managerAgentId，从最终active成员中选一位，不按员工kind推断。Task冻结经理原配置，Run继续独立经理别名/sourceAgentId与会话；新增其他成员不按kind拒绝，当前经理不可移除。自动化保存/更新/触发同一字段，配置版本与历史Run不联动。
 runtime/mcp-tools.mjs通过已安装不可变配置与现有mcp-launcher建立短连接，仅initialize/tools/list；45秒超时、成功60秒缓存、并发合并/上限和工具体积边界，finally关闭。POST认证tools入口校验当前目录项，CLI/UI共用，详情失败独立于配置读取。
 
-workflow当前写入及新Task冻结模板时校验process最多一出口，condition允许分支；sourcePort/targetPort仅接受四边枚举。读取现有模板与冻结历史不转换、不改写；更新失败保持原记录。
 
 Runtime 固定目录与本机安装门禁覆盖九项；任务/沟通/探测复用 runRuntime，Store 仅保存配置和已确认会话，OpenCode ses_ 标识不再因下划线被拒绝。新增适配边界见 docs/29。
 
@@ -405,3 +403,11 @@ routes/runtime.mjs 在固定配置下提供版本维护，检查和升级返回�
 服务监听后启动 Runtime 检查定时器，关闭时注销。启用 Runtime 时调用相同检查，读取 update-status 不发起网络请求。
 
 普通任务附件先经认证上传到 Run Files 的 `task-inputs` 目录，保存草稿时由 Store 事务认领，启动后按任务归属提供给员工及创建记录。
+
+本机管理员通过 PATCH /api/account/relay 保存 enabled。Relay 关闭时断开并删除待兑换邀请，保留设备授权。在实例控制目录的 `setting.json` 中，`env.BATON_MCP_MARKETPLACE_URL` 与 `env.BATON_PLUGIN_MARKETPLACE_URL` 分别指定 MCP、插件在线市场。未指定的键各自使用 `https://github.com/dengdai68/Baton-Marketplace.git`。修改后重启工作空间服务。
+
+经理系统提示明确仅向其他成员派工，自己的工作直接执行。单人与多人任务使用相同的协调协议。
+
+工作流以首个节点为起点。普通节点可连接多个不同去向，`edges[].condition` 是出口的自然语言说明，留空表示默认出口，最多一个。`description` 保留完整交接说明。旧 `condition` 节点兼容读取和保存。普通交接可以返工，前置依赖禁止成环。经理结合实际证据选择去向，平台不执行表达式。
+
+任务列表的 `workflowSnapshot.active` 仅在最新运行存在进行中或阻塞节点时返回，元素包含 id、title 和 status。完整进度仍读取运行的冻结工作流。

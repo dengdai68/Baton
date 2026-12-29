@@ -624,3 +624,14 @@ test('Server relay setting takes precedence over its process environment', async
   await fs.writeFile(join(root,'setting.json'),'{"env":{"BATON_RELAY_URL":false}}');
   assert.throws(()=>workspaceRelayUrl(root,env),/字符串/);
 });
+
+test('workspace setting.json keeps independent market overrides alongside Relay', async t => {
+  const {workspaceEnvironment,workspaceRelayUrl}=await import('../server/workspace-config.mjs');
+  const fs=await import('node:fs/promises');
+  const root=await fs.mkdtemp(join(tmpdir(),'baton-markets-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const env={BATON_MCP_MARKETPLACE_URL:'https://mcp.test/a.git',BATON_PLUGIN_MARKETPLACE_URL:'https://plugin.test/b.git'};
+  await fs.writeFile(join(root,'setting.json'),JSON.stringify({env}));
+  assert.deepEqual(workspaceEnvironment(root),env);
+  assert.equal(workspaceRelayUrl(root,{BATON_RELAY_URL:'https://relay.test'}),'https://relay.test');
+});

@@ -23,21 +23,25 @@ export function workspaceDisplayName(config) {
   return config?.name || hostname();
 }
 
-export function workspaceRelayUrl(root, environment = process.env) {
+export function workspaceEnvironment(root) {
   let settings;
   try {
     settings = JSON.parse(readFileSync(join(root, 'setting.json'), 'utf8'));
   } catch (error) {
-    if (error.code === 'ENOENT') return environment.BATON_RELAY_URL;
+    if (error.code === 'ENOENT') return {};
     throw new Error('无法读取工作空间 setting.json，请检查文件和 JSON 格式');
   }
   if (!settings || typeof settings !== 'object' || Array.isArray(settings) ||
       (settings.env !== undefined && (!settings.env || typeof settings.env !== 'object' || Array.isArray(settings.env)))) {
     throw new Error('setting.json 及其中的 env 必须是 JSON 对象');
   }
-  if (!Object.hasOwn(settings.env || {}, 'BATON_RELAY_URL')) return environment.BATON_RELAY_URL;
-  if (typeof settings.env.BATON_RELAY_URL !== 'string') throw new Error('setting.json 中的 env.BATON_RELAY_URL 必须是字符串');
-  return settings.env.BATON_RELAY_URL.trim();
+  return settings.env || {};
+}
+
+export function workspaceRelayUrl(root, environment = process.env, env = workspaceEnvironment(root)) {
+  if (!Object.hasOwn(env, 'BATON_RELAY_URL')) return environment.BATON_RELAY_URL;
+  if (typeof env.BATON_RELAY_URL !== 'string') throw new Error('setting.json 中的 env.BATON_RELAY_URL 必须是字符串');
+  return env.BATON_RELAY_URL.trim();
 }
 
 export function provisionWorkspace(

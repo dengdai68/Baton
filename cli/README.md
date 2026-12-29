@@ -148,9 +148,7 @@ roles create/update 支持 extensionSelection，和 App 的角色插件/MCP选�
 
 workflows create/update 支持最简节点title/description（id省略生成node_N），可选人员需求/交付字段/position，以及有正文的edges；edges提供时为关系来源，节点dependsOn/handoffFrom同时提供必须一致，否则由Store派生。默认普通交接允许返工回路，dependency=true的前置依赖禁止成环。schema/help/文本与JSON回读同步App画布；不新增CLI执行或人类确认权限。
 
-工作流分支：nodes.type=process/condition，edges.condition为自然语言条件（最多2000字符），默认流程/空条件；App/CLI同协议并冻结。条件节点菱形、经理选择满足条件的一条分支；预览返回保留画布有效尺寸。test-workflow-editor覆盖反复切换、宽窄布局、类型切换与分支保存回读。
 
-工作流画布的“连线标题”对应condition（分支标签），“提示词”对应description；本轮仅精简App呈现，CLI/schema/HTTP字段不变。UI不再编辑补充资料与关系标识，保存时保留其值，CLI仍可通过同一配置协议完整读写这些资料。
 
 执行画布工作流：`baton tasks create --workflow "工作流名称或ID" --file task.json --start`。文件提供title、objective、memberAgentIds/teamIds；省略--start只存草稿。工作流名称必须唯一；和workflowTemplateId同时指定时需为相同ID，冲突不创建任务。节点、分支和连线提示词冻结为workflow.md，由经理读取；执行/协作与App一致，完成在客户端确认。
 
@@ -159,7 +157,6 @@ mcps tools ID [--refresh]查询真实工具名称、说明、inputSchema/outputS
 
 mcps tools支持--search名称/说明筛选后分页，默认每页20条，--page N与--all互斥；--all返回全部匹配工具。输出tools、匹配total、服务availableTotal、page/pageSize/totalPages/hasMore及checkedAt；与App详情搜索和20条分页相同，查询只读取一次工具定义。
 
-workflows的节点process最多一出口，多个出口使用condition；可选edge.sourcePort/targetPort为top/right/bottom/left，schema/help与Store同步。布局缩放为纯视图，不新增CLI命令；已有position写入和tasks create --workflow执行入口保留。
 
 Runtime list/get/update/test/models 覆盖九项，可用固定 ID、Provider ID 或完整显示名；模型默认/手工输入、已安装开关及 effort 和 App/HTTP/Store 同步。原生插件/子代理/MCP 投影及逐组件兼容边界见 docs/29，不把静态支持当真实账号验证。
 
@@ -253,3 +250,9 @@ runtimes check-update、update-status、upgrade --yes 复用 Runtime 引用解�
 `tasks progress` 的 workflowNodes 按冻结顺序列出节点 ID、标题和状态。只有执行中的任务负责人可以通过 MCP 更新节点。
 
 `tasks create` 和 `tasks update` 支持 `attachmentPaths` 上传本机图片或文件。`tasks get` 查看附件 ID，`tasks attachment` 可直接下载草稿附件。更新时省略附件字段保留原列表，显式提交 `attachmentIds` 指定保留项，空数组移除全部。合计最多 10 个，每个最多 20 MiB。
+
+`mcps list --online`、`plugins list --online` 和按 catalogId 导入共用服务端配置。在实例控制目录的 `setting.json` 中，`env.BATON_MCP_MARKETPLACE_URL` 与 `env.BATON_PLUGIN_MARKETPLACE_URL` 分别指定 MCP、插件在线市场。未指定的键各自使用 `https://github.com/dengdai68/Baton-Marketplace.git`。修改后重启工作空间服务。 CLI 参数及 JSON 结构保持不变。
+
+工作流以首个节点为起点。普通节点可连接多个不同去向，`edges[].condition` 是出口的自然语言说明，留空表示默认出口，最多一个。`description` 保留完整交接说明。旧 `condition` 节点兼容读取和保存。普通交接可以返工，前置依赖禁止成环。经理结合实际证据选择去向，平台不执行表达式。
+
+`tasks list` 在 `workflow.active` 中展示当前节点，`tasks progress` 列出冻结节点的完整状态。

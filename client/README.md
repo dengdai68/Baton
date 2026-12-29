@@ -205,3 +205,5 @@ console-projections.mjs 的 messageFilePath 供桌面和手机解析任务目录
 任务消息的 interactionOnly 表示提交时按答疑投递，后续执行状态以服务端 Task/Run 为准。
 
 普通任务创建、更新的 CLI 输入支持 `attachmentPaths`，HTTP 只接收 `attachmentIds`。共享投影将输入附件放在 `task_created` 记录中。
+
+工作流以首个节点为起点。普通节点可连接多个不同去向，`edges[].condition` 是出口的自然语言说明，留空表示默认出口，最多一个。`description` 保留完整交接说明。旧 `condition` 节点兼容读取和保存。普通交接可以返工，前置依赖禁止成环。经理结合实际证据选择去向，平台不执行表达式。

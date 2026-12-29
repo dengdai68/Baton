@@ -181,6 +181,7 @@ export function taskPrompt({ hasEarlierUnread = false, task, run, node, trace, a
     persona(agent),
     instructionSection('当前指令',
       manager ? managerRules : memberRules,
+      manager && '派工只能派给其他成员。由你自己执行的工作，请直接执行，无需派单。',
       manager && (mode === 'inquiry' && run.status === 'awaiting_acceptance'
         ? '待验收时只按本轮人类消息判断是否追加工作。仅咨询直接回答，意图不清先问用户。未恢复执行前不修改交付、不派工。'
         : '用户提问时直接答复。'),

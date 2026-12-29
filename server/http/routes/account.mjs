@@ -174,6 +174,11 @@ function getRelaySettings({ response, relay }) {
   sendJson(response, 200, relay.settings());
 }
 
+async function updateRelaySettings({ request, response, relay }) {
+  const body = await readJson(request);
+  sendJson(response, 200, relay.setEnabled(body?.enabled));
+}
+
 /** Invite relay device. */
 async function inviteRelayDevice({ response, relay }) {
   const { default: QRCode } = await import("qrcode");
@@ -282,6 +287,7 @@ export const relayAccountRoutes = {
   dispatch: withLocalRelay,
   routes: [
     { method: "GET", path: "/api/account/relay", handler: getRelaySettings },
+    { method: "PATCH", path: "/api/account/relay", handler: updateRelaySettings },
     { method: "POST", path: "/api/account/relay/invites", handler: inviteRelayDevice },
     { method: "DELETE", path: "/api/account/relay/devices/:deviceId([a-f0-9]{32})", handler: revokeRelayDevice }
   ]

@@ -35,197 +35,122 @@ try {
     await page.waitForFunction(({width,height})=>innerWidth===width&&innerHeight===height,{width,height});
   }
   async function settle(){await page.evaluate(()=>document.getAnimations().filter(animation=>Number.isFinite(animation.effect.getComputedTiming().endTime)).forEach(animation=>animation.finish()));}
-  const edgeSelector='.workflow-editor-canvas [data-cell-id^="edge:"]';
-  const edgeCount=()=>page.locator(edgeSelector).count();
-  async function assertGraphCounts(nodes,edges){
-    await page.waitForFunction(({nodes,edges,edgeSelector})=>
-      document.querySelectorAll('.workflow-editor-canvas .x6-node').length===nodes &&
-      document.querySelectorAll(edgeSelector).length===edges,{nodes,edges,edgeSelector},{timeout:3000});
-  }
-  const cell=id=>page.locator(`.workflow-editor-canvas [data-cell-id="${id}"]`);
-  const port=(id,which)=>cell(id).locator(`circle[port="${which==='out'?'right':which==='in'?'left':which}"]`);
-  const prompt=()=>page.getByLabel('提示词',{exact:true});
-  const expectPort=(id,opacity)=>page.waitForFunction(({id,opacity})=>getComputedStyle(document.querySelector(`.workflow-editor-canvas [data-cell-id="${id}"] circle[port]`)).opacity===opacity,{id,opacity});
-  async function assertPortVisibility(){
-    await page.locator('#workflow-name').focus();const canvas=await page.locator('.workflow-editor-canvas').boundingBox();
-    await page.mouse.click(canvas.x+8,canvas.y+canvas.height-8);
-    await page.mouse.move(canvas.x+15,canvas.y+15);await expectPort('a','0');await expectPort('b','0');
-    for(const id of ['a','b']){await cell(id).hover();await expectPort(id,'1');}
-    await page.mouse.move(canvas.x+15,canvas.y+15);await expectPort('b','0');
-    await page.locator('.workflow-editor-canvas').focus();for(let step=0;step<6&&!await cell('a').evaluate(el=>el===document.activeElement);step++)await page.keyboard.press('Tab');assert.equal(await cell('a').evaluate(el=>el===document.activeElement),true);await expectPort('a','1');
-    await page.locator('#workflow-name').focus();await cell('a').hover();const from=await port('a','right').boundingBox();
-    await page.mouse.move(from.x+from.width/2,from.y+from.height/2);await page.mouse.down();await page.mouse.move(canvas.x+15,canvas.y+15,{steps:6});await expectPort('b','1');
-    await page.mouse.up();await expectPort('a','0');await expectPort('b','0');
-  }
-  async function connect(source,target,sourcePort='out',targetPort='in',accepted=true,hitOffset=0){if(await page.locator('.workflow-properties-toggle').isVisible()&&await page.locator('.workflow-properties-toggle').getAttribute('aria-expanded')==='true')await page.locator('.workflow-properties-toggle').click();const before=await edgeCount();const a=await port(source,sourcePort).boundingBox(),b=await port(target,targetPort).boundingBox();assert.ok(a&&b,'visible connection ports');await page.mouse.move(a.x+a.width/2+hitOffset,a.y+a.height/2);await page.mouse.down();await page.mouse.move(b.x+b.width/2+hitOffset,b.y+b.height/2,{steps:18});await page.mouse.up();if(accepted)await page.waitForFunction(expected=>document.querySelectorAll('.workflow-editor-canvas [data-cell-id^="edge:"]').length===expected,before+1);else{await page.locator('.workflow-editor-error').filter({hasText:'最多一条出口'}).waitFor();assert.equal(await edgeCount(),before);}}
-  async function select(type,id){await cell(type==='edge'?'edge:'+id:id).focus();await cell(type==='edge'?'edge:'+id:id).press('Enter');}
-  async function keyboardConnect(source,target){await cell(source).focus();await cell(source).press('Shift+Enter');await cell(target).focus();await cell(target).press('Enter');}
-  async function assertDiamond(id) {
-    const shape=await cell(id).evaluate(node=>{const polygon=node.querySelector('polygon'),box=polygon.getBBox();return {visible:getComputedStyle(polygon).display!=='none',rectVisible:getComputedStyle(node.querySelector('rect')).display!=='none',width:box.width,height:box.height,points:polygon.getAttribute('points')};});
-    assert.deepEqual(shape,{visible:true,rectVisible:false,width:176,height:80,points:'88,0 176,40 88,80 0,40'});
-  }
-  async function assertDirectedArrows(selector,targets,{portAlignment=false}={}) {
-    const arrows=await page.locator(selector).evaluate((root,targets)=>[...root.querySelectorAll('.x6-edge path[marker-end]')].map((path,index)=>{
-      const marker=document.getElementById(path.getAttribute('marker-end').match(/#([^)]*)/)[1]),shape=marker?.querySelector('path'),matrix=path.getScreenCTM(),length=path.getTotalLength();
-      const at=distance=>{const point=path.getPointAtLength(distance);return new DOMPoint(point.x,point.y).matrixTransform(matrix);},end=at(length),before=at(Math.max(0,length-1)),dx=end.x-before.x,dy=end.y-before.y,norm=Math.hypot(dx,dy);
-      const tip={x:end.x-dx/norm*Number(marker.getAttribute('refX')||0)*matrix.a,y:end.y-dy/norm*Number(marker.getAttribute('refX')||0)*matrix.d};
-      const target=root.querySelector(`[data-cell-id="${targets[index]}"]`),body=[...target.querySelectorAll('rect,polygon')].find(node=>!node.closest('.x6-port')&&getComputedStyle(node).display!=='none'),box=body.getBoundingClientRect();
-      const ports=[...target.querySelectorAll('circle[port]')].map(node=>{const b=node.getBoundingClientRect();return {distance:Math.hypot(tip.x-b.x-b.width/2,tip.y-b.y-b.height/2),radius:b.width/2,fill:getComputedStyle(node).fill,pointerEvents:getComputedStyle(node).pointerEvents};}).sort((a,b)=>a.distance-b.distance);
-      const bounds=shape.getBBox(),style=getComputedStyle(shape);
-      return {orient:marker.getAttribute('orient'),units:marker.getAttribute('markerUnits'),width:bounds.width,height:bounds.height,closed:/Z$/i.test(shape.getAttribute('d')),fill:style.fill,stroke:style.stroke,direction:dx*(box.x+box.width/2-end.x)+dy*(box.y+box.height/2-end.y),centerGap:ports.length?ports[0].distance/Math.abs(matrix.a):null,portFill:ports[0]?.fill,portPointerEvents:ports[0]?.pointerEvents};
-    }),targets);
-    assert.equal(arrows.length,targets.length);
-    for(const arrow of arrows){assert.equal(arrow.orient,'auto');assert.equal(arrow.units,'userSpaceOnUse');assert.equal(arrow.width,10);assert.equal(arrow.height,8);assert.ok(arrow.closed);assert.ok(!['none','transparent','rgba(0, 0, 0, 0)'].includes(arrow.fill));assert.equal(arrow.fill,arrow.stroke);assert.ok(arrow.direction>0,'arrow follows the final segment toward its actual target');if(portAlignment){assert.ok(arrow.centerGap<.1,'arrow tip lands on its target port center');assert.equal(arrow.portFill,'none','hollow target ports preserve arrow visibility');assert.equal(arrow.portPointerEvents,'all','hollow ports retain their full pointer hit area');}}
-    evidence.directedArrows??=[];evidence.directedArrows.push({selector,portAlignment,arrows});
-  }
-  async function assertPortEndpoints(source,target,sourcePort,targetPort,phase) {
-    const metric=await page.locator('.workflow-editor-canvas').evaluate((root,{source,target,sourcePort,targetPort})=>{
-      const path=root.querySelector('.x6-edge path[marker-end]'),length=path.getTotalLength(),matrix=path.getScreenCTM(),at=d=>{const p=path.getPointAtLength(d);return new DOMPoint(p.x,p.y).matrixTransform(matrix);},start=at(0),end=at(length),before=at(length-1),norm=Math.hypot(end.x-before.x,end.y-before.y),marker=document.getElementById(path.getAttribute('marker-end').match(/#([^)]*)/)[1]);
-      const tip={x:end.x-(end.x-before.x)/norm*Number(marker.getAttribute('refX')||0)*matrix.a,y:end.y-(end.y-before.y)/norm*Number(marker.getAttribute('refX')||0)*matrix.d};
-      const ports=id=>[...root.querySelectorAll(`[data-cell-id="${id}"] circle[port]`)].map(node=>{const b=node.getBoundingClientRect();return {side:node.getAttribute('port'),x:b.x+b.width/2,y:b.y+b.height/2,fill:getComputedStyle(node).fill,pointerEvents:getComputedStyle(node).pointerEvents};}),sources=ports(source),targets=ports(target),from=sources.find(p=>p.side===sourcePort),to=targets.find(p=>p.side===targetPort),distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)/matrix.a;
-      return {sourceNearest:sources.sort((a,b)=>distance(start,a)-distance(start,b))[0].side,targetNearest:targets.sort((a,b)=>distance(tip,a)-distance(tip,b))[0].side,sourceGap:distance(start,from),tipGap:distance(tip,to),portFill:to.fill,pointerEvents:to.pointerEvents};
-    },{source,target,sourcePort,targetPort});
-    assert.equal(metric.sourceNearest,sourcePort);assert.equal(metric.targetNearest,targetPort);assert.ok(metric.sourceGap<.1,'source stays at the manually chosen connection point');assert.ok(metric.tipGap<.1,'target arrow stays at the manually chosen connection point');assert.equal(metric.portFill,'none');assert.equal(metric.pointerEvents,'all');
-    evidence.manualPortAlignment??=[];evidence.manualPortAlignment.push({phase,source,target,sourcePort,targetPort,...metric});
-  }
-  async function assertCanvasVisible(){await page.waitForFunction(()=>{const canvas=document.querySelector('.workflow-editor-canvas');return canvas?.clientWidth>250&&canvas.clientHeight>250&&canvas.querySelector('svg')?.getBoundingClientRect().height>250;});assert.equal(await cell('a').count(),1);await select('node','a');await page.locator('#workflow-node-title').waitFor();}
+  page.setDefaultTimeout(9000);
+  const action=name=>page.locator('[data-act="'+name+'"]');
+  const field=name=>page.locator('[data-field="'+name+'"]');
+  const pick=id=>page.locator('[data-pick="'+id+'"]').click();
+  const save=()=>page.getByRole('button',{name:'保存工作流',exact:true}).click();
+  const task=(await api('/api/tasks',{managerAgentId:'system_project_manager',title:'冻结工作流',objective:'仅保存，不启动',memberAgentIds:members,workflowTemplateId:seeded.id})).task;
   await resize(1320,820);await openEditor();
-  const description=page.getByRole('textbox',{name:'总体说明',exact:true});
-  assert.ok(await description.isEditable());
-  assert.equal(await page.locator('.workflow-editor-count').count(),0);
-  assert.equal(await page.locator('[data-flow-description-summary],[data-flow-action="edit-description"]').count(),0);
-  assert.equal(await description.inputValue(),seeded.description);
-  await description.fill('直接编辑总体说明\n保留多行');
-  await page.locator('.workflow-save-state.is-dirty').waitFor();
-  assert.equal(await page.locator('.workflow-editor-heading #workflow-name').count(),1);assert.equal(await page.locator('.workflow-editor-meta input').count(),0);
-  assert.equal(await page.locator('.workflow-editor-advanced,.workflow-element-list,[data-flow-field=type],.workflow-edge-direction').count(),0);
-  await connect('a','b');await assertDiamond('b');await assertDirectedArrows('.workflow-editor-canvas',['b'],{portAlignment:true});await page.locator('#workflow-edge-title').waitFor();await page.locator('#workflow-edge-title').fill('交给检查');await prompt().fill('交接全文 EDGE_TEXT：完成并确认文件后交给检查节点。');
-  assert.equal(await cell('a').count(),1,'connecting must not leave duplicate SVG views');await select('node','a');await page.locator('#workflow-node-title').fill('整理与编写');await prompt().fill('NODE_TEXT：完整说明\n保留多行内容。');
-  const body=cell('a').locator('rect').first(),box=await body.boundingBox(),size=await body.evaluate(el=>({width:el.getBBox().width,height:el.getBBox().height}));assert.equal(size.width,176);assert.equal(size.height,80);
-  await page.mouse.move(box.x+45,box.y+18);await page.mouse.down();await page.mouse.move(box.x+75,box.y+48,{steps:12});await page.mouse.up();
-  await page.getByRole('button',{name:'文本预览',exact:true}).click();const preview=await page.getByLabel('完整工作流文本预览').textContent();assert.match(preview,/NODE_TEXT/);assert.match(preview,/EDGE_TEXT/);assert.doesNotMatch(preview,/"x"|position/);
-  await page.getByRole('button',{name:'返回画布',exact:true}).click();await assertCanvasVisible();
-  await page.route('**/api/workflow-templates/'+seeded.id,route=>route.request().method()==='PUT'?route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({error:'隔离保存失败'})}):route.continue());
-  await page.getByRole('button',{name:'保存工作流',exact:true}).click();await page.locator('.workflow-editor-error').filter({hasText:'隔离保存失败'}).waitFor();assert.equal(await prompt().inputValue(),'NODE_TEXT：完整说明\n保留多行内容。');await page.unroute('**/api/workflow-templates/'+seeded.id);
-  await page.getByRole('button',{name:'保存工作流',exact:true}).click();await page.locator('#workflow-form').waitFor({state:'detached'});
-  const saved=await flow();assert.equal(saved.description,'直接编辑总体说明\n保留多行');assert.equal(saved.edges.length,1);assert.equal(saved.edges[0].condition,'交给检查');assert.match(saved.edges[0].description,/EDGE_TEXT/);assert.notDeepEqual(saved.nodes[0].position,{x:40,y:70});assert.equal(saved.nodes[0].description,'NODE_TEXT：完整说明\n保留多行内容。');assert.equal(saved.nodes[0].staffingGuidance,'保留人员要求');assert.equal(saved.nodes[0].deliverable,'保留交付要求');assert.deepEqual(saved.nodes[0].artifactPaths,['reports/a/']);
-  const task=(await api('/api/tasks',{managerAgentId:'system_project_manager',title:'冻结画布定义',objective:'仅保存，不启动',memberAgentIds:members,workflowTemplateId:seeded.id})).task;
-  const input={name:saved.name,description:saved.description,nodes:saved.nodes,edges:[{...saved.edges[0],dependency:true,handoff:false},{id:'return',source:'b',target:'a',description:'CLI_RETURN：需要返工时回到编写'}]};
-  input.nodes=input.nodes.map(({dependsOn,handoffFrom,...node})=>node);await cli(['workflows','update',seeded.id,'--file','-',...flags],{stdin:Readable.from([JSON.stringify(input)])});
-  assert.deepEqual((await api('/api/tasks/'+task.id)).task.workflowSnapshot,task.workflowSnapshot);console.log('PASS title/prompt editing, save retention, metadata and freeze');
-  for(const theme of ['light','dark'])for(const width of [1320,760]){
-    await resize(width,760);
-    await page.goto(origin+'/settings/appearance');await page.locator(`[name=theme][value=${theme}]`).check();await page.waitForFunction(theme=>document.documentElement.dataset.theme===theme,theme);
-    await openEditor();
-    const layout=await description.evaluate(el=>{
-      const rect=el.getBoundingClientRect(), style=getComputedStyle(el), label=el.labels[0].getBoundingClientRect();
-      const canvas=document.querySelector('.workflow-editor-surface').getBoundingClientRect();
-      const firstLine=rect.top+el.clientTop+parseFloat(style.paddingTop)+parseFloat(style.lineHeight)/2;
-      return {rows:el.rows,height:rect.height,bar:el.parentElement.offsetHeight,offset:firstLine-label.top-label.height/2,
-        left:rect.left-canvas.left,gap:rect.left-label.right,right:canvas.right-rect.right,font:style.fontSize,line:style.lineHeight};
+  await page.locator('.wf-map .x6-node').first().waitFor();
+  await field('title').fill('');await save();
+  await page.locator('.workflow-editor-error').filter({hasText:'请填写节点名称'}).waitFor();
+  await field('title').fill('整理内容');
+  await action('add').click();await field('title').fill('归档');
+  await pick('a');await action('link').click();await action('link').click();
+  await save();await page.locator('.workflow-editor-error').filter({hasText:'默认出口'}).waitFor();
+  assert.equal((await flow()).edges.length,0);
+  await field('condition').first().fill('需核查');
+  await field('condition').last().fill('直接归档');
+  await pick('b');await action('link').click();await field('condition').fill('返工');
+  await action('link').click();await field('condition').last().fill('通过');
+  await pick('a');
+  await page.waitForFunction(()=>document.querySelectorAll('.wf-map .x6-edge').length===4);
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('.wf-map .x6-node').count(),3);
+  await page.screenshot({path:join(root,'editor.png')});
+  await page.locator('[data-flow-action=preview]').click();
+  assert.match(await page.locator('.wf-center pre').textContent(),/返工/);
+  await page.locator('[data-flow-action=preview]').click();
+  await save();await page.locator('#workflow-form').waitFor({state:'detached'});
+  const saved=await flow();
+  assert.deepEqual((await api('/api/tasks/'+task.id)).task.workflowSnapshot,task.workflowSnapshot);
+  assert.equal(saved.edges.length,4);assert.equal(saved.nodes[0].staffingGuidance,'保留人员要求');
+  assert.deepEqual(saved.nodes[0].artifactPaths,['reports/a/']);
+  assert.deepEqual(saved.edges.map(e=>e.condition),['需核查','直接归档','返工','通过']);
+  await openDetails(seeded.name);await page.locator('.diagram-graph .x6-node').first().waitFor();
+  await page.keyboard.press('Escape');
+  await resize(900,760);await openEditor();
+  await page.locator('button[data-pane="1"]').click();
+  await page.locator('.wf-map .x6-node').first().waitFor();
+  await page.waitForFunction(()=>{
+    const box=document.querySelector('.wf-map').getBoundingClientRect();
+    const nodes=[...document.querySelectorAll('.wf-map .x6-node')];
+    return nodes.length===3&&nodes.every(node=>{
+      const r=node.getBoundingClientRect();
+      return r.width>30&&r.left>=box.left&&r.top>=box.top&&r.right<=box.right&&r.bottom<=box.bottom;
     });
-    assert.deepEqual(layout,{rows:2,height:56,bar:68,offset:0,left:72,gap:12,right:12,font:'14px',line:'22px'});
-    await assertPortVisibility();evidence.hoverPorts=true;await select('node','a');
-    for(let round=0;round<2;round++){await page.getByRole('button',{name:'文本预览',exact:true}).click();await resize(width,740);await page.getByRole('button',{name:'返回画布',exact:true}).click();await assertCanvasVisible();}
-    await page.locator('#workflow-name').focus();
-    const geometry=await page.evaluate(()=>({actualTheme:document.documentElement.dataset.theme,width:innerWidth,scroll:document.documentElement.scrollWidth,saveVisible:document.querySelector('#workflow-form [type=submit]').getBoundingClientRect().bottom<=innerHeight,canvas:document.querySelector('.workflow-editor-canvas').getBoundingClientRect().width,title:document.querySelector('#workflow-name').getBoundingClientRect().height,titleWidth:document.querySelector('#workflow-name').getBoundingClientRect().width,titleFocus:(()=>{const el=document.querySelector('#workflow-name'),style=getComputedStyle(el),box=el.getBoundingClientRect(),clip=el.closest('#modal-content').getBoundingClientRect();return {font:style.fontSize,outline:style.outlineStyle,border:style.borderColor,shadow:style.boxShadow,accent:getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(),room:Math.min(box.x-clip.x,box.y-clip.y,clip.right-box.right,clip.bottom-box.bottom)};})(),promptSurface:getComputedStyle(document.querySelector('#workflow-item-description')).backgroundColor,expectedSurface:getComputedStyle(document.documentElement).getPropertyValue('--bg-subtle').trim(),properties:document.querySelectorAll('.workflow-editor-properties input,.workflow-editor-properties textarea').length}));
-    assert.ok(geometry.titleWidth<=360.5);assert.equal(geometry.title,30);assert.equal(geometry.titleFocus.font,'15px');assert.equal(geometry.titleFocus.outline,'none');assert.notEqual(geometry.titleFocus.shadow,'none');assert.ok(geometry.titleFocus.room>=2,'focus ring must fit inside the clipping container');assert.equal(geometry.actualTheme,theme);assert.equal(geometry.width,width);assert.ok(geometry.scroll<=geometry.width);assert.ok(geometry.canvas>250);assert.equal(geometry.saveVisible,true);assert.equal(geometry.properties,5);assert.equal(await cell('a').evaluate(el=>getComputedStyle(el).outlineStyle),'none');const remove=page.locator('.workflow-canvas-delete');await remove.waitFor();const removeBox=await remove.boundingBox();assert.ok(Math.abs(removeBox.width-24)<1&&Math.abs(removeBox.height-24)<1);assert.equal(await prompt().evaluate(el=>getComputedStyle(el).backgroundColor),await page.evaluate(()=>{const el=document.createElement('div');el.style.background='var(--bg-subtle)';document.body.append(el);const color=getComputedStyle(el).backgroundColor;el.remove();return color;}));
-    await page.screenshot({path:join(root,`title-focus-${theme}-${width}.png`)});
-    const before=await body.boundingBox();await page.getByRole('button',{name:'流程节点',exact:true}).click();const after=await body.boundingBox();assert.ok(Math.abs(before.x-after.x)<1&&Math.abs(before.y-after.y)<1,'adding never recenters the existing graph: '+JSON.stringify({before,after}));
-    const newcomer=await cell('node_1').locator('rect').first().boundingBox();assert.ok(newcomer.x+newcomer.width<=before.x||before.x+before.width<=newcomer.x||newcomer.y+newcomer.height<=before.y||before.y+before.height<=newcomer.y,'new node does not cover the existing node');
-    await page.screenshot({path:join(root,`canvas-${theme}-${width}.png`)});evidence.layouts.push({theme,width,...geometry});await page.getByRole('button',{name:'放弃',exact:true}).click();
+  });
+  await page.screenshot({path:join(root,'narrow.png')});
+  await page.locator('button[data-pane="2"]').click();
+  await action('unlink').first().click();assert.equal(await field('target').count(),1);
+  await page.getByRole('button',{name:'放弃',exact:true}).click();
+  assert.deepEqual(await flow(),saved);
+  console.log('PASS App edits, validation, CLI round trip, graph, narrow viewport and discard');
+  await page.goto(origin+'/workflows');
+  await page.getByRole('button',{name:'新建工作流',exact:true}).click();
+  await page.locator('#workflow-name').fill('空态测试');
+  await page.getByRole('button',{name:'创建工作流',exact:true}).click();
+  await page.locator('.workflow-editor-error').filter({hasText:'请添加至少一个节点'}).waitFor();
+  await action('add').focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await field('title').count(),1);
+  await page.getByRole('button',{name:'放弃',exact:true}).click();
+  const titles=['需求确认','开发实现','交互走查','集成测试','安全审查','交付评审','发布确认','上线归档'];
+  const graphInput={name:'产品迭代与发布',description:'按变更范围选择验证路径，评审和发布确认均可退回修改。',
+    nodes:titles.map((title,i)=>({id:'step_'+i,title})),
+    edges:[[0,1],[1,2,'界面改动'],[1,3,'接口改动'],[1,4,'涉及安全'],[2,5],[3,5],[4,5],[5,6,'通过'],[5,1,'需修改'],[6,7,'确认发布'],[6,0,'范围变化']]
+      .map(([source,target,condition])=>({source:'step_'+source,target:'step_'+target,condition:condition||''}))};
+  const {workflowTemplate:complex}=await cli(['workflows','create','--file','-',...flags],{stdin:Readable.from([JSON.stringify(graphInput)])});
+  assert.equal(complex.nodes.length,8);
+  await resize(1400,920);await page.goto(origin+'/workflows');
+  await page.locator('[data-edit-workflow="'+complex.id+'"]').first().click();
+  await pick('step_1');
+  await page.waitForFunction(()=>document.querySelectorAll('.wf-map .x6-edge').length===11);
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('.wf-map .x6-edge [stroke-dasharray="6 5"]').count(),2);
+  assert.equal(await field('target').count(),3);
+  const branches=await page.locator('.wf-map .x6-node').evaluateAll(nodes=>nodes.filter(n=>['step_2','step_3','step_4'].includes(n.dataset.cellId)).map(n=>n.getBoundingClientRect()));
+  assert.equal(branches.length,3);
+  assert.equal(new Set(branches.map(r=>Math.round(r.y))).size,1);
+  assert.equal(new Set(branches.map(r=>Math.round(r.x))).size,3);
+  await page.screenshot({path:join(root,'complex.png')});
+  async function checkExitCards(){
+    const cards=await page.locator('.wf-panel fieldset[data-link]').evaluateAll(groups=>groups.map(group=>{
+      const box=group.getBoundingClientRect(),title=group.querySelector('legend').getBoundingClientRect();
+      const label=group.querySelector('label').getBoundingClientRect();
+      return {inset:title.top-box.top, gap:label.top-title.bottom,overflow:group.scrollWidth-group.clientWidth};
+    }));
+    assert.equal(cards.length,3);
+    for(const card of cards){
+      assert.ok(card.inset>=8 && card.gap>=6 && card.overflow<=1, JSON.stringify(card));
+    }
   }
-  console.log('PASS two themes and stable insertion in wide/narrow windows');
-  await openEditor();assert.equal(await cell('a').locator('circle[port]').count(),4);assert.equal(await cell('b').locator('circle[port]').count(),4);
-  await page.getByRole('button',{name:'流程节点',exact:true}).click();await connect('a','node_1','bottom','top',false);await keyboardConnect('a','node_1');await page.locator('.workflow-editor-error').filter({hasText:'最多一条出口'}).waitFor();await assertGraphCounts(3,2);await page.getByRole('button',{name:'改为条件节点',exact:true}).click();await assertDiamond('a');await keyboardConnect('a','node_1');await assertGraphCounts(3,3);await page.getByRole('button',{name:'放弃',exact:true}).click();
-  await openEditor();const zoom=page.locator('[data-flow-action=reset-zoom]');await page.getByRole('button',{name:'恢复 100%',exact:true}).click();assert.equal(await zoom.textContent(),'100%');await page.getByRole('button',{name:'放大画布',exact:true}).click();assert.equal(await zoom.textContent(),'120%');await page.getByRole('button',{name:'缩小画布',exact:true}).click();assert.equal(await zoom.textContent(),'100%');
-  await page.locator('.workflow-editor-canvas').focus();await page.locator('.workflow-editor-canvas').press('+');assert.equal(await zoom.textContent(),'120%');await page.locator('.workflow-editor-canvas').press('0');const canvasBox=await page.locator('.workflow-editor-canvas').boundingBox();await page.mouse.move(canvasBox.x+30,canvasBox.y+100);await page.mouse.wheel(0,-90);await page.waitForFunction(()=>Number(document.querySelector('.workflow-editor-canvas').dataset.scale)>1);await page.getByRole('button',{name:'恢复 100%',exact:true}).click();
-  const beforeFormat=await flow();await page.getByRole('button',{name:'一键整理',exact:true}).click();await page.getByRole('button',{name:'一键整理',exact:true}).waitFor({state:'visible'});await page.waitForFunction(()=>!document.querySelector('[data-flow-action=format]').disabled);await page.getByRole('button',{name:'保存工作流',exact:true}).click();await page.locator('#workflow-form').waitFor({state:'detached'});const formatted=await flow();assert.notDeepEqual(formatted.nodes.map(n=>n.position),beforeFormat.nodes.map(n=>n.position));assert.deepEqual(formatted.edges.map(({sourcePort,targetPort,...edge})=>edge),beforeFormat.edges.map(({sourcePort,targetPort,...edge})=>edge));
-  evidence.processSingleExit=true;evidence.fourSidedPorts=true;evidence.editorZoom=true;evidence.autoFormat=true;
+  await checkExitCards();
+  await page.locator('.wf-panel fieldset').first().screenshot({path:join(root,'exit.png')});
+  await resize(900,760);
+  await page.locator('button[data-pane="2"]').click();
+  await field('condition').first().fill('核查通过'.repeat(500));
+  await field('condition').last().fill('');
+  await checkExitCards();
+  await resize(1400,920);
+  await checkExitCards();
+  await field('condition').first().fill('界面改动');
+  await field('condition').last().fill('涉及安全');
 
-  await openEditor();await select('edge','return');await page.getByRole('button',{name:'删除连线',exact:true}).click();await assertGraphCounts(2,1);await page.getByRole('button',{name:'放弃',exact:true}).click();
-  await openEditor();await page.getByRole('button',{name:'流程节点',exact:true}).click();await page.locator('#workflow-node-title').fill('临时节点');await keyboardConnect('b','node_1');await assertGraphCounts(3,3);await select('node','node_1');await page.getByRole('button',{name:'删除节点',exact:true}).click();await assertGraphCounts(2,2);
-  await select('edge','return');await cell('edge:return').press('Delete');await assertGraphCounts(2,1);await page.getByRole('button',{name:'放弃',exact:true}).click();
-  await openEditor();await select('node','a');await page.locator('#workflow-node-title').fill('');await page.getByRole('button',{name:'保存工作流',exact:true}).click();await page.locator('.workflow-editor-error').filter({hasText:'请填写节点名称'}).waitFor();assert.equal(await page.locator('#workflow-node-title').inputValue(),'');await page.locator('#workflow-node-title').fill('整理与编写');await page.getByRole('button',{name:'保存工作流',exact:true}).click();await page.locator('#workflow-form').waitFor({state:'detached'});const retained=await flow();assert.equal(retained.edges[0].dependency,true);assert.equal(retained.edges[0].handoff,false);
-  await page.goto(origin+'/workflows');await page.getByRole('button',{name:'新建工作流',exact:true}).click();await page.locator('.workflow-canvas-editor[data-ready=true]').waitFor();await settle();await page.locator('#workflow-name').fill('条件分支验收');
-  await page.getByRole('button',{name:'条件节点',exact:true}).click();await page.locator('#workflow-node-title').fill('是否通过');
-  const first=await cell('node_1').locator('polygon').first().boundingBox(),viewport=await page.locator('.workflow-editor-canvas').boundingBox();assert.ok(Math.abs(first.x+first.width/2-viewport.x-viewport.width/2)<1);assert.ok(Math.abs(first.y+first.height/2-viewport.y-viewport.height/2)<1);await assertDiamond('node_1');
-  for(const title of ['交付','修改']){await page.getByRole('button',{name:'流程节点',exact:true}).click();await page.locator('#workflow-node-title').fill(title);const current=await cell('node_1').locator('polygon').first().boundingBox();assert.ok(Math.abs(current.x+current.width/2-first.x-first.width/2)<.5&&Math.abs(current.y+current.height/2-first.y-first.height/2)<.5);}
-  for(const [target,condition] of [['node_2','通过'],['node_3','不通过']]){await connect('node_1',target);await page.locator('#workflow-edge-title').fill(condition);await prompt().fill('根据实际结果选择'+condition+'分支');}
-  await assertDirectedArrows('.workflow-editor-canvas',['node_2','node_3'],{portAlignment:true});await page.getByRole('button',{name:'适应画布',exact:true}).click();await select('node','node_1');await page.screenshot({path:join(root,'condition-branches.png')});
-  await page.getByRole('button',{name:'文本预览',exact:true}).click();assert.match(await page.getByLabel('完整工作流文本预览').textContent(),/分支条件：\n不通过/);await page.getByRole('button',{name:'返回画布',exact:true}).click();await page.getByRole('button',{name:'创建工作流',exact:true}).click();await page.locator('#workflow-form').waitFor({state:'detached'});
-  const branchList=await cli(['workflows','list','--search','条件分支验收',...flags]);assert.equal(branchList.items.length,1);const branch=await cli(['workflows','get',branchList.items[0].id,...flags]);assert.equal(branch.nodes[0].type,'condition');assert.deepEqual(branch.edges.map(edge=>edge.condition),['通过','不通过']);
-  await openDetails('条件分支验收');await page.locator('.workflow-detail-modal polygon').first().waitFor();await settle();await assertDirectedArrows('.workflow-detail-modal .diagram-graph',['node_2','node_3']);const overview=await page.locator('.workflow-detail-modal .x6-node').evaluateAll(nodes=>nodes.map(node=>{const box=node.querySelector('polygon,rect').getBoundingClientRect();return {x:box.x,y:box.y,width:box.width,height:box.height};}));assert.equal(overview.length,3);for(let i=0;i<overview.length;i++)for(let j=0;j<i;j++){const a=overview[i],b=overview[j];assert.ok(a.x+a.width<=b.x||b.x+b.width<=a.x||a.y+a.height<=b.y||b.y+b.height<=a.y,'saved positions must not overlap in the read-only overview');}await page.screenshot({path:join(root,'condition-detail.png')});await page.getByRole('button',{name:'关闭',exact:true}).last().click();
-  const card=page.locator('.workflow-directory-card').filter({has:page.getByRole('button',{name:'编辑工作流：条件分支验收',exact:true})});await card.locator('.action-menu summary').click();await card.getByRole('menuitem',{name:'编辑',exact:true}).click();await page.locator('.workflow-canvas-editor[data-ready=true]').waitFor();await select('edge','link_2');assert.equal(await page.locator('#workflow-edge-title').inputValue(),'不通过');await page.getByRole('button',{name:'放弃',exact:true}).click();
-  const created=await cli(['workflows','create','--file','-',...flags],{stdin:Readable.from([JSON.stringify({name:'CLI最简创建',nodes:[{title:'独立工作',description:'只有名称和说明'}],edges:[]})])});await page.reload();await page.getByRole('button',{name:'编辑工作流：CLI最简创建',exact:true}).waitFor();await cli(['workflows','delete',created.workflowTemplate.id,'--yes',...flags]);
-  evidence.conditionBranches=true;evidence.previewReturn=true;evidence.stableInsertion=true;evidence.canvasDeletion=true;evidence.keyboardEditing=true;evidence.simpleProperties=true;evidence.appCliParity=true;evidence.graphSaved=true;evidence.freezePreserved=true;
-  await openEditor();await select('edge','link_1');await page.getByRole('button',{name:'删除连线',exact:true}).click();await connect('a','b','top','bottom');await page.getByRole('button',{name:'保存工作流',exact:true}).click();await page.locator('#workflow-form').waitFor({state:'detached'});const portFlow=await flow();const portEdge=portFlow.edges.find(e=>e.source==='a'&&e.target==='b');assert.equal(portEdge.sourcePort,'top');assert.equal(portEdge.targetPort,'bottom');const cliPorts=await cli(['workflows','get',seeded.id,...flags]);assert.equal(cliPorts.edges.find(e=>e.source==='a'&&e.target==='b').sourcePort,'top');
-  const invalid={name:'拒绝普通多出口',nodes:[{id:'a',title:'A'},{id:'b',title:'B'},{id:'c',title:'C'}],edges:[{source:'a',target:'b'},{source:'a',target:'c'}]};await assert.rejects(cli(['workflows','create','--file','-',...flags],{stdin:Readable.from([JSON.stringify(invalid)])}),/最多一条出口/);
-  const bigNodes=Array.from({length:30},(_,index)=>({id:'n_'+index,title:'复杂流程 '+index,position:{x:index*190,y:0}})),bigEdges=bigNodes.slice(1).map((node,index)=>({source:bigNodes[index].id,target:node.id}));const big=(await cli(['workflows','create','--file','-',...flags],{stdin:Readable.from([JSON.stringify({name:'复杂流程缩放',nodes:bigNodes,edges:bigEdges})])})).workflowTemplate;await page.goto(origin+'/workflows');await openDetails('复杂流程缩放');await page.locator('.workflow-detail-modal .x6-node').last().waitFor();await page.getByRole('button',{name:'工作流恢复 100%',exact:true}).click();assert.equal(await page.locator('[data-workflow-scale]').textContent(),'100%');const readonlyBox=await page.locator('.workflow-detail-modal .diagram-viewport').boundingBox();await page.mouse.move(readonlyBox.x+30,readonlyBox.y+30);await page.mouse.wheel(0,-80);await page.waitForFunction(()=>Number(document.querySelector('[data-workflow-diagram-graph]').dataset.scale)>1);await page.getByRole('button',{name:'整理布局',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('[data-workflow-view=format]').disabled);await page.screenshot({path:join(root,'large-readonly-workflow.png')});await page.getByRole('button',{name:'关闭',exact:true}).last().click();assert.deepEqual((await cli(['workflows','get',big.id,...flags])).nodes.map(n=>n.position),bigNodes.map(n=>n.position),'read-only formatting never saves positions');evidence.readonlyZoom=true;evidence.portRoundTrip=true;evidence.cliBranchRejection=true;
-  // Real dragging and persisted ports in all four directions: the arrow tip
-  // must remain visible while its target connection circle is shown.
-  const sides=[['top','bottom',400,60],['right','left',710,300],['bottom','top',400,540],['left','right',90,300]];
-  const arrowFlow=(await api('/api/workflow-templates',{name:'箭头四向验收',nodes:[{id:'center',type:'condition',title:'选择方向',position:{x:400,y:300}},...sides.map(([id,,x,y])=>({id,title:id,position:{x,y}}))],edges:[]})).workflowTemplate;
-  await resize(1320,820);await page.goto(origin+'/workflows');await page.getByRole('button',{name:'编辑工作流：箭头四向验收',exact:true}).click();await page.locator('.workflow-canvas-editor[data-ready=true]').waitFor();await settle();
-  for(const [side,opposite] of sides)await connect('center',side,side,opposite);
-  await assertDiamond('center');await assertDirectedArrows('.workflow-editor-canvas',sides.map(([side])=>side),{portAlignment:true});
-  await page.getByRole('button',{name:'保存工作流',exact:true}).click();await page.locator('#workflow-form').waitFor({state:'detached'});
-  const arrowSaved=await cli(['workflows','get',arrowFlow.id,...flags]);assert.deepEqual(arrowSaved.edges.map(edge=>[edge.sourcePort,edge.targetPort]),sides.map(([side,opposite])=>[side,opposite]));assert.equal(arrowSaved.nodes[0].type,'condition');assert.equal(arrowSaved.edges.some(edge=>'connectionPoint' in edge||'targetClearance' in edge),false,'visual arrow spacing is never persisted as domain data');
-  for(const theme of ['light','dark'])for(const width of [1320,760]){
-    await resize(width,820);await page.goto(origin+'/settings/appearance');await page.locator(`[name=theme][value=${theme}]`).check();await page.waitForFunction(theme=>document.documentElement.dataset.theme===theme,theme);
-    await page.goto(origin+'/workflows');
-    const arrowCard=page.locator('.workflow-directory-card').filter({has:page.getByRole('button',{name:'编辑工作流：箭头四向验收',exact:true})});
-    await arrowCard.waitFor();const cardArrows=await arrowCard.locator('.flow-mini-link').evaluateAll(nodes=>nodes.map(node=>{const style=getComputedStyle(node,'::after');return {connected:node.dataset.connected,content:style.content,width:style.borderLeftWidth,kind:style.borderLeftStyle};}));
-    assert.equal(cardArrows.filter(arrow=>arrow.connected==='true').length,1,'only the first adjacent pair has a real forward edge');for(const arrow of cardArrows)if(arrow.connected==='true'){assert.equal(arrow.content,'\"\"');assert.equal(arrow.width,'4px');assert.equal(arrow.kind,'solid');}else assert.equal(arrow.content,'none','do not draw arrows for unrelated neighboring labels');
-    await page.getByRole('button',{name:'编辑工作流：箭头四向验收',exact:true}).click();await page.locator('.workflow-canvas-editor[data-ready=true]').waitFor();await settle();await assertDiamond('center');
-    for(const [side] of sides)await cell(side).hover();
-    await assertDirectedArrows('.workflow-editor-canvas',sides.map(([side])=>side),{portAlignment:true});await page.screenshot({path:join(root,`arrows-editor-${theme}-${width}.png`)});await page.getByRole('button',{name:'放弃',exact:true}).click();
-    await openDetails('箭头四向验收');await page.locator('.workflow-detail-modal .diagram-graph[data-ready=true]').waitFor();await settle();await assertDirectedArrows('.workflow-detail-modal .diagram-graph',sides.map(([side])=>side));await page.screenshot({path:join(root,`arrows-readonly-${theme}-${width}.png`)});await page.getByRole('button',{name:'关闭',exact:true}).last().click();
-  }
-  evidence.diamondRoundTrip=true;evidence.arrowFourDirections=true;evidence.cardDirections=true;
-  console.log('PASS diamond conversion and four-direction arrows through drag, save, reload and read-only views');
-
-  const portCases=[['a','b','right','left'],['a','b','left','right'],['a','b','top','bottom'],['a','b','bottom','top'],['b','a','right','right'],['b','a','left','left'],['b','a','top','top'],['b','a','bottom','bottom']];
-  const pinnedInput={name:'端口位置验收',nodes:[{id:'a',title:'流程起点',position:{x:40,y:150}},{id:'b',type:'condition',title:'菱形起点',position:{x:350,y:150}}],edges:[]};
-  const pinned=(await api('/api/workflow-templates',pinnedInput)).workflowTemplate;
-  async function openPinned(){await page.goto(origin+'/workflows');await page.getByRole('button',{name:'编辑工作流：端口位置验收',exact:true}).click();await page.locator('.workflow-canvas-editor[data-ready=true]').waitFor();await settle();}
-  await resize(1320,820);
-  for(const [index,[source,target,sourcePort,targetPort]] of portCases.entries()){
-    await api('/api/workflow-templates/'+pinned.id,pinnedInput,'PUT');await openPinned();await connect(source,target,sourcePort,targetPort,true,index%2?3:0);await assertPortEndpoints(source,target,sourcePort,targetPort,index%2?'edge-hit':'center-hit');
-    await page.getByRole('button',{name:'保存工作流',exact:true}).click();await page.locator('#workflow-form').waitFor({state:'detached'});const saved=await cli(['workflows','get',pinned.id,...flags]);assert.equal(saved.edges[0].sourcePort,sourcePort);assert.equal(saved.edges[0].targetPort,targetPort);
-    await openPinned();await assertPortEndpoints(source,target,sourcePort,targetPort,'reopen');
-    const node=await cell(target).boundingBox();await page.mouse.move(node.x+node.width/2,node.y+node.height/2);await page.mouse.down();await page.mouse.move(node.x+node.width/2+48,node.y+node.height/2+60,{steps:12});await page.mouse.up();await assertPortEndpoints(source,target,sourcePort,targetPort,'move-target');
-    await page.getByRole('button',{name:'保存工作流',exact:true}).click();await page.locator('#workflow-form').waitFor({state:'detached'});const moved=await cli(['workflows','get',pinned.id,...flags]);assert.notDeepEqual(moved.nodes.find(n=>n.id===target).position,saved.nodes.find(n=>n.id===target).position);assert.equal(moved.edges[0].sourcePort,sourcePort);assert.equal(moved.edges[0].targetPort,targetPort);
-  }
-  console.log('PASS manually selected port centers and rims, reverse routes, diamonds, node movement and saved port identities');
-
-  // A real drag often snaps to another port of the target node before reaching
-  // the intended one. The release point decides the port, focus returns to the
-  // canvas and Delete removes the new edge rather than the source node.
-  await api('/api/workflow-templates/'+pinned.id,pinnedInput,'PUT');await openPinned();
-  const portCenter=async(id,side)=>{const box=await port(id,side).boundingBox();return {x:box.x+box.width/2,y:box.y+box.height/2};};
-  const detourFrom=await portCenter('a','right'),detourVia=await portCenter('b','top'),detourTo=await portCenter('b','left');
-  await cell('a').hover();await page.mouse.move(detourFrom.x,detourFrom.y);await page.mouse.down();
-  await page.mouse.move(detourVia.x,detourVia.y-8,{steps:12});
-  const snapped=await page.locator('.workflow-editor-canvas .x6-highlight-stroke').count();console.log(`DETOUR snapped highlights near b.top: ${snapped}`);assert.ok(snapped>0,'the drag first snaps to the passing port');
-  await page.mouse.move(detourTo.x,detourTo.y);await page.mouse.up();
-  await page.waitForFunction(()=>document.querySelectorAll('.workflow-editor-canvas [data-cell-id^="edge:"]').length===1);
-  const detour=await page.evaluate(()=>{const node=document.querySelector('.workflow-editor-canvas [data-cell-id="a"]');return {active:document.activeElement?.classList.contains('workflow-editor-canvas')?'canvas':document.activeElement?.getAttribute('data-cell-id')||document.activeElement?.tagName,outline:getComputedStyle(node).outlineStyle,error:document.querySelector('.workflow-editor-error').textContent};});
-  console.log('DETOUR released on b.left',JSON.stringify(detour));
-  assert.equal(detour.active,'canvas','connecting returns focus to the canvas');assert.equal(detour.outline,'none','the source node keeps no pointer focus ring');assert.equal(detour.error,'');
-  await page.keyboard.press('Delete');assert.equal(await edgeCount(),0,'Delete removes the newly selected edge');assert.equal(await cell('a').count(),1,'Delete keeps the source node');
-  await page.mouse.move(detourFrom.x,detourFrom.y);await page.mouse.down();await page.mouse.move(detourVia.x,detourVia.y-8,{steps:12});await page.mouse.move(detourTo.x,detourTo.y);await page.mouse.up();
-  await page.waitForFunction(()=>document.querySelectorAll('.workflow-editor-canvas [data-cell-id^="edge:"]').length===1);
-  // Duplicate links stay rejected by the editor's own rule after X6 allowMulti is relaxed.
-  await connect('b','a','top','top');const duplicateFrom=await portCenter('b','bottom'),duplicateTo=await portCenter('a','bottom');
-  await page.mouse.move(duplicateFrom.x,duplicateFrom.y);await page.mouse.down();await page.mouse.move(duplicateTo.x,duplicateTo.y,{steps:18});await page.mouse.up();await page.waitForTimeout(300);
-  console.log(`DUPLICATE b→a through other ports keeps ${await edgeCount()} edges`);assert.equal(await edgeCount(),2,'a second b→a link is rejected');
-  await page.getByRole('button',{name:'保存工作流',exact:true}).click();await page.locator('#workflow-form').waitFor({state:'detached'});
-  const detourSaved=(await cli(['workflows','get',pinned.id,...flags])).edges;console.log('DETOUR saved edges',JSON.stringify(detourSaved.map(({source,target,sourcePort,targetPort})=>({source,target,sourcePort,targetPort}))));
-  assert.deepEqual(detourSaved.map(({source,target,sourcePort,targetPort})=>({source,target,sourcePort,targetPort})),[{source:'a',target:'b',sourcePort:'right',targetPort:'left'},{source:'b',target:'a',sourcePort:'top',targetPort:'top'}]);
-  evidence.detourConnection={snapped,focus:detour.active,outline:detour.outline,saved:detourSaved.length};
-  console.log('PASS release port wins after snapping past another port; focus, Delete and duplicate rejection stay on the edited edges');
-
+  await page.getByRole('button',{name:'放弃',exact:true}).click();
+  await page.goto(origin+'/tasks');
+  await page.locator('[data-action="new-task"]:visible').first().click();
+  await page.locator('#task-workflow').selectOption(complex.id);
+  await page.locator('#task-flow-preview .x6-node').first().waitFor();
+  assert.equal(await page.locator('#task-flow-preview .x6-node').count(),8);
+  await page.locator('#task-workflow').selectOption('');
+  assert.equal(await page.locator('#task-flow-preview .x6-node').count(),0);
+  await page.keyboard.press('Escape');
+  await cli(['workflows','update',complex.id,'--file','-',...flags],{stdin:Readable.from([JSON.stringify({...graphInput,name:'复核流程'})])});
+  await page.goto(origin+'/workflows');
+  await page.getByRole('button',{name:'编辑工作流：复核流程',exact:true}).waitFor();
+  await cli(['workflows','delete',complex.id,'--yes',...flags]);
   if(real){
     const marker='WF_EDGE_'+randomBytes(12).toString('hex'),goalProof='GOAL_FILE_'+randomBytes(12).toString('hex'),nodeProof='NODE_FILE_'+randomBytes(12).toString('hex');
     const worker=(await api('/api/agents',{name:'画布真实验收员工',kind:'business',systemPrompt:'只完成当前节点要求，在任务工作目录创建实际文件；完成后 handoff 交给经理。',runtime:{profileId,extensionSelection:{pluginIds:[],mcpIds:[]}}})).agent;

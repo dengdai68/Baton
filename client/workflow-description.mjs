@@ -25,6 +25,7 @@ export function workflowDescription(workflow = {}) {
   const nodes = workflow.nodes || [], names = new Map(nodes.map(node => [node.id, title(node.title)]));
   const lines = [`# 工作流：${title(workflow.name)}`, '', '本文件是本次任务冻结的工作流说明。由项目经理结合实际状态选择员工、推进交接；连线文字是协作要求，不是自动执行的代码条件。'];
   if (workflow.description?.trim()) lines.push('', '## 总体说明', '', workflow.description.trim());
+  if (nodes.length) lines.push('', `起点：${title(nodes[0].id)}。按出口说明选择去向，没有匹配项时使用默认出口。没有明确去向时先澄清。普通交接可返工，前置依赖仍须满足。`);
   lines.push('', '## 节点');
   for (const node of nodes) {
     lines.push('', `### ${title(node.id)} · ${title(node.title)}`);
@@ -40,6 +41,7 @@ export function workflowDescription(workflow = {}) {
   for (const edge of edges) {
     lines.push('', `### ${title(edge.source)}（${names.get(edge.source) || ''}） → ${title(edge.target)}（${names.get(edge.target) || ''}）`);
     if (edge.condition?.trim()) lines.push('', '分支条件：', edge.condition.trim());
+    if (!edge.condition?.trim() && edge.handoff && nodes.find(n => n.id === edge.source)?.type !== 'condition') lines.push('', '默认出口');
     if (edge.dependency) lines.push('', '前置依赖：后者以前者为前置节点。');
     if (edge.handoff) lines.push('', '交接来源：后者应读取前者的相关交接。');
     if (edge.description?.trim()) lines.push('', edge.description.trim());

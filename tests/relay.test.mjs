@@ -202,3 +202,29 @@ for (const protocol of ['https','http']) test(protocol + ': a reconnecting Baton
   fresh.socket.destroy();
   await phone;
 });
+
+test('Relay switch persists across reopen and invalidates pending invites', async t => {
+  const root=mkdtempSync(join(tmpdir(),'baton-relay-switch-'));
+  const outer=relayFixture(root), relay=createRelay(outer);
+  relay.listen(0,'127.0.0.1');
+  await once(relay,'listening');
+  const open=()=>accountFixture(join(root,'A'),outer.cert,'Alice','https://127.0.0.1:'+relay.address().port);
+  let account=open();
+  t.after(async()=>{account.close();await relay.shutdown();rmSync(root,{recursive:true,force:true});});
+  await online(account);
+  const pending=await account.invite();
+  assert.throws(()=>account.setEnabled('false'),/布尔/);
+  assert.equal(account.setEnabled(false).online,false);
+  assert.equal(account.settings().registered,false);
+  await assert.rejects(account.invite(),/尚未连接/);
+  account.close();
+  const db=new DatabaseSync(join(root,'A','relay-access.sqlite'),{readOnly:true});
+  try { assert.equal(db.prepare('SELECT count(*) AS n FROM invitations').get().n,0); }
+  finally { db.close(); }
+  account=open();
+  assert.equal(account.settings().enabled,false);
+  assert.equal(account.settings().online,false);
+  account.setEnabled(true);
+  await online(account);
+  assert.notEqual((await account.invite()).link,pending.link);
+});

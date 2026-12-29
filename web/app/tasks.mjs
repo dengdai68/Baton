@@ -65,6 +65,11 @@ function restoreTaskFocus(snapshot) {
 
 /** Render one task directory with archived as a peer status filter. */
 function renderTasks() {
+  function workflowLabel(task) {
+    const snapshot=workflowDisplay(task.workflowSnapshot);
+    return [snapshot?.name||task.workflowTemplateId||$t("默认协作"),...(snapshot?.active||[]).map(n=>n.title+' · '+(n.status==='blocked'?$t("已阻塞"):$t("进行中")))].join(' · ');
+  }
+
   const focusBefore = captureTaskFocus();
   closeFloatingLists($("#tasks-table"));
   const archiveView = state.taskChip === 'archived';
@@ -159,7 +164,7 @@ function renderTasks() {
         : ['backlog','done','completed'].includes(task.status) ? html`<span class="task-row-members">${avatars}</span>`
           : html`<span class="board-task-status" data-status-tone="${statusTone(task.status)}">${inboxStatusIcon(task.status)}${boardStatus}</span>`;
       const timestamp = archiveView ? task.archivedAt : task.updatedAt;
-      return html`<article class="board-task" data-board-task="${task.id}">${!state.taskProject && task.projectId ? html`<span class="task-workflow">${projectName(task.projectId)}</span> ` : ""}<span class="task-workflow">${workflowDisplay(task.workflowSnapshot)?.name || $t("默认协作")}</span>
+      return html`<article class="board-task" data-board-task="${task.id}">${!state.taskProject && task.projectId ? html`<span class="task-workflow">${projectName(task.projectId)}</span> ` : ""}<span class="task-workflow">${workflowLabel(task)}</span>
         <h4><button class="text-action" ${action}="${task.id}" title="${task.title}">${task.title}</button></h4>
         <div class="board-task-footer">${status}<time title="${exactTime(timestamp)}">${archiveView ? exactTime(timestamp) : timeAgo(timestamp)}</time>${archiveView ? html`<button class="small-button" data-unarchive-task="${task.id}">${$t("恢复任务")}</button>` : ''}</div></article>`;
     }) : html`<p class="field-hint">${$t("本页暂无任务")}</p>`}</section>`)}</div>${paginationMarkup(page,pageKey)}`);
@@ -182,7 +187,7 @@ function renderTasks() {
         "回答澄清、验收交付或处理中断")}</span>` : ''}</h3>${tasks.map(task => {
       const run = runOfTask(task.id), editable = !archiveView && task.status === 'backlog' && !run;
       const title = html`<button class="task-title-link" ${editable ? html`data-edit-task="${task.id}"` : html`data-open-task="${task.id}"`} title="${task.title}">${task.title}</button>`;
-      const workflow = workflowDisplay(task.workflowSnapshot)?.name || task.workflowTemplateId;
+      const workflow = workflowLabel(task);
       const project = !state.taskProject && task.projectId ? projectLabel(task.projectId) : null;
       const deleteAction = task.deletionBlockedBy === null ? html`<button class="small-button danger" data-delete-task="${task.id}">${$t("删除任务")}</button>` : '';
       const menu = archiveView ? html`${run ? html`<button class="small-button" data-open-task="${task.id}">${$t("查看任务")}</button>` : ''}${deleteAction}`
@@ -194,7 +199,7 @@ function renderTasks() {
           task.status)}</button>` : '';
       const displayStatus = archiveView ? 'archived' : task.status, timestamp = archiveView ? task.archivedAt : task.updatedAt;
       return html`<article class="task-row" data-task-id="${task.id}"><span class="task-state-icon" data-status-tone="${statusTone(displayStatus)}" title="${archiveView ? $t("已归档") : statusText[task.status] ||
-        task.status}" aria-hidden="true">${statusShape(displayStatus)}</span><div class="task-row-title">${title}<span class="task-workflow" title="${[project,workflow].filter(Boolean).join(" · ")}">${project ? projectName(task.projectId) : workflow || '—'}</span></div><div class="task-row-step" data-status-tone="${statusTone(displayStatus)}">${taskRowStatus(task,
+        task.status}" aria-hidden="true">${statusShape(displayStatus)}</span><div class="task-row-title">${title}<span class="task-workflow" title="${[project,workflow].filter(Boolean).join(" · ")}">${[project,workflow].filter(Boolean).join(' · ')}</span></div><div class="task-row-step" data-status-tone="${statusTone(displayStatus)}">${taskRowStatus(task,
         run,archiveView)}</div><div class="task-row-members">${taskMemberAvatars(task.members, 5)}</div><time
         class="task-row-time" title="${exactTime(timestamp)}">${archiveView ? exactTime(timestamp) : timeAgo(timestamp)}</time><div class="task-row-actions" data-status-tone="${statusTone(displayStatus)}">${next}${
         task.deletionBlockedBy === 'active_inquiries' ? html`<span class="task-deletion-notice" title="${$t(

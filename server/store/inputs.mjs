@@ -326,12 +326,12 @@ export function workflow(input = {}, { templateId, system, current = false, enfo
   };
 }
 
-// Restrict multiple exits to condition nodes.
+// Legacy condition nodes may have multiple unlabelled exits.
 export function assertWorkflowBranches(definition) {
   const degree = new Map();
-  for (const edge of workflowConnections(definition)) degree.set(edge.source, (degree.get(edge.source) || 0) + 1);
+  for (const edge of workflowConnections(definition)) if (!edge.condition?.trim()) degree.set(edge.source, (degree.get(edge.source) || 0) + 1);
   const node = definition.nodes.find((node) => node.type !== "condition" && degree.get(node.id) > 1);
-  if (node) throw new Error(`流程节点「${node.title}」最多一条出口连线；多个出口请改为条件节点。`);
+  if (node) throw new Error(`流程节点「${node.title}」最多一条出口可留空作为默认出口，请填写其他出口的说明。`);
 }
 
 // Build a default employee record.

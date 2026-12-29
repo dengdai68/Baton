@@ -475,7 +475,9 @@ export const invitationCountdown = (milliseconds) => {
  * paired through the Relay, and the LAN / SSH direct connection of the workspace service.
  */
 export function createRemoteAccessUI(container, { api, notify, confirmDialog, onDirectAccessChanged = () => {} }) {
-  setHtml(container, html`<div class="settings-group" aria-labelledby="remote-access-title"><h4 id="remote-access-title">${$t("远程访问")}</h4>
+  setHtml(container, html`<div class="settings-group" aria-labelledby="remote-access-title"><h4 id="remote-access-title" class="settings-toggle"><label for="relay-enabled">${$t("远程访问")}</label><input id="relay-enabled" type="checkbox" role="switch" aria-controls="relay-details" disabled /></h4>
+      <small data-relay-read-error role="status" hidden></small>
+      <div id="relay-details" hidden>
       <p class="settings-description">${$t("手机不在同一网络时经 Relay 连接这台 Mac。Relay 只转发端到端加密的数据，不保存账号和业务内容。")}</p>
       <div class="settings-box">
         <div class="settings-row"><div class="settings-row-text"><strong>${$t("Relay 地址")}</strong><code data-relay-origin></code><small data-relay-status role="status"></small></div><span class="status-pill" data-relay-pill hidden></span></div>
@@ -483,9 +485,11 @@ export function createRemoteAccessUI(container, { api, notify, confirmDialog, on
         <div class="settings-row"><div class="settings-row-text"><strong>${$t("Mac 接入指纹")}</strong><small>${$t("手机使用此指纹验证工作空间 Server。")}</small><code class="relay-pin" data-relay-pin>—</code></div><button class="small-button" type="button" data-copy-relay-pin disabled>${$t("复制")}</button></div>
         <div class="settings-row"><div class="settings-row-text"><strong>${$t("配对设备")}</strong><small>${$t("生成十分钟内有效的一次性二维码，在手机登录页点扫码图标。")}</small></div><button class="small-button" type="button" data-add-phone disabled>${$t("配对设备")}</button></div>
         <div class="phone-pairing" data-phone-pairing aria-live="polite" hidden></div>
-      </div></div>
+      </div></div></div>
     <div class="settings-group"><h4>${$t("局域网与 SSH 转发")}</h4><div class="settings-box" data-direct-access><div class="settings-row"><div class="settings-row-text"><small>${$t(
       "正在读取…")}</small></div></div></div></div>`);
+  const toggle = container.querySelector("#relay-enabled"), details = container.querySelector("#relay-details");
+  const readError = container.querySelector("[data-relay-read-error]");
   const origin = container.querySelector("[data-relay-origin]");
   const status = container.querySelector("[data-relay-status]"), pill = container.querySelector("[data-relay-pill]");
   const pin = container.querySelector("[data-relay-pin]"), copyPin = container.querySelector("[data-copy-relay-pin]");
@@ -499,6 +503,17 @@ export function createRemoteAccessUI(container, { api, notify, confirmDialog, on
   /** Keep the pairing controls mounted while a poll returns the same content. */
   const updateInvitation = (node, content) => { if (node.innerHTML !== String(content)) setHtml(node, content); };
   function renderState() {
+    toggle.checked = state.enabled;
+    toggle.disabled = busy;
+    details.hidden = !state.enabled;
+    if (!state.enabled) {
+      invitation = result = null;
+      clearInterval(ticker);
+      ticker = null;
+      pairing.replaceChildren();
+      pairing.hidden = true;
+      return;
+    }
     const connection = relayConnectionStatus(state);
     if (status.textContent !== connection.text) status.textContent = connection.text;
     pill.className = `status-pill ${connection.tone}`.trim(); pill.textContent = connection.label; pill.hidden = false;
@@ -563,30 +578,38 @@ export function createRemoteAccessUI(container, { api, notify, confirmDialog, on
   }
 
   async function refresh() {
-    if (disposed || !active) return;
+    if (disposed || !active || busy) return;
     const current = ++request;
     try {
       const value = await relay();
       if (disposed || current !== request) return;
+      readError.hidden = true;
       state = value; renderState(); renderInvitation();
     } catch (error) {
-      if (!disposed && current === request) { status.textContent = error.message; pill.className = "status-pill failed"; pill.textContent = $t("读取失败"); pill.hidden = false; }
+      if (!disposed && current === request) { readError.textContent = error.message; readError.hidden = false; }
     } finally { if (current === request) schedule(); }
   }
   // Fast while a phone may be scanning; slow otherwise. Hidden pages never poll.
   // hide() (leaving Workspaces) runs after the click that triggered it, so the timer
   // is re-checked when it fires instead of only when it is scheduled.
-  function schedule() {
+  function schedule(fast = false) {
     clearTimeout(timer);
-    if (active && !disposed) timer = setTimeout(() => { if (active && !disposed && !document.hidden) void refresh(); else schedule(); }, invitation ? INVITATION_REFRESH_MS : RELAY_REFRESH_MS);
+    if (active && !disposed) timer = setTimeout(() => { if (active && !disposed && !document.hidden) void refresh(); else schedule(); }, fast || invitation ? INVITATION_REFRESH_MS : RELAY_REFRESH_MS);
   }
-  async function run(action) {
+  async function run(action, fastRefresh = false) {
     if (busy) return;
-    busy = true; if (state) renderState();
+    busy = true; ++request; clearTimeout(timer); if (state) renderState();
     try { await action(); }
     catch (error) { notify(error.message, true); }
-    finally { busy = false; if (state && !disposed) renderState(); }
+    finally { busy = false; if (state && !disposed) renderState(); schedule(fastRefresh); }
   }
+  toggle.addEventListener("change", () => {
+    const enabled = toggle.checked;
+    void run(async () => {
+      state = await relay("", "PATCH", { enabled });
+      readError.hidden = true;
+    }, enabled);
+  });
   const copy = (value, message) => copyBrowserText(value).then(() => notify(message))
     .catch(error => notify($t("复制失败：{0}，请长按地址手动复制。", [error.message]), true));
   function startTicker() { clearInterval(ticker); ticker = invitation ? setInterval(renderInvitation, 1000) : null; }

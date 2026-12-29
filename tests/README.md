@@ -263,3 +263,7 @@ history.test 验证负责人批量更新工作流节点的 MCP 作用域、整�
 application-updates.test 覆盖自动下载偏好、下载失败重试、忽略版本与侧栏就绪条件。
 
 dispatch-routing.test.mjs 覆盖人类直接答疑的恢复权限、当前投递转为业务执行、成员回报经理及重新验收。
+
+Relay 持久开关与邀请清理由 relay.test.mjs 覆盖，路由清单包含本机 PATCH 校验。workspace-service.test.mjs 和 marketplace.test.mjs 覆盖实例配置与分市场列表、导入来源。
+
+prompts.test.mjs 检查单人与多人任务的经理提示一致，覆盖普通任务与自动化任务。
