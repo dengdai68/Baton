@@ -161,6 +161,8 @@ export function taskPrompt({ hasEarlierUnread = false, task, run, node, trace, a
     persona(agent),
     instructionSection('当前指令',
       manager ? managerRules : `purpose 为 node 或 instruction：${nodeRules}`,
+      manager && '派工只能派给其他成员。由你自己执行的工作，请直接执行，无需派单。',
+      manager && '待验收时普通咨询不会恢复调度，答复中的 managerDecision 不会创建派工。未核实队列前不要声称已派工。',
       'inquiry 直接答复用户。consultation 直接答复不会唤醒提问人，需其继续时用 handoff 点名。',
       autonomous ? '全自动任务，仅咨询成员（audience=agent），不主动询问或等待人类。无法继续用 automationFailure 说明原因。下一轮前自动确认。' : '最终完成须由人类确认。'),
     instructionSection('协议规范',

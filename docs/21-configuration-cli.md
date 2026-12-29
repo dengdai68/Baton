@@ -247,3 +247,9 @@ GitHub 官方 MCP 的 mcps import、create、update 和 tools 复用桌面端设
 单题可直接传 `content`、`selectedIndices`。多题从 `tasks questions` 读取 `clarification.questions`，用 `tasks reply` 提交一个 `replyToMessageId` 和按原题顺序排列的 `answers` 数组。每项可含 `content`、`selectedIndices`、`attachmentIndices`。附件下标从 0 开始，先计已有附件 ID，再计上传路径，每个附件必须恰好归属一道题。缺题或答案无效时整批拒绝。单选题和多选题均可设置 `allowInput`，默认 `true`。设为 `false` 时隐藏输入框，答复必须至少选一项且不能附加文字。
 
 baton runtimes check-update ID 启动检查，baton runtimes update-status ID 读取状态，available 后用 baton runtimes upgrade ID --yes 更新当前服务主机上的安装。ID 也接受 Provider 或完整名称。支持 --json。受理响应 checking / updating 不表示完成，继续查询 phase，直到 current、available、updated、unsupported、check_failed 或 update_failed。current 和 latest 为版本，canUpdate 表示能否申请更新，source 与 reason 说明安装来源及失败原因。checkedAt 表示完成检查的 Unix 毫秒时间，首次检查前不返回。失败时重新检查。update 只写配置，重新启用时会触发版本检查。服务启动 30 秒后和每 6 小时自动检查已安装工具，仅 upgrade --yes 或点击界面更新按钮才会安装。可分别对不同 Runtime 发起并行升级，按 ID 单独查询结果。
+
+`mcps list --online`、`plugins list --online` 和按 catalogId 导入共用服务端配置。在实例控制目录的 `setting.json` 中，`env.BATON_MCP_MARKETPLACE_URL` 与 `env.BATON_PLUGIN_MARKETPLACE_URL` 分别指定 MCP、插件在线市场。未指定的键各自使用 `https://github.com/dengdai68/Baton-Marketplace.git`。修改后重启工作空间服务。 CLI 参数及 JSON 结构保持不变。
+
+工作流以首个节点为起点。普通节点可连接多个不同去向，`edges[].condition` 是出口的自然语言说明，留空表示默认出口，最多一个。`description` 保留完整交接说明。旧 `condition` 节点兼容读取和保存。普通交接可以返工，前置依赖禁止成环。经理结合实际证据选择去向，平台不执行表达式。
+
+`tasks list --json` 在有进行中或阻塞节点时包含 `workflow.active`。`tasks progress` 继续展示完整节点状态。

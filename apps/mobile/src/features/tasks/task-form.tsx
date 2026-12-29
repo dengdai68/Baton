@@ -1,3 +1,4 @@
+import { useDirectoryDetail, type Workflow } from '../directory/api';
 // Create or edit a task draft or automation. The form expands team selections
 // into members and validates its request against the corresponding HTTP contract.
 import { useQueryClient } from '@tanstack/react-query';
@@ -74,6 +75,7 @@ function TaskFormBody({ catalog, fromChat, automation = false, existing, presetT
   const [showErrors, setShowErrors] = useState(false);
   const submitting = useRef(false);
   const [saving, setSaving] = useState<string | null>(null);
+  const selection=useDirectoryDetail<Workflow>('workflows',workflow);
   const knownWorkflow = !workflow || catalog.workflowTemplates.some((template) => template.id === workflow);
   const unavailable = members.filter(id => !byId.has(id));
   const nameOf = (id: string) => catalog.agents.find((agent) => agent.id === id)?.name || existing?.memberSnapshots?.find((agent) => agent.id === id)?.name || $t('已删除员工 {0}', [id.slice(0, 8)]);
@@ -206,6 +208,14 @@ function TaskFormBody({ catalog, fromChat, automation = false, existing, presetT
           <Txt tone="secondary" numberOfLines={1} style={{flex:1,textAlign:'right'}}>{catalog.workflowTemplates.find(t=>t.id===workflow)?.name || (knownWorkflow?$t('默认协作'):$t('{0}（已删除，请重新选择）',[existing?.workflowSnapshot?.name || $t('原流程模板')]))}</Txt>
           <ChevronDown size={16} color={colors.textSecondary}/>
         </Pressable>
+        {selection.data?.nodes?.map(node=>(
+          <View key={node.id} style={{paddingHorizontal:16,paddingVertical:6}}>
+            <Txt weight="medium">{node.title}</Txt>
+            {selection.data?.edges?.filter(e=>e.source===node.id).map(e=>(
+              <Txt key={e.id || e.target} variant="small" tone="secondary">{e.condition || $t('默认出口')} → {selection.data?.nodes?.find(t=>t.id===e.target)?.title || e.target}</Txt>
+            ))}
+          </View>
+        ))}
       </ScrollView>
       {sheet && <Modal transparent animationType="slide" visible onRequestClose={dismiss}>
         <KeyboardAvoidingView behavior="padding" style={{flex:1,justifyContent:'flex-end'}}>

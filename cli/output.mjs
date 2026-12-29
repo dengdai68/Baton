@@ -244,7 +244,7 @@ function list(group, data, columns) {
   const extra = {
     communications: [['类型',item=>item.kind],['未读',item=>item.unreadCount],['待回复',item=>item.pending]],
     automations: [['状态', item => item.enabled ? '已启用' : '已停用'], ['Cron', item => item.cron], ['时区', item => item.timeZone], ['下次执行', item => item.nextTriggerAt || '—']],
-    tasks: [...(data.items.some(item=>item.projectId)?[['项目 ID', item=>item.projectId||'未加入']]:[]), ['工作流', item => item.workflow ? `${item.workflow.name || '未命名'} (${item.workflow.id})` : '—'],
+    tasks: [...(data.items.some(item=>item.projectId)?[['项目 ID', item=>item.projectId||'未加入']]:[]), ['工作流', item => item.workflow ? `${item.workflow.name || '未命名'} (${item.workflow.id})${(item.workflow.active||[]).map(n=>" · "+n.title+" "+n.status).join("")}` : '—'],
       ['状态', item => item.autoRetry ? `自动重试 ${item.autoRetry.attempt}/${item.autoRetry.limit} · ${item.autoRetry.nextRetryAt}` : item.status],
       ['成员数', item => item.memberCount], ['成员', item => item.members?.map(member => member.name || member.id).join('、') || '—']],
     agents: [['类型', item => item.kind], ['状态', item => item.status], ['角色', item => item.roleIds?.length ? item.roleIds.join('、') : '不绑定']],

@@ -259,3 +259,7 @@ dispatch-routing 覆盖待验收多人咨询、巡检、显式撤回与幂等重
 history.test 验证负责人批量更新工作流节点的 MCP 作用域、整批拒绝、并行与返工。client-projections.test 和 smoke.test 验证两端共享进度与成员执行状态独立。
 
 application-updates.test 覆盖自动下载偏好、下载失败重试、忽略版本与侧栏就绪条件。
+
+Relay 持久开关与邀请清理由 relay.test.mjs 覆盖，路由清单包含本机 PATCH 校验。workspace-service.test.mjs 和 marketplace.test.mjs 覆盖实例配置与分市场列表、导入来源。
+
+prompts.test.mjs 检查单人与多人任务的经理提示一致，覆盖普通任务与自动化任务。

@@ -11,7 +11,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import {runtimeStoragePath,runtimeStorageReferences} from '../storage-layout.mjs';
 import { fileFingerprint } from '../file-fingerprints.mjs';
-import { parseMcpJson, createRuntimeConfiguration, readStandaloneSkill } from './configuration.mjs';
+import { gitPluginSource, parseMcpJson, createRuntimeConfiguration, readStandaloneSkill } from './configuration.mjs';
 import { diagnosticRedactor,diagnostic } from '../diagnostics.mjs';
 import { pluginExecutionPlan, parsePluginMarkdown, COMPATIBILITY_VERSION } from './plugin-compatibility.mjs';
 
@@ -282,12 +282,23 @@ async function verifyPluginExecutionPlan(ref) {
   if(!result.supported || result.digest!==ref.planSha256) throw new Error(`插件执行计划校验失败：${result.reasons.join('；') || '冻结计划不一致'}`);
   return result.plan;
 }
-export function createMarketplace(root) {
+export function createMarketplace(root, env = {}, settingsError) {
+  function registryUrl(kind) {
+    if (settingsError) throw new Error(settingsError);
+    const key = kind === 'mcp' ? 'BATON_MCP_MARKETPLACE_URL' : 'BATON_PLUGIN_MARKETPLACE_URL';
+    if (!Object.hasOwn(env,key)) return publicRegistryUrl;
+    const url = typeof env[key] === 'string' ? env[key].trim() : '';
+    try {
+      return gitPluginSource({source:'url',url}).url;
+    } catch {
+      throw new Error('setting.json 中的 env.' + key + ' 必须是不含凭据的 HTTPS Git 地址');
+    }
+  }
   let toolDiscovery;
   const catalogs = {plugin:{},mcp:{}};
   async function fetchCatalog(kind,catalogRevision) {
     try {
-      return await createRuntimeConfiguration(managedRoot).importPlugins({url:publicRegistryUrl},
+      return await createRuntimeConfiguration(managedRoot).importPlugins({url:registryUrl(kind)},
         {previewOnly:true,transient:true,publicRegistry:true,mcpOnly:kind==='mcp',catalogRevision});
     } catch(error) {
       if(error.code==='CATALOG_CHANGED') catalogs[kind].cache=null;
@@ -461,7 +472,7 @@ export function createMarketplace(root) {
       if(sourceIssue) throw Error(sourceIssue);
       let source=input;
       if(input.catalogId){
-        source={url:publicRegistryUrl};
+        source={url:registryUrl('plugin')};
         options={...options,pluginNames:[input.catalogId],catalogRevision:input.catalogRevision,publicRegistry:true,transient:true};
       }
       await ensure();

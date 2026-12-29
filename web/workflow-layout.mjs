@@ -38,7 +38,29 @@ export function routeGraphEdge(cell,nodes,edge) {
 }
 export async function formatWorkflowLayout(nodes,edges,elk) {
   if(!nodes.length)return [];
-  const result=await elk.layout({id:'workflow',layoutOptions:{'elk.algorithm':'layered','elk.direction':'RIGHT','elk.edgeRouting':'ORTHOGONAL','elk.spacing.nodeNode':'64','elk.layered.spacing.nodeNodeBetweenLayers':'100','elk.layered.considerModelOrder.strategy':'NODES_AND_EDGES'},children:nodes.map(node=>({id:node.id,...workflowSize(node)})),edges:edges.map((edge,index)=>({id:'edge_'+index,sources:[edge.source],targets:[edge.target]}))});
+  // Remove only DFS back edges for layering. Keep them in the saved graph.
+  const visiting=new Set(), seen=new Set(), returns=new Set();
+  function visit(id){
+    if(seen.has(id))return;
+    seen.add(id);visiting.add(id);
+    for(const edge of edges.filter(edge=>edge.source===id)){
+      if(visiting.has(edge.target))returns.add(edge);
+      else visit(edge.target);
+    }
+    visiting.delete(id);
+  }
+  nodes.forEach(n=>visit(n.id));
+  const result=await elk.layout({id:'workflow',layoutOptions:{'elk.algorithm':'layered','elk.direction':'DOWN','elk.edgeRouting':'ORTHOGONAL','elk.spacing.nodeNode':'64','elk.layered.spacing.nodeNodeBetweenLayers':'100','elk.layered.considerModelOrder.strategy':'NODES_AND_EDGES'},children:nodes.map(node=>({id:node.id,...workflowSize(node)})),edges:edges.filter(edge=>!returns.has(edge)).map((edge,index)=>({id:'edge_'+index,sources:[edge.source],targets:[edge.target]}))});
+  // Center single trunk nodes over their branch row, preserving ELK order.
+  const levels=new Map();
+  for(const child of result.children){
+    if(!levels.has(child.y))levels.set(child.y,[]);
+    levels.get(child.y).push(child);
+  }
+  for(const row of levels.values()){
+    const left=Math.min(...row.map(n=>n.x)),right=Math.max(...row.map(n=>n.x+n.width));
+    for(const n of row)n.x+=(result.width-left-right)/2;
+  }
   return result.children.map(node=>({id:node.id,position:{x:Math.round(node.x+40),y:Math.round(node.y+40)}}));
 }
 export function attachWorkflowViewport(graph,viewport,onScale=()=>{}) {

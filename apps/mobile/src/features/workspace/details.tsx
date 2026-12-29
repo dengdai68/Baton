@@ -30,6 +30,7 @@ export function Details({ workspace, taskId }: { workspace: Workspace; taskId: s
   const agents = workspaceAgents(workspace, catalog.data?.agents || [], { includeDeleted: true }) as Array<{ id: string; name: string; color?: string; runtime?: any }>;
   const members = workspaceAgents(workspace, catalog.data?.agents || []) as typeof agents;
   const nodes = workflowProgressRows(workspace);
+  const links=(run.task.workflowSnapshot?.edges || []) as {source:string;target:string;condition?:string}[];
   const running = traces.filter((trace) => trace.status === 'running').map((trace) => agents.find((agent) => agent.id === trace.agentId)?.name || trace.agentId);
   const path = run.task.workspacePath || run.workspacePath || '';
   // Same rule as the Mac: members change only while the task is open.
@@ -53,7 +54,7 @@ export function Details({ workspace, taskId }: { workspace: Workspace; taskId: s
             const tone = { completed: colors.stDone, blocked: colors.stAttention, running: colors.stRunning, skipped: colors.textTertiary, pending: colors.textTertiary }[status];
             return (
               <GroupedRow key={node.id} leading={<Icon size={18} color={tone} strokeWidth={1.8} />} title={node.title || node.id}
-                subtitle={label} />
+                subtitle={[label,...links.filter(e=>e.source===node.id).map(e=>(e.condition || $t('默认出口'))+' → '+(nodes.find(n=>n.node.id===e.target)?.node.title || e.target))].join('\n')} numberOfLines={Math.max(1,links.length+1)} />
             );
           })}
         </GroupedSection>

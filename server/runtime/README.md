@@ -153,3 +153,7 @@ mcp-github.mjs 只识别 GitHub 官方 HTTPS MCP 根端点。Client ID 与 GitHu
 updates.mjs 根据 cli-environment 的实际 PATH 识别全局 npm 或原生安装。不同 Provider 可同时升级。runRuntime 层按 Provider 互斥调用与升级，服务维护仍会检查是否有任何升级在途。支持矩阵见 docs/29。
 
 updates.mjs 负责自动检查和显式升级。启动 30 秒后及每 6 小时检查已安装工具，同一项不会并发检查。恢复版本缓存时重新解析本机安装，升级前再次校验实际版本和路径。详见 [版本维护](../../docs/29-runtime-providers.md#runtime-版本维护)。
+
+在实例控制目录的 `setting.json` 中，`env.BATON_MCP_MARKETPLACE_URL` 与 `env.BATON_PLUGIN_MARKETPLACE_URL` 分别指定 MCP、插件在线市场。未指定的键各自使用 `https://github.com/dengdai68/Baton-Marketplace.git`。修改后重启工作空间服务。 在线列表与按 catalogId 导入在 createMarketplace 内统一解析来源。
+
+共享 Git 读取流程按 mcpOnly 区分 MCP 市场和插件仓库的失败提示。列表与按 catalogId 导入使用相同提示，原始 Git 错误仅保留为 cause。

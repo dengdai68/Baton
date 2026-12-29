@@ -618,3 +618,23 @@ test('unread clarification batches count as two entries without losing individua
   assert.equal(prompt.match(/澄清答复/g)?.length,1);
   for (const row of [...questions,...answers]) assert.ok(prompt.includes(row.content));
 });
+
+test('manager self-execution guidance is identical for solo and team tasks without changing the protocol', () => {
+  const input=taskInput();
+  input.agent.id=input.run.manager.id;
+  input.delivery.purpose='manager';
+  const manager={id:input.agent.id,type:'agent'};
+  const human={id:'human_operator',type:'human'};
+  const worker={id:'worker',type:'agent'};
+  for (const kind of ['manual','automation']) {
+    input.task.kind=kind;
+    const prompts=[[manager,human],[manager,worker,human]].map(roster=>taskPrompt({...input,roster}).systemPrompt);
+    for (const prompt of prompts) {
+      assert.match(prompt,/派工只能派给其他成员。由你自己执行的工作，请直接执行，无需派单。/);
+      assert.match(prompt,/managerDecision 用 nextNodeId、nextAgentId、instruction 派工，批量用 assignments/);
+      assert.match(prompt,/成员咨询用 consultation/);
+      assert.match(prompt,/待验收时普通咨询不会恢复调度.*managerDecision 不会创建派工/);
+    }
+    assert.equal(prompts[0].split('【协作成员】')[0],prompts[1].split('【协作成员】')[0]);
+  }
+});

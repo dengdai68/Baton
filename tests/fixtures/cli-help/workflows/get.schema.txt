@@ -51,8 +51,8 @@ Baton CLI — 工作流 / get
     当前工作流内唯一 ID；省略按数组顺序生成 node_N，小写字母开头，包含字母/数字/下划线；格式：^
     [a-z][a-z0-9_]*$
   nodes[].type  string · 可选
-    节点类型：process 流程（默认，最多一条出口），condition 条件判断（允许多出口）；由经理按实际证据
-    选择满足条件的一条出线，不由平台执行表达式；可选值：process / condition
+    节点使用 process，可设置多个带说明的出口和一个默认出口。兼容旧 condition 节点；可选值：process /
+    condition
   nodes[].title  string · 父项提供时必填
     节点展示名称。
   nodes[].description  string · 可选
@@ -90,7 +90,7 @@ Baton CLI — 工作流 / get
   edges[].targetPort  string · 可选
     可选终点连接侧；省略由视图自动选择，不影响执行；可选值：top / right / bottom / left
   edges[].condition  string · 可选
-    自然语言分支条件，默认空文本；条件节点的出线按此条件选择；最多 2000 字符
+    出口说明，留空为默认出口。由经理按实际证据选择，不执行表达式；最多 2000 字符
   edges[].description  string · 可选
     连线的完整交接说明，可省略为空；作为自然语言提供给经理；最多 20000 字符
   edges[].dependency  boolean · 可选
@@ -109,7 +109,7 @@ JSON 输入模板（替换占位 ID 后保存到 FILE.json）
       },
       {
         "id": "review",
-        "type": "condition",
+        "type": "process",
         "title": "核查是否通过",
         "description": "核对引用、内容和交付结果，说明判断证据。"
       },
@@ -143,12 +143,12 @@ JSON 输入模板（替换占位 ID 后保存到 FILE.json）
 
 行为、限制与更新语义
   • update 是完整替换，先 get 再编辑；支持节点 type（process/condition）、description/position 和
-  edges 的 condition/description，与 App 画布同协议。
+  edges 的 condition/description，与 App 自动布局同协议，首个节点为起点。
   • 执行已保存的流程图：tasks create --workflow ID_OR_NAME --file task.json --start；task.json 提供
   title、objective、memberAgentIds/teamIds。没有独立的工作流运行引擎，复用任务中心执行与协作。
-  • process节点最多一条出口，多个出口必须使用condition节点；sourcePort/targetPort可选
-  top/right/bottom/left。edges 是交接说明图，经理仍负责派工；条件节点按自然语言 condition 选择单条分
-  支，不执行代码表达式；普通交接允许回路，前置依赖不能成环。
+  • 每个节点可有多个出口，用 condition 填写说明，最多一个留空作为默认出口。sourcePort/targetPort可
+  选top/right/bottom/left。edges 是交接说明图，经理仍负责派工；经理按自然语言 condition 选择单条分支
+  ，不执行代码表达式；普通交接允许回路，前置依赖不能成环。
   • delete ID --yes 显式确认；存在真实引用时服务拒绝，不删除历史Task/Run。示例身份不构成保护。
 
 回读与下一步

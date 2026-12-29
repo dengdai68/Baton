@@ -95,20 +95,19 @@ test("notification settings request only preferences and show one device switch"
 
 test("workflow properties escape node titles, edge conditions and textarea contents", async t => {
   const source = await readFile(new URL("workflow-editor.mjs", web), "utf8");
-  const start = source.indexOf("function renderPanel()"), end = source.indexOf("function select(type,id)", start);
+  const start = source.indexOf("function renderPanel()"), end = source.indexOf("function draw()", start);
   assert.ok(start >= 0 && end > start);
   const input = '"><svg onload=alert(1)>', panel = {};
-  const context = { html, htmlSlots, setHtml, $t, panel, paintSelection() {},
-    nodes: [{ id: "n", title: input, description: "</textarea><img src=x>" }], edges: [{ id: "e", condition: input }] };
-  for (const [type, id] of [["node", "n"], ["edge", "e"]]) {
-    context.selected = { type, id };
-    vm.runInNewContext(source.slice(start, end) + "\nrenderPanel()", context);
-    assert.match(panel.innerHTML, /data-selected-title>&quot;&gt;&lt;svg onload=alert\(1\)&gt;<\/strong>/);
-    assert.match(panel.innerHTML, /value="&quot;&gt;&lt;svg onload=alert\(1\)&gt;"/);
-    assert.doesNotMatch(panel.innerHTML, /<svg onload|<img src=x/);
-    if (type === "node") assert.match(panel.innerHTML, /&lt;\/textarea&gt;&lt;img src=x&gt;<\/textarea>/);
-    else assert.match(panel.innerHTML, /maxlength="2000"/);
-  }
+  const selected = { id:"n", title:input, description:"</textarea><img src=x>" };
+  const edge = {id:"e",source:"n",target:"t",condition:input,description:selected.description};
+  const context = { html, setHtml, $t, selected, q:()=>panel, outgoing:()=>[edge], available:()=>[],
+    nodes:[selected,{id:"t",title:input}] };
+  vm.runInNewContext(source.slice(start,end)+"\nrenderPanel()",context);
+  assert.equal((panel.innerHTML.match(/data-selected-title>&quot;&gt;&lt;svg onload=alert\(1\)&gt;<\/strong>/g)||[]).length,2);
+  assert.equal((panel.innerHTML.match(/value="&quot;&gt;&lt;svg onload=alert\(1\)&gt;"/g)||[]).length,2);
+  assert.doesNotMatch(panel.innerHTML, /<svg onload|<img src=x/);
+  assert.equal((panel.innerHTML.match(/&lt;\/textarea&gt;&lt;img src=x&gt;<\/textarea>/g)||[]).length,2);
+  assert.match(panel.innerHTML, /maxlength="2000"/);
   t.diagnostic("Node and edge titles stayed in their input attributes and visible labels");
 });
 
