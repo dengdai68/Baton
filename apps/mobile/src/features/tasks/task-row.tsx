@@ -15,7 +15,6 @@ import { rowAction, type TaskSummary, taskRowStatus } from './model';
 export function TaskRow({ task, project, onPress, onLongPress, onAction, busy, selected }: { project?: Project; selected?: boolean; onLongPress?: () => void; task: TaskSummary; onPress: () => void; onAction: () => void; busy?: boolean }) {
   const { colors, scheme } = useTheme();
   const status = taskRowStatus(task);
-  const workflow = [task.workflowSnapshot?.name,...(task.workflowSnapshot?.active || []).map(n=>n.title+' · '+(n.status==='blocked'?$t('已阻塞'):$t('进行中')))].filter(Boolean).join(' · ');
   const action = selected === undefined ? rowAction(task) : null;
   const Selection = selected ? CheckCircle2 : Circle;
   const attention = ['awaiting_human', 'awaiting_acceptance'].includes(task.status);
@@ -24,7 +23,7 @@ export function TaskRow({ task, project, onPress, onLongPress, onAction, busy, s
     <Pressable
       accessibilityRole={selected === undefined ? 'button' : 'checkbox'}
       accessibilityState={{ checked: selected }}
-      accessibilityLabel={task.title + '，' + (task.pinnedAt ? $t('已置顶') + '，' : '') + status.label + ' ' + workflow}
+      accessibilityLabel={task.title + '，' + (task.pinnedAt ? $t('已置顶') + '，' : '') + status.label}
       // The row is one accessibility element, so its icon action is offered as a VoiceOver action.
       accessibilityActions={[
         {name:'activate'},
@@ -42,7 +41,6 @@ export function TaskRow({ task, project, onPress, onLongPress, onAction, busy, s
         <Txt weight="medium" numberOfLines={1} ellipsizeMode="tail" style={{ flex: 1 }}>{task.title}</Txt>
         {project && <Txt variant="small" weight="medium" numberOfLines={1} color={project.tint?.[scheme]} style={{maxWidth:'36%'}}>{project.name}</Txt>}
       </View>
-      {!!workflow && <Txt variant="caption" tone="secondary" numberOfLines={1}>{workflow}</Txt>}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32 }}>
         <Txt variant="small" tone="tertiary" numeric>{formatRelativeTime(task.updatedAt)}</Txt>
         <Txt variant="small" tone="tertiary">·</Txt>

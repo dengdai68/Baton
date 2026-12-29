@@ -17,7 +17,7 @@ export type TaskSummary = {
   autoRetry?: AutoRetry | null;
   id: string; title: string; objective: string; status: string; kind?: string; workspaceKind?: string;
   memberAgentIds: string[]; memberSnapshots?: Member[]; managerAgentId?: string;
-  workflowTemplateId?: string | null; workflowSnapshot?: { name?: string; active?: {id:string; title:string; status:string}[] } | null;
+  workflowTemplateId?: string | null; workflowSnapshot?: { name?: string } | null;
   archivedAt: string | null; createdAt: string; updatedAt: string; deletionBlockedBy: string | null;
   pinnedAt?: string | null;
   runs?: RunSummary[];
