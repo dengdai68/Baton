@@ -754,6 +754,22 @@ if(args.includes('rev-parse')) console.log('${revision}');
   assert.equal(item.components.skills,1);
   assert.deepEqual(item.providers,RUNTIME_IDS);
   assert.deepEqual((await readFile(calls,'utf8')).trim().split('\n').filter(url=>url.includes('/example/')),[entries[7].source.url]);
+  await publish([service]);
+  const pluginUrl='https://plugins.test/Baton-Marketplace.git', mcpUrl='https://mcps.test/Baton-Marketplace.git';
+  const custom=createMarketplace(join(root,'custom'),{BATON_PLUGIN_MARKETPLACE_URL:pluginUrl,BATON_MCP_MARKETPLACE_URL:' '+mcpUrl+' '});
+  await custom.onlineCatalog();
+  await custom.onlineCatalog({},'mcp');
+  await custom.onlineMcp(input);
+  await custom.import({catalogId:'example-1',catalogRevision:revision});
+  assert.deepEqual((await readFile(calls,'utf8')).trim().split('\n').slice(-5),[pluginUrl,mcpUrl,mcpUrl,pluginUrl,entries[1].source.url]);
+  for (const invalid of [false,'https://user:secret@example.org/m.git','file:///tmp/m','http://example.org/m']) {
+    const invalidMarket=createMarketplace(join(root,'invalid'),{BATON_MCP_MARKETPLACE_URL:invalid});
+    await assert.rejects(invalidMarket.onlineCatalog({},'mcp'),error=>error.message.includes('BATON_MCP_MARKETPLACE_URL') && !error.message.includes('secret'));
+  }
+  const partial=createMarketplace(join(root,'partial'),{BATON_PLUGIN_MARKETPLACE_URL:' '});
+  await assert.rejects(partial.onlineCatalog(),/BATON_PLUGIN_MARKETPLACE_URL/);
+  await partial.onlineCatalog({},'mcp');
+  assert.equal((await readFile(calls,'utf8')).trim().split('\n').at(-1),'https://github.com/dengdai68/Baton-Marketplace.git');
   for(const [content,error] of [['---\nname: portable\ndescription: Invalid\n',/缺少结束分隔符/],['No metadata',/Skill name/]]) {
     await writeFile(join(upstream,'skills/portable/SKILL.md'),content);
     await assert.rejects(market.import({catalogId:'example-7',catalogRevision:revision}),error);
@@ -878,4 +894,19 @@ test('public MCP provider hints cannot bind GitHub authorization to a different 
   await assert.rejects(check('https://example.org/mcp',{github:'github-device'}),/不匹配/);
   await assert.rejects(check(url,{github:'untrusted'}),/不匹配/);
   await assert.rejects(check(url,{missing:'github-device'}),/不存在/);
+});
+
+test('failed Git reads identify the selected market for both discovery and import', async t => {
+  const {root}=await fixture(t);
+  const market=createMarketplace(root,{BATON_MCP_MARKETPLACE_URL:'https://bad.test/m.git'});
+  const bin=join(root,'unavailable');
+  await mkdir(bin);
+  await writeFile(join(bin,'git'),'#!/bin/sh\nexit 128\n',{mode:0o700});
+  const previous=process.env.PATH;
+  process.env.PATH=bin+':'+previous;
+  t.after(()=>{process.env.PATH=previous;});
+  await assert.rejects(market.onlineCatalog({},'mcp'),/^Error: MCP 市场仓库读取失败/);
+  await assert.rejects(market.onlineMcp({catalogId:'demo'}),/^Error: MCP 市场仓库读取失败/);
+  await assert.rejects(market.onlineCatalog(),/^Error: 插件仓库读取失败/);
+  await assert.rejects(market.import({catalogId:'demo'}),/^Error: 插件仓库读取失败/);
 });

@@ -150,3 +150,18 @@ GitHub 官方端点 https://api.githubcopilot.com/mcp/ 通过本机浏览器展�
 普通任务执行中的 `baton_interaction` 是平台保留 MCP，与 `baton_history`、`baton_memory` 一样不能由员工扩展配置冒充或覆盖。
 
 仓库 Skill 随任务当前 checkout 发现，独立于员工和角色的插件绑定。App 与 CLI 启动的任务走相同执行入口，不产生新的安装记录、配置字段或命令。详见 [Runtime 能力矩阵](29-runtime-providers.md#任务仓库-skill-与-runtime-能力矩阵)。
+
+### 自定义在线市场
+
+在实例控制目录的 `setting.json` 中，`env.BATON_MCP_MARKETPLACE_URL` 与 `env.BATON_PLUGIN_MARKETPLACE_URL` 分别指定 MCP、插件在线市场。未指定的键各自使用 `https://github.com/dengdai68/Baton-Marketplace.git`。修改后重启工作空间服务。 Mac 默认路径为 `~/.baton/setting.json`。合并到已有 env 对象，保留其他配置。
+
+```json
+{
+  "env": {
+    "BATON_MCP_MARKETPLACE_URL": "https://git.example.org/team/mcps.git",
+    "BATON_PLUGIN_MARKETPLACE_URL": "https://git.example.org/team/plugins.git"
+  }
+}
+```
+
+仓库分别提供根目录 mcps.json 和 marketplace.json，沿用原有清单格式与条目来源校验。地址会去除首尾空白，只接受不含凭据、查询或片段的 HTTPS Git 地址。无效字段使对应在线市场报错，文件或 env 结构错误影响两个在线市场。列表和 catalogId 导入使用同一市场地址，版本不符时刷新目录。已安装插件及手动来源不随地址改写。

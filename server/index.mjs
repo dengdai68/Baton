@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { networkInterfaces, hostname } from "node:os";
 import { relayAccount } from "./relay-account.mjs";
 import { workspaceIdentity } from "./workspace-identity.mjs";
-import { provisionWorkspace, workspaceDisplayName, workspaceRelayUrl } from "./workspace-config.mjs";
+import { provisionWorkspace, workspaceDisplayName, workspaceEnvironment, workspaceRelayUrl } from "./workspace-config.mjs";
 import { publicErrorMessage, startWorkspace } from "./workspace-http.mjs";
 import { DatabaseSync } from "node:sqlite";
 import { closeExecutionBudget } from "./execution-budget.mjs";
@@ -63,9 +63,15 @@ const app = {
   configurationPreview: null, extensionImportTail: Promise.resolve(),
 };
 let relayAccess, pushIdentity, attention, reminderCheck;
-let relayUrl, relayConfigError;
-try { relayUrl = workspaceRelayUrl(storage.controlRoot); }
-catch (error) { relayConfigError = error.message; }
+let relayUrl, relayConfigError, settingsEnv, settingsError;
+try {
+  settingsEnv = workspaceEnvironment(storage.controlRoot);
+} catch (error) { settingsError = error.message; }
+if (settingsError) relayConfigError = settingsError;
+else {
+  try { relayUrl = workspaceRelayUrl(storage.controlRoot, process.env, settingsEnv); }
+  catch (error) { relayConfigError = error.message; }
+}
 /** Open the account Relay connector on first use. */
 function accountRelay() {
   return relayAccess ??= relayAccount({root:storage.controlRoot, relayUrl, relayConfigError, account:()=>app.auth.administratorIdentity(),
@@ -105,7 +111,7 @@ const taskDeletionLocks = new Set();
 const automationDeletionLocks = new Set();
 const eventStreams = new Set();
 const runtimeConfiguration = createRuntimeConfiguration(runtimeConfigRoot);
-const marketplace = createMarketplace(runtimeConfigRoot);
+const marketplace = createMarketplace(runtimeConfigRoot, settingsEnv, settingsError);
 const pluginUpdates=createPluginUpdates({getStore:()=>app.store,marketplace,canRun:()=>!app.resettingData && !app.updateRestartLease && !app.store.configurationBlocked()});
 const runExecutionOptions = { runFilesRoot, resolveGitCredential: (url) => runtimeConfiguration.resolveGitCredential(url) };
 // Read the current gateway authority on every delivery, including retries.

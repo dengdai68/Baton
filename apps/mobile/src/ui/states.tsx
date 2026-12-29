@@ -38,6 +38,24 @@ export function EmptyState({ icon: Icon, title, description, action }: { icon: L
   );
 }
 
+/** Cached rows stay visible during refresh failures. Keep transport details out of the list. */
+export function WorkspaceListError({ error, title, onRetry }: {
+  error: Error & { code?: string | null }; title?: string; onRetry?: () => void;
+}) {
+  if (error.code !== 'NETWORK' && error.code !== 'TRANSPORT') {
+    return onRetry ? <ErrorState title={title} message={error.message} onRetry={onRetry} />
+      : <Txt tone="tertiary">{error.message}</Txt>;
+  }
+  return (
+    <View style={{ alignItems: 'center', paddingVertical: 12, paddingHorizontal: 16, gap: 8 }}>
+      <Txt accessibilityRole="alert" variant="small" weight="medium" tone="danger" style={{ textAlign: 'center' }}>
+        {$t('工作空间连接失败')}
+      </Txt>
+      {onRetry && <Button size="sm" label={$t('重试')} onPress={onRetry} />}
+    </View>
+  );
+}
+
 /** Failure callout: never shown as an empty state; retry stays in place. */
 export function ErrorState({ title, message, onRetry }: { title?: string; message: string; onRetry?: () => void }) {
   const { colors, metrics } = useTheme();

@@ -40,6 +40,7 @@ html:root,html:root[data-theme] {
   .workflow-focus-row:not(:last-child)::after { content:''; position:absolute; top:22px; bottom:-8px; left:7.5px; border-left:1px solid var(--border); }
   .workflow-focus-title { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .workflow-focus-row > small { min-width:0; overflow:hidden; color:var(--text-tertiary); font-size:var(--fs-small); text-align:right; text-overflow:ellipsis; white-space:nowrap; }
+  .workflow-focus-row[data-focus-state=running] .workflow-focus-title { color:var(--st-running); font-weight:600; }
   .workflow-focus-row:is([data-focus-state=pending],[data-focus-state=skipped]) .workflow-focus-title { color:var(--text-tertiary); }
   .task-member-row { height:38px; gap:8px; }
   .task-member-row .role-avatar,.communication-member-avatar,.member-console-avatar { position:relative; flex:none; overflow:visible; }

@@ -13,7 +13,7 @@ import { $t } from '@/i18n';
 import { Button } from '@/ui/button';
 import { ListRow } from '@/ui/layout';
 import { type SheetAction, showActions } from '@/ui/menu';
-import { EmptyState, ErrorState, LoadingState } from '@/ui/states';
+import { EmptyState, LoadingState, WorkspaceListError } from '@/ui/states';
 import { StatusIcon } from '@/ui/status';
 import { useToast } from '@/ui/toast';
 import { useClient } from '@/workspace/session';
@@ -46,6 +46,7 @@ export default function ArchivedTasks({ embedded=false, project='', search='' }:
       {!embedded && <Stack.Screen options={{ title: $t('归档历史') }} />}
       <FlatList
         contentInsetAdjustmentBehavior="automatic"
+        ListHeaderComponent={tasks.length > 0 && pages.isRefetchError ? <WorkspaceListError error={pages.error} /> : undefined}
         data={tasks}
         keyExtractor={(task) => task.id}
         refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
@@ -60,7 +61,7 @@ export default function ArchivedTasks({ embedded=false, project='', search='' }:
           />
         )}
         onEndReached={() => { if (pages.hasNextPage && !pages.isFetchingNextPage) void pages.fetchNextPage(); }}
-        ListEmptyComponent={pages.isPending ? <LoadingState /> : pages.error ? <ErrorState message={pages.error.message} onRetry={() => void pages.refetch()} /> : <EmptyState icon={Archive} title={$t('没有归档任务')} description={$t('归档的任务保留完整记录，可以恢复到任务中心或删除。')} />}
+        ListEmptyComponent={pages.isPending ? <LoadingState /> : pages.error ? <WorkspaceListError error={pages.error} onRetry={() => void pages.refetch()} /> : <EmptyState icon={Archive} title={$t('没有归档任务')} description={$t('归档的任务保留完整记录，可以恢复到任务中心或删除。')} />}
         ListFooterComponent={pages.isFetchingNextPage ? <View style={{ padding: 16 }}><LoadingState /></View> : undefined}
       />
     </>

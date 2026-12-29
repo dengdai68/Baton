@@ -65,7 +65,7 @@ async function seed(root) {
     const group = store.openCommunication({ kind: 'group', name: '产品交付群', memberAgentIds: ['agent_analyst', 'agent_designer'] });
 
     const members = ['system_project_manager'];
-    const paused = store.createTask({ managerAgentId: 'system_project_manager', title: '图片与附件展示验证', objective: '只检查手机端呈现，不执行模型。', memberAgentIds: members });
+    const paused = store.createTask({ managerAgentId: 'system_project_manager', title: '图片与附件展示验证', objective: '1. 只检查手机端呈现，不执行模型。\n2. 请核对首条协作记录中的编号、换行和正文，确保这条较长的说明在窄屏上完整显示。', memberAgentIds: members });
     const pausedRun = store.createRun(paused.id);
     const runFiles = [];
     for (const [name, bytes] of [...images, document]) runFiles.push(store.registerRunAttachment(pausedRun.id, await files.writeRunAttachment(pausedRun.id, name, bytes)));

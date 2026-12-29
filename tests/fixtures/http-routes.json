@@ -7,6 +7,7 @@
   {"method": "GET", "path": "/api/settings/current-workspace", "status": 200},
   {"method": "DELETE", "path": "/api/account/devices/:deviceId([a-f0-9-]{32,36})", "status": 404, "error": "设备不存在"},
   {"method": "GET", "path": "/api/account/relay", "status": 200},
+  {"method": "PATCH", "path": "/api/account/relay", "status": 400, "error": "enabled 必须是布尔值"},
   {"method": "POST", "path": "/api/account/relay/invites", "status": 400, "error": "Relay 尚未连接，请检查服务地址和连接"},
   {"method": "DELETE", "path": "/api/account/relay/devices/:deviceId([a-f0-9]{32})", "status": 200},
   {"method": "GET", "path": "/api/phone/status", "status": 200},

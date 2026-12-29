@@ -201,3 +201,5 @@ contracts/runtime-profiles.mjs 维护版本查询、检查和升级三个空输�
 任务消息契约的 resumeExecution 只用于待验收时追加工作。普通消息与精确澄清答复均不携带该字段。
 
 console-projections.mjs 的 messageFilePath 供桌面和手机解析任务目录与本次 Trace 输出引用，禁止目录穿越与外部协议。
+
+工作流以首个节点为起点。普通节点可连接多个不同去向，`edges[].condition` 是出口的自然语言说明，留空表示默认出口，最多一个。`description` 保留完整交接说明。旧 `condition` 节点兼容读取和保存。普通交接可以返工，前置依赖禁止成环。经理结合实际证据选择去向，平台不执行表达式。

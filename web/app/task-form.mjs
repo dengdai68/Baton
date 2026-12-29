@@ -3,7 +3,9 @@ import { html, setHtml } from "../html.mjs";
 import { $t } from "/client/i18n.mjs";
 import { createEmployeeMultiSelect } from "../marketplace.mjs";
 import { projectOptions, readProjects } from "./projects.mjs";
-import { state } from "./state.mjs";
+import { workflowDiagramCanvas,mountWorkflowDiagram } from "./workflow-diagram.mjs";
+import { disposeWorkflowGraphs } from "../workflow-graphs.mjs";
+import { state,session } from "./state.mjs";
 import { $, toast } from "./components.mjs";
 import { api } from "./api.mjs";
 import { openModal, closeModal, clearInvalidField, setInvalid, clearInvalid } from "./dialogs.mjs";
@@ -43,7 +45,7 @@ export function createTaskForm({ loadCatalogReferences, refresh, setView, runTas
             <select id="task-workflow" name="workflowTemplateId"><option value="">${$t("默认协作")}</option>${source?.workflowTemplateId && !catalog.workflowTemplates.some(template=>template.id===
               source.workflowTemplateId) ? html`<option value="${source.workflowTemplateId}">${$t(
         "{0}（已删除，请重新选择）", [source.workflowSnapshot?.name || $t("原流程模板")])}</option>` : ''}${catalog.workflowTemplates.map((template) => html`<option value="${template.id}">${
-          template.name}</option>`)}</select></div>
+          template.name}</option>`)}</select></div><div class="form-field full" id="task-flow-preview" hidden></div>
         </div>
         ${automation ? '' : html`<small class="task-workspace-hint">${$t("系统工作根目录 {0}/tasks/任务ID/RunID", [state.settings?.workspaceRoot || "/tmp/Baton"])}</small>`}
       <div class="form-actions task-form-footer">${automation ? html`<span class="automation-create-note">${existing ? existing.enabled ? $t("已启用") : $t("已停用") : $t("创建后默认启用")}</span>` : ''}
@@ -75,6 +77,24 @@ export function createTaskForm({ loadCatalogReferences, refresh, setView, runTas
       selectedMembers=values;clearInvalidField($('#task-members'));} });
     if (source) { form.elements.title.value=source.title; form.elements.objective.value=source.objective;
       form.elements.workflowTemplateId.value=source.workflowTemplateId || ""; }
+    const preview=form.querySelector('#task-flow-preview'),selector=form.elements.workflowTemplateId;
+    let version=0;
+    async function previewWorkflow(){
+      const id=selector.value,request=++version;
+      disposeWorkflowGraphs('picker');
+      preview.hidden=!id;preview.replaceChildren();
+      if(!id)return;
+      preview.textContent=$t("加载中…");
+      try{
+        const {workflowTemplate}=await api('/api/workflow-templates/'+encodeURIComponent(id));
+        if(request!==version||!form.isConnected)return;
+        setHtml(preview,workflowDiagramCanvas('picker',id,workflowTemplate.name,'workflow-template-viewport'));
+        await mountWorkflowDiagram('picker',id,workflowTemplate);
+      }catch(error){if(request===version)preview.textContent=error.message;}
+    }
+    selector.addEventListener('change',previewWorkflow);
+    session.modalCancel=()=>{version++;disposeWorkflowGraphs('picker');};
+    void previewWorkflow();
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (form.dataset.saving) return;

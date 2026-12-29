@@ -168,3 +168,5 @@ macOS 先检查折叠栏能完整容纳原生窗口按钮。验收默认折叠�
 Runtime 设置改动可用 node scripts/test-runtime-settings.mjs 验证弹窗和开关反馈。检查连接成功提示时核对结论与一位小数的秒数，确保没有附加日志路径或测试 ID。版本维护另跑 node --test tests/runtime-updates.test.mjs tests/http-contract-writes.test.mjs。
 
 验证待验收消息时，分别测试普通答疑与显式继续执行。核对答疑结束后保留原验收请求且空闲巡检不唤醒经理。
+
+验证远程访问变更时运行 `node scripts/test-remote-access.mjs`，使用隔离实例与本地 Relay，检查键盘开关、断连、重连和设备配对。

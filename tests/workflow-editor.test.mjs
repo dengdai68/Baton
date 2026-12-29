@@ -123,3 +123,16 @@ test('workflow context is a private immutable per-Trace file with a matching dig
   await assert.rejects(files.writeWorkflowContext('run_context','trace_parent',frozen));
   await assert.rejects(files.writeWorkflowContext('run_context','trace_large',{name:'过大',description:'x'.repeat(1024*1024),nodes:[]}),/1 MiB/);
 });
+
+test('labelled exits, fallback and rework survive CLI validation and template reload',async t=>{
+ const {store,reopen}=await fixture(t);
+ const input={name:'交付',nodes:['a','b','c','d'].map(id=>({id,title:id})),edges:[
+  {source:'a',target:'b',condition:'通过'},{source:'a',target:'c',condition:'修改'},
+  {source:'a',target:'d'},{source:'c',target:'a'}]};
+ validateInput(input,resources.workflows.schema);
+ const saved=store.createWorkflowTemplate(input);
+ assert.deepEqual(reopen().listWorkflowTemplates().find(w=>w.id===saved.id),saved);
+ assert.match(workflowDescription(saved),/默认出口/);
+ assert.match(workflowDescription(saved),/修改/);
+ assert.equal(saved.edges.length,4);
+});

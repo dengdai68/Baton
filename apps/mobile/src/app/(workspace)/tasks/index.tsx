@@ -1,4 +1,3 @@
-import { Txt } from '@/ui/text';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, Stack } from 'expo-router';
 import { ArrowDownFromLine, ArrowUpToLine, FolderInput, ListChecks, Plus, X } from 'lucide-react-native';
@@ -18,7 +17,7 @@ import { useTheme } from '@/theme';
 import { HeaderButton, HeaderButtons, headerRightOptions } from '@/ui/header';
 import ArchivedTasks from './archive';
 import { IconButton } from '@/ui/icon-button';
-import { EmptyState, ErrorState, LoadingState } from '@/ui/states';
+import { EmptyState, LoadingState, WorkspaceListError } from '@/ui/states';
 import { StatusFilter, TabToolbar } from '@/ui/toolbar';
 import { useToast } from '@/ui/toast';
 import { useClient } from '@/workspace/session';
@@ -138,7 +137,7 @@ export default function Tasks() {
       {moving && <ProjectPicker directory={projects} mode="move" value={project} onSelect={move} onDismiss={() => setMoving(false)} />}
       {status==='archived' ? <ArchivedTasks embedded project={project} search={term}/> :
       <FlatList
-        ListHeaderComponent={directory.isRefetchError && directory.data ? <Txt tone="tertiary">{directory.error?.message}</Txt> : undefined}
+        ListHeaderComponent={tasks.length > 0 && directory.isRefetchError ? <WorkspaceListError error={directory.error} /> : undefined}
         data={tasks}
         keyExtractor={(task) => task.id}
         renderItem={({ item }) => (
@@ -157,7 +156,7 @@ export default function Tasks() {
         keyboardDismissMode="on-drag"
         ListEmptyComponent={
           directory.isPending ? <LoadingState label={$t('正在读取任务')} />
-            : directory.error ? <ErrorState title={$t('任务读取失败')} message={directory.error.message} onRetry={() => void directory.refetch()} />
+            : directory.error ? <WorkspaceListError title={$t('任务读取失败')} error={directory.error} onRetry={() => void directory.refetch()} />
               : directory.data?.all.length ? <EmptyState icon={ListChecks} title={$t('没有匹配的任务')} description={$t('请调整筛选条件，或清空搜索查看全部任务。')} />
                 : <EmptyState icon={ListChecks} title={$t('还没有任务')} description={$t('点右上角 + 新建任务，选择团队或员工，由经理组织协作。')} />
         }
