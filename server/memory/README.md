@@ -1,6 +1,6 @@
 # 数字员工长期记忆
 
-Baton 使用随 Electron 分发的 Node 运行独立 stdio MCP worker。宿主绑定员工、任务或沟通、来源和库路径。四个工具为 remember、recall、correct、forget。员工通用记忆可跨任务使用，context 范围跟随任务或沟通。调用前召回最多三项，源自当前员工库，检索失败时普通工作继续。
+Baton 使用随 Electron 分发的 Node 运行独立 stdio MCP worker。宿主绑定员工、任务或沟通、来源和库路径。四个工具为 remember、recall、correct、forget。员工通用记忆可跨任务使用，context 范围跟随任务或沟通。员工按需调用 recall，平台不预先检索或注入记忆。
 
 ## 存储与推理
 

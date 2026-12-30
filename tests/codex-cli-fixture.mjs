@@ -19,7 +19,7 @@ if(args.includes('exec')){
   send({type:'thread.started',thread_id:id});
   if(mode!=='init')send({type:'item.completed',item:{type:'agent_message',text}});
   if(mode==='success'){
-    const binding = args.find(arg=>arg.startsWith('mcp_servers.baton_team.env.BATON_HISTORY_SOCKET='));
+    const binding = args.find(arg=>arg.startsWith('mcp_servers.baton_task.env.BATON_HISTORY_SOCKET='));
     if(binding) await new Promise((resolve,reject)=>{
       const socketPath=JSON.parse(binding.slice(binding.indexOf('=')+1));
       const req=request({socketPath,path:'/query',method:'POST'},res=>{

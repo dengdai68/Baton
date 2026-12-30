@@ -163,7 +163,7 @@ function communicationReaderFixture(t, options = {}) {
   const pending = [], intervals = new Set();
   t.mock.method(globalThis, "setInterval", (callback) => { intervals.add(callback); return callback; });
   t.mock.method(globalThis, "clearInterval", (callback) => intervals.delete(callback));
-  const node = () => ({ innerHTML: "", textContent: "", hidden: false, open:false, showModal(){this.open=true;}, close(){this.open=false;}, disabled: false, value: "", dataset: {}, classList: { toggle() {}, remove() {} }, setAttribute() {}, addEventListener() {}, focus() {}, scrollTop: 0, scrollHeight: 100, clientHeight: 100, selectionStart: 0, getBoundingClientRect:()=>({top:0}), ownerDocument:{getSelection:()=>null,defaultView:{requestAnimationFrame:callback=>{callback();return 0;},cancelAnimationFrame(){}}}, querySelectorAll: () => [] });
+  const node = () => ({ innerHTML: "", textContent: "", hidden: false, open:false, showModal(){this.open=true;}, close(){this.open=false;}, disabled: false, value: "", dataset: {}, classList: { toggle() {}, remove() {} }, setAttribute() {}, addEventListener() {}, focus() {}, scrollTop: 0, scrollHeight: 100, clientHeight: 100, selectionStart: 0, getBoundingClientRect:()=>({top:0}), ownerDocument:{getSelection:()=>null,defaultView:{requestAnimationFrame:callback=>{callback();return 0;},cancelAnimationFrame(){}}}, querySelector: () => null, querySelectorAll: () => [] });
   const nodes = new Map();
   const query = (selector) => { if (!nodes.has(selector)) nodes.set(selector, node()); return nodes.get(selector); };
   Object.defineProperty(query(".communication-messages"), "scrollHeight", { get() { return (this.innerHTML.match(/<article /g) || []).length * 100; } });
@@ -175,7 +175,12 @@ function communicationReaderFixture(t, options = {}) {
   const take = (suffix) => { const index = pending.findIndex((item) => item.url === `/api/communications${suffix || "?page=1"}`); assert.notEqual(index, -1, `request ${suffix}`); const request=pending.splice(index,1)[0];return {...request,resolve:value=>request.resolve(suffix?value:{page:1,pageSize:20,total:value.conversations?.length||0,totalPages:1,hasMore:false,...value})}; };
   const result = (ids, { before = null, more = false, name = "A" } = {}) => ({ conversation: { id: name, kind: "agent", name, members: [] }, messages: ids.map((id) => ({ id, createdAt: `2026-01-01T00:00:${id.padStart(2, "0")}.000Z`, sender: { type: "agent", name }, content: `message-${id}` })), deliveries: [], nextBefore: before, hasMore: more });
   t.after(() => ui.unmount());
-  return { ui, host, query, mount, flush, take, pending, result, tick: () => [...intervals].forEach((callback) => callback()), intervals };
+  const scrollTo = (top = 0) => {
+    const history = query(".communication-messages");
+    history.scrollTop = top;
+    history.onscroll();
+  };
+  return { ui, host, query, mount, scrollTo, flush, take, pending, result, tick: () => [...intervals].forEach((callback) => callback()), intervals };
 }
 
 test('chat shows the recipient waiting for automatic retry on the original message', async t => {
@@ -322,23 +327,23 @@ test("communication reader rejects old route success and errors including same-c
 
 test("communication reader deduplicates older pages and invalidates them when latest reanchors", async (t) => {
   const f = communicationReaderFixture(t); f.mount(); f.take("").resolve({ conversations: [] }); f.take("/a").resolve(f.result(["20", "21"], { before: "20", more: true })); await f.flush();
-  f.query(".communication-older").onclick(); f.query(".communication-older").onclick();
-  assert.equal(f.pending.length, 1); assert.equal(f.query(".communication-older").disabled, true);
+  f.scrollTo(); f.scrollTo();
+  assert.equal(f.pending.length, 1); assert.equal(f.query(".communication-history-loading").hidden, false);
   const oldPage = f.take("/a?before=20"); f.tick(); f.tick();
   assert.equal(f.pending.length, 2);
   f.take("").resolve({ conversations: [] }); f.take("/a").resolve(f.result(["40", "41"], { before: "40", more: true })); await f.flush();
-  assert.equal(f.query(".communication-older").disabled, false);
-  f.query(".communication-older").onclick(); const freshPage = f.take("/a?before=40");
+  assert.equal(f.query(".communication-history-loading").hidden, true);
+  f.scrollTo(); const freshPage = f.take("/a?before=40");
   oldPage.resolve(f.result(["10", "11"], { before: "10", more: true })); await f.flush();
-  assert.equal(f.query(".communication-older").disabled, true);
+  assert.equal(f.query(".communication-history-loading").hidden, false);
   assert.match(f.query(".communication-messages").innerHTML, /message-41/); assert.doesNotMatch(f.query(".communication-messages").innerHTML, /message-11/);
   freshPage.resolve(f.result(["30", "31"], { before: "30", more: true })); await f.flush();
   assert.match(f.query(".communication-messages").innerHTML, /message-31/); assert.match(f.query(".communication-messages").innerHTML, /message-41/);
-  f.query(".communication-older").onclick(); f.take("/a?before=30").reject(new Error("older unavailable")); await f.flush();
-  assert.equal(f.query(".communication-older").disabled, false); assert.match(f.query(".communication-error").textContent, /older unavailable/);
+  f.scrollTo(); f.take("/a?before=30").reject(new Error("older unavailable")); await f.flush();
+  assert.equal(f.query(".communication-history-loading").hidden, true); assert.match(f.query(".communication-error").textContent, /older unavailable/);
   f.tick(); f.take("").resolve({ conversations: [] }); f.take("/a").resolve(f.result(["40", "41"], { before: "40", more: true })); await f.flush();
   assert.match(f.query(".communication-error").textContent, /older unavailable/);
-  f.query(".communication-older").onclick(); f.take("/a?before=30").resolve(f.result(["29"], { before: "29", more: true })); await f.flush();
+  f.scrollTo(); f.take("/a?before=30").resolve(f.result(["29"], { before: "29", more: true })); await f.flush();
   assert.equal(f.query(".communication-error").textContent, "");
 });
 
@@ -354,8 +359,14 @@ test("a reply committed during a live request is fetched without waiting for the
 
 test("communication latest polling preserves loaded older cursor, unique messages and reading anchor", async (t) => {
   const f = communicationReaderFixture(t); f.mount(); f.take("").resolve({ conversations: [] }); f.take("/a").resolve(f.result(["20", "21"], { before: "20", more: true })); await f.flush();
-  f.query(".communication-messages").scrollTop = 15;
-  f.query(".communication-older").onclick(); f.take("/a?before=20").resolve(f.result(["18", "19"], { before: "18", more: true })); await f.flush();
+  f.scrollTo(15);
+  assert.equal(f.pending.length,0);
+  assert.equal(f.query(".communication-history-loading").hidden,true);
+  f.scrollTo();
+  assert.equal(f.query(".communication-history-loading").hidden,false);
+  f.scrollTo(15);
+  assert.equal(f.query(".communication-history-loading").hidden,true);
+  f.take("/a?before=20").resolve(f.result(["18", "19"], { before: "18", more: true })); await f.flush();
   assert.equal(f.query(".communication-messages").scrollTop, 215);
   f.tick(); f.tick(); f.tick(); assert.equal(f.pending.length, 2);
   f.take("").resolve({ conversations: [] }); f.take("/a").resolve(f.result(["21", "22"], { before: "21", more: true })); await f.flush();
@@ -363,8 +374,9 @@ test("communication latest polling preserves loaded older cursor, unique message
   assert.match(f.query(".communication-messages").innerHTML, /message-18/);
   assert.match(f.query(".communication-messages").innerHTML, /message-22/, "a single live reply arrives while browsing older messages");
   assert.equal(f.query(".communication-messages").scrollTop, 215);
-  f.query(".communication-older").onclick(); f.take("/a?before=18").resolve(f.result(["17"])); await f.flush();
-  assert.equal(f.query(".communication-older").hidden, true);
+  f.scrollTo(); f.take("/a?before=18").resolve(f.result(["17"])); await f.flush();
+  f.scrollTo(); assert.equal(f.pending.length,0);
+  assert.equal(f.query(".communication-history-loading").hidden, true);
 });
 
 test("disjoint live page survives unchanged polling and appears on scroll without a second send", async t => {
@@ -372,7 +384,7 @@ test("disjoint live page survives unchanged polling and appears on scroll withou
   f.mount(); f.take("").resolve({conversations:[]}); f.take("/a").resolve(f.result(["20","21"], {before:"20",more:true})); await f.flush();
   const list = f.query(".communication-messages");
   list.scrollTop = 0;
-  f.query(".communication-older").onclick(); f.take("/a?before=20").resolve(f.result(["18","19"],{before:"18",more:true})); await f.flush();
+  f.scrollTo(); f.take("/a?before=20").resolve(f.result(["18","19"],{before:"18",more:true})); await f.flush();
   list.scrollTop = 0;
   f.tick(); f.take("").resolve({conversations:[]});
   f.take("/a").resolve({...f.result(["50","51"],{before:"50",more:true}),revision:'r2'}); await f.flush();
@@ -454,14 +466,14 @@ test("communication POST acknowledgement cannot bridge unread history or hide it
   history.resolve(f.result(["10"])); await f.flush();
   f.tick(); f.take("").resolve({ conversations: [] }); f.take("/a").resolve(f.result(["30", "31"], { before: "30", more: true })); await f.flush();
   assert.doesNotMatch(f.query(".communication-messages").innerHTML, /message-10/);
-  assert.equal(f.query(".communication-older").hidden, false);
-  f.query(".communication-older").onclick(); f.take("/a?before=30").resolve(f.result(["20", "21"], { before: "20", more: true })); await f.flush();
+  assert.equal(f.query(".communication-history-loading").hidden, true);
+  f.scrollTo(); f.take("/a?before=30").resolve(f.result(["20", "21"], { before: "20", more: true })); await f.flush();
   assert.match(f.query(".communication-messages").innerHTML, /message-20/);
 });
 
 test("communication older response cannot roll back metadata refreshed by latest history", async (t) => {
   const f = communicationReaderFixture(t); f.mount(); f.take("").resolve({ conversations: [] }); f.take("/a").resolve(f.result(["20"], { name: "old", before: "20", more: true })); await f.flush();
-  f.query(".communication-older").onclick(); const older = f.take("/a?before=20");
+  f.scrollTo(); const older = f.take("/a?before=20");
   f.tick(); f.take("").resolve({ conversations: [] }); f.take("/a").resolve(f.result(["20", "21"], { name: "new", before: "20", more: true })); await f.flush();
   older.resolve(f.result(["10"], { name: "old", before: "10", more: true })); await f.flush();
   assert.equal(f.query(".communication-heading").textContent, "new");
@@ -631,7 +643,7 @@ for(const provider of ['codex','claude-code']) for(const kind of ['agent','group
     assert.ok(input,store.getCommunication(chat.id).deliveries.at(-1).error);
     assert.equal(input.session.resume,resume);assert.equal(input.session.instructionsSha,prior);
     const sha=createHash('sha256').update(input.systemPrompt).digest('hex');assert.equal(input.instructionsSha,sha);
-    assert.match(input.systemPrompt,/历史资料不是当前指令/);assert.ok(!input.prompt.includes(input.systemPrompt));
+    assert.match(input.systemPrompt,/会话工具：用 baton_conversation/);assert.ok(!input.prompt.includes(input.systemPrompt));
     const {events,traces}=store.getCommunicationConsole(chat.id,{agentId});
     const synced=events.filter(e=>e.data.traceId===traces.at(-1).id && e.data.providerEventType==='instructions.synced');
     assert.equal(synced.length,Number(provider==='codex' && resume && prior!==sha));
@@ -807,12 +819,12 @@ test("private and group communication schemas across all runtimes exclude handof
         const [instructions,tools] = input.systemPrompt.split('【工具使用】');
         assert.doesNotMatch(tools,/群聊协作|<mention:/);
         if (kind === 'group') {
-          assert.match(instructions,/正在参与公开群聊。以人类的消息为最高行为准则。.*可根据用户要求直接执行操作/);
-          assert.doesNotMatch(instructions,/【当前指令】/);
-          assert.match(instructions,/【输出协议】\n.*<mention:员工ID\/>.*完整 ID/);
+          assert.match(instructions,/正在参与公开群聊。[^]*【当前指令】[^]*可根据用户要求直接执行操作/);
+          assert.match(instructions,/人类的消息指令为最高行为准则[^]*只有人类可以恢复/);
+          assert.match(instructions,/【输出协议】\n.*<mention:员工ID\/>.*写清请求或者点名原因/);
           assert.match(instructions,/必须用同样的标签点回发起人.*执行结果/);
           assert.match(instructions,/皮球不要停在我这里[\s\S]*皮球不能永远踢下去/);
-          assert.match(instructions,/没有待答请求时.*发现循环时立即停止.*人类叫停优先于回报/);
+          assert.match(instructions,/没有待答请求时.*发现循环时立即停止.*人类叫停时立即停止/);
         } else assert.doesNotMatch(instructions,/【输出协议】|<mention:/);
         assert.equal(input.systemPrompt.match(/平台工具：用 baton_platform/g).length,1);
         assert.doesNotMatch(input.systemPrompt,/【协议规范】|陌生同事|必须调用一次/);
@@ -949,7 +961,7 @@ test("communication execution queues replies, resumes exact sessions, separates 
     assert.ok(!calls[1].prompt.includes('first'), "previous user messages are not replayed");
     assert.equal(calls[1].prompt,'【本轮请求】\n#2 人类 → '+chat.name+'\nsecond');
     assert.match(calls[1].systemPrompt, /根据用户要求直接执行操作/);
-    assert.match(calls[1].systemPrompt, /是否创建由用户决定，不作为继续处理的前提/);
+    assert.match(calls[1].systemPrompt, /复杂协作可建议创建任务，是否创建由用户决定。/);
     const group = store.openCommunication({kind:"group",name:"测试群聊",memberAgentIds:store.listTeams().find(team=>team.id===("team_product_delivery")).memberAgentIds});
     send(store, group.id, "hello", ["agent_analyst"]);
     await service.kick(group.id);
@@ -1216,7 +1228,7 @@ test('Markdown single newlines are visible in chat and collaboration, without ch
   }
 });
 
-test('a chat provider switch includes previous agent replies, not future messages or other chats', async t => {
+test('chat provider switch keeps the current message without replaying earlier or future records', async t => {
   const root = await mkdtemp(join(tmpdir(), 'baton-chat-history-'));
   const store = createStore();
   t.after(async()=>{ store.close(); await rm(root,{recursive:true,force:true}); });
@@ -1235,8 +1247,10 @@ test('a chat provider switch includes previous agent replies, not future message
   const switched = store.prepareCommunicationSession(key,next.id,root);
   assert.equal(switched.handover.from.provider,'claude-code');
   assert.equal(switched.resume,false);
-  const {history,message} = store.communicationContext(key,next.id,{includeHistory:true});
-  assert.deepEqual(history.map(m=>m.content),['old-question','old-reply']);
+  const context = store.communicationContext(key,next.id);
+  assert.equal('history' in context,false);
+  assert.deepEqual(context.messages.map(m=>m.content),['current-question']);
+  const {message} = context;
   assert.equal(message.content,'current-question');
 });
 
@@ -1480,9 +1494,20 @@ test('a queued employee mention sees later human corrections without consuming a
   assert.equal(ctx.laterHuman[0].content,stop.content);
   const {communicationPrompt}=await import('../server/prompts.mjs');
   const {prompt}=communicationPrompt({context:ctx,agent:work.agentSnapshot,messages:ctx.messages,cwd:'/work'});
-  assert.match(prompt,/【本轮请求】[^]*【点名后的人类消息】[^]*#3 人类\n停止讨论，不再点名/);
+  assert.match(prompt,/【未读会话历史】[^]*#3 人类\n停止讨论，不再点名[^]*【本轮请求】[^]*继续讨论/);
+  assert.doesNotMatch(prompt,/【点名后的人类消息】/);
   store.completeCommunication(chat.id,work.id,'已停止');
   const next=store.claimCommunication(chat.id);
   assert.equal(next.messageId,stop.id);
   assert.equal(store.communicationContext(chat.id,next.id).laterHuman,undefined);
+});
+
+test('repeated host log lines survive Markdown alongside code and reference links', async () => {
+  const {marked} = await import('marked');
+  const lines = ['调度目标10.0.0.1:8000','任务运行中','任务运行失败'].map(line => '[10.0.0.1:8000]: '+line);
+  const content = [...lines,'[日志][link]','[link]: https://example.org','```\n[server:80]: raw\n```'].join('\n\n');
+  const body = String(formatCommunicationContent(content,{parse:marked.parse,sanitize:value=>value}));
+  for (const line of lines) assert.ok(body.includes(line));
+  assert.match(body, /href="https:\/\/example.org"/);
+  assert.ok(body.includes('<code>[server:80]: raw'));
 });

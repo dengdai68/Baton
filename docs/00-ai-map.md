@@ -1,8 +1,10 @@
 # 代码导航
 
+桌面端的[聊天历史翻页](../web/communication.js)和[自动化详情](../web/automations.mjs)分别在各自页面处理。
+
 任务和沟通的 @ 标签编辑与群聊点名展示共用 [addresses.mjs](../client/contracts/addresses.mjs)。
 
-任务和群聊在最终正文用员工 ID 标签点名，解析见[消息契约](../server/prompts.mjs)，任务状态参数见[协调工具定义](../server/history/coordinate.mjs)，见[协调测试](../tests/coordinate.test.mjs)。
+任务和群聊在最终正文用员工 ID 标签点名，解析见[消息契约](../server/prompts.mjs)，经理提交验收与自动化失败参数见[协调工具定义](../server/history/coordinate.mjs)，见[协调测试](../tests/coordinate.test.mjs)。
 
 先按模块找到执行入口，再读负责文档与测试。具体文件归属、局部 README 和同步清单见[模块注册表](../ai/module-registry.json)。
 
@@ -15,7 +17,7 @@
 | 任务用量统计 | [任务用量统计表](../server/persistence.mjs)、[用量聚合](../server/usage.mjs)、[概要显示](../client/usage.mjs) | [SQLite](07-sqlite-persistence.md)、[领域模型](03-domain-model.md) | [usage](../tests/usage.test.mjs) |
 | Runtime 自动检查与手动升级 | [更新服务](../server/runtime/updates.mjs)、[设置](../web/settings.mjs) | [更新范围](29-runtime-providers.md#runtime-版本维护) | [更新测试](../tests/runtime-updates.test.mjs) |
 | 仓库 Skill | [发现与投影](../server/runtime/repository-skills.mjs)、[命令事件与延迟登记](../server/workspace-hooks.mjs) | [Runtime 能力矩阵](29-runtime-providers.md#任务仓库-skill-与-runtime-能力矩阵) | [repository-skills](../tests/repository-skills.test.mjs) |
-| 员工执行与扩展 | [Runtime 适配](../server/runtime/local-cli.mjs)、[结构化结果校验](../server/runtime/structured-result.mjs)、[结束 Hook](../server/runtime/portable-stop-hook.mjs)、[提示词模板](../server/prompt-templates/README.md)、[server/prompts.mjs](../server/prompts.mjs)、[跨运行时历史交接](../server/runtime-handover.mjs) | [Runtime](08-real-local-agent-runtime.md)、[员工配置](15-employee-runtime-configuration.md)、[提示词](22-prompt-assembly.md) | [runtime-configuration](../tests/runtime-configuration.test.mjs)、[prompts](../tests/prompts.test.mjs) |
+| 员工执行与扩展 | [Runtime 适配](../server/runtime/local-cli.mjs)、[结构化结果校验](../server/runtime/structured-result.mjs)、[结束 Hook](../server/runtime/portable-stop-hook.mjs)、[提示词模板](../server/prompt-templates/README.md)、[server/prompts.mjs](../server/prompts.mjs)、[跨运行时交接指引](../server/prompt-templates/shared.user.txt) | [Runtime](08-real-local-agent-runtime.md)、[员工配置](15-employee-runtime-configuration.md)、[提示词](22-prompt-assembly.md) | [runtime-configuration](../tests/runtime-configuration.test.mjs)、[prompts](../tests/prompts.test.mjs) |
 | MCP 浏览器授权 | [授权与刷新](../server/runtime/mcp-oauth.mjs)、[GitHub 设备码](../server/runtime/mcp-github.mjs)、[浏览器回执](../server/runtime/mcp-callback.html)、[启动器](../server/runtime/mcp-launcher.mjs) | [运行时配置](15-employee-runtime-configuration.md) | [工具发现](../tests/mcp-tools.test.mjs) |
 | 插件与 MCP 市场 | [实例配置](../server/workspace-config.mjs)、 [server/runtime/configuration.mjs](../server/runtime/configuration.mjs)、[server/runtime/marketplace.mjs](../server/runtime/marketplace.mjs) | [Baton 市场清单](15-employee-runtime-configuration.md#baton-市场清单) | [marketplace](../tests/marketplace.test.mjs) |
 | 沟通、[点名解析](../client/contracts/addresses.mjs)与员工历史 MCP 查询 | [server/communication.mjs](../server/communication.mjs)、[server/history/index.mjs](../server/history/index.mjs) | [长期沟通](17-communication.md)、[历史可见性](19-agent-history.md) | [communication](../tests/communication.test.mjs)、[history](../tests/history.test.mjs) |
@@ -34,7 +36,7 @@
 
 手机项目选择见 [项目选择器](../apps/mobile/src/features/tasks/project-picker.tsx) 和 [请求参数](../apps/mobile/src/features/tasks/projects.ts)。
 
-待验收时由直接收件人恢复执行见[协作命令](../server/store/collaboration.mjs)和[调用桥](../server/history/bridge.mjs)。普通任务的批量用户澄清见[调用桥](../server/history/bridge.mjs)、[MCP 适配器](../server/history/interaction-mcp.mjs)及[回归](../tests/ask-user.test.mjs)。
+baton_task 的恢复执行、提问和协调见[协作命令](../server/store/collaboration.mjs)和[调用桥](../server/history/bridge.mjs)。普通任务的批量用户澄清见[调用桥](../server/history/bridge.mjs)、[MCP 适配器](../server/history/mcp.mjs)及[回归](../tests/ask-user.test.mjs)。
 
 手机崩溃记录从 [crash-log.ts](../apps/mobile/src/workspace/crash-log.ts) 到 [设备路由](../server/http/routes/account.mjs)，见[工作空间协议](31-workspace-service.md)。
 

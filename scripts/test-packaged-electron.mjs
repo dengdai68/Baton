@@ -345,8 +345,8 @@ let result = { kind: "node_result", summary: "Packaged execution content fixture
 if (!workspace) result.summary = "Packaged unread fixture reply";
 else if (prompt.includes('PACKAGED_GROUP_INQUIRY')) {
   const fs = await import('node:fs');
-  const delivery = userPrompt.split('【本轮请求】')[1].split(String.fromCharCode(10))[1];
-  if (!delivery.includes('（inquiry）') || process.env.BATON_TRACE_OUTPUT_DIR !== workspace) throw Error('Incorrect task delivery directory');
+  const delivery = userPrompt.split('【本轮请求】')[1];
+  if (!delivery.includes('PACKAGED_GROUP_INQUIRY') || delivery.includes('本轮职责：') || process.env.BATON_TRACE_OUTPUT_DIR !== workspace) throw Error('Incorrect task delivery directory');
   const responder = roster.find(member => systemPrompt.includes('（' + member.id + '）')).id;
   fs.writeFileSync(join(workspace, responder + '.html'), '<p>Workspace inquiry</p>');
   result.summary = '[查看原型](' + responder + '.html)';
@@ -1439,8 +1439,9 @@ async function runResetAndUnread(page, proof) {
   });
   try {
     await page.reload();
-    const earlier = page.locator('.communication-older');
-    await earlier.waitFor();
+    const messages = page.locator('.communication-messages');
+    await messages.locator('[data-chat-message]').first().waitFor();
+    assert.equal(await page.locator('.communication-history-loading span').isVisible(),false);
     firstPage = false;
     holdLatest = true;
     const posted = page.waitForResponse(res => new URL(res.url()).pathname === chatPath+'/messages' && res.request().method() === 'POST');
@@ -1451,7 +1452,8 @@ async function runResetAndUnread(page, proof) {
     await verifyPastedAttachment(page,chatPath,sent);
     console.log('PASS chat paste with text, preview, removal and persisted image bytes');
     await page.locator(`[data-chat-message="${sent.id}"]`).waitFor();
-    await earlier.click();
+    await messages.focus();
+    await messages.press('Home');
     await page.locator('.communication-latest').waitFor();
     holdLatest = false;
     resumeLatest();

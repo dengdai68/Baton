@@ -374,6 +374,7 @@ async function verifyTaskSearch(page, prefix) {
   assert.equal(await focusPanel.evaluate(node => node.open), false);
   await page.locator('[data-task-workflow-details]').click();
   await page.getByText('本任务创建时的工作流快照 · 只读').waitFor();
+  assert.equal(await focusPanel.evaluate(node => node.open), false);
   assert.equal(await page.locator('#modal-content [data-edit-workflow]').count(), 0);
   await page.locator('[data-close-modal]').click();
   await page.locator('[data-toggle-task-details]').click();
@@ -509,7 +510,7 @@ async function verifyTaskSearch(page, prefix) {
   assert.equal(await page.locator('#working-directory-panel .directory-protocol').count(), 0);
   assert.equal(await page.locator('#working-directory-panel .artifact-tree-file small').count(), 0);
   await page.locator('[data-toggle-task-details]').click();
-  assert.match(await page.locator('#workspace-directory-details').textContent(), /工作目录/s);
+  assert.match(await page.locator('.workspace-directory-actions').textContent(), /工作目录/s);
   assert.doesNotMatch(await page.locator('[data-task-workflow-details]').textContent(), /查看工作流详情/);
   if (prefix === 'electron') {
     const expectedPath = await page.locator('#workspace-details [data-copy]').getAttribute('data-copy');
@@ -518,7 +519,7 @@ async function verifyTaskSearch(page, prefix) {
     assert.equal(await desktop.evaluate(({ clipboard }) => clipboard.readText()), expectedPath);
   }
 
-  assert.doesNotMatch(await page.locator('#workspace-directory-details').textContent(), /目录说明|文档与交付材料|\/Users\/|\/private\/|\/tmp\//);
+  assert.doesNotMatch(await page.locator('.workspace-directory-actions').textContent(), /目录说明|文档与交付材料|\/Users\/|\/private\/|\/tmp\//);
   await page.locator('[data-toggle-task-details]').click();
   await page.locator('[data-ws-tab="diff"]').click();
   for (const path of ['docs','docs/notes']) await page.locator(`[data-diff-directory="${path}"] > summary`).click();

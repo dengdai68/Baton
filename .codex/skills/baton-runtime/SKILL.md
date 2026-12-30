@@ -11,7 +11,7 @@ description: 为 Baton 新增 Runtime、调整已有 Runtime 能力、适配新�
 |---|---|
 | 发现与配置 | 从官方渠道安装当时最新版，核对本机版本、help 和该版本协议。用 App 和 Baton CLI 选择 Runtime，测空模型/思考等级继承默认、显式选择和连接探测；核实实际请求采用相应配置。在员工详情保存新设置后，已有任务的下一次 Trace 使用有效配置，旧 Trace 可追溯。 |
 | 最终输出 | 验证单聊、群聊、员工和经理均直接返回正文，不传 outputSchema。用完整 JSON 和夹有 JSON 的长 Markdown 验证原文不变，不能从中提取协调动作。传输事件和独立的历史摘要仍按原生契约处理。 |
-| 协调 MCP | 验证群聊和任务均不提供 send_message，检查任务 baton_team.coordinate 可见范围、同参幂等、冲突拒绝、与 ask_user 互斥、失败时丢弃以及会话续接后切换 socket。运行 BATON_COORDINATE_REAL=1 node scripts/test-coordinate-real.mjs <provider> [model]，真实跑通正文点名、员工点回、群聊往返、经理 submit 与人类验收边界。群聊只唤醒明确点名者。缺失经理动作仅纠正一次。 |
+| 协调 MCP | 验证群聊和任务均不提供 send_message，检查任务 baton_task.resume_execution 持续可见、待验收恢复后同轮可提问，以及 baton_task.coordinate 可见范围、同参幂等、冲突拒绝、与 ask_user 互斥、失败时丢弃以及会话续接后切换 socket。运行 BATON_COORDINATE_REAL=1 node scripts/test-coordinate-real.mjs <provider> [model]，真实跑通正文点名、员工点回、群聊往返、经理 submit 与人类验收边界。群聊只唤醒明确点名者。缺失经理动作仅纠正一次。 |
 | 会话与隔离 | 第一轮给随机口令并写文件，第二轮续接复述口令并修改同一文件，核对原生会话 ID。覆盖私聊、经理和普通成员；同一员工在另一个任务使用独立会话。切换 Runtime 再切回，验证旧约束和新增要求都能复述并继续工作；原生会话丢失时查看实际恢复记录。[历史契约](../../../docs/19-agent-history.md) |
 | 工具、扩展与文件 | 实际调用已选择的 Skill、MCP，以及适配器声明支持的插件 Hook 和子代理；验证未选择的扩展不会加载、可选 MCP 启动失败时员工仍能回复。分别使用员工记忆和历史工具，核对员工与任务归属。创建并再次修改工作文件，核对工作目录、文件内容及变更记录。[扩展契约](../../../docs/26-runtime-plugin-compatibility.md) |
 | 调度与失败 | 真实经理派工、员工执行并交接、经理提交待验收；群聊定向提及正确成员。主代理等待子代理时仍应显示运行中。手动终止要停止实际执行并留下记录。区分可重试的临时失败与认证、配额、配置错误；失败或重试不得产生重复业务交付。 |

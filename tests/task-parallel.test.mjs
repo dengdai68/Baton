@@ -195,7 +195,7 @@ const role=system.match(/名字叫「([^」]+)」/)[1];let result;
 if(role.includes('项目经理')) {
  if(!existsSync('started')){writeFileSync('started','1');result={summary:'同时分工',managerDecision:{assignments:[{nextNodeId:'requirements',nextAgentId:'agent_analyst',instruction:'A 独立工作'},{nextNodeId:'development',nextAgentId:'agent_engineer',instruction:'B 独立工作'}]}};}
  else if(existsSync('a.done')&&!existsSync('c.sent')){writeFileSync('c.sent','1');result={summary:'A 已完成，C 可以开始',managerDecision:{assignments:[{nextNodeId:'testing',nextAgentId:'agent_tester',instruction:'C 根据 A 的结果工作'}]}};}
- else result={summary:'核对返回结果',managerDecision:existsSync('b.done')&&existsSync('c.done')?{nextNodeId:null,nextAgentId:null,rationale:'完成'}:{wait:true,rationale:'等待工作'}};
+ else result={summary:'核对返回结果',managerDecision:existsSync('b.done')&&existsSync('c.done')?{nextNodeId:null,nextAgentId:null,rationale:'完成'}:null};
 } else {
  if(role.includes('需求')){writeFileSync('a.done','A');}
  else if(role.includes('研发')){const start=Date.now();while(!existsSync('c.done')){if(Date.now()-start>15000)throw Error('C was blocked by B');await new Promise(r=>setTimeout(r,50));}writeFileSync('b.done','B');}

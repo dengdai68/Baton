@@ -299,7 +299,10 @@ test("filters, session enumeration, archived facts, missing records and binary f
 test("real MCP SDK handshake/tool calls bind identity, paginate and clean up after errors",async()=>{
   const s=createStore(),c=privateChat(s),m=send(s,c.id,"MCP真实协议中文"),agent=s.listAgents().find(a=>a.id===employee);
   let path;
-  await withHistoryTools(s,agent,{runtime:{},prompt:"test",conversationId:c.id},async input=>{
+  const {communicationPrompt}=await import('../server/prompts.mjs');
+  const prompt=communicationPrompt({agent,context:{conversation:c,message:m},messages:[],cwd:'/chat'});
+  assert.match(prompt.systemPrompt,/【工具使用】/);
+  await withHistoryTools(s,agent,{...prompt,runtime:{},conversationId:c.id},async input=>{
     path=input.historyMcp.configPath;
     assert.equal((await stat(path)).mode & 0o777,0o600);
     const config=JSON.parse(await readFile(path,"utf8"));
@@ -313,7 +316,9 @@ test("real MCP SDK handshake/tool calls bind identity, paginate and clean up aft
     try{
       await client.connect(transport);
       const tools=(await client.listTools()).tools;
-      assert.doesNotMatch(input.systemPrompt,/默认查询本次运行|baton_memory|update_workflow_nodes/);
+      assert.doesNotMatch(input.systemPrompt,/默认查询本次运行|update_workflow_nodes/);
+      assert.match(input.systemPrompt,/记忆工具：用 baton_memory/);
+      assert.equal(input.historyMcp.servers.baton_memory,undefined);
       assert.match(input.systemPrompt,/会话工具：用 baton_conversation .*核对聊天原文/);
       assert.deepEqual(tools.map(tool=>tool.name).sort(),["list_sessions","read_conversation"]);
       const here=await client.callTool({name:'read_conversation',arguments:{}});
@@ -545,7 +550,7 @@ test('task MCP binds the current run, reads live work and pages only public mess
   const prompt = taskPrompt({task,run,agent:run.manager,delivery,trace,roster:run.participants,
     workflowContext:{path:'/workflow.md'},messages:[],session:{},cwd:task.workspacePath});
   await withHistoryTools(store,run.manager,{...prompt,taskId:task.id,runId:run.id,traceId:trace.id,runtime:{}},async input=>{
-    assert.match(input.systemPrompt,/【工作流】\n本轮冻结工作流文件：.*\n.*update_workflow_nodes.*\n\n【执行环境】[^]*【工具使用】\n平台工具：用 baton_platform/);
+    assert.match(input.systemPrompt,/【工作流】\n本轮冻结工作流文件：.*\n.*update_workflow_nodes.*\n\n【执行环境】[^]*【工具使用】\n只调用本轮可用的工具。\n平台工具：用 baton_platform/);
     assert.match(input.systemPrompt,/任务工具：用 baton_task .*默认查询本次运行/);
     const client=new Client({name:'current-test',version:'1'});
     try{
@@ -553,7 +558,7 @@ test('task MCP binds the current run, reads live work and pages only public mess
       await client.connect(new StdioClientTransport({command,args,env,stderr:'pipe'}));
       const names=(await client.listTools()).tools.map(x=>x.name).sort();
       assert.doesNotMatch(input.systemPrompt.split('【工具使用】')[1],/list_tasks|read_task|read_collaboration/);
-      assert.deepEqual(names,['list_tasks','read_collaboration','read_task','update_workflow_nodes']);
+      assert.deepEqual(names,['list_tasks','read_collaboration','read_task','resume_execution','update_workflow_nodes']);
       const query=async(name,args={})=>JSON.parse((await client.callTool({name,arguments:args})).content[0].text);
       const detail=await query('read_task',{taskId:task.id,runId:run.id});
       assert.equal(detail.objective,task.objective);
@@ -613,7 +618,11 @@ test('workflow progress stays with the leader across assignments and is not writ
   assert.deepEqual(store.getRun(run.id).workflowNodeStatuses,{[first.id]:"skipped"});
   assert.throws(()=>store.updateWorkflowNodes(run.id,task.id,worker.id,memberTrace.id,batch));
   assert.throws(()=>store.updateWorkflowNodes(run.id,task.id,run.manager.id,memberTrace.id,batch));
-  await withHistoryTools(store,worker,{taskId:task.id,runId:run.id,traceId:memberTrace.id,runtime:{},prompt:'test'},async input=>{
+  const {taskPrompt}=await import('../server/prompts.mjs');
+  const prompt=taskPrompt({task,run,agent:worker,delivery:{purpose:'node'},node:second,trace:memberTrace,
+    roster:run.participants,messages:[],session:{},cwd:task.workspacePath});
+  assert.match(prompt.systemPrompt,/【工具使用】/);
+  await withHistoryTools(store,worker,{...prompt,taskId:task.id,runId:run.id,traceId:memberTrace.id,runtime:{}},async input=>{
     assert.doesNotMatch(input.systemPrompt,/update_workflow_nodes/);
     const {command,args,env}=input.historyMcp.servers.baton_task;
     const client=new Client({name:'member-test',version:'1'});

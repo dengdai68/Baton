@@ -1,6 +1,6 @@
 import { messageFilePath } from '../client/console-projections.mjs';
 export { messageFilePath };
-import { resolveAddresses, encodeMentions, mentionMarkdown, messageMentions, mentionKey, mentionLabel, editMentions, insertMention, mentionParts } from '../client/contracts/addresses.mjs';
+import { resolveAddresses, encodeMentions, mentionMarkdown, messageTokenizer, messageMentions, mentionKey, mentionLabel, editMentions, insertMention, mentionParts } from '../client/contracts/addresses.mjs';
 import { STATUS_TEXT } from '../client/console-projections.mjs';
 import { skeleton, identityColor, trustedHtml, safeUrl, setHtml, html as viewHtml } from "./html.mjs";
 import { requestId as newRequestId } from './workspace/request-id.mjs';
@@ -390,7 +390,7 @@ export function formatCommunicationContent(content, { parse, sanitize, mentions 
   const fallback = viewHtml`<span class="communication-plain">${plainMentions(content, mentions)}</span>`;
   if (typeof parse !== "function" || typeof sanitize !== "function") return fallback;
   try {
-    const html = parse(mentionMarkdown(String(content)), { breaks: true, ...(workspacePath !== undefined && { walkTokens: token => fileToken(token, workspacePath, {runId}) }) });
+    const html = parse(mentionMarkdown(String(content)), { breaks: true, ...(parse.Tokenizer && { tokenizer: messageTokenizer(parse.Tokenizer) }), ...(workspacePath !== undefined && { walkTokens: token => fileToken(token, workspacePath, {runId}) }) });
     if (typeof html !== "string") return fallback;
     return memberMentionMarkup(trustedHtml.fromSanitized(sanitize(html, messagePolicy)), mentions);
   } catch { return fallback; }
@@ -559,6 +559,9 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
     } catch { /* A failed acknowledgement keeps the messages unread; retry on the next poll. */ }
     finally { state.reading = false; }
   }
+  function syncHistoryLoader(state) {
+    query(".communication-history-loading").hidden = state.olderRequest?.generation !== generation || query(".communication-messages").scrollTop > 0;
+  }
   function renderMessages() {
     if (!currentId) return;
     const state = view(currentId), list = query(".communication-messages");
@@ -615,16 +618,21 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
     const rendered = viewHtml`${html}${running.length ? viewHtml`<div class="communication-typing" role="status">${messageMemberButton(running[0], viewHtml`<span class="communication-member-avatar">${renderAvatar(running[0])}<span class="member-running-dot" aria-hidden="true"></span></span>`)}<span>${running.map((member,i) => viewHtml`${i ? '、' : ''}${messageMemberButton(member)}`)}${$t("正在回复…")}</span></div>` : ''}`;
     if (state.renderedMessages !== String(rendered) || state.messageList !== list) {
       state.renderedMessages = String(rendered); state.messageList = list;
+      // Older pages can evict the newest rows at the 200-message limit.
+      // Keep the original first message in place even if the total height shrinks.
+      const anchor = state.loadingOlder && list.querySelector('[data-chat-message]');
+      const anchorTop = anchor && anchor.getBoundingClientRect().top;
       setHtml(list, rendered);
       bindMemberMentions(list);
       const base = '/api/communications/' + encodeURIComponent(currentId) + '/working-directory/content';
       bindMessageFileReferences(list, {base, onOpen: path => openFilePreview(base, path)});
-      if (state.loadingOlder) list.scrollTop = top + list.scrollHeight - height;
-      else list.scrollTop = bottom ? list.scrollHeight : top;
+      if (state.loadingOlder) {
+        const match = anchor && [...list.querySelectorAll('[data-chat-message]')].find(row => row.dataset.chatMessage === anchor.dataset.chatMessage);
+        list.scrollTop = match ? list.scrollTop + match.getBoundingClientRect().top - anchorTop : top + list.scrollHeight - height;
+      } else list.scrollTop = bottom ? list.scrollHeight : top;
     }
-    query(".communication-older").hidden = !state.hasMore;
+    syncHistoryLoader(state);
     query(".communication-latest").hidden = !state.browsingHistory;
-    query(".communication-older").disabled = Boolean(state.olderRequest?.generation === generation);
     queryAll('[data-recover-chat-message]').forEach(button => button.onclick = () => {
       const entry=state.outbox.get(button.dataset.recoverChatMessage); if (!entry || state.sending) return;
       if (state.draft && state.draft !== entry.content) { notify($t("输入框已有新草稿，请先保存或清空，再恢复这条消息。"),true); return; }
@@ -685,7 +693,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
     if (older && (!state.loaded || !state.hasMore || !state.before)) return;
     const request = { generation: token, epoch: state.historyEpoch, before: state.before, sentMessages: [] };
     state[slot] = request;
-    if (older) query(".communication-older").disabled = true;
+    if (older) syncHistoryLoader(state);
     try {
       const [result] = await Promise.all([
         api(`/api/communications/${key}${older ? "?before=" + encodeURIComponent(request.before) : state.revision ? "?since="+encodeURIComponent(state.revision) : ""}`),
@@ -721,7 +729,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
         state[slot] = null;
         if (request.refreshQueued && isCurrent(key, token)) void loadMessages();
       }
-      if (isCurrent(key, token)) query(".communication-older").disabled = Boolean(state.olderRequest?.generation === token);
+      if (older && isCurrent(key, token)) syncHistoryLoader(state);
     }
   }
   async function poll() {
@@ -922,12 +930,13 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
     setHtml(area, viewHtml`<div class="communication-panes">
       <section class="communication-chat">
         <header class="communication-header"><button type="button" class="text-action conversation-list-toggle" data-toggle-conversation-list aria-label="${$t("显示会话列表")}" aria-expanded="false">${$t(
-          "会话")}</button><button type="button" class="text-action communication-heading-avatar" data-chat-heading-avatar hidden></button><div class="communication-heading-text"><h2 class="communication-heading"></h2><input
+          "会话")}</button><button type="button" class="communication-heading-avatar" data-chat-heading-avatar hidden></button><div class="communication-heading-text"><h2 class="communication-heading"></h2><input
           class="communication-name-input" data-chat-name-input aria-label="${$t("群聊名称")}" maxlength="100" required hidden><p class="communication-subtitle"></p></div><button type="button"
           class="text-action" data-toggle-chat-members aria-expanded="false" hidden>${$t("成员")}</button><button type="button" class="text-action communication-console-toggle"
           data-toggle-communication-console aria-label="${$t("控制台")}" title="${$t("控制台")}" aria-controls="communication-console-panel" aria-expanded="${String(state.consoleOpen)}" hidden>${
-          consoleIcon}</button><button type="button" class="text-action" data-chat-topics hidden>${$t("话题")}</button><button type="button" class="text-action" data-chat-rename aria-label="${$t("编辑群名")}" title="${$t("编辑群名")}" hidden>⋯</button></header>
-        <div><button class="small-button communication-older" hidden>${$t("加载更早消息")}</button><button class="small-button communication-latest" hidden>${$t("回到最新")}</button></div><div class="communication-messages" aria-label="${$t("聊天记录")}"></div>
+          consoleIcon}</button><button type="button" class="text-action communication-latest" hidden>${$t("回到最新")}</button><button type="button" class="text-action" data-chat-topics hidden>${$t("话题")}</button><button type="button" class="text-action" data-chat-rename aria-label="${$t("编辑群名")}" title="${$t("编辑群名")}" hidden>⋯</button></header>
+        <div class="collaboration-history-loading communication-history-loading" role="status" hidden><span>${$t("正在加载中…")}</span></div>
+        <div class="communication-messages" tabindex="0" aria-label="${$t("聊天记录")}"></div>
         <form class="communication-composer"><div class="communication-mentions" role="listbox" aria-label="${$t("@ 成员")}" hidden></div><div class="message-composer-card"><div
           class="message-composer-input"><div class="communication-draft-attachments" data-chat-attachments></div><div class="mention-editor"><div aria-hidden="true" class="mention-layer"></div><textarea id="communication-input" aria-label="${$t("输入消息")}" placeholder="${$t(
           "输入消息…")}" rows="2">${state.draft}</textarea></div></div><p class="field-hint" data-chat-upload-status role="status"></p><input type="file" multiple data-chat-file hidden><input type="file"
@@ -1050,17 +1059,28 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       void loadMessages();
       void markVisibleRead();
     };
-    query(".communication-messages").onscroll = () => {
-      const list = query(".communication-messages");
-      if (state.pendingLatest && list.scrollHeight - list.scrollTop - list.clientHeight < 80) showLatest();
-      else void markVisibleRead();
+    const history = query(".communication-messages");
+    const loadAtTop = () => {
+      if (history.scrollTop <= 0 && state.hasMore) void loadMessages(true);
+    };
+    history.onscroll = () => {
+      syncHistoryLoader(state);
+      if (state.pendingLatest && history.scrollHeight - history.scrollTop - history.clientHeight < 80) showLatest();
+      else {
+        loadAtTop();
+        void markVisibleRead();
+      }
+    };
+    // A short page or a failed request can already be at the top with no scroll event.
+    history.addEventListener("wheel", event => { if (event.deltaY < 0) loadAtTop(); }, {passive:true});
+    history.onkeydown = event => {
+      if (event.target === history && ["Home","PageUp","ArrowUp"].includes(event.key)) loadAtTop();
     };
     query('.communication-latest').onclick = () => {
       // An older page may have evicted the tail before the next poll.
       if (!state.pendingLatest) state.revision = null;
       showLatest();
     };
-    query(".communication-older").onclick = () => loadMessages(true).catch((error) => notify(error.message, true));
     const form = query("form"), input = query("textarea"), submit = form.querySelector('[type="submit"]');
     submit.disabled = state.sending;
     paintMentions(input,state.mentions);
@@ -1166,7 +1186,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
   function renderMemberDetail(memberId, focus = false) {
     const member = view(currentId).conversation?.members?.find(row => row.id === memberId) || contacts.find(row => row.id === memberId), panel = query('.communication-member-detail');
     if (!member) { if (panel.open) panel.close(); return; }
-    const html = employeeDetailMarkup(member,{renderAvatar,renderContent,closeControl:viewHtml`<button type="button" class="text-action" data-close-member-detail aria-label="${$t(
+    const html = employeeDetailMarkup(member,{renderAvatar,renderContent,closeControl:viewHtml`<button type="button" class="ghost-button" data-close-member-detail aria-label="${$t(
       "关闭员工详情")}">×</button>`});
     if (panel.innerHTML !== String(html)) setHtml(panel, html);
     panel.dataset.memberId = memberId;
@@ -1282,16 +1302,21 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
   };
 }
 
-export function employeeDetailMarkup(member, {renderAvatar = () => '', renderContent = String, closeControl = '', showRuntime = true} = {}) {
+export function employeeRolePrompts(roles, renderContent) {
+  return roles.map(role => viewHtml`<section class="employee-role-prompt"><h5>${role.name}</h5>${renderContent(role.prompt || $t("未填写"))}</section>`);
+}
+
+export function employeeDetailMarkup(member, {renderAvatar = () => '', renderContent = String, closeControl = '', showRuntime = true, extraSections = ''} = {}) {
   const roles=member.roles || member.roleSnapshots || [];
   return viewHtml`<section class="employee-profile"><header class="employee-profile-identity">${renderAvatar(member)}<div class="employee-profile-name"><h3>${member.name}</h3>${member.taskRole===
-    'manager'?viewHtml`<span class="employee-profile-kind">${$t("本次经理")}</span>`:''}${roles.length?viewHtml`<p class="employee-profile-roles">${roles.map(role=>role.name).join(
-    ' · ')}</p>`:''}</div>${closeControl}</header>
+    'manager'?viewHtml`<span class="employee-profile-kind">${$t("本次经理")}</span>`:''}<p class="employee-profile-roles">${roles.map(role=>role.name).join(' · ')}</p></div>${closeControl}</header>
+    <div class="employee-profile-body">
     ${showRuntime ? viewHtml`<section class="employee-profile-section" data-member-runtime><h4>${$t("运行配置")}</h4>${member.runtime?.provider ? viewHtml`<dl class="employee-runtime-details"><dt>${$t("运行时")}</dt><dd>${runtimeLabel(member.runtime.provider)}</dd><dt>${$t("模型")}</dt><dd>${member.runtime.model || $t("CLI 默认模型")}</dd><dt>${$t("思考等级")}</dt><dd>${member.runtime.effort || $t("默认")}</dd></dl>` : viewHtml`<p class="field-hint">${$t("当前 Runtime 配置不可用")}</p>`}</section>` : ''}
     <section class="employee-profile-section"><h4>${$t("简介")}</h4><p class="employee-profile-description">${member.description || $t("暂无简介")}</p></section>
     ${member.capabilities?.length ? viewHtml`<section class="employee-profile-section"><h4>${$t("能力标签")}</h4><div class="capabilities">${member.capabilities.map(capability =>
       viewHtml`<span class="capability">${capability}</span>`)}</div></section>` : ''}
-    <section class="employee-profile-section"><h4>${$t("工作提示词")}</h4><div class="employee-profile-prompt communication-markdown">${renderContent(member.systemPrompt || $t("未填写"))}${roles.map(role=>
-      viewHtml`<section class="employee-role-prompt"><h5>${role.name}</h5>${renderContent(role.prompt || $t("未填写"))}</section>`)}</div></section>
+    <section class="employee-profile-section"><h4>${$t("工作提示词")}</h4><div class="employee-profile-prompt communication-markdown">${renderContent(member.systemPrompt || $t("未填写"))}${employeeRolePrompts(roles,renderContent)}</div></section>
+    ${extraSections}
+    </div>
   </section>`;
 }

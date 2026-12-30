@@ -632,7 +632,7 @@
       "paths": ["server/history/"],
       "localReadme": "server/history/README.md",
       "ownerDoc": "docs/19-agent-history.md",
-      "tests": ["tests/history.test.mjs", "tests/communication.test.mjs", "tests/coordinate.test.mjs", "scripts/test-coordinate-real.mjs", "tests/ask-user.test.mjs", "scripts/test-prompt-e2e.mjs", "scripts/test-packaged-electron.mjs"],
+      "tests": ["tests/history.test.mjs", "tests/dispatch-routing.test.mjs", "tests/communication.test.mjs", "tests/coordinate.test.mjs", "scripts/test-coordinate-real.mjs", "tests/ask-user.test.mjs", "scripts/test-prompt-e2e.mjs", "scripts/test-packaged-electron.mjs"],
       "whenChanged": {
         "mustUpdate": ["docs/19-agent-history.md", "server/history/README.md"]
       }
@@ -689,7 +689,7 @@
     },
     {
       "id": "server.prompts",
-      "paths": ["server/prompts.mjs", "server/prompt-templates/", "server/runtime-handover.mjs"],
+      "paths": ["server/prompts.mjs", "server/prompt-templates/"],
       "localReadme": "server/README.md",
       "ownerDoc": "docs/22-prompt-assembly.md",
       "tests": ["tests/prompts.test.mjs", "tests/dispatch-routing.test.mjs", "tests/communication.test.mjs", "tests/task-parallel.test.mjs"],
@@ -1303,6 +1303,7 @@
     {
       "id": "web.automations",
       "paths": ["web/automations.mjs"],
+      "description": "Desktop automation schedules, member profiles and trigger history.",
       "localReadme": "web/README.md",
       "ownerDoc": "docs/27-automations.md",
       "tests": [

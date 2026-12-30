@@ -22,7 +22,6 @@
 #run-workspace .workspace-details summary span { display:block; margin:4px 0 0 14px; font-size:11px; }
 #run-workspace .workspace-brief p { font-size:12px; line-height:1.7; }
 #run-workspace .workspace-brief > small { font-size:11px; line-height:1.6; }
-#run-workspace .workspace-details .workspace-path { display:block; padding:8px; border-radius:5px; background:var(--bg-canvas); line-height:1.7; }
 #run-workspace .workspace-failure { margin:12px 20px; border-radius:5px; }
 #run-workspace .collaboration-panel { padding:0 20px 14px; gap:6px; }
 #run-workspace .collaboration-row { display:block; max-width:none; margin:0; padding:14px 0; border-bottom:1px solid var(--border); font-size:13px; line-height:1.7; }

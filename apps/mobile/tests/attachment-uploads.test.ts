@@ -41,3 +41,11 @@ test('task draft preserves existing file IDs and uploads only newly picked input
   assert.deepEqual(await uploadAttachmentIds(client, '/api/tasks/attachments', files), ['saved','added']);
   assert.deepEqual(await uploadAttachmentIds(client, '/api/tasks/attachments', files.slice(1)), ['added']);
 });
+
+test('mobile Markdown keeps every host log line in the message', async () => {
+  const { lexer, Tokenizer } = await import('marked');
+  const { messageTokenizer } = await import('../../../client/contracts/addresses.mjs');
+  const lines = ['[10.0.0.1:8000]: 运行中', '[10.0.0.1:8000]: 失败'];
+  const tokens = lexer(lines.join('\n\n'), { tokenizer: messageTokenizer(Tokenizer) });
+  assert.deepEqual(tokens.filter(t => t.type === 'paragraph').map(t => t.raw), lines);
+});

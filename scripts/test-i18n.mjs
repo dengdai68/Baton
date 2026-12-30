@@ -123,7 +123,7 @@ async function auditPlatformWording(page, origin, locale) {
   const seen = {
     taskList: listed.map(value => value.trim()),
     instructionSender: await text(page.locator('.collaboration-row.from-human header strong')),
-    workflowLink: await text(page.locator('.task-workflow-link')),
+    workflowLink: await text(page.locator('[data-task-workflow-details]')),
     focusStep: await text(page.locator('.workflow-focus-title')),
   };
   await page.goto(origin + `/communication/${chat.id}`); await page.locator('.communication-message.from-human header strong').first().waitFor();
@@ -132,7 +132,7 @@ async function auditPlatformWording(page, origin, locale) {
   log(locale, 'platform wording', JSON.stringify(seen));
   assert.ok(seen.taskList.includes(expected.workflow), `${locale}: task list shows the default workflow as ${expected.workflow}`);
   assert.equal(seen.instructionSender, expected.you, `${locale}: the operator's instruction sender`);
-  assert.equal(seen.workflowLink, `${expected.workflow} ↗`, `${locale}: overview workflow`);
+  assert.equal(seen.workflowLink, locale === 'en' ? 'Details' : '詳細資料', `${locale}: workflow details link`);
   assert.equal(seen.focusStep, expected.step, `${locale}: default workflow step`);
   assert.equal(seen.chatSender, expected.you, `${locale}: the operator's chat messages`);
 }

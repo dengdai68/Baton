@@ -279,7 +279,7 @@ button:disabled { cursor:not-allowed; opacity:.45; pointer-events:none; }
 .agent-card-top { grid-template-columns:36px minmax(0,1fr); align-items:center; gap:12px; }
 .employee-card .agent-card-top { grid-template-columns:36px minmax(0,1fr) auto; align-items:center; }
 .agent-card-avatar { width:36px; height:36px; border:0; font-size:15px; font-weight:600; }
-.automation-config-member .agent-card-avatar { width:24px; height:24px; flex:none; font-size:var(--fs-caption); border-radius:30%; }
+.automation-config-member .agent-card-avatar { width:20px; height:20px; flex:none; font-size:var(--fs-caption); border-radius:30%; }
 .agent-card .role { margin-top:2px; color:var(--text-tertiary); font-size:12px; }
 .agent-card { display:block; min-height:auto; padding:16px; border:1px solid var(--border); border-radius:var(--r-md); background:var(--bg-raised); box-shadow:none;
   transition:border-color var(--dur-fast),box-shadow var(--dur-fast); }
@@ -492,7 +492,6 @@ button:disabled { cursor:not-allowed; opacity:.45; pointer-events:none; }
 #run-workspace .workspace-properties dt { color:var(--text-tertiary); }
 #run-workspace .workspace-properties dd { color:var(--text); }
 #run-workspace .workspace-details details { border-top-color:var(--border-subtle); }
-#run-workspace .workspace-details .workspace-path { border:1px solid var(--border-subtle); background:var(--bg-subtle); font-family:var(--font-mono); font-size:12px; }
 #run-workspace .workspace-details .workspace-context { padding:0; }
 #run-workspace .workspace-workflow-focus summary { color:var(--text-secondary); font-weight:600; }
 .workflow-focus-list { display:grid; gap:4px; margin:0; padding:0; list-style:none; }
@@ -503,7 +502,7 @@ button:disabled { cursor:not-allowed; opacity:.45; pointer-events:none; }
 .workflow-focus-row[data-focus-state=completed] :is(.workflow-focus-icon,small) { color:var(--st-done); }
 .workflow-focus-row[data-focus-state=running] :is(.workflow-focus-icon,small) { color:var(--st-running); }
 .workflow-focus-row[data-focus-state=blocked] :is(.workflow-focus-icon,small) { color:var(--st-attention); }
-.workflow-focus-note,.workflow-focus-empty { margin:8px 0 12px; color:var(--text-tertiary); font-size:11px; line-height:1.5; overflow-wrap:anywhere; }
+.workflow-focus-empty { margin:8px 0 12px; color:var(--text-tertiary); font-size:11px; line-height:1.5; overflow-wrap:anywhere; }
 
 /* Members keep their console button and the green "executing now" dot. */
 .task-member-row { height:34px; margin:0; padding:0 2px 0 4px; border-radius:var(--r-sm); }
@@ -606,6 +605,7 @@ button:disabled { cursor:not-allowed; opacity:.45; pointer-events:none; }
 .communication-attachment { display:inline-flex; align-items:center; height:28px; max-width:280px; padding:0 8px; border:1px solid var(--border); border-radius:var(--r-sm);
   background:var(--bg-raised); color:var(--text); font-size:var(--fs-small); }
 .communication-attachment:hover { border-color:var(--border-strong); }
+.communication-draft-attachments .pending { border-color:var(--border-subtle); }
 .communication-composer textarea { min-height:56px; max-height:140px; padding:8px 10px; border:1px solid var(--border); border-radius:var(--r-sm); background:var(--bg-input);
   color:var(--text); font-size:14px; }
 .communication-picker { padding:20px 24px; border:0; border-radius:var(--r-lg); background:var(--bg-raised); color:var(--text); box-shadow:var(--shadow-dialog); }

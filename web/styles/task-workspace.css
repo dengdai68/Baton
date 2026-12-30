@@ -21,9 +21,6 @@
 .workspace-summary { display:flex; justify-content:space-between; gap:22px; padding:18px 20px; border-bottom:1px solid var(--border); }
 .workspace-summary h3 { margin:7px 0; font-size:18px; letter-spacing:-.04em; }
 .workspace-summary p { max-width:660px; margin:0; color:var(--text-tertiary); font-size:11px; line-height:1.6; }
-.workspace-path { display:inline-flex; align-items:center; gap:6px; margin-top:10px; padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--bg-subtle);
-  color:var(--text-secondary); font:var(--fs-caption) var(--font-mono); }
-.workspace-path button { border:0; background:transparent; color:var(--accent-text); font:var(--fs-caption) var(--font-sans); padding:0; }
 .workspace-summary-meta { display:flex; flex:none; flex-direction:column; align-items:flex-end; gap:9px; }
 .workspace-summary-meta small { color:var(--text-tertiary); font:var(--fs-caption) var(--font-sans); white-space:nowrap; }
 .role-avatar { width:29px; height:29px; border-radius:9px; display:grid; place-items:center; color:var(--on-solid); font:var(--fs-caption) var(--font-sans); }

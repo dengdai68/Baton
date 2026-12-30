@@ -1,21 +1,7 @@
 {{handover}}
 
-{{?received}}【续接说明】
-{{?received}}继续本轮答复，目标消息已在当前原生会话接收，不重复正文。先核对已完成操作。
-
 【未读会话历史】
-{{earlier}}
 {{history}}
 
-{{?received}}【本轮目标消息引用】
-{{?received}}消息编号：{{messageNumber}}
-{{?replyNumber}}回复消息：{{replyNumber}}
-
-{{?request}}【本轮请求】
+【本轮请求】
 {{request}}
-
-{{?laterHuman}}【点名后的人类消息】
-{{?laterHuman}}先核对本轮是否已被叫停或更正，不代办其他请求。
-{{laterHuman}}
-
-{{memory}}

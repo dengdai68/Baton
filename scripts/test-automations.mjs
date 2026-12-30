@@ -76,6 +76,15 @@ try {
     assert.equal(await page.locator('[data-auto-run]').count(),0,'rolled-back triggers have no task details');
     await page.screenshot({path:join(root,`trigger-list-${theme}-${width}.png`)});
     await page.locator('.automation-config-members').waitFor();
+    const memberButton=page.locator('.automation-config-member:enabled').first();
+    await memberButton.waitFor();
+    assert.equal(await memberButton.locator('.agent-card-avatar').evaluate(el=>el.offsetWidth),20);
+    assert.equal(await page.locator('.automation-facts code').evaluate(el=>getComputedStyle(el).borderWidth),'0px');
+    assert.notEqual(await page.locator('.automation-config-objective').evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+    await memberButton.press('Enter');
+    await page.locator('.employee-detail-modal .employee-profile-name h3').waitFor();
+    assert.equal(await page.locator('.employee-detail-modal .employee-profile-name h3').innerText(),await memberButton.locator('span').nth(1).innerText());
+    await page.keyboard.press('Escape');
     assert.ok(await page.evaluate(()=>{
       const left=document.querySelector('.automation-config-layout'),right=document.querySelector('.automation-trigger-table');
       left.scrollTop=60;

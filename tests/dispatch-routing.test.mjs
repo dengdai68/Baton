@@ -142,7 +142,10 @@ process.stdout.write(JSON.stringify({type:'turn.completed'})+String.fromCharCode
   assert.equal(codexInputs.length,1,'one codex turn');
   assert.match(codexInputs[0].input,/^【Runtime 交接】\nRuntime 已从 Claude Code 切换为 Codex/,'the new session starts with the handover block');
   assert.doesNotMatch(codexInputs[0].input,/baton tasks console /);
-  assert.match(codexInputs[0].input,/task_created.*OBJECTIVE_SWITCH[\s\S]*HANDOFF_MARKER/);
+  assert.ok(codexInputs[0].input.includes('baton_platform.read_console（runId='+run.id+'）'));
+  assert.ok(codexInputs[0].input.includes('baton_task.read_collaboration（taskId='+task.id+'，runId='+run.id+'）'));
+  assert.match(codexInputs[0].input,/OBJECTIVE_SWITCH/);
+  assert.doesNotMatch(codexInputs[0].input,/task_created|HANDOFF_MARKER|JSONL/);
   assert.equal(codexInputs[0].system,inputs[0].system,'system instructions are byte-identical across the switch');
   assert.equal(store.getRun(run.id).memberSessions.agent_analyst.handover,undefined,'the receipt cleared the marker');
   const workspace=store.getRunWorkspace(run.id);
@@ -229,7 +232,7 @@ writeFileSync(${JSON.stringify(capture)}, prompt);
 const config = JSON.parse((await import('node:fs')).readFileSync(process.argv.at(process.argv.lastIndexOf('--mcp-config')+1),'utf8'));
 const {request} = await import('node:http');
 await new Promise((resolve,reject)=>{
-  const req=request({socketPath:config.mcpServers.baton_team.env.BATON_HISTORY_SOCKET,path:'/query',method:'POST'},res=>{res.resume();res.once('end',()=>res.statusCode===200?resolve():reject(Error('ask_user failed')));});
+  const req=request({socketPath:config.mcpServers.baton_task.env.BATON_HISTORY_SOCKET,path:'/query',method:'POST'},res=>{res.resume();res.once('end',()=>res.statusCode===200?resolve():reject(Error('ask_user failed')));});
   req.on('error',reject);req.end(JSON.stringify({tool:'ask_user',args:{questions:[{question:'确认下一步',reason:'需人类确认'}]}}));
 });
 const result = { summary: 'This late report must not be accepted.' };
@@ -605,7 +608,7 @@ if (existsSync(${JSON.stringify(join(root,"retry-scenario"))})) {
 } else if (prompt.includes("你是此团队 manager（leader）")) {
   out.managerDecision = prompt.includes("独立测试已完成") ? { nextNodeId: null, nextAgentId: null, rationale: "交付已接纳，进入复核" } : prompt.includes("已在绑定仓库完成研发交付") ? { nextNodeId: "testing", nextAgentId: "agent_tester", rationale: "交独立成员测试" } : { nextNodeId: "development", nextAgentId: "agent_engineer", rationale: "正式派发研发" };
 } else {
-  if (prompt.includes('本轮职责：处理指令（instruction）')) { mkdirSync("../../docs/requirements", { recursive: true }); writeFileSync("../../docs/requirements/brief.md", "越界写入\\n"); }
+  if (prompt.includes('请继续研发')) { mkdirSync("../../docs/requirements", { recursive: true }); writeFileSync("../../docs/requirements/brief.md", "越界写入\\n"); }
   else if (prompt.includes('工作流节点：testing')) { mkdirSync("docs/testing", { recursive: true }); writeFileSync("docs/testing/review.md", "# 独立测试报告\\n"); out.summary = "独立测试已完成"; }
   else { writeFileSync("FEATURE.md", "# 真实研发交付\\nPROMPT_SHA256:" + promptHash + "\\n"); out.summary = "已在绑定仓库完成研发交付"; }
 }
@@ -1254,7 +1257,7 @@ test("structured result correction resumes the observed session and never wraps 
   assert.equal(attempts,3);
 });
 
-test('handover covers every collaboration page, including the employee’s own replies and peer instructions', t => {
+test('on-demand collaboration pages cover the current run only', t => {
   const root = mkdtempSync(join(tmpdir(), "baton-history-pages-"));
   t.after(()=>rm(root,{recursive:true,force:true}));
   const store = createCatalogFixtureStore({workspaceRoot:join(root,"work")});
@@ -1268,15 +1271,14 @@ test('handover covers every collaboration page, including the employee’s own r
   });
   const from = {type:'agent',id:'agent_analyst',name:'分析'};
   store.addMessage({runId:run.id,sender:from,content:'own-reply',kind:'handoff'});
-  const records = store.runHandoverRecords(run.id);
-  const ids = [];
+  const records = [];
   let before;
   do {
     const page = store.getRunCollaboration(run.id,{before, limit:30});
-    ids.unshift(...page.selected);
+    const rows = collaborationRecords(page.workspace);
+    records.unshift(...page.selected.map(id=>rows.find(row=>row.id===id)));
     before = page.hasMore ? page.nextBefore : null;
   } while (before);
-  assert.deepEqual(records.map(record=>record.id),ids);
   assert.equal(records.length,107);
   assert.equal(records[0].content,'start-here');
   assert.equal(records.at(-1).content,'own-reply');
@@ -1378,13 +1380,13 @@ for (const leader of [true,false]) test('resume_execution via MCP continues the 
     try {
       await client.connect(new StdioClientTransport({command,args,env,stderr:'pipe'}));
       const names=(await client.listTools()).tools.map(tool=>tool.name);
-      assert.equal(names.includes('resume_execution'),purposes.length===1);
+      assert.ok(names.includes('resume_execution'));
       if (purposes.length===1) {
-        assert.match(input.systemPrompt,/恢复执行：待验收时，.*baton_task\.resume_execution 并用 reason 说明原因。/);
+        assert.match(input.systemPrompt,/待验收[^]*baton_task\.resume_execution[^]*reason/);
         if (!leader) {
-          assert.equal(input.systemPrompt.split('【当前指令】\n')[1].split('\n\n')[0],
-            '你是当前任务团队成员，接受任务派发，针对用户的咨询你可以直接回复用户。');
-          assert.doesNotMatch(input.systemPrompt,/派工、等待或提交验收前先核对实时状态/);
+          assert.equal(input.systemPrompt.split('【当前指令】\n')[1].split('\n')[0],
+            '你是任务成员。执行分配给你的工作，直接答复用户的咨询。');
+          assert.doesNotMatch(input.systemPrompt,/派工或提交验收前先核对实时状态/);
           assert.match(input.systemPrompt,/任务工具：用 baton_task .*协作记录，默认查询本次运行。/);
         }
         assert.equal(names.includes('update_workflow_nodes'),leader);

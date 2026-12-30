@@ -5,7 +5,6 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {prepareSessionInput} from '../server/prompts.mjs';
 import {runtimeAuthenticationFailure,runCodexCli,RuntimeSessionMissingError,RuntimeCancelledError} from '../server/runtime/local-cli.mjs';
-import {loadTemplates} from '../server/prompt-templates/index.mjs';
 import {runCodexAppServer,nativeItem} from '../server/runtime/codex-app-server.mjs';
 import {hasActiveExecution,terminateExecution} from '../server/runtime/registry.mjs';
 
@@ -37,7 +36,7 @@ const providerSpawns=rows=>rows.filter(r=>r.phase==='spawn' && (r.args.includes(
 
 function resumeInput(f,session,skills=false) {
   return prepareSessionInput({...f.input,runtime:{...f.input.runtime,provider:'codex',profile:'test-profile',skillPaths:skills?f.input.runtime.skillPaths:[]},
-    systemPrompt:'PERSONA_ONLY\n\n'+loadTemplates('direct')('tools',{memoryEnabled:false}),historyMcp:{servers:{baton_platform:{command:'node',args:['fixture-history'],env:{}}}},session});
+    historyMcp:{servers:{baton_platform:{command:'node',args:['fixture-history'],env:{}}}},session});
 }
 for(const [label,resume,receipt,skills,sync] of [
   ['changed',true,'old',false,true],['missing receipt',true,undefined,false,true],

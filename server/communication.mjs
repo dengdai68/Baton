@@ -1,4 +1,3 @@
-import { prepareHandover, switchedProvider } from './runtime-handover.mjs';
 import { PROVIDER_RETRY } from './provider-retry.mjs';
 import { executionBudget } from "./execution-budget.mjs";
 import { registerExecution } from "./runtime/registry.mjs";
@@ -31,7 +30,7 @@ export function createCommunicationService(store, options = {}) {
         if (!running()) return;
         const session = store.prepareCommunicationSession(key, item.id, cwd);
         store.appendCommunicationEvent(key, item.id, { providerEventType: session.resume ? 'session.resumed' : 'session.created', message: session.resume ? '继续该成员的独立会话。' : '为该成员建立独立会话。' });
-        const context = store.communicationContext(key, item.id, { includeHistory: switchedProvider(session, agent.runtime) });
+        const context = store.communicationContext(key, item.id);
         const message = ({ id, sequence, replyToSequence, sender, content, attachments = [], replyToMessageId, action, rootMessageId, recipientId, mentionAgentIds, createdAt }) => ({ id, sequence, replyToSequence, sender, content, replyToMessageId, action, rootMessageId, recipientId, mentionAgentIds, createdAt, attachments: attachments.map(file => ({ name: file.name, bytes: file.bytes, sha256: file.sha256, path: resolve(cwd, file.path) })) });
         // Classify at the Provider boundary so a file, parsing or Store failure stops immediately.
         const provider = async input => {
@@ -39,12 +38,8 @@ export function createCommunicationService(store, options = {}) {
           try { return await invoke({...input, configuredEnvironment:store.runtimeEnvironment(agent.runtime.profileId || `runtime_${agent.runtime.provider}`, agent.sourceAgentId || agent.id)}); }
           catch (error) { providerError = error; throw error; }
         };
-        const { history, onUsage } = await prepareHandover(context.history?.map(message), {
-          runtime: agent.runtime, runId: key, executionKey: `communication:${item.id}_${item.attempts}`, canStart: running,
-          onUsage: (usage, cumulative) => store.recordCommunicationUsage(key, item.id, item.attempts, usage, cumulative),
-          invoke: provider,
-        });
-        const input = communicationPrompt({ history, agent, context: { ...context, message: message(context.message) }, cwd, session, messages: context.messages.map(message), materialDirectory: files.communicationInputDirectory(key) });
+        const onUsage = (usage, cumulative) => store.recordCommunicationUsage(key, item.id, item.attempts, usage, cumulative);
+        const input = communicationPrompt({ agent, context: { ...context, message: message(context.message) }, cwd, session, messages: context.messages.map(message), materialDirectory: files.communicationInputDirectory(key) });
         await files.writeCommunicationInputMaterials(key, input.materials);
         let instructionsSha, inputAcknowledged = false, inputProgress = false, nativeConfirmed = session.resume;
         const acknowledgeInput = () => {

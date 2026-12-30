@@ -1,4 +1,4 @@
-import {writeStorageLocation} from '../server/storage-layout.mjs';
+import {writeStorageLocation,storageDatabasePath,storageBusinessRoot} from '../server/storage-layout.mjs';
 // Isolated UI/HTTP/CLI acceptance. Default native executables are protocol
 // fixtures. Opt in to one actual model with BATON_PORTABLE_REAL=opencode.
 import assert from 'node:assert/strict';
@@ -18,7 +18,8 @@ if(agentProof&&(!extensionProof||!real))throw Error('Agent proof requires real p
 if(real&&!PORTABLE_RUNTIME_IDS.includes(real))throw Error('Unknown real Provider');
 await mkdir('.data',{recursive:true});const root=await mkdtemp(resolve('.data/portable-runtimes-')),home=join(root,'home'),bin=join(home,'bin'),data=bundle?join(home,'.baton'):join(root,'client');await mkdir(bin,{recursive:true});
 const password=randomBytes(24).toString('hex'),auth=createAuth({databasePath:join(data,'auth.sqlite')});await auth.setAdministrator('portable-qa',password);auth.close();
-const seed=createStore({databasePath:join(root,'work','records','baton.sqlite'),configurationDirectory:data,workspaceRoot:join(root,'work')});seed.updateWorkspaceSettings({workspaceRoot:join(root,'work')});seed.close();
+await mkdir(storageBusinessRoot(join(root,'work')),{recursive:true});
+const seed=createStore({databasePath:storageDatabasePath(data),configurationDirectory:data,workspaceRoot:join(root,'work')});seed.updateWorkspaceSettings({workspaceRoot:join(root,'work')});seed.close();
 const fixtureBody=provider=>`#!/usr/bin/env node
 import{randomUUID,createHash}from'node:crypto';import{appendFile,mkdir,writeFile,readFile,realpath}from'node:fs/promises';import{join}from'node:path';
 if(process.argv[2]==='session'&&process.argv[3]==='export')process.exit(0);
@@ -36,11 +37,12 @@ const configPath={
   kimi:join(env.KIMI_CODE_HOME||'','mcp.json'),
   pi:join(env.PI_CODING_AGENT_DIR||'','mcp.json')
 }[provider];
-const binding=provider==='opencode'
-  ? JSON.parse(env.OPENCODE_CONFIG_CONTENT).mcp.servers.baton_team
-  : JSON.parse(await readFile(configPath,'utf8')).mcpServers.baton_team;
-if(binding && (binding.args || binding.command).includes('manager') && !prompt.includes('（inquiry）')){
-  await (await import(${JSON.stringify(new URL("../tests/helpers/provider-ask-user.mjs",import.meta.url).href)})).coordinateFixture({historyMcp:{servers:{baton_platform:{env:binding.env || binding.environment}}}},{action:'submit'});
+const servers=provider==='opencode'
+  ? JSON.parse(env.OPENCODE_CONFIG_CONTENT).mcp.servers
+  : JSON.parse(await readFile(configPath,'utf8')).mcpServers;
+const binding=servers.baton_task;
+if(binding && (binding.args || binding.command).includes('manager') && index<0){
+  await (await import(${JSON.stringify(new URL("../tests/helpers/provider-ask-user.mjs",import.meta.url).href)})).coordinateFixture({historyMcp:{servers:{baton_task:{env:binding.env || binding.environment}}}},{action:'submit'});
 }
 if(['cursor','qwen'].includes(${JSON.stringify(provider)})){send({type:'system',subtype:'init',session_id:id});send({type:'result',subtype:'success',result});}
 if(${JSON.stringify(provider)}==='gemini'){send({type:'init',session_id:id});send({type:'message',role:'assistant',content:result,delta:true});send({type:'result',status:'success'});}
@@ -64,6 +66,11 @@ for(const provider of real==='cursor'?['cursor']:real==='qwen'?['qwen']:[]){
  const native=provider==='cursor'?(process.env.CURSOR_CONFIG_DIR || join(process.env.HOME,'.cursor')):join(process.env.HOME,'.qwen'),isolated=join(home,'.'+provider);await mkdir(isolated,{recursive:true});
  for(const name of provider==='cursor'?['cli-config.json']:['settings.json','oauth_creds.json']){const source=join(native,name);try{await lstat(source);await symlink(source,join(isolated,name));}catch(error){if(error.code!=='ENOENT')throw error;}}
 }
+// The desktop daemon resolves commands through the isolated login shell.
+if(!real) {
+ await symlink(process.execPath,join(bin,'node'));
+ await writeFile(join(home,'.zshrc'),'export PATH="$HOME/bin:$PATH"\n');
+}
 const env={...process.env,HOME:home,ZDOTDIR:home,PATH:bin+':'+process.env.PATH,BATON_DESKTOP_DATA_ROOT:data,BATON_LOG_DIR:join(root,'logs')};
 if(real==='cursor')env.CURSOR_CONFIG_DIR=join(home,'.cursor');
 if(real==='gemini')env.GEMINI_CLI_HOME=process.env.GEMINI_CLI_HOME || process.env.HOME;
@@ -75,7 +82,7 @@ const app=await electron.launch({...(bundle?{executablePath:resolve(bundle,'Cont
 try{
  const page=await app.firstWindow({timeout:120000});page.on('pageerror',e=>errors.push(e.message));await page.waitForURL(/^http:\/\/127\.0\.0\.1:/,{timeout:60000});const origin=new URL(page.url()).origin;
  const api=(path,body)=>page.evaluate(async({path,body})=>{const r=await fetch(path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});const data=await r.json();if(!r.ok)throw Error(data.error);return data;},{path,body});
- await page.goto(origin+'/login');await page.locator('#username').fill('portable-qa');await page.locator('#password').fill(password);await page.getByRole('button',{name:'登录',exact:true}).click();await page.locator('#account-name').waitFor();
+ await page.goto(origin+'/login');await page.locator('#username').fill('portable-qa');await page.locator('#password').fill(password);await page.getByRole('button',{name:'登录',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#account-name')?.textContent==='portable-qa');
  const flags=['--endpoint-file',join(data,'desktop-endpoint.json'),'--session-file',join(root,'cli/session.json')];await cli(['auth','login','--username','portable-qa','--password-stdin',...flags],{stdin:Readable.from([password+'\n'])});
  let extensionRole=null,extensionPluginId=null;const childProof=randomBytes(16).toString('hex'),skillProof=randomBytes(16).toString('hex'),mcpProof=randomBytes(16).toString('hex');
  if(extensionProof){
@@ -128,7 +135,7 @@ try{
    if(!real){const calls=(await readFile(join(root,'fixture-calls.jsonl'),'utf8')).trim().split('\n').map(JSON.parse).filter(c=>c.provider===provider&&c.communication);assert.equal(calls.length,2);assert.equal(calls[0].id,calls[1].id);}const chatConsole=await api('/api/communications/'+conversation.id+'/console');const calls=chatConsole.traces.filter(t=>t.providerSessionId);assert.equal(calls.length,2);assert.equal(calls[0].providerSessionId,calls[1].providerSessionId);assert.ok(calls.some(t=>t.sessionMode==='resume'));evidence.providers.at(-1).communicationResumed=true;
   }
  }
- for(const [theme,width]of[['minimal',1320],['warm',760]]){
+ for(const [theme,width]of[['light',1320],['dark',760]]){
   await app.evaluate(({BrowserWindow},{width})=>{const w=BrowserWindow.getAllWindows()[0];if(w.isMaximized())w.unmaximize();w.setContentSize(width,800);},{width});
   await page.goto(origin+'/settings/appearance');await page.locator(`[name=theme][value=${theme}]`).check();await page.goto(origin+'/settings/runtime');await page.locator('.runtime-provider-row').nth(8).waitFor();assert.equal(await page.locator('.runtime-provider-row').count(),9);
   const last=page.locator('[data-runtime-profile=runtime_opencode]');await last.locator('.runtime-config').click();await last.locator('[name=model]').waitFor();assert.ok(await page.locator('body').evaluate(el=>el.scrollWidth<=innerWidth));await page.screenshot({path:join(root,`runtime-${theme}-${width}.png`)});evidence.layouts.push({theme,width,providers:9});

@@ -301,7 +301,7 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       item.status = "running"; item.nextAttemptAt = null; item.attempts++; item.updatedAt = now(); event(item, "started", "开始回复"); save();
       return copy({ ...item, available: members(thread).some((member) => member.id === item.agentId && member.status === "active") });
     },
-    communicationContext(key, deliveryId, { includeHistory = false } = {}) {
+    communicationContext(key, deliveryId) {
       const thread = conversation(key), item = delivery(key, deliveryId);
       const all = messageIdsFor(key), cutoff = all.indexOf(item.messageId);
       const session = thread.sessions[item.agentId];
@@ -342,10 +342,7 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
         }
         laterHuman.reverse();
       }
-      // Provider handover rebuilds the native session separately from normal unread input.
-      const history = includeHistory ? all.slice(0,cutoff).map((_,i)=>project(i))
-        .filter(row => communicationVisibility(state,thread,row).includes(item.agentId)) : null;
-      return copy({ ...(laterHuman.length && {laterHuman}), ...(history && {history}), conversation: summary(thread,true), messages, message:current, targetReceived, hasEarlierUnread });
+      return copy({ ...(laterHuman.length && {laterHuman}), conversation: summary(thread,true), messages, message:current, targetReceived, hasEarlierUnread });
     },
     getCommunicationWorkspace(key) { return conversation(key).workspacePath || null; },
     prepareCommunicationWorkspace(key, workspaceRoot) {

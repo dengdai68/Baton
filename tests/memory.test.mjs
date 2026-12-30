@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 import {createRunFiles} from '../server/run-files.mjs';
-import {employeeMemoryBinding,recallForInvocation,manageEmployeeMemory} from '../server/memory/binding.mjs';
+import {employeeMemoryBinding,manageEmployeeMemory} from '../server/memory/binding.mjs';
 
 test('employee paths belong to workspace records; traversal and linked owners are rejected',async t=>{
   const root=await mkdtemp(join(tmpdir(),'baton-memory-path-'));
@@ -107,10 +107,18 @@ test('offline Chinese model recalls an employee preference in a different task',
     }
   }finally{await client.close();}
   const question='软件发版排在哪个工作日？';
-  const hits=await recallForInvocation(await spec('a','two'),question);
-  assert.equal(hits[0]?.content,'每周五安排软件版本发布。',JSON.stringify(hits));
-  assert.deepEqual(await recallForInvocation(await spec('b','two'),question),[]);
-  assert.deepEqual(await recallForInvocation(await spec('a','two'),'火星上有液态水吗？'),[]);
+  async function recall(employee,query) {
+    const mcp=new Client({name:'explicit-memory-query',version:'1'});
+    try {
+      await mcp.connect(new StdioClientTransport({...await spec(employee,'two'),stderr:'ignore'}));
+      const reply=await mcp.callTool({name:'recall',arguments:{query,mode:'hybrid'}});
+      assert.ok(!reply.isError);
+      return reply.structuredContent?.result ?? reply.content.map(item=>JSON.parse(item.text));
+    } finally { await mcp.close(); }
+  }
+  const hits=await recall('a',question);
+  assert.equal(hits[0]?.content,'每周五安排软件版本发布。');
+  assert.deepEqual(await recall('b',question),[]);
 });
 
 test('directory memory management does not create empty databases or follow linked databases',async t=>{

@@ -4,9 +4,9 @@ import { taskUsageMarkup } from "../usage.mjs";
 import { usageSummary } from "/client/usage.mjs";
 import { $t, $tm } from "/client/i18n.mjs";
 import { runtimeLabel } from "/client/runtime-providers.mjs";
-import { messageMemberButton, employeeDetailMarkup, stopExecutionButton } from "../communication.js";
+import { employeeDetailMarkup, employeeRolePrompts, stopExecutionButton } from "../communication.js";
 import { extensionAvatarColor } from "../marketplace.mjs";
-import { workflowProgressRows, formatExactTime as exactTime, roleExecutionStatus, workflowDisplay } from "/client/console-projections.mjs";
+import { workflowProgressRows, formatExactTime as exactTime, roleExecutionStatus } from "/client/console-projections.mjs";
 import { state } from "./state.mjs";
 import { loadVendor, $, pill, roleColor, initialsOf } from "./components.mjs";
 import { attachEmployeeMemories } from "./employee-memory.mjs";
@@ -30,40 +30,39 @@ export function createWorkspaceDetails({ communicationUI }) {
 
   /** Show the task directory with its copy and open actions. */
   function workspaceDirectoryDetails(task) {
-    const absolute = task.workspacePath || "";
-    const taskRoot = (task.taskWorkspacePath || "").replace(/\/+$/, "");
-    const relative = taskRoot && absolute.startsWith(`${taskRoot}/`)
-      ? `…/${absolute.slice(taskRoot.length + 1)}`
-      : absolute.replace(/\/+$/, "").split("/").at(-1) || ".";
-    return html`<h5>${$t("工作目录")}</h5><div class="workspace-path"><span title="${absolute}">${relative}</span><button class="text-action" data-copy="${absolute}">${$t(
-      "复制")}</button><button class="text-action" data-open-workspace-directory>${$t("打开")}</button></div>`;
+    return html`<dd class="workspace-directory-actions"><button class="text-action" data-open-workspace-directory>${$t("打开工作目录 ↗")}</button>
+      <button class="text-action" data-copy="${task.workspacePath || ""}">${$t("复制")}</button></dd>`;
   }
 
   /** Show an employee profile and progressively fill runtime and usage details. */
   async function showEmployeeDetail(member, {drawer = false} = {}) {
     await Promise.all([loadVendor("marked"),loadVendor("dompurify")]).catch(() => {});
-    const profileMarkup=employee=>employeeDetailMarkup(employee,{showRuntime:!drawer,renderContent:markdownContent,renderAvatar:agent=>html`<span class="agent-card-avatar ${roleColor(agent)}">${initialsOf(
-      agent)}</span>`});
-    openModal(drawer ? html`<header class="directory-detail-header"><h2>${$t("员工详情")}</h2><button type="button" class="small-button" data-profile-chat>${$t("对话")}</button><button type="button"
-      class="small-button" data-edit-agent="${member.id}">${$t("编辑")}</button><button type="button" class="ghost-button" data-close-modal aria-label="${$t("关闭员工详情")}">×</button></header><div
-      class="directory-detail-body"><div data-employee-profile>${profileMarkup(member)}</div><section class="employee-profile-section" data-employee-runtime><h4>${$t(
-      "运行配置")}</h4><p class="field-hint" role="status">${$t("正在读取…")}</p></section><section class="employee-profile-section" data-employee-tools><h4>${$t("工具")}</h4><p class="field-hint"
-      role="status">${$t("正在读取…")}</p></section></div>` : html`${profileMarkup(member)}<div class="form-actions"><button class="ghost-button" data-close-modal>${$t(
-        "关闭")}</button></div>`, {drawer});
+    const close = html`<button type="button" class="ghost-button" data-close-modal aria-label="${$t("关闭员工详情")}">×</button>`;
+    const toolbar = drawer ? html`<header class="directory-detail-header"><h2>${$t("员工详情")}</h2>
+      <button type="button" class="small-button" data-profile-chat>${$t("对话")}</button>
+      <button type="button" class="small-button" data-edit-agent="${member.id}">${$t("编辑")}</button>${close}</header>` : '';
+    const profileMarkup = employeeDetailMarkup(member, {
+      showRuntime:!drawer, renderContent:markdownContent, closeControl:drawer ? '' : close,
+      renderAvatar:agent=>html`<span class="agent-card-avatar ${roleColor(agent)}">${initialsOf(agent)}</span>`,
+      extraSections:drawer ? html`<section class="employee-profile-section" data-employee-runtime><h4>${$t("运行配置")}</h4>
+        <p class="field-hint" role="status">${$t("正在读取…")}</p></section>
+        <section class="employee-profile-section" data-employee-tools><h4>${$t("工具")}</h4>
+        <p class="field-hint" role="status">${$t("正在读取…")}</p></section>` : '',
+    });
+    openModal(html`${toolbar}${profileMarkup}`, {drawer});
     $('#modal-content').closest('.modal').classList.add('employee-detail-modal');
     if(!drawer)return;
     const usageSection = document.createElement('section');
     usageSection.className = 'employee-profile-section';
     setHtml(usageSection, html`<h4>${$t("近 30 天用量")}</h4><p role="status">${$t("正在读取…")}</p>`);
-    const profileBody = $('#modal-content .directory-detail-body') || $('#modal-content');
+    const profileBody = $('#modal-content .employee-profile-body');
     profileBody.append(usageSection);
     attachEmployeeMemories(profileBody,member);
     const usageStatus = usageSection.querySelector('p');
     api('/api/agents/'+encodeURIComponent(member.sourceAgentId || member.id)+'/usage?period=30d')
       .then(report => { usageStatus.textContent = usageSummary(report.totals); })
       .catch(error => { usageStatus.textContent = $tm(error.message); });
-    $('#modal-content').closest('.modal').classList.add('detail-drawer');
-    const host=$('[data-employee-profile]'),runtimeHost=$('[data-employee-runtime]'),toolsHost=$('[data-employee-tools]');
+    const runtimeHost=$('[data-employee-runtime]'),toolsHost=$('[data-employee-tools]');
     $('[data-profile-chat]').onclick=()=>{closeModal();communicationUI.open('agent',member.id);};
     const tools=['pluginIds','mcpIds'].flatMap((key,index)=>[...new Set([...(member.runtime?.extensionSelection?.[key] || []),...(member.inheritedExtensionSelection?.[key] || [])])].map(id=>({
       id,kind:index?'MCP':$t("插件"),path:index?'mcp-marketplace':'marketplace'})));
@@ -72,10 +71,13 @@ export function createWorkspaceDetails({ communicationUI }) {
       Promise.allSettled((member.roleIds || []).map(id=>api(`/api/roles/${encodeURIComponent(id)}`).then(result=>result.role))),
       Promise.allSettled(tools.map(tool=>api(`/api/runtime/${tool.path}/${encodeURIComponent(tool.id)}`)))
     ]);
-    if(!host.isConnected)return;
-    setHtml(host, html`${profileMarkup({...member,roles:roles.map((result,index)=>result.status==='fulfilled'?result.value:{name:state.roles.find(role=>role.id===member.roleIds[index])?.name || $t(
-      "角色"),
-      prompt:$t("角色提示词读取失败")})})}`);
+    if(!profileBody.isConnected)return;
+    const boundRoles=roles.map((result,index)=>result.status==='fulfilled'?result.value:{
+      name:state.roles.find(role=>role.id===member.roleIds[index])?.name || $t("角色"), prompt:$t("角色提示词读取失败"),
+    });
+    profileBody.closest('.employee-profile').querySelector('.employee-profile-roles').textContent=boundRoles.map(role=>role.name).join(' · ');
+    const prompt=profileBody.querySelector('.employee-profile-prompt');
+    setHtml(prompt,html`${markdownContent(member.systemPrompt || $t("未填写"))}${employeeRolePrompts(boundRoles,markdownContent)}`);
     const profile=profiles?.find(profile=>profile.id===member.runtime?.profileId);
     setHtml(runtimeHost, html`<h4>${$t("运行配置")}</h4>${profile?html`<dl class="employee-runtime-details"><dt>${$t("运行时")}</dt><dd>${runtimeLabel(profile.provider)}</dd><dt>${$t("模型")}</dt><dd>${
       (member.runtime?.model ?? profile.model) || $t("CLI 默认模型")}</dd><dt>${$t("思考等级")}</dt><dd>${(member.runtime?.effort ?? profile.effort) || $t("默认")}</dd></dl>`:html`<p class="field-hint" role="${profiles?'status':'alert'}">${profiles
@@ -125,37 +127,26 @@ export function createWorkspaceDetails({ communicationUI }) {
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
           <rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg></button></div>`;
     });
-    const running = (workspace.traces || []).filter(trace => trace.status === "running");
     return html`<aside id="workspace-details" class="workspace-details" aria-label="${$t("任务详情")}" ${view.detailsOpen ? "" : "hidden"}>
       <h4>${$t("概要")}</h4>
       <dl class="workspace-properties">
         <div><dt>${$t("状态")}</dt><dd>${pill(run.status, run.status === "paused" && run.idlePatrolStopped ? $t("已挂起 · 等待新指令") : undefined)}</dd></div>
-        <div><dt>${$t("经理")}</dt><dd>${messageMemberButton(run.manager, run.manager?.name || "—")}</dd></div>
         <div><dt>${$t("开始")}</dt><dd><time title="${run.startedAt || run.createdAt ? exactTime(run.startedAt || run.createdAt) : "—"}">${run.startedAt || run.createdAt ? exactTime(run.startedAt
         || run.createdAt) : "—"}</time></dd></div>
-        <div><dt>${$t("工作流@@field")}</dt><dd><button class="text-action task-workflow-link" data-task-workflow-details>${workflowDisplay(run.task.workflowSnapshot).name || $t(
-          "当前工作流")} ↗</button></dd></div>
         ${run.task.sourceChat ? html`<div><dt>${$t("任务来源")}</dt><dd><button class="text-action" data-source-chat="${run.task.sourceChat.conversationId}">${$t("返回群聊")}</button></dd></div>` : ''}
         ${taskUsageMarkup(workspace.taskUsage)}
-        <div><dt>${$t("当前执行")}</dt><dd>${running.length ? running.map((trace,i) => {
-          const agent = agents.find(agent => agent.id === trace.agentId);
-          return html`${i ? '、' : ''}${messageMemberButton(agent, agent?.name || trace.agentId)}`;
-        }) : $t("暂无执行成员")}</dd></div>
-        <div><dt>${$t("数字员工")}</dt><dd>${$t("{0} 位", [agents.length])}</dd></div>
-        <div><dt>${$t("文件")}</dt><dd><button class="text-action" data-ws-tab="directory">${$t("打开工作目录 ↗")}</button></dd></div>
+        <div><dt>${$t("文件")}</dt>${workspaceDirectoryDetails(run.task)}</div>
         ${run.task.kind === 'automation' ? html`<div><dt>${$t("任务来源")}</dt><dd>${$t("自动化 · 配置 v{0}",
           [run.task.automationVersion])}</dd></div>${run.confirmedBy ? html`<div><dt>${$t("完成方式")}</dt><dd>${run.confirmedBy === 'automation' ? $t("自动确认") : $t("手动确认")} · ${exactTime(
             run.confirmedAt)}</dd></div>` : run.status === 'awaiting_acceptance' ? html`<div><dt>${$t("验收安排")}</dt><dd>${$t("下一轮开始前自动确认，也可提前确认完成。")}</dd></div>` : ''}` : ''}
       </dl>
-      <details class="workspace-workflow-focus" data-workspace-disclosure="workflow-focus" ${view.disclosures?.["workflow-focus"] === false ? "" : "open"}><summary>${$t(
-        "工作流进度")}</summary><ol class="workflow-focus-list">${progressRows.length ? progressRows : html`<li class="workflow-focus-empty">${$t("暂无工作流节点")}</li>`}</ol><p class="workflow-focus-note">${$t(
-        "节点状态由任务负责人更新。")}</p></details>
+      <details class="workspace-workflow-focus" data-workspace-disclosure="workflow-focus" ${view.disclosures?.["workflow-focus"] === false ? "" : "open"}><summary>${$t("工作流@@field")}
+        <button type="button" class="text-action" data-task-workflow-details>${$t("详情")}</button></summary><ol class="workflow-focus-list">${progressRows.length ? progressRows : html`<li class="workflow-focus-empty">${$t("暂无工作流节点")}</li>`}</ol></details>
       <section class="task-member-section"><header><h5>${$t("成员")}<span>${agents.length}</span></h5>
         ${!run.task.archivedAt && !["completed","cancelled"].includes(run.status) ? html`<button class="text-action member-console-icon" data-edit-task-members
           aria-label="${$t("编辑任务成员")}" title="${$t("添加或移除成员")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
           <path d="M12 5v14M5 12h14"/></svg></button>` : ''}</header><div class="task-member-list">${memberRows}</div></section>
       <section class="workspace-context">${taskDescriptionMarkup(run.task, view)}</section>
-      <section class="workspace-directory-details" id="workspace-directory-details">${workspaceDirectoryDetails(run.task)}</section>
     </aside>`;
   }
 

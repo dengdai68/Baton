@@ -46,7 +46,7 @@ Qwen 的指令摘要和快照取实际传给 --append-system-prompt 的文本。
 
 无法通过原生命令安全查询模型目录时返回明确错误并保留手工输入，不编造模型/档位。安装只读检查执行 PATH；未安装的槽位仍可见，但不能启用、测试或启动。账号登录继续由各 CLI 自己管理。
 
-OpenCode 使用 `opencode api --standalone model.list` 查询模型及变体元数据，只投影可公开模型字段。Gemini 的应用系统指令通过私有 `GEMINI_SYSTEM_MD` 文件传递，按成员创建稳定的私有 `GEMINI_CLI_HOME`；继承普通用户偏好以及账号、模型和连接环境，仅加载所选 Skill/MCP，关闭未选择的 Hook，并显式跳过目录交互信任提示；Qwen追加系统指令，Kimi Code 2 使用创建时绑定的 Markdown Agent，每轮从私有指令文件读取最新应用说明，Pi追加系统文件，OpenCode 使用本轮私有 Agent 配置、独立服务器及关闭自动更新。Cursor没有独立系统指令参数时，显式在本轮消息前缀传入应用指令，属于传输能力限制，不能声称为原生system角色。新增适配器通过相同私有历史桥加载 baton_platform、baton_task、baton_conversation 及本轮可用的 baton_team，不另造历史接口。
+OpenCode 使用 `opencode api --standalone model.list` 查询模型及变体元数据，只投影可公开模型字段。Gemini 的应用系统指令通过私有 `GEMINI_SYSTEM_MD` 文件传递，按成员创建稳定的私有 `GEMINI_CLI_HOME`；继承普通用户偏好以及账号、模型和连接环境，仅加载所选 Skill/MCP，关闭未选择的 Hook，并显式跳过目录交互信任提示；Qwen追加系统指令，Kimi Code 2 使用创建时绑定的 Markdown Agent，每轮从私有指令文件读取最新应用说明，Pi追加系统文件，OpenCode 使用本轮私有 Agent 配置、独立服务器及关闭自动更新。Cursor没有独立系统指令参数时，显式在本轮消息前缀传入应用指令，属于传输能力限制，不能声称为原生system角色。新增适配器通过相同私有历史桥加载 baton_platform、baton_task、baton_conversation，不另造历史接口。
 
 ## 原生接口依据
 
@@ -138,22 +138,22 @@ Cursor、Gemini、Qwen 和 Pi 的成员配置投影包含普通用户偏好。Ki
 
 跨 Provider 汇总保留各原生分项。展示的 totalTokens 优先取 Provider 的明确总数，否则只合并互不重叠的分项。Claude、Cursor、Pi、DSH 和 OpenCode 的缓存需另计；OpenCode 的 reasoning 也需另计。
 
-原生工具配置可同时登记 baton_platform、baton_task、baton_conversation、baton_team 和 baton_memory，后者的员工和来源由宿主设置。
+原生工具配置可同时登记 baton_platform、baton_task、baton_conversation 和 baton_memory，后者的员工和来源由宿主设置。
 
 ## 正文与协调
 
 所有适配器都须支持无 outputSchema 的最终文本和按调用注入的私有 MCP。任务与沟通不下发最终输出 Schema，不运行格式纠正。CLI 自身的 JSONL、SDK 事件以及内部历史压缩的结构化输出仍按各自契约处理。
 
-单聊不加载交互服务。任务和群聊通过最终正文 `<mention:员工ID/>` 定向投递，经理派工、成员咨询与完成回报共用这一格式。普通 @姓名、引用和代码示例不唤醒成员。任务按投递职责提供 coordinate 和 ask_user。每轮使用独立 socket，不能依赖原生会话缓存的旧工具或旧环境。真实验收要看工具回执、成员实际收到的指令、原生会话 ID 与最终待验收状态。
+单聊不加载交互服务。任务和群聊通过最终正文 `<mention:员工ID/>` 定向投递，经理派工、成员咨询与完成回报共用这一格式。普通 @姓名、引用和代码示例不唤醒成员。任务中 baton_task 始终提供 resume_execution，按投递职责提供 coordinate 和 ask_user。每轮使用独立 socket，不能依赖原生会话缓存的旧工具或旧环境。真实验收要看工具回执、成员实际收到的指令、原生会话 ID 与最终待验收状态。
 
 九种 Runtime 的实际子进程接收环境变量。设置中的连接测试和模型目录使用 Runtime 默认值；任务与沟通调用另外应用员工覆盖。
 
-同一连接只修改模型或思考等级时沿用原生会话。跨 Provider 交接使用目标 Runtime 的现有结构化输出能力分段总结长历史。汇总用量时区分摘要调用与业务会话的累计基线，详见 [提示词组装](22-prompt-assembly.md)。
+同一连接只修改模型或思考等级时沿用原生会话。跨 Provider 交接仅给出查询指引，详见 [提示词组装](22-prompt-assembly.md)。
 
 ## 适配契约与切换
 
 每个 Provider 显式声明传输、结构化输出、纠错和会话能力，未接入的控制操作不得当作支持。Baton 以执行尝试、原生会话和轮次共同判定事件归属。仅归属本轮的事件能确认输入、累计费用或结束调用。回放只保存经过白名单投影的协议事件类别、相对顺序、匿名句柄和结束结果，不保存提示词、参数、工具内容或身份凭据。
-切换 Provider 时按当前任务或当前会话的可见范围生成交接资料，按时间顺序传给目标 Provider。超出预算时保留可核对原文、滚动摘要和近期原文。模型和思考等级变化不触发跨 Provider 交接。没有历史会话恢复入口。
+切换 Provider 时新会话通过 MCP 按需查询既有执行与历史，无额外摘要调用。模型和思考等级变化不触发跨 Provider 交接。
 
 各 Provider 的普通任务执行都可注册同一 `ask_user` 工具；保存成功后忽略迟到的协调输出，经理不因缺少协调动作而重试。
 

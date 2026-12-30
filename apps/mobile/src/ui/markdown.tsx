@@ -1,8 +1,8 @@
-import { mentionMarkdown, mentionKey, mentionLabel } from '@shared/contracts/addresses.mjs';
+import { mentionMarkdown, messageTokenizer, mentionKey, mentionLabel } from '@shared/contracts/addresses.mjs';
 // Safe Markdown for collaboration, chat and file previews. Parsed with marked
 // (the Mac client's parser) and rendered to native views: raw HTML is shown as
 // text, only http(s)/mailto links open, @mentions of known members are tinted.
-import { type Token, type Tokens, lexer } from 'marked';
+import { type Token, type Tokens, Tokenizer, lexer } from 'marked';
 import { type ReactNode, useMemo } from 'react';
 import { Linking, ScrollView, Text, type TextStyle, View } from 'react-native';
 
@@ -21,7 +21,7 @@ export function Markdown({ content, renderImage, flowcharts, mentions = [], size
   const { colors, type } = theme;
   const tokens = useMemo(() => {
     try {
-      return lexer(mentionMarkdown(content || ''), { gfm: true, breaks: true });
+      return lexer(mentionMarkdown(content || ''), { gfm: true, breaks: true, tokenizer: messageTokenizer(Tokenizer) });
     } catch {
       return [{ type: 'paragraph', raw: content, text: content, tokens: [{ type: 'text', raw: content, text: content }] }] as Token[];
     }

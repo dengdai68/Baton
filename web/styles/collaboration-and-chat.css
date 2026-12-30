@@ -132,7 +132,6 @@
 .communication-mentions .mention-name { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .communication-mentions button[aria-selected="true"] { background:var(--bg-selected); }
 .communication-error:not(:empty) { padding:10px;color:var(--danger-ink); }
-.communication-older { align-self:center;margin:8px; }
 @media (max-width:760px) {
   .communication-layout { grid-template-columns:minmax(0,1fr);height:auto;min-height:0; }
   .communication-sidebar { max-height:260px; }
@@ -234,7 +233,6 @@ button.message-identity {
   color:inherit; font:inherit; text-align:inherit; cursor:pointer; min-width:0;
   vertical-align:baseline; border-radius:3px;
 }
-button.message-identity:hover { text-decoration:underline; text-underline-offset:2px; }
 button.message-identity:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .collaboration-row > button.message-identity { align-self:start; display:flex; }
 .communication-heading button.message-identity { max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

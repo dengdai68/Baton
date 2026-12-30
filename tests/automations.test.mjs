@@ -33,7 +33,7 @@ test('automatic runs isolate list, participants, prompts and human commands; ord
     assert.throws(()=>store.askQuestion(dispatch.id,{audience:'human',question:'请回答'},null),/自动化/);
     assert.throws(()=>store.addMessage({runId:run.id,recipientHuman:true,sender:{type:'agent',id:run.manager.id},content:'请回答'}),/自动化/);
     const prompt=taskPrompt({task,run,node:task.workflowSnapshot.nodes[0],trace:{id:'trace'},agent:run.manager,directory:'tmp',cwd:'tmp',workspace:store.getRunWorkspace(run.id),messages:[],roster:run.participants,mode:'manager',delivery:{id:dispatch.id,patrol:true},session:{}});
-    assert.match(prompt.systemPrompt,/全自动任务/);assert.doesNotMatch(prompt.systemPrompt,/audience（agent 或 human）|需要人类回答时/);
+    assert.match(prompt.systemPrompt,/任务类型：自动化任务/);assert.doesNotMatch(prompt.systemPrompt,/audience（agent 或 human）|需要人类回答时/);
     const sent=store.submitHumanMessage(run.id,{content:'补充本轮目标'});
     assert.equal(sent.message.recipient.id,run.manager.id);
     assert.equal(sent.message.runId,run.id);

@@ -127,6 +127,7 @@ async function viewFunction(file, name, next, context) {
 test("employee profiles and the file explorer keep role names and file paths in their original elements", async t => {
   const { employeeDetailMarkup, imageButton } = await import("../web/communication.js");
   const profile = String(employeeDetailMarkup({ name: badName, roles: [{ name: badDescription }] }));
+  assert.match(profile, /<header class="employee-profile-identity">[\s\S]*?<\/header>\s*<div class="employee-profile-body">/);
   assert.ok(profile.includes("<h3>" + safeName + "</h3>"));
   assert.ok(profile.includes("<h5>" + safeDescription + "</h5>"));
   const tree = await viewFunction("app/files.mjs", "workingFileTree", "function directoryPageMarkup(", { directoryNodeIcon: () => html`<i></i>` });

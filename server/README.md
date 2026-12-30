@@ -1,6 +1,6 @@
 # 控制面
 
-群聊晚到的人类更正通过 communicationContext 的 laterHuman 传给群聊用户模板，仅包含可见的序号、发件人和正文。原投递和回执不变。任务按本轮输入与未读协作记录判断，所有场景都不自动补回点。
+群聊晚到的人类更正随未读历史提供，仅包含可见的序号、发件人和正文。原投递和回执不变。任务按本轮输入与未读协作记录判断，所有场景都不自动补回点。
 
 沟通列表和详情共用 preview，群聊点名按成员名称显示后再截断，保留原始消息中的员工 ID 标签。
 
@@ -80,7 +80,7 @@ Server 优先从实例目录 setting.json 的 env.BATON_RELAY_URL 读取 Relay �
 
 导航接口每次从任务目录查询待处理任务数量。SQLite 计数使用普通未归档任务的当前状态，和列表匹配。
 
-成员会话（任务 `run.memberSessions` 与沟通 `thread.sessions`）在只换模型时保留。跨 Provider 时由 `runtime-handover.mjs` 准备当前 Run 完整公开协作或本员工可见的聊天历史，超长时调用新 Runtime 分段总结，主调用确认输入后清除交接标记。
+成员会话仅更换模型时保留。跨 Provider 时由 prompts.mjs 提供控制台与历史查询指引，主调用确认输入后清除交接标记。
 
 `index.mjs` 装配桌面接口、工作空间网关和后台恢复。`workspace-admin.mjs` 是独立部署入口，`workspace-http.mjs` 与 `workspace-identity.mjs` 负责远端访问和设备会话。`store.mjs`、`persistence.mjs` 与 `orchestrator.mjs` 分别处理领域状态、SQLite 持久化和执行调度。`run-files.mjs` 管理运行文件。[runtime/](runtime/README.md) 连接各 Provider，[history/](history/README.md) 提供受控历史查询。
 
@@ -124,9 +124,9 @@ Codex 的平台历史 MCP 接收 Bridge 全部自有环境，包含打包版 Nod
 
 私有提示词快照保留完整脱敏系统指令/本轮输入，共享控制台展示完整内容和已确认原生会话 ID；静态应用图标 PNG 返回正确 MIME。员工姓名/职责/能力及插件/MCP 选择变化续接原生沟通会话，下一次调用应用新配置；只有实际 Runtime 连接或启动目录变化才重建。Codex Apps 在调用级关闭，不修改全局配置。
 
-群聊的当前指令并入开头，独立的【输出协议】的点名规则说明如何点名和回报结果。
+群聊使用独立的【当前指令】，独立的【输出协议】的点名规则说明如何点名和回报结果。
 
-[四场景提示词模板](prompt-templates/README.md)管理固定文案。每份系统模板末尾的 `@@ tools` 按类型说明工具使用时机。prompts.mjs 筛选和格式化系统指令与当前输入。同批人类澄清答复在本轮请求中合并为连续的“问题N / 回答”，保留逐题附件但不重复原问题引用和消息外壳；成员咨询与普通消息格式不变。系统层含身份、稳定环境、成员目录和各 purpose 的规则，经理另获 Run 级工作流引用。本轮请求内注明非经理协调用途和适用的节点 ID，任务与群聊的未读会话历史为空时显示“无”，单聊省略这一段，文件位置随职责增量送达。成员输入回执记录最终应用指令的 SHA256，Codex 续接时若已确认摘要缺失或变化，经 app-server 的 `thread/inject_items` 写入完整 developer 消息，进程正常退出后记录 `instructions.synced` 再执行本轮。员工绑定角色的共用提示词作为快照数据（有序 `roleSnapshots`，已有单角色历史仍读取冻结值）并入身份段，组装层不查询 Store。Store 游标在模型产生内容或成功返回后确认，明确目标也不重投，不重放原生历史；派工使用经理显式员工 ID。协议见 docs/22。
+[四场景提示词模板](prompt-templates/README.md)管理固定文案。模板只替换普通变量，可选内容在填值前组装。【工具使用】和记忆说明直接写在各场景系统模板中，组装时整体渲染一次，工具权限单独校验。prompts.mjs 筛选和格式化系统指令与当前输入。同批人类澄清答复在本轮请求中合并为连续的“问题N / 回答”，保留逐题附件但不重复原问题引用和消息外壳；成员咨询与普通消息格式不变。系统层含身份、稳定环境、成员目录和各 purpose 的规则，经理另获 Run 级工作流引用。本轮请求保留适用的节点 ID，省略内部投递分类，任务与群聊的未读会话历史为空时显示“无”，单聊省略这一段，文件位置随职责增量送达。成员输入回执记录最终应用指令的 SHA256，Codex 续接时若已确认摘要缺失或变化，经 app-server 的 `thread/inject_items` 写入完整 developer 消息，进程正常退出后记录 `instructions.synced` 再执行本轮。员工绑定角色的共用提示词作为快照数据（有序 `roleSnapshots`，已有单角色历史仍读取冻结值）并入身份段，组装层不查询 Store。Store 游标在模型产生内容或成功返回后确认，明确目标也不重投，不重放原生历史；派工使用经理显式员工 ID。协议见 docs/22。
 
 Store 拥有 roles 集合：名称＋纯文本提示词，员工经 有序 `roleIds` 多选绑定（可空数组），绑定校验存在性；Task 创建冻结整组 `roleSnapshots` 文本，沟通投递在发送/重试时嵌入，删除拒绝当前员工（含停用）引用并列出名称。HTTP 提供认证 `/api/roles` CRUD 与 bootstrap 摘要；Runtime 不持有角色状态。
 
@@ -287,7 +287,7 @@ Store.subscribeNotifications 发布未来已提交的任务待验收/完成及�
 
 慢请求诊断：index 在 accountRequest 计时，耗时 ≥ `BATON_SLOW_REQUEST_MS`（默认 500 ms，0–60000，非法值写 `http.slow_request_threshold_invalid` 并用默认）记录 `http.request_slow`（method、pathname、queryKeys 仅参数名、status、elapsedMs、responseBytes、remote、thresholdMs），桌面与手机网关共用；SSE 建立后即返回，不计入长连接时长。
 
-经理使用正文标签派工，通过 baton_team.coordinate 等待或提交。桥在单次调用中暂存动作，成功结束后由 Orchestrator 交给 Store 与正文一起提交。
+经理使用正文标签派工，有未结束的投递时可用正文结束本轮，工作结束后通过 baton_task.coordinate 提交验收。自动化成员与经理可报告失败。桥在单次调用中暂存动作，成功结束后由 Orchestrator 交给 Store 与正文一起提交。
 
 目录顺序：`persistence.queryEntities` 让员工、角色、团队、工作流按写入位置倒序（最新创建在前），任务与沟通会话按最近活动倒序；`/api/{agents,roles,teams,workflow-templates}?page=` 的 App 目录页与 CLI list 因此同序。不带 `page` 的完整列表保持原有顺序，HTTP 参数与字段不变。
 
@@ -394,7 +394,7 @@ MCP 的 tools 路由仅为本机请求开启交互式授权，远程请求仍可
 
 GET /api/runs/:runId/working-directory/git?path=DIR 只读查询一个可见目录。Run Files 检查路径、忽略规则和符号链接，Workspace Git 校验仓库根并读取当前 HEAD。普通目录返回 isGitRepository=false，仓库返回 gitBranch 和 gitShortCommit，未适用的值为 null。
 
-`history/interaction-mcp.mjs` 是普通任务人类澄清的受控 MCP 入口。一次 `ask_user` 用 `questions` 批量提交 1 至 5 题。整批只创建一条提问消息，返回共用的 `questionId`、`sequence` 和 `questionCount`。整批答复引用该 ID，原子保存为一条新消息。投递用 `waitingMessageId` 等待该消息。
+`history/mcp.mjs` 是普通任务人类澄清的受控 MCP 入口。一次 `ask_user` 用 `questions` 批量提交 1 至 5 题。整批只创建一条提问消息，返回共用的 `questionId`、`sequence` 和 `questionCount`。整批答复引用该 ID，原子保存为一条新消息。投递用 `waitingMessageId` 等待该消息。
 
 任务未读会话历史按实际消息取最近 20 条。成员确认接收本轮输入后，以上次选取输入时的末条消息为界，此前未展示的旧背景不再自动回填，仍可主动查询。新投递中明确转交的旧消息不受此限制。一次批量提问及其答复各占一条，各自记录已读回执。
 

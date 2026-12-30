@@ -20,7 +20,7 @@ HTTP/CLI 拒绝 `skillIds`、员工 `mcpJson`、连接字段、手工路径及�
 
 ## 运行中任务与沟通的 Runtime 生效时机
 
-修改员工的 Runtime（切换 provider、模型或可执行文件）对正在运行的任务和沟通在下一轮生效：每个新 Trace 使用员工当时的姓名、说明、职责、能力、角色提示词和有效 Runtime；执行中的 Trace 保留本轮输入快照。同一 Provider 下只改模型或思考等级保留原会话。跨 Provider 时新会话自动接收历史，详见 [领域模型](03-domain-model.md) 与 [提示词组装](22-prompt-assembly.md)。员工被删除或当前配置失效时沿用任务冻结的 Runtime。
+修改员工的 Runtime（切换 provider、模型或可执行文件）对正在运行的任务和沟通在下一轮生效：每个新 Trace 使用员工当时的姓名、说明、职责、能力、角色提示词和有效 Runtime；执行中的 Trace 保留本轮输入快照。同一 Provider 下只改模型或思考等级保留原会话。跨 Provider 时新会话收到历史查询指引，详见 [领域模型](03-domain-model.md) 与 [提示词组装](22-prompt-assembly.md)。员工被删除或当前配置失效时沿用任务冻结的 Runtime。
 
 测试按钮使用保存配置、新会话与空扩展调用真实 CLI/模型；成功须验证结构化应答。失败/超时写本机日志，页面只显示结果和日志路径。不创建业务任务，也不等于任务可交付。沿用各 CLI 自身登录，不新增模型 Token/Base URL 存储。
 
@@ -147,7 +147,7 @@ MCP 工具搜索、分页和强制刷新参数见[CLI 资源查询](21-configura
 GitHub 官方端点 https://api.githubcopilot.com/mcp/ 通过本机浏览器展示设备码。复制后前往 GitHub 确认，返回 Baton 查看结果。仅输入本人发起的设备码。默认请求 read:user，不申请私有仓库写权限。需要额外权限时可手动配置最小权限的 Authorization 请求头。员工执行时不会拉起登录。市场安装、手动输入和已安装条目按地址识别，不依赖名称。
 
 
-普通任务执行中的 `baton_team` 是平台保留 MCP，与 `baton_platform`、`baton_task`、`baton_conversation`、`baton_memory` 一样不能由员工扩展配置冒充或覆盖。
+原 `baton_team` 已并入 `baton_task`，旧名称仍保留，与 `baton_platform`、`baton_task`、`baton_conversation`、`baton_memory` 一样不能由员工扩展配置冒充或覆盖。
 
 仓库 Skill 随任务当前 checkout 发现，独立于员工和角色的插件绑定。App 与 CLI 启动的任务走相同执行入口，不产生新的安装记录、配置字段或命令。详见 [Runtime 能力矩阵](29-runtime-providers.md#任务仓库-skill-与-runtime-能力矩阵)。
 

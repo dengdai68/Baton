@@ -72,7 +72,7 @@ Provider 子进程在原生启动环境上叠加 Runtime 默认变量和员工�
 
 `runtimeCapabilities` 描述 Baton 实际适配的能力。Codex app-server 先确认 thread 与 turn，再回放提前到达的该轮事件。OpenCode 在统计与结果提取之前过滤无关会话。
 
-普通任务的人类澄清由执行范围内的 `baton_team.ask_user` 保存，返回 waiting 后释放当前执行，不保持 MCP 连接等待用户。
+普通任务的人类澄清由执行范围内的 `baton_task.ask_user` 保存，返回 waiting 后释放当前执行，不保持 MCP 连接等待用户。
 
 任务调用在校验员工插件之外合并本轮仓库 Skill，沟通和探测维持原入口。新接入及能力变更对照 [Runtime 能力矩阵](29-runtime-providers.md#任务仓库-skill-与-runtime-能力矩阵) 与 [维护技能](../.codex/skills/baton-runtime/SKILL.md)。
 

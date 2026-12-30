@@ -96,6 +96,7 @@ window.addEventListener("storage", (event) => {
 bindActionMenus();
 
 const automationUI = createAutomationUI({ api, pill, exactTime, toast, catalog: () => state, showWorkflow: (...args) => catalog.workflowDetails(...args),
+  showEmployee: member => details.showEmployeeDetail(member),
   headerActions:$('#automations-header-actions'),
   edit: (existing, { draft } = {}) => taskForm.newTaskModal({ automation: true, existing, draft }),
   navigate: id => { state.automationId=id; navigation.setView("automations"); },

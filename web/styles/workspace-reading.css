@@ -33,8 +33,6 @@
 .workspace-brief { padding:0 0 14px; }
 .workspace-brief p { margin:0 0 10px; font-size:13px; line-height:1.8; white-space:pre-wrap; overflow-wrap:anywhere; }
 .workspace-brief > small { display:block; margin-top:8px; color:var(--text-secondary); font-size:var(--fs-caption); }
-#run-workspace .workspace-path { max-width:100%; margin:0; white-space:normal; overflow-wrap:anywhere; font-size:11px; }
-#run-workspace .workspace-path button { flex:none; margin-left:8px; font-size:11px; }
 #run-workspace .workflow-diagram { margin:0 0 12px; }
 #run-workspace .workflow-diagram-head { display:none; }
 #run-workspace .task-workflow-viewport { height:156px; }

@@ -69,7 +69,6 @@
 .artifact-files { background:var(--bg-subtle); }
 .orbit { border-color:var(--border); }
 .orbit-two { border-color:var(--border); }
-.workspace-path { background:var(--bg-subtle); }
 .live-indicator .live-dot { box-shadow:0 0 0 3px rgba(168,217,78,.2); }
 
 /* ============ 风格重构：去线条化 · 大圆角 · 松弛排版 · 柔和分层 ============ */
@@ -79,7 +78,7 @@
 .check-option,.message-bubble,.artifact-file,.ack-row,.ws-tabs,
 .instruction-form select,.instruction-form textarea,
 .form-field input,.form-field textarea,.form-field select,
-.segmented,.workspace-path,.agent-runtime,.coverage-hint,.human-message-list { border-color:transparent; }
+.segmented,.agent-runtime,.coverage-hint,.human-message-list { border-color:transparent; }
 .panel,.stat-card,.team-card,.agent-card { box-shadow:0 6px 24px rgba(44,50,41,.06); }
 .panel:hover,.stat-card:hover,.team-card:hover,.agent-card:hover { box-shadow:0 12px 32px rgba(44,50,41,.09); }
 .topbar { border-bottom:0; }

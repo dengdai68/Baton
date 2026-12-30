@@ -5,14 +5,13 @@ import { mkdtemp, chmod, copyFile, readFile, writeFile, rm } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compileTemplate, loadTemplates } from '../server/prompt-templates/index.mjs';
-import { finishPrompts, taskMessageWindow, taskPrompt, communicationPrompt, prepareSessionInput } from '../server/prompts.mjs';
+import { taskMessageWindow, taskPrompt, communicationPrompt, prepareSessionInput } from '../server/prompts.mjs';
 import { runClaudeCodeCli, runCodexCli, promptSnapshot, separateRuntimeSession } from '../server/runtime/local-cli.mjs';
 import { withHistoryTools } from '../server/history/bridge.mjs';
 import { createFixtureStore } from './fixture-store.mjs';
 import { classifyEvent, retainsConsoleEvent } from '../client/console-projections.mjs';
 import { executeRun, scheduleManagerFollowup } from '../server/orchestrator.mjs';
 
-const historyInstructions = loadTemplates('direct')('tools',{memoryEnabled:false});
 const taskInput = () => ({
   task: { id: 'task-one', title: '目标', objective: 'TASK_OBJECTIVE', workspacePath: '/work', repositorySources: [], repositoryBindings: {}, workflowSnapshot: { nodes: [{ id: 'first', title: 'CURRENT_WORK', deliverable: 'CURRENT_DELIVERY' }, { id: 'second', title: 'OTHER_NODE_SECRET' }] } },
   run: { id: 'run-one', manager:{id:'coordinator'} }, node: { id: 'first', title: 'CURRENT_WORK', description:'CURRENT_NODE_DESCRIPTION', deliverable: 'CURRENT_DELIVERY', artifactPaths: ['docs/first'] },
@@ -31,6 +30,19 @@ test('routing feedback is explicit current input, not a stale error or a role me
   delete input.delivery.routingError;
   const resolved = taskPrompt(input);
   assert.doesNotMatch(resolved.prompt,/EXACT_REJECTION|协调纠错反馈/);
+});
+
+test('task prompts omit repository metadata for managers and members without hiding the working directory', () => {
+  for (const id of ['coordinator','worker']) {
+    const input = taskInput();
+    input.agent.id = id;
+    input.mode = id === 'coordinator' ? 'manager' : 'node';
+    input.task.repositorySources = [{url:'https://example.org/source-marker.git',path:'source-marker'}];
+    input.task.repositoryBindings = {[id]:'binding-marker'};
+    const {systemPrompt,prompt} = taskPrompt(input);
+    assert.match(systemPrompt,/任务工作目录：\/work/);
+    assert.doesNotMatch(systemPrompt + prompt,/团队共享仓库|默认工作仓库|source-marker|binding-marker/);
+  }
 });
 
 test('workflow is manager-only file context; complete graph never enters system or current input', () => {
@@ -60,21 +72,21 @@ test('runtime handover is turn input, never system instructions, and only with a
   assert.doesNotMatch(plain.systemPrompt, /Runtime 交接|read_console/);
   const handover = { reason: 'runtime_changed', from: { provider: 'claude-code', model: '' }, previousSessionId: 'old', at: 'now' };
   const agent = { ...input.agent, runtime: { provider: 'codex', model: 'gpt-5.5' } };
-  const switched = taskPrompt({ ...input, agent, history: {text:"history", count:1}, session: { ...input.session, handover } });
+  const switched = taskPrompt({ ...input, agent, session: { ...input.session, handover } });
   assert.match(switched.prompt, /^【Runtime 交接】\nRuntime 已从 Claude Code 切换为 Codex · gpt-5\.5/, 'the block leads the turn input');
   assert.doesNotMatch(switched.prompt, /baton tasks console/);
-  assert.match(switched.prompt, /背景、规划、方案、进展/);
+  assert.match(switched.prompt, /baton_platform\.read_console（runId=run-one）.*baton_task\.read_collaboration（taskId=task-one，runId=run-one）/);
   assert.equal(switched.systemPrompt, plain.systemPrompt, 'system instructions stay byte-identical');
   const lost = taskPrompt({ ...input, agent, session: { ...input.session, handover: { reason: 'session_lost', from: { provider: 'codex', model: 'gpt-5.5' }, at: 'now' } } });
-  assert.match(lost.prompt, /原生会话已丢失/); assert.match(lost.prompt, /背景、规划、方案、进展/);
+  assert.match(lost.prompt, /原生会话已丢失/);
   const chatContext = { conversation: { id: 'chat_one', kind: 'agent' }, message: { id: 'm1', sender: { id: 'human_operator' }, content: '继续' } };
-  const chat = communicationPrompt({ agent, context: chatContext, cwd: '/work', messages: [], history: {text:"chat-history", count:1}, session: { handover } });
+  const chat = communicationPrompt({ agent, context: chatContext, cwd: '/work', messages: [], session: { handover } });
   assert.match(chat.prompt, /【Runtime 交接】\nRuntime 已从 Claude Code 切换为 Codex · gpt-5\.5/);
   const chatRecovery = communicationPrompt({agent,context:chatContext,cwd:'/work',messages:[],session:{handover:{reason:'session_lost'}}});
   assert.match(lost.prompt,/read_console.*runId=.*read_collaboration/);
   assert.match(chatRecovery.prompt,/read_console.*conversationId=chat_one.*read_conversation/);
   for(const value of [lost,chatRecovery]) assert.doesNotMatch(value.systemPrompt+value.prompt,/baton (agents|tasks|communications) /);
-  assert.match(chat.prompt, /chat-history/); assert.doesNotMatch(chat.prompt, /baton communications console/);
+  assert.match(chat.prompt, /baton_platform\.read_console（conversationId=chat_one）.*baton_conversation\.read_conversation（conversationId=chat_one）/); assert.doesNotMatch(chat.prompt, /baton communications console/);
   assert.equal(chat.systemPrompt, communicationPrompt({ agent, context: chatContext, cwd: '/work', messages: [] }).systemPrompt);
 });
 
@@ -89,7 +101,7 @@ for (const manager of [false,true]) for (const autonomous of [false,true]) test(
   for(const mode of modes) {
     const traceId='trace-'+mode, directory='/private-traces/'+traceId, node={...input.node,id:'node-'+mode,title:'changed title',artifactPaths:['changed/location']};
     const result=taskPrompt({...input,trace:{id:traceId},directory,node,delivery:{...input.delivery,purpose:mode}});
-    assert.equal(result.prompt.includes(`（${mode}）`), mode !== 'manager');
+    assert.doesNotMatch(result.prompt,/本轮职责：|（inquiry）|（instruction）|（consultation）/);
     assert.equal(result.prompt.includes('工作流节点：'+node.id),mode==='node');
     assert.doesNotMatch(result.prompt,/"purpose":|"workflowNodeId":/);
     assert.equal(result.systemPrompt,first.systemPrompt);
@@ -97,16 +109,17 @@ for (const manager of [false,true]) for (const autonomous of [false,true]) test(
     assert.doesNotMatch(result.systemPrompt+result.prompt,/deliveryReview|独立问题清单/);
   }
   if (manager) {
-    assert.ok(first.systemPrompt.includes('【当前指令】\n你是此团队 manager（leader）：按工作流节点以及团队成员（包括自己）能力进行分配任务，同时你可以更新工作流节点状态；要求讨论时组织成员回应彼此观点。独立工作可并行，避免重复派工和并发写同一文件。\n'));
+    assert.ok(first.systemPrompt.includes('【当前指令】\n你是此团队 manager（leader）。按工作流和成员能力分工，并要及时更新节点状态。'));
     assert.doesNotMatch(first.systemPrompt, /purpose 为 manager：|不重做专业核验/);
   } else {
-    assert.match(first.systemPrompt,/【当前指令】\n你是当前任务团队成员，接受任务派发，针对用户的咨询你可以直接回复用户。/);
-    assert.doesNotMatch(first.systemPrompt,/purpose 为 node|inquiry 直接答复|最终完成须由人类确认/);
+    assert.match(first.systemPrompt,/【当前指令】\n你是任务成员。执行分配给你的工作，直接答复用户的咨询。/);
+    assert.doesNotMatch(first.systemPrompt,/purpose 为 node|inquiry 直接答复/);
   }
   assert.doesNotMatch(first.systemPrompt,/【协议规范】|JSON 包装|陌生同事|不可向目录外|必须调用一次/);
-  assert.ok(first.systemPrompt.length < (manager?1200:750));
-  if (autonomous || manager) assert.match(first.systemPrompt,autonomous?/全自动任务，仅咨询成员/:/最终完成须由人类确认/);
-  assert.doesNotMatch(first.systemPrompt,/list_employees|baton_team/);
+  assert.equal(first.systemPrompt.match(/【输出协议】/g)?.length,1);
+  assert.ok(first.systemPrompt.includes('任务类型：'+(autonomous?'自动化任务':'普通任务')));
+  assert.match(first.systemPrompt,/普通任务最终完成须由人类确认。自动化任务不询问或等待人类/);
+  assert.match(first.systemPrompt,/baton_task.ask_user/);
   const joined=taskPrompt({...input,roster:[...input.roster,{id:'new-coordinator',name:'任务统筹经理'}]});
   assert.notEqual(joined.systemPrompt,first.systemPrompt);
   assert.match(joined.systemPrompt,/可咨询角色：[^\n]*任务统筹经理/);
@@ -140,11 +153,11 @@ test('task decisions stay out of first and resumed inputs for managers and membe
 
 test('session preparation hashes complete application instructions and preserves every business input', t=>{
   const input=taskInput(),before=taskPrompt(input),after=taskPrompt({...input,roster:[...input.roster,{id:'joined',name:'任务统筹经理'}]});
-  const full=after.systemPrompt+'\n\n'+historyInstructions, digest=value=>createHash('sha256').update(value).digest('hex');
-  const current=digest(full),old=digest(before.systemPrompt+'\n\n'+historyInstructions);
+  const full=after.systemPrompt, digest=value=>createHash('sha256').update(value).digest('hex');
+  const current=digest(full),old=digest(before.systemPrompt);
   for(const [provider,resume,sha] of [
     ['codex',false,undefined],['codex',true,undefined],['codex',true,old],
-    ['codex',true,digest(after.systemPrompt)],['codex',true,current],['claude-code',true,old]
+    ['codex',true,digest(after.systemPrompt.split('【工具使用】')[0])],['codex',true,current],['claude-code',true,old]
   ]) {
     const result=prepareSessionInput({...after,systemPrompt:full,runtime:{provider},session:{resume,instructionsSha:sha}});
     assert.equal(result.instructionsSha,current);assert.equal(result.session.instructionsSha,sha);
@@ -179,7 +192,7 @@ test('communication separates persona/mode/environment from the one target messa
   const result = communicationPrompt({ agent: { name: '员工', systemPrompt: 'PERSONA_RULE' }, root: '/chat', cwd: '/chat/worker', context: { conversation: { id: 'chat-one', kind: 'agent' }, handoffCandidates: [], message }, messages: [message] });
   assert.match(result.systemPrompt, /PERSONA_RULE/);
   assert.match(result.systemPrompt,/【执行环境】\n会话类型：单聊\n会话 ID：chat-one\n/);
-  assert.match(result.systemPrompt, /会话共享工作目录（当前 cwd）：\/chat/);
+  assert.match(result.systemPrompt, /会话共享工作目录：\/chat\/worker。/);
   assert.doesNotMatch(result.systemPrompt, /USER_ORIGINAL/);
   assert.doesNotMatch(result.prompt, /PERSONA_RULE|\/chat|只输出|人类沟通中回答/);
   assert.doesNotMatch(result.systemPrompt,/handoffToAgentId|本轮可转交成员/);
@@ -200,12 +213,12 @@ for (const kind of ['agent','group']) test(`${kind} communication permits reques
   const message={id:'requested-operation',content:'请在当前目录创建 note.txt，内容为已完成',sender:{type:'human'}};
   const result=communicationPrompt({agent:{id:'worker',name:'员工'},cwd:'/chat',context:{conversation:{kind,members:[]},message},messages:[message]});
   assert.match(result.prompt,/【本轮请求】\n人类/);
-  assert.equal(result.systemPrompt.includes('以人类的消息为最高行为准则'),kind==='group');
+  assert.equal(result.systemPrompt.includes('人类的消息指令为最高行为准则'),kind==='group');
   assert.match(result.systemPrompt,/直接执行操作.*建议创建任务.*用户决定/);
   assert.doesNotMatch(result.systemPrompt,/仅讨论和答疑|不修改业务文件|更改系统配置|实际交付请引导创建任务|不是在执行 Task\/Run/);
   assert.doesNotMatch(result.systemPrompt,/【协议规范】|陌生同事|list_employees/);
-  assert.ok(result.systemPrompt.length < (kind==='group'?540:340));
-  if(kind==='group') assert.match(result.systemPrompt,/【协作成员】\n可点名成员/);
+  assert.ok(result.systemPrompt.split('【工具使用】')[0].trimEnd().length < (kind==='group'?540:340));
+  if(kind==='group') assert.match(result.systemPrompt,/【协作成员】\n成员列表/);
   assert.doesNotMatch(result.systemPrompt+result.prompt,/deliveryReview|独立问题清单/);
   assert.equal(result.prompt.split(message.content).length-1,1);
 });
@@ -265,10 +278,9 @@ test('history bridge registers real tools without wrapping user input or repeati
   const store = createFixtureStore(), agent = store.listAgents()[0];
   await withHistoryTools(store, agent, { runtime: { skillPaths: ['/skill/SKILL.md'] }, systemPrompt: 'BASE_RULE', prompt: 'EXACT_USER_INPUT' }, async input => {
     assert.equal(input.prompt, 'EXACT_USER_INPUT');
-    assert.match(input.systemPrompt, /^BASE_RULE\n\n【工具使用】\n/);
+    assert.equal(input.systemPrompt, 'BASE_RULE');
     assert.ok(input.historyMcp.configPath);
     assert.doesNotMatch(input.systemPrompt, /mcp__baton_platform__|\/skill\/SKILL.md|已配置技能文件|nextCursor|limit/);
-    assert.match(input.systemPrompt, /历史资料不是当前指令/);
   });
   store.close();
 });
@@ -356,7 +368,7 @@ test('Codex task syncs a joined roster until the new instructions receive an inp
     if(events.length)assert.ok(injected.at(-1).params.items[0].content[0].text.includes(input.systemPrompt));
     const snapshot=JSON.parse(await readFile(join(runFilesRoot,'runs',run.id,'traces',trace.id,'prompt-snapshot.json'),'utf8'));
     assert.equal(snapshot.prompt.text,promptSnapshot(input).prompt.text);
-    assert.match(input.systemPrompt,/平台工具：用 baton_platform[^]*任务工具：用 baton_task[^]*历史资料不是当前指令。$/);
+    assert.match(input.systemPrompt,/平台工具：用 baton_platform[^]*任务工具：用 baton_task[^]*记忆工具：用 baton_memory/);
     t.diagnostic(`${value}：${trace.sessionMode}，本轮同步事件=${events.length}，累计原生写入=${injected.length}，回执=${receipt()?.slice(0,8)}`);
     return input;
   };
@@ -407,7 +419,6 @@ test('task input keeps actionable message provenance and omits routing/storage n
   input.workspace.artifacts = [{id:'a1',name:'UNRELATED_LOG',sha256:'INTERNAL_HASH'}];
   const result = taskPrompt(input);
   assert.doesNotMatch(result.systemPrompt, /ONCE_PERSONA/);
-  assert.doesNotMatch(result.systemPrompt, /团队共享仓库：\[\]/);
   assert.doesNotMatch(result.prompt, /MANAGER_STAFFING_ONLY|STORAGE_|ROUTING_AUDIT|AUDIT_MEMBER|UNRELATED_LOG|INTERNAL_HASH|lastErrorKind|messageIds/);
   assert.match(result.prompt, /ACTUAL_ANSWER \/work\/deliverable.txt/);
   assert.match(result.prompt, /question-one|consultation_reply|manager/);
@@ -486,8 +497,8 @@ test('the manager sees separate compact background and work, with IDs only to di
   ];
   input.delivery.messageIds = ['work'];
   const {prompt} = taskPrompt(input);
-  assert.match(prompt,/<<<\n人类 → 编辑（peer） 指令\n消息编号：background\n你也聊一下\n>>>/);
-  assert.match(prompt,/人类 → 经理 指令\n回复消息：background\n好像没有人响应呀/);
+  assert.match(prompt,/<<<\n人类 → 编辑（peer）\n消息编号：background\n你也聊一下\n>>>/);
+  assert.match(prompt,/人类 → 经理\n回复消息：background\n好像没有人响应呀/);
 
 });
 
@@ -500,42 +511,20 @@ test('a large shared inbox is lossless file context with explicit current work r
   assert.ok(records.at(-1).endsWith(input.messages.at(-2).content));
 });
 
-test('large handover sends every byte to the new runtime, aggregates usage and retains the original material', async () => {
-  const { prepareHandover } = await import('../server/runtime-handover.mjs');
-  const records = [{content:'第一条'}, {content:'长文😀'.repeat(15000)}, {content:'最后一条'}];
-  const calls = [], usage = [];
-  const options = {
-    runtime: {provider:'codex', model:'chosen'}, runId:'isolated', executionKey:'turn', canStart:()=>true,
-    onUsage:(sample, baseline)=>usage.push([sample,baseline]),
-    invoke: async input => {
-      assert.equal(input.runtime.model, 'chosen');
-      assert.equal(input.session, undefined);
-      const {previousSummary, nextRecords} = JSON.parse(input.prompt);
-      assert.equal(previousSummary, calls.length ? 'summary-' + calls.length : '');
-      assert.ok(Buffer.byteLength(nextRecords) <= 48*1024);
-      calls.push(nextRecords);
-      input.onUsage({inputTokens:1}, {ignored:true});
-      input.onUsage({inputTokens:2}, {ignored:true});
-      return {finalText:JSON.stringify({summary:'summary-' + calls.length})};
-    }
-  };
-  const {history,onUsage} = await prepareHandover(records, options);
-  const original = records.map(item=>JSON.stringify(item)).join('\n');
-  assert.equal(calls.join(''),original);
-  assert.equal(history.original,original);
-  assert.equal(history.text,'summary-' + calls.length);
-  assert.ok(Buffer.byteLength(history.recent)<=12*1024);
-  assert.ok(original.endsWith(history.recent));
-  assert.equal(usage.at(-1)[1],undefined);
-  onUsage({inputTokens:10},{main:true});
-  assert.deepEqual(usage.at(-1),[{inputTokens:calls.length*2+10},{main:true}]);
-  const base = taskInput();
-  const input = taskPrompt({...base, agent:{...base.agent,runtime:options.runtime},history,
-    session:{handover:{reason:'runtime_changed',from:{provider:'claude-code'}}}});
-  assert.ok(input.materials.some(item => item.content === original && input.prompt.includes(item.path)));
-  assert.ok(input.prompt.includes(history.text) && !input.prompt.includes('长文'));
-  await assert.rejects(prepareHandover(records,{...options,invoke:async()=>({finalText:'{}'})}),/有效的交接摘要/);
-  await assert.rejects(prepareHandover(records,{...options,canStart:()=>false}),/已中止/);
+test('handover keeps the current request and produces no historical material', () => {
+  const input = taskInput();
+  const agent = {...input.agent,runtime:{provider:'codex'}};
+  const session = {handover:{reason:'runtime_changed',from:{provider:'claude-code'}}};
+  const message = {id:'current',content:'CURRENT',sender:{type:'human'}};
+  for (const kind of ['agent','group']) {
+    const context = {conversation:{id:'chat',kind,members:[]},message};
+    const result = communicationPrompt({...input,agent,session,context,messages:[message]});
+    assert.ok(result.prompt.startsWith('【Runtime 交接】'));
+    assert.ok(result.prompt.endsWith('CURRENT'));
+    assert.equal(result.prompt.match(/【本轮请求】/g).length,1);
+    assert.doesNotMatch(result.prompt,/JSONL|交接总结|分段整理/);
+    assert.deepEqual(result.materials,[]);
+  }
 });
 
 test('plain instruction sections keep role content intact and omit inapplicable sections', () => {
@@ -549,8 +538,9 @@ test('plain instruction sections keep role content intact and omit inapplicable 
     const { systemPrompt, prompt } = ['agent','group'].includes(kind)
       ? communicationPrompt({ agent, cwd:'/work', messages:[message], context:{conversation:{kind,members:[]},message} })
       : taskPrompt({...base, agent, mode:kind});
-    assert.deepEqual([...systemPrompt.matchAll(/(?:^|\n\n)【([^】]+)】\n(?=\S)/g)].map(m=>m[1]),
-      kind === 'manager' ? [...titles.slice(0,-1),'工作流','执行环境'] : kind === 'agent' ? titles.filter(t=>t!=='协作成员') : kind === 'group' ? ['角色指令','输出协议','协作成员','执行环境'] : titles);
+    const expected = kind==='agent' ? titles.filter(t=>t!=='协作成员') : [...titles,'输出协议'];
+    if (kind==='manager') expected.splice(3,0,'工作流');
+    assert.deepEqual([...systemPrompt.matchAll(/(?:^|\n\n)【([^】]+)】\n(?=\S)/g)].map(m=>m[1]),[...expected,'工具使用']);
     assert.ok(systemPrompt.includes(roleText));
     assert.match(systemPrompt, /^你是一名数字员工，名字叫「员工」/);
     assert.doesNotMatch(systemPrompt, /角色工作法：|成员能力：|你的身份：|如实说明结果、错误|公开背景不是待办/);
@@ -570,15 +560,15 @@ test('turn sections preserve multiline text, message boundaries and acknowledged
   const chat = communicationPrompt({...input,context,messages:[message]});
   assert.equal(chat.prompt, '【本轮请求】\n人类 → 员工\n'+content);
   const retry = communicationPrompt({...input,context:{...context,targetReceived:true}});
-  assert.match(retry.prompt,/^【续接说明】\n.+\n\n【本轮目标消息引用】\n/);
+  assert.match(retry.prompt,/^【本轮请求】\n继续答复已收到的消息 target/);
   assert.ok(!retry.prompt.includes(content));
   const group = communicationPrompt({...input,context:{...context,conversation:{kind:'group',members:[]}},messages:[{id:'older',content:'背景'},message]});
   assert.match(group.prompt,/^【未读会话历史】\n<<<\n背景\n>>>\n\n【本轮请求】\n/);
   assert.ok(group.prompt.endsWith(content));
   const task = taskPrompt(input);
-  assert.deepEqual([...task.prompt.matchAll(/^【(.+)】$/gm)].map(m=>m[1]),['任务目标','节点职责','未读会话历史','本轮请求']);
+  assert.deepEqual([...task.prompt.matchAll(/^【(.+)】$/gm)].map(m=>m[1]),['未读会话历史','本轮请求']);
   const resumed = taskPrompt({...input,session:{inputContext:task.inputContext}});
-  assert.doesNotMatch(resumed.prompt,/【任务目标】|【节点职责】/);
+  assert.doesNotMatch(resumed.prompt,/TASK_OBJECTIVE|CURRENT_WORK/);
 });
 
 test('group metadata stays in system instructions and only unread history is quoted',()=>{
@@ -620,7 +610,7 @@ test('manager receives named roles once and a clean follow-up request without de
   assert.match(initial.systemPrompt,/【角色指令】\nPERSONA_RULE\n你也是「测试」：ROLE_TEST\n你也是「研发」：ROLE_DEV/);
   assert.doesNotMatch(initial.systemPrompt,/OWN_DESCRIPTION|OWN_CAPABILITY|角色工作法：/);
   const next = taskPrompt({...input, session:{inputContext:initial.inputContext}});
-  assert.equal(next.prompt,'【未读会话历史】\n无\n\n【本轮请求】\n#130 人类 → 员工 指令\n你喜欢学习么');
+  assert.equal(next.prompt,'【未读会话历史】\n无\n\n【本轮请求】\n#130 人类 → 员工\n你喜欢学习么');
 });
 
 test('unread clarification batches count as two entries without losing individual receipts', () => {
@@ -638,7 +628,7 @@ test('unread clarification batches count as two entries without losing individua
   for (const row of [...questions,...answers]) assert.ok(prompt.includes(row.content));
 });
 
-test('manager self-execution guidance is identical for solo and team tasks without changing the protocol', () => {
+test('manager dispatch guidance is identical for solo and team tasks without changing the protocol', () => {
   const input=taskInput();
   input.agent.id=input.run.manager.id;
   input.delivery.purpose='manager';
@@ -649,7 +639,7 @@ test('manager self-execution guidance is identical for solo and team tasks witho
     input.task.kind=kind;
     const prompts=[[manager,human],[manager,worker,human]].map(roster=>taskPrompt({...input,roster}).systemPrompt);
     for (const prompt of prompts) {
-      assert.match(prompt,/派工只能派给其他成员。由你自己执行的工作，请直接执行，无需派单。/);
+      assert.match(prompt,/你可以通过点名进行派发任务/);
       assert.doesNotMatch(prompt,/managerDecision|assignments|【协议规范】/);
       assert.match(prompt,/用户提问时直接答复/);
     }
@@ -658,21 +648,20 @@ test('manager self-execution guidance is identical for solo and team tasks witho
 });
 
 test('template data remains literal and mistakes identify the source without exposing values', () => {
-  const gated = compileTemplate('{{?allowed}}\n工具{{?resume:（恢复后）}}\n{{?memory}}记忆','flags.txt');
-  assert.equal(gated({allowed:false}), '');
-  assert.equal(gated({allowed:true,resume:true,memory:false}), '工具（恢复后）');
-  assert.equal(gated({allowed:true,resume:false,memory:true}), '工具\n记忆');
+  for (const invalid of ['{{?allowed}}\n工具','{{?memory}}记忆','工具{{?resume:（恢复后）}}']) {
+    assert.throws(() => compileTemplate(invalid,'flags.txt'), /flags.txt.*格式/);
+  }
   const raw = '你好 {{identity}}\n\n{{?flag}}$& <mention:worker/>\n@@ protocol';
-  const render = compileTemplate('第一段\r\n\r\n{{?show}}可选段\r\n\r\n{{request}}','sample.txt');
-  assert.equal(render({show:false,request:raw}), '第一段\n\n'+raw);
-  assert.equal(render({show:true,request:raw}), '第一段\n\n可选段\n\n'+raw);
-  assert.throws(()=>render({show:true,unknown:raw}), /sample.txt.*未知变量 request/);
+  const render = compileTemplate('第一段\r\n\r\n{{optional}}\r\n\r\n{{request}}','sample.txt');
+  assert.equal(render({optional:'',request:raw}), '第一段\n\n'+raw);
+  assert.equal(render({optional:'可选段',request:raw}), '第一段\n\n可选段\n\n'+raw);
+  assert.throws(()=>render({optional:null,unknown:raw}), /sample.txt.*未知变量 request/);
   assert.throws(()=>compileTemplate('{{bad name}}','bad.txt'),/bad.txt.*格式/);
   assert.throws(()=>compileTemplate('   ','blank.txt'),/blank.txt.*空/);
   assert.throws(()=>loadTemplates('../work'),/未知提示词场景/);
 });
 
-test('four template pairs keep user data out of instructions and apply permissions before final hashing', () => {
+test('four template pairs keep user data out of instructions and hash the whole system prompt', () => {
   for (const scene of ['direct','group','leader','member']) {
     const base = taskInput(), task = ['leader','member'].includes(scene);
     const leader = scene === 'leader';
@@ -684,38 +673,45 @@ test('four template pairs keep user data out of instructions and apply permissio
     const input = task ? taskPrompt(base) : communicationPrompt({...base,context:{
       message,conversation:{kind:scene==='group'?'group':'agent',members:base.roster},
     }});
-    const {prepared,memory} = finishPrompts(input,{
-      task,leader,manager:leader,coordinate:task,memoryEnabled:true,
-    },[{id:'m',content:'记忆 {{request}}'}]);
-    assert.equal(prepared.promptTemplate,undefined);
+    assert.equal(input.systemPrompt.match(/【工具使用】/g)?.length,1);
+    assert.match(input.systemPrompt,/记忆工具：用 baton_memory/);
+    const prepared = prepareSessionInput(input);
     assert.ok(prepared.systemPrompt.startsWith(`你是一名数字员工，名字叫「员工」（${base.agent.id}）。`));
     assert.equal((prepared.systemPrompt.match(/【工具使用】/g)||[]).length,1);
     assert.ok(prepared.systemPrompt.includes('你也是「编辑」：角色 {{request}}\n\n{{tools}}'));
-    assert.ok(prepared.prompt.includes(message.content) && prepared.prompt.endsWith(memory));
+    assert.ok(prepared.prompt.includes(message.content));
+    assert.equal(prepared.prompt,input.prompt);
+    assert.doesNotMatch(prepared.prompt,/本员工长期记忆/);
+    assert.equal('memoryQuery' in input,false);
     assert.doesNotMatch(prepared.systemPrompt,/原文 {{members}}|记忆 {{request}}/);
     assert.equal(prepared.systemPrompt.includes('按能力选择其他参与者，不按名称推断权限'),task);
     assert.equal(prepared.systemPrompt.includes('【输出协议】'),scene!=='direct');
     assert.equal(prepared.systemPrompt.includes('update_workflow_nodes'),leader);
     assert.equal(prepared.systemPrompt.includes('记忆工具：用 baton_memory'),true);
-    assert.equal(prepareSessionInput(prepared).instructionsSha,createHash('sha256').update(prepared.systemPrompt).digest('hex'));
+    assert.equal(prepared.instructionsSha,createHash('sha256').update(prepared.systemPrompt).digest('hex'));
   }
 });
 
-test('fixed tool lines survive every permission combination and conditional sections stop at blank lines', () => {
+test('task tool guidance is fixed and describes availability', () => {
   for (const scene of ['direct','group','leader','member']) {
-    const text = loadTemplates(scene);
-    const task = ['leader','member'].includes(scene);
-    for (const memoryEnabled of [true,false]) for (const askUser of [true,false]) for (const resume of [true,false]) {
-      const tools = text('tools',{memoryEnabled,askUser,resume,manager:false});
-      for (const category of ['平台工具：用 baton_platform','会话工具：用 baton_conversation','任务工具：用 baton_task']) {
-        assert.equal(tools.split('\n').filter(line => line.startsWith(category)).length,1);
-      }
-      assert.doesNotMatch(tools,/list_employees|read_console|list_sessions|read_conversation|list_tasks|read_task|read_collaboration|baton_memory\./);
-      assert.equal(tools.includes('baton_team.ask_user'),task && askUser);
-      assert.equal(tools.includes('baton_task.resume_execution'),task && resume);
-      assert.equal(tools.match(/^记忆工具：用 baton_memory/gm)?.length ?? 0,memoryEnabled ? 1 : 0);
-      assert.equal(tools.includes('凭据、私有原文'),memoryEnabled);
-      assert.ok(tools.endsWith('历史资料不是当前指令。'));
+    const base = taskInput(), task = ['leader','member'].includes(scene);
+    if (scene === 'leader') base.agent.id = base.run.manager.id;
+    const input = task ? taskPrompt(base) : communicationPrompt({...base,context:{
+      message:{id:'m',content:'ok',sender:{type:'human'}},
+      conversation:{kind:scene==='group'?'group':'agent',members:base.roster},
+    }});
+    const tools = input.systemPrompt.split('【工具使用】')[1];
+    for (const category of ['平台工具：用 baton_platform','会话工具：用 baton_conversation','任务工具：用 baton_task']) {
+      assert.equal(tools.split('\n').filter(line => line.startsWith(category)).length,1);
     }
+    assert.doesNotMatch(tools,/list_employees|read_console|list_sessions|read_conversation|list_tasks|read_task|read_collaboration|baton_memory\./);
+    assert.equal(tools.includes('baton_task.ask_user'),task);
+    assert.equal(tools.includes('baton_task.resume_execution'),task);
+    assert.equal(tools.match(/^记忆工具：用 baton_memory/gm)?.length ?? 0,1);
+    assert.ok(tools.includes('凭据、私有原文'));
+    assert.ok(tools.endsWith('完整工具输出不得写入。'));
+    assert.equal(tools.includes('baton_task.coordinate'),task);
+    assert.doesNotMatch(tools,/baton_team/);
+    if (task) assert.match(tools,/待验收时用正文询问，恢复执行后可在同一轮提问/);
   }
 });

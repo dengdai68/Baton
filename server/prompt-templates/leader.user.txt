@@ -1,25 +1,7 @@
 {{handover}}
 
-{{routingError}}
-
-{{goal}}
-
-{{responsibility}}
-
-{{assignments}}
-
 【未读会话历史】
-{{earlier}}
 {{history}}
 
-{{?hasRequest}}【本轮请求】
-{{?purpose}}本轮职责：{{purpose}}（{{mode}}）
-{{?nodeId}}工作流节点：{{nodeId}}
-{{?lastError}}上次错误：{{lastError}}
-{{?retry}}继续。修复中断原因后，从当前进度接着执行本轮工作。
-{{patrol}}
-{{?received}}本轮消息已在同一投递中接收，按现有进度继续，勿重复操作。
+【本轮请求】
 {{request}}
-{{?defaultRequest}}根据任务目标和当前进展协调下一步。
-
-{{memory}}

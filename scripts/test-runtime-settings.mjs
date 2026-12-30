@@ -170,11 +170,11 @@ try {
     if(theme==='light'&&width===1320) {
       await app.evaluate(({shell})=>{const original=shell.openPath.bind(shell);shell.openPath=async path=>{globalThis.settingsOpenedDirectory=path;const result=await original(path);globalThis.settingsOpenResult=result;return result;};});
       await page.goto(origin+'/runs/'+completedRun.id);
-      if (!await page.locator('.workspace-path').isVisible()) await page.locator('[data-toggle-task-details]').click();
-      const directory=page.locator('.workspace-path');await directory.getByRole('button',{name:'打开',exact:true}).click();
+      if (!await page.locator('.workspace-directory-actions').isVisible()) await page.locator('[data-toggle-task-details]').click();
+      const directory=page.locator('.workspace-directory-actions');await directory.locator('[data-open-workspace-directory]').click();
       await poll('native directory opening',()=>app.evaluate(()=>globalThis.settingsOpenResult===''));
       assert.equal(await app.evaluate(()=>globalThis.settingsOpenedDirectory),completedRun.workspacePath,'host opens the authenticated current Run directory');
-      assert.deepEqual(await directory.getByRole('button').allTextContents(),['复制','打开']);
+      assert.deepEqual(await directory.getByRole('button').allTextContents(),['打开工作目录 ↗','复制']);
       await page.goto(origin+'/tasks');
     }
     const checkTaskAlignment=async()=>{

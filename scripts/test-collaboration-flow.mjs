@@ -157,8 +157,8 @@ try {
   if (!await page.locator('#task-description-content').isVisible()) await page.locator('[data-toggle-task-details]').click();
   await page.locator('#task-description-content p').waitFor();
   assert.equal(await page.locator('.quality-risk-panel').count(), 0);
-  const typography=await page.evaluate(()=>({description:getComputedStyle(document.querySelector('#task-description-content p')).fontSize,path:getComputedStyle(document.querySelector('.workspace-path span')).fontSize,descriptionHeading:getComputedStyle(document.querySelector('#task-description-content').previousElementSibling).fontSize,pathHeading:getComputedStyle(document.querySelector('.workspace-directory-details h5')).fontSize}));
-  assert.equal(typography.description,typography.path);assert.equal(typography.descriptionHeading,typography.pathHeading);
+  assert.equal(await page.locator('.workspace-directory-details').count(),0);
+  assert.equal(await page.locator('.workspace-properties [data-copy]').count(),1);
   assert.doesNotMatch(await page.locator('#workspace-details').innerText(), /Defect|未关闭/);
   await page.locator('[data-toggle-task-details]').click();
   assert.equal(await page.locator('.collaboration-toolbar small, .collaboration-reference, .human-guide').count(), 0);

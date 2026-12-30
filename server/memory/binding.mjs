@@ -1,10 +1,8 @@
 // Only the host chooses the workspace, employee and invocation provenance.
 import { fork } from "node:child_process";
-import { stat, lstat } from "node:fs/promises";
+import { lstat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
 export async function employeeMemoryBinding(files, agentId, input) {
   if (!files?.employeeMemoryDirectory) return null;
@@ -24,25 +22,6 @@ export async function employeeMemoryBinding(files, agentId, input) {
       BATON_MEMORY_SOURCE: JSON.stringify({runId:input.runId,traceId:input.traceId,executionKey:input.executionKey})
     }
   };
-}
-
-// Consult existing memories on meaningful input only. Fresh employees have no worker startup cost.
-export async function recallForInvocation(server, query) {
-  if (!server || !query?.trim()) return [];
-  const exists = await stat(server.env.MCP_MEMORY_SQLITE_PATH).catch(() => null);
-  if (!exists?.isFile()) return [];
-  const client = new Client({name:"baton-recall",version:"1"});
-  const transport = new StdioClientTransport({...server,stderr:"ignore"});
-  const signal = AbortSignal.timeout(10000);
-  try {
-    await client.connect(transport,{signal});
-    const result = await client.callTool({name:"recall",arguments:{query:query.trim().slice(0,500),mode:"hybrid"}},undefined,{signal});
-    if (result.isError) return [];
-    const rows = result.structuredContent?.result ?? result.content.map(item=>JSON.parse(item.text));
-    return rows.filter(row=>typeof row.content==="string" && row.score >= 0.50)
-      .slice(0,3).map(({id,content,source})=>({id,content:content.slice(0,600),source}));
-  } catch { return []; }
-  finally { await client.close().catch(()=>{}); }
 }
 
 // The signed-in directory may inspect every scope for one employee. Keep this

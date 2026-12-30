@@ -51,16 +51,19 @@ html:root,html:root[data-theme] {
   /* Graphite inspector: quiet 12/600 section titles; disclosures keep a small chevron. */
   #run-workspace .workspace-workflow-focus > summary { display:flex; align-items:center; gap:6px; padding:0 0 8px; list-style:none; cursor:pointer; color:var(--text-secondary);
     font-size:var(--fs-small); font-weight:600; }
+  #run-workspace .workspace-workflow-focus [data-task-workflow-details] { order:1; margin-left:auto; font-weight:400; }
+  #run-workspace .workspace-directory-actions { display:flex; align-items:center; flex-wrap:wrap; gap:4px 12px; }
+  #run-workspace .workspace-directory-actions button { white-space:nowrap; }
   #run-workspace .workspace-workflow-focus > summary::-webkit-details-marker { display:none; }
   #run-workspace .workspace-workflow-focus > summary::after { content:""; width:5px; height:5px; margin-top:-3px; border-right:1.5px solid currentColor;
     border-bottom:1.5px solid currentColor; transform:rotate(45deg); opacity:.7; }
   #run-workspace .workspace-workflow-focus:not([open]) > summary { padding-bottom:0; }
   #run-workspace .workspace-workflow-focus:not([open]) > summary::after { margin-top:0; transform:rotate(-45deg); }
   .task-member-section > header h5 span { margin-left:4px; color:var(--text-tertiary); font-weight:400; }
-  #run-workspace .workspace-details :is(.workspace-context,.workspace-directory-details) h5 { margin:0 0 8px; color:var(--text-secondary); font-size:var(--fs-small); font-weight:600;
+  #run-workspace .workspace-details .workspace-context h5 { margin:0 0 8px; color:var(--text-secondary); font-size:var(--fs-small); font-weight:600;
     line-height:20px; }
   #run-workspace .workspace-details .workspace-brief p { margin:0; color:var(--text); font-size:var(--fs-body); line-height:var(--lh-body); }
-  #run-workspace .workspace-details :is(.workspace-context,.workspace-directory-details) { padding-block:16px; }
+  #run-workspace .workspace-details .workspace-context { padding-block:16px; }
   .task-member-section > header .member-console-icon { width:var(--control-h-sm); height:var(--control-h-sm); padding:4px; }
   #run-workspace :is([data-collaboration-latest],[data-console-latest]) { gap:4px; border-color:transparent; background:transparent; box-shadow:none; color:var(--text-secondary); }
   #run-workspace :is([data-collaboration-latest],[data-console-latest]):hover { background:var(--bg-hover); color:var(--text); }
@@ -140,6 +143,8 @@ html:root,html:root[data-theme] {
   .communication-header { flex:none; height:52px; min-height:52px; padding:0 var(--sp-7); gap:8px; }
   .communication-header .communication-heading-text { flex:1; min-width:0; }
   .communication-heading-avatar,.communication-console-avatar { flex:none; }
+  button.communication-heading-avatar { padding:0; border:0; background:transparent; border-radius:var(--r-sm); cursor:pointer; line-height:0; }
+  .text-action:is(.task-member-identity,.communication-member-identity,[data-agent-detail]):hover { text-decoration:none; }
   .communication-heading-avatar .agent-card-avatar { width:28px; height:28px; font-size:var(--fs-small); }
   .communication-heading,.communication-subtitle { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
   .communication-console-toggle { display:inline-flex; align-items:center; justify-content:center; flex:none; width:32px; height:32px; padding:4px; }

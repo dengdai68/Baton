@@ -118,3 +118,12 @@ export function insertedMentionAt(before, after, {start,end}) {
 export function mentionMarkdown(text) {
   return text.replace(/<mention:([^<>\s/]+)\/>/g, '&lt;mention:$1/&gt;');
 }
+
+// Marked discards reference definitions (including duplicates) before rendering.
+// A log prefix such as [host:8000]: is ordinary text, even on a line by itself.
+export function messageTokenizer(Tokenizer) {
+  const tokenizer = new Tokenizer();
+  const definition = tokenizer.def.bind(tokenizer);
+  tokenizer.def = source => /^ {0,3}\[[\w.-]+:\d{1,5}\]:/.test(source) ? undefined : definition(source);
+  return tokenizer;
+}

@@ -154,10 +154,11 @@ export function Composer({ inputLabel, inputHeight, invalid, savedThumbnail, val
               return isImageName(item.name) ? (
                 <View key={item.key} style={{ width: 56, height: 56, marginTop: 6, marginRight: 6 }}>
                   {!item.uri && savedThumbnail ? savedThumbnail(item) : <Image source={{ uri: item.uri }} style={{ width: 56, height: 56, borderRadius: metrics.radius.sm }} contentFit="cover" accessibilityLabel={item.name} />}
+                  <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: metrics.radius.sm, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }]} />
                   {remove}
                 </View>
               ) : (
-                <View key={item.key} style={{ marginTop: 6, marginRight: 6, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 8, paddingRight: 10, height: 44, borderRadius: metrics.radius.sm, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bgSubtle, maxWidth: 200 }}>
+                <View key={item.key} style={{ marginTop: 6, marginRight: 6, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 8, paddingRight: 10, height: 44, borderRadius: metrics.radius.sm, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.bgSubtle, maxWidth: 200 }}>
                   <Paperclip size={15} color={colors.textTertiary} />
                   <View style={{ flexShrink: 1 }}>
                     <Txt variant="small" numberOfLines={1}>{item.name}</Txt>

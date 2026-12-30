@@ -1,5 +1,7 @@
 # 客户端共享模块
 
+桌面与手机共用 addresses.mjs 的 messageTokenizer，在 Markdown 识别引用定义前保留主机端口日志。
+
 任务协作投影透传消息的 Run 内 sequence，保持与历史查询一致。
 
 员工群聊回复的 mentionAgentIds 为空时仅保存，已保存记录带会话序号 sequence。

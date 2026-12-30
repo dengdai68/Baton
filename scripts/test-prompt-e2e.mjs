@@ -41,7 +41,7 @@ const cc = employee({ name: '原生会话验证', systemPrompt: '请遵循当前
 const codex = employee({ name: 'Codex 原生会话验证', systemPrompt: cc.systemPrompt, runtime: { profileId: profiles.codex } });
 const developer = employee({ name: '实现者', capabilities: ['Node.js', '代码实现'], systemPrompt: '实际实现代码并运行 node --test。在 docs/develop/ 中保存代码、测试和 report.md。报告写出实际命令、结果及错误。业务交接用普通文字即可，不编排流程。', runtime: { profileId: profiles['claude-code'] } });
 const tester = employee({ name: '独立测试者', capabilities: ['独立测试', 'Node.js'], systemPrompt: '必须独立读取并实际运行实现者的代码和测试，在 docs/verify/report.md 写真实结果。不要仅信任实现者摘要。完成后以普通文字说明结果，不编排流程。', runtime: { profileId: profiles['claude-code'] } });
-const manager = employee({ name: '调度者', kind: 'manager', systemPrompt: '协调本次真实验收。首次调用先用 baton_team.ask_user 提问“是否按简体中文标题整理器的范围执行？”；得到精确回答后安排 develop，再根据真实交接安排 verify，最后提交人类验收。必须调用 coordinate 并明确 nextAgentId；不自行开发、审校或测试，不凭口头派工声称员工已运行。', runtime: { profileId: profiles['claude-code'] } });
+const manager = employee({ name: '调度者', kind: 'manager', systemPrompt: '协调本次真实验收。首次调用先用 baton_task.ask_user 提问“是否按简体中文标题整理器的范围执行？”；得到精确回答后安排 develop，再根据真实交接安排 verify，最后提交人类验收。在正文用员工 ID 标签点名派工，工作结束后调用 coordinate 的 submit；不自行开发、审校或测试，不凭口头派工声称员工已运行。', runtime: { profileId: profiles['claude-code'] } });
 const team = store.listTeams().find(item => item.name === '提示词真实验收') || store.createTeam({ name: '提示词真实验收', memberAgentIds: [...new Set([developer.id, tester.id, manager.id])] });
 const absentCli = join(root, 'not-installed-claude');
 const failureProfile = {id:profiles['claude-code']};
@@ -146,7 +146,7 @@ try {
   if (resume) {
     const current = await state();
     assert.ok(current.messages.some(item => item.kind === 'clarification_answer' && item.sender.type === 'human'));
-    await api('/api/runs/' + runId + '/messages', { recipientAgentId: current.run.manager.id, content: '继续本次验收。此前没有登记协调动作，平台尚未派工；请根据实际 Trace 和产物继续安排未完成工作，明确调用 coordinate，不把文字声明当作员工已运行。人类范围已确认，不需重复澄清；最终仍等待人类确认。' });
+    await api('/api/runs/' + runId + '/messages', { recipientAgentId: current.run.manager.id, content: '继续本次验收。此前没有登记协调动作，平台尚未派工；请根据实际 Trace 和产物继续安排未完成工作，在正文点名派工或调用 coordinate 的 submit 提交验收，不把文字声明当作员工已运行。人类范围已确认，不需重复澄清；最终仍等待人类确认。' });
     evidence.resumedSameRun = true;
   }
   const retries = new Set();

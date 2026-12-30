@@ -1,4 +1,4 @@
-import { employeeMemoryBinding, recallForInvocation } from "../memory/binding.mjs";
+import { employeeMemoryBinding } from "../memory/binding.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { coordinateTool, validateAction } from "./coordinate.mjs";
 import http from "node:http";
@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { runtimeStorageReferences } from "../storage-layout.mjs";
-import { finishPrompts, prepareSessionInput } from "../prompts.mjs";
+import { prepareSessionInput } from "../prompts.mjs";
 
 const adapter = fileURLToPath(new URL("./mcp.mjs",import.meta.url));
 const socketPathBudget = 96;
@@ -68,7 +68,6 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
   input = { ...input, runtime: runtimeStorageReferences(input.runtime) };
   const agentId = agent.sourceAgentId || agent.id;
   const identity = {runId:input.runId,taskId:input.taskId,traceId:input.traceId,agentId:agent.id,dispatchId:input.dispatchId};
-  const clarificationScope = Boolean(input.dispatchId && input.taskId && input.runId && input.traceId && store.canAskUser(identity));
   const taskScope = Boolean(input.taskId && input.runId && input.traceId);
   const resumeScope = Boolean(taskScope && input.dispatchId && store.canResumeExecution(identity));
   const scope = [];
@@ -76,17 +75,17 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
   if (taskScope && input.dispatchId) {
     const delivery = store.getDispatch(input.dispatchId);
     if (delivery && ((!delivery.interactionOnly && delivery.purpose !== "inquiry") || resumeScope)) {
-      scope.push("task");
       if (delivery?.purpose === "manager" || (resumeScope && agent.id === store.getRun(input.runId).manager.id)) scope.push("manager");
       if (store.getRunTask(input.runId).kind === "automation") scope.push("automation");
     }
   }
-  const coordinate = scope.length ? coordinateTool(scope, {serverValidation:true}) : null;
+  const clarificationScope = taskScope && input.dispatchId && (store.canAskUser(identity) ||
+    (resumeScope && !scope.includes('automation')));
+  const coordinate = coordinateTool(scope, {serverValidation:true});
   let pending, asked = false, closed = false;
   // Tool discovery precedes resume_execution. Store checks live permissions on each write.
   const leader = (resumeScope && scope.includes("manager")) ||
     (taskScope && store.canUpdateWorkflowNodes(input.runId, input.taskId, agent.id, input.traceId));
-  const acceptance = taskScope && input.dispatchId && store.getRun(input.runId).status === 'awaiting_acceptance';
   for (const path of input.runtime?.mcpConfigPaths || []) {
     const config = JSON.parse(await readFile(path,"utf8"));
     for (const name of ['baton_platform','baton_team','baton_conversation','baton_task','baton_memory']) {
@@ -123,6 +122,7 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
       if (interaction) {
         if (pending) throw Error("本轮执行已登记协调动作");
         if (!clarificationScope) throw new Error('只有普通任务有效执行可以向用户提问');
+        if (store.canResumeExecution(identity)) throw new Error('当前入口待验收，只有人类明确要求继续工作并已恢复执行后才能提问');
         const result = store.askUser(identity,args);
         asked = true;
         input.onClarification?.(result);
@@ -131,7 +131,7 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
       }
       const params = args === undefined ? {} : args;
       if (tool === 'resume_execution') {
-        if (!resumeScope) throw new Error('当前入口不能恢复执行');
+        if (!taskScope || !input.dispatchId) throw new Error('当前入口不能恢复执行');
         response.end(JSON.stringify({ result:store.resumeExecution(identity, params) }));
         return;
       }
@@ -156,26 +156,15 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
     const mcpServers = {
       baton_platform:service(adapter,'baton_platform'),
       baton_conversation:service(adapter,'baton_conversation',...(input.conversationId ? ['--current'] : [])),
-      baton_task:service(adapter,'baton_task',...(taskScope ? ['--current'] : []),...(leader ? ['--leader'] : []),...(resumeScope ? ['--resume-execution'] : []))
+      baton_task:service(adapter,'baton_task',...(taskScope ? ['--current'] : []),...(leader ? ['--leader'] : []),
+        ...(clarificationScope ? ['--ask-user'] : []),...(coordinate ? ['--coordinate',...scope] : []))
     };
-    if (clarificationScope || coordinate) {
-      mcpServers.baton_team = service(fileURLToPath(new URL('./interaction-mcp.mjs',import.meta.url)),
-        ...(clarificationScope ? ['--ask-user'] : []),...(coordinate ? ['--coordinate',...scope] : []));
-    }
     if (memoryMcp) mcpServers.baton_memory = {...memoryMcp,alwaysLoad:true};
     await writeFile(configPath,JSON.stringify({mcpServers}),{mode:0o600});
-    const memories = await recallForInvocation(memoryMcp, input.memoryQuery);
-    const {prepared,memory} = finishPrompts(input,{
-      leader, resume:resumeScope, manager:scope.includes('manager'), coordinate:Boolean(coordinate), acceptance,
-      automation:scope.includes('automation'), askUser:clarificationScope, task:taskScope, memoryEnabled:Boolean(memoryMcp),
-    },memories);
-    prepared.historyMcp = {configPath,servers:mcpServers};
-    const recordPrompt = value => input.onPrompt?.(memory
-      ? { ...value, prompt: value.prompt.replaceAll(memory, '[已引用员工长期记忆]') }
-      : value);
+    const prepared = {systemPrompt:'', ...input, historyMcp:{configPath,servers:mcpServers}};
     const portable = PORTABLE_RUNTIME_IDS.includes(input.runtime?.provider);
-    const invocation = portable ? { ...prepared, onPrompt: value => recordPrompt(prepareSessionInput(value)) } : prepareSessionInput(prepared);
-    if (!portable) await recordPrompt(invocation);
+    const invocation = portable ? { ...prepared, onPrompt: value => input.onPrompt?.(prepareSessionInput(value)) } : prepareSessionInput(prepared);
+    if (!portable) await input.onPrompt?.(invocation);
     const result = await invoke(invocation);
     closed = true;
     // Never accept a decision supplied by the provider's final result object.

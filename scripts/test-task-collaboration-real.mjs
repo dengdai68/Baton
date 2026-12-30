@@ -32,7 +32,7 @@ if(orphan){
   // Inject one missing-action turn without changing model output or the real configuration.
   const configIndex=args.lastIndexOf('--mcp-config')+1;
   const config=JSON.parse(readFileSync(args[configIndex],'utf8'));
-  delete config.mcpServers.baton_team;
+  config.mcpServers.baton_task.args = config.mcpServers.baton_task.args.filter(arg=>!['--coordinate','--ask-user'].includes(arg));
   const isolated=args[configIndex]+'.orphan';
   writeFileSync(isolated,JSON.stringify(config),{mode:0o600});
   args[configIndex]=isolated;

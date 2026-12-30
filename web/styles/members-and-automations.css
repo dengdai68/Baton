@@ -6,7 +6,7 @@
 .communication-name-input { box-sizing:border-box; width:100%; min-width:0; padding:5px 8px; border:1px solid var(--accent); border-radius:6px; font:inherit; color:var(--text);
   background:var(--bg-canvas); }
 .communication-roster { min-width:0; overflow:auto; border-left:1px solid var(--border); background:var(--bg-canvas); padding:12px; }
-.communication-roster > header,.communication-member-detail > header { display:flex; align-items:center; justify-content:space-between; gap:8px; padding-bottom:12px; font-size:13px; }
+.communication-roster > header { display:flex; align-items:center; justify-content:space-between; gap:8px; padding-bottom:12px; font-size:13px; }
 .communication-roster > header > strong { flex:1; white-space:nowrap; }
 .communication-roster header button { font-size:11px; }
 .communication-roster-member { display:flex; align-items:center; gap:8px; min-height:44px; }
@@ -15,7 +15,6 @@
 .communication-roster .agent-card-avatar { flex:none; width:30px; height:30px; border-radius:8px; }
 .member-console-icon { flex:none; display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; width:32px; height:32px; padding:6px; color:var(--text-secondary); }
 .member-console-icon svg { display:block; flex:none; }
-.communication-member-detail { width:min(600px,calc(100vw - 32px)); overflow:auto; }
 .communication-member-detail dt { margin-top:16px; color:var(--text-secondary); font-size:12px; }
 .communication-member-detail dd { margin:6px 0 0; overflow-wrap:anywhere; font-size:13px; }
 .communication-console-toolbar { display:flex; align-items:center; justify-content:space-between; gap:8px; }
@@ -100,15 +99,20 @@
 .automation-config-section dd { margin:0; min-width:0; overflow-wrap:anywhere; }
 .automation-config-section .text-action { padding:0; min-height:0; font:inherit; color:var(--accent); text-align:left; }
 .automation-config-text { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.75; }
-.automation-config-members { display:flex; flex-wrap:wrap; gap:8px 20px; }
-.automation-config-member { display:inline-flex; align-items:center; gap:7px; max-width:100%; }
-.automation-config-member .agent-card-avatar { width:24px; height:24px; flex:none; font-size:var(--fs-caption); border-radius:5px; }
+.automation-config-members { display:flex; flex-wrap:wrap; gap:5px 12px; }
+.automation-config-member { display:inline-flex; align-items:center; gap:5px; max-width:100%; min-height:0; padding:0; border:0; background:transparent;
+  color:var(--text); font:inherit; font-size:var(--fs-small); line-height:20px; text-align:left; cursor:pointer; }
+.automation-config-member:enabled:hover { color:var(--accent); background:transparent; box-shadow:none; }
+.automation-config-member:disabled { color:var(--text-tertiary); cursor:default; }
 .automation-config-member > span:nth-child(2) { overflow-wrap:anywhere; min-width:0; }
 
 .employee-detail-modal { width:min(640px,calc(100vw - 32px)); }
-.employee-detail-modal .form-actions { border-top:0; }
-.employee-profile { min-width:0; }
-.employee-profile .employee-profile-identity { display:flex; justify-content:flex-start; gap:12px; align-items:center; padding:0 0 8px; border:0; }
+/* Only the body scrolls. Identity and controls stay outside its clipping area. */
+.communication-member-detail .employee-profile { max-height:80dvh; }
+.employee-profile { display:flex; flex-direction:column; min-width:0; min-height:0; overflow:hidden; }
+.employee-profile-body { min-height:0; overflow:auto; overscroll-behavior:contain; padding:0 20px 20px; }
+.employee-profile-roles:empty { display:none; }
+.employee-profile .employee-profile-identity { display:flex; justify-content:flex-start; gap:12px; align-items:center; flex:none; padding:12px 16px 12px 20px; border-bottom:1px solid var(--border-subtle); }
 .employee-profile-identity .agent-card-avatar { width:40px; height:40px; flex:none; font-size:14px; }
 .employee-profile-name { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 10px; min-width:0; flex:1; }
 .employee-profile-identity h3 { margin:0; font-size:17px; overflow-wrap:anywhere; }

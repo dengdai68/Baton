@@ -17,13 +17,13 @@ const paths = {
 const icon = name => html`<svg class="automation-icon" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none"
   stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
 
-export function createAutomationUI({ api, pill, exactTime, edit, navigate, openRun, toast, confirmDelete, catalog, showWorkflow, headerActions = null }) {
+export function createAutomationUI({ api, pill, exactTime, edit, navigate, openRun, toast, confirmDelete, catalog, showWorkflow, showEmployee, headerActions = null }) {
   let savedKey, savedAt = 0, version;
   let root, selectedId, request = 0, timer, searchTimer, loading = false, query = { search: '', status: 'all', page: 1 }, records = { status: 'all', page: 1 }, mountedKey, recordOwner, loadedItems = new Map();
   const format = (value, timeZone, compact = false) => value ? timeZone ? new Intl.DateTimeFormat('zh-CN',{timeZone,...(compact ? {} : {year:'numeric'}),month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(new Date(value)) : exactTime(value) : '—';
   const stateLabel = record => record?.status === 'skipped' ? html`<span class="status-pill">${$t("已跳过")}</span>` : record ? pill(record.status) : html`<span class="automation-muted">${$t(
     "尚未触发")}</span>`;
-  const membersOf = item => item.memberAgentIds.map(id => catalog().agents.find(agent=>agent.id===id) || {id,name:catalog().catalogReferences ? $t("不可用员工") : $t("正在读取员工"),color:'blue'});
+  const membersOf = item => item.memberAgentIds.map(id => catalog().agents.find(agent=>agent.id===id) || {id,unavailable:true,name:catalog().catalogReferences ? $t("不可用员工") : $t("正在读取员工"),color:'blue'});
   const avatar = agent => html`<span class="agent-card-avatar color-${identityColor(agent.color, "blue")}" aria-hidden="true">${Array.from(agent.name || '?').slice(0,
     1).join('').toUpperCase()}</span>`;
   const memberStack = item => { const members=membersOf(item);
@@ -111,8 +111,8 @@ export function createAutomationUI({ api, pill, exactTime, edit, navigate, openR
             <h3>${icon('file')}${$t("定时任务详情")}</h3>
             <dl><div class="automation-config-section"><dt>${$t("成员")}</dt>
               <dd class="automation-config-members">${membersOf(item).map(agent => html`
-                <span class="automation-config-member">${avatar(agent)}<span>${agent.name}</span>${agent.id===item.managerAgentId ?
-                  html`<span class="task-manager-star" title="${$t("本次经理")}" aria-label="${$t("本次经理")}">★</span>` : ''}</span>`)}</dd></div>
+                <button type="button" class="automation-config-member" data-auto-member="${agent.id}" ${agent.unavailable ? 'disabled' : ''}>${avatar(agent)}<span>${agent.name}</span>${agent.id===item.managerAgentId ?
+                  html`<span class="task-manager-star" title="${$t("本次经理")}" aria-label="${$t("本次经理")}">★</span>` : ''}</button>`)}</dd></div>
               <div class="automation-config-section"><dt>${$t("工作流@@field")}</dt><dd>${workflow ?
                 html`<button class="text-action" data-auto-workflow="${workflow.id}" title="${workflow.description || workflow.name}">${icon('flow')}${workflow.name}${icon('next')}</button>`
                 : item.workflowTemplateId ? (catalog().catalogReferences ? $t("原流程模板已不可用") : $t("正在读取工作流")) : $t("默认协作")}</dd></div>
@@ -172,6 +172,17 @@ export function createAutomationUI({ api, pill, exactTime, edit, navigate, openR
     if (button.dataset.autoOpen) navigate(button.dataset.autoOpen);
     if (button.hasAttribute('data-auto-back')) navigate(null);
     if (button.dataset.autoRun) openRun(button.dataset.autoRun);
+    if (button.dataset.autoMember) void action(button, async () => {
+      const {agent} = await api('/api/agents/' + encodeURIComponent(button.dataset.autoMember));
+      const [profile,roles] = await Promise.all([
+        api('/api/settings/runtime-profiles').then(({profiles}) => profiles.find(p => p.id === agent.runtime?.profileId)).catch(() => null),
+        Promise.all((agent.roleIds || []).map(id => api('/api/roles/' + encodeURIComponent(id)).then(({role}) => role)
+          .catch(() => ({name:catalog().roles.find(role => role.id === id)?.name || $t("角色"),prompt:$t("角色提示词读取失败")})))),
+      ]);
+      if (!button.isConnected) return;
+      const runtime = profile ? {provider:profile.provider,model:agent.runtime.modelOverride || profile.model,effort:agent.runtime.effortOverride || profile.effort} : agent.runtime;
+      await showEmployee({...agent,roles,runtime,taskRole:agent.id === loadedItems.get(selectedId)?.managerAgentId ? 'manager' : 'member'});
+    });
     if (button.dataset.autoWorkflow) void action(button,async()=>{const {workflowTemplate}=await api('/api/workflow-templates/'+encodeURIComponent(button.dataset.autoWorkflow));if(button.isConnected)showWorkflow(workflowTemplate);});
     if (button.hasAttribute('data-auto-refresh')) void load();
     if (button.dataset.page) { (selectedId ? records : query).page=Number(button.dataset.page); void load(); }

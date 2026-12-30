@@ -13,17 +13,23 @@ import {createCommunicationService} from '../server/communication.mjs';
 import {randomUUID} from 'node:crypto';
 import {coordinateTool,validateAction} from '../server/history/coordinate.mjs';
 
-test('model schemas allow full IDs and summaries while the bridge rejects whitespace',()=>{
-  for (const [scope,args,field] of [
-    [['task'],{action:'record',decisions:[{summary:'T76 联调已完成'}]},p=>p.decisions.items.properties.summary],
+test('coordinate exposes only submit for managers and fail for automations',()=>{
+  assert.equal(coordinateTool(['task']),null);
+  for (const [scope,actions] of [
+    [['manager'],['submit']],
+    [['automation'],['fail']],
+    [['manager','automation'],['submit','fail']]
   ]) {
-    const schema=field(coordinateTool(scope).inputSchema.properties);
-    assert.equal(schema.minLength,1);
-    assert.equal(schema.pattern,undefined);
     const tool=coordinateTool(scope,{serverValidation:true});
-    validateAction(tool,args);
-    args.decisions[0].summary='  ';
-    assert.throws(()=>validateAction(tool,args));
+    assert.deepEqual(tool.inputSchema.properties.action.enum,actions);
+    assert.ok(!tool.inputSchema.properties.decisions);
+    for (const args of [{action:'wait'},{action:'record',decisions:[{summary:'决定'}]},
+      {action:'submit',decisions:[]},{action:'submit',reason:'错误'},{action:'fail'},{action:'fail',reason:'  '}])
+      assert.throws(()=>validateAction(tool,args));
+    if (actions.includes('fail')) {
+      assert.equal(coordinateTool(scope).inputSchema.properties.reason.pattern,undefined);
+      validateAction(tool,{action:'fail',reason:'缺少资料'});
+    }
   }
 });
 
@@ -39,37 +45,42 @@ const entry={nextNodeId:'requirements',nextAgentId:'agent_analyst',instruction:'
 const submit={action:'submit'};
 const example='开头\n\n'+String.fromCharCode(96).repeat(3)+'json\n{"env":{"example":"示例"},"managerDecision":{"nextNodeId":null}}\n'+String.fromCharCode(96).repeat(3)+'\n\n结尾';
 
-test('stdio MCP validates a batch before registration, isolates member permissions and commits only once',async t=>{
+test('stdio MCP rejects retired actions before registration, isolates member permissions and commits only once',async t=>{
   const {store,run,root}=await fixture(t);
   let count=0;
   await executeRun(store,run.id,{runFilesRoot:root,invoke:async input=>{
     const client=new Client({name:'coordination-test',version:'1'});
     try {
-      await client.connect(new StdioClientTransport({...input.historyMcp.servers.baton_team,stderr:'pipe'}));
+      await client.connect(new StdioClientTransport({...input.historyMcp.servers.baton_task,stderr:'pipe'}));
       const tools=(await client.listTools()).tools;
       const call=args=>client.callTool({name:'coordinate',arguments:args});
       assert.ok(!tools.some(tool=>tool.name==='send_message'));
-      const actions=tools.find(tool=>tool.name==='coordinate').inputSchema.properties.action.enum;
+      const actions=tools.find(tool=>tool.name==='coordinate')?.inputSchema.properties.action.enum ?? [];
       assert.equal(input.outputSchema,undefined);
       assert.equal(actions.includes('fail'),false);
       assert.doesNotMatch(input.systemPrompt,/【协议规范】|陌生同事|必须调用一次|不要用 JSON/);
       const toolsSection=input.systemPrompt.split('【工具使用】')[1];
       const protocol=input.systemPrompt.split('【输出协议】')[1].split('【工具使用】')[0];
-      assert.match(protocol,/点名：.*<mention:员工ID\/>.*只标记本轮直接接收人.*转述分工只写姓名.*\n.*点回发起人/);
-      assert.match(protocol,/皮球不要停在我这里[\s\S]*皮球不能永远踢下去/);
+      assert.match(protocol,/点名：.*<mention:员工ID\/>.*写清请求/);
+      assert.match(input.systemPrompt,/皮球不要停在我这里[\s\S]*皮球不能永远踢下去/);
       assert.doesNotMatch(toolsSection,/团队协作：|<mention:/);
-      assert.equal(protocol.includes('等待其他成员用 baton_team.coordinate'),actions.includes('wait'));
+      assert.doesNotMatch(toolsSection,/\b(?:wait|record)\b/);
+      assert.equal(toolsSection.includes('submit'),actions.includes('submit'));
       assert.equal(actions.some(action=>['assign','consult','handoff'].includes(action)),false);
       assert.match(toolsSection,/任务工具：用 baton_task 核对任务进度/);
-      assert.doesNotMatch(toolsSection,/resume_execution/);
+      assert.ok(!input.historyMcp.servers.baton_team);
+      assert.ok(tools.some(t=>t.name==='resume_execution'));
+      assert.ok((await client.callTool({name:'resume_execution',arguments:{reason:'执行中'}})).isError);
       assert.equal(input.systemPrompt.match(/平台工具：用 baton_platform/g).length,1);
       if (++count===1) {
-        assert.ok(actions.includes('wait'));
-        for(const invalid of [{action:'assign',assignments:[entry]},{action:'consult',recipientAgentId:'agent_analyst',question:'?'},{action:'handoff',recipientAgentId:'agent_analyst'},{action:'wait'}])
+        assert.deepEqual(actions,['submit']);
+        for(const invalid of [{action:'assign',assignments:[entry]},{action:'consult',recipientAgentId:'agent_analyst',question:'?'},{action:'handoff',recipientAgentId:'agent_analyst'},{action:'wait'},{action:'record',decisions:[{summary:'决定'}]}])
           assert.equal((await call(invalid)).isError,true);
         return {finalText:'<mention:agent_analyst/> 整理需求 <mention:agent_analyst/>'};
       }
       if (count===2) {
+        assert.deepEqual(tools.map(t=>t.name).sort(),['ask_user','list_tasks','read_collaboration','read_task','resume_execution']);
+        await assert.rejects(coordinateFixture(input,{action:'record',decisions:[{summary:'决定'}]}),/不能协调/);
         assert.equal((await call(submit)).isError,true);
         return {finalText:example+' <mention:'+run.manager.id+'/>',registeredAction:submit};
       }
@@ -88,6 +99,26 @@ test('stdio MCP validates a batch before registration, isolates member permissio
   assert.equal(store.getRun(run.id).status,'awaiting_acceptance');
   assert.equal(store.getRunWorkspace(run.id).messages.filter(m=>m.content.startsWith(example)).length,1);
   assert.equal(store.listDispatches(run.id).filter(d=>d.purpose==='node').length,1);
+});
+
+test('a manager may finish in prose while work remains, then submit after the member replies',async t=>{
+  const {store,run,root}=await fixture(t);
+  let turns=0;
+  await executeRun(store,run.id,{runFilesRoot:root,invoke:async input=>{
+    if (input.runtimeMemberId==='agent_analyst') return {finalText:'<mention:'+run.manager.id+'/> 已完成'};
+    if (++turns===1) {
+      store.enqueueDispatch(run.id,{recipientAgentId:'agent_analyst',workflowNodeId:'requirements',purpose:'node',messageIds:[]});
+      await assert.rejects(coordinateFixture(input,{action:'wait'}));
+      return {finalText:'需求仍在整理中。'};
+    }
+    await coordinateFixture(input,submit);
+    return {finalText:'工作已结束。'};
+  }});
+  const {traces,messages,run:current}=store.getRunWorkspace(run.id);
+  assert.equal(current.status,'awaiting_acceptance');
+  assert.equal(turns,2);
+  assert.ok(traces.every(trace=>trace.status==='completed'));
+  assert.equal(messages.filter(message=>message.content==='需求仍在整理中。').length,1);
 });
 
 for(const mode of ['failure','cancel']) test('pending coordination is discarded on '+mode,async t=>{
@@ -163,15 +194,21 @@ test('failed runtime cannot publish pending acceptance after the persistent stor
   assert.ok(!store.getRunWorkspace(run.id).messages.some(m=>m.content===entry.instruction));
 });
 
-test('a paused manager answering a user sees no coordination instructions',async t=>{
+test('a paused manager answering a user has no coordination tools',async t=>{
   const {store,run,root}=await fixture(t);
   store.pauseRun(run.id);
   store.submitHumanMessage(run.id,{recipientAgentId:run.manager.id,content:'进度如何？'},{initialize:true});
   let seen=false;
   await executeRun(store,run.id,{runFilesRoot:root,invoke:async input=>{
     seen=true;
-    assert.doesNotMatch(input.systemPrompt,/【协议规范】|baton_team|派工用|提交验收前/);
+    assert.doesNotMatch(input.prompt,/本轮职责|（inquiry）/);
     assert.ok(!input.historyMcp.servers.baton_team);
+    const client=new Client({name:'paused',version:'1'});
+    try {
+      await client.connect(new StdioClientTransport(input.historyMcp.servers.baton_task));
+      assert.deepEqual((await client.listTools()).tools.map(t=>t.name).sort(),['list_tasks','read_collaboration','read_task','resume_execution']);
+      assert.ok((await client.callTool({name:'resume_execution',arguments:{reason:'不能解除暂停'}})).isError);
+    } finally {await client.close();}
     return {finalText:'已暂停'};
   }});
   assert.ok(seen);
@@ -184,8 +221,14 @@ test('automation failure is explicit and never inferred from text',async t=>{
     memberAgentIds:['system_project_manager'],workflowTemplateId:'software_delivery',cron:'* * * * *'});
   const {runId}=store.triggerAutomation(automation.id);
   await executeRun(store,runId,{runFilesRoot:root,invoke:async input=>{
-    assert.ok(!input.historyMcp.servers.baton_team.args.includes('--ask-user'));
-    assert.match(input.systemPrompt,/【输出协议】[^]*无法继续时用 baton_team.coordinate 的 fail/);
+    const client=new Client({name:'automation',version:'1'});
+    try {
+      await client.connect(new StdioClientTransport(input.historyMcp.servers.baton_task));
+      const tools=(await client.listTools()).tools;
+      assert.ok(tools.some(t=>t.name==='resume_execution') && !tools.some(t=>t.name==='ask_user'));
+      assert.deepEqual(tools.find(t=>t.name==='coordinate').inputSchema.properties.action.enum,['submit','fail']);
+    } finally {await client.close();}
+    assert.match(input.systemPrompt,/【输出协议】[^]*无法继续时，用 baton_task.coordinate 的 fail/);
     await coordinateFixture(input,{action:'fail',reason:'自动化缺少资料'});
     return {finalText:'不能执行'};
   }});
@@ -234,14 +277,54 @@ test('pending acceptance routes an explicit mention and its reply as inquiries w
     const delivery=store.getDispatch(input.dispatchId);
     recipients.push(delivery.recipientAgentId);
     assert.match(input.systemPrompt,/【输出协议】[^]*待验收时点名只用于沟通/);
-    assert.match(input.systemPrompt,/以人类的消息为最高行为准则.*人类叫停时立即停止[^]*发现循环时立即停止/);
+    assert.match(input.systemPrompt,/人类叫停时立即停止/);
     assert.equal(delivery.purpose,'inquiry');
     assert.equal(store.getRun(run.id).status,'awaiting_acceptance');
-    if (recipients.length===1) return {finalText:'<mention:agent_analyst/> 请说明进度'};
-    assert.doesNotMatch(input.systemPrompt,/resume_execution/);
+    if (recipients.length===1) {
+      const client=new Client({name:'acceptance',version:'1'});
+      try {
+        await client.connect(new StdioClientTransport({...input.historyMcp.servers.baton_task,stderr:'pipe'}));
+        assert.deepEqual((await client.listTools()).tools.map(t=>t.name).sort(),['ask_user','coordinate','list_tasks','read_collaboration','read_task','resume_execution','update_workflow_nodes']);
+        assert.equal((await client.callTool({name:'coordinate',arguments:submit})).isError,true);
+      } finally { await client.close(); }
+      return {finalText:'<mention:agent_analyst/> 请说明进度'};
+    }
+    const client=new Client({name:'indirect-inquiry',version:'1'});
+    try {
+      await client.connect(new StdioClientTransport(input.historyMcp.servers.baton_task));
+      const tools=(await client.listTools()).tools;
+      assert.ok(tools.some(t=>t.name==='resume_execution'));
+      assert.ok(!tools.some(t=>['ask_user','coordinate'].includes(t.name)));
+      assert.ok((await client.callTool({name:'resume_execution',arguments:{reason:'员工转交'}})).isError);
+    } finally {await client.close();}
     if (recipients.length===2) return {finalText:'<mention:'+run.manager.id+'/> 已完成'};
     return {finalText:'已确认'};
   }});
   assert.deepEqual(recipients,[run.manager.id,'agent_analyst',run.manager.id]);
   assert.equal(store.getRun(run.id).status,'awaiting_acceptance');
+});
+
+for (const manager of [true,false]) test('same task MCP supports resuming then asking as '+(manager?'manager':'member'), async t=>{
+  const {store,run,root}=await fixture(t);
+  store.requestHumanAcceptance(run.id);
+  store.submitHumanMessage(run.id,{content:'请继续工作，先向我确认日期',recipientAgentId:manager?run.manager.id:'agent_analyst'},{initialize:true});
+  await executeRun(store,run.id,{runFilesRoot:root,invoke:async input=>{
+    const client=new Client({name:'resume-ask',version:'1'});
+    try {
+      await client.connect(new StdioClientTransport({...input.historyMcp.servers.baton_task,stderr:'pipe'}));
+      const names=(await client.listTools()).tools.map(t=>t.name);
+      assert.ok(names.includes('ask_user') && names.includes('resume_execution'));
+      assert.equal(names.includes('coordinate'),manager);
+      const ask=()=>client.callTool({name:'ask_user',arguments:{questions:[{question:'哪天交付？',reason:'确定排期'}]}});
+      assert.match((await ask()).content[0].text,/待验收/);
+      assert.equal(store.getRun(run.id).status,'awaiting_acceptance');
+      assert.equal(store.pendingQuestions(run.id).length,0);
+      const result=await client.callTool({name:'resume_execution',arguments:{reason:'人类要求继续工作'}});
+      assert.equal(JSON.parse(result.content[0].text).status,'running');
+      assert.equal((await ask()).isError,undefined);
+      return {finalText:'等待澄清'};
+    } finally {await client.close();}
+  }});
+  assert.equal(store.pendingQuestions(run.id).length,1);
+  assert.equal(store.getRun(run.id).status,'awaiting_human');
 });

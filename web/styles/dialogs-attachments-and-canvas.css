@@ -37,7 +37,7 @@ body.modal-open { overflow:hidden; }
   overflow:auto; padding:0 0 8px; }
 .message-composer-input > .communication-draft-attachments:empty { display:none; }
 .communication-draft-image { position:relative; flex:none; width:var(--draft-attachment-size); height:var(--draft-attachment-size); }
-.communication-draft-image .communication-image { width:100%; height:100%; border:0; background:transparent; }
+.communication-draft-image .communication-image { width:100%; height:100%; border:1px solid var(--border-subtle); background:transparent; }
 .communication-draft-image .communication-image img { width:100%; height:100%; object-fit:cover; }
 .message-composer-card .communication-draft-image .communication-image:focus-visible,.communication-attachment-list .communication-image-item .communication-image:focus-visible,#run-workspace
   .communication-image:focus-visible {

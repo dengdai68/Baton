@@ -136,7 +136,7 @@ portable-stop-hook.mjs 绑定本次调用的私有 socket 和原生扩展，port
 
 调用参数 configuredEnvironment 仅传给本次子进程，避免并行员工互相影响。受保护的宿主变量及扩展控制项沿用 CLI 环境策略。
 
-`usage.mjs` 的 `combineUsage` 合并同一次执行内多个独立调用的用量。交接摘要的原生 ID、累计基线与事件均不绑定到主会话。
+`usage.mjs` 的 `combineUsage` 合并同一次执行内多个独立调用的用量。Runtime 交接不产生摘要调用。
 
 集成测试可向 runRuntime 传 recordProtocol 回调收集单次调用的白名单事件。用 replayRuntimeProtocol 校验顺序并分别投影任务及沟通事件。默认不采集、不落盘，不能从这些记录恢复原生会话。
 
@@ -148,7 +148,7 @@ mcp-callback.html 是本机授权回执，内联共享设计变量和 Baton 标�
 
 mcp-github.mjs 只识别 GitHub 官方 HTTPS MCP 根端点。Client ID 与 GitHub 登录地址由客户端固定。市场 oauthProviders 仅声明受支持的绑定，不能指定登录地址或权限。设备码页通过随机回环地址短暂显示 user_code，私有 device_code 仅用于轮询。沿用安装级凭据和登出清理。
 
-普通任务的有效执行可选注册 `baton_team.ask_user`。问题持久化后 Provider 的正常退出路径优先于后续协调输出；取消或无法保存仍报告错误。
+普通任务的有效执行可选注册 `baton_task.ask_user`。问题持久化后 Provider 的正常退出路径优先于后续协调输出；取消或无法保存仍报告错误。
 
 任务仓库 Skill 由 workspace-hooks 在首轮登记及每次续接时通过 repository-skills.mjs 生成调用专属目录。先独立校验冻结的员工选择，再由 nativePluginRuntime 或 preparePortableExtensions 附加仓库条目。Codex 按合并后路径决定是否使用 App Server。入口、目录优先级和限制见 [Runtime 能力矩阵](../../docs/29-runtime-providers.md#任务仓库-skill-与-runtime-能力矩阵)，回归见 tests/repository-skills.test.mjs。
 

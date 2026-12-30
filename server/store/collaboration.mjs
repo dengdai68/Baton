@@ -91,7 +91,7 @@ export function collaborationCommands(
         if (recipientAgentId === delivery.recipientAgentId) throw new Error("不能 @ 自己");
         const sender = runAgent(current, delivery.recipientAgentId);
         if (recipientAgentId === humanMember.id) {
-          throw new Error("handoff 仅用于其他员工；向用户提问请用 baton_team.ask_user");
+          throw new Error("handoff 仅用于其他员工；向用户提问请用 baton_task.ask_user");
         }
         if (!runAgent(current, recipientAgentId)) throw new Error("交接接收者不属于当前 Run");
         if (delivery.purpose === "consultation") {
@@ -222,11 +222,10 @@ export function collaborationCommands(
           delivery.traceIds.at(-1) !== traceId || trace?.status !== 'running' || trace.dispatchId !== dispatchId ||
           trace.agentId !== agentId || trace.clarificationQuestionIds || !this.canExecuteDispatch(dispatchId) ||
           delivery.interactionOnly || delivery.purpose === 'inquiry') throw Error('当前投递不能协调，请先核对执行状态');
-      if (['assign','wait','submit'].includes(args.action) && (delivery.purpose !== 'manager' || agentId !== run.manager.id))
-        throw Error('只有经理协调轮能派工、等待或提交验收');
+      if (!['submit','fail'].includes(args.action)) throw Error('不支持的协调动作');
+      if (args.action === 'submit' && (delivery.purpose !== 'manager' || agentId !== run.manager.id))
+        throw Error('只有经理协调轮能提交验收');
       if (args.action === 'fail' && getTask(taskId).kind !== 'automation') throw Error('仅自动化可报告执行失败');
-      if (args.action === 'wait' && !this.listDispatches(runId).some(d => d.id !== dispatchId && !['done','cancelled'].includes(d.status)))
-        throw Error('没有未完成工作可等待');
     },
 
     canAskUser({ taskId, runId, dispatchId, traceId, agentId }) {

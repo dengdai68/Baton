@@ -1,4 +1,3 @@
-import { prepareHandover, switchedProvider } from './runtime-handover.mjs';
 import { executionBudget } from "./execution-budget.mjs";
 import { withWorkspaceHooks, flushWorkspaceScan } from './workspace-hooks.mjs';
 import { join, resolve, dirname } from "node:path";
@@ -23,9 +22,8 @@ export function readNodeResult(value) {
 export function parseEmployeeResponse(value, action) {
   const summary = String(value ?? "").trim();
   if (!summary) throw Error("员工回复为空");
-  const output = readNodeResult({summary, decisions:action?.decisions});
+  const output = readNodeResult({summary});
   switch (action?.action) {
-    case "wait": output.managerDecision = {wait:true}; break;
     case "submit": output.managerDecision = {nextNodeId:null, nextAgentId:null}; break;
     case "fail": output.automationFailure = action.reason; break;
   }
@@ -121,12 +119,7 @@ export function scheduleManagerFollowup(store, runId, delivery, decision, source
     const deliveries = store.enqueueManagerAssignments(runId, delivery, decision.assignments);
     return { scheduled: 'assignments', dispatchIds: deliveries.map(item => item.id) };
   }
-  if (Object.hasOwn(decision, 'wait')) {
-    if (decision.wait !== true || Object.keys(decision).some(key => !['wait', 'rationale'].includes(key))) throw new Error('等待决定仅接受 wait=true、rationale');
-    if (!store.listDispatches(runId).some(item => item.id !== delivery.id && !['done', 'cancelled'].includes(item.status))) throw new Error('没有未完成工作可等待，请明确派工或提交验收');
-    return { scheduled: 'waiting' };
-  }
-  if (Object.keys(decision).some(key => !['nextNodeId', 'nextAgentId', 'instruction', 'rationale'].includes(key))) throw new Error('managerDecision 仅接受 nextNodeId、nextAgentId、instruction、rationale，或 assignments / wait；点名请用 <mention:员工ID/>');
+  if (Object.keys(decision).some(key => !['nextNodeId', 'nextAgentId', 'instruction', 'rationale'].includes(key))) throw new Error('managerDecision 仅接受 nextNodeId、nextAgentId、instruction、rationale，或 assignments；点名请用 <mention:员工ID/>');
   const next = decision.nextNodeId;
   if (next !== null) {
     const source = sourceMessageId ? store.getRunMessage(runId, sourceMessageId) : null;
@@ -174,8 +167,11 @@ function acceptDelivery(store, delivery, trace, agent, output, artifacts) {
   if (["manager", "delivery_review"].includes(delivery.purpose)) {
     const decision = output.managerDecision;
     try {
-      if (!decision) throw new Error("经理本轮未登记协调动作。请在最终正文用 <mention:员工ID/> 点名派工，或用 baton_team.coordinate 等待、提交验收，然后直接回复正文。");
-      scheduleManagerFollowup(store, runId, { ...delivery, traceIds: [trace.id] }, decision, resultMessage?.id);
+      if (decision) {
+        scheduleManagerFollowup(store, runId, { ...delivery, traceIds: [trace.id] }, decision, resultMessage?.id);
+      } else if (!store.listDispatches(runId).some(item => !['done', 'cancelled'].includes(item.status))) {
+        throw new Error("经理本轮未登记协调动作。请在最终正文用 <mention:员工ID/> 点名派工，或在工作全部结束后用 baton_task.coordinate 的 submit 提交验收。");
+      }
     } catch (error) {
       if (error.code !== 'COORDINATION_PENDING') throw new RoutingError(error);
       // A valid terminal decision may race a peer's still-unconsumed report.
@@ -237,8 +233,6 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
     const session = store.prepareMemberSession(delivery.id, trace.id, cwd, agent.runtime);
     const inputThroughMessageId = store.latestRunMessageId(runId);
     const {messages,hasEarlierUnread} = taskMessageWindow(store.memberInputMessages(delivery.id, { includeCurrent: true }),delivery);
-    const records = switchedProvider(session, agent.runtime) ? store.runHandoverRecords(runId) : null;
-    for (const record of records || []) for (const file of record.attachments || []) file.path = files.runAttachmentPath(runId, file);
     for (const message of messages) for (const attachment of message.attachments || []) {
       await files.readRunAttachment(runId, attachment);
       attachment.path = files.runAttachmentPath(runId, attachment);
@@ -264,14 +258,10 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
     };
     const effectiveNode = delivery.purpose === "node" && task.repositoryMode === "agent" ? { ...node, repositoryPath: task.repositoryBindings?.[agent.id]?.path || null } : node;
     const workflowContext = agent.id === run.manager.id ? await files.writeWorkflowContext(runId, trace.id, task.workflowSnapshot) : null;
-    const { history, onUsage } = await prepareHandover(records, {
-      runtime: agent.runtime, runId, executionKey: trace.id, canStart: () => store.canExecuteDispatch(delivery.id),
-      onUsage: (usage, cumulative) => store.recordTraceUsage(trace.id, usage, cumulative),
-      invoke: input => callProvider(store, agent, input, invoke),
-    });
+    const onUsage = (usage, cumulative) => store.recordTraceUsage(trace.id, usage, cumulative);
     const taskFiles = (task.attachments || []).map(file => ({ ...file, path: files.taskAttachmentPath(file) }));
     if (!session.inputContext) for (const file of task.attachments || []) await files.validateAttachment('tasks', task.id, file);
-    input = taskPrompt({ hasEarlierUnread, history, task: {...task, attachments: taskFiles}, run, node: effectiveNode, trace, agent, directory, cwd, messages, roster, delivery, session, workflowContext, materialDirectory: files.taskInputDirectory(runId) });
+    input = taskPrompt({ hasEarlierUnread, task: {...task, attachments: taskFiles}, run, node: effectiveNode, trace, agent, directory, cwd, messages, roster, delivery, session, workflowContext, materialDirectory: files.taskInputDirectory(runId) });
     await files.writeTaskInputMaterials(runId, input.materials);
     const onPrompt = async value => {
       instructionsSha = value.instructionsSha;

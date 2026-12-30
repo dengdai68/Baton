@@ -45,7 +45,8 @@ try {
   await executeRun(store,run.id,{
     runFilesRoot:join(base,'records'),
     invoke:async input=>{
-      assert.ok(input.historyMcp.servers.baton_team);
+      assert.ok(input.historyMcp.servers.baton_task);
+      assert.ok(!input.historyMcp.servers.baton_team);
       assert.equal(input.outputSchema,undefined);
       return runRuntime({...input,idleTimeoutMs:150000,apiRetryTimeoutMs:15000});
     }

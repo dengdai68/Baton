@@ -2,7 +2,7 @@
 
 communication.test.mjs 验证排队点名能看到稍后的人类叫停且不吞消息。run-timeline.test.mjs 覆盖逐级点名与反向回报、无投递的标签和不匹配的来源。
 
-coordinate.test.mjs 验证真实 stdio MCP 桥的作用范围、事务、重试、取消与群聊点名。
+coordinate.test.mjs 验证 baton_task 合并工具、恢复前拒绝提问和恢复后同轮提问，并验证真实 stdio MCP 桥的作用范围、事务、重试、取消、群聊点名、未完成工作期间的正文回复和废弃动作拒绝。
 
 侧栏偏好测试验证已移除的入口会被忽略，工作流冒烟测试独立检查进度与拓扑渲染。
 
@@ -71,7 +71,7 @@ native-skills.test.mjs 使用明确的 stdio 协议夹具检查额外根、线�
 
 控制台投影覆盖常规通知隐藏、正文/思考/工具及异常/未知记录保留、源事件不变，以及降噪后的工具配对/分组；原始事件仍用于分页和提示词时间边界。
 
-prompts.test.mjs 覆盖四个场景的模板变量、原文保留、错误定位、权限相关文案、跨 Trace 与 purpose 的系统指令稳定性、经理工作流引用、职责增量、名单变更后的 Codex developer 消息同步及输入回执。native-skills.test.mjs 的双传输夹具记录同步进程退出、本轮进程启动和原生请求，覆盖两种传输及同步失败。communication.test.mjs 对私聊与群聊分别检查 Codex 和 Claude 的新建、续接及失败重试；既有协调夹具显式读取系统文件并选择员工，不依赖旧节点映射。真实模型验收另见 scripts/test-prompt-e2e.mjs。
+prompts.test.mjs 覆盖四个场景的变量单次替换、空段省略、旧条件语法拒绝、原文保留、错误定位、权限相关文案、跨 Trace 与 purpose 的系统指令稳定性、经理工作流引用、职责增量、名单变更后的 Codex developer 消息同步及输入回执。native-skills.test.mjs 的双传输夹具记录同步进程退出、本轮进程启动和原生请求，覆盖两种传输及同步失败。communication.test.mjs 对私聊与群聊分别检查 Codex 和 Claude 的新建、续接及失败重试；既有协调夹具显式读取系统文件并选择员工，不依赖旧节点映射。真实模型验收另见 scripts/test-prompt-e2e.mjs。
 
 roles.test.mjs 覆盖角色 CRUD 校验与审计事件、员工 roleId 绑定/解绑/非法拒绝、删除引用拒绝（含停用员工）、Task/Run 快照冻结角色文本与删除后可核验、沟通投递快照发送时嵌入与显式重试刷新、角色提示词只进系统指令不进当前输入、旧 role 字段不复活，以及 roles CLI 渐进帮助/schema 和认证 CRUD 请求形态。
 
@@ -228,7 +228,7 @@ automations.test.mjs 验证自动化轮次主动发言与员工禁止主动询�
 
 `memory.test.mjs` 用隔离员工库核对目录改写后的原生 MCP 召回、范围、版本冲突和删除。`configuration-cli.test.mjs` 覆盖名称解析、搜索和删除确认，`http-routes.test.mjs` 核对手机凭据拒绝访问。运行含离线模型的用例时设置 BATON_MEMORY_MODEL_HOME。
 
-Runtime 交接回归覆盖同 Provider 换模型、跨 Provider 的历史范围、长记录切分与用量，以及失败重试。Markdown 以实际 Marked 检查段内换行及代码原样保留。
+Runtime 交接回归覆盖同 Provider 换模型、跨 Provider 的查询指引、历史不重放，以及失败重试。Markdown 以实际 Marked 检查段内换行及代码原样保留。
 
 communication.test 覆盖群聊策略、独立话题、停止、接力上限和任务来源。runtime-trace-event.test 验证九种适配器共用的安全事件投影。test-handover-chat-real 在隔离工作区验证 Claude Code → Codex → Claude Code 的随机码和文件连续编辑。
 

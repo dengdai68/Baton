@@ -51,7 +51,7 @@ const directoryTools = [
 
 export const resumeExecutionTool = {
   name: 'resume_execution',
-  description: '仅当人类本轮明确要求继续工作、修改交付或重新派工时撤回验收。仅咨询、意图不明时不要调用。返回 status 和本轮 purpose，成功后按新职责继续执行。',
+  description: '仅在待验收且本轮直接收到人类明确要求继续工作、修改交付或重新派工时撤回验收。仅咨询、意图不明时不要调用。返回 status 和本轮 purpose，成功后按新职责继续执行。',
   inputSchema: { type:'object', additionalProperties:false, required:['reason'],
     properties:{ reason:{ type:'string', minLength:1, maxLength:500, description:'用户明确要求继续工作的原因' } } },
 };

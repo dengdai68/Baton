@@ -43,8 +43,7 @@ html:root .automation-detail-identity [data-auto-back]:hover { background:var(--
 .automation-facts > div + div { padding-left:20px; border-left:1px solid var(--border); }
 .automation-facts strong,.automation-facts time { color:var(--text); font-size:var(--fs-body); font-weight:500; }
 .automation-facts small { font-size:var(--fs-caption); }
-.automation-facts code { padding:1px 6px; border:1px solid var(--border); border-radius:var(--r-xs); background:var(--bg-canvas);
-  font:12px/18px var(--font-mono); overflow-wrap:anywhere; }
+.automation-facts code { margin-inline-start:4px; padding:0; border:0; background:transparent; color:var(--text-tertiary); font:var(--fs-small)/18px var(--font-mono); white-space:nowrap; }
 .automation-enabled-control { margin-left:auto; font-size:12px; white-space:nowrap; }
 html:root #automations-root > .automation-split { display:grid; grid-template-columns:minmax(0,1fr) clamp(328px,40%,490px); overflow:hidden; }
 .automation-config-layout,.automation-history { min-width:0; min-height:0; }
@@ -57,7 +56,7 @@ html:root #automations-root > .automation-split { display:grid; grid-template-co
 .automation-config-section .automation-icon { color:inherit; }
 .automation-config-section .automation-icon:last-child { width:13px; }
 .automation-config-member .task-manager-star { color:var(--st-attention); margin-left:-4px; }
-.automation-config-objective { font-size:var(--fs-read); }
+.automation-config-objective { padding:12px 14px; border-radius:var(--r-md); background:var(--bg-subtle); font-size:var(--fs-read); }
 .automation-history,[data-auto-records] { display:flex; flex-direction:column; }
 .automation-history { border-left:1px solid var(--border); }
 .automation-history h3 { padding-inline:var(--pad-page); }

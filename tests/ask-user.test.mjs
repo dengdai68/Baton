@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createStore } from '../server/store.mjs';
 import { createFixtureStore } from './fixture-store.mjs';
 import { executeRun } from '../server/orchestrator.mjs';
+import { taskPrompt } from '../server/prompts.mjs';
 import { withHistoryTools } from '../server/history/bridge.mjs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -12,6 +13,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
+function managerPrompt(store,run,delivery) {
+ const task=store.getRunTask(run.id);
+ return taskPrompt({task,run,agent:run.manager,delivery,roster:run.participants,
+  messages:[],session:{},cwd:task.workspacePath});
+}
 function pending(store,runId){return store.pendingQuestions(runId).filter(item=>item.recipient.type==='human');}
 function deliveryFor(store,runId,traceId){return store.listDispatches(runId).find(item=>item.traceIds.includes(traceId));}
 function active(store,runId,traceId,agentId){return {taskId:store.getRun(runId).taskId,runId,traceId,agentId,dispatchId:deliveryFor(store,runId,traceId).id};}
@@ -167,14 +173,14 @@ test('real MCP SDK asks a batch and the bridge rejects duplicate questions witho
  try {
   let client;
   try {
-  await withHistoryTools(store,run.manager,{taskId:run.taskId,runId:run.id,traceId:trace.id,dispatchId:delivery.id,runtime:{},prompt:'test'},async input=>{
+  await withHistoryTools(store,run.manager,{taskId:run.taskId,runId:run.id,traceId:trace.id,dispatchId:delivery.id,runtime:{},...managerPrompt(store,run,delivery)},async input=>{
    const config=JSON.parse(await readFile(input.historyMcp.configPath,'utf8'));
-   assert.ok(config.mcpServers.baton_team);
+   assert.ok(config.mcpServers.baton_task && !config.mcpServers.baton_team);
    assert.doesNotMatch(input.systemPrompt,/收到 waiting|立即结束本轮|allowInput|默认允许自填/);
    client=new Client({name:'ask-test',version:'1'});
-   await client.connect(new StdioClientTransport({...input.historyMcp.servers.baton_team,stderr:'pipe'}));
-   const tools=await client.listTools();assert.deepEqual(tools.tools.map(item=>item.name),['ask_user','coordinate']);
-   const field=tools.tools[0].inputSchema.properties.questions.items.properties.allowInput;
+   await client.connect(new StdioClientTransport({...input.historyMcp.servers.baton_task,stderr:'pipe'}));
+   const tools=await client.listTools();assert.deepEqual(tools.tools.map(item=>item.name).sort(),['ask_user','coordinate','list_tasks','read_collaboration','read_task','resume_execution','update_workflow_nodes']);
+   const field=tools.tools.find(t=>t.name==='ask_user').inputSchema.properties.questions.items.properties.allowInput;
    assert.equal(field.default,true);
    assert.match(field.description,/默认 true.*直接输入答案.*false 时不显示输入框.*只能从选项中选择/);
    const result=await client.callTool({name:'ask_user',arguments:{questions:[{question:'哪个站点？',reason:'需要决定',options:[{label:'正式'},{label:'预览'}]},{question:'截止时间？',reason:'需要排期'}]}});
@@ -196,7 +202,7 @@ test('real MCP SDK asks a batch and the bridge rejects duplicate questions witho
  } finally {store.close();}
 });
 
-test('automation execution neither registers nor advertises ask_user',async()=>{
+test('automation execution excludes ask_user and states its human interaction boundary',async()=>{
  const store=createFixtureStore();
  try {
   store.updateWorkspaceSettings({workspaceRoot:'/tmp'});
@@ -204,11 +210,12 @@ test('automation execution neither registers nor advertises ask_user',async()=>{
   const triggered=store.triggerAutomation(automation.id),run=store.getRun(triggered.runId),{delivery,trace}=newDelivery(store,run.id);
   assert.equal(store.getRunTask(run.id).kind,'automation');
   assert.equal(store.canAskUser(active(store,run.id,trace.id,delivery.recipientAgentId)),false);
-  await withHistoryTools(store,run.manager,{taskId:run.taskId,runId:run.id,traceId:trace.id,dispatchId:delivery.id,runtime:{},prompt:'automation'},async input=>{
+  await withHistoryTools(store,run.manager,{taskId:run.taskId,runId:run.id,traceId:trace.id,dispatchId:delivery.id,runtime:{},...managerPrompt(store,run,delivery)},async input=>{
    const config=JSON.parse(await readFile(input.historyMcp.configPath,'utf8'));
-   assert.ok(config.mcpServers.baton_team);
-   assert.ok(!input.historyMcp.servers.baton_team.args.includes('--ask-user'));
-   assert.doesNotMatch(input.systemPrompt,/baton_team\.ask_user/);
+   assert.ok(config.mcpServers.baton_task && !config.mcpServers.baton_team);
+   assert.ok(!input.historyMcp.servers.baton_task.args.includes('--ask-user'));
+   assert.match(input.systemPrompt,/任务类型：自动化任务/);
+   assert.match(input.systemPrompt,/自动化任务不询问或等待人类/);
   });
  } finally {store.close();}
 });

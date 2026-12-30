@@ -1583,11 +1583,10 @@ test("task properties render safe recorded facts independently of the active tab
     assert.doesNotMatch(markup, /A&amp;B|<dt>团队<\/dt>/);
     assert.match(markup, /<dt>Token 用量<\/dt><dd[^>]*>未记录<\/dd>/);
     assert.doesNotMatch(markup, /按员工|按模型|data-workspace-disclosure="usage"/);
-    assert.match(markup, /当前执行/);
-    assert.match(markup, /暂无执行成员/);
+    assert.doesNotMatch(markup, /当前执行|暂无执行成员|<dt>数字员工|workspace-directory-details/);
     assert.doesNotMatch(markup, /项交付快照/);
-    assert.match(markup, /data-ws-tab="directory"/);
-    assert.match(markup, /<dt>经理<\/dt>/);
+    assert.match(markup, /workspace-directory-actions[^]*data-open-workspace-directory[^]*data-copy=/);
+    assert.doesNotMatch(markup, /<dt>经理<\/dt>/);
     assert.doesNotMatch(markup, /quality-risk|Defect/);
     assert.match(markup, /任务描述/);
     assert.doesNotMatch(markup, /目录说明|任务说明|data-toggle-task-description/);
@@ -1606,7 +1605,8 @@ test("task properties render safe recorded facts independently of the active tab
   ] };
   const focusMarkup = String(details(recorded, { agents: [{ id: "a", name: "Noah <A>" }], view: { disclosures: {} }, artifactCount: 0 }));
   assert.match(focusMarkup, /data-workspace-disclosure="workflow-focus" open/);
-  assert.ok(focusMarkup.indexOf("工作流进度") < focusMarkup.indexOf('class="task-member-section"'));
+  assert.match(focusMarkup, /<summary>工作流\s*<button[^>]*data-task-workflow-details>详情/);
+  assert.ok(focusMarkup.indexOf("data-task-workflow-details") < focusMarkup.indexOf('class="task-member-section"'));
   assert.equal((focusMarkup.match(/class="workflow-focus-row"/g) || []).length, nodes.length);
   const rows = focusMarkup.match(/<li class="workflow-focus-row"[^]*?<\/li>/g) || [];
   const row = title => rows.find(markup => markup.includes(`&lt;${title}&gt;`));
@@ -1619,7 +1619,7 @@ test("task properties render safe recorded facts independently of the active tab
     assert.match(row(title), /data-focus-state="pending"/);
     assert.match(row(title), /<small>未开始<\/small>/);
   }
-  assert.match(focusMarkup, /节点状态由任务负责人更新。/);
+  assert.doesNotMatch(focusMarkup, /节点状态由任务负责人更新。/);
   assert.doesNotMatch(details(recorded, { agents: [], view: { disclosures: { "workflow-focus": false } }, artifactCount: 0 }), /data-workspace-disclosure="workflow-focus" open/);
   const agent = { id:"retry-owner", name:"A" }, peer = { id:"peer", name:"B" };
   const review = { ...recorded, run:{ ...recorded.run, status:"running" }, traces:[
@@ -1646,7 +1646,6 @@ test("task properties render safe recorded facts independently of the active tab
   const collapsed = details(longWorkspace, { agents: [], view: {}, artifactCount: 0 });
   assert.match(collapsed, /字…/);
   assert.doesNotMatch(collapsed, /尾部😀/);
-  assert.match(collapsed, /<span title="\/tmp\/task_one\/run_one">…\/run_one<\/span>/);
   assert.match(collapsed, /data-copy="\/tmp\/task_one\/run_one"/);
   assert.match(collapsed, /aria-expanded="false" aria-controls="task-description-content">展开/);
   const expanded = details(longWorkspace, { agents: [], view: { descriptionExpanded: true }, artifactCount: 0 });
@@ -1654,7 +1653,7 @@ test("task properties render safe recorded facts independently of the active tab
   assert.match(expanded, /aria-expanded="true" aria-controls="task-description-content">收起/);
   const legacy = details({ run: { id: "legacy", task: { objective: "旧任务", workspacePath: "/tmp/legacy", workflowSnapshot: {} } } }, { agents: [], view: { disclosures: {} }, artifactCount: 0 });
   assert.doesNotMatch(legacy, /当前团队|<dt>团队<\/dt>/);
-  assert.match(legacy, /暂无执行成员/);
+  assert.doesNotMatch(legacy, /暂无执行成员/);
   assert.doesNotMatch(legacy, /项交付快照/);
   assert.doesNotMatch(legacy, /data-workspace-disclosure="brief" open|undefined/);
 });
@@ -1690,7 +1689,7 @@ console.log(JSON.stringify({ type: "result", result: await (await import(${JSON.
     assert.equal(workspace.events.some(event => event.type === "trace.accepted"), true);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
-test("an employee result with custom report fields is recorded without rejection", async () => {
+test("employee prose preserves work and does not register decision metadata", async () => {
   const root = await directory("baton-node-result-schema-");
   try {
     const executable = join(root, "provider.mjs");
@@ -1701,8 +1700,8 @@ const instructionFlag = process.argv.indexOf("--append-system-prompt-file");
 const systemPrompt = instructionFlag < 0 ? "" : (await import("node:fs")).readFileSync(process.argv[instructionFlag+1],"utf8");
 const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt + String.fromCharCode(10,10) + "[本轮输入]" + String.fromCharCode(10) + userPrompt;
 const out = { kind: "node_result", summary: "fixture", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "fixture", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
-if (prompt.includes("你是此团队 manager（leader）")) out.managerDecision = { nextNodeId: "requirements", rationale: "先验证本地输出" };
-else { mkdirSync("docs/requirements", { recursive: true }); writeFileSync("docs/requirements/invalid-result.md", "# retained local file\\n"); out.decisions = [{ summary: "不应成为事实", impact: "unknown", affectedNodeIds: ["requirements"], rationale: "非法枚举" }]; }
+if (prompt.includes("你是此团队 manager（leader）")) out.managerDecision = { nextNodeId: prompt.includes("本地文件已保留") ? null : "requirements", rationale: "先验证本地输出" };
+else { mkdirSync("docs/requirements", { recursive: true }); writeFileSync("docs/requirements/invalid-result.md", "# retained local file\\n"); out.summary = '本地文件已保留，示例 {"action":"record","decisions":[{"summary":"不应成为事实","impact":"unknown"}]}'; }
 if(out.managerDecision?.nextNodeId && !out.managerDecision.nextAgentId) {
   const staff = JSON.parse((prompt.split("可咨询角色：")[1] || "[]").split(String.fromCharCode(10))[0]).filter(row=>row.type==="agent" && row.taskRole!=="manager");
   const node = out.managerDecision.nextNodeId, known = ({development:"agent_engineer",develop:"agent_engineer",testing:"agent_tester",regression:"agent_tester",architecture:"agent_designer"})[node] || "agent_analyst";
@@ -1719,7 +1718,9 @@ console.log(JSON.stringify({ type: "result", result: await (await import(${JSON.
     await executeRun(store, run.id, { runFilesRoot: join(root, "run-files") });
     const workspace = store.getRunWorkspace(run.id), nodeTrace = workspace.traces.find((trace) => trace.type === "node");
     assert.equal(nodeTrace.status, "completed");
-    assert.ok(workspace.decisions.some(item => item.impact === "unknown"));
+    assert.equal(workspace.run.status, "awaiting_acceptance");
+    assert.ok(workspace.messages.some(item => item.content.includes("不应成为事实")));
+    assert.equal(workspace.decisions.length, 0);
     assert.ok(workspace.artifacts.length > 0);
     assert.equal(workspace.events.some(event => event.type === "dispatch.escalated"), false);
     assert.equal(await readFile(join(root, "docs", "requirements", "invalid-result.md"), "utf8"), "# retained local file\n");
@@ -1762,14 +1763,14 @@ const userPrompt = process.argv.at(-1) || "";
 const instructionFlag = process.argv.indexOf("--append-system-prompt-file");
 const systemPrompt = instructionFlag < 0 ? "" : (await import("node:fs")).readFileSync(process.argv[instructionFlag+1],"utf8");
 const prompt = "[应用系统指令]" + String.fromCharCode(10) + systemPrompt + String.fromCharCode(10,10) + "[本轮输入]" + String.fromCharCode(10) + userPrompt;
-const isTesting = prompt.includes('本轮职责：执行节点（node）') && prompt.includes('工作流节点：testing');
+const isTesting = prompt.includes('工作流节点：testing');
 if (!isTesting) writeFileSync("provider-cwd.txt", process.cwd());
 const args = process.argv.slice(2), sessionFlag = args.findIndex((item) => item === "--session-id" || item === "--resume"), sessionId = sessionFlag >= 0 ? args[sessionFlag + 1] : null;
 const reviewEvidence = [...prompt.matchAll(/"id":"(artifact_[^"]+)"/g)].map((match) => match[1]).slice(0, 1);
 const out = { kind: "node_result", summary: "真实交付", artifacts: [], decisions: [], needsHuman: false, consultation: null, inputAssessment: { sufficient: true, sourceNodeIds: [], rationale: "输入足够", missingEvidence: [] }, deliveryReview: null, managerDecision: null };
 if (prompt.includes('"purpose":"delivery_review"')) out.deliveryReview = { verdict: "pass", restartFromNodeId: "verify", findings: ["真实 Trace 已验收"] };
-else if (prompt.includes("你是此团队 manager（leader）")) { out.managerDecision = { nextNodeId: prompt.includes("独立验证完成") ? null : prompt.includes("真实交付") ? "testing" : "verify", rationale: "依据 Trace 决定" }; out.decisions = [{ summary: "保留追加验收标准", impact: "amendment", affectedNodeIds: ["verify"], rationale: "人类消息" }]; }
-else { if (!prompt.includes("你是当前任务团队成员，接受任务派发，针对用户的咨询你可以直接回复用户。")) throw new Error("缺少普通成员职责说明"); if (isTesting) { mkdirSync("docs/testing", { recursive: true }); writeFileSync("docs/testing/review.md", "# Fixture independent testing report"); out.summary = "独立验证完成"; } }
+else if (prompt.includes("你是此团队 manager（leader）")) { out.managerDecision = { nextNodeId: prompt.includes("独立验证完成") ? null : prompt.includes("真实交付") ? "testing" : "verify", rationale: "依据 Trace 决定" }; if (out.managerDecision.nextNodeId === null) out.summary = "保留追加验收标准"; }
+else { if (!prompt.includes("你是任务成员。执行分配给你的工作，直接答复用户的咨询。")) throw new Error("缺少普通成员职责说明"); if (isTesting) { mkdirSync("docs/testing", { recursive: true }); writeFileSync("docs/testing/review.md", "# Fixture independent testing report"); out.summary = "独立验证完成"; } }
 if (sessionId) console.log(JSON.stringify({ type: "system", subtype: "init", session_id: sessionId }));
 console.log(JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "RUNTIME_AUDIT_SENTINEL /private/model-output" }] } }));
 console.log(JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "audit-tool", name: "Bash", input: { command: "cat /private/RUNTIME_TOOL_INPUT" } }] } }));
@@ -1818,7 +1819,8 @@ console.log(JSON.stringify({ type: "result", result: await (await import(${JSON.
     assert.equal(await readFile(join(root, "provider-cwd.txt"), "utf8"), await realpath(root));
     assert.ok(workspace.artifacts.some((artifact) => artifact.name === "provider-cwd.txt"));
     assert.equal("reflectionAgent" in workspace.run, false);
-    assert.ok(workspace.decisions.some(item => item.summary === "保留追加验收标准"));
+    assert.equal(workspace.run.acceptanceReport, "保留追加验收标准");
+    assert.equal(workspace.decisions.length, 0);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 test("agent consultation immediately invokes the recipient instead of waiting for patrol", async () => {
