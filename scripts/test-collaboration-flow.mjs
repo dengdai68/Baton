@@ -147,10 +147,10 @@ try {
     await first.locator('.collaboration-kind').filter({hasText:'创建任务'}).waitFor();
     assert.equal(await page.locator('.collaboration-row').count(),1);
     assert.equal(await first.locator('header > strong').innerText(),'你');
-    assert.equal(await first.locator('.collaboration-recipient strong').innerText(),openingRun.manager.name);
+    assert.equal(await first.locator('.collaboration-recipient,.collaboration-arrow').count(),0);
     assert.equal((await first.locator('.collaboration-body-content').innerText()).trim(),openingTask.objective);
   }
-  console.log('PASS fresh task creation, original recipient, description and reload');
+  console.log('PASS fresh task creation, compact header, description and reload');
   await page.goto(origin + '/runs/' + run.id);
   await page.locator('.collaboration-row').first().waitFor();
   if (!process.env.BATON_COLLABORATION_SCROLL_ONLY) {

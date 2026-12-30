@@ -54,12 +54,14 @@ test('stdio MCP validates a batch before registration, isolates member permissio
       assert.equal(actions.includes('fail'),false);
       assert.doesNotMatch(input.systemPrompt,/【协议规范】|陌生同事|必须调用一次|不要用 JSON/);
       const toolsSection=input.systemPrompt.split('【工具使用】')[1];
-      assert.match(toolsSection,/团队协作：.*<mention:员工ID\/>.*点回发起人/);
-      assert.equal(toolsSection.includes('等待其他成员用 baton_team.coordinate'),actions.includes('wait'));
+      const protocol=input.systemPrompt.split('【输出协议】')[1].split('【工具使用】')[0];
+      assert.match(protocol,/点名：.*<mention:员工ID\/>.*\n.*点回发起人/);
+      assert.doesNotMatch(toolsSection,/团队协作：|<mention:/);
+      assert.equal(protocol.includes('等待其他成员用 baton_team.coordinate'),actions.includes('wait'));
       assert.equal(actions.some(action=>['assign','consult','handoff'].includes(action)),false);
-      assert.match(toolsSection,/任务工具：baton_task 提供任务相关工具。用 baton_task\.read_task/);
+      assert.match(toolsSection,/任务工具：用 baton_task 核对任务进度/);
       assert.doesNotMatch(toolsSection,/resume_execution/);
-      assert.equal(input.systemPrompt.match(/list_employees/g).length,1);
+      assert.equal(input.systemPrompt.match(/平台工具：用 baton_platform/g).length,1);
       if (++count===1) {
         assert.ok(actions.includes('wait'));
         for(const invalid of [{action:'assign',assignments:[entry]},{action:'consult',recipientAgentId:'agent_analyst',question:'?'},{action:'handoff',recipientAgentId:'agent_analyst'},{action:'wait'}])
@@ -182,7 +184,7 @@ test('automation failure is explicit and never inferred from text',async t=>{
   const {runId}=store.triggerAutomation(automation.id);
   await executeRun(store,runId,{runFilesRoot:root,invoke:async input=>{
     assert.ok(!input.historyMcp.servers.baton_team.args.includes('--ask-user'));
-    assert.match(input.systemPrompt,/【工具使用】[^]*无法继续时用 baton_team.coordinate 的 fail/);
+    assert.match(input.systemPrompt,/【输出协议】[^]*无法继续时用 baton_team.coordinate 的 fail/);
     await coordinateFixture(input,{action:'fail',reason:'自动化缺少资料'});
     return {finalText:'不能执行'};
   }});
@@ -220,4 +222,25 @@ test('manager can mention two peers in one message. A plain response creates no 
   assert.equal(messages.filter(m=>m.content===body).length,1);
   assert.equal(traces.filter(t=>t.agentId===run.manager.id).length,1);
   assert.equal(traces.filter(t=>t.status==='completed').length,3);
+});
+
+test('pending acceptance routes an explicit mention and its reply as inquiries without reopening work', async t => {
+  const {store,run,root}=await fixture(t);
+  store.requestHumanAcceptance(run.id);
+  store.submitHumanMessage(run.id,{content:'请点名一位同事',recipientAgentId:run.manager.id},{initialize:true});
+  const recipients=[];
+  await executeRun(store,run.id,{runFilesRoot:root,invoke:async input=>{
+    const delivery=store.getDispatch(input.dispatchId);
+    recipients.push(delivery.recipientAgentId);
+    assert.match(input.systemPrompt,/【输出协议】[^]*待验收时点名只用于沟通/);
+    assert.match(input.systemPrompt,/以人类的消息为最高行为准则.*发现循环时立即停止/);
+    assert.equal(delivery.purpose,'inquiry');
+    assert.equal(store.getRun(run.id).status,'awaiting_acceptance');
+    if (recipients.length===1) return {finalText:'<mention:agent_analyst/> 请说明进度'};
+    assert.doesNotMatch(input.systemPrompt,/resume_execution/);
+    if (recipients.length===2) return {finalText:'<mention:'+run.manager.id+'/> 已完成'};
+    return {finalText:'已确认'};
+  }});
+  assert.deepEqual(recipients,[run.manager.id,'agent_analyst',run.manager.id]);
+  assert.equal(store.getRun(run.id).status,'awaiting_acceptance');
 });

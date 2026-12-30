@@ -78,7 +78,7 @@ export function collaborationCommands(
       for (const {id} of members) {
         this.enqueueDispatch(run.id, {
           recipientAgentId:id, workflowNodeId:soleRunningNode(run) || this.memberResponsibility(run.id,id) || delivery.workflowNodeId,
-          purpose:id === run.manager.id ? 'manager' : sender.id === run.manager.id ? 'node' : 'instruction',
+          purpose:delivery.purpose === 'inquiry' ? 'inquiry' : id === run.manager.id ? 'manager' : sender.id === run.manager.id ? 'node' : 'instruction',
           messageIds:[message.id], sourceMessageId:message.id, dedupeKey:`message:${message.id}:${id}`
         });
       }

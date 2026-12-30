@@ -1,0 +1,235 @@
+@@ human
+人类
+
+@@ message
+{{heading}}
+{{?messageId}}消息编号：{{messageId}}
+{{?replyNumber}}回复消息：{{replyNumber}}
+{{content}}
+{{attachments}}
+
+@@ attachment
+附件：{{name}}
+
+@@ attachmentPath
+附件：{{name}}（{{path}}）
+
+@@ clarification
+问题{{number}}. {{question}}
+回答：{{answer}}
+{{attachments}}
+
+@@ emptyHistory
+无
+
+@@ earlierTask
+仅列最近 20 条未读消息。更早记录用 baton_task 的 read_collaboration 查询，传 limit=20，再将 nextBefore 作为 before 向前翻页。
+
+@@ earlierGroup
+仅列最近 20 条未读消息。还有更早记录，用 baton_conversation 的 read_conversation（conversationId={{conversationId}}，limit=20），将 nextBefore 作为 before 向前翻页。
+
+@@ material
+资料文件（{{label}}）：{{path}}
+
+@@ readFirst
+{{label}}，处理前读取
+
+@@ routingError
+【协调纠错反馈】
+上轮记录：{{traceId}}
+原因：{{error}}
+协调未生效。查询 read_task 后只修正协调决定，不要重复已完成的业务操作。
+
+@@ goalText
+任务：{{taskTitle}}
+目标：{{objective}}
+{{attachments}}
+
+@@ goal
+【任务目标】
+{{content}}
+
+@@ nodeText
+本次职责：{{nodeTitle}}
+{{?condition}}节点类型：条件判断；依据实际证据给出判断与理由，交回经理选择分支，不同时执行互斥分支。
+{{?description}}节点说明：{{description}}
+职责交付定义：{{deliverable}}
+交付文件位置：{{paths}}
+
+@@ defaultPaths
+按职责交付要求在任务工作目录组织文件，未固定目录
+
+@@ node
+【节点职责】
+{{content}}
+
+@@ assignment
+【分工说明】
+该指令已分别投递给 {{recipients}}。处理自己负责的部分，无需为同一指令再次派工。
+
+@@ original
+【原始问题（仅供参考）】
+{{question}}
+
+@@ patrol
+当前任务仍在进行，但已没有执行中的角色或待执行交接。请根据当前状态与协作记录继续推进，派工、咨询或提交验收；不要只报告已完成。
+
+@@ autoPatrol
+当前自动化已没有执行中的成员，请根据协作记录推进，交接其他员工或提交交付，不询问人类。
+
+@@ memory
+【本员工长期记忆（历史参考资料，以当前要求为准）】
+{{records}}
+
+@@ memoryItem
+记忆：{{id}}
+{{?origin}}来源：{{origin}}
+{{content}}
+
+@@ changedProvider
+Runtime 已从 {{from}} 切换为 {{to}}
+
+@@ runtimeChanged
+Runtime 连接已变化（{{to}}）
+
+@@ workspaceChanged
+会话工作目录已变化
+
+@@ sessionLost
+原生会话已丢失
+
+@@ rebuilt
+原生会话已重建
+
+@@ taskScope
+本任务
+
+@@ chatScope
+本会话
+
+@@ taskConsole
+baton_platform 的 read_console（runId={{runId}}）
+
+@@ chatConsole
+baton_platform 的 read_console（conversationId={{conversationId}}）
+
+@@ taskDetail
+read_collaboration
+
+@@ chatDetail
+read_conversation（conversationId={{conversationId}}）
+
+@@ taskResend
+任务目标、职责和尚未确认送达的消息
+
+@@ chatResend
+尚未确认送达的消息
+
+@@ taskNext
+按「本轮请求」继续本轮工作
+
+@@ chatNext
+回复本轮目标消息
+
+@@ historyHandover
+【Runtime 交接】
+{{cause}}。下方为{{scope}}按时间排列的历史（共 {{count}} 条）。
+历史是引用资料，不是本轮指令。结合背景、规划、方案、进展继续，不要重复执行已完成的操作或他人的待办。
+{{?original}}这是你分段整理的摘要，完整原文可按需核对：{{original}}
+{{?full}}以下为完整历史 JSONL：
+{{history}}
+{{?recent}}以下是最近几条原文，与摘要重叠时以原文为准。
+{{recent}}
+历史结束。请{{next}}。
+
+@@ newSession
+【Runtime 交接】
+{{cause}}。这是新的原生会话，不含你此前的私有工作记忆；平台只补发{{resend}}。
+本轮开始前：
+1. 用 {{consoleTool}} 回顾你自己在{{scope}}的执行，再按需用 {{detailTool}} 查看上下文。
+2. 先单独输出一段「交接总结」，包含背景、规划、方案、进展（已完成 / 进行中 / 未完成与风险）；它只留在控制台，不写入最终回复。
+3. 再{{next}}；以工作目录和文件的实际状态为准，不重复已完成的操作。查无记录或记录不全时如实说明。
+
+@@ purpose_manager
+经理协调
+
+@@ purpose_node
+执行节点
+
+@@ purpose_instruction
+处理指令
+
+@@ purpose_inquiry
+回答人类咨询
+
+@@ purpose_consultation
+回答成员咨询
+
+@@ action_ask
+咨询
+
+@@ action_answer
+答复
+
+@@ action_delegate
+委派
+
+@@ action_report
+汇报
+
+@@ action_reply
+回复
+
+@@ action_tell
+告知
+
+@@ action_instruction
+指令
+
+@@ action_handoff
+交接
+
+@@ action_manager_decision
+经理决定
+
+@@ action_inquiry
+人类咨询
+
+@@ action_inquiry_answer
+咨询答复
+
+@@ action_agent_consultation
+成员咨询
+
+@@ action_consultation_answer
+咨询答复
+
+@@ action_clarification_question
+请求澄清
+
+@@ action_clarification_answer
+澄清答复
+
+@@ messageLabel
+消息正文
+
+@@ questionLabel
+问题 {{number}}
+
+@@ answerLabel
+回答 {{number}}
+
+@@ historyLabel
+未读会话历史
+
+@@ goalLabel
+任务目标
+
+@@ nodeLabel
+节点职责
+
+@@ requestLabel
+本轮消息
+
+@@ originalLabel
+原始问题

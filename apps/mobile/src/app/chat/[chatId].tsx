@@ -178,9 +178,8 @@ export default function Conversation() {
     if (group) {
       const linked = chat?.linkedTasks?.find(item=>item.messageId===message.id);
       const action = message.action && {ask:'咨询',answer:'答复',delegate:'派工',report:'汇报',tell:'告知',reply:''}[message.action];
-      if (linked || action || message.limitReached) recovery.push(<View key="actions" style={{gap:5}}>
+      if (linked || action) recovery.push(<View key="actions" style={{gap:5}}>
         {action ? <Txt variant="small" tone="secondary">{$t(action)}</Txt> : null}
-        {message.limitReached ? <Txt variant="small">{$t('接力已达上限，请发送新消息继续。')}</Txt>:null}
         {linked ? <View><Txt accessibilityRole="button" onPress={()=>router.push({pathname:'/task/[taskId]',params:{taskId:linked.id}})}>{linked.title} · {statusLabel(linked.status)}</Txt>
           <Txt variant="small" tone="secondary">{linked.summary || linked.questions?.join('\n')}</Txt></View> : null}
       </View>);

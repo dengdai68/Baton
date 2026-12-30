@@ -1380,12 +1380,12 @@ for (const leader of [true,false]) test('resume_execution via MCP continues the 
       const names=(await client.listTools()).tools.map(tool=>tool.name);
       assert.equal(names.includes('resume_execution'),purposes.length===1);
       if (purposes.length===1) {
-        assert.match(input.systemPrompt,/任务工具：baton_task 提供任务相关工具。任务处于待验收状态时，.*resume_execution 将任务恢复为进行中，需传入 reason 说明原因。/);
+        assert.match(input.systemPrompt,/恢复执行：待验收时，.*baton_task\.resume_execution 并用 reason 说明原因。/);
         if (!leader) {
           assert.equal(input.systemPrompt.split('【当前指令】\n')[1].split('\n\n')[0],
             '你是当前任务团队成员，接受任务派发，针对用户的咨询你可以直接回复用户。');
-          assert.equal(input.systemPrompt.split('任务工具：')[1].split('\n')[0],
-            'baton_task 提供任务相关工具。任务处于待验收状态时，如果用户明确要求继续工作、修改交付或重新派工，可调用 resume_execution 将任务恢复为进行中，需传入 reason 说明原因。用 baton_task.read_task 核对任务进度和成员状态（含本轮执行），用 read_collaboration 回顾协作记录。两者默认查询本次运行。');
+          assert.doesNotMatch(input.systemPrompt,/派工、等待或提交验收前先核对实时状态/);
+          assert.match(input.systemPrompt,/任务工具：用 baton_task .*协作记录，默认查询本次运行。/);
         }
         assert.equal(names.includes('update_workflow_nodes'),leader);
         const update=()=>client.callTool({name:'update_workflow_nodes',arguments:{nodes:[{nodeId:'requirements',status:'running'}]}});

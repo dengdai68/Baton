@@ -2062,7 +2062,16 @@ test("console shows workflow progress and retains workflow diagrams without the 
   assert.doesNotMatch(app, /run\.nodeStates/); });
 test("termination confirmation describes Run audit facts rather than invented node lifecycle", async () => { const app = await readRendererSource(); assert.match(app, /将本次 Run 标记为已终止，并取消尚未完成的协作投递/);
   assert.match(app, /Trace、Artifact、消息与终止审计记录会保留/); assert.doesNotMatch(app, /所有未完成节点标记为已跳过/); });
-test("collaboration responsibilities come from configured prompts, not role-name branches", async () => { const source = await readFile(new URL("../server/prompts.mjs", import.meta.url), "utf8"); assert.match(source, /agent.systemPrompt/); assert.match(source, /role\.prompt/); assert.doesNotMatch(source, /成员能力：/); assert.match(source, /按能力选择其他参与者，不按名称推断权限/); assert.match(await readFile(new URL("../server/history/bridge.mjs", import.meta.url), "utf8"), /标签点回发起人/); assert.doesNotMatch(source, /function roleGuidance|role === "需求分析师"/); });
+test("collaboration responsibilities come from configured prompts, not role-name branches", async () => {
+  const source = await readFile(new URL("../server/prompts.mjs", import.meta.url), "utf8");
+  assert.match(source, /agent.systemPrompt/);
+  assert.match(source, /role\.prompt/);
+  assert.doesNotMatch(source, /function roleGuidance|role === "需求分析师"/);
+  for (const scene of ['leader','member']) {
+    const template = await readFile(new URL(`../server/prompt-templates/${scene}.system.txt`, import.meta.url), 'utf8');
+    assert.match(template,/标签点回发起人/);
+  }
+});
 test("workspace Artifact counts do not filter custom business paths by docs/repos prefixes", async () => { const app = await readRendererSource(); assert.ok(!app.includes("/^(docs|repos)\\//"));
   assert.doesNotMatch(app, /历史兼容/); });
 test("workspace shows current files and CHANGE while retaining documented Artifact history", async () => {

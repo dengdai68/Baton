@@ -63,7 +63,6 @@ export function createCommunicationService(store, options = {}) {
         const contextDirectories=[...new Set([...context.messages.flatMap(item=>(item.attachments || []).map(file=>dirname(resolve(cwd,file.path)))), ...input.materials.map(file=>dirname(file.path))])];
         const result = await withHistoryTools(store, agent, {
           runtime: agent.runtime, workspacePath: cwd, traceDirectory: directory, finalPath,
-          groupDelivery: group,
           ...input, contextDirectories, onPrompt, conversationId:key, runId: key, executionKey: `communication:${item.id}_${item.attempts}`, session,
           canStart: running,
           onUsage,

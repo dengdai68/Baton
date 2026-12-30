@@ -159,7 +159,7 @@ function acceptDelivery(store, delivery, trace, agent, output, artifacts) {
   }
   let resultMessage;
   if (delivery.purpose === "inquiry") {
-    store.addMessage({ runId, traceId: trace.id, sender, recipientHuman: true, replyToMessageId: delivery.messageIds[0], kind: "inquiry_answer", content });
+    store.addMessage({ runId, traceId: trace.id, sender, recipientHuman: store.getRunMessage(runId, delivery.messageIds[0])?.sender.type === "human", replyToMessageId: delivery.messageIds[0], kind: "inquiry_answer", content });
   } else if (delivery.purpose === "consultation") {
     const parent = store.getDispatch(delivery.parentDispatchId);
     store.answerQuestion(runId, parent.waitingMessageId, content, sender, trace.id);
@@ -271,7 +271,7 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
     });
     const taskFiles = (task.attachments || []).map(file => ({ ...file, path: files.taskAttachmentPath(file) }));
     if (!session.inputContext) for (const file of task.attachments || []) await files.validateAttachment('tasks', task.id, file);
-    input = taskPrompt({ hasEarlierUnread, history, task: {...task, attachments: taskFiles}, run, node: effectiveNode, trace, agent, directory, cwd, workspace, messages, roster, delivery, session, workflowContext, materialDirectory: files.taskInputDirectory(runId) });
+    input = taskPrompt({ hasEarlierUnread, history, task: {...task, attachments: taskFiles}, run, node: effectiveNode, trace, agent, directory, cwd, messages, roster, delivery, session, workflowContext, materialDirectory: files.taskInputDirectory(runId) });
     await files.writeTaskInputMaterials(runId, input.materials);
     const onPrompt = async value => {
       instructionsSha = value.instructionsSha;
@@ -297,7 +297,8 @@ async function invokeDispatch(store, files, delivery, runBaseline, invoke, autoR
     acknowledgeInput();
     output = parseEmployeeResponse(runtimeResult.finalText, runtimeResult.registeredAction);
     if (delivery.purpose === 'inquiry') delivery = store.getDispatch(delivery.id);
-    if (!delivery.interactionOnly && delivery.purpose !== 'inquiry' && !output.automationFailure) {
+    const acceptanceInquiry = delivery.purpose === 'inquiry' && store.getRun(runId).status === 'awaiting_acceptance';
+    if ((!delivery.interactionOnly || acceptanceInquiry) && !output.automationFailure) {
       const ids = mentionedEmployees(output.summary,roster,agent.id);
       if (ids.length) {
         // A directed message must not also submit the run or put it on hold.

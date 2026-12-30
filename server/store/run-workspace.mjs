@@ -190,11 +190,12 @@ export function runWorkspaceCommands(
           workflowNodeId,
           purpose,
           status,
-        })), pendingQuestions: this.pendingQuestions(runId) }),
+        })), pendingQuestions: this.pendingQuestions(runId),
+        decisions: journal.select("decisions", "runId", runId).map((item) => clone(item)),
+        }),
         artifacts: persistence.visibleArtifactIds(runId).map((id) => journal.get("artifacts", id)).map((
           { name, deleted, sha256, bytes },
         ) => ({ name, deleted, sha256, bytes })),
-        decisions: journal.select("decisions", "runId", runId).map((item) => clone(item)),
       };
     },
     // Scope checks precede aggregation so an unknown ID never returns a misleading zero.

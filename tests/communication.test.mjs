@@ -804,8 +804,16 @@ test("private and group communication schemas across all runtimes exclude handof
       const service=createCommunicationService(store,{root:join(root,'communications'),invoke:async input=>{
         assert.equal(input.outputSchema,undefined);assert.equal(input.schemaPath,undefined);
         assert.equal(input.historyMcp.servers.baton_conversation.args.includes('--group'),false);
-        assert.equal(input.systemPrompt.split('【工具使用】')[1].includes('<mention:员工ID/>'),kind==='group');
-        assert.equal(input.systemPrompt.match(/list_employees/g).length,1);
+        const [instructions,tools] = input.systemPrompt.split('【工具使用】');
+        assert.doesNotMatch(tools,/群聊协作|<mention:/);
+        if (kind === 'group') {
+          assert.match(instructions,/正在参与公开群聊。以人类的消息为最高行为准则。.*可根据用户要求直接执行操作/);
+          assert.doesNotMatch(instructions,/【当前指令】/);
+          assert.match(instructions,/【输出协议】\n.*<mention:员工ID\/>.*完整 ID/);
+          assert.match(instructions,/必须用同样的标签点回发起人.*执行结果/);
+          assert.match(instructions,/只收到结果、通知或致谢时，不要再点名回复.*循环点名/);
+        } else assert.doesNotMatch(instructions,/【输出协议】|<mention:/);
+        assert.equal(input.systemPrompt.match(/平台工具：用 baton_platform/g).length,1);
         assert.doesNotMatch(input.systemPrompt,/【协议规范】|陌生同事|必须调用一次/);
         assert.doesNotMatch(input.systemPrompt,/handoffToAgentId|本轮可转交成员/);
         return {finalText:'只有答复正文'};
@@ -938,7 +946,7 @@ test("communication execution queues replies, resumes exact sessions, separates 
     assert.equal(calls[0].session.sessionId, calls[1].session.sessionId);
     assert.ok(!calls[1].prompt.includes("真实协议测试回复"), "native assistant replies are not replayed");
     assert.ok(!calls[1].prompt.includes('first'), "previous user messages are not replayed");
-    assert.equal(calls[1].prompt,'【本轮请求】\n#2\nsecond');
+    assert.equal(calls[1].prompt,'【本轮请求】\n#2 人类 → '+chat.name+'\nsecond');
     assert.match(calls[1].systemPrompt, /根据用户要求直接执行操作/);
     assert.match(calls[1].systemPrompt, /是否创建由用户决定，不作为继续处理的前提/);
     const group = store.openCommunication({kind:"group",name:"测试群聊",memberAgentIds:store.listTeams().find(team=>team.id===("team_product_delivery")).memberAgentIds});
@@ -1292,17 +1300,37 @@ test('group policies, topics, delegation and bounded stops are independent',asyn
   assert.equal(store.claimCommunication(topic.id),null);
 });
 
-test('one discussion cannot loop indefinitely or reactivate a stopped peer',t=>{
+test('conversation previews resolve mention tags before truncation without changing message content', t => {
+  const store=createStore(); t.after(()=>store.close());
+  const chat=store.openCommunication({kind:'group',memberAgentIds:['agent_analyst','agent_designer']});
+  const [a,b]=chat.members;
+  const content='<mention:'+a.id+'/> 和 <mention:'+b.id+'/> '+ '核对'.repeat(60);
+  store.sendCommunication(chat.id,{content,mentionAgentIds:[a.id,b.id],clientRequestId:randomUUID()});
+  const expected=('@'+a.name+' 和 @'+b.name+' '+'核对'.repeat(60)).slice(0,100);
+  assert.equal(store.listCommunications().find(row=>row.id===chat.id).preview,expected);
+  assert.equal(store.getCommunication(chat.id).messages.at(-1).content,content);
+  const delivery=store.claimCommunication(chat.id);
+  const peer=delivery.agentId===a.id?b:a;
+  store.completeCommunication(chat.id,delivery.id,'<mention:'+peer.id+'/> 请查看 @原文',[peer.id]);
+  assert.equal(store.getCommunication(chat.id).conversation.preview,'@'+peer.name+' 请查看 @原文');
+  store.updateCommunication(chat.id,{memberAgentIds:[delivery.agentId]});
+  assert.equal(store.getCommunication(chat.id).conversation.preview,'@… 请查看 @原文');
+});
+
+test('group mentions continue beyond twelve deliveries but cannot reactivate a stopped peer',t=>{
   const store=createStore();t.after(()=>store.close());
   const [a,b]=['agent_analyst','agent_designer'];
   const {id}=store.openCommunication({kind:'group',memberAgentIds:[a,b]});
   store.sendCommunication(id,{content:'test',clientRequestId:randomUUID(),mentionAgentIds:[a]});
-  for(let i=0;i<13;i++) {
+  for(let i=0;i<16;i++) {
     const item=store.claimCommunication(id);
+    assert.equal(item?.agentId,i%2===0?a:b);
     store.completeCommunication(id,item.id,'more',[item.agentId===a?b:a],'ask');
   }
+  const last=store.claimCommunication(id);
+  assert.equal(last?.agentId,a);
+  store.completeCommunication(id,last.id,'已收到结果，不再点名',[],'reply');
   assert.equal(store.claimCommunication(id),null);
-  assert.equal(store.getCommunication(id).messages.at(-1).limitReached,true);
   store.sendCommunication(id,{content:'test',clientRequestId:randomUUID()});
   const left=store.claimCommunication(id),right=store.claimCommunication(id);
   store.stopCommunicationExecution(id,left.id+'_1');

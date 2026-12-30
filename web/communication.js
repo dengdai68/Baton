@@ -577,13 +577,12 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       const room = state.conversation;
       const linked = room?.linkedTasks?.find(task => task.messageId === message.id);
       const actionLabel = {ask:'咨询',answer:'答复',tell:'告知',delegate:'派工',report:'汇报'}[message.action];
-      const controls = room?.kind === 'group' && !message.outgoing && (linked || message.limitReached) ? viewHtml`<div class="chat-actions">
-        ${message.limitReached ? $t("接力已达上限，请发送新消息继续。") : ''}
-        ${linked ? viewHtml`<div class="chat-linked-task"><strong>${linked.title}</strong><span>${STATUS_TEXT[linked.status] || linked.status}</span>
+      const controls = room?.kind === 'group' && !message.outgoing && linked ? viewHtml`<div class="chat-actions">
+        <div class="chat-linked-task"><strong>${linked.title}</strong><span>${STATUS_TEXT[linked.status] || linked.status}</span>
           ${linked.questions?.map(text=>viewHtml`<p>${text}</p>`) || ''}
           ${linked.summary ? viewHtml`<p>${linked.summary}</p>` : ''}
           ${linked.runId ? viewHtml`<button class="text-action" data-open-run="${linked.runId}">${$t("查看任务")}</button>
-          <button class="text-action" data-chat-files="${linked.runId}">${$t("文件")}</button>` : viewHtml`<button class="text-action" data-edit-task="${linked.id}">${$t("查看草稿")}</button>`}</div>` : ''}
+          <button class="text-action" data-chat-files="${linked.runId}">${$t("文件")}</button>` : viewHtml`<button class="text-action" data-edit-task="${linked.id}">${$t("查看草稿")}</button>`}</div>
       </div>` : '';
       const retryStatus = viewHtml`${waiting}${recovery}`;
       return viewHtml`${dayDivider}<article class="communication-message ${human ? "from-human" : ""}" data-chat-message="${message.id}"

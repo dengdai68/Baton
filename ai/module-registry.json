@@ -689,7 +689,7 @@
     },
     {
       "id": "server.prompts",
-      "paths": ["server/prompts.mjs", "server/runtime-handover.mjs"],
+      "paths": ["server/prompts.mjs", "server/prompt-templates/", "server/runtime-handover.mjs"],
       "localReadme": "server/README.md",
       "ownerDoc": "docs/22-prompt-assembly.md",
       "tests": ["tests/prompts.test.mjs", "tests/dispatch-routing.test.mjs", "tests/communication.test.mjs", "tests/task-parallel.test.mjs"],

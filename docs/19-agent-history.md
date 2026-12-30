@@ -16,7 +16,7 @@
 每轮调用通过同一私有桥绑定本人身份。替换旧服务名后需重启客户端重新生成调用配置，外部配置须同步更新。无需重置历史数据。
 
 - baton_platform 提供 list_employees 与 read_console。控制台只查本人，conversationId（沟通）、runId（任务本次执行）、traceId（单次任务调用）必选其一。from 默认 latest，可选 start。limit 默认 20，最多 100，使用 nextCursor 继续同一查询。Run 首页附最近 30 次本人执行概览。沟通按 deliveryId 和 attempt 标识调用。
-- baton_conversation 提供 list_sessions、read_conversation，沟通内默认当前会话，其他场景需传 conversationId。群聊点名由最终正文触发。
+- baton_conversation 提供 list_sessions、read_conversation，沟通内默认当前会话，其他场景需传 conversationId。群聊点名由最终正文触发，规则在【输出协议】的点名规则中说明，不列入【工具使用】。
 - baton_task 提供 list_tasks、read_task（目标和执行状态）、read_collaboration（公开协作记录）。任务内默认当前 taskId 和 runId，其他场景必须指定 taskId。跨任务未指定 runId 时取本人最近参与且可见的执行。仅被分配且没有可见执行时返回任务基本信息或空记录。会话和协作记录默认 10 条，最多 20 条，用 nextBefore 作为 before。
 - baton_team 按任务投递提供 coordinate 和 ask_user。baton_memory 的权限与接口不变。
 

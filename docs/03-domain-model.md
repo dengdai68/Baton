@@ -1,8 +1,10 @@
 # 领域模型
 
+已保存的任务决策保留在运行记录中，不参与提示词增量投递。
+
 ## 员工协调工具
 
-员工在任务、自动化和群聊中仅通过成功结束的最终正文 `<mention:员工ID/>` 唤醒其他可用成员。经理派工和员工回报使用同一格式。单条消息一次投递给每位被点名成员，同一 ID 去重。仅解析正常 Markdown 正文，代码、引用、普通 @姓名、原生思考和工具结果均不触发。平台不添加标签。单聊和待验收的普通答疑不唤醒同事。
+员工在任务、自动化和群聊中仅通过成功结束的最终正文 `<mention:员工ID/>` 唤醒其他可用成员。经理派工和员工回报使用同一格式。单条消息一次投递给每位被点名成员，同一 ID 去重。仅解析正常 Markdown 正文，代码、引用、普通 @姓名、原生思考和工具结果均不触发。平台不添加标签。单聊不唤醒同事。待验收期间，正文点名按 inquiry 继续投递，接收人可点名回报，不恢复业务执行或触发经理巡检。仅人类直接发起的答疑可以按原条件恢复执行。
 
 baton_team.coordinate 仅用于经理 wait、submit，成员 record 和自动化 fail。点名优先于 wait、submit，任务决策可随正文保存。普通任务的 ask_user 与自动化失败优先。移除 send_message 及 coordinate 的 consult、handoff、assign，重启后新调用生效，无需重置历史。
 
@@ -187,7 +189,7 @@ Claude 先按模型及字段求差，再合计 Token。总费用取 total_cost_u
 
 人类在群聊与话题中未点名时投递给全员，显式点名时仅投递给所选员工。创建和更新不再接受 `replyMode` 或 `defaultAgentId`，已有群忽略旧策略，不重置历史。任务公开消息按员工确认背景接收，另按 Dispatch 确认本轮待办接收。
 
-群聊 answer、report 与原 ask、delegate 逐条关联。所有动作仅向 mentionAgentIds 指定的成员投递，同根共用 12 次接力额度及停止状态。回复关联本身不会唤醒员工。
+群聊 answer、report 与原 ask、delegate 逐条关联。所有动作仅向 mentionAgentIds 指定的成员投递，同根共享停止状态，不限制点名次数。回复关联本身不会唤醒员工。
 
 一次 `ask_user` 用 `questions` 批量提交 1 至 5 题。整批只创建一条提问消息，返回共用的 `questionId`、`sequence` 和 `questionCount`。整批答复引用该 ID，原子保存为一条新消息。多题用 `clarification.questions` 和 `clarificationAnswer.answers` 冻结有序题目及答案。只有全部校验通过才恢复原投递。其他待答问题仍阻塞执行，暂停时可收答且保持暂停。单题保留直接答复格式，多题逐条提交不再接受。单选题和多选题均可设置 `allowInput`，默认 `true`。设为 `false` 时隐藏输入框，答复必须至少选一项且不能附加文字。
 

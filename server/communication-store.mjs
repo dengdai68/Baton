@@ -119,8 +119,14 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
   const summary = (thread, details = false) => {
     const target = thread.kind === "agent" ? journal.get("agents", thread.targetId) : null;
     const last = journal.select("communicationMessages", "conversationId", thread.id,{last:1})[0];
+    const roster = members(thread);
+    let preview = last?.content || last?.attachments?.map(row => row.name).join('、') || '';
+    if (thread.kind !== 'agent' && last?.content.includes('<mention:')) {
+      const names = new Map(roster.map(member => [member.id, member.name]));
+      preview = preview.replace(/<mention:([^<>\s/]+)\/>/g, (_, id) => '@' + (names.get(id) || '…'));
+    }
     const unreadCount=unread(thread),pendingRows=['queued','claimed','running','failed'].flatMap(status=>journal.select('communicationDeliveries','status',status)).filter(row=>row.conversationId===thread.id);
-    return { ...groupDetails(thread, details), ...(thread.access ? {access:copy(thread.access)} : {}), id: thread.id, kind: thread.kind === "agent" ? "agent" : "group", ...(thread.kind === "agent" ? { targetId: thread.targetId } : {}), name: target?.name || thread.name, ...(details?{workspacePath:thread.workspacePath || null}:{}), unreadCount, createdAt: thread.createdAt, updatedAt: thread.updatedAt, members: members(thread).map(({systemPrompt,roles,...member}) => ({ ...(details ? { ...member, systemPrompt, roles } : member), running: pendingRows.some(row => row.agentId === member.id && row.status === "running") })), preview: last?.content.slice(0, 100) || last?.attachments?.map(row => row.name).join('、').slice(0, 100) || "", pending: pendingRows.length };
+    return { ...groupDetails(thread, details), ...(thread.access ? {access:copy(thread.access)} : {}), id: thread.id, kind: thread.kind === "agent" ? "agent" : "group", ...(thread.kind === "agent" ? { targetId: thread.targetId } : {}), name: target?.name || thread.name, ...(details?{workspacePath:thread.workspacePath || null}:{}), unreadCount, createdAt: thread.createdAt, updatedAt: thread.updatedAt, members: roster.map(({systemPrompt,roles,...member}) => ({ ...(details ? { ...member, systemPrompt, roles } : member), running: pendingRows.some(row => row.agentId === member.id && row.status === "running") })), preview: preview.slice(0, 100), pending: pendingRows.length };
   };
   const event = (item, type, content, data = {}, recordId = id("chat_event")) => {
     state.communicationEvents.push({ id: recordId, conversationId: item.conversationId, deliveryId: item.id, agentId: item.agentId, attempt: item.attempts, type, content, data: copy(data), createdAt: now() });
@@ -433,10 +439,7 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
         const followups = senderPresent ? mentionAgentIds.filter(id =>
           roster.some(member => member.id === id && member.status === 'active') &&
           !thread.stoppedMembers?.[rootMessageId]?.includes(id)) : [];
-        const used = followups.length && journal.select('communicationDeliveries','conversationId',key)
-          .filter(row => row.rootMessageId === rootMessageId && row.messageId !== rootMessageId).length;
-        if (used + followups.length > 12) message.limitReached = true;
-        else for (const agentId of followups) {
+        for (const agentId of followups) {
           state.communicationDeliveries.push(newDelivery(key, message.id, rootMessageId, agentId));
         }
         event(item, "completed", "回复已保存"); save();
