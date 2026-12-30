@@ -1,5 +1,7 @@
 # 工程脚本
 
+test-trace-lanes.mjs 以三项工作区标签验证点名投递，核对收件人箭头、姓名和无障碍说明，并在从控制台返回前关闭弹窗。
+
 真实任务脚本通过 coordinate 登记派工与验收。运行 BATON_COORDINATE_REAL=1 node scripts/test-coordinate-real.mjs <provider> [model] 使用本机已有登录进行隔离验证，会消耗模型额度。沟通验证检查单聊正文、续接及群聊显式点名。
 
 打包验证从【本轮请求】识别询问用途，常规经理协调不重复身份。

@@ -193,7 +193,7 @@ test('acceptance report reads only the submitting manager message from the match
 async function laneProjection() {
   const source = await (await import('node:fs/promises')).readFile(new URL('../web/task-lanes.mjs',import.meta.url),'utf8');
   const code = source.slice(source.indexOf('function laneFacts('),source.indexOf('export function createTaskLanes'));
-  return Function(code+';return {laneFacts,intervalsFor,rowType,activationLayout,pendingRetryIds}')();
+  return Function(code+';return {laneFacts,laneMessage,intervalsFor,rowType,activationLayout,pendingRetryIds}')();
 }
 
 test('lanes join retries across pages, preserving the latest failure and independent work', async () => {
@@ -246,4 +246,20 @@ test('painted bars are disjoint per employee even at coincident anchors, without
   assert.ok(bars[0].bottom<bars[1].top);
   assert.deepEqual(bars[0].failures,[129]);
   assert.equal(bars[1].open,true);
+});
+
+test('lane mentions use actual per-recipient delivery facts, including the return trip',async()=>{
+  const {laneMessage}=await laneProjection();
+  const members=new Map([['a',{name:'甲'}],['b',{name:'乙'}],['c',{name:'丙'}]]);
+  for(const [actorId,recipientId] of [['a','b'],['b','c'],['c','b'],['b','a']]){
+    const row={actorId,recipientId,messageId:'m',messageKind:'handoff',kind:'handoff',
+      summary:'<mention:'+recipientId+'/> 请查收',deliveries:[{recipientAgentId:recipientId,sourceMessageId:'m'}]};
+    const result=laneMessage(row,members);
+    assert.equal(result.kind,'mention');
+    assert.equal(result.summary,'@'+members.get(recipientId).name+' 请查收');
+    assert.equal(laneMessage({...row,deliveries:[]},members).kind,'handoff');
+    assert.equal(laneMessage({...row,messageId:'other'},members).kind,'handoff');
+    assert.equal(laneMessage({...row,recipientId:'other'},members).kind,'handoff');
+    assert.equal(row.kind,'handoff');
+  }
 });

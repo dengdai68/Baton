@@ -14,4 +14,8 @@
 {{?request}}【本轮请求】
 {{request}}
 
+{{?laterHuman}}【点名后的人类消息】
+{{?laterHuman}}先核对本轮是否已被叫停或更正，不代办其他请求。
+{{laterHuman}}
+
 {{memory}}

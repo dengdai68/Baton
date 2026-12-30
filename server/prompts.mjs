@@ -268,6 +268,8 @@ export function communicationPrompt({ agent, context, cwd, messages, session = n
     groupName:conversation.name?.replace(/[\r\n]+/g,' ') || text('unnamedGroup'), conversationId:conversation.id, cwd,
     handover:handoverBlock(session?.handover,agent.runtime,'chat',{conversationId:conversation.id},history,material),
     ...(group && unreadHistory(unread,render,material,(context.hasEarlierUnread || unread.length > 20) && text('earlierGroup',{conversationId:conversation.id}))),
+    laterHuman:group && context.laterHuman?.length
+      ? quotedContext(messageBatch(context.laterHuman,text('historyLabel'),render,material)) : '',
     received:targetReceived, messageNumber:messageNumber(message.sequence,message.id),
     replyNumber:targetReceived && messageNumber(message.replyToSequence,message.replyToMessageId),
     request:targetReceived ? '' : render(message),

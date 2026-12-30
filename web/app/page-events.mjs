@@ -323,6 +323,7 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
     }
     if ((target = el("[data-open-task]"))) {
       const run = runOfTask(target.dataset.openTask);
+      if (run) Object.assign(workspaceView(run.id), {tab:'collaboration', collabView:'records'});
       state.selectedAgentId = null;
       state.selectedRunId = run?.id || null;
       setView("workspace");
@@ -377,8 +378,12 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
       view.consoleLatest = true;
       return renderWorkspace();
     }
-    if ((target = el("[data-task-member-detail]"))) { const member=workspaceAgents(state.workspace,state.agents).find(a=>a.id===target.dataset.taskMemberDetail);if(member)void showEmployeeDetail({
-      ...member,taskRole:member.id===state.workspace.run.manager.id ? "manager" : "member"});return; }
+    if ((target = el("[data-task-member-detail], #run-workspace button[data-record-member]"))) {
+      const id = target.dataset.taskMemberDetail || target.dataset.recordMember;
+      const member = workspaceAgents(state.workspace, state.agents, {includeDeleted:true}).find(a => a.id === id);
+      if (member) void showEmployeeDetail({...member, taskRole:member.id === state.workspace.run.manager.id ? "manager" : "member"});
+      return;
+    }
     if ((target = el("[data-task-workflow-details]"))) return workflowDetails(workflowDisplay(state.workspace.run.task.workflowSnapshot), { frozen: true });
     if ((target = el("[data-ws-tab]"))) {
       const view = workspaceView(), mode = target.dataset.wsTab;
@@ -575,7 +580,11 @@ export function bindPageEvents({ directoryResources, refreshDirectory, queryDire
       return; }
     if ($("#mention-list")?.classList.contains("show")) { $("#mention-list").classList.remove("show"); closeFloatingList($("#mention-list")); return; }
     $("#mention-list")?.classList.remove("show");
-    if ($("#modal-backdrop").classList.contains("open") && modalAllowsLightDismiss()) closeModal();
+    if ($("#modal-backdrop").classList.contains("open") && modalAllowsLightDismiss()) {
+      // A single Escape must not also dismiss the console under a member profile.
+      event.preventDefault();
+      closeModal();
+    }
   });
   window.matchMedia("(max-width: 1180px)").addEventListener("change", () => { if (state.currentView === "workspace" && state.workspace) renderWorkspace(); });
   window.addEventListener("popstate", () => {

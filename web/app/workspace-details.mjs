@@ -4,7 +4,7 @@ import { taskUsageMarkup } from "../usage.mjs";
 import { usageSummary } from "/client/usage.mjs";
 import { $t, $tm } from "/client/i18n.mjs";
 import { runtimeLabel } from "/client/runtime-providers.mjs";
-import { employeeDetailMarkup, stopExecutionButton } from "../communication.js";
+import { messageMemberButton, employeeDetailMarkup, stopExecutionButton } from "../communication.js";
 import { extensionAvatarColor } from "../marketplace.mjs";
 import { workflowProgressRows, formatExactTime as exactTime, roleExecutionStatus, workflowDisplay } from "/client/console-projections.mjs";
 import { state } from "./state.mjs";
@@ -125,19 +125,22 @@ export function createWorkspaceDetails({ communicationUI }) {
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
           <rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg></button></div>`;
     });
+    const running = (workspace.traces || []).filter(trace => trace.status === "running");
     return html`<aside id="workspace-details" class="workspace-details" aria-label="${$t("任务详情")}" ${view.detailsOpen ? "" : "hidden"}>
       <h4>${$t("概要")}</h4>
       <dl class="workspace-properties">
         <div><dt>${$t("状态")}</dt><dd>${pill(run.status, run.status === "paused" && run.idlePatrolStopped ? $t("已挂起 · 等待新指令") : undefined)}</dd></div>
-        <div><dt>${$t("经理")}</dt><dd>${run.manager?.name || "—"}</dd></div>
+        <div><dt>${$t("经理")}</dt><dd>${messageMemberButton(run.manager, run.manager?.name || "—")}</dd></div>
         <div><dt>${$t("开始")}</dt><dd><time title="${run.startedAt || run.createdAt ? exactTime(run.startedAt || run.createdAt) : "—"}">${run.startedAt || run.createdAt ? exactTime(run.startedAt
         || run.createdAt) : "—"}</time></dd></div>
         <div><dt>${$t("工作流@@field")}</dt><dd><button class="text-action task-workflow-link" data-task-workflow-details>${workflowDisplay(run.task.workflowSnapshot).name || $t(
           "当前工作流")} ↗</button></dd></div>
         ${run.task.sourceChat ? html`<div><dt>${$t("任务来源")}</dt><dd><button class="text-action" data-source-chat="${run.task.sourceChat.conversationId}">${$t("返回群聊")}</button></dd></div>` : ''}
         ${taskUsageMarkup(workspace.taskUsage)}
-        <div><dt>${$t("当前执行")}</dt><dd>${(workspace.traces || []).filter(trace=>trace.status==="running").map(trace=>agents.find(agent=>agent.id===trace.agentId)?.name || trace.agentId).join("、") ||
-          $t("暂无执行成员")}</dd></div>
+        <div><dt>${$t("当前执行")}</dt><dd>${running.length ? running.map((trace,i) => {
+          const agent = agents.find(agent => agent.id === trace.agentId);
+          return html`${i ? '、' : ''}${messageMemberButton(agent, agent?.name || trace.agentId)}`;
+        }) : $t("暂无执行成员")}</dd></div>
         <div><dt>${$t("数字员工")}</dt><dd>${$t("{0} 位", [agents.length])}</dd></div>
         <div><dt>${$t("文件")}</dt><dd><button class="text-action" data-ws-tab="directory">${$t("打开工作目录 ↗")}</button></dd></div>
         ${run.task.kind === 'automation' ? html`<div><dt>${$t("任务来源")}</dt><dd>${$t("自动化 · 配置 v{0}",

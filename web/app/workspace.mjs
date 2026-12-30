@@ -1,6 +1,6 @@
 import { upgradeTaskMarkdown } from "./console-content.mjs";
 import { skeleton, html, setHtml } from "../html.mjs";
-import { stopExecutionButton } from "../communication.js";
+import { messageMemberButton, stopExecutionButton } from "../communication.js";
 import { laneIcon } from "../task-lanes.mjs";
 // Run workspace layout, tabs, console paging and workspace loading.
 import { $t } from "/client/i18n.mjs";
@@ -99,7 +99,7 @@ export function createWorkspace({ lanes, syncActionButtons, latestExecutedAgentI
         <button type="button" class="text-action" data-close-task-console autofocus aria-label="${$t("关闭控制台")}">×</button>
       </div>
       <div class="console-main">
-        ${selected ? html`<div class="console-heading"><div><strong>${selected.name}</strong><span>${$t("{0}{1} · {2} 次执行", [providerLabel(selected),
+        ${selected ? html`<div class="console-heading"><div><strong>${messageMemberButton(selected)}</strong><span>${$t("{0}{1} · {2} 次执行", [providerLabel(selected),
           selected.runtime?.model ? ` · ${selected.runtime.model}` : "", traces.filter((trace) =>
             trace.agentId === selected.id).length])}</span></div></div>
         ` : html`<div class="chat-empty">${$t("暂无执行记录")}</div>`}

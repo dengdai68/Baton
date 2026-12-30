@@ -273,6 +273,20 @@ export function keepCaretOutsideMention(input, names) {
   input.setSelectionRange(target, target);
 }
 
+export function messageMemberButton(member, content = member?.name) {
+  if (!member?.id) return content;
+  const label = $t("员工详情") + ' · ' + member.name;
+  return viewHtml`<button type="button" class="message-identity" data-record-member="${member.id}" aria-label="${label}" aria-haspopup="dialog">${content}</button>`;
+}
+
+// Only add controls after Markdown sanitization. Never allow buttons from message HTML.
+export function bindMemberMentions(host) {
+  for (const tag of host.querySelectorAll('.member-mention[data-mention-id]')) {
+    setHtml(tag, messageMemberButton({id:tag.dataset.mentionId, name:tag.textContent.slice(1)}, tag.textContent));
+    tag.removeAttribute('data-mention-id');
+  }
+}
+
 /** Keep mentions visible during the plain-text Markdown fallback. */
 export function plainMentions(content, names) {
   const text = String(content ?? ""), pattern = mentionPattern(names);
@@ -280,7 +294,8 @@ export function plainMentions(content, names) {
   const parts = [];
   let offset = 0;
   for (const match of text.matchAll(pattern)) {
-    parts.push(text.slice(offset, match.index), viewHtml`<strong class="member-mention">${mentionLabel(match[0],names)}</strong>`);
+    const member = names.find(item => typeof item !== 'string' && mentionKey(item) === match[0]);
+    parts.push(text.slice(offset, match.index), viewHtml`<strong class="member-mention">${messageMemberButton(member, mentionLabel(match[0],names))}</strong>`);
     offset = match.index + match[0].length;
   }
   return [...parts, text.slice(offset)];
@@ -300,13 +315,16 @@ export function memberMentionMarkup(html, names = [], document = globalThis.docu
     const fragment = document.createDocumentFragment(); let offset = 0;
     for (const match of matches) {
       fragment.append(document.createTextNode(text.slice(offset, match.index)));
-      const mention = document.createElement('strong'); mention.className = 'member-mention'; mention.textContent = mentionLabel(match[0],names); fragment.append(mention);
+      const mention = document.createElement('strong'); mention.className = 'member-mention'; mention.textContent = mentionLabel(match[0],names);
+      const member = names.find(item => typeof item !== 'string' && mentionKey(item) === match[0]);
+      if (member) mention.dataset.mentionId = member.id;
+      fragment.append(mention);
       offset = match.index + match[0].length;
     }
     fragment.append(document.createTextNode(text.slice(offset))); node.replaceWith(fragment);
   }
   // Serialize only after rebuilding mention text with DOM text nodes and purifying the result.
-  return globalThis.window?.DOMPurify ? trustedHtml.fromSanitized(window.DOMPurify.sanitize(container.innerHTML, messagePolicy)) : html;
+  return globalThis.window?.DOMPurify ? trustedHtml.fromSanitized(window.DOMPurify.sanitize(container.innerHTML, {...messagePolicy, ADD_ATTR:['data-mention-id']})) : html;
 }
 
 const messagePolicy = {
@@ -558,7 +576,9 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       const dayDivider = !index || messageDayKey(messages[index - 1].createdAt) !== messageDayKey(message.createdAt)
         ? viewHtml`<div class="communication-day-divider"><time datetime="${message.createdAt}">${communicationDayLabel(message.createdAt, today)}</time></div>` : '';
       const human = message.sender.type === 'human';
-      const member = state.conversation?.members.find(member => member.id === message.sender.id) || message.sender;
+      const profile = message.sender.type === 'agent' && (state.conversation?.members.find(member => member.id === message.sender.id)
+        || contacts.find(member => member.id === message.sender.id));
+      const member = profile || message.sender;
       const avatar = human ? '' : renderAvatar(member, 'communication-message-avatar');
 
       const displayText = encodeMentions(message.content, message.outgoing?.mentions);
@@ -576,7 +596,6 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
         "查看控制台")}</button><button type="button" class="text-action" data-retry-chat-delivery="${item.id}">${$t("重试")}</button></div>`);
       const room = state.conversation;
       const linked = room?.linkedTasks?.find(task => task.messageId === message.id);
-      const actionLabel = {ask:'咨询',answer:'答复',tell:'告知',delegate:'派工',report:'汇报'}[message.action];
       const controls = room?.kind === 'group' && !message.outgoing && linked ? viewHtml`<div class="chat-actions">
         <div class="chat-linked-task"><strong>${linked.title}</strong><span>${STATUS_TEXT[linked.status] || linked.status}</span>
           ${linked.questions?.map(text=>viewHtml`<p>${text}</p>`) || ''}
@@ -587,17 +606,17 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       const retryStatus = viewHtml`${waiting}${recovery}`;
       return viewHtml`${dayDivider}<article class="communication-message ${human ? "from-human" : ""}" data-chat-message="${message.id}"
         ${message.outgoing ? viewHtml`data-outgoing-state="${message.outgoing.status}"` : ''} data-tone="${communicationSenderTone(message.sender)}"
-        data-sender-color="${identityColor(member.color)}"><header>${avatar}<strong>${partyName(message.sender.type, message.sender.name)}</strong>
-        ${message.sequence ? viewHtml`<small>#${message.sequence}</small>` : ''}<time title="${date(message.createdAt)}" datetime="${message.createdAt}">${formatMessageTime(message.createdAt)}</time>${actionLabel ? viewHtml`<small>${$t(actionLabel)}</small>` : ''}</header>
+        data-sender-color="${identityColor(member.color)}"><header>${messageMemberButton(profile, avatar)}<strong>${messageMemberButton(profile, partyName(message.sender.type, message.sender.name))}</strong>
+        <time title="${date(message.createdAt)}" datetime="${message.createdAt}">${formatMessageTime(message.createdAt)}</time></header>
         <div class="communication-body communication-markdown">${content}</div>${attachments ? viewHtml`<div class="communication-message-attachments">${attachments}</div>` : ''}
         ${outgoingMessageFeedback(message.outgoing, 'chat')}${retryStatus}${controls}</article>`;
     }) : viewHtml`<div class="communication-empty" role="${state.latestError ? 'alert' : 'status'}">${state.latestError ? $t("聊天记录读取失败，正在重连。") : state.loaded ? $t("从一句话开始沟通。消息将持续保留。") : skeleton($t("正在读取聊天记录…"))}</div>`;
     const running = (state.conversation?.members || []).filter(member => member.running);
-    const rendered = viewHtml`${html}${running.length ? viewHtml`<div class="communication-typing" role="status"><span class="communication-member-avatar">${renderAvatar(running[
-      0])}<span class="member-running-dot" aria-hidden="true"></span></span><span>${$t("{0}正在回复…", [running.map(member => member.name).join('、')])}</span></div>` : ''}`;
+    const rendered = viewHtml`${html}${running.length ? viewHtml`<div class="communication-typing" role="status">${messageMemberButton(running[0], viewHtml`<span class="communication-member-avatar">${renderAvatar(running[0])}<span class="member-running-dot" aria-hidden="true"></span></span>`)}<span>${running.map((member,i) => viewHtml`${i ? '、' : ''}${messageMemberButton(member)}`)}${$t("正在回复…")}</span></div>` : ''}`;
     if (state.renderedMessages !== String(rendered) || state.messageList !== list) {
       state.renderedMessages = String(rendered); state.messageList = list;
       setHtml(list, rendered);
+      bindMemberMentions(list);
       const base = '/api/communications/' + encodeURIComponent(currentId) + '/working-directory/content';
       bindMessageFileReferences(list, {base, onOpen: path => openFilePreview(base, path)});
       if (state.loadingOlder) list.scrollTop = top + list.scrollHeight - height;
@@ -735,9 +754,15 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
     onHistoryStart(stream, page.loaded && page.hasMore && !state.consoleError ? page.nextBefore : null, () => loadConsole(true));
     const agent = state.consoleMembers.find(row => row.id === state.consoleAgentId);
     setHtml(query("[data-chat-stop]"), viewHtml`${stopExecutionButton(agent?.runningTraceId, agent?.name)}`);
-    query("[data-chat-console-name]").textContent = agent?.name || $t("控制台");
-    const identity = state.conversation?.members.find(member => member.id === state.consoleAgentId) || contacts.find(member => member.id === state.consoleAgentId) || agent;
-    setHtml(query('[data-chat-console-avatar]'), viewHtml`${identity ? renderAvatar(identity) : ''}`);
+    const profile = state.conversation?.members.find(member => member.id === state.consoleAgentId) || contacts.find(member => member.id === state.consoleAgentId);
+    const identity = profile || agent;
+    renderProfileLabel(query('[data-chat-console-name]'), profile, agent?.name || identity?.name || $t("控制台"));
+    const avatar = query('[data-chat-console-avatar]');
+    if (avatar.dataset.memberId !== (identity?.id || '')) {
+      avatar.dataset.memberId = identity?.id || '';
+      setHtml(avatar, viewHtml`${identity ? messageMemberButton(profile, renderAvatar(identity)) : ''}`);
+      avatar.onclick = profile ? () => renderMemberDetail(profile.id, true) : null;
+    }
     query('[data-chat-console-runtime]').textContent = [identity?.runtime?.provider ? runtimeLabel(identity.runtime.provider) : null, identity?.runtime?.model].filter(Boolean).join(' · ');
     if (!agent || !page.loaded) { stream.textContent = state.consoleError ? "" : page.loaded ? $t("此会话尚无执行记录。") : $t("正在读取控制台…"); return; }
     const key = JSON.stringify([agent.id, page.events.map(event => event.id), page.traces, page.hasMore, Boolean(state.consoleError), page.windowStart, Boolean(page.liveEvents), Boolean(page.forceLatest)]);
@@ -832,15 +857,26 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       state.draftRevision=(state.draftRevision || 0)+1; state.requestId = null; closeFloatingList(menu); input.focus();
     });
   }
+  function renderProfileLabel(host, member, text) {
+    if (!member) {
+      host.textContent = text;
+      host.onclick = null;
+      return;
+    }
+    if (host.textContent !== text || host.firstElementChild?.dataset.recordMember !== member.id) {
+      setHtml(host, messageMemberButton(member, text));
+      host.onclick = () => renderMemberDetail(member.id, true);
+    }
+  }
   function renderHeading() {
     const state = view(currentId), conversation = state.conversation, heading = query('.communication-heading');
     const group = conversation?.kind === 'group';
-    heading.textContent = conversation?.name || $t("沟通");
+    const member = !group && conversation?.members?.find(member => member.id === conversation.targetId);
+    renderProfileLabel(heading, member, conversation?.name || $t("沟通"));
     heading.hidden = Boolean(state.nameEditing);
     heading.setAttribute('tabindex', group ? '0' : '-1');
     heading.setAttribute('title', conversation?.name || '');
     query('[data-chat-name-input]').hidden = !state.nameEditing;
-    const member = conversation?.members?.find(member => member.id === conversation.targetId);
     setHtml(query('[data-chat-heading-avatar]'), viewHtml`${!group && member ? renderAvatar(member) : ''}`);
     query('[data-chat-heading-avatar]').hidden = group || !member;
     query('[data-chat-heading-avatar]').setAttribute('aria-label', $t("员工详情") + ' · ' + (member?.name || ''));
@@ -933,7 +969,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
     query('[data-chat-rename]').onclick = beginRename;
     query('[data-chat-mention]').onclick = () => { const input = query('textarea'); input.focus(); input.setRangeText('@', input.selectionStart, input.selectionEnd, 'end'); input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:'@'})); };
     query('.communication-header').ondblclick = event => { if (!event.target.closest('button,input')) beginRename(); };
-    query('.communication-heading').onkeydown = event => { if (['Enter','F2'].includes(event.key)) { event.preventDefault(); beginRename(); } };
+    query('.communication-heading').onkeydown = event => { if (event.target === event.currentTarget && ['Enter','F2'].includes(event.key)) { event.preventDefault(); beginRename(); } };
     query('[data-chat-name-input]').onkeydown = event => { if (event.isComposing || event.keyCode === 229) return; if(event.key === 'Enter') { event.preventDefault(); void saveName(); } else if(event.key === 'Escape') { event.preventDefault(); cancelRename(); query('.communication-heading').focus(); } };
     query('[data-chat-name-input]').onblur = cancelRename;
     renderMessages();
@@ -981,6 +1017,8 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
     };
     bindImagePaste(query('#communication-input'), addFiles);
     query('.communication-messages').onclick = async event => {
+      const profile = event.target.closest('button[data-record-member]');
+      if (profile) { renderMemberDetail(profile.dataset.recordMember, true); return; }
       const image = event.target.closest('[data-chat-image]');
       if (image) { openImage(image); return; }
       const consoleButton = event.target.closest('[data-chat-failure-console]');
@@ -1126,14 +1164,18 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
     if (panel.open) renderMemberDetail(panel.dataset.memberId);
   }
   function renderMemberDetail(memberId, focus = false) {
-    const member = view(currentId).conversation?.members?.find(row => row.id === memberId), panel = query('.communication-member-detail');
+    const member = view(currentId).conversation?.members?.find(row => row.id === memberId) || contacts.find(row => row.id === memberId), panel = query('.communication-member-detail');
     if (!member) { if (panel.open) panel.close(); return; }
     const html = employeeDetailMarkup(member,{renderAvatar,renderContent,closeControl:viewHtml`<button type="button" class="text-action" data-close-member-detail aria-label="${$t(
       "关闭员工详情")}">×</button>`});
     if (panel.innerHTML !== String(html)) setHtml(panel, html);
     panel.dataset.memberId = memberId;
     panel.querySelector('[data-close-member-detail]').onclick = () => panel.close();
-    panel.onclose = () => (view(currentId).conversation?.kind === 'agent' ? query('[data-chat-heading-avatar]') : query(`[data-chat-member-detail="${CSS.escape(memberId)}"]`))?.focus();
+    // Native dialog focus restoration keeps the reader at the message they opened.
+    panel.onclose = () => {
+      if (document.activeElement === document.body) (view(currentId).conversation?.kind === 'agent'
+        ? query('[data-chat-heading-avatar]') : query(`[data-chat-member-detail="${CSS.escape(memberId)}"]`))?.focus({preventScroll:true});
+    };
     if (focus && !panel.open) panel.showModal();
   }
 

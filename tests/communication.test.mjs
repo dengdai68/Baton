@@ -811,7 +811,8 @@ test("private and group communication schemas across all runtimes exclude handof
           assert.doesNotMatch(instructions,/【当前指令】/);
           assert.match(instructions,/【输出协议】\n.*<mention:员工ID\/>.*完整 ID/);
           assert.match(instructions,/必须用同样的标签点回发起人.*执行结果/);
-          assert.match(instructions,/只收到结果、通知或致谢时，不要再点名回复.*循环点名/);
+          assert.match(instructions,/皮球不要停在我这里[\s\S]*皮球不能永远踢下去/);
+          assert.match(instructions,/没有待答请求时.*发现循环时立即停止.*人类叫停优先于回报/);
         } else assert.doesNotMatch(instructions,/【输出协议】|<mention:/);
         assert.equal(input.systemPrompt.match(/平台工具：用 baton_platform/g).length,1);
         assert.doesNotMatch(input.systemPrompt,/【协议规范】|陌生同事|必须调用一次/);
@@ -1463,4 +1464,25 @@ test('stored mentions preserve ID, duplicate names and literal text without synt
   assert.equal(wire,'@Docker <mention:2/> ');
   assert.deepEqual(messageMentions(wire,people),[people[1]]);
   assert.deepEqual(messageMentions('@Docker 请核对 <mention:unknown/>',people),[]);
+});
+
+test('a queued employee mention sees later human corrections without consuming a human delivery',async t=>{
+  const store=createStore();t.after(()=>store.close());
+  const [a,b]=['agent_analyst','agent_designer'];
+  const chat=store.openCommunication({kind:'group',memberAgentIds:[a,b]});
+  const send=(content,id)=>store.sendCommunication(chat.id,{content,mentionAgentIds:[id],clientRequestId:randomUUID()});
+  send('讨论方案',a);
+  store.completeCommunication(chat.id,store.claimCommunication(chat.id).id,'<mention:'+b+'/> 继续讨论',[b]);
+  const stop=send('停止讨论，不再点名',b);
+  const work=store.claimCommunication(chat.id);
+  const ctx=store.communicationContext(chat.id,work.id);
+  assert.equal(ctx.message.sender.id,a);
+  assert.equal(ctx.laterHuman[0].content,stop.content);
+  const {communicationPrompt}=await import('../server/prompts.mjs');
+  const {prompt}=communicationPrompt({context:ctx,agent:work.agentSnapshot,messages:ctx.messages,cwd:'/work'});
+  assert.match(prompt,/【本轮请求】[^]*【点名后的人类消息】[^]*#3 人类\n停止讨论，不再点名/);
+  store.completeCommunication(chat.id,work.id,'已停止');
+  const next=store.claimCommunication(chat.id);
+  assert.equal(next.messageId,stop.id);
+  assert.equal(store.communicationContext(chat.id,next.id).laterHuman,undefined);
 });

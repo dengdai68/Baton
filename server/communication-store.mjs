@@ -330,10 +330,22 @@ export function communicationCommands(state, save, employeeSnapshot, journal, pe
       }
       messages.reverse();
       if (!targetReceived) messages.push(current);
+      // A queued mention can predate a human correction. Show it without
+      // consuming the separate human delivery or moving the unread cursor.
+      const laterHuman = [];
+      if (thread.kind === 'group' && current.sender.type === 'agent') {
+        for (let i=all.length-1; i>cutoff && laterHuman.length<20; i--) {
+          const row = journal.get('communicationMessages',all[i]);
+          if (row.sender.type === 'human' && communicationVisibility(state,thread,row).includes(item.agentId)) {
+            laterHuman.push({sequence:i+1, sender:row.sender, content:row.content});
+          }
+        }
+        laterHuman.reverse();
+      }
       // Provider handover rebuilds the native session separately from normal unread input.
       const history = includeHistory ? all.slice(0,cutoff).map((_,i)=>project(i))
         .filter(row => communicationVisibility(state,thread,row).includes(item.agentId)) : null;
-      return copy({ ...(history && {history}), conversation: summary(thread,true), messages, message:current, targetReceived, hasEarlierUnread });
+      return copy({ ...(laterHuman.length && {laterHuman}), ...(history && {history}), conversation: summary(thread,true), messages, message:current, targetReceived, hasEarlierUnread });
     },
     getCommunicationWorkspace(key) { return conversation(key).workspacePath || null; },
     prepareCommunicationWorkspace(key, workspaceRoot) {

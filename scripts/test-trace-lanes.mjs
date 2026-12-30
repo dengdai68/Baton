@@ -109,7 +109,7 @@ async function seedArrowGeometry(store, team) {
   const supervisor=start(manager,'manager');
   store.completeTrace(supervisor.id);
   const jobs=[worker,other].map(member=>{
-    const request=send(manager,member,supervisor,'请完成 '+member.name+' 的任务');
+    const request=send(manager,member,supervisor,'<mention:'+member.id+'/> 请完成任务');
     const delivery=store.enqueueDispatch(run.id,{recipientAgentId:member.id,workflowNodeId,purpose:'node',
       messageIds:[request.id],sourceMessageId:request.id});
     assert.equal(store.claimDispatch(run.id).id,delivery.id);
@@ -144,7 +144,7 @@ async function checkArrowGeometry(page, origin, fixture) {
   assert.equal(await page.locator('[data-open-message-lane]').count(),0,'records have no per-message locate action');
   const tabs=page.locator('.workspace-toolbar [role=tablist]');
   assert.deepEqual(await tabs.getByRole('tab').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))), ['记录','泳道','文件']);
-  assert.deepEqual(await tabs.getByRole('tab').allTextContents(), ['', '', '', '']);
+  assert.deepEqual(await tabs.getByRole('tab').allTextContents(), ['', '', '']);
   const records=page.getByRole('tab',{name:'记录',exact:true});
   await records.focus();
   const left=(await tabs.boundingBox()).x;
@@ -178,6 +178,8 @@ async function checkArrowGeometry(page, origin, fixture) {
     if (paths(jobs[0].memberId).length!==1) violations.push('retry split the activation');
     const sent=[];
     for(const job of jobs){
+      const note=document.querySelector(`[data-lane-row="${CSS.escape(job.request)}"]`);
+      if(!note?.textContent.includes('点名') || !note.textContent.includes('@') || note.getAttribute('aria-label').includes('<mention:')) violations.push('missing mention projection '+job.request);
       const assigned=arrow(job.request,managerId,job.memberId),returned=arrow(job.handoff,job.memberId,managerId);
       inside(job.memberId,[assigned.end,returned.begin],job.memberId+' assignment and handoff');
       sent.push(assigned.begin);
@@ -249,7 +251,7 @@ async function checkDesktop(root) {
     },{path,body});
     assert((await api('/api/health')).ok);
     await page.goto(origin+'/login');await page.locator('#username').fill('trace-qa');await page.locator('#password').fill(password);
-    await page.locator('#login-form button[type=submit]').click();await page.locator('#account-name').waitFor();
+    await page.locator('#login-form button[type=submit]').click();await page.waitForFunction(()=>document.querySelector('#account-name')?.textContent==='trace-qa');
     if(real) run=(await api('/api/tasks/'+team.task.id+'/run',{})).run;
     const endpoint='/api/runs/'+run.id;
     if(real){
@@ -433,6 +435,7 @@ async function checkDesktop(root) {
     await showRow(assigned);
     await page.locator('[data-lane-action=console]:visible').click();
     await page.locator('[data-turn-message-id="'+assigned.startMessageId+'"]').waitFor();
+    await page.keyboard.press("Escape");await page.locator("#console-panel[open]").waitFor({state:"detached"});
     await page.locator('#collaboration-mode').click();
     await page.locator('#lanes-mode').click();
     await showRow(snapshot);
@@ -483,10 +486,11 @@ async function checkDesktop(root) {
       const selected=pending.questions[1];
       await page.locator('[data-lane-row="message:'+selected.id+'"]').click();
       await page.locator('[data-lane-action=reply]:visible').click();
-      const input=page.locator('#instruction-text');
+      const form=page.locator('[data-clarification-batch]').filter({has:page.locator('[data-clarification-question="'+selected.id+'"]')});
+      const input=form.locator('[name=content]');
       await input.fill('确认第二项');
       const response=page.waitForResponse(r=>r.url().endsWith('/runs/'+pending.runId+'/messages')&&r.request().method()==='POST');
-      await input.press('Enter');assert.ok((await response).ok());
+      await form.locator('.clarification-submit').click();assert.ok((await response).ok());
       const answered=await api('/api/runs/'+pending.runId+'/workspace');
       assert.deepEqual(answered.pendingQuestions.map(q=>q.id),[pending.questions[0].id]);
       assert( answered.messages.some(m=>m.replyToMessageId===selected.id&&m.recipient.id===selected.sender.id));

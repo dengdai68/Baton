@@ -281,8 +281,6 @@ export function WorkflowDetail({ id }: { id: string }) {
         if (!detail.data) return null;
         const workflow = workflowDisplay(detail.data);
         const nodes = workflow.nodes || [];
-        const titleOf = (nodeId: string) => nodes.find((node) => node.id === nodeId)?.title || nodeId;
-        const edges = (workflow.edges || []).filter((edge) => edge.condition || edge.description || edge.handoff);
         return (
           <>
             <DetailHeader visual={<IconTile icon={WorkflowIcon} size={56} />} title={workflow.name} subtitle={workflow.description}
@@ -295,14 +293,6 @@ export function WorkflowDetail({ id }: { id: string }) {
             <GroupedSection title={$t('职责节点')}>
               {nodes.length ? <NodeTimeline workflow={workflow} /> : <GroupedBlock><Txt variant="small" tone="tertiary">{$t('暂无节点')}</Txt></GroupedBlock>}
             </GroupedSection>
-            {edges.length ? (
-              <GroupedSection title={$t('交接关系')}>
-                {edges.map((edge, index) => (
-                  <GroupedRow key={edge.id || index} title={titleOf(edge.source) + ' → ' + titleOf(edge.target)} subtitle={edge.condition || edge.description} numberOfLines={3}
-                    value={edge.handoff ? $t('交接') : edge.dependency ? $t('依赖') : null} />
-                ))}
-              </GroupedSection>
-            ) : null}
           </>
         );
       }}

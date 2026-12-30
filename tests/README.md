@@ -1,5 +1,7 @@
 # 测试
 
+communication.test.mjs 验证排队点名能看到稍后的人类叫停且不吞消息。run-timeline.test.mjs 覆盖逐级点名与反向回报、无投递的标签和不匹配的来源。
+
 coordinate.test.mjs 验证真实 stdio MCP 桥的作用范围、事务、重试、取消与群聊点名。
 
 侧栏偏好测试验证已移除的入口会被忽略，工作流冒烟测试独立检查进度与拓扑渲染。

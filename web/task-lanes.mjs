@@ -63,6 +63,7 @@ export function laneIcon(name, extra = '') {
  */
 function kindStyle(kind) {
   switch (kind) {
+    case 'mention': return { arrow: $t("点名"), icon: 'message', tone: 'accent', float: $t("点名") };
     case 'dispatch': return { arrow: $t("派工"), icon: 'flag', tone: 'violet', float: $t("新任务") };
     case 'instruction': return { arrow: $t("指令"), icon: 'message', tone: 'accent', float: $t("新指令") };
     case 'handoff': return { arrow: $t("交接"), icon: 'handoff', tone: '', line: 'return', packet: 'check' };
@@ -185,6 +186,21 @@ function laneFacts(items, pending = new Set()) {
   }
   return facts;
 }
+
+// A tag alone is not delivery evidence (it can occur in quoted text or code).
+// Keep the immutable timeline and replay data untouched.
+function laneMessage(item, members) {
+  if (!item.messageId || !item.summary?.includes('<mention:')) return item;
+  const summary = item.summary.replace(/<mention:([^<>\s/]+)\/>/g, (tag, id) => {
+    const member = members.get(id);
+    return member ? '@' + member.name : tag;
+  });
+  const directed = item.messageKind === 'handoff' && item.recipientId &&
+    item.summary.includes('<mention:' + item.recipientId + '/>') &&
+    item.deliveries?.some(d => d.sourceMessageId === item.messageId && d.recipientAgentId === item.recipientId);
+  return {...item, summary, ...(directed && {kind:'mention', title:'点名'})};
+}
+
 
 function pendingRetryIds(workspace) {
   return new Set((workspace.dispatches || []).filter(d => d.status === 'queued' || d.status === 'claimed')
@@ -907,14 +923,14 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
     // screen readers, details and the arrival animation.
     s.pendingRetries = pendingRetryIds(s.workspace);
     const facts = s.replay ? visible(s) : laneFacts(visible(s), s.pendingRetries);
+    s.memberById = new Map(s.members.map(member => [member.id, member]));
     s.items = facts.flatMap(item => item.recipients?.length
       ? item.recipients.map((member, index) => ({...item, id:index ? item.id + ':' + member.id : item.id,
           recipientId:member.id, recipientName:member.name,
           ...(item.replyProgress && {answerMessageId:item.replyProgress.members.find(recipient => recipient.id === member.id)?.answerId || null}),
           deliveries:item.deliveries.filter(d => d.recipientAgentId === member.id)}))
       : [item]).map(item=>item.kind === 'run_started' && human
-      ? { ...item, actorId:human.id, actorName:human.name } : item);
-    s.memberById = new Map(s.members.map(member => [member.id, member]));
+      ? { ...item, actorId:human.id, actorName:human.name } : laneMessage(item, s.memberById));
     s.memberIndex = new Map(s.members.map((member, index) => [member.id, index]));
     const humans = new Set(s.members.filter(member => member.human).map(member => member.id));
     s.intervals = intervalsFor(s.items, humans, historical);
@@ -1195,7 +1211,7 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
           <div class="tl-members" role="group" aria-label="${$t("成员泳道，点击聚焦成员")}"></div>
           <div class="tl-notes-head" role="group" aria-label="${$t("时序图图例")}">
             <span class="tl-notes-title">${$t("协作记录")}</span>
-            ${['dispatch', 'instruction', 'handoff', 'consult', 'reply'].map(kind => { const style = kindStyle(kind);
+            ${['dispatch', 'instruction', 'mention', 'question', 'reply'].map(kind => { const style = kindStyle(kind);
               return html`<span class="tl-lg">${laneIcon(style.icon, 'is-sm')}${style.arrow}</span>`; })}
             <span class="tl-lg"><svg viewBox="0 0 22 12" aria-hidden="true"><rect x="7" y=".75" width="8" height="10.5" rx=".6" style="fill:var(--bg-active);stroke:currentColor;stroke-width:1.5"/>\
 </svg>${$t("执行")}</span>

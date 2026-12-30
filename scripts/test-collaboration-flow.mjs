@@ -144,7 +144,7 @@ try {
   for (let visit=0;visit<2;visit++) {
     if (visit) await page.reload();
     const first = page.locator('.collaboration-row').first();
-    await first.locator('.collaboration-kind').filter({hasText:'创建任务'}).waitFor();
+    await first.locator('header > strong + time').waitFor();
     assert.equal(await page.locator('.collaboration-row').count(),1);
     assert.equal(await first.locator('header > strong').innerText(),'你');
     assert.equal(await first.locator('.collaboration-recipient,.collaboration-arrow').count(),0);
@@ -166,7 +166,7 @@ try {
   let releaseDirectory;const directoryWait=new Promise(resolve=>releaseDirectory=resolve);
   let handledDirectory;const directoryHandled=new Promise(resolve=>handledDirectory=resolve);
   const delayDirectory=async route=>{await directoryWait;await route.continue();handledDirectory();};
-  await page.route('**/working-directory?*',delayDirectory);await page.locator('#directory-mode').click();await page.locator('.directory-loading').first().waitFor();
+  await page.route('**/working-directory?*',delayDirectory);await page.locator('#directory-mode').click();await page.locator('#working-directory-panel .region-skeleton').first().waitFor();
   assert.doesNotMatch(await page.locator('#working-directory-panel').innerText(),/读取中|正在读取|加载中/);releaseDirectory();await directoryHandled;await page.unroute('**/working-directory?*',delayDirectory);await page.locator('[data-ws-tab="collaboration"]').click();
   while (await page.locator('.human-message-list[data-history-before]').count()) { const response=page.waitForResponse(r=>r.url().includes('/collaboration?')&&r.url().includes('before=')); await scrollEarlier(page,'.human-message-list'); await response; await page.waitForTimeout(150); }
   const rows = page.locator('.collaboration-row');
@@ -175,7 +175,13 @@ try {
     assert.ok((await row('FLOW_ASSIGN').locator('header > strong').textContent()).includes(run.manager.name));
     assert.ok((await row('FLOW_HANDOFF').locator('header > strong').textContent()).includes(analyst.name));
     for (const marker of ['FLOW_QUESTION', 'FLOW_ANSWER', 'FLOW_HUMAN']) assert.equal(await row(marker).count(), 1, marker);
+    assert.equal(await rows.locator('header > :not(strong,time,.record-console-icon),.clarification-reply-reference').count(),0);
     assert.equal(await rows.locator('header strong').filter({ hasText: '全体团队' }).count(), 0);
+    for (const target of ['.collaboration-avatar','header strong button']) {
+      await row('FLOW_HANDOFF').locator(target).click();
+      assert.equal(await page.locator('#modal-content .employee-profile-name h3').innerText(), analyst.name);
+      await page.locator('#modal-content [data-close-modal]').click();
+    }
     assert.equal(await page.locator('.collaboration-delivery').count(), 0, 'no delivery status block below messages');
     assert.equal(await page.locator('.human-message-list').getByText('FLOW_FAILURE_NOTICE：执行失败', { exact: true }).count(), 0, 'technical failures are confined to console');
     assert.equal(await row('FLOW_PLATFORM_FAILURE').count(), 0, 'platform failure messages stay out of collaboration');
@@ -293,7 +299,7 @@ try {
     };
     await showLatest();
     assert.equal(await row('FLOW_FINAL').count(),1);
-    assert.equal(await row('FLOW_FINAL').locator('.collaboration-kind').innerText(),'提交验收');
+    assert.equal(await row('FLOW_FINAL').locator('header > strong + time').count(),1);
     assert.equal(await row('FLOW_ACCEPTANCE').count(),0,'same-invocation platform acceptance explanation does not duplicate the manager report');
     while(!await row('FLOW_HANDOFF').count() && await page.locator('.human-message-list[data-history-before]').count()){const response=page.waitForResponse(r=>r.url().includes('/collaboration?')&&r.url().includes('before='));await scrollEarlier(page,'.human-message-list');await response;await page.waitForTimeout(150);}
     const reportBody=row('FLOW_HANDOFF').locator('.collaboration-body-content');

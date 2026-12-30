@@ -55,7 +55,8 @@ test('stdio MCP validates a batch before registration, isolates member permissio
       assert.doesNotMatch(input.systemPrompt,/【协议规范】|陌生同事|必须调用一次|不要用 JSON/);
       const toolsSection=input.systemPrompt.split('【工具使用】')[1];
       const protocol=input.systemPrompt.split('【输出协议】')[1].split('【工具使用】')[0];
-      assert.match(protocol,/点名：.*<mention:员工ID\/>.*\n.*点回发起人/);
+      assert.match(protocol,/点名：.*<mention:员工ID\/>.*只标记本轮直接接收人.*转述分工只写姓名.*\n.*点回发起人/);
+      assert.match(protocol,/皮球不要停在我这里[\s\S]*皮球不能永远踢下去/);
       assert.doesNotMatch(toolsSection,/团队协作：|<mention:/);
       assert.equal(protocol.includes('等待其他成员用 baton_team.coordinate'),actions.includes('wait'));
       assert.equal(actions.some(action=>['assign','consult','handoff'].includes(action)),false);
@@ -233,7 +234,7 @@ test('pending acceptance routes an explicit mention and its reply as inquiries w
     const delivery=store.getDispatch(input.dispatchId);
     recipients.push(delivery.recipientAgentId);
     assert.match(input.systemPrompt,/【输出协议】[^]*待验收时点名只用于沟通/);
-    assert.match(input.systemPrompt,/以人类的消息为最高行为准则.*发现循环时立即停止/);
+    assert.match(input.systemPrompt,/以人类的消息为最高行为准则.*人类叫停时立即停止[^]*发现循环时立即停止/);
     assert.equal(delivery.purpose,'inquiry');
     assert.equal(store.getRun(run.id).status,'awaiting_acceptance');
     if (recipients.length===1) return {finalText:'<mention:agent_analyst/> 请说明进度'};

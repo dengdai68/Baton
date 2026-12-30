@@ -55,7 +55,6 @@ export function Collaboration({ workspace, collaboration, header, onOpenConsole,
   const { run } = workspace;
   const savedRecords = collaborationItems(collaboration.data?.pages);
   const records = clarificationConversationRecords(savedRecords);
-  const questionById = new Map(savedRecords.map((item) => [item.id, item]));
   const [draft, setDraft, mentions] = useMessageDraft('run', run.id);
   const [attachments, setAttachments] = useWorkspaceDraft<LocalAttachment[]>('run',run.id,'attachments',[]);
   const [outbox, setOutbox] = useWorkspaceDraft<Outgoing[]>('run',run.id,'outbox',[]);
@@ -237,7 +236,7 @@ export function Collaboration({ workspace, collaboration, header, onOpenConsole,
       return (
         <View>
           {divider}
-          <HumanMessage testID={entry.id} name={$t('你')} kind={entry.replyToMessageId ? $t('回复') : undefined} time={entry.createdAt} footer={
+          <HumanMessage testID={entry.id} name={$t('你')} time={entry.createdAt} footer={
             <OutgoingMessageFeedback status={entry.status} failureLabel={$t('发送失败')} sending={sending} onRestore={() => restore(entry)} onRetry={() => void send(entry)} />
           }>
             {entry.content ? <Markdown renderImage={renderImage} size="body" content={entry.content} mentions={entry.mentions?.map(tag=>tag.name)} /> : null}
@@ -247,7 +246,6 @@ export function Collaboration({ workspace, collaboration, header, onOpenConsole,
       );
     }
     const item = row.item;
-    const kind = item.title === $t('协作消息') ? undefined : $tm(item.title);
     const trace = item.traceId || item.executionTraceId;
     const consoleLink = trace && item.senderType !== 'human' && item.senderId ? (
       <IconButton icon={SquareTerminal} label={$t('本轮控制台')} tone="neutral" size={30} onPress={() => onOpenConsole(item.senderId as string, trace)} />
@@ -256,9 +254,7 @@ export function Collaboration({ workspace, collaboration, header, onOpenConsole,
       return (
         <View>
           {divider}
-          <HumanMessage name={partyName(item.senderType, item.from) + (item.sequence ? ` #${item.sequence}` : '')}
-            kind={item.replyToSequence || questionById.get(item.replyToMessageId || '')?.sequence
-              ? $t('回复 #{0}', [item.replyToSequence || questionById.get(item.replyToMessageId || '')?.sequence]) : kind}
+          <HumanMessage name={partyName(item.senderType, item.from)}
             time={item.timestamp}>
             {item.clarificationAnswers ? (
               <View style={{ gap: 10 }}>{item.clarificationAnswers.map((answer, index) => (
@@ -291,8 +287,8 @@ export function Collaboration({ workspace, collaboration, header, onOpenConsole,
     return (
       <View>
         {divider}
-        <AgentMessage sender={senderOf(item)} name={partyName(item.senderType, item.from) + (item.sequence ? ` #${item.sequence}` : '')} kind={kind}
-          time={item.timestamp} status={canReply ? undefined : item.status}
+        <AgentMessage sender={senderOf(item)} name={partyName(item.senderType, item.from)}
+          time={item.timestamp}
           accessory={consoleLink}>
           {!canReply ? item.clarificationQuestions ? (
             <View style={{ gap: 8 }}>{item.clarificationQuestions.map((question, index) => (

@@ -4,7 +4,7 @@ import { readRendererStyles } from "./helpers/renderer-styles.mjs";
 import { readRendererSource, readRendererModule, rendererSection, recordFixtureDocument } from "./helpers/renderer-source.mjs";
 import { requestId as newRequestId } from '../web/workspace/request-id.mjs';
 import { autoRetryLabel, formatMessageTime, retainsConsoleEvent, retryEventText, workflowProgressRows } from '../client/console-projections.mjs';
-import { communicationDayLabel, handleMentionKey, selectMentionForDeletion, skipMentionWithArrow } from '../web/communication.js';
+import { messageMemberButton, communicationDayLabel, handleMentionKey, selectMentionForDeletion, skipMentionWithArrow } from '../web/communication.js';
 import { appendConsoleLive } from "../web/console-stream.mjs";
 import test from "node:test";
 import { Readable } from "node:stream";
@@ -1573,8 +1573,8 @@ test("task properties render safe recorded facts independently of the active tab
   assert.ok(start >= 0 && end > start);
   const esc = (value = "") => String(value).replace(/[&<>'"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[char]));
   const {taskUsageMarkup} = await import('../web/usage.mjs');
-  const details = new Function("esc", "workflowDiagramCanvas", "roleColor", "initialsOf", "roleExecutionStatus", "state", "pill", "exactTime", "taskUsageMarkup", "stopExecutionButton",
-    `${source.slice(start, end)}; return (...args) => String(workspaceDetailsMarkup(...args));`)(esc, () => templates.html`<div class="workflow-diagram">职责图</div>`, () => "blue", () => "A",
+  const details = new Function("messageMemberButton", "esc", "workflowDiagramCanvas", "roleColor", "initialsOf", "roleExecutionStatus", "state", "pill", "exactTime", "taskUsageMarkup", "stopExecutionButton",
+    `${source.slice(start, end)}; return (...args) => String(workspaceDetailsMarkup(...args));`)(messageMemberButton,esc, () => templates.html`<div class="workflow-diagram">职责图</div>`, () => "blue", () => "A",
     roleExecutionStatus, {}, status => templates.html`<span class="status-pill">${status}</span>`, String, taskUsageMarkup, (await import("../web/communication.js")).stopExecutionButton);
   const workspace = { run: { id: "run_test", manager:{id:"manager_test"}, task: { objective: '<script>bad()</script>', workspacePath: '/tmp/" onclick="bad()', team: { name: "A&B" }, workflowSnapshot: { name: "审批流程" } } } };
   for (const tab of ["collaboration", "diff", "directory"]) {
@@ -2165,7 +2165,7 @@ test("collaboration is chronological without pinned acceptance duplicates and un
   assert.match(source, /acceptance\?\.verified \? html`<button[^`]*data-open-completion-confirm/);
   assert.doesNotMatch(source, /acceptancePanel|collaboration-review|data-stop-inquiries|停止答疑/);
   assert.match(source, /confirm-completion.*disabled/);
-  const renderSource = rendererSection("collaboration", "function currentAgentOf(", "const taskAttachmentInputs") + ";const session={},taskAttachmentInputs='',paintMentions=()=>{},markdownReady=()=>false,onHistoryStart=()=>{},bindMessageFileReferences=()=>{},lanes={captureFocus(){}},laneIcon=()=>'',outgoingMessageFeedback=()=>'',outgoingAttachmentMarkup=()=>'';" + rendererSection("collaboration",
+  const renderSource = rendererSection("collaboration", "function currentAgentOf(", "const taskAttachmentInputs") + ";const session={},taskAttachmentInputs='',paintMentions=()=>{},markdownReady=()=>false,onHistoryStart=()=>{},bindMessageFileReferences=()=>{},bindMemberMentions=()=>{},lanes={captureFocus(){}},laneIcon=()=>'',outgoingMessageFeedback=()=>'',outgoingAttachmentMarkup=()=>'';" + rendererSection("collaboration",
     "function confirmTaskOutgoing(", "/* ---------- 任务空间数据与动作");
   const view = { draft: "", collaborationFilter: "all" };
   const elements = new Map();
@@ -2173,9 +2173,9 @@ test("collaboration is chronological without pinned acceptance duplicates and un
     if (!elements.has(id)) elements.set(id, { innerHTML: "", addEventListener() {}, querySelector(){return null;}, querySelectorAll(){return [];} });
     return elements.get(id);
   };
-  const render = new Function("messageMentions","document", "$", "state", "workspaceView", "collaborationRecords", "clarificationConversationRecords", "collaborationMessageMarkup", "exactTime", "esc", "sendInstruction", "refreshCollaborationBodies",
+  const render = new Function("messageMemberButton","messageMentions","document", "$", "state", "workspaceView", "collaborationRecords", "clarificationConversationRecords", "collaborationMessageMarkup", "exactTime", "esc", "sendInstruction", "refreshCollaborationBodies",
     "messageAttachments", "bindTaskAttachments", "draftAttachments", "attachmentControls", "requestAnimationFrame", "roleColor", "initialsOf", "communicationDayLabel", "formatMessageTime",
-    `${renderSource}; return renderCollaboration;`)(messageMentions,recordFixtureDocument(select("#collaboration-panel")), select, { workspace }, () => view, collaborationRecords, clarificationConversationRecords, text => templates.html`<p>${text}</p>`, String, esc, () => {}, () => {}, () => "",
+    `${renderSource}; return renderCollaboration;`)(messageMemberButton,messageMentions,recordFixtureDocument(select("#collaboration-panel")), select, { workspace }, () => view, collaborationRecords, clarificationConversationRecords, text => templates.html`<p>${text}</p>`, String, esc, () => {}, () => {}, () => "",
     () => {}, () => "", () => "", callback=>callback(), agent => 'color-'+(agent.color || 'system'), agent => agent.name?.slice(0,1) || '?', communicationDayLabel, formatMessageTime);
   workspace.run.task.archivedAt = null;
   workspace.messages = [
@@ -2218,6 +2218,10 @@ test("collaboration is chronological without pinned acceptance duplicates and un
   view.outbox=new Map([['local-pending',{id:'local-pending',status:'sending',createdAt:'2026-11-14T00:03:00Z',content:'本地人类消息',attachments:[]}]]);
   render(workspace,[{id:'sender-a',color:'amber'}]);
   const identityMarkup=select('#collaboration-panel').innerHTML;
+  for (const id of ['sender-a','sender-b']) {
+    assert.equal(identityMarkup.split('data-record-member="' + id + '"').length - 1, 2, 'avatar and name use the same recorded ID');
+  }
+  assert.doesNotMatch(identityMarkup, /data-record-member="missing"/);
   assert.match(identityMarkup,/data-collaboration-record="from-a"[^>]+data-sender-color="blue"[^>]*>[\s\S]*?collaboration-avatar color-blue/);
   assert.match(identityMarkup,/data-collaboration-record="from-b"[^>]+data-sender-color="green"[^>]*>[\s\S]*?collaboration-avatar color-green/);
   assert.match(identityMarkup,/data-collaboration-record="unknown-sender"[^>]+data-sender-color="system"/);

@@ -44,7 +44,7 @@
 | 任务 | taskTitle、taskId、runId、workspace、separateCwd、repositories、binding、automation |
 | 经理 | acceptanceInquiry、ordinaryTurn、humanAcceptance、hasWorkflow、workflowPath、leader |
 | 本轮资料 | handover、request、memory（仅用户模板）、received、history 和 earlier（单聊不提供） |
-| 沟通续接 | messageNumber、replyNumber |
+| 沟通续接与更正 | messageNumber、replyNumber、laterHuman（仅群聊，点名后到达的可见人类消息） |
 | 任务增量 | routingError、goal、responsibility、assignments、hasRequest、purpose、mode、nodeId、lastError、retry、patrol、defaultRequest |
 
 `request` 是已格式化的本轮消息，`history` 是带引用边界的最近 20 条未读消息或「无」。不要删除这两个位置或把外部消息移到系统指令中。工具权限、经理工作流操作和记忆检索结果在最终投递前填入。快照隐藏引用的长期记忆。

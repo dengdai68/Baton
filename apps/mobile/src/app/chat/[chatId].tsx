@@ -177,19 +177,16 @@ export default function Conversation() {
     }
     if (group) {
       const linked = chat?.linkedTasks?.find(item=>item.messageId===message.id);
-      const action = message.action && {ask:'咨询',answer:'答复',delegate:'派工',report:'汇报',tell:'告知',reply:''}[message.action];
-      if (linked || action) recovery.push(<View key="actions" style={{gap:5}}>
-        {action ? <Txt variant="small" tone="secondary">{$t(action)}</Txt> : null}
-        {linked ? <View><Txt accessibilityRole="button" onPress={()=>router.push({pathname:'/task/[taskId]',params:{taskId:linked.id}})}>{linked.title} · {statusLabel(linked.status)}</Txt>
-          <Txt variant="small" tone="secondary">{linked.summary || linked.questions?.join('\n')}</Txt></View> : null}
+      if (linked) recovery.push(<View key="actions" style={{gap:5}}>
+        <View><Txt accessibilityRole="button" onPress={()=>router.push({pathname:'/task/[taskId]',params:{taskId:linked.id}})}>{linked.title} · {statusLabel(linked.status)}</Txt>
+          <Txt variant="small" tone="secondary">{linked.summary || linked.questions?.join('\n')}</Txt></View>
       </View>);
     }
-    const ordinal = message.sequence ? ` #${message.sequence}` : '';
     if (message.sender.type === 'human') {
       return (
         <View>
           {divider}
-          <HumanMessage testID={message.id} name={$t('你') + ordinal} time={message.createdAt} footer={recovery.length ? <View style={{ gap: 6, alignItems: 'flex-end' }}>{recovery}</View> : null}>
+          <HumanMessage testID={message.id} name={$t('你')} time={message.createdAt} footer={recovery.length ? <View style={{ gap: 6, alignItems: 'flex-end' }}>{recovery}</View> : null}>
             <CollapsibleBody content={message.content} mentions={tags} />
             <MessageAttachments items={message.attachments} scope="communications" ownerId={chatId} />
           </HumanMessage>
@@ -200,7 +197,7 @@ export default function Conversation() {
     return (
       <View>
         {divider}
-        <AgentMessage sender={member} name={message.sender.name + ordinal} time={message.createdAt}>
+        <AgentMessage sender={member} name={message.sender.name} time={message.createdAt}>
           <CollapsibleBody content={message.content} mentions={tags} />
           <MessageAttachments items={message.attachments} scope="communications" ownerId={chatId} />
         </AgentMessage>

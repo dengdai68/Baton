@@ -7,7 +7,7 @@ import { $t, $tm } from "/client/i18n.mjs";
 import { onHistoryStart } from "../console-stream.mjs";
 import { createFloatingList, closeFloatingList } from "../floating-list.mjs";
 import { paintMentions, composerCaretRect, MENTION_LIST_WIDTH, revealMention, communicationDayLabel, imageAttachment, bindImagePaste, attachmentControls, draftAttachments, messageAttachments, outgoingMessageFeedback, outgoingAttachmentMarkup, attachmentImageError, openAttachmentImage,
-  downloadAttachment, bindMessageFileReferences, plainMentions, memberMentionMarkup } from "../communication.js";
+  downloadAttachment, bindMessageFileReferences, messageMemberButton, bindMemberMentions, plainMentions, memberMentionMarkup } from "../communication.js";
 import { mentionables, workspaceAgents, collaborationRecords, clarificationConversationRecords, formatExactTime as exactTime, formatMessageTime, partyName } from "/client/console-projections.mjs";
 import { rememberCollaboration, state, session, workspaceView, pendingHumanQuestions } from "./state.mjs";
 import { failedRunRecovery, laneRecovery } from "./recovery.mjs";
@@ -406,6 +406,7 @@ export function createCollaboration({ lanes, renderWorkspace, loadWorkspace, ope
       if (!entry || entry.item !== item || entry.divider !== divider || previous.context !== context || item.outgoing) {
         setHtml(template, renderRow(item, divider));
         const article = template.content.lastElementChild;
+        bindMemberMentions(article);
         bindMessageFileReferences(article, scope);
         const form = entry?.article.querySelector('[data-clarification-batch]');
         const replacement = form && article.querySelector('[data-clarification-batch]');
@@ -520,7 +521,8 @@ export function createCollaboration({ lanes, renderWorkspace, loadWorkspace, ope
     const renderRow = (item, startsDay) => {
       // Sender identity is saved with the Message. Frozen participants also
       // cover historical members missing from the compact latest Trace page.
-      const sender = currentAgentOf(run,agents,{type:item.senderType,id:item.senderId}) || { name: item.from };
+      const profile = currentAgentOf(run,agents,{type:item.senderType,id:item.senderId});
+      const sender = profile || { name: item.from };
       const divider = startsDay ? html`<div class="communication-day-divider"><time datetime="${item.timestamp}">${
         communicationDayLabel(item.timestamp)}</time></div>` : "";
       const clarification = item.clarification;
@@ -528,21 +530,18 @@ export function createCollaboration({ lanes, renderWorkspace, loadWorkspace, ope
       return html`${divider}<article class="collaboration-row ${item.senderType === "human" ? "from-human" : ""} ${item.canReply ? "needs-answer" : ""}" data-collaboration-record="${item.id}"${
         item.outgoing ? html` data-outgoing-state="${item.outgoing.status}"` : ''} data-tone="${item.tone}" data-sender-color="${sender.color
         || 'system'}" data-record-status="${item.statusCode}">
-    ${item.senderType === "human" ? "" : html`<span class="agent-card-avatar collaboration-avatar ${roleColor(sender)}" aria-hidden="true">${initialsOf(
-      sender)}</span>`}<div class="collaboration-message-main">
-    <header><strong>${partyName(item.senderType, item.from)}</strong>${item.sequence ? html`<small>#${item.sequence}</small>` : ''}${item.outgoing || item.title === $t("协作消息") ? "" : html`<span class="collaboration-kind">${$tm(item.title)}</span>`}<time datetime="${item.timestamp}" title="${exactTime(item.timestamp)}">${formatMessageTime(item.timestamp)}</time>${consoleLinks(item)}${item.status && !item.replyProgress ?
-      html`<span class="collaboration-status">${$tm(item.status)}</span>` : ""}</header>
+    ${item.senderType === "human" ? "" : messageMemberButton(profile, html`<span class="agent-card-avatar collaboration-avatar ${roleColor(sender)}" aria-hidden="true">${initialsOf(
+      sender)}</span>`)}<div class="collaboration-message-main">
+    <header><strong>${messageMemberButton(profile, partyName(item.senderType, item.from))}</strong><time datetime="${item.timestamp}" title="${exactTime(item.timestamp)}">${formatMessageTime(item.timestamp)}</time>${consoleLinks(item)}</header>
     <div class="collaboration-content">
       ${item.clarificationQuestions ? staticQuestions(item.clarificationQuestions) : item.clarificationAnswers ? staticAnswers(item.clarificationAnswers)
         : clarificationBatch ? '' : body(item.content, item.id, messageMentions(item.content,agents))}${item.outgoing
         ? outgoingAttachmentMarkup(item.outgoing) : clarificationBatch || item.clarificationQuestions || item.clarificationAnswers ? '' : messageAttachments(item.attachments || [], run.id, "runs")}
       ${item.reason ? html`<p>${$tm(item.reason)}</p>` : ""}
       ${clarification && !clarificationBatch && !item.clarificationQuestions && !item.canReply ? clarificationMetadata(clarification) : ''}
-      ${item.replyToSequence ? html`<span class="field-hint clarification-reply-reference">${$t("回复 #{0}", [item.replyToSequence])}</span>` : ''}
       ${clarificationBatch ? clarificationBatchForm(clarificationBatch, messagingBlocked, content => collaborationMessageMarkup(content, agents.map(agent => agent.name)))
         : item.canReply ? clarification ? clarificationBatchForm([{id:item.id,content:item.content,sequence:item.sequence,clarification}], messagingBlocked, content => collaborationMessageMarkup(content, agents.map(agent => agent.name)))
         : html`<button class="small-button primary" data-answer-message="${item.replyId}">${$t("回复此问题")}</button>` : ''}
-      ${item.addressedRecipients?.length ? item.deliveries.filter(d=>!d.executionTraceId).map(d => html`<span class="collaboration-status">${d.recipientName} · ${$tm(d.currentStatus)}</span>`) : ''}
     </div>${outgoingMessageFeedback(item.outgoing,'task')}</div></article>`;
     };
     const notices = html`
@@ -556,7 +555,7 @@ export function createCollaboration({ lanes, renderWorkspace, loadWorkspace, ope
     <form class="instruction-form" id="instruction-form">
       <input type="hidden" name="replyToMessageId" value="${view.replyToMessageId || ''}">
       <label class="sr-only" for="instruction-text">${$t("消息内容")}</label><div class="message-composer-card">
-      ${view.replyToMessageId && awaitingReply?.status !== "sending" ? html`<div class="reply-context"><span title="${replyQuestion?.content || ''}">${$t("回复")} <strong>${partyName(replyQuestion?.sender.type,replySender?.name || replyQuestion?.sender.name) || ''}</strong>：${
+      ${view.replyToMessageId && awaitingReply?.status !== "sending" ? html`<div class="reply-context"><span title="${replyQuestion?.content || ''}">${$t("回复")} <strong>${messageMemberButton(replySender, partyName(replyQuestion?.sender.type,replySender?.name || replyQuestion?.sender.name) || '')}</strong>：${
         replyQuestion?.content || ''}</span><button type="button" class="text-action" data-clear-reply aria-label="${$t("取消当前回复")}">×</button></div>` : ''}
       <div class="mention-wrap"><div class="message-composer-input"><div class="communication-draft-attachments" data-task-attachments>${draftAttachments(view.attachments, "task",
         view.sending || composerBlocked)}</div><div class="mention-editor"><div aria-hidden="true" class="mention-layer"></div><textarea id="instruction-text" name="content" rows="2" placeholder="${pendingQuestions.length ? $t("请先回答上方待答问题…") : $t("输入消息…")}" ${

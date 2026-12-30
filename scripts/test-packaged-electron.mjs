@@ -1409,6 +1409,12 @@ async function runResetAndUnread(page, proof) {
   await page.locator('[data-chat-heading-avatar]').click();
   await page.locator('dialog[open] [data-member-runtime]').getByText('Claude Code',{exact:true}).waitFor();
   await page.locator('[data-close-member-detail]').click();
+  for (const target of ['.communication-heading button', '.communication-message-avatar', '.communication-message header strong button']) {
+    await page.locator(target).first().click();
+    await page.locator('.communication-member-detail[open] [data-member-runtime]').getByText('Claude Code',{exact:true}).waitFor();
+    await page.locator('[data-close-member-detail]').click();
+  }
+  assert.equal(await page.locator('.communication-message.from-human header [data-record-member]').count(), 0);
   const speakerColors = await page.locator('.communication-message header strong').evaluateAll(nodes => nodes.map(node=>getComputedStyle(node).color));
   assert.ok(new Set(speakerColors).size >= 2, 'human and employee names use distinguishable accents');
   const alignment=await page.locator('.communication-message').evaluateAll(rows=>rows.map(node=>{ const row=node.getBoundingClientRect(),body=node.querySelector('.communication-body').getBoundingClientRect();return {human:node.classList.contains('from-human'),left:row.left,right:row.right,width:row.width,bodyLeft:body.left,bodyRight:body.right,bodyWidth:body.width}; }));
@@ -1426,7 +1432,8 @@ async function runResetAndUnread(page, proof) {
   const gate = new Promise(resolve => { resumeLatest = resolve; });
   await page.route(historyRoute, async route => {
     const url = new URL(route.request().url());
-    if (firstPage) { firstPage = false; url.searchParams.set('limit','1'); }
+    // A background refresh can race the reload. Keep the first page small until it is visible.
+    if (firstPage && !url.searchParams.has('before')) url.searchParams.set('limit','1');
     else if (holdLatest && !url.searchParams.has('before')) await gate;
     await route.continue({url:url.href});
   });
@@ -1434,6 +1441,7 @@ async function runResetAndUnread(page, proof) {
     await page.reload();
     const earlier = page.locator('.communication-older');
     await earlier.waitFor();
+    firstPage = false;
     holdLatest = true;
     const posted = page.waitForResponse(res => new URL(res.url()).pathname === chatPath+'/messages' && res.request().method() === 'POST');
     await page.locator('#communication-input').fill('Single reply after paging');
@@ -1474,12 +1482,16 @@ async function runResetAndUnread(page, proof) {
   await page.locator('[data-close-member-detail]').click();
   assert.ok((await page.locator('.communication-message header strong').evaluateAll(nodes=>new Set(nodes.map(node=>getComputedStyle(node).color)).size)) >= 2);
   await desktop.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(800,650));
-  const sequenceLabels = () => page.locator('.communication-message header small').allTextContents();
-  assert.deepEqual((await sequenceLabels()).filter(t=>t.startsWith('#')), ['#1','#2']);
+  const checkChatHeaders = async () => {
+    const headers = page.locator('.communication-message header');
+    assert.equal(await headers.locator('strong + time').count(), 2);
+    assert.equal(await headers.locator('small').count(), 0);
+  };
+  await checkChatHeaders();
   await page.screenshot({path:join(evidenceRoot,'packaged-group-colors-narrow.png')});
   assert.equal(await page.locator('.communication-main').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
   await desktop.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1320,860));
-  assert.deepEqual((await sequenceLabels()).filter(t=>t.startsWith('#')), ['#1','#2']);
+  await checkChatHeaders();
   const before = await api(page, "/api/bootstrap");
   await page.goto(urlFor(page, "/settings/workspace"));
   await page.getByRole("button", { name: "清除所有数据", exact: true }).click();
