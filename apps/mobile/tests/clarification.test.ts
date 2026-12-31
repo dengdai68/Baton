@@ -16,7 +16,7 @@ const hook = registerHooks({ resolve(name, context, next) {
   if (name === '@shared/console-projections.mjs') return next('../../../client/console-projections.mjs', { ...context, parentURL: import.meta.url });
   return stubs[name] ? { url: 'data:text/javascript,' + encodeURIComponent(stubs[name]), shortCircuit: true } : next(name, context);
 }});
-const { pendingQuestionRecord, applyReplyReceipt, collaborationItems } = await import('../src/features/workspace/data.ts');
+const { pendingQuestionRecord, applyReplyReceipt, collaborationItems, taskMemberPicker } = await import('../src/features/workspace/data.ts');
 hook.deregister();
 type Question = import('../src/features/workspace/data.ts').Question;
 
@@ -152,4 +152,24 @@ test('a batch receipt keeps question text and per-answer files without assuming 
   assert.deepEqual(answers.map(row=>[row.question, row.content, row.attachments]), [['Where?', 'Here', []], ['File?', '', [file]]]);
   assert.equal(cache.getQueryData(runKey).run.status, 'awaiting_human');
   cache.clear();
+});
+
+test('saving task members keeps picker rows stable across live refresh, then reopens in current-member order', () => {
+  const catalog = Array.from({ length: 30 }, (_, i) => ({ id: 'a' + i, name: 'Agent ' + i, type: 'agent', status: 'active' }));
+  const manager = { ...catalog[0], id: 'manager', sourceAgentId: 'a0' };
+  const workspace = (participants: typeof catalog) => ({
+    run: { manager, participants }, traces: [{ status: 'running', agentId: 'a2' }],
+  }) as import('../src/features/workspace/data.ts').Workspace;
+  const before = workspace(catalog.slice(1, 7));
+  const added = workspace([...catalog.slice(1, 7), catalog[20]]);
+  const saving = taskMemberPicker(before, catalog, null);
+  assert.equal(saving.choices[20].id, 'a20');
+  assert.equal(saving.choices.some(a => a.id === 'a0'), false);
+  assert.deepEqual([...saving.locked.keys()].sort(), ['a2', 'manager']);
+  assert.equal(taskMemberPicker(added, [...catalog].reverse(), saving), saving);
+  const reopened = taskMemberPicker(added, catalog, null);
+  assert.equal(reopened.choices[7].id, 'a20');
+  assert.equal(reopened.choices.filter(a => a.id === 'a20').length, 1);
+  assert.equal(taskMemberPicker(before, catalog, reopened), reopened);
+  assert.deepEqual(taskMemberPicker(before, catalog, null).currentIds, saving.currentIds);
 });

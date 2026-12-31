@@ -186,7 +186,7 @@ export default function Conversation() {
       return (
         <View>
           {divider}
-          <HumanMessage testID={message.id} name={$t('你')} time={message.createdAt} footer={recovery.length ? <View style={{ gap: 6, alignItems: 'flex-end' }}>{recovery}</View> : null}>
+          <HumanMessage testID={message.id} sequence={message.sequence} name={$t('你')} time={message.createdAt} footer={recovery.length ? <View style={{ gap: 6, alignItems: 'flex-end' }}>{recovery}</View> : null}>
             <CollapsibleBody content={message.content} mentions={tags} />
             <MessageAttachments items={message.attachments} scope="communications" ownerId={chatId} />
           </HumanMessage>
@@ -197,7 +197,7 @@ export default function Conversation() {
     return (
       <View>
         {divider}
-        <AgentMessage sender={member} name={message.sender.name} time={message.createdAt}>
+        <AgentMessage sender={member} name={message.sender.name} sequence={message.sequence} time={message.createdAt}>
           <CollapsibleBody content={message.content} mentions={tags} />
           <MessageAttachments items={message.attachments} scope="communications" ownerId={chatId} />
         </AgentMessage>

@@ -116,7 +116,7 @@ test('storage HTTP validates before its single restart request and refuses busy 
 test('collaboration aligns by sender, never by the human recipient or human filter',async()=>{
   const dock = {querySelector(){return null;},querySelectorAll(){return [];}};
   const document = recordFixtureDocument(dock);
-  const messages=[{id:'human',createdAt:'2026-01-01T00:00:00Z',sender:{type:'human',name:'操作者'},recipient:{type:'agent',name:'员工'},content:'HUMAN-CONTENT'},{id:'employee',createdAt:'2026-01-01T00:00:01Z',sender:{type:'agent',name:'员工'},recipient:{type:'human',name:'操作者'},content:'AGENT-TO-HUMAN'}];
+  const messages=[{id:'human',sequence:94,createdAt:'2026-01-01T00:00:00Z',sender:{type:'human',name:'操作者'},recipient:{type:'agent',name:'员工'},content:'HUMAN-CONTENT'},{id:'employee',sequence:95,createdAt:'2026-01-01T00:00:01Z',sender:{type:'agent',name:'员工'},recipient:{type:'human',name:'操作者'},content:'AGENT-TO-HUMAN'}];
   const render=runWithCache(`${rendererSection("collaboration", "function currentAgentOf(", "const taskAttachmentInputs")};${rendererSection("collaboration", "function confirmTaskOutgoing(", "/* ---------- 任务空间数据与动作")};renderCollaboration`,{taskAttachmentInputs:'',paintMentions(){},document,markdownReady:()=>false,onHistoryStart(){},session:{},lanes:{captureFocus(){}},laneIcon:()=>'',
     $:selector=>selector==='#collaboration-panel'?dock:{addEventListener(){}},state:{workspace:{pendingQuestions:[]}},workspaceView:()=>({draft:'',collaborationItems:collaborationRecords({
     messages})}),collaborationRecords,clarificationConversationRecords,communicationDayLabel,formatMessageTime,acceptanceReview:()=>null,esc:String,exactTime:String,roleColor:()=> 'color-system',initialsOf:agent=>agent.name?.slice(0,
@@ -124,7 +124,10 @@ test('collaboration aligns by sender, never by the human recipient or human filt
     return "";},outgoingMessageFeedback(){return '';},outgoingAttachmentMarkup(){return '';},bindTaskAttachments(){},messageMemberButton,bindMemberMentions(){},bindMessageFileReferences(){},pendingHumanQuestions,requestAnimationFrame:callback=>callback()});
   render({run:{id:'run',status:'paused',task:{}},messages},[]);
   const articles=dock.innerHTML.match(/<article[\s\S]*?<\/article>/g);
-  assert.equal(articles.length,2);assert.match(articles[0],/class="collaboration-row from-human/);assert.match(articles[1],/AGENT-TO-HUMAN/);assert.doesNotMatch(articles[1],/from-human/);
+  assert.equal(articles.length,2);assert.match(articles[0],/class="collaboration-row from-human/);assert.match(articles[1],/AGENT-TO-HUMAN/);
+  assert.match(articles[0],/message-sequence">#94</);
+  assert.match(articles[1],/message-sequence">#95</);
+  assert.doesNotMatch(articles[1],/from-human/);
 });
 test("Run commands apply the receipt before revalidation and ignore duplicate or late acknowledgements", async () => {
   const view = {}, commands = [], reads = [], paints = [], notices = [];
@@ -749,7 +752,7 @@ test("prompt is a paginated chronological entry, including interleaved invocatio
     summarizeHistoricalAuditEntries: entries => entries, buildConsoleEntries,
     renderChatEvent: e => `<row>${e.id}</row>`,
     state: { selectedRunId: "r", workspace: { run: { id: "r" }, traces } }, esc: String, exactTime: String };
-  const event = (id, minute, traceId, type = "runtime.event") => ({ id, type, actor: { id: "a" }, timestamp: `2026-01-01T00:0${minute}:00Z`, data: { traceId } });
+  const event = (id, minute, traceId, type = "runtime.event") => ({ id, type, actor: { id: "a" }, timestamp: `2026-01-01T00:0${minute}:00Z`, data: { traceId, presentation:"output", contentRef:{} } });
   context.events = [event("tail", 5, "long")];
   runWithCache(`${slice}; renderChatStream(events, {id:"a"}, {hasMore:true})`, context);
   assert.doesNotMatch(stream.innerHTML, /prompt:/, "even a running call's start is not pinned above a partial tail");
@@ -758,7 +761,7 @@ test("prompt is a paginated chronological entry, including interleaved invocatio
   assert.doesNotMatch(stream.innerHTML, /prompt:long/);
   assert.ok(stream.innerHTML.indexOf("before") < stream.innerHTML.indexOf("prompt:short"));
   context.events.unshift(event("start", 0, "long"));
-  context.events.unshift({ id: "pre-call", type: "runtime.event", actor: { id: "a" }, timestamp: "2025-12-31T23:59:00Z", data: {} });
+  context.events.unshift({ id: "pre-call", type: "runtime.event", actor: { id: "a" }, timestamp: "2025-12-31T23:59:00Z", data: { presentation:"output", contentRef:{} } });
   runWithCache(`renderChatStream(events, {id:"a"}, {hasMore:false})`, context);
   const html = stream.innerHTML;
   assert.equal((html.match(/data-console-key="prompt:long"/g) || []).length, 1, "interleaving never duplicates a prompt");

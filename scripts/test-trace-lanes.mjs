@@ -14,6 +14,7 @@ import { _electron as electron } from 'playwright-core';
 import { createDaemonService, daemonLabel } from '../apps/electron/daemon-service.mjs';
 import { desktopStoragePaths } from '../apps/electron/runtime-paths.mjs';
 import { createAuth } from '../server/auth.mjs';
+import { initializeWorkspaceGit } from '../server/workspace-git.mjs';
 import { createRunFiles } from '../server/run-files.mjs';
 import { promptSnapshot } from '../server/runtime/local-cli.mjs';
 import { writeStorageLocation } from '../server/storage-layout.mjs';
@@ -48,14 +49,25 @@ async function seedHistory(store, team, storage) {
   const files = createRunFiles({ root: storage.BATON_RUN_FILES_ROOT });
   const trace = store.createTrace(run.id, { agentId: manager.id, workflowNodeId: 'check', type: 'manager' });
   store.attachTracePrompt(trace.id,await files.writePromptSnapshot(run.id,trace.id,promptSnapshot({systemPrompt:'Isolated test',prompt:'Fixture execution input'})));
-  const assignment = store.addMessage({ runId: run.id, sender: actor(manager), recipientAgentId: worker.id, traceId: trace.id, kind: 'handoff', content: '请创建验收文件。' });
+  const assignment = store.addMessage({ runId: run.id, sender: actor(manager), recipientAgentId: worker.id, traceId: trace.id, kind: 'handoff', content: '<mention:' + worker.id + '/> 请创建验收文件。' });
   const delivery = store.enqueueDispatch(run.id, { recipientAgentId: worker.id, workflowNodeId: 'check', purpose: 'node', sourceMessageId: assignment.id, messageIds: [assignment.id] });
   store.completeTrace(trace.id);
   store.claimDispatch(run.id);
   const origin = store.createTrace(run.id, { agentId: worker.id, workflowNodeId: 'check', type: 'node' });
   store.attachDispatchTrace(delivery.id, origin.id);
   await mkdir(run.workspacePath, { recursive: true });
+  await initializeWorkspaceGit(run.workspacePath);
   const before = await files.snapshotWorkspace(run.workspacePath);
+  const source = join(storage.dataRoot,'source-repo');
+  await mkdir(source);
+  await execute('git',['-C',source,'init']);
+  await writeFile(join(source,'untouched.txt'),'baseline');
+  await writeFile(join(source,'edited.txt'),'baseline');
+  await execute('git',['-C',source,'add','untouched.txt','edited.txt']);
+  await execute('git',['-C',source,'-c','core.hooksPath=/dev/null','-c','user.name=Fixture','-c','user.email=fixture@localhost','-c','commit.gpgsign=false','commit','-m','fixture']);
+  await execute('git',['-C',run.workspacePath,'clone',source,'checkout']);
+  await writeFile(join(run.workspacePath,'checkout','created.txt'),'new');
+  await writeFile(join(run.workspacePath,'checkout','edited.txt'),'modified');
   await writeFile(join(run.workspacePath, 'trace-check.txt'), 'BATON_TRACE_OK\n');
   for (const dir of ['venv','custom-python']) {
     await mkdir(join(run.workspacePath,dir));
@@ -63,7 +75,7 @@ async function seedHistory(store, team, storage) {
     await writeFile(join(run.workspacePath,dir,'dependency.py'),'# dependency');
   }
   const { artifacts, after } = await files.captureWorkspaceChanges({ runId: run.id, traceId: origin.id, workspacePath: run.workspacePath, before });
-  assert.deepEqual(artifacts.map(a=>a.name),['trace-check.txt']);
+  assert.deepEqual(artifacts.map(a=>a.name),['checkout/created.txt','checkout/edited.txt','checkout/untouched.txt','trace-check.txt']);
   store.acceptNodeResult(run.id, 'check', origin.id, { summary: '已创建验收文件。' }, artifacts);
   store.acceptNodeResult(run.id, 'check', origin.id, {}, [{name:'historical/venv/library.py',storagePath:'test/old',bytes:3,sha256:'abc'}]);
   await writeFile(join(run.workspacePath, 'trace-check.txt'), 'BATON_TRACE_OK\nsecond version\n');
@@ -275,10 +287,10 @@ async function checkDesktop(root) {
       cursor=result.hasMore?result.nextBefore:null;
     } while(cursor);
     assert.equal(new Set(rows.map(x=>x.id)).size,rows.length);
-    const assigned=rows.find(x=>x.kind==='dispatch'), snapshot=rows.find(x=>x.kind==='artifact');
+    const assigned=rows.find(x=>x.kind==='dispatch'), snapshot=rows.find(x=>x.kind==='artifact' && x.name==='trace-check.txt');
     assert.equal(assigned?.actorId,run.manager.id);assert.equal(assigned.recipientId,team.worker.id);
     if (!real) {
-      const versions=rows.filter(r=>r.kind==='artifact'&&r.workspaceVisible).sort((a,b)=>a.version-b.version);
+      const versions=rows.filter(r=>r.kind==='artifact'&&r.name==='trace-check.txt'&&r.workspaceVisible).sort((a,b)=>a.version-b.version);
       assert.equal(rows.find(r=>r.name==='work/.tools/binary.txt').workspaceVisible,false);
       assert.equal(versions.length,2);
       assert.equal((await api(endpoint+'/artifacts/'+versions[0].artifactId+'/content')).diff,null);
@@ -432,6 +444,7 @@ async function checkDesktop(root) {
       }
       await lane(fact.id).click();
     }
+    assert.doesNotMatch(await page.locator('.tl-notes-head').innerText(),/派工|指令/);
     await showRow(assigned);
     await page.locator('[data-lane-action=console]:visible').click();
     await page.locator('[data-turn-message-id="'+assigned.startMessageId+'"]').waitFor();
@@ -439,7 +452,14 @@ async function checkDesktop(root) {
     await page.locator('#collaboration-mode').click();
     await page.locator('#lanes-mode').click();
     await showRow(snapshot);
-    if (!real) assert.equal(await lane(rows.find(r=>r.name==='work/.tools/binary.txt').id).count(),0);
+    if (!real) {
+      const untouched = rows.find(r=>r.name==='checkout/untouched.txt');
+      assert.equal(untouched.workspaceVisible,true);
+      assert.equal(await lane(untouched.id).count(),0);
+      assert.equal(await lane(rows.find(r=>r.name==='checkout/created.txt').id).count(),1);
+      assert.equal(await lane(rows.find(r=>r.name==='checkout/edited.txt').id).count(),1);
+      assert.equal(await lane(rows.find(r=>r.name==='work/.tools/binary.txt').id).count(),0);
+    }
     await page.locator('[data-lane-action=snapshot]:visible').click();
     await page.getByText('BATON_TRACE_OK',{exact:false}).last().waitFor();await page.keyboard.press('Escape');
     const tools=page.locator('.workspace-tools');
@@ -448,6 +468,16 @@ async function checkDesktop(root) {
     assert.equal(await files.getAttribute('aria-pressed'),'false');
     await files.click();
     assert.equal(await files.getAttribute('aria-pressed'),'true');
+    if (!real) {
+      // Restore a cloned file without writing another timeline event.
+      await writeFile(join(run.workspacePath,'checkout','edited.txt'),'baseline');
+      const rechecked = page.waitForResponse(r=>r.url().endsWith('/working-directory/changes'));
+      await tools.locator('[data-lane-action=latest]').click();
+      await rechecked;
+      await showRow(snapshot);
+      assert.equal(await lane(rows.find(r=>r.name==='checkout/edited.txt').id).count(),0);
+      assert.equal(await lane(rows.find(r=>r.name==='checkout/created.txt').id).count(),1);
+    }
     await tools.locator('[data-lane-action=replay]').click();
     await tools.locator('.tl-progress:not([hidden])').waitFor({state:'attached'});
     for(const speed of [2,4,1]){

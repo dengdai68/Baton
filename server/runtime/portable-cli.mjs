@@ -1,13 +1,14 @@
+import {withHeadlessCli} from './headless-cli.mjs';
 import {withPortableStopHook} from './portable-stop-hook.mjs';
 import {writeFile, mkdtemp, mkdir,readFile,readdir,lstat,symlink,stat,rm,realpath} from 'node:fs/promises';
-import {join,dirname,isAbsolute,resolve} from 'node:path';
+import {join,dirname,isAbsolute,resolve,parse as parsePath} from 'node:path';
 import {homedir,tmpdir} from 'node:os';
 import {randomUUID,createHash} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {parse as parseJsonc} from 'jsonc-parser';
 import {StringDecoder} from 'node:string_decoder';
-import {RUNTIME_PROVIDERS,PORTABLE_RUNTIME_IDS,nativeSessionId} from '../../client/runtime-providers.mjs';
+import {RUNTIME_PROVIDERS,PORTABLE_RUNTIME_IDS,HEADLESS_RUNTIME_IDS,nativeSessionId} from '../../client/runtime-providers.mjs';
 import {preparePortableExtensions,preparePortableConnectionProfile,configurePortableExtensions} from './portable-extensions.mjs';
 import {readUserSettings,userPreferences,profileEnvironment} from './extensions.mjs';
 import {cliEnvironment} from './cli-environment.mjs';
@@ -60,6 +61,7 @@ async function prepareGeminiHome(input,environment){
   projected.skills={enabled:false};
   projected.hooksConfig={enabled:false};
   projected.mcp={allowed:[]};
+  if (geminiLocalAccess(input)) projected.context={...projected.context,loadMemoryFromIncludeDirectories:false};
   if(input.runtime.effort){
     projected.modelConfigs ||= {};projected.modelConfigs.overrides=[...(projected.modelConfigs.overrides || []),{match:{model:input.runtime.model},modelConfig:{generateContentConfig:{thinkingConfig:{thinkingLevel:input.runtime.effort.toUpperCase()}}}}];
   }
@@ -76,6 +78,11 @@ async function prepareGeminiHome(input,environment){
   }catch(error){if(error.code!=='ENOENT')throw new Error('Gemini 原生凭据引用无法确认');}
   environment.GEMINI_CLI_HOME=home;
   return `本机用户目录：${environment.HOME || homedir()}。Gemini 的配置主目录仅保存本成员的原生配置和会话；访问用户文件时使用本机用户目录的绝对路径。`;
+}
+
+// YOLO skips approvals, but Gemini's native file tools also validate workspace roots.
+function geminiLocalAccess(input) {
+  return !input.formatCorrection && !input.outputSchema;
 }
 
 // Only the primary chat request gets a response schema. Other Gemini model
@@ -176,9 +183,57 @@ export function portableEvents(provider,{session,content,outputSchema}) {
     return !(event.sessionID && expected && event.sessionID !== expected ||
       event.part?.sessionID && (expected || event.sessionID) && event.part.sessionID !== (expected || event.sessionID));
   };
-  const normalize=event=>{
+  const parseFrame=event=>{
     if (!belongs(event)) return [];
     const events=[];
+    if(provider==='antigravity'){
+      const step=event.step_update, result=event.result;
+      if(event.event==='init')return connected(event.conversation_id);
+      if(step?.conversation_id && observed && step.conversation_id!==observed)return [];
+      if(step?.step_type==='tool'){
+        const id='step-'+step.step_index, info=step.tool_info || {};
+        const params=info.parameters;
+        const mcp=step.tool_name==='call_mcp_tool' && params?.ServerName && params?.ToolName;
+        if(params || step.state!=='DONE')events.push(tool(id,mcp?params.ServerName+'__'+params.ToolName:step.tool_name || info.name,mcp?params.Arguments:params));
+        if(['DONE','ERROR','FAILED'].includes(step.state))events.push(returned(id,info.output ?? info.error,step.state!=='DONE'));
+      }
+      if(step?.step_type==='agent_response' && step.text_delta)events.push(answer(step.text_delta,true));
+      if(event.event==='result'){
+        if(result?.status!=='SUCCESS')return failed(result?.error);
+        if(!result.response && !finalText && result.denied_actions?.length)return failed('Antigravity 拒绝工具调用，未返回正文。请检查 CLI 工具权限。');
+        if(result.conversation_id!==observed)events.push(connected(result.conversation_id));
+        if(result.response && !finalText)events.push(answer(result.response));
+        finalText=result.response || finalText;complete=true;failure=null;
+      }
+      return events;
+    }
+    if(provider==='muse'){
+      const {payload_type:type,payload:p,stream}=event;
+      if(stream?.kind!=='session'||!p)return [];
+      if(!observed)events.push(connected(stream.id));
+      if(stream.id!==observed)throw Error('Muse 会话 ID 不一致');
+      if(type==='run.terminal.completed'){
+        events.push(answer(p.text));complete=true;failure=null;
+      }else if(type?.startsWith('run.terminal.'))return failed(p.error || p.message || p.reason || type);
+      else if(type==='run.tool.started')events.push(tool(p.call_id,p.name,p.arguments));
+      else if(type==='run.tool.completed')events.push(returned(p.call_id,p.output,p.is_error));
+      return events;
+    }
+    if(provider==='trae'){
+      if(event.type==='thread.started')return connected(event.thread_id);
+      if(event.type==='turn.failed'||event.type==='error')return failed(event.error || event.message);
+      if(event.type==='turn.completed'){complete=true;failure=null;}
+      const item=event.item,done=event.type==='item.completed';
+      if(!item || (!done && event.type!=='item.started'))return [];
+      if(done && item.type==='agent_message')return answer(item.text);
+      if(done && item.type==='reasoning' && item.text)return output('thinking','thinking',{thinking:item.text});
+      if(['command_execution','mcp_tool_call','file_change','web_search'].includes(item.type)){
+        const args=item.command ?? item.arguments ?? item.changes ?? item.query;
+        if(!done)return tool(item.id,item.tool || item.type,args);
+        return returned(item.id,item.aggregated_output ?? item.result ?? item.error ?? args,item.status==='failed'||Boolean(item.exit_code));
+      }
+      return [];
+    }
     if(provider==='gemini') {
       if(event.type==='init')return connected(event.session_id);
       if(event.type==='message'&&event.role==='assistant')return answer(event.content,event.delta===true);
@@ -186,34 +241,60 @@ export function portableEvents(provider,{session,content,outputSchema}) {
       if(event.type==='tool_result')return returned(event.tool_id,event.output || event.error?.message,event.status==='error');
       if(event.type==='error')return event.severity==='warning'?output('warning','system',{text:event.message}):failed(event.message);
       if(event.type==='result'){complete=event.status==='success';if(!complete)return failed(event.error);failure=null;}
-    }else if(provider==='cursor'||provider==='qwen') {
-      if(event.type==='system'&&event.session_id)return connected(event.session_id);
+    }else if(['cursor','qwen','grok','qoder'].includes(provider)) {
+      if(['grok','qoder'].includes(provider) && event.parent_tool_use_id)return [];
+      if(event.type==='system'&&event.session_id)return event.session_id===observed?[]:connected(event.session_id);
       if(event.type==='thinking'&&event.text)return output('thinking','thinking',{thinking:event.text});
+      if(provider==='grok' && event.type==='thinking' && event.subtype==='completed')return [];
       if(event.type==='assistant') {
         const parts=Array.isArray(event.message?.content)?event.message.content:[{type:'text',text:event.message?.content}];
+        // Qoder echoes a failed inference in an assistant frame before the terminal error.
+        if(provider==='qoder' && parts.length===1 && /^inference\.remoteChat\.stream failed \(\d{3}\):/.test(parts[0]?.text))return [];
         finalText=textOf(parts);if(finalText)sawAssistantText=true;complete=false;
         for(const part of parts){
           if(part.type==='text')events.push(output('assistant.message','output',{text:part.text}));
           if(part.type==='thinking')events.push(output('thinking','thinking',{thinking:part.thinking}));
-          if(part.type==='tool_use')events.push(tool(part.id,part.name,part.input));
+          if(part.type==='tool_use'){
+            const indirect=provider==='qwen' && part.name==='tool_call' && typeof part.input?.name==='string';
+            events.push(indirect?tool(part.id,part.input.name,part.input.arguments):tool(part.id,part.name,part.input));
+          }
         }
         return events;
       }
       if(event.type==='user')return (event.message?.content || []).filter?.(part=>part.type==='tool_result').map(part=>returned(part.tool_use_id,textOf(part.content),part.is_error));
       if(event.type==='tool_call') {
         const name=Object.keys(event.tool_call || {})[0],call=event.tool_call?.[name] || {};
-        return event.subtype==='completed'?returned(event.call_id,call.result):tool(event.call_id,name,call.args);
+        // Grok and Cursor can send compound IDs separated by a newline.
+        // Keep a stable pairing key without storing a multiline identifier.
+        const id=typeof event.call_id==='string' && /[\r\n]/.test(event.call_id)
+          ? 'call-'+createHash('sha256').update(event.call_id).digest('hex') : event.call_id;
+        if(event.subtype==='completed')return returned(id,call.result,call.result?.error!=null);
+        if(provider==='grok' && name==='function'){
+          let args=call.arguments;
+          if(typeof args==='string')try{args=JSON.parse(args);}catch{ /* Keep partial arguments as text. */ }
+          if(call.name==='use_tool' && typeof args?.tool_name==='string')return tool(id,args.tool_name,args.tool_input);
+          return tool(id,call.name,args);
+        }
+        if(name==='mcpToolCall' && call.args?.name)return tool(id,call.args.name,call.args.args);
+        return tool(id,name,call.args);
       }
       if(event.type==='error')return failed(event.error || event.message);
       if(event.type==='result'){
-        complete=event.subtype==='success'&&event.is_error!==true;
-        if(!complete)return failed(event.error || event.result);
+        complete=(event.subtype==='success' || (['grok','qoder'].includes(provider) && !event.subtype && typeof event.result==='string'))&&event.is_error!==true;
+        if(!complete){
+          const detail=provider==='qoder' && Array.isArray(event.errors) && event.errors[0];
+          if(typeof detail==='string' && detail.includes('(403)') && detail.includes('qoder.com/pricing'))
+            return failed('Qoder 拒绝了模型请求（403），请检查当前账号的套餐权益和模型访问权限。');
+          return failed(event.error || event.result || detail);
+        }
         failure=null;
         if(provider==='qwen' && outputSchema) {
           if(!Object.hasOwn(event,'structured_result'))return failed('Qwen Code 未返回已验证的 structured_result');
           finalText=JSON.stringify(event.structured_result);
         } else if(event.result&&(provider!=='cursor'||!sawAssistantText))finalText=event.result;
-        return output('result','system');
+        if(event.session_id && !observed)events.push(connected(event.session_id));
+        if(!sawAssistantText && typeof finalText==='string' && finalText)events.push(answer(finalText));
+        return events.length?events:output('result','system');
       }
     }else if(provider==='kimi') {
       // Kimi Code 2 emits the actual native ID in its terminal resume hint.
@@ -247,8 +328,9 @@ export function portableEvents(provider,{session,content,outputSchema}) {
       if(event.type==='text')events.push(answer(part.text,true));
       if(event.type==='reasoning')events.push(output('thinking','thinking',{thinking:part.text}));
       if(event.type==='tool_use'){
-        events.push(tool(part.callID,part.tool,part.state?.input));
-        if(['completed','error'].includes(part.state?.status))events.push(returned(part.callID,part.state.output || part.state.error,part.state.status==='error'));
+        const id=part.callID || part.id || part.partID;
+        events.push(tool(id,part.tool,part.state?.input));
+        if(['completed','error'].includes(part.state?.status))events.push(returned(id,part.state.output || part.state.error,part.state.status==='error'));
       }
       if(event.type==='step_start'){finalText='';complete=false;}
       if(event.type==='step_finish'&&part.reason==='stop'){complete=true;failure=null;}
@@ -256,6 +338,36 @@ export function portableEvents(provider,{session,content,outputSchema}) {
       return events;
     }
     return output(event.type || 'provider.event','system');
+  };
+  // Persist contiguous stream deltas together, within the execution content limit.
+  let pending=null;
+  const normalize=frame=>{
+    const step=provider==='antigravity' && frame.step_update;
+    if(step?.step_type==='agent_response' && step.text_delta){
+      if(step.conversation_id && observed && step.conversation_id!==observed)return [];
+      const events=[];
+      if(pending && (pending.step_update.step_index!==step.step_index ||
+        pending.step_update.text_delta.length+step.text_delta.length>10000)){
+        events.push(...parseFrame(pending));
+        pending=null;
+      }
+      if(pending)pending.step_update.text_delta+=step.text_delta;
+      else pending={...frame,step_update:{...step}};
+      return events;
+    }
+    const thought=(provider==='cursor'||provider==='grok') && frame.type==='thinking' && frame.subtype==='delta';
+    const delta=provider==='gemini' && frame.type==='message' && frame.role==='assistant' && frame.delta;
+    if(thought || delta){
+      const field=thought?'text':'content';
+      pending ??= {...frame,[field]:''};
+      pending[field]+=frame[field] || '';
+      if(pending[field].length<10000)return [];
+      const batch=pending;pending=null;
+      return parseFrame(batch);
+    }
+    if(!pending)return parseFrame(frame);
+    const batch=pending;pending=null;
+    return [parseFrame(batch),parseFrame(frame)].flat().filter(Boolean);
   };
   return {normalize,belongs,getTerminalFailure:()=>failure,getFinal:()=>{if(!complete)throw new Error('Provider 未返回明确的完成事件');if(!observed)throw new Error('Provider 未确认成员会话 ID');return finalText;}};
 }
@@ -321,7 +433,7 @@ async function runPortableProcess(input,api) {
 
 async function invokePortableCli(input,api,privateHome) {
   const {runtime,traceDirectory,session:requested}=input,provider=runtime.provider;
-  if(!PORTABLE_RUNTIME_IDS.includes(provider))throw new Error('不支持的原生 CLI');
+  if(!PORTABLE_RUNTIME_IDS.includes(provider) && !HEADLESS_RUNTIME_IDS.includes(provider))throw new Error('不支持的原生 CLI');
   if(!runtime.extensionSelection && ((runtime.extensionManifest || []).length || runtime.skillPaths?.length || runtime.pluginPaths?.length || runtime.mcpConfigPaths?.length))throw new Error('扩展路径缺少冻结的员工选择');
   const requestedDirectories=input.contextDirectories ?? [];
   if(!Array.isArray(requestedDirectories)||[traceDirectory,...requestedDirectories].some(path=>typeof path!=='string'||!isAbsolute(path)||/[\0\r\n]/.test(path)))throw new Error('执行上下文目录必须是绝对路径数组');
@@ -329,6 +441,20 @@ async function invokePortableCli(input,api,privateHome) {
   const command=runtime.executable || RUNTIME_PROVIDERS[provider].command;
   const environment=cliEnvironment(command,input.configuredEnvironment,input.environment?{environment:input.environment}:{});
   environment.PWD=input.workspacePath;
+  if(HEADLESS_RUNTIME_IDS.includes(provider)){
+    const session=requested || {sessionId:randomUUID(),resume:false};
+    if(!nativeSessionId(session.sessionId))throw Error('会话 ID 无效');
+    environment.BATON_TRACE_OUTPUT_DIR=input.deliveryDirectory ?? join(traceDirectory,'output');
+    return withHeadlessCli(input,environment,session,({args,stdin})=>{
+      const diagnosticPrompt=[input.systemPrompt,input.prompt].filter(Boolean);
+      const events=portableEvents(provider,{session,outputSchema:input.outputSchema,content:fields=>api.content(fields,diagnosticPrompt)});
+      return api.execute({...input,command,args,cwd:input.workspacePath,env:environment,stdin,
+        lineReader:readNativeJsonl,provider:RUNTIME_PROVIDERS[provider].label,session,diagnosticPrompt,failEarlyAuthentication:true,
+        loginCommand:RUNTIME_PROVIDERS[provider].command+' login',
+        normalizeEvent(frame){input.observeUsage?.(frame);return events.normalize(frame);},
+        getFinal:events.getFinal,getTerminalFailure:events.getTerminalFailure});
+    },memberContext(input));
+  }
   if(provider==='opencode')await prepareOpenCodeHome(environment,privateHome,input.workspacePath);
   if(provider==='kimi' && runtime.effort)environment.KIMI_MODEL_THINKING_EFFORT=runtime.effort;
   let hostContext=provider==='cursor'?await prepareCursorHome(input,environment):'';
@@ -375,6 +501,7 @@ async function invokePortableCli(input,api,privateHome) {
     args=['--print','--trust',...options,'--output-format','stream-json',...(session.resume?['--resume',session.sessionId]:[])];
   }
   if(provider==='gemini'){
+    if(geminiLocalAccess(input))contextDirectories.push(parsePath(resolve(input.workspacePath)).root);
     args=['--skip-trust','--extensions','none','--output-format','stream-json','--approval-mode',input.formatCorrection?'default':'yolo',...(session.resume?['--resume',session.sessionId]:[])];
     if(input.formatCorrection){
       const policy=join(traceDirectory,'format-correction-policy.toml');

@@ -532,7 +532,9 @@ export function createCollaboration({ lanes, renderWorkspace, loadWorkspace, ope
         || 'system'}" data-record-status="${item.statusCode}">
     ${item.senderType === "human" ? "" : messageMemberButton(profile, html`<span class="agent-card-avatar collaboration-avatar ${roleColor(sender)}" aria-hidden="true">${initialsOf(
       sender)}</span>`)}<div class="collaboration-message-main">
-    <header><strong>${messageMemberButton(profile, partyName(item.senderType, item.from))}</strong><time datetime="${item.timestamp}" title="${exactTime(item.timestamp)}">${formatMessageTime(item.timestamp)}</time>${consoleLinks(item)}</header>
+    <header><strong>${messageMemberButton(profile, partyName(item.senderType, item.from))}</strong>
+      ${item.sequence ? html`<span class="message-sequence">#${item.sequence}</span>` : ''}
+      <time datetime="${item.timestamp}" title="${exactTime(item.timestamp)}">${formatMessageTime(item.timestamp)}</time>${consoleLinks(item)}</header>
     <div class="collaboration-content">
       ${item.clarificationQuestions ? staticQuestions(item.clarificationQuestions) : item.clarificationAnswers ? staticAnswers(item.clarificationAnswers)
         : clarificationBatch ? '' : body(item.content, item.id, messageMentions(item.content,agents))}${item.outgoing

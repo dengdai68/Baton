@@ -177,7 +177,7 @@ Store 拥有状态，Runtime 不直接写领域对象。平台执行员工和经
 
 长任务的 Claude 后台等待使用原生生命周期，不以成功轮次后的安静误判执行失败。prompts 只投递必要上下文：成员消息来源与正文保留，内部路由元数据、空配置、员工选人说明及批量 Artifact 哈希不重复注入；交付证据按需查询，详见 docs/22。
 
-经理回复缺少协调决定与决定字段不完整采用同一真实纠错路径；不让已完成 Trace、空队列和 running 状态静默并存，也不以正文代替领域命令。
+经理可以只回复正文。即使队列已空，本轮也正常完成，正文不会触发协调纠错或验收。工具参数错误直接返回给调用者，真正的点名或协调投递失败仍保留一次纠错。
 
 固定 Runtime 增加 DeepSeek Harness；认证配置资源、Store 开关/冻结/会话确认、任务 Orchestrator 和普通沟通都调用独立 SDK 适配器。原生模型目录和连接测试共用真实配置，不另设 DeepSeek Harness HTTP 权限或存储 Token。MCP 安装/导入返回 DeepSeek Harness 兼容声明；专用 Hook/Subagent 组件不兼容，已有安装版本不迁移。
 
@@ -195,7 +195,7 @@ ai-minions/常见源 frontmatter 兼容按 docs/26 v3 处理：源文本和历�
 
 员工当前配置只允许 business/manager，HTTP/CLI 拒绝 developer/repository；新任务仓库字段为空、所有成员从 Run 根启动，仓库说明由提示词承载。历史任务的 repositoryMode/sources/bindings 仍由原冻结规则执行；不启动迁移、不改写旧任务。
 
-`server/task-patrol.mjs` 每 10 秒检测运行元数据。存在执行中的 Trace/Dispatch 或正在准备的执行时跳过；已有可执行队列则继续队列；运行中没有执行者和待执行交接时，由 Store 创建经理巡检投递，异步调用 Orchestrator。单飞覆盖准备阶段，定时器不等待模型。错误、等待人类澄清、暂停、验收及结束不会触发经理推进；终态已有独立答疑队列仍可执行。经理根据状态和角色沟通记录继续协调，平台不评价业务结果。
+`server/task-patrol.mjs` 每 10 秒检测运行元数据。存在执行中的 Trace/Dispatch 或正在准备的执行时跳过；已有可执行队列则继续队列；运行中没有执行者和待执行交接时，若最近结束的是经理成功执行的一轮，必须空闲满 60 秒，再由 Store 创建经理巡检投递，异步调用 Orchestrator。单飞覆盖准备阶段，定时器不等待模型。错误、等待人类澄清、暂停、验收及结束不会触发经理推进；终态已有独立答疑队列仍可执行。经理根据状态和角色沟通记录继续协调，平台不评价业务结果。
 
 紧凑任务摘要的 `providerRetryHistory[].data.autoRetry` 来自当次事件，包含 attempt、limit 和 ISO nextRetryAt。
 
@@ -247,7 +247,7 @@ PUT /api/runs/:id/members 经认证交给 Store 更新当前成员投影，不�
 runtime/mcp-tools.mjs通过已安装不可变配置与现有mcp-launcher建立短连接，仅initialize/tools/list；45秒超时、成功60秒缓存、并发合并/上限和工具体积边界，finally关闭。POST认证tools入口校验当前目录项，CLI/UI共用，详情失败独立于配置读取。
 
 
-Runtime 固定目录与本机安装门禁覆盖九项；任务/沟通/探测复用 runRuntime，Store 仅保存配置和已确认会话，OpenCode ses_ 标识不再因下划线被拒绝。新增适配边界见 docs/29。
+Runtime 固定目录与本机安装门禁覆盖十四项；任务/沟通/探测复用 runRuntime，Store 仅保存配置和已确认会话，OpenCode ses_ 标识不再因下划线被拒绝。新增适配边界见 docs/29。
 
 工作目录 content?media=1 的 GET/HEAD 与音视频快照 artifacts/:id/raw 共用 Run Files 的媒体读取与响应逻辑，快照先验证完整摘要，单段 Range 返回206/416；保护认证及文件边界，有界流与断连清理，不转码。Runtime 保存的 model/effort 与 App/CLI 共用原生目录。
 

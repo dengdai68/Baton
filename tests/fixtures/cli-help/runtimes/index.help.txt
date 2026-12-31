@@ -1,6 +1,6 @@
 Baton CLI — Runtime
 
-固定九种原生 CLI Runtime，各一项；开关与模型配置共享，冻结工作不变。
+固定十四种原生 CLI Runtime，各一项；开关与模型配置共享，冻结工作不变。
 
 子命令
   list           列出与搜索配置

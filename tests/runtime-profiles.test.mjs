@@ -43,7 +43,7 @@ test('fixed Runtime slots retain IDs, gate new work and preserve frozen snapshot
   const options = { databasePath: join(root, 'state.sqlite'), workspaceRoot: root };
   let store = createStore(options);
   const defaults = store.listRuntimeProfiles();
-  assert.equal(defaults.length, 9);
+  assert.equal(defaults.length, 14);
   const profile = defaults.find(item => item.provider === 'claude-code');
   store.saveRuntimeProfile({ model: 'frozen' }, profile.id);
   const worker = store.createAgent({ name: 'Worker', runtime: { profileId: profile.id } });
@@ -69,7 +69,7 @@ test('fixed Runtime slots retain IDs, gate new work and preserve frozen snapshot
   assert.doesNotThrow(() => store.assertRuntimeEnabled(worker.runtime));
   assert.ok(store.createRun(task.id));
   assert.ok(store.sendCommunication(chat.id, { content: 'Question', clientRequestId: randomUUID() }));
-  assert.equal(store.listRuntimeProfiles().length, 9);
+  assert.equal(store.listRuntimeProfiles().length, 14);
   store.close();
 });
 
@@ -100,7 +100,7 @@ test('central runtime edits update bound employees but preserve queued work and 
 test('Store only exposes the three fixed provider slots when internal employees are bound', () => {
   const store = createStore();
   for (const provider of ['claude-code', 'codex', 'dsh']) store.createAgent({ name: provider, runtime: { provider } });
-  assert.equal(store.listRuntimeProfiles().length, 9);
+  assert.equal(store.listRuntimeProfiles().length, 14);
   assert.ok(store.listRuntimeProfiles().every(item => !Object.hasOwn(item, 'name') && !Object.hasOwn(item, 'executable')));
   store.close();
 });

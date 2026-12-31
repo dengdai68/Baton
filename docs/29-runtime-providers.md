@@ -1,5 +1,9 @@
 # 多 Runtime 原生 CLI 接入
 
+Gemini CLI 在普通任务和沟通中通过 --include-directories 允许访问工作目录所在文件系统根下的路径，读写仍受操作系统权限约束。保持原工作目录，不从新增目录自动加载记忆。结构化调用和格式纠正不扩大目录范围。
+
+Claude Code 的 api_retry 只保留在执行记录中，控制台显示最终错误和平台重试计划。Antigravity 同一响应步骤的连续正文增量在落盘前合并，遇到工具、步骤变化或结束时分开。
+
 ## 适配速查
 
 从 [Runtime 清单](../client/runtime-providers.mjs) 核对命令、模型与思考等级，再查 [仓库 Skill 矩阵](#任务仓库-skill-与-runtime-能力矩阵)、[插件兼容性](26-runtime-plugin-compatibility.md)、[会话指令](22-prompt-assembly.md) 和 下文的用量表。表中记录 Baton 使用的接口，版本升级时按真实请求重新验证。
@@ -15,6 +19,11 @@
 | Kimi Code | 首轮 Agent 文件引用成员指令文件，--session | 最终文本 + MCP | portable |
 | Pi | 私有会话文件、显式工具与扩展 | 最终文本 + MCP | portable |
 | OpenCode | 独立服务的 baton Agent，--session | 最终文本 + MCP | portable |
+| Antigravity CLI | agy --print --output-format stream-json，--conversation | 最终文本 + MCP | [headless](../server/runtime/headless-cli.mjs) |
+| Grok Build | grok --prompt-file --output-format stream-json，--resume | 最终文本 + MCP | headless |
+| Muse Code | muse exec --json --prompt-file，--session-id | 最终文本 + MCP | headless |
+| TRAE CLI | traecli exec --json，exec resume | 最终文本 + MCP | headless |
+| Qoder CLI | qodercli --print --output-format stream-json，--resume | 最终文本 + MCP | headless |
 
 共享项包括任务、单聊、群聊、员工绑定 Skill、独立 MCP、取消和 Trace。可调用工具取决于场景及员工职责。插件中声明的子代理、Hooks、命令和工具权限需逐组件核对目标方言。普通员工交接支持文字，格式校验和业务验收相互独立。
 
@@ -28,13 +37,13 @@ Gemini 的 quota exceeded 若带每分钟限额、rate limit 或明确的短时�
 
 ## Baton Trace v1
 
-各原生调用产生版本化事件并绑定平台记录 ID。九种 Runtime 的事件与来源映射见[Baton Trace](33-baton-trace.md)。
+各原生调用产生版本化事件并绑定平台记录 ID。十四种 Runtime 的事件与来源映射见[Baton Trace](33-baton-trace.md)。
 
 ## 决策与边界
 
 Claude Code 的自定义网关目录按 GET /v1/models 分页读取，保留原始模型 ID，认证仅在服务端使用。
 
-固定 Runtime 目录包括 Claude Code、Codex、DeepSeek Harness、Cursor、Gemini CLI、Qwen Code、Kimi Code、Pi 和 OpenCode，每项保留独立模型、思考等级及可用开关。共享 `client/runtime-providers.mjs` 管理 ID、标签、执行文件与真实参数词汇（`runtimeDisplayName` 组合标签与模型用于交接记录），App、Store、HTTP、CLI 不各自维护不同目录。
+固定 Runtime 目录包括 Claude Code、Codex、DeepSeek Harness、Cursor、Gemini CLI、Qwen Code、Kimi Code、Pi、OpenCode、Antigravity CLI、Grok Build、Muse Code、TRAE CLI 和 Qoder CLI，每项保留独立模型、思考等级及可用开关。共享 `client/runtime-providers.mjs` 管理 ID、标签、执行文件与真实参数词汇（`runtimeDisplayName` 组合标签与模型用于交接记录），App、Store、HTTP、CLI 不各自维护不同目录。
 
 适配器复用已有进程执行、取消、空闲检测、脱敏日志及调用注册，不建立第二个任务引擎，不直接访问领域 Store。任务、自动化和沟通走同一个 Runtime 分派器。仅凭原生事件确认会话，后续显式传精确会话 ID；不使用“最近会话”，不将平台占位 UUID 当作已创建会话。OpenCode 的 `ses_` ID 保留合法下划线。
 
@@ -42,7 +51,7 @@ Qwen 的指令摘要和快照取实际传给 --append-system-prompt 的文本。
 
 只在原生完成事件及正常进程退出后接受最终文本；非零退出、明确错误、缺少完成及会话 ID 不匹配均失败。公开正文、思考和工具调用写现有 Trace 内容，原始帧和凭据不进入持久审计字段。结构化输出要求交给原生参数或本轮指令；最终业务响应仍由现有解析和协调逻辑解释。
 
-新增 Runtime 提供任务、沟通、模型设置、会话续接、控制台、基础 Skill 插件和 MCP；Claude/Codex 插件的 Subagent/Hook 方言不直接宣称兼容，所选不支持扩展在现有市场绑定校验中明确拒绝。按组件整体兼容计划开放插件，独立 MCP 支持全部九种 Runtime，不能静默忽略选中扩展或加载全局插件替代。新增 Runtime 不改写当前员工、冻结任务或全局账号配置，产品不自动安装或升级全局 CLI。
+新增 Runtime 提供任务、沟通、模型设置、会话续接、控制台、基础 Skill 插件和 MCP；Claude/Codex 插件的 Subagent/Hook 方言不直接宣称兼容，所选不支持扩展在现有市场绑定校验中明确拒绝。按组件整体兼容计划开放插件，独立 MCP 支持全部十四种 Runtime，不能静默忽略选中扩展或加载全局插件替代。新增 Runtime 不改写当前员工、冻结任务或全局账号配置，产品不自动安装或升级全局 CLI。
 
 无法通过原生命令安全查询模型目录时返回明确错误并保留手工输入，不编造模型/档位。安装只读检查执行 PATH；未安装的槽位仍可见，但不能启用、测试或启动。账号登录继续由各 CLI 自己管理。
 
@@ -69,6 +78,11 @@ OpenCode 使用 `opencode api --standalone model.list` 查询模型及变体元�
 | Kimi Code | Markdown Agent 仅创建时传入 |
 | Pi | 原生 JSON / 精确会话，显式关闭未选择扩展 |
 | OpenCode | 独立服务器；v2 Agent/system；MCP、Skill 原生策略默认拒绝并精确放行所选名称；未选择的原生插件配置拒绝加载 |
+| Antigravity CLI | [非交互模式](https://antigravity.google/docs/cli/headless/)，agy login，独立 HOME 引用原生统一登录标记，按 conversation_id 续接。通过本次 --settings [仅放行当前内置 MCP](https://antigravity.google/docs/permissions/?tab=cli)，不修改全局权限 |
+| Grok Build | [官方 CLI](https://x.ai/build)，grok login，独立 GROK_HOME，按会话和员工保留 sessions 与 agent-host，--rules 追加指令。合并连续思考片段，按原生函数名和调用 ID 配对工具及结果 |
+| Muse Code | [非交互执行](https://dev.meta.ai/docs/muse-code/extending)，muse login，按服务器传 -c mcpServers.name，使用同一 UUID |
+| TRAE CLI | [中国版非交互执行](https://docs.trae.cn/cli_non-interactive-execution)，traecli login，-c mcp_servers 覆盖本轮服务，绑定 thread_id |
+| Qoder CLI | [脚本模式](https://docs.qoder.com/cli/run-in-scripts)，qodercli login，--strict-mcp-config 和 --append-system-prompt，绑定 session_id |
 
 OpenCode v2 的 `run --session` 在 ID 不存在时会创建会话。因此续接先用精确 ID 执行只读 `session export --sanitize`，仅校验退出状态，流式丢弃所有输出；不缓存或复制历史，不把导出内容写入控制台。未找到会话走现有明确恢复路径，不在旧 ID 下静默新建。
 
@@ -133,6 +147,10 @@ Cursor、Gemini、Qwen 和 Pi 的成员配置投影包含普通用户偏好。Ki
 | Kimi Code | 非交互 stream-json 的 PromptJsonWriter 输出助手、工具、重试及续接提示。 | 未提供 | 无数值用量 |
 | Pi | message_end 的助手 message.usage（input、output、cacheRead、cacheWrite），同一消息只计一次。 | 未提供 | 单次 |
 | OpenCode | step_finish 的 part.tokens（input、output、reasoning、cache.read/write），按步骤 ID 累加。 | 未提供 | 单次 |
+| Antigravity CLI | result.usage 的 input_tokens、output_tokens、cache_read_tokens 和 thinking_tokens | 未提供 | 单次 |
+| Grok Build、Qoder CLI | result.usage 可用时读取明确的输入和输出计数 | 未提供 | 单次 |
+| TRAE CLI | turn.completed.usage | 未提供 | 单次 |
+| Muse Code | run.usage 中单模型的 input_tokens、output_tokens、cached_tokens 与 reasoning_tokens，多模型不推算 | 未提供 | 单次 |
 
 累计型 Runtime 缺少最终计数时沿用上一份基线。见[调用用量](03-domain-model.md#调用用量)。
 
@@ -146,7 +164,7 @@ Cursor、Gemini、Qwen 和 Pi 的成员配置投影包含普通用户偏好。Ki
 
 单聊不加载交互服务。任务和群聊通过最终正文 `<mention:员工ID/>` 定向投递，经理派工、成员咨询与完成回报共用这一格式。普通 @姓名、引用和代码示例不唤醒成员。任务中 baton_task 始终提供 resume_execution，按投递职责提供 coordinate 和 ask_user。每轮使用独立 socket，不能依赖原生会话缓存的旧工具或旧环境。真实验收要看工具回执、成员实际收到的指令、原生会话 ID 与最终待验收状态。
 
-九种 Runtime 的实际子进程接收环境变量。设置中的连接测试和模型目录使用 Runtime 默认值；任务与沟通调用另外应用员工覆盖。
+十四种 Runtime 的实际子进程接收环境变量。设置中的连接测试和模型目录使用 Runtime 默认值；任务与沟通调用另外应用员工覆盖。
 
 同一连接只修改模型或思考等级时沿用原生会话。跨 Provider 交接仅给出查询指引，详见 [提示词组装](22-prompt-assembly.md)。
 
@@ -172,6 +190,7 @@ Cursor、Gemini、Qwen 和 Pi 的成员配置投影包含普通用户偏好。Ki
 | Kimi Code | 同上 | --skills-dir 指向真实目录 | 不依赖符号链接目录发现 |
 | Pi | 同上 | --no-skills 配合显式 --skill | 精确会话文件 |
 | OpenCode | 同上 | skills 搜索目录和 skill.use 允许名单 | 独立服务，其他名称不自动放行 |
+| Antigravity CLI、Grok Build、Muse Code、TRAE CLI、Qoder CLI | 同上 | 以名称及 SKILL.md 路径给出所选资料索引 | 由模型按需读取，不注册全局技能、子代理或 Hook |
 
 表中为适配器配置契约。CLI 解析成功、模型能看到目录、实际调用成功要分别验证。版本、登录、模型和原生会话缓存可能影响结果。其他能力按下文的原生协议、[插件兼容](26-runtime-plugin-compatibility.md)、[DSH](25-dsh-runtime.md) 和 [Trace](33-baton-trace.md) 核对。增加 Runtime 或修改任何一项能力时，同步本表及 [维护技能](../.codex/skills/baton-runtime/SKILL.md) 中的验收项。
 
@@ -203,7 +222,12 @@ Cursor、Gemini、Qwen 和 Pi 的成员配置投影包含普通用户偏好。Ki
 | Kimi | @moonshot-ai/kimi-code | kimi update --yes |
 | Pi | @earendil-works/pi-coding-agent 或 @mariozechner/pi-coding-agent | — |
 | OpenCode | @opencode/cli 或 opencode-ai | — |
+| Antigravity、Grok、Muse、TRAE、Qoder | 官方原生安装程序，识别当前版本 | 尚无已核验的升级源，使用厂商更新工具 |
 
 不自动安装缺失工具，不接收自定义更新命令，不修改会话或模型协议。配置冻结不固定外部二进制版本。控制目录的 runtime-updates.json 缓存已完成检查的版本、来源和时间。重启按当前安装重新识别，仅恢复匹配的版本，绝不恢复执行中的操作或从缓存读取安装命令。
 
 仅查看状态时不运行 CLI。自动和手动检查、升级前复核及安装后验收均读取实际入口的 `--version`。包清单不能单独证明升级成功。安装器失败返回 `reason=install`，目标入口变动、无法执行、输出无效或版本与预期不符返回 `reason=verify`。核验失败时只报告已读到的实际版本，无法读取时为 null。
+
+### 非交互 CLI 的验证边界
+
+五个 headless 入口共享取消、超时、原生会话校验、输出格式校验和调用结束清理。模型目录分别读取 agy models、grok models、muse exec --list-models、traecli models --json、qodercli --list-models。目录无法读取时可手动输入模型或使用原生默认。版本可读或目录可见都不代表模型已授权。平台使用本机登录，不代替账号授权。仅原生输出明确提供的能力才写入记录，登录失败时不能声明任务、MCP 和续接已验收。

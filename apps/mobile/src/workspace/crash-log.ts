@@ -3,7 +3,7 @@ import Constants from 'expo-constants';
 import {Platform,AppState} from 'react-native';
 import Transport from 'baton-transport';
 import type {ApiClient} from '@/api/client';
-import {actionLine,logTime,validAction,jsCategory,reportReason,matchingOwner,slots,chunks,lines,sessions} from './crash';
+import {actionLine,crashPage,logTime,validAction,jsCategory,reportReason,matchingOwner,slots,chunks,lines,sessions} from './crash';
 
 const root=FS.documentDirectory;
 const log=(id:string)=>root+'baton-log-'+id;
@@ -17,8 +17,20 @@ function schedule(work:()=>Promise<void>) {
 
 let record:((line:string)=>void)|undefined;
 let currentRoute:readonly string[]=[];
+// The process can exit before the next asynchronous breadcrumb flush.
+function markPage(page:string) {
+  if(Platform.OS==='android') {
+    try { Transport.setCrashPage(page); } catch { /* Never interrupt navigation. */ }
+  }
+}
+export function noteMemberSave(stage:'saving'|'saved'|'failed') {
+  markPage('task.members.'+stage);
+}
 export function note(kind:'open'|'touch',segments:readonly string[]=currentRoute) {
-  if(kind==='open') currentRoute=segments;
+  if(kind==='open') {
+    currentRoute=segments;
+    markPage(crashPage(segments));
+  }
   record?.(actionLine(kind,segments));
 }
 

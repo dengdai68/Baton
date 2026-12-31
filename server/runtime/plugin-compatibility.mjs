@@ -1,4 +1,4 @@
-import {PORTABLE_RUNTIME_IDS} from '../../client/runtime-providers.mjs';
+import {STREAM_RUNTIME_IDS,HEADLESS_RUNTIME_IDS} from '../../client/runtime-providers.mjs';
 import { readFile } from 'node:fs/promises';
 import { join, isAbsolute } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -53,7 +53,7 @@ function markdownError(original,path) {
 export async function pluginExecutionPlan(info, root, target, version = COMPATIBILITY_VERSION) {
   if(![2,3].includes(version))throw new Error('插件执行计划版本不支持');
   const reasons = [...info.reasons], sourceDialect = info.sourceDialect || 'claude-code';
-  const portable=PORTABLE_RUNTIME_IDS.includes(target);
+  const portable=STREAM_RUNTIME_IDS.includes(target);
   const nativeSkills=[];
   if(portable){
     for(const hook of info.components.hooks)if(hook.matchers.some(group=>group.hooks?.length))reasons.push(`Hook ${hook.event} 尚无 ${target} 经验证的等价映射`);
@@ -83,7 +83,8 @@ export async function pluginExecutionPlan(info, root, target, version = COMPATIB
       if(target==='codex' && tools?.some(tool=>['Read','Glob','Grep'].includes(tool)) && !tools.includes('Bash')) reasons.push(`子代理 ${name} 的读取/搜索工具需要 Codex shell 映射，但源未启用 Bash`);
       if(target==='dsh') for(const tool of [...(tools || []),...(deniedTools || [])]) if((!Object.hasOwn(DSH_TOOL_NAMES,tool) || version===2 && ['Skill','AskUserQuestion'].includes(tool)) && !tool.startsWith('mcp__')) reasons.push(`子代理 ${name} 的工具 ${tool} 尚无 DeepSeek Harness 等价映射`);
     }
-    if(portable){
+    if(HEADLESS_RUNTIME_IDS.includes(target)) reasons.push(`子代理 ${name} 尚无 ${target} 等价映射`);
+    else if(portable){
       if(mappedModel && mappedModel!=='inherit')reasons.push(`子代理 ${name} 的指定模型尚无 ${target} 源模型映射`);
       if(target==='cursor' && (tools!==undefined || deniedTools!==undefined))reasons.push(`子代理 ${name} 的 tools/disallowedTools 无 Cursor CLI 等价接口，不能用 readonly 或提示词代替`);
       if(['pi','gemini'].includes(target) && tools===undefined && (target==='pi' || deniedTools?.length))reasons.push(`子代理 ${name} 在 ${target} 需要显式基础工具列表才能保持源工具选择`);

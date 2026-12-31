@@ -62,7 +62,12 @@ export type RuntimeModelsQueryProvider =
   | "qwen"
   | "kimi"
   | "pi"
-  | "opencode";
+  | "opencode"
+  | "antigravity"
+  | "grok"
+  | "muse"
+  | "trae"
+  | "qoder";
 
 export type RuntimeModelsQueryRefresh = true;
 

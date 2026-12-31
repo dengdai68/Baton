@@ -45,7 +45,7 @@
         },
         "content": {
           "type": "string",
-          "description": "JSON字符串：只含一个mcpServers服务。stdio、SSE、Streamable HTTP 九种 Runtime 均支持；HTTP 类型接受 http/streamableHttp/streamable-http。stdio 可选 cwd（绝对目录）、env_vars（环境变量名数组），通过统一私有启动器在九种 Runtime 中保留这些配置。"
+          "description": "JSON字符串：只含一个mcpServers服务。stdio、SSE、Streamable HTTP 各 Runtime 均支持；HTTP 类型接受 http/streamableHttp/streamable-http。stdio 可选 cwd（绝对目录）、env_vars（环境变量名数组），通过统一私有启动器在各 Runtime 中保留这些配置。"
         }
       },
       "required": [

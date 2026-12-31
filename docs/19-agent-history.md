@@ -38,3 +38,5 @@
 普通任务澄清通过 `baton_task.ask_user` 记录为公开协作消息，而不是私有执行日志。`read_collaboration` 可读取问题与答案。自动化、不可恢复的答疑和无效执行不注册该工具。普通任务待验收时，直接收到人类消息的成员和经理预先可见 ask_user，经理还可见 coordinate。恢复执行后即可在同一轮使用，恢复前调用会被拒绝。
 
 待验收的直接人类答疑投递可用 baton_task.resume_execution({reason}) 继续工作，入口和权限见 [MCP 工具](../server/history/README.md)。
+
+五种 headless CLI 均在生成本轮指令与 Skill 索引后记录提示词，复用当前员工的历史 MCP 作用域与会话绑定。

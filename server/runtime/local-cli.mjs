@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from 'node:url';
 import { runDshSdk } from "./dsh.mjs";
 import {runPortableCli} from './portable-cli.mjs';
-import {PORTABLE_RUNTIME_IDS} from '../../client/runtime-providers.mjs';
+import {STREAM_RUNTIME_IDS} from '../../client/runtime-providers.mjs';
 import { instructionsSyncedMessage, recordRuntimeProtocol } from "./trace-event.mjs";
 import { runCodexAppServer, syncCodexDeveloperInstructions } from "./codex-app-server.mjs";
 import { constants } from "node:fs";
@@ -237,7 +237,8 @@ export function providerDiagnostic(event, provider) {
 
 function claudeEvent(event, prompt = "") {
   const { block, toolResult, presentation: blockPresentation } = claudeDetails(event);
-  const presentation = event.type === 'result' && claudeTerminalFailure(event) ? 'error' : blockPresentation;
+  const terminalFailure = claudeTerminalFailure(event);
+  const presentation = terminalFailure ? 'error' : blockPresentation;
   const providerEventType = publicEventType(event.type, "claude.event");
   const subtype = event.type === "system" && ["init", "api_retry"].includes(event.subtype) ? event.subtype : null;
   const failure = presentation === "error" ? event.error?.message || event.message?.error?.message || event.result?.error?.message : null;
@@ -245,7 +246,7 @@ function claudeEvent(event, prompt = "") {
     providerEventType,
     message: runtimeMessage({ providerEventType, presentation, subtype, failure }),
     data: compact({ auditVersion: 2, subtype, sessionId: sessionIdentifier(event.session_id), presentation, toolUseId: publicIdentifier(block?.id), toolResultId: publicIdentifier(toolResult?.tool_use_id), toolName: publicIdentifier(block?.name), status: block ? "running" : toolResult ? (toolResult.is_error ? "failed" : "completed") : undefined }),
-    content: subtype === "api_retry" || claudeTerminalFailure(event) || presentation === "error" ? executionContent({text:{...providerDiagnostic(event,"Claude Code"),...(claudeTerminalFailure(event)?{message:claudeTerminalFailure(event)}:{})}},prompt) : executionContent(block ? { input: block.input } : toolResult ? { output: contentText(toolResult.content) } : event.type === "assistant" ? { text: event.message?.content?.find?.(item => item.type === "text")?.text, thinking: event.message?.content?.find?.(item => item.type === "thinking")?.thinking } : {}, prompt)
+    content: subtype === "api_retry" || presentation === "error" ? executionContent({text:{...providerDiagnostic(event,"Claude Code"),...(terminalFailure?{message:terminalFailure}:{})}},prompt) : executionContent(block ? { input: block.input } : toolResult ? { output: contentText(toolResult.content) } : event.type === "assistant" ? { text: event.message?.content?.find?.(item => item.type === "text")?.text, thinking: event.message?.content?.find?.(item => item.type === "thinking")?.thinking } : {}, prompt)
   };
 }
 
@@ -281,7 +282,7 @@ async function verifyPaths(paths, label) {
   }
 }
 
-async function executeJsonl({ runId, executionKey = runId, command, args, cwd, env, stdin, lineReader, failEarlyAuthentication=false, onEvent, normalizeEvent, getFinal, getTerminalFailure = () => null, isBackgroundWaiting = () => false, provider, session, diagnosticPrompt = "", canStart = () => true, apiRetryTimeoutMs, idleTimeoutMs }) {
+async function executeJsonl({ runId, executionKey = runId, command, args, cwd, env, stdin, lineReader, failEarlyAuthentication=false, loginCommand, onEvent, normalizeEvent, getFinal, getTerminalFailure = () => null, isBackgroundWaiting = () => false, provider, session, diagnosticPrompt = "", canStart = () => true, apiRetryTimeoutMs, idleTimeoutMs }) {
   let cancelled = false;
   let cancellationReason = null;
   let stderr = "";
@@ -308,6 +309,13 @@ async function executeJsonl({ runId, executionKey = runId, command, args, cwd, e
     diagnostic("provider.watchdog", { error: watchdogError });
     child.kill("SIGTERM");
     setTimeout(() => { if (!closed) child.kill("SIGKILL"); }, 3000).unref();
+  };
+  // One pre-login failure can arrive on both stderr and the JSON result.
+  // Report it once through the invocation failure, even if the CLI exits first.
+  let loginFailure;
+  const failAuthentication = detail => {
+    if (loginCommand) loginFailure = `${provider} 未登录或授权失效，请在终端运行 ${loginCommand} 后重试。`;
+    stopForWatchdog(loginFailure || runtimeFailureDetail(detail));
   };
   const watchdog = createInvocationWatchdog({apiRetryTimeoutMs, idleTimeoutMs}, stopForWatchdog);
   const resetIdleWatchdog = () => {
@@ -337,10 +345,10 @@ async function executeJsonl({ runId, executionKey = runId, command, args, cwd, e
       for await (const line of stderrLines) {
         diagnostic("provider.stderr", { text: line });
         stderr = `${stderr}${line}\n`.slice(-8000);
-        if ((provider === "Codex"||failEarlyAuthentication) && !sessionObserved && !providerActive && runtimeAuthenticationFailure(line)) stopForWatchdog(runtimeFailureDetail(line));
-        if (/error|fail|retry|timeout|timed out|429|401|403|502|503|504|ECONN|ENOTFOUND/i.test(line)) {
-          await onEvent({providerEventType:"stderr",message:"Provider 诊断详情",data:{auditVersion:2,presentation:"error"},content:executionContent({text:{provider,channel:"stderr",message:line}}, diagnosticPrompt)});
-        } else if (!stderrReported) {
+        if ((provider === "Codex"||failEarlyAuthentication) && !sessionObserved && !providerActive && runtimeAuthenticationFailure(line)) failAuthentication(line);
+        // stderr also carries echoed tool data and verbose transport logs.
+        // A nonzero exit reports the bounded diagnostic through the failure path.
+        if (!stderrReported) {
           stderrReported = true;
           await onEvent({ providerEventType: "stderr", message: "Provider 诊断输出已隐藏", data: { auditVersion: 2, presentation: "system" } });
         }
@@ -363,7 +371,10 @@ async function executeJsonl({ runId, executionKey = runId, command, args, cwd, e
         const preSessionError = provider === "Codex" && !sessionObserved && ["error", "turn.failed"].includes(providerEvent.type) ? providerEvent.error?.message || providerEvent.message : null;
         if (preSessionError && runtimeAuthenticationFailure(preSessionError)) stopForWatchdog(runtimeFailureDetail(preSessionError));
         const normalizedEvents = normalizeEvent(providerEvent);
-        if(failEarlyAuthentication&&!sessionObserved&&runtimeAuthenticationFailure(getTerminalFailure()))stopForWatchdog(runtimeFailureDetail(getTerminalFailure()));
+        if (failEarlyAuthentication && !sessionObserved && !providerActive && runtimeAuthenticationFailure(getTerminalFailure())) {
+          failAuthentication(getTerminalFailure());
+          if (loginFailure) continue;
+        }
         for (const normalized of (Array.isArray(normalizedEvents) ? normalizedEvents : [normalizedEvents]).filter(Boolean)) {
           if(failEarlyAuthentication&&normalized.providerEventType==='thread.started'&&normalized.data?.sessionId)sessionObserved=true;
           if(['output','thinking','tool','tool_result'].includes(normalized.data?.presentation))providerActive=true;
@@ -401,7 +412,8 @@ async function executeJsonl({ runId, executionKey = runId, command, args, cwd, e
     if (cancelled) throw new RuntimeCancelledError(cancellationReason || "Agent 进程已被终止");
     if (spawnFailure) throw spawnFailure;
     if (watchdogError) throw watchdogError;
-    if (exit.code !== 0 && session?.resume && !sessionObserved && /(?:^|\n)(?:no conversation found|session (?:not found|does not exist)|could not find (?:a |the )?session)|session ["'][^"']+["'] not found/i.test(stderr)) throw new RuntimeSessionMissingError(`${provider} 未找到指定会话`);
+    if (loginFailure) throw new Error(loginFailure);
+    if (exit.code !== 0 && session?.resume && !sessionObserved && /(?:^|\n)(?:no conversation found|session (?:not found|does not exist)|could not find (?:a |the )?session|Error: No session found with ID:|Error resuming session: No previous sessions found for this project\.)|session ["'][^"']+["'] not found/i.test(stderr)) throw new RuntimeSessionMissingError(`${provider} 未找到指定会话`);
     if (exit.code !== 0 && session && !session.resume && !sessionObserved && stderr.includes(`Session ID ${session.sessionId} is already in use`)) {
       const error = new Error("指定的新会话已存在，需要显式续接"); error.code = "SESSION_ALREADY_EXISTS"; throw error;
     }
@@ -672,6 +684,6 @@ function dispatchRuntime(input) {
   if(input.runtime.provider==='claude-code')return runClaudeCodeCli(input);
   if(input.runtime.provider==='codex')return runCodexCli(input);
   if(input.runtime.provider==='dsh')return runDshCli(input);
-  if(PORTABLE_RUNTIME_IDS.includes(input.runtime.provider))return loggedInvocation(input,value=>runWithResultValidation(value,turn=>runPortableCli(turn,{execute:executeJsonl,content:executionContent,missingSessionError:message=>new RuntimeSessionMissingError(message)})));
+  if(STREAM_RUNTIME_IDS.includes(input.runtime.provider))return loggedInvocation(input,value=>runWithResultValidation(value,turn=>runPortableCli(turn,{execute:executeJsonl,content:executionContent,missingSessionError:message=>new RuntimeSessionMissingError(message)})));
   throw new Error(`不支持的真实运行时：${input.runtime.provider}`);
 }

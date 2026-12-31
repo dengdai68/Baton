@@ -33,3 +33,6 @@ The offline task swimlanes use draw.io v32.7.10 sketch rendering functions
 from JGraph Holdings Ltd and draw.io AG (Apache-2.0), and the distributed
 Rough.js 4.6.6 build (MIT). Their licenses are included in
 web/vendor/drawio-sketch/LICENSE-Drawio.txt and LICENSE-RoughJS.txt.
+
+The Antigravity, Grok, Meta, TRAE and Qoder marks use adapted Lobe Icons.
+The MIT license is included in web/icons/lobe-icons-LICENSE.txt.

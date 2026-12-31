@@ -19,7 +19,7 @@ test('portable plugin compatibility rejects unsupported Hook, Subagent and speci
  const {source,market}=await fixture(t);await mkdir(join(source,'agents'));await writeFile(join(source,'agents/reviewer.md'),'---\nname: reviewer\ndescription: Review\nmemory: project\n---\nReview.');await mkdir(join(source,'hooks'));await writeFile(join(source,'hooks/hooks.json'),JSON.stringify({hooks:{Stop:[{hooks:[{type:'command',command:'echo selected'}]}]}}));await writeFile(join(source,'skills/proof/SKILL.md'),'---\nname: proof\ndescription: Review\ncontext: fork\n---\nReview.');
  const {plugins:[entry]}=await market.import({path:source});for(const provider of PORTABLE_RUNTIME_IDS){assert.equal(entry.compatibility[provider].supported,false);assert.match(entry.compatibility[provider].reasons.join(' '),/子代理/);assert.match(entry.compatibility[provider].reasons.join(' '),/Hook/);assert.match(entry.compatibility[provider].reasons.join(' '),/context/);await assert.rejects(market.resolve({pluginIds:[entry.id],mcpIds:[]},provider),/不兼容/);}
 });
-test('role selection resolves the same native plugin/MCP bindings for all nine runtimes',async t=>{
+test('role selection resolves the same native plugin/MCP bindings for all registered runtimes',async t=>{
  const {source,market}=await fixture(t),{plugins:[entry]}=await market.import({path:source});const role=await market.resolveRole({pluginIds:[entry.id],mcpIds:[]});assert.deepEqual(Object.keys(role.extensionBindings),RUNTIME_IDS);for(const provider of PORTABLE_RUNTIME_IDS)assert.equal(role.extensionBindings[provider].extensionManifest[0].planTarget,provider);
  assert.notEqual(portableSkillName('same','skill','one'),portableSkillName('same','skill','two'));
 });

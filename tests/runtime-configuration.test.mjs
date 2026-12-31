@@ -315,7 +315,7 @@ process.exitCode=1;`);
       assert.doesNotMatch(error.message, /没有可用错误输出/);
       return true;
     });
-    assert.ok(events.some((event) => event.message === "模型已更新执行进展"));
+    assert.ok(events.some(event => event.providerEventType === "assistant" && event.data.presentation === "error"));
     assert.match(JSON.stringify(events.map(event=>event.content)), /upstream service/);
     assert.doesNotMatch(JSON.stringify(events.map(event=>separateRuntimeSession(event).auditEvent)), /upstream service/);
   } finally { await rm(root, { recursive: true, force: true }); }
@@ -353,6 +353,9 @@ for (const provider of ['claude-code', 'codex']) for (const ending of ['recovere
         assert.ok(events.filter(event => event.providerEventType === 'error').every(event => event.data.presentation === 'error'));
         assert.ok(events.filter(event => event.content?.fields.text?.text.includes('Recovered')).every(event => event.data.presentation !== 'error'), 'an earlier error must not relabel later output');
       } else await assert.rejects(call(), ending === 'later-failure' ? /503/ : /401/);
+      if (provider === 'claude-code') {
+        assert.equal(events.find(e => e.providerEventType === 'assistant')?.data.presentation, 'error');
+      }
     } finally { await rm(root, { recursive: true, force: true }); }
   });
 }
@@ -542,7 +545,7 @@ setInterval(()=>{},1000);`,{mode:0o700});
   assert.equal(frames,2);
 });
 
-test('Claude retry and stderr retain local wording without request bodies or prompt echoes', async()=>{
+test('Claude retries retain structured detail without echoes or raw diagnostic lines', async()=>{
  const root=await mkdtemp(join(tmpdir(),'af-retry-detail-'));
  try{
   const executable=join(root,'fixture.mjs'),events=[];
@@ -555,8 +558,8 @@ console.log(JSON.stringify({type:'result',subtype:'success',structured_output:{o
   assert.deepEqual(JSON.parse(result.finalText),{ok:true});
   const detail=events.find(e=>e.data?.subtype==='api_retry').content.fields.text.text;
   for(const fact of ['429','30000','quota exceeded','rate_limit_error','req-diagnostic'])assert.ok(detail.includes(fact),fact);
-  const output=JSON.stringify(events.map(e=>e.content));assert.doesNotMatch(output,/PRIVATE_REQUEST_BODY|SYSTEM_PROMPT_SENTINEL|USER_PROMPT_SENTINEL/);assert.match(output,/Bearer SECRET_SENTINEL/);
-  assert.ok(events.some(e=>e.providerEventType==='stderr'&&e.content));
+  const output=JSON.stringify(events.map(e=>e.content));assert.doesNotMatch(output,/PRIVATE_REQUEST_BODY|SYSTEM_PROMPT_SENTINEL|USER_PROMPT_SENTINEL/);assert.doesNotMatch(output,/Bearer SECRET_SENTINEL/);
+  assert.ok(events.some(e=>e.providerEventType==='stderr'&&!e.content));
  }finally{await rm(root,{recursive:true,force:true});}
 });
 

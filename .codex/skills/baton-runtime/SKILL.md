@@ -27,3 +27,5 @@ description: 为 Baton 新增 Runtime、调整已有 Runtime 能力、适配新�
 4. 每个目标 CLI 核对官方最新版本，运行 `BATON_REPOSITORY_SKILLS_REAL=1 node scripts/test-repository-skills-real.mjs <provider> [model]`，用仅存于 Skill 正文的随机值验证原生调用和交付文件。检查经理原会话再次派工或提交待验收。分别记录原生目录可见、实际读取、完成任务的证据。升级涉及协议变化时回到上表补测对应能力，在交付中列出版本和仍待验证项。
 
 新增 Runtime 时核对 server/runtime/updates.mjs 的安装来源、版本格式和发布渠道，验证自动检查、重启缓存、手动升级与使用中互斥。无法识别的来源不提供升级。
+
+补测 headless 入口 antigravity、grok、muse、trae、qoder 时，分别核对原生授权、--version、模型目录、启动参数、精确 ID 续接、MCP 配置清理和控制台四类正文。协议测试见 tests/headless-runtime.test.mjs。Muse echo 与登录失败只算协议或错误路径证据。

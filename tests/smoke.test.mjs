@@ -689,7 +689,7 @@ test("console subscription invalidates stale visits and preserves history during
   const page = pages.get("run:agent"); assert.equal(page.loaded, false); assert.deepEqual(page.events, []);
   page.loaded = true; page.browsingHistory = true;
   page.events = Array.from({ length: 1000 }, (_, index) => ({ id: `event_${index}` }));
-  const live = { id: "new", type: "runtime.event", runId: "run", actor: { id: "agent" }, data: {} };
+  const live = { id: "new", type: "runtime.event", runId: "run", actor: { id: "agent" }, data: {presentation:"output",contentRef:{}} };
   state.eventSource.emit(live); state.eventSource.emit(live);
   assert.equal(page.events.length, 1000, "explicit history paging preserves the displayed window");
   assert.equal(page.liveEvents.length, 200, "live reception continues in a separate bounded tail");
@@ -2381,14 +2381,12 @@ console.log(JSON.stringify({type:"result",result:manager ? await (await import($
 });
 
 for (const malformed of [false, true]) {
-  test(`manager ${malformed ? 'incomplete' : 'missing'} decision receives precise same-dispatch correction without a system message`, async () => {
+  test(`manager ${malformed ? 'JSON-like' : 'plain'} text cannot submit or trigger a correction`, async () => {
     const root = await directory('baton-manager-decision-');
     try {
       const executable = join(root, 'provider.mjs');
       await writeFile(executable, `#!${process.execPath}
-const input = process.argv.at(-1) || '';
-const corrected = input.includes('协调纠错反馈') && input.includes('本次没有建立派工、咨询或验收');
-const result = corrected ? await (await import(${JSON.stringify(new URL("./helpers/provider-ask-user.mjs",import.meta.url).href)})).finishTurn({summary:'补齐明确的验收决定',managerDecision:{nextNodeId:null,nextAgentId:null,rationale:'经理明确提交人类验收'}}) : ${malformed ? "JSON.stringify({summary:'正文说已提交验收',managerDecision:{rationale:'缺少必填字段'}})" : "'正文说已提交验收'"};
+const result = ${malformed ? "JSON.stringify({summary:'正文说已提交验收',managerDecision:{rationale:'缺少必填字段'}})" : "'正文说已提交验收'"};
 console.log(JSON.stringify({type:'result',subtype:'success',result}));
 `,{mode:0o755});
       const store = createStore();
@@ -2397,15 +2395,13 @@ console.log(JSON.stringify({type:'result',subtype:'success',result}));
       await executeRun(store,run.id,{runFilesRoot:join(root,'audit')});
       const workspace = store.getRunWorkspace(run.id), dispatches=store.listDispatches(run.id);
       assert.equal(store.prepareRunPatrol(run.id),false);
-      assert.equal(workspace.run.status,'awaiting_acceptance');
-      assert.equal(workspace.traces.length,2);
-      assert.equal(dispatches.length,1);assert.equal(dispatches[0].status,'done');assert.equal(dispatches[0].attempts,2);
-      assert.equal(workspace.traces[0].status,'failed');assert.equal(workspace.traces[0].dispatchId,workspace.traces[1].dispatchId);
-      assert.equal(workspace.traces[0].providerSessionId,workspace.traces[1].providerSessionId);
-      assert.ok(workspace.events.some(e=>e.type==='run.routing_incomplete'&&e.data.correctionScheduled));
+      assert.equal(workspace.run.status,'running');
+      assert.ok(!workspace.run.acceptanceRequest);
+      assert.deepEqual(workspace.traces.map(trace=>trace.status),['completed']);
+      assert.deepEqual(dispatches.map(d=>[d.status,d.attempts]),[['done',1]]);
+      assert.ok(!workspace.events.some(e=>e.type==='run.routing_incomplete'||e.type==='dispatch.retry_scheduled'));
       assert.ok(workspace.messages.some(m=>m.content.includes('正文说已提交验收')),'original report is preserved');
       assert.ok(workspace.messages.every(m=>m.sender.type!=='system'));
-      assert.equal(workspace.run.acceptanceRequest.traceId,workspace.traces.at(-1).id,'acceptance comes from the explicit corrected decision');
       store.close();
     } finally { await rm(root,{recursive:true,force:true}); }
   });

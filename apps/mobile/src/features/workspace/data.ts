@@ -1,11 +1,11 @@
 // Task workspace data: the task, its Run read model (compact), paged
 // collaboration records and live refresh from the Run's event stream.
-import { collaborationRecords } from '@shared/console-projections.mjs';
+import { collaborationRecords, workspaceAgents } from '@shared/console-projections.mjs';
 import { type InfiniteData, type QueryClient, type QueryKey, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
 import type { TaskProgressQuery, TaskCollaborationQuery } from '@/api/contracts.generated';
 import { usePageQuery, useWorkspaceKey } from '@/api/queries';
-import type { TaskSummary } from '@/features/tasks/model';
+import type { Member, TaskSummary } from '@/features/tasks/model';
 import { $t } from '@/i18n';
 import { useClient, useSession } from '@/workspace/session';
 import type { Clarification } from './clarification';
@@ -189,4 +189,17 @@ export function lockedMembers(workspace: Workspace): Map<string, string> {
   for (const delivery of workspace.dispatches || []) if (delivery.recipientAgentId && !['done', 'cancelled'].includes(delivery.status)) locked.set(delivery.recipientAgentId, busy);
   locked.set(workspace.run.manager.id, $t('必须保留当前项目经理'));
   return locked;
+}
+
+export type TaskMemberPicker = { currentIds: string[]; choices: Member[]; locked: Map<string, string> };
+
+/** Current members first, excluding the manager's source profile from candidates. */
+export function taskMemberPicker(workspace: Workspace, catalog: Member[], saving: TaskMemberPicker | null): TaskMemberPicker {
+  if (saving) return saving;
+  const current = workspaceAgents(workspace, catalog) as Member[];
+  const currentIds = current.map(member => member.id);
+  const used = new Set(currentIds);
+  const candidates = catalog.filter(agent => agent.status === 'active' &&
+    agent.id !== workspace.run.manager.sourceAgentId && !used.has(agent.id));
+  return { currentIds, choices: [...current, ...candidates], locked: lockedMembers(workspace) };
 }

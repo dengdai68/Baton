@@ -64,8 +64,6 @@ export function laneIcon(name, extra = '') {
 function kindStyle(kind) {
   switch (kind) {
     case 'mention': return { arrow: $t("点名"), icon: 'message', tone: 'accent', float: $t("点名") };
-    case 'dispatch': return { arrow: $t("派工"), icon: 'flag', tone: 'violet', float: $t("新任务") };
-    case 'instruction': return { arrow: $t("指令"), icon: 'message', tone: 'accent', float: $t("新指令") };
     case 'handoff': return { arrow: $t("交接"), icon: 'handoff', tone: '', line: 'return', packet: 'check' };
     case 'consult': return { arrow: $t("咨询"), icon: 'question', tone: 'violet', line: 'consult', float: $t("咨询") };
     case 'reply': return { arrow: $t("答复"), icon: 'reply', tone: '', line: 'return' };
@@ -74,7 +72,7 @@ function kindStyle(kind) {
     case 'inquiry': return { arrow: $t("咨询"), icon: 'question', tone: 'accent', line: 'consult' };
     case 'inquiry_answer': return { arrow: $t("答复"), icon: 'reply', tone: '', line: 'return' };
     case 'decision': return { arrow: $t("决策"), icon: 'flag', tone: '' };
-    case 'run_started': return { arrow: $t("派工"), icon: 'flag', tone: 'accent', milestone: true };
+    case 'run_started': return { arrow: $t("任务开始"), icon: 'flag', tone: 'accent', milestone: true };
     case 'run_awaiting_acceptance': return { icon: 'user-check', tone: 'attention', attention: true, milestone: true, float: $t("待验收") };
     case 'run_completed': return { icon: 'check', tone: 'done', milestone: true };
     case 'run_failed': return { icon: 'x-circle', tone: 'failed', milestone: true };
@@ -189,15 +187,19 @@ function laneFacts(items, pending = new Set()) {
 
 // A tag alone is not delivery evidence (it can occur in quoted text or code).
 // Keep the immutable timeline and replay data untouched.
+function deliveredMention(item, id) {
+  return Boolean(item.messageId && id && item.summary?.includes('<mention:' + id + '/>') &&
+    item.deliveries?.some(d => d.sourceMessageId === item.messageId && d.recipientAgentId === id));
+}
+
 function laneMessage(item, members) {
   if (!item.messageId || !item.summary?.includes('<mention:')) return item;
   const summary = item.summary.replace(/<mention:([^<>\s/]+)\/>/g, (tag, id) => {
     const member = members.get(id);
     return member ? '@' + member.name : tag;
   });
-  const directed = item.messageKind === 'handoff' && item.recipientId &&
-    item.summary.includes('<mention:' + item.recipientId + '/>') &&
-    item.deliveries?.some(d => d.sourceMessageId === item.messageId && d.recipientAgentId === item.recipientId);
+  const directed = (item.messageKind === 'handoff' || item.kind === 'instruction' || item.kind === 'dispatch') &&
+    deliveredMention(item, item.recipientId);
   return {...item, summary, ...(directed && {kind:'mention', title:'点名'})};
 }
 
@@ -236,9 +238,17 @@ function activationLayout(intervals, count, y, nowY) {
 }
 
 /** Which row a fact occupies; execution starts and ordinary ends are drawn only as bars. */
-function rowType(item, files) {
+function rowType(item, changes) {
   if (item.recovered || item.retryPending || ['run_recovered','run_retry_requested','run_orchestration_retry_requested'].includes(item.kind)) return null;
-  if (item.kind === 'artifact') return files && item.workspaceVisible ? 'file' : null;
+  if (item.kind === 'artifact') {
+    const status = changes?.get(item.name);
+    return status && (status === 'D' ? item.deleted : item.workspaceVisible && !item.deleted) ? 'file' : null;
+  }
+  // A tagged delivery becomes a mention after splitting recipients. Omit
+  // legacy assignments and instructions from pagination and replay as well.
+  if (item.kind === 'dispatch' || item.kind === 'instruction') {
+    return deliveredMention(item, item.recipientId) || item.recipients?.some(m => deliveredMention(item, m.id)) ? 'msg' : null;
+  }
   if (item.kind === 'trace_started' || item.kind.startsWith('runtime_')) return null;
   if (item.kind === 'trace_ended') return item.status === 'failed' ? 'fail' : null;
   return 'msg';
@@ -249,13 +259,13 @@ function rowType(item, files) {
  * per calendar day, a quiet-period row after 15 minutes, then one row per shown
  * fact. anchor[i] is the last row at or before fact i (-1 before any row).
  */
-function buildLayout(items, files, more) {
+function buildLayout(items, changes, more) {
   const rows = [], anchor = new Array(items.length).fill(-1);
   let top = 0, day = null, previous = null, latest = -1;
   const push = row => { row.top = top; row.cy = top + row.h / 2; rows.push(row); top += row.h; return rows.length - 1; };
   if (more) push({ type: 'more', key: 'more', h: ROW_H.more });
   items.forEach((item, index) => {
-    const type = rowType(item, files);
+    const type = rowType(item, changes);
     if (type) {
       const time = Date.parse(item.timestamp), date = new Date(time).toDateString();
       if (date !== day) push({ type: 'day', key: 'day:' + date, h: ROW_H.day, timestamp: item.timestamp });
@@ -359,17 +369,43 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
         container.querySelector(selector)?.focus({ preventScroll: true });
     };
   }
-  async function page(s, query = {}) {
+  // Reuse the Changes tab's paths across pages, including pages made up
+  // entirely of untouched clone files. Never scan Git once per snapshot.
+  async function readChanges(s) {
+    const changes = new Map();
+    try {
+      const data = await api(`/api/runs/${encodeURIComponent(s.id)}/working-directory/changes`);
+      for (const repo of data.repositories) {
+        for (const change of repo.changes) changes.set(change.path, change.status);
+      }
+    } catch {
+      // If the worktree is unavailable, still show the conversation and execution history.
+    }
+    const previous = s.changes;
+    if (previous?.size === changes.size && [...changes].every(([path,status]) => previous.get(path) === status)) return;
+    s.changes = changes;
+  }
+  const shownChanges = s => s.files ? s.changes : undefined;
+  async function page(s, query = {}, recheck = false) {
     const params = new URLSearchParams({ limit: String(PAGE), ...query });
-    const read = () => api(`/api/runs/${encodeURIComponent(s.id)}/timeline?${params}`);
+    const read = async () => {
+      const chunk = await api(`/api/runs/${encodeURIComponent(s.id)}/timeline?${params}`);
+      const newHead = !params.has('before') && !query.at && chunk.items.at(-1)?.id !== s.live.items.at(-1)?.id;
+      if (valid(s) && (s.changes ? recheck || newHead : chunk.items.some(item => item.kind === 'artifact'))) {
+        await readChanges(s);
+      }
+      recheck = false;
+      return chunk;
+    };
     let chunk = await read();
     // A whole page can consist of hidden snapshots. Keep raw cursors and
     // facts so a refresh can still reconnect and the file toggle can reopen.
     const last = !query.before && !s.replay && s.live.items.at(-1)?.id;
     const pages = [chunk.items];
     while (!query.at && chunk.hasMore && valid(s) &&
-      !chunk.items.some(item => item.id === last || rowType(item, s.files))) {
+      !chunk.items.some(item => item.id === last || rowType(item, shownChanges(s)))) {
       params.set('before', chunk.nextBefore);
+      params.set('limit', '100');
       chunk = await read();
       pages.push(chunk.items);
     }
@@ -378,12 +414,13 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
   const range = s => s.history || s.live;
   const visible = s => s.replay ? s.replay.items.slice(0, s.replay.count) : range(s).items;
 
-  async function refresh(s) {
+  async function refresh(s, recheck = false) {
     if (!valid(s)) return;
     if (s.loading) { s.queued = true; return; }
     s.loading = true;
     try {
-      const head = await page(s);
+      const previousChanges = s.changes;
+      const head = await page(s, {}, recheck);
       if (!valid(s)) return;
       const previous = s.live.items;
       const last = previous.at(-1)?.id;
@@ -398,16 +435,16 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
       const following = s.follow;
       const known = new Map(collected.map(row => [row.id, row]));
       const prefix = previous.filter(row => !known.has(row.id));
-      const changed = !s.loaded || Boolean(added.length) || previous.some(row => known.has(row.id) && JSON.stringify(row) !== JSON.stringify(known.get(row.id)));
+      const changed = !s.loaded || previousChanges !== s.changes || Boolean(added.length) || previous.some(row => known.has(row.id) && JSON.stringify(row) !== JSON.stringify(known.get(row.id)));
       s.live = { ...head, items: [...prefix, ...collected], hasMore: prefix.length ? s.live.hasMore : cursor.hasMore,
         nextBefore: prefix.length ? s.live.nextBefore : cursor.nextBefore };
       s.loaded = true;
       if (s.retryKind === 'refresh') { s.error = ''; s.retryKind = null; }
       if (!s.replay && !s.history) {
         if (following) s.arrivals = new Set(added.map(row => row.id));
-        else s.unseen += added.filter(row => rowType(row, s.files)).length;
+        else s.unseen += added.filter(row => rowType(row, shownChanges(s))).length;
         if (changed) render(s, following ? 'bottom' : null); else controls(s);
-      } else { s.unseen += added.filter(row => rowType(row, s.files)).length; controls(s); }
+      } else { s.unseen += added.filter(row => rowType(row, shownChanges(s))).length; controls(s); }
     } catch (error) {
       if (valid(s)) { s.error = error.message; s.retryKind = 'refresh'; s.loaded = true; render(s); }
     } finally {
@@ -453,7 +490,7 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
     s.replay = { items: [], count: 0, loading: true };
     s.error = ''; closeDetail(s); render(s);
     try {
-      let chunk = await page(s), items = chunk.items;
+      let chunk = await page(s, {}, true), items = chunk.items;
       while (valid(s) && token === s.playToken && chunk.hasMore) {
         chunk = await page(s, { before: chunk.nextBefore });
         items = [...chunk.items, ...items];
@@ -467,7 +504,7 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
         if (s.replay.count === items.length) { stopReplay(s); s.history = null; s.unseen = 0; render(s, 'bottom'); return; }
         // Hidden facts (execution start/end) advance together with the next shown row.
         let next = s.replay.count;
-        do next++; while (next < items.length && !rowType(items[next - 1], s.files));
+        do next++; while (next < items.length && !rowType(items[next - 1], shownChanges(s)));
         s.replay.count = next;
         s.arrivals = new Set(items.slice(0, next).slice(-1).map(item => item.id));
         render(s, 'bottom');
@@ -870,7 +907,7 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
     const markup = !s.loaded
       ? Array.from({ length: 6 }, (_, index) => html`<div class="tl-skeleton"><span class="tl-skeleton__graph"></span><span class="tl-skeleton__text"><span style="width:${40 + ((
         index * 17) % 30)}%"></span><span style="width:${60 + ((index * 23) % 30)}%"></span></span></div>`)
-      : empty ? html`<div class="tl-empty">${laneIcon('branch')}<strong>${$t("还没有协作动态")}</strong><p>${$t("经理开始派工后，成员之间的指派、交接、提问与文件更新会按时间画在这里。")}</p></div>` : '';
+      : empty ? html`<div class="tl-empty">${laneIcon('branch')}<strong>${$t("还没有协作动态")}</strong></div>` : '';
     if (String(html`${markup}`) !== s.placeholderMarkup) { setHtml(s.placeholder, html`${markup}`); s.placeholderMarkup = String(html`${markup}`); }
     s.placeholder.hidden = !markup;
     s.placeholder.setAttribute('role', !s.loaded ? 'status' : 'presentation');
@@ -936,7 +973,7 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
     s.intervals = intervalsFor(s.items, humans, historical);
     s.answered = new Set(s.items.map(item => item.replyToMessageId).filter(Boolean));
     measure(s);
-    s.layout = buildLayout(s.items, s.files, Boolean(!s.replay && s.loaded && range(s).hasMore));
+    s.layout = buildLayout(s.items, shownChanges(s), Boolean(!s.replay && s.loaded && range(s).hasMore));
     s.layout.activations = activationLayout(s.intervals, s.items.length, index => anchorY(s, index, 0), s.layout.height + NOW_H / 2);
     s.drawn = s.layout.rows.filter(row => row.item).map(row => row.item);
     memberStates(s, historical);
@@ -1089,7 +1126,7 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
     s.scroll.scrollTop = Math.max(0, row.top + row.h / 2 - (s.scroll.clientHeight - HEAD_H) / 2);
     drawWindow(s, true);
     s.window.querySelector(`[data-lane-row="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
-    showDetail(s, fact);
+    showDetail(s, row.item);
   }
 
   /* ------------------------------- arrival effects ------------------------------- */
@@ -1211,7 +1248,7 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
           <div class="tl-members" role="group" aria-label="${$t("成员泳道，点击聚焦成员")}"></div>
           <div class="tl-notes-head" role="group" aria-label="${$t("时序图图例")}">
             <span class="tl-notes-title">${$t("协作记录")}</span>
-            ${['dispatch', 'instruction', 'mention', 'question', 'reply'].map(kind => { const style = kindStyle(kind);
+            ${['mention', 'question', 'reply'].map(kind => { const style = kindStyle(kind);
               return html`<span class="tl-lg">${laneIcon(style.icon, 'is-sm')}${style.arrow}</span>`; })}
             <span class="tl-lg"><svg viewBox="0 0 22 12" aria-hidden="true"><rect x="7" y=".75" width="8" height="10.5" rx=".6" style="fill:var(--bg-active);stroke:currentColor;stroke-width:1.5"/>\
 </svg>${$t("执行")}</span>
@@ -1305,7 +1342,7 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
           if (!s.drawn.length && range(s).hasMore) void earlier(s);
         }
         else if (laneAction === 'earlier') await earlier(s);
-        else if (laneAction === 'latest') { stopReplay(s); s.history = null; s.unseen = 0; closeDetail(s); render(s, 'bottom'); await refresh(s); }
+        else if (laneAction === 'latest') { stopReplay(s); s.history = null; s.unseen = 0; closeDetail(s); render(s, 'bottom'); await refresh(s, true); }
         else if (laneAction === 'retry') {
           s.error = ''; controls(s);
           if (!s.ready) await prepare(s); else if (s.retryKind === 'earlier') await earlier(s);
@@ -1364,7 +1401,7 @@ export function createTaskLanes({ api, loadVendor, onAction, canRecover = () => 
         s.observer.observe(s.scroll);
         s.ticker = setInterval(() => tick(s), 1000);
         document.addEventListener('mousedown', s.outside, true);
-        void refresh(s);
+        void refresh(s, true);
       }
       if (s.root.parentNode !== host) { host.append(s.root); s.scroll.scrollLeft = s.left; s.scroll.scrollTop = s.top; }
       if (s.toolbar.parentNode !== toolsHost) toolsHost.append(s.toolbar);

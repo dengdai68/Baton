@@ -401,6 +401,7 @@ export function formatMessageTime(iso, now = new Date()) {
 }
 
 export function classifyEvent(event = {}) {
+  if (['trace.failed','communication.failed','dispatch.failed','dispatch.retry_scheduled','communication.retry_scheduled'].includes(event.type)) return 'error';
   if (event.type === "node.completed") return "deliver";
   if (event.type !== "runtime.event") return "system";
   if (event.data?.batonTrace) {
@@ -410,9 +411,8 @@ export function classifyEvent(event = {}) {
     })[runtimeTraceKind(event)] || 'system';
   }
   if (event.data?.presentation === "tool_result") return "tool";
-  // Claude Code can label natural-language assistant content as thinking. It is
-  // still visible output in a client console, not hidden model reasoning.
-  if (event.data?.presentation === "thinking" && event.data?.providerEventType === "assistant") return "output";
+  if (event.data?.subtype === 'api_retry' || event.data?.status === 'failed') return 'error';
+  if (['assistant','text'].includes(event.data?.presentation)) return 'output';
   if (event.data?.presentation) return event.data.presentation;
   const type = String(event.data?.providerEventType || "").toLowerCase();
   if (type === "system") return "system";
@@ -448,32 +448,20 @@ export function isTransportFrame(event = {}) {
   return text === type || /^(thinking_tokens|status|init|message_start|message_stop|content_block_start|content_block_stop)$/.test(text);
 }
 
-// Console content is not the full audit log. Suppress only known, empty
-// bookkeeping notifications; never discard recorded bodies, tools, abnormal
-// lifecycle events or unfamiliar messages. The source events stay untouched.
+// Display public content, not the lifecycle log. The diagnostic stream is
+// unstructured (even a successful command can print "error" on stderr).
+// Native error frames and the final invocation failure are authoritative.
 export function isRoutineConsoleEvent(event = {}) {
+  if (!event.type) return false;
+  const kind = classifyEvent(event);
+  if (event.type !== 'runtime.event') return kind !== 'error';
   const data = event.data || {};
-  if (data.contentRef || ["tool", "tool_result", "error"].includes(data.presentation)) return false;
-  if (event.type === 'runtime.event' && data.batonTrace?.kind === 'runtime_session') return true;
-  // Codex can finish a reasoning item without publishing a summary. Keep its audit
-  // record, but only create a reading row when the saved public body exists.
-  if (event.type === 'runtime.event' && data.auditVersion === 2 && data.presentation === 'thinking' &&
-      ['item.started', 'item.completed'].includes(data.providerEventType)) return true;
-  if (/error|fail|cancel|reset|recover|retry|timeout|interrupt|escalat|blocked/i.test([event.type, data.providerEventType, data.subtype, data.status].join(" "))) return false;
-  if (["session.created", "session.resumed", "communication.started", "communication.completed", "trace.started", "trace.completed", "trace.accepted"].includes(event.type)) return true;
-  if (event.type !== "runtime.event" || data.auditVersion !== 2) return false;
-  const type = data.providerEventType;
-  if (type === "stderr" && data.presentation === "system") return true; // diagnostic text remains in the private log
-  const text = displayText(event).trim();
-  // Task audits prefix their message with the exact Provider event type;
-  // communication audits do not. Normalize that envelope, not business text.
-  const summary = text.startsWith(`${type}: `) ? text.slice(type.length + 2) : text;
-  if (data.batonTrace?.kind === 'runtime_status' && ['output','system'].includes(data.presentation) && summary === 'Provider 执行状态') return true;
-  if (!["system", "thread.started", "turn.started", "turn.completed", "result", "item.started", "item.completed", "assistant", "tool_progress", "agent_start", "agent_end", "agent_settled", "turn_start", "turn_end", "message_start", "message_update", "message_end", "tool_execution_update"].includes(type)) return false;
-  // Portable runtimes, including Pi's per-delta frames, use this empty
-  // status summary. Content and abnormal events were excluded above.
-  if (data.presentation === "system" && summary === "Provider 执行状态") return true;
-  return ["Provider 会话已初始化", "成员会话已连接", "Provider 已返回结构化结果", "模型已更新执行进展", "模型正在整理执行方案"].includes(summary);
+  // Keep native retry attempts in the audit stream. The final error and Baton's
+  // scheduled retry are the actionable events for the console.
+  if (data.subtype === 'api_retry' || ['stderr','stdout','stream_event'].includes(data.providerEventType)) return true;
+  if (kind === 'tool' || kind === 'error') return false;
+  if (kind !== 'output' && kind !== 'thinking') return true;
+  return !data.contentRef && !event.content?.fields && (data.auditVersion === 2 || !data.presentation || !displayText(event).trim());
 }
 
 // A start marker locates a Trace prompt even when it has no event row of its own.
@@ -545,8 +533,15 @@ export function workflowProgressRows({ run }) {
 export function buildConsoleEntries(events = []) {
   const entries = [];
   const calls = new Map();
-  for (const event of asArray(events)) {
+  const list = asArray(events);
+  // A terminal result can also be recorded as a readable invocation failure.
+  // Keep the raw result visible if that failure isn't on the loaded page.
+  const failures = new Set(list.filter(e => e.data?.traceId && e.message &&
+    (e.type === 'communication.failed' || e.type === 'trace.failed')).map(e => e.data.traceId));
+  for (const event of list) {
     if (isRoutineConsoleEvent(event)) continue;
+    if (event.type === 'runtime.event' && event.data?.presentation === 'error' &&
+      ['assistant','result'].includes(event.data.providerEventType) && failures.has(event.data.traceId)) continue;
     if (classifyEvent(event) !== "tool") { entries.push({ type: "event", event }); continue; }
     const result = event.data?.presentation === "tool_result" || Boolean(event.data?.toolResultId);
     if (result) {

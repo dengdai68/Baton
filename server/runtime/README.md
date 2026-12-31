@@ -1,5 +1,7 @@
 # 本机 Runtime
 
+Gemini CLI 在普通任务和沟通中通过 --include-directories 允许访问工作目录所在文件系统根下的路径，读写仍受操作系统权限约束。保持原工作目录，不从新增目录自动加载记忆。结构化调用和格式纠正不扩大目录范围。Claude Code 的 api_retry 只保留在执行记录中，控制台显示最终错误和平台重试计划。Antigravity 同一响应步骤的连续正文增量在落盘前合并，遇到工具、步骤变化或结束时分开。
+
 任务与沟通直接返回正文，任务和群聊通过最终正文 `<mention:员工ID/>` 定向投递，经理派工、成员咨询与完成回报共用这一格式。普通 @姓名、引用和代码示例不唤醒成员。仅内部独立的结构化请求需要输出 Schema。
 
 `registry.mjs` 的 `createInvocationWatchdog` 为 JSONL 和 Codex app-server 的每次调用维护一个计时器。普通空闲期限与 DeepSeek Harness 共用 `DEFAULT_IDLE_TIMEOUT_MS`，默认 3600 秒。JSONL 和 Codex app-server 收到明确重试后改用独立的 3600 秒连续重试期限。后续重试和无关的原生传输通知不续期，恢复进展后重新计算空闲时间。手动停止仍立即生效，连接探测可以传入独立的较短期限。
@@ -159,3 +161,7 @@ updates.mjs 负责自动检查和显式升级。启动 30 秒后及每 6 小时�
 在实例控制目录的 `setting.json` 中，`env.BATON_MCP_MARKETPLACE_URL` 与 `env.BATON_PLUGIN_MARKETPLACE_URL` 分别指定 MCP、插件在线市场。未指定的键各自使用 `https://github.com/dengdai68/Baton-Marketplace.git`。修改后重启工作空间服务。 在线列表与按 catalogId 导入在 createMarketplace 内统一解析来源。
 
 共享 Git 读取流程按 mcpOnly 区分 MCP 市场和插件仓库的失败提示。列表与按 catalogId 导入使用相同提示，原始 Git 错误仅保留为 cause。
+
+headless-cli.mjs 为 agy、grok、muse、traecli 和 qodercli 准备调用级配置。portable-cli.mjs 负责流式事件与终态，沿用 local-cli 的进程回收、原生错误和取消路径。仅报告经原生 --version 识别的版本。
+
+沟通用会话 ID 和员工 ID 固定原生上下文，投递 ID 仅标识本次执行。Grok 的 agent-host 和 sessions 在同一成员的多轮调用间保留，临时 MCP 配置随调用释放。Antigravity 引用原生统一登录标记，仅为本轮注入的 Baton 服务设置 MCP 许可。Qoder 返回套餐限制时保留失败状态并提示核对权益。

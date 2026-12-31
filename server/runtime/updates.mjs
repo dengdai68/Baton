@@ -6,7 +6,7 @@ import { readFile, realpath } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { cliEnvironment, runtimeExecutable } from './cli-environment.mjs';
-import { RUNTIME_IDS, RUNTIME_PROVIDERS } from '../../client/runtime-providers.mjs';
+import { RUNTIME_IDS, RUNTIME_PROVIDERS, HEADLESS_RUNTIME_IDS } from '../../client/runtime-providers.mjs';
 
 const packages = {
   'claude-code':['@anthropic-ai/claude-code'], codex:['@openai/codex'], dsh:['@deepseek-ai/dsh'],
@@ -21,6 +21,7 @@ const native = {
 const run = promisify(execFile);
 const stable = /^\d{1,8}\.\d{1,8}\.\d{1,8}$/;
 function version(value, provider) {
+  if(provider==='muse')value=String(value).replace(/^Muse Code /,'');
   const match = String(value).trim().match(/^(?:[\w@/.-]+ +)?v?(\d{1,8}\.\d{1,8}\.\d{1,8})(-[\w.-]{1,48})?(?:\s|$)/);
   if (!match) throw new Error('version');
   return provider === 'cursor' && /^\d{4}\./.test(match[1]) ? match[1] : match[1]+(match[2] || '');
@@ -58,6 +59,8 @@ async function inspect(provider) {
       return {source:'native',path,real,args,current,pkg:packages[provider]?.[0]};
     }
   }
+  // Native launchers can report a version without a verifiable upgrade feed.
+  if (HEADLESS_RUNTIME_IDS.includes(provider)) return {source:'unknown',path,real,readOnly:true};
   return {source:'unknown'};
 }
 function options() {
@@ -186,6 +189,7 @@ export function createRuntimeUpdates({discover=inspect,read=readVersion,lookup=l
       state.source = plan.source;
       if (!plan.path) return Object.assign(state,{phase:'unsupported',current:null,reason:plan.source});
       state.current = await read(plan,provider);
+      if (plan.readOnly) return Object.assign(state,{phase:'unsupported',reason:plan.source});
       if (plan.current && plan.current !== state.current) throw new Error('inconsistent');
       if (!channel(provider,state.current)) return Object.assign(state,{phase:'unsupported',reason:'channel'});
       state.latest = await lookup(plan,provider);

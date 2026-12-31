@@ -1,7 +1,10 @@
 package expo.modules.batontransport
 
 import android.net.Uri
+import android.os.Looper
 import android.util.Base64
+import com.facebook.react.bridge.ReactContext
+import com.facebook.react.views.view.ReactViewGroup
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
@@ -24,6 +27,7 @@ import okhttp3.Response
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.lang.ref.WeakReference
 import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
@@ -178,8 +182,10 @@ class BatonTransportModule : Module() {
     Name("BatonTransport")
     Function("armCrash") { id: String ->
       val root = appContext.reactContext?.filesDir
-      FatalMarker.arm(if (root != null && id.matches(Regex("[0-9]{13}-[a-z0-9]{1,16}"))) File(root, "baton-fatal-$id") else null)
+      val target = if (root != null && id.matches(Regex("[0-9]{13}-[a-z0-9]{1,16}"))) File(root, "baton-fatal-$id") else null
+      FatalMarker.arm(target, appContext.reactContext as? ReactContext)
     }
+    Function("setCrashPage") { page: String -> FatalMarker.note(page) }
     Function("markFatal") { reason: String -> FatalMarker.write(reason) }
     Events("onStreamEvent", "onStreamEnd", "onFileProgress")
 
@@ -482,18 +488,32 @@ class BatonTransportModule : Module() {
 
 private object FatalMarker {
   @Volatile private var file: File? = null
+  @Volatile private var page = "other"
+  @Volatile private var recentSave: Pair<String, Long>? = null
+  @Volatile private var context = WeakReference<ReactContext>(null)
   private var installed = false
 
-  @Synchronized fun arm(target: File?) {
+  fun note(code: String) {
+    // The route can switch to details before Fabric finishes unmounting the picker.
+    if (code.startsWith("task.members.")) recentSave = code to System.currentTimeMillis()
+    else page = code
+  }
+
+  private fun viewType(tag: Int): String? {
+    if (Looper.myLooper() != Looper.getMainLooper()) return null
+    val view = context.get()?.fabricUIManager?.resolveView(tag) ?: return null
+    return if (view is ReactViewGroup) "ReactViewGroup" else view.javaClass.simpleName
+  }
+
+  @Synchronized fun arm(target: File?, current: ReactContext?) {
     file = target
+    context = WeakReference(if (target == null) null else current)
+    if (target == null) recentSave = null
     if (installed || target == null) return
     val previous = Thread.getDefaultUncaughtExceptionHandler() ?: return
     Thread.setDefaultUncaughtExceptionHandler { thread, error ->
       try {
-        val frames = error.stackTrace.take(10).joinToString(" ") {
-          (it.className + "." + it.methodName).take(98) + ":" + it.lineNumber
-        }
-        write("android:" + error.javaClass.name.take(96) + " " + frames)
+        if (file != null) write(androidCrashReason(error, page, System.currentTimeMillis(), recentSave, ::viewType))
       } finally {
         previous.uncaughtException(thread, error)
       }

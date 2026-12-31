@@ -120,6 +120,18 @@ export function nativeUsageCollector(runtime, publish, session) {
     const {type,usage:u,message,part,data} = frame;
     if ((type === 'system' && frame.subtype === 'init') || type === 'init') model = modelId(frame.model) || model;
     if (['claude-code','qwen'].includes(provider) && type === 'assistant') model = modelId(message?.model) || model;
+    if (provider==='muse' && frame.payload_type==='run.usage' && frame.stream?.kind==='session'){
+      const rows=frame.payload?.models;
+      if(Array.isArray(rows) && rows.length===1){
+        const [s]=rows; model=modelId(s.model) || model;
+        return sample({...snake(s),cachedInputTokens:s.cached_tokens,reasoningOutputTokens:s.reasoning_tokens});
+      }
+    }
+    if (provider==='antigravity' && frame.event==='result' && frame.result?.usage) {
+      const s=frame.result.usage;
+      return sample({...snake(s),reasoningOutputTokens:s.thinking_tokens,cachedInputTokens:s.cache_read_tokens});
+    }
+    if ((provider==='trae' && type==='turn.completed' || ['grok','qoder'].includes(provider) && type==='result') && u) return sample(snake(u));
     if (provider === 'claude-code' && type === 'result') return cumulative(claude(frame,model));
     if (provider === 'codex' && type === 'turn.completed' && u) return cumulative(invocationUsage(provider,model,snake(u)));
     if (provider === 'codex' && type === 'thread/tokenUsage/updated') {

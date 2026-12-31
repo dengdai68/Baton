@@ -103,6 +103,7 @@
 .communication-message { max-width:900px;margin:0 0 22px; }
 .communication-message.from-human { width:fit-content; min-width:min(280px,90%); max-width:min(900px,90%); margin-left:auto; }
 .communication-message.from-human header { justify-content:flex-end; }
+.message-sequence { flex:none; color:var(--text-tertiary); font-size:var(--fs-small); font-variant-numeric:tabular-nums; white-space:nowrap; }
 .communication-message header { display:flex; flex-wrap:wrap;gap:12px;align-items:center;font-size:13px;margin-bottom:8px; }
 .communication-message time { font-size:11px;color:var(--text-secondary); }
 .communication-body { white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;font-size:14px;padding:12px 16px;background:var(--bg-subtle);border-radius:4px 14px 14px; }

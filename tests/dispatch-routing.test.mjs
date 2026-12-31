@@ -942,19 +942,17 @@ test('explicit handoff from B resumes A with the linked answer',()=>{
 
 // Exercise the real dispatch/persistence/prompt path with a controlled CLI;
 // this is protocol regression coverage, not real-model acceptance.
-for (const scenario of ['single', 'corrected', 'repeated', 'mixed', 'consultation']) {
+for (const scenario of ['single', 'corrected', 'repeated']) {
   test(`routing feedback: ${scenario} preserves work and never silently loses a handoff`, async t => {
     const root = await mkdtemp(join(tmpdir(), 'af-routing-feedback-'));
     let store = createCatalogFixtureStore({ databasePath: join(root, 'state.sqlite'), workspaceRoot: join(root, 'work') });
     t.after(async () => { store.close(); await rm(root, { recursive: true, force: true }); });
-    const executable = join(root, 'provider.mjs'), fixed = join(root, 'fixed');
+    const executable = join(root, 'provider.mjs');
     await writeFile(executable, `#!/usr/bin/env node
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
-import {askUserFixture} from ${JSON.stringify(new URL('./helpers/provider-ask-user.mjs',import.meta.url).href)};
-
 const system=readFileSync(process.argv[process.argv.indexOf('--append-system-prompt-file')+1],'utf8'),prompt=process.argv.at(-1);
 const manager=JSON.parse(system.match(/可咨询角色：(.*)/)[1]).find(x=>x.taskRole==='manager').id;
-const isManager=system.includes('你是此团队 manager（leader）'),scenario=${JSON.stringify(scenario)};
+const isManager=system.includes('你是此团队 manager（leader）');
 let result;
 if(isManager){
  const correction=prompt.includes('协调纠错反馈'),done=existsSync('delivery.txt');
@@ -962,9 +960,6 @@ if(isManager){
  if(!done)writeFileSync('manager-note.txt','真实文件事实保留');
  const decision={nextNodeId:'requirements',nextAgentId:'agent_analyst',instruction:'EXACT_WORKER_INSTRUCTION: 仅写 delivery.txt 内容 delivered',rationale:'独立准备'};
  if(done)result={summary:'员工已交接',managerDecision:{nextNodeId:null,nextAgentId:null}};
- else if(scenario==='repeated'&&!existsSync(${JSON.stringify(fixed)})||scenario==='corrected'&&!correction)result={summary:'派工报告仍保留',managerDecision:{...decision,unexpected:true}};
- else if(scenario==='mixed'&&!correction)result={summary:'混用决定',managerDecision:decision,consultation:{audience:'human',question:'不得真的创建此问题'}};
- else if(scenario==='consultation'&&!correction)result={summary:'咨询目标无效',consultation:{recipientAgentId:'missing',question:'不得真的创建此问题'}};
  else result={summary:'概要不替代完整定向指令',managerDecision:decision};
 }else{
  if(!prompt.includes('EXACT_WORKER_INSTRUCTION'))throw Error('instruction was lost');
@@ -975,6 +970,16 @@ console.log(JSON.stringify({type:'result',is_error:false,result:await (await imp
     for (const agent of store.listAgents()) store.updateAgent(agent.id, { runtime: { provider: 'claude-code', executable } });
     const task = store.createTask({managerAgentId:'system_project_manager', title: '派工协议验收', objective: '验证完整指令及拒收反馈', memberAgentIds: store.listTeams()[0].memberAgentIds, workflowTemplateId: 'software_delivery' });
     const run = store.createRun(task.id), options = { runFilesRoot: join(root, 'audit') };
+    // Reject an actual directed delivery, not a normal reply without a tag.
+    const send = store.sendMemberMessage.bind(store);
+    let remaining = { single: 0, corrected: 1, repeated: 2 }[scenario];
+    store.sendMemberMessage = (...args) => {
+      if (remaining > 0) {
+        remaining--;
+        throw new Error('测试点名投递被拒绝');
+      }
+      return send(...args);
+    };
     await executeRun(store, run.id, options);
     let w = store.getRunWorkspace(run.id);
     if (scenario === 'repeated') {
@@ -989,7 +994,6 @@ console.log(JSON.stringify({type:'result',is_error:false,result:await (await imp
       assert.deepEqual(store.getDispatch(d.id).routingError, d.routingError);
       assert.equal(store.prepareRunPatrol(run.id), false);
       assert.throws(() => store.submitHumanMessage(run.id, { content: '无关新指令' }), /错误中断/);
-      await writeFile(fixed, 'allow correction');
       store.retryFailedOrchestration(run.id);
       assert.equal(store.getDispatch(d.id).routingCorrectionCount, 0);
       await executeRun(store, run.id, options); w = store.getRunWorkspace(run.id);

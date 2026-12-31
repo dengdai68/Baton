@@ -1,4 +1,4 @@
-import {RUNTIME_IDS,RUNTIME_PROVIDERS,PORTABLE_RUNTIME_IDS} from "../../client/runtime-providers.mjs";
+import {RUNTIME_IDS,RUNTIME_PROVIDERS,STREAM_RUNTIME_IDS,HEADLESS_RUNTIME_IDS} from "../../client/runtime-providers.mjs";
 import { dshModelCatalog } from "./dsh.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -233,7 +233,20 @@ async function portableCatalog(provider,executable,{environment,homeDirectory,ru
   const parse=raw=>{try{return JSON.parse(raw);}catch{throw Error('原生模型目录无法解析，请检查 CLI 版本');}};
   const safe=value=>typeof value==='string' && value.length>0 && value.length<=256 && !/[\x00-\x20]/.test(value);
   let models=[],source='';
-  if(provider==='cursor'){
+  if(HEADLESS_RUNTIME_IDS.includes(provider)){
+    const args={antigravity:['models'],grok:['models'],muse:['exec','--list-models'],trae:['models','--json'],qoder:['--list-models']}[provider];
+    source=[command,...args].join(' ');
+    const response=(await native(args)).trim();
+    if(/not authenticated|not logged in|please sign in|authentication required|missing meta credentials/i.test(response))
+      throw Error(RUNTIME_PROVIDERS[provider].label+' 需要登录');
+    const data=/^[\[{]/.test(response)?parse(response):response.split(/\r?\n/)
+      .map(line=>line.trim().match(/^(?:[-*•]\s+)?([a-zA-Z0-9][\w./:+-]*)(?:\s+(?:\(default\)|[-–—].*|\s+.*))?$/)?.[1]).filter(Boolean);
+    const rows=Array.isArray(data)?data:(data.models || data.data);
+    if(Array.isArray(rows))for(const row of rows){
+      const id=typeof row==='string'?row:row?.id || row?.model || row?.modelId;
+      if(safe(id))models.push({id,label:row.displayName || row.name || id,levels:levels(RUNTIME_PROVIDERS[provider].efforts)});
+    }
+  } else if(provider==='cursor'){
     source='cursor-agent --list-models';
     models=(await native(['--list-models'])).split(/\r?\n/).flatMap(line=>{const match=/^([^\s]+) - (.+)$/.exec(line);return match&&safe(match[1])?[{id:match[1],label:match[2].replace(/ \(current.*\)$/,''),current:match[2].includes('(current'),levels:[]}]:[];});
     for(const model of models){const part=/^(.*)-(none|minimal|low|medium|high|xhigh|max)(-fast)?$/.exec(model.id);if(part)model.levels=levels(models.flatMap(m=>{const p=/^(.*)-(none|minimal|low|medium|high|xhigh|max)(-fast)?$/.exec(m.id);return p&&p[1]===part[1]&&(p[3]||'')===(part[3]||'')?[p[2]]:[]}));model.note='思考档位来自此模型族的原生变体；未列档位可直接选择带思考等级的模型。';}
@@ -264,7 +277,7 @@ async function loadModelCatalog({ provider, executable = null }, { environment =
   if (provider === "dsh") return dshModelCatalog(environment);
   if (provider === "claude-code") return claudeCatalog({ environment, homeDirectory });
   if (provider === "codex") return codexCatalog(executable, { run, environment });
-  if(PORTABLE_RUNTIME_IDS.includes(provider))return portableCatalog(provider,executable,{environment,homeDirectory,run});
+  if(STREAM_RUNTIME_IDS.includes(provider))return portableCatalog(provider,executable,{environment,homeDirectory,run});
   throw new Error("provider 必须是已支持的 Runtime ID");
 }
 

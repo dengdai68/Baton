@@ -228,9 +228,33 @@ test('lanes join retries across pages, preserving the latest failure and indepen
   assert.deepEqual(shown(waiting),[]);
   assert.equal(bars(waiting)[0].failed,false);
   assert.equal(pending.has('two'),false);
-  assert.equal(rowType({kind:'artifact',workspaceVisible:false},true),null);
-  assert.equal(rowType({kind:'artifact',workspaceVisible:true},false),null);
-  assert.equal(rowType({kind:'artifact',workspaceVisible:true},true),'file');
+});
+
+test('lane files follow current changes, including deletions but excluding untouched clones and reverts',async()=>{
+  const {rowType}=await laneProjection();
+  const file={kind:'artifact',name:'clone/src.js',workspaceVisible:true};
+  const changes=new Map([[file.name,'M'],['other/src.js','A']]);
+  assert.equal(rowType(file,changes),'file');
+  assert.equal(rowType(file),null);
+  assert.equal(rowType({...file,workspaceVisible:false},changes),null);
+  assert.equal(rowType({...file,name:'clone/README.md'},changes),null);
+  changes.delete(file.name);
+  assert.equal(rowType(file,changes),null);
+  changes.set(file.name,'D');
+  assert.equal(rowType({...file,workspaceVisible:false,deleted:true},changes),'file');
+  assert.equal(rowType(file,changes),null);
+});
+
+test('lane omits legacy dispatch and instruction rows but keeps delivered mentions',async()=>{
+  const {rowType,laneMessage}=await laneProjection();
+  for(const kind of ['dispatch','instruction']){
+    const item={kind,messageId:'m',recipientId:'a',summary:'<mention:a/> test'};
+    assert.equal(rowType(item),null);
+    item.deliveries=[{sourceMessageId:'m',recipientAgentId:'a'}];
+    assert.equal(rowType(item),'msg');
+    assert.equal(laneMessage(item,new Map()).kind,'mention');
+    assert.equal(rowType({...item,summary:'old request'}),null);
+  }
 });
 
 test('painted bars are disjoint per employee even at coincident anchors, without merging waits or hiding failures',async()=>{

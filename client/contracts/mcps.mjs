@@ -4,8 +4,8 @@ import { extensionDirectory } from './queries.mjs';
 const mcp = object({
   name: str("安装名称，最多80字符；重复 create 时同名覆盖（去首尾空格、区分大小写）。"),
   description: str("说明，最多500字符。"),
-  content: str("JSON字符串：只含一个mcpServers服务。stdio、SSE、Streamable HTTP 九种 Runtime 均支持；HTTP 类型接受 http/streamableHttp/streamable-http。stdio " +
-    "可选 cwd（绝对目录）、env_vars（环境变量名数组），通过统一私有启动器在九种 Runtime 中保留这些配置。")
+  content: str("JSON字符串：只含一个mcpServers服务。stdio、SSE、Streamable HTTP 各 Runtime 均支持；HTTP 类型接受 http/streamableHttp/streamable-http。stdio " +
+    "可选 cwd（绝对目录）、env_vars（环境变量名数组），通过统一私有启动器在各 Runtime 中保留这些配置。")
 }, ["name", "content"]);
 
 const updateInput = object({

@@ -237,7 +237,7 @@
       "paths": ["client/runtime-providers.mjs"],
       "localReadme": "client/README.md",
       "ownerDoc": "docs/29-runtime-providers.md",
-      "tests": ["tests/portable-runtime.test.mjs", "scripts/test-portable-runtimes.mjs"],
+      "tests": ["tests/headless-runtime.test.mjs", "tests/portable-runtime.test.mjs", "scripts/test-portable-runtimes.mjs"],
       "whenChanged": {
         "mustUpdate": ["docs/29-runtime-providers.md", "client/README.md"]
       }
@@ -662,7 +662,7 @@
       "paths": ["server/orchestrator.mjs"],
       "localReadme": "server/README.md",
       "ownerDoc": "docs/02-system-architecture.md",
-      "tests": ["tests/smoke.test.mjs", "tests/dispatch-routing.test.mjs", "tests/task-parallel.test.mjs", "tests/task-attachments.test.mjs"],
+      "tests": ["tests/smoke.test.mjs", "tests/dispatch-routing.test.mjs", "tests/task-parallel.test.mjs", "tests/task-attachments.test.mjs", "tests/coordinate.test.mjs"],
       "whenChanged": {
         "mustUpdate": ["docs/02-system-architecture.md", "server/README.md"]
       }
@@ -863,10 +863,10 @@
     },
     {
       "id": "server.runtime.portable-cli",
-      "paths": ["server/runtime/portable-cli.mjs", "server/runtime/structured-result.mjs", "server/runtime/portable-stop-hook.mjs", "server/runtime/portable-stop-client.mjs"],
+      "paths": ["server/runtime/headless-cli.mjs", "server/runtime/portable-cli.mjs", "server/runtime/structured-result.mjs", "server/runtime/portable-stop-hook.mjs", "server/runtime/portable-stop-client.mjs"],
       "localReadme": "server/runtime/README.md",
       "ownerDoc": "docs/29-runtime-providers.md",
-      "tests": ["tests/portable-runtime.test.mjs", "scripts/test-portable-runtimes.mjs"],
+      "tests": ["tests/headless-runtime.test.mjs", "tests/portable-runtime.test.mjs", "scripts/test-portable-runtimes.mjs"],
       "whenChanged": {
         "mustUpdate": ["docs/29-runtime-providers.md", "server/runtime/README.md"]
       }
@@ -1003,7 +1003,7 @@
       "paths": ["server/store/dispatch.mjs"],
       "localReadme": "server/README.md",
       "ownerDoc": "docs/03-domain-model.md",
-      "tests": ["tests/dispatch-routing.test.mjs"],
+      "tests": ["tests/dispatch-routing.test.mjs", "tests/task-patrol.test.mjs"],
       "whenChanged": {
         "mustUpdate": ["docs/03-domain-model.md", "server/README.md"]
       }
@@ -1382,7 +1382,7 @@
       "paths": ["web/styles/"],
       "localReadme": "web/README.md",
       "ownerDoc": "docs/06-design-system.md",
-      "tests": ["tests/renderer-startup.test.mjs", "tests/electron.test.mjs", "tests/settings.test.mjs"],
+      "tests": ["tests/renderer-startup.test.mjs", "tests/electron.test.mjs", "tests/settings.test.mjs", "scripts/test-packaged-electron.mjs"],
       "whenChanged": {
         "mustUpdate": ["docs/06-design-system.md", "web/README.md"]
       }

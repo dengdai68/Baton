@@ -2,7 +2,7 @@
 
 桌面与手机共用 addresses.mjs 的 messageTokenizer，在 Markdown 识别引用定义前保留主机端口日志。
 
-任务协作投影透传消息的 Run 内 sequence，保持与历史查询一致。
+单聊、群聊和任务协作按姓名、#序号、时间展示消息头。序号取自当前消息，分页沿用原号，未落库时留空。共享控制台过滤原生 api_retry，保留最终错误与平台重试计划。
 
 员工群聊回复的 mentionAgentIds 为空时仅保存，已保存记录带会话序号 sequence。
 
@@ -99,11 +99,11 @@ workflow-description.mjs 是不读文件、不执行派工的纯投影：将工�
 
 工作流文字投影继续排除position及端口等呈现参数；process单出口、condition分支由Store写入校验，编辑器与CLI同步。既有冻结workflow.md不修改。
 
-共享 runtime-providers.mjs 统一九种 Runtime ID、显示名、执行文件、思考词汇和原生会话标识；`runtimeDisplayName` 组合显示名与模型用于交接记录。不拥有调用或领域状态。
+共享 runtime-providers.mjs 统一十四种 Runtime ID、显示名、执行文件、思考词汇和原生会话标识；`runtimeDisplayName` 组合显示名与模型用于交接记录。不拥有调用或领域状态。
 
 Runtime 原生 thinking 与最终回复使用不同事件类型；Cursor thinking delta 仅作为公开思考呈现，不可用作完成或会话确认。
 
-市场兼容标签复用 RUNTIME_IDS 九项；原生扩展适配与组件边界见 docs/29。市场详情显式检查兼容性后刷新当前目录，不变更员工选择或历史。
+市场兼容标签复用 RUNTIME_IDS 十四项；原生扩展适配与组件边界见 docs/29。市场详情显式检查兼容性后刷新当前目录，不变更员工选择或历史。
 
 runtime-providers 思考集合同步新增六项；OpenCode 可用档位是模型返回的 native variant，服务端最终按所选模型验证。
 
@@ -209,3 +209,5 @@ console-projections.mjs 的 messageFilePath 供桌面和手机解析任务目录
 普通任务创建、更新的 CLI 输入支持 `attachmentPaths`，HTTP 只接收 `attachmentIds`。共享投影将输入附件放在 `task_created` 记录中。
 
 工作流以首个节点为起点。普通节点可连接多个不同去向，`edges[].condition` 是出口的自然语言说明，留空表示默认出口，最多一个。`description` 保留完整交接说明。旧 `condition` 节点兼容读取和保存。普通交接可以返工，前置依赖禁止成环。经理结合实际证据选择去向，平台不执行表达式。
+
+STREAM_RUNTIME_IDS 包括 portable 和 headless 两组 CLI。任务和沟通控制台共享正文、公开思考、工具与错误的展示规则，保留执行级提示词快照入口。

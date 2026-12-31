@@ -1,8 +1,10 @@
 # 工程脚本
 
+test-packaged-electron.mjs 检查任务协作消息序号、宽窄窗口群聊序号及单聊双方的消息序号。
+
 打包与可移植 Runtime 验证按本轮消息和实际 MCP 注册识别待验收答疑，不依赖提示词中的内部投递类型。
 
-任务详情回归覆盖概要复制与打开目录、工作流详情靠右和折叠状态、成员详情入口。工作流详情文案随语言切换。
+安装包回归检查沟通和任务员工详情弹窗中的运行配置行距与标签对齐。任务详情回归覆盖概要复制与打开目录、工作流详情靠右和折叠状态、成员详情入口。工作流详情文案随语言切换。
 test-trace-lanes.mjs 以三项工作区标签验证点名投递，核对收件人箭头、姓名和无障碍说明，并在从控制台返回前关闭弹窗。
 
 真实任务脚本通过 coordinate 登记派工与验收。运行 BATON_COORDINATE_REAL=1 node scripts/test-coordinate-real.mjs <provider> [model] 使用本机已有登录进行隔离验证，会消耗模型额度。沟通验证检查单聊正文、续接及群聊显式点名。
@@ -26,7 +28,7 @@ test-trace-lanes.mjs 以三项工作区标签验证点名投递，核对收件�
 
 `migrate-data-home.mjs` 从 `server/storage-layout.mjs` 读取旧配置与开发实例的目标目录名。安装包只把脚本放在 asar 之外（`Resources/scripts/`），布局文件留在 `app.asar` 内供后台服务加载；脚本在安装包中经 Electron 的 Node 模式（`ELECTRON_RUN_AS_NODE=1`）从 `app.asar/server/` 读取布局，供停机迁移时独立运行。入口按真实路径判断，经符号链接目录运行也会执行。`test-packaged-electron.mjs` 在隔离目录实际运行包内脚本的演练模式。它逐个比对 `apps/electron`、`server`、`web`、`client`、`cli` 的源码与 `app.asar` 内容，跳过 electron-builder 按扩展名排除的 `.d.ts` 类型声明。隔离实例默认放在仓库的 `.data/packaged-*`；仓库位于 launchd 无法读取的数据卷时（服务注册报 `Bootstrap failed: 5`），用 `BATON_PACKAGED_EVIDENCE_PARENT=/private/tmp/<目录>` 改放位置，结束后删除该目录。
 
-`test-trace-lanes.mjs` 核对泳道和产物快照 ID、Python 虚拟环境过滤、触顶加载和重进任务的默认视图。桌面交互覆盖沟通加号与选择器、四个任务图标及键盘切换、待答数量和精确回复、文件来源切换、宽窄窗口的固定工具栏、10 MiB HTML 的静态预览与原文切换。
+`test-trace-lanes.mjs` 核对泳道和产物快照 ID、真实本地 clone 原文件与新增文件的区分、Python 虚拟环境过滤、触顶加载和重进任务的默认视图。桌面交互覆盖沟通加号与选择器、四个任务图标及键盘切换、待答数量和精确回复、文件来源切换、宽窄窗口的固定工具栏、10 MiB HTML 的静态预览与原文切换。
 
 `node scripts/test-trace-lanes.mjs` 在隔离 Electron、数据库与工作目录验证分页、协作类型、执行和历史快照定位、回放、CLI 与人工确认。夹具还会读取渲染后的 SVG 坐标，核对交错派工时每个收件人的箭头和执行条，并比较记录与泳道的左侧切换位置。添加 `--real` 默认调用真实 Claude Code，`BATON_TRACE_PROVIDER=codex|dsh` 可验证对应 Runtime；`BATON_TRACE_LANES_APP` 可指定待验收的本机应用包。
 
@@ -191,7 +193,7 @@ test-roles-ui 覆盖角色/插件/MCP 框内多选添加/移除、无排序操�
 
 `BATON_DIRECT_COMMUNICATION_REAL=1 node scripts/test-communication-direct-real.mjs`：在隔离 Store 中实际调用三种 Runtime，验证私聊连续两轮原生会话续接、群聊直接答复与 coordinate 点名，并检查没有额外唤醒。
 
-`BATON_TASK_COLLABORATION_REAL=1 node scripts/test-task-collaboration-real.mjs` 使用隔离 Electron 和真实 Claude：首轮真实经理输出注入丢失协调字段，验证原会话收到具体拒收原因并纠正，真实经理使用含 instruction 的单人派工并实际送达员工；真实员工首轮结束后注入鉴权错误，验证 failed 锁定、原员工/会话重试、完成交付和界面人类确认。故障是验收注入，不冒充 Provider 实际故障。证据保存在 .data/task-collaboration-real-*；可用 BATON_TASK_COLLABORATION_RESUME 指定该脚本失败的隔离目录续验。`test-collaboration-flow.mjs` 覆盖角色消息过滤和跨日志分页的提示词定位。
+`BATON_TASK_COLLABORATION_REAL=1 node scripts/test-task-collaboration-real.mjs` 使用隔离 Electron 和真实 Claude：验证经理首轮只回复正文正常结束，收到后续人类指令后在原会话点名派工并实际送达员工；真实员工首轮结束后注入鉴权错误，验证 failed 锁定、原员工/会话重试、完成交付和界面人类确认。故障是验收注入，不冒充 Provider 实际故障。证据保存在 .data/task-collaboration-real-*；可用 BATON_TASK_COLLABORATION_RESUME 指定该脚本失败的隔离目录续验。`test-collaboration-flow.mjs` 覆盖角色消息过滤和跨日志分页的提示词定位。
 
 协作 UI 验收额外检查任务详情无独立问题面板；真实任务验收要求员工在交接正文报告问题、处理过程和验证结果。Provider 夹具不再输出已移除的问题清单字段。
 

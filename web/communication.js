@@ -610,6 +610,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       return viewHtml`${dayDivider}<article class="communication-message ${human ? "from-human" : ""}" data-chat-message="${message.id}"
         ${message.outgoing ? viewHtml`data-outgoing-state="${message.outgoing.status}"` : ''} data-tone="${communicationSenderTone(message.sender)}"
         data-sender-color="${identityColor(member.color)}"><header>${messageMemberButton(profile, avatar)}<strong>${messageMemberButton(profile, partyName(message.sender.type, message.sender.name))}</strong>
+        ${message.sequence ? viewHtml`<span class="message-sequence">#${message.sequence}</span>` : ''}
         <time title="${date(message.createdAt)}" datetime="${message.createdAt}">${formatMessageTime(message.createdAt)}</time></header>
         <div class="communication-body communication-markdown">${content}</div>${attachments ? viewHtml`<div class="communication-message-attachments">${attachments}</div>` : ''}
         ${outgoingMessageFeedback(message.outgoing, 'chat')}${retryStatus}${controls}</article>`;

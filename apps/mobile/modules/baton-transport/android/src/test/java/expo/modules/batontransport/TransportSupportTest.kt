@@ -7,6 +7,24 @@ import org.junit.Test
 // JVM tests for the platform-independent transport rules (same behavior as the iOS module).
 // Run: cd apps/mobile/android && ./gradlew :baton-transport:testDebugUnitTest -i
 class TransportSupportTest {
+  @Test
+  fun crashReportIncludesFabricDetailsWithoutExceptionMessages() {
+    val cause = IllegalStateException("The specified child already has a parent. SECRET")
+    val error = IllegalStateException("addViewAt: failed to insert view [2560] into parent [3186] at index 7", cause)
+    val frame = StackTraceElement("SurfaceMountingManager", "addViewAt", "private.kt", 289)
+    error.stackTrace = Array(20) { frame }
+    val reason = androidCrashReason(error, "task.details", 1798701872003L, "task.members.saved" to 1798701872000L) {
+      if (it == 2560) "ReactViewGroup" else throw IllegalStateException("SECRET")
+    }
+    assertEquals(true, reason.contains("at:1798701872003 page:task.details last:task.members.saved:3ms view:2560:ReactViewGroup parent:3186 index:7"))
+    assertEquals(true, reason.contains("kind:child_already_attached cause:java.lang.IllegalStateException"))
+    assertEquals(true, reason.contains("SurfaceMountingManager.addViewAt:289"))
+    assertEquals(false, reason.contains("SECRET") || reason.contains("private.kt"))
+    assertEquals(true, reason.matches(Regex("""android:[\w.$-]{1,100}( [\w.$:+-]{1,120}){0,12}""")))
+    val other = androidCrashReason(Exception("SECRET"), "chat", 10002L, "task.members.saved" to 1L) { error("no view lookup") }
+    assertEquals(false, other.contains("SECRET") || other.contains("view:") || other.contains("last:"))
+  }
+
   private fun log(message: String) = println("[TransportSupportTest] $message")
 
   private fun feedAll(parser: EventStreamParser, vararg chunks: String): List<ServerEvent> =

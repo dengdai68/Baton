@@ -38,7 +38,7 @@ test('relative context directory inputs fail before native startup',async()=>{
 
 test('Cursor native thinking deltas remain public thinking content, never final answers',()=>{
  const p=portableEvents('cursor',{session:{sessionId:uuid,resume:false},content:executionContent});
- p.normalize({type:'system',subtype:'init',session_id:uuid});const event=p.normalize({type:'thinking',subtype:'delta',text:'A public reasoning fragment'});
+ p.normalize({type:'system',subtype:'init',session_id:uuid});assert.deepEqual(p.normalize({type:'thinking',subtype:'delta',text:'A public '}),[]);p.normalize({type:'thinking',subtype:'delta',text:'reasoning fragment'});const [event]=p.normalize({type:'thinking',subtype:'completed'});
  assert.equal(event.data.presentation,'thinking');assert.equal(event.content.fields.thinking.text,'A public reasoning fragment');assert.throws(()=>p.getFinal(),/完成/);
 });
 
@@ -71,7 +71,7 @@ test('OpenCode projects enabled native model variants without provider settings'
  await assert.rejects(runtimeModelCatalog({provider:'cursor'},{environment:{},run:async()=>({stdout:'invalid output'})}),/未返回可选模型/);
 });
 
-test('all nine fixed slots and effort validation agree with CLI; profile edits preserve old task snapshots',()=>{
+test('all registered fixed slots and effort validation agree with CLI; profile edits preserve old task snapshots',()=>{
  const store=createStore({workspaceRoot:join(tmpdir(),'af-native-frozen-workspace')});try{
   assert.deepEqual(store.listRuntimeProfiles().map(p=>p.provider),RUNTIME_IDS);
   for(const provider of PORTABLE_RUNTIME_IDS){
@@ -120,11 +120,18 @@ test('Gemini projects connection settings into a stable private home without loa
  const settings=join(native,'.gemini/settings.json');await writeFile(settings,JSON.stringify(original));const oauth=join(native,'.gemini/oauth_creds.json');await writeFile(oauth,'must not be parsed by adapter');
  const command=join(root,'cli'),capture=join(root,'capture.json');await writeFile(command,`#!/usr/bin/env node
 import{readFile,writeFile}from'node:fs/promises';import{join}from'node:path';let text='';for await(const part of process.stdin)text+=part;
-await writeFile(${JSON.stringify(capture)},JSON.stringify({home:process.env.GEMINI_CLI_HOME,settings:JSON.parse(await readFile(join(process.env.GEMINI_CLI_HOME,'.gemini/settings.json'),'utf8')),reference:process.env.GOOGLE_APPLICATION_CREDENTIALS}));
+await writeFile(${JSON.stringify(capture)},JSON.stringify({args:process.argv.slice(2),home:process.env.GEMINI_CLI_HOME,settings:JSON.parse(await readFile(join(process.env.GEMINI_CLI_HOME,'.gemini/settings.json'),'utf8')),reference:process.env.GOOGLE_APPLICATION_CREDENTIALS}));
 for(const e of ${JSON.stringify(frames('gemini'))})console.log(JSON.stringify(e));`,{mode:0o700});
  const input={runtime:{provider:'gemini',executable:command},environment:{...process.env,HOME:native,GEMINI_CLI_HOME:native},workspacePath:workspace,traceDirectory:trace,runId:'task-run',runtimeMemberId:'same-member',executionKey:'trace-1',prompt:'Verify',onEvent:async()=>{}};
  await runRuntime(input);const first=JSON.parse(await readFile(capture,'utf8'));assert.equal(first.settings.security.auth.selectedType,'gemini-api-key');assert.deepEqual(first.settings.model,{name:'manual-native'});assert.equal(first.settings.env,undefined);assert.equal(first.settings.experimental.newPreference,true);assert.deepEqual(first.settings.mcpServers,{});assert.equal(first.settings.hooks,undefined);assert.deepEqual(first.settings.skills,{enabled:false});assert.deepEqual(first.settings.hooksConfig,{enabled:false});assert.deepEqual(first.settings.mcp,{allowed:[]});assert.equal(first.reference,oauth);assert.notEqual(first.home,native);
  await runRuntime({...input,executionKey:'trace-2',session:{sessionId:uuid,resume:true}});const second=JSON.parse(await readFile(capture,'utf8'));assert.equal(second.home,first.home);
+ for (const call of [first,second]) {
+   assert.ok(call.args.some((value,i)=>value==='--include-directories' && call.args[i+1]==='/'));
+   assert.equal(call.settings.context.loadMemoryFromIncludeDirectories,false);
+ }
+ await runRuntime({...input,formatCorrection:true});
+ const correction=JSON.parse(await readFile(capture,'utf8'));
+ assert.ok(!correction.args.includes('/') && correction.args.includes('--admin-policy'));
  await runRuntime({...input,runtimeMemberId:'other-member'});assert.notEqual(JSON.parse(await readFile(capture,'utf8')).home,first.home);assert.deepEqual(JSON.parse(await readFile(settings,'utf8')),original);assert.equal(await readFile(oauth,'utf8'),'must not be parsed by adapter');
 });
 

@@ -10,9 +10,19 @@ export function validAction(line:string) {
   return /^\d{13} (touch|open) (task|chat|settings|projects|agents|teams|other)$/.test(line);
 }
 
+function screenName(segments:readonly string[]) {
+  return segments.map(part=>part==='tasks'?'task':part==='chats'?'chat':part).find(part=>screens.has(part)) ?? 'other';
+}
+
+export function crashPage(segments:readonly string[]) {
+  if(segments[0]==='task' && ['members','details','compose','console','file','files','browse','confirm'].includes(segments[1])) {
+    return 'task.'+segments[1];
+  }
+  return screenName(segments);
+}
+
 export function actionLine(kind:'open'|'touch', segments:readonly string[], now=Date.now()) {
-  const screen=segments.map(part=>part==='tasks'?'task':part==='chats'?'chat':part).find(part=>screens.has(part)) ?? 'other';
-  return logTime(now)+' '+kind+' '+screen;
+  return logTime(now)+' '+kind+' '+screenName(segments);
 }
 
 // String stacks have no trustworthy message/frame boundary. Only this fixed

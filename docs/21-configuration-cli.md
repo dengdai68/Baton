@@ -71,7 +71,7 @@ mcps update ID --file patch.json 编辑名称/说明/单服务 JSON，至少提�
 
 员工通过 `runtime.profileId` 引用连接，扩展只接受完整 `extensionSelection:{pluginIds:[],mcpIds:[]}`。拒绝单 Skill、员工 `mcpJson`、手工路径及派生字段。工作流用 `staffingGuidance` 表达人员需求；员工仅 business/manager 两类，仓库说明写入 systemPrompt；拒绝 developer 与 repository 输入。`pluginSources`、工作流 `ownerRole/repositoryPath/reuseOwnerFrom` 不属于当前写入协议。
 
-插件：`plugins list` 默认列出已装摘要。`plugins list --online --search TEXT` 搜索公共目录，可用 `--page N` 或 `--all`。响应含 catalogRevision、条目名、来源路径、提交和许可证。将 `{"catalogId":"brand-guidelines"}` 写入 source.json，运行 `plugins import --file source.json` 即可单项安装；附加 catalogRevision 可校验目录版本。`plugins get ID` 按需返回 Skill/Subagent/Hook 详情。`plugins import --file source.json` 接受 `{"url":"https://…git"}` 或 `{"path":"/absolute/plugins"}`，优先识别根 [Baton 市场清单](15-employee-runtime-configuration.md#baton-市场清单)，一次原子安装来源中全部插件和 Skill，返回插件摘要与拆分 MCP 摘要；组件定义错误返回 warnings，清单、路径或完整性错误拒绝整批发布。不再接受 discover/sourceId/pluginName 或安装信任参数。自带 MCP 另入 MCP 市场，员工单独选择，不随插件启用。`mcps create --file mcp.json` 安装单服务 JSON，支持 stdio/SSE/Streamable HTTP，九种 Runtime 均可用；`mcps get ID` 返回脱敏 JSON。安装不执行 Hook/依赖、不自动绑定。员工 create/update 可指定 status 为 active/inactive。详细字段用操作后的 `--help` 查看。
+插件：`plugins list` 默认列出已装摘要。`plugins list --online --search TEXT` 搜索公共目录，可用 `--page N` 或 `--all`。响应含 catalogRevision、条目名、来源路径、提交和许可证。将 `{"catalogId":"brand-guidelines"}` 写入 source.json，运行 `plugins import --file source.json` 即可单项安装；附加 catalogRevision 可校验目录版本。`plugins get ID` 按需返回 Skill/Subagent/Hook 详情。`plugins import --file source.json` 接受 `{"url":"https://…git"}` 或 `{"path":"/absolute/plugins"}`，优先识别根 [Baton 市场清单](15-employee-runtime-configuration.md#baton-市场清单)，一次原子安装来源中全部插件和 Skill，返回插件摘要与拆分 MCP 摘要；组件定义错误返回 warnings，清单、路径或完整性错误拒绝整批发布。不再接受 discover/sourceId/pluginName 或安装信任参数。自带 MCP 另入 MCP 市场，员工单独选择，不随插件启用。`mcps create --file mcp.json` 安装单服务 JSON，支持 stdio/SSE/Streamable HTTP，十四种 Runtime 均可用；`mcps get ID` 返回脱敏 JSON。安装不执行 Hook/依赖、不自动绑定。员工 create/update 可指定 status 为 active/inactive。详细字段用操作后的 `--help` 查看。
 
 `runtimes models PROVIDER` 返回真实模型/思考等级目录；`effort` 空值使用 CLI 默认。详细参数以当前命令帮助为准。
 
@@ -209,7 +209,7 @@ runtimes update 的 environment 与 agents create/update 的 runtime.environment
 
 任务恢复沿用原命令和输入。`retry-failed-node` 的 `workflowNodeId` 用于校验当前失败节点，协调失败使用 `retry-orchestration`。提交一次即恢复同一 Run 所有尚未解决的失败投递。已成功、已手动终止和自动退避中的其他投递不重发。仍有成员执行时拒绝恢复，可从 `tasks progress` 查看进度。
 
-`baton tasks timeline` 保留重试和文件历史。JSON 文件条目的 `workspaceVisible` 表示读取时该路径在当前文件树是否可见，文本会标出「当前文件不可见」。命令参数与分页游标不变。
+`baton tasks timeline` 保留重试和文件历史。JSON 文件条目的 `workspaceVisible` 表示读取时该路径在当前文件树是否可见，文本会标出「当前文件不可见」。泳道再按 `tasks changes` 返回的路径筛选。命令参数与分页游标不变。
 
 ## 任务项目与桌面导航
 
@@ -258,3 +258,5 @@ baton runtimes check-update ID 启动检查，baton runtimes update-status ID �
 工作流以首个节点为起点。普通节点可连接多个不同去向，`edges[].condition` 是出口的自然语言说明，留空表示默认出口，最多一个。`description` 保留完整交接说明。旧 `condition` 节点兼容读取和保存。普通交接可以返工，前置依赖禁止成环。经理结合实际证据选择去向，平台不执行表达式。
 
 `tasks list --json` 在有进行中或阻塞节点时包含 `workflow.active`。`tasks progress` 继续展示完整节点状态。
+
+runtimes 的 list、get、update、models、test 和版本查询共用固定目录。新增 antigravity、grok、muse、trae、qoder。模型可手工指定，未核验升级来源时 upgrade 不可用。

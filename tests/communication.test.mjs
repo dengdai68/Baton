@@ -100,6 +100,19 @@ test('communication groups days once and resolves member avatars without adding 
   assert.match(human, /<time title=.*datetime=/);
 });
 
+for (const kind of ['group', 'agent']) test(`only persisted messages show their own sequence after the sender (${kind})`,async t=>{
+  const f=communicationReaderFixture(t);
+  f.mount(); f.take('').resolve({conversations:[]});
+  const result=f.result(['01','02','03']); result.conversation.kind=kind;
+  result.messages[0].sequence=81;
+  result.messages[1].sequence=82;
+  result.messages[1].replyToSequence=81;
+  result.messages[1].sender={type:'human',name:'你'};
+  f.take('/a').resolve(result);await f.flush();
+  const html=f.query('.communication-messages').innerHTML;
+  assert.deepEqual([...html.matchAll(/<\/strong>\s*<span class="message-sequence">#(\d+)<\/span>\s*<time/g)].map(m=>m[1]),['81','82']);
+});
+
 test('communication Markdown accents use the same exact member identity as its avatar', async t => {
   const avatars=[],f=communicationReaderFixture(t,{renderAvatar:(member,className)=>{if(className==='communication-message-avatar')avatars.push(member);return '';}});f.mount();
   f.take('').resolve({conversations:[]});
@@ -592,6 +605,8 @@ test('A to B to A preserves reply links without copying A own native output back
   const root=await mkdtemp(join(tmpdir(),'af-chat-input-receipts-')),store=createStore();t.after(async()=>{store.close();await rm(root,{recursive:true,force:true});});
   const chat=store.openCommunication({kind:'group',name:'receipt',memberAgentIds:['agent_analyst','agent_designer']}),calls=[];
   const service=createCommunicationService(store,{root:join(root,'communications'),invoke:async input=>{
+    assert.equal(input.runtimeMemberId,calls.length===1?'agent_designer':'agent_analyst');
+    assert.equal(input.runId,chat.id);
     calls.push(input.prompt);
     if(calls.length===3){assert.doesNotMatch(input.prompt,/A_OWN_OUTPUT/);assert.match(input.prompt,/B_NEW_QUESTION|replyToMessageId/);}
     const targets=calls.length===1?['agent_designer']:calls.length===2?['agent_analyst']:[];return {finalText:targets.map(id=>'<mention:'+id+'/> ').join('')+(calls.length===1?'A_OWN_OUTPUT':calls.length===2?'B_NEW_QUESTION':'DONE')};
@@ -647,7 +662,7 @@ for(const provider of ['codex','claude-code']) for(const kind of ['agent','group
     const {events,traces}=store.getCommunicationConsole(chat.id,{agentId});
     const synced=events.filter(e=>e.data.traceId===traces.at(-1).id && e.data.providerEventType==='instructions.synced');
     assert.equal(synced.length,Number(provider==='codex' && resume && prior!==sha));
-    assert.ok(synced.every(e=>e.type==='runtime.event' && retainsConsoleEvent(e) && e.data.presentation==='system' && e.message==='已向 Codex 原生会话写入更新后的应用指令。'));
+    assert.ok(synced.every(e=>e.type==='runtime.event' && !retainsConsoleEvent(e) && e.data.presentation==='system' && e.message==='已向 Codex 原生会话写入更新后的应用指令。'));
     t.diagnostic(`第 ${calls.length} 次调用：续接=${resume}，入参回执=${prior?.slice(0,8)||'缺失'}，本轮摘要=${sha.slice(0,8)}，同步事件=${synced.length}`);
     return sha;
   };

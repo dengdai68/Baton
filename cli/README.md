@@ -107,7 +107,7 @@ tasks message 在待验收时先返回 interactionOnly=true，表示以答疑投
 
 tasks message 接受自动化触发记录中的 taskId，消息只投递到相应轮次。recipientAgentId 可省略，默认发给当前 Run 的项目经理；显式提供需为当前 Run 成员 ID。多人使用 `recipientAgentIds` 数组，按成员 ID 去重，每人独立投递一次。tasks reply 仍必须指定待答问题 ID，普通消息不会被猜成澄清回答；回执保留实际接收方。
 
-插件/MCP 跨 Runtime 支持按源标准计划统一查询；既有安装无需重装，`plugins get` 可核对每种 Runtime 的当前原因。输入命令不新增兼容转换开关，MCP cwd/env_vars 在九种 Runtime 共用私有启动器，详见 docs/26。
+插件/MCP 跨 Runtime 支持按源标准计划统一查询；既有安装无需重装，`plugins get` 可核对每种 Runtime 的当前原因。输入命令不新增兼容转换开关，MCP cwd/env_vars 在十四种 Runtime 共用私有启动器，详见 docs/26。
 
 插件导入/查询共享源标准 v3：已知 Claude 模型别名在其他 Runtime 继承目标模型；单行描述冒号在原生投影规范化，未知结构明确拒绝。某个已安装插件格式错误在该条兼容原因中显示，不阻塞全部列表；原始源和冻结任务不改写。命令、输入 schema 和引用输出不新增转换参数。
 
@@ -158,7 +158,7 @@ mcps tools ID [--refresh]查询真实工具名称、说明、inputSchema/outputS
 mcps tools支持--search名称/说明筛选后分页，默认每页20条，--page N与--all互斥；--all返回全部匹配工具。输出tools、匹配total、服务availableTotal、page/pageSize/totalPages/hasMore及checkedAt；与App详情搜索和20条分页相同，查询只读取一次工具定义。
 
 
-Runtime list/get/update/test/models 覆盖九项，可用固定 ID、Provider ID 或完整显示名；模型默认/手工输入、已安装开关及 effort 和 App/HTTP/Store 同步。原生插件/子代理/MCP 投影及逐组件兼容边界见 docs/29，不把静态支持当真实账号验证。
+Runtime list/get/update/test/models 覆盖十四项，可用固定 ID、Provider ID 或完整显示名；模型默认/手工输入、已安装开关及 effort 和 App/HTTP/Store 同步。原生插件/子代理/MCP 投影及逐组件兼容边界见 docs/29，不把静态支持当真实账号验证。
 
 新增六种 Runtime 的基础 Skill/可适配 Command 插件、独立子代理、原生 MCP、私有配置及不兼容组件边界见 [多 Runtime 接入](../docs/29-runtime-providers.md)。App 市场详情“检查兼容性”与 CLI `plugins check-compatibility ID` / `mcps check-compatibility ID` 等价；仅刷新当前目录摘要，不改写安装、员工/角色绑定或历史。
 
@@ -219,7 +219,7 @@ Baton 保留在菜单栏时可正常运行 tasks collaboration。CLIENT_UNAVAILA
 
 `tasks retry-failed-node` 和 `tasks retry-orchestration` 与客户端共用任务恢复逻辑，一次恢复同一 Run 中仍失败的所有投递。节点 ID 用于校验当前失败，成功结果和手动终止记录保留。
 
-`tasks timeline` 保留所有执行尝试和历史快照，文本标出当前文件不可见的路径，JSON 提供 `workspaceVisible`，与桌面泳道标记使用相同判断。
+`tasks timeline` 保留所有执行尝试和历史快照，文本标出当前文件不可见的路径，JSON 提供 `workspaceVisible`，桌面泳道再按 `tasks changes` 的路径筛选，删除路径仅显示删除快照。
 
 ## 任务项目与桌面导航
 
@@ -256,3 +256,5 @@ runtimes check-update、update-status、upgrade --yes 复用 Runtime 引用解�
 工作流以首个节点为起点。普通节点可连接多个不同去向，`edges[].condition` 是出口的自然语言说明，留空表示默认出口，最多一个。`description` 保留完整交接说明。旧 `condition` 节点兼容读取和保存。普通交接可以返工，前置依赖禁止成环。经理结合实际证据选择去向，平台不执行表达式。
 
 `tasks list` 在 `workflow.active` 中展示当前节点，`tasks progress` 列出冻结节点的完整状态。
+
+通过 runtimes list 查看十四个固定入口。使用 runtimes models trae 查询模型，使用 runtimes test trae --yes 发起真实连接测试。antigravity、grok、muse 与 qoder 使用相同命令。

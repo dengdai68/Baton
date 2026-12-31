@@ -101,6 +101,46 @@ test('stdio MCP rejects retired actions before registration, isolates member per
   assert.equal(store.listDispatches(run.id).filter(d=>d.purpose==='node').length,1);
 });
 
+test('two human messages get two ordinary manager replies without a correction or immediate patrol',async t=>{
+  const {store,run,root}=await fixture(t);
+  const prompts=[];
+  store.submitHumanMessage(run.id,{content:'解释一下这个别名。'});
+  await executeRun(store,run.id,{runFilesRoot:root,invoke:async input=>{
+    prompts.push(input.prompt);
+    if (prompts.length===1) store.submitHumanMessage(run.id,{content:'它是我设置的吗？'});
+    return {finalText:prompts.length===1?'这是账号别名。':'这个别名是我建议的。'};
+  }});
+  const w=store.getRunWorkspace(run.id);
+  assert.equal(prompts.length,2);
+  assert.ok(prompts.every(p=>!p.includes('协调纠错反馈')));
+  assert.deepEqual(w.traces.map(t=>t.status),['completed','completed']);
+  assert.deepEqual(w.dispatches.map(d=>[d.status,d.attempts]),[['done',1],['done',1]]);
+  assert.ok(!w.events.some(e=>e.type==='run.routing_incomplete'||e.type==='dispatch.retry_scheduled'));
+  assert.equal(w.run.status,'running');
+  assert.equal(store.prepareRunPatrol(run.id),false);
+  store.submitHumanMessage(run.id,{content:'现在提交验收。'});
+  assert.equal(store.prepareRunPatrol(run.id),true);
+  await executeRun(store,run.id,{runFilesRoot:root,invoke:async input=>{
+    await coordinateFixture(input,submit);
+    return {finalText:'已提交验收。'};
+  }});
+  assert.equal(store.getRun(run.id).status,'awaiting_acceptance');
+});
+
+test('invalid coordination calls return tool errors without turning a plain reply into a retry',async t=>{
+  const {store,run,root}=await fixture(t);
+  await executeRun(store,run.id,{runFilesRoot:root,invoke:async input=>{
+    await assert.rejects(coordinateFixture(input,{action:'submit',question:'不得创建问题'}));
+    await assert.rejects(coordinateFixture(input,{action:'consult',recipientAgentId:'missing',question:'不得创建问题'}));
+    return {finalText:'协调操作未成功。'};
+  }});
+  const w=store.getRunWorkspace(run.id);
+  assert.equal(w.run.status,'running');
+  assert.equal(w.pendingQuestions.length,0);
+  assert.deepEqual(w.traces.map(trace=>trace.status),['completed']);
+  assert.ok(!w.events.some(e=>e.type==='run.routing_incomplete'));
+});
+
 test('a manager may finish in prose while work remains, then submit after the member replies',async t=>{
   const {store,run,root}=await fixture(t);
   let turns=0;
@@ -276,7 +316,8 @@ test('pending acceptance routes an explicit mention and its reply as inquiries w
   await executeRun(store,run.id,{runFilesRoot:root,invoke:async input=>{
     const delivery=store.getDispatch(input.dispatchId);
     recipients.push(delivery.recipientAgentId);
-    assert.match(input.systemPrompt,/【输出协议】[^]*待验收时点名只用于沟通/);
+    assert.match(input.systemPrompt,/【输出协议】[^]*<mention:员工ID\/>/);
+    assert.match(input.systemPrompt,/待验收时，[^\n]*人类明确要求[^\n]*baton_task\.resume_execution/);
     assert.match(input.systemPrompt,/人类叫停时立即停止/);
     assert.equal(delivery.purpose,'inquiry');
     assert.equal(store.getRun(run.id).status,'awaiting_acceptance');

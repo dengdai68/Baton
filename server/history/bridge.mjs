@@ -162,7 +162,7 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
     if (memoryMcp) mcpServers.baton_memory = {...memoryMcp,alwaysLoad:true};
     await writeFile(configPath,JSON.stringify({mcpServers}),{mode:0o600});
     const prepared = {systemPrompt:'', ...input, historyMcp:{configPath,servers:mcpServers}};
-    const portable = PORTABLE_RUNTIME_IDS.includes(input.runtime?.provider);
+    const portable = STREAM_RUNTIME_IDS.includes(input.runtime?.provider);
     const invocation = portable ? { ...prepared, onPrompt: value => input.onPrompt?.(prepareSessionInput(value)) } : prepareSessionInput(prepared);
     if (!portable) await input.onPrompt?.(invocation);
     const result = await invoke(invocation);
@@ -176,4 +176,4 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
     await rm(directory,{recursive:true,force:true});
   }
 }
-import {PORTABLE_RUNTIME_IDS} from '../../client/runtime-providers.mjs';
+import {STREAM_RUNTIME_IDS} from '../../client/runtime-providers.mjs';

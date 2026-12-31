@@ -13,6 +13,11 @@ import { Txt } from '@/ui/text';
 
 // The phone only reads the service host's version status and shares the desktop artwork.
 const icons: Record<string, number> = {
+  'antigravity': require('../../../../../web/icons/runtime-antigravity.svg'),
+  'grok': require('../../../../../web/icons/runtime-grok.svg'),
+  'muse': require('../../../../../web/icons/runtime-muse.svg'),
+  'trae': require('../../../../../web/icons/runtime-trae.svg'),
+  'qoder': require('../../../../../web/icons/runtime-qoder.svg'),
   'claude-code': require('../../../../../web/icons/runtime-claude-code.svg'),
   'codex': require('../../../../../web/icons/runtime-codex.svg'),
   'cursor': require('../../../../../web/icons/runtime-cursor.svg'),

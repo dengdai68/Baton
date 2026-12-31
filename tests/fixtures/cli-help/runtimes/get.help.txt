@@ -1,6 +1,6 @@
 Baton CLI — Runtime / get
 
-固定九种原生 CLI Runtime，各一项；开关与模型配置共享，冻结工作不变。
+固定十四种原生 CLI Runtime，各一项；开关与模型配置共享，冻结工作不变。
 
 用法
   baton runtimes get ID — 读取完整详情

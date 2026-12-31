@@ -1,4 +1,4 @@
-import {runtimeLabel} from "../client/runtime-providers.mjs";
+import {runtimeLabel,RUNTIME_IDS} from "../client/runtime-providers.mjs";
 import { guide } from './commands.mjs';
 
 // Plain text only: untrusted names/errors must never emit terminal control codes.
@@ -55,7 +55,7 @@ Object.assign(labels, { previousId: '更新前 ID', employees: '已更新的员�
 Object.assign(labels, {running:'正在检查',lastCheckedAt:'最近检查',lastResult:'最近结果',checkedSources:'已检查来源',updatedPlugins:'已更新插件数',updates:'更新记录',errors:'未应用的来源',message:'说明'});
 Object.assign(labels, { compatibility:'Runtime 兼容性', supported:'支持', reasons:'不兼容原因', 'claude-code':'Claude Code', codex:'Codex', dsh:'DeepSeek Harness', providers:'支持的 Runtime' });
 Object.assign(labels, { addressedRecipient:'原消息指向', routingNote:'实际路由说明', deliveries:'关联投递（当前状态）', history:'执行明细（实际发生时间）', scope:'处理范围', currentStatus:'当前投递状态', currentStatusCode:'当前投递状态码', sourceLink:'来源关联依据', sourceNotice:'来源说明', recipientName:'接手成员', previousError:'此前错误（原记录）', endedAt:'结束时间', statusLabel:'本次执行结果', relatedEvents:'关联状态记录', acceptanceRecordId:'对应验收记录 ID', confirmationNote:'确认说明', files:'文件引用（最多8项）', purposeCode:'投递用途代码' });
-Object.assign(labels, Object.fromEntries(['cursor','gemini','qwen','kimi','pi','opencode'].map(id=>[id,runtimeLabel(id)])));
+Object.assign(labels, Object.fromEntries(RUNTIME_IDS.map(id=>[id,runtimeLabel(id)])));
 Object.assign(labels,{workspaceRoot:'工作目录',configurationRoot:'配置目录',configurationFile:'配置清单',businessRoot:'应用资料目录',databasePath:'数据库',runFilesRoot:'执行资料目录',runtimeConfigRoot:'扩展目录',authenticationRoot:'认证目录',logDirectory:'日志目录',restarting:'正在整理并重启'});
 const label = key => labels[key] ? `${labels[key]} (${key})` : text(key);
 Object.assign(labels, { autoRetry:'自动重试', attempt:'本次序号', limit:'上限' });

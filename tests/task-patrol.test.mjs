@@ -88,3 +88,20 @@ test('only stopping the final active Trace suspends the run; a new instruction r
     assert.notEqual(store.getRun(run.id).status,'paused');
   } finally { store.close(); }
 });
+
+test('an idle manager reply gets a full minute before patrol, without changing the scan interval',t=>{
+  const {store,run}=setup();
+  t.after(()=>store.close());
+  store.initializeDispatches(run.id);
+  const delivery=store.claimDispatch(run.id);
+  const trace=store.createTrace(run.id,{agentId:run.manager.id,workflowNodeId:delivery.workflowNodeId,type:'manager'});
+  store.attachDispatchTrace(delivery.id,trace.id);
+  store.completeTrace(trace.id);
+  store.completeDispatch(delivery.id);
+  const endedAt=Date.parse(store.getRunWorkspace(run.id).traces.at(-1).endedAt);
+  t.mock.method(Date,'now',()=>endedAt+59_999);
+  assert.equal(store.prepareRunPatrol(run.id),false);
+  t.mock.method(Date,'now',()=>endedAt+60_000);
+  assert.equal(store.prepareRunPatrol(run.id),true);
+  assert.equal(store.claimDispatch(run.id).patrol,true);
+});

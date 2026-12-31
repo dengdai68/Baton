@@ -62,3 +62,5 @@ Skill 的 `allowed-tools`（及 `allowedTools` 拼写）不参与平台 Runtime 
 后果：有效组件仍可使用，越界路径、完整性错误和损坏的批次清单会拒绝整批安装。
 
 以上兼容规则适用于显式安装的插件。任务内自动发现的仓库 Skill 仅提供受限的静态 Markdown，由 [Runtime 能力矩阵](29-runtime-providers.md#任务仓库-skill-与-runtime-能力矩阵) 定义，不解析仓库插件清单。
+
+五个 headless 入口对选中插件的基础 Markdown Skill 提供文件索引。插件含子代理或需执行的 Hook 时，市场兼容性检查明确拒绝绑定。独立 MCP 沿用平台启动器。

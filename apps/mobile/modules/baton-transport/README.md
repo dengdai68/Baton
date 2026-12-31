@@ -1,5 +1,7 @@
 # BatonTransport
 
+Android 的 `setCrashPage` 仅传固定页面和操作代号。未捕获异常时，原生模块在现有 `reason` 字段内记录原因和有限栈帧。仅在主线程尝试读取 Fabric 插入失败涉及的视图类型。视图已移除时保留数字标识，省略类型。编译时引用宿主已提供的 React Native 视图类，避免混淆后丢失类型名称。
+
 文件 GET 经直连或 Relay 流式写入应用缓存。可选 `downloadId` 关联 `onFileProgress` 的累计字节数；`client.file()` 返回完整本地 URI，供前台播放器和分享使用。
 
 `index.ts` 定义给 TypeScript 调用的接口，`expo-module.config.json` 登记两端模块。`ios/` 保存 Swift 源码和 podspec，`android/` 保存 Kotlin 源码、模块 Gradle 配置、清单及 JVM 测试。模块负责证书探测与校验、HTTP 请求、SSE、附件传输以及本机局域网 IP 读取（`localAddress`，供配对与请求头向 Mac 上报设备地址）。修改原生实现后按 [手机端构建说明](../../README.md) 重新构建目标平台。

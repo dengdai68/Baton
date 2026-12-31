@@ -267,7 +267,7 @@ test('instruction sync remains a visible system event in both consoles after reo
   for(const view of [store.getConsoleEvents(run.id,{agentId,traceId:trace.id}),store.getCommunicationConsole(chat.id,{agentId})]){
     const rows=view.events.filter(row=>row.data?.providerEventType==='instructions.synced');assert.equal(rows.length,1);
     const [row]=rows;assert.equal(row.type,'runtime.event');assert.ok(view.traces.some(trace=>trace.id===row.data.traceId));
-    assert.ok(retainsConsoleEvent(row));assert.equal(classifyEvent(row),'system');
+    assert.ok(!retainsConsoleEvent(row));assert.equal(classifyEvent(row),'system');
     assert.equal(row.message,'已向 Codex 原生会话写入更新后的应用指令。');
     assert.equal(row.data.contentRef,undefined);
     t.diagnostic(`${row.data.batonTrace.ref.source} 重开 SQLite 后可见，系统事件 ${row.data.providerEventType} 关联本轮 Trace`);
@@ -364,7 +364,7 @@ test('Codex task syncs a joined roster until the new instructions receive an inp
     assert.equal(injected.length,{progress:0,init:1,success:2}[value]);
     assert.match(input.prompt,/【未读会话历史】\n/);
     const events=store.getConsoleEvents(run.id,{agentId:run.manager.id,traceId:trace.id}).events.filter(row=>row.data?.providerEventType==='instructions.synced');
-    assert.equal(events.length,value==='progress'?0:1);assert.ok(events.every(retainsConsoleEvent));
+    assert.equal(events.length,value==='progress'?0:1);assert.ok(events.every(e=>!retainsConsoleEvent(e)));
     if(events.length)assert.ok(injected.at(-1).params.items[0].content[0].text.includes(input.systemPrompt));
     const snapshot=JSON.parse(await readFile(join(runFilesRoot,'runs',run.id,'traces',trace.id,'prompt-snapshot.json'),'utf8'));
     assert.equal(snapshot.prompt.text,promptSnapshot(input).prompt.text);

@@ -36,7 +36,7 @@ export function documentation(group, operation) {
     ...(group === 'tasks' && ['retry-failed-node','retry-orchestration'].includes(operation)
       ? { notes: [recoveryNote, ...resource.notes] } : {}),
     ...(group === 'tasks' && operation === 'timeline'
-      ? { notes: ['保留全部执行尝试与历史快照。文件快照的 workspaceVisible 表示该路径是否在当前文件中可见，泳道仅显示可见路径。', ...resource.notes] } : {}),
+      ? { notes: ['保留全部执行尝试与历史快照。文件快照的 workspaceVisible 表示该路径在当前文件中是否可见。泳道只展示变更路径的快照。', ...resource.notes] } : {}),
     ...(input.path ? { path: input.path } : {}),
     ...(input.query ? { query: input.query } : {}),
     ...(input.usageOutput ? { usageOutput: input.usageOutput } : {}),

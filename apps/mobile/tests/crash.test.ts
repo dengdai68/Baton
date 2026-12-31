@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {actionLine,logTime,validAction,jsCategory,reportReason,jsReason,matchingOwner,sessions,slots,chunks,lines} from '../src/workspace/crash.ts';
+import {actionLine,crashPage,logTime,validAction,jsCategory,reportReason,jsReason,matchingOwner,sessions,slots,chunks,lines} from '../src/workspace/crash.ts';
 
 test('action log discards parameters and JS errors discard messages and paths',()=>{
+  assert.equal(crashPage(['task','members','secret']),'task.members');
+  assert.equal(crashPage(['task','secret']),'task');
+  assert.equal(crashPage(['secret','members']),'other');
   assert.equal(actionLine('open',['task','secret'],1760000000000),'1760000000000 open task');
   assert.equal(actionLine('touch',['secret'],1760000000000),'1760000000000 touch other');
   const error=new TypeError('secret');

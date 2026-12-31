@@ -165,13 +165,10 @@ function acceptDelivery(store, delivery, trace, agent, output, artifacts) {
   }
   store.completeTrace(trace.id); store.completeDispatch(delivery.id);
   if (["manager", "delivery_review"].includes(delivery.purpose)) {
-    const decision = output.managerDecision;
+    // Prose completes this turn. Only an explicit action can change task state.
+    if (!output.managerDecision) return store.syncWaiting(runId);
     try {
-      if (decision) {
-        scheduleManagerFollowup(store, runId, { ...delivery, traceIds: [trace.id] }, decision, resultMessage?.id);
-      } else if (!store.listDispatches(runId).some(item => !['done', 'cancelled'].includes(item.status))) {
-        throw new Error("经理本轮未登记协调动作。请在最终正文用 <mention:员工ID/> 点名派工，或在工作全部结束后用 baton_task.coordinate 的 submit 提交验收。");
-      }
+      scheduleManagerFollowup(store, runId, { ...delivery, traceIds: [trace.id] }, output.managerDecision, resultMessage?.id);
     } catch (error) {
       if (error.code !== 'COORDINATION_PENDING') throw new RoutingError(error);
       // A valid terminal decision may race a peer's still-unconsumed report.

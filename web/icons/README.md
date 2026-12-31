@@ -22,3 +22,5 @@ Validation: `BATON_BRAND_ICONS_ONLY=1 node scripts/test-brand-presentation.mjs` 
 ## Runtime provider marks
 
 The settings list and dialog share local `runtime-*.svg` files. Claude Code, DeepSeek Harness, Cursor, Gemini CLI, Qwen Code, Kimi Code, Pi and OpenCode use the anthropic, deepseek, cursor, googlegemini, qwen, kimi, pi and opencode paths from [Simple Icons](https://github.com/simple-icons/simple-icons/tree/develop/icons) with fills adapted to the design. Codex uses the foreground path of the [OpenAI favicon](https://openai.com/favicon.svg), cropped to the mark. Brand names and marks belong to their respective owners.
+
+Antigravity, Grok, Meta (Muse Code), TRAE and Qoder use recolored SVG marks from [Lobe Icons](https://github.com/lobehub/lobe-icons/tree/master/packages/static-svg/icons).

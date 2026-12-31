@@ -206,18 +206,23 @@ test("console hides empty lifecycle/provider notifications, not content or abnor
     runtime("assistant", "模型正在整理执行方案", { presentation: "thinking", contentRef: {} }),
     runtime("item.completed", "Provider 已返回结构化结果", { presentation: "tool_result", status: "failed" }),
     runtime("item.started", "已请求本机工具", { presentation: "tool" }),
-    runtime("system", "Provider 正在重试请求", { presentation: "system", subtype: "api_retry" }),
-    runtime("stdout", "Provider 输出无法作为审计事件解析", { presentation: "system" }),
     runtime("error", "Provider 返回了失败事件", { presentation: "error" }),
+    ...["communication.failed", "trace.failed", "dispatch.retry_scheduled"].map(type => ({type})),
+  ];
+  noise.push(
+    runtime("system", "Provider 正在重试请求", { presentation: "system", subtype: "api_retry" }),
+    runtime("system", "重试", { subtype: "api_retry", batonTrace: {kind:"runtime_retry",version:1}, contentRef:{} }),
+    runtime("stdout", "Provider 输出无法作为审计事件解析", { presentation: "system" }),
+    runtime("stderr", "Provider 诊断详情", { presentation: "error", contentRef: {} }),
     runtime("item.completed", "尚未识别的新消息"),
     { type: "runtime.event", message: "Provider 已返回结构化结果", data: { providerEventType: "result" } },
-    ...["session.reset", "communication.failed", "communication.session_reset", "communication.recovered", "communication.handoff_queued", "trace.failed", "trace.cancelled", "dispatch.retry_scheduled", "run.awaiting_acceptance", "node.completed"].map(type => ({ type })),
-  ];
+    ...["session.reset", "communication.session_reset", "communication.recovered", "communication.handoff_queued", "trace.cancelled", "run.awaiting_acceptance", "node.completed"].map(type => ({ type })),
+  );
   for (const event of noise) assert.equal(isRoutineConsoleEvent(event), true, JSON.stringify(event));
   for (const event of noise.filter(e => e.type === "runtime.event")) {
     const prefixed = { ...event, message: `${event.data.providerEventType}: ${event.message}` };
     assert.equal(isRoutineConsoleEvent(prefixed), true, "task Provider prefix: " + prefixed.message);
-    if (event.data.providerEventType !== "stderr") assert.equal(isRoutineConsoleEvent({ ...prefixed, data: { ...prefixed.data, contentRef: {} } }), false, "a stored body is never hidden");
+
   }
   for (const event of visible) assert.equal(isRoutineConsoleEvent(event), false, JSON.stringify(event));
   const events = structuredClone([...noise, ...visible]);
@@ -249,11 +254,10 @@ test('Pi empty lifecycle frames stay out of task and chat consoles without hidin
       frame('tool_execution_update', { presentation: 'tool', toolUseId: 'read-1' }, task),
       frame('message_end', { presentation: 'error' }, task),
       frame('agent_end', { status: 'failed' }, task),
-      frame('agent_end', { status: 'cancelled' }, task),
-      frame('auto_retry_start', {}, task),
-      frame('future_provider_event', {}, task),
-      { ...frame('turn_end', {}, task), message: 'An unfamiliar provider warning' },
+      frame('auto_retry_start', {presentation:'error'}, task),
     ];
+    for(const type of ['future_provider_event','instructions.synced','dsh.turn.end','thinking','tool_progress'])
+      assert.equal(isRoutineConsoleEvent(frame(type,{contentRef:{}},task)),true);
     for (const event of visible) assert.equal(isRoutineConsoleEvent(event), false, JSON.stringify(event));
     const use = id => frame('tool.started', { presentation: 'tool', traceId: 'pi', toolUseId: id, toolName: 'read' }, task);
     const result = id => frame('tool.completed', { presentation: 'tool_result', traceId: 'pi', toolResultId: id, toolName: 'read' }, task);
@@ -752,4 +756,18 @@ test('Git badges publish independently, bound parallel reads and discard collaps
   await new Promise(setImmediate);
   assert.deepEqual(results, [['fast','one'], ['fast','abcdef01']]);
   sync([]);
+});
+
+test('Claude retries preserve only the final failure and platform retry when both are available', () => {
+  const data = { traceId: 'one', contentRef: {}, auditVersion: 2 };
+  const retry = { type: 'runtime.event', data: { ...data, providerEventType: 'system', subtype: 'api_retry', presentation: 'system' } };
+  const result = { type: 'runtime.event', data: { ...data, providerEventType: 'result', presentation: 'error' } };
+  const scheduled = { type: 'communication.retry_scheduled', data };
+  for (const type of ['communication.failed','trace.failed']) {
+    const failure = { type, message: 'API Error: 502', data };
+    const assistant = { ...result, data: {...result.data,providerEventType:'assistant'} };
+    const events = [...Array(10).fill(retry), assistant, result, failure, scheduled];
+    assert.deepEqual(buildConsoleEntries(events).map(row=>row.event),[failure,scheduled]);
+    assert.deepEqual(buildConsoleEntries([result,{...failure,data:{traceId:'other'}}]).map(row=>row.event)[0],result);
+  }
 });

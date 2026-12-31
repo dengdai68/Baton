@@ -71,8 +71,8 @@ export function CollapsibleBody({ content, mentions, tone }: { content: string; 
 type Sender = { id?: string | null; name?: string | null; color?: string | null };
 
 /** One agent/system message: avatar, name · time, body, extras. */
-export function AgentMessage({ sender, name, time, children, attention, accessory }: {
-  sender: Sender; name: string; time: string; children: ReactNode; attention?: boolean;
+export function AgentMessage({ sender, name, sequence, time, children, attention, accessory }: {
+  sender: Sender; name: string; sequence?: number; time: string; children: ReactNode; attention?: boolean;
   /** Small icon actions at the end of the header (console, reply). */
   accessory?: ReactNode;
 }) {
@@ -84,6 +84,7 @@ export function AgentMessage({ sender, name, time, children, attention, accessor
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 4 }}>
           <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 6 }}>
             <Txt weight="semibold" numberOfLines={1}>{name}</Txt>
+            {sequence ? <Txt variant="caption" tone="tertiary" numeric>#{sequence}</Txt> : null}
             <Txt variant="caption" tone="tertiary" numeric>{formatMessageTime(time)}</Txt>
           </View>
           {accessory ? <View style={{ flexDirection: 'row', marginTop: -6, marginRight: -6 }}>{accessory}</View> : null}
@@ -100,12 +101,12 @@ export function AgentMessage({ sender, name, time, children, attention, accessor
 }
 
 /** Human message: right aligned, soft accent bubble (max 82%), header right aligned. */
-export function HumanMessage({ name, time, children, footer, testID }: { name: string; time: string; children: ReactNode; footer?: ReactNode; testID?: string }) {
+export function HumanMessage({ name, sequence, time, children, footer, testID }: { name: string; sequence?: number; time: string; children: ReactNode; footer?: ReactNode; testID?: string }) {
   const { colors } = useTheme();
   return (
     <View testID={testID ? 'human:' + testID : undefined} accessibilityLabel={$t('你发送的消息')} style={{ alignItems: 'flex-end', paddingHorizontal: 16, paddingVertical: 12, gap: 4 }}>
       <Txt variant="caption" tone="tertiary" numberOfLines={1}>
-        <Txt variant="caption" weight="semibold" tone="secondary">{name}</Txt>{'  '}{formatMessageTime(time)}
+        <Txt variant="caption" weight="semibold" tone="secondary">{name}</Txt>{sequence ? `  #${sequence}` : ''}{'  '}{formatMessageTime(time)}
       </Txt>
       <View style={{ maxWidth: '86%', paddingHorizontal: 14, paddingVertical: 9, backgroundColor: colors.accentSoft, borderTopLeftRadius: 14, borderTopRightRadius: 14, borderBottomLeftRadius: 14, borderBottomRightRadius: 4 }}>
         {children}

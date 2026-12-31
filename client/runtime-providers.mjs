@@ -9,7 +9,12 @@ export const RUNTIME_PROVIDERS = Object.freeze({
   qwen: {label:'Qwen Code',command:'qwen',efforts:['low','medium','high','xhigh','max']},
   kimi: {label:'Kimi Code',command:'kimi',efforts:['low','medium','high','xhigh','max']},
   pi: {label:'Pi',command:'pi',efforts:['off','minimal','low','medium','high','xhigh','max']},
-  opencode: {label:'OpenCode',command:'opencode',efforts:['none','minimal','low','medium','high','xhigh','max']}
+  opencode: {label:'OpenCode',command:'opencode',efforts:['none','minimal','low','medium','high','xhigh','max']},
+  antigravity: {label:'Antigravity CLI',command:'agy',efforts:['none','low','medium','high','xhigh','max']},
+  grok: {label:'Grok Build',command:'grok',efforts:['low','medium','high']},
+  muse: {label:'Muse Code',command:'muse',efforts:['none','minimal','low','medium','high','xhigh','max','ultra']},
+  trae: {label:'TRAE CLI',command:'traecli',efforts:['low','medium','high','xhigh']},
+  qoder: {label:'Qoder CLI',command:'qodercli',efforts:['low','medium','high']},
 });
 export const RUNTIME_IDS = Object.freeze(Object.keys(RUNTIME_PROVIDERS));
 export const RUNTIME_EFFORT_LEVELS = Object.fromEntries(Object.entries(RUNTIME_PROVIDERS).map(([id,value])=>[id,value.efforts]));
@@ -28,6 +33,11 @@ const adapters = {
   qwen: ['portable', 'json-schema', null, 'resume'],
   kimi: ['portable', 'hook', 'Stop', 'hook-or-resume'],
   pi: ['portable', 'hook', 'agent_before_settle', 'hook-or-resume'],
+  antigravity: ['headless', 'json-schema', null, 'resume'],
+  grok: ['headless', 'json-schema', null, 'resume'],
+  muse: ['headless', 'output-schema', null, 'resume'],
+  trae: ['headless', 'output-schema', null, 'resume'],
+  qoder: ['headless', 'validation', null, 'resume'],
   opencode: ['portable', 'hook', 'experimental.idle', 'hook-or-resume']
 };
 export function runtimeCapabilities(provider, model = '') {
@@ -38,3 +48,5 @@ export function runtimeCapabilities(provider, model = '') {
     rollback: false, fork: false, handover: true, subagentEvents: ['claude-code','dsh'].includes(provider) };
 }
 export const PORTABLE_RUNTIME_IDS = Object.freeze(RUNTIME_IDS.filter(id => runtimeCapabilities(id).adapter === "portable"));
+export const HEADLESS_RUNTIME_IDS = Object.freeze(RUNTIME_IDS.filter(id => runtimeCapabilities(id).adapter === "headless"));
+export const STREAM_RUNTIME_IDS = Object.freeze([...PORTABLE_RUNTIME_IDS, ...HEADLESS_RUNTIME_IDS]);

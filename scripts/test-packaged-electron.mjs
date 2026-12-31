@@ -425,6 +425,16 @@ async function verifyPastedAttachment(page,path,message) {
   assert.deepEqual(await response.body(),Buffer.from(clipboardPNG,'base64'));
 }
 
+async function checkMemberRuntimeLayout(page) {
+  const layout = await page.locator('.employee-profile:visible .employee-runtime-details').evaluate(list => ({
+    rowGap: parseFloat(getComputedStyle(list).rowGap),
+    offsets: [...list.querySelectorAll('dt')].map(label =>
+      label.getBoundingClientRect().top - label.nextElementSibling.getBoundingClientRect().top)
+  }));
+  assert.equal(layout.offsets.length, 3);
+  assert.ok(layout.rowGap <= 4 && layout.offsets.every(offset => Math.abs(offset) <= 1), JSON.stringify(layout));
+}
+
 async function checkRuntimeFieldLayout(page, editor) {
   const model = editor.locator('[role=combobox]').last();
   const effort = editor.locator('.runtime-effort-field select');
@@ -918,6 +928,7 @@ async function runPackagedTask(page) {
       if (!await overview.isVisible()) await toggle.click();
       await overview.locator(`[data-task-member-detail="${worker.agent.id}"]`).click();
       await page.locator('#modal-content [data-member-runtime]').getByText('Claude Code',{exact:true}).waitFor();
+      await checkMemberRuntimeLayout(page);
       assert.equal(await page.locator('#modal-content').getByText('近 30 天用量',{exact:true}).count(),0);
       await page.locator('#modal-content [data-close-modal]').click();
       const usageRow = overview.locator('.workspace-properties > div').filter({has:page.getByText('Token 用量',{exact:true})});
@@ -1337,6 +1348,7 @@ async function runPackagedTask(page) {
   }});
   const row = page.locator(`[data-collaboration-record="${inquiry.message.id}"]`);
   await row.waitFor();
+  assert.equal(await row.locator('header .message-sequence').textContent(), '#'+inquiry.message.sequence);
   assert.equal(await page.locator(`[data-collaboration-record="${retainedRow}"]`).count(),1);
   assert.equal(await page.locator('.human-message-list').evaluate(el => el.scrollTop),0);
   assert.equal(await savedRecord.evaluate(node => node.isConnected), true, 'new messages preserve previous rows');
@@ -1408,6 +1420,7 @@ async function runResetAndUnread(page, proof) {
   assert.equal(await consoleButton.locator('svg').count(),1);
   await page.locator('[data-chat-heading-avatar]').click();
   await page.locator('dialog[open] [data-member-runtime]').getByText('Claude Code',{exact:true}).waitFor();
+  await checkMemberRuntimeLayout(page);
   await page.locator('[data-close-member-detail]').click();
   for (const target of ['.communication-heading button', '.communication-message-avatar', '.communication-message header strong button']) {
     await page.locator(target).first().click();
@@ -1415,6 +1428,9 @@ async function runResetAndUnread(page, proof) {
     await page.locator('[data-close-member-detail]').click();
   }
   assert.equal(await page.locator('.communication-message.from-human header [data-record-member]').count(), 0);
+  const directHeaders = page.locator('.communication-message header');
+  assert.deepEqual(await directHeaders.locator('strong + .message-sequence').allTextContents(), ['#1', '#2']);
+  assert.equal(await directHeaders.locator('.message-sequence + time').count(), 2);
   const speakerColors = await page.locator('.communication-message header strong').evaluateAll(nodes => nodes.map(node=>getComputedStyle(node).color));
   assert.ok(new Set(speakerColors).size >= 2, 'human and employee names use distinguishable accents');
   const alignment=await page.locator('.communication-message').evaluateAll(rows=>rows.map(node=>{ const row=node.getBoundingClientRect(),body=node.querySelector('.communication-body').getBoundingClientRect();return {human:node.classList.contains('from-human'),left:row.left,right:row.right,width:row.width,bodyLeft:body.left,bodyRight:body.right,bodyWidth:body.width}; }));
@@ -1481,12 +1497,19 @@ async function runResetAndUnread(page, proof) {
   if (openMembers && await editGroup.isVisible()) await page.locator('[data-toggle-chat-members]').click();
   await page.locator(`[data-chat-member-detail="${proof.worker.id}"]`).click();
   await page.locator('dialog[open] [data-member-runtime]').getByText('Claude Code',{exact:true}).waitFor();
+  await checkMemberRuntimeLayout(page);
   await page.locator('[data-close-member-detail]').click();
   assert.ok((await page.locator('.communication-message header strong').evaluateAll(nodes=>new Set(nodes.map(node=>getComputedStyle(node).color)).size)) >= 2);
   await desktop.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(800,650));
   const checkChatHeaders = async () => {
     const headers = page.locator('.communication-message header');
-    assert.equal(await headers.locator('strong + time').count(), 2);
+    const numbers = headers.locator('strong + .message-sequence');
+    assert.deepEqual(await numbers.allTextContents(), ['#1', '#2']);
+    assert.equal(await headers.locator('.message-sequence + time').count(), 2);
+    assert.ok(await numbers.evaluateAll(nodes=>nodes.every(node=>{
+      const rect=node.getBoundingClientRect();
+      return rect.width>0 && rect.right<=node.parentElement.getBoundingClientRect().right+1;
+    })));
     assert.equal(await headers.locator('small').count(), 0);
   };
   await checkChatHeaders();

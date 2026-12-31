@@ -15,8 +15,6 @@
 .communication-roster .agent-card-avatar { flex:none; width:30px; height:30px; border-radius:8px; }
 .member-console-icon { flex:none; display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; width:32px; height:32px; padding:6px; color:var(--text-secondary); }
 .member-console-icon svg { display:block; flex:none; }
-.communication-member-detail dt { margin-top:16px; color:var(--text-secondary); font-size:12px; }
-.communication-member-detail dd { margin:6px 0 0; overflow-wrap:anywhere; font-size:13px; }
 .communication-console-toolbar { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .communication-console-toolbar > strong { min-width:0; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .communication-console-actions { flex:none; }
@@ -112,14 +110,13 @@
 .employee-profile { display:flex; flex-direction:column; min-width:0; min-height:0; overflow:hidden; }
 .employee-profile-body { min-height:0; overflow:auto; overscroll-behavior:contain; padding:0 20px 20px; }
 .employee-profile-roles:empty { display:none; }
-.employee-profile .employee-profile-identity { display:flex; justify-content:flex-start; gap:12px; align-items:center; flex:none; padding:12px 16px 12px 20px; border-bottom:1px solid var(--border-subtle); }
-.employee-profile-identity .agent-card-avatar { width:40px; height:40px; flex:none; font-size:14px; }
-.employee-profile-name { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 10px; min-width:0; flex:1; }
-.employee-profile-identity h3 { margin:0; font-size:17px; overflow-wrap:anywhere; }
+.employee-profile .employee-profile-identity { display:flex; justify-content:flex-start; gap:10px; align-items:center; flex:none; padding:8px 16px 8px 20px; border-bottom:1px solid var(--border-subtle); }
+.employee-profile-name { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 10px; min-width:0; flex:1; }
 .employee-profile-identity > button { flex:none; margin-left:auto; }
 .employee-profile-kind { color:var(--text-secondary); font-size:12px; white-space:nowrap; }
 .employee-profile-description { margin:0; line-height:1.7; color:var(--text); white-space:pre-wrap; overflow-wrap:anywhere; }
 .employee-profile-section { margin-top:16px; }
+.employee-profile-section:first-child { margin-top:12px; }
 .employee-profile-section h4 { margin:0 0 8px; font-size:12px; font-weight:500; color:var(--text-secondary); }
 .employee-profile-prompt { padding:12px 16px; border:0; border-radius:6px; background:var(--bg-hover); font-size:13px; line-height:1.75; overflow-wrap:anywhere; }
 .employee-profile-prompt > :first-child { margin-top:0; }

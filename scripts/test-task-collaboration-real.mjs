@@ -20,24 +20,12 @@ const root=resume?resolve(resume):await mkdtemp(resolve('.data/task-collaboratio
 const previous=resume?JSON.parse(await readFile(join(root,'evidence.json'),'utf8')):null;
 const command=process.env.BATON_RETRY_CLAUDE||execFileSync('/usr/bin/which',['claude'],{encoding:'utf8'}).trim();
 const commandVersion=execFileSync(command,['--version'],{encoding:'utf8'}).trim();
-const managerMarker='PATROL_MANAGER_'+randomBytes(8).toString('hex');
 const workerMarker='RETRY_WORKER_'+randomBytes(8).toString('hex');
 const launcher=join(root,'claude');
 if(!resume)await writeFile(launcher,`#!${process.execPath}
 import {readFileSync,existsSync,writeFileSync} from 'node:fs';import {spawn} from 'node:child_process';
 const args=process.argv.slice(2),index=args.indexOf('--append-system-prompt-file');
 const worker=index>=0&&readFileSync(args[index+1],'utf8').includes(${JSON.stringify(workerMarker)});
-const manager=index>=0&&readFileSync(args[index+1],'utf8').includes(${JSON.stringify(managerMarker)}),orphan=manager&&!existsSync(${JSON.stringify(join(root,'orphan-once'))});
-if(orphan){
-  // Inject one missing-action turn without changing model output or the real configuration.
-  const configIndex=args.lastIndexOf('--mcp-config')+1;
-  const config=JSON.parse(readFileSync(args[configIndex],'utf8'));
-  config.mcpServers.baton_task.args = config.mcpServers.baton_task.args.filter(arg=>!['--coordinate','--ask-user'].includes(arg));
-  const isolated=args[configIndex]+'.orphan';
-  writeFileSync(isolated,JSON.stringify(config),{mode:0o600});
-  args[configIndex]=isolated;
-  writeFileSync(${JSON.stringify(join(root,'orphan-once'))},'no interaction tool');
-}
 const p=spawn(${JSON.stringify(command)},args,{env:{...process.env,HOME:${JSON.stringify(homedir())}},stdio:'inherit'});
 
 p.on('error',e=>{console.error(e.message);process.exitCode=1;});
@@ -57,21 +45,31 @@ try{
  let worker,manager,task,run;
  if(!resume){
  ({agent:worker}=await api('/api/agents',{name:'续接验收员工',systemPrompt:workerMarker+'。编写 add.mjs 导出 add(a,b)，编写 add.test.mjs 用 node:test 验证正数和负数求和，并运行 node --test add.test.mjs。成功后在协作交接正文说明工作中发现的问题、处理过程和验证结果；不输出独立问题清单字段。若已完成，则检查原文件并复跑测试后交接。',runtime:{profileId,extensionSelection:{pluginIds:[],mcpIds:[]}}}));
- ({agent:manager}=await api('/api/agents',{name:'续接验收经理',kind:'manager',systemPrompt:managerMarker+'。只将唯一节点 check 派给续接验收员工，不自己做文件。派工必须用正文点名标签，正文 明确包含文件名及执行测试要求。员工交接后调用 coordinate 的 submit 提交验收，不带 instruction，不额外派工、不要求人类澄清。',runtime:{profileId,extensionSelection:{pluginIds:[],mcpIds:[]}}}));
+ ({agent:manager}=await api('/api/agents',{name:'续接验收经理',kind:'manager',systemPrompt:'第一轮只回复“准备好了”，不点名、不调用协调工具。收到人类“开始验证”后，只将唯一节点 check 派给续接验收员工，不自己做文件。派工必须用正文点名标签，正文 明确包含文件名及执行测试要求。员工交接后调用 coordinate 的 submit 提交验收，不带 instruction，不额外派工、不要求人类澄清。',runtime:{profileId,extensionSelection:{pluginIds:[],mcpIds:[]}}}));
  const {workflowTemplate:workflow}=await api('/api/workflow-templates',{name:'原员工失败恢复验证',nodes:[{id:'check',title:'求和与测试',staffingGuidance:'续接验收员工',deliverable:'add.mjs 和 add.test.mjs，通过 node --test',artifactPaths:['add.mjs','add.test.mjs'],dependsOn:[]}]});
- ({task}=await api('/api/tasks',{managerAgentId:manager.id,title:'原员工失败恢复真实验收',objective:'经理将 check 派给续接验收员工。员工实现 add.mjs 和 add.test.mjs，测试正数和负数求和并实际运行 node --test。收到成功交接后经理提交人类验收。',memberAgentIds:[manager.id,worker.id],workflowTemplateId:workflow.id}));
+ ({task}=await api('/api/tasks',{managerAgentId:manager.id,title:'原员工失败恢复真实验收',objective:'第一轮只回复“准备好了”，不点名或提交。收到人类“开始验证”后，经理将 check 派给续接验收员工。员工实现 add.mjs 和 add.test.mjs，测试正数和负数求和并实际运行 node --test。收到成功交接后经理提交人类验收。',memberAgentIds:[manager.id,worker.id],workflowTemplateId:workflow.id}));
  ({run}=await api('/api/tasks/'+task.id+'/run',{}));
  }else{const old=await api('/api/runs/'+previous.runId+'/workspace');run=old.run;task=run.task;worker={id:old.traces.find(t=>t.id===previous.failedTraceId).agentId};manager=run.manager;}
  evidence.runId=run.id;
  const workspace=()=>api('/api/runs/'+run.id+'/workspace');
  const wait=async(label,fn)=>{const start=Date.now();let logged=0;while(Date.now()-start<600000){const value=await fn();if(value)return value;if(Date.now()-logged>30000){console.log('WAIT '+label);logged=Date.now();}await new Promise(r=>setTimeout(r,1000));}throw Error('Timed out '+label);};
+ if(!resume){
+   const initial=await wait('plain reply',async()=>{const w=await workspace();return w.traces[0]?.status==='completed'?w:null;});
+   assert.equal(initial.run.status,'running');
+   assert.equal(initial.traces.length,1);
+   assert.ok(initial.messages.some(m=>m.sender.id===run.manager.id&&m.content.includes('准备好了')));
+   await api('/api/runs/'+run.id+'/messages',{content:'开始验证，请按任务目标点名续接验收员工。'});
+ }
  const current=await workspace();
  const alreadyResumed=Boolean(resume&&current.run.status==='awaiting_acceptance');
  const failed=alreadyResumed?{...current,traces:current.traces.slice(0,current.traces.findIndex(t=>t.id===previous.failedTraceId)+1)}:await wait('worker failure',async()=>{const w=await workspace();return w.run.status==='failed'?w:null;});
- assert.ok(failed.events.some(e=>e.type==='run.routing_incomplete'&&e.data.correctionScheduled));
- const managerTraces=failed.traces.filter(t=>t.agentId===run.manager.id);assert.equal(managerTraces[0].status,'failed');assert.match(managerTraces[0].error,/未登记协调动作/);assert.equal(managerTraces[1].dispatchId,managerTraces[0].dispatchId);assert.equal(managerTraces[1].providerSessionId,managerTraces[0].providerSessionId);
+ assert.ok(!failed.events.some(e=>e.type==='run.routing_incomplete'));
+ const managerTraces=failed.traces.filter(t=>t.agentId===run.manager.id);
+ assert.deepEqual(managerTraces.map(t=>t.status),['completed','completed']);
+ assert.notEqual(managerTraces[1].dispatchId,managerTraces[0].dispatchId);
+ assert.equal(managerTraces[1].providerSessionId,managerTraces[0].providerSessionId);
  const managerResult=JSON.parse(await readFile(join(root,'work','records','runs',run.id,'traces',managerTraces[1].id,'internal','accepted-node-result.json'),'utf8'));assert.ok(managerResult.summary.includes("<mention:"+worker.id+"/>"));assert.match(managerResult.summary,/add/);
- const directed=failed.messages.find(m=>m.kind==='handoff'&&m.sender.id===run.manager.id&&m.recipient.id===worker.id);assert.equal(directed.content,managerResult.summary);assert.ok(failed.traces.filter(t=>t.agentId===run.manager.id).length>=2);
+ const directed=failed.messages.find(m=>m.kind==='handoff'&&m.sender.id===run.manager.id&&m.recipient.id===worker.id);assert.equal(directed.content,managerResult.summary);
  const failure=failed.traces.at(-1);assert.equal(failure.agentId,worker.id);assert.match(failure.error,/token expired/);assert.ok(failure.providerSessionId);const dispatchId=failure.dispatchId;
  evidence.failedTraceId=failure.id;evidence.sessionId=failure.providerSessionId;
  await page.goto(origin+'/runs/'+run.id);const button=page.locator('.workspace-failure [data-retry-failed-node]');if(!alreadyResumed){await button.waitFor();assert.equal(await page.locator('#instruction-text').isDisabled(),true);
@@ -86,5 +84,5 @@ try{
  const cli=await promisify(execFile)(process.execPath,[resolve('cli/main.mjs'),'tasks','progress',task.id,'--endpoint-file',join(data,'desktop-endpoint.json'),'--json'],{env:{...process.env,HOME:home}});assert.equal(JSON.parse(cli.stdout).ok,true);
  await page.locator('[data-open-completion-confirm]').click();await page.locator('#ack-completion').check();await page.locator('#confirm-completion').click();await wait('human completion',async()=>(await workspace()).run.status==='completed');
  const collaboration=await promisify(execFile)(process.execPath,[resolve('cli/main.mjs'),'tasks','collaboration',task.id,'--endpoint-file',join(data,'desktop-endpoint.json'),'--json'],{env:{...process.env,HOME:home}});const records=JSON.parse(collaboration.stdout);assert.doesNotMatch(JSON.stringify(records),/协调投递结算/);
- evidence.routingCorrection=true;evidence.singleInstructionDelivered=true;evidence.failedTaskLocked=true;evidence.resumedTraceId=resumed.id;evidence.status='passed';await page.screenshot({path:join(root,'completed.png')});console.log(JSON.stringify({root:evidence.root,status:evidence.status,realModel:evidence.realModel,routingCorrection:evidence.routingCorrection,singleInstructionDelivered:evidence.singleInstructionDelivered,failedTaskLocked:evidence.failedTaskLocked}));
+ evidence.plainManagerReply=true;evidence.singleInstructionDelivered=true;evidence.failedTaskLocked=true;evidence.resumedTraceId=resumed.id;evidence.status='passed';await page.screenshot({path:join(root,'completed.png')});console.log(JSON.stringify({root:evidence.root,status:evidence.status,realModel:evidence.realModel,plainManagerReply:evidence.plainManagerReply,singleInstructionDelivered:evidence.singleInstructionDelivered,failedTaskLocked:evidence.failedTaskLocked}));
 }catch(error){evidence.status='failed';evidence.error=error.message;throw error;}finally{await writeFile(join(root,resume?'evidence-resumed.json':'evidence.json'),JSON.stringify(evidence,null,2));await app.close();}

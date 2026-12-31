@@ -1,6 +1,8 @@
 import { nextProviderRetry, providerRetriesExhausted, providerRetryMessage } from "../provider-retry.mjs";
 import { clone, humanMember, id, now, soleRunningNode, text } from "./shared.mjs";
 
+const MANAGER_IDLE_MS = 60_000;
+
 // Queue, claim, retry and settle deliveries for a Run.
 export function dispatchCommands(
   { addEvent, assertNode, dispatchView, getRun, getTask, getTrace, journal, runAgent, runAutoRetry, save, state },
@@ -112,16 +114,19 @@ export function dispatchCommands(
         this.hasPendingHumanQuestion(runId)
       ) return false;
       const deliveries = journal.select("dispatches", "runId", runId);
-      if (
-        deliveries.some((item) => item.status === "claimed") ||
-        journal.select("traces", "runId", runId).some((trace) => trace.status === "running")
-      ) return false;
+      if (deliveries.some(item => item.status === "claimed")) return false;
+      const traces = journal.select("traces", "runId", runId);
+      if (traces.some(trace => trace.status === "running")) return false;
       const active = ["planning", "running", "review"].includes(current.status);
       const queued = deliveries.filter((item) => item.status === "queued" && (active || item.interactionOnly));
       if (queued.length) return queued.some((item) => !item.nextRetryAt || Date.parse(item.nextRetryAt) <= Date.now());
       if (!active) return false;
+      // Parallel traces may finish out of start order. Allow a full idle
+      // minute after a manager reply, without delaying any queued delivery.
+      const lastTrace = traces.reduce((last, trace) => !last || trace.endedAt >= last.endedAt ? trace : last, null);
+      if (lastTrace?.agentId === current.manager.id && lastTrace.status === "completed" &&
+          Date.now() - Date.parse(lastTrace.endedAt) < MANAGER_IDLE_MS) return false;
       return this.transaction(() => {
-        const lastTrace = journal.select("traces", "runId", runId).at(-1);
         this.enqueueDispatch(runId, {
           recipientAgentId: current.manager.id,
           workflowNodeId: soleRunningNode(current) || getTask(current.taskId).workflowSnapshot.nodes[0].id,

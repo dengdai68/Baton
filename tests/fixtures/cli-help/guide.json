@@ -44,7 +44,7 @@
     "help / schema",
     "auth status（默认复用客户端登录；未登录时才需 auth login）",
     "runtimes list",
-    "runtimes models claude-code|codex|dsh|cursor|gemini|qwen|kimi|pi|opencode（查询真实可用模型与思考档位）",
+    "runtimes models claude-code|codex|dsh|cursor|gemini|qwen|kimi|pi|opencode|antigravity|grok|muse|trae|qoder（查询真实可用模型与思考档位）",
     "plugins import --file source.json；plugins get PLUGIN_ID",
     "mcps create --file mcp.json",
     "roles create/update --file role.json（可选：共用提示词角色，供员工 roleIds 绑定）",

@@ -31,3 +31,5 @@
 一次 `ask_user` 用 `questions` 批量提交 1 至 5 题。整批只创建一条提问消息，返回共用的 `questionId`、`sequence` 和 `questionCount`。整批答复引用该 ID，原子保存为一条新消息。
 
 待验收时，直接收到人类消息的员工可用 baton_task.resume_execution({reason})，reason 为 1–500 字。按用户明确要求撤回验收并返回 {status:"running",purpose:"manager" 或 "instruction"}，不重复投递。校验任务、收件人、消息来源、投递和运行中 Trace。所有任务轮都能看到此工具。成员间转交、非待验收状态下的调用会被拒绝。单聊与群聊不提供此工具。
+
+历史桥对 STREAM_RUNTIME_IDS 延后生成提示词快照，由适配器在合成最终指令时回调。

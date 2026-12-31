@@ -2,7 +2,7 @@
 
 communication.test.mjs 验证排队点名能看到稍后的人类叫停且不吞消息。run-timeline.test.mjs 覆盖逐级点名与反向回报、无投递的标签和不匹配的来源。
 
-coordinate.test.mjs 验证 baton_task 合并工具、恢复前拒绝提问和恢复后同轮提问，并验证真实 stdio MCP 桥的作用范围、事务、重试、取消、群聊点名、未完成工作期间的正文回复和废弃动作拒绝。
+coordinate.test.mjs 验证 baton_task 合并工具、恢复前拒绝提问和恢复后同轮提问，并验证真实 stdio MCP 桥的作用范围、事务、重试、取消、群聊点名、有无待处理工作时的正文回复、连续人类消息和工具参数错误和废弃动作拒绝。
 
 侧栏偏好测试验证已移除的入口会被忽略，工作流冒烟测试独立检查进度与拓扑渲染。
 
@@ -141,7 +141,7 @@ roles.test 覆盖有序多角色校验/原子失败/冻结/历史读取；market
 
 人工失败恢复：dispatch-routing/smoke 验证原员工、投递引用、咨询父链、累计次数、原生会话、再次失败、重复请求拒绝、历史错误排除、优先领取和重启持久化；CLI 帮助同步但不新增恢复命令。test-task-retry-real.mjs 另用真实 Claude 任务、明确的进程失败注入、实际 UI 点击与人类验收验证完整续接，不以单测夹具代替。
 
-task-patrol.test.mjs 覆盖 10 秒巡检、准备阶段单飞、空闲经理恢复、人类等待/失败/终态排除、直接交接和动态继续输入。真实模型端到端验证见 scripts/test-task-collaboration-real.mjs，不以单元夹具代替。
+task-patrol.test.mjs 覆盖 10 秒巡检、经理成功回复后 60 秒空闲期与新消息即时处理、准备阶段单飞、空闲经理恢复、人类等待/失败/终态排除、直接交接和动态继续输入。真实模型端到端验证见 scripts/test-task-collaboration-real.mjs，不以单元夹具代替。
 
 workspace-git / workspace-hooks 覆盖动态克隆后提交、并发登记、重启与 reflog 清理后固定基准、嵌套归属、缺失基准提示、链接拒绝和命令延迟登记、并行合并、只读跳过和失败隔离。真实完整任务与宽窄 CHANGE 验收入口 scripts/test-workspace-clone-real.mjs。
 
@@ -155,7 +155,7 @@ task-attachments.test.mjs 覆盖附件原字节、归属、澄清续接、重启
 
 性能回归覆盖：实体增量写入/嵌套回滚/懒加载身份、历史水位重启、SQL 日志与共享投影一致、协作跨页问题/答复/投递/验收、流附件篡改/超限、缩略图并发、执行额度公平/取消、文件指纹失效、模型缓存刷新、诊断队列超载/保留及客户端字节 LRU。性能预算与冷热读取边界见[性能架构](../docs/28-performance-architecture.md)；合成数据不替代真实 Provider 任务至人类验收。
 
-派工拒收回归：dispatch-routing 使用明确标注的受控 CLI 检查单人四字段、错误反馈、一次纠正、重复失败/重启/人工续接、混合指令原子拒收、错误咨询及原文件保留；经理输出 Schema 检查每个对象严格闭合、coordination 与四种决定形式互斥、自动化变体、展开为协议字段、不含 coordination 时原样保留；smoke 的 Claude Code 夹具要求经理轮次带 --json-schema、员工轮次不带；注入的 Runtime 确认只有 Claude Code/Codex 的经理轮次收到 Schema、员工轮次与 Kimi 不收到，三者落库决定一致、流程到达待验收且 rawResponse 保留原文；task-parallel 检查单双形式一致、空值拒绝与幂等。真实模型验证见 test-task-collaboration-real，故障注入与模型实际执行分别记录。
+派工拒收回归使用受控 CLI 在点名投递时注入失败，检查原文件保留、一次纠正、重复失败、重启和人工续接。smoke 覆盖普通正文和形似验收决定的 JSON 均不会触发纠错或提交验收。真实模型验证见 test-task-collaboration-real，故障注入与模型实际执行分别记录。
 
 `state-journal.test.mjs` 同时覆盖当前领域数据以快照形式保存时的首次物化：空/部分脏日志、首次事务失败保留原快照，以及已有安装 ID 的 Store 冷启动、列表/详情一致与冻结 Run 历史两次重启不变。
 
@@ -178,9 +178,9 @@ CLI工作流执行入口覆盖tasks create --workflow精确ID/唯一名称、默
 
 workflow-editor.test验证单出口原子拒绝、condition分支、四边端口枚举/持久化、ELK处理回路且节点不重叠、直线/单折角与不合法单折角回退；实际鼠标/键盘和CLI契约由test-workflow-editor验证。
 
-portable-runtime.test.mjs 覆盖新增六种原生事件、精确会话和实际子进程 stdin/续接、UTF-8 JSONL、扩展隔离及九项冻结配置；这些协议夹具不代表账号已真实通过。
+portable-runtime.test.mjs 覆盖新增六种原生事件、精确会话和实际子进程 stdin/续接、UTF-8 JSONL、扩展隔离及十四项冻结配置；这些协议夹具不代表账号已真实通过。
 
-portable-extensions 覆盖选中源完整性、相对资源、私有凭据引用、角色九项绑定、明确组件拒绝与目录兼容性刷新；configuration-cli 覆盖检查命令的认证路由和离线参数拒绝。
+portable-extensions 覆盖选中源完整性、相对资源、私有凭据引用、角色十四项绑定、明确组件拒绝与目录兼容性刷新；configuration-cli 覆盖检查命令的认证路由和离线参数拒绝。
 
 portable-extensions 覆盖独立子代理原生投影、正文/资源保留和源工具约束的兼容边界；pi-plugin-agents 使用隔离原生加载器/子进程夹具验证独立会话、源工具清单、取消及启动失败，真实模型证据仍由 portable 两套脚本提供。
 
@@ -230,7 +230,7 @@ automations.test.mjs 验证自动化轮次主动发言与员工禁止主动询�
 
 Runtime 交接回归覆盖同 Provider 换模型、跨 Provider 的查询指引、历史不重放，以及失败重试。Markdown 以实际 Marked 检查段内换行及代码原样保留。
 
-communication.test 覆盖群聊策略、独立话题、停止、接力上限和任务来源。runtime-trace-event.test 验证九种适配器共用的安全事件投影。test-handover-chat-real 在隔离工作区验证 Claude Code → Codex → Claude Code 的随机码和文件连续编辑。
+communication.test 覆盖群聊策略、独立话题、停止、接力上限和任务来源。runtime-trace-event.test 验证十四种适配器共用的安全事件投影。test-handover-chat-real 在隔离工作区验证 Claude Code → Codex → Claude Code 的随机码和文件连续编辑。
 
 mcp-tools.test.mjs 用隔离回环服务检验 MCP OAuth 客户端注册、回调 state、PKCE、静默刷新与退出；configuration-cli.test.mjs 核对授权参数。
 
@@ -269,3 +269,5 @@ dispatch-routing.test.mjs 覆盖人类直接答疑的恢复权限、当前投递
 Relay 持久开关与邀请清理由 relay.test.mjs 覆盖，路由清单包含本机 PATCH 校验。workspace-service.test.mjs 和 marketplace.test.mjs 覆盖实例配置与分市场列表、导入来源。
 
 prompts.test.mjs 检查单人与多人任务的经理提示一致，覆盖普通任务与自动化任务。
+
+headless-runtime.test.mjs 核对五种非交互 CLI 的命令、MCP 配置和清理、模型目录、会话标识、终态、控制台噪声与错误。真实模型单独运行 scripts/test-coordinate-real.mjs。

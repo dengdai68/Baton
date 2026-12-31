@@ -19,6 +19,37 @@ private const val CR: Byte = 0x0D
 private val UNSAFE_FILE_NAME_CHARACTERS = Regex("[/\\\\:\\u0000-\\u001f]")
 internal val PIN_PATTERN = Regex("^[a-fA-F0-9]{64}$")
 
+// Only capture numeric Fabric tags and the insertion position, never the exception text.
+private val insertFailure = Regex("""addViewAt: failed to insert view \[(\d{1,10})] into parent \[(\d{1,10})] at index (-?\d{1,10})""")
+
+internal fun androidCrashReason(error: Throwable, page: String, now: Long, recentSave: Pair<String, Long>? = null, viewType: (Int) -> String?): String {
+  val chain = generateSequence(error) { it.cause }.take(5).toList()
+  val cause = chain.last()
+  val details = mutableListOf("at:$now", "page:" + page.take(48))
+  if (recentSave != null && now - recentSave.second in 0L..10000L) {
+    details.add("last:" + recentSave.first.take(48) + ":" + (now - recentSave.second) + "ms")
+  }
+  val match = chain.firstNotNullOfOrNull { insertFailure.matchEntire(it.message.orEmpty()) }
+  if (match != null) {
+    fun describe(tag: String): String {
+      val type = runCatching { viewType(tag.toInt()) }.getOrNull()
+      return if (type.isNullOrBlank()) tag else tag + ":" + type.take(64)
+    }
+    val (view, parent, index) = match.destructured
+    details.addAll(listOf("view:" + describe(view), "parent:" + describe(parent), "index:$index"))
+    if (cause is IllegalStateException && cause.message?.startsWith("The specified child already has a parent") == true) {
+      details.add("kind:child_already_attached")
+    }
+  }
+  fun frame(it: StackTraceElement) = (it.className + "." + it.methodName).take(98) + ":" + it.lineNumber
+  if (cause !== error) {
+    details.add("cause:" + cause.javaClass.name.take(96))
+    details.addAll(cause.stackTrace.take(2).map(::frame))
+  }
+  details.addAll(error.stackTrace.take(12 - details.size).map(::frame))
+  return "android:" + error.javaClass.name.take(96) + " " + details.joinToString(" ")
+}
+
 /** Key for certificate pins: "host:port" with the HTTPS default port. */
 internal fun pinKey(host: String, port: Int?): String = "${host.lowercase()}:${port ?: DEFAULT_HTTPS_PORT}"
 

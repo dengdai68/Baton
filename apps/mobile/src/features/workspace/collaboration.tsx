@@ -254,7 +254,7 @@ export function Collaboration({ workspace, collaboration, header, onOpenConsole,
       return (
         <View>
           {divider}
-          <HumanMessage name={partyName(item.senderType, item.from)}
+          <HumanMessage name={partyName(item.senderType, item.from)} sequence={item.sequence}
             time={item.timestamp}>
             {item.clarificationAnswers ? (
               <View style={{ gap: 10 }}>{item.clarificationAnswers.map((answer, index) => (
@@ -287,7 +287,7 @@ export function Collaboration({ workspace, collaboration, header, onOpenConsole,
     return (
       <View>
         {divider}
-        <AgentMessage sender={senderOf(item)} name={partyName(item.senderType, item.from)}
+        <AgentMessage sender={senderOf(item)} name={partyName(item.senderType, item.from)} sequence={item.sequence}
           time={item.timestamp}
           accessory={consoleLink}>
           {!canReply ? item.clarificationQuestions ? (
