@@ -1,8 +1,9 @@
 <div align="center">
+  <p><strong>English | <a href="README.zh-CN.md">简体中文</a></strong></p>
   <img src="docs/media/baton-header.png" alt="Baton" width="100%" />
   <h1>One AI team. A memory for each agent.</h1>
   <p>Bring Claude Code, Codex and other agents together on your Mac. Follow handoffs, review files and choose what each agent remembers for next time.</p>
-  <p><strong><a href="https://github.com/dengdai68/Baton/releases/latest">Download for macOS</a> &nbsp;·&nbsp; <a href="#quick-start">Quick start</a> &nbsp;·&nbsp; <a href="#teamwork">Teamwork</a> &nbsp;·&nbsp; <a href="#memory">Memory</a> &nbsp;·&nbsp; <a href="README.md">简体中文</a></strong></p>
+  <p><strong><a href="https://github.com/dengdai68/Baton/releases/latest">Download for macOS</a> &nbsp;·&nbsp; <a href="#quick-start">Quick start</a> &nbsp;·&nbsp; <a href="#teamwork">Teamwork</a> &nbsp;·&nbsp; <a href="#memory">Memory</a></strong></p>
 </div>
 
 [![Baton desktop tour showing the project board, employees, task creation, handoffs, lanes, file preview and team chat](docs/media/quickstart.en.gif)](docs/media/quickstart.en.gif)
@@ -147,4 +148,15 @@ npm start
 
 `npm start` launches Electron and its local service. Run `node cli/main.mjs --help` to use the CLI from source. **Settings → General** lets you choose Simplified Chinese, Traditional Chinese or English.
 
-[Repository map](README.md#仓库目录) · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Issues](https://github.com/dengdai68/Baton/issues) · [Apache-2.0](LICENSE) · [Third-party notices](NOTICE)
+<a name="仓库目录"></a>
+
+## Repository map
+
+| Directory | Contents |
+| --- | --- |
+| [apps](apps/README.md) · [web](web/README.md) · [client](client/README.md) | Desktop and mobile apps, web interface and shared client logic |
+| [server](server/README.md) · [cli](cli/README.md) | Workspace service, task scheduling and command-line tools |
+| [scripts](scripts/README.md) · [tests](tests/README.md) · [ai](ai/README.md) | Build scripts, checks, tests and module registry |
+| [.github](.github/AUTOMATION.md) · [.codex](.codex/README.md) · [.interface-design](.interface-design/README.md) | CI, releases, repository workflows and design files |
+
+[Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Issues](https://github.com/dengdai68/Baton/issues) · [Apache-2.0](LICENSE) · [Third-party notices](NOTICE)
