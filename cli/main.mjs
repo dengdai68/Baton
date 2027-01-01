@@ -304,7 +304,8 @@ async function executeParsed({ args, flags }, { stdin = process.stdin, stderr = 
     input = { ...input, runtime: { ...keyFields(item.runtime, ['profileId', 'extensionSelection']), ...input.runtime } };
   }
   if (group === 'runtimes' && operation === 'update') await get();
-  const saved=await client.request(`${path}${operation === 'update' ? '/' + resourceId : group==='mcps' && operation==='import' ? '/import' : ''}`, { method: operation === 'update' ? 'PUT' : 'POST', body: input });
+  const saved=await client.request(`${path}${operation === 'update' ? '/' + resourceId : group==='mcps' && operation==='import' ? '/import' : ''}`, { method: operation === 'update' ? 'PUT' : 'POST', body: input,
+    ...(group==='mcps' && operation==='import' ? {timeoutMs:600000} : {}) });
   if(group==='mcps' && saved.oauth){
     try {
       const result=await client.request(`${path}/${saved.id}/tools`,{method:'POST',body:{refresh:true}});

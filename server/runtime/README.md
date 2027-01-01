@@ -167,3 +167,7 @@ updates.mjs 负责自动检查和显式升级。启动 30 秒后及每 6 小时�
 headless-cli.mjs 为 agy、grok、muse、traecli 和 qodercli 准备调用级配置。portable-cli.mjs 负责流式事件与终态，沿用 local-cli 的进程回收、原生错误和取消路径。仅报告经原生 --version 识别的版本。
 
 沟通用会话 ID 和员工 ID 固定原生上下文，投递 ID 仅标识本次执行。Grok 的 agent-host 和 sessions 在同一成员的多轮调用间保留，临时 MCP 配置随调用释放。Antigravity 引用原生统一登录标记，仅为本轮注入的 Baton 服务设置 MCP 许可。Qoder 返回套餐限制时保留失败状态并提示核对权益。
+
+## 本机 MCP 市场
+
+configuration.mjs 从官方目录的同一 checkout 读取统一 entries，按服务端平台选择 stdio 命令或安装脚本。local-mcp.mjs 负责文件验证、安装和启动环境。marketplace.mjs 在发布前实际探测工具，mcp-launcher.mjs 在每次启动时复核运行文件。回归见 tests/local-mcp.test.mjs。

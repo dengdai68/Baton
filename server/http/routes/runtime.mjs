@@ -19,6 +19,7 @@ function importExtensions(app, prepare, expectedStore=app.store) {
     if(app.store!==expectedStore || app.resettingData) throw new Error("实例正在重置，本次导入未应用");
     const targetStore = app.store,
       result = await prepare();
+    if(result.unchanged) return result;
     const candidates = result.plugins ? [...result.plugins, ...result.mcps] : [result];
     try {
       const plan = targetStore.planExtensionImport(candidates, targetStore.listExtensions());
@@ -40,6 +41,7 @@ function importExtensions(app, prepare, expectedStore=app.store) {
       });
     } catch (error) {
       if (error.committed) throw error;
+      if(result.source?.local) await marketplace.removeLocalRuntime(result.id,true);
       for (const item of candidates)
         try {
           targetStore.removeExtension(item);
@@ -196,9 +198,13 @@ async function mcpCatalog({ app, request, body: input, response, query }) {
     result=online ? await marketplace.onlineCatalog(filters,"mcp") : extensionPage(app,"mcp",filters);
   } else {
     const store=app.store;
-    const config=input.catalogId ? await marketplace.onlineMcp(input) : input;
-    result=await importExtensions(app,()=>marketplace.add({...config,kind:"mcp",visibility:"market"}),store);
-    for(const prior of result.replacements || []) await marketplace.forgetOAuth(prior.previousId);
+    result=await importExtensions(app,()=>input.catalogId
+      ? marketplace.installOnline(input,()=>store.listExtensions())
+      : marketplace.add({...input,kind:"mcp",visibility:"market"}),store);
+    for(const prior of result.replacements || []) {
+      await marketplace.forgetOAuth(prior.previousId);
+      await marketplace.removeLocalRuntime(prior.previousId);
+    }
     const {oauth}=await marketplace.detail(result.id,'mcp');
     if(oauth)result.oauth=oauth;
   }
@@ -333,7 +339,7 @@ async function extensionDetail({ app, request, response, params }) {
         for (const role of roles) app.store.updateRole(role.roleId, role);
         return result;
       });
-    if(kind==='mcp')await marketplace.forgetOAuth(extensionId);
+    if(kind==='mcp'){await marketplace.forgetOAuth(extensionId);await marketplace.removeLocalRuntime(extensionId);}
     sendJson(response,200,removed);
   } else sendJson(response, 200, await marketplace.detail(extensionId, kind));
   return true;

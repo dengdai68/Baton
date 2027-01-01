@@ -481,7 +481,7 @@ async function invokeClaudeCodeCli(input, settingsFile) {
   }
   for (const pluginPath of nativeRuntime.pluginPaths || []) args.push("--plugin-dir", pluginPath);
   if(Object.keys(extensions).length) {
-    const mcpServers=Object.fromEntries(Object.entries(extensions).map(([name,{ref}])=>[name,{command:process.execPath,args:[fileURLToPath(new URL('./mcp-launcher.mjs',import.meta.url)),ref.path,ref.sha256,name],...(process.versions.electron?{env:{ELECTRON_RUN_AS_NODE:'1'}}:{})}]));
+    const mcpServers=Object.fromEntries(Object.entries(extensions).map(([name,{ref}])=>[name,{command:process.execPath,args:[fileURLToPath(new URL('./mcp-launcher.mjs',import.meta.url)),ref.path,ref.sha256,name,...(ref.localProfile?[ref.localProfile]:[])],...(process.versions.electron?{env:{ELECTRON_RUN_AS_NODE:'1'}}:{})}]));
     const selectedMcp=join(dirname(settingsFile),'baton-market-mcp.json');
     await writeFile(selectedMcp,JSON.stringify({mcpServers}),{mode:0o600});args.push('--mcp-config',selectedMcp);
   }

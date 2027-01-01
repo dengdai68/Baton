@@ -6,7 +6,7 @@ MCP 市场：安装、查询与编辑独立服务，员工可选择多个。
   baton mcps check-compatibility ID — 刷新扩展兼容性
   baton mcps list [--page N | --all] [--search TEXT] — 列出与搜索配置
   baton mcps get ID — 读取完整详情
-  baton mcps import --file FILE.json — 从公共目录安装 HTTPS MCP 服务
+  baton mcps import --file FILE.json — 从公共目录安装 HTTPS 或本机 MCP 服务
   baton mcps create --file FILE.json — 创建配置
   baton mcps update ID --file FILE.json — 更新配置
   baton mcps delete ID --yes — 删除允许删除的配置

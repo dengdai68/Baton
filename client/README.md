@@ -215,3 +215,5 @@ STREAM_RUNTIME_IDS 包括 portable 和 headless 两组 CLI。任务和沟通控�
 desktop-edition.mjs 仅供 Node 宿主、后台和 CLI 读取包内版本身份，浏览器不导入。
 
 flowcharts.mjs 统一桌面、手机与工作区的 Mermaid 流程图识别、默认方向和输入上限。
+
+公共 MCP 导入共用 mcps.import 契约。HTTPS 条目可省略 catalogRevision，本机条目由服务端强制核对预览版本。

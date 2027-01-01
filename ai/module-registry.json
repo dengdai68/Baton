@@ -833,10 +833,10 @@
     },
     {
       "id": "runtime.marketplace",
-      "paths": ["server/runtime/marketplace.mjs", "server/runtime/configuration.mjs", "server/runtime/extensions.mjs", "server/runtime/mcp-launcher.mjs"],
+      "paths": ["server/runtime/marketplace.mjs", "server/runtime/local-mcp.mjs", "server/runtime/configuration.mjs", "server/runtime/extensions.mjs", "server/runtime/mcp-launcher.mjs"],
       "localReadme": "server/runtime/README.md",
       "ownerDoc": "docs/15-employee-runtime-configuration.md",
-      "tests": ["tests/marketplace.test.mjs", "tests/runtime-configuration.test.mjs", "tests/workspace-service.test.mjs", "tests/native-skills.test.mjs", "tests/cli-environment.test.mjs"],
+      "tests": ["tests/local-mcp.test.mjs", "tests/marketplace.test.mjs", "tests/runtime-configuration.test.mjs", "tests/workspace-service.test.mjs", "tests/native-skills.test.mjs", "tests/cli-environment.test.mjs"],
       "whenChanged": {
         "mustUpdate": ["docs/15-employee-runtime-configuration.md", "server/runtime/README.md"]
       }

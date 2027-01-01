@@ -127,8 +127,8 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
       const toolsText=tools?.pending?$t("正在连接，若需授权请在浏览器确认"):tools?.signedOut?$t("已退出授权"):tools?.error?$t("工具读取失败"):typeof tools?.total==='number'?$t("已连接")+' · '+$t("{0} 个工具", [tools.total]):mcpMetadata.get(item.id)?.oauth==='expired'?$t("需要重新授权"):$t("工具尚未读取");
       const useText=count ? $t("{0} 位员工", [count]) : usage==='unused' ? $t("未被使用") : count===0 ? $t("0 位员工") : employeesError ? $t("使用情况读取失败") : $t("使用情况未读取");
       const source=plugin?sourceLabel(item):installedDate(item);
-      const menu=html`${plugin?'':html`<button class="small-button" data-extension-edit="${item.id}">${$t("编辑")}</button><button class="small-button" data-extension-retry="${item.id}">${
-        tools?.error?$t("重试读取工具"):$t("重新读取工具")}</button>`}<button class="small-button" data-extension-check="${item.id}">${$t("检查兼容性")}</button><button class="small-button" data-extension-copy="${
+      const menu=html`${plugin?'':html`<button class="small-button" ${item.source?.local?'hidden':''} data-extension-edit="${item.id}">${$t("编辑")}</button><button class="small-button" data-extension-retry="${item.id}">${
+        tools?.error?$t("重试读取工具"):$t("重新读取工具")}</button>`}<button class="small-button" data-extension-check="${item.id}">${$t("检查兼容性")}</button><button class="small-button" ${item.source?.local?'hidden':''} data-extension-copy="${
         item.id}">${plugin?$t("复制来源地址"):$t("复制配置（已脱敏）")}</button><button class="small-button danger" data-extension-delete="${item.id}">${$t("删除")}</button>`;
       return html`<article class="agent-card installed-extension-card" data-extension-id="${item.id}"><div class="extension-card-heading">${extensionAvatar(item.id,item.name)}<div class="extension-card-identity"><div class="extension-title-line"><button type="button" class="text-action extension-name" title="${
         item.name}" data-extension-detail="${item.id}">${item.name}</button>${plugin?(item.version?html`<span class="extension-tag">${String(item.version).replace(/^v/,
@@ -206,7 +206,7 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
     try{
       if(button.dataset.extensionDelete){
         const item=allItems.find(item=>item.id===id);
-        const accepted=await confirmDialog({title:$t("删除{0}", [label]),message:$t("从已安装列表删除「{0}」？将同时从所有数字员工的当前配置中移除；历史任务所需文件和记录保留。{1}", [item?.name || label, plugin?$t("独立安装的 MCP 不受影响。"):'']),confirmLabel:$t("删除{0}", [label]),danger:true});
+        const accepted=await confirmDialog({title:$t("删除{0}", [label]),message:item?.source?.local?'卸载本机程序并移除员工和角色的配置？登录数据将保留，历史任务将无法启动该版本。':$t("从已安装列表删除「{0}」？将同时从所有数字员工的当前配置中移除；历史任务所需文件和记录保留。{1}", [item?.name || label, plugin?$t("独立安装的 MCP 不受影响。"):'']),confirmLabel:$t("删除{0}", [label]),danger:true});
         if(!accepted)return;
         await api(`${path}/${encodeURIComponent(id)}`,{method:'DELETE',body:'{}'});toolsState.delete(id);toast($t("{0}已删除。", [label]));
       }else if(button.dataset.extensionCheck){await api(`${path}/${encodeURIComponent(id)}/compatibility`,{method:'POST',body:'{}'});toast($t("兼容性已更新。"));}
@@ -267,7 +267,7 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
     document.querySelector('[data-delete-extension]').onclick=async event=>{
       const view=root;
       event.currentTarget.disabled=true;
-      const accepted=await confirmDialog({title:$t("删除{0}", [label]),message:$t("从已安装列表删除「{0}」？将同时从所有数字员工的当前配置中移除；历史任务所需文件和记录保留。{1}", [entry?.name || label, plugin?$t("独立安装的 MCP 不受影响。"):'']),confirmLabel:$t("删除{0}", [label]),danger:true});
+      const accepted=await confirmDialog({title:$t("删除{0}", [label]),message:entry?.source?.local?'卸载本机程序并移除员工和角色的配置？登录数据将保留，历史任务将无法启动该版本。':$t("从已安装列表删除「{0}」？将同时从所有数字员工的当前配置中移除；历史任务所需文件和记录保留。{1}", [entry?.name || label, plugin?$t("独立安装的 MCP 不受影响。"):'']),confirmLabel:$t("删除{0}", [label]),danger:true});
       if(root!==view || !view.isConnected)return;
       if(!accepted){if(!document.querySelector('#modal-content').childElementCount){await detail(id);document.querySelector('[data-delete-extension]')?.focus();}return;}
       try {await api(`${path}/${encodeURIComponent(id)}`,{method:'DELETE',body:'{}'});toolsState.delete(id);toast($t("{0}已删除。", [label]));await load();}
@@ -276,6 +276,10 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
     try {
       const item=await api(`${path}/${encodeURIComponent(id)}`);if(!target.isConnected)return;
       loadedItem=item;
+      if(item.source?.local){
+        if(edit) edit.hidden=true;
+        target.closest('.modal').querySelector('[data-copy-extension]').hidden=true;
+      }
       target.removeAttribute('role');
       const server=Object.values(item.configuration?.mcpServers || {})[0];
       const type=server?.command?'stdio':server?.type==='sse'?'SSE':server?.url?'HTTP':$t("类型未记录");
@@ -288,8 +292,8 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
         index)=>html`<button type="button" role="tab" id="plugin-tab-${key}" aria-controls="plugin-component-panel" aria-selected="${String(index===0)}" tabindex="${index===0?
         0:-1}" data-plugin-tab="${key}">${['Skill','Subagent','Hook'][index]} <span>${item.components[key].length}</span></button>`)}</div><div id="plugin-component-panel" role="tabpanel"
         aria-labelledby="plugin-tab-skills" tabindex="0">${components(item,'skills')}</div></section>`:html`<section class="extension-detail-section mcp-configuration" aria-label="${$t(
-        "连接配置")}"><h4>${$t("连接配置")}</h4><pre class="mcp-json-detail">${JSON.stringify(item.configuration,null,2)}</pre><p class="field-hint">${$t("{0}原始 JSON 保存在本机私有配置目录，列表不携带此配置。",
-        [item.redacted?$t("配置中的鉴权值已隐藏。"):''])}</p></section><section class="extension-detail-section mcp-tools-panel"><header><h4>${$t("工具")} <span data-mcp-tools-count hidden></span></h4><button
+        "连接配置")}"><h4>${$t("连接配置")}</h4>${item.source?.local?html`<p>本机安装${item.version?' · v'+item.version:''} · 每位员工独立保存登录信息。卸载保留登录数据。</p>`:html`<pre class="mcp-json-detail">${JSON.stringify(item.configuration,null,2)}</pre><p class="field-hint">${$t("{0}原始 JSON 保存在本机私有配置目录，列表不携带此配置。",
+        [item.redacted?$t("配置中的鉴权值已隐藏。"):''])}</p>`}</section><section class="extension-detail-section mcp-tools-panel"><header><h4>${$t("工具")} <span data-mcp-tools-count hidden></span></h4><button
         type="button" class="text-action" data-mcp-tools-refresh aria-label="${$t("刷新工具列表")}" title="${$t("刷新工具列表")}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 7v5h-5M19 12a7 7 0 1 0-2 5M20 7l-3-3"/></svg></button></header><div data-mcp-tools role="status">${$t(
         "正在读取工具…")}</div></section>`}${usedBy(item)}`);
@@ -328,6 +332,7 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
           }catch(error){if(tools.isConnected){heading.hidden=true;tools.setAttribute('role','alert');setHtml(tools, html`<div class="mcp-tools-error">${icon('xcircle',
             16)}<div><strong>${$t("无法读取工具列表")}</strong><p>${error.message}</p><div><button type="button" class="small-button" data-mcp-retry>${$t("重试")}</button><button type="button"
             class="small-button" data-mcp-edit>${$t("编辑配置")}</button></div></div></div>`);tools.querySelector('[data-mcp-retry]').onclick=()=>loadTools(true);
+            if(item.source?.local)tools.querySelector('[data-mcp-edit]').hidden=true;
             tools.querySelector('[data-mcp-edit]').onclick=()=>installMcp(item);}}
           finally{
             if(button.isConnected){
@@ -408,8 +413,10 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
     const heading=dialog.querySelector('h2'),back=dialog.querySelector('[data-online-back]');
     const modal=dialog.closest('dialog');
     let page=1,listing,request=0,timer,returnFocus,listScroll=0;
-    const type=item=>item.kind==='skill'?'Skill':label;
-    const cardSource=item=>!plugin?new URL(item.source.url).host:item.source.url.replace(/^https:\/\/[^/]+\//,'').replace(/\.git$/,'');
+    const stages=new Map();
+    const type=item=>item.source.type==='stdio'?'stdio · 本机 MCP':item.kind==='skill'?'Skill':label;
+    const platformLabel=key=>({default:'通用','darwin-arm64':'macOS · Apple Silicon','darwin-x64':'macOS · Intel',darwin:'macOS',linux:'Linux',win32:'Windows'})[key] || key;
+    const cardSource=item=>item.source.type==='stdio'?[platformLabel(item.source.platform),item.source.version && 'v'+item.source.version].filter(Boolean).join(' · '):!plugin?new URL(item.source.url).host:item.source.url.replace(/^https:\/\/[^/]+\//,'').replace(/\.git$/,'');
     const installButton=(item,primary=false)=>html`<button type="button" class="${primary?'primary-button':'small-button online-market-install'}"
       aria-label="${$t("安装 {0}",[item.name])}" data-online-install="${item.name}">${$t("安装")}</button>`;
     const errorBox=html`<div class="online-market-error" data-online-install-error hidden><p role="alert"></p>
@@ -420,7 +427,7 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
         const name=button.dataset.onlineInstall,busy=pending.has(name),result=completed.get(name);
         const done=result && !result.error;
         button.disabled=busy || Boolean(done);
-        button.textContent=busy?$t("正在安装…"):done?$t("已安装"):$t("安装");
+        button.textContent=busy?(stages.get(name)||$t("正在安装…")):done?$t("已安装"):result?.error?$t("重试"):$t("安装");
         button.setAttribute('aria-label',busy || done?button.textContent+' '+name:$t("安装 {0}",[name]));
         button.setAttribute('aria-busy',String(busy));
         const box=(button.closest('article') || detail).querySelector('[data-online-install-error]');
@@ -461,7 +468,7 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
       listScroll=list.scrollTop;
       list.hidden=searchbar.hidden=pager.hidden=heading.hidden=true;
       detail.hidden=detailFooter.hidden=back.hidden=false;
-      const repository=item.source.url;
+      const repository=item.source.url || '';
       const href=/^https:\/\/github\.com\//.test(repository)?safeUrl(repository.replace(/\.git$/,'')):'';
       setHtml(detail,html`<div class="agent-card online-market-identity">
         <div class="extension-card-heading">${extensionAvatar(item.name,item.name)}
@@ -472,7 +479,7 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
           ${plugin?html`<dt>${$t("许可证")}</dt><dd>${item.license || '—'}</dd>
           <dt>${$t("仓库地址")}</dt><dd>${href?html`<a href="${href}" target="_blank" rel="noopener noreferrer">${repository}</a>`:repository}</dd>
           <dt>${$t("仓库内路径")}</dt><dd><code>${item.source.path}</code></dd>
-          <dt>${$t("固定提交")}</dt><dd><code>${item.source.sha}</code></dd>`:html`<dt>URL</dt><dd><code>${repository}</code></dd>`}
+          <dt>${$t("固定提交")}</dt><dd><code>${item.source.sha}</code></dd>`:item.source.type==='stdio'?html`<dt>${$t("固定提交")}</dt><dd><code>${listing.catalogRevision}</code></dd><dt>本机安装</dt><dd>${item.source.command?'将启动本机命令 '+item.source.command+'。':'官方市场脚本将以当前用户身份运行。'}安装后按员工分配，登录数据独立保存，卸载时保留。</dd>`:html`<dt>URL</dt><dd><code>${repository}</code></dd>`}
         </dl></section>${errorBox}`);
       setHtml(detailFooter,installButton(item,true));
       syncInstalls();
@@ -556,10 +563,19 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
       const revision=listing.catalogRevision;
       const operation=api(plugin?path:path+'/import',{method:'POST',body:JSON.stringify({catalogId:name,catalogRevision:revision})});
       pending.set(name,operation);
+      const poll=entry.source.type==='stdio' && setInterval(async()=>{
+        if(!dialog.isConnected)return;
+        try {
+          const page=await api(path+'?online=true&search='+encodeURIComponent(name));
+          const progress=page.entries.find(item=>item.name===name)?.progress;
+          if(progress && pending.get(name)===operation){stages.set(name,progress+'…');syncInstalls();}
+        } catch { /* Installation response remains authoritative. */ }
+      },1500);
       syncInstalls();
       try {
         const result=await operation;
         completed.set(name,result);
+        if(entry.source.type==='stdio')toast(name+' · '+$t("已安装")+' · '+result.toolCount+' 个工具');
         if(result.replacements?.length)toast(name+$t("；覆盖 {0} 个已有版本，更新 {1} 位员工；历史配置保留。",[result.replacements.length,result.employees.length]));
         else if(!dialog.isConnected)toast($t("已安装")+' '+name);
         if(root?.isConnected)void load();
@@ -569,6 +585,7 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
         completed.set(name,{error:error.message});
         if(!dialog.isConnected)toast(name+' · '+error.message,true);
       } finally {
+        clearInterval(poll);stages.delete(name);
         pending.delete(name);
         syncInstalls();
       }

@@ -237,7 +237,7 @@ communications message 省略 mentionAgentIds 时解析正文 @姓名，姓名�
 
 baton mcps tools ID --oauth authorize|reauthorize|logout 分别发起本机浏览器授权、清除后重新授权或仅清除本机凭据。本机执行 baton mcps tools ID 或 --refresh 时，若服务需要 OAuth 且静默刷新不可用，会自动打开浏览器。创建或更新支持授权的远程 MCP 后自动尝试连接，connection.connected 为 false 表示安装已保存但连接失败，使用同一 ID 重试。
 
-`mcps list --online` 搜索公共 HTTPS 服务，`mcps import --file -` 从标准输入读取 catalogId 和可选 catalogRevision。连接失败会保留安装结果。
+`mcps list --online` 搜索公共 HTTPS 和本机服务，`mcps import --file -` 从标准输入读取 catalogId 和可选 catalogRevision。HTTPS 连接失败会保留安装结果。本机安装必须提供所见 catalogRevision，工具探测失败会回滚。
 
 GitHub 官方 MCP 在本机读取工具时自动打开设备码页，默认申请 read:user。登录使用本机浏览器，设备码与令牌不进入 CLI 输出。
 

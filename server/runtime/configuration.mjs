@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import {diagnostic} from '../diagnostics.mjs';
+import { officialMarket, localEntries, localPackage } from './local-mcp.mjs';
 import { isGitHubMcp } from './mcp-github.mjs';
 import {parsePluginMarkdown} from './plugin-compatibility.mjs';
 
@@ -91,7 +92,7 @@ export async function readStandaloneSkill(file, path = 'SKILL.md') {
   return attributes;
 }
 
-export async function readPluginCatalog(directory, {requireBaton = false, mcpOnly = false} = {}) {
+export async function readPluginCatalog(directory, {requireBaton = false, mcpOnly = false, includeLocal = false} = {}) {
   const canonicalRoot = await realpath(directory);
   const readManifest = async (name) => {
     const path = await realpath(join(directory, name));
@@ -109,12 +110,16 @@ export async function readPluginCatalog(directory, {requireBaton = false, mcpOnl
     const providers = manifest.oauthProviders === undefined ? {} : manifest.oauthProviders;
     if (!object(providers)) throw Error('公共 MCP 授权配置无效');
     const names = new Set();
-    const entries = manifest.entries.map(item => {
-      const {name,description,url} = item || {};
+    const entries = manifest.entries.flatMap(item => {
+      const {name,description,url,type='http'} = item || {};
+      if (type==='stdio') {
+        if (Object.hasOwn(providers,name)) throw Error('stdio 不支持远程 MCP 授权方式');
+        return includeLocal ? localEntries([item],names) : [];
+      }
       if (typeof name !== 'string' || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(name) || names.has(name) ||
           typeof description !== 'string' || description.length > 500 || typeof url !== 'string' ||
           !/^https:\/\/[^/?#@\s]+(?:\/[^?#\s]*)?$/.test(url) || !URL.canParse(url) ||
-          new URL(url).username || new URL(url).password || Object.keys(item).some(key=>!['name','description','url'].includes(key)))
+          new URL(url).username || new URL(url).password || type!=='http' || Object.keys(item).some(key=>!['name','description','url','type'].includes(key)))
         throw Error('公共 MCP 条目无效或名称重复');
       names.add(name);
       if (Object.hasOwn(providers,name) && (providers[name] !== 'github-device' || !isGitHubMcp(new URL(url))))
@@ -306,7 +311,7 @@ export function createRuntimeConfiguration(root,{credentialsRoot=process.env.BAT
       const token = (await readGitCredentials())[host.id];
       return token ? { provider: host.id, host: host.host, username: host.username, token } : null;
     },
-    async importPlugins(source,{signal,transient=false,previewOnly=false,pluginNames,catalogRevision,publicRegistry=false,mcpOnly=false}={}) {
+    async importPlugins(source,{signal,transient=false,previewOnly=false,pluginNames,catalogRevision,publicRegistry=false,mcpOnly=false,localId}={}) {
       const { url, path: localPath } = typeof source === 'string' ? { url: source } : source || {};
       await ensureManagedRoot();
       await mkdir(pluginRoot, { recursive: true, mode: 0o700 });
@@ -314,7 +319,7 @@ export function createRuntimeConfiguration(root,{credentialsRoot=process.env.BAT
       const directories=new Set();
       const dispose=async()=>{for(const directory of directories)await rm(directory,{recursive:true,force:true});};
       try {
-      const git=args=>exec('git',['-c','core.hooksPath=/dev/null','-c','protocol.file.allow=never',...args],options);
+      const git=args=>exec('git',['-c','core.hooksPath=/dev/null',...(mcpOnly && url===officialMarket?['-c','http.followRedirects=false']:[]),'-c','protocol.file.allow=never',...args],options);
       const fetchSource=async spec=>{
         const key=JSON.stringify([spec.url,spec.sha || spec.ref || '']);
         if(!sources.has(key)) {
@@ -348,9 +353,17 @@ export function createRuntimeConfiguration(root,{credentialsRoot=process.env.BAT
         error.code='CATALOG_CHANGED';throw error;
       }
       if (mcpOnly) {
-        const entries = await readPluginCatalog(repository.directory,{mcpOnly:true});
+        const includeLocal = url === officialMarket && publicRegistry && /^[a-f0-9]{40}$/.test(repository.revision);
+        const entries = await readPluginCatalog(repository.directory,{mcpOnly:true,includeLocal});
+        const selected = entries.find(entry=>entry.name===localId && entry.source.type==="stdio");
+        let assets;
+        if (selected) {
+          if (!catalogRevision || (await git(['-C',repository.directory,'remote','get-url','origin'])).stdout.trim()!==officialMarket)
+            throw Error('请从官方市场刷新目录后安装本机 MCP');
+          assets=await localPackage(repository.directory, selected);
+        }
         await dispose();
-        return {entries,revision:repository.revision};
+        return {entries,revision:repository.revision,...(assets?{assets}:{})};
       }
       const catalogEntries=(await readPluginCatalog(repository.directory,{requireBaton:publicRegistry})).plugins;
       const names=new Set(catalogEntries.map(plugin=>plugin.name));

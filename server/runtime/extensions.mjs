@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
@@ -133,7 +134,11 @@ export async function selectedExtensions(runtime) {
       if (kind !== 'mcp') continue;
       for (const [name, service] of Object.entries(parseMcpJson(content).mcpServers)) {
         if (['baton_platform','baton_task','baton_conversation','baton_team','baton_memory','__proto__','prototype','constructor'].includes(name) || Object.hasOwn(servers, name)) throw new Error('MCP 服务名称重复或使用了平台保留名称');
-        servers[name] = { service, ref };
+        if (service.localFiles) {
+          if (!runtime.localMcpOwner) throw Error('本机 MCP 缺少员工身份');
+          const owner=createHash('sha256').update(runtime.localMcpOwner).digest('hex');
+          servers[name] = { service, ref:{...ref,localProfile:owner} };
+        } else servers[name] = { service, ref };
       }
     }
   }
@@ -165,7 +170,7 @@ export async function codexMarketArgs(runtime, servers, workspacePath, traceDire
   const mcp = {};
   for (const [name, {service, ref}] of Object.entries(servers)) {
     const key=ref.mcpAdapterVersion===2 ? name : `baton_market_${ref.id.replaceAll('-','')}`;
-    mcp[key] = { command: process.execPath, args: [fileURLToPath(new URL('./mcp-launcher.mjs', import.meta.url)), ref.path, ref.sha256, name], enabled: true, required: false,
+    mcp[key] = { command: process.execPath, args: [fileURLToPath(new URL('./mcp-launcher.mjs', import.meta.url)), ref.path, ref.sha256, name,...(ref.localProfile?[ref.localProfile]:[])], enabled: true, required: false,
       ...(process.versions.electron ? {env: {ELECTRON_RUN_AS_NODE: '1'}} : {}) };
   }
   // Never override the parent table: that erases earlier enabled=false overrides.

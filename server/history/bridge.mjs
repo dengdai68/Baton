@@ -165,6 +165,8 @@ export async function withHistoryTools(store, agent, input, invoke, files) {
     const portable = STREAM_RUNTIME_IDS.includes(input.runtime?.provider);
     const invocation = portable ? { ...prepared, onPrompt: value => input.onPrompt?.(prepareSessionInput(value)) } : prepareSessionInput(prepared);
     if (!portable) await input.onPrompt?.(invocation);
+    // Derive the profile only after resolving the employee, never from model input.
+    if (invocation.runtime?.mcpConfigPaths?.length) invocation.runtime={...invocation.runtime,localMcpOwner:agentId};
     const result = await invoke(invocation);
     closed = true;
     // Never accept a decision supplied by the provider's final result object.

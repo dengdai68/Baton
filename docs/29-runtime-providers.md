@@ -242,3 +242,7 @@ Cursor、Gemini、Qwen 和 Pi 的成员配置投影包含普通用户偏好。Ki
 ### 非交互 CLI 的验证边界
 
 五个 headless 入口共享取消、超时、原生会话校验、输出格式校验和调用结束清理。模型目录分别读取 agy models、grok models、muse exec --list-models、traecli models --json、qodercli --list-models。目录无法读取时可手动输入模型或使用原生默认。版本可读或目录可见都不代表模型已授权。平台使用本机登录，不代替账号授权。仅原生输出明确提供的能力才写入记录，登录失败时不能声明任务、MCP 和续接已验收。
+
+## 本机 MCP 市场
+
+Codex、Claude Code、DSH 与 portable 适配器共用本机 MCP 启动协议。冻结配置路径、摘要和服务名之后附加员工身份摘要，仅本机服务需要此参数。

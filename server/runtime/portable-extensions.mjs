@@ -21,7 +21,7 @@ export async function referenceNativeFile(source,target){
 export async function preparePortableExtensions(input){
   const {runtime,traceDirectory,historyMcp}=input;
   const selected=await selectedExtensions(runtime),servers={};
-  for(const [name,{ref}]of Object.entries(selected))servers[name]={command:nativeNode(),args:[launcher,ref.path,ref.sha256,name],...(process.versions.electron?{env:{ELECTRON_RUN_AS_NODE:'1'}}:{})};
+  for(const [name,{ref}]of Object.entries(selected))servers[name]={command:nativeNode(),args:[launcher,ref.path,ref.sha256,name,...(ref.localProfile?[ref.localProfile]:[])],...(process.versions.electron?{env:{ELECTRON_RUN_AS_NODE:'1'}}:{})};
   for(const [name,{command,args,env}] of Object.entries(historyMcp?.servers || {})){
     if(Object.hasOwn(servers,name))throw new Error('MCP 使用平台保留名称');
     servers[name]={command,args,env};

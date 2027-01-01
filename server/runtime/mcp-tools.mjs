@@ -35,7 +35,7 @@ export function createMcpToolDiscovery({timeoutMs=45000,ttlMs=60000,clock=Date.n
       // A packaged backend runs inside Electron Helper. The host supplies the
       // main executable for Node children, as it does for the history bridge.
       const nodeExecutable=process.env.BATON_ELECTRON_NODE || process.execPath;
-      const transport=new StdioClientTransport({command:nodeExecutable,args:[fileURLToPath(new URL('./mcp-launcher.mjs',import.meta.url)),reference.path,reference.sha256,serviceName,...(interactive?['authorize']:[])],env:{...cliEnvironment(nodeExecutable),ELECTRON_RUN_AS_NODE:'1'},stderr:'pipe',maxBufferSize:4*1024*1024});
+      const transport=new StdioClientTransport({command:nodeExecutable,args:[fileURLToPath(new URL('./mcp-launcher.mjs',import.meta.url)),reference.path,reference.sha256,serviceName,...(interactive?['authorize']:reference.localProbe?['probe']:[])],env:{...cliEnvironment(nodeExecutable),ELECTRON_RUN_AS_NODE:'1'},stderr:'pipe',maxBufferSize:4*1024*1024});
       transport.stderr?.resume();
       const client=new Client({name:'baton-tool-discovery',version:'1.0.0'},{capabilities:{}});
       try {

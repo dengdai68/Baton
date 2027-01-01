@@ -38,3 +38,7 @@ DeepSeek Harness 的 SDK 子进程接收 Runtime 和员工的环境变量，独�
 普通任务 DSH 执行注册 `baton_task.ask_user`。工具成功保存问题后结束当前调用，跳过普通输出校验，不接纳迟到派工或验收。
 
 任务执行时 skill-filesystem.customSkillDirs 同时接收已选 Skill 和本轮仓库静态 Skill。includeDefaultRoots 保持关闭，watch 保持关闭，下次启动重新投影。
+
+## 本机 MCP 市场
+
+DSH 仅为已选的本机 MCP 传递员工身份摘要给启动器。探测身份和其他员工的目录不参与工具调用。

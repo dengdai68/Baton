@@ -262,3 +262,7 @@ baton runtimes check-update ID 启动检查，baton runtimes update-status ID �
 runtimes 的 list、get、update、models、test 和版本查询共用固定目录。新增 antigravity、grok、muse、trae、qoder。模型可手工指定，未核验升级来源时 upgrade 不可用。
 
 macOS 测试版安装 baton-bate，命令、参数、帮助、JSON 和认证规则与 baton 相同。默认端点和会话均取自 ~/.baton-bate，测试版未启动或未登录时不会回退到正式版。
+
+## 本机 MCP 市场
+
+mcps list --online 对本机条目返回 source.type（stdio）、source.platform 和可选的 source.version。mcps import 使用 catalogId 与查询返回的 catalogRevision，版本变化时需重新查询。HTTPS 条目的参数兼容旧版。安装成功不会自动分配给员工。
