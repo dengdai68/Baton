@@ -358,8 +358,7 @@ test('Codex task syncs a joined roster until the new instructions receive an inp
     const trace=store.getRunWorkspace(run.id).traces.at(-1);
     assert.ok(trace.promptRef,trace.error);
     const rows=(await readFile(join(root,'requests.jsonl'),'utf8')).trim().split('\n').map(JSON.parse);
-    const args=rows.findLast(row=>row.phase==='spawn' && row.args.includes('exec')).args;
-    const input={prompt:args.at(-1),systemPrompt:JSON.parse(args.find(arg=>arg.startsWith('developer_instructions=')).slice('developer_instructions='.length))};
+    const input={prompt:rows.findLast(row=>row.method==='turn/start').params.input[0].text,systemPrompt:rows.findLast(row=>['thread/start','thread/resume'].includes(row.method)).params.developerInstructions};
     const injected=rows.filter(row=>row.method==='thread/inject_items');
     assert.equal(injected.length,{progress:0,init:1,success:2}[value]);
     assert.match(input.prompt,/【未读会话历史】\n/);
@@ -401,11 +400,13 @@ test('native adapters pass separate application instructions and Claude disables
   args = JSON.parse(await readFile(capture, 'utf8'));
   assert.ok(args.includes('--resume'));assert.equal(args.at(-1),'USER_ONLY');
   assert.equal(await readFile(args[args.indexOf('--append-system-prompt-file') + 1], 'utf8'), 'UPDATED_ENVIRONMENT');
-  await writeFile(base.finalPath, 'ok');
+  await copyFile(new URL('./codex-cli-fixture.mjs',import.meta.url),executable);
+  await chmod(executable,0o700);
+  await writeFile(join(root,'mode'),'success');
   await runCodexCli(base);
-  args = JSON.parse(await readFile(capture, 'utf8'));
-  assert.equal(args.at(-1), 'USER_ONLY');
-  assert.ok(args.includes('developer_instructions="SYSTEM_RULE_ONE"'));
+  const rpc=(await readFile(join(root,'requests.jsonl'),'utf8')).trim().split('\n').map(JSON.parse);
+  assert.equal(rpc.find(r=>r.method==='thread/start').params.developerInstructions,'SYSTEM_RULE_ONE');
+  assert.equal(rpc.find(r=>r.method==='turn/start').params.input[0].text,'USER_ONLY');
   const snapshot = promptSnapshot(base);
   assert.match(snapshot.prompt.text, /\[应用系统指令\][\s\S]*SYSTEM_RULE_ONE[\s\S]*\[本轮输入\][\s\S]*USER_ONLY/);
 });

@@ -128,3 +128,24 @@ test('upgrades run concurrently across providers and keep independent completion
   assert.equal(api.status('codex').phase,'updated');
   assert.equal(api.busy(),false);
 });
+
+test('capability refresh observes local versions independently of registry and after upgrade',async()=>{
+  const observed=[];
+  let current='1.2.0',offline=true;
+  const api=createRuntimeUpdates({
+    discover:async()=>({...plan,current}),read:async()=>current,
+    lookup:async()=>{if(offline)throw Error('offline');return '1.3.0';},
+    apply:async()=>{current='1.3.0';},
+    onVersion:(provider,version)=>observed.push([provider,version])
+  });
+  api.start('codex','check-update');
+  await tick();
+  assert.equal(api.status('codex').phase,'check_failed');
+  offline=false;
+  api.start('codex','check-update');
+  await tick();
+  api.start('codex','upgrade');
+  await tick();
+  assert.equal(api.status('codex').phase,'updated');
+  assert.deepEqual(observed,[['codex','1.2.0'],['codex','1.2.0'],['codex','1.3.0']]);
+});

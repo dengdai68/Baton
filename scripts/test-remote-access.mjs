@@ -99,11 +99,21 @@ try {
   await poll('off after reload',async()=>!(await toggle.isDisabled()) && !(await toggle.isChecked()));
   assert.equal(await details.isVisible(),false);
   await resize(760);
+  await writeFile(join(data,'setting.json'), JSON.stringify({env:{BATON_RELAY_URL:''}}));
+  await toggle.press('Space');
+  await details.waitFor();
+  await poll('cleared address stays offline', async () => {
+    const state = await api('/api/account/relay');
+    return state.enabled && !state.origin && !state.registered && await section.locator('[data-add-phone]').isDisabled();
+  });
+  await toggle.press('Space');
+  await details.waitFor({state:'hidden'});
+  await writeFile(join(data,'setting.json'), JSON.stringify({env:{BATON_RELAY_URL:relayUrl}}));
   await toggle.press('Space');
   await details.waitFor();
   await poll('reconnected',async()=>(await api('/api/account/relay')).registered);
   await resize(1320);
-  cases.push('keyboard Relay toggle, reload and reconnect');
+  cases.push('keyboard Relay toggle reloads setting.json and reconnects without restarting the service');
   const pin = (await section.locator('[data-relay-pin]').textContent()).trim();
   assert.equal(pin,(await api('/api/account/relay')).pin);
   await poll('Add Phone enabled', async () => !(await section.locator('[data-add-phone]').isDisabled()));

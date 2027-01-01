@@ -730,7 +730,7 @@
       "paths": ["server/relay-account.mjs"],
       "localReadme": "server/README.md",
       "ownerDoc": "docs/31-workspace-service.md",
-      "tests": ["tests/relay.test.mjs", "tests/http-routes.test.mjs", "scripts/test-remote-access.mjs"],
+      "tests": ["tests/relay.test.mjs", "tests/workspace-service.test.mjs", "tests/http-routes.test.mjs", "scripts/test-remote-access.mjs"],
       "whenChanged": {
         "mustUpdate": ["docs/31-workspace-service.md", "server/README.md"]
       }
@@ -776,12 +776,23 @@
       }
     },
     {
+      "id": "server.runtime.native-capabilities",
+      "paths": ["server/runtime/native-capabilities.mjs"],
+      "localReadme": "server/runtime/README.md",
+      "ownerDoc": "docs/29-runtime-providers.md",
+      "tests": ["tests/native-capabilities.test.mjs", "tests/runtime-updates.test.mjs", "tests/marketplace.test.mjs"],
+      "whenChanged": {
+        "mustUpdate": ["docs/29-runtime-providers.md", "server/runtime/README.md"]
+      }
+    },
+    {
       "id": "server.local-agent-runtime",
       "paths": ["server/runtime/"],
       "localReadme": "server/runtime/README.md",
       "ownerDoc": "docs/08-real-local-agent-runtime.md",
       "tests": [
         "tests/native-skills.test.mjs",
+        "tests/codex-cli-fixture.mjs",
         "tests/portable-runtime.test.mjs",
         "tests/runtime-updates.test.mjs",
         "scripts/test-runtime-updates.mjs",

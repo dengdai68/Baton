@@ -40,7 +40,7 @@ node relay/server.mjs /etc/baton-relay/relay.json
 
 HTTP 模式省去 Relay 的外层证书。局域网上能观察到 CONNECT 路由和连接时序。手机仍会在隧道中校验二维码里的 Mac 公钥指纹，Mac 校验手机设备证书和访问令牌。Mac 控制连接和数据接入连接使用其现有 P-256 私钥签署 Relay 的一次性挑战，以识别路由所有者。公网入口继续使用 HTTPS。
 
-1. 在 Server 实例目录（Mac 默认 ~/.baton）的 setting.json 中写入 {"env":{"BATON_RELAY_URL":"https://relay.example.com"}} 并重启服务。未配置该键时读取 BATON_RELAY_URL 进程环境变量，Docker 可用 --env-file 传入。
+1. 在 Server 实例目录（Mac 正式版为 `~/.baton`，测试版为 `~/.baton-bate`）的 `setting.json` 中写入 `{"env":{"BATON_RELAY_URL":"https://relay.example.com"}}`，打开「远程访问」。若已开启，关闭再开启即可读取新地址。未配置该键时读取 BATON_RELAY_URL 进程环境变量，Docker 可用 --env-file 传入。
 2. 浏览器打开 Relay 首页或 /healthz，应收到 HTTP 200 和 status=ready。Server 与手机通过 GET /tunnel/… 升级为 baton-tunnel。代理需支持双向流、保留 Upgrade 并使用 HTTP/1.1。
 3. 在 Mac 工作空间设置查看连接状态。Server 每 25 秒发送心跳，超时后自动重连。点击「配对设备」，用手机扫描一次性二维码或打开配对地址。
 4. 在「当前账号登录的设备」查看设备名称、接入 IP 和方式。手机在配对和后续请求中经加密通道上报自己的局域网 IP（`/relay/redeem` 的 `address` 字段与 `X-Baton-Address` 请求头），列表优先显示该值；手机未上报时回落到 Relay 记录的对端 IP（Docker 桥接部署下是网关地址，经反向代理时是代理地址）。同一台手机（同一设备证书密钥）重新配对会替换旧通道，旧凭据立即失效，列表不重复。移除设备会撤销访问凭据和刷新凭据。
@@ -100,7 +100,7 @@ node --test tests/relay.test.mjs
 | 操作 | 实现约定 |
 | --- | --- |
 | 生成邀请 | `baton://pair?v=1&relay=<主机及可选端口>&r=<32位十六进制>&fp=<64位十六进制>&t=<43位base64url>`。HTTP 邀请使用 v=2，relay 字段携带经过 URL 编码的完整地址。v=1 的主机字段始终使用 HTTPS。指纹是 Mac 公钥 SPKI 的 SHA-256。 |
-| 管理账号 | 已登录的 Mac 会话通过 `GET /api/account/relay` 读取地址、注册及心跳状态。Server 在启动时读取 BATON_RELAY_URL。 |
+| 管理账号 | 已登录的 Mac 会话通过 `GET /api/account/relay` 读取地址、注册及心跳状态。Server 在启动和每次开启远程访问时读取 BATON_RELAY_URL。 |
 | 添加与移除手机 | `POST /api/account/relay/invites` 返回 `link`、`qr` 和 `expires`（Unix 毫秒）。管理页面读取账号接口的 `account` 显示签发人，并轮询 `devices` 查看已兑换的设备。设备列表通过 `DELETE /api/account/devices/<id>` 撤销指定设备会话。 |
 | 绑定与续期 | 在端到端 TLS 中调用 `POST /relay/redeem`（`t`、`device`）。Server 返回 `channel`、账号、工作空间及令牌对。三天后客户端通过原通道 `POST /refresh`，请求体仅含 `refreshToken`；绑定通道与手机证书，返回新的访问凭据，最长 90 天后重新扫码。 |
 

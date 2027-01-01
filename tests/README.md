@@ -71,7 +71,7 @@ native-skills.test.mjs 使用明确的 stdio 协议夹具检查额外根、线�
 
 控制台投影覆盖常规通知隐藏、正文/思考/工具及异常/未知记录保留、源事件不变，以及降噪后的工具配对/分组；原始事件仍用于分页和提示词时间边界。
 
-prompts.test.mjs 覆盖四个场景的变量单次替换、空段省略、旧条件语法拒绝、原文保留、错误定位、权限相关文案、跨 Trace 与 purpose 的系统指令稳定性、经理工作流引用、职责增量、名单变更后的 Codex developer 消息同步及输入回执。native-skills.test.mjs 的双传输夹具记录同步进程退出、本轮进程启动和原生请求，覆盖两种传输及同步失败。communication.test.mjs 对私聊与群聊分别检查 Codex 和 Claude 的新建、续接及失败重试；既有协调夹具显式读取系统文件并选择员工，不依赖旧节点映射。真实模型验收另见 scripts/test-prompt-e2e.mjs。
+prompts.test.mjs 覆盖四个场景的变量单次替换、空段省略、旧条件语法拒绝、原文保留、错误定位、权限相关文案、跨 Trace 与 purpose 的系统指令稳定性、经理工作流引用、职责增量、名单变更后的 Codex developer 消息同步及输入回执。native-skills.test.mjs 验证 Codex 单进程内恢复、同步和启动的顺序，以及各阶段 60 秒超时、取消和清理。communication.test.mjs 对私聊与群聊分别检查 Codex 和 Claude 的新建、续接及失败重试；既有协调夹具显式读取系统文件并选择员工，不依赖旧节点映射。真实模型验收另见 scripts/test-prompt-e2e.mjs。
 
 roles.test.mjs 覆盖角色 CRUD 校验与审计事件、员工 roleId 绑定/解绑/非法拒绝、删除引用拒绝（含停用员工）、Task/Run 快照冻结角色文本与删除后可核验、沟通投递快照发送时嵌入与显式重试刷新、角色提示词只进系统指令不进当前输入、旧 role 字段不复活，以及 roles CLI 渐进帮助/schema 和认证 CRUD 请求形态。
 

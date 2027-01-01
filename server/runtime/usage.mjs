@@ -14,7 +14,7 @@ export function invocationUsage(provider, model, values = {}, cost) {
 // Mark a current attempt before the first receipt, including old sessions whose opening counter is unknown.
 export function openingUsage(runtime, session, resume) {
   const usage = {...invocationUsage(runtime.provider,runtime.model),scope:'invocation'};
-  const cumulative = ['claude-code','qwen'].includes(runtime.provider) || (runtime.provider === 'codex' && !runtime.skillPaths?.length);
+  const cumulative = ['claude-code','qwen'].includes(runtime.provider);
   if (cumulative && resume && session.usageBaseline === undefined) usage.baseline = 'missing';
   return usage;
 }
@@ -133,13 +133,11 @@ export function nativeUsageCollector(runtime, publish, session) {
     }
     if ((provider==='trae' && type==='turn.completed' || ['grok','qoder'].includes(provider) && type==='result') && u) return sample(snake(u));
     if (provider === 'claude-code' && type === 'result') return cumulative(claude(frame,model));
-    if (provider === 'codex' && type === 'turn.completed' && u) return cumulative(invocationUsage(provider,model,snake(u)));
     if (provider === 'codex' && type === 'thread/tokenUsage/updated') {
       const {last,total} = frame.params.tokenUsage;
       // last describes a single model request. The thread counter identifies repeated notifications, including after resume.
       if (last && total) {
         const id = JSON.stringify(tokenFields.map(k => total[k]).concat(total.totalTokens));
-        // An older replay must not move the exec continuation point back after a newer response.
         if (!samples.has(id)) return sample(last,id,invocationUsage(provider,model,total));
       }
     }

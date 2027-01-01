@@ -13,7 +13,7 @@ export function runtimeInstalled(provider, options = {}) {
 }
 
 export function runtimeExecutable(provider, options = {}) {
-  const command = RUNTIME_PROVIDERS[provider]?.command;
+  const command = options.command || RUNTIME_PROVIDERS[provider]?.command;
   if (!command) return false;
   const environment = cliEnvironment(command, {}, options);
   for (const directory of (environment.PATH || '').split(delimiter).filter(Boolean)) {

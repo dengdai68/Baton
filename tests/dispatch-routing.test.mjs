@@ -114,18 +114,8 @@ appendFileSync(${JSON.stringify(capture)},JSON.stringify({runtime:'claude',syste
 if(input.includes('HANDOFF_MARKER') && !existsSync(${JSON.stringify(worker)})){writeFileSync(${JSON.stringify(worker)},'1');console.log(JSON.stringify({type:'result',is_error:false,result:'HANDOFF_MARKER done by claude'}));}
 else console.log(JSON.stringify({type:'result',is_error:false,result:'claude ok'}));
 `, {mode:0o700});
-  await writeFile(codex, `#!/usr/bin/env node
-import {appendFileSync,readFileSync} from 'node:fs';
-const args=process.argv.slice(2);
-if(args.includes('features')){console.log('skip_host_skill_discovery stable false');process.exit(0);}
-if(args.includes('mcp')&&args.includes('list')){console.log('[]');process.exit(0);}
-const input=args.at(-1),system=(args.find(a=>a.startsWith('developer_instructions='))||'').slice('developer_instructions='.length);
-appendFileSync(${JSON.stringify(capture)},JSON.stringify({runtime:'codex',system:JSON.parse(system),input})+String.fromCharCode(10));
-const text=JSON.stringify({summary:'codex ok'});
-process.stdout.write(JSON.stringify({type:'thread.started',thread_id:'0199a213-81c0-7800-8aa1-bbab2a035a53'})+String.fromCharCode(10));
-process.stdout.write(JSON.stringify({type:'item.completed',item:{type:'agent_message',text}})+String.fromCharCode(10));
-process.stdout.write(JSON.stringify({type:'turn.completed'})+String.fromCharCode(10));
-`, {mode:0o700});
+  await writeFile(codex,await readFile(new URL('./codex-cli-fixture.mjs',import.meta.url)),{mode:0o700});
+  await writeFile(join(root,'mode'),'handover');
   const store=createCatalogFixtureStore({workspaceRoot:join(root,'work')}); t.after(()=>store.close());
   store.updateAgent('agent_analyst',{runtime:{provider:'claude-code',executable:claude}});
   const task=store.createTask({managerAgentId:'system_project_manager',title:'Runtime 切换',objective:'OBJECTIVE_SWITCH',memberAgentIds:store.listTeams()[0].memberAgentIds,workflowTemplateId:'software_delivery'});
@@ -138,7 +128,10 @@ process.stdout.write(JSON.stringify({type:'turn.completed'})+String.fromCharCode
   store.enqueueDispatch(run.id,{recipientAgentId:'agent_analyst',workflowNodeId:'requirements',purpose:'instruction'});
   await executeRun(store,run.id,{runFilesRoot:join(root,'audit')});
   const inputs=(await readFile(capture,'utf8')).trim().split('\n').map(JSON.parse);
-  const codexInputs=inputs.filter(row=>row.runtime==='codex');
+  const rpc=(await readFile(join(root,'requests.jsonl'),'utf8')).trim().split('\n').map(JSON.parse);
+  const codexInputs=rpc.filter(r=>r.method==='turn/start').map(r=>({
+    input:r.params.input[0].text,system:rpc.find(start=>start.pid===r.pid&&start.method==='thread/start').params.developerInstructions
+  }));
   assert.equal(codexInputs.length,1,'one codex turn');
   assert.match(codexInputs[0].input,/^【Runtime 交接】\nRuntime 已从 Claude Code 切换为 Codex/,'the new session starts with the handover block');
   assert.doesNotMatch(codexInputs[0].input,/baton tasks console /);

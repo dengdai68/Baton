@@ -9,6 +9,7 @@ import { parseMcpJson } from './configuration.mjs';
 import { diagnostic } from '../diagnostics.mjs';
 import { cliEnvironment, protectedRuntimeEnvironment } from './cli-environment.mjs';
 import { diagnoseLaunch } from './launch-diagnostics.mjs';
+import { nativeCapabilities } from './updates.mjs';
 import { parsePluginMarkdown } from './plugin-compatibility.mjs';
 
 const exec = promisify(execFile);
@@ -143,28 +144,8 @@ export async function codexMarketArgs(runtime, servers, workspacePath, traceDire
   const isolation = ['-c', 'features.apps=false', '-c', 'features.plugins=false', '-c', 'features.skill_mcp_dependency_install=false'];
   const command = runtime.executable || 'codex';
   const env = cliEnvironment(command);
-  // Only this discovery switch is optional. Never skip checking effective MCP servers.
-  const started = Date.now();
-  try {
-    const {stdout} = await exec(command, ['features','list'], {env, cwd:workspacePath, timeout:10000, maxBuffer:128*1024});
-    if (/^\s*skip_host_skill_discovery\s/m.test(stdout)) {
-      isolation.push('-c', 'features.skip_host_skill_discovery=true');
-    } else {
-      diagnostic('provider.host_skill_isolation_unavailable', {provider:'codex', level:'warn',
-        reason:stdout.trim() ? 'flag_absent' : 'empty_list', durationMs:Date.now()-started, bytes:Buffer.byteLength(stdout)});
-    }
-  } catch (error) {
-    // A process that could not start is a launcher error, not a missing feature.
-    if (error.syscall?.startsWith('spawn') || error.code === 'ENOENT' || error.code === 'EACCES') {
-      diagnostic('provider.configuration_probe_failed', {operation:'features', error});
-      if (error.code === 'ENOENT') {
-        diagnostic('provider.launch_diagnostic', await diagnoseLaunch({command, cwd:workspacePath, searchPath:env.PATH, provider:'Codex'}));
-      }
-      throw error;
-    }
-    diagnostic('provider.host_skill_isolation_unavailable', {provider:'codex', level:'warn',
-      reason:error.killed ? 'timeout' : 'probe_failed', durationMs:Date.now()-started, code:error.code, signal:error.signal});
-  }
+  const capabilities = await nativeCapabilities.get('codex',runtime.executable);
+  if (capabilities?.skipHostSkillDiscovery) isolation.push('-c', 'features.skip_host_skill_discovery=true');
   // Native config tables merge, including project layers: {} is not a reset.
   // Read the effective configuration without starting servers, then disable it.
   let configured;
@@ -173,7 +154,13 @@ export async function codexMarketArgs(runtime, servers, workspacePath, traceDire
     const result = await exec(command, args, {env,cwd:workspacePath,timeout:10000,maxBuffer:1024*1024});
     configured = JSON.parse(result.stdout);
     if (!Array.isArray(configured) || configured.some(item=>typeof item.name !== 'string' || !/^[a-zA-Z0-9_-]{1,200}$/.test(item.name))) throw new Error('codex mcp list --json 返回了无效的 MCP 配置列表');
-  } catch (error) { diagnostic('provider.configuration_probe_failed', { operation: 'mcp-list', error }); throw error; }
+  } catch (error) {
+    diagnostic('provider.configuration_probe_failed', { operation: 'mcp-list', error });
+    if (error.code === 'ENOENT') {
+      diagnostic('provider.launch_diagnostic', await diagnoseLaunch({ command, cwd:workspacePath, searchPath:env.PATH, provider:'Codex' }));
+    }
+    throw error;
+  }
   const disabled = configured.flatMap(item=>['-c',`mcp_servers.${item.name}.enabled=false`]);
   const mcp = {};
   for (const [name, {service, ref}] of Object.entries(servers)) {

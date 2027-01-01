@@ -116,7 +116,7 @@ curl --fail https://workspace.example.com:9444/healthz
 
 ### 无图形界面接入 Relay
 
-Server 启动时优先读取实例目录的 setting.json（Mac 默认为 ~/.baton/setting.json）。示例：`{"env":{"BATON_RELAY_URL":"https://relay.example.com"}}`。文件或此键缺失时读取同名进程环境变量，Docker 可用 --env-file 注入。显式配置空字符串可关闭 Relay。在运行中的单管理员 Server 容器内登录。CLI 通过容器内随机回环端口访问现有授权 API，宿主只发布工作空间网关端口。首次运行 `status` 可查看 Server 公钥指纹。
+Server 启动和每次开启远程访问时，优先读取实例目录的 setting.json（Mac 正式版为 ~/.baton/setting.json，测试版为 ~/.baton-bate/setting.json）。示例：`{"env":{"BATON_RELAY_URL":"https://relay.example.com"}}`。文件或此键缺失时读取同名进程环境变量，Docker 可用 --env-file 注入。显式配置空字符串可关闭 Relay。在运行中的单管理员 Server 容器内登录。CLI 通过容器内随机回环端口访问现有授权 API，宿主只发布工作空间网关端口。首次运行 `status` 可查看 Server 公钥指纹。
 
 ```bash
 INSTANCE=/home/node/.baton
@@ -252,7 +252,7 @@ Runtime 版本检查与升级作用于当前连接的服务主机。桌面工作
 
 本机管理员登录后可通过设置切换 Relay。GET `/api/account/relay` 返回布尔字段 `enabled`。PATCH 同一路径接收 `{"enabled":false}` 或 `{"enabled":true}`，返回更新后的状态。远程会话和云端工作空间不能修改。开关表示是否允许连接，连接成功仍需检查 `online` 和 `registered`。
 
-首次使用沿用现有地址配置，有地址时自动启用，未配置时默认收起。开启后可查看缺少地址或配置错误的提示。关闭立即停止连接与重连，废止该实例未兑换的邀请并收起详情。已有设备的授权按原有效期保留。开关状态记录在实例 relay-access.sqlite，重启及状态查询不会重新开启。局域网和 SSH 转发独立运行。
+首次使用沿用现有地址配置，有地址时自动启用，未配置时默认收起。修改地址后关闭再开启即可重读，无需重启后台。地址缺失或格式错误时显示提示，不继续使用旧地址。读取状态不会触发重读。关闭立即停止连接与重连，废止该实例未兑换的邀请并收起详情。已有设备的授权按原有效期保留。开关状态记录在实例 relay-access.sqlite，重启及状态查询不会重新开启。局域网和 SSH 转发独立运行。
 
 Android、iOS 的创建任务记录使用同一 Markdown 渲染器。右对齐气泡按列表内容测量宽度，编号与正文分别排版，正文按剩余宽度折行。
 

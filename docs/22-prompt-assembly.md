@@ -88,7 +88,7 @@ wait 需要其他未完成工作。submit 仍受实时队列限制。
 
 - Claude Code 使用 `--append-system-prompt-file` 加载 Trace 私有指令文件，配合 `--system-prompt-snapshot off` 续接时采用新指令。
 
-- Codex 新会话在创建时接收应用指令。续接时若已确认的 `instructionsSha` 缺失或与本轮不同，Runtime 以相同配置启动短命 app-server，续接该成员的 thread，通过 `thread/inject_items` 写入含历史核对说明的完整应用指令。进程正常退出后，任务或沟通控制台记录 `instructions.synced`，本轮再按原方式使用 exec 或原生 Skill 的 app-server。同步期限默认 30 秒。会话缺失走现有重建流程，其他同步失败或超时终止本轮。
+- Codex 每轮使用一个 app-server。thread/start 接收 developerInstructions。续接校验 thread/resume 返回的会话 ID，已确认的 instructionsSha 缺失或变化时通过 thread/inject_items 写入最新 developer 消息。收到成功响应即记录 instructions.synced，随后在同一进程调用 turn/start。各准备请求独立限时 60 秒，失败时不发送下一步。原生会话缺失沿用既有重建流程，输入回执仍以业务进展为准。
 - 任务与沟通按员工保存最终应用指令的 SHA256。模型产生可确认的内容或成功返回时，Store 随输入回执写入摘要。同步事件本身不触发回执，启动前失败保留旧摘要，重试可再次写入相同指令。
 
 提示词快照分别保存平台传入的应用指令和业务输入。检查更新后的规则是否生效还须核对模型回复。扩展注册、调用及移除由原生配置和工具服务日志验证。

@@ -243,7 +243,7 @@ test("index rebuild/restart and renaming keep stable ownership",async()=>{
   }finally{await rm(root,{recursive:true,force:true});}
 });
 
-test("CLI history configuration preserves positional prompt and is available to both adapters",async()=>{
+test("CLI history configuration preserves the exact prompt and is available to both adapters",async()=>{
   const root=await mkdtemp(new URL("../.data/history-cli-test-", import.meta.url));
   try{
     const executable=join(root,"provider.mjs");
@@ -251,13 +251,16 @@ test("CLI history configuration preserves positional prompt and is available to 
     const base={runtime:{executable},workspacePath:root,traceDirectory:root,outputSchema:{},prompt:"exact test prompt",runId:"history-cli",onEvent:async()=>{},historyMcp:{configPath:join(root,"config.json"),servers:{baton_platform:{command:process.execPath,args:["adapter.mjs"],env:{BATON_HISTORY_SOCKET:"private-socket",ELECTRON_RUN_AS_NODE:"1"}}}}};
     const response=await runClaudeCodeCli(base),args=JSON.parse(response.finalText).argv;
     assert.deepEqual(args.slice(-4),["--mcp-config",base.historyMcp.configPath,"--",base.prompt]);
-    await writeFile(executable,'#!/usr/bin/env node\nif(process.argv.includes(\"features\")){console.log(\"skip_host_skill_discovery stable false\");process.exit(0);}if(process.argv.includes(\"mcp\")&&process.argv.includes(\"list\")){console.log(\"[]\");process.exit(0);}\nconst a=process.argv.slice(2);console.log(JSON.stringify({type:"item.completed",item:{type:"agent_message",text:JSON.stringify({argv:a})}}));\n');
-    const codex=JSON.parse((await runCodexCli({...base,schemaPath:"schema.json",finalPath:join(root,"final.json")})).finalText).argv;
+    await writeFile(executable,await readFile(new URL('./codex-cli-fixture.mjs',import.meta.url)));
+    await writeFile(join(root,'mode'),'history');
+    await runCodexCli({...base,finalPath:join(root,"final.json")});
+    const rpc=(await readFile(join(root,'requests.jsonl'),'utf8')).trim().split('\n').map(JSON.parse);
+    const codex=rpc.find(r=>r.args?.includes('app-server')).args;
     assert.ok(codex.includes('mcp_servers.baton_platform.command='+JSON.stringify(process.execPath)));
     assert.ok(codex.includes('mcp_servers.baton_platform.env.BATON_HISTORY_SOCKET="private-socket"'));
     assert.ok(codex.includes('mcp_servers.baton_platform.env.ELECTRON_RUN_AS_NODE="1"'), 'packaged history MCP must run Electron as Node, without leaking this flag to the Codex process');
     assert.ok(codex.includes('mcp_servers.baton_platform.required=false'), 'history startup failure must not abort a turn');
-    assert.equal(codex.at(-1),base.prompt);
+    assert.equal(rpc.find(r=>r.method==='turn/start').params.input[0].text,base.prompt);
   }finally{await rm(root,{recursive:true,force:true});}
 });
 

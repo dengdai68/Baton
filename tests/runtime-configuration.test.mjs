@@ -1,14 +1,19 @@
 import { readRendererSource, rendererSection } from "./helpers/renderer-source.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, readFile, stat, writeFile, chmod, symlink, realpath } from "node:fs/promises";
+import { copyFile, mkdtemp, mkdir, rm, readFile, stat, writeFile, chmod, symlink, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { createRuntimeConfiguration, parseMcpJson, readPluginCatalog, gitPluginSource } from "../server/runtime/configuration.mjs";
 import { createCatalogFixtureStore as createStore } from "./fixture-store.mjs";
 import { runClaudeCodeCli, runCodexCli, separateRuntimeSession, runtimeFailureSummary, runtimeFailureDetail, retryableRuntimeFailure, runtimeAuthenticationFailure, executionContent, promptSnapshot } from "../server/runtime/local-cli.mjs";
-const codexProbeFixture = 'if(process.argv.includes("features")){console.log("skip_host_skill_discovery stable false");process.exit(0);}if(process.argv.includes("mcp")&&process.argv.includes("list")){console.log("[]");process.exit(0);}\n';
+async function codexFixture(root, executable, mode) {
+  await copyFile(new URL('./codex-cli-fixture.mjs',import.meta.url),executable);
+  await chmod(executable,0o700);
+  await writeFile(join(root,'mode'),mode);
+}
+const codexRecords=async root=>(await readFile(join(root,'requests.jsonl'),'utf8')).trim().split('\n').map(JSON.parse);
 
 test("dispatch prompt snapshots retain literal local text within byte limits", () => {
   const snapshot = promptSnapshot('你是「员工」。\n任务：展示优化\napi_key: PROMPT_SECRET_SENTINEL\nghp_abcdefghijklmnopqrstuv\n-----BEGIN PRIVATE KEY-----\nKEY_SENTINEL\n-----END PRIVATE KEY-----\nhttps://user:PASS_SENTINEL@host/repo.git\n正常业务文本');
@@ -255,15 +260,7 @@ test('real Superpowers Codex url-relative source and local object sources resolv
 test('Codex tools keep one input per native call, late search arguments and distinct search actions', async t => {
   const root = await mkdtemp(join(tmpdir(), 'af-codex-phases-')); t.after(() => rm(root, { recursive: true, force: true }));
   const executable = join(root, 'codex.mjs'), events = [];
-  const frames = [
-    { type: 'item.started', item: { id: 'weather', type: 'mcp_tool_call', tool: 'maps_weather', arguments: { city: '北京' } } },
-    { type: 'item.completed', item: { id: 'weather', type: 'mcp_tool_call', tool: 'maps_weather', arguments: { city: '北京' }, result: { text: '晴' } } },
-    { type: 'item.started', item: { id: 'search', type: 'web_search' } },
-    { type: 'item.completed', item: { id: 'search', type: 'web_search', action: { type: 'search', query: '北京天气' } } },
-    { type: 'item.completed', item: { id: 'open', type: 'web_search', action: { type: 'open_page', url: 'https://example.com/weather' } } },
-    { type: 'item.completed', item: { id: 'message', type: 'agent_message', text: 'complete' } }
-  ];
-  await writeFile(executable, '#!/usr/bin/env node\n' + codexProbeFixture + 'for (const frame of ' + JSON.stringify(frames) + ') console.log(JSON.stringify(frame));'); await chmod(executable, 0o755);
+  await codexFixture(root,executable,'tools');
   await runCodexCli({ runtime: { executable }, workspacePath: root, traceDirectory: root, finalPath: join(root, 'final.json'), prompt: 'probe', runId: 'phases', onEvent: async event => events.push(event) });
   assert.match(events.find(event => event.data?.toolUseId === 'weather').content.fields.input.text, /北京/);
   const weather = events.find(event => event.data?.toolResultId === 'weather'); assert.equal(weather.content.fields.input, undefined); assert.match(weather.content.fields.output.text, /晴/);
@@ -275,17 +272,21 @@ test("Codex adapter uses explicit resume, retains only tool audit metadata and c
   const root = await mkdtemp(join(tmpdir(), "af-codex-cli-"));
   try {
     const executable = join(root, "fixture.mjs"), events = [];
-    await writeFile(executable, `#!/usr/bin/env node\n${codexProbeFixture}const args=process.argv.slice(2);console.error(JSON.stringify({token:'QUALITY_SENTINEL_STDERR'}));console.log(JSON.stringify({type:'thread.started',thread_id:'0199a213-81c0-7800-8aa1-bbab2a035a53'}));console.log(JSON.stringify({type:'item.completed',item:{id:'tool1',type:'command_execution',command:'curl -H "Authorization: Bearer QUALITY_SENTINEL_COMMAND"',aggregated_output:'{"Authorization":"QUALITY_SENTINEL_OUTPUT"}',status:'completed'}}));console.log(JSON.stringify({type:'item.started',item:{id:'tool2',type:'mcp_tool_call',arguments:['Authorization: QUALITY_SENTINEL_ARRAY']}}));console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:JSON.stringify(args)}}));if(args.at(-1)==='fail')console.log(JSON.stringify({type:'turn.failed',error:{message:'test failure'}}));if(args.at(-1)==='stderr-fail'){console.log(JSON.stringify({type:'turn.failed',error:{message:'Codex model capacity exhausted'}}));console.error('Reading additional input from stdin...');process.exitCode=1;}`); await chmod(executable, 0o755);
+    await codexFixture(root,executable,'audit');
+    await writeFile(join(root,'schema.json'),'{"type":"object"}');
     const input = { runtime: { executable }, workspacePath: root, traceDirectory: root, schemaPath: join(root, "schema.json"), finalPath: join(root, "final.json"), prompt: "test", runId: "test", session: { resume: true, sessionId: "0199a213-81c0-7800-8aa1-bbab2a035a53" }, onEvent: async (event) => events.push(event) };
-    const result = await runCodexCli(input), args = JSON.parse(result.finalText);
-    assert.equal(args[0], 'exec'); assert.ok(args.includes('features.apps=false')); assert.equal(args[args.indexOf('resume') + 1], input.session.sessionId);
-    assert.ok(args.includes("--output-schema")); assert.ok(!args.includes("--last"));
+    await runCodexCli(input);
+    const calls=await codexRecords(root);
+    const args=calls.find(c=>c.args?.includes('app-server')).args;
+    assert.ok(args.includes('features.apps=false'));
+    assert.equal(calls.find(c=>c.method==='thread/resume').params.threadId,input.session.sessionId);
+    assert.deepEqual(calls.find(c=>c.method==='turn/start').params.outputSchema,{type:'object'});
     assert.equal(events.find((event) => event.data.toolResultId)?.message, "本机工具已返回结果");
     assert.equal(separateRuntimeSession(events.find(event=>event.data.toolResultId)).auditEvent.data.batonTrace.kind, 'runtime_tool_completed');
     assert.equal(events.find((event) => event.data.toolResultId)?.data.toolOutput, undefined);
     assert.equal(events.find((event) => event.data.toolResultId)?.data.toolInput, undefined);
     assert.equal(events.find((event) => event.data.toolUseId === "tool2")?.data.toolInput, undefined);
-    assert.equal(events.find((event) => event.providerEventType === "stderr")?.message, "Provider 诊断输出已隐藏");
+    assert.equal(events.find((event) => event.providerEventType === "stderr")?.message, "Provider 诊断详情");
     assert.doesNotMatch(JSON.stringify(events.map(event => separateRuntimeSession(event).auditEvent)), /QUALITY_SENTINEL/);
     assert.match(JSON.stringify(events.map(event => event.content)), /QUALITY_SENTINEL_OUTPUT/);
     await assert.rejects(runCodexCli({ ...input, prompt: "fail" }), /test \[REDACTED\]ure/);
@@ -321,29 +322,23 @@ process.exitCode=1;`);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-// A native CLI may recover inside one process after an authentication/network
-// error. Only an explicit successful completion plus exit 0 supersedes it.
+// JSONL requires a clean exit. RPC requires the matching turn/completed notification.
 for (const provider of ['claude-code', 'codex']) for (const ending of ['recovered', 'incomplete', 'nonzero', 'later-failure']) {
   test(`${provider} native recovery settles from the latest completion: ${ending}`, async () => {
     const root = await mkdtemp(join(tmpdir(), 'af-native-recovery-'));
     try {
       const executable = join(root, 'fixture.mjs'), events = [];
-      const failure = provider === 'codex'
-        ? { type: 'error', message: 'API Error: 401 access token expired' }
-        : { type: 'assistant', message: { content: [{ type: 'text', text: 'API Error: 401 access token expired' }] } };
-      const text = provider === 'codex'
-        ? { type: 'item.completed', item: { id: 'answer', type: 'agent_message', text: '{"reply":"Recovered"}' } }
-        : { type: 'assistant', message: { content: [{ type: 'text', text: '{"reply":"Recovered"}' }] } };
-      const success = provider === 'codex'
-        ? { type: 'turn.completed', usage: {} }
-        : { type: 'result', subtype: 'success', is_error: false, structured_output: { reply: 'Recovered' } };
-      const laterFailure = provider === 'codex'
-        ? { type: 'turn.failed', error: { message: 'API Error: 503 final request failed' } }
-        : { type: 'result', subtype: 'success', is_error: true, result: 'API Error: 503 final request failed' };
-      const frames = [...(provider === "codex" ? [{type:"thread.started",thread_id:randomUUID()}] : []), failure, text, ...(ending === 'incomplete' ? [] : [success]), ...(ending === 'later-failure' ? [laterFailure] : [])];
-      await writeFile(executable, '#!/usr/bin/env node\n' + (provider === 'codex' ? codexProbeFixture : '') +
-        `for(const frame of ${JSON.stringify(frames)})console.log(JSON.stringify(frame));process.exitCode=${ending === 'nonzero' ? 1 : 0};`);
-      await chmod(executable, 0o755);
+      if(provider==='codex')await codexFixture(root,executable,'recovery-'+ending);
+      else {
+        const frames = [
+          {type:'assistant',message:{content:[{type:'text',text:'API Error: 401 access token expired'}]}},
+          {type:'assistant',message:{content:[{type:'text',text:'{"reply":"Recovered"}'}]}}
+        ];
+        if(ending!=='incomplete')frames.push({type:'result',subtype:'success',is_error:false,structured_output:{reply:'Recovered'}});
+        if(ending==='later-failure')frames.push({type:'result',subtype:'success',is_error:true,result:'API Error: 503 final request failed'});
+        await writeFile(executable, '#!/usr/bin/env node\n' +
+          `for(const frame of ${JSON.stringify(frames)})console.log(JSON.stringify(frame));process.exitCode=${ending === 'nonzero' ? 1 : 0};`,{mode:0o755});
+      }
       const invoke = provider === 'codex' ? runCodexCli : runClaudeCodeCli;
       const call = () => invoke({ runtime: { executable }, workspacePath: root, traceDirectory: root,
         finalPath: join(root, 'response.json'), prompt: 'recovery test', runId: randomUUID(), onEvent: async event => events.push(event) });
@@ -352,7 +347,7 @@ for (const provider of ['claude-code', 'codex']) for (const ending of ['recovere
         assert.ok(events.some(event => event.content?.fields.text?.text.includes('Recovered')), 'recovered answer is retained');
         assert.ok(events.filter(event => event.providerEventType === 'error').every(event => event.data.presentation === 'error'));
         assert.ok(events.filter(event => event.content?.fields.text?.text.includes('Recovered')).every(event => event.data.presentation !== 'error'), 'an earlier error must not relabel later output');
-      } else await assert.rejects(call(), ending === 'later-failure' ? /503/ : /401/);
+      } else await assert.rejects(call(), ending === 'later-failure' ? /503/ : provider==='codex' ? /提前退出/ : /401/);
       if (provider === 'claude-code') {
         assert.equal(events.find(e => e.providerEventType === 'assistant')?.data.presentation, 'error');
       }
@@ -442,20 +437,12 @@ console.log(JSON.stringify({ type: "result", structured_output: { ok: true } }))
     const claudeDefault = JSON.parse(await readFile(claudeDefaultArgs, "utf8"));
     assert.ok(!claudeDefault.includes("--model") && !claudeDefault.includes("--effort"), "empty model/effort never emit flags");
 
-    const codexArgs = join(root, "codex-args.json");
-    const codex = join(root, "codex-fixture.mjs");
-    await writeFile(codex, `#!/usr/bin/env node
-${codexProbeFixture}
-import { writeFileSync } from "node:fs";
-writeFileSync(${JSON.stringify(codexArgs)}, JSON.stringify(process.argv.slice(2)));
-console.log(JSON.stringify({ type: "thread.started", thread_id: "0199a213-81c0-7800-8aa1-bbab2a035a53" }));
-console.log(JSON.stringify({ type: "item.completed", item: { id: "m1", type: "agent_message", text: "{\\"status\\":\\"ok\\"}" } }));`);
-    await chmod(codex, 0o755);
+    const codex=join(root,'codex-fixture.mjs');
+    await codexFixture(root,codex,'success');
     await runCodexCli({ runtime: { executable: codex, model: "gpt-real", effort: "ultra", skillPaths: [], pluginPaths: [], mcpConfigPaths: [] }, workspacePath: root, traceDirectory: root, finalPath: join(root, "codex-final.json"), prompt: "test", runId: "codex-effort-args", onEvent: async () => {} });
-    const codexArgv = JSON.parse(await readFile(codexArgs, "utf8"));
-    assert.deepEqual(codexArgv.slice(codexArgv.indexOf("--model"), codexArgv.indexOf("--model") + 2), ["--model", "gpt-real"]);
-    assert.ok(codexArgv.includes('model_reasoning_effort="ultra"'), "codex effort goes through the recognized -c model_reasoning_effort override");
-    assert.equal(codexArgv[codexArgv.indexOf('model_reasoning_effort="ultra"') - 1], "-c");
+    const calls=await codexRecords(root);
+    assert.equal(calls.find(r=>r.method==='thread/start').params.model,'gpt-real');
+    assert.equal(calls.find(r=>r.method==='turn/start').params.effort,'ultra');
     await assert.rejects(runCodexCli({ runtime: { executable: codex, effort: "Ultra", skillPaths: [], pluginPaths: [], mcpConfigPaths: [] }, workspacePath: root, traceDirectory: root, prompt: "test", runId: "codex-bad-effort", onEvent: async () => {} }), /思考等级配置无效/);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
@@ -519,11 +506,10 @@ for (const channel of ['stdout','stderr']) test(`Codex pre-thread authentication
   const root=await mkdtemp(join(tmpdir(),'af-codex-login-recovery-'));
   try {
     const executable=join(root,'fixture.mjs'),marker=join(root,'login-ready');
-    await writeFile(executable,'#!/usr/bin/env node\n'+codexProbeFixture+`import {existsSync} from 'node:fs';
-if(!existsSync(${JSON.stringify(marker)})){const error=()=>${channel==='stderr'?"console.error('401 Unauthorized: not logged in; reconnecting')":"console.log(JSON.stringify({type:'error',message:'401 Unauthorized: not logged in; reconnecting'}))"};error();setInterval(error,25);}else{console.log(JSON.stringify({type:'thread.started',thread_id:'confirmed-native-thread-12345'}));console.log(JSON.stringify({type:'item.completed',item:{id:'answer',type:'agent_message',text:'{"reply":"recovered"}'}}));console.log(JSON.stringify({type:'turn.completed'}));}`);
-    await chmod(executable,0o755);const input={runtime:{executable},workspacePath:root,traceDirectory:root,prompt:'login recovery',runId:randomUUID(),onEvent:async()=>{},idleTimeoutMs:10000,apiRetryTimeoutMs:5000};
+    await codexFixture(root,executable,'login-'+channel);
+    const input={runtime:{executable},workspacePath:root,traceDirectory:root,prompt:'login recovery',runId:randomUUID(),onEvent:async()=>{},idleTimeoutMs:10000,apiRetryTimeoutMs:5000};
     const started=Date.now();await assert.rejects(runCodexCli(input),/401.*not logged in/);assert.ok(Date.now()-started<5000,'auth fails before retry watchdog');
-    await writeFile(marker,'authenticated');const events=[];const result=await runCodexCli({...input,onEvent:async e=>events.push(e)});assert.equal(JSON.parse(result.finalText).reply,'recovered');assert.ok(events.some(e=>e.data?.sessionId==='confirmed-native-thread-12345'));
+    await writeFile(marker,'authenticated');const events=[];const result=await runCodexCli({...input,onEvent:async e=>events.push(e)});assert.equal(JSON.parse(result.finalText).reply,'recovered');assert.ok(events.some(e=>e.data?.sessionId==='0199a213-81c0-7800-8aa1-bbab2a035a53'));
   }finally{await rm(root,{recursive:true,force:true});}
 });
 

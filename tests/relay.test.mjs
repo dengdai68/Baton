@@ -203,6 +203,39 @@ for (const protocol of ['https','http']) test(protocol + ': a reconnecting Baton
   await phone;
 });
 
+test('enabling remote access reads settings added or corrected after startup', async t => {
+  const root=mkdtempSync(join(tmpdir(),'baton-relay-reload-'));
+  const relay=createRelay({protocol:'http'});
+  relay.listen(0,'127.0.0.1');
+  await once(relay,'listening');
+  const url='http://127.0.0.1:'+relay.address().port;
+  const account=accountFixture(root,undefined,'Alice','');
+  t.after(async()=>{account.close();await relay.shutdown();rmSync(root,{recursive:true,force:true});});
+  const file=join(root,'setting.json');
+  const configure=value=>writeFileSync(file,JSON.stringify({env:{BATON_RELAY_URL:value}}));
+  configure(url);
+  assert.equal(account.settings().origin,'');
+  assert.equal(account.setEnabled(true).origin,url);
+  await online(account);
+  const {pin}=account.settings();
+  writeFileSync(file,'{');
+  assert.equal(account.settings().registered,true);
+  account.setEnabled(false);
+  assert.match(account.setEnabled(true).error,/setting.json/);
+  assert.equal(account.settings().origin,'');
+  assert.equal(account.settings().registered,false);
+  configure('invalid');
+  assert.match(account.setEnabled(true).error,/BATON_RELAY_URL/);
+  configure('');
+  assert.equal(account.setEnabled(true).error,null);
+  assert.equal(account.settings().origin,'');
+  configure(url);
+  account.setEnabled(true);
+  await online(account);
+  assert.equal(account.settings().pin,pin);
+  assert.equal(account.settings().error,null);
+});
+
 test('Relay switch persists across reopen and invalidates pending invites', async t => {
   const root=mkdtempSync(join(tmpdir(),'baton-relay-switch-'));
   const outer=relayFixture(root), relay=createRelay(outer);
@@ -224,7 +257,13 @@ test('Relay switch persists across reopen and invalidates pending invites', asyn
   account=open();
   assert.equal(account.settings().enabled,false);
   assert.equal(account.settings().online,false);
-  account.setEnabled(true);
+  const replacement=createRelay({protocol:'http'});
+  replacement.listen(0,'127.0.0.1');
+  await once(replacement,'listening');
+  t.after(()=>replacement.shutdown());
+  const url='http://127.0.0.1:'+replacement.address().port;
+  writeFileSync(join(root,'A','setting.json'),JSON.stringify({env:{BATON_RELAY_URL:url}}));
+  assert.equal(account.setEnabled(true).origin,url);
   await online(account);
   assert.notEqual((await account.invite()).link,pending.link);
 });

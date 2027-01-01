@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { sessionTokens, sessionLifetime } from './session-tokens.mjs';
 import { connectRelay } from './relay-connector.mjs';
+import { workspaceRelayUrl } from './workspace-config.mjs';
 import { publicPin, relayOrigin } from '../relay/wire.mjs';
 import { auth as authContracts } from '../client/contracts/auth.mjs';
 import { checkedInput } from './http/router.mjs';
@@ -82,9 +83,14 @@ export function relayAccount({root, account, api, readJson, sendJson, name, tlsO
   let connector, connectedOrigin;
   const sessions = sessionTokens(db), streams = new Map();
   const owner = () => account()?.version;
-  let configuredOrigin = '', configError = relayConfigError;
-  try { if (relayUrl) configuredOrigin = relayOrigin(relayUrl); }
-  catch { configError = 'BATON_RELAY_URL 无效'; }
+  let configuredOrigin, configError;
+  function configure(url, error = null) {
+    configuredOrigin = '';
+    configError = error;
+    try { if (url) configuredOrigin = relayOrigin(url); }
+    catch { configError = 'BATON_RELAY_URL 无效'; }
+  }
+  configure(relayUrl, relayConfigError);
   const saved = db.prepare('SELECT enabled FROM relay_preferences WHERE id=1').get();
   let enabled = saved ? Boolean(saved.enabled) : Boolean(relayUrl || configError);
   const origin = () => configuredOrigin;
@@ -95,6 +101,11 @@ export function relayAccount({root, account, api, readJson, sendJson, name, tlsO
       if (!value) db.exec('DELETE FROM invitations');
     });
     enabled = value;
+    if (enabled) {
+      // The resident service can outlive both the settings file and the desktop window.
+      try { configure(workspaceRelayUrl(root)); }
+      catch (error) { configure('', error.message); }
+    }
     return settings();
   }
   const liveRoutes = () => {

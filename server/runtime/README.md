@@ -20,7 +20,7 @@ retryableRuntimeFailure 在任务与沟通的 Provider 调用失败时分类原�
 
 纸张设计继续落地：待我处理、下一步/更多菜单、命令面板、列表/看板、详情抽屉、精确回复上下文、即时保存与一体化标题栏。共享 tokens 位于 web/tokens.css，组件位于 web/styles.css，compact.css 只保留密度。员工和扩展使用同一目录语言，窄沟通窗口保留首屏发送。扩展新增 usage=all|unused 筛选，App/CLI/HTTP/Store 同步，当前未删除员工或角色引用均算使用；搜索筛选先于分页，不改导入、编辑、执行或冻结协议。
 
-local-cli 按原生最终完成与进程退出结算恢复：早期错误在后续明确成功且 exit=0 时不再作为最终失败；非零退出、无成功完成、或后续新失败继续失败。Codex 的错误展示只标记实际错误事件，不污染其后的正文/思考/完成事件；原历史错误不删除。
+JSONL 入口按原生最终完成与进程退出结算恢复：早期错误在后续明确成功且 exit=0 时不再作为最终失败；非零退出、无成功完成、或后续新失败继续失败。Codex 的错误展示只标记实际错误事件，不污染其后的正文/思考/完成事件；原历史错误不删除。
 
 失败原文、退出码和可用 stderr 仅保护已知配置值和提示词回显，不替换为泛化提示；重试资格另行判定，只有明确临时服务/连接错误可退避，次数由 Orchestrator/Store 控制。扩展加载不再核对插件、资源和原始源目录的整树 SHA256，目录缓存变化不会阻断当前或冻结引用；清单摘要、执行计划和实际组件读取的路径规则仍校验。Provider 继承 PYTHONDONTWRITEBYTECODE=1，避免普通 Python 导入向安装树写缓存；不忽略已有缓存、不自动清理真实安装目录，也不承诺沙箱隔离。
 
@@ -28,13 +28,13 @@ remotePluginRevision 用 ls-remote 查询真实提交并保留 ref/sha；importP
 
 MCP mcpEditInput 复用 parseMcpJson 与既有安装校验；脱敏值只在相同 JSON 路径且未更改时恢复原私有值。编辑产出新不可变安装版本，不覆盖旧 mcp.json，兼容性与服务名冲突继续走 resolve。目录绑定事务由 Store 负责。
 
-员工绑定的 Skill 原生加载：Claude 保留 --plugin-dir，移除禁用全部技能的参数，空 setting-sources 排除自动发现的扩展，再通过私有设置文件应用用户偏好并关闭可关闭的 bundled skills；Provider 必备内置能力不等于员工安装插件。Codex 有所选 Skill 时使用调用独占的 codex-app-server.mjs，以 extraRoots/set 注册精确目录、原生发现、每线程 skills.config 仅启用所选路径；无 Skill 的调用保留 exec，二者使用同一原生 thread 存储并精确续接。原生加载失败不回退为提示词读文件。应用系统指令不再追加 Skill 路径或历史工具目录；MCP 名称/参数/分页由真实服务定义提供。
+员工绑定的 Skill 原生加载：Claude 保留 --plugin-dir，移除禁用全部技能的参数，空 setting-sources 排除自动发现的扩展，再通过私有设置文件应用用户偏好并关闭可关闭的 bundled skills；Provider 必备内置能力不等于员工安装插件。Codex 有所选 Skill 时使用调用独占的 codex-app-server.mjs，以 extraRoots/set 注册精确目录、原生发现、每线程 skills.config 仅启用所选路径；无 Skill 的调用跳过额外目录和目录查询，在相同入口精确续接原生 thread。原生加载失败不回退为提示词读文件。应用系统指令不再追加 Skill 路径或历史工具目录；MCP 名称/参数/分页由真实服务定义提供。
 
 打包版历史服务以 Electron Node 模式启动：Codex 适配器传递 Bridge 的完整 MCP env，历史、记忆与员工选择的市场 MCP 均为可选工具，单个 MCP 握手失败时 Codex 仍可执行本轮；ELECTRON_RUN_AS_NODE 只给历史 MCP 子进程，cliEnvironment 仍从 Provider 环境移除。平台历史与员工选择的市场 MCP 独立，不新增配置字段。
 
-本机执行正文只按已知值、提示词和结构化私密字段过滤，保留普通文本中的路径、UUID 和示例赋值。promptSnapshot 在大小限制内原样保存系统指令/本轮输入，控制台如实展示二者和已确认原生会话 ID。Codex 工具阶段按原生调用 ID 关联，完成事件不重复保存相同参数，晚到或改变的参数与 search/open action 仍保留。Codex 每次调用关闭账号 Apps；继续禁用全局 MCP 和插件。features list 能确认 skip_host_skill_discovery 时才设置该项，否则记录 provider.host_skill_isolation_unavailable 告警并允许本机 Skill 自动发现。App Server 保留所选路径校验和线程级过滤。基础 Shell/文件/原生搜索工具仍由 Runtime 提供，不把扩展隔离称为沙箱。
+本机执行正文只按已知值、提示词和结构化私密字段过滤，保留普通文本中的路径、UUID 和示例赋值。promptSnapshot 在大小限制内原样保存系统指令/本轮输入，控制台如实展示二者和已确认原生会话 ID。Codex 工具阶段按原生调用 ID 关联，完成事件不重复保存相同参数，晚到或改变的参数与 search/open action 仍保留。Codex 每次调用关闭账号 Apps；继续禁用全局 MCP 和插件。native-capabilities.mjs 按安装版本持久化原生能力，启用时补查，版本检查与升级验证驱动刷新。只有 features list 能确认 skip_host_skill_discovery 时才设置该项，否则记录 provider.host_skill_isolation_unavailable 告警并允许本机 Skill 自动发现。App Server 保留所选路径校验和线程级过滤。基础 Shell/文件/原生搜索工具仍由 Runtime 提供，不把扩展隔离称为沙箱。
 
-应用 systemPrompt 与当前 prompt 分离。Claude 使用 Trace 私有追加指令文件并关闭旧系统快照，Codex 在创建时使用 developer_instructions/原生 developerInstructions。Codex 续接时若已确认摘要缺失或变化，经 app-server 的 `thread/inject_items` 写入完整 developer 消息，进程正常退出后记录 `instructions.synced` 再执行本轮。同步期限默认 30 秒，超时或失败停止本轮，会话缺失交回既有重建流程。定位参数只含当前输入，不额外注入技能文件清单。要求 CLI 支持这些参数，详见 docs/22。
+应用 systemPrompt 与当前 prompt 分离。Claude 使用 Trace 私有追加指令文件并关闭旧系统快照。Codex 每轮独占一个 app-server。续接指令摘要变化或缺失时，thread/inject_items 确认后记录 instructions.synced，再在同一进程内 turn/start。准备阶段每个 RPC 限时 60 秒，超时日志记录方法、用时和定时器延迟。仅匹配本轮的 turn/completed 和有效正文确认完成，清理进程不改变结论。详情见 docs/22。
 
 来源内文件/目录链接仅在安装复制时展开（含同仓库共享资源），安装副本全为真实文件/目录；断链、循环、来源外链接和特殊文件按插件/相对路径明确失败，整批回滚。普通文件名的中文、空格保持不变，展开后仍计入大小/数量限制；执行期实际组件读取仍拒绝链接路径，不再遍历整个安装树比较哈希。
 
@@ -78,7 +78,7 @@ Runtime 展示名称为 Claude Code、Codex、DeepSeek Harness，内部 Provider
 
 导入逐组件隔离定义错误：Skill/Command/Subagent Markdown 与 Hook JSON/事件/匹配组/处理器仅跳过失败单元。原始 source 不变，原生执行副本只含有效 Markdown 与规范化清单/Hook；warnings 由市场/HTTP/CLI/界面共享。越界/链接/完整性/清单错误仍阻断，执行期保持严格。详见 docs/26。
 
-Codex 在 Provider 确认 thread.started 之前出现明确鉴权/未登录错误时，JSONL 与 app-server 调用立即失败并释放进程；此时控制台没有原生会话 ID 是真实事实，不使用应用占位 ID 续接。JSONL 的连续错误事件计入有上限的重试等待，不会无限重置空闲计时。已确认会话的 Provider 原生恢复仍按最终成功/失败结算。登录修复后，手动重试启动新的 CLI 进程读取当前账号状态，无需删除员工；已有已确认会话继续原 ID。
+Codex 在 Provider 确认 thread.started 之前出现明确鉴权/未登录错误时，app-server 调用立即失败并释放进程；此时控制台没有原生会话 ID 是真实事实，不使用应用占位 ID 续接。原生 willRetry 通知触发独立的重试期限。已确认会话的 Provider 原生恢复仍按最终成功/失败结算。登录修复后，手动重试启动新的 CLI 进程读取当前账号状态，无需删除员工；已有已确认会话继续原 ID。
 
 Kimi、Gemini、Qwen、Cursor、OpenCode、Pi 在确认原生会话之前也做早期鉴权判断，但只在 Provider 尚未产生任何模型回复、思考或工具事件时生效：出现第一条此类事件即视为认证已成功，此后 stderr 中出现的 401/403/Unauthorized 文字（例如员工读取的代码或文档）不再终止调用。Kimi 只在本轮结束的 resume hint 中上报会话 ID，过去整轮都在做这项判断，曾因工具输出里的代码行号 401 或 ecode.Unauthorized 误杀并标记不可重试。
 
@@ -86,7 +86,7 @@ Kimi、Gemini、Qwen、Cursor、OpenCode、Pi 在确认原生会话之前也做�
 
 local-cli 将 Claude api_retry、Codex error/stderr 的明确诊断字段保存为脱敏 execution content；不记录整帧或请求 body，重试后的成功仍按原完成协议结算。
 
-任务 Runtime 使用 `executionKey = Trace ID`，`registerExecution` 第三个参数为 Run 分组；同键不允许重叠，不同成员可并发，`terminateExecution(runId)` 停止该组所有调用。Claude CLI、Codex exec/app-server、DSH 共用注册逻辑；沟通使用独立的投递尝试 ID，按会话分组；探测沿用自身执行键。注册释放按 entry 身份核对，避免旧回调删除新调用。
+任务 Runtime 使用 `executionKey = Trace ID`，`registerExecution` 第三个参数为 Run 分组；同键不允许重叠，不同成员可并发，`terminateExecution(runId)` 停止该组所有调用。Claude CLI、Codex app-server、DSH 共用注册逻辑；沟通使用独立的投递尝试 ID，按会话分组；探测沿用自身执行键。注册释放按 entry 身份核对，避免旧回调删除新调用。
 
 marketplace 负责安装文件准备、单项详情和实际绑定/执行校验；HTTP 列表不再调用磁盘 catalog() 全量解析，导入摘要交给 Store 登记配置 JSON。低层 catalog() 仅保留文件诊断和 Runtime 测试用途，不作产品目录源。当前兼容性展示为导入快照；目录协议见 docs/15。
 

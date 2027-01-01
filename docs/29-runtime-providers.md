@@ -6,6 +6,12 @@ Claude Code 的 api_retry 只保留在执行记录中，控制台显示最终错
 
 Codex 的本机 Skill 隔离开关可选。探测失败时允许本机自动发现，仍检查所选 Skill 和 MCP，详见[员工扩展配置](15-employee-runtime-configuration.md)。
 
+## 原生能力检测
+
+每个实例在控制目录的 `runtime-capabilities.json` 独立保存本机 CLI 版本、入口文件标识和已确认的布尔能力。只记录 Baton 要用的开关是否受支持，不保存完整功能清单、启用值、账号或员工配置。与更新状态分开保存，远程版本查询失败不影响已确认能力。
+
+目前仅注册 Codex 的 `skipHostSkillDiscovery`。启用或启动已启用的 Runtime 时补齐缺项，并发调用共享同一次检测。重启、再次启用和定期检查复用同一安装版本的结果，包括明确不支持。安装变更由启动检查、现有版本检查和升级后的本机验证识别。空、异常或不可解析的列表不认作不支持，不写入结论，下一次版本检查可重试。正常执行只读结果，工作目录中的 MCP 与所选 Skill 仍每次核对。
+
 ## 适配速查
 
 从 [Runtime 清单](../client/runtime-providers.mjs) 核对命令、模型与思考等级，再查 [仓库 Skill 矩阵](#任务仓库-skill-与-runtime-能力矩阵)、[插件兼容性](26-runtime-plugin-compatibility.md)、[会话指令](22-prompt-assembly.md) 和 下文的用量表。表中记录 Baton 使用的接口，版本升级时按真实请求重新验证。
@@ -13,7 +19,7 @@ Codex 的本机 Skill 隔离开关可选。探测失败时允许本机自动发�
 | Runtime | 应用指令与会话 | 正文与协调 | 适配代码 |
 | --- | --- | --- | --- |
 | Claude Code | 追加指令文件，关闭旧快照，指定 UUID 或 --resume | 最终文本 + MCP | [local-cli](../server/runtime/local-cli.mjs) |
-| Codex | developer instructions，精确线程 ID，变更时同步指令 | 最终文本 + MCP | [local-cli](../server/runtime/local-cli.mjs)、[App Server](../server/runtime/codex-app-server.mjs) |
+| Codex | 每轮一个 app-server，精确线程 ID，指令变化时同进程同步 | 最终文本 + MCP | [local-cli](../server/runtime/local-cli.mjs)、[App Server](../server/runtime/codex-app-server.mjs) |
 | DeepSeek Harness | SDK 私有会话，systemPrompt.section | 最终文本 + MCP | [dsh](../server/runtime/dsh.mjs) |
 | Cursor | 应用指令与本轮输入分段，--resume | 最终文本 + MCP | [portable](../server/runtime/portable-cli.mjs) |
 | Gemini CLI | GEMINI_SYSTEM_MD，--resume | 最终文本 + MCP | portable |
@@ -140,8 +146,7 @@ Cursor、Gemini、Qwen 和 Pi 的成员配置投影包含普通用户偏好。Ki
 | Runtime | Token 来源与计数边界 | 美元 | 续接语义（累计 / 单次） |
 | --- | --- | --- | --- |
 | Claude Code | 最终 `result.modelUsage` 包含 CLI 内部请求。各模型的 inputTokens、outputTokens、cacheReadInputTokens 和 cacheCreationInputTokens 分别求差，再合计。 | 总额取 total_cost_usd 差值，各模型取 costUSD 差值 | 会话累计 |
-| Codex exec | turn.completed.usage 的 input_tokens、cached_input_tokens、cache_write_input_tokens、output_tokens、reasoning_output_tokens。缓存与思考分别含在输入或输出中。 | 未提供 | 线程累计，与 rollout 的 total_token_usage 一致 |
-| Codex App Server | thread/tokenUsage/updated 按 threadId、turnId 匹配本轮。每次模型响应取 tokenUsage.last，通过 total 辨别重复通知并保留已结算响应的线程位置，供同一线程切回 exec 使用。 | 未提供 | 单次，汇总本轮的响应 |
+| Codex App Server | thread/tokenUsage/updated 按 threadId、turnId 匹配本轮。每次模型响应取 tokenUsage.last，通过 total 辨别重复通知并保留已结算响应的线程位置。 | 未提供 | 单次，汇总本轮的响应 |
 | DeepSeek Harness | assistant/message 的 data.usage 或流中最后一个 usage chunk。同一 turn/step 替换，llm/retry-started 后另计。 | 未提供 | 单次 |
 | Cursor | result.usage 的 inputTokens、outputTokens、cacheReadTokens、cacheWriteTokens、reasoningTokens。中间 usage/model_call 按 model_call_id 去重，result 为最终值。 | 未提供 | 续接语义未经真实验证，沿用单次处理 |
 | Gemini CLI | result.stats 的 input_tokens、output_tokens、cached、total_tokens，stats.models 提供模型拆分。 | 未提供 | 单次 |
@@ -184,7 +189,7 @@ Cursor、Gemini、Qwen 和 Pi 的成员配置投影包含普通用户偏好。Ki
 | Runtime | 同一仓库同名优先顺序 | 原生入口 | 续接与限制 |
 | --- | --- | --- | --- |
 | Claude Code | .claude → .agents → .codex | 临时插件，经 --plugin-dir 加载 | --resume，每轮传入，保留空 setting-sources |
-| Codex | .agents → .codex → .claude | App Server 的 skills/extraRoots/set、skills/list、skills.config | thread/start 和 thread/resume 精确启用员工及仓库路径，无任何 Skill 回到 exec |
+| Codex | .agents → .codex → .claude | App Server 的 skills/extraRoots/set、skills/list、skills.config | thread/start 和 thread/resume 精确启用员工及仓库路径，无 Skill 仍用相同入口，跳过额外根注册和技能列表查询 |
 | DeepSeek Harness | .agents → .claude → .codex | skill-filesystem.customSkillDirs | 会话独立 DSH_HOME，默认根关闭 |
 | Cursor | 同上 | 仅含 Skill 的临时 Cursor 插件 | --resume，纠错轮仍用原限制 |
 | Gemini CLI | 同上 | 私有 .gemini/skills | --resume，按轮重建 |

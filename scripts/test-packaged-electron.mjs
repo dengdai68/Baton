@@ -241,8 +241,24 @@ try {
   const sessions=await client.callTool({name:'list_sessions',arguments:{}});
   assert.ok(!sessions.isError); assert.equal(JSON.parse(sessions.content[0].text).items.length,1);
   assert.ok(JSON.parse(sessions.content[0].text).items.some(row=>row.title===${JSON.stringify(mcpProof)}));
-  console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'{"historyVerified":true}'}}));
 } finally {await client.close();}
+assert.ok(args.includes('app-server'));
+const threadId='0199a213-81c0-7800-8aa1-bbab2a035a53',turnId='history';
+const send=value=>console.log(JSON.stringify(value));
+for await (const line of (await import('node:readline')).createInterface({input:process.stdin})){
+  const {id,method,params}=JSON.parse(line);
+  if(id===undefined)continue;
+  if(method==='initialize')send({id,result:{}});
+  else if(method==='thread/start')send({id,result:{thread:{id:threadId}}});
+  else {
+    assert.equal(method,'turn/start');
+    assert.equal(params.threadId,threadId);
+    assert.equal(params.input[0].text,'read stored history');
+    send({id,result:{turn:{id:turnId}}});
+    send({method:'item/completed',params:{threadId,turnId,item:{id:'message',type:'agentMessage',text:'{"historyVerified":true}'}}});
+    send({method:'turn/completed',params:{threadId,turn:{id:turnId,status:'completed'}}});
+  }
+}
 `, {mode:0o700});
 const historyStore = createStore();
 const historyAgent = historyStore.createAgent({name:mcpProof});
@@ -257,7 +273,7 @@ try {
   if(previousElectronNode===undefined) delete process.env.BATON_ELECTRON_NODE; else process.env.BATON_ELECTRON_NODE=previousElectronNode;
   historyStore.close();
 }
-console.log('PASS Codex adapter registers packaged history MCP: six registered tools and a stored random record, Node mode only in the MCP child');
+console.log('PASS Codex adapter registers packaged history MCP: conversation tools and a stored random record, Node mode only in the MCP child');
 // Native Skill transport must also run from ASAR under bundled Electron Node.
 // This is an explicit protocol fixture, not a real-model activation claim.
 const nativeProvider=join(evidenceRoot,'native-provider.mjs'),nativeSkill=join(evidenceRoot,'SKILL.md');

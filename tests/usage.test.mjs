@@ -195,13 +195,16 @@ test('six Claude calls after resume and restart add up to the last native receip
 });
 
 for (const provider of ['codex','qwen']) {
-  test(provider+' resumes cumulative counters and carries a failed attempt into the next receipt',t => {
+  test(provider+' counts each resumed response once across an interrupted attempt',t => {
     const f = fixture(t), meter = taskMeter(f,provider);
-    const codex = provider === 'codex', cachedField = codex ? 'cached_input_tokens' : 'cache_read_input_tokens';
-    const frame = (input,cache,output) => ({type:codex ? 'turn.completed' : 'result',
-      usage:{input_tokens:input,output_tokens:output,[cachedField]:cache,reasoning_output_tokens:output-1}});
+    const codex = provider === 'codex';
+    function frame(input,cache,output,prior=0) {
+      if(!codex)return {type:'result',usage:{input_tokens:input,output_tokens:output,cache_read_input_tokens:cache,reasoning_output_tokens:output-1}};
+      const last={inputTokens:input,cachedInputTokens:cache,outputTokens:output,reasoningOutputTokens:output};
+      return {type:'thread/tokenUsage/updated',params:{tokenUsage:{last,total:{totalTokens:output+input+prior}}}};
+    }
     const first = codex ? frame(51888,40000,5) : frame(70000,61403,5);
-    const last = codex ? frame(69812,55000,10) : frame(145000,128449,10);
+    const last = codex ? frame(17924,15000,5,51893) : frame(145000,128449,10);
     meter.call([first]);
     const interrupted = meter.call([{type:'assistant',message:{id:'partial',usage:{input_tokens:5000}}},
       {type:'result',parent_tool_use_id:'child',usage:{input_tokens:900000}}],{failed:true});

@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { runDshSdk } from "./dsh.mjs";
 import {runPortableCli} from './portable-cli.mjs';
 import {STREAM_RUNTIME_IDS} from '../../client/runtime-providers.mjs';
-import { instructionsSyncedMessage, recordRuntimeProtocol } from "./trace-event.mjs";
-import { runCodexAppServer, syncCodexDeveloperInstructions } from "./codex-app-server.mjs";
+import { recordRuntimeProtocol } from "./trace-event.mjs";
+import { runCodexAppServer } from "./codex-app-server.mjs";
 import { constants } from "node:fs";
 import { createInterface } from "node:readline";
 import { registerExecution, hasActiveExecution, createInvocationWatchdog } from "./registry.mjs";
@@ -345,7 +345,7 @@ async function executeJsonl({ runId, executionKey = runId, command, args, cwd, e
       for await (const line of stderrLines) {
         diagnostic("provider.stderr", { text: line });
         stderr = `${stderr}${line}\n`.slice(-8000);
-        if ((provider === "Codex"||failEarlyAuthentication) && !sessionObserved && !providerActive && runtimeAuthenticationFailure(line)) failAuthentication(line);
+        if (failEarlyAuthentication && !sessionObserved && !providerActive && runtimeAuthenticationFailure(line)) failAuthentication(line);
         // stderr also carries echoed tool data and verbose transport logs.
         // A nonzero exit reports the bounded diagnostic through the failure path.
         if (!stderrReported) {
@@ -368,8 +368,6 @@ async function executeJsonl({ runId, executionKey = runId, command, args, cwd, e
       }
       diagnostic("provider.stdout", { frame: providerEvent });
       try {
-        const preSessionError = provider === "Codex" && !sessionObserved && ["error", "turn.failed"].includes(providerEvent.type) ? providerEvent.error?.message || providerEvent.message : null;
-        if (preSessionError && runtimeAuthenticationFailure(preSessionError)) stopForWatchdog(runtimeFailureDetail(preSessionError));
         const normalizedEvents = normalizeEvent(providerEvent);
         if (failEarlyAuthentication && !sessionObserved && !providerActive && runtimeAuthenticationFailure(getTerminalFailure())) {
           failAuthentication(getTerminalFailure());
@@ -386,7 +384,7 @@ async function executeJsonl({ runId, executionKey = runId, command, args, cwd, e
             sessionObserved = true;
             if (session && (!failEarlyAuthentication || session.resume) && providerEvent.session_id !== session.sessionId) stopForWatchdog("Provider 返回的会话 ID 与当前成员绑定不一致");
           }
-          const isApiRetry = normalized.providerEventType === "system" && normalized.data?.subtype === "api_retry" || provider === "Codex" && providerEvent.type === "error";
+          const isApiRetry = normalized.providerEventType === "system" && normalized.data?.subtype === "api_retry";
           if (isApiRetry) watchdog.retry();
           else resetIdleWatchdog();
           if (normalized.data?.toolUseId) pendingTools.set(normalized.data.toolUseId, { toolName: normalized.data.toolName });
@@ -417,9 +415,6 @@ async function executeJsonl({ runId, executionKey = runId, command, args, cwd, e
     if (exit.code !== 0 && session && !session.resume && !sessionObserved && stderr.includes(`Session ID ${session.sessionId} is already in use`)) {
       const error = new Error("指定的新会话已存在，需要显式续接"); error.code = "SESSION_ALREADY_EXISTS"; throw error;
     }
-    // Codex can write a specific terminal failure to JSONL, then append a generic
-    // stdin notice to stderr while exiting non-zero. Prefer the structured reason
-    // after preserving the two session-recovery signals above.
     const terminalFailure = getTerminalFailure(exit);
     if (terminalFailure) throw new Error(terminalFailure);
     if (exit.code !== 0) throw new Error(`${provider} exit=${exit.code ?? exit.signal}\n${stderr.trim() || '(stderr empty)'}`);
@@ -544,12 +539,12 @@ async function invokeClaudeCodeCli(input, settingsFile) {
 }
 
 async function invokeCodexCli(input) {
-  const { runtime, workspacePath, traceDirectory, schemaPath, finalPath, prompt, runId, onEvent } = input;
+  const {runtime,workspacePath,traceDirectory,prompt}=input;
+  if (runtime.effort && !/^[a-z]{1,20}$/.test(runtime.effort)) throw new Error("思考等级配置无效");
   const extensions = await selectedExtensions(runtime);
   await verifyPaths(runtime.skillPaths, "Codex 技能文件");
   const nativeRuntime=await nativePluginRuntime(runtime,traceDirectory,input.repositorySkills);
-  const args = runtime.profile ? ["--profile", runtime.profile, "exec"] : ["exec"];
-  if (input.systemPrompt) args.push("-c", `developer_instructions=${JSON.stringify(input.systemPrompt)}`);
+  const args = runtime.profile ? ["--profile", runtime.profile, "app-server"] : ["app-server"];
   args.push(...await codexMarketArgs(runtime, extensions, workspacePath, traceDirectory));
   for (const [name, server] of Object.entries(input.historyMcp?.servers || {})) {
     if (!server) continue;
@@ -560,24 +555,14 @@ async function invokeCodexCli(input) {
     for (const [key,value] of Object.entries(configuration)) args.push("-c",`mcp_servers.${name}.${key}=${JSON.stringify(value)}`);
   }
   // Hook trust is a root CLI flag, not an app-server subcommand option.
-  const nativeArgs = args.filter(arg => arg !== '--dangerously-bypass-hook-trust');
-  nativeArgs[runtime.profile ? 2 : 0] = 'app-server';
-  if (args.includes('--dangerously-bypass-hook-trust')) nativeArgs.unshift('--dangerously-bypass-hook-trust');
-  if (input.session?.resume) args.push("resume", input.session.sessionId);
-  args.push("--json", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check", "--output-last-message", finalPath);
-  if (schemaPath) args.push("--output-schema", schemaPath);
-  if (!input.session?.resume) args.push("--add-dir", traceDirectory);
-  if (runtime.model) args.push("--model", runtime.model);
-  if (runtime.effort) {
-    if (!/^[a-z]{1,20}$/.test(runtime.effort)) throw new Error("思考等级配置无效");
-    args.push("-c", `model_reasoning_effort=${JSON.stringify(runtime.effort)}`);
-  }
-  args.push(prompt);
-  let finalText = "", terminalFailure = null, recovered = false;
+  const trust = args.indexOf('--dangerously-bypass-hook-trust');
+  if (trust !== -1) args.unshift(...args.splice(trust,1));
   const toolInputs = new Map();
-  const transport = {
-    runId, command: runtime.executable || "codex", args, cwd: workspacePath, env: cliEnvironment(runtime.executable || "codex", { ...input.configuredEnvironment, BATON_TRACE_OUTPUT_DIR: input.deliveryDirectory ?? `${traceDirectory}/output` }), provider: "Codex",
-    onEvent, diagnosticPrompt: [input.systemPrompt, prompt].filter(Boolean), executionKey: input.executionKey, canStart: input.canStart, session: input.session, apiRetryTimeoutMs: input.apiRetryTimeoutMs, idleTimeoutMs: input.idleTimeoutMs,
+  return runCodexAppServer({...input,runtime:nativeRuntime}, {
+    args, env:cliEnvironment(runtime.executable || "codex", { ...input.configuredEnvironment, BATON_TRACE_OUTPUT_DIR: input.deliveryDirectory ?? `${traceDirectory}/output` }),
+    cancelledError:message=>new RuntimeCancelledError(message),
+    missingSessionError:message=>new RuntimeSessionMissingError(message),
+    authenticationFailure:runtimeAuthenticationFailure,
     normalizeEvent(event) {
       input.observeUsage(event);
       if (event.type === "stderr") return {providerEventType:"stderr",message:"Provider 诊断详情",data:{auditVersion:2,presentation:"error"},content:executionContent({text:providerDiagnostic(event,"Codex")},[input.systemPrompt,prompt].filter(Boolean))};
@@ -588,10 +573,7 @@ async function invokeCodexCli(input) {
         return { providerEventType: "thread.started", message: "成员会话已连接", data: { auditVersion: 2, presentation: "system", sessionId } };
       }
       const rawFailure = event.type === "turn.failed" || event.type === "error" ? event.error?.message || event.message || "Codex 执行失败" : null;
-      if (rawFailure) { terminalFailure = rawFailure; recovered = false; }
-      else if (event.type === "turn.completed") recovered = true;
       const item = event.item || {}, tool = ["command_execution", "mcp_tool_call", "file_change", "web_search"].includes(item.type), completed = event.type === "item.completed";
-      if (completed && item.type === "agent_message") finalText = item.text || "";
       const presentation = tool ? (completed ? "tool_result" : "tool") : item.type === "reasoning" ? "thinking" : rawFailure ? "error" : "output";
       const providerEventType = publicEventType(event.type, "codex.event");
       let toolInput = item.command ?? item.arguments ?? item.changes ?? item.query ?? item.action;
@@ -610,21 +592,7 @@ async function invokeCodexCli(input) {
         content: executionContent(rawFailure ? {text:providerDiagnostic(event,"Codex")} : tool ? { input: toolInput, output: completed ? item.aggregated_output ?? item.result ?? item.error : null } : completed && item.type === "agent_message" ? { text: item.text } : completed && item.type === "reasoning" ? { thinking: item.text } : {}, [input.systemPrompt, prompt].filter(Boolean))
       };
     },
-    getTerminalFailure: exit => exit.code === 0 && recovered ? null : terminalFailure,
-    async getFinal() { return (await readFile(finalPath, "utf8").catch(error => { diagnostic("provider.final_file_error", { error }); return ""; })) || finalText; }
-  };
-  const nativeInput={...input,runtime:nativeRuntime};
-  const nativeOptions={args:nativeArgs,env:transport.env,cancelledError:message=>new RuntimeCancelledError(message),missingSessionError:message=>new RuntimeSessionMissingError(message)};
-  // 2026-12-03, codex-cli 0.171.0 and 0.173.0: exec resume and thread/resume ignore
-  // replacement developer instructions. A user prefix cannot override conflicting rules.
-  // A thread/inject_items developer message takes effect and persists across both transports.
-  if(input.session?.resume && input.session.instructionsSha!==input.instructionsSha){
-    await syncCodexDeveloperInstructions(nativeInput,nativeOptions);
-    await onEvent({providerEventType:'instructions.synced',message:instructionsSyncedMessage,data:{auditVersion:2,presentation:'system'}});
-  }
-  return nativeRuntime.skillPaths?.length
-    ? runCodexAppServer(nativeInput,{...nativeOptions,normalizeEvent:transport.normalizeEvent,authenticationFailure:runtimeAuthenticationFailure})
-    : executeJsonl(transport);
+  });
 }
 
 async function loggedInvocation(input, invoke) {

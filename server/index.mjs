@@ -1,5 +1,5 @@
 import { edition } from "../client/desktop-edition.mjs";
-import { runtimeUpdates } from './runtime/updates.mjs';
+import { runtimeUpdates, nativeCapabilities } from './runtime/updates.mjs';
 // Start the loopback service, authenticate callers and assemble the shared HTTP control plane.
 import { createAttention } from "./attention.mjs";
 import { existsSync } from "node:fs";
@@ -185,6 +185,7 @@ function ensureBusiness() {
         await writeStorageLocation(storage.controlRoot, completed);
       }
       app.store = createStore(storeOptions); subscribeDesktopNotifications(app.store); app.runFiles = communicationFiles();
+      nativeCapabilities.warm();
       enter('deletion_recovery');
       try {
         const recovery = await app.runFiles.recoverStagedTaskDeletions(runId => app.store.hasRun(runId));
@@ -365,6 +366,8 @@ function listenWorkspace() {
       canWrite:()=>!app.updateRestartLease && !app.resettingData});
 }
 
+nativeCapabilities.restore(storage.controlRoot, provider =>
+  app.store?.listRuntimeProfiles().some(profile => profile.provider === provider && profile.enabled));
 await runtimeUpdates.restore(storage.controlRoot);
 server.listen(port, host, async () => {
   server.once('close',runtimeUpdates.schedule(runtimeInstalled));

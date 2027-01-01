@@ -52,63 +52,80 @@ for(const [label,resume,receipt,skills,sync] of [
   await runCodexCli({...input,onUsage:value => { usage = value; },onEvent:async event=>{
     events.push(event);
     if(event.providerEventType==='instructions.synced'){
-      assert.equal(hasActiveExecution(input.runId),false);
-      assert.equal(providerSpawns(await records(f)).length,1,'本轮进程须在同步事件之后启动');
+      assert.equal(hasActiveExecution(input.runId),true);
+      assert.ok(!(await records(f)).some(r=>r.method==='turn/start'));
     }
   }});
-  const counts = skills ? {inputTokens:16,cachedInputTokens:5,cacheWriteInputTokens:null,outputTokens:10,reasoningOutputTokens:2}
-    : {inputTokens:resume ? 10 : 13,cachedInputTokens:resume ? 3 : 4,cacheWriteInputTokens:2,outputTokens:resume ? 3 : 5,reasoningOutputTokens:1};
-  assert.deepEqual(usage,{provider:'codex',model:null,...counts,costUsd:null,costSource:'unavailable'});
-  t.diagnostic(`Codex ${skills ? 'app-server' : 'exec'} reported ${usage.inputTokens} input, ${usage.outputTokens} output, no cost`);
-  const rows=await records(f),calls=providerSpawns(rows),turn=calls.at(-1);
+  assert.deepEqual(usage,{provider:'codex',model:null,inputTokens:16,cachedInputTokens:5,cacheWriteInputTokens:null,outputTokens:10,reasoningOutputTokens:2,costUsd:null,costSource:'unavailable'});
+  const rows=await records(f),calls=providerSpawns(rows),[turn]=calls;
   assert.equal(turn.traceOutput,input.deliveryDirectory);
-  assert.deepEqual(calls.map(r=>r.args.includes('exec')?'exec':'app-server'),[...(sync?['app-server']:[]),skills?'app-server':'exec']);
+  assert.equal(calls.length,1);
+  assert.ok(turn.args.includes('app-server') && !turn.args.includes('exec'));
+  assert.ok(!turn.args.join(' ').includes('USER_ONLY') && !turn.args.join(' ').includes('PERSONA_ONLY'));
+  for(const arg of ['test-profile','mcp_servers.ambient.enabled=false','mcp_servers.baton_platform.required=false','features.plugins=false'])assert.ok(turn.args.includes(arg));
+  const rpc=rows.filter(r=>r.pid===turn.pid && r.method);
+  assert.deepEqual(rpc.map(r=>r.method),['initialize','initialized',...(skills?['skills/extraRoots/set','skills/list']:[]),resume?'thread/resume':'thread/start',...(sync?['thread/inject_items']:[]),'turn/start']);
+  const params=rpc.find(r=>r.method.startsWith('thread/')).params;
+  assert.equal(params.developerInstructions,input.systemPrompt);
+  if(resume){assert.equal(params.threadId,sessionId);assert.equal(params.excludeTurns,true);}
+  assert.deepEqual(rpc.at(-1).params.input,[{type:'text',text:'USER_ONLY'}]);
   assert.deepEqual(events.filter(e=>e.providerEventType==='instructions.synced'),sync?[{providerEventType:'instructions.synced',message:'已向 Codex 原生会话写入更新后的应用指令。',data:{auditVersion:2,presentation:'system'}}]:[]);
   if(sync){
-    const [writer]=calls,rpc=rows.filter(r=>r.pid===writer.pid && r.method);
-    assert.deepEqual(rpc.map(r=>r.method),['initialize','initialized','thread/resume','thread/inject_items']);
-    assert.deepEqual(rpc[0].params,{clientInfo:{name:'baton',title:'Baton',version:'1.0.0'},capabilities:{experimentalApi:true}});
-    assert.deepEqual(rpc[2].params,{threadId:sessionId,cwd:f.root,approvalPolicy:'never',sandbox:'danger-full-access',excludeTurns:true});
     const text=`应用指令已更新：以下是本轮起生效的完整应用指令，替代此前所有版本（包括成员目录）。\n<应用指令>\n${input.systemPrompt}\n</应用指令>`;
-    assert.deepEqual(rpc[3].params,{threadId:sessionId,items:[{type:'message',role:'developer',content:[{type:'input_text',text}]}]});
-    const end=rows.findIndex(r=>r.pid===writer.pid && r.phase==='stdin-closed'),exit=rows.findIndex(r=>r.pid===writer.pid && r.phase==='exit' && r.code===0);
-    assert.ok(end>rows.indexOf(rpc[3]) && exit>end && exit<rows.indexOf(turn));
-    assert.ok(!writer.args.includes('--dangerously-bypass-hook-trust') && !turn.args.includes('--dangerously-bypass-hook-trust'));
-    assert.equal(writer.traceOutput,turn.traceOutput);assert.equal(writer.cwd,turn.cwd);
-    for(const arg of ['test-profile','mcp_servers.ambient.enabled=false','mcp_servers.baton_platform.required=false','features.plugins=false'])assert.ok(writer.args.includes(arg) && turn.args.includes(arg));
-    if(skills)assert.deepEqual(writer.args,turn.args);
-    t.diagnostic(`developer 写入一次 → stdin 关闭 → 同步进程退出 0 → ${skills?'Skill app-server':'exec resume'}`);
-  }
-  if(skills){
-    const rpc=rows.filter(r=>r.pid===turn.pid);
-    const resume=rpc.find(r=>r.method==='thread/resume').params;
-    assert.equal(resume.threadId,sessionId);assert.equal(resume.excludeTurns,true);assert.equal(resume.developerInstructions,input.systemPrompt);
-    assert.ok(!rpc.some(r=>r.method==='thread/start'));
-    assert.deepEqual(rpc.find(r=>r.method==='turn/start').params.input,[{type:'text',text:'USER_ONLY'}]);
-  }else{
-    assert.equal(turn.args.includes('resume'),resume);
-    if(resume)assert.equal(turn.args[turn.args.indexOf('resume')+1],sessionId);
-    assert.equal(turn.args.at(-1),'USER_ONLY');
+    assert.deepEqual(rpc.at(-2).params,{threadId:sessionId,items:[{type:'message',role:'developer',content:[{type:'input_text',text}]}]});
   }
   assert.equal(hasActiveExecution(input.runId),false);
   t.diagnostic(`${label}：本轮业务输入逐字一致，系统同步事件 ${Number(sync)} 条`);
 });
 
 for(const [mode,expected,instructionSyncTimeoutMs] of [
-  ['missing-session',RuntimeSessionMissingError],['inject-error',/无法向 Codex 原生会话同步更新后的应用指令：.*Method not found/],
-  ['exit-error',/无法向 Codex 原生会话同步更新后的应用指令：.*17/],['inject-interactive',/无法向 Codex 原生会话同步更新后的应用指令：.*交互式处理/],
-  ['stuck-exit',/无法向 Codex 原生会话同步更新后的应用指令：.*超过等待时间/,300]
+  ['missing-session',RuntimeSessionMissingError],['inject-error',/thread\/inject_items.*Method not found/],
+  ['exit-error',/提前退出.*17/],['inject-interactive',/交互式处理/],
+  ['resume-hang',/恢复会话超过等待时间.*thread\/resume/,350],['inject-hang',/同步应用指令超过等待时间.*thread\/inject_items/,350]
 ])test(`Codex sync failure (${mode}) releases ownership before rejecting and never starts a turn`,async t=>{
   const f=await fixture(t,mode),events=[];
   await assert.rejects(runCodexCli({...resumeInput(f,{sessionId,resume:true}),instructionSyncTimeoutMs,onEvent:async e=>events.push(e)}),expected);
   const rows=await records(f),calls=providerSpawns(rows);
-  assert.equal(calls.length,1);assert.ok(calls[0].args.includes('app-server'));assert.deepEqual(events,[]);
+  assert.equal(calls.length,1);assert.ok(calls[0].args.includes('app-server'));assert.ok(!events.some(e=>e.providerEventType==='instructions.synced'));
   assert.equal(hasActiveExecution(f.input.runId),false);
   assert.throws(()=>process.kill(calls[0].pid,0),{code:'ESRCH'});
   assert.ok(!rows.some(r=>r.method==='turn/start'));
-  assert.equal(rows.filter(r=>r.method==='thread/inject_items').length,mode==='missing-session'?0:1);
-  if(mode==='stuck-exit')assert.ok(rows.some(r=>r.phase==='SIGTERM'));
+  assert.equal(rows.filter(r=>r.method==='thread/inject_items').length,['missing-session','resume-hang'].includes(mode)?0:1);
+
   t.diagnostic(`${mode}：同步进程已退出，本轮进程和同步事件均为 0`);
+});
+
+test('Codex gives each setup RPC 60 seconds, even after a slow resume', async t=>{
+  const f=await fixture(t,'inject-hang');
+  t.mock.timers.enable({apis:['setTimeout']});
+  let started=false;
+  const call=f.invoke({session:{sessionId,resume:true,instructionsSha:'old'},instructionsSha:'new',onEvent:async e=>{
+    if(e.type==='thread.started'){
+      t.mock.timers.tick(59000);
+      started=true;
+    }
+  }});
+  const rejected=assert.rejects(call,/同步应用指令超过等待时间.*60 秒/);
+  const deadline=Date.now()+5000;
+  while(!started || !(await records(f)).some(r=>r.method==='thread/inject_items')){
+    assert.ok(Date.now()<deadline);
+    await new Promise(resolve=>setImmediate(resolve));
+  }
+  t.mock.timers.tick(59999);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(hasActiveExecution(f.input.runId));
+  t.mock.timers.tick(1);
+  await rejected;
+  assert.ok(!(await records(f)).some(r=>r.method==='turn/start'));
+});
+
+test('Codex accepts a confirmed turn without waiting for voluntary process exit',async t=>{
+  const f=await fixture(t,'stuck-exit');
+  const result=await runCodexCli(resumeInput(f,{sessionId,resume:true}));
+  assert.equal(JSON.parse(result.finalText).ok,true);
+  const calls=providerSpawns(await records(f));
+  assert.equal(calls.length,1);
+  assert.throws(()=>process.kill(calls[0].pid,0),{code:'ESRCH'});
 });
 
 test('Codex sync honors admission and cancellation by member execution key',async t=>{

@@ -1,6 +1,6 @@
 # 工程脚本
 
-test-packaged-electron.mjs 检查任务协作消息序号、宽窄窗口群聊序号及单聊双方的消息序号。
+test-packaged-electron.mjs 使用 Codex app-server 协议夹具验证打包后的会话历史 MCP 握手与查询，并检查任务协作消息序号、宽窄窗口群聊序号及单聊双方的消息序号。
 
 打包与可移植 Runtime 验证按本轮消息和实际 MCP 注册识别待验收答疑，不依赖提示词中的内部投递类型。
 
@@ -378,7 +378,7 @@ Runtime 界面验收检查启用后无额外提示行，连接成功后仅展示
 
 test-task-creation.mjs 在任务目录响应中追加 32 个测试候选，检查第 20 项之后的员工可见、仅简介命中时没有候选。
 
-`node scripts/test-remote-access.mjs` 在隔离 Electron 中检查健康端点、键盘切换 Relay、刷新后关闭状态、窄屏重连、配对与直连。
+`node scripts/test-remote-access.mjs` 在隔离 Electron 中检查健康端点、键盘切换 Relay、刷新后关闭状态、清空及恢复地址后无需重启即可在窄屏重连、配对与直连。
 
 `node scripts/test-workflow-editor.mjs` 在隔离 Electron 实例中验证编辑出口、默认出口冲突、失败保留、放弃、CLI 读写、窄屏可见性、八节点分支和双回路、任务选择预览。真实模型场景通过 `BATON_WORKFLOW_EDITOR_REAL=1` 启用。
 

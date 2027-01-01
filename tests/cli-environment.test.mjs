@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdir, mkdtemp, writeFile, symlink, chmod, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile, symlink, chmod, rm, stat } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { cliEnvironment, runtimeInstalled } from '../server/runtime/cli-environment.mjs';
@@ -72,10 +72,13 @@ test('Mac Claude/Codex invocations and Codex probes share the repaired GUI envir
   const bin = join(root, '.local/bin'); await mkdir(bin, { recursive: true });
   const cli = join(bin, 'baton-adapter-fixture');
   await symlink(process.execPath, join(bin, 'node'));
+  await writeFile(join(bin,'app-server.mjs'),await readFile(new URL('./codex-cli-fixture.mjs',import.meta.url)));
+  await writeFile(join(bin,'mode'),'environment');
   await writeFile(cli, `#!/usr/bin/env node
 if (process.env.ELECTRON_RUN_AS_NODE || process.env.BATON_BOOTSTRAP_TOKEN) throw new Error('bootstrap leaked');
 if (process.argv.includes('features')) console.log('skip_host_skill_discovery stable true');
 else if (process.argv.includes('list')) console.log('[]');
+else if(process.argv.includes('app-server')) import('./app-server.mjs');
 else {
  console.log(JSON.stringify({type:'result',structured_output:{status:'ok'}}));
  console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'{"status":"ok"}'}}));
@@ -90,7 +93,7 @@ else {
     const runtime = {executable:'baton-adapter-fixture',skillPaths:[]};
     for (const invoke of [runClaudeCodeCli,runCodexCli]) {
       const result = await invoke({runtime,workspacePath:${JSON.stringify(root)},traceDirectory:${JSON.stringify(root)},finalPath:${JSON.stringify(join(root, 'final'))},schemaPath:'unused-schema',outputSchema:{},prompt:'fixture',runId:'path-test',onEvent:async()=>{}});
-      assert.deepEqual(JSON.parse(result.finalText), {status:'ok'});
+      assert.deepEqual(JSON.parse(result.finalText), invoke===runCodexCli?{ok:true}:{status:'ok'});
       await assert.rejects(invoke({runtime:{...runtime,executable:${JSON.stringify(join(root, 'missing-cli'))}},workspacePath:${JSON.stringify(root)},traceDirectory:${JSON.stringify(root)},prompt:'fixture',runId:'missing-path-test',onEvent:async()=>{}}), /ENOENT/);
     }
     assert.ok((await codexMarketArgs(runtime,{},${JSON.stringify(root)})).includes('features.skip_host_skill_discovery=true'));

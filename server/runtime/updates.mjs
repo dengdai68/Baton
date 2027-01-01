@@ -8,6 +8,8 @@ import { homedir } from 'node:os';
 import { cliEnvironment, runtimeExecutable } from './cli-environment.mjs';
 import { RUNTIME_IDS, RUNTIME_PROVIDERS, HEADLESS_RUNTIME_IDS } from '../../client/runtime-providers.mjs';
 
+import {createNativeCapabilities} from './native-capabilities.mjs';
+
 const packages = {
   'claude-code':['@anthropic-ai/claude-code'], codex:['@openai/codex'], dsh:['@deepseek-ai/dsh'],
   gemini:['@google/gemini-cli'], qwen:['@qwen-code/qwen-code'], kimi:['@moonshot-ai/kimi-code'],
@@ -60,7 +62,7 @@ async function inspect(provider) {
     }
   }
   // Native launchers can report a version without a verifiable upgrade feed.
-  if (HEADLESS_RUNTIME_IDS.includes(provider)) return {source:'unknown',path,real,readOnly:true};
+  if (provider==='codex' || HEADLESS_RUNTIME_IDS.includes(provider)) return {source:'unknown',path,real,readOnly:true};
   return {source:'unknown'};
 }
 function options() {
@@ -99,7 +101,7 @@ async function install(plan,target) {
   });
 }
 
-export function createRuntimeUpdates({discover=inspect,read=readVersion,lookup=latest,apply=install}={}) {
+export function createRuntimeUpdates({discover=inspect,read=readVersion,lookup=latest,apply=install,onVersion}={}) {
   const calls = new Map();
   async function invoke(provider,fn) {
     if (updating(provider)) throw new Error('Runtime 正在更新，请稍后重试');
@@ -189,6 +191,7 @@ export function createRuntimeUpdates({discover=inspect,read=readVersion,lookup=l
       state.source = plan.source;
       if (!plan.path) return Object.assign(state,{phase:'unsupported',current:null,reason:plan.source});
       state.current = await read(plan,provider);
+      if (onVersion) await onVersion(provider,state.current);
       if (plan.readOnly) return Object.assign(state,{phase:'unsupported',reason:plan.source});
       if (plan.current && plan.current !== state.current) throw new Error('inconsistent');
       if (!channel(provider,state.current)) return Object.assign(state,{phase:'unsupported',reason:'channel'});
@@ -223,6 +226,7 @@ export function createRuntimeUpdates({discover=inspect,read=readVersion,lookup=l
       if ((actual.current && actual.current !== state.current) ||
           channel(provider,state.current)!==channel(provider,state.latest) || newer(state.latest,state.current))
         throw new Error('unverified');
+      if (onVersion) await onVersion(provider,state.current);
       state.phase = 'updated';
     } catch { Object.assign(state,{phase:'update_failed',reason}); }
     finally { remember(provider,state); }
@@ -243,4 +247,5 @@ export function createRuntimeUpdates({discover=inspect,read=readVersion,lookup=l
   return {status,snapshot,start,busy,updating,invoke,restore,schedule,checkIfIdle};
 }
 
-export const runtimeUpdates = createRuntimeUpdates();
+export const nativeCapabilities = createNativeCapabilities({readVersion});
+export const runtimeUpdates = createRuntimeUpdates({onVersion:nativeCapabilities.refresh});

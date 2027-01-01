@@ -1,5 +1,7 @@
 # 控制面
 
+业务 Store 就绪后补齐已启用 Runtime 的原生能力。能力记录由本实例持有，配置保存、版本检查和后续调用共享结果。
+
 群聊晚到的人类更正随未读历史提供，仅包含可见的序号、发件人和正文。原投递和回执不变。任务按本轮输入与未读协作记录判断，所有场景都不自动补回点。
 
 沟通列表和详情共用 preview，群聊点名按成员名称显示后再截断，保留原始消息中的员工 ID 标签。
@@ -72,7 +74,7 @@ Run Files 在遍历前跳过 Python 虚拟环境。产物和泳道分页共用 v
 
 Run Files 按各级 `.gitignore` 过滤快照与基线，文件浏览另有构建目录、编译产物、点路径和临时文件的展示规则，`out/` 保持可见。`server/tool-cache-directories.mjs` 定义采集、浏览及历史产物视图共用的缓存目录名。
 
-Server 优先从实例目录 setting.json 的 env.BATON_RELAY_URL 读取 Relay 地址，未配置该键时读取同名进程环境变量。工作空间设置显示连接状态和配对二维码，统一设备列表支持撤销直连与 Relay 会话。Relay 首页和 /healthz 返回准备状态。
+Server 启动或开启远程访问时，从当前实例的 setting.json 重新读取 env.BATON_RELAY_URL，未配置该键时读取同名进程环境变量。工作空间设置显示连接状态和配对二维码，统一设备列表支持撤销直连与 Relay 会话。Relay 首页和 /healthz 返回准备状态。
 
 本机与远程入口复用 `session-tokens.mjs`。Server 签发、轮换和撤销凭据，Relay 仅转发通道。
 

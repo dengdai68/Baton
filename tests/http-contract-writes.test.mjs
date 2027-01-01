@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { createRunFiles } from '../server/run-files.mjs';
 import { memoryStore } from '../server/memory/store.mjs';
-import { mkdir, writeFile, symlink } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, symlink } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { routeManifest } from '../server/http/routes.mjs';
@@ -91,7 +91,11 @@ if(process.argv.includes('rev-parse'))console.log('a'.repeat(40));
     if (command === 'codex') {
       const root = join(dirname(bin),'lib/node_modules/@openai/codex');
       await mkdir(root,{recursive:true});
-      await writeFile(join(root,'codex'),'#!/bin/sh\n[ "$1" = --version ] || exit 1\necho "codex-cli 1.0.0"\n',{mode:0o700});
+      await writeFile(join(root,'codex'),`#!/bin/sh
+if [ "$*" = "features list" ]; then echo 'apps stable false'; exit 0; fi
+[ "$1" = --version ] || exit 1
+echo "codex-cli 1.0.0"
+`,{mode:0o700});
       await symlink(join(root,'codex'),join(bin,command));
       const manifest = join(root,'package.json');
       const pkg = version=>JSON.stringify({name:'@openai/codex',version,bin:'codex'});
@@ -100,7 +104,7 @@ if(process.argv.includes('rev-parse'))console.log('a'.repeat(40));
 if [ "$1" = config ]; then echo 'https://fixture.invalid/'; exit 0; fi
 if [ "$1" = view ]; then echo '"1.1.0"'; exit 0; fi
 [ "$*" = "install --global --prefix ${dirname(bin)} @openai/codex@1.1.0" ] || exit 1
-printf '%s\\n' '#!/bin/sh' '[ "$1" = --version ] || exit 1' 'echo "codex-cli ${installedVersion}"' > "${root}/codex"
+printf '%s\\n' '#!/bin/sh' 'if [ "$*" = "features list" ]; then echo "skip_host_skill_discovery stable false"; exit 0; fi' '[ "$1" = --version ] || exit 1' 'echo "codex-cli ${installedVersion}"' > "${root}/codex"
 if [ "${installedVersion}" = "disabled" ]; then chmod 600 "${root}/codex"; fi
 echo '${pkg('1.1.0')}' > "${manifest}"
 `,{mode:0o700});
@@ -428,6 +432,7 @@ test('authenticated CLI resolves group addresses over HTTP and rejects an unknow
 
 test('CLI upgrade requires confirmation and changes only the inspected npm installation',async t=>{
   const service = await startHttpService(t,prepare,{fixtureBin});
+  const capabilities = async()=>JSON.parse(await readFile(join(dirname(service.fixture.plugin),'runtime-capabilities.json'),'utf8')).codex;
   const cli = await connectFixtureCli(service);
   const invoke = (...args)=>cli(['runtimes',...args],'');
   const waitFor = async phase=>{
@@ -448,9 +453,13 @@ test('CLI upgrade requires confirmation and changes only the inspected npm insta
     assert.equal(response.status,200);
   }
   assert.ok((await waitFor('available')).checkedAt > initial.checkedAt);
+  assert.equal((await capabilities()).capabilities.skipHostSkillDiscovery,false);
   assert.notEqual((await invoke('upgrade','codex')).code,0);
   assert.equal((await invoke('upgrade','codex','--yes')).result.data.phase,'updating');
   assert.equal((await waitFor('updated')).current,'1.1.0');
+  const upgraded=await capabilities();
+  assert.equal(upgraded.version,'1.1.0');
+  assert.equal(upgraded.capabilities.skipHostSkillDiscovery,true);
 });
 
 for(const binary of ['1.0.0','disabled','invalid']){
@@ -460,7 +469,8 @@ for(const binary of ['1.0.0','disabled','invalid']){
     async function perform(action) {
       const response=await service.request(base+action,{method:'POST',body:'{}'});
       assert.equal(response.status,200);
-      for(let i=0;i<100;i++){
+      const deadline=Date.now()+10000;
+      while(Date.now()<deadline){
         const state=await (await service.request(base+'update-status')).json();
         if(!['checking','updating'].includes(state.phase)) return state;
         await new Promise(resolve=>setTimeout(resolve,25));

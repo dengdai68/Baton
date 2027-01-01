@@ -1,5 +1,7 @@
 # 本机 Runtime
 
+Codex 的 features list 结果按本机安装版本保留，调用阶段继续按工作目录查询 MCP。检测与失效规则见[原生能力检测](29-runtime-providers.md#原生能力检测)。
+
 Codex 每轮在本次工作目录查询 features list。明确支持 skip_host_skill_discovery 时关闭本机 Skill 自动发现。探测未确认时省略该开关并记录原因和耗时，不中断任务或沟通。CLI 无法启动、所选原生技能加载失败及 MCP 配置检查失败仍返回错误。
 
 Gemini CLI 在普通任务和沟通中通过 --include-directories 允许访问工作目录所在文件系统根下的路径，读写仍受操作系统权限约束。保持原工作目录，不从新增目录自动加载记忆。结构化调用和格式纠正不扩大目录范围。
@@ -30,7 +32,7 @@ Codex 启动任务和沟通会话时，已选 MCP、历史与记忆服务独立�
 
 Claude/Codex 原生调用中先出现鉴权或连接错误、随后明确成功完成且进程退出码为 0 时，按恢复后的结果结算；旧错误事件保留供追溯，但不再把后续正文或调用状态标成错误。未收到成功完成、非零退出、或成功后再次失败仍按失败处理，保留最新失败原因。此规则适用于任务与沟通，不启动额外重试、不修改凭据或冻结配置。
 
-Codex 在 Provider 确认 thread.started 之前出现明确鉴权/未登录错误时，JSONL 与 app-server 调用立即失败并释放进程；此时控制台没有原生会话 ID 是真实事实，不使用应用占位 ID 续接。JSONL 的连续错误事件计入有上限的重试等待，不会无限重置空闲计时。已确认会话的 Provider 原生恢复仍按最终成功/失败结算。登录修复后，手动重试启动新的 CLI 进程读取当前账号状态，无需删除员工；已有已确认会话继续原 ID。
+Codex 在 Provider 确认 thread.started 之前出现明确鉴权/未登录错误时，app-server 调用立即失败并释放进程；此时控制台没有原生会话 ID 是真实事实，不使用应用占位 ID 续接。连续重试不会无限重置空闲计时。已确认会话的 Provider 原生恢复仍按最终成功/失败结算。登录修复后，手动重试启动新的 CLI 进程读取当前账号状态，无需删除员工；已有已确认会话继续原 ID。
 
 Kimi、Gemini、Qwen、Cursor、OpenCode、Pi 在确认原生会话之前也做早期鉴权判断，但只在 Provider 尚未产生任何模型回复、思考或工具事件时生效：出现第一条此类事件即视为认证已成功，此后 stderr 中出现的 401/403/Unauthorized 文字（例如员工读取的代码或文档）不再终止调用。Kimi 只在本轮结束的 resume hint 中上报会话 ID，过去整轮都在做这项判断，曾因工具输出里的代码行号 401 或 ecode.Unauthorized 误杀并标记不可重试。
 
@@ -67,6 +69,8 @@ Provider 最终错误保留原始措辞、退出码、路径和可用 stderr，�
 Provider 重试和错误的详细正文通过 execution content 保存：错误类别/信息、HTTP 状态、请求 ID、重试次数/上限/延迟与可用 stderr 错误行。只提取允许的诊断字段，不序列化请求或整个 Provider frame；保护系统与用户提示回显及已知配置值，不扫描正文中的敏感词。持久事件仅保留摘要，控制台按 contentRef 展开。Provider 未提供的信息及旧记录不能补造。
 
 失败尝试由 Store 按[投递与恢复协议](03-domain-model.md)记录。私有诊断和并发预算见[性能架构](28-performance-architecture.md)。打包后的历史桥使用独立环境，授权与正文读取范围见[员工历史](19-agent-history.md)。
+
+Codex 普通调用和 Skill 调用统一使用 app-server，单轮创建一个进程。初始化、Skill 准备、创建或恢复线程、同步指令及启动本轮等 RPC 各有 60 秒等待时间。指令写入成功后直接在同一线程发起本轮。匹配本轮的 turn/completed 确认成功且有正文后回收进程，退出状态不覆盖结果。
 
 Codex 原生 app-server 的 reasoning 条目仅取公开 summary，用于任务和沟通控制台。
 

@@ -1,4 +1,4 @@
-import { runtimeUpdates } from '../../runtime/updates.mjs';
+import { runtimeUpdates, nativeCapabilities } from '../../runtime/updates.mjs';
 // Fixed Runtime profiles, Git credentials, installed plugins and MCP catalogs.
 import { mcps } from "../../../client/contracts/mcps.mjs";
 import { plugins } from "../../../client/contracts/plugins.mjs";
@@ -115,7 +115,10 @@ async function saveRuntimeProfile({ app, body: input, response, params }) {
     await runtimeUpdates.invoke(previous.provider,()=>assertRuntimeEffortSupport({ ...previous, ...input, provider: previous.provider }, app.store.runtimeEnvironment(params.id, null, input.environment)));
   if (runtimeUpdates.updating(previous?.provider)) throw new Error('Runtime 正在更新，请稍后重试');
   const saved = app.store.saveRuntimeProfile(input, params.id);
-  if (!previous.enabled && saved.enabled && runtimeInstalled(saved.provider)) runtimeUpdates.checkIfIdle(saved.provider);
+  if (!previous.enabled && saved.enabled && runtimeInstalled(saved.provider)) {
+    await nativeCapabilities.refresh(saved.provider);
+    runtimeUpdates.checkIfIdle(saved.provider);
+  }
   sendJson(response, 200, saved);
   return true;
 }
