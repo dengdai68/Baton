@@ -9,3 +9,5 @@ Markdown 用 renderImage 将任务中的本地图片引用交给协作记录读�
 点名文字共用 text.tsx 的 mentionStyle。composer.tsx 在多行编辑框下绘制原生圆角底色，markdown.tsx 在 Android 正文中沿文字排版路径绘制圆角底色，保留原生选择与复制能力。iOS 正文使用带左右留白的行内圆角视图。
 
 Markdown 优先复用文件预览中的流程图。对话和任务正文按工作区查询图像，未命中或断线时保留可复制代码。WebView 禁用脚本和文件访问。
+
+Markdown 将当前生效的 scheme 传给流程图的图片容器，以便手动选择的应用外观覆盖系统外观。

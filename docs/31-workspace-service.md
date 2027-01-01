@@ -263,3 +263,5 @@ Android、iOS 的创建任务记录使用同一 Markdown 渲染器。右对齐�
 Baton(Bate) 的局域网直连端口为 9584，正式版默认使用 9582 并保留已有配置。手机添加测试版请使用测试版显示的完整地址或其独立配对码。
 
 已认证的 POST `/api/markdown/flowcharts` 接收 `blocks` 数组，每项含字符串 `language` 和 `code`。响应 `flowcharts` 复用文件预览的 code、uri、ratio 格式。此接口只做预览，不写消息或任务，也不改变 CLI。
+
+流程图响应仍使用 code、uri 和 ratio。一个 SVG 内含深浅两套配色，客户端切换外观时复用原图。

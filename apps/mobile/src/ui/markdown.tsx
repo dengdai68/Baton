@@ -170,9 +170,9 @@ export function Markdown({ content, renderImage, flowcharts: supplied, mentions 
         const code = token as Tokens.Code;
         const diagram = flowchartDefinition(code.lang, code.text) && flowcharts?.find(item => item.code === code.text);
         if (diagram && /^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/.test(diagram.uri)) {
-          const html = `<meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><style>*{margin:0}img{width:100%;display:block}</style><img src="${diagram.uri}" alt="">`;
-          return <View key={key} accessible accessibilityLabel={code.text} style={{ width: '100%', aspectRatio: diagram.ratio }}>
-            <WebView source={{html}} originWhitelist={['*']} javaScriptEnabled={false} domStorageEnabled={false} allowFileAccess={false} scrollEnabled={false} />
+          const html = `<meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><style>:root{color-scheme:only ${theme.scheme};background:${colors.bgCanvas}}*{margin:0}img{width:100%;display:block}</style><img src="${diagram.uri}" alt="">`;
+          return <View key={key} accessible accessibilityLabel={code.text} style={{ width: '100%', aspectRatio: diagram.ratio, borderRadius: 10, overflow: 'hidden', backgroundColor: colors.bgCanvas }}>
+            <WebView style={{backgroundColor: colors.bgCanvas}} source={{html}} originWhitelist={['*']} javaScriptEnabled={false} domStorageEnabled={false} allowFileAccess={false} scrollEnabled={false} />
           </View>;
         }
         return (

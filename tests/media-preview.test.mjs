@@ -283,6 +283,22 @@ test('Markdown flowcharts render locally and other fences keep their source', as
   assert.equal(rest.length, 0);
 });
 
+test('one passive SVG carries both Baton palettes for file and message previews', async () => {
+  const { markdownFlowcharts, renderFlowcharts } = await import('../server/http/markdown-flowcharts.mjs');
+  const code = 'graph TD\nA[开始] --> B{通过？}\nB -->|是| C[结束]\nstyle C fill:#abc';
+  const [message] = renderFlowcharts([{language:'mermaid', code}]);
+  const [file] = markdownFlowcharts('~~~mermaid\n' + code + '\n~~~');
+  assert.deepEqual(file, message);
+  const svg = Buffer.from(message.uri.split(',')[1], 'base64').toString();
+  assert.match(svg, /prefers-color-scheme: dark/);
+  assert.match(svg, /--surface:#eef3ff/);
+  assert.match(svg, /--surface:#1c2945/);
+  assert.match(svg, /data-shape="diamond"/);
+  assert.match(svg, /data-shape="rectangle"/);
+  assert.match(svg, /fill="#abc"/);
+  assert.doesNotMatch(svg, /@import|<script|<foreignObject|href=/i);
+});
+
 test('semicolon-separated flowcharts preserve all edges, labels and original source', async () => {
   const { markdownFlowcharts, renderFlowcharts } = await import('../server/http/markdown-flowcharts.mjs');
   const code = 'graph LR\nA --> B; C --> D';
