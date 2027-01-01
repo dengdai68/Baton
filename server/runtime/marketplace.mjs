@@ -16,7 +16,7 @@ import { diagnosticRedactor,diagnostic } from '../diagnostics.mjs';
 import { pluginExecutionPlan, parsePluginMarkdown, COMPATIBILITY_VERSION } from './plugin-compatibility.mjs';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
-const publicRegistryUrl = 'https://github.com/dengdai68/Baton-Marketplace.git';
+import { officialMarket as publicRegistryUrl, installLocal, authorizationHint } from './local-mcp.mjs';
 const unsupportedManagedApps = '当前本机 Runtime 不支持托管 App 映射';
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value);
 const codexHookEvents=new Set(['SessionStart','SessionEnd','UserPromptSubmit','PreToolUse','PostToolUse','PermissionRequest','Stop','SubagentStart','SubagentStop','PreCompact','PostCompact','PreModelRequest','PostModelRequest','Interrupt']);
@@ -296,10 +296,11 @@ export function createMarketplace(root, env = {}, settingsError) {
   }
   let toolDiscovery;
   const catalogs = {plugin:{},mcp:{}};
-  async function fetchCatalog(kind,catalogRevision) {
+  const progress = new Map();
+  async function fetchCatalog(kind,catalogRevision,localId) {
     try {
       return await createRuntimeConfiguration(managedRoot).importPlugins({url:registryUrl(kind)},
-        {previewOnly:true,transient:true,publicRegistry:true,mcpOnly:kind==='mcp',catalogRevision});
+        {previewOnly:true,transient:true,publicRegistry:true,mcpOnly:kind==='mcp',catalogRevision,localId});
     } catch(error) {
       if(error.code==='CATALOG_CHANGED') catalogs[kind].cache=null;
       throw error;
@@ -393,10 +394,52 @@ export function createMarketplace(root, env = {}, settingsError) {
     // A mixed batch may shrink without changing its parent directory timestamp.
     invalidateLocations() { locationStamp = null; },
     async onlineMcp({catalogId,catalogRevision}) {
-      const {entries}=await fetchCatalog('mcp',catalogRevision);
+      const {entries,assets}=await fetchCatalog('mcp',catalogRevision,catalogId);
       const item=entries.find(entry=>entry.name===catalogId);
       if(!item) throw Error('公共市场没有该条目');
+      if(item.source.type==='stdio') return {item,assets,catalogRevision};
       return {name:item.name,description:item.description,content:JSON.stringify({mcpServers:{[item.name]:item.source}})};
+    },
+    async installOnline(input, current) {
+      const {catalogId}=input;
+      progress.set(catalogId,'读取固定版本');
+      try {
+        const config=await this.onlineMcp(input);
+        if (!config.assets) return this.add({...config,kind:'mcp'});
+        const {item,assets,catalogRevision}=config;
+        const previous=current().find(entry=>entry.kind==='mcp' && entry.name===item.name);
+        if(previous && !previous.source?.local) throw Error('同名 MCP 已存在，请先处理现有配置');
+        const fingerprint=digest(JSON.stringify([item.source,assets]));
+        if(previous?.source?.fingerprint===fingerprint) {
+          progress.set(catalogId,'验证已安装工具');
+          try { const tools=await this.tools(previous.id,{refresh:true}); return {...previous,toolCount:tools.total,unchanged:true}; }
+          catch { /* A damaged installation can be repaired from the pinned release. */ }
+        }
+        await ensure();
+        const id=randomUUID(), dir=join(directory,'.install-'+id);
+        await mkdir(dir,{mode:0o700});
+        try {
+          progress.set(catalogId,'准备运行环境');
+          const content=await installLocal(managedRoot,dir,item,assets);
+          const entry={protocol:2,id,kind:'mcp',name:item.name,description:item.description,version:item.source.version,
+            source:{type:'stdio',local:true,revision:catalogRevision,fingerprint},createdAt:new Date().toISOString(),providers:RUNTIME_IDS,
+            sha256:digest(content),visibility:'market'};
+          const path=join(dir,'mcp.json');
+          await writeFile(path,content,{flag:'wx',mode:0o600});
+          progress.set(catalogId,'启动并读取工具');
+          const {createMcpToolDiscovery}=await import('./mcp-tools.mjs');
+          const result=await createMcpToolDiscovery()({id,path,sha256:entry.sha256,localProbe:true},item.name,{refresh:true})
+            .catch(()=>{throw Error(authorizationHint);});
+          if(!result.total) throw Error('本机 MCP 未提供工具，请重试');
+          await writeFile(join(dir,'entry.json'),JSON.stringify(entry),{flag:'wx',mode:0o600});
+          await rename(dir,join(directory,id));
+          return {...summary(entry),toolCount:result.total};
+        } finally { await rm(dir,{recursive:true,force:true}); }
+      } finally { progress.delete(catalogId); }
+    },
+    async removeLocalRuntime(id, rollback=false) {
+      const entry=await read(id,'mcp');
+      if(entry.source?.local) await rm(rollback ? join(directory,id) : join(directory,id,'runtime'),{recursive:true,force:true});
     },
     async onlineCatalog({search='',page=1,usage}={},kind='plugin') {
       const state=catalogs[kind];
@@ -409,10 +452,10 @@ export function createMarketplace(root, env = {}, settingsError) {
       }
       const catalogCache=state.cache;
       const query=search.trim().toLowerCase(),pageSize=20;
-      const rows=catalogCache.entries.filter(({name,description,source})=>[name,description,source.url,source.path || ""].some(value=>value.toLowerCase().includes(query)));
+      const rows=catalogCache.entries.filter(({name,description,source})=>[name,description,source.url || "",source.path || ""].some(value=>value.toLowerCase().includes(query)));
       const totalPages=Math.max(1,Math.ceil(rows.length/pageSize));
       page=Math.min(page,totalPages);
-      return {[kind==="plugin"?"plugins":"entries"]:rows.slice((page-1)*pageSize,page*pageSize),catalogRevision:catalogCache.revision,total:rows.length,page,pageSize,totalPages,hasMore:page<totalPages};
+      return {[kind==="plugin"?"plugins":"entries"]:rows.slice((page-1)*pageSize,page*pageSize).map(item=>progress.has(item.name)?{...item,progress:progress.get(item.name)}:item),catalogRevision:catalogCache.revision,total:rows.length,page,pageSize,totalPages,hasMore:page<totalPages};
     },
     async catalog() {
       await ensure(); const plugins=[];
@@ -452,7 +495,7 @@ export function createMarketplace(root, env = {}, settingsError) {
       const remoteOAuth=supportsOAuth(service);
       const interactive=remoteOAuth && (options.interactive || Boolean(options.oauth));
       const refresh=options.refresh || (interactive && await oauthStatus(ref.path)==='expired');
-      const result=await discover(ref,name,{...options,secrets,remoteOAuth,interactive,refresh});
+      const result=await discover({...ref,localProbe:!!service.localFiles},name,{...options,secrets,remoteOAuth,interactive,refresh});
       if(remoteOAuth) result.oauth=await oauthStatus(ref.path);
       return result;
     },
@@ -487,6 +530,7 @@ export function createMarketplace(root, env = {}, settingsError) {
       const issue = validateInput(input, mcps.update.body);
       if (issue) throw Error(issue.message);
       const entry=await read(id,'mcp'), raw=await readExtensionFile(reference(entry));
+      if(entry.source?.local) throw Error('本机 MCP 由官方目录管理，请从在线发现更新');
       let content=raw;
       if(input.content!==undefined) {
         const next=parseMcpJson(input.content), previous=parseMcpJson(raw), visible=(await this.detail(id,'mcp')).configuration;

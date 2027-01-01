@@ -91,3 +91,7 @@ Provider 子进程在原生启动环境上叠加 Runtime 默认变量和员工�
 Runtime 版本检查与调用协议独立。服务对已安装工具只读取版本并查询对应发布渠道，同时最多检查两项。升级仅由人类明确发起，不同 Runtime 可以同时升级，目标正在调用时拒绝升级。详见 [版本维护](29-runtime-providers.md#runtime-版本维护)。
 
 Antigravity、Grok、Muse、TRAE、Qoder 的登录、命令与续接见 [Runtime 矩阵](29-runtime-providers.md)。CLI 的 stderr 保留在诊断日志中，非零退出仍上报失败。
+
+## 本机 MCP 市场
+
+本机市场服务经统一启动器执行。对于已分配的服务，运行适配器传递员工身份摘要，启动器检查文件并以独立 HOME 启动。未分配的员工不会收到服务定义。

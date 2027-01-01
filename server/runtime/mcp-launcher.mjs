@@ -1,5 +1,6 @@
 // Private-file stdio handoff: secrets never become Codex's -c arguments.
 import { oauthFetch, supportsOAuth } from './mcp-oauth.mjs';
+import { localLaunch } from './local-mcp.mjs';
 import { spawn } from 'node:child_process';
 import { readExtensionFile } from './marketplace.mjs';
 import { parseMcpJson } from './configuration.mjs';
@@ -47,17 +48,23 @@ try {
     process.stdin.once('end',()=>{void close();});
     for(const signal of ['SIGTERM','SIGINT']) process.on(signal,()=>{void close();});
   } else {
-  const env = {...process.env, ...service.env};
+  const launch = service.localFiles ? await localLaunch(path,name,service,process.argv[5]) : service;
+  const env = service.localFiles ? launch.env : {...process.env, ...service.env};
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.BATON_BOOTSTRAP_TOKEN;
-  const child = spawn(service.command, service.args || [], {env, ...(service.cwd?{cwd:service.cwd}:{}), stdio: ['pipe', 'pipe', 'pipe']});
+  const child = spawn(launch.command, launch.args || [], {env, ...(launch.cwd?{cwd:launch.cwd}:{}), stdio: ['pipe', 'pipe', 'pipe']});
   process.stdin.pipe(child.stdin); child.stdout.pipe(process.stdout);
   const redact = diagnosticRedactor({ secrets: Object.values(service.env || {}) });
-  createInterface({ input: child.stderr }).on('line', text => diagnostic('mcp.stderr', redact({ name, text, childPid: child.pid })));
+  if (service.localFiles) child.stderr.resume();
+  else createInterface({ input: child.stderr }).on('line', text => diagnostic('mcp.stderr', redact({ name, text, childPid: child.pid })));
   child.on('error', error => { diagnostic('mcp.spawn_failed', redact({ name, error })); process.stderr.write('Selected MCP could not start\n'); process.exitCode = 1; });
   child.on('exit', (code, signal) => { diagnostic('mcp.exit', { name, code, signal }); process.exit(code ?? 1); });
   for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => child.kill(signal));
-  process.stdin.on('end', () => child.kill('SIGTERM'));
+  process.stdin.on('end', () => {
+    // Let managed services flush persistent state on EOF before terminating.
+    if (service.localFiles) setTimeout(()=>child.kill('SIGTERM'),1500).unref();
+    else child.kill('SIGTERM');
+  });
   child.stdin.on('error', error => diagnostic('mcp.stdin_error', redact({ name, error })));
   }
 } catch (error) { diagnostic('mcp.configuration_failed', redactConfiguration({ error })); process.stderr.write('Selected MCP configuration is unavailable\n'); process.exitCode = 1; }

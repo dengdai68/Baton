@@ -40,3 +40,7 @@
 待验收的直接人类答疑投递可用 baton_task.resume_execution({reason}) 继续工作，入口和权限见 [MCP 工具](../server/history/README.md)。
 
 五种 headless CLI 均在生成本轮指令与 Skill 索引后记录提示词，复用当前员工的历史 MCP 作用域与会话绑定。
+
+## 本机 MCP 市场
+
+调用桥在解析员工后，将源员工 ID 传入本机 MCP 启动流程。身份目录不会从模型入参或对话内容选择，探测工具使用单独的临时身份标识 probe。

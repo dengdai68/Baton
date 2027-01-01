@@ -33,3 +33,7 @@
 待验收时，直接收到人类消息的员工可用 baton_task.resume_execution({reason})，reason 为 1–500 字。按用户明确要求撤回验收并返回 {status:"running",purpose:"manager" 或 "instruction"}，不重复投递。校验任务、收件人、消息来源、投递和运行中 Trace。所有任务轮都能看到此工具。成员间转交、非待验收状态下的调用会被拒绝。单聊与群聊不提供此工具。
 
 历史桥对 STREAM_RUNTIME_IDS 延后生成提示词快照，由适配器在合成最终指令时回调。
+
+## 本机 MCP 市场
+
+bridge.mjs 在调用 Provider 前附上已解析的 localMcpOwner。由角色继承工具的员工同样使用自身身份，历史查询权限保持原规则。

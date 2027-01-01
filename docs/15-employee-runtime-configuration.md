@@ -165,3 +165,13 @@ GitHub 官方端点 https://api.githubcopilot.com/mcp/ 通过本机浏览器展�
 ```
 
 仓库分别提供根目录 mcps.json 和 marketplace.json，沿用原有清单格式与条目来源校验。地址会去除首尾空白，只接受不含凭据、查询或片段的 HTTPS Git 地址。无效字段使对应在线市场报错，文件或 env 结构错误影响两个在线市场。列表和 catalogId 导入使用同一市场地址，版本不符时刷新目录。已安装插件及手动来源不随地址改写。
+
+## 本机 MCP 市场
+
+在 Apple Silicon Mac 的 MCP 市场中选择在线发现，搜索 Obscura 并点击安装。成功后在员工或角色中勾选服务。工具探测使用 probe，各员工按源员工 ID 的 SHA-256 使用独立 HOME。登录状态保存在实例的 local-mcp-data/<服务>/<身份摘要>。这只区分默认账户，不限制普通用户的文件与 Shell 权限。
+
+仅官方 Baton-Marketplace 的 HTTPS Git 地址可提供本机服务。客户端要求预览时的完整提交号与安装时一致，从同一检出目录读取 mcps.json 的 entries。http 使用原 HTTPS 地址，旧条目可省略 type。stdio 可直接提供 command 与可选的 args，或通过 path 选择 local/<path> 下的 install.sh、start.sh、mcp.json。未指定命令和路径时按服务名选择目录。platform 省略、空对象、空字符串或 null 表示共用顶层方案；填写对象时依次匹配系统和架构（如 darwin-arm64）、系统、default。每个值为独立命令或路径方案，无匹配则隐藏。自定义市场仍可提供 HTTPS 服务。
+
+普通用户安装脚本接收 BATON_PACKAGE_DIR、BATON_INSTALL_DIR、BATON_DATA_DIR、BATON_OS 和 BATON_ARCH。标准输出必须是单个匹配名称的 stdio 服务，命令固定为 start.sh。执行环境仅提供系统 PATH、私有 HOME、TMPDIR 和上述参数。直接命令使用本机 PATH。客户端记录安装后的文件大小，缺失或截断时提示重新安装，无需在目录里维护文件摘要。若 macOS 阻止运行，应核对来源和系统设置中的隐私与安全性提示，不能确认时停止。
+
+重复安装时验证现有工具。更新或修复先暂存并执行 tools/list，再替换当前员工与角色引用。安装失败可在卡片重试。卸载和升级移除旧程序，保留登录数据及历史记录，旧版本快照不能再启动已移除的程序。

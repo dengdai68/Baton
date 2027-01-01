@@ -31,7 +31,7 @@ Object.assign(operations, {updates:'查询插件更新状态','check-updates':'�
 // without search.
 const groupOperations = {
   runtimes:{'update-status':'查询版本维护状态','check-update':'检查可用版本',upgrade:'更新服务主机上的 Runtime'},
-  mcps:{import:"从公共目录安装 HTTPS MCP 服务"},
+  mcps:{import:"从公共目录安装 HTTPS 或本机 MCP 服务"},
   notifications:{get:"查看通知偏好",update:"修改通知偏好"},
   storage: {usage:'查看存储用量与可回收空间', clean:'清理指定项目'},
   tasks: { projects:'搜索项目', 'create-project':'创建项目', 'update-project':'修改、归档或恢复项目', move:'批量修改任务归属', list: '搜索任务列表', get: '读取任务目标与要求', create: '创建待启动任务', update: '编辑尚未启动的任务草稿', start: '启动真实任务执行', terminate: '终止执行并保留记录', delete: '永久删除任务及本地记录', progress: '读取当前执行进度与下一步', timeline:'查看任务协作时序图记录', collaboration: '查看完整协作记录（消息、派工与状态）', questions: '查询未答人类澄清', message: '向任务成员发消息，待验收时默认先答疑', reply: '按问题 ID 精确回复澄清', artifacts: '查询已接纳交付信息', members: '查询或修改当前执行成员' },
@@ -286,9 +286,10 @@ export function formatOutput(args, data, { columns = 100, help: isHelp = false }
   if (group==='agents' && operation==='delete-memory') return '记忆已删除 '+text(data.id);
   if (['plugins','mcps'].includes(group) && operation === 'list' && data.catalogRevision) {
     const entries = data.items.map(item => [item.name + ' · ' + item.kind, item.description,
-      ...(group==='mcps'?[item.source.url]:[item.source.url + ' · ' + item.source.path, item.source.sha + ' · ' + item.license])].join('\n'));
+      ...(group==='mcps'?[item.source.type==='stdio' ? "本机 · "+item.source.platform+(item.source.version?" · v"+item.source.version:"") : item.source.url]:[item.source.url + ' · ' + item.source.path, item.source.sha + ' · ' + item.license])].join('\n'));
     return [`公共市场 · 共 ${data.total} 项` + (data.page ? ` · 第 ${data.page}/${data.totalPages} 页` : ''),
       ...entries, `目录版本 ${data.catalogRevision}`,
+      ...(group==='mcps' && data.items.some(item=>item.source.type==='stdio')?['本机服务须在文件中同时填写上述 catalogRevision。']:[]),
       '使用 ' + edition.cli + ' '+group+' import --file source.json 安装，文件填写 {"catalogId":"条目名"}。'].join('\n\n');
   }
   if (group === 'notifications') {

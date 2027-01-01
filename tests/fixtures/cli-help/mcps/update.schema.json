@@ -63,7 +63,7 @@
             },
             "catalogRevision": {
               "type": "string",
-              "description": "可选目录提交，变化时拒绝安装。",
+              "description": "目录提交，本机服务必填，HTTPS 服务可选，变化时拒绝安装。",
               "pattern": "^[a-f0-9]{40}$"
             }
           },

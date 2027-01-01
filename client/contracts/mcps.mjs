@@ -25,7 +25,7 @@ export const mcps = {
   list: operation(undefined, object({...extensionDirectory.properties,online:{type:'boolean',description:'查询公共 MCP 市场。'}})),
   import: operation(object({
     catalogId: {...str("公共 MCP 条目名称。"),pattern:"^[a-z0-9][a-z0-9-]{0,79}$"},
-    catalogRevision: {...str("可选目录提交，变化时拒绝安装。"),pattern:"^[a-f0-9]{40}$"}
+    catalogRevision: {...str("目录提交，本机服务必填，HTTPS 服务可选，变化时拒绝安装。"),pattern:"^[a-f0-9]{40}$"}
   },["catalogId"])),
   get: operation(),
   create: operation(mcpBody(mcp, [...mcp.required, 'description']), undefined, mcp),

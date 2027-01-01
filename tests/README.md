@@ -273,3 +273,7 @@ prompts.test.mjs 检查单人与多人任务的经理提示一致，覆盖普通
 headless-runtime.test.mjs 核对五种非交互 CLI 的命令、MCP 配置和清理、模型目录、会话标识、终态、控制台噪声与错误。真实模型单独运行 scripts/test-coordinate-real.mjs。
 
 Markdown 流程图的登录保护与图像回退由 media-preview.test.mjs 验证，http-contract-writes.test.mjs 覆盖有效请求，http-routes.test.mjs 核对路由清单和无效输入。
+
+## 本机 MCP 安装
+
+local-mcp.test.mjs 用隔离目录覆盖固定版本、来源、越界、完整性、回滚和数据保留。包含平台匹配、通用命令和依赖安装。脚本样例在支持 /bin/sh 的普通用户环境运行，真实 Obscura 验收使用 Apple Silicon Mac。CLI 帮助快照同步本机服务的 catalogRevision 规则。
