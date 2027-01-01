@@ -1,13 +1,14 @@
 // Private configuration owns SQLite. Run Files use the configured workspace.
+import { edition } from "../client/desktop-edition.mjs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { chmod, lstat, mkdir } from "node:fs/promises";
 import {configDirs, storageBusinessRoot, storageDatabasePath, storageDatabaseFiles} from './storage-layout.mjs';
 
-export function batonDataHome(home = homedir()) { return join(home, ".baton"); }
+export function batonDataHome(home = homedir()) { return join(home, edition.configDir); }
 export function desktopServiceDataRoot(home = homedir()) { return batonDataHome(home); }
 // Resolve the installed workspace independently of the active control root.
-export function defaultTaskWorkspaceRoot(home = homedir()) { return join(batonDataHome(home), configDirs.workspace); }
+export function defaultTaskWorkspaceRoot(home = homedir()) { return edition.bate ? join(home, "Data", "baton-bate") : join(batonDataHome(home), configDirs.workspace); }
 
 export function desktopServiceStoragePaths({ home = homedir(), env = process.env } = {}) {
   const controlRoot = env.BATON_DESKTOP_CONTROL_ROOT || desktopServiceDataRoot(home);

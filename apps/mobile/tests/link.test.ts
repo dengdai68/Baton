@@ -14,6 +14,8 @@ test('suggest only a verified HTTP workspace on the Mac LAN listener', async () 
   const available = async (origin: string) => { requests.push(origin); return true; };
   assert.equal(await localHttpSuggestion('192.168.1.4', hasTls, available), 'http://192.168.1.4:9582');
   assert.deepEqual(requests.splice(0), ['https://192.168.1.4', 'http://192.168.1.4:9582']);
+  assert.equal(await localHttpSuggestion('mac.local:9584', hasTls, available), 'http://mac.local:9584');
+  assert.deepEqual(requests.splice(0), ['https://mac.local:9584', 'http://mac.local:9584']);
   assert.equal(await localHttpSuggestion('mac.local:9582', async () => true, available), null);
   for (const address of ['https://mac.local:9582', 'http://10.0.0.3:9582', 'baton.example', '10.example.com', '172.32.0.1:9582', '10.1.2.3:9555'])
     assert.equal(await localHttpSuggestion(address, hasTls, available), null);

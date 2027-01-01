@@ -258,3 +258,5 @@ runtimes check-update、update-status、upgrade --yes 复用 Runtime 引用解�
 `tasks list` 在 `workflow.active` 中展示当前节点，`tasks progress` 列出冻结节点的完整状态。
 
 通过 runtimes list 查看十四个固定入口。使用 runtimes models trae 查询模型，使用 runtimes test trae --yes 发起真实连接测试。antigravity、grok、muse 与 qoder 使用相同命令。
+
+正式版使用 baton，测试版使用 baton-bate。两者共享 CLI 实现，各自读取所属应用的端点与登录。可分别运行 baton help 与 baton-bate help 核对示例。

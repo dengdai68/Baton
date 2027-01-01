@@ -1,3 +1,4 @@
+import { edition } from "../../client/desktop-edition.mjs";
 import { $t } from "../../client/i18n.mjs";
 import * as fs from 'node:fs/promises';
 import { constants } from 'node:fs';
@@ -16,7 +17,7 @@ const same = (a, b) => a === null ? b === null : b !== null && a.equals(b);
 export function createCliInstallation({ home, launcher, shell = '/bin/zsh', zdotdir, fileSystem = fs }) {
   if (![home, launcher, shell].every(value => typeof value === 'string' && isAbsolute(value) && !/[\0\r\n]/.test(value)) || resolve(home) === '/') throw failure('CLI_LOCATION', $t("CLI 安装位置无效"));
   home = resolve(home);
-  const bin = join(home, '.local/bin'), commandPath = join(bin, 'baton');
+  const bin = join(home, '.local/bin'), commandPath = join(bin, edition.cli);
   const wrapper = Buffer.from(`#!/bin/sh\n${launcherMark}\nexec ${quote(launcher)} "$@"\n`);
   const family = basename(shell);
   const supported = ['zsh', 'bash'].includes(family) && (!zdotdir || resolve(zdotdir) === home);

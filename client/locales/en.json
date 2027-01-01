@@ -3564,7 +3564,7 @@
  "{0} 后失效，仅可使用一次。": "Expires in {0}. Single use.",
  "同一网络或 SSH 转发可访问 {0}；手机用账号密码登录。": "Reachable at {0} on the same network or through SSH forwarding. Phones sign in with the account password.",
  "公网入口": "Public address",
- "手机在同一网络时直接连接这台 Mac；只开放 9582 端口。": "Phones on the same network connect to this Mac directly. Only port 9582 is opened.",
+ "手机在同一网络时，请使用此处显示的完整地址连接这台 Mac。": "To connect a phone on the same network, use the full address shown here.",
  "使用已配置的 SSH 转发": "Use configured SSH forwarding",
  "Relay 地址未变化。": "The Relay address is unchanged.",
  "更改 Relay 地址": "Change Relay address",

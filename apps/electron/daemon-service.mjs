@@ -2,6 +2,7 @@
 // remove) and the app's client for the daemon's private socket. The agent runs
 // the app's own executable in Node mode, so it keeps the app's code identity
 // (and the file-access permissions granted to Baton).
+import { edition } from "../../client/desktop-edition.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createConnection } from "node:net";
@@ -26,7 +27,7 @@ export function canonicalPath(path) {
 
 /** launchd label of the resident service: fixed for the standard instance, per root otherwise. */
 export function daemonLabel(controlRoot, standard) {
-  return "com.baton.daemon" + (standard ? "" : "." + createHash("sha256").update(canonicalPath(controlRoot)).digest("hex").slice(0, 10));
+  return "com.baton.daemon" + (standard ? (edition.bate ? ".bate" : "") : "." + createHash("sha256").update(canonicalPath(controlRoot)).digest("hex").slice(0, 10));
 }
 
 /**
@@ -41,7 +42,7 @@ export function buildIdentity(executable, version) {
 /** launchd property list: start at login, restart after a failure (not after a clean stop). */
 // HOME is the home of the app that installed the agent, so an isolated instance
 // (tests, a separate HOME) keeps its daemon, logs and defaults inside that home.
-export function daemonPlist({ label, program, script, controlRoot, instance = "desktop", dev = false, bundleId = "com.baton.desktop", home = homedir() }) {
+export function daemonPlist({ label, program, script, controlRoot, instance = "desktop", dev = false, bundleId = edition.bundleId, home = homedir() }) {
   const args = [program, script, "--control-root", controlRoot, "--instance", instance, "--login-agent", join(home,"Library","LaunchAgents",label+".plist"), ...(dev ? ["--dev"] : [])];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

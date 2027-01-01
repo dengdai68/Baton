@@ -1,3 +1,4 @@
+import { edition } from "../client/desktop-edition.mjs";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { appendFileSync, closeSync, constants, fchmodSync, fstatSync, lstatSync, mkdirSync, openSync, realpathSync, writeSync, readdirSync, unlinkSync } from "node:fs";
 import { Worker } from 'node:worker_threads';
@@ -9,7 +10,7 @@ import { configDirs } from "./storage-layout.mjs";
 // Diagnostic JSONL lives under the private data home, not the shared system
 // temporary directory: it is operator-reviewed instance state, and tmp cleanup
 // must not silently discard failure evidence.
-export function defaultDiagnosticRoot(home = homedir()) { return join(home, ".baton", configDirs.logs); }
+export function defaultDiagnosticRoot(home = homedir()) { return join(home, edition.configDir, configDirs.logs); }
 
 const context = new AsyncLocalStorage();
 const privateEnvironmentKey = /password|passwd|secret|token|credential|authorization|cookie|api.?key|session.?id|signature|encrypted|prompt|spawnargs/i;

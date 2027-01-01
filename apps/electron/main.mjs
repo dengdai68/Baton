@@ -1,3 +1,4 @@
+import { edition } from "../../client/desktop-edition.mjs";
 import { $t, $tm, setLocale, resolveLocale, normalizeLanguage, currentLocale } from "../../client/i18n.mjs";
 import { createDesktopNotifications } from './notifications.mjs';
 import { app, autoUpdater, BrowserWindow, Menu, Tray, nativeImage, nativeTheme, shell, session, screen, ipcMain, clipboard, net, Notification } from "electron";
@@ -47,9 +48,9 @@ let resident = false, daemon = null, daemonEvents = null, residentUpgradeTimer =
 const managedService = process.platform === "darwin";
 let savingService = false;
 const daemonSocket = () => join(controlRoot, "daemon.sock");
-/** The real instance (~/.baton) of the packaged app is the default resident service. */
+/** Packaged editions each have a resident service for their standard data root. */
 // Compared canonically: the root is resolved with realpath only once it exists (and may be a symlink).
-const standardInstance = () => app.isPackaged && canonicalPath(controlRoot) === canonicalPath(join(userInfo().homedir, ".baton"));
+const standardInstance = () => app.isPackaged && canonicalPath(controlRoot) === canonicalPath(join(userInfo().homedir, edition.configDir));
 function residentDaemon() {
   // One launchd agent per configuration root; any non-standard root gets its own label.
   const root = app.isPackaged ? app.getAppPath() : sourceRoot;
@@ -100,10 +101,10 @@ const desktopNotifications=createDesktopNotifications({
   },
   onDiagnostic:(event,fields)=>diagnostic('desktop.notification_'+event,fields)
 });
-app.setName("Baton");
+app.setName(edition.name);
 let controlRoot=resolveDesktopDataRoot({ packaged: app.isPackaged, env: process.env });
 let configurationMigration,configurationMigrationError;
-try { if(app.isPackaged){configurationMigration=await migrateDesktopConfiguration();try{controlRoot=await realpath(controlRoot);}catch(error){if(error.code!=='ENOENT')throw error;}} }
+try { if(app.isPackaged){if(!edition.bate)configurationMigration=await migrateDesktopConfiguration();try{controlRoot=await realpath(controlRoot);}catch(error){if(error.code!=='ENOENT')throw error;}} }
 catch(error) { configurationMigrationError=error; }
 let storage = desktopStoragePaths(controlRoot,{controlRoot,instance:app.isPackaged?'desktop':'desktop-dev'});
 const previousUserData = app.getPath('userData');
@@ -527,7 +528,7 @@ async function startApplicationUpdates() {
   const channel = await readUpdateChannel(preferencesFile).catch(error => { diagnostic('desktop.update_channel_read_failed',{error}); return 'stable'; });
   const preferences = await readUpdatePreferences(preferencesFile).catch(error => {
     diagnostic('desktop.update_preferences_read_failed',{error});
-    return {};
+    return {automaticUpdates: false};
   });
   applicationUpdates = createApplicationUpdates({ ...preferences, currentVersion, packaged: app.isPackaged && process.platform === 'darwin',
     nativeInstall, channel, cacheRoot: () => join(controlRoot,configDirs.updates), prepareRestart: prepareUpdateRestart, releaseRestart: releaseUpdateRestart,
@@ -691,7 +692,7 @@ async function start() {
   if (!savedLocator) await writeStorageLocation(controlRoot,location);
   // Hard protection: a legacy default location with real instance data must
   // never be silently replaced by a fresh instance under the new data home.
-  const legacyRoot = legacyDesktopDataRoot({ packaged: app.isPackaged, userData: previousUserData, env: process.env, sourceRoot });
+  const legacyRoot = !edition.bate && legacyDesktopDataRoot({ packaged: app.isPackaged, userData: previousUserData, env: process.env, sourceRoot });
   if (legacyRoot && await legacyDataRequiresMigration({ legacyRoot, currentDatabasePath: storage.BATON_DB_PATH })) {
     const command = app.isPackaged
       ? `ELECTRON_RUN_AS_NODE=1 "${process.execPath}" "${join(process.resourcesPath, "scripts", "migrate-data-home.mjs")}" --yes`
@@ -731,7 +732,7 @@ async function start() {
   });
   ipcMain.handle('desktop:notice:settings', async (event,...args) => {
     if (args.length || process.platform !== 'darwin' || !isSettingsSender(event,contents,controlOrigin,'/settings/notifications')) throw Error($t("请在本机管理通知"));
-    await shell.openExternal('x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=com.baton.desktop');
+    await shell.openExternal('x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=' + edition.bundleId);
   });
   ipcMain.handle('desktop:notice:open', (event,id) => {
     if (event.sender !== window?.webContents || event.senderFrame !== window.webContents.mainFrame ||

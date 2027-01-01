@@ -125,3 +125,5 @@ JSON 清单由 `server/configuration-store.mjs` 负责，启动读取并缓存�
 存储用量按字节展示，日志清理显示可回收空间和保留时长。
 
 员工长期记忆位于当前工作空间 records/memory 下，每名员工独立存储。
+
+Baton(Bate) 使用 ~/.baton-bate 作为配置根，默认工作根为 ~/Data/baton-bate。首次启动使用独立数据库、员工、会话与任务文件，不复制正式版的配置、凭据或工作根。正式版保留原 storage.json 指向的位置。

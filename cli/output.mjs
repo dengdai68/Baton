@@ -1,3 +1,4 @@
+import { edition } from "../client/desktop-edition.mjs";
 import {runtimeLabel,RUNTIME_IDS} from "../client/runtime-providers.mjs";
 import { guide } from './commands.mjs';
 
@@ -265,14 +266,14 @@ function list(group, data, columns) {
   return [
     `${groups[group]}列表`, body,
     `共 ${data.total} 项；本次展示 ${data.items.length} 项${data.page === null ? '（--all）' : `；第 ${data.page} / ${Math.max(1, Math.ceil(data.total / data.pageSize))} 页，每页 ${data.pageSize} 项`}。`,
-    data.hasMore ? `下一页：baton ${group} list --page ${data.page + 1}（若使用了 --search，请保留相同条件）。` : '当前页没有下一页；可用 --page 1 返回首页，或 --all 显式读取全部匹配项。',
-    `完整详情：baton ${group} get ID；搜索：baton ${group} list --search TEXT；字段说明：baton help ${group}。`,
-    group === 'tasks' ? '进度：baton tasks progress 任务ID；协作：baton tasks collaboration 任务ID。任务完成以人类确认为准。' : '这里只显示配置摘要；存在配置不代表 Runtime/扩展已执行或任务已完成。'
+    data.hasMore ? `下一页：${edition.cli} ${group} list --page ${data.page + 1}（若使用了 --search，请保留相同条件）。` : '当前页没有下一页；可用 --page 1 返回首页，或 --all 显式读取全部匹配项。',
+    `完整详情：${edition.cli} ${group} get ID；搜索：${edition.cli} ${group} list --search TEXT；字段说明：${edition.cli} help ${group}。`,
+    group === 'tasks' ? '进度：' + edition.cli + ' tasks progress 任务ID；协作：' + edition.cli + ' tasks collaboration 任务ID。任务完成以人类确认为准。' : '这里只显示配置摘要；存在配置不代表 Runtime/扩展已执行或任务已完成。'
   ].join('\n\n');
 }
 export function formatOutput(args, data, { columns = 100, help: isHelp = false } = {}) {
   columns = Math.max(40, Math.min(160, columns || 100));
-  if (!args.length || ['help', 'schema'].includes(args[0]) || isHelp) return help(data, columns, { schema: args[0] === 'schema' });
+  if (!args.length || ['help', 'schema'].includes(args[0]) || isHelp) return help(data, columns, { schema: args[0] === 'schema' }).replace(/\bbaton /g, edition.cli + ' ');
   const [group, operation] = args;
   if (group==='agents' && operation==='memories') {
     const title='有效记忆 '+data.total+' 条'+(data.page?' · '+data.page+'/'+data.totalPages:'');
@@ -288,7 +289,7 @@ export function formatOutput(args, data, { columns = 100, help: isHelp = false }
       ...(group==='mcps'?[item.source.url]:[item.source.url + ' · ' + item.source.path, item.source.sha + ' · ' + item.license])].join('\n'));
     return [`公共市场 · 共 ${data.total} 项` + (data.page ? ` · 第 ${data.page}/${data.totalPages} 页` : ''),
       ...entries, `目录版本 ${data.catalogRevision}`,
-      '使用 baton '+group+' import --file source.json 安装，文件填写 {"catalogId":"条目名"}。'].join('\n\n');
+      '使用 ' + edition.cli + ' '+group+' import --file source.json 安装，文件填写 {"catalogId":"条目名"}。'].join('\n\n');
   }
   if (group === 'notifications') {
     return ['提醒间隔：'+(data.reminderHours ? data.reminderHours+' 小时' : '关闭'),'推送显示名称：'+(data.showNames ? '开启' : '关闭'),
@@ -334,29 +335,29 @@ export function formatOutput(args, data, { columns = 100, help: isHelp = false }
     const title = { pin:'任务已置顶', unpin:'已取消置顶', get: '任务详情', create: data.run ? '任务已创建并启动' : '任务草稿已保存（尚未启动）', update: data.run ? '任务修改已保存并启动' : '任务草稿修改已保存（尚未启动）', start: '任务执行已启动', terminate: '任务执行已终止（记录保留）', delete: '任务已删除', progress: '任务进度', collaboration: '协作记录（最新在前）', questions: '待答人类澄清', message: data.interactionOnly ? '答疑请求已提交' : data.resumed ? '消息已提交，任务已继续' : '协作指令已提交', reply: '澄清回答已提交', artifacts: '已接纳交付信息', pause:'任务已暂停',resume:'任务已继续', 'retry-now':'已请求立即重试','retry-failed-node':'已请求恢复所有仍失败的执行','retry-orchestration':'已请求恢复协调执行和所有仍失败的执行',archive:'任务已归档',unarchive:'任务已恢复归档',console:'控制台事件','console-content':'执行正文',files:'工作目录',file:'文件内容',download:'文件已下载',changes:'工作区变更',diff:'文件差异',attachment:'附件已下载',artifact:'交付快照' }[operation];
     const task = operation === 'get' ? data : data.task;
     const taskId = task?.id || data.taskId || data.run?.taskId || args[2];
-    const commands = operation === 'delete' ? ['任务列表：baton tasks list'] : [
-      ...(['create','update'].includes(operation) ? [`任务详情：baton tasks get ${taskId}`, data.run ? `任务进度：baton tasks progress ${taskId}` : `启动任务：baton tasks start ${taskId}`] : []),
-      ...(operation === 'get' ? [['workflow', 'workflows'], ['manager', 'agents']].filter(([key]) => task[key]?.id).map(([key, group]) => `${labels[key]}配置：baton ${group} get ${task[key].id}`) : []),
-      `执行进度：baton tasks progress ${taskId}`,
-      `协作记录：baton tasks collaboration ${taskId}`,
-      ...(operation === 'progress' ? [`澄清正文：baton tasks questions ${taskId}${data.runId ? ` --run ${data.runId}` : ''}`, `交付信息：baton tasks artifacts ${taskId}${data.runId ? ` --run ${data.runId}` : ''}`] : [])
+    const commands = operation === 'delete' ? ['任务列表：' + edition.cli + ' tasks list'] : [
+      ...(['create','update'].includes(operation) ? [`任务详情：${edition.cli} tasks get ${taskId}`, data.run ? `任务进度：${edition.cli} tasks progress ${taskId}` : `启动任务：${edition.cli} tasks start ${taskId}`] : []),
+      ...(operation === 'get' ? [['workflow', 'workflows'], ['manager', 'agents']].filter(([key]) => task[key]?.id).map(([key, group]) => `${labels[key]}配置：${edition.cli} ${group} get ${task[key].id}`) : []),
+      `执行进度：${edition.cli} tasks progress ${taskId}`,
+      `协作记录：${edition.cli} tasks collaboration ${taskId}`,
+      ...(operation === 'progress' ? [`澄清正文：${edition.cli} tasks questions ${taskId}${data.runId ? ` --run ${data.runId}` : ''}`, `交付信息：${edition.cli} tasks artifacts ${taskId}${data.runId ? ` --run ${data.runId}` : ''}`] : [])
     ];
     return [title, details(data, columns), section('按需查看', commands.map(command => '  ' + text(command)).join('\n'))].join('\n\n');
   }
   if(group==='runtimes' && ['update-status','check-update','upgrade'].includes(operation))
-    return [operationLabel(group,operation),details(data,columns),'使用 baton runtimes update-status ID 回读结果。'].join('\n');
+    return [operationLabel(group,operation),details(data,columns),'使用 ' + edition.cli + ' runtimes update-status ID 回读结果。'].join('\n');
   if(group==='communications')return ['沟通 · '+operation,details(data,columns)].join('\n\n');
   const title = group === 'auth' ? { login: 'CLI 登录成功', status: 'CLI 会话有效', logout: 'CLI 独立会话退出结果' }[operation]
     : { get: `${groups[group]}详情`, create: `已创建${groups[group]}配置`, update: `已更新${groups[group]}配置`, delete: `已删除${groups[group]}配置`, import: group==='mcps'?'MCP 安装结果':'插件安装结果', test: 'Runtime 连接测试通过', models: 'Provider 模型目录' }[operation];
-  const next = group === 'auth' ? operation === 'logout' ? '仅撤销本 CLI 会话，不退出客户端、不停止任务。' : '默认复用客户端登录，未登录时使用独立 CLI 会话；私有会话文件切勿分享。下一步：baton runtimes list。'
-    : `下一步：baton ${group} list / get ID 回读；详细行为见 baton help ${group}。配置操作不代表 Task 已完成；连接与工具可用性须另外验证。`;
+  const next = group === 'auth' ? operation === 'logout' ? '仅撤销本 CLI 会话，不退出客户端、不停止任务。' : '默认复用客户端登录，未登录时使用独立 CLI 会话；私有会话文件切勿分享。下一步：' + edition.cli + ' runtimes list。'
+    : `下一步：${edition.cli} ${group} list / get ID 回读；详细行为见 ${edition.cli} help ${group}。配置操作不代表 Task 已完成；连接与工具可用性须另外验证。`;
   const imported = (group === 'plugins' && operation === 'import') || (group === 'mcps' && ['create','import'].includes(operation));
   const warnings=imported && data.warnings?.length?`⚠️ ${data.warnings.length} 项组件未安装：\n`+data.warnings.map(item=>`${item.plugin} · ${item.component} · ${item.path}：${item.message}`).join('\n'):'';
   const receipt = imported && data.replacements ? `覆盖 ${data.replacements.length} 个已有版本；更新 ${data.employees?.length || 0} 位员工；历史配置保留。` : '';
   return [title, receipt, warnings, details(imported?Object.fromEntries(Object.entries(data).filter(([key])=>key!=='warnings')):data, columns), paragraph(next, columns)].filter(Boolean).join('\n\n');
 }
 export function formatError(error, exitCode, { columns = 100 } = {}) {
-  return [`错误 [${text(error.code)}]：${text(error.message)}`, ...(error.status ? [`HTTP 状态：${error.status}`] : []), `处理建议：${text(error.hint)}`, `退出码：${exitCode}`, '查看参数：在命令后加 --help，例如 baton agents get --help；脚本需显式 --json。'].map(value => paragraph(value, columns)).join('\n');
+  return [`错误 [${text(error.code)}]：${text(error.message)}`, ...(error.status ? [`HTTP 状态：${error.status}`] : []), `处理建议：${text(error.hint)}`, `退出码：${exitCode}`, `查看参数：在命令后加 --help，例如 ${edition.cli} agents get --help；脚本需显式 --json。`].map(value => paragraph(value, columns)).join('\n');
 }
 
 Object.assign(labels,{acceptanceReport:'经理总结报告',managerAgentId:"本次经理员工ID",tools:"工具",inputSchema:"输入参数",outputSchema:"返回值定义",annotations:"工具属性",checkedAt:"读取时间",availableTotal:"服务工具总数"});

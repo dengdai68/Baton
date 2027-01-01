@@ -87,7 +87,7 @@ History:
 
 历史 MCP 验收使用隔离员工，核对工具目录只有 `list_tasks` 和 `list_sessions`，并以两个员工交叉查询验证归属；详情命令通过已登录的 Baton CLI 验证。
 
-版本与锁文件保持一致。macOS 打包前，将 `BATON_SIGN_IDENTITY` 设为 [AGENTS.md](AGENTS.md) 中指定的证书指纹。记忆模型可通过 BATON_MEMORY_MODEL_HOME 指定已校验资源目录。仅本机使用时运行 `npm run package:mac:local`，验证签名和安装包后覆盖安装。仅在明确要求发布 GitHub 版本时，先完成本机安装，再为发布构建按 AGENTS.md 配置并确认公证流量直连，覆盖 Apple 公证服务、实际上传端点和票据服务，再使用钥匙串中的公证凭据构建：
+版本与锁文件保持一致。macOS 打包前，将 `BATON_SIGN_IDENTITY` 设为 [AGENTS.md](AGENTS.md) 中指定的证书指纹。记忆模型可通过 BATON_MEMORY_MODEL_HOME 指定已校验资源目录。仅本机使用时运行 `npm run package:mac:local`，验证签名和安装包后覆盖安装到 `/Applications/Baton(Bate).app`。测试版发布构建使用 `npm run package:mac:beta`，正式版使用 `npm run package:mac`。用 BATON_PACKAGED_APP 指定待验证的完整应用路径。仅在明确要求发布 GitHub 版本时，先完成本机安装，再为发布构建按 AGENTS.md 配置并确认公证流量直连，覆盖 Apple 公证服务、实际上传端点和票据服务，再使用钥匙串中的公证凭据构建：
 
 ```bash
 APPLE_KEYCHAIN_PROFILE=baton-notary npm run package:mac -- \

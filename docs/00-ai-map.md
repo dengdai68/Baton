@@ -1,6 +1,6 @@
 # 代码导航
 
-桌面端的[聊天历史翻页](../web/communication.js)和[自动化详情](../web/automations.mjs)分别在各自页面处理。
+[双版本](../client/desktop-edition.mjs) · [聊天翻页](../web/communication.js) · [自动化详情](../web/automations.mjs)
 
 任务和沟通的 @ 标签编辑与群聊点名展示共用 [addresses.mjs](../client/contracts/addresses.mjs)。
 

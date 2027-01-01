@@ -264,8 +264,20 @@ function cliPanel() {
   const install = {}, refresh = {}, paths = {};
   // Mimic the DOM: assigning innerHTML updates the visible text (tags stripped).
   const status = { textContent: '', set innerHTML(value) { this.textContent = String(value).replace(/<[^>]*>/g, ''); }, get innerHTML() { return this.textContent; } };
-  return { install, refresh, status, paths, panel: { hidden: false, querySelector: key => ({ '[data-cli-install]': install, '[data-cli-refresh]': refresh, '[data-cli-status]': status, '[data-cli-paths]': paths })[key] } };
+  const example = {textContent: 'baton help'};
+  return { install, refresh, status, paths, example, panel: { hidden: false, querySelectorAll: key => key === '[data-cli-example]' ? [example] : [], querySelector: key => ({ '[data-cli-install]': install, '[data-cli-refresh]': refresh, '[data-cli-status]': status, '[data-cli-paths]': paths })[key] } };
 }
+test('Bate CLI settings show the installed command and keep repeated refreshes stable', async () => {
+  const mac = cliPanel();
+  const ui = createCliInstallationUI(mac.panel, {installCli: async () => assert.fail(), getCliInstallation: async () => ({
+    supported: true, installed: true, commandPath: '/fixture/baton-bate'
+  })});
+  await ui.refresh();
+  await ui.refresh();
+  assert.equal(mac.example.textContent, 'baton-bate help');
+  assert.match(mac.status.textContent, /baton-bate help/);
+});
+
 test('General CLI installation needs a desktop bridge and explicit click; cancel, failure, retry and detach are truthful', async () => {
   const web = cliPanel(); await createCliInstallationUI(web.panel).refresh();
   assert.equal(web.install.hidden, true); assert.match(web.status.textContent, /客户端宿主接口不可用/);

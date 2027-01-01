@@ -1,4 +1,5 @@
 // Local account, device, notification, Relay and phone management.
+import { edition } from "../../../client/desktop-edition.mjs";
 import { notifications } from "../../../client/contracts/notifications.mjs";
 import { networkInterfaces } from "node:os";
 import { workspaceIdentity } from "../../workspace-identity.mjs";
@@ -213,7 +214,7 @@ function getPhoneStatus({ app, response }) {
     origin: app.workspaceConfig?.origin || null,
     pairingOrigin: app.workspaceConfig?.accessOrigin || app.workspaceConfig?.pairingOrigin || app.workspaceConfig?.origin || null,
     error: app.workspaceError || null,
-    suggested: address ? "http://" + address + ":9582" : ""
+    suggested: address ? "http://" + address + ":" + edition.port : ""
   });
   return true;
 }
@@ -223,9 +224,9 @@ async function enablePhone({ app, request, response }) {
   const { storage, lockWorkspace, listenWorkspace } = app;
   const { origin, relay } = await readJson(request);
   if (app.workspaceConfig) throw Error("手机连接已配置");
-  if (!relay && Number(new URL(origin).port || 443) !== 9582) throw Error("局域网直连端口为 9582");
+  if (!relay && Number(new URL(origin).port || 443) !== edition.port) throw Error("局域网直连端口为 " + edition.port);
   lockWorkspace();
-  const config = provisionWorkspace(storage.controlRoot, { mode: "local", origin, port: 9582, bind: relay ? "127.0.0.1" : "0.0.0.0" });
+  const config = provisionWorkspace(storage.controlRoot, { mode: "local", origin, port: edition.port, bind: relay ? "127.0.0.1" : "0.0.0.0" });
   app.workspaceConfig = config;
   try {
     await listenWorkspace();

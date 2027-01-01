@@ -903,3 +903,12 @@ test("locale handoff gives the catalog only to the console main frame and keeps 
     require: () => ({ ipcRenderer: { on() {}, invoke() {}, sendSync: () => { throw new Error("host closed"); } }, contextBridge: { exposeInMainWorld: (_name, value) => { exposed = value; } } }) });
   assert.equal(exposed.locale, null, "a failed synchronous read keeps the source language");
 });
+
+test('Bate uses a distinct signed identity, private instance, CLI and LAN listener', async () => {
+  const { desktopEdition } = await import('../client/desktop-edition.mjs');
+  const stable = desktopEdition(), bate = desktopEdition('bate');
+  for (const key of ['name', 'bundleId', 'configDir', 'cli', 'port']) assert.notEqual(stable[key], bate[key]);
+  assert.equal(bate.bundleId, 'com.baton.desktop.bate');
+  assert.equal(bate.port, 9584);
+  assert.equal(stable.port, 9582);
+});

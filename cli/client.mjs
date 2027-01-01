@@ -1,3 +1,4 @@
+import { edition } from "../client/desktop-edition.mjs";
 import { validateInput as inputIssue } from '../client/contracts/validate.mjs';
 import { open, lstat, mkdir, rename, unlink } from 'node:fs/promises';
 import { constants } from 'node:fs';
@@ -9,7 +10,7 @@ export const maxBytes = 1024 * 1024;
 export class CliError extends Error {
   constructor(code, message, hint, exitCode = 2, status) { super(message); Object.assign(this, { code, hint, exitCode, ...(status ? { status } : {}) }); }
 }
-export const usage = (message, hint = '在原命令后加 --help 查看参数；完整字段示例可用 baton schema agents 查看。') => new CliError('USAGE', message, hint);
+export const usage = (message, hint = '在原命令后加 --help 查看参数；完整字段示例可用 ' + edition.cli + ' schema agents 查看。') => new CliError('USAGE', message, hint);
 
 export async function readBounded(stream, limit = maxBytes) {
   const chunks = []; let bytes = 0;
@@ -57,7 +58,7 @@ export function validateInput(value, schema, path = 'input', partial = false) {
 function privateStat(info) {
   return (!process.getuid || info.uid === process.getuid()) && (info.mode & 0o077) === 0;
 }
-export function defaultEndpointFile(home = homedir()) { return join(home, '.baton', 'desktop-endpoint.json'); }
+export function defaultEndpointFile(home = homedir()) { return join(home, edition.configDir, 'desktop-endpoint.json'); }
 export async function resolveEndpoint(endpointFile = defaultEndpointFile(), fetcher = fetch, onInstance) {
   if (!isAbsolute(endpointFile)) throw usage('--endpoint-file 必须是绝对路径');
   const unavailable = (message, hint) => new CliError('CLIENT_UNAVAILABLE', message, hint, 5);
@@ -98,7 +99,7 @@ export async function resolveEndpoint(endpointFile = defaultEndpointFile(), fetc
 export function createClient({ endpointFile, sessionFile, fetcher = fetch, home = homedir() } = {}) {
   endpointFile ||= defaultEndpointFile(home);
   const useDesktop = sessionFile === undefined;
-  sessionFile ||= join(home, '.baton', 'cli-session.json');
+  sessionFile ||= join(home, edition.configDir, 'cli-session.json');
   if (!isAbsolute(sessionFile)) throw usage('--session-file 必须是绝对路径');
   sessionFile = resolve(sessionFile);
   let origin, connection, instanceId;
@@ -124,7 +125,7 @@ export function createClient({ endpointFile, sessionFile, fetcher = fetch, home 
     } catch (error) {
       if (optional && error.code === 'ENOENT') return null;
       if (error instanceof CliError && error.code === 'SESSION_FILE') throw error;
-      throw new CliError('AUTH_REQUIRED', '客户端未登录，且独立 CLI 会话不存在、已过期或文件不可安全读取', '先在客户端登录，CLI 将自动使用授权；也可运行 baton auth login --username 你的用户名，隐藏输入密码。', 3);
+      throw new CliError('AUTH_REQUIRED', '客户端未登录，且独立 CLI 会话不存在、已过期或文件不可安全读取', '先在客户端登录，CLI 将自动使用授权；也可运行 ' + edition.cli + ' auth login --username 你的用户名，隐藏输入密码。', 3);
     } finally { await file?.close(); }
   }
   async function desktopSession() {

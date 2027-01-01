@@ -1,4 +1,6 @@
 #!/bin/sh
 # Installed inside Baton.app/Contents/Resources/cli. No global Node/PATH edit.
 cli_directory=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 5
-ELECTRON_RUN_AS_NODE=1 exec "$cli_directory/../../MacOS/Baton" "$cli_directory/../app.asar/cli/main.mjs" "$@"
+binary="$cli_directory/../../MacOS/Baton"
+if [ -x "${binary}(Bate)" ]; then binary="${binary}(Bate)"; fi
+ELECTRON_RUN_AS_NODE=1 exec "$binary" "$cli_directory/../app.asar/cli/main.mjs" "$@"

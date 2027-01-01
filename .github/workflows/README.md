@@ -6,3 +6,5 @@
 - `recover-release-upload.yml` 用于发布附件上传恢复。
 
 发布条件及触发参数以对应工作流和[发布说明](../../.codex/skills/baton-release/SKILL.md)为准。
+
+Beta 构建使用 package:mac:beta，验证 Baton(Bate).app。

@@ -4,7 +4,8 @@ import {RUNTIME_IDS} from '../client/runtime-providers.mjs';
 // Packaged macOS Beta smoke test. It deliberately has no dependency on a globally installed Node runtime.
 import assert from "node:assert/strict";
 import { access, appendFile, chmod, cp, mkdtemp, mkdir, readFile, readdir, rm, rmdir, stat, symlink, unlink, writeFile } from "node:fs/promises";
-import { constants } from "node:fs";
+import { desktopEdition } from "../client/desktop-edition.mjs";
+import { constants, existsSync } from "node:fs";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { pathToFileURL } from "node:url";
@@ -18,8 +19,9 @@ import { createStore } from '../server/store.mjs';
 import { withHistoryTools } from '../server/history/bridge.mjs';
 import { runCodexCli } from '../server/runtime/local-cli.mjs';
 
-const appBundle = resolve(process.env.BATON_PACKAGED_APP || "release/mac-arm64/Baton.app");
-const executable = join(appBundle, "Contents", "MacOS", "Baton");
+const appBundle = resolve(process.env.BATON_PACKAGED_APP || (existsSync("release/mac-arm64/Baton(Bate).app") ? "release/mac-arm64/Baton(Bate).app" : "release/mac-arm64/Baton.app"));
+const edition = desktopEdition(appBundle.endsWith("Baton(Bate).app") ? "bate" : "stable");
+const executable = join(appBundle, "Contents", "MacOS", edition.name);
 await access(executable);
 const updateConfig = await readFile(join(appBundle, 'Contents/Resources/app-update.yml'), 'utf8');
 assert.match(updateConfig, /^updaterCacheDirName: .+/m, 'native update download needs a cache directory');
@@ -34,8 +36,8 @@ const profile = join(evidenceRoot, "profile");
 // operator's real ~/.baton; Chromium-managed files stay in --user-data-dir.
 const home = join(evidenceRoot, "home");
 await mkdir(home, { mode: 0o700 });
-const controlRoot=join(home, '.baton');
-const storage = desktopStoragePaths(controlRoot, { home });
+const controlRoot=join(home, edition.configDir);
+const storage = desktopStoragePaths(controlRoot, { home, workspaceRoot: edition.bate ? join(home, 'Data', 'baton-bate') : undefined });
 const endpointFile = join(controlRoot, "desktop-endpoint.json");
 const urlFor = (page, path) => new URL(path, page.url()).href;
 const execute = promisify(execFile);
@@ -44,7 +46,7 @@ const cliSession = join(evidenceRoot, 'cli-private/session.json');
 async function packagedCli(args, input = '', installed, json = true) {
   const result = await new Promise((done, reject) => {
     const commandArgs = [...args, '--session-file', cliSession, '--endpoint-file', endpointFile, ...(json ? ['--json'] : [])];
-    const child = spawn(installed ? `/bin/${installed.shell}` : cliLauncher, installed ? ['-ilc', 'baton "$@"', 'baton-e2e', ...commandArgs] : commandArgs, { env: { ...process.env, ...(installed ? { HOME: installed.home, ZDOTDIR: installed.home } : {}), PATH: '/usr/bin:/bin:/usr/sbin:/sbin' }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(installed ? `/bin/${installed.shell}` : cliLauncher, installed ? ['-ilc', `${edition.cli} "$@"`, 'baton-e2e', ...commandArgs] : commandArgs, { env: { ...process.env, ...(installed ? { HOME: installed.home, ZDOTDIR: installed.home } : {}), PATH: '/usr/bin:/bin:/usr/sbin:/sbin' }, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     child.stdout.on('data', chunk => { stdout += chunk; }); child.stderr.on('data', chunk => { stderr += chunk; });
     child.once('error', reject); child.once('close', code => done({ code, stdout, stderr }));
@@ -93,7 +95,7 @@ const terminalHelp = await execute(cliLauncher, ['help'], { env: { ...process.en
 assert.match(terminalHelp.stdout, /^Baton 是一个 AI 团队操作系统/); assert.equal(terminalHelp.stderr, '');
 assert.ok(!terminalHelp.stdout.startsWith('{')); assert.match(terminalHelp.stdout, /可核验的交付物/);
 assert.doesNotMatch(terminalHelp.stdout, /逐层查看|GROUP|OPERATION/);
-assert.match(terminalHelp.stdout, /查看具体操作参数：在命令后加 --help，例如 baton agents get --help。/);
+assert.ok(terminalHelp.stdout.includes(`查看具体操作参数：在命令后加 --help，例如 ${edition.cli} agents get --help。`));
 assert.match(await packagedCli(['agents', 'get', '--help'], '', undefined, false), /ID：必填精确资源ID/);
 assert.doesNotMatch(terminalHelp.stdout, /典型交付流程|核心概念|JSON 输入模板|runtime\.extensionSelection/);
 console.log('PASS bundled AI CLI offline schema without a global Node/PATH installation');
@@ -325,6 +327,8 @@ async function waitFor(label, check, timeout = 90000) {
 
 async function installFixtureProvider() {
   const script = join(evidenceRoot, "provider.mjs");
+  // The packaged child must not need macOS permission to read the source volume.
+  await cp(new URL("../tests/helpers/provider-ask-user.mjs", import.meta.url), join(evidenceRoot, "provider-ask-user.mjs"));
   const launcher = join(shellBin, "claude");
   await writeFile(script, `
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -379,7 +383,7 @@ else {
 for (let index = 0; index < 75; index++) console.log(JSON.stringify({type:"system", subtype:"init"}));
 console.log(JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "Packaged execution content fixture" }, { type: "thinking", thinking: "Public fixture reasoning block" }, { type: "tool_use", id: "packaged-call", name: "Bash", input: { command: "fixture-only command" } }, { type: "tool_use", id: "packaged-read", name: "Read", input: { file_path: "docs/packaged/report.md" } }, { type: "tool_use", id: "packaged-read-failed", name: "Read", input: { file_path: "missing.md" } }, { type: "tool_use", id: "packaged-write", name: "Write", input: { file_path: "docs/packaged/report.md", content: "# Packaged Beta evidence" + String.fromCharCode(10) + "<tag> remains literal fixture text" } }] } }));
 console.log(JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "packaged-call", content: "fixture-only output" }, { type: "tool_result", tool_use_id: "packaged-read", content: "fixture read body must stay hidden" }, { type: "tool_result", tool_use_id: "packaged-read-failed", content: "ENOENT: missing.md", is_error: true }, { type: "tool_result", tool_use_id: "packaged-write", content: "File written" }] } }));
-console.log(JSON.stringify({ type: "result", result: await (await import(${JSON.stringify(new URL("../tests/helpers/provider-ask-user.mjs",import.meta.url).href)})).finishTurn(result) }));
+console.log(JSON.stringify({ type: "result", result: await (await import("./provider-ask-user.mjs")).finishTurn(result) }));
 `);
   // The packaged control plane has already booted without a global Node PATH.
   // This synthetic Provider is deliberately an external test fixture, matching
@@ -1289,7 +1293,7 @@ async function runPackagedTask(page) {
   assert.deepEqual(detail.manager, { id: manager.agent.id, name: manager.agent.name });
   for (const key of ['memberSnapshots', 'managerSnapshot', 'managerRuntime', 'workflowSnapshot', 'repositoryBindings']) assert.equal(Object.hasOwn(detail, key), false, key);
   const textDetail = await packagedCli(['tasks', 'get', started.task.id], '', undefined, false);
-  assert.match(textDetail, new RegExp(`baton agents get ${manager.agent.id}`));
+  assert.match(textDetail, new RegExp(`${edition.cli} agents get ${manager.agent.id}`));
   assert.doesNotMatch(textDetail, /memberSnapshots|systemPrompt|managerRuntime|allowedTools/);
   assert.equal((await packagedCli(['workflows', 'get', detail.workflow.id])).name, workflow.workflowTemplate.name);
   assert.equal((await packagedCli(['agents', 'get', detail.manager.id])).name, manager.agent.name);
@@ -1804,7 +1808,7 @@ try {
       await cancellation.screenshot({ path: join(evidenceRoot, 'packaged-cli-install-confirm.png'), animations: 'disabled' });
       await cancellation.locator('[data-choice="cancel"]').click();
       await page.getByText('已取消，未安装。', { exact: true }).waitFor();
-      await assert.rejects(access(join(cliHome, '.local/bin/baton')), /ENOENT/);
+      await assert.rejects(access(join(cliHome, '.local/bin', edition.cli)), /ENOENT/);
       const confirmedWindow = desktop.waitForEvent('window');
       await page.locator('[data-cli-install]').click();
       const confirmation = await confirmedWindow;
@@ -1812,16 +1816,19 @@ try {
       await confirmation.locator('[data-choice="install"]').click();
       // The installed state is a status pill plus the follow-up instruction.
       await page.locator('[data-cli-status] .status-pill').getByText('已安装', { exact: true }).waitFor();
-      await page.locator('[data-cli-status]').getByText('请新开终端运行 baton help；已有终端需重新打开。').waitFor();
+      await page.locator('[data-cli-status]').getByText(`请新开终端运行 ${edition.cli} help；已有终端需重新打开。`).waitFor();
       const installation = await page.evaluate(() => window.batonDesktop.getCliInstallation());
+      assert.equal(installation.commandPath, join(cliHome, '.local/bin', edition.cli));
+      const updates = await page.evaluate(() => window.batonDesktop.getAppUpdateState());
+      assert.equal(updates.automaticUpdates, !edition.bate);
       assert.equal(installation.installed, true);
       assert.ok(['zsh', 'bash'].includes(installation.shell));
-      const result = await execute(`/bin/${installation.shell}`, ['-ilc', 'baton schema agents --json'], { env: { HOME: cliHome, ZDOTDIR: cliHome, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', TERM: 'dumb' }, timeout: 30000 });
+      const result = await execute(`/bin/${installation.shell}`, ['-ilc', `${edition.cli} schema agents --json`], { env: { HOME: cliHome, ZDOTDIR: cliHome, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', TERM: 'dumb' }, timeout: 30000 });
       assert.equal(JSON.parse(result.stdout).data.group, 'agents');
-      const terminal = await execute(`/bin/${installation.shell}`, ['-ilc', 'baton help agents'], { env: { HOME: cliHome, ZDOTDIR: cliHome, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', TERM: 'dumb' }, timeout: 30000 });
+      const terminal = await execute(`/bin/${installation.shell}`, ['-ilc', `${edition.cli} help agents`], { env: { HOME: cliHome, ZDOTDIR: cliHome, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', TERM: 'dumb' }, timeout: 30000 });
       assert.ok(!terminal.stdout.startsWith('{')); assert.match(terminal.stdout, /子命令/);
       assert.doesNotMatch(terminal.stdout, /JSON 输入模板/);
-      const commandHelp = await execute(`/bin/${installation.shell}`, ['-ilc', 'baton agents create --help'], { env: { HOME: cliHome, ZDOTDIR: cliHome, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', TERM: 'dumb' }, timeout: 30000 });
+      const commandHelp = await execute(`/bin/${installation.shell}`, ['-ilc', `${edition.cli} agents create --help`], { env: { HOME: cliHome, ZDOTDIR: cliHome, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', TERM: 'dumb' }, timeout: 30000 });
       assert.match(commandHelp.stdout, /runtime.extensionSelection.pluginIds/); assert.match(commandHelp.stdout, /JSON 输入模板/);
       const shell = { shell: installation.shell, home: cliHome };
       await packagedCli(['auth', 'login', '--username', username, '--password-stdin'], password + '\n', shell);
@@ -1975,7 +1982,7 @@ if (process.platform === "darwin") {
   // This pre-navigation instance gets its own HOME so its data root is fresh.
   const slowHome = join(evidenceRoot, 'cancel-home');
   await mkdir(slowHome, { mode: 0o700 });
-  const slowDatabase = join(slowHome, '.baton', 'sqlite', 'baton.sqlite');
+  const slowDatabase = join(slowHome, edition.configDir, 'sqlite', 'baton.sqlite');
   const shellPidFile = join(slowShell, 'shell.pid'), lateFile = join(slowShell, 'late-marker');
   await writeFile(join(slowShell, '.zshenv'), `print -r -- $$ > '${shellPidFile}'\n/bin/sleep 30\nprint late > '${lateFile}'\n`);
   await cp(join(slowShell, '.zshenv'), join(slowHome, '.zshenv'));

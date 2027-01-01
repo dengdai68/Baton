@@ -4,6 +4,14 @@
   "userVisibleUpdate": "CHANGELOG.md",
   "modules": [
     {
+      "id": "client.desktop-edition",
+      "paths": ["client/desktop-edition.mjs"],
+      "localReadme": "client/README.md",
+      "ownerDoc": "docs/18-electron-client.md",
+      "tests": ["tests/electron.test.mjs", "scripts/test-packaged-electron.mjs"],
+      "whenChanged": {"mustUpdate": ["docs/18-electron-client.md", "client/README.md"]}
+    },
+    {
       "id": "release-upload-recovery",
       "paths": [".github/workflows/recover-release-upload.yml"],
       "localReadme": ".github/workflows/README.md",

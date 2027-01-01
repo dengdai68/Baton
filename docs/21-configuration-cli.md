@@ -260,3 +260,5 @@ baton runtimes check-update ID 启动检查，baton runtimes update-status ID �
 `tasks list --json` 在有进行中或阻塞节点时包含 `workflow.active`。`tasks progress` 继续展示完整节点状态。
 
 runtimes 的 list、get、update、models、test 和版本查询共用固定目录。新增 antigravity、grok、muse、trae、qoder。模型可手工指定，未核验升级来源时 upgrade 不可用。
+
+macOS 测试版安装 baton-bate，命令、参数、帮助、JSON 和认证规则与 baton 相同。默认端点和会话均取自 ~/.baton-bate，测试版未启动或未登录时不会回退到正式版。

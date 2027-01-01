@@ -16,6 +16,8 @@ Chromium userData 和 sessionData 位于该认证实例的 browser/。数据盘�
 
 开发可显式设置 `BATON_DESKTOP_DATA_ROOT` 隔离启动资料，并用当前协议 locator 选择专用业务根；测试绝不改写真实安装。旧目录有实例而新目录空时拒绝静默新建，不自动执行旧数据转换或重置。
 
+macOS 安装包按签名包内的 batonEdition 选择身份，重命名应用不会切换数据。正式版 Baton 保持 com.baton.desktop，测试版 Baton(Bate) 使用 com.baton.desktop.bate。先确定各自的浏览器配置，再获取单实例锁。测试版跳过正式版历史目录探测与迁移。两版可并行使用同一套本机 Runtime 程序及其原生登录。
+
 标准安装、开发实例与用户工作目录的归属见[存储布局](30-storage-layout.md)。
 
 ## 宿主边界
@@ -47,9 +49,9 @@ Chromium userData 和 sessionData 位于该认证实例的 browser/。数据盘�
 
 ## 命令行与安装包
 
-macOS 使用 Developer ID 签名。本机安装构建保留更新器所需配置，GitHub 发布另行公证。安装版始终自动检查更新，默认自动下载。仅设置 → 更新可调用 setAutomaticUpdates(boolean)。下载成功后主窗口通过版本绑定的「忽略」「重启更新」操作响应侧栏提醒，下载路径和安装策略由宿主决定。
+macOS 使用 Developer ID 签名。本机安装构建保留更新器所需配置，GitHub 发布另行公证。安装版始终自动检查更新，正式版默认自动下载，Baton(Bate) 默认关闭自动下载。仅设置 → 更新可调用 setAutomaticUpdates(boolean)。下载成功后主窗口通过版本绑定的「忽略」「重启更新」操作响应侧栏提醒，下载路径和安装策略由宿主决定。
 
-Mac 安装版从持久位置启动时默认执行用户级 CLI 安装，复用现有受管安装器：`~/.local/bin/baton` 与 zsh/bash 的 PATH 标记块。不使用 sudo，不覆盖其他命令、链接或并发修改；不支持的 Shell/位置及安装失败保留设置页的状态与重试。源码模式及临时卷不自动安装。默认安装无需额外确认弹窗；用户在设置中仍可修复安装。
+Mac 安装版从持久位置启动时默认执行用户级 CLI 安装，复用现有受管安装器，分别写入 `~/.local/bin/baton` 或 `~/.local/bin/baton-bate`，共用  zsh/bash 的 PATH 标记块。不使用 sudo，不覆盖其他命令、链接或并发修改；不支持的 Shell/位置及安装失败保留设置页的状态与重试。源码模式及临时卷不自动安装。默认安装无需额外确认弹窗；用户在设置中仍可修复安装。
 
 CLI 使用[父会话委托](14-console-authentication.md#客户端授权供-cli-使用)。候选来源、下载校验、签名与重启锁见[应用更新](24-desktop-updates.md)。
 

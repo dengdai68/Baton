@@ -15,11 +15,11 @@ export async function localHttpSuggestion(input: string, hasTls: (origin: string
   const secure = loginOrigin(value);
   const {hostname} = new URL(secure);
   const port = value.replace(/\/$/, '').match(/:(\d+)$/)?.[1];
-  if (port && port !== '9582') return null;
+  if (port && port !== '9582' && port !== '9584') return null;
   const local = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(hostname) && /^\d+(\.\d+){3}$/.test(hostname)
     || hostname.endsWith('.local') || /^\[(?:f[cd]|fe[89ab])/.test(hostname);
   if (!local || await hasTls(secure)) return null;
-  const direct = 'http://' + hostname + ':9582';
+  const direct = 'http://' + hostname + ':' + (port || '9582');
   return await isWorkspace(direct) ? direct : null;
 }
 

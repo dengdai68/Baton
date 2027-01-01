@@ -48,3 +48,5 @@
 - 不使用系统级 LaunchDaemon（root、开机即启动）：员工运行的 CLI 依赖用户的登录态与钥匙串，必须在用户会话中运行。
 - 不做按任务或角色的操作权限；不把 Runtime bypass 当成沙箱。
 - 网络层（端口映射、反向代理、证书签发、WAF）由部署者负责。
+
+正式版使用 com.baton.daemon，Baton(Bate) 使用 com.baton.daemon.bate。两者分别在各自配置目录维护 socket 和端点，重启或卸载只操作本版本的服务。

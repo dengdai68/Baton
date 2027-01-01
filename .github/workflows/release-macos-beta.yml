@@ -71,8 +71,10 @@ jobs:
       - run: npm run check:ai
       - run: npm run check:impact
       - run: npm run desktop:check
-      - run: npm run package:mac
+      - run: npm run package:mac:beta
       - run: npm run package:mac:check
+        env:
+          BATON_PACKAGED_APP: release/mac-arm64/Baton(Bate).app
       - name: Create checksums
         run: |
           dmg_count="$(find release -maxdepth 1 -type f -name 'Baton-*-arm64.dmg' | wc -l | tr -d ' ')"

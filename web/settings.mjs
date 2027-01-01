@@ -416,9 +416,13 @@ export function createCliInstallationUI(panel, desktop) {
   let disposed = false, busy = false, available = false;
   function accept(value) {
     available = value.canInstall === true;
+    const command = value.commandPath?.endsWith('/baton-bate') ? 'baton-bate' : 'baton';
+    for (const item of panel.querySelectorAll('[data-cli-example]')) {
+      item.textContent = item.textContent.replace(/\bbaton(?:-bate)?\b/g, command);
+    }
     paths.textContent = [value.commandPath, ...(value.profilePaths || [])].filter(Boolean).join('\n');
     setHtml(status, html`${value.cancelled ? (value.installed ? $t("已取消重新安装；现有 CLI 保持不变。") : $t("已取消，未安装。")) : value.installed ? html`<span class="status-pill done">${$t("已安装")}</span> ${$t(
-      "请新开终端运行 baton help；已有终端需重新打开。")}` : (value.message || $t("自动安装尚未完成，可重试安装；仅写入当前用户的命令与受管 PATH 配置块。"))}`);
+      "请新开终端运行 baton help；已有终端需重新打开。").replace("baton", command)}` : (value.message || $t("自动安装尚未完成，可重试安装；仅写入当前用户的命令与受管 PATH 配置块。"))}`);
     button.textContent = value.installed ? $t("重新安装 CLI") : $t("安装 CLI");
     button.hidden = !value.supported;
   }
@@ -567,7 +571,7 @@ export function createRemoteAccessUI(container, { api, notify, confirmDialog, on
         return;
       }
       setHtml(direct, html`<form class="settings-row settings-row-wrap settings-row-stacked" data-direct-form novalidate><div class="settings-row-text"><strong><label for="direct-origin">${$t(
-        "工作空间地址")}</label></strong><small>${$t("手机在同一网络时直接连接这台 Mac；只开放 9582 端口。")}</small></div>
+        "工作空间地址")}</label></strong><small>${$t("手机在同一网络时，请使用此处显示的完整地址连接这台 Mac。")}</small></div>
         <div class="settings-row-controls phone-enable-controls"><input id="direct-origin" name="origin" type="url" autocomplete="off" spellcheck="false" /><label class="phone-relay-option"><input
           type="checkbox" name="ssh" />${$t("使用已配置的 SSH 转发")}</label><button class="small-button" type="submit">${$t("启用")}</button></div></form>`);
       direct.querySelector("[data-direct-form]").elements.origin.value = value.suggested || "";
@@ -1200,9 +1204,9 @@ export function createSettingsUI({ api, notify, navigate, getSearchShortcuts, se
             <h3 id="runtime-title">${$t("运行时")}</h3><p class="settings-description">${$t("启用的运行时可被员工选择。模型与思考等级留空时使用 CLI 默认配置，保存后用于之后的调用。")}</p><div class="repository-access-grid settings-box" data-runtime-config></div>
           </section>
           <section class="settings-section" data-settings-panel="cli" hidden>
-            <h3>CLI</h3><p class="settings-description">${$t("在终端中使用 baton 配置员工、团队、工作流、插件与 MCP，创建和查询任务。")}</p>
-            <div class="settings-group"><div class="settings-box"><div class="settings-row"><span class="settings-provider-icon" aria-hidden="true">${settingsIcon('cli')}</span><div class="settings-row-text"><strong>baton</strong><small data-cli-status role="status">${$t("正在检查 CLI 安装…")}</small></div><div class="settings-row-controls"><button type="button" class="ghost-button" data-cli-refresh>${$t("刷新")}</button><button type="button" class="small-button" data-cli-install disabled>${$t("安装 CLI")}</button></div></div><pre class="settings-paths" data-cli-paths></pre></div></div>
-            <div class="settings-group"><h4>${$t("快速开始")}</h4><pre class="settings-code">baton help\nbaton schema agents\nbaton tasks list --json</pre></div>
+            <h3>CLI</h3><p class="settings-description" data-cli-example>${$t("在终端中使用 baton 配置员工、团队、工作流、插件与 MCP，创建和查询任务。")}</p>
+            <div class="settings-group"><div class="settings-box"><div class="settings-row"><span class="settings-provider-icon" aria-hidden="true">${settingsIcon('cli')}</span><div class="settings-row-text"><strong data-cli-example>baton</strong><small data-cli-status role="status">${$t("正在检查 CLI 安装…")}</small></div><div class="settings-row-controls"><button type="button" class="ghost-button" data-cli-refresh>${$t("刷新")}</button><button type="button" class="small-button" data-cli-install disabled>${$t("安装 CLI")}</button></div></div><pre class="settings-paths" data-cli-paths></pre></div></div>
+            <div class="settings-group"><h4>${$t("快速开始")}</h4><pre class="settings-code" data-cli-example>baton help\nbaton schema agents\nbaton tasks list --json</pre></div>
           </section>
           <section class="settings-section" data-settings-panel="updates" hidden>
             <h3>${$t("更新")}</h3><p class="settings-description">${$t("选择更新渠道，管理版本提醒和安装。")}</p>

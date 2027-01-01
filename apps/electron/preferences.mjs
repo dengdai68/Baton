@@ -1,3 +1,4 @@
+import { edition } from "../../client/desktop-edition.mjs";
 import { $t, normalizeLanguage } from "../../client/i18n.mjs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -75,7 +76,7 @@ export async function saveResidentService(path, resident) {
 }
 function updatePreferences(value) {
   return {
-    automaticUpdates: value.automaticUpdates !== false,
+    automaticUpdates: typeof value.automaticUpdates === "boolean" ? value.automaticUpdates : !edition.bate,
     ignoredUpdate: typeof value.ignoredUpdate === 'string' ? value.ignoredUpdate : null
   };
 }

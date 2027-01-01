@@ -36,6 +36,8 @@
     "desktop:check": "node --check apps/electron/main.mjs && node --test tests/electron.test.mjs",
     "prepackage:mac": "npm run desktop:install",
     "package:mac": "electron-builder --mac --arm64 --publish never",
+    "prepackage:mac:beta": "npm run desktop:install",
+    "package:mac:beta": "node scripts/package-mac-local.mjs --beta-release",
     "prepackage:mac:local": "npm run desktop:install",
     "package:mac:local": "node scripts/package-mac-local.mjs",
     "package:mac:check": "node scripts/test-packaged-electron.mjs",

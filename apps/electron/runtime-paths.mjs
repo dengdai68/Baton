@@ -1,12 +1,13 @@
+import { edition } from "../../client/desktop-edition.mjs";
 import { $t } from "../../client/i18n.mjs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { defaultTaskWorkspaceRoot } from "../../server/data-home.mjs";
 import {configDirs, storageBusinessRoot, storageDatabasePath} from '../../server/storage-layout.mjs';
 
-// Installed configuration lives directly under ~/.baton; source development
+// Installed configuration uses the edition’s own directory; source development
 // stays isolated, including Chromium-managed cookies, cache and preferences.
-export function desktopDataHome(home = homedir()) { return join(home, ".baton"); }
+export function desktopDataHome(home = homedir()) { return join(home, edition.configDir); }
 
 export function resolveDesktopDataRoot({ packaged, env = {}, home = homedir() } = {}) {
   if (!packaged && typeof env.BATON_DESKTOP_DATA_ROOT === "string" && env.BATON_DESKTOP_DATA_ROOT) return env.BATON_DESKTOP_DATA_ROOT;

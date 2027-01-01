@@ -1,3 +1,4 @@
+import { edition } from "../client/desktop-edition.mjs";
 import { runtimeUpdates } from './runtime/updates.mjs';
 // Start the loopback service, authenticate callers and assemble the shared HTTP control plane.
 import { createAttention } from "./attention.mjs";
@@ -375,7 +376,7 @@ server.listen(port, host, async () => {
   if (!app.workspaceConfig && process.env.BATON_AUTO_WORKSPACE === '1') {
     const address = Object.values(networkInterfaces()).flat().find(ip => ip?.family === 'IPv4' && !ip.internal)?.address;
     try {
-      app.workspaceConfig = provisionWorkspace(storage.controlRoot,{mode:'local',origin:'http://'+(address || hostname())+':9582',port:9582,bind:'0.0.0.0'});
+      app.workspaceConfig = provisionWorkspace(storage.controlRoot,{mode:'local',origin:'http://'+(address || hostname()) + ':' + edition.port,port:edition.port,bind:'0.0.0.0'});
     } catch (error) { app.workspaceError=error.message; diagnostic('workspace.provision_failed',{error}); }
   }
   if(app.workspaceConfig) {
