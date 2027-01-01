@@ -1,139 +1,143 @@
 <div align="center">
+  <p><strong>English | <a href="README.zh-CN.md">简体中文</a></strong></p>
   <img src="docs/media/baton-header.png" alt="Baton" width="100%" />
-  <h1>让 AI 员工一起做事，各自记住经验。</h1>
-  <p>在 Mac 上，让 Claude Code、Codex 等 AI 助手分工协作。你可以追踪任务交接、验收文件，也能决定每位员工下次要记住什么。</p>
-  <p><strong><a href="https://github.com/dengdai68/Baton/releases/latest">下载 macOS 版</a> &nbsp;·&nbsp; <a href="#快速上手">快速上手</a> &nbsp;·&nbsp; <a href="#团队协作">团队协作</a> &nbsp;·&nbsp; <a href="#记忆系统">记忆系统</a> &nbsp;·&nbsp; <a href="README.en.md">English</a></strong></p>
+  <h1>One AI team. A memory for each agent.</h1>
+  <p>Bring Claude Code, Codex and other agents together on your Mac. Follow handoffs, review files and choose what each agent remembers for next time.</p>
+  <p><strong><a href="https://github.com/dengdai68/Baton/releases/latest">Download for macOS</a> &nbsp;·&nbsp; <a href="#quick-start">Quick start</a> &nbsp;·&nbsp; <a href="#teamwork">Teamwork</a> &nbsp;·&nbsp; <a href="#memory">Memory</a></strong></p>
 </div>
 
-[![Baton 桌面导览，从项目看板、数字员工和新建任务，到协作记录、泳道、文件预览和群聊](docs/media/quickstart.gif)](docs/media/quickstart.gif)
+[![Baton desktop tour showing the project board, employees, task creation, handoffs, lanes, file preview and team chat](docs/media/quickstart.en.gif)](docs/media/quickstart.en.gif)
 
-*21 秒桌面导览 · 使用「林间笔记」示例数据，未调用模型。发布版界面可能略有不同。*
+*21-second tour · Grove Notes sample data · No model calls · Released versions may differ.*
 
-## 团队协作
+## Teamwork
 
-假设你要为「林间笔记」写一份发布说明。素材里写着“价格未定”，初稿却出现了“免费试用”。你可以这样让团队核对并修正。
+Suppose the brief for Grove Notes says “pricing undecided,” but the draft promises a free trial. Here’s how the team can catch and fix that mistake.
 
-**在群里找对人。** 发一句「@资料分析师 核对定价原文，@内容编辑 标出稿子里涉及价格的句子」。两位员工分别回答。你不点名时，群内所有员工都会收到消息。员工之间要继续接力，需要明确点名下一位，单纯回复不会让双方来回触发。
+**Ask the right people in chat.** Try “@Researcher Check the original pricing statement. @Editor Find every sentence about pricing in the draft.” Both can respond. A message from you without a mention goes to everyone in the group. Employees must explicitly mention a teammate to prompt another response. A reply alone won’t start a loop.
 
-**在任务里交接文件。** 选一位经理，告诉团队要交付什么。经理可以先请分析师核对事实，再把结果交给编辑改稿，最后让审校员对照原文检查。你可以让不同成员使用不同的模型，也可以让全员共用一个运行时。
+**Hand off the work.** Choose a lead and describe the files you need. The lead can ask the researcher to verify the facts, pass the findings to the editor and have a reviewer check the revised draft against the brief. Employees can use different models or share a single runtime.
 
-**沿着记录验收。** 在「记录」里看谁把哪条结论交给了谁，在「文件 → 变更」里确认“免费试用”是否已改回“价格未定”。有疑问就直接追问，普通任务由你确认完成。
+**Check the result.** Follow the handoffs in **Record**. Open **Files → Changes** to verify that the editor replaced “free trial” with “pricing undecided.” Ask follow-up questions at any point. You decide when to accept an ordinary task.
 
-## 记忆系统
+## Memory
 
-这次的定价可能会变，核对定价的方法却值得保留。你可以在私聊里告诉编辑：
+The price might change. The habit of checking it is worth keeping. Try telling the editor in a private chat:
 
-> 请记住，以后写发布说明时，价格和上线日期都要有明确来源。资料里没写的，列为待确认。
+> Please remember this for future release notes. Cite a source for every price and launch date. Flag anything the brief leaves open.
 
-| 想保留什么 | 保存在哪儿 | 下次怎么用 |
+| What matters | Where it belongs | How it helps later |
 | --- | --- | --- |
-| “定价必须有来源” | 编辑的通用记忆 | 同一位编辑写其他产品的发布说明时，也能找回这条偏好。 |
-| “林间笔记这版价格未定” | 限定在该任务或会话的记忆 | 只在原任务或会话中召回，避免把这次的定价套用到其他产品。 |
-| “谁核对了价格，当时怎么说的？” | 任务记录或聊天历史 | 员工可在有权查看的记录中回查原话，核对结论的出处。 |
+| “Always cite a source for pricing.” | The editor’s general memory | The same editor can recall the preference when writing about another product. |
+| “Pricing for this Grove Notes beta is undecided.” | Memory scoped to the task or chat | Only that task or chat can bring this fact back into context. |
+| “Who checked the price, and what did they say?” | Task or chat history | Employees can look up the original wording in records they’re allowed to read. |
 
-**每位员工有独立的记忆库。** 你告诉编辑的偏好不会自动同步给审校员。需要全员遵守的要求，可以写进任务说明，或放进大家共用的角色指令。
+**Each employee has a separate memory store.** A preference the editor saves won’t automatically reach the reviewer. Put team-wide requirements in the task brief or a shared role instruction.
 
-**记忆如何参与下一轮工作？** 每轮调用模型前，Baton 在本机结合语义和关键词检索，最多选取 3 条相关记忆作为参考。检索在本机完成，选中的内容会随本轮输入发送给所用模型。
+**Recall happens on your Mac.** Before each model call, Baton combines semantic and keyword search to select up to three relevant memories. Those excerpts travel with the current input to the chosen model.
 
-**你可以检查和纠正记忆。** 打开「数字员工 → 选择员工 → 记忆」，搜索、修改或删除记录。更正会影响后续检索，已发送给模型的内容无法撤回。详见[员工记忆](server/memory/README.md)和[历史查询](docs/19-agent-history.md)。
+**You control what stays.** Open an employee’s **Memory** tab to search, correct or delete entries. Changes affect future searches and can’t retract content already sent to a model. See [Employee memory](server/memory/README.md) and [History queries](docs/19-agent-history.md).
 
-## 安装
+## Installation
 
-1. 在 **Apple Silicon Mac（macOS 13 或更高版本）** 上，从 [GitHub Releases](https://github.com/dengdai68/Baton/releases/latest) 下载 DMG，把 Baton 拖到「应用程序」。正式版使用 Developer ID 签名并通过 Apple 公证。
-2. 首次启动时创建本机管理员，确认工作目录。桌面应用自带本机服务，单机使用无需另行部署。
-3. 在 Mac 上安装并登录至少一种支持的原生 CLI，打开 **设置 → 运行时** 检查连接。第一次使用可以让所有员工共用这一个运行时。
+1. On an **Apple Silicon Mac running macOS 13 or later**, download the DMG from [GitHub Releases](https://github.com/dengdai68/Baton/releases/latest) and drag Baton to Applications. Official macOS releases are signed with Developer ID and notarized by Apple.
+2. Create a local administrator on first launch and check the working directory. The desktop app includes the local service.
+3. Install and sign in to at least one supported native CLI on the Mac. Check the connection in **Settings → Runtime**. Everyone on your first team can use the same runtime.
 
-支持 **Claude Code、Codex、DeepSeek Harness、Cursor、Gemini CLI、Qwen Code、Kimi Code、Pi 和 OpenCode**。不同运行时支持的模型、思考等级和扩展有所不同，详见[运行时接入](docs/29-runtime-providers.md)和[扩展兼容性](docs/26-runtime-plugin-compatibility.md)。
+Baton supports **Claude Code, Codex, DeepSeek Harness, Cursor, Gemini CLI, Qwen Code, Kimi Code, Pi and OpenCode**. Models, reasoning levels and tool support vary. See [runtime setup](docs/29-runtime-providers.md) and [extension compatibility](docs/26-runtime-plugin-compatibility.md).
 
-> 员工以你在 Mac 上的系统权限执行操作。项目用于整理任务，工作目录用于存放文件，两者都不提供沙箱隔离。模型调用可能将内容发送至对应服务，订阅、API 和第三方工具费用另计。
+> Employees run with your macOS user permissions. Projects organize tasks and working directories hold files. Neither provides sandbox isolation. Model calls may send content to the provider. Subscriptions, API usage and third-party tools are billed separately.
 
-## 快速上手
+## Quick start
 
-**1. 选人。** 在「数字员工 → 员工」检查名称、职责和运行时。第一次可以只选一位员工，由这位员工担任经理并完成工作。多人协作时，可在「角色」里复用提示词和工具，或在「团队」里保存常用组合。
+**1. Choose your team.** Under **Employees**, check each employee's responsibilities and runtime. A single employee can manage and complete the whole task. For larger teams, reuse instructions and tools through **Roles** and save groups under **Teams**.
 
-**2. 创建任务。** 在「任务中心」点右上角的 **＋**，输入标题和内容描述，添加员工或团队。点击一位已选员工指定本次经理，名字旁会出现星标。项目和工作流都可以留空。
+**2. Create a task.** Click **＋** in the top right of **Task center**. Enter a title and description, then add employees or a team. Click a selected employee to make them the manager for this task. A star marks your choice. Both the project and the workflow are optional.
 
-| 数字员工 | 新建任务 |
+| Employees | New task |
 | :---: | :---: |
-| [![员工目录中的角色、职责和运行时](docs/media/employees.png)](docs/media/employees.png) | [![新建任务时选择项目、成员、经理和可选工作流](docs/media/task-create.png)](docs/media/task-create.png) |
+| [![Employee cards with roles, responsibilities and runtimes](docs/media/employees.en.png)](docs/media/employees.en.png) | [![Select a project, team members, a manager and an optional workflow](docs/media/task-create.en.png)](docs/media/task-create.en.png) |
 
-把下面这段复制到「内容描述」，无需提供自己的仓库或文件。
+Paste this into the task description. The brief is self-contained, so you can try it without sharing a repository or uploading any files.
 
 ```text
-林间笔记是 macOS 上的本地 Markdown 笔记工具，支持全文搜索、双向链接和 Markdown 导出。
-目前为测试版，价格未定。
+Grove Notes is a local Markdown app for macOS. It supports full-text search,
+backlinks and Markdown export. It is in beta. Pricing is undecided.
 
-请在任务工作目录写入两份文件。
-1. release-note.md 用表格介绍三项功能，注明平台、版本和价格状态。
-2. review.md 逐项对照原始素材，列出遗漏、夸大或仍需确认的内容。
-如有独立审校员，请交给审校员检查初稿。不要把「价格未定」写成「免费试用」。
+Write two files in the task working directory.
+1. release-note.md should explain the three features in a table and state
+   the platform, release stage and pricing status.
+2. review.md should compare the draft with the brief and list any omissions,
+   unsupported claims or open questions.
+If a separate reviewer is available, ask them to check the draft.
+Do not describe undecided pricing as a free trial.
 ```
 
-**3. 开始协作。** 「保存草稿」只保存任务。「保存并开始」会调用模型。打开任务的「记录」查看派工和交接，直接回答澄清问题，或用 `@` 同时指定多位员工。需要了解某一步时，点击记录旁的控制台图标，或从任务详情的成员行打开该员工的日志。
+**3. Follow the work.** Choose **Save draft** to stop here or **Save and start** to call the models. Open **Record** to follow assignments and handoffs, answer questions, or mention multiple employees with `@`. The console icon beside a record opens that execution. You can also open an employee's log from the member list in task details.
 
-**4. 检查交付。** 打开「文件 → 当前文件」，对照 `release-note.md` 和 `review.md` 检查价格表述。要看改过哪些行，切到「变更」再展开对应文件。普通任务进入「待验收」后，由你在客户端确认完成。
+**4. Review the files.** In **Files → Current files**, compare `release-note.md` with `review.md`. Did the draft promise a free trial? Open **Changes** and expand a file to inspect the diff. Once a regular task is ready for review, use **Confirm completion** in the app.
 
-| 谁把工作交给了谁 | 最终写出了什么 |
+| Follow a handoff | Inspect the result |
 | :---: | :---: |
-| [![经理把任务交给分析师，收到核对结果后再派给编辑](docs/media/workspace-collaboration.png)](docs/media/workspace-collaboration.png) | [![当前文件中预览发布说明的功能表和定价说明](docs/media/workspace-files.png)](docs/media/workspace-files.png) |
+| [![The lead assigns research and passes the findings to the editor](docs/media/workspace-collaboration.en.png)](docs/media/workspace-collaboration.en.png) | [![Preview the release notes, feature table and pricing status in Markdown](docs/media/workspace-files.en.png)](docs/media/workspace-files.en.png) |
 
-需要完整的四人示例和员工提示词？查看[第一次使用教程](docs/quickstart.md)。
+The [first task tutorial](docs/quickstart.md) includes sample instructions for all four employees. Detailed guides are in Chinese.
 
-### 回放任务泳道
+### Replay a task in the lanes view
 
-在任务中点 **泳道 → 回放**。从左往右看参与者，从上往下看事件顺序。下图中，编辑写入 `release-note.md` 后交回经理，审校员接手并写入 `review.md`，最后由经理提交验收。
+Open **Lanes → Replay**. Each column represents one participant. Read down the page to follow the sequence. Here the editor writes `release-note.md`, the reviewer adds `review.md`, and the lead submits the work for your review.
 
-[![泳道回放，展示经理派工、编辑和审校员分别写入文件并交接、经理提交验收](docs/media/task-lanes-replay.gif)](docs/media/task-lanes-replay.gif)
+[![Replay showing assignments, both file writes, handoffs and submission for review](docs/media/task-lanes-replay.en.gif)](docs/media/task-lanes-replay.en.gif)
 
-## 日常使用
+## Everyday use
 
-### 用项目整理任务
+### Organize tasks by project
 
-展开左上角的侧栏，在任务中心的「项目列表」旁点 **＋** 新建项目。选中项目后，右侧显示任务列表或看板。点任务才会进入详情。已有任务可批量调整归属，「全部任务」和「未加入项目」也能直接查看。
+Expand the sidebar at the top left. In **Task center**, click **＋** beside **Projects**. Select a project to see its list or board, then click a task to open details. You can move several tasks at once, browse **All tasks**, or choose **No project**.
 
-| 按项目筛选任务 | 按状态查看看板 |
+| Filter by project | Group by status |
 | :---: | :---: |
-| [![展开的一级导航、项目列表与林间笔记的任务列表](docs/media/task-center.png)](docs/media/task-center.png) | [![同一项目的草稿、进行中、待我处理和已完成四列](docs/media/project-board.png)](docs/media/project-board.png) |
+| [![Expanded sidebar, project list and tasks for Grove Notes](docs/media/task-center.en.png)](docs/media/task-center.en.png) | [![Board view with drafts, work in progress, items awaiting attention and completed tasks](docs/media/project-board.en.png)](docs/media/project-board.en.png) |
 
-### 在群聊中共享资料
+### Share files in group chat
 
-与员工私聊，或在群聊里用 `@` 让不同成员分别回答。可以粘贴图片、上传文件，点击消息里的相对文件链接预览和下载。HTTP 和 HTTPS 链接在浏览器打开。
+Chat privately or use `@` to invite separate answers in a group. Paste images, upload files, or click a relative file link to preview and download it. HTTP and HTTPS links open in your browser.
 
-[![林间笔记群聊，资料分析师、内容编辑和独立审校分别回答素材、文案与价格问题](docs/media/team-chat.png)](docs/media/team-chat.png)
+[![The researcher, editor and reviewer answer questions about features, copy and pricing in a group chat](docs/media/team-chat.en.png)](docs/media/team-chat.en.png)
 
-| 你想做的事 | 在 Baton 里怎么做 |
+| Goal | How it works |
 | --- | --- |
-| 换模型继续工作 | 在员工运行配置里修改运行时、模型或思考等级，下一轮生效。需要新会话时，员工可通过 Baton 回看自己的执行历史。[会话交接](docs/15-employee-runtime-configuration.md) |
-| 复用分工和工具 | 在「工作流」定义步骤与交接。在「扩展中心」管理插件和 MCP，也可从 [Baton Marketplace](https://github.com/dengdai68/Baton-Marketplace) 安装 Skill 或插件，分配给角色或员工。 |
-| 定时生成周报 | 在「自动化」配置计划、成员和工作流，查看每轮触发记录。下一轮如何处理上轮结果取决于[自动化设置](docs/27-automations.md)。 |
-| 处理执行中断 | 从控制台查看失败原因。排除问题后，使用任务恢复入口一次重试仍失败的成员，保留成功成员的结果。 |
+| Continue with a different model | Changes to an employee's runtime, model or reasoning level take effect on the next turn. If a new session is needed, the employee can consult their prior execution history. [Session handoff](docs/15-employee-runtime-configuration.md) |
+| Reuse a process or tool | Define steps and handoffs in **Workflows**. Manage plugins and MCP servers in **Extensions**. Install skills or plugins from [Baton Marketplace](https://github.com/dengdai68/Baton-Marketplace) and assign them to employees or roles. |
+| Schedule a weekly report | Choose a schedule, team and workflow in **Automations**. Each run has its own record. [Automation settings](docs/27-automations.md) determine how the next trigger handles the previous result. |
+| Recover interrupted work | Inspect the failure in the console, address the cause, then recover the task to retry members who are still in a failed state. Completed work is preserved. |
 
-## 手机端
+## Mobile
 
-[查看手机安装包](https://github.com/dengdai68/Baton/releases) · [iOS 和 Android 构建说明](apps/mobile/README.md) · [工作空间与 Relay 配置](docs/31-workspace-service.md)
+[Release downloads](https://github.com/dengdai68/Baton/releases) · [Build for iOS and Android](apps/mobile/README.md) · [Workspace and Relay setup](docs/31-workspace-service.md)
 
-- **连接 Mac**。在手机登录页添加工作空间地址，也可以在 Mac 的「设置 → 工作空间 → 远程访问」配置 Relay，点「添加手机」生成配对码，再用手机扫码。
-- **切换工作空间**。点「更多」左上角的空间名称。多个空间可保持登录，切换前先验证目标连接。断线时仍停在当前空间。
-- **处理任务**。在手机上查看任务、回复澄清、检查文件、参与群聊或终止运行中的员工。「更多」用单列卡片进入数字员工、工作流和扩展中心。
+- **Connect to your Mac.** Add a workspace address on the phone's login screen. For Relay access, open **Settings → Workspaces → Remote access** on the Mac, configure Relay, then select **Add Phone** and scan the pairing code.
+- **Switch workspaces.** Tap the workspace name at the top left of **More**. You can stay signed in to multiple workspaces. The phone verifies a connection before switching and keeps the current selection if it goes offline.
+- **Follow up on tasks.** Reply to questions, check files, join chats and stop an employee's active execution. **More** lists Employees, Workflows and Extensions in a single column.
 
 ## CLI
 
-先启动并登录桌面客户端。安装版提供 `baton` 命令，找不到时可在「设置 → CLI」检查和修复。以下命令只查询信息，项目名请换成自己的。
+Launch the desktop app and sign in. If the `baton` command is missing, check **Settings → CLI**. These commands only read information. Replace the sample project name with one of yours.
 
 ```bash
 baton agents list
 baton tasks projects
-baton tasks list --project "林间笔记" --json
+baton tasks list --project "Grove Notes" --json
 baton tasks list --project none
 baton communications list
 baton tasks create --help
 ```
 
-拿到任务 ID 后，运行 `baton tasks collaboration TASK_ID` 看协作记录，或用 `baton tasks files TASK_ID` 列出文件。创建任务默认保存草稿，加 `--start` 才启动。更多命令、字段和脚本用法见 [CLI 指南](docs/21-configuration-cli.md)。
+Use `baton tasks collaboration TASK_ID` to read the record or `baton tasks files TASK_ID` to list files. Creating a task saves a draft by default. Add `--start` to run it immediately. See the [CLI guide](docs/21-configuration-cli.md) for the full command set, input fields and scripting examples.
 
-## 从源码启动
+## Run from source
 
-需要 Git、npm 和 Node.js 22.12 或更高版本，推荐 Node 24。
+Use Git, npm and Node.js 22.12 or later. Node 24 is recommended.
 
 ```bash
 git clone https://github.com/dengdai68/Baton.git
@@ -142,15 +146,17 @@ npm ci
 npm start
 ```
 
-`npm start` 启动 Electron 和本机后台。源码 CLI 入口是 `node cli/main.mjs --help`。界面支持简体中文、繁體中文和 English，可在「设置 → 常规」切换。
+`npm start` launches Electron and its local service. Run `node cli/main.mjs --help` to use the CLI from source. **Settings → General** lets you choose Simplified Chinese, Traditional Chinese or English.
 
-## 仓库目录
+<a name="仓库目录"></a>
 
-| 入口 | 内容 |
+## Repository map
+
+| Directory | Contents |
 | --- | --- |
-| [apps](apps/README.md) · [web](web/README.md) · [client](client/README.md) | 桌面宿主、手机应用、主界面和跨端共用逻辑 |
-| [server](server/README.md) · [cli](cli/README.md) | 工作空间服务、调度、运行时和命令行 |
-| [scripts](scripts/README.md) · [tests](tests/README.md) · [ai](ai/README.md) | 构建、验证、测试和模块注册表 |
-| [.github](.github/AUTOMATION.md) · [.codex](.codex/README.md) · [.interface-design](.interface-design/README.md) | CI、发布、仓库工作流程和设计稿 |
+| [apps](apps/README.md) · [web](web/README.md) · [client](client/README.md) | Desktop and mobile apps, web interface and shared client logic |
+| [server](server/README.md) · [cli](cli/README.md) | Workspace service, task scheduling and command-line tools |
+| [scripts](scripts/README.md) · [tests](tests/README.md) · [ai](ai/README.md) | Build scripts, checks, tests and module registry |
+| [.github](.github/AUTOMATION.md) · [.codex](.codex/README.md) · [.interface-design](.interface-design/README.md) | CI, releases, repository workflows and design files |
 
-[文档索引](docs/README.md) · [贡献指南](CONTRIBUTING.md) · [更新记录](CHANGELOG.md) · [反馈问题](https://github.com/dengdai68/Baton/issues) · [Apache-2.0](LICENSE) · [第三方声明](NOTICE)
+[Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Issues](https://github.com/dengdai68/Baton/issues) · [Apache-2.0](LICENSE) · [Third-party notices](NOTICE)
