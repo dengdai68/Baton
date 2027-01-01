@@ -187,7 +187,7 @@ costCoverage.reported / costCoverage.total 表示报告费用的次数 / 调用�
 
 通知命令支持 --json 和 --help。完整字段与事件类型见 `baton schema notifications`。系统权限由各端设置页面管理。
 
-沟通回复需要人工重试时使用 `communication.failed`。通知偏好的 `push` 字段同时控制手机前台提醒和已配置的后台推送。
+沟通回复需要人工重试时使用 `communication.failed`。通知偏好的 `push` 字段控制手机事件投递和已配置的系统推送。手机仅在后台显示通知。
 
 CLI 连接后台与桌面窗口是否可见无关，保留在 macOS 菜单栏时仍可查询。CLI 在发送认证信息前对私有端点执行最长 10 秒的健康检查；文件权限、端口不可达、超时和实例不匹配分别提示，连接失败的退出码为 5。
 

@@ -1,9 +1,9 @@
 {
   "platforms": ["apple", "android"],
   "apple": {
-    "modules": ["BatonTransportModule"]
+    "modules": ["BatonTransportModule", "BatonMentionLayerModule"]
   },
   "android": {
-    "modules": ["expo.modules.batontransport.BatonTransportModule", "expo.modules.batontransport.BatonKeyboardInsetsModule"]
+    "modules": ["expo.modules.batontransport.BatonTransportModule", "expo.modules.batontransport.BatonKeyboardInsetsModule", "expo.modules.batontransport.BatonMentionLayerModule"]
   }
 }

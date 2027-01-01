@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { AppState, Platform } from 'react-native';
 import * as Device from 'expo-device';
-import { createContext, type ReactNode, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, type ReactNode, use, useCallback, useEffect, useRef, useState } from 'react';
 
 import Transport from 'baton-transport';
 import {disablePush,pushAvailable} from './push';
@@ -19,7 +19,6 @@ export type Reach = 'unknown'|'online'|'offline'|'expired'|'certificate';
 type Entry = {login:Login; client:ApiClient; reach:Reach; checkedAt?:number; pending?:Promise<string>};
 type Session = {
   live: boolean;
-  subscribeAttention(listener:(data:string)=>void): () => void;
   ready: boolean;
   loadError:string;
   retryLoad():void;
@@ -245,11 +244,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => { stopped=true; clearTimeout(timer); subscription.remove(); };
   },[client,expired]);
 
-  const attentionListeners = useMemo(() => new Set<(data:string)=>void>(), [client]);
-  const subscribeAttention = useCallback((listener:(data:string)=>void) => {
-    attentionListeners.add(listener);
-    return () => { attentionListeners.delete(listener); };
-  }, [attentionListeners]);
   const [live, setLive] = useState(false);
   useEffect(() => {
     if (!active || !client || expired) return;
@@ -263,10 +257,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       stop = client.stream('/api/workspace/events', {
         onEvent(type, data) {
           if (disposed) return;
-          if (type === 'attention' && AppState.currentState === 'active') {
-            attentionListeners.forEach(listener => listener(data));
-            return;
-          }
           if (type === 'auth-expired') { if(activeEntry) activeEntry.reach='expired';publish(); return; }
           if (type === 'ready') {
             if(activeEntry) activeEntry.reach='online';publish();setLive(true);
@@ -306,9 +296,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
     connect();
     return () => { disposed = true; subscription.remove(); disconnect(); };
-  }, [active?.id, client, expired, cache, attentionListeners]);
+  }, [active?.id, client, expired, cache]);
 
-  const value:Session={live,ready:ready || !!loadError,loadError,retryLoad:()=>{setLoadError('');retryLoad(n=>n+1);},active,client,expired,login,pair,leave,subscribeAttention,probe,switchTo,
+  const value:Session={live,ready:ready || !!loadError,loadError,retryLoad:()=>{setLoadError('');retryLoad(n=>n+1);},active,client,expired,login,pair,leave,probe,switchTo,
     workspaces:[...entries.values()].map(entry=>entry.login.workspace),reach:id=>{
       const entry=entries.get(id);
       if(!entry)return 'unknown';

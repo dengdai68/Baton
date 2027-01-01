@@ -121,7 +121,7 @@ test('collaboration aligns by sender, never by the human recipient or human filt
     $:selector=>selector==='#collaboration-panel'?dock:{addEventListener(){}},state:{workspace:{pendingQuestions:[]}},workspaceView:()=>({draft:'',collaborationItems:collaborationRecords({
     messages})}),collaborationRecords,clarificationConversationRecords,communicationDayLabel,formatMessageTime,acceptanceReview:()=>null,esc:String,exactTime:String,roleColor:()=> 'color-system',initialsOf:agent=>agent.name?.slice(0,
     1)||'?',messageMentions,collaborationMessageMarkup:content=>content,sendInstruction(){},refreshCollaborationBodies(){},messageAttachments(){return "";},draftAttachments(){return "";},attachmentControls(){
-    return "";},outgoingMessageFeedback(){return '';},outgoingAttachmentMarkup(){return '';},bindTaskAttachments(){},messageMemberButton,bindMemberMentions(){},bindMessageFileReferences(){},pendingHumanQuestions,requestAnimationFrame:callback=>callback()});
+    return "";},outgoingMessageFeedback(){return '';},outgoingAttachmentMarkup(){return '';},bindTaskAttachments(){},messageMemberButton,bindMemberMentions(){},bindFlowcharts(){},api(){},bindMessageFileReferences(){},pendingHumanQuestions,requestAnimationFrame:callback=>callback()});
   render({run:{id:'run',status:'paused',task:{}},messages},[]);
   const articles=dock.innerHTML.match(/<article[\s\S]*?<\/article>/g);
   assert.equal(articles.length,2);assert.match(articles[0],/class="collaboration-row from-human/);assert.match(articles[1],/AGENT-TO-HUMAN/);
@@ -483,7 +483,7 @@ test("acceptance and deletion retain acknowledgement without file counts", async
   const nodes = new Map(), requests = [];
   const context = {
     state: { workspace: { run }, tasks: [{ id: "task", title: "task" }], runs: [{ id: "run", taskId: "task", artifactCount: 2 }] },
-    esc: String, acceptance, run, acceptanceReview: () => acceptance, acceptanceCriteriaMarkup: () => "criteria",
+    esc: String, acceptance, run, upgradeTaskMarkdown(){}, acceptanceReview: () => acceptance, acceptanceCriteriaMarkup: () => "criteria",
     openModal: content => { context.dialogMarkup = String(content); }, toast: () => {}, api: (...args) => { requests.push(args); },
     $: selector => { if (!nodes.has(selector)) nodes.set(selector, { disabled: true, checked: false, handlers: {}, addEventListener(type, handler) { this.handlers[type] = handler; } }); return nodes.get(selector); },
   };

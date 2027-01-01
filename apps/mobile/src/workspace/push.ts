@@ -20,7 +20,7 @@ function serial<T>(work:()=>Promise<T>):Promise<T> {
 }
 export const enrolled = async (session:string) => (await SecureStore.getItemAsync(preference)) === session;
 
-// This phone's choice applies to both the workspace stream and native pushes.
+// This phone's choice controls native push registration.
 const enabledKey = 'baton.notifications.enabled';
 let enabled:boolean | null = null;
 let loading:Promise<boolean> | undefined;

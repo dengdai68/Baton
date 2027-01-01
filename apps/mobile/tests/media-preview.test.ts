@@ -16,3 +16,17 @@ test('media above 500 MiB or with unknown size cannot mount the automatic downlo
   }
   t.diagnostic(`last automatic byte count = ${maxPreviewBytes}; both media types require manual sharing above it`);
 });
+
+test('chat and task Markdown recognize only bounded flowchart fences', async () => {
+  const { lexer, walkTokens } = await import('marked');
+  const { flowchartDefinition } = await import('../../../client/flowcharts.mjs');
+  const definitions: string[] = [];
+  walkTokens(lexer('~~~flowchart\nA[开始] --> B[结束]\n~~~\n\n~~~mermaid\ngraph LR\nA --> B\n~~~'), token => {
+    if (token.type === 'code') definitions.push(flowchartDefinition(token.lang, token.text));
+  });
+  assert.deepEqual(definitions, ['flowchart TD\nA[开始] --> B[结束]', 'graph LR\nA --> B']);
+  assert.equal(flowchartDefinition('js', 'flowchart TD\nA --> B'), '');
+  assert.equal(flowchartDefinition('mermaid', 'sequenceDiagram'), '');
+  assert.equal(flowchartDefinition('flowchart', 'A --> B' + '\n'.repeat(80)), '');
+  assert.equal(flowchartDefinition('flowchart', 'graph LR\n' + 'x'.repeat(4096)), '');
+});

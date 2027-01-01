@@ -368,3 +368,11 @@ test('phone uploads a task input, Mac reopens the draft, and removal revokes the
   assert.equal((await desktop(path,{method:'PUT',body:JSON.stringify({attachmentIds:[]})})).status,200);
   assert.equal((await fetch(phone.origin+file,{headers:phone.headers})).status,400);
 });
+
+test('paired devices can preview flowcharts only through the dedicated POST', () => {
+  for (const scope of ['mobile','desktop']) {
+    assert.equal(deviceApiAllowed('POST','/api/markdown/flowcharts',scope), true);
+    assert.equal(deviceApiAllowed('GET','/api/markdown/flowcharts',scope), false);
+    assert.equal(deviceApiAllowed('POST','/api/markdown/other',scope), false);
+  }
+});

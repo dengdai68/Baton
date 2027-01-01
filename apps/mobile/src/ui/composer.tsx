@@ -5,14 +5,14 @@ import { Image } from 'expo-image';
 import { ArrowUp, AtSign, Image as ImageIcon, Paperclip, X } from 'lucide-react-native';
 import { insertedMentionAt, editMentions, insertMention, mentionParts, type Mention } from '@shared/contracts/addresses.mjs';
 import { type ReactNode, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ViewProps } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, processColor, ScrollView, StyleSheet, Text, TextInput, View, type ViewProps } from 'react-native';
 
 import { $t } from '@/i18n';
 import { fileExtension, isImageName, type LocalAttachment } from '@/lib/attachments';
 import { useTheme } from '@/theme';
 import { Avatar } from './avatar';
 import { Button } from './button';
-import { Txt } from './text';
+import { MentionLayer, mentionStyle, Txt } from './text';
 
 export type Mentionable = { id: string; name: string; color?: string };
 
@@ -111,7 +111,11 @@ export function Composer({ inputLabel, inputHeight, invalid, savedThumbnail, val
         text===value.slice(0,caret-1)+value.slice(caret));
       if (erased) {
         const next=value.slice(0,erased.start)+value.slice(caret);
-        applyEdit(next,editMentions(value,next,mentions,erased.start),erased.start);
+        const tags=editMentions(value,next,mentions,erased.start);
+        // ReactEditText preserves the cursor's distance from the end when the
+        // styled text is replaced. Moving it first would subtract the label twice.
+        if (Platform.OS === 'android') onChange(next,tags);
+        else applyEdit(next,tags,erased.start);
         return;
       }
       return onChange(text,editMentions(value,text,mentions,Math.max(0,position)));
@@ -170,31 +174,39 @@ export function Composer({ inputLabel, inputHeight, invalid, savedThumbnail, val
             })}
           </ScrollView>
         ) : null}
-        <TextInput
-          ref={input}
-          value={mentions.length ? undefined : value}
-          onSelectionChange={mentionables.length ? event=>{
-            const next = event.nativeEvent.selection;
-            setSelection(next);
-            setMentionAt(at => at !== null && next.start === next.end && next.start === at+1 ? at : null);
-          } : undefined}
-          onChangeText={changeText}
-          editable={!disabled}
-          multiline={!askUser}
-          placeholder={placeholder || $t('输入消息…')}
-          placeholderTextColor={askUser ? (scheme === 'dark' ? '#abb2c0' : '#5f6775') : colors.textTertiary}
-          onFocus={() => setFocused(true)}
-          onBlur={() => { setFocused(false); setMentionAt(null); }}
-          onPressIn={() => setMentionAt(null)}
-          accessibilityLabel={inputLabel || $t('消息内容')}
-          style={{ minHeight: inputHeight ?? (askUser ? 34 : 44), ...(inputHeight && {textAlignVertical: 'top' as const}), maxHeight: askUser ? 34 : 160, paddingHorizontal: 12,
-            ...(askUser && Platform.OS === 'android'
-              ? { paddingVertical: 0, textAlignVertical: 'center' as const, includeFontPadding: false }
-              : { paddingTop: askUser ? 6 : 10, paddingBottom: 6, lineHeight: askUser ? 20 : 22 }),
-            fontSize: askUser ? 14 : 16, color: askUser && scheme === 'light' ? '#1b1f26' : colors.text, fontFamily: askUser ? 'Noto Sans SC' : undefined }}
-        >{mentions.length ? <Text>{mentionParts(value,mentions).map((part,index)=>part.tag
-          ? <Text key={index} style={{backgroundColor:colors.accentSoft,color:colors.accentText}}>{part.text}</Text>
-          : part.text)}</Text> : undefined}</TextInput>
+        <View collapsable={false}>
+          {mentions.length > 0 && (
+            <MentionLayer pointerEvents="none" style={StyleSheet.absoluteFill}
+              fillColor={processColor(colors.accentSoft)}
+              ranges={mentions.filter(tag => value.slice(tag.start, tag.end) === '@' + tag.name)
+                .flatMap(tag => [tag.start, tag.end])} />
+          )}
+          <TextInput
+            ref={input}
+            value={mentions.length ? undefined : value}
+            onSelectionChange={mentionables.length ? event=>{
+              const next = event.nativeEvent.selection;
+              setSelection(next);
+              setMentionAt(at => at !== null && next.start === next.end && next.start === at+1 ? at : null);
+            } : undefined}
+            onChangeText={changeText}
+            editable={!disabled}
+            multiline={!askUser}
+            placeholder={placeholder || $t('输入消息…')}
+            placeholderTextColor={askUser ? (scheme === 'dark' ? '#abb2c0' : '#5f6775') : colors.textTertiary}
+            onFocus={() => setFocused(true)}
+            onBlur={() => { setFocused(false); setMentionAt(null); }}
+            onPressIn={() => setMentionAt(null)}
+            accessibilityLabel={inputLabel || $t('消息内容')}
+            style={{ minHeight: inputHeight ?? (askUser ? 34 : 44), ...(inputHeight && {textAlignVertical: 'top' as const}), maxHeight: askUser ? 34 : 160, paddingHorizontal: 12,
+              ...(askUser && Platform.OS === 'android'
+                ? { paddingVertical: 0, textAlignVertical: 'center' as const, includeFontPadding: false }
+                : { paddingTop: askUser ? 6 : 10, paddingBottom: 6, lineHeight: askUser ? 20 : 22 }),
+              fontSize: askUser ? 14 : 16, color: askUser && scheme === 'light' ? '#1b1f26' : colors.text, fontFamily: askUser ? 'Noto Sans SC' : undefined }}
+          >{mentions.length ? <Text>{mentionParts(value,mentions).map((part,index)=>part.tag
+            ? <Text key={index} style={mentionStyle(colors)}>{part.text}</Text>
+            : part.text)}</Text> : undefined}</TextInput>
+        </View>
         {(onAttach || mentionables.length || !hideSubmit) ? <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, paddingBottom: 4 }}>
           {onAttach ? iconButton(Paperclip, $t('添加附件'), () => onAttach('file')) : null}
           {onAttach ? iconButton(ImageIcon, $t('添加图片'), () => onAttach('image')) : null}

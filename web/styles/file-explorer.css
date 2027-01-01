@@ -67,7 +67,10 @@
 
 .working-html-preview { flex:1; min-height:200px; width:100%; border:0; background:white; }
 
-.working-flowchart { display: block; max-width: 100%; height: auto; }
+/* File viewers can override color-scheme. Diagrams follow the app itself. */
+.working-flowchart { display: block; max-width: 100%; height: auto; border-radius: 10px; color-scheme: light dark; }
+html[data-theme="light"] .working-flowchart { color-scheme: only light; }
+html[data-theme="dark"] .working-flowchart { color-scheme: only dark; }
 
 #run-workspace [data-git-directory] { display:contents; }
 #run-workspace .file-git-label {

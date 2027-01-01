@@ -19,7 +19,7 @@ const deliveryChannels = {
   ...channelPatch,
   properties: {
     desktop: { ...channelPatch.properties.desktop, description: '在 Mac 上显示此类通知。' },
-    push: { ...channelPatch.properties.push, description: '手机前台提醒及可选的后台推送。' }
+    push: { ...channelPatch.properties.push, description: '向手机发送此类事件，已配置系统推送的手机仅在后台显示通知。' }
   }
 };
 

@@ -1,5 +1,7 @@
 # 本机 Runtime
 
+Claude Code 启动前核对平台 MCP 配置与 Bridge 声明，市场和平台服务均从本轮授权定义生成私有配置副本，随调用结束清理。Claude Code 初始化时检查 MCP 白名单。已选服务缺失、连接失败或平台工具未装载时继续执行，审计字段 unavailableMcpCount 只统计未连接的市场服务。平台状态见 historyServerStatus 和 historyToolsAvailable。DeepSeek Harness 的 MCP 客户端统一允许启动失败。
+
 Gemini CLI 在普通任务和沟通中通过 --include-directories 允许访问工作目录所在文件系统根下的路径，读写仍受操作系统权限约束。保持原工作目录，不从新增目录自动加载记忆。结构化调用和格式纠正不扩大目录范围。Claude Code 的 api_retry 只保留在执行记录中，控制台显示最终错误和平台重试计划。Antigravity 同一响应步骤的连续正文增量在落盘前合并，遇到工具、步骤变化或结束时分开。
 
 任务与沟通直接返回正文，任务和群聊通过最终正文 `<mention:员工ID/>` 定向投递，经理派工、成员咨询与完成回报共用这一格式。普通 @姓名、引用和代码示例不唤醒成员。仅内部独立的结构化请求需要输出 Schema。

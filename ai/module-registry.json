@@ -111,6 +111,7 @@
         "apps/mobile/tests/projects.test.ts",
         "apps/mobile/tests/drafts.test.ts",
         "apps/mobile/tests/history.test.ts",
+        "apps/mobile/tests/notification-route.test.ts",
         "apps/mobile/tests/e2e/workspace.mjs",
         "apps/mobile/tests/media-preview.test.ts",
         "apps/mobile/tests/link.test.ts",
@@ -165,7 +166,7 @@
       "paths": ["client/"],
       "localReadme": "client/README.md",
       "ownerDoc": "docs/33-baton-trace.md",
-      "tests": ["tests/client-projections.test.mjs"],
+      "tests": ["tests/client-projections.test.mjs", "tests/media-preview.test.mjs"],
       "whenChanged": {
         "mustUpdate": ["docs/33-baton-trace.md", "client/README.md"]
       }

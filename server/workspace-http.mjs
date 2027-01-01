@@ -79,6 +79,7 @@ export function deviceApiAllowed(method, path, scope = "mobile") {
   if (scope === 'mobile' && /^\/api\/agents\/[^/]+\/memories(?:\/|$)/.test(path)) return false;
   if (path === '/api/devices/current/crashes') return scope === 'mobile' && method === 'POST';
   if (path === '/api/devices/current/push') return scope === 'mobile' && ['PUT','DELETE'].includes(method);
+  if (path === '/api/markdown/flowcharts') return method === 'POST';
   if (path === '/api/settings/notifications') return method === 'GET';
   if (path === "/api/projects") return ["GET", "POST"].includes(method);
   if (/^\/api\/projects\/[^/]+$/.test(path)) return method === "PUT";

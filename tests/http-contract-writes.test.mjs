@@ -318,6 +318,9 @@ test('every contracted write accepts a valid example through the production HTTP
     return prepare(paths);
   }, {fixtureBin});
   const write = writer(service, seen);
+  const chart = await write('POST', '/api/markdown/flowcharts', {blocks:[{language:'mermaid',code:'graph LR\nA --> B'}]});
+  assert.equal(chart.flowcharts.length, 1);
+  assert.ok(chart.flowcharts[0].ratio > 0);
   assert.equal((await (await service.request('/api/health')).json()).ok, true);
   const memoryPath = '/api/agents/:id/memories/:memoryId';
   assert.equal((await write('PUT', memoryPath, {content}, {id:member, memoryId})).unchanged, true);

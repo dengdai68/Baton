@@ -145,7 +145,7 @@ attention.mjs 定义六类通知及其本地化标题，供 Mac、CLI 和服务�
 
 日志路径说明中的尖括号作为普通字符翻译，renderer 统一处理 HTML 转义。
 
-手机前台横幅、系统推送和 Mac 通知共享 attention.mjs 的事件标题与一句说明。communication.failed 表示需手动处理的沟通失败。
+手机系统推送和 Mac 通知共享 attention.mjs 的事件标题与一句说明。communication.failed 表示需手动处理的沟通失败。
 
 通知偏好命令提供查询和局部更新；发送验证使用隔离测试。
 
@@ -213,3 +213,5 @@ console-projections.mjs 的 messageFilePath 供桌面和手机解析任务目录
 STREAM_RUNTIME_IDS 包括 portable 和 headless 两组 CLI。任务和沟通控制台共享正文、公开思考、工具与错误的展示规则，保留执行级提示词快照入口。
 
 desktop-edition.mjs 仅供 Node 宿主、后台和 CLI 读取包内版本身份，浏览器不导入。
+
+flowcharts.mjs 统一桌面、手机与工作区的 Mermaid 流程图识别、默认方向和输入上限。

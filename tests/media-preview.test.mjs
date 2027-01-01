@@ -106,6 +106,16 @@ test('authenticated HTTP and CLI enforce working HTML limits, media ranges and f
       body: JSON.stringify({ username: 'fixture', password }) });
     assert.equal(login.status, 200);
     const cookie = login.headers.getSetCookie()[0].split(';')[0];
+    const charts = origin + '/api/markdown/flowcharts';
+    const code = 'A[开始] --> B[完成]';
+    const render = headers => fetch(charts, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify({blocks: [{language:'flowchart', code}, {language:'mermaid', code:'sequenceDiagram'}, {language:'js', code}, {language:'mermaid', code:'graph LR\nA -->'}]}) });
+    assert.equal((await render({})).status, 401);
+    const response = await render({Cookie: cookie});
+    assert.equal(response.status, 200);
+    const { flowcharts } = await response.json();
+    assert.deepEqual(flowcharts.map(item => item.code), [code]);
+    assert.match(flowcharts[0].uri, /^data:image\/svg\+xml;base64,/);
     const api = (url, range, method = 'GET') => fetch(url, { method, headers: { Cookie: cookie, ...(range ? { Range: range } : {}) } });
     const branchUrl = base + '/working-directory/git?path=project';
     await mkdir(join(workspace, 'project'));
@@ -271,6 +281,50 @@ test('Markdown flowcharts render locally and other fences keep their source', as
   assert.match(svg, /完成/);
   assert.doesNotMatch(svg, /@import/);
   assert.equal(rest.length, 0);
+});
+
+test('one passive SVG carries both Baton palettes for file and message previews', async () => {
+  const { markdownFlowcharts, renderFlowcharts } = await import('../server/http/markdown-flowcharts.mjs');
+  const code = 'graph TD\nA[开始] --> B{通过？}\nB -->|是| C[结束]\nstyle C fill:#abc';
+  const [message] = renderFlowcharts([{language:'mermaid', code}]);
+  const [file] = markdownFlowcharts('~~~mermaid\n' + code + '\n~~~');
+  assert.deepEqual(file, message);
+  const svg = Buffer.from(message.uri.split(',')[1], 'base64').toString();
+  assert.match(svg, /prefers-color-scheme: dark/);
+  assert.match(svg, /--surface:#eef3ff/);
+  assert.match(svg, /--surface:#1c2945/);
+  assert.match(svg, /data-shape="diamond"/);
+  assert.match(svg, /data-shape="rectangle"/);
+  assert.match(svg, /fill="#abc"/);
+  assert.doesNotMatch(svg, /@import|<script|<foreignObject|href=/i);
+});
+
+test('semicolon-separated flowcharts preserve all edges, labels and original source', async () => {
+  const { markdownFlowcharts, renderFlowcharts } = await import('../server/http/markdown-flowcharts.mjs');
+  const code = 'graph LR\nA --> B; C --> D';
+  const invalid = 'graph LR\nA -->; B --> C';
+  const blocks = [code, invalid].map(code => ({language: 'mermaid', code}));
+  const markdown = blocks.map(({code}) => '~~~mermaid\n' + code + '\n~~~').join('\n\n');
+  for (const result of [renderFlowcharts(blocks), markdownFlowcharts(markdown)]) {
+    assert.deepEqual(result.map(item => item.code), [code]);
+    const svg = Buffer.from(result[0].uri.split(',')[1], 'base64').toString();
+    assert.match(svg, /data-from="A" data-to="B"/);
+    assert.match(svg, /data-from="C" data-to="D"/);
+  }
+  const [labels] = renderFlowcharts([{language: 'mermaid', code: 'graph TD; A["开始;继续"] -->|是;否| B[收;尾];'}]);
+  const svg = Buffer.from(labels.uri.split(',')[1], 'base64').toString();
+  for (const label of ['开始;继续', '是;否', '收;尾']) assert.ok(svg.includes(label));
+  assert.deepEqual(renderFlowcharts([{language:'flowchart', code:'A --> B; C -->'}]), []);
+});
+
+test('incomplete flowchart edges keep the entire source without hiding valid sibling diagrams', async () => {
+  const { markdownFlowcharts } = await import('../server/http/markdown-flowcharts.mjs');
+  const valid = 'graph LR\nA[单节点]';
+  for (const edge of ['A -->', 'A --> B -->|通过|', 'A -.->  ', 'A ==>;','A ---', 'A -->\nB --> C']) {
+    const content = '~~~mermaid\ngraph LR\n' + edge + '\n~~~\n\n~~~mermaid\n' + valid + '\n~~~';
+    assert.deepEqual(markdownFlowcharts(content).map(item => item.code), [valid], edge);
+  }
+  assert.deepEqual(markdownFlowcharts('~~~flowchart\nA -->\n~~~'), []);
 });
 
 test('HTML preview resolves only local passive resources', async () => {

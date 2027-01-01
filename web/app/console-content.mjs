@@ -3,7 +3,7 @@ import { setHtml, html as viewHtml } from "../html.mjs";
 import { $t } from "/client/i18n.mjs";
 import { captureConsoleReading, restoreConsoleReading } from "../console-stream.mjs";
 import { ByteCache } from "/client/byte-cache.mjs";
-import { formatCommunicationContent, bindMessageFileReferences } from "../communication.js";
+import { formatCommunicationContent, bindFlowcharts, bindMessageFileReferences } from "../communication.js";
 import { consoleContentTokens, editDiff, isShellTool, shellCommandText, shellTokens, toolCommandSummary, toolEditInput, toolFileInput } from "/client/console-projections.mjs";
 import { state, workspaceView } from "./state.mjs";
 import { loadVendor, $ } from "./components.mjs";
@@ -42,7 +42,7 @@ function markdownContent(text, workspacePath, runId) {
 // Upgrade the plain text fallback without repainting dialogs or resetting confirmation.
 export async function upgradeTaskMarkdown(host, run) {
   const text = host?.textContent;
-  if (!text?.includes('[')) return;
+  if (!text || (!text.includes('[') && !/(?:`{3,}|~{3,})\s*(?:mermaid|flowchart)\b/i.test(text))) return;
   if (!markdownReady()) {
     try { await Promise.all([loadVendor('marked'), loadVendor('dompurify')]); }
     catch { return; }
@@ -50,6 +50,7 @@ export async function upgradeTaskMarkdown(host, run) {
   if (!host.isConnected) return;
   const workspacePath = run.task.workspacePath || null;
   setHtml(host, viewHtml`<div class="communication-markdown">${markdownContent(text, workspacePath, run.id)}</div>`);
+  void bindFlowcharts(host, api);
   bindMessageFileReferences(host, {runId:run.id, workspacePath});
 }
 

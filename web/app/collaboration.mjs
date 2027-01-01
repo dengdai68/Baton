@@ -7,7 +7,7 @@ import { $t, $tm } from "/client/i18n.mjs";
 import { onHistoryStart } from "../console-stream.mjs";
 import { createFloatingList, closeFloatingList } from "../floating-list.mjs";
 import { paintMentions, composerCaretRect, MENTION_LIST_WIDTH, revealMention, communicationDayLabel, imageAttachment, bindImagePaste, attachmentControls, draftAttachments, messageAttachments, outgoingMessageFeedback, outgoingAttachmentMarkup, attachmentImageError, openAttachmentImage,
-  downloadAttachment, bindMessageFileReferences, messageMemberButton, bindMemberMentions, plainMentions, memberMentionMarkup } from "../communication.js";
+  downloadAttachment, bindFlowcharts, bindMessageFileReferences, messageMemberButton, bindMemberMentions, plainMentions, memberMentionMarkup } from "../communication.js";
 import { mentionables, workspaceAgents, collaborationRecords, clarificationConversationRecords, formatExactTime as exactTime, formatMessageTime, partyName } from "/client/console-projections.mjs";
 import { rememberCollaboration, state, session, workspaceView, pendingHumanQuestions } from "./state.mjs";
 import { failedRunRecovery, laneRecovery } from "./recovery.mjs";
@@ -407,6 +407,7 @@ export function createCollaboration({ lanes, renderWorkspace, loadWorkspace, ope
         setHtml(template, renderRow(item, divider));
         const article = template.content.lastElementChild;
         bindMemberMentions(article);
+        void bindFlowcharts(article, api);
         bindMessageFileReferences(article, scope);
         const form = entry?.article.querySelector('[data-clarification-batch]');
         const replacement = form && article.querySelector('[data-clarification-batch]');

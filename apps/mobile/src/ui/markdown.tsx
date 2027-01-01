@@ -1,11 +1,16 @@
+import { useQuery } from '@tanstack/react-query';
+import { flowchartDefinition } from '@shared/flowcharts.mjs';
+import { useWorkspaceKey } from '@/api/queries';
+import { useClient } from '@/workspace/session';
 import { mentionMarkdown, messageTokenizer, mentionKey, mentionLabel } from '@shared/contracts/addresses.mjs';
 // Safe Markdown for collaboration, chat and file previews. Parsed with marked
 // (the Mac client's parser) and rendered to native views: raw HTML is shown as
 // text, only http(s)/mailto links open, @mentions of known members are tinted.
-import { type Token, type Tokens, Tokenizer, lexer } from 'marked';
+import { type Token, type Tokens, Tokenizer, lexer, walkTokens } from 'marked';
 import { type ReactNode, useMemo } from 'react';
-import { Linking, ScrollView, Text, type TextStyle, View } from 'react-native';
+import { Platform, StyleSheet, processColor, Linking, ScrollView, Text, type TextStyle, View } from 'react-native';
 
+import { MentionLayer, mentionStyle } from './text';
 import { WebView } from 'react-native-webview';
 import { monoFont, useTheme } from '@/theme';
 
@@ -16,7 +21,7 @@ const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\
 const decodeEntities = (value: string) =>
   value.replace(/&(amp|lt|gt|quot|#39);/g, (_, name) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[name as 'amp']);
 
-export function Markdown({ content, renderImage, flowcharts, mentions = [], size = 'read', tone, textStyle }: Props) {
+export function Markdown({ content, renderImage, flowcharts: supplied, mentions = [], size = 'read', tone, textStyle }: Props) {
   const theme = useTheme();
   const { colors, type } = theme;
   const tokens = useMemo(() => {
@@ -26,6 +31,23 @@ export function Markdown({ content, renderImage, flowcharts, mentions = [], size
       return [{ type: 'paragraph', raw: content, text: content, tokens: [{ type: 'text', raw: content, text: content }] }] as Token[];
     }
   }, [content]);
+  const blocks = useMemo(() => {
+    const charts: {language: string; code: string}[] = [];
+    if (!supplied) walkTokens(tokens, token => {
+      if (token.type === 'code' && charts.length < 12 && flowchartDefinition(token.lang, token.text))
+        charts.push({ language: token.lang!, code: token.text });
+    });
+    return charts;
+  }, [tokens, supplied]);
+  const client = useClient();
+  const scope = useWorkspaceKey();
+  const preview = useQuery({
+    queryKey: [...scope, 'flowcharts', blocks],
+    enabled: blocks.length > 0,
+    queryFn: () => client.post<{flowcharts: Flowchart[]}>('/api/markdown/flowcharts', { blocks }),
+    staleTime: Infinity, retry: false,
+  });
+  const flowcharts = supplied ?? preview.data?.flowcharts;
   const mentionPattern = useMemo(() => {
     const names = [...new Set(mentions.filter(Boolean).map(mentionKey))].sort((a, b) => b.length - a.length);
     return names.length ? new RegExp('((?:' + names.map(escapeRegExp).join('|') + '))', 'g') : null;
@@ -40,7 +62,10 @@ export function Markdown({ content, renderImage, flowcharts, mentions = [], size
     if (!mentionPattern) return text;
     return text.split(mentionPattern).map((part, index) =>
       index % 2 ? (
-        <Text key={key + ':' + index} style={{ color: colors.accentText, backgroundColor: colors.accentSoft, fontWeight: '500' }}>{mentionLabel(part,mentions)}</Text>
+        Platform.OS === 'android' ? <Text key={key + ':' + index} style={mentionStyle(colors)}>{mentionLabel(part,mentions)}</Text> :
+        <View key={key + ':' + index} style={{ backgroundColor: colors.accentSoftHover, borderRadius: 3, paddingHorizontal: 3 }}>
+          <Text style={[baseText, mentionStyle(colors)]}>{mentionLabel(part,mentions)}</Text>
+        </View>
       ) : (
         part
       ),
@@ -91,6 +116,16 @@ export function Markdown({ content, renderImage, flowcharts, mentions = [], size
     });
   }
 
+  function paragraphText(id: string, children: ReactNode) {
+    const text = <Text key={id} selectable style={baseText}>{children}</Text>;
+    if (!mentionPattern || Platform.OS !== 'android') return text;
+    return <View key={id} collapsable={false} style={{ paddingHorizontal: 3 }}>
+      <MentionLayer pointerEvents="none" style={StyleSheet.absoluteFill}
+        mentionColor={processColor(colors.accentText)} fillColor={processColor(colors.accentSoftHover)} />
+      {text}
+    </View>;
+  }
+
   // Native image viewers must sit outside selectable Text, including in list items.
   function paragraph(parts: Token[], key: string) {
     const children: ReactNode[] = [];
@@ -98,7 +133,7 @@ export function Markdown({ content, renderImage, flowcharts, mentions = [], size
     function flush(end: number) {
       if (end <= start) return;
       const id = key + '.text.' + start;
-      children.push(<Text key={id} selectable style={baseText}>{inline(parts.slice(start, end), id)}</Text>);
+      children.push(paragraphText(id, inline(parts.slice(start, end), id)));
     }
     if (renderImage) parts.forEach((part, index) => {
       if (part.type !== 'image' && part.type !== 'link') return;
@@ -120,7 +155,7 @@ export function Markdown({ content, renderImage, flowcharts, mentions = [], size
         return paragraph((token as Tokens.Paragraph).tokens, key);
       case 'text': {
         const text = token as Tokens.Text;
-        return text.tokens ? paragraph(text.tokens, key) : <Text key={key} selectable style={baseText}>{textWithMentions(text.text, key)}</Text>;
+        return text.tokens ? paragraph(text.tokens, key) : paragraphText(key, textWithMentions(text.text, key));
       }
       case 'heading': {
         const heading = token as Tokens.Heading;
@@ -133,15 +168,15 @@ export function Markdown({ content, renderImage, flowcharts, mentions = [], size
       }
       case 'code': {
         const code = token as Tokens.Code;
-        const diagram = /^(mermaid|flowchart)$/i.test(code.lang || '') && flowcharts?.find(item => item.code === code.text);
+        const diagram = flowchartDefinition(code.lang, code.text) && flowcharts?.find(item => item.code === code.text);
         if (diagram && /^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/.test(diagram.uri)) {
-          const html = `<meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><style>*{margin:0}img{width:100%;display:block}</style><img src="${diagram.uri}" alt="">`;
-          return <View key={key} accessible accessibilityLabel={code.text} style={{ width: '100%', aspectRatio: diagram.ratio }}>
-            <WebView source={{html}} originWhitelist={['*']} javaScriptEnabled={false} domStorageEnabled={false} allowFileAccess={false} scrollEnabled={false} />
+          const html = `<meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><style>:root{color-scheme:only ${theme.scheme};background:${colors.bgCanvas}}*{margin:0}img{width:100%;display:block}</style><img src="${diagram.uri}" alt="">`;
+          return <View key={key} accessible accessibilityLabel={code.text} style={{ width: '100%', aspectRatio: diagram.ratio, borderRadius: 10, overflow: 'hidden', backgroundColor: colors.bgCanvas }}>
+            <WebView style={{backgroundColor: colors.bgCanvas}} source={{html}} originWhitelist={['*']} javaScriptEnabled={false} domStorageEnabled={false} allowFileAccess={false} scrollEnabled={false} />
           </View>;
         }
         return (
-          <ScrollView key={key} horizontal showsHorizontalScrollIndicator={false} style={{ borderRadius: 6, borderWidth: 1, borderColor: colors.borderSubtle, backgroundColor: colors.codeBg }} contentContainerStyle={{ padding: 10 }}>
+          <ScrollView key={key} horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0, borderRadius: 6, borderWidth: 1, borderColor: colors.borderSubtle, backgroundColor: colors.codeBg }} contentContainerStyle={{ padding: 10 }}>
             <Text selectable style={{ fontFamily: monoFont, fontSize: 13, lineHeight: 19, color: colors.text }}>{code.text}</Text>
           </ScrollView>
         );

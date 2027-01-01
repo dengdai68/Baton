@@ -106,3 +106,15 @@ test('only a newly entered @ triggers suggestions, including mid-draft edits', (
   assert.equal(insertedMentionAt('','@员工',{start:0,end:0}),null);
   assert.equal(insertedMentionAt('@','@',{start:1,end:1}),null);
 });
+
+test('mention highlights follow UTF-16 ranges across wraps, leaving typed names unmarked', () => {
+  const member = {id:'qa', name:'小李'};
+  const prefix = '🙂 @小李\n';
+  const draft = insertMention(prefix+'@', [], prefix.length, prefix.length+1, member);
+  const [tag] = draft.mentions;
+  assert.deepEqual([tag.start, tag.end], [7, 10]);
+  assert.deepEqual(mentionParts(draft.value, draft.mentions), [
+    {text:prefix, tag:false}, {text:'@小李', tag:true}, {text:' ', tag:false},
+  ]);
+  assert.equal(mentionParts(draft.value.replace('\n@小李','\n@小陈'), draft.mentions).some(p=>p.tag), false);
+});

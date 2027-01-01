@@ -1,3 +1,4 @@
+import { flowchartDefinition } from '../client/flowcharts.mjs';
 import { messageFilePath } from '../client/console-projections.mjs';
 export { messageFilePath };
 import { resolveAddresses, encodeMentions, mentionMarkdown, messageTokenizer, messageMentions, mentionKey, mentionLabel, editMentions, insertMention, mentionParts } from '../client/contracts/addresses.mjs';
@@ -347,6 +348,38 @@ export function fileToken(token, root, scope) {
   token.href = referencePrefix + encodeURIComponent(path);
 }
 
+const chartCache = new ByteCache({maxEntries: 60, maxBytes: 4 * 1024 * 1024});
+
+// Upgrade sanitized code blocks only. Keep the fallback on older or offline workspaces.
+export async function bindFlowcharts(host, api, supplied) {
+  const nodes = [];
+  const blocks = [];
+  for (const node of host.querySelectorAll('pre > code[class]')) {
+    const language = node.className.match(/(?:^|\s)language-(mermaid|flowchart)(?:\s|$)/i)?.[1];
+    const code = node.textContent.replace(/\n$/, '');
+    if (!flowchartDefinition(language, code)) continue;
+    nodes.push(node);
+    blocks.push({language, code});
+    if (blocks.length === 12) break;
+  }
+  if (!blocks.length) return;
+  let diagrams = supplied;
+  if (!diagrams) {
+    const body = JSON.stringify({blocks});
+    if (!chartCache.has(body)) chartCache.set(body, api('/api/markdown/flowcharts', {method:'POST', body}));
+    try { diagrams = (await chartCache.get(body)).flowcharts; } catch { return; }
+  }
+  nodes.forEach((node, index) => {
+    const diagram = diagrams?.find(item => item.code === blocks[index].code);
+    if (!diagram || !/^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/.test(diagram.uri)) return;
+    const image = document.createElement('img');
+    image.src = diagram.uri;
+    image.alt = $t("流程图");
+    image.className = 'working-flowchart';
+    node.parentElement?.replaceWith(image);
+  });
+}
+
 export function bindMessageFileReferences(host, scope) {
   const { base, onOpen, runId, workspacePath, documentPath } = scope;
   for (const link of host.querySelectorAll?.('.communication-markdown a[href], .markdown-preview a[href]') || []) {
@@ -626,6 +659,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       setHtml(list, rendered);
       bindMemberMentions(list);
       const base = '/api/communications/' + encodeURIComponent(currentId) + '/working-directory/content';
+      for (const message of list.querySelectorAll('.communication-markdown')) void bindFlowcharts(message, api);
       bindMessageFileReferences(list, {base, onOpen: path => openFilePreview(base, path)});
       if (state.loadingOlder) {
         const match = anchor && [...list.querySelectorAll('[data-chat-message]')].find(row => row.dataset.chatMessage === anchor.dataset.chatMessage);
