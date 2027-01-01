@@ -4,8 +4,9 @@ import { mentionMarkdown, messageTokenizer, mentionKey, mentionLabel } from '@sh
 // text, only http(s)/mailto links open, @mentions of known members are tinted.
 import { type Token, type Tokens, Tokenizer, lexer } from 'marked';
 import { type ReactNode, useMemo } from 'react';
-import { Linking, ScrollView, Text, type TextStyle, View } from 'react-native';
+import { Platform, StyleSheet, processColor, Linking, ScrollView, Text, type TextStyle, View } from 'react-native';
 
+import { MentionLayer, mentionStyle } from './text';
 import { WebView } from 'react-native-webview';
 import { monoFont, useTheme } from '@/theme';
 
@@ -40,7 +41,10 @@ export function Markdown({ content, renderImage, flowcharts, mentions = [], size
     if (!mentionPattern) return text;
     return text.split(mentionPattern).map((part, index) =>
       index % 2 ? (
-        <Text key={key + ':' + index} style={{ color: colors.accentText, backgroundColor: colors.accentSoft, fontWeight: '500' }}>{mentionLabel(part,mentions)}</Text>
+        Platform.OS === 'android' ? <Text key={key + ':' + index} style={mentionStyle(colors)}>{mentionLabel(part,mentions)}</Text> :
+        <View key={key + ':' + index} style={{ backgroundColor: colors.accentSoftHover, borderRadius: 3, paddingHorizontal: 3 }}>
+          <Text style={[baseText, mentionStyle(colors)]}>{mentionLabel(part,mentions)}</Text>
+        </View>
       ) : (
         part
       ),
@@ -91,6 +95,16 @@ export function Markdown({ content, renderImage, flowcharts, mentions = [], size
     });
   }
 
+  function paragraphText(id: string, children: ReactNode) {
+    const text = <Text key={id} selectable style={baseText}>{children}</Text>;
+    if (!mentionPattern || Platform.OS !== 'android') return text;
+    return <View key={id} collapsable={false} style={{ paddingHorizontal: 3 }}>
+      <MentionLayer pointerEvents="none" style={StyleSheet.absoluteFill}
+        mentionColor={processColor(colors.accentText)} fillColor={processColor(colors.accentSoftHover)} />
+      {text}
+    </View>;
+  }
+
   // Native image viewers must sit outside selectable Text, including in list items.
   function paragraph(parts: Token[], key: string) {
     const children: ReactNode[] = [];
@@ -98,7 +112,7 @@ export function Markdown({ content, renderImage, flowcharts, mentions = [], size
     function flush(end: number) {
       if (end <= start) return;
       const id = key + '.text.' + start;
-      children.push(<Text key={id} selectable style={baseText}>{inline(parts.slice(start, end), id)}</Text>);
+      children.push(paragraphText(id, inline(parts.slice(start, end), id)));
     }
     if (renderImage) parts.forEach((part, index) => {
       if (part.type !== 'image' && part.type !== 'link') return;
@@ -120,7 +134,7 @@ export function Markdown({ content, renderImage, flowcharts, mentions = [], size
         return paragraph((token as Tokens.Paragraph).tokens, key);
       case 'text': {
         const text = token as Tokens.Text;
-        return text.tokens ? paragraph(text.tokens, key) : <Text key={key} selectable style={baseText}>{textWithMentions(text.text, key)}</Text>;
+        return text.tokens ? paragraph(text.tokens, key) : paragraphText(key, textWithMentions(text.text, key));
       }
       case 'heading': {
         const heading = token as Tokens.Heading;

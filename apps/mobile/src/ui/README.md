@@ -5,3 +5,5 @@
 沟通与协作记录共用 `composer.tsx`。Android 的原生键盘测量视图放在禁用指针事件的 React Native `View` 内，屏幕仍可接收文本框、发送按钮和列表的触摸。
 
 Markdown 用 renderImage 将任务中的本地图片引用交给协作记录读取，原生图片控件和可选择文字分开排版。
+
+点名文字共用 text.tsx 的 mentionStyle。composer.tsx 在多行编辑框下绘制原生圆角底色，markdown.tsx 在 Android 正文中沿文字排版路径绘制圆角底色，保留原生选择与复制能力。iOS 正文使用带左右留白的行内圆角视图。

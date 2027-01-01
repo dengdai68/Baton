@@ -6,7 +6,7 @@
 
 任务与群聊用员工 ID 标签[点名](../server/prompts.mjs)，提交验收和自动化失败见[协调工具](../server/history/coordinate.mjs)，普通答复结束本轮。见[协调测试](../tests/coordinate.test.mjs)与[空闲巡检测试](../tests/task-patrol.test.mjs)。
 
-[能力检测](../server/runtime/native-capabilities.mjs) · [技能隔离](../server/runtime/extensions.mjs) · [模块注册表](../ai/module-registry.json)。
+[能力检测](../server/runtime/native-capabilities.mjs) · [MCP 与技能](../server/runtime/extensions.mjs) · [模块注册表](../ai/module-registry.json)。
 
 | 模块 | 入口文件 | 负责文档 | 代表测试（tests/） |
 | --- | --- | --- | --- |
@@ -22,7 +22,7 @@
 | 插件与 MCP 市场 | [实例配置](../server/workspace-config.mjs)、 [server/runtime/configuration.mjs](../server/runtime/configuration.mjs)、[server/runtime/marketplace.mjs](../server/runtime/marketplace.mjs) | [Baton 市场清单](15-employee-runtime-configuration.md#baton-市场清单) | [marketplace](../tests/marketplace.test.mjs) |
 | 沟通、[点名解析](../client/contracts/addresses.mjs)与员工历史 MCP 查询 | [server/communication.mjs](../server/communication.mjs)、[server/history/index.mjs](../server/history/index.mjs) | [长期沟通](17-communication.md)、[历史可见性](19-agent-history.md) | [communication](../tests/communication.test.mjs)、[history](../tests/history.test.mjs) |
 | 工作空间与身份 | [Relay 开启重读地址](../server/relay-account.mjs)、 [server/auth.mjs](../server/auth.mjs)、[server/workspace-http.mjs](../server/workspace-http.mjs)、[relay/server.mjs](../relay/server.mjs) | [控制台认证](14-console-authentication.md)、[工作空间](31-workspace-service.md) | [auth](../tests/auth.test.mjs)、[workspace-service](../tests/workspace-service.test.mjs)、[relay](../tests/relay.test.mjs) |
-| 桌面、手机与通知 | [apps/electron/main.mjs](../apps/electron/main.mjs)、[apps/mobile/src/](../apps/mobile/src/)、[server/attention.mjs](../server/attention.mjs) | [桌面宿主](18-electron-client.md)、[前台通知与可选设备推送](34-push-notifications.md) | [electron](../tests/electron.test.mjs)、[attention-http](../tests/attention-http.test.mjs) |
+| 桌面、手机与通知 | [apps/electron/main.mjs](../apps/electron/main.mjs)、[apps/mobile/src/](../apps/mobile/src/)、[server/attention.mjs](../server/attention.mjs) | [桌面宿主](18-electron-client.md)、[桌面通知与手机后台推送](34-push-notifications.md) | [electron](../tests/electron.test.mjs)、[attention-http](../tests/attention-http.test.mjs) |
 | 页面、[项目导航](../web/app/projects.mjs)与[控制台弹窗](../web/app/workspace.mjs) | [web/app.js](../web/app.js)、[web/app/](../web/app/)、[web/styles/](../web/styles/)、[web/task-lanes.mjs](../web/task-lanes.mjs) | [设计](06-design-system.md)、[Baton Trace](33-baton-trace.md) | [renderer-startup](../tests/renderer-startup.test.mjs)、[run-timeline](../tests/run-timeline.test.mjs) |
 | CLI | [cli/main.mjs](../cli/main.mjs)、[cli/commands.mjs](../cli/commands.mjs) | [命令与授权](21-configuration-cli.md) | [configuration-cli](../tests/configuration-cli.test.mjs)、[cli-help](../tests/cli-help.test.mjs) |
 

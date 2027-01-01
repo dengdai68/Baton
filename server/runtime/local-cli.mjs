@@ -4,7 +4,8 @@ import { nativeUsageCollector } from './usage.mjs';
 import { spawn } from "node:child_process";
 import { access, mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { fileURLToPath } from 'node:url';
 import { runDshSdk } from "./dsh.mjs";
 import {runPortableCli} from './portable-cli.mjs';
@@ -431,6 +432,24 @@ async function executeJsonl({ runId, executionKey = runId, command, args, cwd, e
   }
 }
 
+// Claude may send its first model request before we consume system/init.
+// Only pass private snapshots of the authorized definitions to the child.
+async function claudeBridgeConfig({configPath, servers}, directory) {
+  const snapshot = JSON.stringify({mcpServers: servers});
+  let configured;
+  try {
+    configured = JSON.parse(await readFile(configPath, "utf8"));
+  } catch {
+    throw new Error("无法校验平台 MCP 配置，已停止启动");
+  }
+  if (!isDeepStrictEqual(configured, JSON.parse(snapshot))) {
+    throw new Error("平台配置包含未选择的 MCP 或与授权定义不一致，已停止启动");
+  }
+  const path = join(directory, "platform-mcp.json");
+  await writeFile(path, snapshot, {mode:0o600, flag:"wx"});
+  return path;
+}
+
 async function invokeClaudeCodeCli(input, settingsFile) {
   const { runtime, workspacePath, traceDirectory, finalPath, outputSchema, prompt, runId, onEvent, apiRetryTimeoutMs, idleTimeoutMs } = input;
   const extensions = await selectedExtensions(runtime);
@@ -463,10 +482,10 @@ async function invokeClaudeCodeCli(input, settingsFile) {
   for (const pluginPath of nativeRuntime.pluginPaths || []) args.push("--plugin-dir", pluginPath);
   if(Object.keys(extensions).length) {
     const mcpServers=Object.fromEntries(Object.entries(extensions).map(([name,{ref}])=>[name,{command:process.execPath,args:[fileURLToPath(new URL('./mcp-launcher.mjs',import.meta.url)),ref.path,ref.sha256,name],...(process.versions.electron?{env:{ELECTRON_RUN_AS_NODE:'1'}}:{})}]));
-    const selectedMcp=join(traceDirectory,'baton-market-mcp.json');
+    const selectedMcp=join(dirname(settingsFile),'baton-market-mcp.json');
     await writeFile(selectedMcp,JSON.stringify({mcpServers}),{mode:0o600});args.push('--mcp-config',selectedMcp);
   }
-  if (input.historyMcp) args.push("--mcp-config",input.historyMcp.configPath);
+  if (input.historyMcp) args.push("--mcp-config",await claudeBridgeConfig(input.historyMcp, dirname(settingsFile)));
   // --mcp-config/--plugin-dir are variadic; separate the positional prompt.
   args.push("--", prompt);
   let finalText = "", terminalFailure = null, recovered = false;
@@ -501,20 +520,24 @@ async function invokeClaudeCodeCli(input, settingsFile) {
       if (failure) { terminalFailure = failure; recovered = false; }
       else if (event.type === "result" && event.subtype === "success" && !event.is_error) recovered = true;
       if (event.type === 'system' && event.subtype === 'init') {
-        const allowed = new Set([...Object.keys(extensions), ...Object.keys(input.historyMcp?.servers || {})]);
-        if ((event.mcp_servers || []).some(server => !allowed.has(server.name))) throw new Error('运行时加载了未选择的 MCP，已停止执行');
-        if (Object.keys(extensions).some(name => !event.mcp_servers?.some(server => server.name === name && server.status === 'connected'))) throw new Error('所选 MCP 未就绪，请检查市场配置和本机服务');
+        const selected = Object.keys(extensions);
+        const platform = Object.keys(input.historyMcp?.servers || {});
+        const allowed = new Set([...selected, ...platform]);
+        const servers = event.mcp_servers ?? [];
+        if (servers.some(server => !allowed.has(server.name))) throw new Error('运行时加载了未选择的 MCP，已停止执行');
+        // Claude may omit a rejected name entirely (e.g. a reserved name).
+        // Readiness is diagnostic only. Never restart a turn for a missing tool.
+        const connected = new Set(servers.filter(server => server.status === 'connected').map(server => server.name));
         normalized.data.extensionIds = (runtime.extensionManifest || []).map(ref => ref.id);
-        normalized.data.selectedMcpCount = Object.keys(extensions).length;
-      }
-      if (event.type === "system" && event.subtype === "init" && input.historyMcp) {
-        const required = Object.keys(input.historyMcp.servers).filter(name=>name !== 'baton_memory');
-        const reported = event.mcp_servers?.filter(server=>required.includes(server.name)) || [];
-        if (reported.some(server=>server.status !== 'connected')) throw new Error("平台历史 MCP 未就绪，保留当前投递重试");
-        const loaded = required.every(server=>(event.tools || []).some(name=>name.startsWith('mcp__'+server+'__')));
-        normalized.data.historyServerStatus = reported.length === required.length ? "connected" : "unreported";
-        normalized.data.historyToolsAvailable = loaded;
-        if (reported.length && Array.isArray(event.tools) && !loaded) throw new Error("平台历史 MCP 工具未装载，保留当前投递重试");
+        normalized.data.selectedMcpCount = selected.length;
+        normalized.data.unavailableMcpCount = selected.filter(name => !connected.has(name)).length;
+        if (input.historyMcp) {
+          const history = platform.filter(name => name !== 'baton_memory');
+          const failed = servers.some(server => history.includes(server.name) && server.status !== 'connected');
+          normalized.data.historyServerStatus = failed ? 'unavailable' : history.every(name => connected.has(name)) ? 'connected' : 'unreported';
+          normalized.data.historyToolsAvailable = !failed && history.every(server =>
+            Array.isArray(event.tools) && event.tools.some(name => typeof name === 'string' && name.startsWith('mcp__' + server + '__')));
+        }
       }
       // A message may contain several text/thinking/tool blocks. Preserve all
       // blocks in provider order rather than choosing just the first tool.

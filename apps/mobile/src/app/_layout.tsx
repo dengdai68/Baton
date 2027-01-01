@@ -15,8 +15,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { queryClient } from '@/lib/query';
 import { ThemeProvider, useTheme } from '@/theme';
 import { ToastProvider } from '@/ui/toast';
-import {ForegroundNotifications,usePushLifecycle} from '@/workspace/push-lifecycle';
-import {useNotificationsAllowed} from '@/workspace/push';
+import {usePushLifecycle} from '@/workspace/push-lifecycle';
 import { SessionProvider, useSession } from '@/workspace/session';
 
 void SplashScreen.preventAutoHideAsync();
@@ -31,7 +30,6 @@ function WorkspaceDetail({children}:{children:ReactNode}) {
 }
 
 function Shell() {
-  const notificationsOn = useNotificationsAllowed();
   usePushLifecycle();
   const [fontLoaded,fontError] = useFonts({'Noto Sans SC':require('@shared/fonts/NotoSansSC-VariableFont.ttf')});
   const { scheme, colors } = useTheme();
@@ -78,7 +76,6 @@ function Shell() {
         <Stack.Screen name="task/confirm" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.8, 1], sheetGrabberVisible: true }} />
         <Stack.Screen name="chat/new" options={{ presentation: 'modal' }} />
       </Stack>
-      {notificationsOn && active && !expired && <ForegroundNotifications key={active.id + active.addedAt} />}
     </NavigationThemeProvider>
   );
 }

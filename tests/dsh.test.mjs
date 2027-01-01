@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { createMarketplace } from '../server/runtime/marketplace.mjs';
 import { createStore } from '../server/store.mjs';
 import { separateRuntimeSession } from '../server/runtime/trace-event.mjs';
 import { runDshCli, executionContent, RuntimeCancelledError, RuntimeSessionMissingError } from '../server/runtime/local-cli.mjs';
@@ -20,6 +21,7 @@ const fs=require('node:fs'),readline=require('node:readline'),path=require('node
 const rows=JSON.parse(fs.readFileSync(process.argv.at(-1),'utf8'));
 const mode=fs.readFileSync(path.join(process.cwd(),'mode'),'utf8');
 const instructions=JSON.parse(fs.readFileSync(rows.at(-1).insert.at(-1).config.instructionsPath,'utf8'));
+if(mode==='optional-mcp')fs.writeFileSync('mcp-flags.json',JSON.stringify(rows.at(-1).insert.filter(row=>row.name==='@deepseek-ai/dsh-mcp-client').map(row=>row.config.failOnStartupError)));
 if(!instructions.systemPrompt.includes('{{literal}}'))process.exit(8);
 if(rows.find(r=>r.id==='skill-filesystem').config.includeDefaultRoots!==false)process.exit(9);
 const send=m=>process.stdout.write(JSON.stringify({jsonrpc:'2.0',...m})+'\\n');
@@ -232,4 +234,15 @@ test('DeepSeek Harness cancellation and launch fencing release only their own ex
   assert.equal(terminateExecution(input.runId, 'test cancellation'), true);
   await assert.rejects(promise, RuntimeCancelledError); assert.equal(hasActiveExecution(input.runId), false);
   await assert.rejects(runDshCli({ ...input, canStart: () => false }), RuntimeCancelledError);
+});
+
+test('DSH makes market and platform MCP startup optional',async t=>{
+  const {root,input}=await setup(t,'optional-mcp');
+  const market=createMarketplace(root);
+  const entry=await market.add({kind:'mcp',name:'Example',description:'Offline test',content:JSON.stringify({mcpServers:{example:{command:'node'}}})});
+  Object.assign(input.runtime,await market.resolve({pluginIds:[],mcpIds:[entry.id]},'dsh'));
+  input.historyMcp={servers:{baton_task:{command:'node',args:[]},baton_memory:{command:'node',args:[]}}};
+  const result=await runDshCli(input);
+  assert.deepEqual(JSON.parse(result.finalText),{phase:'final'});
+  assert.deepEqual(JSON.parse(await readFile(join(root,'mcp-flags.json'),'utf8')),[false,false,false]);
 });

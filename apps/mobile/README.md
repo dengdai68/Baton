@@ -8,7 +8,7 @@
 
 群聊消息保留动作和关联任务，不显示接力次数提示。
 
-任务协作和群聊的输入框将从候选列表选中的员工保存为带 ID 和文本范围的标签，显示为带浅色背景的 @姓名。仅标签参与定向投递，手输或粘贴的普通 @ 文本不校验姓名。发送时将选中范围编码为 `<mention:员工ID/>`。协作记录只解析原文中的标签，不补写、不按姓名推断。
+任务协作和群聊的输入框将从候选列表选中的员工保存为带 ID 和文本范围的标签。输入框和消息正文中的 @姓名 统一使用强调色、中等字重和浅色圆角底纹。输入框圆角为 4，正文圆角为 3，左右各留 3 个逻辑像素。Android 逐行绘制折行标签，整段退格后光标留在删除处。仅标签参与定向投递，手输或粘贴的普通 @ 文本不校验姓名。发送时将选中范围编码为 `<mention:员工ID/>`。协作记录只解析原文中的标签，不补写、不按姓名推断。
 
 会话列表与群聊详情共用 ChatGroupAvatar，按成员顺序展示最多四个首字。团队和任务选择继续使用 GroupAvatar。
 
@@ -152,7 +152,7 @@ adb install -r build/BatonMobile.apk        # 安装到 adb 连接的手机，�
 
 Android release 包使用 Expo 模板自带的调试签名，适合本机或测试设备直接安装；上架或分发需要换成自己的签名密钥，换签名后需先卸载旧包。
 
-手机前台的沟通和任务提醒随工作空间连接生效。后台推送可选，构建条件见下文「原生推送」。
+手机前台不弹通知，沟通未读和任务待处理计数照常更新。后台推送可选，构建条件见下文「原生推送」。
 
 用 Xcode 组织 `Baton.xcworkspace`（scheme Baton）或直接_archive_ 出 IPA；开发签名 IPA 仅可装到描述文件授权的设备。首次安装如提示未受信任开发者，在 iPhone「设置 → 通用 → VPN 与设备管理」中信任。
 
@@ -177,13 +177,13 @@ Android release 包使用 Expo 模板自带的调试签名，适合本机或测�
 
 ## 原生推送
 
-默认构建包含可点击的前台提醒。后台推送通过 `app.config.js` 配置。切换开关或 Firebase 项目后，先用相同环境运行 `npx expo prebuild --clean --platform ios` 或 `android`，再运行打包脚本。
+后台推送通过 `app.config.js` 配置。切换开关或 Firebase 项目后，先用相同环境运行 `npx expo prebuild --clean --platform ios` 或 `android`，再运行打包脚本。
 
 1. iOS 使用 `BATON_MOBILE_PUSH=1` 和具有 Push Notifications 能力的签名。Mac 读取配置根下的 `credentials/push/apns.json`。
 2. Android 使用相同构建开关，提供匹配包名的 google-services.json 或设置 BATON_GOOGLE_SERVICES_FILE。Mac 读取 `credentials/push/fcm.json`。字段见[投递配置](../../docs/34-push-notifications.md)。
 
-Android 和 iOS 系统推送的正文包含事件说明。手机前台横幅按本机语言显示同类说明，并可打开对应的任务或会话。
-3. 设置 → 通知提供本机开关，可请求系统权限或打开系统设置。默认构建支持前台提醒。
+Android 和 iOS 系统推送的正文包含事件说明。点击后台推送可打开对应的任务或会话。
+3. 设置 → 通知提供本机开关，可请求系统权限或打开系统设置。默认构建未启用后台推送。
 
 任务详情的「Token 用量」与桌面共用紧凑格式，保留零值、缺失费用和部分费用标记。
 

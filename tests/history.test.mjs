@@ -243,14 +243,42 @@ test("index rebuild/restart and renaming keep stable ownership",async()=>{
   }finally{await rm(root,{recursive:true,force:true});}
 });
 
+test("Claude checks the complete bridge configuration before spawning", async () => {
+  const root=await mkdtemp(new URL("../.data/history-preflight-",import.meta.url));
+  try {
+    const executable=join(root,"provider.mjs"), configPath=join(root,"bridge.json");
+    await writeFile(executable,`#!/usr/bin/env node
+import {writeFileSync} from "node:fs";
+writeFileSync("started","yes");
+console.log(JSON.stringify({type:"system",subtype:"init",mcp_servers:[{name:"extra",status:"connected"}]}));`,{mode:0o755});
+    const service={command:process.execPath,args:["adapter.mjs"],env:{SCOPE:"task"}};
+    const servers={baton_task:service};
+    for (const mcpServers of [{extra:service},{...servers,extra:service},
+      {baton_task:{...service,command:"different"}},{baton_task:{...service,args:["different"]}},
+      {baton_task:{...service,env:{SCOPE:"different"}}}]) {
+      await writeFile(configPath,JSON.stringify({mcpServers}));
+      await assert.rejects(runClaudeCodeCli({runtime:{executable},workspacePath:root,traceDirectory:root,
+        outputSchema:{},prompt:"test",runId:"preflight",onEvent:async()=>{},historyMcp:{configPath,servers}}),/未选择的 MCP/);
+      await assert.rejects(stat(join(root,"started")),{code:"ENOENT"});
+    }
+  } finally {await rm(root,{recursive:true,force:true});}
+});
+
 test("CLI history configuration preserves the exact prompt and is available to both adapters",async()=>{
   const root=await mkdtemp(new URL("../.data/history-cli-test-", import.meta.url));
   try{
     const executable=join(root,"provider.mjs");
-    await writeFile(executable,'#!/usr/bin/env node\nconst a=process.argv.slice(2);console.log(JSON.stringify({type:"result",structured_output:{argv:a}}));\n');await chmod(executable,0o755);
+    await writeFile(executable,'#!/usr/bin/env node\nconst a=process.argv.slice(2);const fs=await import("node:fs");const path=a[a.indexOf("--mcp-config")+1];console.log(JSON.stringify({type:"result",structured_output:{argv:a,config:JSON.parse(fs.readFileSync(path)),mode:fs.statSync(path).mode&511}}));\n');await chmod(executable,0o755);
     const base={runtime:{executable},workspacePath:root,traceDirectory:root,outputSchema:{},prompt:"exact test prompt",runId:"history-cli",onEvent:async()=>{},historyMcp:{configPath:join(root,"config.json"),servers:{baton_platform:{command:process.execPath,args:["adapter.mjs"],env:{BATON_HISTORY_SOCKET:"private-socket",ELECTRON_RUN_AS_NODE:"1"}}}}};
-    const response=await runClaudeCodeCli(base),args=JSON.parse(response.finalText).argv;
-    assert.deepEqual(args.slice(-4),["--mcp-config",base.historyMcp.configPath,"--",base.prompt]);
+    const expected={mcpServers:base.historyMcp.servers};
+    await writeFile(base.historyMcp.configPath,JSON.stringify(expected));
+    const response=await runClaudeCodeCli(base),{argv:args,config,mode}=JSON.parse(response.finalText);
+    const snapshot=args.at(-3);
+    assert.deepEqual(args.slice(-4),["--mcp-config",snapshot,"--",base.prompt]);
+    assert.notEqual(snapshot,base.historyMcp.configPath);
+    assert.equal(mode,0o600);
+    assert.deepEqual(config,expected);
+    await assert.rejects(stat(snapshot),{code:"ENOENT"});
     await writeFile(executable,await readFile(new URL('./codex-cli-fixture.mjs',import.meta.url)));
     await writeFile(join(root,'mode'),'history');
     await runCodexCli({...base,finalPath:join(root,"final.json")});
@@ -264,14 +292,26 @@ test("CLI history configuration preserves the exact prompt and is available to b
   }finally{await rm(root,{recursive:true,force:true});}
 });
 
-test("unready platform MCP fails the invocation rather than allowing an invisible tool capability",async()=>{
+test("unready platform MCP preserves the turn and records missing capabilities",async()=>{
   const root=await mkdtemp(new URL("../.data/history-unready-test-", import.meta.url));
-  try{
+  try {
     const executable=join(root,"provider.mjs");
-    await writeFile(executable,'#!/usr/bin/env node\nconsole.log(JSON.stringify({type:"system",subtype:"init",mcp_servers:[{name:"baton_platform",status:"failed"}],tools:[]}));setTimeout(()=>{},10000);');await chmod(executable,0o755);
-    await assert.rejects(runClaudeCodeCli({runtime:{executable},workspacePath:root,traceDirectory:root,outputSchema:{},prompt:"test",runId:"unready-test",onEvent:async()=>{},historyMcp:{configPath:"test",servers:{baton_platform:{}}}}),/未就绪/);
-    await writeFile(executable,'#!/usr/bin/env node\nconsole.log(JSON.stringify({type:"system",subtype:"init",mcp_servers:[{name:"baton_platform",status:"connected"}],tools:["Bash"]}));setTimeout(()=>{},10000);');
-    await assert.rejects(runClaudeCodeCli({runtime:{executable},workspacePath:root,traceDirectory:root,outputSchema:{},prompt:"test",runId:"unready-test",onEvent:async()=>{},historyMcp:{configPath:"test",servers:{baton_platform:{}}}}),/未装载/);
+    const historyMcp={configPath:join(root,"bridge.json"),servers:{baton_platform:{command:process.execPath}}};
+    await writeFile(historyMcp.configPath,JSON.stringify({mcpServers:historyMcp.servers}));
+    for (const [status,tools,expected] of [["failed",[],"unavailable"],["connected",["Bash"],"connected"]]) {
+      const init={type:"system",subtype:"init",mcp_servers:[{name:"baton_platform",status}],tools};
+      await writeFile(executable,`#!/usr/bin/env node
+console.log(JSON.stringify(${JSON.stringify(init)}));
+console.log(JSON.stringify({type:"result",subtype:"success",structured_output:{completed:true}}));`,{mode:0o755});
+      const events=[];
+      const result=await runClaudeCodeCli({runtime:{executable},workspacePath:root,traceDirectory:root,
+        finalPath:join(root,"final.json"),outputSchema:{},prompt:"test",runId:"unready-test",
+        onEvent:async event=>events.push(event),historyMcp});
+      assert.deepEqual(JSON.parse(result.finalText),{completed:true});
+      const [start]=events.filter(event=>event.data.subtype==="init");
+      assert.equal(start.data.historyServerStatus,expected);
+      assert.equal(start.data.historyToolsAvailable,false);
+    }
   }finally{await rm(root,{recursive:true,force:true});}
 });
 

@@ -111,6 +111,7 @@
         "apps/mobile/tests/projects.test.ts",
         "apps/mobile/tests/drafts.test.ts",
         "apps/mobile/tests/history.test.ts",
+        "apps/mobile/tests/notification-route.test.ts",
         "apps/mobile/tests/e2e/workspace.mjs",
         "apps/mobile/tests/media-preview.test.ts",
         "apps/mobile/tests/link.test.ts",

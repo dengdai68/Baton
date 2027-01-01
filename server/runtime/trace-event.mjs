@@ -40,7 +40,9 @@ export function separateRuntimeSession(event, { source = 'event' } = {}) {
     if (typeof input[field] === 'boolean') data[field] = input[field];
   }
   if (['connected','unreported','unavailable'].includes(input.historyServerStatus)) data.historyServerStatus = input.historyServerStatus;
-  if (Number.isSafeInteger(input.selectedMcpCount) && input.selectedMcpCount >= 0) data.selectedMcpCount = input.selectedMcpCount;
+  for (const field of ['selectedMcpCount', 'unavailableMcpCount']) {
+    if (Number.isSafeInteger(input[field]) && input[field] >= 0) data[field] = input[field];
+  }
   if (Array.isArray(input.extensionIds)) data.extensionIds = input.extensionIds.filter(identifier);
   const providerEventType = eventTypes.has(event?.providerEventType) ? event.providerEventType : 'provider.event';
   const content = event?.content;

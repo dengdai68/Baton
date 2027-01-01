@@ -6,6 +6,7 @@ import {resolve,join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {createMarketplace,selectionIds,readExtensionFile} from '../server/runtime/marketplace.mjs';
 import {selectedExtensions,codexMarketArgs,claudeUserConfiguration} from '../server/runtime/extensions.mjs';
+import {separateRuntimeSession} from '../server/runtime/trace-event.mjs';
 import {runClaudeCodeCli} from '../server/runtime/local-cli.mjs';
 import {createCatalogFixtureStore as createStore} from './fixture-store.mjs';
 import {createServer} from 'node:http';
@@ -526,13 +527,35 @@ test('MCP catalog rejects linked metadata without exposing the linked content',a
   await assert.rejects(market.mcpCatalog(),error=>/元信息/.test(error.message) && !error.message.includes('SENTINEL'));
 });
 
-test('Claude refuses unavailable or implicitly loaded MCP before accepting output', async t => {
+test('Claude continues with unavailable MCP but rejects implicitly loaded servers', async t => {
   const {root,market} = await fixture(t), entry = await market.add(mcp);
-  const runtime = await market.resolve({pluginIds:[],mcpIds:[entry.id]},'claude-code');
+  const other = await market.add({...mcp,name:'Desktop',content:JSON.stringify({mcpServers:{'computer-use':{command:'node'}}})});
+  const runtime = await market.resolve({pluginIds:[],mcpIds:[entry.id,other.id]},'claude-code');
   const executable = join(root,'cli.mjs');
-  for (const servers of [[{name:'calculator',status:'failed'}],[{name:'calculator',status:'connected'},{name:'extra',status:'connected'}]]) {
-    await writeFile(executable,`#!/usr/bin/env node\nconsole.log(JSON.stringify({type:'system',subtype:'init',mcp_servers:${JSON.stringify(servers)}})); console.log(JSON.stringify({type:'result',structured_output:{ok:true}}));`); await chmod(executable,0o755);
-    await assert.rejects(runClaudeCodeCli({runtime:{...runtime,executable},workspacePath:root,traceDirectory:root,finalPath:join(root,'final.json'),outputSchema:{},prompt:'work',runId:'market-reject',onEvent:async()=>{}}),/所选 MCP|未选择的 MCP/);
+  const connected = {name:'calculator',status:'connected'};
+  const historyMcp = {configPath:join(root,'platform.json'),servers:{baton_task:{command:process.execPath}}};
+  await writeFile(historyMcp.configPath,JSON.stringify({mcpServers:historyMcp.servers}));
+  const invoke = async (init, events=[]) => {
+    await writeFile(executable,`#!/usr/bin/env node\nconsole.log(JSON.stringify(${JSON.stringify({type:'system',subtype:'init',...init})})); console.log(JSON.stringify({type:'result',subtype:'success',structured_output:{ok:true}}));`,{mode:0o755});
+    return runClaudeCodeCli({runtime:{...runtime,executable},historyMcp,workspacePath:root,traceDirectory:root,finalPath:join(root,'final.json'),outputSchema:{},prompt:'work',runId:'market-init',onEvent:async event=>events.push(event)});
+  };
+  await assert.rejects(invoke({mcp_servers:[connected,{name:'extra',status:'connected'}]}),/未选择的 MCP/);
+  for (const [init,count,status,tools] of [
+    [{mcp_servers:[connected],mcp_errors:[{name:'computer-use',type:'reserved_name',message:'PRIVATE_SENTINEL'}]},1,'unreported',false],
+    [{mcp_servers:[{name:'calculator',status:'failed'},{name:'baton_task',status:'failed'}]},2,'unavailable',false],
+    [{},2,'unreported',false],
+    [{mcp_servers:[connected,{name:'computer-use',status:'connected'},{name:'baton_task',status:'connected'}],tools:[]},0,'connected',false],
+    [{mcp_servers:[connected,{name:'baton_task',status:'connected'}],tools:['mcp__baton_task__read_task']},1,'connected',true],
+  ]) {
+    const events=[];
+    const result=await invoke(init,events);
+    assert.deepEqual(JSON.parse(result.finalText),{ok:true});
+    const event=events.find(e=>e.data.subtype==='init');
+    assert.equal(event.data.selectedMcpCount,2);
+    assert.equal(separateRuntimeSession(event).auditEvent.data.unavailableMcpCount,count);
+    assert.equal(event.data.historyServerStatus,status);
+    assert.equal(event.data.historyToolsAvailable,tools);
+    assert.doesNotMatch(JSON.stringify(events),/PRIVATE_SENTINEL/);
   }
 });
 test('Claude market launch disables implicit discovery and keeps only selected references', async t => {

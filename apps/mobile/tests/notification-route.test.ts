@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {foregroundNotice,notificationDedupe,notificationRoute} from '../src/workspace/notification-route.ts';
+import {foregroundPresentation,notificationRoute} from '../src/workspace/notification-route.ts';
 
 test('notification taps select only a local task or conversation from the active installation', t => {
   const item = {installationId:'mac_1',type:'run.failed',taskId:'task_1'};
@@ -43,18 +43,15 @@ test('Android Firebase configuration is optional and uses the explicit file when
 });
 
 
-test('foreground notices route without platform credentials and deduplicate native/stream arrivals in either order',()=>{
-  const first = notificationDedupe();
-  for (const [id,type] of ['communication.message','communication.failed','run.awaiting_human','run.awaiting_acceptance','run.failed'].entries()) {
-    const data = {id:'notice_'+id,installationId:'workspace',type,taskId:'task',conversationId:'chat'};
-    const notice = foregroundNotice(JSON.stringify(data),s=>s)!;
-    assert.equal(notice.label.split('\n').filter(Boolean).length,2);
-    assert.equal(notice.destination.pathname, type.startsWith('communication.') ? '/chat/[chatId]' : '/task/[taskId]');
-    assert.equal(first('workspace',data.id),true);
-    assert.equal(first('workspace',data.id),false);
-    assert.equal(first('other',data.id),true);
+test('foreground deliveries stay silent and background taps still route for each event',()=>{
+  assert.deepEqual(foregroundPresentation, {
+    shouldShowBanner:false, shouldShowList:false, shouldPlaySound:false, shouldSetBadge:false,
+  });
+  for (const type of ['communication.message','communication.failed','run.awaiting_human','run.awaiting_acceptance','run.failed']) {
+    const data = {installationId:'workspace',type,taskId:'task',conversationId:'chat'};
+    assert.deepEqual(notificationRoute(data,'workspace'),type.startsWith('communication.')
+      ? {pathname:'/chat/[chatId]',params:{chatId:'chat'}}
+      : {pathname:'/task/[taskId]',params:{taskId:'task'}});
+    assert.equal(notificationRoute(data,'other'),'other');
   }
-  assert.equal(foregroundNotice('bad',s=>s),null);
-  const message = {id:'message',installationId:'workspace',type:'communication.message',conversationId:'chat',title:'沟通会话',content:'PRIVATE'};
-  assert.equal(foregroundNotice(JSON.stringify(message),s=>s)?.label,'员工发来新消息\n打开会话查看新消息。 · 沟通会话');
 });

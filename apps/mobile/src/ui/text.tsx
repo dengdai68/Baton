@@ -1,7 +1,18 @@
 // Graphite typography on the phone: one variant per type step, semantic tones only.
-import { Text, type TextProps } from 'react-native';
+import { requireNativeView } from 'expo';
+import { Text, type TextProps, type ViewProps, type processColor } from 'react-native';
 
 import { type Colors, monoFont, useTheme } from '@/theme';
+
+export const MentionLayer = requireNativeView<ViewProps & {
+  ranges?: number[];
+  mentionColor?: ReturnType<typeof processColor>;
+  fillColor: ReturnType<typeof processColor>;
+}>('BatonMentionLayer');
+
+export function mentionStyle(colors: Colors) {
+  return { color: colors.accentText, fontWeight: '500' as const };
+}
 
 export type TextVariant = 'caption' | 'small' | 'body' | 'read' | 'titleSm' | 'title' | 'display';
 export type Tone =

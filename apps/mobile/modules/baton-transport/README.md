@@ -7,3 +7,5 @@ Android 的 `setCrashPage` 仅传固定页面和操作代号。未捕获异常�
 `index.ts` 定义给 TypeScript 调用的接口，`expo-module.config.json` 登记两端模块。`ios/` 保存 Swift 源码和 podspec，`android/` 保存 Kotlin 源码、模块 Gradle 配置、清单及 JVM 测试。模块负责证书探测与校验、HTTP 请求、SSE、附件传输以及本机局域网 IP 读取（`localAddress`，供配对与请求头向 Mac 上报设备地址）。修改原生实现后按 [手机端构建说明](../../README.md) 重新构建目标平台。
 
 Swift、Kotlin、清单、podspec 和 Gradle 配置都属于应纳入 Git 的源码。模块的 `android/build/`、`android/.cxx/` 和 `android/.gradle/` 由本机工具生成。
+
+BatonMentionLayer 作为编辑框下方的原生视图，根据 UTF-16 起止位置对绘制圆角底色。Android 按 Layout 每行的文字起止位置绘制，软换行处以当前行文字边界为准，iOS 使用 UITextView 的选择矩形。视图不修改文字、选择区或输入法状态。
