@@ -283,6 +283,24 @@ test('Markdown flowcharts render locally and other fences keep their source', as
   assert.equal(rest.length, 0);
 });
 
+test('semicolon-separated flowcharts preserve all edges, labels and original source', async () => {
+  const { markdownFlowcharts, renderFlowcharts } = await import('../server/http/markdown-flowcharts.mjs');
+  const code = 'graph LR\nA --> B; C --> D';
+  const invalid = 'graph LR\nA -->; B --> C';
+  const blocks = [code, invalid].map(code => ({language: 'mermaid', code}));
+  const markdown = blocks.map(({code}) => '~~~mermaid\n' + code + '\n~~~').join('\n\n');
+  for (const result of [renderFlowcharts(blocks), markdownFlowcharts(markdown)]) {
+    assert.deepEqual(result.map(item => item.code), [code]);
+    const svg = Buffer.from(result[0].uri.split(',')[1], 'base64').toString();
+    assert.match(svg, /data-from="A" data-to="B"/);
+    assert.match(svg, /data-from="C" data-to="D"/);
+  }
+  const [labels] = renderFlowcharts([{language: 'mermaid', code: 'graph TD; A["开始;继续"] -->|是;否| B[收;尾];'}]);
+  const svg = Buffer.from(labels.uri.split(',')[1], 'base64').toString();
+  for (const label of ['开始;继续', '是;否', '收;尾']) assert.ok(svg.includes(label));
+  assert.deepEqual(renderFlowcharts([{language:'flowchart', code:'A --> B; C -->'}]), []);
+});
+
 test('incomplete flowchart edges keep the entire source without hiding valid sibling diagrams', async () => {
   const { markdownFlowcharts } = await import('../server/http/markdown-flowcharts.mjs');
   const valid = 'graph LR\nA[单节点]';

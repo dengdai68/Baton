@@ -13,6 +13,30 @@ export function markdownFlowcharts(content) {
   return renderFlowcharts(diagrams);
 }
 
+// The renderer consumes one statement per line. Split only outside node
+// shapes, quoted text and edge labels, keeping the original code for lookup.
+function separateStatements(source) {
+  if (!source.includes(';')) return source;
+  const closing = { '[': ']', '(': ')', '{': '}' };
+  const stack = [];
+  let result = '';
+  for (const char of source) {
+    const end = stack.at(-1);
+    if (char === end) stack.pop();
+    else if (end !== '"' && end !== '|') {
+      if (char === '"' || (!end && char === '|')) stack.push(char);
+      else if (closing[char]) stack.push(closing[char]);
+      else if (!end && char === ';') {
+        result += '\n';
+        continue;
+      }
+    }
+    result += char;
+  }
+  const lines = result.split('\n').filter(line => line.trim());
+  return lines.length <= 80 ? lines.join('\n') : '';
+}
+
 // beautiful-mermaid silently drops an edge if its destination is missing.
 // Inspect each statement before rendering so a partial graph cannot replace the source.
 const missingDestination = /(?:-->|-\.->|==>|---|-\.-|===)[ \t]*(?:\|[^|\r\n]*\|[ \t]*)?;?[ \t]*$/m;
@@ -21,7 +45,7 @@ export function renderFlowcharts(blocks) {
   const diagrams = [];
   let remaining = 1024 * 1024;
   for (const {language, code} of blocks.slice(0, 12)) {
-    const definition = flowchartDefinition(language, code);
+    const definition = separateStatements(flowchartDefinition(language, code));
     if (!definition || missingDestination.test(definition)) continue;
     try {
       const svg = renderMermaidSVG(definition).replace(/@import url\([^)]*\);/g, '');

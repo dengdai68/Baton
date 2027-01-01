@@ -427,3 +427,5 @@ routes/runtime.mjs 在固定配置下提供版本维护，检查和升级返回�
 登录后可通过 POST /api/markdown/flowcharts 将 Markdown 流程图代码块转换为静态图像，限制见 docs/13-local-artifact-rendering.md。
 
 流程图连线缺少终点时，消息预览和 Markdown 文件预览都保留该代码块的完整源码，同一文档中的其他图仍独立渲染。
+
+渲染前将节点和标签之外的分号转换为换行，再逐条检查连线。
