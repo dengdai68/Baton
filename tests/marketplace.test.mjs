@@ -561,8 +561,25 @@ test('Codex market overrides discovery and passes private references rather than
   assert.ok(!args.some(arg=>arg.startsWith('mcp_servers=')), 'parent override must not erase disabled servers');
   assert.ok(args.some(arg=>arg.startsWith('mcp_servers.') && arg.includes('mcp-launcher.mjs') && arg.includes('"required"=false')), 'an unavailable selected MCP must not abort a turn');
   assert.match(args.join(' '),/mcp-launcher.mjs/); assert.doesNotMatch(args.join(' '),/PRIVATE_SENTINEL|EXAMPLE_TOKEN|server.mjs/);
+});
+test('Codex optional host skill isolation never weakens MCP checks or hides a missing CLI', async t => {
+  const {root,market} = await fixture(t), entry = await market.add(mcp);
+  const executable=join(root,'codex.mjs');
+  const runtime={...await market.resolve({pluginIds:[],mcpIds:[entry.id]},'codex'),executable};
+  const servers=await selectedExtensions(runtime);
+  await assert.rejects(codexMarketArgs(runtime,servers,root),{code:'ENOENT'});
+  for (const probe of ['console.log("apps stable false")', 'process.exit(1)', 'process.exit(0)']) {
+    await writeFile(executable,`#!/usr/bin/env node
+if (process.argv.includes("features")) { ${probe} }
+else console.log(JSON.stringify([{name:"ambient",enabled:true}]));
+`,{mode:0o755});
+    const args=await codexMarketArgs(runtime,servers,root);
+    assert.ok(!args.some(arg=>arg.includes('skip_host_skill_discovery')));
+    for(const key of ['features.apps=false','features.plugins=false','mcp_servers.ambient.enabled=false']) assert.ok(args.includes(key));
+    assert.ok(args.some(arg=>arg.includes('mcp-launcher.mjs')));
+  }
   await writeFile(executable,'#!/usr/bin/env node\nconsole.log("old cli");');
-  await assert.rejects(codexMarketArgs({...runtime,executable},{}),/不支持/);
+  await assert.rejects(codexMarketArgs(runtime,servers,root),SyntaxError);
 });
 test('Store freezes selected market versions and rejects mixed legacy paths', async t => {
   const {root,market} = await fixture(t), entry = await install(market,root);

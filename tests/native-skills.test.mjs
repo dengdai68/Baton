@@ -25,6 +25,7 @@ test('native selected skills use extra roots and per-thread enablement, never pr
   assert.deepEqual(requests.find(r=>r.method==='skills/extraRoots/set').params.extraRoots,[f.root]);
   const thread=requests.find(r=>r.method==='thread/start');
   assert.deepEqual(thread.params.config['skills.config'],[{path:join(f.root,'SKILL.md'),enabled:true},{path:'/ambient/SKILL.md',enabled:false}]);
+  assert.ok(!Object.hasOwn(thread.params.config,'features.skip_host_skill_discovery'));
   assert.equal(thread.params.developerInstructions,'PERSONA_ONLY');
   const turn=requests.find(r=>r.method==='turn/start');assert.deepEqual(turn.params.input,[{type:'text',text:'USER_ONLY'}]);
   assert.deepEqual(turn.params.outputSchema,{type:'object'});assert.equal(hasActiveExecution(f.input.runId),false);

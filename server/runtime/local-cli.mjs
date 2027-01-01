@@ -167,7 +167,7 @@ function compact(data) {
 export function runtimeFailureSummary(value) {
   const text = String(value || "").trim();
   for (const [pattern, summary] of [
-    [/市场扩展|所选 MCP|未选择的 MCP|Codex 市场|不支持市场技能加载隔离/, "市场扩展不可用：检查所选版本完整性、MCP 连接及 CLI 兼容性，修复后重试。"],
+    [/市场扩展|所选 MCP|未选择的 MCP|Codex 市场/, "市场扩展不可用：检查所选版本完整性、MCP 连接及 CLI 兼容性，修复后重试。"],
     [/CLI 不可启动|ENOENT|command not found/i, "CLI 不可启动：按运行日志检查本机 CLI 安装与登录 Shell PATH，修复后重新打开客户端并测试 Runtime。"],
     [/CLI 无执行权限|EACCES|EPERM/i, "CLI 无执行权限：检查可执行文件及任务目录权限。"],
     [/登录已失效|not logged in|login required|invalid api key|MISSING_CREDENTIAL|INVALID_CREDENTIAL|401|403/i, "CLI 登录已失效或请求未授权：请在本机终端检查登录与模型访问权限。"],

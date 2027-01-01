@@ -164,7 +164,8 @@ export async function runCodexAppServer(input, options) {
     const rows=catalog.data.flatMap(row=>row.skills);
     for(const path of selected)if(!rows.some(row=>resolve(row.path)===path))throw new Error('所选 Skill 未被 Codex 原生发现；检查插件格式和 CLI 版本');
     for(const row of catalog.data)if(row.errors?.some(error=>[...selected].some(path=>path.startsWith(resolve(error.path || '')+'/') || path===resolve(error.path || ''))))throw new Error('所选 Skill 原生解析失败');
-    const config={'features.skip_host_skill_discovery':false,'skills.config':rows.map(row=>({path:row.path,enabled:selected.has(resolve(row.path))}))};
+    const config={'skills.config':rows.map(row=>({path:row.path,enabled:selected.has(resolve(row.path))}))};
+    if (args.includes('features.skip_host_skill_discovery=true')) config['features.skip_host_skill_discovery']=false;
     // App-server does not inherit the top-level CLI's hook-trust switch.
     // Apply its native thread override only for vetted selected command hooks.
     if(args.includes('--dangerously-bypass-hook-trust'))config.bypass_hook_trust=true;

@@ -6,7 +6,7 @@
 
 任务与群聊用员工 ID 标签[点名](../server/prompts.mjs)，提交验收和自动化失败见[协调工具](../server/history/coordinate.mjs)，普通答复结束本轮。见[协调测试](../tests/coordinate.test.mjs)与[空闲巡检测试](../tests/task-patrol.test.mjs)。
 
-先按模块找到执行入口，再读负责文档与测试。具体文件归属、局部 README 和同步清单见[模块注册表](../ai/module-registry.json)。
+Codex 技能隔离见 [extensions](../server/runtime/extensions.mjs)。文件归属及同步清单见[模块注册表](../ai/module-registry.json)。
 
 | 模块 | 入口文件 | 负责文档 | 代表测试（tests/） |
 | --- | --- | --- | --- |

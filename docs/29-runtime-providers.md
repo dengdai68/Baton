@@ -4,6 +4,8 @@ Gemini CLI 在普通任务和沟通中通过 --include-directories 允许访问�
 
 Claude Code 的 api_retry 只保留在执行记录中，控制台显示最终错误和平台重试计划。Antigravity 同一响应步骤的连续正文增量在落盘前合并，遇到工具、步骤变化或结束时分开。
 
+Codex 的本机 Skill 隔离开关可选。探测失败时允许本机自动发现，仍检查所选 Skill 和 MCP，详见[员工扩展配置](15-employee-runtime-configuration.md)。
+
 ## 适配速查
 
 从 [Runtime 清单](../client/runtime-providers.mjs) 核对命令、模型与思考等级，再查 [仓库 Skill 矩阵](#任务仓库-skill-与-runtime-能力矩阵)、[插件兼容性](26-runtime-plugin-compatibility.md)、[会话指令](22-prompt-assembly.md) 和 下文的用量表。表中记录 Baton 使用的接口，版本升级时按真实请求重新验证。

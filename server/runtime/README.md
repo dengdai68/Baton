@@ -32,7 +32,7 @@ MCP mcpEditInput 复用 parseMcpJson 与既有安装校验；脱敏值只在相�
 
 打包版历史服务以 Electron Node 模式启动：Codex 适配器传递 Bridge 的完整 MCP env，历史、记忆与员工选择的市场 MCP 均为可选工具，单个 MCP 握手失败时 Codex 仍可执行本轮；ELECTRON_RUN_AS_NODE 只给历史 MCP 子进程，cliEnvironment 仍从 Provider 环境移除。平台历史与员工选择的市场 MCP 独立，不新增配置字段。
 
-本机执行正文只按已知值、提示词和结构化私密字段过滤，保留普通文本中的路径、UUID 和示例赋值。promptSnapshot 在大小限制内原样保存系统指令/本轮输入，控制台如实展示二者和已确认原生会话 ID。Codex 工具阶段按原生调用 ID 关联，完成事件不重复保存相同参数，晚到或改变的参数与 search/open action 仍保留。Codex 每次调用关闭账号 Apps；市场调用继续禁用全局 MCP、插件和自动技能发现，仅加载所选扩展与平台历史服务。基础 Shell/文件/原生搜索工具仍由 Runtime 提供，不把扩展隔离称为沙箱。
+本机执行正文只按已知值、提示词和结构化私密字段过滤，保留普通文本中的路径、UUID 和示例赋值。promptSnapshot 在大小限制内原样保存系统指令/本轮输入，控制台如实展示二者和已确认原生会话 ID。Codex 工具阶段按原生调用 ID 关联，完成事件不重复保存相同参数，晚到或改变的参数与 search/open action 仍保留。Codex 每次调用关闭账号 Apps；继续禁用全局 MCP 和插件。features list 能确认 skip_host_skill_discovery 时才设置该项，否则记录 provider.host_skill_isolation_unavailable 告警并允许本机 Skill 自动发现。App Server 保留所选路径校验和线程级过滤。基础 Shell/文件/原生搜索工具仍由 Runtime 提供，不把扩展隔离称为沙箱。
 
 应用 systemPrompt 与当前 prompt 分离。Claude 使用 Trace 私有追加指令文件并关闭旧系统快照，Codex 在创建时使用 developer_instructions/原生 developerInstructions。Codex 续接时若已确认摘要缺失或变化，经 app-server 的 `thread/inject_items` 写入完整 developer 消息，进程正常退出后记录 `instructions.synced` 再执行本轮。同步期限默认 30 秒，超时或失败停止本轮，会话缺失交回既有重建流程。定位参数只含当前输入，不额外注入技能文件清单。要求 CLI 支持这些参数，详见 docs/22。
 
