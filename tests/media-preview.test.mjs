@@ -109,7 +109,7 @@ test('authenticated HTTP and CLI enforce working HTML limits, media ranges and f
     const charts = origin + '/api/markdown/flowcharts';
     const code = 'A[开始] --> B[完成]';
     const render = headers => fetch(charts, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', ...headers },
-      body: JSON.stringify({blocks: [{language:'flowchart', code}, {language:'mermaid', code:'sequenceDiagram'}, {language:'js', code}]}) });
+      body: JSON.stringify({blocks: [{language:'flowchart', code}, {language:'mermaid', code:'sequenceDiagram'}, {language:'js', code}, {language:'mermaid', code:'graph LR\nA -->'}]}) });
     assert.equal((await render({})).status, 401);
     const response = await render({Cookie: cookie});
     assert.equal(response.status, 200);
@@ -281,6 +281,16 @@ test('Markdown flowcharts render locally and other fences keep their source', as
   assert.match(svg, /完成/);
   assert.doesNotMatch(svg, /@import/);
   assert.equal(rest.length, 0);
+});
+
+test('incomplete flowchart edges keep the entire source without hiding valid sibling diagrams', async () => {
+  const { markdownFlowcharts } = await import('../server/http/markdown-flowcharts.mjs');
+  const valid = 'graph LR\nA[单节点]';
+  for (const edge of ['A -->', 'A --> B -->|通过|', 'A -.->  ', 'A ==>;','A ---', 'A -->\nB --> C']) {
+    const content = '~~~mermaid\ngraph LR\n' + edge + '\n~~~\n\n~~~mermaid\n' + valid + '\n~~~';
+    assert.deepEqual(markdownFlowcharts(content).map(item => item.code), [valid], edge);
+  }
+  assert.deepEqual(markdownFlowcharts('~~~flowchart\nA -->\n~~~'), []);
 });
 
 test('HTML preview resolves only local passive resources', async () => {

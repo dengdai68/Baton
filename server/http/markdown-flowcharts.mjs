@@ -13,12 +13,16 @@ export function markdownFlowcharts(content) {
   return renderFlowcharts(diagrams);
 }
 
+// beautiful-mermaid silently drops an edge if its destination is missing.
+// Inspect each statement before rendering so a partial graph cannot replace the source.
+const missingDestination = /(?:-->|-\.->|==>|---|-\.-|===)[ \t]*(?:\|[^|\r\n]*\|[ \t]*)?;?[ \t]*$/m;
+
 export function renderFlowcharts(blocks) {
   const diagrams = [];
   let remaining = 1024 * 1024;
   for (const {language, code} of blocks.slice(0, 12)) {
     const definition = flowchartDefinition(language, code);
-    if (!definition) continue;
+    if (!definition || missingDestination.test(definition)) continue;
     try {
       const svg = renderMermaidSVG(definition).replace(/@import url\([^)]*\);/g, '');
       const dimensions = svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);

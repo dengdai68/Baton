@@ -425,3 +425,5 @@ routes/runtime.mjs 在固定配置下提供版本维护，检查和升级返回�
 桌面版与后台通过同一包内标识选择配置根、工作根、日志和局域网端口，Baton(Bate) 使用 ~/.baton-bate 和 9584。
 
 登录后可通过 POST /api/markdown/flowcharts 将 Markdown 流程图代码块转换为静态图像，限制见 docs/13-local-artifact-rendering.md。
+
+流程图连线缺少终点时，消息预览和 Markdown 文件预览都保留该代码块的完整源码，同一文档中的其他图仍独立渲染。
