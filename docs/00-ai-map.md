@@ -2,9 +2,9 @@
 
 [双版本](../client/desktop-edition.mjs) · [聊天翻页](../web/communication.js) · [自动化详情](../web/automations.mjs)
 
-任务与沟通共用 [点名标签](../client/contracts/addresses.mjs)。
+[点名](../client/contracts/addresses.mjs) · [流程图](../client/flowcharts.mjs)
 
-任务与群聊用员工 ID 标签[点名](../server/prompts.mjs)，提交验收和自动化失败见[协调工具](../server/history/coordinate.mjs)，普通答复结束本轮。见[协调测试](../tests/coordinate.test.mjs)与[空闲巡检测试](../tests/task-patrol.test.mjs)。
+[点名提示](../server/prompts.mjs)，提交验收和自动化失败见[协调工具](../server/history/coordinate.mjs)。[协调测试](../tests/coordinate.test.mjs)与[空闲巡检测试](../tests/task-patrol.test.mjs)。
 
 [能力检测](../server/runtime/native-capabilities.mjs) · [MCP 与技能](../server/runtime/extensions.mjs) · [模块注册表](../ai/module-registry.json)。
 

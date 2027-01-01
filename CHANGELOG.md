@@ -2,6 +2,8 @@
 
 ## 未发布
 
+- 桌面端和手机端的聊天、任务协作与文档支持 Mermaid 流程图，也可直接在 `flowchart` 代码块内写连线。
+
 - Claude Code 在启动前核对平台 MCP 授权配置，防止未选择的工具定义进入模型请求。
 
 - Claude Code 和 DeepSeek Harness 启动时，MCP 加载失败不再中断员工执行。已连接的工具仍可使用。

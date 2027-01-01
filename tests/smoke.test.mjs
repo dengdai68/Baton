@@ -2167,7 +2167,7 @@ test("collaboration is chronological without pinned acceptance duplicates and un
   assert.match(source, /acceptance\?\.verified \? html`<button[^`]*data-open-completion-confirm/);
   assert.doesNotMatch(source, /acceptancePanel|collaboration-review|data-stop-inquiries|停止答疑/);
   assert.match(source, /confirm-completion.*disabled/);
-  const renderSource = rendererSection("collaboration", "function currentAgentOf(", "const taskAttachmentInputs") + ";const session={},taskAttachmentInputs='',paintMentions=()=>{},markdownReady=()=>false,onHistoryStart=()=>{},bindMessageFileReferences=()=>{},bindMemberMentions=()=>{},lanes={captureFocus(){}},laneIcon=()=>'',outgoingMessageFeedback=()=>'',outgoingAttachmentMarkup=()=>'';" + rendererSection("collaboration",
+  const renderSource = rendererSection("collaboration", "function currentAgentOf(", "const taskAttachmentInputs") + ";const session={},taskAttachmentInputs='',paintMentions=()=>{},markdownReady=()=>false,onHistoryStart=()=>{},bindMessageFileReferences=()=>{},bindFlowcharts=()=>{},api=()=>{},bindMemberMentions=()=>{},lanes={captureFocus(){}},laneIcon=()=>'',outgoingMessageFeedback=()=>'',outgoingAttachmentMarkup=()=>'';" + rendererSection("collaboration",
     "function confirmTaskOutgoing(", "/* ---------- 任务空间数据与动作");
   const view = { draft: "", collaborationFilter: "all" };
   const elements = new Map();

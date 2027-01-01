@@ -423,3 +423,5 @@ routes/runtime.mjs 在固定配置下提供版本维护，检查和升级返回�
 任务列表的 `workflowSnapshot.active` 仅在最新运行存在进行中或阻塞节点时返回，元素包含 id、title 和 status。完整进度仍读取运行的冻结工作流。
 
 桌面版与后台通过同一包内标识选择配置根、工作根、日志和局域网端口，Baton(Bate) 使用 ~/.baton-bate 和 9584。
+
+登录后可通过 POST /api/markdown/flowcharts 将 Markdown 流程图代码块转换为静态图像，限制见 docs/13-local-artifact-rendering.md。

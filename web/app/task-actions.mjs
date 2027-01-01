@@ -138,7 +138,7 @@ export function createTaskActions({ refresh, setView, confirmTaskOutgoing, rende
       <button type="button" class="ghost-button" data-close-modal>${$t("返回核验")}</button>
       <button type="button" class="primary-button" id="confirm-completion" disabled>${$t("确认完成")}</button>
     </div>`);
-    if (acceptance.report?.includes("[")) void upgradeTaskMarkdown($(".completion-report"), workspace.run);
+    if (acceptance.report) void upgradeTaskMarkdown($(".completion-report"), workspace.run);
     const button = $("#confirm-completion");
     $("#ack-completion").addEventListener("change", (event) => { button.disabled = !event.target.checked; });
     button.addEventListener("click", async () => {

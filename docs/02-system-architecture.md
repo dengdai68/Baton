@@ -167,3 +167,5 @@ MCP 授权由本机已认证的工具发现请求按需触发，远程工作区�
 新接入的非交互 CLI 共用 JSONL 进程管理与任务历史桥。headless-cli 组装本轮原生参数和配置，portable-cli 将原生帧映射到 Baton Trace。客户端共用控制台内容投影。
 
 macOS 双版本按签名包内标识分开配置根、工作根、后台、CLI 和更新缓存。应用文件名与 Shell 环境不决定版本。详见 [桌面客户端](18-electron-client.md)。
+
+桌面和手机共用 client/flowcharts.mjs 筛选 Markdown 代码块。当前工作区通过已认证的预览接口复用文件渲染器，仅返回静态图像。流程图无需外部服务，接口限制见[文件渲染](13-local-artifact-rendering.md)。

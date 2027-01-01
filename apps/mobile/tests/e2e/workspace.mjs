@@ -57,19 +57,22 @@ async function seed(root) {
     const images = [['横图.png', await raster(1200, 600, '#3980b5')], ['竖图.png', await raster(240, 1200, '#2f9e6b')]];
     const document = ['交接说明.txt', Buffer.from('原始文件下载字节保持。\n')];
 
+    const charts = process.argv.includes('--flowcharts');
+    const chart = charts ? '\n\n~~~flowchart\nA[开始] --> B[完成]\n~~~' : '';
+    const graph = charts ? '\n\n~~~mermaid\ngraph LR\nA --> B\n~~~\n\n~~~mermaid\nsequenceDiagram\n~~~' : '';
     const chat = store.openCommunication({ kind: 'agent', targetId: 'agent_analyst' });
     const chatFiles = [];
     for (const [name, bytes] of [...images, document]) chatFiles.push(store.registerCommunicationAttachment(chat.id, await files.writeCommunicationAttachment(chat.id, name, bytes)));
-    store.sendCommunication(chat.id, { content: '请看这两张图和说明文件。', attachmentIds: chatFiles.map((item) => item.id), clientRequestId: 'e2e-chat' });
-    store.completeCommunication(chat.id, store.claimCommunication(chat.id).id, '已收到：图片直接展示，文件保持下载卡片。');
+    store.sendCommunication(chat.id, { content: '请看这两张图和说明文件。' + chart, attachmentIds: chatFiles.map((item) => item.id), clientRequestId: 'e2e-chat' });
+    store.completeCommunication(chat.id, store.claimCommunication(chat.id).id, '已收到：图片直接展示，文件保持下载卡片。' + graph);
     const group = store.openCommunication({ kind: 'group', name: '产品交付群', memberAgentIds: ['agent_analyst', 'agent_designer'] });
 
     const members = ['system_project_manager'];
-    const paused = store.createTask({ managerAgentId: 'system_project_manager', title: '图片与附件展示验证', objective: '1. 只检查手机端呈现，不执行模型。\n2. 请核对首条协作记录中的编号、换行和正文，确保这条较长的说明在窄屏上完整显示。', memberAgentIds: members });
+    const paused = store.createTask({ managerAgentId: 'system_project_manager', title: '图片与附件展示验证', objective: '1. 只检查手机端呈现，不执行模型。\n2. 请核对首条协作记录中的编号、换行和正文，确保这条较长的说明在窄屏上完整显示。' + graph, memberAgentIds: members });
     const pausedRun = store.createRun(paused.id);
     const runFiles = [];
     for (const [name, bytes] of [...images, document]) runFiles.push(store.registerRunAttachment(pausedRun.id, await files.writeRunAttachment(pausedRun.id, name, bytes)));
-    store.addMessage({ runId: pausedRun.id, content: '任务图片与附件。', attachmentIds: runFiles.map((item) => item.id) });
+    store.addMessage({ runId: pausedRun.id, content: '任务图片与附件。' + chart, attachmentIds: runFiles.map((item) => item.id) });
     store.pauseRun(pausedRun.id);
 
     const review = store.createTask({ managerAgentId: 'system_project_manager', title: '待验收示例任务', objective: '经理已提交人类验收，等待确认完成。', memberAgentIds: members });

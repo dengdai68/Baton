@@ -271,3 +271,5 @@ Relay 持久开关与邀请清理由 relay.test.mjs 覆盖，路由清单包含�
 prompts.test.mjs 检查单人与多人任务的经理提示一致，覆盖普通任务与自动化任务。
 
 headless-runtime.test.mjs 核对五种非交互 CLI 的命令、MCP 配置和清理、模型目录、会话标识、终态、控制台噪声与错误。真实模型单独运行 scripts/test-coordinate-real.mjs。
+
+Markdown 流程图的登录保护与图像回退由 media-preview.test.mjs 验证，http-contract-writes.test.mjs 覆盖有效请求，http-routes.test.mjs 核对路由清单和无效输入。

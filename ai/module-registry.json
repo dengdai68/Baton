@@ -166,7 +166,7 @@
       "paths": ["client/"],
       "localReadme": "client/README.md",
       "ownerDoc": "docs/33-baton-trace.md",
-      "tests": ["tests/client-projections.test.mjs"],
+      "tests": ["tests/client-projections.test.mjs", "tests/media-preview.test.mjs"],
       "whenChanged": {
         "mustUpdate": ["docs/33-baton-trace.md", "client/README.md"]
       }

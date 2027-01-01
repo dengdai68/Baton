@@ -85,3 +85,5 @@ Mac 与手机协作记录共用 messageFilePath 解析图片引用。绝对路�
 桌面和手机共用 buildConsoleEntries。正文区展示工具及结果、公开思考、模型正文和错误，按 traceId 和原生调用 ID 配对。提示词与会话 ID 可按执行展开。连接、Hook 进度、会话同步、结束通知和无内容的状态帧不生成正文行。Cursor 公开思考和 Gemini 回复的连续片段按边界汇总。stderr 只用于诊断，失败按原生错误或进程退出报告。过滤不改历史与泳道。
 
 Claude Code 初始化事件记录 selectedMcpCount 和 unavailableMcpCount，分别表示所选市场服务总数及初始化时未连接的数量。historyServerStatus 区分 connected、unavailable 和 unreported，historyToolsAvailable 记录平台工具是否可用。事件不包含原生 MCP 错误正文。
+
+聊天和任务记录中的流程图只在阅读时生成。记录、Trace 和提示词快照保留原始 Markdown，控制台继续显示原文。

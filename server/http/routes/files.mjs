@@ -1,8 +1,8 @@
 // Stream attachments, working files and integrity-checked Run artifact snapshots.
-import { markdownFlowcharts } from "../markdown-flowcharts.mjs";
+import { markdownFlowcharts, renderFlowcharts } from "../markdown-flowcharts.mjs";
 import { workingHtmlPreview } from "../html-preview.mjs";
 import { communications } from "../../../client/contracts/communications.mjs";
-import { object, operation } from "../../../client/contracts/schema.mjs";
+import { object, operation, str } from "../../../client/contracts/schema.mjs";
 import { tasks } from "../../../client/contracts/tasks.mjs";
 import { attachmentThumbnail } from "../../attachment-thumbnails.mjs";
 import { pipeline } from "node:stream/promises";
@@ -249,8 +249,17 @@ async function getRawArtifact({ app, request, response, params }) {
   return true;
 }
 
+const chartBlock = object({ language: str("Fence language"), code: str("Diagram source") }, ["language", "code"]);
+const chartRequest = operation(object({ blocks: { type: "array", items: chartBlock } }, ["blocks"]));
+
+function previewFlowcharts({ body, response }) {
+  sendJson(response, 200, { flowcharts: renderFlowcharts(body.blocks) });
+  return true;
+}
+
 export const attachmentRoutes = {
   routes: [
+    { method: "POST", path: "/api/markdown/flowcharts", contract: chartRequest, handler: previewFlowcharts },
     { method: "GET", path: "/api/communications/:chatId/working-directory/content", contract: tasks.file, handler: getWorkingFile },
     { method: "POST", path: "/api/communications/:chatId/attachments", handler: uploadAttachment },
     { method: "POST", path: "/api/tasks/attachments", handler: uploadAttachment },

@@ -213,3 +213,5 @@ console-projections.mjs 的 messageFilePath 供桌面和手机解析任务目录
 STREAM_RUNTIME_IDS 包括 portable 和 headless 两组 CLI。任务和沟通控制台共享正文、公开思考、工具与错误的展示规则，保留执行级提示词快照入口。
 
 desktop-edition.mjs 仅供 Node 宿主、后台和 CLI 读取包内版本身份，浏览器不导入。
+
+flowcharts.mjs 统一桌面、手机与工作区的 Mermaid 流程图识别、默认方向和输入上限。

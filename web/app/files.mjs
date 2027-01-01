@@ -1,7 +1,7 @@
 import { skeleton, safeUrl, trustedHtml, html, setHtml, insertHtml } from "../html.mjs";
 // Working directory, Git changes, downloads and native media previews.
 import { $t, $tm } from "/client/i18n.mjs";
-import { attachmentSize, messageFilePath, fileToken, bindMessageFileReferences } from "../communication.js";
+import { attachmentSize, messageFilePath, fileToken, bindFlowcharts, bindMessageFileReferences } from "../communication.js";
 import { createGitLabelScanner, workingDirectoryIcon } from "/client/console-projections.mjs";
 import { state, workspaceView, session } from "./state.mjs";
 import { loadVendor, $, toast } from "./components.mjs";
@@ -26,6 +26,7 @@ export async function openMessageFilePreview(base, path) {
     else if (file.content != null && /\.(md|markdown)$/i.test(path)) {
       await Promise.all([loadVendor("marked"), loadVendor("dompurify")]);
       setHtml(host, html`<article class="markdown-preview">${trustedHtml.fromSanitized(window.DOMPurify.sanitize(window.marked.parse(file.content, { breaks: true }), {FORBID_TAGS:['img','iframe','video','audio','source','style','form']}))}</article>`);
+      void bindFlowcharts(host, api, file.flowcharts);
     } else if (file.content != null) setHtml(host, html`<pre class="artifact-preview">${file.content}</pre>`);
     else host.textContent = $t("二进制文件不支持文本预览");
   } catch (error) { host.textContent = error.message; }
@@ -348,17 +349,7 @@ function renderWorkingDirectory(runId, entering = false) {
   bindFileTreeDivider(host, view);
   host.querySelector(".artifact-root").scrollTo(view.directoryTreeScroll || {});
   const reader = host.querySelector(".markdown-preview, .artifact-preview");
-  if (changed && preview?.flowcharts?.length && !source) {
-    for (const block of host.querySelectorAll(".markdown-preview pre > code.language-mermaid, .markdown-preview pre > code.language-flowchart")) {
-      const diagram = preview.flowcharts.find(item => item.code === block.textContent.replace(/\n$/, ""));
-      if (!diagram) continue;
-      const image = document.createElement("img");
-      image.src = diagram.uri;
-      image.alt = $t("流程图");
-      image.className = "working-flowchart";
-      block.parentElement.replaceWith(image);
-    }
-  }
+  if (changed && markdown && !source) void bindFlowcharts(host, api, preview.flowcharts);
   if (changed && markdown && !source) bindMessageFileReferences(host, {
     runId, workspacePath:state.workspace.run.task.workspacePath, documentPath:view.selectedPath,
   });

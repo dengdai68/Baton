@@ -106,6 +106,16 @@ test('authenticated HTTP and CLI enforce working HTML limits, media ranges and f
       body: JSON.stringify({ username: 'fixture', password }) });
     assert.equal(login.status, 200);
     const cookie = login.headers.getSetCookie()[0].split(';')[0];
+    const charts = origin + '/api/markdown/flowcharts';
+    const code = 'A[开始] --> B[完成]';
+    const render = headers => fetch(charts, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify({blocks: [{language:'flowchart', code}, {language:'mermaid', code:'sequenceDiagram'}, {language:'js', code}]}) });
+    assert.equal((await render({})).status, 401);
+    const response = await render({Cookie: cookie});
+    assert.equal(response.status, 200);
+    const { flowcharts } = await response.json();
+    assert.deepEqual(flowcharts.map(item => item.code), [code]);
+    assert.match(flowcharts[0].uri, /^data:image\/svg\+xml;base64,/);
     const api = (url, range, method = 'GET') => fetch(url, { method, headers: { Cookie: cookie, ...(range ? { Range: range } : {}) } });
     const branchUrl = base + '/working-directory/git?path=project';
     await mkdir(join(workspace, 'project'));
