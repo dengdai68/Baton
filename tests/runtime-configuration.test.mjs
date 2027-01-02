@@ -575,3 +575,22 @@ test("employee model and effort overrides inherit independently and survive reop
     await rm(directory,{recursive:true,force:true});
   }
 });
+
+test('Codex MCP list failure uses config/read before starting an isolated turn', async t => {
+  for (const mode of ['probe-empty','probe-truncated','probe-exit','probe-invalid','success']) {
+    const root=await mkdtemp(join(tmpdir(),'probe-'));
+    t.after(()=>rm(root,{recursive:true,force:true}));
+    const executable=join(root,'codex.mjs');
+    await codexFixture(root,executable,mode);
+    const run=()=>runCodexCli({runtime:{executable,skillPaths:[],pluginPaths:[],mcpConfigPaths:[]},
+      workspacePath:root,traceDirectory:root,finalPath:join(root,'final.json'),prompt:'test',runId:randomUUID(),onEvent:async()=>{}});
+    if(mode==='probe-invalid')await assert.rejects(run(),/无法确认.*MCP/);
+    else await run();
+    const rows=await codexRecords(root);
+    assert.equal(rows.filter(r=>r.method==='config/read').length,mode==='success'?0:1);
+    const turns=rows.filter(r=>r.method==='turn/start');
+    assert.equal(turns.length,mode==='probe-invalid'?0:1);
+    for(const turn of turns)assert.ok(rows.find(r=>r.phase==='spawn' && r.pid===turn.pid).args.includes('mcp_servers.ambient.enabled=false'));
+    if(!turns.length)assert.ok(!rows.some(r=>r.method==='thread/start'));
+  }
+});

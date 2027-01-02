@@ -297,12 +297,65 @@ export function createMarketplace(root, env = {}, settingsError) {
   let toolDiscovery;
   const catalogs = {plugin:{},mcp:{}};
   const progress = new Map();
+  // Only catalog previews are cached. Installation always reads a pinned checkout.
+  function catalogFile(kind) {
+    const key=digest(JSON.stringify([registryUrl(kind),process.platform,process.arch]));
+    return join(managedRoot,`.catalog-${kind}-${key}.json`);
+  }
+  async function restoreCatalog(kind) {
+    const file=catalogFile(kind);
+    try {
+      const stat=await lstat(file);
+      if(!stat.isFile() || stat.size>8*1024*1024)return;
+      const {entries,revision,savedAt,checksum}=JSON.parse(await readFile(file,'utf8'));
+      if(!Array.isArray(entries) || !/^[a-f0-9]{40}$/.test(revision) ||
+          !Number.isSafeInteger(savedAt) || savedAt>Date.now() ||
+          checksum!==digest(JSON.stringify([entries,revision,savedAt])))return;
+      return {entries,revision,expires:savedAt+60000};
+    } catch { /* A corrupt or absent preview is a cache miss. */ }
+  }
+  async function persistCatalog(kind,{entries,revision},savedAt,state) {
+    const file=catalogFile(kind), temp=file+'.'+randomUUID();
+    try {
+      const checksum=digest(JSON.stringify([entries,revision,savedAt]));
+      await writeFile(temp,JSON.stringify({entries,revision,savedAt,checksum}),{mode:0o600,flag:'wx'});
+      if(catalogs[kind]===state)await rename(temp,file);
+    } catch { /* Read-only storage must not prevent online discovery. */ }
+    finally { await rm(temp,{force:true}).catch(()=>{}); }
+  }
+  async function invalidateCatalog(kind) {
+    catalogs[kind]={};
+    await rm(catalogFile(kind),{force:true}).catch(()=>{});
+  }
+  async function catalogPreview(kind) {
+    const state=catalogs[kind];
+    if(!state.ready) {
+      state.ready=(async()=>{
+        await ensure();
+        state.cache=await restoreCatalog(kind);
+      })().catch(error=>{state.ready=null;throw error;});
+    }
+    await state.ready;
+    if(!state.cache || Date.now()>=state.cache.expires) {
+      state.request ??= fetchCatalog(kind).then(async result=>{
+        const savedAt=Date.now();
+        await persistCatalog(kind,result,savedAt,state);
+        state.cache={...result,expires:savedAt+60000};
+      }).catch(error=>{
+        if(!state.cache)throw error;
+        // Keep a usable offline catalog and avoid a clone on every keystroke.
+        state.cache={...state.cache,offline:true,expires:Date.now()+30000};
+      }).finally(()=>{state.request=null;});
+      if(!state.cache)await state.request;
+    }
+    return state.request ? {...state.cache,refreshing:true} : state.cache;
+  }
   async function fetchCatalog(kind,catalogRevision,localId) {
     try {
       return await createRuntimeConfiguration(managedRoot).importPlugins({url:registryUrl(kind)},
         {previewOnly:true,transient:true,publicRegistry:true,mcpOnly:kind==='mcp',catalogRevision,localId});
     } catch(error) {
-      if(error.code==='CATALOG_CHANGED') catalogs[kind].cache=null;
+      if(error.code==='CATALOG_CHANGED') await invalidateCatalog(kind);
       throw error;
     }
   }
@@ -442,20 +495,14 @@ export function createMarketplace(root, env = {}, settingsError) {
       if(entry.source?.local) await rm(rollback ? join(directory,id) : join(directory,id,'runtime'),{recursive:true,force:true});
     },
     async onlineCatalog({search='',page=1,usage}={},kind='plugin') {
-      const state=catalogs[kind];
       if(usage==='unused') throw new Error('使用情况筛选仅适用于已安装的扩展');
-      if(!state.cache || Date.now()>=state.cache.expires){
-        state.request ??= fetchCatalog(kind).then(result=>{
-          state.cache={...result,expires:Date.now()+60000};
-        }).finally(()=>{state.request=null;});
-        await state.request;
-      }
-      const catalogCache=state.cache;
+      const catalogCache=await catalogPreview(kind);
       const query=search.trim().toLowerCase(),pageSize=20;
       const rows=catalogCache.entries.filter(({name,description,source})=>[name,description,source.url || "",source.path || ""].some(value=>value.toLowerCase().includes(query)));
       const totalPages=Math.max(1,Math.ceil(rows.length/pageSize));
       page=Math.min(page,totalPages);
-      return {[kind==="plugin"?"plugins":"entries"]:rows.slice((page-1)*pageSize,page*pageSize).map(item=>progress.has(item.name)?{...item,progress:progress.get(item.name)}:item),catalogRevision:catalogCache.revision,total:rows.length,page,pageSize,totalPages,hasMore:page<totalPages};
+      return {...(catalogCache.refreshing?{refreshing:true}:catalogCache.offline?{offline:true}:{}),
+        [kind==="plugin"?"plugins":"entries"]:rows.slice((page-1)*pageSize,page*pageSize).map(item=>progress.has(item.name)?{...item,progress:progress.get(item.name)}:item),catalogRevision:catalogCache.revision,total:rows.length,page,pageSize,totalPages,hasMore:page<totalPages};
     },
     async catalog() {
       await ensure(); const plugins=[];
@@ -519,8 +566,8 @@ export function createMarketplace(root, env = {}, settingsError) {
         options={...options,pluginNames:[input.catalogId],catalogRevision:input.catalogRevision,publicRegistry:true,transient:true};
       }
       await ensure();
-      const catalog=await createRuntimeConfiguration(managedRoot).importPlugins(source,options).catch(error=>{
-        if(error.code==='CATALOG_CHANGED') catalogs.plugin.cache=null;
+      const catalog=await createRuntimeConfiguration(managedRoot).importPlugins(source,options).catch(async error=>{
+        if(error.code==='CATALOG_CHANGED') await invalidateCatalog('plugin');
         throw error;
       });
       try{return await commit(()=>this.importCatalog(catalog,options));}

@@ -2,7 +2,7 @@
 
 Codex 的 features list 结果按本机安装版本保留，调用阶段继续按工作目录查询 MCP。检测与失效规则见[原生能力检测](29-runtime-providers.md#原生能力检测)。
 
-Codex 每轮在本次工作目录查询 features list。明确支持 skip_host_skill_discovery 时关闭本机 Skill 自动发现。探测未确认时省略该开关并记录原因和耗时，不中断任务或沟通。CLI 无法启动、所选原生技能加载失败及 MCP 配置检查失败仍返回错误。
+明确支持 skip_host_skill_discovery 时关闭本机 Skill 自动发现。探测未确认时省略该开关并记录原因和耗时，不中断任务或沟通。MCP 列表探测异常时自动使用 config/read 读取本机服务名，禁用未授权服务后继续执行。仅在两条路径都无法确认隔离时中断该次探测。CLI 无法启动、所选原生技能加载失败仍返回错误。
 
 Gemini CLI 在普通任务和沟通中通过 --include-directories 允许访问工作目录所在文件系统根下的路径，读写仍受操作系统权限约束。保持原工作目录，不从新增目录自动加载记忆。结构化调用和格式纠正不扩大目录范围。
 

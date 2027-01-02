@@ -110,13 +110,17 @@ export function compactStorageDatabase(path, connection) {
 
 // Share the exact visibility predicate with the read-only storage worker.
 export function installVisibleArtifactView(database) {
+  // Maintenance may inspect an older database before its indexes are migrated.
+  // A general run index here scans every artifact once per candidate.
+  const markerIndex = database.prepare("SELECT 1 FROM sqlite_schema WHERE type='index' AND name='workspace_venv_markers'").get()
+    ? 'INDEXED BY workspace_venv_markers' : '';
   database.exec(`
     CREATE TEMP VIEW visible_artifacts AS SELECT a.* FROM workspace_entities a
       WHERE a.collection='artifacts'
         AND '/' || json_extract(a.value_json,'$.name') NOT GLOB '*/venv/*'
         AND '/' || json_extract(a.value_json,'$.name') NOT GLOB '*/.venv/*'
         ${TOOL_CACHE_DIRECTORIES.map(name => `AND '/' || json_extract(a.value_json,'$.name') NOT GLOB '*/${name}/*'`).join('\n        ')}
-        AND NOT EXISTS (SELECT 1 FROM workspace_entities marker
+        AND NOT EXISTS (SELECT 1 FROM workspace_entities marker ${markerIndex}
           WHERE marker.collection='artifacts' AND json_extract(marker.value_json,'$.name') GLOB '*/pyvenv.cfg'
             AND json_extract(marker.value_json,'$.runId')=json_extract(a.value_json,'$.runId')
             AND instr(json_extract(a.value_json,'$.name'),substr(json_extract(marker.value_json,'$.name'),1,length(json_extract(marker.value_json,'$.name'))-10))=1);`);
@@ -203,6 +207,9 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
     WHERE collection='messages' AND json_extract(value_json,'$.kind')='manager_decision'`);
   installVisibleArtifactView(database);
   const loadSnapshot = database.prepare("SELECT state_json FROM workspace_snapshots WHERE id = ?");
+  const snapshotExists = database.prepare("SELECT 1 FROM workspace_snapshots WHERE id=?");
+  const pendingUsage = database.prepare("SELECT task_id FROM task_usage_stats WHERE report_json IS NULL");
+  const markChange = database.prepare("INSERT INTO workspace_changes VALUES(?,?,?) ON CONFLICT(collection,id) DO UPDATE SET revision=excluded.revision");
   const saveSnapshot = database.prepare(`
     INSERT INTO workspace_snapshots (id, state_json, updated_at)
     VALUES (?, ?, ?)
@@ -226,6 +233,7 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
   try{configuration=createConfigurationStore({directory:configurationDirectory??(databasePath===':memory:'?null:dirname(databasePath)),databasePath,committedRevision:database.prepare('SELECT revision FROM configuration_revision WHERE id=1').get()?.revision,publish:configurationPublish});}catch(error){database.close();throw error;}
 
   // Read narrow accounting facts without loading prompts, tool output or employee configurations.
+  let taskCalls;
   function* usageCalls({taskId,runId,agentId,automationId},{from,to}) {
     const traces = [], args = [];
     // The manager has a Run-specific participant ID; reporting follows the employee who held the role.
@@ -233,21 +241,25 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
     const employee = `CASE WHEN ${participant}=json_extract(r.value_json,'$.manager.id')
       THEN coalesce(json_extract(r.value_json,'$.manager.sourceAgentId'),${participant}) ELSE ${participant} END`;
     const condition = (sql,value) => { if (value) { traces.push(sql); args.push(value); } };
-    // Start a task workspace query from its Runs, without visiting unrelated Traces.
+    // Unary + removes the TEXT affinity of the subquery result without converting
+    // IDs. SQLite can then probe the JSON runId expression index for each Run.
     condition(`json_extract(t.value_json,'$.runId') IN
-      (SELECT id FROM workspace_entities WHERE collection='runs' AND json_extract(value_json,'$.taskId')=?)`,taskId);
+      (SELECT +id FROM workspace_entities WHERE collection='runs' AND json_extract(value_json,'$.taskId')=?)`,taskId);
     condition('r.id=?',runId);
     condition("json_extract(k.value_json,'$.automationId')=?",automationId);
     condition(employee+'=?',agentId);
     condition("json_extract(t.value_json,'$.startedAt')>=?",from);
     condition("json_extract(t.value_json,'$.startedAt')<?",to);
-    yield* database.prepare(`SELECT json_extract(t.value_json,'$.usage') usage, json_extract(t.value_json,'$.runtime.provider') provider,
+    const taskOnly = taskId && traces.length===1;
+    const statement = (taskOnly && taskCalls) || database.prepare(`SELECT json_extract(t.value_json,'$.usage') usage, json_extract(t.value_json,'$.runtime.provider') provider,
       json_extract(t.value_json,'$.sessionMode') sessionMode,nullif(json_extract(t.value_json,'$.runtime.model'),'') model,${employee} agentId,
       json_extract(a.value_json,'$.name') agentName,k.id taskId,json_extract(k.value_json,'$.title') title,json_extract(k.value_json,'$.automationTriggerId') roundId
       FROM workspace_entities t JOIN workspace_entities r ON r.collection='runs' AND r.id=json_extract(t.value_json,'$.runId')
       JOIN workspace_entities k ON k.collection='tasks' AND k.id=json_extract(r.value_json,'$.taskId')
       LEFT JOIN workspace_entities a ON a.collection='agents' AND a.id=${employee}
-      WHERE t.collection='traces' ${traces.map(sql => 'AND '+sql).join(' ')}`).iterate(...args);
+      WHERE t.collection='traces' ${traces.map(sql => 'AND '+sql).join(' ')}`);
+    if (taskOnly) taskCalls = statement;
+    yield* statement.iterate(...args);
     if (taskId || runId || automationId) return;
     // The immutable started event supplies the original timestamp even for old attempts.
     const filters = [], values = [];
@@ -739,7 +751,7 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
           entityUpdates.set(name,{old,updates,partial});
         }
         let configurationRevision=null;
-        if(!configuration.initialized()||!journal||['settings',...CONFIGURATION_COLLECTIONS].some(key=>journal.changes.has(key))||!loadSnapshot.get(SNAPSHOT_ID)){
+        if(!configuration.initialized()||!journal||['settings',...CONFIGURATION_COLLECTIONS].some(key=>journal.changes.has(key))||!snapshotExists.get(SNAPSHOT_ID)){
           configurationRevision=configuration.stage(configurationValues(state));configurationStaged=Boolean(configurationRevision);
         }
         const json = JSON.stringify(snapshot);
@@ -767,7 +779,7 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
         for (const name of entityUpdates.keys()) entityCollectionWrite.run(name);
         for (const args of entityWrites) entityWrite.run(...args);
         // Only tasks whose accounting facts changed are aggregated, after all Runs and Traces were written.
-        for (const {task_id} of database.prepare('SELECT task_id FROM task_usage_stats WHERE report_json IS NULL').all()) refreshTaskUsage(task_id);
+        for (const {task_id} of pendingUsage.all()) refreshTaskUsage(task_id);
         startPhase("upsert_events");
         for (const args of writes) { writeEvent.run(...args); if (observed) ++count; }
         if(configurationRevision)database.prepare('INSERT INTO configuration_revision VALUES(1,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision').run(configurationRevision);
@@ -776,7 +788,7 @@ export function createSqlitePersistence(databasePath = ":memory:", { onSaveDiagn
         if (observed) ++count;
         database.prepare('UPDATE workspace_revision SET revision=revision+1 WHERE id=1').run();
         const revision = database.prepare('SELECT revision FROM workspace_revision WHERE id=1').get().revision;
-        const mark = database.prepare('INSERT INTO workspace_changes VALUES(?,?,?) ON CONFLICT(collection,id) DO UPDATE SET revision=excluded.revision');
+        const mark = markChange;
         for(const [name,id] of [...writes,...removals,...entityWrites,...entityRemovals])mark.run(name,id,revision);
         if (!journal) for(const [name,entries] of entities) if(!Object.hasOwn(state,name)) for(const id of entries.keys())mark.run(name,id,revision);
         startPhase("commit");

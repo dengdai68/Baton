@@ -17,6 +17,18 @@ export function nativeItem(item) {
     aggregated_output: item.aggregatedOutput, exit_code: item.exitCode };
 }
 
+// Read names only. Never create a thread or send the prompt in this process.
+export async function readCodexMcpNames(input, options) {
+  return withCodexAppServer({...input,instructionSyncTimeoutMs:10_000},
+    {...options,onNotification:()=>{}}, async request => {
+      const result=await request('config/read',{cwd:input.workspacePath,includeLayers:false});
+      const servers=result?.config?.mcp_servers;
+      if (!servers || typeof servers!=='object' || Array.isArray(servers))
+        throw new Error('无法确认 Codex MCP 配置，未启动任务');
+      return Object.keys(servers);
+    });
+}
+
 async function withCodexAppServer(input, {args,env,cancelledError,missingSessionError,onNotification,onStderr}, exchange) {
   const {runtime,workspacePath,traceDirectory}=input, key=input.executionKey || input.runId;
   if(input.canStart && !input.canStart())throw cancelledError('执行在启动前已暂停或终止');
@@ -36,7 +48,7 @@ async function withCodexAppServer(input, {args,env,cancelledError,missingSession
     message=>abort(new Error(message)), 'Codex 原生调用超过等待时间，详见运行日志');
   const send=value=>child.stdin.write(JSON.stringify(value)+'\n');
   const timeoutMs=input.instructionSyncTimeoutMs ?? 60_000;
-  const stages={'initialize':'初始化','thread/start':'创建会话','thread/resume':'恢复会话','thread/inject_items':'同步应用指令','turn/start':'启动本轮','skills/list':'读取技能','skills/extraRoots/set':'设置技能目录'};
+  const stages={'config/read':'读取 MCP 配置','initialize':'初始化','thread/start':'创建会话','thread/resume':'恢复会话','thread/inject_items':'同步应用指令','turn/start':'启动本轮','skills/list':'读取技能','skills/extraRoots/set':'设置技能目录'};
   const request=async(method,params)=>{
     if(failure)throw failure;
     const id=++serial, started=performance.now();

@@ -101,7 +101,6 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
   };
   const installedDate=item=>{const date=new Date(item.createdAt);if(Number.isNaN(+date))return $t("安装日期未记录");const days=Math.floor((Date.now()-+date)/86400000);return days<1?$t("今天安装"):days<30?$t("{0} 天前安装", [days]):$t("{0}月{1}日安装", [date.getMonth()+1, date.getDate()]);};
   const plugin=kind==='plugin', path=plugin?'/api/runtime/marketplace':'/api/runtime/mcp-marketplace', label=plugin?$t("插件@@item"):'MCP';
-  const onlinePages=new Map();
   let savedKey, savedAt=0;
   function rows() {
     if(!root?.isConnected) return;
@@ -501,16 +500,27 @@ function marketUI({api,openModal,closeModal,confirmDialog,toast,headerActions,ac
       try {
         const params=new URLSearchParams({online:'true',search:search.value,page:String(page)});
         const url=path+'?'+params;
-        const saved=onlinePages.get(url);
-        const found=saved && Date.now()-saved.at<600000 ? saved.page : await api(url,{pageRead:true});
-        if(found!==saved?.page){
-          onlinePages.set(url,{page:found,at:Date.now()});
-          if(onlinePages.size>10)onlinePages.delete(onlinePages.keys().next().value);
-        }
+        const found=await api(url,{pageRead:true});
         if(!dialog.isConnected || current!==request)return;
+        if(found.refreshing) {
+          const checkRefresh=async()=>{
+            if(!dialog.isConnected || current!==request)return;
+            try {
+              const latest=await api(url,{pageRead:true});
+              if(!dialog.isConnected || current!==request)return;
+              if(latest.refreshing){timer=setTimeout(checkRefresh,2000);return;}
+              if(latest.catalogRevision!==found.catalogRevision && detail.hidden && !pending.size) {
+                void render();
+                return;
+              }
+              status.textContent=latest.offline?'暂时无法更新，正在显示本机缓存':listing.items.length?'':$t("没有匹配的条目");
+            } catch { /* Keep the displayed page if the workspace disconnects. */ }
+          };
+          timer=setTimeout(checkRefresh,1500);
+        }
         listing={items:plugin?found.plugins:found.entries,catalogRevision:found.catalogRevision};
         page=found.page;
-        status.textContent=listing.items.length?'':$t("没有匹配的条目");
+        status.textContent=found.offline?'暂时无法更新，正在显示本机缓存':listing.items.length?'':$t("没有匹配的条目");
         setHtml(results,listing.items.length?html`${listing.items.map(card)}`:search.value.trim()?html`<div class="online-market-state">
           <button type="button" class="small-button" data-online-clear>${$t("清空搜索")}</button></div>`:html``);
         syncInstalls();

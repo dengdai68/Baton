@@ -435,3 +435,5 @@ Markdown 流程图使用内嵌双主题 CSS，保留原始节点形状和连线�
 ## 本机 MCP 市场
 
 MCP 在线导入沿用串行注册队列。本机条目需要 catalogRevision，失败时清理暂存目录，卸载清理运行文件并保留员工数据。市场详情与在线列表沿用原端点。
+
+产物可见性检查优先使用虚拟环境标记的部分索引。用量汇总按运行定位 Trace，随保存事务更新。回归覆盖见 tests/run-timeline.test.mjs、tests/usage.test.mjs 与 tests/smoke.test.mjs。

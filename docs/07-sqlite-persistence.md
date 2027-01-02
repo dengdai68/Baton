@@ -57,3 +57,9 @@ Token 与美元用量保存在现有 Trace 和 communicationDeliveries 的 invoc
 projects 使用工作空间现有集合持久化。普通任务只记录可空的 projectId。分页前按项目 ID 或空关联筛选，历史任务缺少该字段时也计入未加入项目。项目改名和归档不会改写 Run 快照。
 
 工作流节点状态随 Run 元数据保存。Store 在同一事务中写入 workflowNodeStatuses 和 workflow.nodes_updated 事件，任务验收保留本次执行的节点进度。
+
+## 产物可见性与用量保存性能
+
+visible_artifacts 对每条候选产物检查同一运行的 pyvenv.cfg 标记。存在 workspace_venv_markers 时，相关子查询显式使用这个部分索引，避免重复遍历同一运行的其他产物。旧库在维护工具中尚无该索引时沿用原查询。过滤条件、版本顺序、分页和历史记录不变。
+
+按任务汇总时，运行 ID 子查询用一元加号去除列的 TEXT 亲和性，使 SQLite 可以用 json_extract 的表达式索引查找对应 Trace。原 ID 值保持不变。单任务汇总、待更新报告和变更标记使用连接级预编译语句。保存时只检查快照是否存在，不读取整个旧快照。仍在同一写事务中刷新失效用量报告。

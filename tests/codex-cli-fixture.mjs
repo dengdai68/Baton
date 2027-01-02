@@ -13,6 +13,10 @@ const send=value=>console.log(JSON.stringify(value));
 log({phase:'spawn',args,cwd:process.cwd(),traceOutput:process.env.BATON_TRACE_OUTPUT_DIR});
 process.on('exit',code=>log({phase:'exit',code}));
 if(args.includes('features')){console.log('skip_host_skill_discovery stable false');process.exit(0);}
+if(args.includes('mcp') && mode.startsWith('probe-')){
+  if(mode==='probe-truncated')console.log('[{"name":');
+  process.exit(mode==='probe-exit'?1:0);
+}
 if(args.includes('mcp') && args.includes('list')){send([{name:'ambient'}]);process.exit(0);}
 if(args.includes('app-server')){
   let injected=false;
@@ -33,6 +37,7 @@ if(args.includes('app-server')){
     if(r.method==='thread/resume' && mode==='resume-hang')return;
     if(r.method==='initialize' && mode==='unauthenticated')return send({method:'error',params:{willRetry:true,error:{message:'401 Unauthorized: not logged in'}}});
     if(r.method==='initialize' || r.method==='skills/extraRoots/set')return reply({});
+    if(r.method==='config/read')return reply(mode==='probe-invalid'?{config:{}}:{config:{mcp_servers:{ambient:{enabled:true}}}});
     if(r.method==='skills/list')return reply({data:[{skills:mode==='missing'?[]:[{name:'selected',path:join(root,'SKILL.md')},{name:'ambient',path:'/ambient/SKILL.md'}],errors:[]}]});
     if(r.method==='thread/resume' && mode==='missing-session')return send({id:r.id,error:{code:-1,message:'no rollout found for thread id'}});
     if(['thread/start','thread/resume'].includes(r.method))return reply({thread:{id:mode==='mismatch'?'0199a213-81c0-7800-8aa1-bbab2a035a54':id}});
