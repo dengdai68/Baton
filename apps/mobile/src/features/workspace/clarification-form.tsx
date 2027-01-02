@@ -6,7 +6,7 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 import { useMessageDraft, useWorkspaceDraft } from '@/api/queries';
 import { $t } from '@/i18n';
-import { useTheme } from '@/theme';
+import { taskCardStyle, useTheme } from '@/theme';
 import { Composer } from '@/ui/composer';
 import { Markdown } from '@/ui/markdown';
 import { Txt } from '@/ui/text';
@@ -144,7 +144,7 @@ export function ClarificationBatchReply({ questions, disabled, submitting, onSub
     return Boolean(control && (control.text.trim() || control.draft.selectedIndices.length || control.draft.attachments.length));
   }), [questions, revision]);
   return (
-    <View style={{ gap: 10, marginTop: 6, padding: 11, borderRadius: 10, borderWidth: 1, borderColor: isDark ? '#594331' : '#f1d7b9', backgroundColor: isDark ? '#241e19' : '#fffbf6' }}>
+    <View style={{ gap: 10, marginTop: 6, padding: 11, ...taskCardStyle(scheme) }}>
       <View style={{ minHeight: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <Txt weight="semibold" color={isDark ? '#ffb776' : '#a94a0c'} style={{ fontFamily: design.font, fontSize: 14, lineHeight: 20 }}>{questions.length > 1 ? $t('需要你回答 · 共 {0} 题', [questions.length]) : $t('需要你回答')}</Txt>
         <Txt color={isDark ? '#ffb776' : '#8a5a00'} style={{ fontFamily: design.font, fontSize: 12, lineHeight: 18, fontWeight: '500' }}>{$t('当前: 等待答复')}</Txt>

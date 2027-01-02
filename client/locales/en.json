@@ -1811,6 +1811,7 @@
   "one": "{0} delivered file",
   "other": "{0} delivered files"
  },
+ "任务已完成，请确认完成。": "The task is complete. Please confirm.",
  "确认完成": "Confirm completion",
  "继续咨询": "Keep consulting",
  "没有记录错误原文，请查看任务控制台。": "The original error was not recorded; check the task console.",

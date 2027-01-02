@@ -18,8 +18,15 @@ import { StatusPill } from '@/ui/status';
 import { Txt } from '@/ui/text';
 import { useToast } from '@/ui/toast';
 import { StopExecutionButton } from './console';
-import { openConsole } from './collaboration';
-import type { Workspace } from './data';
+import { confirm, openConsole } from './collaboration';
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import type { TaskPauseInput, TaskResumeInput, TaskTerminateInput } from '@/api/contracts.generated';
+import { useWorkspaceKey } from '@/api/queries';
+import { archiveTask, confirmDeleteTask, deleteTask } from '@/features/tasks/actions';
+import { taskControls } from '@/features/tasks/controls';
+import { useClient } from '@/workspace/session';
+import { useTaskDetail, type Workspace } from './data';
 
 export function Details({ workspace, taskId }: { workspace: Workspace; taskId: string }) {
   const { colors } = useTheme();
@@ -85,6 +92,59 @@ export function Details({ workspace, taskId }: { workspace: Workspace; taskId: s
         <GroupedRow title={path ? path.split('/').pop() || path : '—'} subtitle={path} mono numberOfLines={3}
           trailing={path ? <IconButton icon={Copy} label={$t('复制')} tone="neutral" onPress={async () => { await Clipboard.setStringAsync(path); toast($t('已复制工作目录的绝对路径。')); }} /> : null} />
       </GroupedSection>
+      <TaskControls taskId={taskId} run={run} />
     </ScrollView>
+  );
+}
+
+export function TaskControls({taskId, run}: {taskId: string; run?: Workspace['run']}) {
+  const current = useTaskDetail(taskId).data;
+  const client = useClient();
+  const toast = useToast();
+  const cache = useQueryClient();
+  const scope = useWorkspaceKey();
+  const [busy, setBusy] = useState(false);
+  if (!current) return null;
+
+  async function act(work: () => Promise<unknown>) {
+    setBusy(true);
+    try {
+      await work();
+      await cache.invalidateQueries({queryKey: scope});
+    } catch (error) {
+      toast((error as Error).message, true);
+    } finally { setBusy(false); }
+  }
+
+  const labels = {
+    pause: $t('暂停'), resume: $t('继续'), archive: $t('归档'),
+    restore: $t('恢复任务'), delete: $t('删除任务'), terminate: $t('终止执行'),
+  };
+
+  function handleControl(id: keyof typeof labels) {
+    if (!current) return;
+    if (id === 'pause' && run) void act(async () => {
+      await client.post(`/api/runs/${run.id}/pause`, { reason: '用户在任务空间暂停' } satisfies TaskPauseInput);
+      toast($t('Run 已暂停；所有本机角色执行已停止，未完成节点可继续。'));
+    });
+    if (id === 'resume' && run) void act(async () => {
+      await client.post(`/api/runs/${run.id}/resume`, {} satisfies TaskResumeInput);
+      toast($t('Run 已继续；项目经理正在依据当前状态重新评估。'));
+    });
+    if (id === 'archive') void act(() => archiveTask(client, current.id, toast));
+    if (id === 'restore') void act(() => archiveTask(client, current.id, toast, true));
+    if (id === 'terminate' && run) confirm($t('终止执行'), $t('将立即终止正在运行的本机 Agent 进程，并把本次 Run 标记为已终止。已接收的记录与交付会保留。此操作不可恢复。'), $t('确认终止'),
+      () => void act(async () => {
+        await client.post(`/api/runs/${run.id}/terminate`, { reason: '用户在任务空间终止' } satisfies TaskTerminateInput);
+        toast($t('Run 已终止；协作记录保留了终止事实，已接收的交付仍可查看。'));
+      }), true);
+    if (id === 'delete') confirmDeleteTask(current, () => void act(async () => { await deleteTask(client, current.id, toast); if (run) router.dismiss(2); else router.back(); }));
+  }
+
+  return (
+    <GroupedSection>
+      {taskControls(current, run?.status).map(id => <GroupedRow key={id} title={labels[id]} destructive={id === 'delete' || id === 'terminate'}
+        chevron={false} onPress={busy ? undefined : () => handleControl(id)} />)}
+    </GroupedSection>
   );
 }

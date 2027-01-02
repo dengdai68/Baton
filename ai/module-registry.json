@@ -110,6 +110,7 @@
         "apps/mobile/tests/crash.test.ts",
         "apps/mobile/tests/projects.test.ts",
         "apps/mobile/tests/drafts.test.ts",
+        "apps/mobile/tests/controls.test.ts",
         "apps/mobile/tests/history.test.ts",
         "apps/mobile/tests/recovery.test.ts",
         "apps/mobile/tests/notification-route.test.ts",

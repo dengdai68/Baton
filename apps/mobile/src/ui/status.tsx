@@ -52,7 +52,7 @@ export function StatusIcon({ status, size = 16 }: { status: string; size?: numbe
 export const STATUS_PILL_HEIGHT = 24;
 
 /** Tinted state label with room for scaled text. */
-export function StatusPill({ status, label, tone, centered }: { status?: string; label?: string; tone?: StatusTone; centered?: boolean }) {
+export function StatusPill({ status, label, tone, centered, compact }: { compact?: boolean; status?: string; label?: string; tone?: StatusTone; centered?: boolean }) {
   const { colors } = useTheme();
   const meta = status ? statusInfo(status) : { tone: tone || 'neutral', icon: null };
   const palette = tonePalette(colors, tone || meta.tone);
@@ -60,12 +60,13 @@ export function StatusPill({ status, label, tone, centered }: { status?: string;
   return (
     <View
       style={{
-        flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: centered ? 'center' : 'flex-start', minHeight: STATUS_PILL_HEIGHT,
-        paddingHorizontal: 9, borderRadius: 999, backgroundColor: palette.bg, borderWidth: 1, borderColor: palette.border,
+        flexDirection: 'row', alignItems: 'center', gap: compact ? 2 : 4, alignSelf: centered ? 'center' : 'flex-start', minHeight: compact ? 20 : STATUS_PILL_HEIGHT,
+        paddingHorizontal: compact ? 4 : 9, borderRadius: 999, backgroundColor: palette.bg, borderWidth: 1, borderColor: palette.border,
+        maxWidth: compact ? '66%' : undefined,
       }}
     >
-      {Icon ? <Icon size={13} color={palette.text} strokeWidth={1.9} /> : null}
-      <Txt variant="small" weight="medium" color={palette.text} numberOfLines={1}>{label || statusLabel(status || '')}</Txt>
+      {Icon ? <Icon size={compact ? 11 : 13} color={palette.text} strokeWidth={1.9} /> : null}
+      <Txt variant={compact ? 'caption' : 'small'} style={compact ? { flexShrink: 1, fontSize: 11, lineHeight: 15 } : undefined} weight="medium" color={palette.text} numberOfLines={1}>{label || statusLabel(status || '')}</Txt>
     </View>
   );
 }

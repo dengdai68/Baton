@@ -32,7 +32,7 @@
 
 手机[重连](../apps/mobile/src/workspace/recovery.ts)与[测试](../apps/mobile/tests/recovery.test.ts)、[沟通和协作翻页](../apps/mobile/src/features/messages/history.ts)与[测试](../apps/mobile/tests/history.test.ts)。
 
-手机草稿编辑与启动 [drafts.ts](../apps/mobile/src/features/tasks/drafts.ts)，筛选见 [model.ts](../apps/mobile/src/features/tasks/model.ts)。
+手机[草稿](../apps/mobile/src/features/tasks/drafts.ts)、[筛选](../apps/mobile/src/features/tasks/model.ts)、[操作](../apps/mobile/src/features/tasks/controls.ts)。
 
 手机[项目选择器](../apps/mobile/src/features/tasks/project-picker.tsx) 和 [请求参数](../apps/mobile/src/features/tasks/projects.ts)。
 
