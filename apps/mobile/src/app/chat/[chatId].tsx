@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FlatList, View } from 'react-native';
 
 import { useWorkspaceKey } from '@/api/queries';
+import { transient } from '@/workspace/recovery';
 import { type ChatMessage, chatMessages, useConversation } from '@/features/chats/model';
 import { LocalAttachments, MessageAttachments } from '@/features/messages/attachment';
 import { dayLabel, sameDay } from '@/features/messages/day';
@@ -104,6 +105,7 @@ export default function Conversation() {
     if (!retry) { setDraft(''); setAttachments([]); }
     list.current?.scrollToOffset({ offset: 0, animated: false });
     setSending(true);
+    let submitted = false;
     try {
       const base = `/api/communications/${encodeURIComponent(chatId)}`;
       const input: ChatMessageInput = {
@@ -112,9 +114,15 @@ export default function Conversation() {
       };
       const issue = validateInput(input, communications.message.body);
       if (issue) throw new Error($tm(issue.message));
+      submitted = true;
       await client.post(base + '/messages', input);
       setOutbox((current) => current.map((item) => item.id === entry.id ? { ...item, status: 'accepted' } : item));
     } catch (error) {
+      // The write may have succeeded even though its response was lost.
+      if (submitted && transient(error)) {
+        const saved = await conversation.refetch();
+        if (chatMessages(saved.data?.pages).some(message => message.clientRequestId === entry.id)) return;
+      }
       setOutbox((current) => current.map((item) => (item.id === entry.id ? { ...item, status: 'unconfirmed', error: (error as Error).message } : item)));
       toast((error as Error).message, true);
       return;

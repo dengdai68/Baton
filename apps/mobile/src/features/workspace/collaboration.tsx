@@ -42,9 +42,9 @@ type Outgoing = { mentions?: Mention[];
 };
 const requestId = () => 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
 
-export function Collaboration({ workspace, collaboration, header, onOpenConsole, onSent }: {
+export function Collaboration({ workspace, collaboration, header, actions, onOpenConsole, onSent }: {
   collaboration: ReturnType<typeof useCollaboration>;
-  workspace: Workspace; header?: React.ReactNode; onOpenConsole: (agentId: string, traceId: string) => void; onSent: () => void;
+  workspace: Workspace; header?: React.ReactNode; actions?: React.ReactNode; onOpenConsole: (agentId: string, traceId: string) => void; onSent: () => void;
 }) {
   const { colors } = useTheme();
   const client = useClient();
@@ -336,6 +336,7 @@ export function Collaboration({ workspace, collaboration, header, onOpenConsole,
         }
         contentContainerStyle={{ paddingTop: 12, backgroundColor: colors.bgCanvas }}
       />}
+      {actions}
       <Composer
         mentions={mentions}
         value={draft}

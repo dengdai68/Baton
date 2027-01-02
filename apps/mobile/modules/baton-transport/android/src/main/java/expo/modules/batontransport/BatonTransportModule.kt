@@ -286,6 +286,7 @@ class BatonTransportModule : Module() {
   private fun clientFor(base: OkHttpClient, url: HttpUrl, options: TransportRequest, fresh: Boolean): OkHttpClient {
     val millis = (options.timeout * 1000).toLong().coerceAtLeast(1)
     val builder = base.newBuilder()
+      .apply { configureReplay(options.method) }
       .connectTimeout(millis, TimeUnit.MILLISECONDS)
       .readTimeout(millis, TimeUnit.MILLISECONDS)
       .writeTimeout(millis, TimeUnit.MILLISECONDS)
@@ -325,7 +326,7 @@ class BatonTransportModule : Module() {
       return
     }
     val request = try {
-      builder.method(method, requestBody(options, method)).build()
+      builder.method(method, requestBody(options, method)?.singleUse()).build()
     } catch (error: IllegalArgumentException) {
       throw TransportFailure("INVALID_BODY: ${error.message}", error)
     }

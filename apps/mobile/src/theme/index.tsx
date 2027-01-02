@@ -14,6 +14,16 @@ export const monoFont = Platform.select({ ios: 'Menlo', default: 'monospace' });
 
 export type Colors = { [K in keyof typeof lightColors]: string };
 export type Scheme = 'light' | 'dark';
+
+// The Ask User form and task actions share one warm surface in both themes.
+export function taskCardStyle(scheme: Scheme) {
+  return {
+    borderRadius: 10, borderWidth: 1,
+    borderColor: scheme === 'dark' ? '#594331' : '#f1d7b9',
+    backgroundColor: scheme === 'dark' ? '#241e19' : '#fffbf6',
+  };
+}
+
 export type Theme = { locale: string; scheme: Scheme; colors: Colors; type: typeof typeScale; metrics: typeof metrics };
 type PreferencesContextValue = {
   preferences: Preferences;
