@@ -950,3 +950,61 @@ test('failed Git reads identify the selected market for both discovery and impor
   await assert.rejects(market.onlineCatalog(),/^Error: 插件仓库读取失败/);
   await assert.rejects(market.import({catalogId:'demo'}),/^Error: 插件仓库读取失败/);
 });
+
+test('catalog previews survive restart, refresh once in background and isolate sources',async t=>{
+  const {root,market}=await fixture(t);
+  const bin=join(root,'bin'),calls=join(root,'calls'),registry=join(root,'fixture');
+  await mkdir(bin); await mkdir(registry);
+  const previous=process.env.PATH;
+  t.after(()=>{process.env.PATH=previous;});
+  await writeFile(join(bin,'git'),`#!${process.execPath}
+import fs from 'node:fs';
+const args=process.argv.slice(2);
+if(args.includes('clone')){
+  fs.appendFileSync(${JSON.stringify(calls)},'x');
+  if(fs.existsSync(${JSON.stringify(join(root,'offline'))}))process.exit(1);
+  fs.cpSync(${JSON.stringify(registry)},args.at(-1),{recursive:true});
+}else if(args.includes('rev-parse'))console.log(fs.readFileSync(args[args.indexOf('-C')+1]+'/revision','utf8'));
+else process.exit(1);`,{mode:0o700});
+  process.env.PATH=bin+':'+previous;
+  const publish=async name=>{
+    await writeFile(join(registry,'revision'),name.repeat(40));
+    await writeFile(join(registry,'mcps.json'),JSON.stringify({schemaVersion:1,entries:[{name,description:'demo',url:'https://example.org/mcp'}]}));
+  };
+  let now=Date.now();
+  t.mock.method(Date,'now',()=>now);
+  const read=m=>m.onlineCatalog({},'mcp');
+  const settled=async m=>{
+    for(let i=0;i<150;i++){
+      const page=await read(m);
+      if(!page.refreshing)return page;
+      await new Promise(resolve=>setTimeout(resolve,20));
+    }
+    assert.fail('background refresh did not settle');
+  };
+  await publish('a');
+  assert.equal((await read(market)).entries[0].name,'a');
+  const reopened=createMarketplace(root);
+  assert.equal((await read(reopened)).entries[0].name,'a');
+  assert.equal(await readFile(calls,'utf8'),'x');
+  await publish('b');
+  now+=61000;
+  const pages=await Promise.all([read(reopened),read(reopened)]);
+  assert.ok(pages.every(p=>p.refreshing && p.entries[0].name==='a'));
+  assert.equal((await settled(reopened)).entries[0].name,'b');
+  assert.equal(await readFile(calls,'utf8'),'xx');
+  await writeFile(join(root,'offline'),'');
+  now+=61000;
+  const offline=createMarketplace(root);
+  assert.equal((await read(offline)).entries[0].name,'b');
+  assert.equal((await settled(offline)).offline,true);
+  assert.equal((await read(offline)).entries[0].name,'b');
+  assert.equal(await readFile(calls,'utf8'),'xxx');
+  await assert.rejects(read(createMarketplace(root,{BATON_MCP_MARKETPLACE_URL:'https://other.example.org/repo.git'})),/读取失败/);
+  await assert.rejects(offline.onlineCatalog(),/读取失败/);
+  const file=(await readdir(root)).find(name=>name.startsWith('.catalog-mcp-'));
+  await writeFile(join(root,file),'bad json');
+  await assert.rejects(read(createMarketplace(root)),/读取失败/);
+  await unlink(join(root,'offline'));
+  assert.equal((await read(createMarketplace(root))).entries[0].name,'b');
+});

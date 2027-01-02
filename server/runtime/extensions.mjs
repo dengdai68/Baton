@@ -145,7 +145,7 @@ export async function selectedExtensions(runtime) {
   return servers;
 }
 
-export async function codexMarketArgs(runtime, servers, workspacePath, traceDirectory) {
+export async function codexMarketArgs(runtime, servers, workspacePath, traceDirectory, readFallback) {
   const isolation = ['-c', 'features.apps=false', '-c', 'features.plugins=false', '-c', 'features.skill_mcp_dependency_install=false'];
   const command = runtime.executable || 'codex';
   const env = cliEnvironment(command);
@@ -153,18 +153,25 @@ export async function codexMarketArgs(runtime, servers, workspacePath, traceDire
   if (capabilities?.skipHostSkillDiscovery) isolation.push('-c', 'features.skip_host_skill_discovery=true');
   // Native config tables merge, including project layers: {} is not a reset.
   // Read the effective configuration without starting servers, then disable it.
+  const validList = rows => Array.isArray(rows) && rows.every(item =>
+    typeof item?.name === 'string' && /^[a-zA-Z0-9_-]{1,200}$/.test(item.name));
   let configured;
   try {
     const args = [...(runtime.profile ? ['--profile',runtime.profile] : []), ...isolation, 'mcp','list','--json'];
     const result = await exec(command, args, {env,cwd:workspacePath,timeout:10000,maxBuffer:1024*1024});
     configured = JSON.parse(result.stdout);
-    if (!Array.isArray(configured) || configured.some(item=>typeof item.name !== 'string' || !/^[a-zA-Z0-9_-]{1,200}$/.test(item.name))) throw new Error('codex mcp list --json 返回了无效的 MCP 配置列表');
+    if (!validList(configured)) throw new Error('codex mcp list --json 返回了无效的 MCP 配置列表');
   } catch (error) {
-    diagnostic('provider.configuration_probe_failed', { operation: 'mcp-list', error });
+    diagnostic('provider.configuration_probe_failed', { operation: 'mcp-list', reason:error.name, code:error.code });
     if (error.code === 'ENOENT') {
       diagnostic('provider.launch_diagnostic', await diagnoseLaunch({ command, cwd:workspacePath, searchPath:env.PATH, provider:'Codex' }));
     }
-    throw error;
+    if (!readFallback || ['ENOENT','EACCES'].includes(error.code)) throw error;
+    // Never substitute an empty list: the host configuration would leak into the turn.
+    const names = await readFallback(isolation);
+    configured = names.map(name => ({name}));
+    if (!validList(configured)) throw new Error('无法确认 Codex MCP 服务名称，未启动任务');
+    diagnostic('provider.configuration_probe_recovered', {operation:'config/read', count:names.length});
   }
   const disabled = configured.flatMap(item=>['-c',`mcp_servers.${item.name}.enabled=false`]);
   const mcp = {};

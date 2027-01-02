@@ -266,3 +266,5 @@ macOS 测试版安装 baton-bate，命令、参数、帮助、JSON 和认证规�
 ## 本机 MCP 市场
 
 mcps list --online 对本机条目返回 source.type（stdio）、source.platform 和可选的 source.version。mcps import 使用 catalogId 与查询返回的 catalogRevision，版本变化时需重新查询。HTTPS 条目的参数兼容旧版。安装成功不会自动分配给员工。
+
+插件和 MCP 的 list --online 复用实例的目录预览，--json 中可能出现 refreshing（正在刷新）或 offline（刷新失败沿用缓存）。安装时仍按 catalogRevision 核对来源。

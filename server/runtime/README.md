@@ -1,5 +1,7 @@
 # 本机 Runtime
 
+Codex 在 mcp list --json 失败时通过独立 app-server 调用 config/read，仅提取 mcp_servers 的键。沿用原有服务名校验和本机禁用参数。空对象表示无服务，缺失字段不能视为空列表。未安装或不可执行的 CLI 保留启动错误。
+
 Claude Code 启动前核对平台 MCP 配置与 Bridge 声明，市场和平台服务均从本轮授权定义生成私有配置副本，随调用结束清理。Claude Code 初始化时检查 MCP 白名单。已选服务缺失、连接失败或平台工具未装载时继续执行，审计字段 unavailableMcpCount 只统计未连接的市场服务。平台状态见 historyServerStatus 和 historyToolsAvailable。DeepSeek Harness 的 MCP 客户端统一允许启动失败。
 
 Gemini CLI 在普通任务和沟通中通过 --include-directories 允许访问工作目录所在文件系统根下的路径，读写仍受操作系统权限约束。保持原工作目录，不从新增目录自动加载记忆。结构化调用和格式纠正不扩大目录范围。Claude Code 的 api_retry 只保留在执行记录中，控制台显示最终错误和平台重试计划。Antigravity 同一响应步骤的连续正文增量在落盘前合并，遇到工具、步骤变化或结束时分开。
@@ -146,7 +148,7 @@ portable-stop-hook.mjs 绑定本次调用的私有 socket 和原生扩展，port
 
 mcp-oauth.mjs 为 MCP 启动器提供 OAuth。Bearer 401 或未提供认证方案的 401 后可静默刷新；仅本机读取工具可按需拉起系统浏览器。回环监听使用随机端口和 state，SDK 处理 PKCE。凭据以 0600 独立保存，退出或删除时清理。
 
-公共市场在同一仓库中分别读取 marketplace.json 和 mcps.json，按类型缓存 60 秒。MCP 仅接受名称、说明和 HTTPS 地址。安装时重新读取清单并核对指定提交。
+公共市场分别读取 marketplace.json 和 mcps.json。marketplace.mjs 按实例、类型、来源、系统和架构隔离目录缓存。运行配置根目录的 .catalog-*.json 仅保存目录预览、提交号、时间和校验值，以私有权限原子替换。60 秒内直接复用，之后先返回已有目录并合并后台刷新。刷新失败保留旧目录，30 秒后允许重试。损坏时重新读取，安装时重新获取并核对指定提交，版本冲突清除对应预览。
 
 mcp-callback.html 是本机授权回执，内联共享设计变量和 Baton 标识。仅在校验回调后显示固定文案，不加载外部资源，不插入请求参数。
 

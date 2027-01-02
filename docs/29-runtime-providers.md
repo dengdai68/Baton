@@ -1,5 +1,7 @@
 # 多 Runtime 原生 CLI 接入
 
+Codex 的 mcp list --json 探测失败时，使用相同工作目录、配置档和隔离选项，通过临时 app-server 的 config/read 获取服务名。临时进程不创建会话或发送任务。两条路径均无法确认授权隔离时，在启动会话前停止。
+
 Claude Code 仅接收调用私有目录中的 MCP 配置。平台文件与内存授权声明不一致时，在启动 CLI 前拒绝调用，初始化事件仍校验运行时实际报告的服务。
 
 Claude Code、Codex 与 DeepSeek Harness 允许 MCP 服务独立启动失败。服务名被拒绝、握手失败或缺少工具时，员工继续使用可用工具。Claude Code 在初始化事件中记录未连接市场服务数量和平台工具状态。冻结配置完整性、未授权服务检查及 Provider 最终结果校验保持不变。

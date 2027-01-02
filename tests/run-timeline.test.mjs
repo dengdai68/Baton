@@ -287,3 +287,30 @@ test('lane mentions use actual per-recipient delivery facts, including the retur
     assert.equal(row.kind,'handoff');
   }
 });
+
+test('artifact visibility probes the sparse marker index and preserves per-run pagination',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'artifact-index-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const path=join(root,'db.sqlite');
+  const persistence=createSqlitePersistence(path);
+  t.after(()=>persistence.close());
+  const db=new DatabaseSync(path);
+  try {
+    const {installVisibleArtifactView}=await import('../server/persistence.mjs');
+    installVisibleArtifactView(db);
+    const insert=db.prepare("INSERT INTO workspace_entities VALUES ('artifacts',?,?,?)");
+    db.exec("BEGIN");
+    for(let i=0;i<9000;i++)insert.run(String(i),i,JSON.stringify({runId:'r',name:'src/'+i}));
+    for(const [i,name,runId] of [[9000,'env/pyvenv.cfg','r'],[9001,'env/lib/file','r'],[9002,'environment/file','r'],[9003,'src/pyvenv.cfg','other']])
+      insert.run(String(i),i,JSON.stringify({name,runId}));
+    db.exec("COMMIT");
+    const plan=db.prepare("EXPLAIN QUERY PLAN SELECT id FROM visible_artifacts WHERE json_extract(value_json,'$.runId')=? ORDER BY position").all('r');
+    assert.ok(plan.some(row=>row.detail.includes('workspace_venv_markers')));
+    const start=performance.now(), ids=persistence.visibleArtifactIds('r');
+    t.diagnostic('9003 artifacts, visible ID lookup '+Math.round(performance.now()-start)+' ms');
+    assert.deepEqual(ids,[...Array.from({length:9000},(_,i)=>String(i)),'9002']);
+    assert.deepEqual(persistence.artifactPage('r',null,2),{ids:['9002','8999'],hasMore:true});
+    assert.deepEqual(persistence.artifactPage('r','8999',1),{ids:['8998'],hasMore:true});
+    assert.throws(()=>persistence.artifactPage('r','9001',1),/游标/);
+  } finally {db.close();}
+});

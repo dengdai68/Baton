@@ -11,7 +11,7 @@ import { runDshSdk } from "./dsh.mjs";
 import {runPortableCli} from './portable-cli.mjs';
 import {STREAM_RUNTIME_IDS} from '../../client/runtime-providers.mjs';
 import { recordRuntimeProtocol } from "./trace-event.mjs";
-import { runCodexAppServer } from "./codex-app-server.mjs";
+import { readCodexMcpNames, runCodexAppServer } from "./codex-app-server.mjs";
 import { constants } from "node:fs";
 import { createInterface } from "node:readline";
 import { registerExecution, hasActiveExecution, createInvocationWatchdog } from "./registry.mjs";
@@ -568,7 +568,11 @@ async function invokeCodexCli(input) {
   await verifyPaths(runtime.skillPaths, "Codex 技能文件");
   const nativeRuntime=await nativePluginRuntime(runtime,traceDirectory,input.repositorySkills);
   const args = runtime.profile ? ["--profile", runtime.profile, "app-server"] : ["app-server"];
-  args.push(...await codexMarketArgs(runtime, extensions, workspacePath, traceDirectory));
+  const env=cliEnvironment(runtime.executable || 'codex', { ...input.configuredEnvironment, BATON_TRACE_OUTPUT_DIR: input.deliveryDirectory ?? `${traceDirectory}/output` });
+  args.push(...await codexMarketArgs(runtime, extensions, workspacePath, traceDirectory,
+    isolation=>readCodexMcpNames(input, {
+      args:[...args,...isolation], env, cancelledError:message=>new RuntimeCancelledError(message)
+    })));
   for (const [name, server] of Object.entries(input.historyMcp?.servers || {})) {
     if (!server) continue;
     const {command,args:commandArgs,env} = server;
@@ -582,7 +586,7 @@ async function invokeCodexCli(input) {
   if (trust !== -1) args.unshift(...args.splice(trust,1));
   const toolInputs = new Map();
   return runCodexAppServer({...input,runtime:nativeRuntime}, {
-    args, env:cliEnvironment(runtime.executable || "codex", { ...input.configuredEnvironment, BATON_TRACE_OUTPUT_DIR: input.deliveryDirectory ?? `${traceDirectory}/output` }),
+    args, env,
     cancelledError:message=>new RuntimeCancelledError(message),
     missingSessionError:message=>new RuntimeSessionMissingError(message),
     authenticationFailure:runtimeAuthenticationFailure,
