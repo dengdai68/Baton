@@ -58,16 +58,20 @@ export function createNavigation({ lanes, refresh, communicationUI, mcpMarketpla
     renderTitleCount();
   }
 
-  let navigationRequest = null;
+  let navigationRequest = null, navigationQueued = false;
   /** Refresh attention counts while the window is visible. */
   async function refreshNavigation() {
-    if (session.resetRequestActive || document.visibilityState === "hidden" || navigationRequest) return;
+    if (session.resetRequestActive || document.visibilityState === "hidden") return;
+    if (navigationRequest) { navigationQueued = true; return; }
     const connectionOnly = !state.businessReady;
     navigationRequest = api(connectionOnly ? '/api/bootstrap?view=connection' : '/api/notifications');
     try { const result = await navigationRequest; if(connectionOnly)state.businessReady = result.businessReady;else state.navigationNotifications = result; renderShell();
       if(state.currentView==='inbox' && !$('#modal-backdrop').open && await refreshInbox())renderInbox(); }
     catch { /* Keep the last confirmed count until the next visible poll. */ }
-    finally { navigationRequest = null; }
+    finally {
+      navigationRequest = null;
+      if (navigationQueued) { navigationQueued = false; void refreshNavigation(); }
+    }
   }
 
   /** Switch the active route and dispose resources owned by the previous page. */

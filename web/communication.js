@@ -63,12 +63,19 @@ export function attachmentImageError(event) {
 export function openAttachmentImage(trigger, onClose = () => {}) {
     const dialog = document.createElement('dialog'); dialog.className = 'communication-image-viewer';
     const name = trigger.dataset.imageName, url = trigger.dataset.imageUrl;
+    const sender = trigger.closest('[data-chat-message], [data-collaboration-record]')?.dataset.senderType;
+    const canDownload = sender === 'agent' && !trigger.closest('.communication-draft-image');
+    const workDownload = trigger.dataset.imageDownloadUrl;
+    const downloadUrl = workDownload || url.replace(/\?preview=1$/, '');
     dialog.setAttribute('aria-label', $t("图片预览：{0}", [name]));
-    setHtml(dialog, viewHtml`<header><strong>${name}</strong><div class="communication-image-actions"><a class="text-action" href="${safeUrl(url.replace(/\?preview=1$/,
-      ""))}" download="${name}" data-image-download>${$t("下载")}</a><button type="button" class="text-action" data-close-image aria-label="${$t("关闭图片预览（Esc）")}">×</button></div></header><div
-      class="communication-image-stage"><img src="${safeUrl(url)}" alt="${name}"><p role="status" hidden>${$t("图片无法预览，请关闭后下载原文件。")}</p></div>`);
+    setHtml(dialog, viewHtml`<header><strong title="${name}">${name}</strong><div class="communication-image-actions">${canDownload ? viewHtml`<a class="text-action" href="${safeUrl(downloadUrl)}" download="${name}" data-image-download aria-label="${$t("下载")}" title="${$t("下载")}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/>
+      </svg></a>` : ''}<button type="button" class="text-action" data-close-image aria-label="${$t("关闭图片预览（Esc）")}">×</button></div></header><div
+      class="communication-image-stage"><img src="${safeUrl(url)}" alt="${name}"><p role="status" hidden>${canDownload ? $t("图片无法预览，请关闭后下载原文件。") : $t("图片无法预览")}</p></div>`);
     dialog.querySelector('[data-close-image]').onclick = () => dialog.close();
-    dialog.querySelector('[data-image-download]').onclick = async event => {
+    // Working files use a streaming GET. Only attachments support a HEAD preflight.
+    if (canDownload && !workDownload) dialog.querySelector('[data-image-download]').onclick = async event => {
       event.preventDefault();
       try { await downloadAttachment(event.currentTarget); }
       catch (error) { const status = dialog.querySelector('[role=status]'); status.textContent = error.message; status.hidden = false; }
@@ -116,12 +123,13 @@ const settingsIcon = viewHtml`<svg viewBox="0 0 24 24" width="16" height="16" fi
  18.4L5.9 19.9L4.1 18.1L5.6 16.1L4.6 13.6L2.1 13.3L2.1 10.7L4.6 10.4L5.6 7.9L4.1 5.9L5.9 4.1L7.9 5.6L10.4 4.6Z"/><circle cx="12" cy="12" r="3"/></svg>`;
 
 export const imageAttachment = name => /\.(png|jpe?g|gif|webp|avif|bmp)$/i.test(name || '');
-// Only consume an explicit paste carrying image files. Text and links keep
+// Only consume paste or drop events carrying images. Text and links keep
 // the textarea's native insertion, selection and undo behavior.
 export function bindImagePaste(input, addFiles) {
-  input.addEventListener('paste', event => {
-    if (event.defaultPrevented || input.disabled || input.readOnly || !event.clipboardData) return;
-    const data = event.clipboardData;
+  const receive = event => {
+    if (event.defaultPrevented || input.disabled || input.readOnly) return;
+    const data = event.clipboardData || event.dataTransfer;
+    if (!data) return;
     const files = data.files.length ? Array.from(data.files)
       : Array.from(data.items || [], item => item.kind === 'file' ? item.getAsFile() : null).filter(Boolean);
     const images = [];
@@ -133,13 +141,23 @@ export function bindImagePaste(input, addFiles) {
     if (!images.length) return;
     event.preventDefault();
     addFiles(images);
+  };
+  input.addEventListener('paste', receive);
+  const target = input.closest?.('.message-composer-card') || input;
+  const filesDragged = event => !input.disabled && !input.readOnly && event.dataTransfer?.types.includes('Files');
+  target.addEventListener('dragover', event => {
+    if (filesDragged(event)) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+    }
   });
+  target.addEventListener('drop', receive);
 }
 
 /** Format file sizes consistently in attachment and media controls. */
 export const attachmentSize = bytes => bytes == null ? '' : bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : bytes >= 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${bytes} B`;
 export const imageButton = (url, name, thumbnail=url) => viewHtml`<button type="button" class="communication-image" data-chat-image data-image-url="${safeUrl(url)}" data-image-name="${
-  name}" aria-label="${$t("放大查看 {0}", [name])}"><img src="${safeUrl(thumbnail)}" alt="${name}" loading="lazy"><span class="communication-image-error">${$t("图片无法预览")}</span></button>`;
+  name}" aria-label="${$t("放大查看 {0}", [name])}"><img src="${safeUrl(thumbnail)}" alt="${name}" loading="${thumbnail.startsWith('blob:') ? 'eager' : 'lazy'}"><span class="communication-image-error">${$t("图片无法预览")}</span></button>`;
 const attachmentIcon = viewHtml`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path
   d="m8 13 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9"/></svg>`;
 const pictureIcon = viewHtml`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3"
@@ -163,11 +181,45 @@ export function draftAttachments(items, scope, disabled = false) {
         item.file.name.split(".").pop().toUpperCase().slice(0,12) : $t("文件")}</small></span>${remove}</div>`;
   });
 }
+// Selection and submission share the same request, even if Send is immediate.
+export function preuploadImage(item, base, api, onError) {
+  const resource = base + '/attachments';
+  if (item.uploaded || item.uploading) return item.uploading;
+  item.uploading = api(resource + '?name=' + encodeURIComponent(item.file.name), {
+    method:'POST', headers:{'Content-Type':'application/octet-stream'}, body:item.file,
+  }).then(({attachment}) => {
+    item.uploaded = attachment;
+    item.remotePreview = resource + '/' + encodeURIComponent(attachment.id) + '?preview=1';
+  }).finally(() => { item.uploading = null; });
+  if (onError) item.uploading.catch(error => { if (item.previewURL) onError(error); });
+  return item.uploading;
+}
+
+// A receipt replaces the local row before its authenticated image has decoded.
+const pendingPreviews = new Map();
+export function releaseSentImage(item) {
+  const local = item.previewURL, remote = item.remotePreview;
+  item.previewURL = null;
+  if (!remote) { URL.revokeObjectURL(local); return; }
+  pendingPreviews.set(remote,local);
+  const image = new Image();
+  image.src = remote;
+  const release = () => {
+    if (pendingPreviews.get(remote) !== local) return;
+    pendingPreviews.delete(remote);
+    for (const img of document.querySelectorAll('.communication-image img')) {
+      if (img.src === local) img.src = remote;
+    }
+    URL.revokeObjectURL(local);
+  };
+  image.decode().then(release,release);
+}
+
 export function messageAttachments(files, conversationId, scope = "communications") {
   if (!files.length) return '';
   return viewHtml`<div class="communication-attachment-list">${files.map(file => {
     const url = `/api/${scope}/${encodeURIComponent(conversationId)}/attachments/${encodeURIComponent(file.id)}`;
-    if (imageAttachment(file.name)) return viewHtml`<figure class="communication-image-item">${imageButton(url + '?preview=1', file.name)}</figure>`;
+    if (imageAttachment(file.name)) return viewHtml`<figure class="communication-image-item">${imageButton(url + '?preview=1', file.name, pendingPreviews.get(url + '?preview=1'))}</figure>`;
     return viewHtml`<a class="communication-attachment" href="${safeUrl(url)}" download="${file.name}" data-attachment-download>${attachmentIcon}<span>${file.name}</span><small>${attachmentSize(
       file.bytes)}</small></a>`;
   })}</div>`;
@@ -399,7 +451,15 @@ export function bindMessageFileReferences(host, scope) {
       continue;
     }
     const url = (base || '/api/runs/' + encodeURIComponent(runId) + '/working-directory/content') + '?path=' + encodeURIComponent(path);
-    if (runId) {
+    const inlineImage = !documentPath && /\.(png|jpe?g|gif|webp)$/i.test(path);
+    if (inlineImage && link.closest('[data-chat-message], [data-collaboration-record]')) {
+      link.href = url + '&raw=1';
+      link.dataset.chatImage = '';
+      link.dataset.imageUrl = url + '&raw=1';
+      link.dataset.imageName = path.split('/').at(-1);
+      link.dataset.imageDownloadUrl = url + '&download=1';
+      link.onclick = event => event.preventDefault();
+    } else if (runId) {
       link.setAttribute('href', referencePrefix + encodeURIComponent(path));
       link.dataset.taskFilePath = path;
       link.dataset.taskRun = runId;
@@ -407,7 +467,7 @@ export function bindMessageFileReferences(host, scope) {
       link.href = url;
       link.onclick = event => { event.preventDefault(); onOpen(path); };
     }
-    if (!documentPath && /\.(png|jpe?g|gif|webp)$/i.test(path)) {
+    if (inlineImage) {
       const image = document.createElement('img');
       image.alt = link.textContent || path; image.loading = 'lazy';
       image.className = 'message-file-image';
@@ -539,7 +599,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
     // Sending expresses a newer intent than an in-flight older-page read.
     state.browsingHistory=false;state.pendingLatest=null;state.historyEpoch++;state.olderRequest=null;state.olderError='';state.revision=null;
     state.attachments=state.attachments.filter(item=>!entry.attachments.includes(item));
-    entry.attachments.forEach(item=>{if(item.previewURL){URL.revokeObjectURL(item.previewURL);item.previewURL=null;}});
+    for (const item of entry.attachments) if (item.previewURL) releaseSentImage(item);
     state.latestRequest?.sentMessages.push(message);
     if(state.draft===entry.content && (state.draftRevision || 0)===entry.draftRevision){
       state.draft='';state.mentions=[];state.requestId=null;
@@ -640,7 +700,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
           <button class="text-action" data-chat-files="${linked.runId}">${$t("文件")}</button>` : viewHtml`<button class="text-action" data-edit-task="${linked.id}">${$t("查看草稿")}</button>`}</div>
       </div>` : '';
       const retryStatus = viewHtml`${waiting}${recovery}`;
-      return viewHtml`${dayDivider}<article class="communication-message ${human ? "from-human" : ""}" data-chat-message="${message.id}"
+      return viewHtml`${dayDivider}<article class="communication-message ${human ? "from-human" : ""}" data-chat-message="${message.id}" data-sender-type="${message.sender.type}"
         ${message.outgoing ? viewHtml`data-outgoing-state="${message.outgoing.status}"` : ''} data-tone="${communicationSenderTone(message.sender)}"
         data-sender-color="${identityColor(member.color)}"><header>${messageMemberButton(profile, avatar)}<strong>${messageMemberButton(profile, partyName(message.sender.type, message.sender.name))}</strong>
         ${message.sequence ? viewHtml`<span class="message-sequence">#${message.sequence}</span>` : ''}
@@ -767,8 +827,12 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       if (older && isCurrent(key, token)) syncHistoryLoader(state);
     }
   }
-  async function poll() {
-    if (!host || listRequest?.generation === generation) return;
+  async function poll(liveChange = false) {
+    if (!host) return;
+    if (listRequest?.generation === generation) {
+      if (liveChange) listRequest.refreshQueued = true;
+      return;
+    }
     const request = { generation }; listRequest = request;
     const token = generation;
     try {
@@ -777,7 +841,12 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       listAt=Date.now();listPagination=result;conversations = result.conversations; listLoaded = true; listError = ""; renderList(); renderReadErrors();
       if(!currentId){const latest=latestConversationId(conversations);if(latest)navigate(latest);}
     } catch (error) { if (host && token === generation) { listError = $t("会话列表读取失败：{0}（历史和草稿保留，正在重连）", [error.message]); renderList(); renderReadErrors(); } }
-    finally { if (listRequest === request) listRequest = null; }
+    finally {
+      if (listRequest === request) {
+        listRequest = null;
+        if (request.refreshQueued && token === generation) void poll();
+      }
+    }
   }
   function consolePage(state) {
     if (!state.consolePages.has(state.consoleAgentId)) state.consolePages.set(state.consoleAgentId, { events: [], traces: [], loaded: false, hasMore: false, nextBefore: null });
@@ -1051,7 +1120,10 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
       if (state.sending) return;
       for (const file of files) {
         if (file.size > 20 * 1024 * 1024) { notify($t("「{0}」超过单文件 20 MiB 上限。", [file.name]), true); continue; }
-        state.attachments.push({ id: newRequestId(), file, uploaded: null, previewURL: imageAttachment(file.name) ? URL.createObjectURL(file) : null });
+        const item = { id:newRequestId(), file, uploaded:null, previewURL:imageAttachment(file.name) ? URL.createObjectURL(file) : null };
+        state.attachments.push(item);
+        if (item.previewURL) preuploadImage(item, '/api/communications/' + encodeURIComponent(currentId), api,
+          error => { if (state.attachments.includes(item)) notify(error.message,true); });
       }
       state.requestId = null; renderAttachments();
     };
@@ -1171,6 +1243,10 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
         for (const item of attachments) {
           if (item.uploaded) continue;
           if (isCurrent(key, token)) query('[data-chat-upload-status]').textContent = $t("正在上传 {0}…", [item.file.name]);
+          if (item.previewURL) {
+            await preuploadImage(item, '/api/communications/' + encodeURIComponent(key), api);
+            continue;
+          }
           const result = await api(`/api/communications/${key}/attachments?name=${encodeURIComponent(item.file.name)}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: item.file });
           item.uploaded = result.attachment;
         }
@@ -1288,7 +1364,7 @@ export function createCommunicationUI({ api, openFilePreview, navigate, notify, 
     };
     dialog.showModal(); dialog.querySelector('[data-close-group]').focus();
   }
-  const update = (liveChange = false) => { if (!host) return; if(globalThis.document?.visibilityState==='hidden')return; poll(); loadMessages(false, liveChange); if (currentId && view(currentId).consoleOpen) {
+  const update = (liveChange = false) => { if (!host) return; if(globalThis.document?.visibilityState==='hidden')return; poll(liveChange); loadMessages(false, liveChange); if (currentId && view(currentId).consoleOpen) {
         const retry = consolePage(view(currentId)).retryOptions;
         if (!retry?.older && !retry?.latest) void loadConsole();
       } };

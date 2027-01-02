@@ -30,15 +30,15 @@
 
 [员工详情记忆](../web/app/employee-memory.mjs)由[目录接口](../server/http/routes/directory.mjs)调用[独立管理进程](../server/memory/management.mjs)。员工长期记忆查阅[宿主绑定与工具](../server/memory/README.md)及[生命周期](development/employee-memory-lifecycle.md)。
 
-手机沟通与任务协作共用[历史翻页逻辑](../apps/mobile/src/features/messages/history.ts)，验证见[历史翻页测试](../apps/mobile/tests/history.test.ts)。
+手机[重连](../apps/mobile/src/workspace/recovery.ts)与[测试](../apps/mobile/tests/recovery.test.ts)、[沟通和协作翻页](../apps/mobile/src/features/messages/history.ts)与[测试](../apps/mobile/tests/history.test.ts)。
 
-手机任务草稿的编辑条件与启动确认见 [drafts.ts](../apps/mobile/src/features/tasks/drafts.ts)，筛选见 [model.ts](../apps/mobile/src/features/tasks/model.ts)。
+手机草稿编辑与启动 [drafts.ts](../apps/mobile/src/features/tasks/drafts.ts)，筛选见 [model.ts](../apps/mobile/src/features/tasks/model.ts)。
 
-手机项目选择见 [项目选择器](../apps/mobile/src/features/tasks/project-picker.tsx) 和 [请求参数](../apps/mobile/src/features/tasks/projects.ts)。
+手机[项目选择器](../apps/mobile/src/features/tasks/project-picker.tsx) 和 [请求参数](../apps/mobile/src/features/tasks/projects.ts)。
 
 baton_task 的恢复执行、提问和协调见[协作命令](../server/store/collaboration.mjs)和[调用桥](../server/history/bridge.mjs)。普通任务的批量用户澄清见[调用桥](../server/history/bridge.mjs)、[MCP 适配器](../server/history/mcp.mjs)及[回归](../tests/ask-user.test.mjs)。
 
-手机崩溃记录从 [crash-log.ts](../apps/mobile/src/workspace/crash-log.ts) 到 [设备路由](../server/http/routes/account.mjs)，见[工作空间协议](31-workspace-service.md)。
+手机崩溃 [crash-log.ts](../apps/mobile/src/workspace/crash-log.ts) →[设备路由](../server/http/routes/account.mjs)，见[工作空间协议](31-workspace-service.md)。
 
 手机消息列表排版见 [Markdown 渲染](../apps/mobile/src/ui/markdown.tsx) 和 [两端验收数据](../apps/mobile/tests/e2e/workspace.mjs)。负责人派工规则见 [系统提示](../server/prompts.mjs)、[经理输出 Schema](../server/orchestrator.mjs) 和 [派工校验](../server/store/dispatch.mjs)。
 

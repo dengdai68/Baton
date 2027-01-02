@@ -15,7 +15,9 @@ import { $t } from '@/i18n';
 
 import { type Login, type SavedWorkspace, workspaceId, workspaceStore } from './store';
 
-export type Reach = 'unknown'|'online'|'offline'|'expired'|'certificate';
+import { retryDelay, retryRead, streamReach, transient, workspaceRefresh } from './recovery';
+
+export type Reach = 'connecting'| 'unknown'|'online'|'offline'|'expired'|'certificate';
 type Entry = {login:Login; client:ApiClient; reach:Reach; checkedAt?:number; pending?:Promise<string>};
 type Session = {
   live: boolean;
@@ -78,8 +80,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   },[entries,build,loadAttempt]);
   const probeEntry = useCallback((entry:Entry):Promise<string>=>{
     if (entry.pending) return entry.pending;
+    const saved = entries.get(entry.login.workspace.id)===entry;
     entry.pending = (async()=>{
       try {
+        for (let attempt=0; ; attempt++) {
+          try {
+            return await verify();
+          } catch (error) {
+            if (!retryRead(attempt,error)) throw error;
+            if (entry.reach!=='expired' && entry.reach!=='certificate') entry.reach='connecting';
+            publish();
+            await new Promise(resolve=>setTimeout(resolve,retryDelay(attempt)));
+            if (saved && entries.get(entry.login.workspace.id)!==entry) throw error;
+          }
+        }
+      } catch(error) {
+        entry.checkedAt=Date.now();
+        const e=error as {status?:number;code?:string};
+        if (entry.reach!=='expired' && entry.reach!=='certificate')
+          entry.reach=e.status===401?'expired':e.code==='PIN_MISMATCH'?'certificate':'offline';
+        throw error;
+      } finally {entry.pending=undefined;publish();}
+      async function verify() {
         const {installationId} = await entry.client.get<{installationId:string}>('/api/bootstrap?view=shell');
         if (!installationId || (entry.login.workspace.installationId && entry.login.workspace.installationId !== installationId))
           throw Error($t('工作空间身份不匹配'));
@@ -92,13 +114,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             entry.login = updated;
           });
         }
-        entry.checkedAt=Date.now();entry.reach='online';return installationId;
-      } catch(error) {
         entry.checkedAt=Date.now();
-        const e=error as {status?:number;code?:string};
-        entry.reach=e.status===401?'expired':e.code==='PIN_MISMATCH'?'certificate':'offline';
-        throw error;
-      } finally {entry.pending=undefined;publish();}
+        if (entry.reach!=='expired') entry.reach='online';
+        return installationId;
+      }
     })();
     return entry.pending;
   },[enqueue,entries,publish]);
@@ -247,11 +266,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [live, setLive] = useState(false);
   useEffect(() => {
     if (!active || !client || expired) return;
-    const scope = ['ws', active.id];
+    const sync = workspaceRefresh(cache, active.id);
     let stop: (() => void) | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let disposed = false;
-    let delay = 1000;
+    let attempt = 0;
     const connect = () => {
       if (disposed || stop || AppState.currentState === 'background') return;
       stop = client.stream('/api/workspace/events', {
@@ -260,48 +279,69 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           if (type === 'auth-expired') { if(activeEntry) activeEntry.reach='expired';publish(); return; }
           if (type === 'ready') {
             if(activeEntry) activeEntry.reach='online';publish();setLive(true);
-            delay = 1000;
-            void cache.invalidateQueries({ queryKey: scope }, { cancelRefetch: false });
+            attempt = 0;
+            sync.refresh();
           } else if (type === 'workspace-change') {
             const topics: string[] = JSON.parse(data);
-            void cache.invalidateQueries({
-              queryKey: scope,
-              predicate: ({ queryKey }) => {
+            sync.refresh(({ queryKey }) => {
                 const key = queryKey[2];
                 if (key === 'console') return topics.includes(String(queryKey[3]).startsWith('/api/runs/') ? 'console' : 'chat-console');
                 if (['tasks','tasks-archive','task','run','collaboration'].includes(String(key))) return topics.includes('tasks');
                 if (['chat','chats'].includes(String(key))) return topics.includes('chats');
                 return ['automation','automations','automation-triggers'].includes(String(key)) && (topics.includes('automations') || topics.includes('tasks'));
-              },
-            }, { cancelRefetch: false });
+            });
           }
         },
         onEnd(error) {
           if(disposed) return;
           if(activeEntry && activeEntry.reach!=='expired') {
-            activeEntry.reach=error?.code==='PIN_MISMATCH'?'certificate':'offline';
+            activeEntry.reach=error?.code==='PIN_MISMATCH'?'certificate':streamReach(attempt);
             activeEntry.checkedAt=Date.now();publish();
           }
           stop = undefined;
           setLive(false);
           if (error?.status === 401) { if(activeEntry) activeEntry.reach='expired';publish(); return; }
-          if (!disposed) { retry = setTimeout(connect, delay); delay = Math.min(15000, delay * 2); }
+          if (error?.code==='PIN_MISMATCH' || activeEntry?.reach==='expired') return;
+          retry = setTimeout(connect, retryDelay(attempt++));
         },
       });
     };
     const disconnect = () => { clearTimeout(retry); stop?.(); stop = undefined; setLive(false); };
     const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active') { disconnect(); delay = 1000; connect(); }
+      if (state === 'active') { disconnect(); attempt = 0; sync.refresh(); connect(); }
       else if (state === 'background') disconnect();
     });
     connect();
-    return () => { disposed = true; subscription.remove(); disconnect(); };
+    return () => { disposed = true; sync.dispose(); subscription.remove(); disconnect(); };
   }, [active?.id, client, expired, cache]);
+
+  const [readReach, setReadReach] = useState<{id:string; state:Reach}>();
+  useEffect(() => {
+    setReadReach(undefined);
+    if (!activeId) return;
+    const failures = new Map<string, 'connecting'|'offline'>();
+    return cache.getQueryCache().subscribe(event => {
+      const {query} = event;
+      if (query.queryKey[0]!=='ws' || query.queryKey[1]!==activeId) return;
+      const key=query.queryHash;
+      if (event.type==='updated' && event.action.type==='failed' && transient(event.action.error))
+        failures.set(key,'connecting');
+      else if (event.type==='updated' && event.action.type==='error' && transient(event.action.error) && failures.has(key))
+        failures.set(key,'offline');
+      else if (event.type==='removed' || (event.type==='observerRemoved' && !query.isActive()) ||
+          (event.type==='updated' && (event.action.type==='success' || event.action.type==='error'))) {
+        if (!failures.delete(key)) return;
+      } else return;
+      const state = [...failures.values()].includes('connecting') ? 'connecting' : 'offline';
+      setReadReach(failures.size ? {id:activeId,state} : undefined);
+    });
+  },[cache,activeId]);
 
   const value:Session={live,ready:ready || !!loadError,loadError,retryLoad:()=>{setLoadError('');retryLoad(n=>n+1);},active,client,expired,login,pair,leave,probe,switchTo,
     workspaces:[...entries.values()].map(entry=>entry.login.workspace),reach:id=>{
       const entry=entries.get(id);
       if(!entry)return 'unknown';
+      if(id===activeId && readReach?.id===id && (entry.reach==='online'||entry.reach==='unknown'))return readReach.state;
       if(id!==activeId && (entry.reach==='online'||entry.reach==='offline') && Date.now()-(entry.checkedAt??0)>60000)return 'unknown';
       return entry.reach;
     }};

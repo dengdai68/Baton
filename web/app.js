@@ -207,7 +207,18 @@ async function init() {
     if (page.loaded && !page.loading && !page.retryOptions?.older && !page.retryOptions?.reset) void workspace.loadConsolePage(state.selectedRunId, state.selectedAgentId);
   };
   setInterval(reconcileConsole, 5000);
-  document.addEventListener('visibilitychange', () => { reconcileConsole(); events.refreshWorkspaceTopics(['tasks','chats','chat-console','automations']); });
+  let recoveryTimer;
+  function recoverVisiblePage() {
+    if (document.visibilityState === 'hidden' || recoveryTimer) return;
+    recoveryTimer = setTimeout(() => {
+      recoveryTimer = null;
+      reconcileConsole();
+      events.refreshWorkspaceTopics(['tasks','chats','chat-console','automations']);
+    }, 100);
+  }
+  document.addEventListener('visibilitychange', recoverVisiblePage);
+  window.addEventListener('focus', recoverVisiblePage);
+  window.addEventListener('online', recoverVisiblePage);
   if (state.currentView === "workspace" && state.selectedRunId) await Promise.all([initialData, workspace.loadWorkspace(state.selectedRunId, { quiet: true })]);
   else if (state.currentView === "workspace") workspace.renderWorkspace();
 }

@@ -12,7 +12,7 @@ import { createRunFiles } from "../server/run-files.mjs";
 import { createCommunicationService } from "../server/communication.mjs";
 import { RuntimeSessionMissingError, runClaudeCodeCli, promptSnapshot } from "../server/runtime/local-cli.mjs";
 import { registerExecution } from "../server/runtime/registry.mjs";
-import { MENTION_LIST_WIDTH, activeMention, keepCaretOutsideMention, mentionDeletionRange, mentionTokens, selectMentionForDeletion, skipMentionWithArrow, communicationDayLabel, communicationSenderTone, createCommunicationUI, downloadAttachment, formatCommunicationContent, messageFilePath, latestConversationId, messageAttachments } from "../web/communication.js";
+import { bindImagePaste, MENTION_LIST_WIDTH, activeMention, keepCaretOutsideMention, mentionDeletionRange, mentionTokens, selectMentionForDeletion, skipMentionWithArrow, communicationDayLabel, communicationSenderTone, createCommunicationUI, downloadAttachment, formatCommunicationContent, messageFilePath, latestConversationId, messageAttachments } from "../web/communication.js";
 import { createMarketplace } from "../server/runtime/marketplace.mjs";
 import { retainsConsoleEvent } from '../client/console-projections.mjs';
 import { executionBudget, closeExecutionBudget } from '../server/execution-budget.mjs';
@@ -1525,4 +1525,58 @@ test('repeated host log lines survive Markdown alongside code and reference link
   for (const line of lines) assert.ok(body.includes(line));
   assert.match(body, /href="https:\/\/example.org"/);
   assert.ok(body.includes('<code>[server:80]: raw'));
+});
+
+test('composer accepts image drops without intercepting dragged text', () => {
+  const listeners={},received=[];
+  const input={addEventListener:(type,fn)=>{listeners[type]=fn;}};
+  bindImagePaste(input,files=>received.push(...files));
+  const image=new File(['png'],'a.PNG',{type:'image/png'});
+  const drop={dataTransfer:{types:['Files'],files:[image,new File(['text'],'a.txt')]},preventDefault(){this.prevented=true;}};
+  listeners.dragover(drop);
+  assert.equal(drop.dataTransfer.dropEffect,'copy');
+  drop.prevented=false;
+  listeners.drop(drop);
+  assert.equal(drop.prevented,true);
+  assert.deepEqual(received,[image]);
+  listeners.drop({dataTransfer:{files:[],items:[]},preventDefault(){assert.fail('text must keep its default behavior');}});
+  input.disabled=true;
+  listeners.drop(drop);
+  assert.deepEqual(received,[image]);
+});
+
+test('chat starts uploading on selection and shares the request with immediate send',async t=>{
+  const f=communicationReaderFixture(t);
+  f.mount(); f.take('').resolve({conversations:[]});f.take('/a').resolve(f.result([]));await f.flush();
+  const picker=f.query('[data-chat-image-file]');
+  picker.files=[new File(['data'],'one.png',{type:'image/png'})];
+  picker.onchange({currentTarget:picker});
+  const upload=f.take('/a/attachments?name=one.png');
+  const sending=f.query('form').onsubmit({preventDefault(){}});
+  assert.equal(f.pending.length,0);
+  upload.resolve({attachment:{id:'image-id'}});await f.flush();
+  const post=f.take('/a/messages');
+  assert.deepEqual(JSON.parse(post.options.body).attachmentIds,['image-id']);
+  assert.equal(f.pending.length,0);
+  post.reject(Error('recoverable'));
+  await sending;
+  assert.match(f.query('.communication-messages').innerHTML,/data-recover-chat-message/);
+});
+
+test('chat retries a failed image preupload on send without losing the draft',async t=>{
+  const f=communicationReaderFixture(t);
+  f.mount();f.take('').resolve({conversations:[]});f.take('/a').resolve(f.result([]));await f.flush();
+  const picker=f.query('[data-chat-image-file]');
+  picker.files=[new File(['image'],'retry.png',{type:'image/png'})];
+  picker.onchange({currentTarget:picker});
+  f.take('/a/attachments?name=retry.png').reject(Error('offline'));await f.flush();
+  assert.match(f.query('[data-chat-attachments]').innerHTML,/loading="eager"/);
+  assert.equal(f.pending.length,0);
+  const sending=f.query('form').onsubmit({preventDefault(){}});
+  assert.match(f.query('.communication-messages').innerHTML,/loading="eager"/);
+  f.take('/a/attachments?name=retry.png').resolve({attachment:{id:'retried'}});await f.flush();
+  const post=f.take('/a/messages');
+  assert.deepEqual(JSON.parse(post.options.body).attachmentIds,['retried']);
+  post.reject(Error('offline'));await sending;
+  assert.equal(f.pending.length,0);
 });

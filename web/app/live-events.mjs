@@ -75,14 +75,13 @@ export function createLiveEvents({ refreshDirectory, communicationUI, refreshNav
     source.addEventListener("open", () => {
       if (state.eventSource !== source) return;
       setLiveIndicator(true);
-      if (connected) refreshWorkspaceTopics(['tasks', 'chats', 'chat-console', 'automations']);
+      refreshWorkspaceTopics(['tasks', 'chats', 'chat-console', 'automations']);
       if (connected && runId) {
-        scheduleWorkspaceRefresh(runId);
         if (workspaceView(runId).consoleOpen && state.selectedAgentId) loadConsolePage(runId, state.selectedAgentId);
       }
       connected = true;
     });
-    source.addEventListener("error", () => setLiveIndicator(false));
+    source.addEventListener("error", () => { if (state.eventSource === source) setLiveIndicator(false); });
     let changesTimer;
     const refreshChanges = () => {
       if (changesTimer || workspaceView(runId).tab !== 'diff') return;
@@ -116,10 +115,24 @@ export function createLiveEvents({ refreshDirectory, communicationUI, refreshNav
   }
   /** Coalesce Run changes into a single delayed workspace refresh. */
   function scheduleWorkspaceRefresh(runId) {
+    if (session.workspaceRefreshPending === state.eventSource && state.eventSource) {
+      session.workspaceRefreshQueued = true;
+      return;
+    }
     if (session.workspaceRefreshTimer) return;
-    session.workspaceRefreshTimer = setTimeout(() => {
+    session.workspaceRefreshTimer = setTimeout(async () => {
       session.workspaceRefreshTimer = null;
-      if (state.currentView === "workspace" && state.selectedRunId === runId) loadWorkspace(runId, { quiet: true });
+      if (state.currentView !== "workspace" || state.selectedRunId !== runId) return;
+      const source = state.eventSource;
+      session.workspaceRefreshPending = source;
+      session.workspaceRefreshQueued = false;
+      try { await loadWorkspace(runId, { quiet: true }); }
+      finally {
+        if (session.workspaceRefreshPending === source) {
+          session.workspaceRefreshPending = null;
+          if (session.workspaceRefreshQueued && state.eventSource === source) scheduleWorkspaceRefresh(runId);
+        }
+      }
     }, 500);
   }
 

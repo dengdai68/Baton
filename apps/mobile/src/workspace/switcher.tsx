@@ -15,7 +15,7 @@ function Dot({state}:{state:Reach}) {
   const {colors}=useTheme();
   return <View style={{width:7,height:7,borderRadius:4,backgroundColor:state==='online'?colors.stDone:state==='offline'?colors.stFailed:colors.textDisabled}}/>;
 }
-const description=(state:Reach)=>$t(({online:'已连通',offline:'暂时无法连接',unknown:'尚未验证',expired:'需要重新授权',certificate:'需要核对证书'})[state]);
+const description=(state:Reach)=>$t(({connecting:'正在连接',online:'已连通',offline:'暂时无法连接',unknown:'尚未验证',expired:'需要重新授权',certificate:'需要核对证书'})[state]);
 
 export function WorkspaceSwitcher({compact=false,initial=false}:{compact?:boolean;initial?:boolean}) {
   const {active,workspaces,reach,probe,switchTo,leave}=useSession();
@@ -70,7 +70,7 @@ export function WorkspaceSwitcher({compact=false,initial=false}:{compact?:boolea
   return <>
     <Pressable accessibilityRole="button" accessibilityLabel={compact && active ? [active.name,description(reach(active.id)),$t('切换工作空间')].join('，'):$t('管理工作空间')}
       style={{minHeight:44,justifyContent:'center',...(compact?{flex:1}:{} )}} onPress={()=>setOpen(true)}>
-      {compact && <Txt tone="secondary" variant="small">{$t('当前工作空间')}</Txt>}
+      {compact && <Txt tone="secondary" variant="small">{active && reach(active.id)==='connecting' ? $t('正在连接') : $t('当前工作空间')}</Txt>}
       <View style={{flexDirection:'row',alignItems:'center',gap:7}}>
         {compact && active && <Dot state={reach(active.id)}/>}
         <Txt weight="semibold" style={{flexShrink:1}}>{compact?active?.name:$t('管理工作空间')}</Txt>
@@ -95,7 +95,7 @@ export function WorkspaceSwitcher({compact=false,initial=false}:{compact?:boolea
                 <Pressable accessibilityRole="button" accessibilityState={{selected,disabled:!!busy}} accessibilityLabel={[w.name,w.user,description(state),selected?$t('当前'):''].join('，')}
                   disabled={!!busy} onPress={()=>choose(w)} style={{flex:1,minHeight:56,flexDirection:'row',alignItems:'center',gap:10,paddingVertical:6}}>
                   <Dot state={state}/><View style={{flex:1}}><Txt weight="semibold">{w.name}</Txt>
-                    <Txt variant="small" tone="secondary">{w.user}{busy===w.id?' · '+$t('正在验证…'):state==='expired'||state==='certificate'?' · '+description(state):''}</Txt>
+                    <Txt variant="small" tone="secondary">{w.user}{busy===w.id?' · '+$t('正在验证…'):state==='connecting'||state==='expired'||state==='certificate'?' · '+description(state):''}</Txt>
                   </View>{selected && <Check size={18} color={colors.accentText}/>}
                 </Pressable><IconButton icon={MoreHorizontal} label={w.name+' · '+$t('空间信息')} disabled={!!busy} onPress={()=>manage(w)}/>
               </View>;

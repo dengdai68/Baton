@@ -2746,3 +2746,27 @@ return renderAgents;`)(state,selector=>controls[selector],()=>{},()=>{},()=>{ref
   assert.equal(controls['#agents-team-filter'].value,'','a deleted team cannot remain as an invisible active filter');
   assert.equal(refreshes,1,'resetting a missing team also refreshes the previously filtered result');
 });
+
+test("first SSE open and reconnect refresh visible records, ignoring replaced sources", () => {
+  const code = rendererSection("live-events", "function connectEvents(runId)", "\n  return { refreshWorkspaceTopics");
+  const state = {currentView:"communication"}, reads = [];
+  class Source {
+    addEventListener(name, handler) { this[name] = handler; }
+    close() {}
+  }
+  const connect = new Function("state","EventSource","refreshWorkspaceTopics",`
+    const session={}, consolePages=new Map(), setLiveIndicator=()=>{};
+    ${code}
+    return connectEvents;
+  `)(state,Source,topics=>reads.push(topics));
+  connect(null);
+  const first=state.eventSource;
+  first.open();
+  first.open();
+  connect("run");
+  first.open();
+  assert.equal(reads.length,2);
+  state.eventSource.open();
+  assert.equal(reads.length,3);
+  for (const topics of reads) assert.ok(topics.includes("chats") && topics.includes("tasks"));
+});
