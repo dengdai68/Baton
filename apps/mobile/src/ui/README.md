@@ -1,5 +1,7 @@
 # 手机端通用组件
 
+任务协作使用 header.tsx 的 leadingTitleOptions，把标题和返回按钮放在同一行。返回按钮保留 44 点布局宽度，标题利用按钮末端的留白，图标位置不变。
+
 这里维护按钮、导航控件、表单、输入框、状态提示和 Markdown 等通用界面组件。页面业务逻辑见 [features/](../features/README.md)，颜色和间距来自 [theme/](../theme/README.md)。
 
 沟通与协作记录共用 `composer.tsx`。Android 的原生键盘测量视图放在禁用指针事件的 React Native `View` 内，屏幕仍可接收文本框、发送按钮和列表的触摸。
