@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { CircleCheck, FolderOpen, SlidersHorizontal, Pencil, Play, RotateCcw } from 'lucide-react-native';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ScrollView, useWindowDimensions, View } from 'react-native';
+import { Platform, ScrollView, useWindowDimensions, View } from 'react-native';
 
 import { autoRetryLabel, earliestAutoRetry, workflowDisplay } from '@shared/console-projections.mjs';
 import type { TaskResumeInput, TaskRetryFailedNodeInput, TaskRetryNowInput, TaskRetryOrchestrationInput } from '@/api/contracts.generated';
@@ -17,7 +17,7 @@ import { $t, $tm, useLocale } from '@/i18n';
 import { taskCardStyle, useTheme } from '@/theme';
 import { Button } from '@/ui/button';
 import { ComposerLayout } from '@/ui/composer';
-import { compactLeadingOptions, HeaderButtons, headerRightOptions, useContentTopInset } from '@/ui/header';
+import { HeaderButtons, headerRightOptions, leadingTitleOptions, useContentTopInset } from '@/ui/header';
 import { IconButton } from '@/ui/icon-button';
 import { Markdown } from '@/ui/markdown';
 import { ErrorState, LoadingState } from '@/ui/states';
@@ -96,15 +96,14 @@ export default function TaskWorkspace() {
     <Stack.Screen
       options={{
         title,
-        headerTitle: () => (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: Math.max(120, width - 144) }}>
+        ...leadingTitleOptions(
+          <View pointerEvents="none" style={{ flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: Math.max(120, width - (Platform.OS === 'ios' ? 156 : 136)) }}>
             <Txt variant="titleSm" weight="semibold" numberOfLines={1} ellipsizeMode="tail" style={{ flexShrink: 1 }}>{title}</Txt>
             {current && <StatusPill centered compact status={automationAcceptance ? undefined : run?.status ?? current.status}
               label={automationAcceptance ? $t('待验收') : undefined} tone={automationAcceptance ? 'attention' : undefined} />}
             {run && workspace.live ? <View accessibilityLabel={$t('实时同步')} style={{ width: 5, height: 5, borderRadius: 4, backgroundColor: colors.live }} /> : null}
           </View>
         ),
-        ...compactLeadingOptions(),
         ...headerRightOptions(
           <HeaderButtons>
             {runId ? <IconButton size={32} iconSize={17} icon={FolderOpen} label={$t('文件')} onPress={() => router.push({ pathname: '/task/files', params: { taskId, runId } })} /> : null}

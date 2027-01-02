@@ -7,12 +7,12 @@ import { Platform, Pressable, View } from 'react-native';
 
 import { useTheme } from '@/theme';
 
-export function HeaderButton({ icon: Icon, label, onPress, disabled, compact }: { compact?: boolean; icon: LucideIcon; label: string; onPress: () => void; disabled?: boolean }) {
+export function HeaderButton({ icon: Icon, label, onPress, disabled, compact, titleOverlap = 0 }: { titleOverlap?: number; compact?: boolean; icon: LucideIcon; label: string; onPress: () => void; disabled?: boolean }) {
   const { colors } = useTheme();
   const isBack = Icon === ChevronLeft;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} hitSlop={8}
-      style={({ pressed }) => ({ width: isBack ? 44 : compact ? 32 : 36, height: isBack || compact ? 44 : 36, alignItems: isBack ? 'flex-start' : 'center', justifyContent: 'center', opacity: disabled ? 0.4 : pressed ? 0.5 : 1 })}>
+      style={({ pressed }) => ({ marginEnd: -titleOverlap, width: isBack ? 44 : compact ? 32 : 36, height: isBack || compact ? 44 : 36, alignItems: isBack ? 'flex-start' : 'center', justifyContent: 'center', opacity: disabled ? 0.4 : pressed ? 0.5 : 1 })}>
       {/* The chevron path begins at x=9 in its 24-unit canvas. Align the visible
           stroke with the native toolbar inset while keeping the full hit target. */}
       <Icon size={22} {...(isBack ? {viewBox:'8 0 24 24'} : {})} color={colors.accentText} strokeWidth={1.8} />
@@ -36,6 +36,20 @@ export function compactLeadingOptions(icon: LucideIcon = ChevronLeft, label = $t
   return Platform.OS === 'ios'
     ? { unstable_headerLeftItems: ({ canGoBack }: { canGoBack?: boolean }) => canGoBack ? plainHeaderItem(element) : [] }
     : { headerBackVisible: false, headerLeft: ({ canGoBack }: { canGoBack?: boolean }) => canGoBack ? element : null };
+}
+
+// Keep the title beside the chevron even when iOS would center a short title.
+// Let the non-interactive title use the trailing space inside the 44pt back target.
+export function leadingTitleOptions(title: React.ReactElement) {
+  const leading = ({ canGoBack }: { canGoBack?: boolean }) => (
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      {canGoBack && <HeaderButton icon={ChevronLeft} label={$t('后退')} onPress={() => router.back()} titleOverlap={16} />}
+      {title}
+    </View>
+  );
+  return Platform.OS === 'ios'
+    ? { headerTitle: '', unstable_headerLeftItems: (props: { canGoBack?: boolean }) => plainHeaderItem(leading(props)) }
+    : { headerTitle: '', headerBackVisible: false, headerLeft: leading };
 }
 
 /**
