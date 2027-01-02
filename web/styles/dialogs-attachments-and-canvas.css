@@ -19,7 +19,7 @@ body.modal-open { overflow:hidden; }
 .communication-attachment-list { display:flex; align-items:flex-start; flex-wrap:wrap; gap:8px; max-width:100%; }
 .communication-attachment-list > .communication-attachment { flex:0 1 auto; }
 .communication-attachment-list > .communication-attachment > svg { flex:none; width:16px; height:16px; }
-.communication-message.from-human .communication-attachment-list { justify-content:flex-end; }
+:is(.communication-message,.collaboration-row).from-human .communication-attachment-list { justify-content:flex-end; }
 .communication-image-item { flex:0 1 auto; margin:0; width:fit-content; max-width:100%; }
 .communication-image { display:block; position:relative; width:fit-content; max-width:100%; padding:0; overflow:hidden; border:0; border-radius:6px; background:transparent;
   color:var(--text-secondary); cursor:zoom-in; }
@@ -62,19 +62,29 @@ body.modal-open { overflow:hidden; }
 .communication-composer-actions .composer-icon-button:active { background:var(--bg-active); }
 .composer-icon-button:disabled,.composer-remove:disabled { opacity:.5; cursor:not-allowed; }
 @media(pointer:coarse) { .communication-composer-actions .composer-icon-button,.composer-remove { min-width:44px; min-height:44px; } }
-.communication-image-viewer { position:fixed; inset:0; margin:auto; padding:0; width:fit-content; height:fit-content; min-width:min(280px,calc(100vw - 48px));
-  max-width:min(960px,calc(100vw - 48px)); max-height:calc(100dvh - 64px); border:1px solid var(--border); border-radius:10px; box-shadow:var(--shadow-pop); background:var(--bg-canvas);
-  color:var(--text); }
+.communication-image-viewer { position:fixed; inset:0; box-sizing:border-box; margin:auto; padding:0; width:fit-content; height:fit-content;
+  min-width:min(280px,calc(100vw - 48px)); max-width:min(960px,calc(100vw - 48px)); max-height:calc(100dvh - 64px); overflow:hidden;
+  border:1px solid var(--border); border-radius:var(--r-lg); box-shadow:var(--shadow-pop); background:var(--bg-canvas); color:var(--text); }
 .communication-image-viewer[open] { display:flex; flex-direction:column; }
 .communication-image-viewer::backdrop { background:var(--bg-overlay); }
-.communication-image-viewer header { display:flex; align-items:center; justify-content:space-between; gap:16px; flex:none; min-height:56px; padding:8px 16px; border-bottom:1px solid var(--border); }
-.communication-image-viewer header strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; font-weight:500; }
-.communication-image-actions { display:flex; align-items:center; gap:16px; flex:none; }
-.communication-image-actions a { font-size:13px; text-decoration:none; }
-.communication-image-viewer [data-close-image] { flex:none; width:40px; height:40px; padding:0; font-size:24px; }
-.communication-image-stage { display:flex; flex:none; min-height:0; align-items:center; justify-content:center; padding:16px; background:var(--bg-hover); }
-.communication-image-stage img { width:auto; height:auto; max-width:min(880px,calc(100vw - 96px)); max-height:min(640px,calc(100dvh - 180px)); object-fit:contain; }
+.communication-image-viewer > header { contain:inline-size; display:flex; align-items:center; gap:var(--sp-3); flex:none; min-height:30px; padding:0 var(--sp-2) 0 var(--sp-5);
+  border-bottom:1px solid var(--border); }
+.communication-image-viewer > header strong { flex:1; min-width:0; max-width:calc(100% * 2 / 3); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--fs-body); font-weight:var(--fw-semibold); }
+.communication-image-actions { margin-inline-start:auto; display:flex; align-items:center; gap:var(--sp-2); flex:none; }
+.communication-image-viewer .communication-image-actions :is([data-image-download],[data-close-image]) { display:inline-flex; align-items:center; justify-content:center; flex:none;
+  box-sizing:border-box; width:28px; height:28px; min-height:0; padding:0; border:1px solid transparent; border-radius:var(--r-sm); color:var(--text-secondary); text-decoration:none; }
+.communication-image-viewer .communication-image-actions [data-close-image] { font-size:18px; line-height:1; }
+.communication-image-viewer .communication-image-actions :is([data-image-download],[data-close-image]):hover { color:var(--text); background:var(--bg-hover); }
+.communication-image-viewer .communication-image-actions [hidden] { display:none; }
+.communication-image-stage { display:flex; flex:0 1 auto; min-height:0; flex-direction:column; align-items:center; justify-content:center; gap:var(--sp-4); overflow:auto;
+  padding:0; background:var(--bg-subtle); }
+.communication-image-stage img { flex:none; width:auto; height:auto; max-width:min(958px,calc(100vw - 50px)); max-height:calc(100dvh - 96px); object-fit:contain; }
 .communication-image-stage img[hidden] { display:none; }
+.communication-image-stage p { max-width:100%; margin:0; padding:var(--sp-6); color:var(--text-secondary); font-size:var(--fs-small); overflow-wrap:anywhere; }
+@media(pointer:coarse) {
+  .communication-image-stage img { max-height:calc(100dvh - 111px); }
+  .communication-image-viewer .communication-image-actions :is([data-image-download],[data-close-image]) { min-width:44px; min-height:44px; }
+}
 
 /* Task collaboration shares the communication attachment presentation. */
 #run-workspace .instruction-form > .message-composer-card,

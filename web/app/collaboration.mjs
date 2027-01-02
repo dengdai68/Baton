@@ -6,7 +6,7 @@ import { ByteCache } from "/client/byte-cache.mjs";
 import { $t, $tm } from "/client/i18n.mjs";
 import { onHistoryStart } from "../console-stream.mjs";
 import { createFloatingList, closeFloatingList } from "../floating-list.mjs";
-import { paintMentions, composerCaretRect, MENTION_LIST_WIDTH, revealMention, communicationDayLabel, imageAttachment, bindImagePaste, attachmentControls, draftAttachments, messageAttachments, outgoingMessageFeedback, outgoingAttachmentMarkup, attachmentImageError, openAttachmentImage,
+import { paintMentions, composerCaretRect, MENTION_LIST_WIDTH, revealMention, communicationDayLabel, imageAttachment, bindImagePaste, preuploadImage, releaseSentImage, attachmentControls, draftAttachments, messageAttachments, outgoingMessageFeedback, outgoingAttachmentMarkup, attachmentImageError, openAttachmentImage,
   downloadAttachment, bindFlowcharts, bindMessageFileReferences, messageMemberButton, bindMemberMentions, plainMentions, memberMentionMarkup } from "../communication.js";
 import { mentionables, workspaceAgents, collaborationRecords, clarificationConversationRecords, formatExactTime as exactTime, formatMessageTime, partyName } from "/client/console-projections.mjs";
 import { rememberCollaboration, state, session, workspaceView, pendingHumanQuestions } from "./state.mjs";
@@ -28,11 +28,14 @@ export function currentAgentOf(run, agents, party) {
 const taskAttachmentInputs = html`<input type="file" multiple data-task-file hidden><input type="file" multiple
   accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp" data-task-image-file hidden>`;
 
-function addTaskFiles(attachments, files) {
+function addTaskFiles(attachments, files, runId) {
   for (const file of files) {
     if (attachments.length >= 10) { toast($t("每条消息最多 10 个附件"), true); break; }
     if (file.size > 20*1024*1024) { toast($t("「{0}」超过单文件 20 MiB 上限", [file.name]), true); continue; }
-    attachments.push({id:newRequestId(),file,uploaded:null,previewURL:imageAttachment(file.name) ? URL.createObjectURL(file) : null});
+    const item = {id:newRequestId(),file,uploaded:null,previewURL:imageAttachment(file.name) ? URL.createObjectURL(file) : null};
+    attachments.push(item);
+    if (runId && item.previewURL) preuploadImage(item, '/api/runs/' + encodeURIComponent(runId), api,
+      error => { if (attachments.includes(item)) toast(error.message,true); });
   }
 }
 
@@ -42,7 +45,12 @@ function releaseTaskFile(item) {
 
 export async function uploadTaskAttachments(runId, attachments) {
   const base = runId ? `/api/runs/${encodeURIComponent(runId)}` : '/api/tasks';
-  for (const item of attachments) if (!item.uploaded) {
+  for (const item of attachments) {
+    if (item.uploaded) continue;
+    if (runId && item.previewURL) {
+      await preuploadImage(item, base, api);
+      continue;
+    }
     const result = await api(`${base}/attachments?name=${encodeURIComponent(item.file.name)}`, {
       method:'POST', headers:{'Content-Type':'application/octet-stream'}, body:item.file,
     });
@@ -172,7 +180,7 @@ export function bindClarificationForm(form, runId, onSaved, { disabled = false }
     };
     if (!input) continue;
     if (clear) clear.onclick = () => { draft.selectedIndices = []; sync(); options[0]?.focus(); };
-    const addFiles = files => { if (!unavailable(state)) { addTaskFiles(draft.attachments, files); sync({files:true}); } };
+    const addFiles = files => { if (!unavailable(state)) { addTaskFiles(draft.attachments, files, runId); sync({files:true}); } };
     if (fileButton) fileButton.onclick = () => filePicker.click();
     if (imageButton) imageButton.onclick = () => imagePicker.click();
     if (filePicker) filePicker.onchange = event => { addFiles(event.currentTarget.files); event.currentTarget.value = ''; };
@@ -277,7 +285,7 @@ export function createCollaboration({ lanes, renderWorkspace, loadWorkspace, ope
       form.querySelector('[data-task-attach-image]').onclick = () => imagesInput.click();
       const addFiles = files => {
         if (view.sending || messagingBlocked) return;
-        addTaskFiles(view.attachments, files);
+        addTaskFiles(view.attachments, files, workspace.run.id);
         renderCollaboration(workspace, agents);
       };
       filesInput.onchange = imagesInput.onchange = event => addFiles(event.currentTarget.files);
@@ -308,7 +316,7 @@ export function createCollaboration({ lanes, renderWorkspace, loadWorkspace, ope
     if(entry.settled)return;
     entry.settled=true;
     view.attachments=(view.attachments || []).filter(item=>!entry.attachments.includes(item));
-    for(const item of entry.attachments)if(item.previewURL){URL.revokeObjectURL(item.previewURL);item.previewURL=null;}
+    for(const item of entry.attachments)if(item.previewURL)releaseSentImage(item);
     if(view.draft===entry.draft && (view.draftRevision || 0)===entry.draftRevision){view.draft='';view.mentions=[];}
     if(view.sendRequest?.id===entry.id)view.sendRequest=null;
   }
@@ -528,7 +536,7 @@ export function createCollaboration({ lanes, renderWorkspace, loadWorkspace, ope
         communicationDayLabel(item.timestamp)}</time></div>` : "";
       const clarification = item.clarification;
       const clarificationBatch = item.clarificationBatch;
-      return html`${divider}<article class="collaboration-row ${item.senderType === "human" ? "from-human" : ""} ${item.canReply ? "needs-answer" : ""}" data-collaboration-record="${item.id}"${
+      return html`${divider}<article class="collaboration-row ${item.senderType === "human" ? "from-human" : ""} ${item.canReply ? "needs-answer" : ""}" data-collaboration-record="${item.id}" data-sender-type="${item.senderType}"${
         item.outgoing ? html` data-outgoing-state="${item.outgoing.status}"` : ''} data-tone="${item.tone}" data-sender-color="${sender.color
         || 'system'}" data-record-status="${item.statusCode}">
     ${item.senderType === "human" ? "" : messageMemberButton(profile, html`<span class="agent-card-avatar collaboration-avatar ${roleColor(sender)}" aria-hidden="true">${initialsOf(
