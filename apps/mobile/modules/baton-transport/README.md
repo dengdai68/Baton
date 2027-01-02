@@ -1,5 +1,7 @@
 # BatonTransport
 
+Android 的 RequestReplay.kt 仅允许 GET、HEAD 在连接失败时由 OkHttp 自动重试。每次调用的请求体只允许发送一次，阻止带 Retry-After: 0 的 503 自动重放。直连和 Relay 共用此规则。明确的 401 续期与手动重试由上层重新创建请求。运行 `./gradlew :baton-transport:testDebugUnitTest` 验证复用连接丢失回执和 503 场景。
+
 Android 的 `setCrashPage` 仅传固定页面和操作代号。未捕获异常时，原生模块在现有 `reason` 字段内记录原因和有限栈帧。仅在主线程尝试读取 Fabric 插入失败涉及的视图类型。视图已移除时保留数字标识，省略类型。编译时引用宿主已提供的 React Native 视图类，避免混淆后丢失类型名称。
 
 文件 GET 经直连或 Relay 流式写入应用缓存。可选 `downloadId` 关联 `onFileProgress` 的累计字节数；`client.file()` 返回完整本地 URI，供前台播放器和分享使用。

@@ -120,6 +120,7 @@
         "apps/mobile/tests/workspace-store.test.ts",
         "apps/mobile/tests/android-driver.test.ts",
         "apps/mobile/modules/baton-transport/android/src/test/java/expo/modules/batontransport/TransportSupportTest.kt",
+        "apps/mobile/modules/baton-transport/android/src/test/java/expo/modules/batontransport/RequestReplayTest.kt",
         "tests/i18n.test.mjs"
       ],
       "whenChanged": {
